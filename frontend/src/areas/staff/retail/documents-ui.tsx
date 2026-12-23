@@ -109,10 +109,11 @@ export function PdfButton({ doc, label = 'Open PDF' }: { doc: Pick<RetailDocumen
 }
 
 /** One document as a card: its number, what it is, who for, the day and the amount, and how to open it. */
-export function DocumentCard({ doc, branchName, term = '' }: { doc: RetailDocument; branchName?: string; term?: string }) {
+export function DocumentCard({ doc, branchName, term = '', bare = false }: { doc: RetailDocument; branchName?: string; term?: string; /** In a sheet headed by its number: no card of its own. */ bare?: boolean }) {
   const state = documentState(doc);
+  const Box = bare ? 'div' : 'li';
   return (
-    <li className="rt-card" data-testid={`document-${doc.id}`}>
+    <Box className={bare ? 'stack' : 'rt-card'} data-testid={`document-${doc.id}`}>
       <p>
         <strong><Highlight text={doc.number ?? ''} term={term} /></strong> <span className={`badge badge-${state.tone}`}>{state.label}</span>
       </p>
@@ -128,7 +129,7 @@ export function DocumentCard({ doc, branchName, term = '' }: { doc: RetailDocume
       </p>
       {doc.status === 'void' && <Hint full>Its sale or quotation was cancelled. The PDF stays as it was issued.</Hint>}
       <PdfButton doc={doc} />
-    </li>
+    </Box>
   );
 }
 

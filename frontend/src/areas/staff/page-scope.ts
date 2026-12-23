@@ -66,3 +66,13 @@ export function alwaysCovers(me: Session, path: string | undefined, said: string
   if (!page) return (me.branches ?? []).length < 2 ? said : null;
   return said ?? (page.settled ? 'The shops of this report' : allPlaces(me, page.reads));
 }
+
+/** The shops of an export's `branch_id`, for the line of its sheet: every shop read, the one shop's name, or how many. Nothing where the export says no shop. */
+export function placesOfExport(me: Session, params: Record<string, unknown>): string | undefined {
+  if (!('branch_id' in params)) return undefined;
+  const ids = params.branch_id;
+  if (!Array.isArray(ids) || ids.length === 0) return allPlaces(me);
+  if (ids.length > 1) return `${ids.length} ${placesWord(me as Me)}`;
+  const one = (me.branches ?? []).find((b) => b.id === ids[0]);
+  return one && branchLabel(one);
+}

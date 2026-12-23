@@ -557,6 +557,72 @@ button.ps-line[aria-expanded='true'] .list-row-chevron > svg {
   font-weight: var(--weight-regular);
 }
 
+/* Records (orders, payments, invoices): a word, a day and an amount. */
+.ps-headings.record-columns,
+.ps-list .ps-figures.record-columns {
+  grid-template-columns: minmax(0, 6fr) minmax(0, 5fr) minmax(0, 6fr);
+}
+
+/* One line for who and which: a long name is cut, and the record's page has it whole. */
+.record-title {
+  flex-wrap: nowrap;
+}
+
+.record-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.record-amount {
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+}
+
+/* The number and what needs a look are always whole; the rest is cut where the line has no room, so a long shop name adds no line. */
+.record-note {
+  display: flex;
+  flex: 1 1 auto;
+  justify-content: flex-end;
+  column-gap: var(--space-2);
+}
+
+.record-note > :not(.record-more) {
+  flex: none;
+}
+
+.record-flag {
+  color: var(--color-warning);
+}
+
+.record-more {
+  flex: 1 1 0;
+  width: 0;
+  overflow: hidden;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Large text: the number goes under the name, which then has the line to itself. */
+@container (max-width: 18.5rem) {
+  .record-title {
+    flex-wrap: wrap;
+  }
+
+  .record-name {
+    white-space: normal;
+  }
+}
+
+.list-foot {
+  display: grid;
+  gap: var(--tap-gap);
+  margin-top: var(--space-5);
+}
+
 /* A first column of words (Items' category, a customer's name): at the left, where the names over it start. */
 .ps-headings > .ps-first {
   justify-content: flex-start;
@@ -717,6 +783,103 @@ button.ps-line[aria-expanded='true'] .list-row-chevron > svg {
 
 .sw-head ~ .ps-list {
   --ps-inset: var(--space-1);
+}
+
+/* A category or a shop on a phone, one line a row from edge to edge: the name gives way, the amounts never (stock-worth.tsx). */
+.sw-list {
+  margin-inline: calc(-1 * var(--space-4));
+}
+
+.sw-list > li {
+  contain-intrinsic-size: auto 48px;
+}
+
+.sw-list > .sw-total {
+  background: var(--color-surface);
+  font-weight: var(--weight-bold);
+}
+
+.sw-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-4);
+}
+
+.sw-total .sw-row {
+  min-height: 3.25rem;
+}
+
+/* One line: the name keeps room for some eight letters, and a count that no longer fits beside it goes under the line, out of sight
+   (a screen reader still has it). */
+.sw-name {
+  display: flex;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-1);
+  min-width: 0;
+  max-height: 1.5em;
+  overflow: hidden;
+  line-height: 1.5;
+}
+
+.sw-words {
+  flex: 1 1 4.5rem;
+  min-width: 0;
+  max-width: max-content;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sw-name > :not(.sw-words) {
+  flex: none;
+}
+
+.sw-flag {
+  align-self: center;
+  color: var(--color-warning);
+}
+
+.sw-flag svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+}
+
+.sw-row .ps-figures {
+  flex: none;
+  font-weight: var(--weight-semibold);
+}
+
+.sw-long {
+  font-size: var(--text-sm);
+}
+
+/* The headings stand over the rows, whose margin is the search field's. */
+.lh-heads .sw-headings {
+  padding-inline: 0;
+}
+
+.sw-total .ps-figure {
+  font-weight: var(--weight-bold);
+}
+
+.sw-said {
+  margin: var(--space-2) 0 0;
+}
+
+/* Large text: each amount on a line of its own, with its name. */
+@container (max-width: 18.5rem) {
+  .sw-row {
+    display: block;
+    padding-block: var(--space-1);
+  }
+
+  .sw-name {
+    max-height: none;
+  }
 }
 
 .sw-amount {

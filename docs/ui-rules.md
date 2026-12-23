@@ -536,10 +536,17 @@ back to what opened it.
     on is a chip that takes it off, and the button says how many are on. Scrolled, the shop on screen is still named. The header
     moves by `transform` alone, never for a person who asks for reduced motion, and no gap opens over the list. Every other page's
     way to refresh and to help is in the account menu there. A notice over the list is one 48px row that opens (`Folded`). My stock,
-    Items and Customers who owe (issue #1402) have it; `layout/stock-list.layout.test.ts` and `layout/shop-lists.layout.test.ts` measure it,
+    Items, Customers who owe, Orders, Supplier payments, Documents, Quotations, Purchase orders, Goods received and Supplier invoices
+    (issue #1402) have it; `layout/stock-list.layout.test.ts` and `layout/shop-lists.layout.test.ts` measure it,
     and a list that moves to it adds the same measures. A list with nothing to filter has no chips row. A list that is not a tab of its
     own keeps the back arrow, before the menu. A row carries no button: a tap opens the record, or its sheet, where every action is, and
-    adding is the round +, which opens the form used most (Items: Quick add). A list this phone never loaded says so offline.
+    adding is the round +, which opens the form used most (Items: Quick add), or the bar at the foot for the one job of the screen (New
+    order). A record is a line of who, a word, a day and an amount (`RecordLines`), always two lines: a long name is cut before the number; help and the pages beside a list come after its
+    rows. A list this phone never loaded says so offline.
+    Export is in the top bar, beside the account. How a list is shown (item by item, by category, by shop) is one labelled menu at the end of
+    the chips (`PickMenu`): one tap chooses and closes, with nothing to order, take out or finish; a report's Group by does the same on
+    a phone (`GroupPick`), with More choices as its last line for the full order. Filter shows a number only from two filters. Groups with two amounts are one line a row (`stock-worth.tsx`):
+    the name gives way, an amount never, the currency is said once in the headings, and the total is the first row (issue #1444).
 
 ## Tables on a phone (issue #1405)
 

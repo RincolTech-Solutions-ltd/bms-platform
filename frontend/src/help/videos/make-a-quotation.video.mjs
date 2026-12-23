@@ -65,6 +65,8 @@ export default {
       caption: 'The customer says yes',
       say: 'The customer says yes. Under Make it a sale, choose how it is paid: on credit. Keep the quoted prices, and tick Also make the invoice.',
       async run(d) {
+        // On a phone a tap on the quotation opens it in a sheet (issue #1402).
+        await d.tap(d.page.locator('main').getByText(/^QT-MD-/).first());
         const open = d.page.getByRole('button', { name: 'Make it a sale', exact: true }).first();
         if (!(await d.shows(d.page.getByLabel('How is it paid?'), 1500))) await d.tap(open);
         await d.choose(d.page.getByLabel('How is it paid?'), 'Credit (pay later)');
@@ -89,11 +91,14 @@ export default {
       caption: 'Find it under Made into a sale',
       say: 'Later, under Show, choose Made into a sale to find it again, with the sale it made.',
       async run(d) {
-        await d.choose(d.page.getByLabel('Show', { exact: true }), 'Made into a sale');
+        await d.tap(d.page.getByRole('dialog').getByRole('button', { name: 'Close' }));
+        const chip = d.page.getByRole('group', { name: 'Filters' }).getByRole('button', { name: /^Made into a sale/ });
+        await d.tap(chip);
         const done = d.page.locator('main').getByText(/^QT-MD-/).first();
         await d.see(done, 'the quotation shows under Made into a sale');
         await d.scrollTo(done);
-        await d.show(d.page.locator('main').getByText(/^Made into sale /).first());
+        await d.tap(done);
+        await d.show(d.page.getByRole('dialog').getByText(/^Made into sale /).first());
       },
     },
   ],

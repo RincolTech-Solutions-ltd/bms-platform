@@ -13,9 +13,10 @@ import { PAYABLE_MANAGE, PURCHASE_CREATE, canUse, holdsAt } from './permissions'
 import { RECEIPT_STATUS_WORDS, canVoidReceipt, inLineUnit } from './purchasing-state';
 import { Facts, MoreButton, ReasonPanel, StatusBadge, SupplierOwed, useActionKeys, useCursorList } from './purchasing-ui';
 import { showDate } from './transfers';
-import { Gate, Problem, money, useBranchName, useToast } from './ui';
+import { Gate, Problem, money, useBranchName, useIsPhone, useToast } from './ui';
 import { PricesToCheckNote } from './prices-to-check';
-import { BranchLink, ItemLink } from './screen-link';
+import { AddButton, BranchLink, ItemLink, ScreenLink } from './screen-link';
+import { ListFoot, ListPending, RecordHeader, RecordLines, chipsFor } from './phone-list';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { Hint } from '../../../app/ui/Hint';
 
@@ -48,13 +49,44 @@ export function GoodsReceivedPage() {
   const nameOf = useBranchName();
   const [status, setStatus] = useState('');
   const list = useCursorList(['retail', 'goods-receipts', query, status], (cursor, signal) => retail.listGoodsReceipts({ query, status, cursor, signal }));
+  const phone = useIsPhone();
+  const help = 'Each delivery from a supplier is recorded here. Receive against an order from the order itself, or record a delivery that came with no order. A wrong delivery is undone by voiding it and receiving it again correctly. Goods sent back to a supplier are recorded on a supplier credit note. A delivery marked held is waiting for its freight and duty to be added as a landed cost.';
+  const exporting = <ExportButton exportKey="retail.export.goods_received" what="the deliveries on screen" params={{ q: query || undefined, status: status || undefined }} />;
+  if (phone) {
+    const heads: [string, string, string] = ['Order', 'Received on', 'Total'];
+    return (
+      <Gate screen="goodsReceived" title="Goods received" quietTitle>
+        <RecordHeader
+          id="search-receipts" label="Search by receipt, order, delivery note or supplier" nouns={['delivery', 'deliveries']} search={search} fetching={list.finding} count={list.query.data ? list.rows.length : undefined} more={list.query.hasNextPage}
+          chips={chipsFor([{ value: 'posted', label: 'Standing' }, { value: 'voided', label: 'Voided' }], status, '', setStatus)} heads={heads} tour="receipts-search"
+        />
+        {exporting}
+        {list.query.isPending && <ListPending paused={list.query.fetchStatus === 'paused'} />}
+        <Problem error={list.query.error} />
+        {list.query.data && list.rows.length === 0 && (query ? <NoResults term={query} onClear={search.clear} noun="deliveries" /> : <p className="empty-state">{status ? 'No deliveries like that. Tap the chip to see every delivery.' : 'No goods have been received yet. Receive them against a purchase order, or tap + for goods without an order.'}</p>)}
+        <div data-tour="receipts-list">
+          <SearchResults fetching={list.finding}>
+            <RecordLines
+              label="Goods received" heads={heads} to={(id) => ({ to: '/staff/retail/goods-received/$receiptId', params: { receiptId: id } })}
+              lines={list.rows.map((g) => ({
+                id: g.id ?? '', name: g.supplier_name, note: g.receipt_no ?? '', more: [g.delivery_ref && `delivery note ${g.delivery_ref}`, nameOf(g.branch_id)].filter(Boolean).join(', '), first: g.order_no ?? 'No order', second: showDate(g.received_on), amount: g.total_minor ?? 0,
+                warning: g.status === 'voided' ? 'Voided' : g.held_for_costing && g.status === 'posted' ? 'Held, not costed' : undefined,
+              }))}
+            />
+          </SearchResults>
+        </div>
+        <MoreButton list={list} noun="deliveries" />
+        <ListFoot>
+          <Hint full tour="goods-received-help">{help}</Hint>
+          <ScreenLink screen="purchaseOrders" to="/staff/retail/purchase-orders">Purchase orders</ScreenLink>
+        </ListFoot>
+        <AddButton screen="goodsReceived" to="/staff/retail/goods-received/new" label="Receive goods without an order" tour="receipts-new" />
+      </Gate>
+    );
+  }
   return (
     <Gate screen="goodsReceived" title="Goods received">
-      <Hint tour="goods-received-help">
-        Each delivery from a supplier is recorded here. Receive against an order from the order itself, or record a delivery that came with no order.
-        A wrong delivery is undone by voiding it and receiving it again correctly. Goods sent back to a supplier are recorded on a supplier credit note.
-        A delivery marked held is waiting for its freight and duty to be added as a landed cost.
-      </Hint>
+      <Hint tour="goods-received-help">{help}</Hint>
       <p className="cluster">
         <Link className="btn rt-primary" to="/staff/retail/goods-received/new" data-tour="receipts-new">Receive goods without an order</Link>
         <Link className="btn-sm" to="/staff/retail/purchase-orders">Purchase orders</Link>
@@ -64,7 +96,7 @@ export function GoodsReceivedPage() {
       <div data-tour="receipts-search">
         <SearchBox id="search-receipts" label="Search by receipt, order, delivery note or supplier" search={search} fetching={list.finding} count={list.query.data ? list.rows.length : undefined} more={list.query.hasNextPage} />
         {/* Issue #1321 (ADR-196): every delivery under the search and status on screen; the search is kept masked. */}
-        <ExportButton exportKey="retail.export.goods_received" what="the deliveries on screen" params={{ q: query || undefined, status: status || undefined }} />
+        {exporting}
         <label htmlFor="receipts-status">Show</label>
         <select id="receipts-status" value={status} onChange={(e) => setStatus(e.target.value)}>
           <option value="">All deliveries</option>

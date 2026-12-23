@@ -1038,6 +1038,11 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   page (`MoneyPage` in `areas/staff/tab-pages.tsx`) opens with Bank cash, Save, Expense and Advance as `Tile`s, from
   `moneyShortcuts` in `areas/staff/tabs.tsx`, each shown by its entry page's `canUse` (`recordBanking`, `recordSavings`,
   `recordExpense`, `recordAdvance`) and opening that page; tour `page-money` v4 (step `shortcuts`). Tests: `tabs.dom.test.tsx`.
+- **Built (Orders and the wholesale lists on the phone header, issue #1402, ADR-216, FR-UXN-19):** PWA only, no migration, no API
+  change, no permission. Orders, Supplier payments, Documents, Quotations, Purchase orders, Goods received and Supplier invoices are in
+  `LIST_SCREENS` and draw `RecordHeader`, `RecordLines` and `ListFoot` (`retail/phone-list.tsx`) below 720px; `chipsFor` makes their
+  chips and `keepWithin` keeps the last answer across a filter but never across shops. `DocumentCard` and `QuotationCard` take `bare`
+  for the kit's Sheet. Tests: `trade-lists-phone.dom.test.tsx`, `layout/shop-lists.layout.test.ts`.
 - **Built (Items and Customers who owe on the phone header, issue #1402, ADR-216, FR-UXN-19):** PWA only, no migration, no API
   change, no permission. Both are in `LIST_SCREENS`; `ListBack` draws the arrow on every such list that is
   no tab of the session (`staffTabs`). `ItemLines` and
@@ -1046,6 +1051,11 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   Add an item on a phone; `AddHere` (`screen-link.tsx`) is the round + for a form on the page itself, and
   `retail/phone-list.tsx` holds what these lists share. `ListHeader` leaves the chips row out when there is nothing to filter.
   Tests: `shop-lists-phone.dom.test.tsx`, `layout/shop-lists.layout.test.ts`.
+- **Built (My stock by category in one line, issue #1444, FR-UXN-19):** PWA only, no migration, no API change, no permission. On a
+  phone `GroupedStock` draws `WorthLines` (`retail/stock-worth.tsx`) and gives the amounts' widths to `WorthHeadings` in `ListHeader`;
+  `PickMenu` (`app/ui/PickMenu.tsx`) is the one-tap menu, `GroupPick` (`retail/group-pick.tsx`) the same for `ListGroupBy` and the
+  sales `GroupBy`, with the full grouping behind More choices. `filtersOf` names every filter an export carries in its sheet. `ExportButton` stands in the bar's `BarToolsSlot` (`app/ui/bar-tools.tsx`) where there is one; `ExportPlaces` names
+  its shops. Tests: `stock-phone.dom.test.tsx`, `group-pick.test.ts`, `layout/stock-grouped.layout.test.ts`.
 - **Built (the phone header of My stock, issue #1395, ADR-216, FR-UXN-19):** PWA only, no migration, no API change, no
   permission. On a phone `StaffBar` has one row on the screens of `LIST_SCREENS` (`areas/staff/page-menu.tsx`, My stock alone so
   far): the menu, the shop picker, the account; `PageTop` then draws no breadcrumb, help or shop label, and `PageMenu` puts

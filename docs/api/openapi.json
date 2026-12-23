@@ -1441,6 +1441,11 @@
           "text" : {
             "description" : "What to tell the person when it may not, else null",
             "type" : "string"
+          },
+          "used" : {
+            "description" : "Questions the business has asked today",
+            "format" : "int32",
+            "type" : "integer"
           }
         }
       },

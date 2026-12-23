@@ -62,6 +62,9 @@ passed. The issue asked how strict the wording can be while an answer still read
      snapshot still held those loans as late. A real lender records payments days late all the time. `Positions.lateOn` takes the schedules
      and the payments by the day they were made, leaves out a payment that was reversed and a loan whose bring-in was undone, and answers nothing for a day on which BMS did not
      hold the whole book. The morning brief and Explain this use it too.
+   - **A payment is told of its loan** (issue #1457). "All recorded payments come to ..." stood right after a running loan on which nothing
+     was paid: the money was that of two closed ones. `LoanRecords.Story` gives payments and habits loan by loan, and `AskLookups` tells
+     the running loan first, each by itself where there are several, and other loans only as such.
 4. **Lookups are thin and run as the person.** `LoanRecords` (`lending.insights`), `LendingPerformance` and `LoanWatchFindings`
    resolve the caller's own scope on every call, as the screens do, in short read-only transactions under row-level security. An input
    is checked: a code must be one this conversation gave, a day a day. Savings and investments also need `lending.savings.read` and

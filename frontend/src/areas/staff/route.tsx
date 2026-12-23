@@ -19,6 +19,9 @@ import { TourProvider } from '../../tour/host';
 import { CrumbProvider } from '../../components/breadcrumbs';
 import { icons } from '../../components/icons';
 import { MenuItemLink, SideMenu, SideNav, useCloseMenu, useIsPhone } from '../../components/side-menu';
+import { ExportPlaces } from '../../app/ui/ExportButton';
+import { placesOfExport } from './page-scope';
+import { BarToolsSlot } from '../../app/ui/bar-tools';
 import { BusyButton } from '../../app/ui/BusyButton';
 import { RefreshButton } from '../../app/refresh-button';
 import { BackArrow } from '../../app/back';
@@ -379,6 +382,7 @@ function StaffLayout() {
 
   return (
     <StaffContext.Provider value={{ me: profile, branch, chooseBranch: choose, signOut: () => void signOut(), signingOut }}>
+      <ExportPlaces.Provider value={(params) => placesOfExport(profile, params)}>
       <OfflineProvider value={offline}>
       <TourProvider me={profile} saveProgress={!mock} hold={firstOpen}>
         <CrumbProvider>
@@ -429,6 +433,7 @@ function StaffLayout() {
         </CrumbProvider>
       </TourProvider>
       </OfflineProvider>
+      </ExportPlaces.Provider>
     </StaffContext.Provider>
   );
 }
@@ -615,6 +620,7 @@ export function StaffBar({
             <StaffDrawer me={me} branch={branch} onBranch={onBranch} busy={busy} onSignOut={onSignOut} />
             <BranchTitle me={me} branch={branch} onChoose={onBranch} />
             <SyncStatus quiet opener={openSync} />
+            <BarToolsSlot />
             <TopMenu me={me} busy={busy} onSignOut={onSignOut} onSignOutEverywhere={onSignOutEverywhere} onMyDetails={onMyDetails} signOut={signOutInBar} page={<PageMenu me={me} openSync={openSync} />} />
           </div>
         </header>

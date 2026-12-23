@@ -13,8 +13,9 @@ import { methodWords } from './payables-state';
 import { Facts, MoreButton, ReasonPanel, StatusBadge, SupplierOwed, useActionKeys, useCursorList } from './purchasing-ui';
 import { showDate } from './transfers';
 import { WORDS } from '../../../app/glossary';
-import { Gate, Problem, Money, useBranchName, useToast } from './ui';
-import { BranchLink } from './screen-link';
+import { Gate, Problem, Money, useBranchName, useIsPhone, useToast } from './ui';
+import { AddButton, BranchLink, ScreenLink } from './screen-link';
+import { ListFoot, ListPending, RecordHeader, RecordLines, chipsFor } from './phone-list';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { Hint } from '../../../app/ui/Hint';
 
@@ -48,11 +49,44 @@ export function SupplierPaymentsPage() {
   const nameOf = useBranchName();
   const [status, setStatus] = useState('');
   const list = useCursorList(['retail', 'supplier-payments', query, status], (cursor, signal) => retail.listSupplierPayments({ query, status, cursor, signal }));
+  const phone = useIsPhone();
+  const help = 'Money paid to suppliers. A payment clears the oldest supplier invoices and stock bought on credit first, unless you choose what it pays.';
+  const exporting = <ExportButton exportKey="retail.export.supplier_payments" what="the payments on screen" params={{ q: query || undefined, status: status || undefined }} />;
+  if (phone) {
+    const heads: [string, string, string] = [WORDS.paidHow, 'Paid on', 'Amount'];
+    return (
+      <Gate screen="supplierPayments" title="Supplier payments" quietTitle>
+        <RecordHeader
+          id="search-payments" label="Search by payment number, reference or supplier" nouns={['payment', 'payments']} search={search} fetching={list.finding} count={list.query.data ? list.rows.length : undefined} more={list.query.hasNextPage}
+          chips={chipsFor([{ value: 'posted', label: 'Paid' }, { value: 'reversed', label: 'Reversed' }], status, '', setStatus)} heads={heads} tour="payments-search"
+        />
+        {exporting}
+        {list.query.isPending && <ListPending paused={list.query.fetchStatus === 'paused'} />}
+        <Problem error={list.query.error} />
+        {list.query.data && list.rows.length === 0 && (query ? <NoResults term={query} onClear={search.clear} noun="payments" /> : <p className="empty-state">{status ? 'No payments like that. Tap the chip to see every payment.' : 'No payments to suppliers yet. Tap + to pay a supplier.'}</p>)}
+        <div data-tour="payments-list">
+          <SearchResults fetching={list.finding}>
+            <RecordLines
+              label="Supplier payments" heads={heads} to={(id) => ({ to: '/staff/retail/supplier-payments/$paymentId', params: { paymentId: id } })}
+              lines={list.rows.map((p) => ({
+                id: p.id ?? '', name: p.supplier_name, note: p.payment_no ?? '', more: [p.reference && `reference ${p.reference}`, nameOf(p.branch_id)].filter(Boolean).join(', '), first: methodWords(p.method), second: showDate(p.paid_on), amount: p.amount_minor ?? 0,
+                warning: p.status === 'reversed' ? 'Reversed' : undefined,
+              }))}
+            />
+          </SearchResults>
+        </div>
+        <MoreButton list={list} noun="payments" />
+        <ListFoot>
+          <Hint full tour="payments-help">{help}</Hint>
+          <ScreenLink screen="supplierPayables" to="/staff/retail/supplier-payables">What you owe suppliers</ScreenLink>
+        </ListFoot>
+        <AddButton screen="supplierPayments" to="/staff/retail/supplier-payments/new" label="Pay a supplier" tour="payments-new" />
+      </Gate>
+    );
+  }
   return (
     <Gate screen="supplierPayments" title="Supplier payments">
-      <Hint tour="payments-help">
-        Money paid to suppliers. A payment clears the oldest supplier invoices and stock bought on credit first, unless you choose what it pays.
-      </Hint>
+      <Hint tour="payments-help">{help}</Hint>
       <p className="cluster">
         <Link className="btn rt-primary" to="/staff/retail/supplier-payments/new" data-tour="payments-new">Pay a supplier</Link>
         <Link className="btn-sm" to="/staff/retail/supplier-payables">What you owe suppliers</Link>
@@ -69,7 +103,7 @@ export function SupplierPaymentsPage() {
         </select>
       </div>
       {/* Issue #1317 (ADR-196): every payment under the search and the status on screen; the search is kept masked. */}
-      <ExportButton exportKey="retail.export.supplier_payments" what="the payments on screen" params={{ q: query || undefined, status: status || undefined }} />
+      {exporting}
       {list.query.data && list.rows.length === 0 && (query ? <NoResults term={query} onClear={search.clear} noun="payments" /> : <p className="empty-state">No payments to suppliers yet. Record one with Pay a supplier.</p>)}
       <div data-tour="payments-list">
         <SearchResults fetching={list.finding}>

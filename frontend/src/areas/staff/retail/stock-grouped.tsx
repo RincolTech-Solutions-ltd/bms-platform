@@ -6,6 +6,8 @@ import { icons } from '../../../components/icons';
 import { useStaff } from '../context';
 import { ListChain, type LevelDrawn, type ListExport, type ListViewState, type TreeKind } from './list-chain';
 import { STOCK_PLURALS, itemsWord, type ListSelection } from './list-chain-state';
+import { ordinaryCase } from './naming-rules';
+import { WorthLines, type WorthHeads } from './stock-worth';
 import { money, useBranchName } from './ui';
 import { useUnderTheBars } from './under-the-bars';
 
@@ -76,14 +78,11 @@ interface Covers { shop: string; category?: string }
  * The heading that stays in view (issue #1397): the shop or shops the totals cover, then the names of the amounts. On a narrow
  * line the shop's name is cut before the category's.
  */
-function Heading({ covers: { shop, category }, about, columns, now }: { covers: Covers; about: string; columns: Columns; /** On a phone, what is wrong while the top bar that says it is away: Offline, and how many wait (issue #1395). */ now?: ReactNode }) {
+function Heading({ covers: { shop, category }, about, columns }: { covers: Covers; about: string; columns: Columns }) {
   useUnderTheBars();
   return (
-    <>
-    {/* Where the heading stands in the page: a phone's list header gets small only once it is there (ListHeader, issue #1395). */}
-    <div data-list-start="" />
     <div className="sw-head">
-      <h2 className="sw-title"><span className="sw-covers">{category ? <><span className="sw-shop">{shop},</span> <span className="sw-category">{category}:</span></> : <span className="sw-shop">{shop}:</span>}</span> <span>{about}</span>{now && <span className="sw-now">{now}</span>}</h2>
+      <h2 className="sw-title"><span className="sw-covers">{category ? <><span className="sw-shop">{shop},</span> <span className="sw-category">{category}:</span></> : <span className="sw-shop">{shop}:</span>}</span> <span>{about}</span></h2>
       {count(columns) > 0 && (
         <div className="ps-headings" data-columns={count(columns)} aria-hidden="true">
           {columns.paid && <span>{WORDS.youPaid}</span>}
@@ -91,7 +90,6 @@ function Heading({ covers: { shop, category }, about, columns, now }: { covers: 
         </div>
       )}
     </div>
-    </>
   );
 }
 
@@ -106,7 +104,7 @@ function leftOut(closed: number, inactive: number): string | null {
 }
 
 /** One level: the heading, the total of everything in it, then a block for each category or shop. */
-function Worth({ at, covers, shops, narrowed, now }: { now?: ReactNode; at: LevelDrawn<StockChainLevel, StockSummaryGroup>; covers: Covers; shops: string; narrowed: boolean }) {
+function Worth({ at, covers, shops, narrowed }: { at: LevelDrawn<StockChainLevel, StockSummaryGroup>; covers: Covers; shops: string; narrowed: boolean }) {
   const { level, groups, total, closed, inactive, onAll, onOpen } = at;
   const some = total ?? groups[0];
   const columns: Columns = { paid: some?.cost_minor !== undefined, sell: some?.value_minor !== undefined };
@@ -117,19 +115,21 @@ function Worth({ at, covers, shops, narrowed, now }: { now?: ReactNode; at: Leve
   const everything = level === 'category' ? 'All categories' : shops;
   return (
     <>
-      <Heading covers={covers} about={about} columns={columns} now={now} />
+      <Heading covers={covers} about={about} columns={columns} />
       {count(columns) > 0 && <p className="hint sw-hint">Totals for {narrowed ? 'the items shown' : 'the stock on the shelf'}, not the price of one item.</p>}
       {missing && <p className="hint sw-hint">{missing}</p>}
       <ul className="ps-list" data-columns={count(columns)} aria-label={level === 'category' ? 'Categories' : 'Shops'}>
         {/* A copy saved on the phone before the server sent a total has none: the row then opens everything and says no figure. */}
         {onAll && <Row name={everything} group={total ?? {}} columns={total ? columns : NO_COLUMNS} onOpen={() => onAll(everything)} />}
-        {groups.map((g) => <Row key={g.key} name={g.label ?? g.key ?? ''} group={g} columns={columns} onOpen={() => onOpen(g)} />)}
+        {groups.map((g) => <Row key={g.key} name={titleOf(level, g)} group={g} columns={columns} onOpen={() => onOpen(g)} />)}
       </ul>
     </>
   );
 }
 
-const kindFor = (f: StockFilter, draw: (at: LevelDrawn<StockChainLevel, StockSummaryGroup>) => ReactNode): TreeKind<StockChainLevel, StockSummaryGroup> => ({
+const titleOf = (level: StockChainLevel, g: StockSummaryGroup) => (level === 'category' ? ordinaryCase(g.label ?? g.key ?? '') : (g.label ?? g.key ?? ''));
+
+const kindFor = (f: StockFilter, phone: boolean, draw: (at: LevelDrawn<StockChainLevel, StockSummaryGroup>) => ReactNode): TreeKind<StockChainLevel, StockSummaryGroup> => ({
   name: 'stock',
   plurals: STOCK_PLURALS,
   fetch: (level, chain, sel, page, signal) =>
@@ -137,7 +137,8 @@ const kindFor = (f: StockFilter, draw: (at: LevelDrawn<StockChainLevel, StockSum
       level, chain, signal, branchId: sel.branchId, categoryId: sel.categoryId ?? (f.categoryId || undefined), query: f.query, negativeOnly: f.negativeOnly,
       stockLevel: f.level || undefined, includeClosed: f.includeClosed, includeInactive: f.includeInactive, offset: page.offset,
     }),
-  title: (_level, g) => g.label ?? g.key ?? '',
+  title: titleOf,
+  noSearch: phone,
   // The rows are drawn below, with two amounts each.
   figures: () => ({}),
   draw,
@@ -157,29 +158,40 @@ function useCovers(view: ListViewState<StockChainLevel>): { shops: string; cover
     shops,
     coversOf: (sel) => ({
       shop: sel.branchId ? (opened('branch', sel.branchId) ?? nameOf(sel.branchId)) : shops,
-      category: sel.categoryId ? (opened('category', sel.categoryId) ?? 'One category') : undefined,
+      category: sel.categoryId ? ordinaryCase(opened('category', sel.categoryId) ?? 'One category') : undefined,
     }),
   };
 }
 
-export function GroupedStock({ view, filter, chain, range, enabled, renderRows, now }: {
+export function GroupedStock({ view, filter, chain, range, enabled, renderRows, onHeads, about }: {
   view: ListViewState<StockChainLevel>;
   filter: StockFilter;
   chain: StockChainLevel[];
   range: ListSelection;
   enabled: boolean;
   renderRows: (sel: ListSelection) => ReactNode;
-  now?: ReactNode;
+  /** On a phone, where the page's own header holds the headings (ListHeader): the widths of the amounts, none when there are none. */
+  onHeads?: (heads: WorthHeads | null) => void;
+  /** The filters that are on, in words, for the Export sheet. */
+  about: string[];
 }) {
   const { shops, coversOf } = useCovers(view);
   const narrowed = filter.query !== '' || filter.categoryId !== '' || filter.negativeOnly || filter.level !== '';
-  const kind = kindFor(filter, (at) => <Worth at={at} covers={coversOf(at.sel)} shops={shops} narrowed={narrowed} now={now} />);
+  const phone = onHeads !== undefined;
+  const kind = kindFor(filter, phone, (at) => (onHeads && at.groups.length > 0
+    ? <WorthLines label={at.level === 'category' ? 'Categories' : 'Shops'} groups={at.groups} total={at.total} nameOf={(g) => titleOf(at.level, g)} warningsOf={warningsOf} missing={leftOut(at.closed, at.inactive)} onAll={at.onAll} onOpen={at.onOpen} onHeads={onHeads} />
+    : <Worth at={at} covers={coversOf(at.sel)} shops={shops} narrowed={narrowed} />));
+  const inFile = (level: StockChainLevel | undefined, sel: ListSelection) => {
+    const { shop, category } = coversOf(sel);
+    const words = [...about, ...(category ? [category] : []), level === 'category' ? 'by category' : level === 'branch' ? 'by shop' : 'item by item', shop].join(', ');
+    return words.charAt(0).toUpperCase() + words.slice(1);
+  };
   return (
     // A new shop starts the list again, so its heading never stands over the last shop's totals.
     <ListChain<StockChainLevel, StockSummaryGroup>
       key={range.branchId ?? 'all'}
-      exporting={stockExport(filter)} kind={kind} filterKey={filter} chain={chain} enabled={enabled} view={view} rootLabel="Stock" range={range}
-      renderRows={(sel) => <><Heading covers={coversOf(sel)} about="items" columns={NO_COLUMNS} />{renderRows(sel)}</>}
+      exporting={{ ...stockExport(filter), about: inFile }} kind={kind} filterKey={filter} chain={chain} enabled={enabled} view={view} rootLabel="Stock" range={range}
+      renderRows={(sel) => <>{!phone && <Heading covers={coversOf(sel)} about="items" columns={NO_COLUMNS} />}{renderRows(sel)}</>}
     />
   );
 }

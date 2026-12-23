@@ -649,6 +649,41 @@ class AskBusinessIT extends LendingBookFixtures {
                 .containsExactly("Late money is UGX 540,000 today, UGX 540,000 more than on 23 November.");
     }
 
+    /** Issue #1457: one closed loan that was paid, and one that runs with nothing paid on it, of one person. */
+    @Test
+    void frAia19_whatWasPaidOnAClosedLoanIsNeverToldOfTheRunningOne() {
+        build(book(), t.headOffice());
+        UUID person = TestDatabase.owner()
+                .sql("SELECT member_id FROM lending_loans WHERE id = ?")
+                .param(runningLoanOf(3))
+                .query(UUID.class)
+                .single();
+        assertThat(TestDatabase.owner()
+                        .sql("UPDATE lending_loans SET member_id = ? WHERE tenant_id = ? AND status = 'closed'")
+                        .params(person, t.tenantId())
+                        .update())
+                .isEqualTo(1);
+        looksUp("one_borrower", "{\"member\": \"M1\"}");
+        script().then(r -> {
+            String numbers = found(r).getFirst()
+                    .lines()
+                    .filter(l -> l.contains("paid") || l.contains("No payment"))
+                    .map(l -> "\"" + l.substring(0, l.indexOf(':')) + "\"")
+                    .collect(java.util.stream.Collectors.joining(", "));
+            return reply(List.of(), "{\"lines\": [" + numbers + "], \"step\": \"\", \"cannot\": \"none\"}");
+        });
+        assertThat(lines(ask("what should I say to Test Borrower 03")))
+                .containsExactly(
+                        "No payment is recorded yet on the loan Test Borrower 03 has now.",
+                        "Another loan, now closed: UGX 600,000 paid, the last payment on 21 November.",
+                        "They have not fully paid the 1 instalment that fell due on the loan they have now, going by BMS.",
+                        "They paid 2 instalments on time and none late on other loans, going by BMS.",
+                        "They have paid off 1 loan in BMS, UGX 500,000 lent in all.");
+        JsonNode status = ok(send(HttpMethod.GET, "/api/v1/lending/advisor/ask", as(owner, OWNER, "*", null), null));
+        assertThat(status.get("used").asInt()).isEqualTo(1);
+        assertThat(status.get("left").asInt()).isEqualTo(2);
+    }
+
     private UUID runningLoanOf(int borrower) {
         return TestDatabase.owner()
                 .sql("SELECT l.id FROM lending_loans l JOIN lending_members m ON m.id = l.member_id"

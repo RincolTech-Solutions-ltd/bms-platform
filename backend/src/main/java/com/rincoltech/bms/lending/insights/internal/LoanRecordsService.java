@@ -444,35 +444,56 @@ class LoanRecordsService implements LoanRecords {
                 .params(p)
                 .query((rs, n) -> new long[] {rs.getLong("closed"), rs.getLong("amount"), rs.getLong("written_off")})
                 .single();
-        int[] past = jdbc.sql("""
-                        SELECT count(*) FILTER (WHERE si.status = 'paid' AND si.paid_on IS NOT NULL) AS paid,
+        Map<Boolean, Habit> habit = new LinkedHashMap<>();
+        jdbc.sql("""
+                        SELECT l.status = 'active' AS runs,
+                               count(*) FILTER (WHERE si.status = 'paid' AND si.paid_on IS NOT NULL) AS paid,
                                count(*) FILTER (WHERE si.status = 'paid' AND si.paid_on <= si.due_date) AS on_time,
-                               count(*) FILTER (WHERE l.status IN ('active', 'written_off') AND                        """ + " " + UNPAID + " > 0) AS unpaid " + """
+                               count(*) FILTER (WHERE l.status IN ('active', 'written_off') AND """ + " " + UNPAID + " > 0) AS unpaid " + """
                           FROM lending_schedule_items si JOIN lending_loans l ON l.id = si.loan_id
-                         WHERE si.due_date < :today AND""" + mine)
+                         WHERE si.due_date < :today AND""" + mine + " GROUP BY 1")
                 .params(p)
-                .query((rs, n) -> new int[] {rs.getInt("paid"), rs.getInt("on_time"), rs.getInt("unpaid")})
-                .single();
-        List<Object[]> payments = jdbc.sql(
-                        """
-                        SELECT t.value_date, sum(t.amount_minor) AS amount
-                          FROM lending_loan_transactions t JOIN lending_loans l ON l.id = t.loan_id
-                         WHERE t.txn_type IN ('repayment', 'recovery')""" + NOT_REVERSED + " AND" + mine + " GROUP BY t.value_date ORDER BY t.value_date DESC")
-                .params(p)
-                .query((rs, n) -> new Object[] {date(rs, "value_date"), rs.getLong("amount")})
+                .query((rs, n) -> habit.put(
+                        rs.getBoolean("runs"), new Habit(rs.getInt("paid"), rs.getInt("on_time"), rs.getInt("unpaid"))))
                 .list();
+        // Loan by loan: what was paid on one that is closed must never read as paid on the one that runs.
+        Map<UUID, PaidLoan> paid = new LinkedHashMap<>();
+        jdbc.sql("""
+                        SELECT t.loan_id, l.status, t.value_date, sum(t.amount_minor) AS amount
+                          FROM lending_loan_transactions t JOIN lending_loans l ON l.id = t.loan_id
+                         WHERE t.txn_type IN ('repayment', 'recovery')""" + NOT_REVERSED + " AND" + mine
+                        + " GROUP BY t.loan_id, l.status, t.value_date ORDER BY t.value_date DESC, t.loan_id")
+                .params(p)
+                .query((rs, n) -> paid.merge(
+                        id(rs, "loan_id"),
+                        new PaidLoan(
+                                id(rs, "loan_id"),
+                                switch (rs.getString("status")) {
+                                    case "active" -> "running";
+                                    case "written_off" -> "written_off";
+                                    case "restructured" -> "renewed";
+                                    default -> "closed";
+                                },
+                                rs.getLong("amount"),
+                                date(rs, "value_date"),
+                                rs.getLong("amount")),
+                        (last, before) -> new PaidLoan(
+                                last.loanId(),
+                                last.state(),
+                                last.minor() + before.minor(),
+                                last.lastOn(),
+                                last.lastMinor())))
+                .list();
+        Habit none = new Habit(0, 0, 0);
         return new Story(
                 memberId,
                 running(s, memberId),
                 (int) loans[0],
                 loans[1],
                 (int) loans[2],
-                past[0],
-                past[1],
-                past[2],
-                payments.stream().mapToLong(x -> (Long) x[1]).sum(),
-                payments.isEmpty() ? null : (LocalDate) payments.getFirst()[0],
-                payments.isEmpty() ? 0 : (Long) payments.getFirst()[1],
+                habit.getOrDefault(true, none),
+                habit.getOrDefault(false, none),
+                List.copyOf(paid.values()),
                 promises(s, memberId));
     }
 
