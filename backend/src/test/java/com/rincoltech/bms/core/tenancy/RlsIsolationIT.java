@@ -938,6 +938,13 @@ public class RlsIsolationIT {
                             arrears_minor, days_past_due, par_bucket)
                         VALUES (?, DATE '2026-01-15', ?, ?, ?, ?, 100000, 10000, 0, 0, 'current')
                         """).params(t.tenantId(), loan, t.headOffice(), user, product).update();
+        // The stored nights to work out again, and the one rewrite of a whole book (#1443).
+        owner.sql("INSERT INTO lending_snapshot_marks (tenant_id, loan_id, from_date) VALUES (?, ?, DATE '2026-01-15')")
+                .params(t.tenantId(), loan)
+                .update();
+        owner.sql("INSERT INTO lending_snapshot_rewrites (tenant_id) VALUES (?)")
+                .param(t.tenantId())
+                .update();
         owner.sql("INSERT INTO lending_insights_digest_settings (id, tenant_id) VALUES (?, ?)")
                 .params(UUID.randomUUID(), t.tenantId())
                 .update();

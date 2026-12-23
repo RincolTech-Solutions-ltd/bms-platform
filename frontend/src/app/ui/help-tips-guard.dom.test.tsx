@@ -139,11 +139,11 @@ describe('the help tips guard', () => {
     expect(screen.getByRole('region', { name: 'Appraisal' })).toBeTruthy();
   });
 
-  it('draws the tip on the Outstanding column of a loan schedule', () => {
+  it('draws the tip on the Still to pay column of a loan schedule', () => {
     const schedule = { currency: 'UGX', items: [{ no: 1, due_date: '2026-11-01', principal_due_minor: 100, interest_due_minor: 10, fees_due_minor: 0, total_due_minor: 110, total_paid_minor: 0, outstanding_minor: 110, status: 'due' }] } as LoanSchedule;
     show(<ScheduleTable schedule={schedule} currency="UGX" />);
     expect(tips('outstanding')).toHaveLength(1);
-    expect(screen.getByRole('columnheader', { name: 'Outstanding' })).toBeTruthy();
+    expect(screen.getByRole('columnheader', { name: 'Still to pay' })).toBeTruthy();
   });
 
   it('draws the tip beside the Collateral heading of a member', () => {

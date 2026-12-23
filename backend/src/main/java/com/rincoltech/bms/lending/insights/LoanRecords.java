@@ -73,6 +73,20 @@ public interface LoanRecords {
     Map<UUID, String> names(Collection<UUID> ids);
 
     /**
+     * Whom to call about these loans, by loan: only those whose number the caller may see ({@code lending.members.contact} in the
+     * loan's branch, ADR-064). For the screen alone, never for a prompt, a conversation or a log.
+     */
+    Map<UUID, Contact> contacts(Collection<UUID> loanIds);
+
+    record Contact(String name, String phone) {
+
+        @Override
+        public String toString() {
+            return "Contact[]";
+        }
+    }
+
+    /**
      * @param branches the open branches the caller sees, by id with their names, in the business's order
      * @param everything the caller sees every branch and every officer's loans; when false, no sentence may say more than that
      * @param places how many branches the caller sees, closed ones too
@@ -144,13 +158,28 @@ public interface LoanRecords {
     record Promise(UUID loanId, UUID memberId, LocalDate on, long minor) {}
 
     /**
+     * What was paid on one loan, never mixed with another.
+     *
+     * @param state {@code running}, {@code closed}, {@code written_off} or {@code renewed} into another loan
+     * @param lastMinor what was paid on {@code lastOn}, the day of the last payment
+     */
+    record PaidLoan(UUID loanId, String state, long minor, LocalDate lastOn, long lastMinor) {}
+
+    /**
+     * How instalments that fell due before today were paid.
+     *
+     * @param paid those paid in full
+     * @param onTime those of them paid in full on or before their day
+     * @param unpaid those not paid in full, a written off loan's included
+     */
+    record Habit(int paid, int onTime, int unpaid) {}
+
+    /**
      * @param finished loans paid off
      * @param finishedMinor the principal of those
      * @param writtenOff loans written off
-     * @param past instalments that fell due before today and are paid in full, over every loan
-     * @param pastOnTime those of them paid in full on or before their day
-     * @param pastUnpaid instalments that fell due before today and are not paid in full, a written off loan's included
-     * @param paidMinor everything the member ever paid on loans
+     * @param now on the loans that run; {@code earlier} on all others
+     * @param paid the loans something was paid on, the latest payment first
      */
     record Story(
             UUID memberId,
@@ -158,12 +187,9 @@ public interface LoanRecords {
             int finished,
             long finishedMinor,
             int writtenOff,
-            int past,
-            int pastOnTime,
-            int pastUnpaid,
-            long paidMinor,
-            LocalDate lastPaidOn,
-            long lastPaidMinor,
+            Habit now,
+            Habit earlier,
+            List<PaidLoan> paid,
             List<Promise> promises) {}
 
     /**

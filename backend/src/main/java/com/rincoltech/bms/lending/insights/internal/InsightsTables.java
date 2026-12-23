@@ -183,7 +183,7 @@ class InsightsTables {
                       JOIN lending_loans l ON l.id = si.loan_id
                       JOIN lending_members m ON m.id = l.member_id
                      WHERE si.due_date BETWEEN :from AND :to
-                       AND l.disbursed_on IS NOT NULL
+                       AND l.disbursed_on IS NOT NULL AND l.status <> 'cancelled'
                        AND (l.written_off_on IS NULL OR l.written_off_on >= :from)
                        AND (l.restructured_on IS NULL OR si.due_date <= l.restructured_on)
                        AND (l.closed_on IS NULL OR l.closed_on >= :from)""",

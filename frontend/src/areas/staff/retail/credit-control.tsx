@@ -17,7 +17,7 @@ import { KeyFigure, KeyFigureRow } from '../../../app/ui/KeyFigure';
 import { showRange } from '../../../app/ui/PeriodPicker';
 import { Hint } from '../../../app/ui/Hint';
 import { ListFilter } from '../../../app/ui/ListHeader';
-import { NothingIn, PeriodButton, ReportTools } from '../../../app/ui/ReportHead';
+import { NothingIn, PeriodButton } from '../../../app/ui/ReportHead';
 import { useRemembered, useReportDays } from './remembered';
 import { SaleLink } from './screen-link';
 import { Amounts } from '../../../components/Amounts';
@@ -62,7 +62,6 @@ export function CreditControlView({ data, nameOf, sort, accounts = false, days }
         {/* Issue #1401: a closed shop is in no picker, so its part of the sum is named here. */}
         {(data.closed_shops ?? []).map((c) => <KeyFigureRow key={c.branch_id} label={`Of it, at ${c.name} (closed)`} value={money(c.owed_minor ?? 0)} />)}
       </KeyFigure>
-      {phone && <ReportTools />}
       <p><ToSales credit>See the credit sales</ToSales></p>
       <p className="hint">{data.buyer_count ?? 0} {data.buyer_count === 1 ? 'buyer owes' : 'buyers owe'} this, as of {showDate(data.as_of)}. Days are counted from the due date; a sale with no due date counts as not yet due.</p>
       {(!phone || (totals.owed_minor ?? 0) !== 0) && <Section title="Ageing">
@@ -192,7 +191,7 @@ export function CreditControlPage() {
     </>
   );
   // What is owed is always as of today: the days choose only the payments, so on a phone their button stands beside them.
-  const head = phone && <ListFilter holds="credit-sort" on={Number(sort !== 'amount') + Number(top !== 20)} done="Show who owes" onClear={() => { setSort('amount'); setTop(20); }}>{choices}</ListFilter>;
+  const head = phone && <ListFilter tour="credit-sort" on={Number(sort !== 'amount') + Number(top !== 20)} done="Show who owes" onClear={() => { setSort('amount'); setTop(20); }}>{choices}</ListFilter>;
   return (
     <Gate screen="creditControl" title="Credit control" wide head={head}>
       {!phone && (

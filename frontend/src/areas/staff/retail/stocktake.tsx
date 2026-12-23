@@ -132,7 +132,7 @@ export function StocktakeReview({ stocktake, onCommit, busy, units, packs, saveL
                     </td>
                   </tr>
                   {asked.includes(id) && (
-                    <tr className="count-drop-row">
+                    <tr className="count-drop-row row-detail">
                       <td colSpan={4}>
                         <div className="alert alert-warning entry-warning" data-testid={`count-drop-${id}`}>
                           <span className="entry-warning-icon" aria-hidden="true">{icons.warning}</span>

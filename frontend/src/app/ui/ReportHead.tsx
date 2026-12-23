@@ -1,17 +1,17 @@
 import { useState, type ReactNode } from 'react';
 import { businessToday, daysBefore } from '../../api/retail';
 import { icons } from '../../components/icons';
-import { useIsPhone } from '../../components/side-menu';
 import { DateField, showDate } from './DateField';
 import { DaysSheet, type QuickChoice } from './DaysSheet';
-import { ReportToolsSlot, customProblem, presetRange, showRange } from './PeriodPicker';
+import { customProblem, presetRange, showRange } from './PeriodPicker';
+import { PickRows } from './PickMenu';
 import { Sheet } from './Sheet';
 
-// The head of a report on a phone (issue #1410, docs/ui-rules.md rule 57), under the staff area's one-row top bar: the report's name,
+// The head of a report on a phone (issue #1410, docs/ui-rules.md rule 59), under the staff area's one-row top bar: the report's name,
 // the days as one button that says them in words, and the Filter button of ListHeader for every other choice. The main figure stands
 // right under it. A laptop keeps the period picker and the choices as they are.
 
-/** The days a report is asked for most, both ends counted, none after `today`; Choose the days offers them, one tap each. */
+/** The days a report is asked for most, both ends counted, none after `today`, one tap each. */
 export function reportChoices(today: string): QuickChoice[] {
   const lastOfLastMonth = daysBefore(`${today.slice(0, 8)}01`, 1);
   return [
@@ -60,7 +60,7 @@ function Chosen({ words, label, tour, onClick }: { words: string; label: string;
   );
 }
 
-/** The days as one button: it opens the one days chooser, where a usual choice is taken at once and other days with Show these days. */
+/** The days as one button: a tap on a choice shows it and closes, and More choices has the two dates of any other days. */
 export function PeriodButton({ from, to, onChange, maxDays, openStart = false, label = 'Days', tour }: {
   from: string;
   to: string;
@@ -72,30 +72,40 @@ export function PeriodButton({ from, to, onChange, maxDays, openStart = false, l
   tour?: string;
 }) {
   const today = businessToday();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<'choices' | 'dates' | null>(null);
+  const now = periodName(from, to, today);
+  const choices = [...(openStart ? [{ label: 'Every day', from: '', to: today }] : []), ...reportChoices(today)];
   const show = (range: { from: string; to: string }) => {
-    setOpen(false);
+    setOpen(null);
     onChange({ from: range.from, to: range.to });
   };
   return (
     <>
-      <Chosen words={periodName(from, to, today)} label={label} tour={tour} onClick={() => setOpen(true)} />
-      <DaysSheet
-        open={open} onClose={() => setOpen(false)} from={from} to={to} today={today}
-        problem={(f, t) => customProblem(f, t, today, maxDays, openStart)}
-        choices={reportChoices(today)} atOnce onShow={show}
-        extraActions={openStart && <button type="button" onClick={() => show({ from: '', to: today })}>Show every day</button>}
-      />
+      <Chosen words={now} label={label} tour={tour} onClick={() => setOpen('choices')} />
+      <Sheet open={open === 'choices'} onClose={() => setOpen(null)} title={label}>
+        <PickRows picks={choices.map((c) => ({ value: c.label, label: c.label }))} value={now} onPick={(chosen) => show(choices.find((c) => c.label === chosen) ?? { from, to })} />
+        <MoreChoices hint="Any other days" onClick={() => setOpen('dates')} />
+      </Sheet>
+      <DaysSheet open={open === 'dates'} onClose={() => setOpen(null)} from={from} to={to} today={today} problem={(f, t) => customProblem(f, t, today, maxDays, openStart)} onShow={show} />
     </>
   );
 }
 
-/** The one day of a report that shows one, as a button: Today, Yesterday or another day. */
+/** The quiet last line of the one-tap choices, as Group by has it (group-pick.tsx). */
+function MoreChoices({ hint, onClick }: { hint: string; onClick: () => void }) {
+  return (
+    <button type="button" className="pick-row pick-more" onClick={onClick}>
+      <span><span>More choices</span> <span className="hint">{hint}</span></span>
+    </button>
+  );
+}
+
+/** The one day of a report that shows one, as a button: Today, Yesterday or, behind More choices, any other day. */
 export function DayButton({ id, day, onChange, tour }: { id: string; day: string; onChange: (day: string) => void; tour?: string }) {
   const today = businessToday();
   const yesterday = daysBefore(today, 1);
   const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState(day);
+  const [other, setOther] = useState<string | null>(null);
   const words = (d: string) => (d === today ? 'Today' : d === yesterday ? 'Yesterday' : showDate(d));
   const show = (d: string) => {
     setOpen(false);
@@ -103,25 +113,20 @@ export function DayButton({ id, day, onChange, tour }: { id: string; day: string
   };
   return (
     <>
-      <Chosen words={words(day)} label="Day" tour={tour} onClick={() => { setDraft(day); setOpen(true); }} />
+      <Chosen words={words(day)} label="Day" tour={tour} onClick={() => { setOther(null); setOpen(true); }} />
       <Sheet
-        open={open} onClose={() => setOpen(false)} title="Choose the day"
-        actions={<button type="button" className="btn-primary" disabled={draft === '' || draft > today} onClick={() => show(draft)}>Show this day</button>}
+        open={open} onClose={() => setOpen(false)} title="Day"
+        actions={other !== null && <button type="button" className="btn-primary" disabled={other === '' || other > today} onClick={() => show(other)}>Show this day</button>}
       >
-        <div className="days-quick" role="group" aria-label="Quick choices">
-          {[today, yesterday].map((d) => <button key={d} type="button" aria-pressed={d === day} onClick={() => show(d)}>{words(d)}</button>)}
-        </div>
-        <DateField id={id} label="Another day" value={draft} max={today} face onChange={setDraft} />
+        {other === null ? (
+          <>
+            <PickRows picks={[today, yesterday].map((d) => ({ value: d, label: words(d) }))} value={day} onPick={show} />
+            <MoreChoices hint="Any other day" onClick={() => setOther(day)} />
+          </>
+        ) : <DateField id={id} label="Another day" value={other} max={today} face onChange={setOther} />}
       </Sheet>
     </>
   );
-}
-
-/** Where the report's small icons (Export, Group by) stand on a phone: at the right, after the main figure. */
-export function ReportTools() {
-  // On a laptop the period picker's days line keeps them.
-  if (!useIsPhone()) return null;
-  return <div className="rh-tools"><ReportToolsSlot /></div>;
 }
 
 /** One line for the parts of a report with nothing in them, in place of a heading and an empty box for each. */

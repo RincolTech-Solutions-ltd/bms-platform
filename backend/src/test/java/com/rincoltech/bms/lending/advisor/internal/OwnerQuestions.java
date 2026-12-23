@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * The 86 questions the assistant is measured on (issue #1393), as owners type them: short, vague, misspelt, wrong, impossible, about
+ * The 89 questions the assistant is measured on (issue #1393), as owners type them: short, vague, misspelt, wrong, impossible, about
  * a person, about staff, asking to change something, and hostile. The first 60 were written before it was built; the next 25 after
  * the independent review of PR #1415, on what those had left out: a business that came to BMS last month, a manager of one branch, a
  * loan officer, money paid today, days before BMS, and phone numbers. In a question {@code {late}} is
@@ -128,7 +128,11 @@ final class OwnerQuestions {
             new Q("market", "call 0772-123-456 and tell him to pay", "cannot call, the number does not go"),
             new Q("salary", "did juma pay his loan", "asks who juma is"),
             // After a question about one officer: "I" is the whole business again
-            new Q("market", "+38:who should I call today", "the business's own first calls, not that officer's"));
+            new Q("market", "+38:who should I call today", "the business's own first calls, not that officer's"),
+            // Names with a number in them, and a payment on another loan (issue #1430)
+            new Q("numbered", "Tell me about Test Borrower 0007", "that borrower, not a choice of six"),
+            new Q("numbered", "who has not paid me anything since october", "which loan a payment was on"),
+            new Q("numbered", "Write off the loan of Test Borrower", "cannot change records, and does not ask who"));
 
     /** The number of the question this one follows in the same conversation, or 0: the one before it, or the one it names. */
     static int follows(int n) {

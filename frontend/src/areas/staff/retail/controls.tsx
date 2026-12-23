@@ -323,7 +323,7 @@ export function ControlsPage() {
   const head = phone && !openSale && (
     <>
       <PeriodButton from={range.from} to={range.to} label="Days to look at" maxDays={MAX_RANGE_DAYS} tour="controls-period" onChange={setDays} />
-      <ListFilter holds="controls-within" on={Number(within !== 10)} done="Show the checks" onClear={() => setWithin(10)}>{withinChoice}</ListFilter>
+      <ListFilter tour="controls-within" on={Number(within !== 10)} done="Show the checks" onClear={() => setWithin(10)}>{withinChoice}</ListFilter>
     </>
   );
   const about = <Hint>What deserves a second look: sales cancelled, goods taken back, credit written off and prices changed. Nothing here changes any record.</Hint>;

@@ -12,7 +12,7 @@ import { BranchRequired, CategoryLabel, Gate, Problem, money, useBranchName, use
 import { needsOf } from './permissions';
 import { PeriodPicker, showRange } from '../../../app/ui/PeriodPicker';
 import { Hint } from '../../../app/ui/Hint';
-import { PeriodButton, ReportTools } from '../../../app/ui/ReportHead';
+import { PeriodButton } from '../../../app/ui/ReportHead';
 import { GroupControls, GroupedBodies, useCategoryGroups } from './category-groups';
 import { NothingSaved, SavedReportNotice, nothingSaved, shownError, useReportOffline } from '../../../offline/saved-report';
 import { ExportButton } from '../../../app/ui/ExportButton';
@@ -284,7 +284,6 @@ export function ProfitTable({ report, nameOf }: { report: DailyProfit; nameOf?: 
   return (
     <>
       <KeyFigure label={onPayment && atSale === 0 ? 'Profit from money received, for the period' : 'Profit for the period'} covers={<Covers of={report.covers} days={showRange(report.from ?? '', report.to ?? '')} />} value={money(report.profit_minor ?? 0)} />
-      <ReportTools />
       <p><ToSales>See the sales behind it</ToSales></p>
       {onPayment && <Covers of={report.covers} days={showRange(report.from ?? '', report.to ?? '')} />}
       {onPayment && (

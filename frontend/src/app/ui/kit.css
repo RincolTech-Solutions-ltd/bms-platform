@@ -662,7 +662,7 @@ button.list-row:focus-visible {
 }
 
 .key-figure-value {
-  /* Smaller only where the phone is too narrow for the amount in one piece (rule 56); amounts.css makes the figure its container. */
+  /* Smaller only where the phone is too narrow for the amount in one piece (rule 58); amounts.css makes the figure its container. */
   font-size: min(var(--text-display), 11cqi);
   font-weight: var(--weight-display);
   line-height: var(--leading-tight);
@@ -964,14 +964,59 @@ button.period-days {
   height: 22px;
 }
 
-/* Export's two choices (issue #1243): the format on one line, what it is for under it, the whole row a tap target. */
-.rt-export-choice {
+/* Export's two choices (issue #1243): the file's icon, the format and what it is for, the whole row a tap target. */
+.export-about {
+  margin-top: 0;
+}
+
+.export-choices {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rt-export-choice,
+.rt-export-choice:hover:not(:disabled) {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--space-4);
   width: 100%;
-  min-height: var(--tap);
+  min-height: 4.125rem;
+  padding: var(--space-2) 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-text);
   text-align: left;
+}
+
+.rt-export-choice .hint {
+  display: block;
+  margin: 0;
+  font-weight: var(--weight-regular);
+}
+
+.file-icon {
+  flex: none;
+  width: 34px;
+  height: 42px;
+  fill: var(--color-file-pdf);
+}
+
+.file-icon[data-format='xlsx'] {
+  fill: var(--color-file-sheet);
+}
+
+.file-icon-fold {
+  fill: var(--color-on-file);
+  opacity: 0.45;
+}
+
+.file-icon text {
+  fill: var(--color-on-file);
+  font-size: 11px;
+  font-weight: var(--weight-bold);
 }
 
 .report-tool[aria-pressed='true'] {

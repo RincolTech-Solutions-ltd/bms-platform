@@ -1,6 +1,6 @@
 import type { Page } from 'playwright';
 
-// What a layout test asks of the amounts on a page (issue #1409, docs/ui-rules.md rule 56).
+// What a layout test asks of the amounts on a page (issue #1409, docs/ui-rules.md rule 58).
 
 /** Writes the largest amount over every amount in the page, then says which of them stand on two lines or run off the phone. */
 export async function offenders(page: Page): Promise<{ seen: number; bad: string[]; links: string[] }> {

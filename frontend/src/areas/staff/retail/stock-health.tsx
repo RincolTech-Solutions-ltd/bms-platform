@@ -12,7 +12,7 @@ import { DamageShareSection } from './damage-share';
 import { Gate, Problem, money, useBranchName, useBranchView, useIsPhone } from './ui';
 import { Hint } from '../../../app/ui/Hint';
 import { ListFilter } from '../../../app/ui/ListHeader';
-import { NothingIn, PeriodButton, ReportTools } from '../../../app/ui/ReportHead';
+import { NothingIn, PeriodButton } from '../../../app/ui/ReportHead';
 import { useRemembered, useReportDays } from './remembered';
 import { ExportButton } from '../../../app/ui/ExportButton';
 import { Amounts } from '../../../components/Amounts';
@@ -111,7 +111,6 @@ export function StockHealthView({ data, nameOf, range = {}, days }: { data: Stoc
         <CoverTable rows={reorder.items ?? []} nameOf={nameOf} reorder />
         {(reorder.total ?? 0) > (reorder.items ?? []).length && <p className="hint">Showing {(reorder.items ?? []).length} of {reorder.total}. Raise the Top number to see more.</p>}
       </Section>
-      {phone && <ReportTools />}
       {shown(cover.items) && <Section title="How long the stock lasts" hint="If sales go on at the pace of the last 30 days. The lowest first. Items with no sale in 30 days are not listed.">
         <CoverTable rows={cover.items ?? []} nameOf={nameOf} reorder={false} />
       </Section>}
@@ -235,7 +234,7 @@ export function StockHealthPage() {
     </>
   );
   // The days choose only what was used, damaged and found missing, so on a phone their button stands there, not over the list.
-  const head = phone && <ListFilter holds="health-buy" on={Number(lead !== 14) + Number(cover !== 30) + Number(top !== 10)} done="Show the stock" onClear={() => { setLead(14); setCover(30); setTop(10); }}>{choices}</ListFilter>;
+  const head = phone && <ListFilter tour="health-buy" on={Number(lead !== 14) + Number(cover !== 30) + Number(top !== 10)} done="Show the stock" onClear={() => { setLead(14); setCover(30); setTop(10); }}>{choices}</ListFilter>;
   return (
     <Gate screen="stockHealth" title="Stock health" wide head={head}>
       {!phone && <div data-tour="health-range"><DateRange from={from} to={to} onChange={days.set} /></div>}

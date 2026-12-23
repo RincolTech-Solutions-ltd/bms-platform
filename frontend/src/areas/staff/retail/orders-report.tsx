@@ -7,7 +7,7 @@ import { BuyerLink } from './screen-link';
 import { Covers } from '../covers';
 import { Choice } from './analytics-ui';
 import { Gate, Problem, money, useBranchName, useBranchView, useIsPhone } from './ui';
-import { ListFilter } from '../../../app/ui/ListHeader';
+import { PickMenu } from '../../../app/ui/PickMenu';
 import { KeyFigure, KeyFigureRow } from '../../../app/ui/KeyFigure';
 import { PeriodButton } from '../../../app/ui/ReportHead';
 import { useRemembered, useReportDays } from './remembered';
@@ -50,12 +50,7 @@ export function OrdersReportPage() {
     </div>
   );
   const grouping = <Choice id="orders-group" label="Group by" value={groupBy} options={GROUPS} onChange={setGroupBy} />;
-  const head = phone && (
-    <>
-      <PeriodButton from={from} to={to} onChange={days.set} tour="orders-report-range" />
-      <ListFilter holds="orders-report-group" on={Number(groupBy !== 'day')} done="Show the fees" onClear={() => setGroupBy('day')}>{grouping}</ListFilter>
-    </>
-  );
+  const head = phone && <PeriodButton from={from} to={to} onChange={days.set} tour="orders-report-range" />;
   // On a phone the orders cancelled are a row of the main figure, and their part shows only when there are some (issue #1410).
   const nothingCancelled = phone && cancelled.data !== undefined && (cancelled.data.items ?? []).length === 0;
   return (
@@ -82,6 +77,7 @@ export function OrdersReportPage() {
                 { label: 'Delivery fees', value: money(fees.data.fees_minor ?? 0), strong: true },
               ]} />
             </div>}
+            {phone && (fees.data.rows ?? []).length > 0 && <PickMenu title="Group by" picks={GROUPS.map((g) => ({ value: g.value, label: `By ${g.label.toLowerCase()}` }))} value={groupBy} onPick={setGroupBy} />}
             {(fees.data.rows ?? []).length === 0 ? <p className="empty-state">No orders delivered on these days. Choose other days above.</p> : (
               <div className="table-wrap"><table>
                 <thead><tr><th>{groupBy === 'day' ? 'Day' : groupBy === 'source' ? 'From' : 'Delivered by'}</th>{!phone && <th>Orders</th>}{!phone && <th>Items</th>}<th className={phone ? 'num' : undefined}>Delivery fees</th></tr></thead>

@@ -2,7 +2,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from '../../../api/client';
 import type { FigureAnswer } from '../../../api/figures';
 import { mockMe } from '../../../api/retail-mock';
@@ -21,7 +21,17 @@ vi.mock('../../../api/figures', async (original) => {
   return { ...real, askFigures: figures };
 });
 
+const business = vi.hoisted(() => ({ status: vi.fn() }));
+
+vi.mock('../../../api/ask-business', async (original) => {
+  const real = await original<typeof import('../../../api/ask-business')>();
+  return { ...real, askBusiness: { ...real.askBusiness, status: business.status } };
+});
+
 const { AskFigures, figuresArea } = await import('./ask-figures');
+
+// Ask your business (issue #1393) is offered to nobody here unless a test says so.
+beforeEach(() => void business.status.mockResolvedValue({ on: false, reason: 'off', text: '', left: 0, examples: [] }));
 
 afterEach(() => {
   cleanup();
@@ -54,6 +64,19 @@ async function askQuestion(text: string) {
 }
 
 describe('Ask about your figures', () => {
+  it('gives a lender who is offered it Ask your business, and leaves a shop its own box', async () => {
+    business.status.mockResolvedValue({ on: true, left: 40, examples: [] });
+    figures.status.mockResolvedValue({ enabled: true, reason: null });
+    show(lender);
+    expect(await screen.findByRole('heading', { name: 'Ask your business' })).toBeTruthy();
+    expect(screen.queryByLabelText(/Your question about the figures/)).toBeNull();
+    cleanup();
+    business.status.mockClear();
+    show(shopOwner);
+    expect(await screen.findByLabelText(/Your question about the figures/)).toBeTruthy();
+    expect(business.status).not.toHaveBeenCalled();
+  });
+
   it('picks the shops for a reader of sales and profit, the loan book for a lender, and nothing for anyone else', () => {
     expect(figuresArea(['retail.sale.read', 'retail.profit.read'])).toBe('retail');
     // A seller or cashier reads sales but not profit: most answers would say no, so there is no box.

@@ -19,7 +19,10 @@ final class AskApi {
             @Schema(description = "The conversation this follows, from an earlier answer; null for a new one")
             UUID conversationId,
 
-            Chosen chosen) {
+            Chosen chosen,
+
+            @Schema(description = "The branch chosen at the top of the screen; null for all of them")
+            UUID branchId) {
 
         @Override
         public String toString() {
@@ -50,8 +53,16 @@ final class AskApi {
             @Schema(description = "Questions the business may still ask today")
             int left,
 
+            @Schema(description = "Questions the business has asked today")
+            int used,
+
             @Schema(description = "A few questions that fit this business now")
-            List<String> examples) {}
+            List<String> examples,
+
+            @Schema(
+                    description =
+                            "What the answers are about: a branch, all of them, or what this person may see; null where there is one branch")
+            String covers) {}
 
     /** A screen to open: {@code loan} and {@code member} with the id. */
     @Schema(name = "AskBusinessLink")
@@ -61,13 +72,40 @@ final class AskApi {
                             "loan, member, members, loans, late, insights, performance, investments, reports or help")
             String screen,
 
-            UUID id) {}
+            UUID id,
+
+            @Schema(description = "For late: the branch the line was about, or null")
+            UUID branchId,
+
+            @Schema(description = "For late: the loan officer the line was about, or null")
+            UUID officerId) {}
+
+    /** Whom to call: only for a person who may see the number, and never written to a log. */
+    @Schema(
+            name = "AskBusinessCall",
+            description = "The borrower of a row to call; null without lending.members.contact in the loan's branch")
+    record CallView(String name, String phone) {
+
+        @Override
+        public String toString() {
+            return "CallView[]";
+        }
+    }
 
     @Schema(name = "AskBusinessRow")
-    record RowView(String text, LinkView link) {}
+    record RowView(String text, LinkView link, CallView call) {}
 
     @Schema(name = "AskBusinessLine")
-    record LineView(String text, List<RowView> rows, LinkView link) {}
+    record LineView(
+            String text,
+            List<RowView> rows,
+            LinkView link,
+
+            @Schema(description = "Words the person may copy and send, or null")
+            String copy,
+
+            @Schema(description = "The rows are people to call")
+            boolean call) {}
 
     @Schema(name = "AskBusinessOption")
     record OptionView(UUID id, String name, String detail) {}
@@ -98,6 +136,9 @@ final class AskApi {
             @Schema(description = "A sentence over the lines, or null")
             String before,
 
+            @Schema(description = "The amount the answer is about, to stand large over it, or null")
+            String figure,
+
             List<LineView> lines,
 
             @Schema(description = "A sentence under the lines, or null")
@@ -111,6 +152,13 @@ final class AskApi {
 
             List<String> notes,
             ChoiceView choice,
+
+            @Schema(description = "Up to two questions that go on from this answer")
+            List<String> next,
+
+            @Schema(description = "What the answer is about, as in the status")
+            String covers,
+
             int left) {
 
         @Override
@@ -119,9 +167,14 @@ final class AskApi {
         }
     }
 
-    /** One step of the work, while it goes on. */
+    /** One step of the work: what goes on now, or what is finished. */
     @Schema(name = "AskBusinessProgress")
-    record ProgressView(String text) {}
+    record ProgressView(
+            @Schema(description = "What goes on now, or null")
+            String text,
+
+            @Schema(description = "A lookup that has just been finished, or null; each is told once")
+            String done) {}
 
     @Schema(name = "AskBusinessWrong")
     record WrongView(boolean noted) {}

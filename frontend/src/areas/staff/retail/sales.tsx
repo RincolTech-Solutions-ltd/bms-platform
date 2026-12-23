@@ -226,7 +226,7 @@ export function SaleDetail({ sale, today, branchName }: { sale: Sale; today: str
       <h2>
         Sale {sale.sale_no} <span className={`badge badge-${state.tone}`}>{state.label}</span>
       </h2>
-      <div className="table-wrap"><table>
+      <div className="table-wrap facts-table"><table>
         <tbody>
           {facts.map(([k, v]) => <tr key={k}><td>{k}</td><td className="num">{v}</td></tr>)}
         </tbody>
@@ -237,7 +237,7 @@ export function SaleDetail({ sale, today, branchName }: { sale: Sale; today: str
       <ReceiptPhoto kind="sale" recordId={sale.id} has={sale.has_receipt_photo}
         canAdd={sale.status !== 'voided' && holdsAt(me, SALE_CREATE, sale.branch_id) && (sale.created_by === me.user_id || holdsAt(me, SALE_VOID, sale.branch_id))} />
       <SaleLinesTable phone={phone} rows={(sale.lines ?? []).map((line) => ({ sale, line }))} />
-      <div className="table-wrap"><table>
+      <div className="table-wrap facts-table"><table>
         <tbody>
           <tr><td>Total</td><td className="num">{money(sale.total_minor ?? 0)}</td></tr>
           {sale.payment_method === 'credit' && <tr><td>Paid</td><td className="num">{money(sale.paid_minor ?? 0)}</td></tr>}
@@ -720,6 +720,7 @@ export function AllSales() {
   const setRange = (range: { from: string; to: string }) => setDays(!range.from && range.to === today ? { from: '', to: '' } : range);
   // On a phone the days are in their own button, so the words name only the other filters.
   const filtersOn = filterWords({ from: phone ? '' : from, to: phone ? today : to, today, buyer: search.term, method: method ? methodLabel(method) : '', item: productId ? ((products.data ?? []).find((p) => p.id === productId)?.description ?? itemSearch) : itemSearch, byAmount });
+  const groupBy = <GroupBy chain={shown} levels={levels} usual={usualLevels(levels)} onChange={groups.setChain} small />;
   const filters = (
     <>
       <SearchBox id="sales-buyer" label="Buyer, phone or sale number" search={search} {...figures} />
@@ -739,7 +740,7 @@ export function AllSales() {
           </select>
         </>
       )}
-      <GroupBy chain={shown} levels={levels} usual={usualLevels(levels)} onChange={groups.setChain} />
+      {!phone && groupBy}
       <label className="rt-amount-switch">
         <input type="checkbox" checked={byAmount} onChange={(e) => setByAmount(e.target.checked)} />
         Group by amount
@@ -759,10 +760,11 @@ export function AllSales() {
           <SavedReportNotice report="sales" />
           {phone ? (
             <>
-              {/* Issue #1410: the filters, Cash or Profit and Export in one row; the days are beside the title. */}
+              {/* Issue #1410: the filters, Cash or Profit and Group by in one row; the days are beside the title and Export is in the bar. */}
               <div className="rh-row">
-                <ListFilter holds="sales-filters" on={Number(search.term !== '') + Number(method !== '') + Number(itemSearch !== '') + Number(byAmount)} done="Show the sales" onClear={clear}>{sorting}{filters}</ListFilter>
+                <ListFilter tour="sales-filters" on={Number(search.term !== '') + Number(method !== '') + Number(itemSearch !== '') + Number(byAmount)} done="Show the sales" onClear={clear}>{sorting}{filters}</ListFilter>
                 {cashOrProfit}
+                {groupBy}
                 <ReportToolsSlot />
               </div>
               {filtersOn && <p className="hint">{filtersOn}</p>}

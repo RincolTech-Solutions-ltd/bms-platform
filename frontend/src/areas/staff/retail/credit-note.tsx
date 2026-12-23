@@ -74,7 +74,7 @@ export function CreditNoteView({ note, nameOf, buyerOpens }: { note: SaleReturn;
         amount: money(l.line_total_minor ?? 0),
       }))} />
       </div>
-      <div className="table-wrap" data-tour="credit-note-totals"><table>
+      <div className="table-wrap facts-table" data-tour="credit-note-totals"><table>
         <tbody>
           <tr><td><strong>Credit note total</strong></td><td className="num"><strong><Amounts>{money(note.total_minor ?? 0)}</Amounts></strong></td></tr>
           {(note.account_credit_minor ?? 0) > 0 && <tr><td>Taken off what the buyer owes</td><td className="num">{money(note.account_credit_minor ?? 0)}</td></tr>}

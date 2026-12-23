@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query';
 import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
-import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from '../../../api/client';
@@ -44,13 +44,15 @@ const hq = me.branches?.[0]?.id ?? '';
 function show(page: ReactNode, path: string, branch = hq) {
   window.history.replaceState({}, '', path);
   const router = createRouter({ routeTree: appRouter.routeTree, history: createMemoryHistory({ initialEntries: [path] }) });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <RouterContextProvider router={router}>
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <QueryClientProvider client={client}>
         <StaffContext.Provider value={{ me, branch }}>{page}</StaffContext.Provider>
       </QueryClientProvider>
     </RouterContextProvider>,
   );
+  return { client };
 }
 
 const last = (name: (typeof reads)[number]) => asked[name]?.mock.calls.at(-1)?.[0] as Record<string, unknown>;
@@ -66,6 +68,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  onlineManager.setOnline(true);
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -124,10 +127,10 @@ describe('Orders on a phone', () => {
 
 describe('the lists of money and goods on a phone', () => {
   const CASES = [
-    { name: 'Supplier payments', page: <SupplierPaymentsPage />, path: '/staff/retail/supplier-payments', read: 'listSupplierPayments', row: { id: 'x1', payment_no: 'SP-000001', supplier_name: 'Test Supplier 01', branch_id: hq, paid_on: '2026-12-01', amount_minor: 5000, method: 'cash', status: 'reversed' }, says: ['SP-000001', 'UGX 5,000', 'Reversed, so it is owed again'], chip: /^Reversed/, asks: { status: 'reversed' }, add: 'Pay a supplier', href: '/staff/retail/supplier-payments/x1', beside: 'What you owe suppliers' },
-    { name: 'Purchase orders', page: <PurchaseOrdersPage />, path: '/staff/retail/purchase-orders', read: 'listPurchaseOrders', row: { id: 'x1', order_no: 'PO-000001', supplier_name: 'Test Supplier 01', ordered_on: '2026-12-01', total_minor: 5000, line_count: 1, status: 'sent' }, says: ['PO-000001, 1 item', 'Sent', 'UGX 5,000'], chip: /^Partly received/, asks: { status: 'partly_received' }, add: 'New purchase order', href: '/staff/retail/purchase-orders/x1', beside: 'Goods received' },
+    { name: 'Supplier payments', page: <SupplierPaymentsPage />, path: '/staff/retail/supplier-payments', read: 'listSupplierPayments', row: { id: 'x1', payment_no: 'SP-000001', supplier_name: 'Test Supplier 01', branch_id: hq, paid_on: '2026-12-01', amount_minor: 5000, method: 'cash', status: 'reversed' }, says: ['SP-000001', 'UGX 5,000', 'Reversed'], chip: /^Reversed/, asks: { status: 'reversed' }, add: 'Pay a supplier', href: '/staff/retail/supplier-payments/x1', beside: 'What you owe suppliers' },
+    { name: 'Purchase orders', page: <PurchaseOrdersPage />, path: '/staff/retail/purchase-orders', read: 'listPurchaseOrders', row: { id: 'x1', order_no: 'PO-000001', supplier_name: 'Test Supplier 01', ordered_on: '2026-12-01', total_minor: 5000, line_count: 1, status: 'sent' }, says: ['PO-000001', '1 item', 'Sent', 'UGX 5,000'], chip: /^Partly received/, asks: { status: 'partly_received' }, add: 'New purchase order', href: '/staff/retail/purchase-orders/x1', beside: 'Goods received' },
     { name: 'Goods received', page: <GoodsReceivedPage />, path: '/staff/retail/goods-received', read: 'listGoodsReceipts', row: { id: 'x1', receipt_no: 'GR-000001', supplier_name: 'Test Supplier 01', branch_id: hq, received_on: '2026-12-01', total_minor: 5000, status: 'posted', held_for_costing: true }, says: ['GR-000001', 'No order', 'Held, not costed'], chip: /^Voided/, asks: { status: 'voided' }, add: 'Receive goods without an order', href: '/staff/retail/goods-received/x1', beside: 'Purchase orders' },
-    { name: 'Supplier invoices', page: <SupplierBillsPage />, path: '/staff/retail/supplier-bills', read: 'listSupplierBills', row: { id: 'x1', bill_no: 'SB-000001', supplier_ref: 'T 1', supplier_name: 'Test Supplier 01', due_date: '2026-12-01', total_minor: 5000, open_minor: 2000, status: 'posted' }, says: ['SB-000001, invoice T 1', 'Still owed UGX 2,000', 'UGX 5,000'], chip: /^Still owed/, asks: { openOnly: true }, add: 'New supplier invoice', href: '/staff/retail/supplier-bills/x1', beside: 'Supplier payments' },
+    { name: 'Supplier invoices', page: <SupplierBillsPage />, path: '/staff/retail/supplier-bills', read: 'listSupplierBills', row: { id: 'x1', bill_no: 'SB-000001', supplier_ref: 'T 1', supplier_name: 'Test Supplier 01', due_date: '2026-12-01', total_minor: 5000, open_minor: 2000, status: 'posted' }, says: ['SB-000001', 'invoice T 1', 'Owed, UGX 2,000', 'UGX 5,000'], chip: /^Still owed/, asks: { openOnly: true }, add: 'New supplier invoice', href: '/staff/retail/supplier-bills/x1', beside: 'Supplier payments' },
   ] as const;
 
   it.each(CASES)('$name: a line opens the record, the chip asks for its kind, the + adds one', async ({ page, path, read, row, says, chip: kind, asks, add, href, beside }) => {
@@ -137,10 +140,19 @@ describe('the lists of money and goods on a phone', () => {
     expect(line.getAttribute('href')).toBe(href);
     for (const words of says) expect(line.textContent).toContain(words);
     expect(screen.getByRole('link', { name: add }).className).toBe('add-fab');
+    // These pages never follow the chosen shop, and say so in the words of the bar (issue #1401).
+    expect(document.querySelector('.lh-where')?.textContent).toBe('All shops');
     expect(screen.getByRole('link', { name: beside })).toBeTruthy();
     fireEvent.click(chip(kind));
     await waitFor(() => expect(last(read)).toMatchObject(asks));
     expect(chips().filter((c) => c.startsWith('+'))).toHaveLength(1);
+  });
+
+  it.each(CASES)('$name: offline and never loaded, it says so instead of loading without end', async ({ page, path }) => {
+    onlineManager.setOnline(false);
+    show(page, path);
+    expect(await screen.findByText('This list is not on this phone yet. It shows when you are online.')).toBeTruthy();
+    expect(screen.queryByText('Loading')).toBeNull();
   });
 
   it('opens a document in a sheet with its PDF', async () => {
@@ -152,6 +164,26 @@ describe('the lists of money and goods on a phone', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     fireEvent.click(chip(/^Delivery note/));
     await waitFor(() => expect(last('listDocuments').type).toBe('delivery_note'));
+  });
+
+  it('never opens the sheet of a quotation again by itself once it left the list', async () => {
+    const quote = { id: 'q1', number: 'QT-000001', status: 'open', expired: false, buyer_name: 'Test Buyer 01', branch_id: hq, quote_date: '2026-12-01', valid_until: '2026-12-31', total_minor: 0, lines: [] };
+    asked.listQuotations?.mockResolvedValue({ items: [quote] });
+    const { client } = show(<QuotationsPage />, '/staff/retail/quotations');
+    const line = await screen.findByRole('button', { name: /Test Buyer 01/ });
+    // Nothing is a total like any other.
+    expect(line.textContent).toContain('Total, UGX 0');
+    expect(line.textContent).not.toContain('No price yet');
+    fireEvent.click(line);
+    expect(screen.getByRole('dialog', { name: 'QT-000001' })).toBeTruthy();
+    // Cancelled: the open ones no longer hold it.
+    asked.listQuotations?.mockResolvedValue({ items: [] });
+    await act(() => client.invalidateQueries({ queryKey: ['retail', 'quotations'] }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    asked.listQuotations?.mockResolvedValue({ items: [{ ...quote, status: 'cancelled' }] });
+    fireEvent.click(chip(/^Cancelled/));
+    await screen.findByRole('button', { name: /Test Buyer 01/ });
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('opens a quotation in a sheet that makes it a sale, and makes one from the +', async () => {

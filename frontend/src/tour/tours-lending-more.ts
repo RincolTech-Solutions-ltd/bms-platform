@@ -520,7 +520,9 @@ export const staffHomePage: Tour = {
   // Version 4 words it for the grouped menu, which a phone opens from the button at the top left (issue #564).
   // Version 5 adds the shop's AI assistant card (issue #422).
   // Version 6 adds a lender's morning brief (issue #1377).
-  version: 6,
+  // Version 7 adds Ask your business, on top (issue #1393).
+  // Version 8 says what Home starts with, under the one-row bar of a phone.
+  version: 8,
   title: 'This page: staff home',
   audience: () => true,
   autoStart: false,
@@ -530,7 +532,7 @@ export const staffHomePage: Tour = {
       id: 'header',
       target: 'staff-home-header',
       title: 'Your home page',
-      body: 'This is where you land after you sign in. The badge says whether the system is up.',
+      body: 'This is where you land after you sign in. What needs you today comes first.',
     },
     {
       id: 'areas',
@@ -547,6 +549,16 @@ export const staffHomePage: Tour = {
       optional: true,
       title: 'Your shop today',
       body: 'See the money taken today by cash and by mobile money. Below it: what customers owe, the best selling items and each shop. Tap the link under a card to open the full page.',
+    },
+    {
+      // Issue #1393: drawn only for a business that is offered it.
+      id: 'ask-business',
+      target: 'ask-business',
+      module: 'lending',
+      needs: ['lending.advisor.use', 'lending.insights.read'],
+      optional: true,
+      title: 'Ask your business',
+      body: 'Ask in your own words who is late, what is due or why your income changed. Tap a line of the answer to open the loan or the page it speaks of.',
     },
     {
       // Issue #1377: a lender's morning brief, drawn only while the assistant is on for the business.
@@ -613,7 +625,8 @@ export const approvalsPage: Tour = {
 
 export const insightsPage: Tour = {
   id: 'page-insights',
-  version: 1,
+  // Version 2 adds Ask your business (issue #1393).
+  version: 2,
   title: 'This page: insights',
   audience: (me) => lendingTenant(me) && held(me, INSIGHTS_READ),
   autoStart: false,
@@ -647,6 +660,15 @@ export const insightsPage: Tour = {
       optional: true,
       title: 'Go to the list',
       body: 'Tap here to open the loan list, or to see which investments mature soon.',
+    },
+    {
+      id: 'ask-business',
+      target: 'ask-business',
+      module: 'lending',
+      needs: ['lending.advisor.use'],
+      optional: true,
+      title: 'Ask your business',
+      body: 'Ask in your own words who is late, what is due or why your income changed. The line under the box says which branch the answers are about.',
     },
   ],
 };

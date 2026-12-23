@@ -47,11 +47,11 @@ const BRANCHES = [
 ];
 const LINK = 'https://test.example/accept-invitation#token=invented-token-0001';
 
-const SELF: StaffUser = { id: 'u-self', full_name: 'Test Owner 01', email: 'owner01@example.com', status: 'active', roles: [{ role_key: 'tenant_admin' }] };
-const WAITING: StaffUser = { id: 'u-wait', full_name: 'Test Seller 02', phone_e164: '+256700000002', status: 'invited', roles: [{ role_key: 'retail_sales', branch_id: 'b-two' }] };
-const SECOND_ADMIN: StaffUser = { id: 'u-admin2', full_name: 'Test Admin 03', email: 'admin03@example.com', status: 'active', roles: [{ role_key: 'tenant_admin' }] };
-const ON_CLOSED: StaffUser = { id: 'u-closed', full_name: 'Test Cashier 06', email: 'cashier06@example.com', status: 'active', roles: [{ role_key: 'cashier', branch_id: 'b-old' }] };
-const LEFT: StaffUser = { id: 'u-left', full_name: 'Test Leaver 04', phone_e164: '+256700000004', status: 'deactivated', roles: [{ role_key: 'cashier' }] };
+const SELF: StaffUser = { id: 'u-self', version: 7, full_name: 'Test Owner 01', email: 'owner01@example.com', status: 'active', roles: [{ role_key: 'tenant_admin' }] };
+const WAITING: StaffUser = { id: 'u-wait', version: 7, full_name: 'Test Seller 02', phone_e164: '+256700000002', status: 'invited', roles: [{ role_key: 'retail_sales', branch_id: 'b-two' }] };
+const SECOND_ADMIN: StaffUser = { id: 'u-admin2', version: 7, full_name: 'Test Admin 03', email: 'admin03@example.com', status: 'active', roles: [{ role_key: 'tenant_admin' }] };
+const ON_CLOSED: StaffUser = { id: 'u-closed', version: 7, full_name: 'Test Cashier 06', email: 'cashier06@example.com', status: 'active', roles: [{ role_key: 'cashier', branch_id: 'b-old' }] };
+const LEFT: StaffUser = { id: 'u-left', version: 7, full_name: 'Test Leaver 04', phone_e164: '+256700000004', status: 'deactivated', roles: [{ role_key: 'cashier' }] };
 
 const ADMIN = ['core.users.read', 'core.users.manage', 'core.branches.read'];
 const READER = ['core.users.read'];
@@ -474,7 +474,7 @@ describe('the staff list', () => {
     pick(within(card), 'Role', ROLE_NAME['cashier']);
     fireEvent.click(within(card).getByRole('checkbox', { name: 'Every shop and store' }));
     fireEvent.click(within(card).getByRole('button', { name: 'Save the roles' }));
-    await waitFor(() => expect(api.setRoles).toHaveBeenCalledWith('u-wait', [{ role_key: 'cashier' }]));
+    await waitFor(() => expect(api.setRoles).toHaveBeenCalledWith('u-wait', 7, [{ role_key: 'cashier' }]));
     expect(await screen.findByText('Roles saved for Test Seller 02')).toBeTruthy();
   });
 });
@@ -523,7 +523,7 @@ describe('a role on a branch that has closed', () => {
     fireEvent.click(within(card).getByRole('checkbox', { name: 'Test Branch Two (KLA)' }));
     expect(within(card).queryByText(/This branch is closed/)).toBeNull();
     fireEvent.click(within(card).getByRole('button', { name: 'Save the roles' }));
-    await waitFor(() => expect(api.setRoles).toHaveBeenCalledWith('u-closed', [{ role_key: 'cashier', branch_id: 'b-two' }]));
+    await waitFor(() => expect(api.setRoles).toHaveBeenCalledWith('u-closed', 7, [{ role_key: 'cashier', branch_id: 'b-two' }]));
   });
 
   it('is never offered for a new person', async () => {
@@ -561,7 +561,7 @@ describe('taking the administrator role off yourself', () => {
     expect(api.setRoles).not.toHaveBeenCalled();
     await act(async () => { await new Promise((resolve) => setTimeout(resolve)); await new Promise((resolve) => setTimeout(resolve)); });
     fireEvent.click(within(card).getByRole('button', { name: 'Yes, remove my administrator role' }));
-    await waitFor(() => expect(api.setRoles).toHaveBeenCalledWith('u-self', [{ role_key: 'cashier' }]));
+    await waitFor(() => expect(api.setRoles).toHaveBeenCalledWith('u-self', 7, [{ role_key: 'cashier' }]));
     await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['me'] }));
   });
 
@@ -583,7 +583,7 @@ describe('taking the administrator role off yourself', () => {
     fireEvent.click(within(card).getByRole('button', { name: 'Change roles' }));
     pick(within(card), 'Role', ROLE_NAME['cashier']);
     fireEvent.click(within(card).getByRole('button', { name: 'Save the roles' }));
-    await waitFor(() => expect(api.setRoles).toHaveBeenCalledWith('u-admin2', [{ role_key: 'cashier' }]));
+    await waitFor(() => expect(api.setRoles).toHaveBeenCalledWith('u-admin2', 7, [{ role_key: 'cashier' }]));
     expect(screen.queryByText(/taking the administrator role off/)).toBeNull();
   });
 });

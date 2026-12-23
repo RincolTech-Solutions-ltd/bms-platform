@@ -24,7 +24,7 @@ export default {
       async run(d) {
         await d.pause(900);
         await openLoan(d, 'Kyomuhendo', 'LN000203');
-        await d.see(fact(d.page, 'Arrears').getByText('UGX 885,000'), 'the loan is 885,000 in arrears');
+        await d.see(fact(d.page, 'Late').getByText('UGX 885,000'), 'the loan is 885,000 in arrears');
       },
     },
     {
@@ -64,7 +64,7 @@ export default {
       say: 'Tap Done. Her arrears are 45,000 less, 840,000.',
       async run(d) {
         await d.tap(d.page.getByRole('dialog').getByRole('button', { name: 'Done' }));
-        const arrears = fact(d.page, 'Arrears').getByText('UGX 840,000');
+        const arrears = fact(d.page, 'Late').getByText('UGX 840,000');
         await d.see(arrears, 'the arrears are now 840,000');
         await d.show(arrears);
       },

@@ -8,7 +8,7 @@ import { useStaff } from '../context';
 import { DocumentCard, DocumentCards, SeriesPanel } from './documents-ui';
 import { Sheet } from '../../../app/ui/Sheet';
 import { showDate } from './maths';
-import { ListFoot, RecordHeader, RecordLines, chipsFor, keepWithin } from './phone-list';
+import { ListFoot, ListPending, RecordHeader, RecordLines, chipsFor, keepWithin, useShutWhenGone } from './phone-list';
 import { TYPE_LABEL, documentState, typeLabel } from './documents-state';
 import { holds } from './permissions';
 import { Gate, Problem, useBranchName, useBranchView, useIsPhone } from './ui';
@@ -39,6 +39,7 @@ export function DocumentsPage() {
   });
   const items = (list.data?.pages ?? []).flatMap((p) => p.items ?? []);
   const fetching = list.isPlaceholderData || (list.isFetching && !list.isFetchingNextPage && list.fetchStatus !== 'idle');
+  useShutWhenGone(opened, items.some((d) => d.id === opened), list.data !== undefined && !fetching, () => setOpened(''));
   const series = useQuery({ queryKey: ['retail', 'document-series'], queryFn: () => retail.documentSeries() });
   const save = useMutation({
     mutationFn: ({ kind, prefix }: { kind: DocumentType; prefix: string }) => retail.setDocumentPrefix(kind, prefix),
@@ -70,9 +71,9 @@ export function DocumentsPage() {
       <Gate screen="documents" title="Documents" quietTitle>
         <RecordHeader
           id="search-documents" label="Number or buyer" nouns={['document', 'documents']} search={search} fetching={fetching} count={list.data ? items.length : undefined} more={list.hasNextPage}
-          chips={chipsFor<DocumentType | ''>(TYPES.map((t) => ({ value: t, label: `${TYPE_LABEL[t]}s` })), type, '', setType)} where={all ? 'All branches' : branchName} heads={heads} tour="documents-list"
+          chips={chipsFor<DocumentType | ''>(TYPES.map((t) => ({ value: t, label: `${TYPE_LABEL[t]}s` })), type, '', setType)} where={all ? undefined : branchName} heads={heads} tour="documents-list"
         />
-        {list.isPending && list.fetchStatus !== 'idle' && <p className="loading">Loading</p>}
+        {list.isPending && list.fetchStatus !== 'idle' && <ListPending paused={list.fetchStatus === 'paused'} />}
         {problem}
         {list.data && items.length === 0 && (search.term ? <NoResults term={search.term} onClear={search.clear} noun="documents" /> : <p className="empty-state">No documents found.</p>)}
         <SearchResults fetching={fetching}>
@@ -81,7 +82,7 @@ export function DocumentsPage() {
             lines={items.map((d) => {
               const state = documentState(d);
               return {
-                id: d.id ?? '', name: d.buyer_name || 'No buyer named', note: [d.number, all && nameOf(d.branch_id)].filter(Boolean).join(', '), first: typeLabel(d.type), second: showDate(d.issue_date), amount: d.total_minor,
+                id: d.id ?? '', name: d.buyer_name || 'No buyer named', note: d.number ?? '', more: all ? nameOf(d.branch_id) : undefined, first: typeLabel(d.type), second: showDate(d.issue_date), amount: d.total_minor,
                 warning: state.label === 'Void' || state.label === 'Expired' ? state.label : undefined,
               };
             })}

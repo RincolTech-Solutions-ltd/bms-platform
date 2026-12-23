@@ -13,9 +13,9 @@ import org.springframework.stereotype.Repository;
 /**
  * Where each loan stands on a business date (R-DPD of chapter 3, the definitions of chapter 14
  * section 14.3). Two readings of the same rule: {@link #live} from the paid columns of the
- * schedule items, for today; {@link #asOf} from the allocation rows dated by their transaction's
- * value date, for any past date (the nightly snapshot and its backfill). A test checks that both
- * agree on today.
+ * schedule items, for today; {@link #standing} from the schedule and the allocation rows dated by the
+ * value date of the payment they belong to, for any past date (the stored nights, their correction, and what was late on a past
+ * day: ADR-223). A test checks that both agree on today.
  */
 @Repository
 class Positions {
@@ -122,75 +122,239 @@ class Positions {
     }
 
     /**
-     * Every loan of the tenant that was active at the end of {@code date}: disbursed on or before
-     * it, not written off by it, and owing something once the allocations dated on or before it
-     * are applied. Reversal rows carry negative amounts and the reversal's own value date, so a
-     * repayment reversed later still counts on the dates in between, as it did then.
+     * What was late at the start of a past day, from the schedule and the payments by the day they were made (issue #1435). The
+     * snapshot of that night holds what had been recorded by then, and payments are often typed in days later: set against today it
+     * told a lender that late money had fallen when it had risen. A reversed payment counts on no day, and what was waived later
+     * was owed then. Payments go to the oldest instalments first, so a loan is late by what fell due less what was paid.
+     * A loan brought in from paper by mistake and undone never ran: it is cancelled, yet keeps its day and its schedule.
+     *
+     * @return null when it cannot be known: BMS did not hold the whole book of the scope on that day
      */
-    List<Position> asOf(LocalDate date) {
-        return jdbc.sql(AS_OF)
-                .param("d", Date.valueOf(date))
-                .query((rs, n) -> map(rs, date))
-                .list();
+    Long lateOn(Scope s, LocalDate date, java.time.ZoneId zone) {
+        if (s.empty()) {
+            return null;
+        }
+        LocalDate complete = completeSince(s, zone);
+        if (complete == null || complete.isAfter(date)) {
+            return null;
+        }
+        Map<String, Object> p = new LinkedHashMap<>();
+        p.put("d", Date.valueOf(date));
+        String asked = "SELECT l.id AS loan_id, CAST(:d AS date) AS night FROM lending_loans l WHERE " + ran(":d")
+                + UNSETTLED + s.loanFilter("l", p);
+        return jdbc.sql(standing(asked) + " SELECT coalesce(sum(arrears), 0)::bigint FROM standing")
+                .params(p)
+                .query(Long.class)
+                .single();
     }
 
     /**
-     * Writes the snapshot of {@code date} from {@link #AS_OF} in one statement, replacing any rows
-     * the date already has (a rerun upserts, FR-ARR-02). Returns the number of loans written.
+     * The first day from which BMS holds the whole book: the day the first loan was entered, or the last day loans were brought
+     * in from a paper register, whichever is later; one whose bring-in was undone does not count. Before it, a comparison would
+     * show the move to BMS, not the business.
+     */
+    LocalDate completeSince(Scope s, java.time.ZoneId zone) {
+        if (s.empty()) {
+            return null;
+        }
+        Map<String, Object> p = new LinkedHashMap<>();
+        p.put("zone", zone.getId());
+        String sql = """
+                SELECT greatest((min(l.created_at) AT TIME ZONE :zone)::date,
+                                max(l.brought_in_on) FILTER (WHERE l.status <> 'cancelled')) AS since
+                  FROM lending_loans l WHERE l.status <> 'draft'""" + s.loanFilter("l", p);
+        Date since = jdbc.sql(sql)
+                .params(p)
+                .query((rs, n) -> new Date[] {rs.getDate("since")})
+                .single()[0];
+        return since == null ? null : since.toLocalDate();
+    }
+
+    /** The loans that ran at the end of a night: paid out, and not yet written off or renewed. An undone bring-in never ran. */
+    private static String ran(String night) {
+        return " l.status <> 'cancelled' AND l.disbursed_on <= " + night
+                + " AND (l.written_off_on IS NULL OR l.written_off_on > " + night
+                + ") AND (l.restructured_on IS NULL OR l.restructured_on > " + night + ")";
+    }
+
+    /**
+     * Leaves out the loans settled by the day: they owed nothing, and their payments need not be read. The day a loan was closed on
+     * cannot say so, since it is that of the payment typed in last.
+     */
+    private static final String UNSETTLED = """
+             AND NOT (l.status = 'closed'
+                 AND NOT EXISTS (SELECT 1 FROM lending_loan_transactions t WHERE t.loan_id = l.id AND t.value_date > :d)
+                 AND NOT EXISTS (SELECT 1 FROM lending_item_waivers w WHERE w.loan_id = l.id AND w.business_date > :d))""";
+
+    // JUSTIFICATION-A3: issue #1443 asks for one place that says what was owed and late on a past day; the three
+    // readings of it (one day, a night, many nights of some loans) differ only in the pairs they ask for.
+    /**
+     * What each loan owed at the end of a night, for the pairs that {@code asked} selects ({@code loan_id}, {@code night}), as the
+     * common table expressions of a statement that ends in {@code standing} (ADR-223): principal and interest still to pay, what was
+     * late, and the oldest day not paid. It follows the dates of the money and not the day it was typed in. A payment counts from its
+     * value date with the split it has now, so one that was reversed counts on no day; what was waived, or rebated at an early
+     * settlement, was owed before that. Payments go to the oldest instalments first, so the first day not paid is where what fell
+     * due passes what was paid. Pairs that owed nothing are left out.
+     */
+    private static String standing(String asked) {
+        return "WITH asked AS MATERIALIZED (" + asked + """
+                ), loan AS MATERIALIZED (
+                    SELECT DISTINCT loan_id FROM asked
+                ), eased AS (
+                    SELECT x.item_id, x.day, sum(x.i) AS i, sum(x.f) AS f FROM (
+                        SELECT w.schedule_item_id AS item_id, w.business_date AS day,
+                               CASE WHEN w.component = 'interest' THEN w.amount_minor ELSE 0 END AS i,
+                               CASE WHEN w.component = 'fee' THEN w.amount_minor ELSE 0 END AS f
+                          FROM lending_item_waivers w JOIN loan ON loan.loan_id = w.loan_id
+                        UNION ALL
+                        SELECT al.schedule_item_id, t.value_date, al.amount_minor, 0
+                          FROM loan JOIN lending_loan_transactions t ON t.loan_id = loan.loan_id
+                          JOIN lending_repayment_allocations al ON al.applies_to_txn_id = t.id
+                         WHERE al.component = 'interest_rebate'
+                    ) x GROUP BY x.item_id, x.day
+                ), eased_by AS (
+                    SELECT e.item_id, e.day AS since, lead(e.day) OVER w AS until,
+                           sum(e.i) OVER w AS i, sum(e.f) OVER w AS f
+                      FROM eased e WINDOW w AS (PARTITION BY e.item_id ORDER BY e.day)
+                ), item AS MATERIALIZED (
+                    SELECT si.id, si.loan_id, si.due_date, si.principal_due_minor AS p,
+                           si.interest_due_minor - si.interest_waived_minor + coalesce(e.i, 0) AS i,
+                           si.fees_due_minor - si.fees_waived_minor + coalesce(e.f, 0) AS f
+                      FROM loan JOIN lending_schedule_items si ON si.loan_id = loan.loan_id
+                      LEFT JOIN (SELECT item_id, sum(i) AS i, sum(f) AS f FROM eased GROUP BY item_id) e ON e.item_id = si.id
+                ), paid AS (
+                    SELECT t.loan_id, t.value_date AS day,
+                           coalesce(sum(al.amount_minor) FILTER (WHERE al.component = 'principal'), 0) AS p,
+                           coalesce(sum(al.amount_minor) FILTER (WHERE al.component = 'interest'), 0) AS i,
+                           sum(al.amount_minor) AS whole
+                      FROM loan JOIN lending_loan_transactions t ON t.loan_id = loan.loan_id
+                      JOIN lending_repayment_allocations al ON al.applies_to_txn_id = t.id
+                     WHERE al.component IN ('principal', 'interest', 'fee')
+                     GROUP BY t.loan_id, t.value_date
+                ), paid_by AS MATERIALIZED (
+                    SELECT p.loan_id, p.day AS since, lead(p.day) OVER w AS until,
+                           sum(p.p) OVER w AS p, sum(p.i) OVER w AS i, sum(p.whole) OVER w AS whole
+                      FROM paid p WINDOW w AS (PARTITION BY p.loan_id ORDER BY p.day)
+                ), owed AS (
+                    SELECT a.loan_id, a.night, item.due_date, item.p, item.i - coalesce(e.i, 0) AS i,
+                           item.p + item.i + item.f - coalesce(e.i, 0) - coalesce(e.f, 0) AS whole,
+                           sum(item.p + item.i + item.f - coalesce(e.i, 0) - coalesce(e.f, 0))
+                               OVER (PARTITION BY a.loan_id, a.night ORDER BY item.due_date, item.id) AS so_far,
+                           coalesce(pb.p, 0) AS paid_p, coalesce(pb.i, 0) AS paid_i, coalesce(pb.whole, 0) AS paid
+                      FROM asked a
+                      JOIN item ON item.loan_id = a.loan_id
+                      LEFT JOIN eased_by e ON e.item_id = item.id AND e.since <= a.night
+                           AND (e.until IS NULL OR e.until > a.night)
+                      LEFT JOIN paid_by pb ON pb.loan_id = a.loan_id AND pb.since <= a.night
+                           AND (pb.until IS NULL OR pb.until > a.night)
+                ), standing AS (
+                    SELECT o.loan_id, o.night,
+                           greatest(0, sum(o.p) - o.paid_p)::bigint AS po,
+                           greatest(0, sum(o.i) - o.paid_i)::bigint AS io,
+                           greatest(0, coalesce(sum(o.whole) FILTER (WHERE o.due_date < o.night), 0) - o.paid)::bigint AS arrears,
+                           min(o.due_date) FILTER (WHERE o.due_date < o.night AND o.so_far > o.paid) AS oldest
+                      FROM owed o
+                     GROUP BY o.loan_id, o.night, o.paid_p, o.paid_i, o.paid
+                    HAVING sum(o.whole) > o.paid
+                )""";
+    }
+
+    /** The rows of {@code standing} as they are stored, with the branch, officer and product of the loan now. */
+    private static final String AS_STORED = """
+             SELECT current_setting('app.tenant_id')::uuid AS tenant_id, x.night, x.loan_id, l.branch_id, l.officer_user_id,
+                    pv.product_id, x.po, x.io, x.arrears, z.dpd,
+                    CASE WHEN z.dpd = 0 THEN 'current' WHEN z.dpd <= 30 THEN '1_30' WHEN z.dpd <= 60 THEN '31_60'
+                         WHEN z.dpd <= 90 THEN '61_90' ELSE 'over_90' END AS bucket
+               FROM standing x
+               JOIN lending_loans l ON l.id = x.loan_id
+               JOIN lending_loan_product_versions pv ON pv.id = l.product_version_id
+              CROSS JOIN LATERAL (SELECT coalesce(x.night - x.oldest, 0) AS dpd) z
+            """;
+
+    private static final String STORE = """
+             INSERT INTO lending_loan_daily_snapshots (tenant_id, business_date, loan_id, branch_id, officer_user_id, product_id,
+                    principal_outstanding_minor, interest_outstanding_minor, arrears_minor, days_past_due, par_bucket)
+            """;
+
+    /**
+     * One writer of a business's stored nights at a time: the nightly job waits here, the correction leaves it for the next round.
+     * Held to the end of the transaction.
+     */
+    boolean lockNights(boolean wait) {
+        String key = "hashtextextended(current_setting('app.tenant_id') || ':lending.snapshots', 0))";
+        if (wait) {
+            jdbc.sql("SELECT pg_advisory_xact_lock(" + key).query((rs, n) -> 0).list();
+            return true;
+        }
+        return jdbc.sql("SELECT pg_try_advisory_xact_lock(" + key)
+                .query(Boolean.class)
+                .single();
+    }
+
+    /**
+     * Writes the snapshot of {@code date} in one statement, replacing any rows the date already has (a rerun upserts, FR-ARR-02).
+     * Returns the number of loans written.
      */
     int writeSnapshot(LocalDate date) {
         Date d = Date.valueOf(date);
         jdbc.sql("DELETE FROM lending_loan_daily_snapshots WHERE business_date = ?")
                 .param(d)
                 .update();
-        return jdbc.sql("""
-                        INSERT INTO lending_loan_daily_snapshots (tenant_id, business_date, loan_id, branch_id,
-                            officer_user_id, product_id, principal_outstanding_minor, interest_outstanding_minor,
-                            arrears_minor, days_past_due, par_bucket)
-                        SELECT current_setting('app.tenant_id')::uuid, :d, x.id, x.branch_id, x.officer_user_id,
-                               x.product_id, x.po, x.io, x.arrears, z.dpd,
-                               CASE WHEN z.dpd = 0 THEN 'current' WHEN z.dpd <= 30 THEN '1_30'
-                                    WHEN z.dpd <= 60 THEN '31_60' WHEN z.dpd <= 90 THEN '61_90' ELSE 'over_90' END
-                          FROM (""" + AS_OF + """
-                        ) x CROSS JOIN LATERAL (SELECT coalesce(:d - x.oldest, 0) AS dpd) z
-                        """).param("d", d).update();
+        String asked =
+                "SELECT l.id AS loan_id, CAST(:d AS date) AS night FROM lending_loans l WHERE " + ran(":d") + UNSETTLED;
+        return jdbc.sql(standing(asked) + STORE + AS_STORED).param("d", d).update();
     }
 
-    /** Every loan of the tenant active at the end of {@code :d}, with its oldest unpaid due date. */
-    static final String AS_OF = """
-                WITH a AS (
-                    SELECT al.schedule_item_id AS item_id,
-                           sum(al.amount_minor) FILTER (WHERE al.component = 'principal' AND t.value_date <= :d) AS p,
-                           sum(al.amount_minor) FILTER (WHERE al.component = 'interest' AND t.value_date <= :d) AS i,
-                           sum(al.amount_minor) FILTER (WHERE al.component = 'interest_rebate' AND t.value_date <= :d) AS r_le,
-                           sum(al.amount_minor) FILTER (WHERE al.component = 'interest_rebate') AS r_all,
-                           sum(al.amount_minor) FILTER (WHERE al.component = 'fee' AND t.value_date <= :d) AS f
-                      FROM lending_repayment_allocations al
-                      JOIN lending_loan_transactions t ON t.id = al.transaction_id
-                     WHERE al.schedule_item_id IS NOT NULL
-                     GROUP BY al.schedule_item_id
-                ), items AS (
-                    SELECT si.loan_id, si.due_date,
-                           si.principal_due_minor - coalesce(a.p, 0) AS p_un,
-                           si.interest_due_minor - si.interest_waived_minor + coalesce(a.r_all, 0)
-                               - coalesce(a.r_le, 0) - coalesce(a.i, 0) AS i_un,
-                           si.fees_due_minor - si.fees_waived_minor - coalesce(a.f, 0) AS f_un
-                      FROM lending_schedule_items si
-                      JOIN lending_loans l ON l.id = si.loan_id
-                      LEFT JOIN a ON a.item_id = si.id
-                     WHERE l.disbursed_on <= :d AND (l.written_off_on IS NULL OR l.written_off_on > :d)
-                       AND (l.restructured_on IS NULL OR l.restructured_on > :d)
-                )
-                SELECT l.id, l.loan_no, l.member_id, l.branch_id, l.officer_user_id, pv.product_id,
-                       sum(i.p_un) AS po, sum(i.i_un) AS io,
-                       coalesce(sum(i.p_un + i.i_un + i.f_un) FILTER (WHERE i.due_date < :d), 0) AS arrears,
-                       min(i.due_date) FILTER (WHERE i.due_date < :d AND i.p_un + i.i_un + i.f_un > 0) AS oldest
-                  FROM items i
-                  JOIN lending_loans l ON l.id = i.loan_id
-                  JOIN lending_loan_product_versions pv ON pv.id = l.product_version_id
-                 GROUP BY l.id, l.loan_no, l.member_id, l.branch_id, l.officer_user_id, pv.product_id
-                HAVING sum(i.p_un + i.i_un + i.f_un) > 0
-                """;
+    /** What a correction of stored nights did. */
+    record Rewritten(long checked, long changed, long added, long removed) {}
+
+    /**
+     * Works out again the nights of these loans, each from its day up to {@code last}, the last night stored, and puts right those
+     * that differ (ADR-223). A night that is there keeps its branch, officer and product, which are those of that night; run twice,
+     * the second time changes nothing.
+     */
+    Rewritten rewrite(List<UUID> loans, List<LocalDate> from, LocalDate last) {
+        String every = """
+                SELECT m.loan_id, CAST(g.night AS date) AS night
+                  FROM unnest(CAST(:loans AS uuid[]), CAST(:from AS date[])) AS m (loan_id, since)
+                 CROSS JOIN LATERAL generate_series(m.since, CAST(:last AS date), interval '1 day') AS g (night)""";
+        String asked = "SELECT e.loan_id, e.night FROM every e JOIN lending_loans l ON l.id = e.loan_id WHERE "
+                + ran("e.night");
+        String sql = standing(asked).replaceFirst("^WITH ", "WITH every AS MATERIALIZED (" + every + "), ")
+                + ", fresh AS MATERIALIZED (" + AS_STORED + "), gone AS ("
+                + """
+                    DELETE FROM lending_loan_daily_snapshots s USING every e
+                     WHERE s.business_date = e.night AND s.loan_id = e.loan_id
+                       AND NOT EXISTS (SELECT 1 FROM fresh f WHERE f.loan_id = e.loan_id AND f.night = e.night)
+                    RETURNING 1
+                  ), put AS (
+                  """
+                + STORE + " SELECT * FROM fresh "
+                + """
+                    ON CONFLICT (tenant_id, business_date, loan_id) DO UPDATE SET
+                        principal_outstanding_minor = excluded.principal_outstanding_minor,
+                        interest_outstanding_minor = excluded.interest_outstanding_minor,
+                        arrears_minor = excluded.arrears_minor,
+                        days_past_due = excluded.days_past_due,
+                        par_bucket = excluded.par_bucket
+                     WHERE (lending_loan_daily_snapshots.principal_outstanding_minor,
+                            lending_loan_daily_snapshots.interest_outstanding_minor,
+                            lending_loan_daily_snapshots.arrears_minor, lending_loan_daily_snapshots.days_past_due)
+                           IS DISTINCT FROM (excluded.principal_outstanding_minor, excluded.interest_outstanding_minor,
+                            excluded.arrears_minor, excluded.days_past_due)
+                    RETURNING (xmax = 0) AS added
+                  )
+                  SELECT (SELECT count(*) FROM fresh) AS checked, (SELECT count(*) FROM put WHERE NOT added) AS changed,
+                         (SELECT count(*) FROM put WHERE added) AS added, (SELECT count(*) FROM gone) AS removed
+                  """;
+        return jdbc.sql(sql)
+                .param("loans", loans.toArray(UUID[]::new))
+                .param("from", from.stream().map(Date::valueOf).toArray(Date[]::new))
+                .param("last", Date.valueOf(last))
+                .query((rs, n) -> new Rewritten(
+                        rs.getLong("checked"), rs.getLong("changed"), rs.getLong("added"), rs.getLong("removed")))
+                .single();
+    }
 
     /** The snapshot rows of a business date in the scope, one per loan, with the same column names as the live read. */
     private static String snapshotSql(Scope s, Map<String, Object> p) {

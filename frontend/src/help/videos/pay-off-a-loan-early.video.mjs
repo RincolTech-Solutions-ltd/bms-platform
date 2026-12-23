@@ -4,7 +4,7 @@
 // (lending-book.mjs); the loan servicing answers are lending-servicing.mjs.
 
 import { LENDINGDEMO_SKIP, lendingRoutes } from './lending.mjs';
-import { action, openLoan } from './lending-servicing.mjs';
+import { action, openLoan, tapMore } from './lending-servicing.mjs';
 
 const quoteFact = (page, label) => page.getByRole('region', { name: 'Payoff quote' }).locator('dt', { hasText: new RegExp(`^${label}$`) }).locator('xpath=following-sibling::dd[1]');
 
@@ -25,10 +25,10 @@ export default {
       },
     },
     {
-      caption: 'Tap Payoff quote',
-      say: 'Tap Payoff quote. It shows what she pays to close the loan today.',
+      caption: 'Tap More, then Payoff quote',
+      say: 'Tap More, then Payoff quote. It shows what she pays to close the loan today.',
       async run(d) {
-        await d.tap(action(d.page, 'Payoff quote'));
+        await tapMore(d, 'Payoff quote');
         await d.see(quoteFact(d.page, 'Total to pay off').getByText('UGX 836,000'), 'the payoff is 836,000');
       },
     },

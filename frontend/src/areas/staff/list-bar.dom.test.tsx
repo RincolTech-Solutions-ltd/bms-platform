@@ -8,9 +8,10 @@ import { mockMe } from '../../api/retail-mock';
 import { router as appRouter } from '../../app/router';
 import { ListHeader } from '../../app/ui/ListHeader';
 import { OfflineProvider, type Offline } from '../../offline/offline-context';
-import { TourProvider } from '../../tour/host';
+import { TourProvider, query } from '../../tour/host';
 import { StaffContext } from './context';
 import { ASK_STATUS_KEY } from './help/ask';
+import { HomeTitle } from './home-title';
 import { PageTop } from './page-menu';
 import { StaffBar } from './route';
 
@@ -82,6 +83,52 @@ describe('the one-row bar of a phone list', () => {
     expect(arrow('/staff/lending', lender(['retail', 'lending']))).toBe(true);
   });
 
+  it('is on the pages of one loan and one member too, with the way back, and not on the forms beside them (issue #1432)', () => {
+    const who = { ...me, modules: ['lending'], permissions: ['lending.loans.read', 'lending.members.read'] } as unknown as Me;
+    for (const path of ['loans/l1', 'loans/l1/appraise', 'loans/l1/decide', 'loans/l1/edit', 'members/m1']) {
+      show(`/staff/lending/${path}`, { who });
+      expect(inBar(), path).toEqual(['back-arrow', 'menu-button', 'top-title', 'top-menu']);
+      expect(screen.queryByTestId('shop-here'), path).toBeNull();
+      expect(document.querySelector('.crumb-row'), path).toBeNull();
+      cleanup();
+    }
+    for (const path of ['members/new', 'members/m1/edit', 'members/m1/savings']) {
+      show(`/staff/lending/${path}`, { who });
+      expect(document.querySelector('.staff-bar-list'), path).toBeNull();
+      cleanup();
+    }
+  });
+
+  it('is on Home and the shop\'s start page, joined to nothing, and a tour finds Refresh behind the account button (issue #1442)', () => {
+    const lender = { ...me, modules: ['lending'], permissions: ['lending.loans.read'] } as unknown as Me;
+    show('/staff', { who: lender });
+    expect(inBar()).toEqual(['menu-button', 'top-title', 'top-menu']);
+    expect(document.querySelector('.staff-bar-alone')).not.toBeNull();
+    expect(screen.queryByTestId('shop-here')).toBeNull();
+    expect(document.querySelector('.crumb-row')).toBeNull();
+    const account = screen.getByRole('button', { name: /^Menu for/ });
+    vi.stubGlobal('CSS', { escape: (value: string) => value });
+    expect(['refresh', 'feature-search'].map(query)).toEqual([account, account]);
+    fireEvent.click(account);
+    expect(query('refresh')?.closest('.top-menu-panel')).not.toBeNull();
+    cleanup();
+    show('/staff/retail');
+    expect(inBar()).toEqual(expect.arrayContaining(['menu-button', 'top-title', 'top-menu']));
+    expect(screen.queryByTestId('shop-here')).toBeNull();
+    cleanup();
+    show(STOCK);
+    expect(document.querySelector('.staff-bar-alone')).toBeNull();
+  });
+
+  it('draws no title on a start page on a phone and keeps it for a screen reader', () => {
+    const { rerender } = render(<HomeTitle title="Home" tour="staff-home-header" />);
+    expect(screen.getByRole('heading', { level: 1, name: 'Home' }).className).toBe('visually-hidden');
+    phone = false;
+    rerender(<HomeTitle key="wide" title="Home" tour="staff-home-header" />);
+    expect(screen.getByRole('heading', { level: 1, name: 'Home' }).className).toBe('');
+    expect(document.querySelector('[data-tour="staff-home-header"]')).not.toBeNull();
+  });
+
   it('holds the menu, the shop and the account, and the shop is there once', () => {
     const { onBranch } = show(STOCK);
     expect(inBar()).toEqual(['menu-button', 'top-title', 'top-menu']);
@@ -131,6 +178,16 @@ describe('the one-row bar of a phone list', () => {
   it('has the back arrow only where a link opened the list for one item', () => {
     show(`${STOCK}?item=p1`);
     expect(inBar()[0]).toBe('back-arrow');
+  });
+
+  it('has the back arrow on Items and Customers who owe, no tabs of the session, and says All shops where the page counts them all', () => {
+    show('/staff/retail/catalogue/products');
+    expect(inBar()).toEqual(['back-arrow', 'menu-button', 'top-title', 'top-menu']);
+    cleanup();
+    show('/staff/retail/catalogue/buyers');
+    // This page never follows the chosen shop (issue #1401), so there is nothing to choose.
+    expect(inBar()).toEqual(['back-arrow', 'menu-button', 'top-menu']);
+    expect(document.querySelector('.top-title-name')?.textContent).toBe('All shops');
   });
 
   it('leaves every other screen, and a laptop, their own bar', () => {

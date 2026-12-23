@@ -144,7 +144,7 @@ it.each([[412, 915], [393, 760]])('opens the grouped list as high, and names the
   await shot(page, `grouped-${width}`);
   const groups = await page.locator('.sw-line').evaluateAll((all) => all.filter((l) => l.getBoundingClientRect().bottom <= (document.querySelector('.tab-bar')?.getBoundingClientRect().top ?? 0)).length);
   console.log(`Grouped at ${width} by ${height}: ${groups} whole groups on the first screen`);
-  expect(groups, 'whole groups on the first screen').toBeGreaterThanOrEqual(4);
+  expect(groups, 'whole groups on the first screen').toBeGreaterThanOrEqual(height > 800 ? 11 : 8);
   await page.locator('.sw-line', { hasText: 'Test category 2' }).click();
   await page.locator('.sw-line', { hasText: 'Test Shop One' }).click();
   await page.locator('.ps-line:not(.sw-line)').first().waitFor();
@@ -172,33 +172,17 @@ it('says it is offline in the bar while it shows, and over the headings after a 
   await page.close();
 });
 
-it.each([360, 412])('says it over the groups too, in the line of their heading, within the 100px: %ipx', async (width) => {
-  const page = await open(browser, { width, height: 760 }, 'view=grouped&offline=1');
+it.each([[360, 1], [412, 1], [360, 2]])('says it over the groups too, on the line of the shop, within the 100px: %ipx, text %i times the size', async (width, font) => {
+  const page = await open(browser, { width, height: 760 }, `view=grouped&offline=1&font=${font}`);
   await scrollTo(page, 3000);
-  const m = await page.evaluate(() => {
-    const now = document.querySelector<HTMLElement>('.sw-now');
-    const r = now?.getBoundingClientRect() ?? new DOMRect();
-    return { text: now?.textContent, right: r.right, onTop: document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === now, fixed: document.querySelector('.sw-head')?.getBoundingClientRect().bottom ?? Infinity };
-  });
-  expect(m.text).toBe('Offline · 1 waiting to sync');
-  expect(m.onTop, 'nothing over it').toBe(true);
-  expect(m.right).toBeLessThanOrEqual(width);
-  expect(m.fixed).toBeLessThanOrEqual(100);
+  const m = await measure(page);
+  expect(m.where).toMatchObject({ text: 'All shops · Offline · 1 waiting to sync', shown: true });
+  expect(m.sideways, m.past).toBeLessThanOrEqual(0);
+  if (font === 1) expect(m.fixed).toBeLessThanOrEqual(100);
   // At the top the bar says it, once.
   await scrollTo(page, 0);
-  expect(await page.locator('.sw-now').isVisible()).toBe(false);
+  expect((await measure(page)).where.shown).toBe(false);
   expect(await page.locator('.sync-button').getAttribute('aria-label')).toBe('Offline, 1 waiting to sync');
-  await page.close();
-});
-
-it('keeps that line inside a phone 360 wide at twice the text size', async () => {
-  const page = await open(browser, { width: 360, height: 760 }, 'view=grouped&offline=1&font=2');
-  await scrollTo(page, 3000);
-  const m = await page.evaluate(() => ({ page: document.documentElement.scrollWidth, now: document.querySelector('.sw-now')?.getBoundingClientRect().toJSON() as DOMRect, shop: document.querySelector('.sw-shop')?.getBoundingClientRect().width ?? 0 }));
-  expect(m.page).toBeLessThanOrEqual(360);
-  expect(m.now.width).toBeGreaterThan(0);
-  expect(m.now.right).toBeLessThanOrEqual(360);
-  expect(m.shop, 'the shop is still named').toBeGreaterThan(30);
   await page.close();
 });
 

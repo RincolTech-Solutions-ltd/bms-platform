@@ -6,11 +6,20 @@ import type { Me } from '../src/api/client';
 import type { InsightsTable } from '../src/api/insights';
 import type { Investment, InvestmentSchedule, InvestmentStatement } from '../src/api/investments';
 import type { Loan, LoanSchedule } from '../src/api/lending';
+import type { MemberRecord } from '../src/api/members';
+import { createMembersMock } from '../src/api/members-mock';
 import { LendingApiContext } from '../src/api/lending-context';
 import type { LoanAppraisal } from '../src/api/loan-applications';
 import { businessToday, daysBefore, type SaleReturn, type SupplierStatement } from '../src/api/retail';
 import type { SavingsStatement } from '../src/api/savings';
 import { StaffContext } from '../src/areas/staff/context';
+import { ASK_STATUS_KEY } from '../src/areas/staff/help/ask';
+import { PageTop } from '../src/areas/staff/page-menu';
+import { StaffBar } from '../src/areas/staff/route';
+import { StaffTabBar } from '../src/areas/staff/tabs';
+import { MemberView } from '../src/areas/staff/lending/member-page';
+import { MembersGate } from '../src/areas/staff/lending/member-ui';
+import { TourProvider } from '../src/tour/host';
 import { DrillTable } from '../src/areas/staff/insights/page';
 import { AppraiseBody } from '../src/areas/staff/lending/appraise';
 import { DecideBody } from '../src/areas/staff/lending/decide';
@@ -39,8 +48,9 @@ const NAME = new URLSearchParams(window.location.search).get('name') ?? 'Test Bo
 const BIG = 38_805_600;
 
 const me = {
-  user_id: 'u9', full_name: 'Test Manager 01', kind: 'staff', all_branches: true, modules: ['lending', 'retail'], branches: [{ id: 'b1', code: 'BR1', name: 'Test Branch A' }],
-  permissions: ['lending.loans.read', 'lending.members.read', 'lending.loans.approve', 'lending.loans.appraise', 'lending.loans.create', 'lending.repayments.create', 'lending.charges.waive_request', 'lending.insights.read'],
+  user_id: 'u9', full_name: 'Test Manager 01', kind: 'staff', all_branches: true, modules: ['lending', 'retail'], branches: [{ id: 'b1', code: 'BR1', name: 'Test Branch A' }, { id: 'b2', code: 'BR2', name: 'Test Branch B' }],
+  tours: { 'tours-off': { status: 'dismissed', version: 1 } },
+  permissions: ['lending.loans.read', 'lending.members.read', 'lending.loans.approve', 'lending.loans.appraise', 'lending.loans.create', 'lending.repayments.create', 'lending.loans.renew_request', 'lending.loans.write_off_request', 'core.payments.collect', 'lending.charges.waive_request', 'lending.insights.read'],
 } as unknown as Me;
 
 if (longest) me.permission_scopes = Object.fromEntries((me.permissions ?? []).map((p) => [p, { all_branches: false, branch_ids: ['b1'] }])) as Me['permission_scopes'];
@@ -65,13 +75,15 @@ const appraisal: LoanAppraisal = {
 const applications = {
   get: async () => loan(page === 'appraise' ? 'submitted' : page === 'edit' ? 'draft' : 'appraised'),
   appraisals: async () => [appraisal],
-  owing: async () => longest ? [
+  owing: async () => ({ items: longest ? [
     ...['v', 'x'].map((id) => ({ id, status: 'active', currency: 'UGX', total_outstanding_minor: BIG, days_late_now: 132 })), { id: 'y', status: 'approved', currency: 'UGX', approved_principal_minor: BIG },
     ...['w', 'z'].map((id) => ({ id, status: 'written_off', currency: 'UGX' })),
   ] : [{ id: 'x', status: 'active', currency: 'UGX', total_outstanding_minor: BIG, days_past_due: 132 }, { id: 'y', status: 'approved', currency: 'UGX', approved_principal_minor: BIG }],
+    covers: { count: longest ? 2 : 3, of: 3, every: !longest, open_only: false, branch_closed: false, people: 'everyone' } }),
   products: async () => [], product: async () => ({ id: 'p1', versions: [] }), drafts: async () => [], history: async () => [],
 };
-const members = { get: async () => ({ id: 'm1', full_name: NAME, phone_e164: '+256700000021' }) };
+const member = { id: 'm1', branch_id: 'b1', member_no: 'M000201', full_name: NAME, phone_e164: '+256700000021', kyc_status: 'verified', status: 'active', version: 1 };
+const members = createMembersMock([member as MemberRecord]).api;
 const collateral = { list: async () => ({ items: [] }) };
 
 const late: InsightsTable = {
@@ -99,6 +111,7 @@ const PAGES: Record<string, () => ReactElement> = {
   edit: () => <EditApplicationBody loanId="l1" />,
   application: () => <LendingGate title={borrowerOf(loan('submitted'), 'Loan')}><LoanView loan={loan('submitted')} memberName={NAME} phone="+256700000021" /></LendingGate>,
   loan: () => <LendingGate title={borrowerOf(loan('active'), 'Loan')}><LoanView loan={loan('active')} memberName={NAME} phone="+256700000021" /></LendingGate>,
+  member: () => <MembersGate title={NAME}><MemberView member={member as MemberRecord} /></MembersGate>,
   late: () => frame('Late loans', <DrillTable table={late} />),
   savings: () => frame('Statement', <StatementTable s={statement} />),
   investment: () => frame('Investment', <><h2 id="iv-schedule">Schedule</h2><InvestmentScheduleTable schedule={investmentSchedule} /></>),
@@ -111,11 +124,33 @@ const client = new QueryClient({ defaultOptions: { queries: { retry: false, stal
 client.setQueryData(['lending', 'loan', 'l1', 'schedule'], schedule);
 client.setQueryData(['lending', 'loan', 'l1', 'transactions'], []);
 
+// The pages of one loan and one member stand under the staff area's own bar (issue #1432); the rest are drawn alone, as before.
+const AT: Record<string, string> = { decide: 'loans/l1/decide', appraise: 'loans/l1/appraise', edit: 'loans/l1/edit', application: 'loans/l1', loan: 'loans/l1', member: 'members/m1' };
+const at = AT[page] && `/staff/lending/${AT[page]}`;
+const ignore = () => undefined;
+client.setQueryData(ASK_STATUS_KEY, { enabled: true, revision: 'layout' });
+client.setQueryData(['branding'], { display_name: 'Test Lender', logo_url: null });
+
+function Page() {
+  const body = PAGES[page]?.() ?? <p>No such page</p>;
+  if (!at) return <div className="app-content">{body}</div>;
+  return (
+    <TourProvider me={me} saveProgress={false}>
+      <div className="app-shell"><div className="app-content"><div className="nav-layout"><div className="nav-layout-main">
+        <StaffBar me={me} branch="b1" onBranch={ignore} onSignOut={ignore} />
+        <PageTop me={me} branch="b1" onChoose={ignore} />
+        {body}
+      </div></div></div></div>
+      <StaffTabBar me={me} />
+    </TourProvider>
+  );
+}
+
 createRoot(document.getElementById('root') as HTMLElement).render(
-  <RouterContextProvider router={layoutRouter('/staff/lending') as never}>
+  <RouterContextProvider router={layoutRouter(at || '/staff/lending') as never}>
     <QueryClientProvider client={client}>
       <LendingApiContext.Provider value={{ members, collateral, applications } as never}>
-        <StaffContext.Provider value={{ me, branch: null }}><div className="app-content">{PAGES[page]?.() ?? <p>No such page</p>}</div></StaffContext.Provider>
+        <StaffContext.Provider value={{ me, branch: null }}><Page /></StaffContext.Provider>
       </LendingApiContext.Provider>
     </QueryClientProvider>
   </RouterContextProvider>,

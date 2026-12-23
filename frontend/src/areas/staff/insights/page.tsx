@@ -28,6 +28,7 @@ import { BarList, ColumnChart, LineChart, type BarRow } from './charts';
 import { CallButton } from '../lending/loan-top';
 import { LateLoans, lateLoansOf } from './late-loans';
 import { formatValue, presetRange, words } from './format';
+import { AskBusiness } from './ask-business';
 import { MorningBriefCard } from './morning-brief';
 import { showLending } from '../lending/permissions';
 import { showMembers } from '../lending/member-permissions';
@@ -235,7 +236,12 @@ function InsightsPage() {
       {showInvestments(me) && <Link to="/staff/lending/investments/maturities">See what matures soon</Link>}
     </p>
   );
-  const advisorCard = canUseAdvisor(me) && <MorningBriefCard branchIds={branchFilter(branch)} ready={branch !== null} onRows={openRows} />;
+  const advisorCard = canUseAdvisor(me) && (
+    <>
+      <MorningBriefCard branchIds={branchFilter(branch)} ready={branch !== null} onRows={openRows} />
+      <AskBusiness />
+    </>
+  );
   const ownNote = own && <p className="alert alert-info">These figures cover only the loans you are the responsible officer for.</p>;
 
   return (
@@ -244,7 +250,7 @@ function InsightsPage() {
         <ReportHead title="Insights">
           <RangeButton words={preset === 'custom' ? showRange(from, to) : (PRESETS.find((p) => p.value === preset)?.label ?? '')}>{rangeFields}</RangeButton>
           <ListFilter
-            holds="insights-filters" on={Number(grain !== '') + Number(productId !== '') + Number(!own && officerId !== '')} done="Show the figures"
+            tour="insights-filters" on={Number(grain !== '') + Number(productId !== '') + Number(!own && officerId !== '')} done="Show the figures"
             onClear={() => { setGrain(''); setProductId(''); setOfficerId(''); }}
           >
             <div className="iv-filters">{others}</div>
@@ -360,7 +366,7 @@ export function PortfolioView({ query, onDrill }: { query: Query<InsightsPortfol
     p.stock_source === 'live'
       ? 'Outstanding, PAR and ageing are live, as at today.'
       : p.stock_source === 'snapshot'
-        ? `Outstanding, PAR and ageing are as at ${p.stock_as_of}, from the nightly snapshot.`
+        ? `Outstanding, PAR and ageing are as at ${p.stock_as_of}. A payment recorded or reversed later can change them.`
         : `There is no nightly snapshot for ${p.stock_as_of} yet, so outstanding and PAR are not shown for that date.`;
   const ageing: BarRow[] = (p.ageing ?? []).map((b) => ({
     key: b.key ?? '',

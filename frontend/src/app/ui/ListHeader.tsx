@@ -76,9 +76,7 @@ export function ListHeader({ search, chips, tools, heads, where, tour }: {
       // A phone bounces past the end of the page: that is not a scroll up.
       const y = Math.min(window.scrollY, Math.max(0, root().scrollHeight - window.innerHeight));
       const stays = [searchRow, headsRow, whereLine].reduce((sum, row) => sum + (row.current?.offsetHeight ?? 0), 0);
-      // A list with a heading of its own that stays in view (the groups of My stock) starts at that heading.
-      const start = document.querySelector('[data-list-start]') ?? end.current;
-      const past = start.getBoundingClientRect().top <= stays;
+      const past = end.current.getBoundingClientRect().top <= stays;
       if (still?.matches) show({ small: past, turn: y });
       else if (touring.current || keyboardIn(bar) || keyboardIn(chipsRow.current) || bar?.querySelector('[aria-expanded="true"]')) show({ small: false, turn: y });
       else show(nextHeader(state.current, y, past));
@@ -173,7 +171,7 @@ export function ListChips({ chips, found }: { chips: ListChip[]; found?: string 
  * The Filter button inside the search field and the sheet it opens from the bottom, half the screen, so the list it changes stays
  * in sight. `on` is how many filters are on; `done` the words of the button that closes the sheet ("Show 13 items").
  */
-export function ListFilter({ on, done, said, onClear, holds = 'list-view', children }: { on: number; done: string; /** How many lines there are now, for a screen reader; undefined while that is not known. */ said?: string; onClear: () => void; /** The laptop's controls a tour points at, which on a phone are in this sheet. */ holds?: string; children: ReactNode }) {
+export function ListFilter({ tour, on, done, said, onClear, children }: { /** The tour's name for a filter in the sheet, which this button answers for while it is closed. */ tour?: string; on: number; done: string; /** How many lines there are now, for a screen reader; undefined while that is not known. */ said?: string; onClear: () => void; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   // What a filter left is said once the page can be heard again: an open sheet hides it, and the change with it.
   const heard = useRef<string>();
@@ -188,10 +186,11 @@ export function ListFilter({ on, done, said, onClear, holds = 'list-view', child
   }, [open, said]);
   return (
     <>
-      <button type="button" className="btn-ghost lh-filter" aria-haspopup="dialog" aria-label={on > 0 ? `Filter, ${on} on` : 'Filter'} data-tour="list-filter" data-tour-also={holds} onClick={() => setOpen(true)}>
+      <button type="button" className="btn-ghost lh-filter" aria-haspopup="dialog" aria-label={on > 0 ? `Filter, ${on} on` : 'Filter'} data-tour="list-filter" data-tour-also={tour} onClick={() => setOpen(true)}>
         {icons.filter}
         <span className="lh-filter-word">Filter</span>
-        {on > 0 && <span className="lh-filter-count num">{on}</span>}
+        {/* One filter is the one chip already lit beside it: a number is worth its room only from two. */}
+        {on > 1 && <span className="lh-filter-count num">{on}</span>}
       </button>
       <span role="status" className="visually-hidden">{told}</span>
       <Sheet

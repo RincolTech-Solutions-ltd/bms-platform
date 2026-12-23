@@ -1,11 +1,12 @@
 import { Link, createLazyRoute, useNavigate } from '@tanstack/react-router';
 import { QueryClientContext } from '@tanstack/react-query';
-import { type FormEvent, useContext, useState } from 'react';
-import { api, type MfaEnrolment, problemOf, type SignInResponse } from '../../api/client';
+import { type FormEvent, useContext, useEffect, useState } from 'react';
+import { api, droppedConnection, type MfaEnrolment, problemOf, type SignInResponse } from '../../api/client';
 import { signInLogin } from '../../api/sign-in-reset';
 import { BusyButton } from '../../app/ui/BusyButton';
 import { normaliseSecondFactor, plainProblem } from '../../auth/codes';
-import { cancelPendingLogout, endPendingLogout, logoutPending, openMainAddress, setAccessToken } from '../../auth/session';
+import { cancelPendingLogout, endPendingLogout, logoutPending, openMainAddress, refreshFailedOffline, refreshSession, setAccessToken } from '../../auth/session';
+import { UNREACHABLE_WORDS } from '../../offline/reach';
 import { illustrations } from '../../components/illustrations';
 import { InstallPrompt } from '../../install/InstallPrompt';
 import { TOAST_MS, useToast } from '../staff/retail/toast';
@@ -18,6 +19,9 @@ import { useUnsavedWork } from '../../app/unsaved-work';
 // account has one, or TOTP enrolment when the role requires it. Recovery codes are shown once,
 // right after enrolment, and never again. The screens share their pieces with the first run of
 // accept-invitation.tsx (issue #86).
+
+/** How often this page asks again for a session it could not ask the server about. */
+const ASK_AGAIN_MS = 15_000;
 
 type Step =
   | { kind: 'password' }
@@ -80,6 +84,26 @@ export function SignIn() {
   const [pendingLogout, setPendingLogout] = useState(logoutPending);
   const [ending, setEnding] = useState(false);
 
+  // ADR-222: sent here because the server could not be reached, not because it refused: the session may well be alive, so it is asked for
+  // again until the server says, as a reload of the page would. Never after a sign-out, and not once somebody types to sign in.
+  const [down, setDown] = useState(() => refreshFailedOffline() && !logoutPending());
+  const typing = login !== '' || password !== '' || step.kind !== 'password';
+  useEffect(() => {
+    if (!down || typing) return;
+    let live = true;
+    const id = window.setInterval(() => {
+      void refreshSession(true).then((ok) => {
+        if (!live) return;
+        if (ok) void openMainAddress(navigate);
+        else if (!refreshFailedOffline()) setDown(false);
+      });
+    }, ASK_AGAIN_MS);
+    return () => {
+      live = false;
+      window.clearInterval(id);
+    };
+  }, [down, typing, navigate]);
+
   async function retryLogout() {
     if (ending) return;
     setEnding(true);
@@ -118,7 +142,7 @@ export function SignIn() {
     try {
       await action();
     } catch (error) {
-      fail(plainProblem(problemOf(error), 'Something went wrong. Try again.'));
+      fail(droppedConnection(error) ? UNREACHABLE_WORDS : plainProblem(problemOf(error), 'Something went wrong. Try again.'));
     } finally {
       setBusy(false);
     }
@@ -177,6 +201,7 @@ export function SignIn() {
               <BusyButton type="button" busy={ending} onClick={() => void retryLogout()}>Try again</BusyButton>
             </div>
           )}
+          {down && !message && <p role="status" className="alert alert-warning">{UNREACHABLE_WORDS}</p>}
           <DemoSignInHint
             onUse={(email, demoPassword) => {
               setLogin(email);

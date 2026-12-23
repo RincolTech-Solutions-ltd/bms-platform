@@ -13,7 +13,7 @@ import { ReportViewSwitch, ShopRail, chosenUnder, reportShops, shopsWithFigures,
 import { showRange } from '../../../app/ui/PeriodPicker';
 import { ListFilter } from '../../../app/ui/ListHeader';
 import { KeyFigure, KeyFigureRow } from '../../../app/ui/KeyFigure';
-import { NothingIn, PeriodButton, ReportTools } from '../../../app/ui/ReportHead';
+import { NothingIn, PeriodButton } from '../../../app/ui/ReportHead';
 import { useRemembered, useReportDays } from './remembered';
 import { showDate } from './maths';
 import { useStaff } from '../context';
@@ -142,7 +142,6 @@ export function SalesAnalysisView({ data, view = 'profit', itemsByShop }: {
             {profit && <KeyFigureRow label="Profit" value={moneyOrNone(totals.gross_profit_minor)} />}
             {profit && <KeyFigureRow label="Margin (profit over sales)" value={percentOrNone(totals.margin_bp) || 'n/a'} />}
           </KeyFigure>
-          <ReportTools />
         </>
       ) : (
         <>
@@ -281,7 +280,7 @@ export function SalesAnalysisPage() {
   const head = phone && (
     <>
       <PeriodButton from={from} to={to} onChange={days.set} maxDays={MAX_RANGE_DAYS} tour="analysis-range" />
-      <ListFilter holds="analysis-options shop-rail" on={on} done="Show the sales" onClear={clear}>{inSheet}</ListFilter>
+      <ListFilter tour="analysis-options shop-rail" on={on} done="Show the sales" onClear={clear}>{inSheet}</ListFilter>
     </>
   );
   return (

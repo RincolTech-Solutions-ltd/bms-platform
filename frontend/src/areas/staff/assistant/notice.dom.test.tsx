@@ -18,6 +18,12 @@ vi.mock('../../../api/advisor', async (original) => {
   return { ...real, advisor: { ...real.advisor, ...api } };
 });
 
+const ask = vi.hoisted(() => ({ status: vi.fn() }));
+vi.mock('../../../api/ask-business', async (original) => {
+  const real = await original<typeof import('../../../api/ask-business')>();
+  return { ...real, askBusiness: { ...real.askBusiness, ...ask } };
+});
+
 const { AssistantSettingsPage } = await import('./page');
 const { NewNoticeLine, noticeChanged } = await import('./notice');
 
@@ -57,6 +63,22 @@ function show(ui: JSX.Element, me: Me = admin) {
     </RouterContextProvider>,
   );
 }
+
+describe('the use of the AI assistant today', () => {
+  it('is the questions of a lender who is offered them, and the tokens of anybody else', async () => {
+    api.settings.mockResolvedValue(saved(NEW));
+    ask.status.mockResolvedValue({ on: true, left: 31, used: 9, examples: [], covers: null });
+    show(<AssistantSettingsPage />);
+    expect(await screen.findByText('Questions to Ask your business today: 9 used, 31 left.')).toBeTruthy();
+    expect(screen.queryByText(/Used today/)).toBeNull();
+    cleanup();
+    ask.status.mockResolvedValue({ on: false, reason: 'off', left: 0, used: 0, examples: [], covers: null });
+    show(<AssistantSettingsPage />);
+    expect(await screen.findByText(/Used today: 0 tokens/)).toBeTruthy();
+    await waitFor(() => expect(ask.status).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText(/Questions to Ask/)).toBeNull();
+  });
+});
 
 describe('the new notice of the AI assistant', () => {
   it('waits only while the assistant is on under an earlier version', () => {

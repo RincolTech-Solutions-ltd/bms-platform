@@ -68,13 +68,14 @@ class AskRealQuestionsTest {
             row.put("wants", q.wants());
             row.put("sent", cleaned.sent());
             if (cleaned.sent() == null) {
-                row.put("kind", cleaned.foreign() ? "language" : "choose");
+                row.put("kind", cleaned.foreign() ? "language" : cleaned.change() ? "cannot" : "choose");
                 rows.add(row);
                 continue;
             }
             List<String> looked = new ArrayList<>();
             AskCodes c = codes;
-            AskEngine engine = new AskEngine(new AskLookups(b, b, b, p -> true, c::type), c, mapper, looked::add);
+            AskEngine engine = new AskEngine(
+                    new AskLookups(b, b, b, p -> true, c::type), c, mapper, w -> looked.add(String.valueOf(w.text())));
             RealQuestions.Asked question = new RealQuestions.Asked(model);
             long start = System.nanoTime();
             Outcome o = engine.ask(question, cleaned.sent(), turns);

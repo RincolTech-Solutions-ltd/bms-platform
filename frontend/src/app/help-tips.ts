@@ -59,7 +59,7 @@ export const HELP_TIPS = {
     text: 'Something of value the member pledges, such as land or a vehicle. It can be sold if the loan is not repaid.',
   },
   outstanding: {
-    label: 'Outstanding',
+    label: 'Still to pay',
     text: 'What is still left to pay, after the payments made so far.',
   },
   inArrears: {

@@ -112,6 +112,7 @@ class RegulatorySummaryReport extends PortfolioReport {
         out.note("The loan book is read from the "
                 + (s.source().equals("live") ? "loan tables" : "nightly snapshot of " + DATE.format(s.to()))
                 + " at the end of the period; its PAR 30 and PAR 90 are those of the portfolio at risk report.");
+        PastDate.note(out, s.source().equals("live"));
         out.note("Only active loans are in the book; loans written off are not.");
         // A caller limited to their own loans gets no savings, investments, branches or staff: none is an officer's.
         boolean ownLoans = s.savingsMinor() == null;

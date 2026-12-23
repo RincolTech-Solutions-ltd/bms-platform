@@ -7,7 +7,7 @@ import { SkeletonList } from '../../../components/states';
 import { showRange } from '../../../app/ui/PeriodPicker';
 import { ListFilter } from '../../../app/ui/ListHeader';
 import { KeyFigure, KeyFigureRow } from '../../../app/ui/KeyFigure';
-import { NothingIn, PeriodButton, ReportTools } from '../../../app/ui/ReportHead';
+import { NothingIn, PeriodButton } from '../../../app/ui/ReportHead';
 import { useRemembered, useReportDays } from './remembered';
 import { useStaff } from '../context';
 import { Covers } from '../covers';
@@ -166,7 +166,6 @@ export function MarginsView({ data }: { data: Margins }) {
             {totals.damage_and_use_minor !== undefined && <KeyFigureRow label="Less damage and use" value={money(totals.damage_and_use_minor)} />}
             {totals.profit_after_damage_minor !== undefined && <KeyFigureRow label="Profit after damage" value={lossWords(totals.profit_after_damage_minor)} />}
           </KeyFigure>
-          <ReportTools />
         </>
       ) : (
         <>
@@ -233,7 +232,7 @@ export function MarginsPage() {
   const head = phone && (
     <>
       <PeriodButton from={from} to={to} onChange={days.set} maxDays={MAX_RANGE_DAYS} tour="margins-range" />
-      <ListFilter holds="margins-target" on={Number(target !== 20) + Number(top !== 10)} done="Show the margins" onClear={() => { setTarget(20); setTop(10); }}>{choices}</ListFilter>
+      <ListFilter tour="margins-target" on={Number(target !== 20) + Number(top !== 10)} done="Show the margins" onClear={() => { setTarget(20); setTop(10); }}>{choices}</ListFilter>
     </>
   );
   return (

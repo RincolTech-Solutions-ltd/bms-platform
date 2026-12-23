@@ -24,7 +24,7 @@ import { BranchLink, BuyerLink, ItemLink, SaleLink, useBuyerOpens } from './scre
 import { AddHere } from './screen-link';
 import { Sheet } from '../../../app/ui/Sheet';
 import { useBackCloses } from '../../../app/back';
-import { RecordHeader, RecordLines, ListFoot, chipsFor, keepWithin } from './phone-list';
+import { RecordHeader, RecordLines, ListFoot, ListPending, chipsFor, keepWithin, useShutWhenGone } from './phone-list';
 import { ContactLinks } from './contact-links';
 import { ReasonField, reasonGiven, useChangeReasons } from './change-reasons';
 import { Amounts } from '../../../components/Amounts';
@@ -350,6 +350,7 @@ export function QuotationsPage() {
   const madeOf = (id: string | undefined) => madeHere.find((m) => m.q.id === id)?.r;
   const fetching = list.isPlaceholderData || (list.isFetching && !list.isFetchingNextPage && list.fetchStatus !== 'idle');
   useBackCloses(phone && making, () => setMaking(false));
+  useShutWhenGone(opened, items.some((q) => q.id === opened), list.data !== undefined && !fetching, () => setOpened(''));
   const help = 'A quotation offers prices until a date. It reserves no stock and posts nothing. When the buyer says yes, make it a sale here.';
   const store = atStore && <p className="hint">{single.branchName} is a store, and a store does not sell or quote. Choose a shop to make a quotation.</p>;
   const chooseOne = <p className="hint">Choose one branch at the top of the page to make a quotation.</p>;
@@ -383,22 +384,23 @@ export function QuotationsPage() {
     const shown = items.find((q) => q.id === opened);
     return (
       <Gate screen="quotations" title="Quotations" quietTitle={!making}>
-        {making && !atStore ? (form || chooseOne) : (
+        {making && !atStore && form ? form : (
           <>
             {store}
+            {making && !atStore && chooseOne}
             <RecordHeader
               id="search-quotations" label="Number or buyer" nouns={['quotation', 'quotations']} search={search} fetching={fetching} count={list.data ? items.length : undefined} more={list.hasNextPage}
               chips={chipsFor<Status>([{ value: 'open', label: 'Open' }, { value: 'converted', label: 'Made into a sale' }, { value: 'cancelled', label: 'Cancelled' }], status, 'all', setStatus)}
-              where={all ? 'All branches' : single.branchName} heads={heads} tour="quotations-list"
+              where={all ? undefined : single.branchName} heads={heads} tour="quotations-list"
             />
-            {list.isPending && list.fetchStatus !== 'idle' && <p className="loading">Loading</p>}
+            {list.isPending && list.fetchStatus !== 'idle' && <ListPending paused={list.fetchStatus === 'paused'} />}
             <Problem error={list.error} />
             {list.data && items.length === 0 && (search.term ? <NoResults term={search.term} onClear={search.clear} noun="quotations" /> : <p className="empty-state">{atStore ? 'No quotations here.' : 'No quotations here. Tap + to make one.'}</p>)}
             <SearchResults fetching={fetching}>
               <RecordLines
                 label="Quotations" heads={heads} onOpen={setOpened}
                 lines={items.map((q) => ({
-                  id: q.id ?? '', name: q.buyer_name || 'No buyer named', note: [q.number, all && nameOf(q.branch_id)].filter(Boolean).join(', '),
+                  id: q.id ?? '', name: q.buyer_name || 'No buyer named', note: q.number ?? '', more: all ? nameOf(q.branch_id) : undefined,
                   first: quotationState(madeOf(q.id) ? { status: 'converted', expired: false } : q).label, second: showDate(q.valid_until), amount: q.total_minor ?? 0,
                 }))}
               />

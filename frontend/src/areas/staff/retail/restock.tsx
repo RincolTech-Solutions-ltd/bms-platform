@@ -33,6 +33,7 @@ import { AddByName } from '../../../app/ui/EmptyChoice';
 import { DataPickerWithAdd } from '../../../app/ui/PickerWithAdd';
 import { EditNeedsInternet, KeptOnPhone, OfflineFormNote, isKept, useEntrySave, useRecordAdd } from '../../../offline/keep-entry';
 import { keptWords } from '../../../offline/entries';
+import { asOfWords, useSavedStock, type SavedStock } from '../../../offline/saved-stock';
 import { useKeptRecords } from '../../../offline/offline-context';
 import { RECEIPT_LATER, ReceiptPhotoChoice, bounded, sendReceiptPhotoAfter } from './receipt-photo';
 import { useChangeReasons } from './change-reasons';
@@ -128,6 +129,12 @@ export function branchStockAfter(lines: RestockLine[], productId: string | undef
   const now = held?.qty ? milliOf(held.qty) : 0;
   const typed = lines.filter((l) => l.product.id === productId).map((l) => lineBaseQty(l, branchId));
   return { now, after: typed.some((q) => q === null) ? null : now - replaced + typed.reduce<number>((sum, q) => sum + (q ?? 0), 0) };
+}
+
+/** The newer of the quantity saved on this phone and this form's own last read, which leaves out a branch that holds none. */
+function newerStock(saved: SavedStock | null, read: Product | undefined, branchId: string, readAt = 0): SavedStock | null {
+  if (!read?.stock_by_branch || readAt <= (saved?.at ?? 0)) return saved;
+  return { qty: read.stock_by_branch.find((b) => b.branch_id === branchId)?.qty ?? '0', at: readAt };
 }
 
 /** Issue #967: what was paid for the goods into one branch (quantity times the buying price on the line); null when either is not right. */
@@ -428,12 +435,14 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
   };
   const hereBranch = branches.find((b) => b.id === here);
   // Issue #967: each item's stock per branch the person may read, from the one-product read, so each quantity says what the
-  // branch holds now and after this purchase. Offline or refused, the hints are left out and the form works as before.
+  // branch holds now and after this purchase. Offline, or when that read fails, the quantity last saved on this phone stands in, always with
+  // its time; a shop never read on this phone has no hint.
   const stockOf = useQueries({
     // Its own key (review of #968), still under ['retail'] so a save reads it again; a minute fresh, so a long delivery is not
     // read again line by line on every return to the window.
     queries: lines.map((l) => ({ queryKey: ['retail', 'product-stock', l.product.id ?? ''], queryFn: () => retail.getProduct(l.product.id ?? ''), enabled: Boolean(l.product.id), retry: false, staleTime: 60_000 })),
   });
+  const savedStock = useSavedStock();
   // The ids follow the lines: new ones for lines added at the end, none kept past the last line (a cleared form).
   while (lineIds.current.length < lines.length) lineIds.current.push(`line-${++nextLineId.current}`);
   lineIds.current.length = lines.length;
@@ -570,7 +579,14 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
                 const id = b.id ?? '';
                 // Issue #967: the stock there now and after this purchase, only where the person reads stock; the amount for the
                 // branch only for who reads profit there (the gate of #821).
-                const stock = holdsAt(me, 'retail.stock.read', id) ? branchStockAfter(lines, l.product.id, stockOf[i]?.data, id, deliveredInto(replaces, l.product.id, id)) : null;
+                const read = stockOf[i];
+                const live = read?.data !== undefined && !entries.offlineMode && !read.isError ? read.data : undefined;
+                // This form's own read counts as saved too once it is no longer live, when it is the newer one.
+                const kept = live || !(entries.offlineMode || read?.isError) ? null : newerStock(savedStock(l.product.id, id), read?.data, id, read?.dataUpdatedAt);
+                const stock = holdsAt(me, 'retail.stock.read', id)
+                  ? branchStockAfter(lines, l.product.id, live ?? (kept ? { stock_by_branch: [{ branch_id: id, qty: kept.qty }] } : undefined), id, deliveredInto(replaces, l.product.id, id)) : null;
+                // A saved quantity may be from before the delivery being edited, so what the edit makes of it is not known.
+                if (stock && kept && deliveredInto(replaces, l.product.id, id) !== 0) stock.after = null;
                 const amount = worthShown ? branchAmount(l, id) : null;
                 const last = stock ? (stock.after ?? stock.now) : 0;
                 const hintId = `q-${i}-${id}-hint`;
@@ -589,7 +605,7 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
                     {!stock && amount === null && reads && <p className="hint stock-hint" aria-hidden="true" data-testid={`branch-stock-${i}-${id}-held`}>{'\u00a0'}</p>}
                     {(stock || amount !== null) && (
                       <p className={reads ? 'hint stock-hint' : 'hint'} id={hintId} data-testid={`branch-stock-${i}-${id}`} aria-live="polite">
-                        {stock && <>In stock now <span className="num">{showQty(qtyString(stock.now))}</span>{stock.after !== null && <> · after this <span className="num">{showQty(qtyString(stock.after))}</span></>} {Math.abs(last) === 1000 ? unitWord(l.product.unit) : unitWords(l.product.unit)}</>}
+                        {stock && <>{kept ? 'In stock' : 'In stock now'} <span className="num">{showQty(qtyString(stock.now))}</span>{kept && ` ${Math.abs(stock.now) === 1000 ? unitWord(l.product.unit) : unitWords(l.product.unit)}, as of ${asOfWords(kept.at)}`}{stock.after !== null && <> · after this <span className="num">{showQty(qtyString(stock.after))}</span></>}{!kept && ` ${Math.abs(last) === 1000 ? unitWord(l.product.unit) : unitWords(l.product.unit)}`}</>}
                         {stock && amount !== null && ' · '}
                         {amount !== null && <>Amount <Money minor={amount} /></>}
                       </p>

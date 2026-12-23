@@ -71,8 +71,8 @@ afterEach(() => {
 
 describe('the staff layout wires the tabs', () => {
   it('draws the top bar Ask button for a person at work, and none while two-step set-up blocks the page (issue #603)', async () => {
-    start(seller, '/staff');
-    expect(await screen.findByRole('link', { name: 'How do I?, New' }, { timeout: 10000 })).toBeTruthy();
+    start(seller, '/staff/more');
+    await waitFor(() => expect(document.querySelector('.staff-bar .ask-open')?.getAttribute('aria-label')).toBe('How do I?, New'), { timeout: 10000 });
     cleanup();
     start({ ...seller, mfa_required: true, mfa_enabled: false } as Me, '/staff');
     await screen.findByRole('button', { name: /^Menu for / }, { timeout: 10000 });

@@ -293,7 +293,8 @@ back to what opened it.
     update; a form that registers neither and whose focus has already moved elsewhere (a `<select>`, the background) is not
     protected by this rule alone (ADR-088 "Worse"). "This screen could not open." with its own Load the page again button replaces
     the same screen's own emergency reload when something on the page is unsaved, so a deploy landing while someone is mid-sale
-    or mid-form never reloads without asking. The same notice serves a browser with no service worker (issue #1425); there a touch, key
+    or mid-form never reloads without asking. Offline its button opens the version saved whole on the phone when there is another
+    one, and otherwise says the phone is offline (issue #1433). The same notice serves a browser with no service worker (issue #1425); there a touch, key
     or scroll since the safe moment calls the update off, and Update now always says in the notice what came of it.
 
 ## Money (issue #1021)
@@ -539,8 +540,13 @@ back to what opened it.
     (issue #1402) have it; `layout/stock-list.layout.test.ts` and `layout/shop-lists.layout.test.ts` measure it,
     and a list that moves to it adds the same measures. A list with nothing to filter has no chips row. A list that is not a tab of its
     own keeps the back arrow, before the menu. A row carries no button: a tap opens the record, or its sheet, where every action is, and
-    adding is the round +, or the bar at the foot for the one job of the screen (New order). A record is a line of who, a word, a day
-    and an amount (`RecordLines`); help and the pages beside a list come after its rows.
+    adding is the round +, which opens the form used most (Items: Quick add), or the bar at the foot for the one job of the screen (New
+    order). A record is a line of who, a word, a day and an amount (`RecordLines`), always two lines: a long name is cut before the number; help and the pages beside a list come after its
+    rows. A list this phone never loaded says so offline.
+    Export is in the top bar, beside the account. How a list is shown (item by item, by category, by shop) is one labelled menu at the end of
+    the chips (`PickMenu`): one tap chooses and closes, with nothing to order, take out or finish; a report's Group by does the same on
+    a phone (`GroupPick`), with More choices as its last line for the full order. Filter shows a number only from two filters. Groups with two amounts are one line a row (`stock-worth.tsx`):
+    the name gives way, an amount never, the currency is said once in the headings, and the total is the first row (issue #1444).
 
 ## Tables on a phone (issue #1405)
 
@@ -549,7 +555,10 @@ back to what opened it.
     `has-phone-rows`: one line per row, what it is and its day on the left, the amount and its state on the right, neither ever
     over two lines. The other columns open in place under the row (a native `details`, a 48px line), with any action of that row.
     The full table stays from 720px and on paper, printed from a phone too. A page about a loan is headed by the borrower's name
-    (ADR-218), and a page where money is decided never fills a gap with a guess: what could not be read is said.
+    (ADR-218), and a page where money is decided never fills a gap with a guess: what could not be read is said. On a phone the
+    pages of one loan and one member, and the start pages (Home and the shop's own, with no title drawn), have the one-row bar of
+    rule 52 with the name, or the first card, within 100px of the top, and a loan has one main
+    action with the rarer ones under More (issue #1432).
     `loan-top.dom.test.tsx` and `layout/loan-pages.layout.test.ts`.
 
 ## A total says what it covers (issue #1401)
@@ -576,9 +585,28 @@ back to what opened it.
     screens beside a list stand under it on a phone, and its one action is the round button. A total over a list says what it
     covers as rule 54 has it. The same measures as rule 52 at 412 by 915 and 360 by 760: `layout/lender-lists.layout.test.ts`.
 
+## A form never undoes a colleague's change (issue #1436)
+
+56. A form that changes a saved record uses `useEditForm` (`frontend/src/app/ui/edit-form.tsx`, ADR-221): it saves over the record as it
+    was when the form opened and sends only what was changed. When someone else changed what the form shows, `ChangedMeanwhile` stands
+    over the form, which starts again from the newest record: "Someone else changed X while this form was open, so nothing was
+    saved.", with what the person had chosen. Save tapped with nothing put in again says "Nothing is saved yet." and never closes the form.
+    `edit-form-guard.test.ts` fails a screen that takes a record's version by itself.
+
+## Rows of figures, each a shade apart (issue #1449)
+
+57. In a list or a table of figures each row is a shade apart from the one before, white and then a light tint, with no line between
+    them (`frontend/src/app/ui/rows.css`, tokens `--color-row-alt`, `--color-row-shade` and `--color-row-total` for light and dark). It comes with the
+    shared styles (`.ps-list`, `.phone-rows`, a `.row-list` whose rows end in an amount, a table), so a screen adds nothing. What a table
+    row opens under itself is a `tr` with the class `row-detail`, and a total among the rows one with `row-total`, which has a background
+    of its own. A row under the pointer or a finger takes `--color-row-hover`, seen on both
+    shades; a chosen row and a heading keep theirs. Not on cards, forms, menus, choices, the facts of one
+    record (`facts-table`) or the receipt on screen. Paper keeps the lines: a tint that light does not print. `rows-guard.test.ts` holds the contrast of every text colour on
+    both shades, and that no other stylesheet shades rows.
+
 ## An amount is one piece, beside its label (issue #1409)
 
-56. An amount never breaks over two lines: "UGX" and its digits stay together, and the words around them wrap. On a screen it is drawn by
+58. An amount never breaks over two lines: "UGX" and its digits stay together, and the words around them wrap. On a screen it is drawn by
     `Money` or by `Amounts` (`frontend/src/components/Amounts.tsx`), which takes a sentence too and keeps every amount in it whole
     (`.amount`, `app/ui/amounts.css`); `money()` and `formatMinor()` stay plain text for a message, a label or a file. Where a row is
     short of room the amount goes under its name or label, and the main figure gets smaller, never cut. The figures under a row are label
@@ -588,11 +616,12 @@ back to what opened it.
 
 ## A report opens on its figures (issue #1410)
 
-57. On a phone a report starts with its figure, under the one-row bar of rule 52 (`REPORT_SCREENS` in `areas/staff/page-menu.tsx`). Its
+59. On a phone a report starts with its figure, under the one-row bar of rule 52 (`REPORT_SCREENS` in `areas/staff/page-menu.tsx`). Its
     head is one row, `Gate`'s `head` (`app/ui/ReportHead.tsx`): the title, the days as one button that says them in words
     (`PeriodButton`, "Last 7 days"; `DayButton` for a report of one day), and every other choice behind the Filter button (`ListFilter`).
-    Then the main figure with what it covers (rule 54), at most 260px down with at most two controls over it; its icons (Export) stand
-    after it (`ReportTools`). On All sales Filter, Cash or Profit and Export share the one row under the title, and a drill-down keeps its path (rule 50). Days that choose only one
+    The days open as the one-tap choices of rule 52, with More choices for any other days. Then the main figure with what it covers
+    (rule 54), at most 260px down with at most two controls over it; Export is in the bar. On All sales Filter, Cash or Profit and Group
+    by share the one row under the title, and a drill-down keeps its path (rule 50). Days that choose only one
     part of the report stand at that part, never over a figure they do not change.
     **Nothing is said about nothing:** a part with no rows is a name in one line at the end (`NothingIn`), a line of UGX 0 under a day is
     left out, Controls shows the checks that found something, and a day with no sale says No sales yet today. A list of years with one

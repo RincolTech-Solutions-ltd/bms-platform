@@ -18,7 +18,7 @@ import { MarginsPage } from './margins';
 import { ProfitTable } from './profit';
 import { AllSales } from './sales';
 
-// The reports on a phone (issue #1410, ui-rules rule 57): the days in one button, the other choices behind Filter, and nothing said
+// The reports on a phone (issue #1410, ui-rules rule 59): the days in one button, the other choices behind Filter, and nothing said
 // about nothing. How far down the first figure is, is measured by layout/report-pages.layout.test.ts. Every name and amount is invented.
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -56,7 +56,7 @@ describe('a report on a phone', () => {
     expect(screen.queryByRole('heading', { name: 'Price changes' })).toBeNull();
     expect(screen.getByTestId('nothing-in').textContent).toContain('price changes');
     fireEvent.click(screen.getByRole('button', { name: 'Days: Last 30 days' }));
-    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Choose the days' })).getByRole('button', { name: 'Last 7 days' }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Days' })).getByRole('button', { name: 'Last 7 days' }));
     await waitFor(() => expect(margins).toHaveBeenLastCalledWith(expect.objectContaining({ from: daysBefore(today, 6), to: today, targetBp: 2000 })));
     fireEvent.click(await screen.findByRole('button', { name: 'Filter' }));
     fireEvent.change(await screen.findByLabelText('Margin target'), { target: { value: '30' } });

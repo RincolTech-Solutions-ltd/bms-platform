@@ -5,10 +5,8 @@ import { openLayout, settle } from './open';
 
 // The loan pages and the statements on a phone, in Chromium (issue #1405, FR-UXN-20, docs/ui-rules.md rule 53): no table wider
 // than the screen, no day or amount over two lines, the borrower's name first, and Approve and Decline on the first screen. The
-// pages are laid out without the staff bar, so a place on the screen is measured from the page's own top plus the bars that
-// stood over the content of the decision page in the phone audit (its title at 204px, less the content's own 24px).
+// pages of one loan and one member stand under the staff area's own one-row bar and over its tabs (issue #1432).
 
-const BAR = 180;
 /** LAYOUT_SHOTS=1 keeps a picture of each page's first screen, for the reviewer; never committed. */
 const SHOTS = process.env.LAYOUT_SHOTS ? 'layout-shots' : null;
 let browser: Browser;
@@ -49,7 +47,7 @@ const broken = (p: Page) =>
     return out;
   });
 
-const PAGES = ['decide', 'appraise', 'edit', 'application', 'loan', 'late', 'savings', 'investment', 'certificate', 'credit', 'supplier'];
+const PAGES = ['decide', 'appraise', 'edit', 'application', 'loan', 'member', 'late', 'savings', 'investment', 'certificate', 'credit', 'supplier'];
 
 describe.each([
   [412, 915],
@@ -63,17 +61,24 @@ describe.each([
     );
     for (const t of tables) expect(t.table, 'table within its box').toBeLessThanOrEqual(t.room);
     expect(await broken(p)).toEqual([]);
-    // The same page with the largest amount in every place (issue #1409, rule 56).
+    // The same page with the largest amount in every place (issue #1409, rule 58).
     expect((await offenders(p)).bad).toEqual([]);
     await p.close();
   });
 
-  it.each(['decide', 'appraise', 'edit', 'application', 'loan'])('%s is headed by the borrower\'s name', async (page) => {
+  it.each(['decide', 'appraise', 'edit', 'application', 'loan', 'member'])('%s starts with the name, right under one row that says the branch once', async (page) => {
     const p = await open(page, width, height);
     const h1 = p.getByRole('heading', { level: 1 });
     expect(await h1.textContent()).toBe('Test Borrower With A Rather Long Name 01');
     const box = await h1.boundingBox();
-    expect(BAR + (box?.y ?? 9999) + (box?.height ?? 0)).toBeLessThan(height);
+    const bar = await p.locator('.staff-bar').boundingBox();
+    console.info(`${page} at ${width}: a bar of ${Math.round(bar?.height ?? 0)}px, the name starts ${Math.round(box?.y ?? 0)}px down`);
+    expect(bar?.height).toBeLessThanOrEqual(64);
+    // Clear of the bar, and still at the top.
+    expect((box?.y ?? 0) - ((bar?.y ?? 0) + (bar?.height ?? 0))).toBeGreaterThanOrEqual(8);
+    expect(box?.y ?? 9999).toBeLessThanOrEqual(100);
+    expect(await p.getByTestId('shop-here').count()).toBe(0);
+    expect(await p.locator('.crumb-row').count()).toBe(0);
     await p.close();
   });
 
@@ -82,12 +87,12 @@ describe.each([
     // A name of everyday length; a longer one adds a line, and is still over the choices on the first screen above.
     const p = await open('decide', width, height, 'Test Borrower 01', more);
     const choices = await p.locator('.dc-choices > label').evaluateAll((all) => all.map((e) => e.getBoundingClientRect()).map((r) => ({ y: r.y, height: r.height, x: r.x, right: r.right })));
-    console.info(`decision at ${width}${more}: Approve starts ${Math.round((choices[0]?.y ?? 0) + BAR)}px down the screen`);
+    console.info(`decision at ${width}${more}: Approve starts ${Math.round((choices[0]?.y ?? 0))}px down the screen`);
     expect(choices).toHaveLength(2);
     expect(choices[0]?.y).toBe(choices[1]?.y);
     for (const c of choices) {
       expect(c.height).toBeGreaterThanOrEqual(48);
-      expect(c.y + BAR).toBeLessThanOrEqual(600);
+      expect(c.y).toBeLessThanOrEqual(600);
     }
     expect((choices[1]?.x ?? 0) - (choices[0]?.right ?? 0)).toBeGreaterThanOrEqual(8);
     await p.close();
@@ -108,8 +113,26 @@ describe.each([
   it('opens a loan on what is still to pay, what is late and the next payment', async () => {
     const p = await open('loan', width, height);
     const box = await p.locator('.ln-still').boundingBox();
-    console.info(`loan at ${width}: the three figures end ${Math.round((box?.y ?? 0) + (box?.height ?? 0) + BAR)}px down the screen`);
-    expect((box?.y ?? 9999) + (box?.height ?? 0) + BAR).toBeLessThanOrEqual(height - 64);
+    console.info(`loan at ${width}: the three figures end ${Math.round((box?.y ?? 0) + (box?.height ?? 0))}px down the screen`);
+    expect((box?.y ?? 9999) + (box?.height ?? 0)).toBeLessThanOrEqual(height - 64);
+    await p.close();
+  });
+
+  it('has one main action and More on a loan, side by side on the first screen, and the rest one tap further', async () => {
+    const p = await open('loan', width, height);
+    const buttons = await p.getByRole('group', { name: 'Actions' }).getByRole('button').evaluateAll((all) => all.map((b) => { const r = b.getBoundingClientRect(); return { text: b.textContent, y: r.y, bottom: r.bottom, height: r.height, width: r.width }; }));
+    expect(buttons.map((b) => b.text)).toEqual(['Record repayment', 'More']);
+    expect(buttons[0]?.y).toBe(buttons[1]?.y);
+    for (const b of buttons) {
+      expect(Math.min(b.height, b.width)).toBeGreaterThanOrEqual(48);
+      expect(b.bottom).toBeLessThanOrEqual(height - 64);
+    }
+    await p.getByRole('button', { name: 'More', exact: true }).click();
+    const sheet = p.getByRole('dialog', { name: 'More for this loan' });
+    await settle(sheet);
+    for (const h of await sheet.getByRole('button').evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))) expect(h).toBeGreaterThanOrEqual(48);
+    await sheet.getByRole('button', { name: 'Payoff quote' }).click();
+    await p.getByRole('heading', { name: 'Payoff quote' }).waitFor();
     await p.close();
   });
 
@@ -144,6 +167,16 @@ it('keeps the full table on a laptop and on paper, and the rows off both', async
   expect(await phone.locator('.has-phone-rows table').first().isVisible()).toBe(true);
   expect(await phone.locator('.phone-rows').first().isVisible()).toBe(false);
   await phone.close();
+});
+
+it.each(['no-preference', 'reduce'] as const)('keeps the bar in reach far down a loan, motion: %s (issue #1442)', async (reducedMotion) => {
+  const p = await open('loan', 360, 760);
+  await p.emulateMedia({ reducedMotion });
+  await p.evaluate(() => window.scrollTo(0, 600));
+  await p.waitForTimeout(300);
+  expect(await p.evaluate(() => window.scrollY)).toBeGreaterThan(300);
+  expect((await p.locator('.staff-bar').boundingBox())?.y).toBe(0);
+  await p.close();
 });
 
 it('opens a payment to its parts by keyboard', async () => {

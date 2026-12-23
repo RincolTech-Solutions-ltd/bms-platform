@@ -105,8 +105,9 @@ public interface LendingPerformance {
     }
 
     /**
-     * The facts of a period. The arrears at the end of each period come from the nightly snapshot (live for today), and are
-     * null when that date has no snapshot.
+     * The facts of a period. The arrears at the end of each period are worked out from the schedules and the payments by the
+     * day they were made (live for today), never from what had been recorded that night (issue #1435), and are null when BMS did
+     * not hold the whole book on that day.
      */
     record PeriodFacts(
             LocalDate from,
