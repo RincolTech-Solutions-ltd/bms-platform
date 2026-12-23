@@ -48,8 +48,9 @@ export default {
     },
     {
       caption: 'Tap Review the count',
-      say: 'Counted only some items today? Tap Review the count.',
+      say: 'Go back to the list. Counted only some items today? Tap Review the count.',
       async run(d) {
+        await d.tap(d.page.getByRole('button', { name: 'Back to the list', exact: true }));
         await d.tap(d.page.getByRole('button', { name: /^Review the count/ }).first(), { scroll: false });
       },
     },

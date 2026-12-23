@@ -415,8 +415,18 @@ button.list-row:focus-visible {
     height: 90dvh;
   }
 
-  .sheet-tall .sheet-body {
+  .sheet-tall .sheet-body,
+  .sheet-full .sheet-body {
     flex: 1 1 auto;
+  }
+
+  /* One record, and nothing of the list it was opened from (issue #1476). */
+  .sheet-panel.sheet-full {
+    height: 100vh;
+    height: 100dvh;
+    max-height: none;
+    padding-top: env(safe-area-inset-top);
+    border-radius: 0;
   }
 
   .sheet-actions {

@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useOffline, useOnline, useOutbox } from '../../../offline/offline-context';
 import { createLazyRoute, useRouter } from '@tanstack/react-router';
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { flushSync } from 'react-dom';
+import { useBackCloses } from '../../../app/back';
 import { useIsPhone } from '../../../components/side-menu';
 import { filterItems } from '../../../app/ui/itemFilter';
 import { Highlight } from '../../../app/ui/SearchBox';
@@ -10,14 +12,15 @@ import { matchesSearch, useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { CountInput, countChangeHandler, groupedCount } from '../../../app/ui/MoneyInput';
 import { RetailError, businessZone, retail, type Product, type StockRow, type Stocktake, type StocktakeLine } from '../../../api/retail';
 import { bigDrop, milliOf, parseCount, parseQty, qtyString, showQty } from './maths';
-import { ScanBar } from './scan';
+import { ScanBar, type ScannedElsewhere } from './scan';
+import { scannerTyping } from './scanner-typing';
 import { PACK_UNUSABLE, plusOne } from './barcode-state';
 import { SkeletonList } from '../../../components/states';
 import { BranchRequired, CategoryLabel, Gate, Note, PacksAndPiecesFields, Problem, useProfitAccess, useStockingBranch } from './ui';
 import { COMMIT_COUNT, COUNT_STOCK, SEE_EXPECTED, UNITS, canUse, capabilityOn, holdsAt, needsOf } from './permissions';
 import { OwnCounts, WaitingCounts, ownKey } from './stocktake-waiting';
 import { Segmented } from '../../../app/ui/Segmented';
-import { chosenPack, packsAndPieces, packsAndPiecesMilli, samePack, unitWords, type PackSize } from './units-state';
+import { chosenPack, packsAndPieces, packsAndPiecesMilli, qtyWords, samePack, unitWords, type PackSize } from './units-state';
 import { useStaff } from '../context';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { ActionBar } from '../../../app/ui/ActionBar';
@@ -314,6 +317,36 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
     () => (!stock.data ? undefined : phone ? filterItems(stock.data, search.text, (r) => [r.description ?? '', r.code ?? '', r.category ?? '']) : search.term === '' ? undefined : stock.data.filter((r) => matchesSearch(`${r.description ?? ''} ${r.code ?? ''} ${r.category ?? ''}`, search.term))),
     [stock.data, phone, search.text, search.term],
   );
+  // Issue #1476: on a phone the item being counted stands alone, so no count goes to the item above or below it. `scan`: it was opened by
+  // a scan, so the Scan box stays in reach for the next one. Only what is shown changes; the count is kept as on the list.
+  const [alone, setAlone] = useState<{ id: string; scan: boolean; /** A barcode was scanned into its count: the Scan box shows what became of it. */ bar?: boolean } | null>(null);
+  const single = phone && alone !== null && !draft && !asking ? alone : null;
+  const leftFrom = useRef<string[]>([]);
+  // Every way out settles the count, the phone's own Back too (review of #1477).
+  const toList = () => {
+    if (alone) settle(alone.id);
+    setAlone(null);
+  };
+  // Its history step is taken once the search it was chosen from has given back its own, so neither is left over.
+  const [stepped, setStepped] = useState(false);
+  const isAlone = single !== null;
+  useEffect(() => {
+    if (!isAlone) return setStepped(false);
+    const timer = setTimeout(() => setStepped(true), 100);
+    return () => clearTimeout(timer);
+  }, [isAlone]);
+  useBackCloses(isAlone && stepped, toList);
+  const countAlone = (id: string) => { setAlone({ id, scan: false }); setFocusOn((f) => ({ id, pick: (f?.pick ?? 0) + 1 })); };
+  // Back on the list at the item left, or, once it is counted, at the one after it.
+  const wasAlone = useRef(false);
+  useEffect(() => {
+    if (wasAlone.current && !isAlone) {
+      const at = leftFrom.current.map((id) => document.getElementById(`count-row-${id}`)).find(Boolean);
+      at?.scrollIntoView?.({ block: 'center' });
+      at?.focus({ preventScroll: true });
+    }
+    wasAlone.current = isAlone;
+  }, [isAlone]);
   // Issue #700: Count it now brings the item just added; once the sheet is read it heads the list, its box focused to type.
   const brought = useRef(false);
   useEffect(() => {
@@ -321,6 +354,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
     brought.current = true;
     setListed((l) => (l.includes(item) ? l : [...l, item]));
     setScanned(item);
+    setAlone({ id: item, scan: false });
     setFocusOn({ id: item, pick: 1 });
   }, [item, stock.data]);
   const packOf = useMemo(() => new Map((stock.data ?? []).map((r) => [r.product_id ?? '', r.standard_pack])), [stock.data]);
@@ -365,18 +399,27 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
     setScanned(id);
   };
 
+  // Review of #1477: a hand scanner with the cursor in a count types the barcode there. What the count held before it is remembered.
+  const [scannedHere, setScannedHere] = useState<ScannedElsewhere | null>(null);
+  const beforeScan = useRef<{ id: string; count?: string; packs?: { text: string; pack: PackSize } } | null>(null);
+  const remember = useRef(() => undefined as void);
+  remember.current = () => { beforeScan.current = single ? { id: single.id, count: counts[single.id], packs: packCounts[single.id] } : null; };
+  const [heard] = useState(() => scannerTyping(() => remember.current()));
+  const notOnSheet = (p: Product) => `${p.description ?? p.code ?? 'This item'} is not on the count sheet of this branch. Buy stock of it first, or count it at its own branch.`;
+
   // A scan (issue #345) counts one more of the item, or a whole pack when the barcode is on a pack, and puts it on the count.
   // The search is cleared so the counted line shows; an item not on this branch's sheet is refused rather than counted out of sight.
   const scanAdd = (p: Product, unitId?: string) => {
     const id = p.id ?? '';
     if (!stock.data) return 'The count sheet is still loading. Scan again in a moment.';
-    if (!stock.data.some((r) => r.product_id === id)) return `${p.description ?? p.code ?? 'This item'} is not on the count sheet of this branch. Buy stock of it first, or count it at its own branch.`;
+    if (!stock.data.some((r) => r.product_id === id)) return notOnSheet(p);
     const pack = unitsOn ? chosenPack(p, unitId) : undefined;
     if (unitId && !pack) return PACK_UNUSABLE;
     search.clear();
     countUp(p, pack ? (parseQty(pack.factor ?? '') ?? 1000) : 1000);
     setDone((d) => (d.includes(id) ? d : [...d, id]));
     setScanned(id);
+    setAlone({ id, scan: true });
     return undefined;
   };
   // A count restored for an item no longer on the sheet is left out (issue #681), so it is never sent out of sight.
@@ -714,10 +757,12 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
   // ones. An item found or scanned and not yet counted heads the list, marked, for its count.
   const isCounted = (id: string) => (totals[id] ?? '').trim() !== '';
   // Sets, so a sheet of thousands of lines is not walked line by line for every key in a count box.
-  const doneSet = new Set(done);
+  // The rows of a phone have no box, so a count that was kept but not settled (a reload with the cursor in it) is counted there.
+  const unsettled = phone ? Object.keys(totals).filter((id) => isCounted(id) && !done.includes(id)) : [];
+  const doneSet = new Set([...done, ...unsettled]);
   const listedSet = new Set(listed);
   const notCounted = [...rows.filter((r) => !doneSet.has(r.product_id ?? '')), ...(stock.data ?? []).filter((r) => !doneSet.has(r.product_id ?? '') && !listedSet.has(r.product_id ?? ''))];
-  const counted = done.flatMap((id) => byId.get(id) ?? []);
+  const counted = [...done, ...unsettled].flatMap((id) => byId.get(id) ?? []);
   const uncounted = (stock.data ?? []).filter((r) => !isCounted(r.product_id ?? '')).length;
   const finish = () => {
     setDone((d) => [...d, ...Object.keys(totals).filter((id) => isCounted(id) && !d.includes(id))]);
@@ -728,6 +773,57 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
   // Issue #681: each count kept on this device says so under its box, the moment it is stored.
   const savedOn = new Set(saving.savedHere ? valid.map((l) => l.product_id) : []);
   const savedMark = (id: string) => savedOn.has(id) && <p className="hint count-saved" data-testid={`count-saved-${id}`}>Saved</p>;
+  // Issue #1476: the item standing alone, the next one not counted yet in the order of the list, and the two ways on.
+  const only = single ? byId.get(single.id) : undefined;
+  const order = [...rows, ...(stock.data ?? []).filter((r) => !listedSet.has(r.product_id ?? ''))].map((r) => r.product_id ?? '');
+  const after = only ? order.slice(order.indexOf(only.product_id ?? '') + 1).filter((id) => !doneSet.has(id) && !isCounted(id)) : [];
+  leftFrom.current = only ? [only.product_id ?? '', ...after.slice(0, 1)] : leftFrom.current;
+  const unread = only && isCounted(only.product_id ?? '') && parseCount(totals[only.product_id ?? ''] ?? '') === null;
+  const saveAndNext = () => {
+    if (!only || !single || unread) return;
+    settle(only.product_id ?? '');
+    if (single.scan) {
+      document.getElementById('count-scan')?.focus();
+      return setScanned(null);
+    }
+    // The next box takes the cursor inside this tap, so a phone keeps its keyboard up.
+    if (after[0]) return flushSync(() => countAlone(after[0] ?? ''));
+    toList();
+  };
+  /** A scan typed into the count of the item open: its count goes back to what it was, and the item scanned opens. */
+  const scannedInto = (code: string) => {
+    const was = beforeScan.current;
+    if (!was || !single) return;
+    const back = <T,>(value: T | undefined) => (m: Record<string, T>) => {
+      const n = { ...m };
+      if (value === undefined) delete n[was.id];
+      else n[was.id] = value;
+      return n;
+    };
+    setCounts(back(was.count));
+    setPackCounts(back(was.packs));
+    setAlone({ ...single, bar: true });
+    setScannedHere({ code, onFound: single.scan ? scanAdd : (p) => {
+      if (!byId.has(p.id ?? '')) return notOnSheet(p);
+      countAlone(p.id ?? '');
+      return undefined;
+    } });
+  };
+  const row = (r: StockRow) => {
+    const id = r.product_id ?? '';
+    const holds = appHolds?.get(id);
+    return (
+      <li key={id}>
+        <button type="button" id={`count-row-${id}`} className="list-row" onClick={() => flushSync(() => countAlone(id))}>
+          <span className="list-row-text">
+            <span className="list-row-title">{r.description}</span>
+            <span className="list-row-meta">{[r.category, appHolds ? `In the app: ${qtyWords(qtyString(holds ?? 0), r.unit)}` : r.unit].filter(Boolean).join('. ')}</span>
+          </span>
+          <span className="list-row-chevron" aria-hidden="true">{icons.chevron}</span>
+        </button>
+      </li>
+    );
+  };
   const line = (r: StockRow, waiting: boolean) => {
     const id = r.product_id ?? '';
     // The pack the cartons were typed in, while any are typed; else the item's standard pack now.
@@ -735,6 +831,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
     const pack = typed && typed.text.trim() !== '' ? typed.pack : r.standard_pack;
     const enter = (e: KeyboardEvent<HTMLInputElement>) => {
       if (e.key !== 'Enter') return;
+      if (single) return saveAndNext();
       settle(id);
       // A keypad counter goes on down the list: the line moves up to Counted items, the cursor to the next line.
       const next = waiting ? notCounted[notCounted.findIndex((x) => x.product_id === id) + 1]?.product_id : undefined;
@@ -811,8 +908,11 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
       </div>
     );
   };
+  // The search, the new item and the Scan box stay as they are under an item standing alone: only out of sight.
+  const seen = (shown: boolean) => ({ style: { display: shown ? 'contents' : 'none' } });
   return (
     <>
+      {!only && <>
       <WaitingCounts />
       <OwnCounts branchId={branchId} />
       <UnfinishedCounts branchId={branchId} onFinish={openDraft} />
@@ -846,6 +946,8 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
           )}
         </div>
       )}
+      </>}
+      <div {...seen(!only)}>
       <div data-tour="count-search">
         <ItemCombobox
           id="count-search"
@@ -855,7 +957,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
           search={search}
           results={found}
           optionKey={(r) => r.product_id ?? ''}
-          onPick={(r) => { list(r.product_id ?? ''); added(r.product_id ?? '', r.description, current.current[r.product_id ?? '']); setScanned(r.product_id ?? ''); setFocusOn((f) => ({ id: r.product_id ?? '', pick: (f?.pick ?? 0) + 1 })); }}
+          onPick={(r) => { if (phone) return countAlone(r.product_id ?? ''); list(r.product_id ?? ''); added(r.product_id ?? '', r.description, current.current[r.product_id ?? '']); setScanned(r.product_id ?? ''); setFocusOn((f) => ({ id: r.product_id ?? '', pick: (f?.pick ?? 0) + 1 })); }}
           renderOption={(r) => (
             <>
               <span className="cb-text">
@@ -871,10 +973,29 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
         <NewItemHere id="count-new" counting keepsOffline askCost={profit} qtyLabel="How many you counted" onAdded={addNew}
           at={{ value: branchId, lead: 'Counted at', places: (me.branches ?? []).filter((b) => b.stocks_goods !== false && countsAt(b.id)) }} />
       </ScreenToast.Provider>
-      <ScanBar id="count-scan" branchId={branchId} onFound={scanAdd} autoFocus toasts />
+      </div>
+      <div {...seen(!only || single?.scan === true || single?.bar === true)}>
+        <ScanBar id="count-scan" branchId={branchId} onFound={scanAdd} autoFocus toasts elsewhere={scannedHere} />
+      </div>
+      {only && (
+        <section className="count-alone" aria-label={`Count ${only.description ?? 'this item'}`} data-testid="count-alone"
+          onKeyDownCapture={(e) => {
+            if (!(e.target instanceof HTMLInputElement)) return;
+            const code = heard(e);
+            if (code === null) return;
+            e.preventDefault();
+            e.stopPropagation();
+            scannedInto(code);
+          }}>
+          {line(only, true)}
+          {unread && <p role="alert" className="rt-flag">Type the count as a number.</p>}
+          <button type="button" className="rt-primary" onClick={saveAndNext}>{single?.scan ? 'Save and scan the next' : after.length > 0 ? 'Save and next' : 'Save'}</button>
+          <button type="button" onClick={toList}>Back to the list</button>
+        </section>
+      )}
       {stock.isPending && <SkeletonList label="Loading stock" />}
       <Problem error={stock.error} />
-      {stock.data && (
+      {stock.data && !only && (
         <div data-testid="count-lists">
           {/* Review of #1071: the review is reachable from the top of a long sheet too, beside the counted items. */}
           <div className="count-head">
@@ -886,10 +1007,11 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
           {/* Issue #1048: count the next item from here; the pick puts the cursor in its count itself, as from the search. */}
           <AddItemBelow picker="count-search" lines={counted.map((r) => r.product_id ?? '')} />
           <h2>Not counted yet ({notCounted.length})</h2>
-          {notCounted.length === 0 ? <p className="empty-state">Every item on the sheet is counted.</p> : <p className="hint">Type how many are on the shelf, or tap Finished (0) for an item that is gone.</p>}
-          {notCounted.map((r) => line(r, true))}
+          {notCounted.length === 0 ? <p className="empty-state">Every item on the sheet is counted.</p> : phone ? <p className="hint">Tap an item to count it.</p> : <p className="hint">Type how many are on the shelf, or tap Finished (0) for an item that is gone.</p>}
+          {phone ? notCounted.length > 0 && <ul className="row-list">{notCounted.map(row)}</ul> : notCounted.map((r) => line(r, true))}
         </div>
       )}
+      {!only && <>
       {/* Review of #1071, owner of 12 Dec: on a phone the one primary action sticks to the bottom of the screen, outside the
           lists, so it is in reach on a sheet of a thousand items. */}
       {/* Re-review of #1071: the longer question and any error sit just above the bar, scrolled into view once when they come. */}
@@ -910,7 +1032,8 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
           {`${commits ? REVIEW_COUNT : SEND_TO_OWNER} (${entered.length} counted)`}
         </BusyButton>
       </ActionBar>
-      {from === 'items' && <NextSteps at="countFromAdd" steps={[{ label: 'Back to Items', screen: 'products', to: '/staff/retail/catalogue/products' }]} />}
+      </>}
+      {from === 'items' && !only && <NextSteps at="countFromAdd" steps={[{ label: 'Back to Items', screen: 'products', to: '/staff/retail/catalogue/products' }]} />}
       {toast}
 
     </>

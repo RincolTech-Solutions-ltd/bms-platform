@@ -239,6 +239,66 @@ describe('FR-RET-68 scanning on the stock count', () => {
     expect((search as HTMLInputElement).value).toBe('');
   });
 
+  it('on a phone shows only the item scanned and keeps the Scan box for the next one (issue #1476)', async () => {
+    vi.stubGlobal('matchMedia', (media: string) => ({ matches: media === '(max-width: 719px)', media, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    try {
+      await retail.addBarcode(LAMP, { code: EAN });
+      screenOf(<StocktakePage />);
+      await screen.findByText(EMPTY_COUNT);
+      scan(EAN);
+      const count = () => document.getElementById(`count-${LAMP}`) as HTMLInputElement | null;
+      await waitFor(() => expect(count()?.value).toBe('1'));
+      expect(screen.queryByText(/^Not counted yet/)).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Save and scan the next' }));
+      expect(document.activeElement?.id).toBe('count-scan');
+      scan(EAN);
+      await waitFor(() => expect(count()?.value).toBe('2'));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('on a phone never takes a barcode scanned into a count for the count: it opens the item scanned (review of #1477)', async () => {
+    vi.stubGlobal('matchMedia', (media: string) => ({ matches: media === '(max-width: 719px)', media, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    try {
+      await retail.addBarcode(LAMP, { code: EAN });
+      screenOf(<StocktakePage />);
+      await screen.findByText(EMPTY_COUNT);
+      const other = [...document.querySelectorAll('[id^="count-row-"]')].find((r) => !r.id.endsWith(LAMP)) as HTMLElement;
+      const id = other.id.replace('count-row-', '');
+      const count = (item: string) => document.getElementById(`count-${item}`) as HTMLInputElement | null;
+      /** As a hand scanner does: each key and what it types, one right after another, then Enter. */
+      const scanInto = (code: string) => {
+        const at = count(id) as HTMLInputElement;
+        let time = 5000;
+        const key = (k: string) => {
+          const e = createEvent.keyDown(at, { key: k });
+          Object.defineProperty(e, 'timeStamp', { value: (time += 10) });
+          fireEvent(at, e);
+        };
+        for (const k of code) {
+          key(k);
+          fireEvent.change(at, { target: { value: at.value + k } });
+        }
+        key('Enter');
+      };
+      fireEvent.click(other);
+      fireEvent.change(count(id) as HTMLInputElement, { target: { value: '7' } });
+      scanInto('00000000');
+      expect((await screen.findByTestId('scan-unknown')).textContent).toContain('00000000');
+      expect(count(id)?.value).toBe('7');
+      scanInto(EAN);
+      await waitFor(() => expect(count(LAMP)).not.toBeNull());
+      expect(count(LAMP)?.value).toBe('');
+      expect(document.activeElement).toBe(count(LAMP));
+      fireEvent.click(screen.getByRole('button', { name: 'Back to the list' }));
+      expect(count(id)?.value).toBe('7');
+      expect(screen.getByRole('heading', { name: 'Counted items (1)' })).toBeTruthy();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('refuses an item that is not on the count sheet of the branch', async () => {
     await retail.addBarcode(LAMP, { code: EAN });
     const all = await retail.listStock({ branchId: BRANCH });

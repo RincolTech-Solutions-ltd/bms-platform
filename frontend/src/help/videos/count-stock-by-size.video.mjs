@@ -51,8 +51,9 @@ export default {
     },
     {
       caption: 'The next colour',
-      say: 'Count the next colour of the same size. The pink one: 2 on the shelf, the same as the app.',
+      say: 'Go back to the list, and count the next colour of the same size. The pink one: 2 on the shelf, the same as the app.',
       async run(d) {
+        await d.tap(d.page.getByRole('button', { name: 'Back to the list', exact: true }));
         await d.tap(d.page.getByRole('button', { name: /by name, code or category/ }).first());
         await d.type(d.page.locator('.ip-box input'), 'bodysuit 0-3m', { clear: false });
         await d.tap(option(d.page, 'Baby bodysuit (0-3m, Pink)'), { scroll: false });
@@ -63,8 +64,9 @@ export default {
     },
     {
       caption: 'Tap Review the count',
-      say: 'Tap Review the count. The sizes you did not count stay as they are. Tap Review the count anyway.',
+      say: 'Go back to the list, and tap Review the count. The sizes you did not count stay as they are. Tap Review the count anyway.',
       async run(d) {
+        await d.tap(d.page.getByRole('button', { name: 'Back to the list', exact: true }));
         await d.tap(d.page.getByRole('button', { name: /^Review the count/ }).first(), { scroll: false });
         await d.tap(d.page.getByRole('button', { name: 'Review the count anyway' }).first());
       },

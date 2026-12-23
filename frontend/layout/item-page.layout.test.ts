@@ -110,6 +110,8 @@ it.each([[360, 760], [412, 915], [1280, 800]])('holds the four things and Save o
   const sheet = page.getByRole('dialog', { name: /^Change / });
   await sheet.getByText(/Last bought/).waitFor();
   await page.waitForTimeout(300);
+  // On a phone nothing of the page behind shows beside the item being changed (issue #1476).
+  if (width < 720) expect(await sheet.boundingBox()).toEqual({ x: 0, y: 0, width, height });
   const bodyBox = await sheet.locator('.sheet-body').boundingBox();
   const bottom = (bodyBox?.y ?? 0) + (bodyBox?.height ?? 0);
   const save = sheet.getByRole('button', { name: 'Save' });
@@ -125,9 +127,9 @@ it.each([[360, 760], [412, 915], [1280, 800]])('holds the four things and Save o
   expect((cost?.y ?? Infinity) + (cost?.height ?? 0), 'the buying price is over Save').toBeLessThanOrEqual(((await save.boundingBox())?.y ?? 0) + 0.5);
   expect(await sheet.getByLabel(/^Selling price/).evaluate((i: HTMLInputElement) => ({ value: i.value, cut: i.scrollWidth > i.clientWidth }))).toEqual({ value: '999,999,999', cut: false });
   expect(await sheet.locator('.sheet-body').evaluate((b) => b.scrollWidth - b.clientWidth)).toBeLessThanOrEqual(0);
-  // A new quantity asks why: both reasons are full targets inside the sheet, and Save is still in sight.
+  // A new quantity offers a reason: its field and both ready ones are full targets inside the sheet, and Save is still in sight.
   await four[0]?.fill('6');
-  for (const reason of await sheet.getByRole('radio').all()) {
+  for (const reason of await sheet.locator('.change-why input, .change-why button').all()) {
     const box = await reason.boundingBox();
     expect(box?.height ?? 0).toBeGreaterThanOrEqual(47.5);
     expect((box?.x ?? 0) + (box?.width ?? Infinity)).toBeLessThanOrEqual(width);

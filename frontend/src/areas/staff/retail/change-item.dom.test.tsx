@@ -92,7 +92,7 @@ describe('changing an item in one sheet', () => {
   it('sends the quantity, the name and the price by their own routes, the price over the version the name left', async () => {
     const s = await open();
     type(qty(s), '6');
-    fireEvent.click(s.getByRole('radio', { name: 'I counted it wrongly' }));
+    fireEvent.click(s.getByRole('button', { name: 'I counted it wrongly' }));
     type(name(s), 'Test Cable 2.5mm');
     type(price(s), '5500');
     save(s);
@@ -118,13 +118,34 @@ describe('changing an item in one sheet', () => {
     expect(api.editPrices).toHaveBeenCalledTimes(1);
   });
 
-  it('asks why a quantity changes before it is sent', async () => {
+  it('needs no reason for a quantity while the business does not ask for reasons, and offers the two', async () => {
     const s = await open();
-    expect(s.queryByRole('radio')).toBeNull();
+    type(qty(s), '6');
+    expect(s.getByLabelText('Reason (if you like)')).toBeTruthy();
+    expect(within(s.getByRole('group', { name: 'Ready reasons' })).getAllByRole('button')).toHaveLength(2);
+    save(s);
+    await waitFor(() => expect(api.correctStock).toHaveBeenCalledWith({ branch_id: one, product_id: 'p1', new_qty: '6.000', expected_qty: '10.000' }, expect.any(String)));
+    expect(await screen.findByText(/^Saved\. Quantity at .*, 6 rolls\.$/)).toBeTruthy();
+  });
+
+  it('takes any words as the reason, a ready one changed into the person\'s own too, and sends them as written', async () => {
+    const s = await open();
+    type(qty(s), '6');
+    fireEvent.click(s.getByRole('button', { name: 'I counted it wrongly' }));
+    const reason = s.getByLabelText('Reason (if you like)') as HTMLInputElement;
+    expect(reason.value).toBe('I counted it wrongly');
+    type(reason, 'I counted it wrongly, four were in the other box');
+    save(s);
+    await waitFor(() => expect(api.correctStock).toHaveBeenCalledWith(expect.objectContaining({ reason_code: 'other', note: 'I counted it wrongly, four were in the other box' }), expect.any(String)));
+  });
+
+  it('asks why a quantity changes before it is sent where the business asks for reasons', async () => {
+    const s = await open({ ...owner, require_change_reasons: true } as Me);
+    expect(s.queryByLabelText(/^Reason/)).toBeNull();
     type(qty(s), '6');
     expect(s.getByText('That takes away 4 rolls.')).toBeTruthy();
     save(s);
-    expect(s.getByText('Tap why the quantity changes.')).toBeTruthy();
+    expect(s.getByText('Say why the quantity changes.')).toBeTruthy();
     expect(api.correctStock).not.toHaveBeenCalled();
   });
 
@@ -152,7 +173,7 @@ describe('changing an item in one sheet', () => {
     api.editPrices.mockRejectedValueOnce(refused('version_conflict', 'Changed'));
     const s = await open();
     type(qty(s), '6');
-    fireEvent.click(s.getByRole('radio', { name: 'I typed it wrongly' }));
+    fireEvent.click(s.getByRole('button', { name: 'I typed it wrongly' }));
     type(price(s), '5500');
     api.getProduct.mockResolvedValue({ ...item, sell_minor: 7000, version: 9 });
     save(s);
@@ -163,7 +184,7 @@ describe('changing an item in one sheet', () => {
     expect([qty(s).value, price(s).value]).toEqual(['9', '7,000']);
     expect(api.editPrices).toHaveBeenCalledTimes(1);
     type(qty(s), '6');
-    fireEvent.click(s.getByRole('radio', { name: 'I typed it wrongly' }));
+    fireEvent.click(s.getByRole('button', { name: 'I typed it wrongly' }));
     save(s);
     await waitFor(() => expect(api.correctStock).toHaveBeenLastCalledWith(expect.objectContaining({ expected_qty: '9.000', new_qty: '6.000' }), expect.any(String)));
   });
@@ -172,7 +193,7 @@ describe('changing an item in one sheet', () => {
     api.correctStock.mockResolvedValue({ approval_id: 'a1' });
     const s = await open();
     type(qty(s), '1');
-    fireEvent.click(s.getByRole('radio', { name: 'I typed it wrongly' }));
+    fireEvent.click(s.getByRole('button', { name: 'I typed it wrongly' }));
     type(price(s), '5500');
     save(s);
     expect(await s.findByTestId('approval-waiting')).toBeTruthy();
@@ -185,7 +206,7 @@ describe('changing an item in one sheet', () => {
     api.correctStock.mockResolvedValue({ approval_id: 'a1' });
     const s = await open();
     type(qty(s), '1');
-    fireEvent.click(s.getByRole('radio', { name: 'I typed it wrongly' }));
+    fireEvent.click(s.getByRole('button', { name: 'I typed it wrongly' }));
     save(s);
     await s.findByTestId('approval-waiting');
     expect(s.queryByTestId('change-parts')).toBeNull();
@@ -209,7 +230,7 @@ describe('changing an item in one sheet', () => {
     type(s.getByLabelText('Which shop is the quantity of?'), two);
     expect(qty(s).value).toBe('0');
     type(qty(s), '3');
-    fireEvent.click(s.getByRole('radio', { name: 'I typed it wrongly' }));
+    fireEvent.click(s.getByRole('button', { name: 'I typed it wrongly' }));
     save(s);
     await waitFor(() => expect(api.correctStock).toHaveBeenCalledWith(expect.objectContaining({ branch_id: two, expected_qty: '0.000', new_qty: '3.000' }), expect.any(String)));
   });
@@ -258,7 +279,7 @@ describe('changing an item in one sheet', () => {
 
 // The review of #1474: what the sheet says when an answer is lost, a read fails, or a part is not right.
 const lostAnswer = () => new TypeError('Failed to fetch');
-const why = (s: Sheet) => fireEvent.click(s.getByRole('radio', { name: 'I typed it wrongly' }));
+const why = (s: Sheet) => fireEvent.click(s.getByRole('button', { name: 'I typed it wrongly' }));
 const slower = () => new Promise((r) => setTimeout(r, 20));
 const again = async (s: Sheet) => { await slower(); save(s); };
 
@@ -343,7 +364,7 @@ describe('a change on a weak connection', () => {
     save(s);
     await parts(s);
     // The first one came in late; with another reason this is another change.
-    fireEvent.click(s.getByRole('radio', { name: 'I counted it wrongly' }));
+    fireEvent.click(s.getByRole('button', { name: 'I counted it wrongly' }));
     api.correctStock.mockRejectedValueOnce(refused('stock_moved', 'The quantity changed', { current_qty: '6.000' }));
     await again(s);
     await waitFor(() => expect(s.getByTestId('change-parts').textContent).toMatch(/^Quantity at .*: it is 6 rolls now\.$/));
@@ -383,7 +404,7 @@ describe('a change on a weak connection', () => {
       why(s);
       await again(s);
       await waitFor(() => expect(api.correctStock).toHaveBeenLastCalledWith(expect.objectContaining({ new_qty: `${to}.000` }), expect.any(String)));
-      await waitFor(() => expect(s.queryByRole('radio')).toBeNull());
+      await waitFor(() => expect(s.queryByLabelText(/^Reason/)).toBeNull());
     }
     expect(api.correctStock).toHaveBeenCalledTimes(3);
     expect(new Set(api.correctStock.mock.calls.map((c) => c[1])).size).toBe(3);
@@ -416,13 +437,13 @@ describe('every way to save makes the same checks', () => {
   const like = { id: 'p3', code: 'CB-3', description: 'Test Cables', category: 'Test', unit: 'roll' };
   it('sends nothing from the question about a similar name while the quantity has no reason or the price cannot be read', async () => {
     api.similarProducts.mockResolvedValue({ exact: [], similar: [like] });
-    const s = await open();
+    const s = await open({ ...owner, require_change_reasons: true } as Me);
     type(name(s), 'Test Cabel');
     save(s);
     const anyway = await s.findByRole('button', { name: /save it/ });
     type(qty(s), '6');
     fireEvent.click(anyway);
-    expect(s.getByText('Tap why the quantity changes.')).toBeTruthy();
+    expect(s.getByText('Say why the quantity changes.')).toBeTruthy();
     why(s);
     type(price(s), '');
     await slower();

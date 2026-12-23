@@ -8,6 +8,7 @@ import com.rincoltech.bms.core.audit.AuditLog;
 import com.rincoltech.bms.core.ledger.LedgerPosting.PostedEntry;
 import com.rincoltech.bms.core.operations.Idempotency;
 import com.rincoltech.bms.core.operations.Idempotency.Outcome;
+import com.rincoltech.bms.core.tenancy.ChangeReasons;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.ApiException.FieldProblem;
@@ -54,6 +55,10 @@ class StockCorrectionService {
     static final String PERMISSION = "retail.stocktake.commit";
     static final String SOURCE = "retail.stock_correction";
     static final String PATH = "/api/v1/retail/stock/corrections";
+    /** Nobody said why: still a correction, never a loss. */
+    static final String QUANTITY_CHANGED = "quantity_changed";
+    /** The person's own words, in the note. */
+    static final String OTHER = "other";
 
     private final StockRepository repo;
     private final StockLedger ledger;
@@ -64,6 +69,7 @@ class StockCorrectionService {
     private final CurrentTenant tenant;
     private final BusinessClock clock;
     private final AuditLog audit;
+    private final ChangeReasons reasons;
     // Lazy: the approvals module holds the correction action, which calls back into this service on approval.
     private final Approvals approvals;
 
@@ -77,6 +83,7 @@ class StockCorrectionService {
             CurrentTenant tenant,
             BusinessClock clock,
             AuditLog audit,
+            ChangeReasons reasons,
             @Lazy Approvals approvals) {
         this.approvals = approvals;
         this.repo = repo;
@@ -88,6 +95,7 @@ class StockCorrectionService {
         this.tenant = tenant;
         this.clock = clock;
         this.audit = audit;
+        this.reasons = reasons;
     }
 
     /**
@@ -123,7 +131,37 @@ class StockCorrectionService {
 
     @Transactional
     Outcome<CorrectionOutcome> correct(String idempotencyKey, CorrectionRequest r) {
-        return idempotency.once(idempotencyKey, "POST", PATH, r, CorrectionOutcome.class, () -> correctOrAsk(r));
+        return idempotency.once(
+                idempotencyKey, "POST", PATH, r, CorrectionOutcome.class, () -> correctOrAsk(explained(r)));
+    }
+
+    /**
+     * ADR-148 (issue #1476): why is asked only while the business asks for reasons. The person's own words are kept as they
+     * wrote them, under {@code other}; with none, the correction has a code of its own.
+     */
+    private CorrectionRequest explained(CorrectionRequest r) {
+        boolean ready = r.reasonCode() != null && !OTHER.equals(r.reasonCode());
+        boolean said = r.note() != null && !r.note().isBlank();
+        if (!ready && !said && reasons.required()) {
+            throw ApiException.validation(List.of(new FieldProblem("reason_code", "invalid", "Give a reason.")));
+        }
+        return ready
+                ? r
+                : new CorrectionRequest(
+                        r.branchId(),
+                        r.productId(),
+                        r.newQty(),
+                        r.expectedQty(),
+                        said ? OTHER : QUANTITY_CHANGED,
+                        r.note());
+    }
+
+    private static String words(String reasonCode) {
+        return switch (reasonCode) {
+            case "entry_mistake" -> "Entry mistake";
+            case QUANTITY_CHANGED -> ChangeReasons.Fixed.QUANTITY_CHANGED.words();
+            default -> "Miscount";
+        };
     }
 
     /**
@@ -229,7 +267,8 @@ class StockCorrectionService {
                     "stocktake_in_progress",
                     "Stock count in progress",
                     "A stock count of this branch that counts " + product.description()
-                            + " is not committed yet. Open Count stock and tap Commit the count first, then correct the quantity.");
+                            + " is not committed yet. Open Count stock and tap Commit the count first, then correct"
+                            + " the quantity.");
         }
         BigDecimal difference = r.newQty().subtract(old);
         if (difference.signum() == 0) {
@@ -248,8 +287,9 @@ class StockCorrectionService {
         BigDecimal difference = c.difference();
         long cost = c.cost();
         String note = r.note() == null || r.note().isBlank() ? null : r.note().trim();
-        String words = ("entry_mistake".equals(r.reasonCode()) ? "Entry mistake" : "Miscount")
-                + (note == null ? "" : ": " + note);
+        String words = OTHER.equals(r.reasonCode()) && note != null
+                ? note
+                : words(r.reasonCode()) + (note == null ? "" : ": " + note);
         LocalDate today = clock.today(tenant.profile().timezone());
         UUID movementId = ledger.record(
                         today,

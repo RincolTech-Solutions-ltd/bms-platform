@@ -78,6 +78,7 @@ public interface ChangeReasons {
     /** The fixed reasons written when nothing was typed; their words are what the Controls page groups by. */
     enum Fixed {
         PRICE_CHANGED("Price changed"),
+        QUANTITY_CHANGED("Quantity changed"),
         SOLD_AT_ANOTHER_PRICE("Sold at another price"),
         SOLD_OVER_LIMIT("Sold over the credit limit"),
         EDITED("Edited"),

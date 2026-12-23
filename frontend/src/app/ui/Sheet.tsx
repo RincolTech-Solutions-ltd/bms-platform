@@ -23,7 +23,7 @@ const opensNativePicker = (el: HTMLElement) => el instanceof HTMLInputElement &&
 // How far down the top must be dragged, in px, to close the sheet rather than spring back.
 const SWIPE_CLOSE = 96;
 
-export function Sheet({ open, onClose, title, children, actions, tall = false, half = false }: {
+export function Sheet({ open, onClose, title, children, actions, tall = false, half = false, full = false }: {
   open: boolean;
   onClose: () => void;
   title: string;
@@ -37,6 +37,8 @@ export function Sheet({ open, onClose, title, children, actions, tall = false, h
   tall?: boolean;
   /** At most about half the screen on a phone, over a page dimmed only a little: the list behind it is what it changes (issue #1395). */
   half?: boolean;
+  /** The whole screen on a phone, so nothing of the page behind shows: one record is changed, and only that one (issue #1476). */
+  full?: boolean;
 }) {
   const panel = useRef<HTMLDivElement>(null);
   // What had focus when the sheet opened, given it back on close (Radix gives it back only to a Dialog.Trigger).
@@ -89,7 +91,7 @@ export function Sheet({ open, onClose, title, children, actions, tall = false, h
           <Dialog.Overlay className="sheet-scrim" />
           <Dialog.Content
             ref={panel}
-            className={tall ? 'sheet-panel sheet-tall' : 'sheet-panel'}
+            className={`sheet-panel${tall ? ' sheet-tall' : ''}${full ? ' sheet-full' : ''}`}
             aria-describedby={undefined}
             // An Escape typed in a full screen item picker drawn inside this sheet closes the picker only (issue #996); Radix hears
             // it at the document first, so the sheet is told to leave it.

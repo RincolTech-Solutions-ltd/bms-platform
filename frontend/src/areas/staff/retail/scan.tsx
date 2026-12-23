@@ -68,7 +68,11 @@ type Dated = Product & { [READ_AT]?: number };
  * cannot take the scan (a pack it cannot use, an item not on the sheet), shown in place of Added. A form that raises its own
  * toast for the add (`toasts`, issue #498) says Added there, so it is seen and heard once, with the quantity the line now has.
  */
-export function ScanBar({ id, branchId, onFound, autoFocus = false, toasts = false }: { id: string; branchId?: string; onFound: (product: Product, unitId?: string, readAt?: number) => string | void; autoFocus?: boolean; toasts?: boolean }) {
+type OnFound = (product: Product, unitId?: string, readAt?: number) => string | void;
+/** A barcode a hand scanner typed into another field of the screen, looked up here as if scanned into the box; a new object each time. */
+export interface ScannedElsewhere { code: string; onFound: OnFound }
+
+export function ScanBar({ id, branchId, onFound, autoFocus = false, toasts = false, elsewhere }: { id: string; branchId?: string; onFound: OnFound; autoFocus?: boolean; toasts?: boolean; elsewhere?: ScannedElsewhere | null }) {
   const { me } = useStaff();
   const queryClient = useQueryClient();
   const offline = useOffline();
@@ -94,15 +98,17 @@ export function ScanBar({ id, branchId, onFound, autoFocus = false, toasts = fal
     if (at === box.current || ((at === null || at === document.body) && (holdFocus || finePointer()))) box.current?.focus();
   };
 
+  const taking = useRef(onFound);
   const found = (product: Product, unitId?: string, readAt?: number) => {
-    const refused = onFound(product, unitId, readAt);
+    const refused = taking.current(product, unitId, readAt);
     feedback(!refused);
     setOutcome(refused ? { kind: 'refused', message: refused } : { kind: 'added', name: product.description ?? product.code ?? '' });
   };
 
-  const lookUp = async (raw: string) => {
+  const lookUp = async (raw: string, take: OnFound = onFound) => {
     const code = raw.trim();
     if (code === '') return;
+    taking.current = take;
     // toast-exempt: saves nothing: looking up a barcode saves nothing; the scan box shows what was found
     setBusy(true);
     setAssigning(false);
@@ -151,6 +157,12 @@ export function ScanBar({ id, branchId, onFound, autoFocus = false, toasts = fal
       refocus();
     }
   };
+
+  const lookUpNow = useRef(lookUp);
+  lookUpNow.current = lookUp;
+  useEffect(() => {
+    if (elsewhere) void lookUpNow.current(elsewhere.code, elsewhere.onFound);
+  }, [elsewhere]);
 
   const assign = async (product: Product) => {
     if (outcome?.kind !== 'unknown') return;

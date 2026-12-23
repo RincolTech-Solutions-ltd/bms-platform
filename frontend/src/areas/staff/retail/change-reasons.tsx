@@ -15,7 +15,7 @@ export function useChangeReasons(): boolean {
 }
 
 /** The request fields that carry a reason governed by the setting (ADR-148). */
-const REASON_FIELDS = new Set(['reason', 'date_reason', 'variance_reason']);
+const REASON_FIELDS = new Set(['reason', 'date_reason', 'variance_reason', 'reason_code']);
 
 /**
  * True when the server refused a change for want of a reason: the Owner has turned reasons on since this session read `/me`, so

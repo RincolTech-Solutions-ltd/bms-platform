@@ -24018,8 +24018,8 @@ export interface components {
             note?: string;
             /** Format: uuid */
             product_id: string;
-            /** @description entry_mistake (a restock or sale was entered wrongly) or miscount */
-            reason_code: string;
+            /** @description entry_mistake (a restock or sale was entered wrongly), miscount, or other with the person's own words in note. Needed only while the business asks for reasons (ADR-148); with neither a code nor a note the correction is kept as quantity_changed */
+            reason_code?: string;
         };
         RetailStockHealth: {
             cover?: components["schemas"]["RetailCoverList"];

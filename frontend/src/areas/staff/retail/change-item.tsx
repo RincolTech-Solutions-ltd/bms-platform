@@ -10,7 +10,6 @@ import { ChangedByOther, saveOver, useOnScreen } from '../../../app/ui/edit-form
 import { Folded } from '../../../app/ui/Folded';
 import { Hint } from '../../../app/ui/Hint';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
-import { Segmented } from '../../../app/ui/Segmented';
 import { Sheet } from '../../../app/ui/Sheet';
 import { branchLabel } from '../../../auth/branch';
 import { Amounts } from '../../../components/Amounts';
@@ -26,7 +25,7 @@ import { ReasonField, reasonGiven, useChangeReasons } from './change-reasons';
 import { newIdempotencyKey } from './idempotency';
 import { milliOf, parseCount, qtyString, showDate, showQty } from './maths';
 import { PURCHASING, canUse, capabilityOn, holds, holdsAt } from './permissions';
-import { REASONS, correctionRequest, correctionWords, differenceWords, movementTitle, quantityProblem, signedQty, type ReasonCode } from './stock-correct-state';
+import { REASONS, correctionRequest, correctionWords, differenceWords, movementTitle, quantityProblem, signedQty } from './stock-correct-state';
 import { sayDone } from './toast';
 import { Problem, WaitingForApproval, money, useProfitAccess } from './ui';
 import { qtyWords } from './units-state';
@@ -62,7 +61,7 @@ export function ChangeItem({ productId, name, branchId, label = 'Change', main =
   return (
     <>
       <button type="button" className={main ? 'btn-secondary' : 'btn-sm'} data-tour="item-change" aria-haspopup="dialog" aria-label={`${label}: ${name}`} onClick={() => setOpen(true)}>{label}</button>
-      <Sheet open={open} onClose={() => setOpen(false)} title={label === 'Change' ? `Change ${name}` : label}>
+      <Sheet full open={open} onClose={() => setOpen(false)} title={label === 'Change' ? `Change ${name}` : label}>
         <ChangeSheet productId={productId} branchId={branchId} onClose={() => setOpen(false)} onSaved={onSaved} />
       </Sheet>
     </>
@@ -171,8 +170,7 @@ function ChangeForm({ productId, product, stock, branchId, offline = false, onli
   const shopName = branchLabel((me.branches ?? []).find((b) => b.id === shop)) || (stock?.shops ?? []).find((s) => s.branch_id === shop)?.name || 'this shop';
 
   const [qty, setQty] = useState(showQty(held));
-  const [reason, setReason] = useState<ReasonCode | null>(null);
-  const [note, setNote] = useState('');
+  const [reason, setReason] = useState('');
   const [name, setName] = useState(from.description ?? '');
   const [sell, setSell] = useState(String(from.sell_minor ?? 0));
   const [why, setWhy] = useState('');
@@ -192,7 +190,7 @@ function ChangeForm({ productId, product, stock, branchId, offline = false, onli
   const tried = useRef(new Set<string>());
 
   const forget = () => { setSimilar(null); setExists(null); };
-  const chooseShop = (id: string) => { setShop(id); setQty(showQty(shelf[id] ?? '0')); setReason(null); setNote(''); setParts((was) => was.filter((p) => p.of !== 'qty')); };
+  const chooseShop = (id: string) => { setShop(id); setQty(showQty(shelf[id] ?? '0')); setReason(''); setParts((was) => was.filter((p) => p.of !== 'qty')); };
   const milli = parseCount(qty);
   const qtyChanged = mayCount && milli !== milliOf(held);
   const nameChanged = mayName && name.trim() !== (from.description ?? '');
@@ -200,7 +198,7 @@ function ChangeForm({ productId, product, stock, branchId, offline = false, onli
   const sellChanged = mayPrice && !waitsOnPhone && sellMinor !== from.sell_minor;
   const problems = {
     qty: qtyChanged ? quantityProblem(qty, held) : null,
-    reason: qtyChanged && milli !== null && reason === null ? 'Tap why the quantity changes.' : null,
+    reason: qtyChanged && milli !== null && !reasonGiven(reasonsAsked, reason.trim() !== '') ? 'Say why the quantity changes.' : null,
     name: nameChanged && name.trim() === '' ? 'Type the name.' : null,
     sell: sellChanged && sellMinor === null ? 'Type the selling price.' : null,
     why: sellChanged && !reasonGiven(reasonsAsked, why.trim() !== '') ? 'Say why the price changes.' : null,
@@ -236,26 +234,26 @@ function ChangeForm({ productId, product, stock, branchId, offline = false, onli
     };
     let base = from;
     const versionMoved = async () => (await retail.getProduct(productId)).version !== base.version;
-    if (qtyChanged && reason) {
+    if (qtyChanged) {
       const what = `Quantity at ${shopName}`;
       const words = `${what}, ${qtyWords(qty, unit)}`;
-      const body = correctionRequest(shop, productId, qty, reason, note, held);
+      const body = correctionRequest(shop, productId, qty, reason, held);
       const key = keyFor('qty', body);
       const shelfNow = async () => (await itemPageApi.item(productId)).shops?.find((s) => s.branch_id === shop)?.qty ?? '0';
       let seen: string | undefined;
-      const nowIs = (now: string) => { setShelf((s) => ({ ...s, [shop]: now })); setQty(showQty(now)); setReason(null); };
+      const nowIs = (now: string) => { setShelf((s) => ({ ...s, [shop]: now })); setQty(showQty(now)); setReason(''); };
       try {
         const answer = await answered(() => retail.correctStock(body, key), async () => { seen = await shelfNow(); return milliOf(seen) !== milliOf(held); });
         delete lost.current.qty;
         if (isWaiting(answer)) {
           done.push({ of: 'qty', as: 'waits', words: `The quantity at ${shopName} stays ${qtyWords(held, unit)}. Changing it to ${qtyWords(qty, unit)} waits for an administrator.` });
           setQty(showQty(held));
-          setReason(null);
+          setReason('');
         } else {
           done.push({ of: 'qty', as: 'saved', words });
           nowIs(seen ?? answer.new_qty ?? qtyString(milli ?? 0));
         }
-        setNote('');
+       
       } catch (error) {
         if (error instanceof RetailError && error.code === 'stock_moved') {
           // The refusal names the quantity now; without it the shelf is read again.
@@ -389,9 +387,12 @@ function ChangeForm({ productId, product, stock, branchId, offline = false, onli
           {qtyChanged && milli !== null && (
             <div className="change-why">
               <p className="hint" aria-live="polite">{differenceWords(qty, held, unit)}</p>
-              <Segmented label="Why the quantity changes" options={REASONS.map((r) => ({ value: r.value, label: r.label }))} value={reason} onChange={typing('qty', setReason)} />
+              <label htmlFor={`${id}-reason`}>{reasonsAsked ? 'Reason' : 'Reason (if you like)'}</label>
+              <input id={`${id}-reason`} autoComplete="off" maxLength={280} value={reason} readOnly={fixed('qty')} onChange={(e) => typing('qty', setReason)(e.target.value)} aria-invalid={problems.reason !== null} />
               {said(problems.reason)}
-              <ReasonField id={`${id}-note`} label="A note" value={note} onChange={typing('qty', setNote)} asked={false} maxLength={280} />
+              <div className="chip-row" role="group" aria-label="Ready reasons">
+                {REASONS.map((r) => <button key={r.value} type="button" className="chip" aria-pressed={reason === r.label} onClick={() => typing('qty', setReason)(r.label)}>{r.label}</button>)}
+              </div>
             </div>
           )}
         </div>
