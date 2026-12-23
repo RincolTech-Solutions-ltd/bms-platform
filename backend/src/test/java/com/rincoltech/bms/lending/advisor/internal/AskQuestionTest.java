@@ -412,6 +412,8 @@ class AskQuestionTest {
         asked.put("what should I say to okot45", List.of("okot", TALO, "what should i say to M1"));
         asked.put("what is Okot 45 loan balance", List.of("okot", TALO, "what is M1 loan balance"));
         asked.put("how are Okot 45 payments", List.of("okot", TALO, "how are M1 payments"));
+        asked.put("Okot 12 may be late", List.of("okot", TALO, "M1 may be late"));
+        asked.put("I think Okot 5 may not pay", List.of("okot", TALO, "i think M1 may not pay"));
         asked.put("Akello Grace 3 loan", List.of("akello grace", VESKA, "M1 loan"));
         asked.put("does Okot forty five owe me", List.of("okot", TALO, "does M1 owe me"));
         asked.put("what do I say to Akello Grace 3", List.of("akello grace", VESKA, "what do i say to M1"));
@@ -442,6 +444,8 @@ class AskQuestionTest {
         plain.put("how is Okot 77 paying", "how is M1 paying");
         plain.put("is Okot 45 days late", "is M1 45 days late");
         plain.put("did Akello Grace 5 december payment come in", "did M1 5 december payment come in");
+        plain.put("did Akello Grace 12 may payment come in", "did M1 12 may payment come in");
+        plain.put("what did Okot pay on 12 may", "what did M1 pay on 12 may");
         plain.put("can I lend Akello Grace 800", "can i lend M1 800");
         plain.put("Test Borrower 0057 5 december payment", "M1 5 december payment");
         plain.put("can I lend Akello Grace 500000", "can i lend M1 500,000");

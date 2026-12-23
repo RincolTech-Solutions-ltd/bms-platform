@@ -9,6 +9,7 @@ import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.lending.insights.internal.Positions.Position;
 import com.rincoltech.bms.lending.seed.internal.LendingSeeder;
 import java.time.LocalDate;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -92,5 +93,18 @@ class LateOnIT extends IntegrationTest {
 
         assertThat(late.apply(today)).isEqualTo(before - one.arrearsMinor());
         assertThat(late.apply(then)).as("brought in today and undone").isNotNull();
+
+        // Settled loans are left unread where that changes nothing: read as if they ran still, every day gives the
+        // same.
+        List<LocalDate> days = java.util.stream.IntStream.rangeClosed(0, 12)
+                .mapToObj(k -> today.minusDays(15L * k))
+                .toList();
+        List<Long> told = days.stream().map(late).toList();
+        assertThat(TestDatabase.owner()
+                        .sql("UPDATE lending_loans SET status = 'active' WHERE tenant_id = ? AND status = 'closed'")
+                        .param(t.tenantId())
+                        .update())
+                .isPositive();
+        assertThat(days.stream().map(late).toList()).isEqualTo(told);
     }
 }

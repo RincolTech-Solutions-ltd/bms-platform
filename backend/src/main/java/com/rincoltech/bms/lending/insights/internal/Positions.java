@@ -158,7 +158,14 @@ class Positions {
                     SELECT l.id FROM lending_loans l
                      WHERE l.status <> 'cancelled'
                        AND l.disbursed_on <= :d AND (l.written_off_on IS NULL OR l.written_off_on > :d)
-                       AND (l.restructured_on IS NULL OR l.restructured_on > :d)""" + s.loanFilter("l", p) + """
+                       AND (l.restructured_on IS NULL OR l.restructured_on > :d)
+                       -- Settled by the day: nothing was late, and its payments need not be read. The day it was closed on cannot
+                       -- say so, since it is that of the payment typed in last.
+                       AND NOT (l.status = 'closed'
+                           AND NOT EXISTS (SELECT 1 FROM lending_loan_transactions t
+                                            WHERE t.loan_id = l.id AND t.value_date > :d)
+                           AND NOT EXISTS (SELECT 1 FROM lending_item_waivers w
+                                            WHERE w.loan_id = l.id AND w.business_date > :d))""" + s.loanFilter("l", p) + """
 
                 ), due AS (
                     SELECT si.loan_id,

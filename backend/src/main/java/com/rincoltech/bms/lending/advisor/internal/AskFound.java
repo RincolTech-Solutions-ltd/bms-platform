@@ -65,8 +65,13 @@ record AskFound(List<Line> lines, List<Step> steps) {
      * @param place the part of the business this person sees, for example {@code in the branches you can see}, or null for all of it
      * @param since for days before BMS held the whole book, the sentence that says from when it does, or null
      * @param branch the one branch that was counted, or null: what stands beside a figure is taken from here, never from the screen
+     * @param beside where the sides of a comparison are not of one branch, the branch of each, null for all of them; else empty
      */
-    record Cover(String place, String since, UUID branch) {
+    record Cover(String place, String since, UUID branch, List<UUID> beside) {
+
+        Cover(String place, String since, UUID branch) {
+            this(place, since, branch, List.of());
+        }
 
         static final Cover ALL = new Cover(null, null, null);
 
@@ -182,14 +187,26 @@ record AskFound(List<Line> lines, List<Step> steps) {
     /**
      * What was earned and spent in some days.
      *
-     * @param when the days in a few words, {@code 2025} or {@code this month so far}; {@code where} the branch as a token, or ""
-     * @param otherMinor got back on written off loans, less what was written off
+     * @param when the days in a few words, {@code November 2026} or {@code 1 to 23 December}
+     * @param branch the branch asked about, or null for all
      */
     record Sums(
-            java.time.LocalDate from, String when, String where, long earnedMinor, long spentMinor, long otherMinor) {
+            java.time.LocalDate from,
+            java.time.LocalDate to,
+            String when,
+            UUID branch,
+            long earnedMinor,
+            long spentMinor,
+            long lostMinor,
+            long recoveredMinor) {
+
+        /** The branch as a token, or "". */
+        String where() {
+            return branch == null ? "" : token('B', branch);
+        }
 
         long leftMinor() {
-            return earnedMinor - spentMinor + otherMinor;
+            return earnedMinor - spentMinor - lostMinor + recoveredMinor;
         }
     }
 

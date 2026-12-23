@@ -108,7 +108,20 @@ class AskBusinessService {
 
     /** What the figure over an answer counted: taken from the line it stands over, whatever branch is on the screen. */
     static String counted(Reach reach, Line first) {
-        return covers(reach, first.cover().branch());
+        if (first.cover().beside().isEmpty()) {
+            return covers(reach, first.cover().branch());
+        }
+        // Two branches side by side: both, and never one of them for the other.
+        List<String> names = first.cover().beside().stream()
+                .map(b -> covers(reach, b))
+                .filter(java.util.Objects::nonNull)
+                .toList();
+        return names.isEmpty()
+                ? null
+                : names.stream()
+                        .map(n -> n.equals("All your branches") ? "all your branches" : n)
+                        .collect(java.util.stream.Collectors.joining(" and "))
+                        .replaceFirst("^all your", "All your");
     }
 
     private AskNext.Known known(Reach reach, Principal me) {

@@ -263,7 +263,15 @@ final class AskQuestion {
     private static final int PHONE_FIGURES = 9;
     private static final Pattern STARTS_WITH_ZERO = Pattern.compile("(?<![\\d.,])0\\d*");
 
-    private static final String MONTH = "(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\\p{L}*";
+    /** "Okot 12 may be late": before one of these, "may" is no month. */
+    private static final String MAY_DO =
+            "(?:be|have|not|never|still|also|even|just|pay|repay|owe|default|delay|come|go|get|give|take"
+                    + "|need|want|ask|miss|fail|lose|borrow|return|clear|finish|settle|call|send|bring|run|stop|start|leave|see|say|make"
+                    + "|do|find|become|end|refuse|request|apply|qualify|deserve|receive|require|top|sell|move|die)";
+
+    private static final String MAY = "may(?!\\s+" + MAY_DO + "\\b)";
+
+    private static final String MONTH = "(?:jan|feb|mar|apr|" + MAY + "|jun|jul|aug|sep|oct|nov|dec)\\p{L}*";
 
     /** Days and years where they stand as such: in a date, beside a month, or a year after a word such as "in". */
     private static final Pattern IN_PLACE =
@@ -321,9 +329,8 @@ final class AskQuestion {
             "(?:people|persons?|loans?|borrowers?|customers?|clients?|members?|officers?|staff|branch(?:es)?"
                     + "|payments?|instal?lments?|times|investors?|applications?)";
 
-    private static final String MONTH_NAME =
-            "(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?"
-                    + "|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
+    private static final String MONTH_NAME = "(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|" + MAY
+            + "|june?|july?|aug(?:ust)?" + "|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
 
     /** What stands between a number and what it counts, "3 late loans", and what else is counted. */
     private static final String KIND_OF =
@@ -1080,9 +1087,9 @@ final class AskQuestion {
                     || then.matches("million|thousand|billion|%|percent|" + UNITS)
                     || date(
                             next,
-                            then,
-                            last,
-                            past + 2 < pieces.size() ? pieces.get(past + 2).lower() : "");
+                            pieces.subList(Math.min(past, pieces.size()), Math.min(past + 4, pieces.size())).stream()
+                                    .map(Piece::lower)
+                                    .collect(Collectors.joining(" ")));
             if (other) {
                 return none;
             }
@@ -1127,14 +1134,13 @@ final class AskQuestion {
         }
 
         /** "5 december", "5 to 12 december", and 23/12/2026 or 5/12, whose marks are gone by now. */
-        private static boolean date(String next, String then, String last, String more) {
-            if (!next.matches("0?[1-9]|[12]\\d|3[01]")) {
-                return false;
-            }
-            return then.matches(MONTH_NAME)
-                    || then.matches("0?[1-9]|1[0-2]")
-                    || then.matches("and|to|or") && last.matches("0?[1-9]|[12]\\d|3[01]") && more.matches(MONTH_NAME);
+        private static boolean date(String next, String rest) {
+            return next.matches(DAY_OF_MONTH)
+                    && rest.matches("(?:" + MONTH_NAME + "|0?[1-9]|1[0-2]|(?:and|to|or) " + DAY_OF_MONTH + " "
+                            + MONTH_NAME + ")(?: .*)?");
         }
+
+        private static final String DAY_OF_MONTH = "(?:0?[1-9]|[12]\\d|3[01])";
 
         private static boolean hasNumber(List<String> words) {
             return words.stream().anyMatch(w -> Character.isDigit(w.charAt(0)));

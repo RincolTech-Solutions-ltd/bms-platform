@@ -1989,18 +1989,94 @@ final class AskLookups {
     private AskFound.Sums sums(AskWhen w, Args a, Figures f) {
         return new AskFound.Sums(
                 w.from(),
+                w.to(),
                 w.label(today),
-                a.branch() == null ? "" : token('B', a.branch()),
+                a.branch(),
                 f.grossMinor(),
                 f.expensesMinor(),
-                f.recoveredMinor() - f.writtenOffMinor());
+                f.writtenOffMinor(),
+                f.recoveredMinor());
+    }
+
+    /**
+     * A month or year that is not over is set against the same days of an earlier one, 1 to 23 December against 1 to 23 November:
+     * against all of November it would look like a fall (FR-AIA-19). Lines that need no change stay as they are.
+     */
+    List<Line> sameDays(List<Line> each) {
+        LocalDate begun = each.stream()
+                .map(Line::sums)
+                .filter(x -> x.to().equals(today))
+                .map(AskFound.Sums::from)
+                .min(Comparator.naturalOrder())
+                .orElse(null);
+        return each.stream()
+                .map(l -> {
+                    LocalDate end = begun == null ? null : sameDay(l.sums(), begun);
+                    return end == null
+                            ? l
+                            : income(new Args(
+                                            null,
+                                            l.sums().from(),
+                                            end,
+                                            l.sums().branch(),
+                                            null,
+                                            null,
+                                            null,
+                                            null,
+                                            null,
+                                            null,
+                                            null,
+                                            null))
+                                    .lines()
+                                    .getFirst();
+                })
+                .toList();
+    }
+
+    /** The day an earlier whole month or year is read up to beside one that began on {@code begun} and still runs; null for no change. */
+    private LocalDate sameDay(AskFound.Sums x, LocalDate begun) {
+        if (!x.to().isBefore(today)) {
+            return null;
+        }
+        if (wholeYear(x) && begun.getDayOfYear() == 1 && begun.getYear() == today.getYear()) {
+            return today.withYear(x.from().getYear());
+        }
+        if (wholeMonth(x) && begun.equals(today.withDayOfMonth(1))) {
+            LocalDate end = x.from().plusDays(ChronoUnit.DAYS.between(begun, today));
+            return end.isBefore(x.to()) && today.getDayOfMonth() < today.lengthOfMonth() ? end : null;
+        }
+        return null;
+    }
+
+    private static boolean wholeYear(AskFound.Sums x) {
+        return x.from().getDayOfYear() == 1
+                && x.to().equals(x.from().withDayOfYear(x.from().lengthOfYear()));
+    }
+
+    private static boolean wholeMonth(AskFound.Sums x) {
+        return x.from().getDayOfMonth() == 1
+                && x.to().equals(x.from().withDayOfMonth(x.from().lengthOfMonth()));
+    }
+
+    /** Whether two spans may stand beside each other with nothing said: equally long, two whole months or years, or the same days of two years. */
+    private static boolean alike(AskFound.Sums x, AskFound.Sums y) {
+        return length(x) == length(y)
+                || wholeMonth(x) && wholeMonth(y)
+                || x.from().getDayOfYear() == 1
+                        && y.from().getDayOfYear() == 1
+                        && x.to().getMonth() == y.to().getMonth()
+                        && x.to().getDayOfMonth() == y.to().getDayOfMonth();
+    }
+
+    private static long length(AskFound.Sums x) {
+        return ChronoUnit.DAYS.between(x.from(), x.to()) + 1;
     }
 
     /**
      * What two or three periods, or branches, made, told of each apart ("compare 2025 with 2026"): the same figures in rows, one
      * amount beside the other. Null when they are not alike enough for that.
      */
-    static Line together(List<Line> each, String currency) {
+    static Line together(List<Line> each, String currency, LocalDate today) {
         boolean when = each.stream().map(l -> l.sums().when()).distinct().count() == each.size();
         boolean where = each.stream().map(l -> l.sums().where()).distinct().count() == each.size();
         if (each.size() > 3
@@ -2012,14 +2088,15 @@ final class AskLookups {
                 .sorted(Comparator.comparing((Line l) -> l.sums().from()))
                 .toList();
         boolean samePlace = of.stream().map(l -> l.sums().where()).distinct().count() == 1;
+        boolean sameDays = of.stream().map(l -> l.sums().when()).distinct().count() == 1;
         Function<AskFound.Sums, String> name = x -> when
-                ? x.when() + (samePlace || x.where().isEmpty() ? "" : " at " + x.where())
-                : x.where().isEmpty() ? "all your branches" : x.where();
+                ? x.when() + (samePlace ? "" : x.where().isEmpty() ? " in all your branches" : " at " + x.where())
+                : (x.where().isEmpty() ? "all your branches" : x.where()) + (sameDays ? "" : ", " + x.when());
         String common = when
                 ? samePlace && !of.getFirst().sums().where().isEmpty()
                         ? " at " + of.getFirst().sums().where()
                         : ""
-                : ", " + of.getFirst().sums().when();
+                : sameDays ? ", " + of.getFirst().sums().when() : "";
         List<Row> rows = new ArrayList<>();
         java.util.function.BiConsumer<String, ToLongFunction<AskFound.Sums>> row = (label, amount) -> rows.add(new Row(
                 label + ": "
@@ -2033,18 +2110,34 @@ final class AskLookups {
                 null));
         row.accept("Earned", AskFound.Sums::earnedMinor);
         row.accept("Spent", AskFound.Sums::spentMinor);
-        if (of.stream().anyMatch(l -> l.sums().otherMinor() != 0)) {
-            row.accept("Written off loans, less what came back", x -> -x.otherMinor());
+        if (of.stream().anyMatch(l -> l.sums().lostMinor() != 0)) {
+            row.accept("Loans written off", AskFound.Sums::lostMinor);
+        }
+        if (of.stream().anyMatch(l -> l.sums().recoveredMinor() != 0)) {
+            row.accept("Got back on written off loans", AskFound.Sums::recoveredMinor);
         }
         row.accept("Left over", AskFound.Sums::leftMinor);
         rows.set(rows.size() - 1, new Row(rows.getLast().text(), Link.to("performance")));
-        Cover cover = of.stream()
-                .map(Line::cover)
-                .filter(c -> c.since() != null)
+        List<AskFound.Sums> spans = of.stream().map(Line::sums).toList();
+        if (spans.stream().anyMatch(x -> !alike(x, spans.getFirst()))) {
+            rows.add(new Row(unequal(spans, today), null));
+        }
+        String since = of.stream()
+                .map(l -> l.cover().since())
+                .filter(Objects::nonNull)
                 .findFirst()
-                .orElse(of.getFirst().cover());
-        String heading = Character.toUpperCase(name.apply(of.getFirst().sums()).charAt(0))
-                + list(of.stream().map(l -> name.apply(l.sums())).toList()).substring(1) + common + ":";
+                .orElse(null);
+        // What was counted is told from all sides: the branch of one of them is never put over the others.
+        List<UUID> places = new ArrayList<>();
+        of.stream()
+                .map(l -> l.cover().branch())
+                .filter(x -> !places.contains(x))
+                .forEach(places::add);
+        Cover cover = places.size() == 1
+                ? new Cover(of.getFirst().cover().place(), since, places.getFirst())
+                : new Cover(of.getFirst().cover().place(), since, null, java.util.Collections.unmodifiableList(places));
+        String names = list(of.stream().map(l -> name.apply(l.sums())).toList());
+        String heading = Character.toUpperCase(names.charAt(0)) + names.substring(1) + common + ":";
         return new Line(
                 "net",
                 cover.whole(heading, true),
@@ -2057,6 +2150,26 @@ final class AskLookups {
                 null,
                 of.stream().map(Line::note).filter(Objects::nonNull).findFirst().orElse(null),
                 null);
+    }
+
+    /** "December 2026 is not over yet: 23 days so far. November 2026 had 30 days." */
+    private static String unequal(List<AskFound.Sums> spans, LocalDate today) {
+        Map<String, String> said = new LinkedHashMap<>();
+        for (AskFound.Sums x : spans) {
+            boolean runs = x.to().equals(today) && !wholeMonth(x) && !wholeYear(x);
+            boolean year = x.from().getDayOfYear() == 1 && x.to().getMonthValue() > 1;
+            String name =
+                    !runs || x.from().getDayOfMonth() != 1 || !year && x.from().getMonth() != today.getMonth()
+                            ? x.when()
+                            : year ? String.valueOf(x.from().getYear()) : AskWhen.month(x.from());
+            said.putIfAbsent(
+                    name,
+                    runs && !name.equals(x.when())
+                            ? name + " is not over yet: " + days(length(x)) + " so far."
+                            : Character.toUpperCase(name.charAt(0)) + name.substring(1) + " had " + days(length(x))
+                                    + ".");
+        }
+        return "Not equally long. " + String.join(" ", said.values());
     }
 
     private static final Map<String, String> MEASURES = Map.of(

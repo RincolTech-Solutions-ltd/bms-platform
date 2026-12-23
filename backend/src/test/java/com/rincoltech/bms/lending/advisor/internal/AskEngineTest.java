@@ -81,7 +81,11 @@ class AskEngineTest {
     }
 
     private Outcome ask(MadeUpLender b, Scripted q) {
-        return engine(b, x -> {}).ask(q, "who is late", List.of());
+        return ask(b, "who is late", q);
+    }
+
+    private Outcome ask(MadeUpLender b, String sent, Scripted q) {
+        return engine(b, x -> {}).ask(q, sent, List.of());
     }
 
     private static final AskQuestion.Cleaned AS_TYPED =
@@ -520,29 +524,52 @@ class AskEngineTest {
         assertThat(o.lines()).hasSize(4);
     }
 
+    /** An investment that has ended is money owed to somebody: chosen last, it is not the line that is cut. */
+    @Test
+    void frAia23_aChosenInvestmentThatHasEndedIsKept() {
+        MadeUpLender b = null;
+        int at = 0;
+        for (String name : List.of("market", "salary", "tiny", "new")) {
+            MadeUpLender x = MadeUpLender.business(name);
+            List<Line> lines = lookups(x).overview(Args.NONE).lines();
+            for (int i = 5; i < lines.size(); i++) {
+                if (lines.get(i).about().equals("invested_ended")) {
+                    b = x;
+                    at = i + 1;
+                }
+            }
+        }
+        assertThat(b).as("a business with an ended investment").isNotNull();
+        Outcome o = ask(
+                b,
+                new Scripted()
+                        .looks("business_overview", "{}")
+                        .says(answer("\"a1\", \"a2\", \"a3\", \"a4\", \"a" + at + "\"", "none")));
+        assertThat(o.lines()).hasSize(4);
+        assertThat(o.lines().getLast().about()).isEqualTo("invested_ended");
+    }
+
     /** Issue #1435: two periods stand side by side in short rows, whichever way the model looked them up. */
     @Test
     void frAia23_periodsAreComparedInRows() {
         MadeUpLender b = MadeUpLender.business("market");
-        Outcome two = ask(
-                b,
-                new Scripted()
-                        .looks("income", "{\"when\": \"last_month\"}", "income", "{\"when\": \"this_month\"}")
-                        .says(answer("\"b1\", \"a1\"", "none")));
+        Outcome two = ask(b, lastAndThisMonth());
         assertThat(two.lines()).hasSize(1);
         Line l = two.lines().getFirst();
-        assertThat(l.text()).isEqualTo("November 2026 and 1 to 23 December:");
-        assertThat(l.rows()).hasSizeLessThanOrEqualTo(4);
-        var november = b.figures(LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30), null);
+        // FR-AIA-19: a month that still runs stands beside the same days of the one before, never beside the whole of
+        // it.
+        assertThat(l.text()).isEqualTo("1 to 23 November and 1 to 23 December:");
+        assertThat(l.rows()).hasSizeLessThanOrEqualTo(5).noneMatch(r -> r.text().contains("Not equally long"));
+        var november = b.figures(LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 23), null);
         var december = b.figures(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 23), null);
         assertThat(l.rows().getFirst().text())
-                .isEqualTo("Earned: " + ugx(november.grossMinor()) + " (November 2026), " + ugx(december.grossMinor())
-                        + " (1 to 23 December)");
+                .isEqualTo("Earned: " + ugx(november.grossMinor()) + " (1 to 23 November), "
+                        + ugx(december.grossMinor()) + " (1 to 23 December)");
         assertThat(l.rows().get(1).text())
-                .isEqualTo("Spent: " + ugx(november.expensesMinor()) + " (November 2026), "
+                .isEqualTo("Spent: " + ugx(november.expensesMinor()) + " (1 to 23 November), "
                         + ugx(december.expensesMinor()) + " (1 to 23 December)");
         assertThat(l.rows().getLast().text())
-                .isEqualTo("Left over: " + ugx(november.netMinor()) + " (November 2026), " + ugx(december.netMinor())
+                .isEqualTo("Left over: " + ugx(november.netMinor()) + " (1 to 23 November), " + ugx(december.netMinor())
                         + " (1 to 23 December)");
         // One lookup that compares by itself: the rows, and not the same figures in a sentence before them.
         Outcome one = ask(b, new Scripted().looks("income", "{}").says(answer("\"a1\", \"a2\"", "none")));
@@ -559,6 +586,127 @@ class AskEngineTest {
                                 "{\"from\": \"2026-11-01\", \"to\": \"2026-11-30\"}")
                         .says(answer("\"a1\", \"b1\"", "none")));
         assertThat(same.lines()).allMatch(x -> x.rows().isEmpty());
+    }
+
+    private Scripted lastAndThisMonth() {
+        return new Scripted()
+                .looks("income", "{\"when\": \"last_month\"}", "income", "{\"when\": \"this_month\"}")
+                .says(answer("\"b1\", \"a1\"", "none"));
+    }
+
+    /** FR-AIA-19: whole periods only when they are asked for, and then the rows say that one of them is not over. */
+    @Test
+    void frAia19_aPeriodThatStillRunsIsNeverSetAgainstAWholeOneUnsaid() {
+        MadeUpLender b = MadeUpLender.business("market");
+        for (String asked : List.of("compare the whole of november with december", "full november against december")) {
+            Line l = ask(b, asked, lastAndThisMonth()).lines().getFirst();
+            assertThat(l.text()).as(asked).isEqualTo("November 2026 and 1 to 23 December:");
+            assertThat(l.rows().getLast().text())
+                    .as(asked)
+                    .isEqualTo(
+                            "Not equally long. November 2026 had 30 days. December 2026 is not over yet: 23 days so far.");
+        }
+        Line business = ask(b, "compare november and december for the whole business", lastAndThisMonth())
+                .lines()
+                .getFirst();
+        assertThat(business.text()).isEqualTo("1 to 23 November and 1 to 23 December:");
+        Line years = ask(
+                        b,
+                        new Scripted()
+                                .looks("income", "{\"when\": \"last_year\"}", "income", "{\"when\": \"this_year\"}")
+                                .says(answer("\"a1\", \"b1\"", "none")))
+                .lines()
+                .getFirst();
+        assertThat(years.text()).endsWith("2025 up to 23 December and 2026 up to 23 December:");
+        // Two whole months, though one has a day more, are as fair as a calendar lets them be.
+        Line whole = ask(
+                        b,
+                        new Scripted()
+                                .looks(
+                                        "income",
+                                        "{\"from\": \"2026-10-01\", \"to\": \"2026-10-31\"}",
+                                        "income",
+                                        "{\"when\": \"last_month\"}")
+                                .says(answer("\"a1\", \"b1\"", "none")))
+                .lines()
+                .getFirst();
+        assertThat(whole.text()).isEqualTo("October 2026 and November 2026:");
+        assertThat(whole.rows().getLast().text()).startsWith("Left over: ");
+        // Days nobody can match are told as they are.
+        Line odd = ask(
+                        b,
+                        new Scripted()
+                                .looks(
+                                        "income",
+                                        "{\"from\": \"2026-11-10\", \"to\": \"2026-11-12\"}",
+                                        "income",
+                                        "{\"when\": \"last_month\"}")
+                                .says(answer("\"a1\", \"b1\"", "none")))
+                .lines()
+                .getFirst();
+        assertThat(odd.rows().getLast().text())
+                .isEqualTo("Not equally long. November 2026 had 30 days. 10 to 12 November had 3 days.");
+    }
+
+    /** FR-AIA-23: over two branches side by side stand both their names, never one for the other. */
+    @Test
+    void frAia23_twoBranchesSideBySideAreLabelledWithBoth() {
+        MadeUpLender b = MadeUpLender.business("market");
+        AskCodes codes = new AskCodes();
+        List<UUID> ids = List.copyOf(b.reach().branches().keySet());
+        AskLookups at = lookups(b);
+        List<Line> each = java.util.stream.Stream.of(ids.get(0), ids.get(1), (UUID) null)
+                .map(id -> at.income(new Args(null, null, null, id, null, null, null, null, null, null, null, null))
+                        .lines()
+                        .getFirst())
+                .toList();
+        String one = b.reach().branches().get(ids.get(0));
+        String two = b.reach().branches().get(ids.get(1));
+        LocalDate today = b.reach().today();
+        assertThat(AskBusinessService.counted(b.reach(), AskLookups.together(each.subList(0, 2), "UGX", today)))
+                .isEqualTo(one + " and " + two);
+        assertThat(AskBusinessService.counted(
+                        b.reach(), AskLookups.together(List.of(each.get(0), each.get(2)), "UGX", today)))
+                .isEqualTo(one + " and all your branches");
+        assertThat(AskBusinessService.counted(b.reach(), each.get(0))).isEqualTo(one);
+        assertThat(AskBusinessService.counted(b.reach(), each.get(2))).isEqualTo("All your branches");
+    }
+
+    /** More got back on written off loans than was written off is a gain: both are told, and nothing is called a loss. */
+    @Test
+    void frAia23_whatCameBackIsNeverALoss() {
+        LocalDate today = LocalDate.of(2026, 12, 23);
+        java.util.function.BiFunction<Integer, Long, Line> month = (m, lost) -> new Line(
+                "net",
+                "x",
+                "x",
+                AskFound.Cover.ALL,
+                null,
+                null,
+                List.of(),
+                null,
+                null,
+                null,
+                new AskFound.Sums(
+                        LocalDate.of(2026, m, 1),
+                        LocalDate.of(2026, m, 1).plusMonths(1).minusDays(1),
+                        "month " + m,
+                        null,
+                        100_000,
+                        40_000,
+                        lost,
+                        500_000));
+        Line l = AskLookups.together(List.of(month.apply(9, 200_000L), month.apply(10, 0L)), "UGX", today);
+        assertThat(l.rows())
+                .extracting(AskFound.Row::text)
+                .containsExactly(
+                        "Earned: " + ugx(100_000) + " (month 9), " + ugx(100_000) + " (month 10)",
+                        "Spent: " + ugx(40_000) + " (month 9), " + ugx(40_000) + " (month 10)",
+                        "Loans written off: " + ugx(200_000) + " (month 9), " + ugx(0) + " (month 10)",
+                        "Got back on written off loans: " + ugx(500_000) + " (month 9), " + ugx(500_000)
+                                + " (month 10)",
+                        "Left over: " + ugx(360_000) + " (month 9), " + ugx(560_000) + " (month 10)")
+                .noneMatch(t -> t.contains("a loss of"));
     }
 
     private static String ugx(long minor) {
