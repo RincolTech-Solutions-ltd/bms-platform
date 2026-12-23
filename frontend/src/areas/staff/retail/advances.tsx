@@ -434,7 +434,7 @@ export function AdvanceDetailView({ advance, contact, onVoided }: { advance: Adv
       <h2>
         {advance.advance_no} {advance.voided && <span className="badge badge-warning">Voided</span>} {advance.historical && <ImportedBadge />}
       </h2>
-      <div className="table-wrap"><table>
+      <div className="table-wrap facts-table"><table>
         <tbody>
           <tr><td>For</td><td className="num">{advance.party_name}</td></tr>
           {contact && <tr><td>Contact</td><td className="num">{contact}</td></tr>}

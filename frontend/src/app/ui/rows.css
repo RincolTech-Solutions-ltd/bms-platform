@@ -23,24 +23,24 @@
     padding-inline: var(--space-2);
   }
 
-  /* Tables: seen through, so the soft edge that says there is more to scroll to still shows. A record's own facts (a label and its value) are no list, and a table that turns into cards has none there. */
-  table:not(.facts-table, .facts-table *) > tbody > tr > td {
+  /* Tables: seen through, so the soft edge that says there is more to scroll to still shows. A record's own facts (a label and its value) are no list, a table that turns into cards has none there, and the receipt on screen is as its PDF prints it. */
+  table:not(.facts-table, .facts-table *, .receipt-lines) > tbody > tr > td {
     border-bottom: 0;
   }
 
-  :where(table:not(.facts-table, .facts-table *) > tbody > tr:nth-child(even):not(.row-total)) > :where(td) {
+  :where(table:not(.facts-table, .facts-table *, .receipt-lines) > tbody > tr:nth-child(even):not(.row-total)) > :where(td) {
     background-color: var(--color-row-shade);
   }
 
   /* What a row opens under itself (`row-detail`) keeps the shade of its row and is not counted. An older browser counts it: only while
      it is open are the rows below it out of step. */
   @supports selector(:nth-child(1 of .row-detail)) {
-    :where(table:not(.facts-table, .facts-table *) > tbody > tr) > :where(td) {
+    :where(table:not(.facts-table, .facts-table *, .receipt-lines) > tbody > tr) > :where(td) {
       background-color: transparent;
     }
 
-    :where(table:not(.facts-table, .facts-table *) > tbody > tr:nth-child(even of :not(.row-detail)):not(.row-total)) > :where(td),
-    :where(table:not(.facts-table, .facts-table *) > tbody > tr:nth-child(even of :not(.row-detail)) + .row-detail) > :where(td) {
+    :where(table:not(.facts-table, .facts-table *, .receipt-lines) > tbody > tr:nth-child(even of :not(.row-detail)):not(.row-total)) > :where(td),
+    :where(table:not(.facts-table, .facts-table *, .receipt-lines) > tbody > tr:nth-child(even of :not(.row-detail)) + .row-detail) > :where(td) {
       background-color: var(--color-row-shade);
     }
   }
@@ -68,12 +68,12 @@
   }
 
   /* A row that starts with its name as a heading is shaded whole. */
-  table:not(.facts-table, .facts-table *) > tbody > tr > th[scope='row'] {
+  table:not(.facts-table, .facts-table *, .receipt-lines) > tbody > tr > th[scope='row'] {
     background-color: transparent;
     border-bottom: 0;
   }
 
-  table:not(.facts-table, .facts-table *) > tbody > tr:nth-child(even) > th[scope='row'] {
+  table:not(.facts-table, .facts-table *, .receipt-lines) > tbody > tr:nth-child(even) > th[scope='row'] {
     background-color: var(--color-row-shade);
   }
 
@@ -94,7 +94,7 @@
   }
 
   @media (hover: hover) {
-    table:not(.facts-table, .facts-table *) > tbody > tr:not(.row-total, .row-detail):hover > :is(td, th),
+    table:not(.facts-table, .facts-table *, .receipt-lines) > tbody > tr:not(.row-total, .row-detail):hover > :is(td, th),
     .stock-matrix tbody > tr:nth-child(n):hover > td:nth-child(n) {
       --color-link: var(--color-row-link);
 

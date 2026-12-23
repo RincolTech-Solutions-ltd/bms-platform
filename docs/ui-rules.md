@@ -600,6 +600,6 @@ back to what opened it.
     shared styles (`.ps-list`, `.phone-rows`, a `.row-list` whose rows end in an amount, a table), so a screen adds nothing. What a table
     row opens under itself is a `tr` with the class `row-detail`, and a total among the rows one with `row-total`, which has a background
     of its own. A row under the pointer or a finger takes `--color-row-hover`, seen on both
-    shades; a chosen row and a heading keep theirs. Not on cards, forms, menus, choices or the facts of one
-    record. Paper keeps the lines: a tint that light does not print. `rows-guard.test.ts` holds the contrast of every text colour on
+    shades; a chosen row and a heading keep theirs. Not on cards, forms, menus, choices, the facts of one
+    record (`facts-table`) or the receipt on screen. Paper keeps the lines: a tint that light does not print. `rows-guard.test.ts` holds the contrast of every text colour on
     both shades, and that no other stylesheet shades rows.

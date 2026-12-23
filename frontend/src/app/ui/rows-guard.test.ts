@@ -60,6 +60,16 @@ describe.each([['light', light], ['dark', dark]] as const)('rows of figures in t
   });
 });
 
+it('leaves out the facts of one record and the receipt, which is as its PDF prints it', () => {
+  const shaded = read('./rows.css').match(/table:not\([^)]*\)/g) ?? [];
+  expect(shaded.length).toBeGreaterThan(5);
+  expect(new Set(shaded)).toEqual(new Set(['table:not(.facts-table, .facts-table *, .receipt-lines)']));
+  const screen = (file: string) => read(`../../areas/staff/retail/${file}.tsx`);
+  // A table with no headings on these pages is labels and values.
+  for (const file of ['sales', 'credit-note', 'advances']) expect(screen(file).match(/<div className="table-wrap"[^>]*><table>\s*<tbody>/g) ?? [], file).toEqual([]);
+  expect(screen('receipt-share')).toContain('className="receipt-lines"');
+});
+
 it('shades rows in rows.css alone', () => {
   const here = fileURLToPath(new URL('.', import.meta.url));
   const others = readdirSync(here).filter((f) => f.endsWith('.css') && f !== 'rows.css' && /nth-child\((?:even|odd|2n)/.test(read(`./${f}`)));
