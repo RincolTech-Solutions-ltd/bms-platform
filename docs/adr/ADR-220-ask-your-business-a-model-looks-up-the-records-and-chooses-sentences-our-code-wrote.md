@@ -95,6 +95,13 @@ passed. The issue asked how strict the wording can be while an answer still read
    long. Its choices were no better, and in 7 it asked for the same lookup again until its turns ran out (before decision 7 answered
    that from what is held).
 
+11. **The screen says what an answer is about.** A question goes with the branch chosen at the top; a lookup that takes a branch is of that
+   one unless the question names another or all, and what is told of every branch then begins "In all your branches, ...". The amount that
+   stands large over an answer is set by our code beside the first sentence and must be one of that sentence. The two questions offered
+   under an answer are ours (`AskNext`), from what the first line is about, never the model's. Answers live in the app's memory so that
+   Back from a loan finds them (ADR-159); nothing is written to the phone but whether the box was offered before, so that being offline
+   can be said.
+
 ## Measured
 
 86 questions (`OwnerQuestions`) on made-up businesses. The first 60 were written before the build; the last 26 after the independent review of

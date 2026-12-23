@@ -189,7 +189,7 @@ final class AskPrompt {
                         + " \"to\": {\"type\": \"string\", \"description\": \"YYYY-MM-DD\"}");
         f.put(
                 "branch",
-                "\"branch\": {\"type\": \"string\", \"description\": \"a branch code such as B1; leave out for all\"}");
+                "\"branch\": {\"type\": \"string\", \"description\": \"a branch code such as B1, or all; leave out for the branch on the owner's screen\"}");
         f.put("officer", "\"officer\": {\"type\": \"string\", \"description\": \"a loan officer's code such as O1\"}");
         f.put("member", "\"member\": {\"type\": \"string\", \"description\": \"a member's code such as M1\"}");
         f.put("limit", "\"limit\": {\"type\": \"integer\", \"description\": \"how many to list, 1 to 10, usually 5\"}");
@@ -380,6 +380,34 @@ final class AskPrompt {
                                 + " not_recorded.");
             }
         }
+    }
+
+    /** Every branch, where a branch may be named. */
+    static final String ALL = "all";
+
+    static boolean takes(String lookup, String input) {
+        return INPUTS.getOrDefault(lookup, java.util.Set.of()).contains(input);
+    }
+
+    static final String READING = "Reading your question";
+    static final String CHOOSING = "Putting your answer together";
+
+    /** What stays on the screen of a piece of work once it is done. */
+    static String done(String progress) {
+        for (String[] w : new String[][] {
+            {"Looking", "Looked"},
+            {"Working out", "Worked out"},
+            {"Comparing", "Compared"},
+            {"Adding up", "Added up"},
+            {"Reading", "Read"},
+            {"Setting", "Set"},
+            {"Putting", "Put"}
+        }) {
+            if (progress.startsWith(w[0])) {
+                return w[1] + progress.substring(w[0].length());
+            }
+        }
+        return progress;
     }
 
     /** What the person sees while a lookup runs. */

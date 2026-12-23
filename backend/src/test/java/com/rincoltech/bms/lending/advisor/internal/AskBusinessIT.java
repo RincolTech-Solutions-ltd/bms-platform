@@ -315,6 +315,9 @@ class AskBusinessIT extends LendingBookFixtures {
         assertThat(a.get("kind").asString()).isEqualTo("answered");
         assertThat(a.toString()).contains("Test Borrower");
         assertThat(a.get("step").get("link").get("screen").asString()).isEqualTo("loan");
+        assertThat(a.get("figure").asString()).isEqualTo("UGX 720,000 late");
+        assertThat(a.get("next")).hasSize(2);
+        assertThat(a.get("covers").asString()).isEqualTo("All your branches");
         for (Request r : script().requests()) {
             String all = String.join("\n", r.texts());
             assertThat(all)
@@ -500,7 +503,7 @@ class AskBusinessIT extends LendingBookFixtures {
                             com.rincoltech.bms.kernel.CurrentPrincipal.set(com.rincoltech.bms.kernel.Principal.uniform(
                                     owner, "staff", java.util.Set.of(OWNER.split(",")), true, java.util.Set.of()));
                             try {
-                                return service.ask(new AskApi.AskRequest("who is late", null, null), x -> {
+                                return service.ask(new AskApi.AskRequest("who is late", null, null, null), x -> {
                                     throw new AskEngine.Left();
                                 });
                             } finally {

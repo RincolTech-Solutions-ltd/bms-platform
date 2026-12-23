@@ -1,0 +1,384 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { ASK_OFFLINE, AskStopped, askBusiness, type AskAnswer, type AskLine, type AskLink, type AskQuestion, type AskWork } from '../../../api/ask-business';
+import { branchFilter } from '../../../auth/branch';
+import { icons } from '../../../components/icons';
+import { BusyButton } from '../../../app/ui/BusyButton';
+import { Field } from '../../../app/ui/Field';
+import { RowChevron } from '../../../app/ui/ListRow';
+import { useOptionalStaff } from '../context';
+
+// Ask your business (issue #1393, ADR-220), at the top of Home and on the Insights page of a lender: a box, a few questions this
+// business's own records can answer now, and the answers under it, the newest first: the main figure large, then short lines, each
+// with the loan or screen it speaks of one tap away. The server writes every sentence from the records; the AI only chooses among
+// them. The answers follow the branch chosen at the top, and say what they are about.
+//
+// Answers and the conversation stay in the app's memory while the person opens a loan and comes back (ADR-159). They are never
+// written to the phone, and signing out clears them. Leaving the page while an answer is coming closes the request, and the server
+// stops.
+
+export const ASK_STATUS_KEY = ['advisor', 'ask'] as const;
+const TURNS_KEY = ['advisor', 'ask-answers'] as const;
+
+/** Whether this phone has seen the assistant offered: with no answer from the server it is all we know, and it holds nothing else. */
+const OFFERED = 'bms.ask.offered';
+
+function offered(now?: boolean): boolean {
+  try {
+    if (now === true) localStorage.setItem(OFFERED, '1');
+    if (now === false) localStorage.removeItem(OFFERED);
+    return localStorage.getItem(OFFERED) === '1';
+  } catch {
+    return false;
+  }
+}
+
+/** Whether a person may ask now, and what the answers are about under the branch chosen at the top. */
+export function useAskStatus(enabled = true) {
+  const branchId = branchFilter(useOptionalStaff()?.branch ?? null)?.[0];
+  const status = useQuery({
+    queryKey: [...ASK_STATUS_KEY, branchId ?? 'all'],
+    queryFn: async () => {
+      const s = await askBusiness.status(branchId);
+      offered(s.reason !== 'off');
+      return s;
+    },
+    staleTime: 5 * 60_000,
+    retry: false,
+    enabled,
+  });
+  return { status, branchId };
+}
+
+type Target = { to: string; params?: Record<string, string>; search?: Record<string, string>; label: string };
+
+/** The late loans as the Insights page lists them, of the branch and officer the line counted. */
+function lateRows(link: AskLink): string {
+  const filter = { ...(link.branch_id ? { branchIds: [link.branch_id] } : {}), ...(link.officer_id ? { officerId: link.officer_id } : {}) };
+  return JSON.stringify({ target: { table: 'arrears', params: { min_dpd: '1' }, title: 'Late loans' }, filter });
+}
+
+/** The screen behind a link, and what its button says. */
+export function targetOf(link: AskLink | null | undefined): Target | null {
+  if (!link) return null;
+  switch (link.screen) {
+    case 'loan':
+      return link.id ? { to: '/staff/lending/loans/$loanId', params: { loanId: link.id }, label: 'Open the loan' } : null;
+    case 'member':
+      return link.id ? { to: '/staff/lending/members/$memberId', params: { memberId: link.id }, label: 'Open the member' } : null;
+    case 'members':
+      return { to: '/staff/lending/members', label: 'Open the members' };
+    case 'loans':
+      return { to: '/staff/lending', label: 'Open the loans' };
+    case 'late':
+      return { to: '/staff/insights', search: { rows: lateRows(link) }, label: 'See the late loans' };
+    case 'performance':
+      return { to: '/staff/lending/performance', label: 'Open How my lending is doing' };
+    case 'investments':
+      return { to: '/staff/lending/investments/maturities', label: 'Open investments' };
+    case 'reports':
+      return { to: '/staff/reports', label: 'Open Reports' };
+    case 'help':
+      return { to: '/staff/help', label: 'Open Help' };
+    default:
+      return { to: '/staff/insights', label: 'Open Insights' };
+  }
+}
+
+/** On the Insights page a link to it goes nowhere, so it is not drawn. */
+const OnInsights = createContext(false);
+
+function Go({ link, open = false, children }: { link: AskLink | null | undefined; open?: boolean; children?: ReactNode }) {
+  const here = useContext(OnInsights);
+  const target = targetOf(link);
+  if (!target || (here && link?.screen === 'insights')) return children ? <span className="ask-row">{children}</span> : null;
+  return (
+    <Link className={children ? 'ask-row' : 'link-row'} to={target.to as never} params={target.params as never} search={target.search as never}>
+      <span>{children ?? target.label}</span>
+      {open ? <span className="ask-open">Open</span> : <RowChevron />}
+    </Link>
+  );
+}
+
+/** Copies a message the person may send. A phone that will not copy it says so, and the words stand above the button. */
+function Copy({ words }: { words: string }) {
+  const [said, setSaid] = useState<string | null>(null);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(words);
+      setSaid('Copied. Paste it into a message.');
+    } catch {
+      setSaid('Your phone would not copy it. Press and hold the words above, then choose Copy.');
+    }
+  };
+  return (
+    <div className="ask-copy">
+      <button type="button" className="btn-ghost btn-sm" onClick={() => void copy()}>Copy the message</button>
+      <span className="hint" role="status">{said}</span>
+    </div>
+  );
+}
+
+/** A sentence that speaks of a loan or a screen is itself the way there: the whole line is the target, with its chevron. */
+function Line({ line }: { line: AskLine }) {
+  return (
+    <div className="ask-line">
+      {line.rows.length === 0 && !line.copy && targetOf(line.link) ? <Go link={line.link}>{line.text}</Go> : <p>{line.text}</p>}
+      {line.copy && <Copy words={line.copy} />}
+      {line.rows.length > 0 && (
+        <ul className="ask-rows">
+          {line.rows.map((row, i) => (
+            <li key={`${i} ${row.text}`}><Go link={row.link} open={line.call}>{row.text}</Go></li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** "UGX 910,000 late", the amount large and the rest beside it. */
+function Figure({ text }: { text: string }) {
+  const m = /^([A-Z]{3}) ([\d,.]+) (.+)$/.exec(text);
+  if (!m) return <p className="ask-figure">{text}</p>;
+  return (
+    <p className="ask-figure">
+      <span className="ask-figure-small">{m[1]}</span> <strong>{m[2]}</strong> <span className="ask-figure-small">{m[3]}</span>
+    </p>
+  );
+}
+
+/** Marks an answer as wrong: kept as a mark with what was looked up, never the question or the answer. */
+function Wrong({ questionId }: { questionId: string }) {
+  // toast-exempt: success note: the thank you line under the answer says it was noted
+  const wrong = useMutation({ mutationFn: () => askBusiness.wrong(questionId) });
+  if (wrong.isSuccess) {
+    return (
+      <p className="hint" role="status">
+        {wrong.data ? 'Thank you. We have noted that this answer is wrong and will look at how it was found.' : 'We could not mark this answer. Ask again and mark the new one.'}
+      </p>
+    );
+  }
+  return (
+    <>
+      <BusyButton type="button" className="btn-ghost btn-sm" busy={wrong.isPending} onClick={() => wrong.mutate()}>This answer is wrong</BusyButton>
+      {wrong.isError && <p role="alert" className="alert alert-danger">{wrong.error instanceof Error ? wrong.error.message : 'Could not send that. Try again in a moment.'}</p>}
+    </>
+  );
+}
+
+const sentence = (question: string) => question.charAt(0).toUpperCase() + question.slice(1);
+
+/** One answer as it is drawn; apart from the box so it can be rendered with a fixed answer. */
+export function AskAnswerView({ question, answer, onChoose, onAgain }: { question: string; answer: AskAnswer; onChoose?: (word: string, id: string) => void; onAgain?: () => void }) {
+  const lines = answer.lines;
+  const failed = answer.kind === 'failed' || (answer.kind === 'refused' && answer.reason === 'unavailable');
+  return (
+    <article className="ask-answer" aria-label={`Answer to: ${question}`}>
+      <h3 className="ask-question" tabIndex={-1}>{sentence(question)}{answer.covers && <span className="ask-covers">{answer.covers}</span>}</h3>
+      {answer.figure && <Figure text={answer.figure} />}
+      {answer.before && <p>{answer.before}</p>}
+      {answer.before && <Go link={answer.link} />}
+      {failed && onAgain && <button type="button" className="btn-ghost btn-sm" onClick={onAgain}>Try again</button>}
+      {answer.choice && (
+        <ul className="ask-rows">
+          {answer.choice.options.map((o) => (
+            <li key={o.id}>
+              <button type="button" className="ask-row" onClick={() => onChoose?.(answer.choice?.word ?? '', o.id)}>
+                <span>{o.name}<span className="hint"> {o.detail}</span></span>
+                <RowChevron />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {lines.map((line, i) => <Line key={`${i} ${line.text}`} line={line} />)}
+      {answer.after && <p>{answer.after}</p>}
+      {answer.after && <Go link={answer.link} />}
+      {answer.step && (targetOf(answer.step.link)
+        ? <div className="ask-step"><Go link={answer.step.link}>{answer.step.text}</Go></div>
+        : <p>{answer.step.text}</p>)}
+      {answer.notes.map((note) => <p key={note} className="hint">{note}</p>)}
+      {answer.question_id && <Wrong questionId={answer.question_id} />}
+    </article>
+  );
+}
+
+/** What is being looked at: each piece that is done stays with a tick, the one going on stands last. */
+export function AskWorkView({ work, onStop }: { work: AskWork[]; onStop?: () => void }) {
+  const now = work.at(-1);
+  return (
+    <div className="ask-work">
+      <ul>
+        {work.map((w, i) => (
+          <li key={`${i} ${w.text}`} className={i < work.length - 1 ? 'ask-work-done' : undefined}>
+            <span className="ask-work-mark" aria-hidden="true">{i < work.length - 1 ? icons.check : <span className="busy-spinner" />}</span>
+            {i < work.length - 1 ? w.done : `${w.text}...`}
+          </li>
+        ))}
+      </ul>
+      <p className="visually-hidden" role="status">{now ? now.text : ''}</p>
+      {onStop && <button type="button" className="btn-ghost btn-sm" onClick={onStop}>Stop</button>}
+    </div>
+  );
+}
+
+function Tap({ questions, label, onAsk }: { questions: string[]; label: string; onAsk: (question: string) => void }) {
+  return (
+    <ul className="ask-examples" aria-label={label}>
+      {questions.map((q) => (
+        <li key={q}><button type="button" className="btn-ghost btn-sm" onClick={() => onAsk(q)}>{q}</button></li>
+      ))}
+    </ul>
+  );
+}
+
+interface Turn {
+  key: number;
+  question: string;
+  answer: AskAnswer;
+}
+
+/** Answers kept on the screen; older ones have been read. */
+const KEPT = 5;
+
+const START: AskWork = { text: 'Sending your question', done: 'Sent your question' };
+
+/**
+ * The box; draws nothing where the business may not use it.
+ *
+ * @param place home stands as one line until the person goes to it; insights shows the questions to begin with at once
+ */
+export function AskBusiness({ place = 'insights' }: { place?: 'home' | 'insights' | 'help' }) {
+  const box = <AskBox place={place} />;
+  return place === 'home' ? <HomePlace>{box}</HomePlace> : box;
+}
+
+/** Home's cards stand in a grid, where a card that draws nothing must take no room. */
+function HomePlace({ children }: { children: ReactNode }) {
+  return <div className="home-advisor ask-home-place">{children}</div>;
+}
+
+function AskBox({ place }: { place: 'home' | 'insights' | 'help' }) {
+  const client = useQueryClient();
+  const { status, branchId } = useAskStatus();
+  // In memory only, and still there when the person comes back from the loan they opened.
+  const kept = useQuery<Turn[]>({ queryKey: TURNS_KEY, queryFn: () => client.getQueryData<Turn[]>(TURNS_KEY) ?? [], initialData: [], enabled: false, staleTime: Infinity, gcTime: Infinity });
+  const turns = kept.data;
+  const [text, setText] = useState('');
+  const [tried, setTried] = useState(false);
+  const [opened, setOpened] = useState(place !== 'home');
+  const [work, setWork] = useState<AskWork[]>([]);
+  const running = useRef<AbortController | null>(null);
+  const answers = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLFormElement>(null);
+  useEffect(() => () => running.current?.abort(), []);
+
+  // toast-exempt: saves nothing: a question only reads, and the answer shows under the box
+  const ask = useMutation({
+    mutationFn: async (body: AskQuestion) => {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new Error(ASK_OFFLINE);
+      const abort = new AbortController();
+      running.current = abort;
+      setWork([START]);
+      return askBusiness.ask(body, (w) => setWork((before) => [...before, w]), abort.signal);
+    },
+    onSuccess: (answer, body) => {
+      client.setQueryData<Turn[]>(TURNS_KEY, (before) =>
+        [{ key: Date.now(), question: body.question, answer }, ...(before ?? []).filter((t) => !t.answer.choice)].slice(0, KEPT));
+      // To the answer, for the eye and for a screen reader, unless the person is typing the next question already.
+      setTimeout(() => {
+        if (box.current?.contains(document.activeElement) && document.activeElement?.tagName === 'INPUT') return;
+        const heading = answers.current?.querySelector<HTMLElement>('.ask-question');
+        heading?.focus({ preventScroll: true });
+        heading?.scrollIntoView?.({ block: 'start' });
+      });
+    },
+    // The question goes back into the box, unless something else has been typed there since.
+    onError: (_, body) => setText((now) => now || body.question),
+  });
+
+  const s = status.data;
+  const send = (question: string, chosen?: AskQuestion['chosen']) => {
+    if (ask.isPending) return;
+    setOpened(true);
+    setTried(false);
+    setText('');
+    // Closes the phone's keyboard, so that what comes next is seen.
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    ask.mutate({ question, conversation_id: turns[0]?.answer.conversation_id ?? undefined, chosen, branch_id: branchId });
+    setTimeout(() => answers.current?.scrollIntoView?.({ block: 'nearest' }));
+  };
+
+  if (!s) {
+    // Not known yet, or not to be known: said only where it was offered before, so a business without it never sees the box.
+    if ((!status.isError && status.fetchStatus !== 'paused') || !offered()) return null;
+    return (
+      <section className="card ask" aria-labelledby="ask-business">
+        <h2 id="ask-business" className="card-title">Ask your business</h2>
+        <p>{status.fetchStatus === 'paused' ? 'You are offline. You can ask again when you are connected.' : 'Could not reach BMS to ask your business.'}</p>
+        <button type="button" className="btn-ghost btn-sm" onClick={() => void status.refetch()}>Try again</button>
+      </section>
+    );
+  }
+  if (!s.on && s.reason === 'off') return null;
+
+  const last = turns[0]?.answer;
+  // The day's last question may just have been asked: the answers stay, and the box says why it is closed.
+  const closed = !s.on ? s.text : last?.kind === 'refused' && last.reason === 'daily_limit' ? last.before : null;
+  const left = last ? Math.min(s.left, last.left) : s.left;
+  const failure = ask.isError && !(ask.error instanceof AskStopped) ? (ask.error instanceof Error ? ask.error.message : null) : null;
+  const error = text.trim().length < 2 ? 'Type your question, in your own words.' : null;
+  const idle = !ask.isPending && !closed;
+  return (
+    <OnInsights.Provider value={place === 'insights'}>
+      <section className={`card ask ask-${place}`} aria-labelledby="ask-business" data-tour="ask-business">
+        <h2 id="ask-business" className={place === 'home' && !closed ? 'visually-hidden' : 'card-title'}>Ask your business</h2>
+        {closed && (
+          <>
+            <p>{closed}</p>
+            {s.reason === 'unavailable' && <button type="button" className="btn-ghost btn-sm" onClick={() => void status.refetch()}>Try again</button>}
+            <Go link={{ screen: 'insights' }} />
+          </>
+        )}
+        {!closed && (
+          <form
+            ref={box}
+            className="ask-form"
+            onFocus={() => setOpened(true)}
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (error) setTried(true);
+              else send(text.trim());
+            }}
+          >
+            <Field
+              label={turns.length > 0 ? 'Ask a follow-up, or something new' : place === 'home' ? 'Ask your business' : 'Your question'}
+              hint={s.covers ? `Answers are about: ${s.covers}` : undefined}
+              value={text}
+              maxLength={300}
+              autoComplete="off"
+              enterKeyHint="send"
+              error={error}
+              showError={tried}
+              onChange={(e) => setText(e.target.value)}
+            />
+            <BusyButton type="submit" className="rt-primary" busy={ask.isPending}>Ask</BusyButton>
+          </form>
+        )}
+        {!closed && left <= 5 && left > 0 && <p className="hint">{left === 1 ? '1 question left today.' : `${left} questions left today.`}</p>}
+        {failure && <p role="alert" className="alert alert-danger">{failure}</p>}
+        {idle && opened && turns.length === 0 && s.examples.length > 0 && <Tap questions={s.examples} label="Questions to begin with" onAsk={send} />}
+        <div ref={answers} className="ask-answers">
+          {ask.isPending && <AskWorkView work={work} onStop={() => running.current?.abort()} />}
+          {turns.map((t, i) => (
+            <div key={t.key}>
+              <AskAnswerView question={t.question} answer={t.answer} onChoose={(word, id) => send(t.question, { word, id })} onAgain={i === 0 ? () => send(t.question) : undefined} />
+              {i === 0 && idle && (t.answer.next ?? []).length > 0 && <Tap questions={t.answer.next ?? []} label="Go on with" onAsk={send} />}
+            </div>
+          ))}
+        </div>
+      </section>
+    </OnInsights.Provider>
+  );
+}

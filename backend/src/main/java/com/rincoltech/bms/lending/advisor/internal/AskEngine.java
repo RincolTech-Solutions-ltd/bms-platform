@@ -106,6 +106,7 @@ final class AskEngine {
                 if (!reply.calls().isEmpty()) {
                     messages.add(Message.reply(reply));
                     messages.add(Message.found(run(reply.calls(), turn >= TURNS - 2)));
+                    progress.accept(AskPrompt.CHOOSING);
                     continue;
                 }
                 Object read = read(reply.answer());
@@ -140,6 +141,12 @@ final class AskEngine {
                 .map(id -> codes.of('B', id))
                 .toList();
         out.append(places.size() < 2 ? "There is one branch.\n" : "Branches: " + String.join(", ", places) + ".\n");
+        if (lookups.chosen() != null) {
+            out.append("The owner's screen shows branch ")
+                    .append(codes.of('B', lookups.chosen()))
+                    .append(
+                            ": the question is about it, unless it names another branch or says all, or the whole business.\n");
+        }
         if (!before.isEmpty()) {
             out.append("\nEarlier in this conversation:\n");
             before.forEach(t -> out.append("Asked: ")
@@ -162,7 +169,7 @@ final class AskEngine {
             progress.accept(AskPrompt.progress(c.name()));
             try {
                 AskPrompt.refuseUnused(c.name(), c.input());
-                Args args = args(c.input());
+                Args args = args(c.name(), c.input());
                 String had = answered.get(c.name() + args);
                 if (had != null) {
                     out.add(new Found(
@@ -213,12 +220,17 @@ final class AskEngine {
     }
 
     /** The inputs, each checked: a code must be one of this conversation, a day a day. */
-    private Args args(JsonNode in) {
+    private Args args(String lookup, JsonNode in) {
+        // A question is about the branch on the screen unless it names another, or all of them.
+        String named = text(in, "branch");
+        UUID branch = named == null
+                ? AskPrompt.takes(lookup, "branch") ? lookups.chosen() : null
+                : named.equalsIgnoreCase(AskPrompt.ALL) ? null : code(in, "branch", 'B');
         return new Args(
                 text(in, "when"),
                 date(in, "from"),
                 date(in, "to"),
-                code(in, "branch", 'B'),
+                branch,
                 code(in, "officer", 'O'),
                 code(in, "member", 'M'),
                 text(in, "order"),

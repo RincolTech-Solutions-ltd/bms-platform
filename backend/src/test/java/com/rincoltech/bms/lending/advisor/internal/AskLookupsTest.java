@@ -119,7 +119,7 @@ class AskLookupsTest {
 
     private static final java.util.regex.Pattern COVER =
             java.util.regex.Pattern.compile("^(?:Your full records start only on " + DAY
-                    + "\\. |There is no loan in BMS yet\\. )?(As far as BMS knows, )?(?:(?i:at) \\{B:([0-9a-f-]{36})\\}, |(?i:in the branches you can see), |(?i:among the loans you can see), )?(.*?)(?: Your full records start only on "
+                    + "\\. |There is no loan in BMS yet\\. )?(As far as BMS knows, )?(?:(?i:at) \\{B:([0-9a-f-]{36})\\}, |(?i:in the branches you can see), |(?i:in all your branches), |(?i:among the loans you can see), )?(.*?)(?: Your full records start only on "
                     + DAY + "\\.| There is no loan in BMS yet\\.)?$");
 
     /** Narrows what is read to what the sentence says it speaks of, and gives the sentence without those words. */
@@ -1399,6 +1399,13 @@ class AskLookupsTest {
 
     private void readAll(AskFound found) {
         for (Line l : found.lines()) {
+            if (l.figure() != null) {
+                // What stands large over the sentence is an amount of that sentence.
+                Matcher f =
+                        java.util.regex.Pattern.compile("^" + U + " [a-z ]+$").matcher(l.figure());
+                assertThat(f.matches()).as(l.figure()).isTrue();
+                assertThat(l.text()).contains("UGX " + f.group(1));
+            }
             if (l.brief() != null) {
                 // The short form leaves out who and when; every figure, share and day it keeps is one of the whole
                 // sentence.
@@ -1618,6 +1625,15 @@ class AskLookupsTest {
                 .forEach(m -> all.add(k.borrower(args(null, null, null, m, null, null, null, null, null, null))));
         all.add(k.branches(Args.NONE));
         all.add(k.savings(Args.NONE));
+        // One branch on the screen: what is told of every branch says so.
+        AskLookups one = new AskLookups(b, b, b, p -> true, new AskCodes()::type, b.places.getLast());
+        all.addAll(List.of(
+                one.cash(Args.NONE),
+                one.savings(Args.NONE),
+                one.watched(),
+                one.overview(Args.NONE),
+                one.late(Args.NONE),
+                one.income(Args.NONE)));
         all.add(k.watched());
         for (Integer d : List.of(7, 14, 30)) {
             all.add(k.cash(args(null, null, null, null, null, null, d, 5_000_000L, null, null)));

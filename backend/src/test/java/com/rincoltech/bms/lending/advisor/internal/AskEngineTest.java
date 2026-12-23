@@ -496,6 +496,72 @@ class AskEngineTest {
                 .startsWith("Call these first with " + AskFound.token('O', officer) + ", the most late");
     }
 
+    /** FR-AIA-23: with one branch on the screen a question is about it; all of them are told as all of them. */
+    @Test
+    void frAia23_aQuestionIsAboutTheBranchOnTheScreen() {
+        MadeUpLender b = MadeUpLender.business("market");
+        UUID lakeside = b.places.get(1);
+        AskLookups k = new AskLookups(b, b, b, p -> true, codes::type, lakeside);
+        Scripted q = new Scripted()
+                .looks("late_loans", "{}", "late_loans", "{\"branch\": \"all\"}", "cash_ahead", "{}")
+                .says(answer("\"a1\", \"b1\", \"c1\"", "none"));
+        Outcome o = new AskEngine(k, codes, mapper, x -> {}).ask(q, "who is late", List.of());
+        String at = AskFound.token('B', lakeside);
+        assertThat(o.lines().get(0).text()).startsWith("11 of your 21 running loans at " + at + " are late");
+        assertThat(o.lines().get(0).link().branch()).isEqualTo(lakeside);
+        assertThat(o.lines().get(1).text()).startsWith("In all your branches, 30 of your 70 running loans are late");
+        assertThat(o.lines().get(2).text()).startsWith("In all your branches, if everyone pays");
+        assertThat(q.requests.getFirst().texts())
+                .anyMatch(t -> t.contains("The owner's screen shows branch " + codes.of('B', lakeside)));
+        // What stands beside the box says the same.
+        assertThat(AskBusinessService.covers(b.reach(), lakeside)).isEqualTo("Lakeside Trellin");
+        assertThat(AskBusinessService.covers(b.reach(), null)).isEqualTo("All your branches");
+        assertThat(AskBusinessService.covers(
+                        MadeUpLender.business("market@manager").reach(), null))
+                .isEqualTo("Lakeside Trellin");
+        assertThat(AskBusinessService.covers(
+                        MadeUpLender.business("market@officer").reach(), null))
+                .isEqualTo("The loans you can see");
+        assertThat(AskBusinessService.covers(MadeUpLender.business("tiny").reach(), null))
+                .isNull();
+    }
+
+    /** FR-AIA-23: the questions offered go on from the answer, can be asked as they stand, and do not ask what was just told. */
+    @Test
+    void frAia23_theQuestionsOfferedGoOnFromTheAnswer() {
+        MadeUpLender b = MadeUpLender.business("market");
+        for (String text : AskNext.ALL) {
+            AskQuestion.Cleaned c = AskQuestion.clean(text, b.directory(), new AskCodes(), java.util.Map.of());
+            assertThat(c.unknown()).as(text).isEmpty();
+            assertThat(c.read()).as(text).isEmpty();
+        }
+        Outcome late = ask(b, new Scripted().looks("late_loans", "{}").says(answer("\"a1\", \"a7\"", "none")));
+        assertThat(AskNext.of(late, b.reach(), p -> true)).hasSize(2).doesNotContain("Who is late now?");
+        for (var l : AskPrompt.LOOKUPS) {
+            Outcome o = ask(
+                    b,
+                    new Scripted()
+                            .looks(
+                                    l.name(),
+                                    l.name().equals("one_borrower")
+                                            ? "{\"member\": \""
+                                                    + codes.of(
+                                                            'M',
+                                                            b.running(null)
+                                                                    .getFirst()
+                                                                    .memberId()) + "\"}"
+                                            : "{}")
+                            .says(answer("\"a1\"", "none")));
+            assertThat(AskNext.of(o, b.reach(), p -> true))
+                    .as(l.name())
+                    .hasSize(2)
+                    .doesNotHaveDuplicates();
+            assertThat(AskNext.of(o, b.reach(), p -> false))
+                    .as(l.name())
+                    .noneMatch(t -> t.contains("income") || t.contains("spend") || t.contains("month was"));
+        }
+    }
+
     /** FR-AIA-20: a lookup never quietly answers a wider question than it was asked. */
     @Test
     void frAia20_anInputALookupDoesNotTakeIsRefused() {
@@ -534,12 +600,12 @@ class AskEngineTest {
         List<String> told = new ArrayList<>();
         AskEngine e = engine(b, x -> {
             told.add(x);
-            if (told.size() == 2) {
+            if (told.size() == 3) {
                 throw new AskEngine.Left();
             }
         });
         assertThatThrownBy(() -> e.ask(q, "who is late", List.of())).isInstanceOf(AskEngine.Left.class);
-        assertThat(told).containsExactly("Looking at late loans", "Working out your income");
+        assertThat(told).containsExactly("Looking at late loans", AskPrompt.CHOOSING, "Working out your income");
         assertThat(q.requests).hasSize(2);
         assertThat(e.ran()).containsExactly("late_loans");
     }
