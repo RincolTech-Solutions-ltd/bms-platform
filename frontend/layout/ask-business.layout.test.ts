@@ -40,9 +40,10 @@ describe.each(CASES)('Ask your business at %spx, font scale %s', (width, font) =
         };
       }));
     expect(seen).toHaveLength(2);
-    // Ask, two lines, two rows to call, copy, the screen under the answer, the thing to do, two wrong buttons at most, two people and
+    // Ask, two lines, two rows to call and one Call button, copy, the screen under the answer, the thing to do, two wrong buttons at most, two people and
     // two questions.
-    expect(seen[0]?.targets.length).toBeGreaterThanOrEqual(11);
+    expect(seen[0]?.targets.length).toBeGreaterThanOrEqual(12);
+    expect(seen[0]?.targets.filter((t) => t.words === 'Call'), 'a button to call').toHaveLength(1);
     expect(seen[1]?.targets.map((t) => t.words)).toEqual(['Stop']);
     expect(seen[0]?.boxTop ?? 9999, 'the box on the first screen').toBeLessThan(300);
     expect(seen[0]?.amounts, 'the amount on one line').toEqual([1]);
@@ -55,6 +56,48 @@ describe.each(CASES)('Ask your business at %spx, font scale %s', (width, font) =
       }
     }
     if (process.env.ASK_SHOTS) await page.screenshot({ path: `${process.env.ASK_SHOTS}/ask-${width}-${font}.png`, fullPage: true });
+    await page.close();
+  });
+});
+
+describe.each(CASES)('asking at %spx, font scale %s', (width, font) => {
+  it('never asks for a question that was typed, and stops with the question and the figure under the top bar', async () => {
+    const page = await browser.newPage({ viewport: { width, height: 760 }, hasTouch: true, isMobile: true });
+    let give: () => void = () => {};
+    const ready = new Promise<void>((resolve) => { give = resolve; });
+    await page.route('**/api/v1/lending/advisor/ask', async (route) => {
+      await ready;
+      const answer = {
+        kind: 'answered', question_id: '1', conversation_id: '2', figure: 'UGX 34,113,689 owed to you', covers: 'All your branches', left: 9, notes: [], next: [], step: null,
+        lines: ['63 borrowers owe you UGX 34,113,689 on 70 loans.', '30 of your 70 running loans are late.', 'Borrowers paid you UGX 13,105,198 this month so far.', 'You made UGX 2,276,000 after expenses.'].map((text) => ({ text, rows: [], link: { screen: 'loans' } })),
+      };
+      await route.fulfill({ status: 200, contentType: 'text/event-stream', body: `event: answer\ndata: ${JSON.stringify(answer)}\n\n` });
+    });
+    const field = page.locator('[data-testid="ask-business"] input');
+    await openLayout(page, `layout/ask-business.html?font=${font}&ask=1`, field);
+    await field.tap();
+    await page.keyboard.type('How is my business doing?');
+    await page.getByRole('button', { name: 'Ask', exact: true }).tap();
+    await page.locator('[data-testid="ask-business"] .ask-work').waitFor();
+    expect(await page.locator('.field-error').count(), 'while the answer is on its way').toBe(0);
+    give();
+    await page.locator('[data-testid="ask-business"] .ask-question').waitFor();
+    // The scroll follows the answer in a turn of its own.
+    await page.waitForFunction(() => document.activeElement?.classList.contains('ask-question'));
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    expect(await page.locator('.field-error').count(), 'after the answer').toBe(0);
+    const at = await page.evaluate(() => {
+      const box = (s: string) => (document.querySelector(s) as HTMLElement).getBoundingClientRect();
+      return { bar: box('[data-testid="bar"]').bottom, question: box('.ask-question').top, figure: box('.ask-figure').bottom, scrolled: window.scrollY };
+    });
+    expect(at.scrolled, 'the page went to the answer').toBeGreaterThan(0);
+    expect(at.question, 'the question under the bar').toBeGreaterThanOrEqual(at.bar);
+    expect(at.question, 'and not far under it').toBeLessThan(at.bar + 60);
+    expect(at.figure, 'the figure on the screen').toBeLessThan(760);
+    // Asked with nothing typed, it says so.
+    await page.getByRole('button', { name: 'Ask', exact: true }).tap();
+    expect(await page.locator('.field-error').innerText()).toContain('Type your question');
+    if (process.env.ASK_SHOTS) await page.screenshot({ path: `${process.env.ASK_SHOTS}/asked-${width}-${font}.png` });
     await page.close();
   });
 });

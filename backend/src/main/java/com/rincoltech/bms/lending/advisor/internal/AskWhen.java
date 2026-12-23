@@ -22,6 +22,20 @@ record AskWhen(LocalDate from, LocalDate to, String words) {
         return comma < 0 ? words : words.substring(0, comma);
     }
 
+    /** The days in as few words as tell them apart from others: {@code 2025}, {@code 2026 up to 23 December}, {@code November 2026}. */
+    String label(LocalDate today) {
+        boolean begins = from.getDayOfYear() == 1 && from.getYear() == to.getYear();
+        if (begins && to.getDayOfYear() == to.lengthOfYear()) {
+            return String.valueOf(from.getYear());
+        }
+        if (begins && to.getMonthValue() > 1) {
+            return from.getYear() + " up to " + DAY.format(to);
+        }
+        return from.getDayOfMonth() == 1 && to.equals(from.with(TemporalAdjusters.lastDayOfMonth()))
+                ? month(from)
+                : span(from, to, today);
+    }
+
     /** The past periods a lookup may name, besides two dates. */
     static final List<String> PAST = List.of(
             "today",

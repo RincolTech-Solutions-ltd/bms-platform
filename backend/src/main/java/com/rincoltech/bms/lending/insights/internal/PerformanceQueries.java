@@ -248,26 +248,6 @@ class PerformanceQueries {
     }
 
     /**
-     * The arrears of the loans active at the end of {@code date} from its nightly snapshot, or null when the business has
-     * no snapshot of that date at all (it was never written), so a missing night is never read as no arrears.
-     */
-    Long snapshotArrears(LocalDate date, List<UUID> branchIds) {
-        Boolean written = jdbc.sql(
-                        "SELECT EXISTS (SELECT 1 FROM lending_loan_daily_snapshots WHERE business_date = :d)")
-                .param("d", Date.valueOf(date))
-                .query(Boolean.class)
-                .single();
-        if (!Boolean.TRUE.equals(written)) {
-            return null;
-        }
-        Map<String, Object> p = new HashMap<>();
-        p.put("d", Date.valueOf(date));
-        String sql = "SELECT coalesce(sum(sn.arrears_minor), 0) FROM lending_loan_daily_snapshots sn"
-                + " WHERE sn.business_date = :d" + branchFilter("sn.branch_id", branchIds, p);
-        return jdbc.sql(sql).params(p).query(Long.class).single();
-    }
-
-    /**
      * The branches named, or every branch of the business when {@code branchIds} is null, the head office first then by
      * name: the id, the name and whether the branch is active.
      */

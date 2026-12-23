@@ -98,15 +98,10 @@ class MorningFiguresService implements MorningFigures {
         };
 
         Coverage coverage = coverage(asked, branchIds != null);
-        LocalDate complete = coverage == Coverage.OWN_LOANS ? null : completeSince(s, zone);
+        LocalDate complete = coverage == Coverage.OWN_LOANS ? null : positions.completeSince(s, zone);
         LocalDate monthAgo = today.minusMonths(1);
-        boolean arrearsThen =
-                complete != null && !complete.isAfter(monthAgo) && positions.snapshotTaken(monthAgo) && !s.empty();
-        long earlier = arrearsThen
-                ? positions.snapshot(s, monthAgo).stream()
-                        .mapToLong(Positions.Position::arrearsMinor)
-                        .sum()
-                : 0;
+        // By the days things were due and paid, never the snapshot of that night (Positions.lateOn).
+        Long earlier = complete == null ? null : positions.lateOn(s, monthAgo, zone);
 
         return new Morning(
                 today,
@@ -114,7 +109,8 @@ class MorningFiguresService implements MorningFigures {
                 coverage,
                 loans.size(),
                 MorningBook.sum(loans, Running::owedMinor),
-                MorningBook.late(loans, today, reader, arrearsThen ? monthAgo : null, earlier),
+                MorningBook.late(
+                        loans, today, reader, earlier == null ? null : monthAgo, earlier == null ? 0 : earlier),
                 MorningBook.late(
                         loans.stream()
                                 .filter(l -> !MorningBook.veryLate(l, today))
@@ -289,25 +285,6 @@ class MorningFiguresService implements MorningFigures {
                 .filter(b -> b.bucket().equals("0_7"))
                 .mapToLong(InvestmentMetrics.LadderBucket::totalMinor)
                 .sum();
-    }
-
-    /**
-     * The first day from which BMS holds the whole book: the day the first loan was entered, or the last day loans were brought
-     * in from a paper register, whichever is later. Before it, a comparison would show the move to BMS, not the business.
-     */
-    private LocalDate completeSince(Scope s, ZoneId zone) {
-        if (s.empty()) {
-            return null;
-        }
-        Map<String, Object> p = new LinkedHashMap<>();
-        p.put("zone", zone.getId());
-        String sql = """
-                SELECT greatest((min(l.created_at) AT TIME ZONE :zone)::date, max(l.brought_in_on)) AS since
-                  FROM lending_loans l WHERE l.status <> 'draft'""" + s.loanFilter("l", p);
-        return jdbc.sql(sql)
-                .params(p)
-                .query((rs, n) -> new LocalDate[] {date(rs, "since")})
-                .single()[0];
     }
 
     private SameDays sameDays(Scope s, List<Running> loans, LocalDate complete) {

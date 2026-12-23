@@ -563,6 +563,18 @@ button.ps-line[aria-expanded='true'] .list-row-chevron > svg {
   grid-template-columns: minmax(0, 6fr) minmax(0, 5fr) minmax(0, 6fr);
 }
 
+/* One line for who and which: a long name is cut, and the record's page has it whole. */
+.record-title {
+  flex-wrap: nowrap;
+}
+
+.record-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* The number and what needs a look are always whole; the rest is cut where the line has no room, so a long shop name adds no line. */
 .record-note {
   display: flex;
@@ -586,6 +598,17 @@ button.ps-line[aria-expanded='true'] .list-row-chevron > svg {
   text-align: right;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Large text: the number goes under the name, which then has the line to itself. */
+@container (max-width: 18.5rem) {
+  .record-title {
+    flex-wrap: wrap;
+  }
+
+  .record-name {
+    white-space: normal;
+  }
 }
 
 .list-foot {

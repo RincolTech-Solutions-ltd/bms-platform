@@ -10,7 +10,7 @@ import { useOnline, useOutbox } from '../../../offline/offline-context';
 import { useStaff } from '../context';
 import { allOf, placesWord } from '../covers-words';
 import { alwaysCovers } from '../page-scope';
-import { Price } from './item-lines';
+import { money } from './ui';
 
 // What the lists under ListHeader share on a phone (issues #1395 and #1402, ADR-216).
 
@@ -90,7 +90,7 @@ export function RecordHeader({ id, label, nouns: [one, many], search, fetching, 
         <div className="ps-headings record-columns" aria-hidden="true">
           <span className="ps-first">{heads[0]}</span>
           <span>{heads[1]}</span>
-          <span>{heads[2]}</span>
+          <span>{heads[2]}, UGX</span>
         </div>
       )}
     />
@@ -112,7 +112,8 @@ export interface RecordLine {
   warning?: string;
 }
 
-/** Records on a phone, each the line of Prices and stock: who, then a word, a day and an amount. The whole line opens the record. */
+/** Records on a phone, each the line of Prices and stock: who, then a word, a day and an amount, on two lines whatever they hold: a long name gives way to the number, and UGX is said once in the
+ * headings. The whole line opens the record. */
 export function RecordLines({ label, heads, lines, to, onOpen }: {
   label: string;
   heads: [string, string, string];
@@ -131,8 +132,8 @@ export function RecordLines({ label, heads, lines, to, onOpen }: {
           const body = (
             <>
               <span className="ps-name">
-                <span className="ps-title">
-                  <span>{l.name} </span>
+                <span className="ps-title record-title">
+                  <span className="record-name">{l.name} </span>
                   <span className="ps-note record-note">
                     {l.more && <span className="record-more">{l.more} </span>}
                     <span>{l.note} </span>
@@ -144,7 +145,7 @@ export function RecordLines({ label, heads, lines, to, onOpen }: {
               <span className="ps-figures record-columns">
                 {figure(heads[0], <span className="ps-category">{l.first}</span>, true)}
                 {figure(heads[1], <span className="ps-word">{l.second}</span>)}
-                {figure(heads[2], l.amount === undefined ? <span /> : <Price minor={l.amount} />)}
+                {figure(`${heads[2]}, UGX`, l.amount === undefined ? <span /> : <span className="num">{money(l.amount).split(' ')[1]}</span>)}
               </span>
             </>
           );

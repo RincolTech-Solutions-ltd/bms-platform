@@ -546,6 +546,154 @@ class AskBusinessIT extends LendingBookFixtures {
         assertThat(script().requests()).isEmpty();
     }
 
+    /** A number nobody has after a name: "Do you mean", and no word of the other person's debt, nor a message to copy. */
+    @Test
+    void frAia18_aNumberNobodyHasIsAskedAbout() {
+        String okot = member("Oskri 77", "0700000061", t.headOffice(), true);
+        JsonNode a = ask("what should I say to Oskri 45");
+        assertThat(a.get("kind").asString()).isEqualTo("choose");
+        assertThat(a.get("before").asString()).isEqualTo("Do you mean Oskri 77?");
+        assertThat(a.get("choice").get("options")).hasSize(1);
+        assertThat(a.get("choice").get("options").get(0).get("id").asString()).isEqualTo(okot);
+        assertThat(a.get("lines")).isEmpty();
+        assertThat(script().requests()).isEmpty();
+    }
+
+    /** The number to call: for whoever may see it in the loan's branch, never for the model, and in no other line. */
+    @Test
+    void frAia23_aPersonToCallHasTheirNumberOnlyForWhoMaySeeIt() {
+        build(book(), t.headOffice());
+        for (boolean may : new boolean[] {true, false}) {
+            script().reset();
+            looksUp("late_loans", "{}");
+            callsFirst();
+            ResponseEntity<String> r = post(
+                    owner,
+                    may ? OWNER + ",lending.members.contact" : OWNER,
+                    "*",
+                    Map.of("question", "who should I call"));
+            JsonNode a = events(r.getBody(), "answer").getFirst();
+            JsonNode rows = a.get("lines").get(1).get("rows");
+            assertThat(a.get("lines").get(1).get("call").asBoolean()).isTrue();
+            assertThat(rows).isNotEmpty();
+            rows.forEach(row -> {
+                if (may) {
+                    assertThat(row.get("call").get("phone").asString()).startsWith("+256");
+                    assertThat(row.get("text").asString())
+                            .startsWith(row.get("call").get("name").asString() + ":");
+                } else {
+                    assertThat(row.get("call").isNull()).isTrue();
+                }
+            });
+            if (!may) {
+                assertThat(r.getBody()).doesNotContain("+256");
+            }
+            for (Request sent : script().requests()) {
+                assertThat(String.join("\n", sent.texts()))
+                        .doesNotContain("+256")
+                        .doesNotContain("07000");
+            }
+        }
+    }
+
+    /** The plain answer and then the people to call, whichever number that line has. */
+    private void callsFirst() {
+        script().then(r -> {
+            String call = found(r).getFirst()
+                    .lines()
+                    .filter(l -> l.contains("Call these first") || l.contains("Call first"))
+                    .findFirst()
+                    .orElseThrow();
+            java.util.regex.Matcher m =
+                    java.util.regex.Pattern.compile("\\ba\\d+\\b").matcher(call);
+            assertThat(m.find()).isTrue();
+            return reply(
+                    List.of(), "{\"lines\": [\"a1\", \"" + m.group() + "\"], \"step\": \"\", \"cannot\": \"none\"}");
+        });
+    }
+
+    /**
+     * Issue #1435: payments typed in weeks after they were made. The snapshot of that night still holds the loan as late, and set
+     * against today it said that late money had fallen when it had risen.
+     */
+    @Test
+    void frAia19_lateMoneyOfAPastDayCountsPaymentsRecordedLater() {
+        build(book(), t.headOffice());
+        // Made on 21 November, the day before anybody looked, and recorded a month later.
+        ok(send(
+                HttpMethod.POST,
+                LOANS + "/" + runningLoanOf(2) + "/repayments",
+                keyed(cashier, permissionsOf("cashier")),
+                Map.of("amount_minor", 180_000, "value_date", "2026-11-21", "payment_method_key", "cash")));
+        assertThat(TestDatabase.owner()
+                        .sql("SELECT sum(arrears_minor) FROM lending_loan_daily_snapshots"
+                                + " WHERE tenant_id = ? AND business_date = '2026-11-23'")
+                        .param(t.tenantId())
+                        .query(Long.class)
+                        .single())
+                .as("what had been recorded that night")
+                .isEqualTo(180_000);
+        looksUp("late_loans", "{}");
+        script().then(r -> {
+            String change = found(r).getFirst()
+                    .lines()
+                    .filter(l -> l.contains("Late money is"))
+                    .findFirst()
+                    .orElseThrow();
+            return reply(
+                    List.of(),
+                    "{\"lines\": [\"" + change.substring(0, change.indexOf(':'))
+                            + "\"], \"step\": \"\", \"cannot\": \"none\"}");
+        });
+        assertThat(lines(ask("is late money growing")))
+                .containsExactly("Late money is UGX 540,000 today, UGX 540,000 more than on 23 November.");
+    }
+
+    private UUID runningLoanOf(int borrower) {
+        return TestDatabase.owner()
+                .sql("SELECT l.id FROM lending_loans l JOIN lending_members m ON m.id = l.member_id"
+                        + " WHERE l.tenant_id = ? AND m.full_name = ? AND l.status = 'active'")
+                .params(t.tenantId(), MadeUpBook.borrower(borrower))
+                .query(UUID.class)
+                .single();
+    }
+
+    /** Late in two branches: the row stands for the loan with the most late money, and its branch decides about the number. */
+    @Test
+    void frAia23_theNumberFollowsTheBranchOfTheLoanTheRowOpens() {
+        build(book(), t.headOffice());
+        UUID larger = runningLoanOf(2);
+        UUID smaller = runningLoanOf(3);
+        TestDatabase.owner()
+                .sql("UPDATE lending_loans SET branch_id = ?,"
+                        + " member_id = (SELECT member_id FROM lending_loans WHERE id = ?) WHERE id = ?")
+                .params(t.secondBranch(), larger, smaller)
+                .update();
+        for (UUID branch : List.of(t.headOffice(), t.secondBranch())) {
+            script().reset();
+            looksUp("late_loans", "{}");
+            callsFirst();
+            HttpHeaders h = as(owner, OWNER + ",lending.members.contact", "*", null);
+            h.add("X-Dev-Scopes", "lending.members.contact=" + branch);
+            h.setContentType(MediaType.APPLICATION_JSON);
+            h.setAccept(List.of(MediaType.TEXT_EVENT_STREAM));
+            ResponseEntity<String> r = http.exchange(
+                    ASK, HttpMethod.POST, new HttpEntity<>(Map.of("question", "who should I call"), h), String.class);
+            JsonNode rows =
+                    events(r.getBody(), "answer").getFirst().get("lines").get(1).get("rows");
+            assertThat(rows).hasSize(1);
+            JsonNode row = rows.get(0);
+            assertThat(row.get("text").asString()).contains(" on 2 loans");
+            assertThat(row.get("link").get("id").asString()).isEqualTo(larger.toString());
+            if (branch.equals(t.headOffice())) {
+                assertThat(row.get("call").get("phone").asString()).startsWith("+256");
+            } else {
+                assertThat(row.get("call").isNull()).isTrue();
+                assertThat(r.getBody()).doesNotContain("+256");
+            }
+        }
+    }
+
     /** Review of PR #1423: the second choice used to forget the first, and the question never ended. */
     @Test
     void frAia18_twoNamesThatFitSeveralAreEachChosenOnce() {

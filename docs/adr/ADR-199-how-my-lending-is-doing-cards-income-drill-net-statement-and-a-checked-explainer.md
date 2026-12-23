@@ -59,7 +59,7 @@ expense accounts, beside the write-off expense that the write-offs themselves al
 6. **Explain this goes through the gate with figures only, and our code checks it.** `POST /api/v1/lending/performance/explain`
    (in `lending.advisor`) builds the facts of the period and of the one before it (a whole month against the whole month
    before, the first days of a month or a year against the same days before, anything else against as many days just before):
-   the money lines with their change, arrears at both ends (the nightly snapshot, or live for today), loans in arrears now, the
+   the money lines with their change, arrears at both ends (live for today, and for a past day worked out from the schedules and the payments by the day they were made, never the nightly snapshot: issue #1435), loans in arrears now, the
    three largest expense kinds and the officers with at least five active loans as Officer A, B. An expense kind is sent by a
    fixed label of its account's `system_key` ("Operating expenses", "Savings interest", "Payment charges" and so on); every
    account the business made and named itself is added into "Other expenses", because its name is free text that may name a

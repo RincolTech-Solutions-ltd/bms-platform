@@ -541,7 +541,7 @@ back to what opened it.
     and a list that moves to it adds the same measures. A list with nothing to filter has no chips row. A list that is not a tab of its
     own keeps the back arrow, before the menu. A row carries no button: a tap opens the record, or its sheet, where every action is, and
     adding is the round +, which opens the form used most (Items: Quick add), or the bar at the foot for the one job of the screen (New
-    order). A record is a line of who, a word, a day and an amount (`RecordLines`); help and the pages beside a list come after its
+    order). A record is a line of who, a word, a day and an amount (`RecordLines`), always two lines: a long name is cut before the number; help and the pages beside a list come after its
     rows. A list this phone never loaded says so offline.
     Export is in the top bar, beside the account. How a list is shown (item by item, by category, by shop) is one labelled menu at the end of
     the chips (`PickMenu`): one tap chooses and closes, with nothing to order, take out or finish; a report's Group by does the same on
@@ -583,3 +583,11 @@ back to what opened it.
     the person's name first, then figures in columns under headings, the loan or account number small, a row that is one link. The
     screens beside a list stand under it on a phone, and its one action is the round button. A total over a list says what it
     covers as rule 54 has it. The same measures as rule 52 at 412 by 915 and 360 by 760: `layout/lender-lists.layout.test.ts`.
+
+## A form never undoes a colleague's change (issue #1436)
+
+56. A form that changes a saved record uses `useEditForm` (`frontend/src/app/ui/edit-form.tsx`, ADR-221): it saves over the record as it
+    was when the form opened and sends only what was changed. When someone else changed what the form shows, `ChangedMeanwhile` stands
+    over the form, which starts again from the newest record: "Someone else changed X while this form was open, so nothing was
+    saved.", with what the person had chosen. Save tapped with nothing put in again says "Nothing is saved yet." and never closes the form.
+    `edit-form-guard.test.ts` fails a screen that takes a record's version by itself.

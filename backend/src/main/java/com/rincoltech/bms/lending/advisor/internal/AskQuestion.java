@@ -48,13 +48,13 @@ final class AskQuestion {
     /** @param kind {@code M}, {@code O} or {@code B} */
     record Candidate(char kind, UUID id, String name, UUID branchId) {}
 
-    /** A name that fits several: the person chooses. */
+    /** A name that fits several, or one person whose name has another number in it: the person chooses. */
     record Choice(String word, List<Candidate> candidates) {}
 
     /**
      * @param sent the question as it may leave; null when there is a choice to make or the language is not one we read
      * @param unknown the words left out, for the person alone
-     * @param read misspelt words and how each was read, for the person alone
+     * @param read names whose number nobody has and misspelt words, and how each was read, for the person alone
      * @param number a number was taken out
      * @param foreign most of the words are none we know: most likely another language
      * @param change it begins as an order to change something, which no answer to "who do you mean" would make possible
@@ -247,7 +247,31 @@ final class AskQuestion {
                         .noneMatch(w -> w.matches("[0-9]{3,}") && !TypedNumbers.isYear(w));
     }
 
-    private static final String MONTH = "(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\\p{L}*";
+    /**
+     * Whether a sum may be the rest of a phone number that began with 0, "07 ... 85754000": together they are as many figures as one
+     * has. Beside a whole phone number, 0772 123 456, a sum is a sum.
+     */
+    private static boolean besideZero(String text, java.util.regex.MatchResult m) {
+        String rest = text.substring(0, m.start()) + " ; " + text.substring(m.end());
+        rest = TYPED_DATES.matcher(IN_PLACE.matcher(rest).replaceAll(" ")).replaceAll(" ");
+        int left = loose(rest);
+        return STARTS_WITH_ZERO.matcher(rest).find()
+                && left < PHONE_FIGURES
+                && left + m.group(1).replaceAll("\\D", "").length() >= PHONE_FIGURES;
+    }
+
+    private static final int PHONE_FIGURES = 9;
+    private static final Pattern STARTS_WITH_ZERO = Pattern.compile("(?<![\\d.,])0\\d*");
+
+    /** "Okot 12 may be late": before one of these, "may" is no month. */
+    private static final String MAY_DO =
+            "(?:be|have|not|never|still|also|even|just|pay|repay|owe|default|delay|come|go|get|give|take"
+                    + "|need|want|ask|miss|fail|lose|borrow|return|clear|finish|settle|call|send|bring|run|stop|start|leave|see|say|make"
+                    + "|do|find|become|end|refuse|request|apply|qualify|deserve|receive|require|top|sell|move|die)";
+
+    private static final String MAY = "may(?!\\s+" + MAY_DO + "\\b)";
+
+    private static final String MONTH = "(?:jan|feb|mar|apr|" + MAY + "|jun|jul|aug|sep|oct|nov|dec)\\p{L}*";
 
     /** Days and years where they stand as such: in a date, beside a month, or a year after a word such as "in". */
     private static final Pattern IN_PLACE =
@@ -263,6 +287,10 @@ final class AskQuestion {
 
     private static final Pattern DAYS_ALONE =
             Pattern.compile("(?<![\\d/.-])(?:0?[1-9]|[12]\\d|3[01])/(?:0?[1-9]|1[0-2])(?:/2\\d)?(?![\\d/.-])");
+
+    private static final Pattern TYPED_DATES = Pattern.compile(
+            "(?<![\\d/.-])(?:0?[1-9]|[12]\\d|3[01])[/.-](?:0?[1-9]|1[0-2])[/.-]2(?:0\\d{2}|\\d)(?![\\d/.-]*\\d)|"
+                    + DAYS_ALONE.pattern());
 
     private static final Pattern STAYS =
             Pattern.compile("(?:" + IN_PLACE.pattern() + ")|(?:" + COUNTS.pattern() + ")|(\\d+)");
@@ -296,29 +324,74 @@ final class AskQuestion {
 
     private static final String UNITS = "(?:days?|weeks?|months?|years?)";
 
+    /** What an owner counts, so that a number before it is a count. */
+    private static final String COUNTED =
+            "(?:people|persons?|loans?|borrowers?|customers?|clients?|members?|officers?|staff|branch(?:es)?"
+                    + "|payments?|instal?lments?|times|investors?|applications?)";
+
+    private static final String MONTH_NAME = "(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|" + MAY
+            + "|june?|july?|aug(?:ust)?" + "|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
+
+    /** What stands between a number and what it counts, "3 late loans", and what else is counted. */
+    private static final String KIND_OF =
+            "(?:late|overdue|new|old|more|other|different|running|active|unpaid|missed|open|closed|small|big)";
+
+    private static final String COUNTED_TOO = "(?:" + COUNTED
+            + "|promises?|deposits?|guarantors?|defaulters?|calls?|visits?|receipts?|savings|investments?)";
+
+    /** After a number: "3 worst loans". */
+    private static final String RANKED =
+            "(?:worst|best|oldest|newest|latest|biggest|largest|smallest|highest|lowest|longest|top|most)";
+
+    /** Numbers in words that may be part of a name typed out, "Okot two"; "one", "first" and "second" stand in too much else. */
+    private static final Set<String> SPOKEN_AFTER = Set.of(
+            "two",
+            "three",
+            "four",
+            "five",
+            "six",
+            "seven",
+            "eight",
+            "nine",
+            "ten",
+            "eleven",
+            "twelve",
+            "thirteen",
+            "fourteen",
+            "fifteen",
+            "sixteen",
+            "seventeen",
+            "eighteen",
+            "nineteen",
+            "twenty",
+            "thirty",
+            "forty",
+            "fifty",
+            "sixty",
+            "seventy",
+            "eighty",
+            "ninety");
+
     /**
      * Every figure of a question, read as what an owner types: a date, a day beside its month or a year after "in", "500k", a count
      * ("3 people", "10%", "top 5"), a sum of four figures or more, or any other number.
      */
-    private static final Pattern FIGURE =
-            Pattern.compile("(?i)(?<date>(?<![\\d/.-])(?:0?[1-9]|[12]\\d|3[01])[/.-](?:0?[1-9]|1[0-2])"
-                    + "[/.-]2(?:0\\d{2}|\\d)(?![\\d/.-]*\\d)|" + DAYS_ALONE.pattern() + ")"
-                    + "|(?<place>" + IN_PLACE.pattern() + ")"
-                    + "|(?<short>(?<![\\p{N}\\p{L}.,])[1-9]\\d{0,2}(?:\\.\\d{1,2})?\\s?(?:k|m|bn|mil|thousand|million|billion)\\b)"
-                    + "|(?<count>(?<![.,])(?:" + COUNTS.pattern()
-                    + "|(?<![\\p{N}\\p{L}.,])[1-9]\\d{0,2}(?:\\.\\d{1,2})?\\s?(?:%|percent\\b|per cent\\b)"
-                    + "|(?<![\\p{N}\\p{L}.,])[1-9]\\d{0,2}\\s+(?:new\\s+|late\\s+|more\\s+|other\\s+)?(?:people|persons?|loans?|borrowers?|customers?"
-                    + "|clients?|members?|officers?|staff|branch(?:es)?|payments?|instal?lments?|times|investors?|applications?)\\b"
-                    + "|\\b(?:top|first|last|next|best|worst|biggest|largest)\\s+[1-9]\\d?(?![\\p{N}\\p{L}.,/]|[^\\p{L}\\d]{1,5}\\d)))"
-                    + "|(?<sum>(?<![\\d.,])(?:\\d{1,3}(?:,\\d{3})+(?!,?\\d)|\\d{1,3}(?: \\d{3})+(?! ?\\d)|\\d{4,12}(?!,?\\d)))"
-                    + "|(?<other>\\d+(?:\\.\\d{1,2}(?!\\d))?)");
+    private static final Pattern FIGURE = Pattern.compile("(?i)(?<date>" + TYPED_DATES.pattern() + ")"
+            + "|(?<place>" + IN_PLACE.pattern() + ")"
+            + "|(?<short>(?<![\\p{N}\\p{L}.,])[1-9]\\d{0,2}(?:\\.\\d{1,2})?\\s?(?:k|m|bn|mil|thousand|million|billion)\\b)"
+            + "|(?<count>(?<![.,])(?:" + COUNTS.pattern()
+            + "|(?<![\\p{N}\\p{L}.,])[1-9]\\d{0,2}(?:\\.\\d{1,2})?\\s?(?:%|percent\\b|per cent\\b)"
+            + "|(?<![\\p{N}\\p{L}.,])[1-9]\\d{0,2}\\s+(?:new\\s+|late\\s+|more\\s+|other\\s+)?" + COUNTED + "\\b"
+            + "|\\b(?:top|first|last|next|best|worst|biggest|largest)\\s+[1-9]\\d?(?![\\p{N}\\p{L}.,/]|[^\\p{L}\\d]{1,5}\\d)))"
+            + "|(?<sum>(?<![\\d.,])(?:\\d{1,3}(?:,\\d{3})+(?!,?\\d)|\\d{1,3}(?: \\d{3})+(?! ?\\d)|\\d{4,12}(?!,?\\d)))"
+            + "|(?<other>\\d+(?:\\.\\d{1,2}(?!\\d))?)");
 
     private static final Pattern PHONE_LONG = Pattern.compile("(?:256)?[2-7]\\d{8}");
 
     /**
      * The question with its sums grouped when every figure in it is of an everyday kind, else null, and then {@link #numbers} judges
      * it (review of PR #1423). "Compare 2025 with 2026" and "between 100000 and 500000" hold as many figures as a phone number and are
-     * none: round sums, whole years, dates and counts, with next to nothing beside them. No number may begin with 0 or +, and figures
+     * none: round sums, up to three whole years, dates and counts, with next to nothing beside them. No number may begin with 0 or +, and figures
      * that are together as many as a phone number has pass only as round sums and counts with words between them.
      */
     private static String everydayFigures(String text) {
@@ -396,7 +469,7 @@ final class AskQuestion {
                 || other > 0 && !apart
                 || touching && years * 4 != all.length()
                 || other + spoken > 3
-                || years > 2
+                || years > 3
                 || years * 4 + other + spoken >= 7 && other + spoken > 0
                 || dates > 2
                 || dates > 0 && (!apart || years > 0 || other > 0 || notRound > 0)) {
@@ -427,7 +500,7 @@ final class AskQuestion {
                         sums.add(m.group(1));
                         return "\uE000";
                     }
-                    if (!money(m.group(1)) || (many && !alone(text, m))) {
+                    if (!money(m.group(1)) || (many && !alone(text, m)) || besideZero(text, m)) {
                         return Matcher.quoteReplacement(m.group());
                     }
                     sums.add(grouped(m.group(1).replaceAll("[, ]", "")));
@@ -490,6 +563,8 @@ final class AskQuestion {
         StringBuilder out = new StringBuilder();
         List<String> unknown = new ArrayList<>();
         Map<String, String> read = new LinkedHashMap<>();
+        Map<String, String> picked = new LinkedHashMap<>();
+        boolean left = false;
         int words = 0;
         int strange = 0;
         {
@@ -517,19 +592,29 @@ final class AskQuestion {
                 Names.Run run = names.at(pieces, p);
                 if (run != null) {
                     String said = run.said(pieces, p);
-                    // "Mukasa John 3" is not Mukasa John while there is a Mukasa John 2: who is meant is asked.
-                    List<Candidate> all = names.numbered(run, pieces, p + run.length(), said);
+                    // "Mukasa John 3" is not Mukasa John while there is a Mukasa John 2, nor "Okot 45" Okot 77.
+                    Names.After after = names.after(run, pieces, p, said);
+                    List<Candidate> all = after.all();
                     List<Candidate> fits = all;
                     UUID pick = chosen.get(said);
                     if (pick != null) {
                         fits = fits.stream().filter(c -> c.id().equals(pick)).toList();
                     }
-                    if (fits.size() != 1) {
+                    if (fits.size() != 1 || (after.ask() && pick == null)) {
                         return new Cleaned(null, new Choice(said, all), List.of(), Map.of(), false, false, changes(s));
                     }
                     Candidate c = fits.getFirst();
                     out.append(' ').append(codes.of(c.kind(), c.id()));
-                    p += run.length();
+                    int took = run.length() + after.number();
+                    if (after.number() > 0) {
+                        // The number is dropped, so the person is told whom it was read as.
+                        String typed = pieces.subList(p, p + took).stream()
+                                .map(Piece::text)
+                                .collect(Collectors.joining(" "));
+                        left |= typed.contains(TAKEN_OUT);
+                        picked.put(typed.contains(TAKEN_OUT) ? said : typed, c.name());
+                    }
+                    p += took;
                     continue;
                 }
                 String known = everyday(piece);
@@ -550,20 +635,31 @@ final class AskQuestion {
         }
         boolean foreign = strange >= 2 && strange * 2 >= words;
         String sent = out.toString().replaceAll("\\s+", " ").strip();
+        read.forEach(picked::putIfAbsent);
         return new Cleaned(
-                foreign ? null : sent, null, List.copyOf(unknown), read, sent.contains(TAKEN_OUT), foreign, changes(s));
+                foreign ? null : sent,
+                null,
+                List.copyOf(unknown),
+                picked,
+                left || sent.contains(TAKEN_OUT),
+                foreign,
+                changes(s));
     }
 
     /** @param text the question with each full name that has a number in it as a mark for its code */
     private record Numbered(String text, Choice choice, int figures) {}
 
     /**
-     * What may stand after the last figure of a name: no more figures, a sum that can be nothing else, or a count of days.
+     * What may stand after the last figure of a name: no more figures, a sum that can be nothing else, a date, or a count.
      * "John 2 500,000" is John 2 and a sum; "John 772 345678" may be the beginning of a phone number, so no name takes its first figures.
      */
     private static final String ENDS =
             "(?![\\p{L}\\p{N}])(?=[^\\p{L}\\p{N}]*(?:$|\\p{L})|\\s{1,2}\\d{1,3}(?:,\\d{3})*,000(?![\\d,]|"
-                    + "[^\\p{L}\\d]{1,5}\\d)|\\s{1,2}[1-9]\\d{0,2}\\s+" + UNITS + "\\b)";
+                    + "[^\\p{L}\\d]{1,5}\\d)|\\s{1,2}[1-9]\\d{0,2}\\s+(?:" + UNITS + "|" + RANKED + "|(?:" + KIND_OF
+                    + "\\s+)?" + COUNTED_TOO
+                    + ")\\b|\\s{1,2}[1-9]\\d{0,2}(?:\\.\\d{1,2})?\\s?(?:%|(?:k|m|million|percent)\\b)"
+                    + "|\\s{1,2}(?:0?[1-9]|[12]\\d|3[01])(?:\\s+(?:to|and)\\s+\\d{1,2})?\\s+" + MONTH_NAME + "\\b"
+                    + "|\\s{1,2}(?:" + TYPED_DATES.pattern() + "))";
 
     /** And before it: no figures that the figures of a name could belong to. */
     private static final String GOES_ON = "(?!,\\d{3})(?=[^\\p{L}\\p{N}]{1,5}\\d)";
@@ -946,34 +1042,61 @@ final class AskQuestion {
         }
 
         /**
-         * Whom a name may mean when a number stands right after it: also those who have the same name with a number in it. A sum that
-         * can be nothing else is no part of a name.
+         * @param all whom the name may mean
+         * @param ask they are asked about, also when there is one: "Okot 45" is not Okot 77 because no other Okot is there
+         * @param number how many pieces the number after the name takes, which goes with the name once the person is picked
          */
-        List<Candidate> numbered(Run run, List<Piece> pieces, int after, String said) {
-            int at = after;
+        record After(List<Candidate> all, boolean ask, int number) {}
+
+        private static final Set<String> MONEY =
+                Set.of("lend", "lent", "give", "gave", "pay", "charge", "refund", "advance");
+
+        /**
+         * What a number right after a name does to it: those who have the same name with a number in it may be meant too, and a name
+         * nobody has with that number is asked about. A sum, a date, a share or a count of something is no part of a name.
+         */
+        After after(Run run, List<Piece> pieces, int start, String said) {
+            int end = start + run.length();
+            After none = new After(run.fits(), false, 0);
+            int at = end;
             while (at < pieces.size()
                     && Set.of("no", "nr", "number", ".").contains(pieces.get(at).lower())
-                    && at - after < 2) {
+                    && at - end < 2) {
                 at++;
             }
-            if (at >= pieces.size()) {
-                return run.fits();
+            if (at >= pieces.size() || said.chars().anyMatch(Character::isDigit)) {
+                return none;
             }
             String next = pieces.get(at).text();
-            boolean number = next.equals(TAKEN_OUT) || Character.isDigit(next.charAt(0));
-            boolean sum = clearly(next)
-                    || next.matches("(?i)[0-9.]+(?:k|m|bn)")
-                    || at + 1 < pieces.size()
-                            && (pieces.get(at + 1).lower().matches("million|thousand|billion")
-                                    || next.matches("[1-9]\\d{0,2}")
-                                            && pieces.get(at + 1).lower().matches(UNITS));
-            if (!number || sum) {
-                return run.fits();
+            boolean taken = next.equals(TAKEN_OUT);
+            boolean spoken = SPOKEN_AFTER.contains(pieces.get(at).lower());
+            if (!taken && !spoken && !Character.isDigit(next.charAt(0))) {
+                return none;
+            }
+            int past = at + 1;
+            while (spoken
+                    && past < pieces.size()
+                    && TypedNumbers.digits(pieces.get(past).lower()) >= 0) {
+                past++;
+            }
+            String then = past < pieces.size() ? pieces.get(past).lower() : "";
+            String last = past + 1 < pieces.size() ? pieces.get(past + 1).lower() : "";
+            boolean other = clearly(next)
+                    || TypedNumbers.isYear(next)
+                    || next.matches("(?i)[0-9.]+(?:k|m|bn|st|nd|rd|th)")
+                    || then.matches("million|thousand|billion|%|percent|" + UNITS)
+                    || date(
+                            next,
+                            pieces.subList(Math.min(past, pieces.size()), Math.min(past + 4, pieces.size())).stream()
+                                    .map(Piece::lower)
+                                    .collect(Collectors.joining(" ")));
+            if (other) {
+                return none;
             }
             List<String> words = List.of(said.split(" "));
             Set<Candidate> all = new LinkedHashSet<>(run.fits());
             wordsOf.forEach((c, of) -> {
-                if (of.stream().anyMatch(w -> Character.isDigit(w.charAt(0)))
+                if (hasNumber(of)
                         && of.stream()
                                 .filter(w -> !Character.isDigit(w.charAt(0)))
                                 .toList()
@@ -981,7 +1104,46 @@ final class AskQuestion {
                     all.add(c);
                 }
             });
-            return List.copyOf(all);
+            boolean small = spoken || next.matches("\\d{1,4}");
+            // A long number after "Talo Brindlow" is a phone number that was left out. After "Okot", when the one Okot
+            // has a number, it may have been the number of somebody else.
+            boolean numbered = all.stream().anyMatch(c -> hasNumber(wordsOf.get(c)));
+            // "Akello Grace 3 worst loans", but "Akello Grace 3 loan" may be somebody's name. And where a name does
+            // have a number,
+            // "Okot 45 payments" may be the payments of an Okot 45.
+            boolean count = then.matches(RANKED)
+                    || then.matches(COUNTED_TOO) && many(next, then)
+                    || then.matches(KIND_OF) && last.matches(COUNTED_TOO) && many(next, last);
+            // "Can I lend Akello Grace 800": nobody of that name has a number, and this one is money.
+            String before = start > 0 ? pieces.get(start - 1).lower() : "";
+            if (before.equals("to") && start > 1) {
+                before = pieces.get(start - 2).lower();
+            }
+            if (!numbered
+                    && all.size() == 1
+                    && (count || next.matches("[1-9]\\d*00") || !spoken && MONEY.contains(before))) {
+                return none;
+            }
+            boolean ask = small || numbered;
+            return new After(List.copyOf(all), ask, ask ? past - end : 0);
+        }
+
+        /** "3 loans" and "1 loan", never "3 loan". */
+        private static boolean many(String number, String noun) {
+            return number.equals("1") || noun.endsWith("s") || noun.matches("people|staff");
+        }
+
+        /** "5 december", "5 to 12 december", and 23/12/2026 or 5/12, whose marks are gone by now. */
+        private static boolean date(String next, String rest) {
+            return next.matches(DAY_OF_MONTH)
+                    && rest.matches("(?:" + MONTH_NAME + "|0?[1-9]|1[0-2]|(?:and|to|or) " + DAY_OF_MONTH + " "
+                            + MONTH_NAME + ")(?: .*)?");
+        }
+
+        private static final String DAY_OF_MONTH = "(?:0?[1-9]|[12]\\d|3[01])";
+
+        private static boolean hasNumber(List<String> words) {
+            return words.stream().anyMatch(w -> Character.isDigit(w.charAt(0)));
         }
 
         private static List<String> words(List<Piece> pieces, int at, int length) {

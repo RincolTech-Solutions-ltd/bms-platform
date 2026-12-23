@@ -126,6 +126,13 @@ it.each([412, 360])('keeps New order in the bar at the foot of Orders, full widt
   await page.close();
 });
 
+it.each(['orders', 'payments', 'receipts', 'bills', 'purchases', 'quotations', 'documents'])('keeps every record to the same two lines at 360px, a long name, a large amount and a late one among them: %s', async (list) => {
+  const page = await open(browser, { width: 360, height: 760 }, `page=${list}`, {}, 'shop-lists');
+  const heights = await page.locator('.ps-line').evaluateAll((all) => all.slice(0, 7).map((l) => Math.round(l.getBoundingClientRect().height)));
+  expect(Math.max(...heights), heights.join(' ')).toBeLessThanOrEqual(56);
+  await page.close();
+});
+
 it('never cuts an amount or a day of a record, and stands each under its heading, at 360px', async () => {
   const page = await open(browser, { width: 360, height: 760 }, 'page=payments', {}, 'shop-lists');
   const heads = await page.locator('.lh-heads .ps-headings > span').evaluateAll((all) => all.map((h) => h.getBoundingClientRect().toJSON() as DOMRect));
