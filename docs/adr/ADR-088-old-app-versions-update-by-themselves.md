@@ -122,8 +122,13 @@ commit time as well.
      toast shows, calls the reload off until the next safe moment.
    - Update now always says what came of it: it starts in a moment, finish what you are doing, something is still being
      sent, or the new version did not load.
-   - The pages of a one-time link (a new password, an invitation, the operator's set-up) count as unsaved work while they are open, in
-     every browser: the link's token is out of the address there, and a reload would lose it.
+   - One reload by itself for each build in a tab, kept in its session storage. A cache or a second web server may answer the screen's
+     address with the old page although `/index.html` is new; the page would then come back old and reload at every safe
+     moment. After that one try only the notice stays, and Update now tries again.
+   - Held in every browser, since the same moments apply there: the pages of a one-time link (a new password, an invitation, the
+     operator's set-up), whose token is out of the address; every step after the password of a sign-in and of turning on
+     two-step sign-in, whose code step, secret and recovery codes are on that page only; and an upload or feedback on its way,
+     which is sent outside the API client and was not counted as a write before.
 
 ## Consequences
 

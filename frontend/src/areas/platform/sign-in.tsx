@@ -116,6 +116,9 @@ export function OperatorSignInView(p: OperatorSignInViewProps) {
 function OperatorSignIn() {
   const navigate = useNavigate();
   const [step, setStep] = useState<Step>({ kind: 'password' });
+  // The code step, the set-up secret and the recovery codes are only on this page: coming back from the
+  // authenticator app must find them, so the app never reloads itself here (#1429).
+  useUnsavedWork(step.kind !== 'password');
   const [login, setLogin] = useState('');
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');

@@ -41,7 +41,31 @@ async function otherBuild(): Promise<string | null> {
   return page.ok && (await page.text()).includes(`name="bms-build" content="${build}"`) ? build : null;
 }
 
-let found = false;
+/** The build a reload would open, once one was found. */
+let found: string | null = null;
+
+const TRIED = 'bms.triedBuild';
+
+/**
+ * One reload by itself for each build in this tab. A cache or a second web server may answer the screen's own address with the old page
+ * although /index.html is new: the page would then come back old, find the same build and reload at every safe moment for ever.
+ */
+function tried(): boolean {
+  try {
+    return found !== null && window.sessionStorage.getItem(TRIED) === found;
+  } catch {
+    // Where storage is refused no reload can be counted, so none is made (claimReload).
+    return true;
+  }
+}
+
+function trying(): void {
+  try {
+    if (found) window.sessionStorage.setItem(TRIED, found);
+  } catch {
+    // As above.
+  }
+}
 
 /** The updater's check while it has no registration. */
 async function look(): Promise<void> {
@@ -59,17 +83,19 @@ async function look(): Promise<void> {
     build = await otherBuild();
   }
   if (!build) return;
-  found = true;
+  found = build;
   updater.workerChanged(true);
 }
 
 /** Asked right before a reload, which has to come over the network here, as does the page that sends what is waiting. */
 async function ask(): Promise<PageAnswer> {
-  const waiting = (await deviceStore().allOutbox()).some((item) => item.state === 'queued' || item.state === 'sending');
+  // A phone whose store cannot be read has nothing of the app's own to send from it; what is there stays there over a reload.
+  const kept = await deviceStore().allOutbox().catch(() => []);
+  const waiting = kept.some((item) => item.state === 'queued' || item.state === 'sending');
   if (waiting) return 'waiting';
   return (await otherBuild()) ? 'ready' : 'unreachable';
 }
 
 export function startWithoutWorker(): void {
-  setWithoutWorker({ look, ask: () => (found ? within(ask(), PAGE_THERE_MS, 'unreachable') : null) });
+  setWithoutWorker({ look, tried, trying, ask: () => (found ? within(ask(), PAGE_THERE_MS, 'unreachable') : null) });
 }

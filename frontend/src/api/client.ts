@@ -310,24 +310,26 @@ api.use(deployGap);
 // A call that never ends (a phone link that hangs, no answer and no error) stops holding it back after WRITE_HOLD_MS, so one lost
 // request cannot keep the tab on the old app for good.
 export const WRITE_HOLD_MS = 2 * 60_000;
+/** Counts `send` as a save on its way; also for a write sent outside this client, an upload or feedback with a picture (#1429). */
+export async function whileSending<T>(send: () => Promise<T>): Promise<T> {
+  let held = true;
+  const release = () => {
+    if (!held) return;
+    held = false;
+    updater.writeEnded();
+  };
+  updater.writeStarted();
+  const expiry = setTimeout(release, WRITE_HOLD_MS);
+  try {
+    return await send();
+  } finally {
+    clearTimeout(expiry);
+    release();
+  }
+}
 for (const method of ['POST', 'PUT', 'PATCH', 'DELETE'] as const) {
   const send = api[method] as (...args: unknown[]) => Promise<unknown>;
-  (api as unknown as Record<string, unknown>)[method] = async (...args: unknown[]) => {
-    let held = true;
-    const release = () => {
-      if (!held) return;
-      held = false;
-      updater.writeEnded();
-    };
-    updater.writeStarted();
-    const expiry = setTimeout(release, WRITE_HOLD_MS);
-    try {
-      return await send(...args);
-    } finally {
-      clearTimeout(expiry);
-      release();
-    }
-  };
+  (api as unknown as Record<string, unknown>)[method] = (...args: unknown[]) => whileSending(() => send(...args));
 }
 
 /** The problem body of a failed call, for showing its detail (chapter 7 section 7.7). */

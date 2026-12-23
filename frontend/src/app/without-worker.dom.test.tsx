@@ -207,6 +207,95 @@ describe('never under the person\'s hands', () => {
   });
 });
 
+describe('one automatic try for each build', () => {
+  /** The page after a reload that changed nothing: a new page in the same tab. */
+  async function again() {
+    cleanup();
+    removers.forEach((r) => r());
+    removers = [];
+    vi.resetModules();
+    const now = Date.now();
+    vi.clearAllTimers();
+    vi.setSystemTime(now); // clearing winds the clock back
+    return start();
+  }
+
+  it('a page that comes back old is not reloaded for that build again, at any safe moment; Update now still tries, and the next release goes by itself', async () => {
+    await told();
+    see('hidden');
+    await pass(1_300);
+    expect(reload).toHaveBeenCalledTimes(1);
+    const updater = await again();
+    updater.serverBuild('sha-new0002');
+    await pass(2 * MINUTE);
+    expect(notice()).toBeTruthy();
+    see('hidden');
+    await pass(2_000);
+    see('visible');
+    await pass(20 * MINUTE);
+    expect(reload).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Update now' }));
+    await pass(1_300);
+    expect(reload).toHaveBeenCalledTimes(2);
+    await again();
+    Object.assign(server, { says: '0000000000000003', sends: '0000000000000003' });
+    await pass(19 * MINUTE);
+    expect(reload).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('what is on its way or shown once', () => {
+  it('a photo or feedback being sent holds the reload as the person leaves, and lets it go after', async () => {
+    await told();
+    const { postFile } = await import('../api/lending-forms');
+    const { sendFeedback } = await import('../api/feedback');
+    const sent: { onload?: () => void }[] = [];
+    vi.stubGlobal('XMLHttpRequest', class {
+      upload = {};
+      status = 201;
+      responseText = '{}';
+      onload?: () => void;
+      open() {}
+      setRequestHeader() {}
+      send() { sent.push(this); }
+    });
+    const upload = postFile('/api/v1/retail/products/p1/photo', new Blob(['x']), 'x.jpg', {});
+    see('hidden');
+    await pass(5_000);
+    expect(reload).not.toHaveBeenCalled();
+    sent[0]?.onload?.();
+    await upload;
+    const site = globalThis.fetch;
+    let answer: (r: Response) => void = () => undefined;
+    vi.stubGlobal('fetch', (path: string) => (path === '/api/v1/feedback' ? new Promise<Response>((done) => (answer = done)) : site(path)));
+    const feedback = sendFeedback({ kind: 'idea', message: 'Test' });
+    see('hidden');
+    await pass(5_000);
+    expect(reload).not.toHaveBeenCalled();
+    answer(new Response('{}'));
+    await feedback;
+    see('hidden');
+    await pass(1_300);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('a tap on another toast calls the reload off, a second tap on the notice does not', async () => {
+    await told();
+    const other = document.body.appendChild(document.createElement('div'));
+    other.className = 'toast';
+    server.slow = 500;
+    see('hidden');
+    fireEvent.pointerDown(other);
+    await pass(5_000);
+    expect(reload).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Update now' }));
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Update now' }));
+    await pass(3_000);
+    expect(reload).toHaveBeenCalledTimes(1);
+    other.remove();
+  });
+});
+
 describe('Update now says what happened', () => {
   const tap = () => fireEvent.click(screen.getByRole('button', { name: 'Update now' }));
 

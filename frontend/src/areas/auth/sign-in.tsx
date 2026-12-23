@@ -12,6 +12,7 @@ import { TOAST_MS, useToast } from '../staff/retail/toast';
 import { ErrorLine, RecoveryCodes, StepHeader, TwoStepSetup } from './steps';
 import { VersionNote } from '../../app/about';
 import { useDemoBusiness } from '../../app/branding';
+import { useUnsavedWork } from '../../app/unsaved-work';
 
 // Staff sign-in (FR-IAM-04 to FR-IAM-06, FR-IAM-11): password, then the second factor when the
 // account has one, or TOTP enrolment when the role requires it. Recovery codes are shown once,
@@ -55,6 +56,9 @@ function DemoSignInHintShown({ onUse }: { onUse: (email: string, password: strin
 export function SignIn() {
   const navigate = useNavigate();
   const [step, setStep] = useState<Step>({ kind: 'password' });
+  // The code step, the set-up secret and the recovery codes are only on this page: coming back from the
+  // authenticator app must find them, so the app never reloads itself here (#1429).
+  useUnsavedWork(step.kind !== 'password');
   const [login, setLogin] = useState('');
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
