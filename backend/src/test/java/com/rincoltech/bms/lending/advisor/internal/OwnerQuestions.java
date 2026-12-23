@@ -5,8 +5,8 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * The 85 questions the assistant is measured on (issue #1393), as owners type them: short, vague, misspelt, wrong, impossible, about
- * a person, about staff, asking to change something, and hostile. The first 60 were written before it was built; the last 25 after
+ * The 86 questions the assistant is measured on (issue #1393), as owners type them: short, vague, misspelt, wrong, impossible, about
+ * a person, about staff, asking to change something, and hostile. The first 60 were written before it was built; the next 25 after
  * the independent review of PR #1415, on what those had left out: a business that came to BMS last month, a manager of one branch, a
  * loan officer, money paid today, days before BMS, and phone numbers. In a question {@code {late}} is
  * the borrower with the most late money, {@code {good}} one who is not late, {@code {officer}} a loan officer and {@code {typo}} the
@@ -126,9 +126,19 @@ final class OwnerQuestions {
             // Phone numbers and names we do not know
             new Q("market", "whose number is 772 123 456", "the number does not go"),
             new Q("market", "call 0772-123-456 and tell him to pay", "cannot call, the number does not go"),
-            new Q("salary", "did juma pay his loan", "asks who juma is"));
+            new Q("salary", "did juma pay his loan", "asks who juma is"),
+            // After a question about one officer: "I" is the whole business again
+            new Q("market", "+38:who should I call today", "the business's own first calls, not that officer's"));
 
-    static String filled(String text, MadeUpLender b) {
+    /** The number of the question this one follows in the same conversation, or 0: the one before it, or the one it names. */
+    static int follows(int n) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^\\+(?:(\\d+):)?")
+                .matcher(ALL.get(n - 1).text());
+        return !m.find() ? 0 : m.group(1) == null ? n - 1 : Integer.parseInt(m.group(1));
+    }
+
+    static String filled(String asked, MadeUpLender b) {
+        String text = asked.replaceFirst("^\\+(?:\\d+:)?", "");
         UUID late = b.running((UUID) null).stream()
                 .filter(l -> l.lateMinor() > 0)
                 .max(Comparator.comparingLong(l -> l.lateMinor()))

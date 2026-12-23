@@ -46,7 +46,8 @@ final class AskPrompt {
         everyone paid is about late loans, not about one day's payments.
         - When the owner asks you to do something you cannot do, answer cannot "change", and look up what helps them do it \
         themselves: for a message to late borrowers, who is late.
-        - A follow-up such as "and last month?" or "what about him?" keeps what was asked before and changes only what it names.
+        - A follow-up such as "and last month?" or "what about him?" keeps what was asked before and changes only what it names. A new \
+        question about "I", "we" or the business is about the whole business again, not about the officer, branch or person of before.
         - Read the lines you get. If none answers the question, try one other lookup before you say it cannot be answered.
         - "As far as BMS knows" and "in the branches you can see" are part of a line and complete it: choose such a line as any other.
 

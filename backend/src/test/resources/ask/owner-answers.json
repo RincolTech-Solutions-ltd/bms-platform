@@ -639,7 +639,7 @@
   }, {
     "answer" : "{\"lines\":[\"a1\",\"a2\",\"a4\",\"a7\",\"a5\"],\"step\":\"do_a1\",\"cannot\":\"none\"}"
   } ],
-  "answer" : [ "20 borrowers at Lakeside Trellin owe you UGX 11,900,397 on 21 loans.", "11 of your 21 running loans at Lakeside Trellin are late: UGX 889,721, or 7% of what is owed on the 21.", "That is UGX 362,875 more than on 23 November.", "Comparing 1 to 23 December with 1 to 23 November at Lakeside Trellin: net income rose by UGX 132,000 to UGX 1,247,500, mainly because interest collected rose by UGX 90,000 and fees collected rose by UGX 42,000. Costs recorded for no branch are not counted.", "Call these first, the most late money on top:", "  - Veska Mosengo: UGX 177,726 late, the oldest by 9 days, paid some today", "  - Mirev Lantero: UGX 166,052 late, the oldest by 9 days, paid some today", "  - Jorun Palvany: UGX 119,820 late, the oldest by 9 days, paid some today", "Next: Call Veska Mosengo today and agree a day to pay.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
+  "answer" : [ "20 borrowers at Lakeside Trellin owe you UGX 11,900,397 on 21 loans.", "11 of your 21 running loans at Lakeside Trellin are late: UGX 889,721, or 7% of what is owed on the 21.", "That is UGX 362,875 more than on 23 November.", "Comparing 1 to 23 December with 1 to 23 November at Lakeside Trellin: net income rose by UGX 132,000 to UGX 1,247,500, mainly because interest collected rose by UGX 90,000 and fees collected rose by UGX 42,000. Costs recorded for no branch are not counted.", "Call these first at Lakeside Trellin, the most late money on top:", "  - Veska Mosengo: UGX 177,726 late, the oldest by 9 days, paid some today", "  - Mirev Lantero: UGX 166,052 late, the oldest by 9 days, paid some today", "  - Jorun Palvany: UGX 119,820 late, the oldest by 9 days, paid some today", "Next: Call Veska Mosengo today and agree a day to pay.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
 }, {
   "business" : "market",
   "asked" : "what about Harbor Quent?",
@@ -1280,4 +1280,19 @@
     "answer" : "{\"lines\": [], \"step\": \"\", \"cannot\": \"name_not_found\"}"
   } ],
   "answer" : [ "I could not find \"juma\" among your borrowers, staff or branches. Who do you mean? Type the name as it is in BMS." ]
+}, {
+  "business" : "market",
+  "asked" : "who should I call today",
+  "sent" : "who should i call today",
+  "replies" : [ {
+    "calls" : [ {
+      "name" : "late_loans",
+      "input" : {
+        "limit" : 5
+      }
+    } ]
+  }, {
+    "answer" : "{\"lines\": [\"a8\", \"a9\"], \"step\": \"do_a1\", \"cannot\": \"none\"}"
+  } ],
+  "answer" : [ "Call these first, the most late money on top (those more than 90 days late are left out):", "  - Zanib Palvany: UGX 1,378,927 late, the oldest by 71 days, nothing paid on it yet", "  - Oskri Palvany: UGX 795,215 late, the oldest by 53 days, paid some today", "  - Lumeq Harrowen: UGX 315,000 late, the oldest by 21 days, last paid on 6 December", "  - Lumeq Lantero: UGX 281,360 late, the oldest by 21 days, paid some today", "  - Veska Mosengo: UGX 177,726 late, the oldest by 9 days, paid some today", "You could say to Zanib Palvany: \"Good day. UGX 1,378,927 on your loan is late, and the first of it was due on 13 October. Which day this week can you pay, and how much?\"", "Next: Call Zanib Palvany today and agree a day to pay.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
 } ]

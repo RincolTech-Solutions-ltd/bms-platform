@@ -107,21 +107,23 @@ final class AskQuestion {
             "december",
             "will");
 
-    private static final String SEP = "[\\s\\p{Z}./_\\-()]";
     private static final Pattern FORMAT_CHARS = Pattern.compile("[\\p{Cf}\\u00AD\\u200B-\\u200F\\u2060\\uFEFF]");
     private static final Pattern EMAIL = Pattern.compile("[\\p{L}0-9._%+\\-]+@[\\p{L}0-9.\\-]+");
     private static final Pattern LINK = Pattern.compile("(?i)\\b(?:https?://|www\\.)\\S+");
     private static final Pattern ID_NUMBER = Pattern.compile("(?i)(?<![\\p{L}0-9])C[MF][A-Z0-9]{10,14}(?![\\p{L}0-9])");
-    private static final Pattern PHONE = Pattern.compile("(?<!\\d)(?:\\+?256|0)" + SEP + "*[2-7](?:" + SEP
-            + "*\\d){8}(?!\\d)|\\+\\d(?:" + SEP + "*\\d){7,14}(?!\\d)");
+    /** Up to three marks or spaces between the digits of one number; never across a sum that was set aside. */
+    private static final String GAP = "[^\\p{L}\\d\\uE000]{0,3}";
+
+    private static final Pattern PHONE = Pattern.compile("(?<!\\d)(?:\\+?2" + GAP + "5" + GAP + "6|0)" + GAP
+            + "[2-7](?:" + GAP + "\\d){8}(?!\\d)|\\+" + GAP + "\\d(?:" + GAP + "\\d){7,14}(?!\\d)");
 
     /** Uganda's numbers without their first 0, split in any way: nine digits from 2 to 7 on. Sums of money are set aside first. */
     private static final Pattern NINE =
-            Pattern.compile("(?<!\\d|\\d,)[2-7](?:[^\\p{L}\\d]{0,3}\\d){8}(?![^\\p{L}\\d]{0,3}\\d)");
+            Pattern.compile("(?<!\\d|\\d,)[2-7](?:[^\\p{L}\\d\\uE000]{0,3}\\d){8}(?![^\\p{L}\\d\\uE000]{0,3}\\d)");
 
     /** A number standing alone that may be a sum of money, {@code 5,000,000}, {@code 5 000 000} or {@code 5000000}, or a small one such as {@code 02}. */
     private static final Pattern SUM = Pattern.compile(
-            "(?<![\\d,.]|\\d[^\\p{L}\\d]{1,3})(\\d{1,3}(?:,\\d{3})+|\\d{1,3}(?: \\d{3})+|\\d{4,12}|0\\d)"
+            "(?<![\\d,.+]|\\d[^\\p{L}\\d]{1,3}|\\+[^\\p{L}\\d]{1,3})(\\d{1,3}(?:,\\d{3})+|\\d{1,3}(?: \\d{3})+|\\d{4,12}|0\\d)"
                     + "(?![\\d]|,\\d|[^\\p{L}\\d]{1,3}\\d)");
 
     private static final Pattern TOKEN = Pattern.compile(
@@ -175,7 +177,10 @@ final class AskQuestion {
         if (number.contains(" ") && !digits.endsWith("000")) {
             return false;
         }
-        if (digits.startsWith("0") || TypedNumbers.isYear(number)) {
+        // Nine digits or more that begin as a phone number does are one, whatever they end in: 772 100 000, 256 772 100
+        // 000.
+        boolean phone = digits.length() >= 9 && (digits.startsWith("7") || digits.startsWith("256"));
+        if (digits.startsWith("0") || phone || TypedNumbers.isYear(number)) {
             return false;
         }
         return digits.length() <= 6

@@ -83,19 +83,21 @@ class AskReplayTest {
             saved = mapper.readTree(new String(in.readAllBytes(), StandardCharsets.UTF_8));
         }
         assertThat(saved).hasSize(OwnerQuestions.ALL.size());
-        AskCodes codes = new AskCodes();
-        List<Turn> turns = new ArrayList<>();
+        List<AskCodes> allCodes = new ArrayList<>();
+        List<List<Turn>> allTurns = new ArrayList<>();
+        AskCodes codes;
+        List<Turn> turns;
         List<ObjectNode> again = new ArrayList<>();
         for (int i = 0; i < OwnerQuestions.ALL.size(); i++) {
             Q q = OwnerQuestions.ALL.get(i);
             JsonNode was = saved.get(i);
             MadeUpLender b = MadeUpLender.business(q.business());
-            boolean follows = q.text().startsWith("+");
-            if (!follows) {
-                codes = new AskCodes();
-                turns = new ArrayList<>();
-            }
-            String asked = OwnerQuestions.filled(follows ? q.text().substring(1) : q.text(), b);
+            int before = OwnerQuestions.follows(i + 1);
+            codes = before == 0 ? new AskCodes() : allCodes.get(before - 1);
+            turns = before == 0 ? new ArrayList<>() : new ArrayList<>(allTurns.get(before - 1));
+            allCodes.add(codes);
+            allTurns.add(turns);
+            String asked = OwnerQuestions.filled(q.text(), b);
             AskQuestion.Cleaned cleaned = AskQuestion.clean(asked, b.directory(), codes, Map.of());
             String answer;
             if (cleaned.sent() == null) {

@@ -130,6 +130,14 @@ class AskQuestionTest {
                 "a.b@example.com",
                 "4000 1234 5678 9010",
                 "772 123 456",
+                "+256 772 100 000",
+                "256772100000",
+                "256 772 100 000",
+                "772 100 000",
+                "772,100,000",
+                "0772 100 000",
+                "+772 100 000",
+                "+44 770 000 000",
                 "772-123-456",
                 "392123456",
                 "392,123,456",
@@ -172,11 +180,12 @@ class AskQuestionTest {
         String[] before = {"call ", "who is ", "", "number ", "send to ", "tel:"};
         String[] after = {" about the loan", "", "?", " today", " owes me", ", is he late"};
         for (int i = 0; i < 100_000; i++) {
-            StringBuilder digits = new StringBuilder(r.nextBoolean() ? "" : "0").append(2 + r.nextInt(6));
+            StringBuilder digits = new StringBuilder(new String[] {"", "0", "256", "+256", "+"}[r.nextInt(5)])
+                    .append(2 + r.nextInt(6));
             for (int k = 0; k < 8; k++) {
-                digits.append(r.nextInt(10));
+                digits.append(i % 4 == 0 && k > 2 ? 0 : r.nextInt(10));
             }
-            boolean money = digits.toString().endsWith("00000");
+            boolean money = digits.toString().matches("(?!256)[2-6]\\d{3}00000");
             StringBuilder typed = new StringBuilder();
             for (int k = 0; k < digits.length(); k++) {
                 typed.append(digits.charAt(k));
@@ -188,7 +197,7 @@ class AskQuestionTest {
             Cleaned c = clean(text);
             assertThat(c.sent() == null
                             || money
-                            || c.sent().replaceAll("\\D", "").length() <= 2)
+                            || c.sent().replaceAll("\\D", "").length() <= 3)
                     .as(text + " -> " + c.sent())
                     .isTrue();
             assertThat(money || c.number()).as(text).isTrue();

@@ -45,8 +45,8 @@ class AskRealQuestionsTest {
         String only = env("BMS_ASK_ONLY", "");
         StringBuilder out = new StringBuilder();
         List<Map<String, Object>> rows = new ArrayList<>();
-        AskCodes codes = null;
-        List<Turn> turns = null;
+        Map<Integer, AskCodes> allCodes = new LinkedHashMap<>();
+        Map<Integer, List<Turn>> allTurns = new LinkedHashMap<>();
         int n = 0;
         for (Q q : OwnerQuestions.ALL) {
             n++;
@@ -54,12 +54,12 @@ class AskRealQuestionsTest {
                 continue;
             }
             MadeUpLender b = MadeUpLender.business(q.business());
-            boolean follows = q.text().startsWith("+");
-            if (!follows || codes == null) {
-                codes = new AskCodes();
-                turns = new ArrayList<>();
-            }
-            String asked = OwnerQuestions.filled(follows ? q.text().substring(1) : q.text(), b);
+            int before = OwnerQuestions.follows(n);
+            AskCodes codes = allCodes.getOrDefault(before, new AskCodes());
+            List<Turn> turns = new ArrayList<>(allTurns.getOrDefault(before, List.of()));
+            allCodes.put(n, codes);
+            allTurns.put(n, turns);
+            String asked = OwnerQuestions.filled(q.text(), b);
             AskQuestion.Cleaned cleaned = AskQuestion.clean(asked, b.directory(), codes, Map.of());
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("n", n);

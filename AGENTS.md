@@ -679,7 +679,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   minutes in memory (`AskConversations`). A new sentence needs a reader in `AskLookupsTest`, which works it out again from raw
   instalments and payments and fails on a shape it does not know; a short form says what it leans on (`AskFound.Line.after`). Each
   lookup starts from its `AskFound.Cover`: what this person may not see, and days before BMS held the whole book, are said in the
-  sentence. `AskRealQuestionsTest` asks the 85 questions of `OwnerQuestions` of a real model, by hand, never in CI; `AskReplayTest`
+  sentence. `AskRealQuestionsTest` asks the 86 questions of `OwnerQuestions` of a real model, by hand, never in CI; `AskReplayTest`
   plays the model's choices again from `ask/owner-answers.json`. Nobody may use it until `BMS_ASK_TENANTS` names a business, and
   while `AiNotice.ASK_IN_FORCE` is false only one that is marked `tenants.made_up` (the proposed notice is `AiNoticeNext`). A phone,
   ID or account number in a typed question is found by `kernel` `TypedNumbers`, for this and for Ask BMS on figures. The screen comes next; until then lending keeps the question box of ADR-176.

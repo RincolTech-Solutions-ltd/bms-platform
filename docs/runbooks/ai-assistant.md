@@ -348,7 +348,7 @@ SELECT s, count(*) FROM ai_questions, unnest(said) s WHERE s LIKE 'cannot_%' GRO
 cd backend && BMS_AI_EVAL_KEY=... BMS_AI_EVAL_OUT=<a folder> mvn test -Dtest=AskRealQuestionsTest
 ```
 
-It asks the 85 questions of `OwnerQuestions` on made-up businesses (about three US cents on `claude-haiku-5-5`) and writes every answer. **Read
+It asks the 86 questions of `OwnerQuestions` on made-up businesses (about three US cents on `claude-haiku-5-5`) and writes every answer. **Read
 them all**, against what each question wants: the test cannot judge an answer. `BMS_ASK_ONLY=1,7,20` asks some, `BMS_AI_EVAL_MODEL` and
 `BMS_ASK_EFFORT` change the model and how much it thinks. The choices the model made in the last run that was read are kept in
 `backend/src/test/resources/ask/owner-answers.json` with every answer; `AskReplayTest` plays them again in CI at no cost. A change of a

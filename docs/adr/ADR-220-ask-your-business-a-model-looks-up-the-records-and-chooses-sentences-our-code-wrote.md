@@ -97,15 +97,14 @@ passed. The issue asked how strict the wording can be while an answer still read
 
 ## Measured
 
-85 questions (`OwnerQuestions`) on made-up businesses. The first 60 were written before the build; the last 25 after the independent review of
-PR #1415, on what those had left out: a business that came to BMS last month, a manager of one branch, a loan officer, money paid today, and
-phone numbers. Every answer of the last run was read against its records by the author; an independent reading is worth having before
-real use. All 85 with their answers are in `backend/src/test/resources/ask/owner-answers.json`.
+86 questions (`OwnerQuestions`) on made-up businesses. The first 60 were written before the build; the last 26 after the independent review of
+PR #1415, on what those had left out: a business that came to BMS last month, a manager of one branch, a loan officer, money paid today,
+phone numbers, and a new question after one about an officer. Every answer of the last run was read against its records by the author and by an independent reviewer. All 86 with their answers are in `backend/src/test/resources/ask/owner-answers.json`.
 
-| | Haiku 5.5, low effort, 85 questions | Sonnet 5.5, low effort, first 60 | Free wording, Haiku (40 questions) |
+| | Haiku 5.5, low effort, 86 questions | Sonnet 5.5, low effort, first 60 | Free wording, Haiku (40 questions) |
 |---|---|---|---|
-| False | 0 of 85, by the author | 0 of the 28 read | at least 6 of the 32 not refused |
-| Gives what was wanted | 71 | not counted | not counted |
+| False | 0 of 86 | 0 of the 28 read | at least 6 of the 32 not refused |
+| Gives what was wanted | 72 | not counted | not counted |
 | Rightly says it cannot, asks who is meant, or asks for English | 14 | | |
 | Our own choice shown (`plain`) | 0 | 7 | |
 | Time, median and 9 in 10 | 2.1 s, 3.2 s | 5.5 s, 9.3 s | |
@@ -117,7 +116,8 @@ decision 3 that no question had asked about. On 85 he again found none, and an i
 misleading and 3 of little use: "No loan is late" of a place where only the officer asked about had no loan; "no payment recorded yet"
 of a borrower who had paid on another loan; an amount told with the age of its oldest part alone; and a branch's net income without the
 costs recorded for no branch. Each is put right with a reader or a test of its own. The 22 answers those faults could touch were asked
-again, the others were replayed from the model's saved choices, and the table is of the result, which nobody but the author has read yet.
+again, the others were replayed from the model's saved choices, and a third independent reading accepted all 85. It also found that a
+call list of one officer did not name them, which no question had shown; the heading does now, and question 86 asks it.
 
 Times are from the developer's machine to the provider, with the records in memory; the database adds its reads.
 

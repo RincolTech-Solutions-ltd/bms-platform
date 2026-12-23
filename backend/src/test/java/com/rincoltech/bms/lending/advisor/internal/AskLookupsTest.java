@@ -1504,6 +1504,9 @@ class AskLookupsTest {
         if (l.about().equals("unpaid")) {
             silent(said, l.rows());
         }
+        if (l.about().equals("late_call")) {
+            calls(said, l.rows());
+        }
     }
 
     /** A row says no more than its heading: it is read against the same part of the business. */
@@ -1529,6 +1532,27 @@ class AskLookupsTest {
         return running(m.group(2), m.group(3)).stream()
                 .filter(l -> due(l, w[0], w[1]) > 0 && paid(l, w[0], w[1]) == 0)
                 .collect(Collectors.groupingBy(Loan::member));
+    }
+
+    /** The first of a call list has the most late money of the part its heading names, and nobody else's part is meant. */
+    private void calls(String heading, List<Row> rows) {
+        Matcher m = java.util.regex.Pattern.compile("^Call (?:these )?first" + AT
+                        + "(?:, the most late money on top)?( \\(those more than 90 days late are left out\\))?:$")
+                .matcher(heading);
+        assertThat(m.matches()).as(heading).isTrue();
+        Map<UUID, List<Loan>> of =
+                lateOnes(m.group(1), m.group(2)).stream().collect(Collectors.groupingBy(Loan::member));
+        boolean old = of.values().stream().allMatch(v -> v.stream().anyMatch(l -> days(l) > 90));
+        if (!old) {
+            of.values().removeIf(v -> v.stream().anyMatch(l -> days(l) > 90));
+        }
+        long most = of.values().stream()
+                .mapToLong(v -> sum(v, AskLookupsTest::late))
+                .max()
+                .orElseThrow();
+        assertThat(rows.getFirst().text())
+                .as(now[0].name + ": " + heading)
+                .contains(": UGX " + String.format(Locale.ROOT, "%,d", most) + " late");
     }
 
     /** Everybody who paid nothing in those days is counted, also who paid a part today. */

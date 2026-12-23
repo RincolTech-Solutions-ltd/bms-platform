@@ -479,6 +479,23 @@ class AskEngineTest {
         assertThat(texts(lookups(b).income(Args.NONE))).noneMatch(t -> t.contains("for no branch"));
     }
 
+    /** FR-AIA-19: after a question about one officer, a call list of theirs names them, whichever lines are chosen. */
+    @Test
+    void frAia19_aCallListOfOneOfficerNamesThem() {
+        MadeUpLender b = MadeUpLender.business("market");
+        UUID officer = b.officers.get(3);
+        AskFound f = lookups(b).late(of(null, officer, null));
+        Line call = f.lines().stream()
+                .filter(l -> l.about().equals("late_call"))
+                .findFirst()
+                .orElseThrow();
+        assertThat(call.text()).startsWith("Call these first with " + AskFound.token('O', officer) + ", the most late");
+        assertThat(AskEngine.told(List.of(new Picked('a', f.lines().getFirst()), new Picked('a', call)))
+                        .getLast()
+                        .text())
+                .startsWith("Call these first with " + AskFound.token('O', officer) + ", the most late");
+    }
+
     /** FR-AIA-20: a lookup never quietly answers a wider question than it was asked. */
     @Test
     void frAia20_anInputALookupDoesNotTakeIsRefused() {
