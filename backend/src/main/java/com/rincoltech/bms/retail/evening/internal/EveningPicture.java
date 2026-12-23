@@ -383,11 +383,11 @@ class EveningPicture {
         if (r.shops().size() == 1) {
             return "Sales at " + r.total().name();
         }
-        return r.covers() == null
-                ? "Sales, " + r.shops().size() + " shops"
-                : r.covers().every()
-                        ? "Sales, all shops"
-                        : "Sales, " + r.covers().shopWords();
+        if (r.covers() == null) {
+            return "Sales, " + r.shops().size() + " shops";
+        }
+        String shops = r.covers().shopWords();
+        return "Sales, " + (r.covers().every() ? shops.replaceFirst("^All", "all") : shops);
     }
 
     /** Sales of every shop as the hero, the count, both comparisons and the profit. */

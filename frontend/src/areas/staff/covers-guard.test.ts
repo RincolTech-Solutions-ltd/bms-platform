@@ -41,7 +41,20 @@ const SAME_HEADING: Record<string, number> = {
   'retail/own-sales.tsx': 1, // the figures under the seller's chart
 };
 
-const TOTAL = /className="(?:rt-total|an-stats|rc-total)[ "]/;
+// The classes totals are drawn with, and Savings' own total line: a label in words is the sum of all of it, a name is one of its parts.
+const TOTAL = /className="(?:rt-total|an-stats|rc-total)[ "]|<Total label="/;
+
+const SUMS = /\.totals\b|<DrillTrail\b|<ListChain\b/;
+const NO_COVERS: Record<string, string> = {
+  'lending/loan.tsx': 'the schedule of the one loan on screen',
+  'referrals/page.tsx': 'the commission of a referrer, of no shop',
+  'retail/cash-ui.tsx': 'the cash book lists add up the rows on screen; their levels are the shop and the days',
+  'retail/profit-drill.tsx': 'its heading names the shop and its path the days',
+  'retail/restocks-grouped.tsx': 'list-chain.tsx draws the scope of each level from its answer',
+  'retail/stock-by-location.tsx': 'every column names its shop',
+  'retail/stock-grouped.tsx': 'My stock names the shop over the headings',
+  'retail/usage-history.tsx': 'list-chain.tsx draws the scope of each level from its answer',
+};
 
 /** The lines that draw a total with no Covers of its own: on its line, or in the four above with no other total taking it first. */
 export function bareTotals(source: string): number[] {
@@ -73,6 +86,15 @@ describe('every total says what it covers', () => {
     expect(missing.sort()).toEqual(Object.keys(NO_COVERS).sort());
   });
 
+  // Tried on the real screens, each with its own label taken out (second review of #1416).
+  it.each(['retail/margins.tsx', 'retail/cash-summary.tsx', 'retail/sales-chain.tsx', 'retail/savings.tsx'])('would catch %s without its label', (file) => {
+    const source = sources.find((s) => s.file === file)?.source ?? '';
+    const label = file === 'retail/savings.tsx' ? /^.*<Covers of=\{g\.covers\}.*$/m : /^.*<Covers\b.*$/m;
+    expect(source).toMatch(label);
+    const without = source.replace(label, '');
+    expect(bareTotals(without).length > bareTotals(source).length || (SUMS.test(without) && !without.includes('<Covers'))).toBe(true);
+  });
+
   it('prints the scope of the answer, never one guessed from the page', () => {
     // `of` is the answer's own, `place` one shop named by the figure itself; days alone are for a figure whose heading names its shop.
     const bare = sources.flatMap(({ file, source }) => [...source.matchAll(/<Covers\b([^>]*(?:=>[^>]*)*)\/>/g)].filter(([, props]) => !/\b(?:of|place)=/.test(props ?? '')).map(() => file));
@@ -86,18 +108,15 @@ describe('every total says what it covers', () => {
     expect(bareTotals('<Covers of={c} />\n<ul className="an-stats">')).toEqual([]);
     // One label is one total's: a second close under it needs its own.
     expect(bareTotals('<Covers of={c} />\n<p className="rt-total">1</p>\n<p className="rt-total">2</p>')).toEqual([3]);
+    // The seller's Savings: the sum of it all needs its label, the parts under it are named by their shop, year and month.
+    expect(bareTotals('<p><Total label="Saved" minor={g.total_minor} /></p>')).toEqual([1]);
+    expect(bareTotals('<h3><Total label={shopName(id)} minor={1} /></h3>')).toEqual([]);
+    // Cash summary: the levels of a report through the shared list.
+    expect(SUMS.test('<ListChain<CashLevel, CashGroup>')).toBe(true);
     // The class of one figure in a group is not a total of a report.
     expect(bareTotals('<strong className="an-stat-value num">')).toEqual([]);
   });
 });
-
-const SUMS = /\.totals\b|<DrillTrail\b/;
-const NO_COVERS: Record<string, string> = {
-  'lending/loan.tsx': 'the schedule of the one loan on screen',
-  'referrals/page.tsx': 'the commission of a referrer, of no shop',
-  'retail/profit-drill.tsx': 'its heading names the shop and its path the days',
-  'retail/stock-by-location.tsx': 'every column names its shop',
-};
 
 // The pages that show amounts, read a list, and send no shop, though no figure on them is of a shop.
 const NO_SHOP_FIGURES: Record<string, string> = {

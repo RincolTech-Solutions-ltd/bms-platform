@@ -5,7 +5,7 @@ import type { ReactElement, ReactNode } from 'react';
 // behind a total). Pass the value already formatted with money() or formatMinor, so the one formatter draws it. A screen has
 // one. The look is .key-figure in src/app/ui/kit.css.
 //
-// `covers` is asked of every one (issue #1401): what the amount covers, `<Covers days="today" />` (areas/staff/covers.tsx), or
+// `covers` is asked of every one (issue #1401): what the amount covers, `<Covers of={answer.covers} days={asOf(answer.as_of)} />` (areas/staff/covers.tsx), or
 // 'one record' for the amount of the one loan, sale or form on screen, which the page already names.
 
 export function KeyFigure({ label, covers, value, tour, children }: { label: string; covers: ReactElement | 'one record'; value: ReactNode; tour?: string; children?: ReactNode }) {
