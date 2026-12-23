@@ -722,6 +722,10 @@ line.iv-grid {
   font-size: var(--text-sm);
 }
 
+.iv-phone .iv-grid-brief {
+  margin-top: var(--space-1);
+}
+
 .sheet-body .iv-filters {
   margin: 0;
   padding: 0;
