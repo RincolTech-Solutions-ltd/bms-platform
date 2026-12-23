@@ -446,7 +446,7 @@ body:has(.staff-bar-list) main.ln:not(.ll) > h1 {
 .pick-menu {
   flex: none;
   gap: var(--space-1);
-  padding: 0 var(--space-1);
+  padding: 0;
   border-color: transparent;
   background: transparent;
   box-shadow: none;

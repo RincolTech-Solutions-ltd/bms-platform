@@ -2,7 +2,6 @@ import { useLayoutEffect } from 'react';
 import type { StockSummaryGroup } from '../../../api/retail';
 import { WORDS } from '../../../app/glossary';
 import { icons } from '../../../components/icons';
-import { itemsWord } from './list-chain-state';
 import { money } from './ui';
 
 // Stock by category or by shop on a phone, one line a row: the name and how many items, then what was paid and what it sells for, with
@@ -71,7 +70,7 @@ export function WorthLines({ label, groups, total, nameOf, warningsOf, missing, 
     onHeads(columns === '' ? null : { columns });
     return () => onHeads(null);
   }, [onHeads, columns]);
-  const everything = total?.items_count === undefined ? 'All items' : `All ${itemsWord(total.items_count)}`;
+  const everything = total?.items_count === undefined ? 'All items' : `All ${total.items_count.toLocaleString('en')} ${total.items_count === 1 ? 'item' : 'items'}`;
   // A row has room for a sign only; the words for all of them stand once, under the rows.
   const said = [...(total ? warningsOf(total) : []), ...(missing ? [missing.replace(/\.$/, '')] : [])];
   return (
