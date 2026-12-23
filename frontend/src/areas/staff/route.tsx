@@ -31,7 +31,7 @@ import { MenuShop, initials, storedOrDefaultBranch, useActiveBranch, useBranchSw
 import { BranchTitle, DemoBanner, OfflineBanner, SignOutEverywhere, TopMenu } from './top-bar';
 import { StaffContext, useOptionalStaff } from './context';
 import { FeatureSearch } from './feature-search';
-import { ListBack, PageMenu, PageTop, useListBar } from './page-menu';
+import { ListBack, PageMenu, PageTop, useListBar, useListUnderBar } from './page-menu';
 import { PlanNotice } from './plan';
 import { FOOT_LINKS, roleOf, staffMenu, useMenuCounts } from './menu';
 import { useSells } from './retail/nav';
@@ -598,12 +598,13 @@ export function StaffBar({
 }) {
   const phone = useIsPhone();
   const list = useListBar(me);
+  const joined = useListUnderBar();
   const openSync = useRef<(() => void) | null>(null);
   // Issue #1395 (ADR-216): on a phone's list one row, the menu, the shop and the account, with the sync sign only when it has news.
   if (list) {
     return (
       <>
-        <header className="staff-bar staff-bar-list">
+        <header className={`staff-bar staff-bar-list${joined ? '' : ' staff-bar-alone'}`} data-tour-also="staff-home-header">
           <div className="staff-bar-top">
             <ListBack me={me} />
             <StaffDrawer me={me} branch={branch} onBranch={onBranch} busy={busy} onSignOut={onSignOut} />

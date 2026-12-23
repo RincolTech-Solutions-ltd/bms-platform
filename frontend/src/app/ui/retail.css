@@ -575,6 +575,12 @@ button.ps-line[aria-expanded='true'] .list-row-chevron > svg {
   white-space: nowrap;
 }
 
+.record-amount {
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+}
+
 /* The number and what needs a look are always whole; the rest is cut where the line has no room, so a long shop name adds no line. */
 .record-note {
   display: flex;

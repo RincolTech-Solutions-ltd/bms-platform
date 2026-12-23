@@ -8,7 +8,7 @@ import { useStaff } from '../context';
 import { DocumentCard, DocumentCards, SeriesPanel } from './documents-ui';
 import { Sheet } from '../../../app/ui/Sheet';
 import { showDate } from './maths';
-import { ListFoot, ListPending, RecordHeader, RecordLines, chipsFor, keepWithin } from './phone-list';
+import { ListFoot, ListPending, RecordHeader, RecordLines, chipsFor, keepWithin, useShutWhenGone } from './phone-list';
 import { TYPE_LABEL, documentState, typeLabel } from './documents-state';
 import { holds } from './permissions';
 import { Gate, Problem, useBranchName, useBranchView, useIsPhone } from './ui';
@@ -39,6 +39,7 @@ export function DocumentsPage() {
   });
   const items = (list.data?.pages ?? []).flatMap((p) => p.items ?? []);
   const fetching = list.isPlaceholderData || (list.isFetching && !list.isFetchingNextPage && list.fetchStatus !== 'idle');
+  useShutWhenGone(opened, items.some((d) => d.id === opened), list.data !== undefined && !fetching, () => setOpened(''));
   const series = useQuery({ queryKey: ['retail', 'document-series'], queryFn: () => retail.documentSeries() });
   const save = useMutation({
     mutationFn: ({ kind, prefix }: { kind: DocumentType; prefix: string }) => retail.setDocumentPrefix(kind, prefix),

@@ -133,8 +133,8 @@ it.each(['orders', 'payments', 'receipts', 'bills', 'purchases', 'quotations', '
   await page.close();
 });
 
-it('never cuts an amount or a day of a record, and stands each under its heading, at 360px', async () => {
-  const page = await open(browser, { width: 360, height: 760 }, 'page=payments', {}, 'shop-lists');
+it.each(['payments', 'bills'])('never cuts an amount or a day of a record, nine digits among them, and stands each under its heading, at 360px: %s', async (list) => {
+  const page = await open(browser, { width: 360, height: 760 }, `page=${list}`, {}, 'shop-lists');
   const heads = await page.locator('.lh-heads .ps-headings > span').evaluateAll((all) => all.map((h) => h.getBoundingClientRect().toJSON() as DOMRect));
   const lines = await page.locator('.ps-line').evaluateAll((all) => all.slice(0, 6).map((l) => [...l.querySelectorAll('.ps-figure')].map((f) => ({ right: f.getBoundingClientRect().right, over: f.scrollWidth - f.clientWidth }))));
   for (const line of lines) {
@@ -143,5 +143,13 @@ it('never cuts an amount or a day of a record, and stands each under its heading
       expect(line[i]?.over ?? 1).toBeLessThanOrEqual(0);
     }
   }
+  // An amount in the first column is not cut either, nor does it reach the day beside it.
+  const owed = await page.locator('.ps-line').evaluateAll((all) => all.slice(0, 6).flatMap((l) => {
+    const amount = l.querySelector('.record-amount');
+    const box = amount?.closest('.ps-figure')?.getBoundingClientRect();
+    return amount && box ? [{ text: amount.textContent, over: amount.getBoundingClientRect().right - box.right }] : [];
+  }));
+  if (list === 'bills') expect(owed[0]?.text).toBe('999,999,999');
+  for (const o of owed) expect(o.over, o.text ?? '').toBeLessThanOrEqual(0.5);
   await page.close();
 });

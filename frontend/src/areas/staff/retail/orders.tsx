@@ -452,9 +452,10 @@ export function OrdersPage() {
     ];
     return (
       <Gate screen="orders" title="Orders" quietTitle={!making}>
-        {making && !atStore ? (form || chooseOne) : (
+        {making && !atStore && form ? form : (
           <>
             {store}
+            {making && !atStore && chooseOne}
             <RecordHeader
               id="search-orders" label="Order number, name or phone" nouns={['order', 'orders']} search={search} fetching={fetching} count={list.data ? items.length : undefined} more={list.hasNextPage}
               chips={chips} where={all ? undefined : single.branchName} heads={heads} tour="orders-board" holds="orders-help"

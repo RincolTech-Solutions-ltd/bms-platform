@@ -52,7 +52,7 @@ export function SupplierBillsPage() {
   const help = 'A supplier invoice says what a supplier wants to be paid for goods you received. Record it against the goods, and the page checks it against what you ordered and received.';
   const exporting = <ExportButton exportKey="retail.export.supplier_bills" what="the invoices on screen" params={{ q: query || undefined, open_only: openOnly ? 'true' : undefined }} />;
   if (phone) {
-    const heads: [string, string, string] = ['Still owed', 'Due on', 'Invoice total'];
+    const heads: [string, string, string] = ['Still owed, UGX', 'Due on', 'Invoice total'];
     return (
       <Gate screen="supplierBills" title="Supplier invoices" quietTitle>
         <RecordHeader
@@ -69,7 +69,7 @@ export function SupplierBillsPage() {
               label="Supplier invoices" heads={heads} to={(id) => ({ to: '/staff/retail/supplier-bills/$billId', params: { billId: id } })}
               lines={list.rows.map((b) => ({
                 id: b.id ?? '', name: b.supplier_name, note: b.bill_no ?? '', more: [b.kind === 'landed_cost' && 'landed cost', b.supplier_ref && `invoice ${b.supplier_ref}`].filter(Boolean).join(', '),
-                first: b.status === 'voided' ? 'Voided' : (b.open_minor ?? 0) > 0 ? money(b.open_minor ?? 0) : 'Paid in full', second: showDate(b.due_date), amount: b.total_minor ?? 0,
+                first: b.status === 'voided' ? 'Voided' : 'Paid in full', firstMinor: b.status !== 'voided' && (b.open_minor ?? 0) > 0 ? b.open_minor : undefined, second: showDate(b.due_date), amount: b.total_minor ?? 0,
               }))}
             />
           </SearchResults>
