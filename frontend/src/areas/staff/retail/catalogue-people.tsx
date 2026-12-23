@@ -5,13 +5,13 @@ import { BusyButton } from '../../../app/ui/BusyButton';
 import { ExportButton } from '../../../app/ui/ExportButton';
 import { NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
-import { RetailError, retail, type Customer, type Supplier } from '../../../api/retail';
+import { retail, type Customer, type Supplier } from '../../../api/retail';
 import { BuyerAccount } from './buyer-account';
 import { BuyerPricing } from './buyer-pricing';
 import { AddPanel } from './catalogue';
 import { ContactLinks } from './contact-links';
 import { AddHere, ScreenLink } from './screen-link';
-import { Gate, Money, Problem, changeFailureText, money, requireVersion, useIsPhone, useToast } from './ui';
+import { ChangedMeanwhile, Gate, Money, Problem, changeFailureText, isStale, money, requireVersion, useIsPhone, useToast, type Refused } from './ui';
 import { ListHeader } from '../../../app/ui/ListHeader';
 import { ListRow, RowList } from '../../../app/ui/ListRow';
 import { ReportToolsSlot } from '../../../app/ui/PeriodPicker';
@@ -30,21 +30,41 @@ type Person = Supplier | Customer;
 
 export interface PersonEdit { name?: string; contact?: string }
 
+export type SaveOutcome = { as: 'saved' } | { as: 'failed' } | { as: 'stale'; now?: Person };
+
 export function PersonRow({ row, busy, extra, onSave, onToggle, bare = false, over = 'all your branches' }: {
   row: Person;
   busy?: boolean;
   /** More about the person, between the balance and the buttons (a buyer's price list). */
   extra?: ReactNode;
-  onSave: (edit: PersonEdit) => void;
+  /** Saves over `from`, the person as the form opened on them. Answers what became of it; `now` is the newest record, when it could be read. */
+  onSave: (edit: PersonEdit, from: Person) => Promise<SaveOutcome>;
   onToggle?: () => void;
   /** In a sheet headed by the name already: no card and no name of its own (issue #1402). */
   bare?: boolean;
   /** The shops what is owed is counted over. */
   over?: string;
 }) {
-  const [editing, setEditing] = useState(false);
-  const [name, setName] = useState(row.name ?? '');
-  const [contact, setContact] = useState(row.contact ?? '');
+  // The person as they were when the form opened: what was changed is told against that, and sent with its version, so a newer change
+  // by someone else is refused and never undone, however often the list reads itself again meanwhile (review of #1424).
+  const [from, setFrom] = useState<Person | null>(null);
+  const [name, setName] = useState('');
+  const [contact, setContact] = useState('');
+  const [refused, setRefused] = useState<Refused | null>(null);
+  const editing = from !== null;
+  const start = (person: Person) => { setFrom(person); setName(person.name ?? ''); setContact(person.contact ?? ''); };
+  const close = () => { setFrom(null); setRefused(null); };
+  const save = async () => {
+    if (!from) return;
+    const edit: PersonEdit = { ...(name.trim() !== from.name ? { name: name.trim() } : {}), ...(contact.trim() !== (from.contact ?? '') ? { contact: contact.trim() } : {}) };
+    if (Object.keys(edit).length === 0) return close();
+    const outcome = await onSave(edit, from);
+    if (outcome.as === 'saved') close();
+    if (outcome.as !== 'stale') return;
+    const yours = [edit.name !== undefined && `name ${edit.name}`, edit.contact !== undefined && (edit.contact ? `phone or other contact ${edit.contact}` : 'no contact')].filter(Boolean).join(', ');
+    setRefused({ yours, fresh: outcome.now !== undefined });
+    if (outcome.now) start(outcome.now);
+  };
   const off = 'active' in row && row.active === false;
   const owed = 'balance_minor' in row ? row.balance_minor : undefined;
   const Box = bare ? 'div' : 'li';
@@ -63,6 +83,7 @@ export function PersonRow({ row, busy, extra, onSave, onToggle, bare = false, ov
       {extra}
       {editing ? (
         <div className="stack">
+          {refused && <ChangedMeanwhile name={row.name ?? 'this record'} refused={refused} />}
           <label htmlFor={`name-${row.id}`}>Name</label>
           <input id={`name-${row.id}`} value={name} maxLength={200} onChange={(e) => setName(e.target.value)} />
           <label htmlFor={`contact-${row.id}`}>Phone or other contact</label>
@@ -72,19 +93,16 @@ export function PersonRow({ row, busy, extra, onSave, onToggle, bare = false, ov
               busy={busy ?? false}
               type="button"
               disabled={name.trim() === ''}
-              onClick={() => {
-                onSave({ ...(name.trim() !== row.name ? { name: name.trim() } : {}), ...(contact.trim() !== (row.contact ?? '') ? { contact: contact.trim() } : {}) });
-                setEditing(false);
-              }}
+              onClick={() => void save()}
             >
               Save
             </BusyButton>
-            <button type="button" className="btn-ghost" onClick={() => { setName(row.name ?? ''); setContact(row.contact ?? ''); setEditing(false); }}>Cancel</button>
+            <button type="button" className="btn-ghost" onClick={close}>Cancel</button>
           </p>
         </div>
       ) : (
         <p className="cluster">
-          <button type="button" className="btn-sm" onClick={() => { setName(row.name ?? ''); setContact(row.contact ?? ''); setEditing(true); }} aria-label={`Edit ${row.name}`}>Edit</button>
+          <button type="button" className="btn-sm" onClick={() => start(row)} aria-label={`Edit ${row.name}`}>Edit</button>
           {onToggle && (
             <BusyButton busy={busy ?? false} type="button" className="btn-sm" onClick={onToggle} aria-label={`${off ? 'Switch on' : 'Switch off'} ${row.name}`}>
               {off ? 'Switch on' : 'Switch off'}
@@ -143,13 +161,15 @@ function PeopleList({ noun, plural, queryKey, list, create, update, canAdd, canS
   // Issue #1402: the customer whose sheet is open, as last read or saved: the list may not hold them (one just added, or past its pages).
   const [opened, setOpened] = useState<Person | null>(null);
   const keep = (row: Person) => setOpened((was) => (was && was.id === row.id ? withOwed(row, was) : was));
-  /** A save refused as stale: reads the open customer again wherever they are, by name first, then through every page. */
-  const readAgain = async (id: string) => {
-    if (!opened || opened.id !== id) return;
+  /** A save refused as stale: reads the customer again wherever they are, by name first, then through every page. */
+  const readAgain = async (person: Person): Promise<Person | undefined> => {
     try {
-      const now = await findPerson(list, id, opened.name ?? '');
+      const now = await findPerson(list, person.id ?? '', person.name ?? '');
       if (now) keep(now);
-    } catch { /* The refusal is on screen; the next save asks again. */ }
+      return now;
+    } catch {
+      return undefined; // The form says it could not be read; its old version keeps the next save safe.
+    }
   };
   const { show, toast } = useToast();
   const [failure, setFailure] = useState<string | null>(null);
@@ -185,11 +205,19 @@ function PeopleList({ noun, plural, queryKey, list, create, update, canAdd, canS
     mutationFn: (v: { id: string; version: number | undefined; body: PersonEdit & { active?: boolean }; text: (row: Person) => string }) => update(v.id, requireVersion(v.version), v.body).then((row) => ({ row, text: v.text })),
     onMutate: () => setFailure(null),
     onSuccess: ({ row, text }) => { keep(row); done(text(row)); },
-    onError: (error, v) => {
-      setFailure(changeFailureText(error, queryClient));
-      if (error instanceof RetailError && error.code === 'version_conflict') void readAgain(v.id);
-    },
+    onError: (error) => setFailure(changeFailureText(error, queryClient)),
   });
+  const saveEdit = async (edit: PersonEdit, from: Person): Promise<SaveOutcome> => {
+    try {
+      await change.mutateAsync({ id: from.id ?? '', version: from.version, body: edit, text: (x) => `Saved the changes to "${x.name}".` });
+      return { as: 'saved' };
+    } catch (error) {
+      if (!isStale(error)) return { as: 'failed' };
+      // The form says it, beside what was typed.
+      setFailure(null);
+      return { as: 'stale', now: await readAgain(from) };
+    }
+  };
   const closeAdd = () => { setAdding(false); setName(''); setContact(''); };
   const addForm = (
     <>
@@ -214,9 +242,9 @@ function PeopleList({ noun, plural, queryKey, list, create, update, canAdd, canS
       over={bare ? over : undefined}
       busy={change.isPending}
       extra={'balance_minor' in r
-        ? <><BuyerPricing row={r} onSaved={keep} onStale={() => void readAgain(r.id ?? '')} /><BuyerAccount row={r} /></>
+        ? <><BuyerPricing row={r} onSaved={keep} onStale={readAgain} /><BuyerAccount row={r} /></>
         : <p><ScreenLink screen="supplierPayments" to="/staff/retail/supplier-payments/new" search={{ supplier: r.id ?? '' }} label={`Open items of ${r.name}`}>Open items</ScreenLink></p>}
-      onSave={(edit) => change.mutate({ id: r.id ?? '', version: r.version, body: edit, text: (x) => `Saved the changes to "${x.name}".` })}
+      onSave={saveEdit}
       {...(canSwitch
         ? {
             onToggle: () =>

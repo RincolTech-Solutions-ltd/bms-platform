@@ -431,7 +431,7 @@ export function StockPage() {
   const [inactiveChosen, setShowInactive] = useState(false);
   const showInactive = inactiveChosen || oneItem;
   const categories = useQuery({ queryKey: ['retail', 'categories'], queryFn: () => retail.listCategories() });
-  const [chipCategory, setCategoryId, chipLoaded] = useChosenChip('stock', categories.data, categories.isError);
+  const [chipCategory, setCategoryId, chipLoaded] = useChosenChip('stock', categories.data, categories.isError || categories.fetchStatus === 'paused');
   // One item from the address ignores the remembered category chip, and the list waits until its code is known.
   const categoryId = oneItem ? '' : chipCategory;
   const chipReady = chipLoaded && (!oneItem || fromAddress.product.data !== undefined);

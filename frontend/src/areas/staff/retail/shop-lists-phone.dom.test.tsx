@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query';
 import { RouterContextProvider, RouterProvider, createMemoryHistory, createRootRoute, createRoute, createRouter } from '@tanstack/react-router';
-import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from '../../../api/client';
@@ -35,7 +35,7 @@ vi.mock('../../../api/retail', async (original) => {
       updateCustomer: (id: string, v: number, b: unknown) => updateCustomer(id, v, b),
       setCustomerPricing: (id: string, v: number, b: unknown) => setCustomerPricing(id, v, b),
       listCustomerGroups: () => Promise.resolve([{ id: 'g1', name: 'Test Traders Group', active: true, version: 1 }]),
-      listPriceLists: () => Promise.resolve([]),
+      listPriceLists: () => Promise.resolve([{ id: 'l1', name: 'Test Trade List', active: true, version: 1 }]),
       listUnits: () => Promise.resolve([{ id: 'u1', name: 'roll', active: true, version: 1 }]),
       getProduct: () => new Promise(() => undefined),
       listCategories: () => Promise.resolve([
@@ -68,13 +68,15 @@ function show(page: ReactNode, path: string, me: Me = admin, branch = hq) {
   // The app's own address, which a screen writes its open record to.
   window.history.replaceState({}, '', path);
   const router = createRouter({ routeTree: appRouter.routeTree, history: createMemoryHistory({ initialEntries: [path] }) });
-  return render(
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
     <RouterContextProvider router={router}>
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <QueryClientProvider client={client}>
         <StaffContext.Provider value={{ me, branch }}>{page}</StaffContext.Provider>
       </QueryClientProvider>
     </RouterContextProvider>,
   );
+  return { client };
 }
 const showItems = (me?: Me, branch?: string, path = '/staff/retail/catalogue/products') => show(<ProductsPage />, path, me, branch);
 const showBuyers = (me?: Me) => show(<BuyersPage />, '/staff/retail/catalogue/buyers', me);
@@ -270,7 +272,8 @@ describe('Customers who owe on a phone', () => {
     const open = await addUnlisted();
     setCustomerPricing.mockResolvedValue({ id: 'b9', name: 'Test Wholesaler', customer_group_id: 'g1', version: 2 });
     fireEvent.click(within(open).getByRole('button', { name: 'Change the prices of Test Wholesaler' }));
-    fireEvent.change(await within(open).findByLabelText('Customer group'), { target: { value: 'g1' } });
+    await within(open).findByRole('option', { name: 'Test Traders Group' });
+    fireEvent.change(within(open).getByLabelText('Customer group'), { target: { value: 'g1' } });
     fireEvent.click(within(open).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(open.textContent).toContain('Group: Test Traders Group.'));
     expect(setCustomerPricing).toHaveBeenCalledWith('b9', 1, { customer_group_id: 'g1' });
@@ -285,21 +288,74 @@ describe('Customers who owe on a phone', () => {
     await waitFor(() => expect(updateCustomer).toHaveBeenLastCalledWith('b9', 3, { contact: '0700 000 092' }));
   });
 
-  it('reads that customer again when a save is refused as stale, also under a new name on a later page', async () => {
+  it('starts a refused edit again from the newest details, also under a new name on a later page, and says what was typed', async () => {
     const open = await addUnlisted();
     listCustomerPage.mockImplementation((q: { query?: string; cursor?: string }) => Promise.resolve(
       q.query ? { items: [] } : q.cursor ? { items: [{ id: 'b9', name: 'Test Wholesaler Two', contact: '0700 000 099', balance_minor: 5000, version: 4 }] } : { items: customers, next_cursor: 'next' }));
     updateCustomer.mockRejectedValue(new RetailError('Changed', 409, 'version_conflict'));
     editContact(open, '0700 000 091');
     const fresh = await screen.findByRole('dialog', { name: 'Test Wholesaler Two' });
-    expect(within(fresh).getByText(/^This was changed by someone else/)).toBeTruthy();
-    expect(fresh.textContent).toContain('0700 000 099');
+    expect(await within(fresh).findByText('Someone else changed Test Wholesaler Two while this form was open, so nothing was saved.')).toBeTruthy();
+    expect(within(fresh).getByText(/You had chosen: phone or other contact 0700 000 091\./)).toBeTruthy();
+    expect((within(fresh).getByLabelText('Phone or other contact') as HTMLInputElement).value).toBe('0700 000 099');
     updateCustomer.mockResolvedValue({ id: 'b9', name: 'Test Wholesaler Three', contact: '0700 000 099', version: 5 });
-    fireEvent.click(within(fresh).getByRole('button', { name: /^Edit / }));
     fireEvent.change(within(fresh).getByLabelText('Name'), { target: { value: 'Test Wholesaler Three' } });
     fireEvent.click(within(fresh).getByRole('button', { name: 'Save' }));
-    // Only what was changed here is sent: the other person's phone number stays.
     await waitFor(() => expect(updateCustomer).toHaveBeenLastCalledWith('b9', 4, { name: 'Test Wholesaler Three' }));
+    await waitFor(() => expect(within(fresh).queryByLabelText('Name')).toBeNull());
+  });
+
+  it('sends only what was typed, with the version the form opened on, when the list read a newer one meanwhile', async () => {
+    const { client } = showBuyers();
+    fireEvent.click(await screen.findByRole('button', { name: /^Test Buyer 01/ }));
+    const open = sheet('Test Buyer 01');
+    fireEvent.click(within(open).getByRole('button', { name: /^Edit / }));
+    // A colleague changes the phone number, and the list reads itself again.
+    const theirs = { ...customers[0], contact: '0700 000 088', version: 2 };
+    listCustomerPage.mockResolvedValue({ items: [theirs, customers[1]] });
+    await act(() => client.invalidateQueries({ queryKey: ['retail'] }));
+    await waitFor(() => expect(open.textContent).toContain('0700 000 088'));
+    updateCustomer.mockRejectedValueOnce(new RetailError('Changed', 409, 'version_conflict'));
+    fireEvent.change(within(open).getByLabelText('Name'), { target: { value: 'Test Buyer 01 Ltd' } });
+    fireEvent.click(within(open).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(updateCustomer).toHaveBeenLastCalledWith('b1', 1, { name: 'Test Buyer 01 Ltd' }));
+    expect(await within(open).findByText(/You had chosen: name Test Buyer 01 Ltd\./)).toBeTruthy();
+    expect((within(open).getByLabelText('Phone or other contact') as HTMLInputElement).value).toBe('0700 000 088');
+  });
+
+  it('never takes off a price list a colleague gave meanwhile: the refused form starts again from it', async () => {
+    showBuyers();
+    fireEvent.click(await screen.findByRole('button', { name: /^Test Buyer 01/ }));
+    const open = sheet('Test Buyer 01');
+    fireEvent.click(within(open).getByRole('button', { name: 'Change the prices of Test Buyer 01' }));
+    await within(open).findByRole('option', { name: 'Test Traders Group' });
+    await within(open).findByRole('option', { name: 'Test Trade List' });
+    fireEvent.change(within(open).getByLabelText('Customer group'), { target: { value: 'g1' } });
+    listCustomerPage.mockResolvedValue({ items: [{ ...customers[0], price_list_id: 'l1', version: 2 }, customers[1]] });
+    setCustomerPricing.mockRejectedValueOnce(new RetailError('Changed', 409, 'version_conflict'));
+    fireEvent.click(within(open).getByRole('button', { name: 'Save' }));
+    expect(await within(open).findByText(/You had chosen: customer group Test Traders Group\./)).toBeTruthy();
+    expect(setCustomerPricing).toHaveBeenLastCalledWith('b1', 1, { customer_group_id: 'g1' });
+    expect((within(open).getByLabelText(/^Own price list/) as HTMLSelectElement).value).toBe('l1');
+    expect((within(open).getByLabelText('Customer group') as HTMLSelectElement).value).toBe('');
+    setCustomerPricing.mockResolvedValue({ ...customers[0], customer_group_id: 'g1', price_list_id: 'l1', version: 3 });
+    fireEvent.change(within(open).getByLabelText('Customer group'), { target: { value: 'g1' } });
+    fireEvent.click(within(open).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(setCustomerPricing).toHaveBeenLastCalledWith('b1', 2, { customer_group_id: 'g1', price_list_id: 'l1' }));
+  });
+
+  it('keeps the old version when the newest details could not be read, so the next save is refused too', async () => {
+    showBuyers();
+    fireEvent.click(await screen.findByRole('button', { name: /^Test Buyer 01/ }));
+    const open = sheet('Test Buyer 01');
+    listCustomerPage.mockRejectedValue(new Error('No internet'));
+    updateCustomer.mockRejectedValue(new RetailError('Changed', 409, 'version_conflict'));
+    editContact(open, '0700 000 091');
+    expect(await within(open).findByText(/^What they saved could not be read/)).toBeTruthy();
+    expect((within(open).getByLabelText('Phone or other contact') as HTMLInputElement).value).toBe('0700 000 091');
+    fireEvent.click(within(open).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(updateCustomer).toHaveBeenCalledTimes(2));
+    expect(updateCustomer).toHaveBeenLastCalledWith('b1', 1, { contact: '0700 000 091' });
   });
 
   it('shows nothing of prices or accounts where they are off', async () => {
