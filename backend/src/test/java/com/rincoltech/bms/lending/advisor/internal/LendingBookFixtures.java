@@ -3,6 +3,7 @@ package com.rincoltech.bms.lending.advisor.internal;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.rincoltech.bms.TestDatabase;
+import com.rincoltech.bms.core.ai.AiNotice;
 import com.rincoltech.bms.core.ai.LlmClient;
 import com.rincoltech.bms.core.ai.RecordingLlmClient;
 import com.rincoltech.bms.core.jobs.TenantJobs;
@@ -76,14 +77,21 @@ public abstract class LendingBookFixtures extends LoanFixtures {
         clock.set(MovableClockConfig.BEFORE_MIDNIGHT);
     }
 
+    /** The assistant on or off, under the notice of now. */
     void assistant(boolean on) {
+        assistant(on, AiNotice.forModules(true, false).acceptedAs());
+    }
+
+    /** @param accepted the notice the business's administrator accepted, as it is stored; null for none ever */
+    void assistant(boolean on, String accepted) {
         TestDatabase.owner().sql("""
                         UPDATE tenant_settings
                            SET settings = settings || jsonb_build_object('module_groups',
                                    coalesce(settings->'module_groups', '{}'::jsonb)
-                                   || jsonb_build_object('ai', jsonb_build_object('enabled', ?::boolean)))
+                                   || jsonb_build_object('ai', jsonb_build_object('enabled', ?::boolean,
+                                       'acknowledged_text_version', ?::text)))
                          WHERE tenant_id = ?
-                        """).params(on, t.tenantId()).update();
+                        """).params(on, accepted, t.tenantId()).update();
     }
 
     /** Eight in the morning of the day, in Kampala. */

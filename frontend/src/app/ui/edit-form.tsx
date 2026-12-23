@@ -1,3 +1,4 @@
+import { Amounts } from '../../components/Amounts';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 
 // Every form that changes a saved record goes through this (issue #1436). The app reads records again by itself, as when the person comes
@@ -13,7 +14,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 interface Versioned { version?: number }
 
 /** True for a save refused because the record is no longer as it was when its form opened. */
-export const isStale = (error: unknown): boolean => (error as { code?: unknown } | null)?.code === 'version_conflict';
+export const isStale = (error: unknown): boolean => ['version_conflict', 'version_mismatch'].includes(String((error as { code?: unknown } | null)?.code));
 
 /** The save was refused: the fields of this form were changed by someone else. `now` is the newest record, when it could be read. */
 export class ChangedByOther<T> extends Error {
@@ -41,12 +42,17 @@ export interface SaveOver<T, R> {
   read: () => Promise<T | undefined>;
   /** What this form shows of a record, to tell whether a change by someone else is in it. */
   fields: (record: T) => unknown;
+  /**
+   * True when the newest record already holds what this person put in: their own save went through and only its answer was lost, so it is
+   * saved and nobody is blamed. The newest record then stands for the answer.
+   */
+  already?: (now: T) => boolean;
   /** False when the same request cannot be sent twice (it carries a one-time code): {@link NeedsNewCode} then. */
   again?: boolean;
 }
 
 /** Saves over `from`, and over the newest version only when nothing of `fields` differs there. `wanted` is false once the form closed. */
-export async function saveOver<T extends Versioned, R>(from: T, { send, read, fields, again = true }: SaveOver<T, R>, wanted: () => boolean = () => true): Promise<R> {
+export async function saveOver<T extends Versioned, R>(from: T, { send, read, fields, already, again = true }: SaveOver<T, R>, wanted: () => boolean = () => true): Promise<R> {
   if (from.version === undefined) throw new Error('This has no version, so it cannot be changed safely. Reload the page and try again.');
   try {
     return await send(from.version);
@@ -54,6 +60,7 @@ export async function saveOver<T extends Versioned, R>(from: T, { send, read, fi
     if (!isStale(error)) throw error;
   }
   const now = await read().catch(() => undefined);
+  if (now && already?.(now)) return now as unknown as R;
   const same = now?.version !== undefined && now.version !== from.version && JSON.stringify(fields(now)) === JSON.stringify(fields(from));
   if (!same) throw new ChangedByOther(now);
   if (!again) throw new NeedsNewCode(now);
@@ -138,7 +145,7 @@ export function ChangedMeanwhile({ name, refused }: { name: string; refused: Ref
     <div role="alert" className="alert alert-warning">
       <p>{`Someone else changed ${name} while this form was open, so nothing was saved.`}</p>
       {refused.fresh
-        ? <p>{`The form now shows what they saved. You had chosen: ${refused.yours}. Put it in again if it is still right, then Save.`}</p>
+        ? <p><Amounts>{`The form now shows what they saved. You had chosen: ${refused.yours}. Put it in again if it is still right, then Save.`}</Amounts></p>
         : <p>What they saved could not be read. Check the internet, then tap Save again.</p>}
       {refused.unchanged && <p><strong>Nothing is saved yet.</strong> Put your change in again and Save, or tap Cancel.</p>}
     </div>
@@ -207,5 +214,5 @@ export function BesideSave({ id, children }: { id?: string; children: ReactNode 
 /** After "Use their changes and keep mine" was tapped: what they had put in a field both changed, which Save would replace. */
 export function TheirsReplaced({ theirs }: { theirs: string }) {
   if (theirs === '') return null;
-  return <BesideSave><p>{`They had put in ${theirs}. Yours is kept in the form, and Save puts it in place of theirs.`}</p></BesideSave>;
+  return <BesideSave><p><Amounts>{`They had put in ${theirs}. Yours is kept in the form, and Save puts it in place of theirs.`}</Amounts></p></BesideSave>;
 }

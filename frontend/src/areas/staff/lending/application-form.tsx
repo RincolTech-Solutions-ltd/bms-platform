@@ -5,6 +5,7 @@ import { asFormError, unknownOutcome, type FormError } from '../../../api/lendin
 import { useApplicationsApi, useCollateralApi, useMembersApi } from '../../../api/lending-context';
 import type { Loan, LoanListItem } from '../../../api/lending';
 import { FieldsNeededNote } from '../../../app/ui/Field';
+import { showChoice } from '../../../app/ui/clash';
 import { isStale } from '../../../app/ui/edit-form';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { exponentOf } from '../../../components/money';
@@ -15,7 +16,7 @@ import {
   applicationOrder, applicationProblems, blankApplication, createBody, draftOf, draftQuestion, guarantorsBody, mendApplication, mergeApplication, partiesChanged, pledgeable, pledgesBody,
   PURPOSES, rateWords, sameSent, termsOf, termWords, updateBody, type ApplicationDraft, type ApplicationField, type ChosenMember, type GuarantorDraft,
 } from './application-state';
-import { AlreadySent, ClashChoice, showChoice, type Gone, type Moved } from './application-clash';
+import { AlreadySent, ClashChoice, type Gone, type Moved } from './application-clash';
 import { KeptFormOffer, useKeptForm } from './kept-form';
 import { typeWords } from './collateral-state';
 import { Group, SaveBar, SelectField, TextField, useFormErrors, type FormErrors } from './form-fields';
@@ -114,7 +115,7 @@ export function ApplicationForm({ loan: loaded, memberId }: Props) {
   const next = clashes[0];
   useEffect(() => {
     if (chose.length === 0) return;
-    if (next) showChoice(next);
+    if (next) showChoice('af', next);
     else formBox.current?.querySelector<HTMLButtonElement>('button[type="submit"]')?.focus();
     // Only a choice moves the focus, never typing in a field.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -350,7 +351,7 @@ export function ApplicationForm({ loan: loaded, memberId }: Props) {
           }} />
       )}
       <SaveBar label="Send for appraisal" busy={busy} blocked={held} tourId="application-send"
-        unblock={clashes.length > 0 && <button type="button" className="btn-sm" onClick={() => showChoice()}>Show the choice</button>}
+        unblock={clashes.length > 0 && <button type="button" className="btn-sm" onClick={() => showChoice('af')}>Show the choice</button>}
         cancel={editing ? <Link to="/staff/lending/loans/$loanId" params={{ loanId: base?.id ?? '' }} className="btn btn-ghost">Cancel</Link> : <Link to="/staff/lending" className="btn btn-ghost">Cancel</Link>} />
     </form>
   );

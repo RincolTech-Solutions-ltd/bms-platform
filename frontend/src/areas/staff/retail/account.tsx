@@ -5,6 +5,8 @@ import { GroupedCards, useCategoryGroups } from './category-groups';
 import { monthLabel } from './cash-state';
 import { BranchLink, SaleLink } from './screen-link';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { HeldNote, useClash } from '../../../app/ui/clash';
+import { ChangedByOther, ChangedMeanwhile, alreadyIn, inWords, isStale, useEditForm } from '../../../app/ui/edit-form';
 import { businessToday, retail, type AccountPayment, type CustomerAccount, type OpenSale, type Statement } from '../../../api/retail';
 import { branchLabel } from '../../../auth/branch';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
@@ -23,7 +25,7 @@ import { keptWords } from '../../../offline/entries';
 import { CREDIT_MANAGE, DOCUMENT_ISSUE, SALE_VOID, branchesWhere, canIssueDocuments, canOpenAccount, holds, holdsAt, sellingBranches } from './permissions';
 import { openMadePdf } from './documents-ui';
 import { ContactLinks } from './contact-links';
-import { Problem, changeFailureText, money, reloadIfStale, requireVersion, useToast } from './ui';
+import { Problem, changeFailureText, money, reloadIfStale, useToast } from './ui';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { showDate } from './maths';
 import { PeriodPicker } from '../../../app/ui/PeriodPicker';
@@ -38,17 +40,49 @@ import { Amounts } from '../../../components/Amounts';
 // limit and terms are set only with retail.credit.manage, a reversal needs retail.sale.void. The server decides every one
 // of them again, and counts what is owed over the caller's branch scope.
 
+/** What the limit and the terms mean, however they are written: "" is none. */
+const accountValue = (key: string, d: AccountForm): unknown => (key === 'limit' ? accountRequest(d).credit_limit_minor : accountRequest(d).terms_days) ?? null;
+const accountWords = (key: string, d: AccountForm): string => {
+  const value = accountValue(key, d) as number | null;
+  return value === null ? 'none' : key === 'limit' ? money(value) : `${value} ${value === 1 ? 'day' : 'days'}`;
+};
+
 /** The summary of the account, and the form that sets the limit and the terms for whoever may (retail.credit.manage). */
-export function AccountSummary({ account, canManage, busy, error, onSave }: {
+export function AccountSummary({ account, canManage, busy, error, onSave, onRead }: {
   account: CustomerAccount;
   canManage: boolean;
   busy?: boolean;
   error?: unknown;
-  onSave: (form: AccountForm) => void;
+  /** Saves over this version of the account, and throws when it was not saved; `error` says any other failure than a stale one. */
+  onSave: (form: AccountForm, version: number) => Promise<unknown>;
+  /** The account as it is now, read after a save was refused. */
+  onRead?: () => Promise<CustomerAccount | undefined>;
 }) {
-  const [editing, setEditing] = useState(false);
+  // Over the account as it was when the form opened (issue #1436): the server takes the limit and the terms together, so an untouched
+  // one goes as it was then, with that version, and a limit someone else changed meanwhile is never put back.
+  const edit = useEditForm<CustomerAccount>();
+  const { from } = edit;
   const [form, setForm] = useState<AccountForm>(accountFormOf(account));
+  // A limit is money: where both changed it, Save waits until one is chosen.
+  const clash = useClash<AccountForm>({ id: 'credit', saveId: 'credit-save', value: accountValue, label: (key) => (key === 'limit' ? 'Credit limit' : 'Payment terms'), words: accountWords });
+  const held = clash.open(form).length > 0;
+  const editing = from !== null;
   const problem = accountProblem(form);
+  const save = async () => {
+    if (!from) return;
+    const was = accountFormOf(from);
+    const changed = (['limit', 'terms'] as const).filter((key) => accountValue(key, form) !== accountValue(key, was));
+    if (changed.length === 0) return edit.close();
+    try {
+      await edit.save({
+        send: (version) => onSave(form, version), read: async () => onRead?.(), fields: accountFormOf, already: (now) => alreadyIn(was, form, accountFormOf(now), accountValue),
+      }, inWords(...changed.map((key) => `${key === 'limit' ? 'credit limit' : 'payment terms'} ${accountWords(key, form)}`)));
+      edit.close();
+    } catch (error) {
+      // A stale save is said beside Save, any other failure below it.
+      if (error instanceof ChangedByOther && error.now) setForm(clash.refuse(was, form, accountFormOf(error.now as CustomerAccount)));
+    }
+  };
   return (
     <section aria-label="Account" className="rt-card" data-tour="account-summary">
       <p className="rt-total" data-testid="owed"><Covers of={account.covers} days={asOf(account.as_of)} /><Amounts>{account.balance_minor && account.balance_minor > 0 ? `Owes ${money(account.balance_minor)}` : 'Owes nothing'}</Amounts></p>
@@ -69,14 +103,14 @@ export function AccountSummary({ account, canManage, busy, error, onSave }: {
       <p data-testid="limit"><Amounts>{limitWords(account, money)}</Amounts></p>
       <p data-testid="terms">{termsWords(account.terms_days)}</p>
       {canManage && !editing && (
-        <p><button type="button" className="btn-sm" onClick={() => { setForm(accountFormOf(account)); setEditing(true); }}>Change the limit and terms</button></p>
+        <p><button type="button" className="btn-sm" onClick={() => { clash.clear(); setForm(accountFormOf(account)); edit.open(account); }}>Change the limit and terms</button></p>
       )}
       {canManage && editing && (
         <form
           className="stack"
           onSubmit={(e) => {
             e.preventDefault();
-            if (!problem && !busy) { onSave(form); setEditing(false); }
+            if (!problem && !busy && !held) void save();
           }}
         >
           <label htmlFor="credit-limit">Credit limit (leave empty for no limit)</label>
@@ -85,9 +119,12 @@ export function AccountSummary({ account, canManage, busy, error, onSave }: {
           <input id="credit-terms" inputMode="numeric" value={form.terms} onChange={(e) => setForm({ ...form, terms: e.target.value })} aria-invalid={problem !== null} />
           <Hint full>A credit sale to this buyer is refused above the limit unless someone who may override gives a reason. The terms set the date a sale falls due.</Hint>
           {problem && <p role="alert" className="rt-flag"><Amounts>{problem}</Amounts></p>}
+          {edit.refused && !edit.refused.fresh && <ChangedMeanwhile name={account.name ?? 'this account'} refused={edit.refused} />}
+          {clash.notice(account.name ?? 'this account', form, (key, value) => setForm((f) => ({ ...f, [key]: value })))}
           <p className="cluster">
-            <BusyButton busy={busy ?? false} type="submit" disabled={problem !== null}>Save</BusyButton>
-            <button type="button" className="btn-ghost" onClick={() => setEditing(false)}>Cancel</button>
+            <BusyButton id="credit-save" busy={busy ?? false} type="submit" disabled={problem !== null || held}>Save</BusyButton>
+            {held && <HeldNote id="credit" />}
+            <button type="button" className="btn-ghost" onClick={edit.close}>Cancel</button>
           </p>
         </form>
       )}
@@ -358,7 +395,7 @@ export function AccountScreen({ customerId, me, branch }: { customerId: string; 
   useCrumbLabel(account.data?.name);
   const done = (text: string) => { show(text, 'success'); void queryClient.invalidateQueries({ queryKey: ['retail'] }); };
   const save = useMutation({
-    mutationFn: (form: AccountForm) => retail.setCustomerAccount(customerId, requireVersion(account.data?.version), accountRequest(form)),
+    mutationFn: ({ form, version }: { form: AccountForm; version: number }) => retail.setCustomerAccount(customerId, version, accountRequest(form)),
     onSuccess: () => done('Credit limit and terms saved'),
     onError: (error) => reloadIfStale(error, queryClient),
   });
@@ -426,8 +463,9 @@ export function AccountScreen({ customerId, me, branch }: { customerId: string; 
           account={account.data}
           canManage={holds(me, CREDIT_MANAGE)}
           busy={save.isPending}
-          error={save.error && new Error(changeFailureText(save.error))}
-          onSave={(form) => save.mutate(form)}
+          error={isStale(save.error) ? null : save.error && new Error(changeFailureText(save.error))}
+          onSave={(form, version) => save.mutateAsync({ form, version })}
+          onRead={() => retail.customerAccount(customerId)}
         />
       )}
       {payEntries.offlineMode && holds(me, 'retail.sale.create') && <OfflineFormNote what="payment" />}

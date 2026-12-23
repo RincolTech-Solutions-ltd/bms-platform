@@ -4,6 +4,7 @@ import { advisor, type AdvisorAcknowledgement, type AdvisorSettings } from '../.
 import type { Me } from '../../../api/client';
 import { retailAdvisor } from '../../../api/retail-advisor';
 import { SETTINGS_MANAGE, canConfigureAdvisor } from '../insights/permissions';
+import { useAskStatus } from '../insights/ask-business';
 import { canConfigureRetailAdvisor } from '../retail/advisor-card';
 
 // The notice of what the AI assistant sends, after it changed (issue #1364, ADR-210). A business that accepted an earlier notice
@@ -32,7 +33,7 @@ export function acceptedAnother(saved: Pick<AdvisorSettings, 'acknowledged_text_
   return !!accepted && accepted.split('+')[0] !== saved.acknowledgement.text_version;
 }
 
-/** The same edition for other modules (`assistant-2-both`, then `assistant-2-shop`): the business's modules changed, not the text. */
+/** The same edition for other modules (`assistant-3-both`, then `assistant-3-shop`): the business's modules changed, not the text. */
 export function modulesChanged(saved: Pick<AdvisorSettings, 'acknowledged_text_version' | 'acknowledgement'>): boolean {
   const edition = (version: string | null) => /^assistant-\d+/.exec(version ?? '')?.[0];
   return acceptedAnother(saved) && edition(saved.acknowledged_text_version) === edition(saved.acknowledgement.text_version);
@@ -40,7 +41,7 @@ export function modulesChanged(saved: Pick<AdvisorSettings, 'acknowledged_text_v
 
 /**
  * True while the assistant is on, and open to the business (the add-on), under an earlier notice than the one the server shows now. The record holds the version accepted
- * and a digest of its text (`assistant-2-shop+1a2b3c`); the server raises the version with every change of wording.
+ * and a digest of its text (`assistant-3-shop+1a2b3c`); the server raises the version with every change of wording.
  */
 export function noticeChanged(saved: Pick<AdvisorSettings, 'enabled' | 'allowed' | 'acknowledged_text_version' | 'acknowledgement'>): boolean {
   return saved.enabled && saved.allowed && acceptedAnother(saved);
@@ -65,7 +66,11 @@ export function NoticeText({ notice }: { notice: AdvisorAcknowledgement }) {
   );
 }
 
-/** One line on Home for whoever may accept the notice, only while a new one waits. A failed read says nothing here. */
+/**
+ * One line on Home for whoever may accept the notice, only while a new one waits. A failed read says nothing here. A lender who is
+ * offered Ask your business sees this in its place until the notice that tells of it is accepted (ADR-220): never a box that would
+ * refuse the question.
+ */
 export function NewNoticeLine({ me }: { me: Me }) {
   const side = (me.permissions ?? []).includes(SETTINGS_MANAGE) ? settingsClientFor(me) : null;
   const query = useQuery({
@@ -75,10 +80,13 @@ export function NewNoticeLine({ me }: { me: Me }) {
     staleTime: 5 * 60_000,
     retry: false,
   });
-  if (side === null || !query.data || !noticeChanged(query.data)) return null;
+  const ask = useAskStatus(side !== null && (me.modules ?? []).includes('lending')).status.data;
+  if (side === null || !query.data) return null;
+  const offered = !!ask?.notice && query.data.allowed;
+  if (!offered && !noticeChanged(query.data)) return null;
   return (
     <div role="note" className="alert alert-info">
-      <span>There is a new notice about what the AI assistant sends. The assistant is still on.</span>
+      <span>{offered ? 'You can now ask your business a question. First read what is sent, and accept it.' : 'There is a new notice about what the AI assistant sends. The assistant is still on.'}</span>
       <Link className="btn btn-sm" to="/staff/assistant">Read it</Link>
     </div>
   );

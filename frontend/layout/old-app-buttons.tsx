@@ -32,7 +32,7 @@ createRoot(document.getElementById('root') as HTMLElement).render(
             <ExpenseRowActions row={expense} />
           </section>
           <ul style={{ listStyle: 'none', padding: 0 }} aria-label="Categories">
-            <NamedRow row={{ id: 'c9', name: 'Test lamps and torches', active: true, version: 1, product_count: 2 }} noun="category" onRename={() => undefined} onToggle={() => undefined} />
+            <NamedRow row={{ id: 'c9', name: 'Test lamps and torches', active: true, version: 1, product_count: 2 }} noun="category" onRename={async () => undefined} onToggle={() => undefined} />
           </ul>
         </main></div></div>
       </StaffContext.Provider>

@@ -193,7 +193,7 @@ describe('the policy screen', () => {
     expect(bodyOf(twoStepApi.save.mock.calls[0]?.[1], twoStepApi.save.mock.calls[0]?.[2], twoStepApi.save.mock.calls[0]?.[3])).not.toHaveProperty('mfa_grace_days');
   });
 
-  it('shows a refusal in plain words and keeps the review open', async () => {
+  it('shows a refusal in plain words and keeps what was chosen, with nothing saved', async () => {
     twoStepApi.save.mockRejectedValue(new TwoStepError('Someone else changed the settings while you were looking. Reload the page and choose again.', 409, 'version_conflict'));
     shell();
     await waitFor(() => expect(radio(/Optional/).checked).toBe(true));
@@ -201,8 +201,10 @@ describe('the policy screen', () => {
     fireEvent.click(button('Review and save'));
     fireEvent.click(button('Yes, save this'));
     expect(await screen.findByRole('alert')).toBeTruthy();
-    expect(screen.getByText(/Someone else changed the settings/)).toBeTruthy();
-    expect(ready(button('Yes, save this'))).toBe(true);
+    expect(screen.getByText(/^Someone else changed the two-step sign-in settings while this form was open\. Nothing of yours is saved yet/)).toBeTruthy();
+    expect(radio(/Required for everyone/).checked).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Yes, save this' })).toBeNull();
+    expect(button('Review and save').disabled).toBe(false);
   });
 
   // Issue #377: the server's locked recheck found a relaxation the screen did not (the settings changed meanwhile).
@@ -234,7 +236,7 @@ describe('the policy screen', () => {
     fireEvent.click(radio(/Required for everyone/));
     fireEvent.click(button('Review and save'));
     fireEvent.click(button('Yes, save this'));
-    expect(await screen.findByText(/Someone else changed the settings/)).toBeTruthy();
+    expect(await screen.findByText(/Someone else changed the two-step sign-in settings/)).toBeTruthy();
     expect(screen.queryByLabelText('Your own password')).toBeNull();
   });
 

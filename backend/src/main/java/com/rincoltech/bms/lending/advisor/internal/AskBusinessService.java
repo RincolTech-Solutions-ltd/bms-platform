@@ -159,6 +159,7 @@ class AskBusinessService {
                         true,
                         null,
                         null,
+                        false,
                         questions.left(),
                         questions.used(),
                         examples(),
@@ -171,7 +172,14 @@ class AskBusinessService {
             }
         }
         return new StatusView(
-                false, reason, refusal(reason), 0, reason.equals("off") ? 0 : questions.used(), List.of(), null);
+                false,
+                reason,
+                refusal(reason),
+                reason.equals("off") && questions.waitsForNotice(),
+                0,
+                reason.equals("off") ? 0 : questions.used(),
+                List.of(),
+                null);
     }
 
     /** Questions that this business's own records can answer now, the most pressing first. */

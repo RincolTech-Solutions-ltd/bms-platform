@@ -1,9 +1,12 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import type { TenantSettings } from '../../../api/client';
 import { users } from '../../../api/users';
 import { type Choice, type Policy, TwoStepError, twoStep } from '../../../api/two-step';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { HeldNote, useClash } from '../../../app/ui/clash';
+import { ChangedByOther, ChangedMeanwhile, alreadyIn, useEditForm } from '../../../app/ui/edit-form';
 import { useStaff } from '../context';
 import { DEFAULT_GRACE, canManageTwoStep, choiceOf, deadlineWords, differs, graceChoices, needsProof, policyOf, ready, reviewLines } from './state';
 import { NoAccess } from '../../../app/ui/EmptyState';
@@ -21,13 +24,21 @@ const CHOICES: { policy: Policy; title: string; words: string }[] = [
   { policy: 'everyone', title: 'Required for everyone', words: 'Everyone who signs in to the staff area.' },
 ];
 
+/** The choice in its two parts, so a role someone else added is not put back by a change of the days, and the other way round. */
+interface Parts { who: { policy: Policy; roles: string[] }; days: number }
+const partsOf = (c: Choice): Parts => ({ who: { policy: c.policy, roles: c.roles }, days: c.graceDays });
+const choiceFrom = (p: Parts): Choice => ({ ...p.who, graceDays: p.days });
+/** The roles count only for "chosen roles", in any order. */
+const partValue = (key: string, p: Parts): unknown => (key === 'days' ? p.days : [p.who.policy, p.who.policy === 'roles' ? [...p.who.roles].sort() : []]);
+
 export function TwoStepPolicyScreen() {
   const { me } = useStaff();
   const queryClient = useQueryClient();
   const allowed = canManageTwoStep(me);
   const settings = useQuery({ queryKey: ['settings'], queryFn: twoStep.settings, enabled: allowed });
   const roles = useQuery({ queryKey: ['staff-roles'], queryFn: users.roles, enabled: allowed });
-  const [choice, setChoice] = useState<Choice | null>(null);
+  // The administrator's edit; until the first one the page shows the saved choice, and follows it.
+  const [edited, setChoice] = useState<Choice | null>(null);
   const [reviewing, setReviewing] = useState(false);
   const [busy, setBusy] = useState(false);
   // The proof of an administrator who relaxes the rule: a code from their authenticator, or their own password when they have none.
@@ -38,11 +49,23 @@ export function TwoStepPolicyScreen() {
   // One save at a time: a second tap before the first answer must not send a second request.
   const working = useRef(false);
 
-  // The form starts from the saved settings once, then belongs to the administrator: a refresh after saving must not wipe a new edit.
-  const saved = settings.data;
-  useEffect(() => {
-    if (saved && choice === null) setChoice(choiceOf(saved));
-  }, [saved, choice]);
+  // The settings as they were at the first edit (issue #1436): what is sent is told against those, with their version, so what another
+  // administrator chose meanwhile is never put back, and never offered to be when nothing was touched here.
+  const form = useEditForm<TenantSettings>();
+  const saved = form.from ?? settings.data;
+  const choice = edited ?? (saved ? choiceOf(saved) : null);
+  const change = (next: Choice) => {
+    if (!form.from && saved) form.open(saved);
+    setChoice(next);
+  };
+
+  // Who may sign in without a second step is permission: where both changed the same part, the save waits until one is chosen.
+  const roleName = (key: string) => roles.data?.find((r) => r.key === key)?.name ?? key;
+  const clash = useClash<Parts>({
+    id: 'twostep', saveId: 'twostep-review', value: partValue, label: (key) => (key === 'days' ? 'How long people have' : 'Who must use it'),
+    words: (key, p) => (key === 'days' ? (graceChoices(p.days).find((g) => g.days === p.days)?.label ?? `${p.days} days`)
+      : p.who.policy === 'roles' ? `only the roles ${p.who.roles.map(roleName).sort().join(', ')}` : p.who.policy === 'everyone' ? 'everyone' : 'nobody, it is optional'),
+  });
 
   if (!allowed) {
     return (
@@ -57,6 +80,7 @@ export function TwoStepPolicyScreen() {
   const names: Record<string, string> = Object.fromEntries(staffRoles.map((r) => [r.key as string, r.name ?? (r.key as string)]));
   const current = saved ? choiceOf(saved) : null;
   const savedState = saved && current ? { choice: current, enforceFrom: saved.mfa_enforce_from, timezone: saved.timezone } : null;
+  const held = choice !== null && clash.open(partsOf(choice)).length > 0;
   const changed = choice !== null && current !== null && differs(choice, current);
   const proofAsked = (c: Choice) => serverAsks || (savedState !== null && needsProof(savedState, c, new Date()));
 
@@ -65,7 +89,7 @@ export function TwoStepPolicyScreen() {
     setReviewing(false);
     setProof('');
     setServerAsks(false);
-    setChoice({ ...choice, policy });
+    change({ ...choice, policy });
   }
 
   function toggle(key: string) {
@@ -73,17 +97,24 @@ export function TwoStepPolicyScreen() {
     setReviewing(false);
     setServerAsks(false);
     const has = choice.roles.includes(key);
-    setChoice({ ...choice, roles: has ? choice.roles.filter((k) => k !== key) : [...choice.roles, key] });
+    change({ ...choice, roles: has ? choice.roles.filter((k) => k !== key) : [...choice.roles, key] });
   }
 
   async function save() {
     if (!choice || !saved || !current || working.current) return;
+    // The days mean nothing while nobody has to use it, and are not sent.
+    const mine = partsOf(choice.policy === 'off' ? { ...choice, graceDays: current.graceDays } : choice);
     working.current = true;
     setBusy(true);
     setError(null);
     try {
       const asked = proofAsked(choice) ? (me.mfa_enabled ? { totp_code: proof.trim() } : { password: proof }) : {};
-      const after = await twoStep.save(saved.version ?? 1, choice, current, asked);
+      const after = await form.save({
+        send: (version) => twoStep.save(version, choice, current, asked), read: twoStep.settings, fields: choiceOf,
+        already: (now) => alreadyIn(partsOf(current), mine, partsOf(choiceOf(now)), partValue),
+        // A code from the authenticator app works once.
+        again: !('totp_code' in asked),
+      }, reviewLines(choice, names, me, new Date(), savedState ?? undefined)[0]?.replace(/\.$/, '') ?? '');
       setProof('');
       setServerAsks(false);
       const now = policyOf(after);
@@ -92,9 +123,20 @@ export function TwoStepPolicyScreen() {
       setReviewing(false);
       setChoice(choiceOf(after));
       await queryClient.invalidateQueries({ queryKey: ['settings'] });
+      form.close();
+      clash.clear();
+      setChoice(null);
       // The recommendation and the reminders follow the policy.
       await queryClient.invalidateQueries({ queryKey: ['me'] });
     } catch (e) {
+      if (e instanceof ChangedByOther) {
+        // Said beside the button: what was chosen here stays, over the newest settings.
+        if (e.now) setChoice(choiceFrom(clash.refuse(partsOf(current), mine, partsOf(choiceOf(e.now as TenantSettings)))));
+        setProof('');
+        setReviewing(false);
+        void queryClient.invalidateQueries({ queryKey: ['settings'] });
+        return;
+      }
       setError(messageOf(e));
       if (e instanceof TwoStepError && (e.code === 'proof_required' || e.code === 'totp_required' || e.code === 'password_required')) {
         // Show the proof field and read the settings again (the version moved). A code or password asked for that /me does not
@@ -165,7 +207,7 @@ export function TwoStepPolicyScreen() {
               disabled={busy}
               onChange={(e) => {
                 setReviewing(false);
-                setChoice({ ...choice, graceDays: Number(e.target.value) });
+                change({ ...choice, graceDays: Number(e.target.value) });
               }}
             >
               {graceChoices(choice.graceDays).map((g) => (
@@ -185,12 +227,15 @@ export function TwoStepPolicyScreen() {
           {error}
         </p>
       )}
+      {form.refused && !form.refused.fresh && <ChangedMeanwhile name="the two-step sign-in settings" refused={form.refused} />}
+      {choice && !reviewing && clash.notice('the two-step sign-in settings', partsOf(choice), (key, value) => setChoice((c) => choiceFrom({ ...partsOf(c ?? choice), [key]: value })))}
       {choice && !reviewing && (
         <p className="cluster">
-          <button type="button" /* busy-exempt: opens the review */ className="rt-primary" disabled={busy || !changed || !ready(choice)} onClick={() => setReviewing(true)}>
+          <button id="twostep-review" type="button" /* busy-exempt: opens the review */ className="rt-primary" disabled={busy || held || !changed || !ready(choice)} onClick={() => setReviewing(true)}>
             Review and save
           </button>
-          {!changed && <span className="hint">Nothing has changed yet.</span>}
+          {held && <HeldNote id="twostep" />}
+          {!held && !changed && <span className="hint">Nothing has changed yet.</span>}
         </p>
       )}
       {choice && reviewing && (

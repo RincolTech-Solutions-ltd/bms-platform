@@ -3,19 +3,24 @@ import { Link, createLazyRoute } from '@tanstack/react-router';
 import { useRef, useState } from 'react';
 import { type ApprovalRule, type ApprovalRules, approvalRules } from '../../../api/approval-rules';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { HeldNote, useClash } from '../../../app/ui/clash';
+import { ChangedByOther, ChangedMeanwhile, alreadyIn, useEditForm } from '../../../app/ui/edit-form';
 import { useHashSection } from '../../../app/ui/useHashSection';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { Hint } from '../../../app/ui/Hint';
 import { MoneyInput } from '../../../app/ui/MoneyInput';
 import { sayDone } from '../retail/toast';
 import { useStaff } from '../context';
-import { type Draft, GENERIC_WAIT, MODULE_TITLES, WHILE_IT_WAITS, changesOf, draftOf, loosens, reviewLines, zeroWords } from './state';
+import { type Draft, GENERIC_WAIT, MODULE_TITLES, WHILE_IT_WAITS, changesOf, draftOf, loosens, reviewLines, ruleWords, zeroWords } from './state';
+import { Amounts } from '../../../components/Amounts';
 
 // Approval rules (issue #343, ADR-091): which actions of the business need a second person before they happen, and from what amount.
 // Lending actions always ask (a licensed lender keeps the second person); retail ones are switches, off unless the business had them
 // on. Every change is read back in plain words and confirmed with the administrator's own code or password, then audited.
 
 const MANAGE = 'core.settings.manage';
+/** A rule as it is sent: an amount only where the action has one. */
+const ruleValue = (type: string, d: Draft): unknown => [d[type]?.on === true, d[type]?.amount ?? 0];
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong. Try again.');
 
 function RuleCard({ rule, draft, busy, onChange }: {
@@ -67,12 +72,22 @@ export function ApprovalRulesScreen() {
   // One save at a time: a second tap before the first answer must not send a second request.
   const working = useRef(false);
 
-  const saved: ApprovalRules | undefined = read.data;
+  // The rules as they were at the first edit (issue #1436): what is sent is told against those, with their version, so a rule another
+  // administrator changed meanwhile is never put back.
+  const form = useEditForm<ApprovalRules>();
+  const saved: ApprovalRules | undefined = form.from ?? read.data;
   // A link to one rule (Retail settings' returns Hint, #575) names its row in the hash; the rows exist only once the rules have
   // loaded, so the page scrolls to it then, not on arrival (the helper Set-up's section links use too, issue #783).
   // The row itself takes the focus, not its amount field, so a phone's keyboard never opens over it on arrival.
   useHashSection(saved !== undefined, 'section');
   const draft: Draft | null = edited ?? (saved ? draftOf(saved.rules ?? []) : null);
+
+  // Who needs a second person is permission: where both changed the same rule, the save waits until one is chosen.
+  const ruleOf = (type: string) => (saved?.rules ?? []).find((r) => r.action_type === type) ?? { action_type: type };
+  const clash = useClash<Draft>({
+    id: 'rules', saveId: 'approval-rules-review', value: ruleValue, label: (type) => ruleOf(type).label ?? type,
+    words: (type, d) => ruleWords(ruleOf(type), d[type] ?? { on: false, amount: null }, saved?.currency ?? 'UGX'),
+  });
 
   if (!allowed) {
     return (
@@ -86,10 +101,12 @@ export function ApprovalRulesScreen() {
   const rules = saved?.rules ?? [];
   const currency = saved?.currency ?? 'UGX';
   const changes = draft ? changesOf(rules, draft) : [];
+  const held = draft !== null && clash.open(draft).length > 0;
   const modules = [...new Set(rules.map((r) => r.module ?? ''))];
 
   function edit(type: string, on: boolean, amount: number | null) {
-    if (!draft) return;
+    if (!draft || !saved) return;
+    if (!form.from) form.open(saved);
     setReviewing(false);
     setDraft({ ...draft, [type]: { on, amount } });
   }
@@ -101,16 +118,31 @@ export function ApprovalRulesScreen() {
     setError(null);
     try {
       const told = loosens(rules, draft);
-      const after = await approvalRules.save(saved.version ?? 1, changes, me.mfa_enabled ? { totp_code: proof.trim() } : { password: proof });
+      const after = await form.save({
+        send: (version) => approvalRules.save(version, changes, me.mfa_enabled ? { totp_code: proof.trim() } : { password: proof }),
+        read: approvalRules.get,
+        fields: (r) => draftOf(r.rules ?? []),
+        already: (r) => alreadyIn(draftOf(rules), draft, draftOf(r.rules ?? []), ruleValue),
+        // A code from the authenticator app works once.
+        again: me.mfa_enabled !== true,
+      }, reviewLines(rules, draft, currency).map((line) => line.replace(/\.$/, '')).join('; '));
       setProof('');
       setReviewing(false);
-      setDraft(draftOf(after.rules ?? []));
+      form.close();
+      clash.clear();
+      setDraft(null);
       queryClient.setQueryData(['approval-rules'], after);
       sayDone(told ? 'Rules saved, administrators told' : 'Approval rules saved');
       // Retail settings and the purchasing settings show the returns and order amounts.
       await queryClient.invalidateQueries({ queryKey: ['retail'] });
     } catch (e) {
-      setError(messageOf(e));
+      setProof('');
+      if (e instanceof ChangedByOther) {
+        // Said beside the button: what was chosen here stays, over the newest rules.
+        if (e.now) setDraft(clash.refuse(draftOf(rules), draft, draftOf((e.now as ApprovalRules).rules ?? [])));
+        setReviewing(false);
+        void queryClient.invalidateQueries({ queryKey: ['approval-rules'] });
+      } else setError(messageOf(e));
     } finally {
       working.current = false;
       setBusy(false);
@@ -155,12 +187,15 @@ export function ApprovalRulesScreen() {
           {error}
         </p>
       )}
+      {form.refused && !form.refused.fresh && <ChangedMeanwhile name="the approval rules" refused={form.refused} />}
+      {draft && !reviewing && clash.notice('the approval rules', draft, (type, entry) => setDraft((d) => ({ ...(d ?? draft), [type]: entry })))}
       {draft && !reviewing && (
         <p className="cluster">
-          <button type="button" /* busy-exempt: opens the review */ className="rt-primary" disabled={busy || changes.length === 0} onClick={() => setReviewing(true)} data-tour="approval-rules-save">
+          <button id="approval-rules-review" type="button" /* busy-exempt: opens the review */ className="rt-primary" disabled={busy || held || changes.length === 0} onClick={() => setReviewing(true)} data-tour="approval-rules-save">
             Review and save
           </button>
-          {changes.length === 0 && <span className="hint">Nothing has changed yet.</span>}
+          {held && <HeldNote id="rules" />}
+          {!held && changes.length === 0 && <span className="hint">Nothing has changed yet.</span>}
         </p>
       )}
       {draft && reviewing && (
@@ -170,7 +205,7 @@ export function ApprovalRulesScreen() {
           </p>
           <ul className="stack">
             {reviewLines(rules, draft, currency).map((line) => (
-              <li key={line}>{line}</li>
+              <li key={line}><Amounts>{line}</Amounts></li>
             ))}
           </ul>
           {loosens(rules, draft) && <p>The other administrators will be told, because fewer actions will need a second person.</p>}

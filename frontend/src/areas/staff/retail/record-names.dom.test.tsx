@@ -237,7 +237,7 @@ describe('sale numbers open the sale page (#336)', () => {
 
   it('the sale of a delivery fee on an account', () => {
     const account = as<CustomerAccount>({ customer_id: 'c1', name: 'Test Buyer 01', delivery_fees_owed_minor: 2000, delivery_fees: [{ order_id: 'o1', order_no: 'ORD-0001', sale_id: SALE_2, sale_no: 'S-900002', fee_minor: 2000 }] });
-    show(<AccountSummary account={account} canManage={false} onSave={() => undefined} />);
+    show(<AccountSummary account={account} canManage={false} onSave={async () => undefined} />);
     expect(hrefs('S-900002')).toEqual([SALE_PAGE]);
   });
 });
