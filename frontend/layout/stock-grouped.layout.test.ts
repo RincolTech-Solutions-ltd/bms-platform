@@ -56,11 +56,14 @@ describe.each([412, 360])('Stock by category at %ipx', (width) => {
     expect(m.heads.map((h) => h.text)).toEqual(['Worth, UGX', 'You paid', 'Sells for']);
     expect(m.lines[0]?.text).toContain('All 1,127 items');
     expect(m.lines[2]?.text).toContain('999,999,999');
+    for (const h of m.heads) expect(h.wide, h.text).toBeLessThanOrEqual(0);
+    // The total's name is whole.
+    expect(await page.locator('.sw-total .sw-words').evaluate((w) => w.scrollWidth - w.clientWidth)).toBeLessThanOrEqual(1);
     for (const l of m.lines) {
       expect(l.height, l.text).toBeGreaterThanOrEqual(47.5);
       expect(l.height, `two lines: ${l.text}`).toBeLessThanOrEqual(56);
       expect(l.name.height, `the name on two lines: ${l.text}`).toBeLessThanOrEqual(26);
-      expect(l.name.width, `no name left: ${l.text}`).toBeGreaterThan(50);
+      expect(l.name.width, `no name left: ${l.text}`).toBeGreaterThanOrEqual(70);
       expect(l.figures, l.text).toHaveLength(2);
       l.figures.forEach((f, i) => {
         expect(Math.abs(f.right - (m.heads[i + 1]?.right ?? 0)), l.text).toBeLessThanOrEqual(1);

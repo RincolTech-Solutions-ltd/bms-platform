@@ -803,23 +803,31 @@ button.ps-line[aria-expanded='true'] .list-row-chevron > svg {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  padding: 0 calc(var(--space-4) + var(--space-1));
+  padding: 0 var(--space-4);
 }
 
 .sw-total .sw-row {
   min-height: 3.25rem;
 }
 
+/* One line: the name keeps room for some eight letters, and a count that no longer fits beside it goes under the line, out of sight
+   (a screen reader still has it). */
 .sw-name {
   display: flex;
   flex: 1 1 0;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: var(--space-1);
+  column-gap: var(--space-1);
   min-width: 0;
+  max-height: 1.5em;
+  overflow: hidden;
+  line-height: 1.5;
 }
 
 .sw-words {
+  flex: 1 1 4.5rem;
   min-width: 0;
+  max-width: max-content;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -845,6 +853,15 @@ button.ps-line[aria-expanded='true'] .list-row-chevron > svg {
   font-weight: var(--weight-semibold);
 }
 
+.sw-long {
+  font-size: var(--text-sm);
+}
+
+/* The headings stand over the rows, whose margin is the search field's. */
+.lh-heads .sw-headings {
+  padding-inline: 0;
+}
+
 .sw-total .ps-figure {
   font-weight: var(--weight-bold);
 }
@@ -858,6 +875,10 @@ button.ps-line[aria-expanded='true'] .list-row-chevron > svg {
   .sw-row {
     display: block;
     padding-block: var(--space-1);
+  }
+
+  .sw-name {
+    max-height: none;
   }
 }
 
