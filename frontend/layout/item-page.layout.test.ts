@@ -28,7 +28,7 @@ const pageWidth = (page: Page) => page.evaluate(() => document.documentElement.s
 
 async function cards(page: Page) {
   return page.evaluate(() =>
-    [...document.querySelectorAll<HTMLElement>('[data-testid="item-shop"], [data-testid="item-move"]')].map((card) => {
+    [...document.querySelectorAll<HTMLElement>('[data-testid="item-here"], [data-testid="item-move"]')].map((card) => {
       const box = card.getBoundingClientRect();
       const style = getComputedStyle(card);
       return {
@@ -48,7 +48,7 @@ describe.each([1, 2])('The item page at 412px, font scale %i', (font) => {
     const page = await open(font);
     expect(await pageWidth(page), 'page width').toBeLessThanOrEqual(WIDTH);
     const all = await cards(page);
-    expect(all).toHaveLength(6);
+    expect(all).toHaveLength(4);
     for (const card of all) {
       expect(card.left, 'card inside the phone').toBeGreaterThanOrEqual(0);
       expect(card.right, 'card inside the phone').toBeLessThanOrEqual(WIDTH);
@@ -86,4 +86,53 @@ describe.each([1, 2])('The item page at 412px, font scale %i', (font) => {
     expect(text).not.toMatch(/buying price|profit/i);
     await page.close();
   });
+});
+
+// Issue #1472: the shop in use first, the others on a line each; and Change, whose four things and Save stand on one screen.
+it.each([[360, 760], [412, 915]])('shows the shop in use large and the others on one line each, with Change above them, at %i by %i', async (width, height) => {
+  const page = await browser.newPage({ viewport: { width, height }, hasTouch: true, isMobile: true });
+  await openLayout(page, 'layout/item-page.html?', page.getByTestId('item-here'));
+  const here = await page.locator('.item-here-qty').evaluate((q) => ({ text: q.textContent, size: Number.parseFloat(getComputedStyle(q).fontSize) }));
+  expect(here.text).toBe('1234560 pieces');
+  expect(here.size).toBeGreaterThanOrEqual(28);
+  expect(await page.getByTestId('item-shop').allTextContents()).toEqual(['Test Back Store7.5 pieces', 'Test Old Kiosk (closed)-1 piece, below zero']);
+  for (const line of await page.getByTestId('item-shop').all()) expect((await line.boundingBox())?.height ?? 99).toBeLessThanOrEqual(56);
+  const total = await page.getByTestId('item-total').boundingBox();
+  expect((total?.y ?? Infinity) + (total?.height ?? 0), 'the total is on the first screen').toBeLessThanOrEqual(height);
+  expect(await pageWidth(page)).toBeLessThanOrEqual(width);
+  await page.close();
+});
+
+it.each([[360, 760], [412, 915], [1280, 800]])('holds the four things and Save of Change without scrolling, amounts whole, at %i by %i', async (width, height) => {
+  const page = await browser.newPage({ viewport: { width, height }, ...(width < 720 ? { hasTouch: true, isMobile: true } : {}) });
+  await openLayout(page, 'layout/item-page.html?', page.getByTestId('item-here'));
+  await page.getByRole('button', { name: /^Change: / }).click();
+  const sheet = page.getByRole('dialog', { name: /^Change / });
+  await sheet.getByText(/Last bought/).waitFor();
+  await page.waitForTimeout(300);
+  const bodyBox = await sheet.locator('.sheet-body').boundingBox();
+  const bottom = (bodyBox?.y ?? 0) + (bodyBox?.height ?? 0);
+  const save = sheet.getByRole('button', { name: 'Save' });
+  const four = [sheet.getByLabel(/^In stock at/), sheet.getByLabel('Name', { exact: true }), sheet.getByLabel(/^Selling price/), save];
+  for (const target of four) {
+    const box = await target.boundingBox();
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(47.5);
+    expect((box?.y ?? Infinity) + (box?.height ?? 0)).toBeLessThanOrEqual(Math.min(bottom, height) + 0.5);
+    expect(box?.y ?? -1).toBeGreaterThanOrEqual(bodyBox?.y ?? 0);
+  }
+  // Save stays in sight by itself, so what stands over it is measured too: the buying price ends above it.
+  const cost = await sheet.getByTestId('change-cost').boundingBox();
+  expect((cost?.y ?? Infinity) + (cost?.height ?? 0), 'the buying price is over Save').toBeLessThanOrEqual(((await save.boundingBox())?.y ?? 0) + 0.5);
+  expect(await sheet.getByLabel(/^Selling price/).evaluate((i: HTMLInputElement) => ({ value: i.value, cut: i.scrollWidth > i.clientWidth }))).toEqual({ value: '999,999,999', cut: false });
+  expect(await sheet.locator('.sheet-body').evaluate((b) => b.scrollWidth - b.clientWidth)).toBeLessThanOrEqual(0);
+  // A new quantity asks why: both reasons are full targets inside the sheet, and Save is still in sight.
+  await four[0]?.fill('6');
+  for (const reason of await sheet.getByRole('radio').all()) {
+    const box = await reason.boundingBox();
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(47.5);
+    expect((box?.x ?? 0) + (box?.width ?? Infinity)).toBeLessThanOrEqual(width);
+  }
+  const still = await save.boundingBox();
+  expect((still?.y ?? Infinity) + (still?.height ?? 0)).toBeLessThanOrEqual(Math.min(height, ((await sheet.boundingBox())?.y ?? 0) + ((await sheet.boundingBox())?.height ?? 0)) + 0.5);
+  await page.close();
 });

@@ -129,7 +129,7 @@ describe('Past usage and damage grouped (issue #816)', () => {
     expect(document.body.textContent).not.toContain('Test paints');
     fireEvent.click(lights);
     const bulb = await head(/^Test bulb/);
-    expect(bulb.textContent).toContain('2 piece taken out, 1 record: 1 used');
+    expect(bulb.textContent).toContain('2 pieces taken out, 1 record: 1 used');
     expect(bulb.textContent).toContain('UGX 3,000');
     // The item opens onto the list's own rows, read with the shop, the day and the item opened above.
     fireEvent.click(bulb);
@@ -209,7 +209,7 @@ describe('Past usage and damage grouped (issue #816)', () => {
     fireEvent.click(await head(/^Saturday 3 October 2026/));
     const lights = await head(/^Test lights/);
     fireEvent.click(lights);
-    expect((await head(/^Test bulb/)).textContent).toContain('4 piece taken out');
+    expect((await head(/^Test bulb/)).textContent).toContain('4 pieces taken out');
     expect(document.querySelector('.list-row-amount')).toBeNull();
     expect(document.body.textContent).not.toContain('at buying price');
   });

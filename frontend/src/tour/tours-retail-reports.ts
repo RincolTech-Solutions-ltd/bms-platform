@@ -114,13 +114,15 @@ export const pricesAndStockPage: Tour = {
 
 export const itemPage: Tour = {
   id: 'page-item',
-  version: 1,
+  // Version 2: Change, and the shop in use first (issue #1472).
+  version: 2,
   title: 'This page: one item',
   audience: (me) => held(me, STOCK_READ),
   autoStart: false,
   page: '/staff/retail/items/$productId',
   steps: [
-    retail({ id: 'shops', target: 'item-page-shops', title: 'In stock in each shop', body: 'See how many of this item each shop holds now.' }),
+    retail({ id: 'change', target: 'item-change', needs: ['retail.catalogue.manage'], optional: true, title: 'Change it here', body: 'Tap Change for the quantity at your shop, the name or the selling price.' }),
+    retail({ id: 'shops', target: 'item-page-shops', title: 'In stock in each shop', body: 'Your shop is first. The others are under it, one line each.' }),
     retail({ id: 'filters', target: 'item-page-filters', title: 'Narrow the list', body: 'Choose one shop, or the first and last day, to see only those movements.' }),
     retail({ id: 'moves', target: 'item-page-moves', title: 'Check the count', body: 'Every delivery, sale, move, use, damage and count, newest first. Each line shows what the shop held just after it.' }),
   ],

@@ -30,10 +30,10 @@ describe('the running out words', () => {
   });
 
   it('says the shop, what is left, what is on order and the pace', () => {
-    expect(lineFacts(CARTON_LINE)).toBe('Test Shop 01: 2 piece left, sells about 4.667 a week');
-    expect(lineFacts(PIECE_LINE)).toBe('Test Shop 02: 0 piece left, 5 on order, sells about 1 a week');
+    expect(lineFacts(CARTON_LINE)).toBe('Test Shop 01: 2 pieces left, sells about 4.667 a week');
+    expect(lineFacts(PIECE_LINE)).toBe('Test Shop 02: 0 pieces left, 5 on order, sells about 1 a week');
     // Out for the whole 8 weeks: still listed, and the line says why it sold nothing.
-    expect(lineFacts({ ...PIECE_LINE, on_order: '0.000', sold_per_week: '0.000' })).toBe('Test Shop 02: 0 piece left, none sold in 8 weeks while out');
+    expect(lineFacts({ ...PIECE_LINE, on_order: '0.000', sold_per_week: '0.000' })).toBe('Test Shop 02: 0 pieces left, none sold in 8 weeks while out');
   });
 
   it('says a carton with what it holds, and a typed number changes it', () => {

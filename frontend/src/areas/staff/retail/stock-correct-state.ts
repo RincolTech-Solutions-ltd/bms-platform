@@ -1,5 +1,6 @@
 import type { StockMovement } from '../../../api/retail';
 import { milliOf, parseCount, qtyString, showQty } from './maths';
+import { qtyWords } from './units-state';
 
 // Correcting the quantity of an item on the stock list (issue #351, ADR-044). The server decides; these helpers only prepare the
 // request and put the answers in plain words.
@@ -7,8 +8,8 @@ import { milliOf, parseCount, qtyString, showQty } from './maths';
 export type ReasonCode = 'entry_mistake' | 'miscount';
 
 export const REASONS: { value: ReasonCode; label: string }[] = [
-  { value: 'entry_mistake', label: 'Entry mistake: I typed it wrongly' },
-  { value: 'miscount', label: 'Miscount: I counted it wrongly' },
+  { value: 'entry_mistake', label: 'I typed it wrongly' },
+  { value: 'miscount', label: 'I counted it wrongly' },
 ];
 
 /** Why the typed quantity cannot be sent, or null when it can. */
@@ -25,7 +26,7 @@ export function differenceWords(typed: string, current: string, unit: string | u
   if (milli === null || milli === milliOf(current)) return null;
   const difference = milli - milliOf(current);
   const amount = showQty(qtyString(Math.abs(difference)));
-  return `That ${difference < 0 ? 'takes away' : 'adds'} ${amount}${unit ? ` ${unit}` : ''}.`;
+  return `That ${difference < 0 ? 'takes away' : 'adds'} ${qtyWords(amount, unit)}.`;
 }
 
 /** The request body for the right quantity. */
@@ -62,9 +63,9 @@ export function movementTitle(m: StockMovement): string {
   return KIND[m.kind ?? ''] ?? (m.kind ?? '');
 }
 
-/** "+10" or "-4", never a bare number, so a line shows which way the stock moved. */
-export function signedQty(m: StockMovement): string {
-  const qty = showQty(m.qty ?? '0');
+/** "+10 rolls" or "-4 rolls", never a bare number, so a line shows which way the stock moved. */
+export function signedQty(m: StockMovement, unit?: string): string {
+  const qty = qtyWords(m.qty ?? '0', unit);
   return qty.startsWith('-') ? qty : `+${qty}`;
 }
 

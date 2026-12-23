@@ -1017,7 +1017,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   `page-approval-rules`), "Sent for approval" on the void, the correction and the expense, the action in words on Approvals, and
   the returns Hint on Retail settings links to the returns row (#575). Tests: `ApprovalRulesIT`, `RetailApprovalRulesIT`,
   `ApprovalsIT`, `RetailReturnsIT`, `RetailSaleWriteOffIT`, `RetailTradePurchasingIT`, `approval-rules.dom.test.tsx`,
-  `expenses-waiting.dom.test.tsx`, `stock-correct.dom.test.tsx`, `sale-actions.dom.test.tsx`, `return-new.dom.test.tsx`.
+  `expenses-waiting.dom.test.tsx`, `change-item.dom.test.tsx`, `sale-actions.dom.test.tsx`, `return-new.dom.test.tsx`.
 - **Built (the kind of business, issue #424, ADR-092, FR-RET-33):** migration `V103`, no new permission. The Retail settings
   profile becomes "What kind of business is this?": `shops` (Shops only, the default), `stores_and_shops`, `wholesale` and
   `wholesale_and_shops`, each a preset of the six switches it governs (`BusinessTypes` in `retail.manifest`: packs, price lists,
@@ -1057,6 +1057,12 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   Add an item on a phone; `AddHere` (`screen-link.tsx`) is the round + for a form on the page itself, and
   `retail/phone-list.tsx` holds what these lists share. `ListHeader` leaves the chips row out when there is nothing to filter.
   Tests: `shop-lists-phone.dom.test.tsx`, `layout/shop-lists.layout.test.ts`.
+- **Built (Change an item in one sheet, issue #1472, FR-RET-46, ADR-044 as amended):** PWA only, no migration, no API change, no
+  permission. `ChangeItem` (`retail/change-item.tsx`) is the button and its sheet on My stock, the item's page and Items; it takes the place of
+  `stock-correct.tsx`. It saves with `retail.correctStock`, `saveOver` with `retail.updateProduct`, and `saveOver` with `priceOver`
+  (`catalogue-products.tsx`, shared with the price form and its offline entry), one after another, the later over the version the earlier left.
+  The item's page has the one-row bar, follows the shop chosen at the top, and is no longer in `ALL_SHOPS_PAGES`. Quantities with a unit go
+  through `qtyWords`. Tests: `change-item.dom.test.tsx`, `item-page.dom.test.tsx`, `layout/item-page.layout.test.ts`.
 - **Built (My stock by category in one line, issue #1444, FR-UXN-19):** PWA only, no migration, no API change, no permission. On a
   phone `GroupedStock` draws `WorthLines` (`retail/stock-worth.tsx`) and gives the amounts' widths to `WorthHeadings` in `ListHeader`;
   `PickMenu` (`app/ui/PickMenu.tsx`) is the one-tap menu, `GroupPick` (`retail/group-pick.tsx`) the same for `ListGroupBy` and the

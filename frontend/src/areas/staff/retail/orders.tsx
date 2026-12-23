@@ -1,3 +1,4 @@
+import { qtyWords } from './units-state';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute } from '@tanstack/react-router';
 import { createContext, useContext, useEffect, useMemo, useState, type Dispatch, type SetStateAction } from 'react';
@@ -213,7 +214,7 @@ export function OrderSummary({ order, branchName }: { order: Order; branchName?:
       </p>
       <ul style={{ listStyle: 'none', padding: 0 }}>
         {(order.lines ?? []).map((l) => (
-          <li key={l.line_no} className="hint">{l.qty} {l.unit} <ItemLink productId={l.product_id}>{l.description}</ItemLink> at <Amounts>{money(l.unit_price_minor ?? 0)}</Amounts> = <Amounts>{money(l.line_total_minor ?? 0)}</Amounts></li>
+          <li key={l.line_no} className="hint">{qtyWords(l.qty ?? '0', l.unit)} <ItemLink productId={l.product_id}>{l.description}</ItemLink> at <Amounts>{money(l.unit_price_minor ?? 0)}</Amounts> = <Amounts>{money(l.line_total_minor ?? 0)}</Amounts></li>
         ))}
       </ul>
       <p className="hint">Items <Amounts>{money(order.items_total_minor ?? 0)}</Amounts>, delivery <Amounts>{money(order.delivery_fee_minor ?? 0)}</Amounts>, <strong>total <Amounts>{money(order.total_minor ?? 0)}</Amounts></strong></p>

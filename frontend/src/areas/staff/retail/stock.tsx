@@ -15,7 +15,7 @@ import { lineTotalMinor, milliOf } from './maths';
 import { packsAndPiecesParts, type PackSize } from './units-state';
 import { EmptyState, SkeletonList } from '../../../components/states';
 import { BranchRequired, CategoryLabel, Gate, ItemPageLink, NoStockHere, Problem, money, useBranchView, useIsPhone, useProfitAccess } from './ui';
-import { CorrectItem, mayCorrect } from './stock-correct';
+import { ChangeItem, mayChange } from './change-item';
 import { useStaff } from '../context';
 import { ListPending, ShopNow, toTop, useTopOnSearch } from './phone-list';
 import { allOf, placesWord } from '../covers-words';
@@ -45,8 +45,8 @@ import { Amounts } from '../../../components/Amounts';
 /** Search and filters of a stock list, so its groups start again when they change (category-groups.tsx). */
 type Narrowing = { searching?: boolean; filterKey?: string; pending?: boolean; /** Under a group of the grouped view the items are one plain list (issue #350). */ flat?: boolean };
 
-/** Set by the stock page for one branch when the session may correct something there: each row then offers Correct (issue #351). */
-type Correctable = { branchId: string };
+/** Set by the stock page for one branch when the session may correct something there: each row then offers Change (issues #351 and #1472); no shop while every one is chosen. */
+type Correctable = { branchId: string | null };
 
 /** A category group's subtotal: its quantity when the items share a unit, and what it holds at the selling price. */
 function stockSubtotal(rows: { qty?: string; unit?: string; sell_minor?: number }[]): string {
@@ -83,7 +83,7 @@ const worthOf = (qtys: (string | undefined)[], r: { sell_minor?: number; cost_mi
 
 /**
  * My stock on a phone (issue #1395, ADR-216): the lines of Prices and stock, name, then quantity, buying price and selling price
- * under the header's columns. A line opens what a card used to hold: the category, each shop's quantity, the item and Correct.
+ * under the header's columns. A line opens what a card used to hold: the category, each shop's quantity, the item and Change.
  */
 export function StockLines({ data, showCost, showValue = false, correctable, elsewhere, first, onHeads }: {
   data: StockRow[] | AllBranchesStock;
@@ -131,23 +131,12 @@ export function StockLines({ data, showCost, showValue = false, correctable, els
         {row && shopsOf(row) && <ShopQuantities row={row} />}
         {line.shops && <ShopLines line={line} />}
         <OpenItem line={line} />
-        {row && branchId !== undefined && <CorrectHere row={row} branchId={branchId} />}
+        {branchId !== undefined && <ChangeItem main productId={line.id} name={line.name} branchId={branchId} />}
       </>
     );
   }, [data, branchId]);
   if (!some) return <EmptyState title="No items found.">Try another name or code, or buy stock to add items.</EmptyState>;
   return <div className="ps"><PhoneLines lines={lines} columns={columns} open={open} onToggle={toggle} detail={detail} /></div>;
-}
-
-/** Correct in an opened line (issue #351): the button, and under it what may be put right. */
-function CorrectHere({ row, branchId }: { row: StockRow; branchId: string }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <button type="button" className="btn-sm" aria-expanded={open} aria-label={`Correct ${row.description}`} onClick={() => setOpen(!open)}>Correct</button>
-      {open && <CorrectItem row={row} branchId={branchId} onClose={() => setOpen(false)} />}
-    </>
-  );
 }
 
 /** One shop's stock on a laptop: a table. A phone draws StockLines. */
@@ -162,21 +151,16 @@ export function StockTable({ rows, showCost, searching = false, filterKey = '', 
     const at = noneHere(r.qty) && !shopsOf(r) ? elsewhere?.get(r.product_id ?? '') : undefined;
     return at && <ElsewhereNote at={at} id={r.product_id ?? ''} />;
   };
-  const [corrected, setCorrected] = useState<string | null>(null);
   const g = useCategoryGroups({ screen: 'stock', items: rows, categoryOf: (r) => r.category, subtotalOf: stockSubtotal, resetKey: filterKey, searching, pending });
   const grouping = g.active && !flat;
   if (rows.length === 0) return <EmptyState title="No items found.">Try another name or code, or buy stock to add items.</EmptyState>;
-  const correct = (r: StockRow) => (
-    <button type="button" className="btn-sm" aria-expanded={corrected === r.product_id} aria-label={`Correct ${r.description}`} onClick={() => setCorrected(corrected === r.product_id ? null : (r.product_id ?? null))}>Correct</button>
-  );
-  const columns = 3 + (!grouping ? 1 : 0) + (showCost ? 1 : 0);
   const row = (r: StockRow) => (
     <Fragment key={r.product_id}>
       <tr>
         <td>
           {r.description}
           <div><ItemPageLink productId={r.product_id} name={r.description} /></div>
-          {correctable && <div>{correct(r)}</div>}
+          {correctable && <div><ChangeItem productId={r.product_id ?? ''} name={r.description ?? ''} branchId={correctable.branchId} /></div>}
         </td>
         {!grouping && <td>{r.category}</td>}
         <td className={r.standard_pack ? 'num qty-packs' : 'num'}>
@@ -188,9 +172,6 @@ export function StockTable({ rows, showCost, searching = false, filterKey = '', 
         {showCost && <td className="num">{r.cost_minor !== undefined ? money(r.cost_minor) : ''}</td>}
         <td className="num">{r.sell_minor !== undefined ? money(r.sell_minor) : ''}</td>
       </tr>
-      {correctable && corrected === r.product_id && (
-        <tr className="row-detail"><td colSpan={columns}><CorrectItem row={r} branchId={correctable.branchId} onClose={() => setCorrected(null)} /></td></tr>
-      )}
     </Fragment>
   );
   return (
@@ -274,7 +255,7 @@ function worthWords(qtys: (string | undefined)[], sell?: number, cost?: number):
 }
 
 /** All branches on a wide screen: a column per branch and a total, the negative flag on each cell; with showValue each cell's worth. */
-export function AllBranchesTable({ data, showCost: mayCost, showValue: askedValue = false, searching = false, filterKey = '', pending = false, flat = false }: { data: AllBranchesStock; showCost: boolean; showValue?: boolean } & Narrowing) {
+export function AllBranchesTable({ data, showCost: mayCost, showValue: askedValue = false, searching = false, filterKey = '', pending = false, flat = false, correctable }: { data: AllBranchesStock; showCost: boolean; showValue?: boolean; correctable?: Correctable } & Narrowing) {
   const showCost = mayCost && data.items.some((r) => r.cost_minor !== undefined);
   // Only a reader of costs sees what the stock is worth (ADR-055).
   const showValue = askedValue && mayCost;
@@ -283,7 +264,7 @@ export function AllBranchesTable({ data, showCost: mayCost, showValue: askedValu
   if (data.items.length === 0) return <EmptyState title="No items found.">Try another name or code, or buy stock to add items.</EmptyState>;
   const row = (r: AllBranchesStock['items'][number]) => (
     <tr key={r.product_id}>
-      <td>{r.description}{!grouping && <><br /><CategoryLabel category={r.category} /></>}<div><ItemPageLink productId={r.product_id} name={r.description} /></div></td>
+      <td>{r.description}{!grouping && <><br /><CategoryLabel category={r.category} /></>}<div><ItemPageLink productId={r.product_id} name={r.description} /></div>{correctable && <div><ChangeItem productId={r.product_id ?? ''} name={r.description ?? ''} branchId={correctable.branchId} /></div>}</td>
       <td className={r.standard_pack ? 'num qty-packs' : 'num'}><strong><Qty qty={r.total_qty ?? '0'} unit={r.unit} negative={r.negative} pack={r.standard_pack} /></strong>{showValue && <ValueLine qtys={r.balances?.length ? r.balances.map((c) => c.qty) : [r.total_qty]} sell={r.sell_minor} cost={showCost ? r.cost_minor : undefined} />}</td>
       {(r.balances ?? []).map((c) => (
         <td key={c.branch_id} className={r.standard_pack ? 'num qty-packs' : 'num'}><Qty qty={c.qty ?? '0'} unit={r.standard_pack ? r.unit : undefined} negative={c.negative} pack={r.standard_pack} />{showValue && <ValueLine qtys={[c.qty]} sell={r.sell_minor} cost={showCost ? r.cost_minor : undefined} />}</td>
@@ -336,7 +317,7 @@ export function StockLevelFilter({ level, onChange }: { level: StockShow; onChan
   );
 }
 
-/** The items of an opened group of the grouped view (issue #350): the same tables as the flat list, filtered by what was opened, so Correct works here. */
+/** The items of an opened group of the grouped view (issue #350): the same tables as the flat list, filtered by what was opened, so Change works here. */
 function StockRows({ sel, filter, all, branchId, onHeads }: { sel: ListSelection; filter: StockFilter; all: boolean; branchId: string | null; onHeads: (heads: Heads | null) => void }) {
   const { me } = useStaff();
   const canProfit = useProfitAccess();
@@ -363,9 +344,9 @@ function StockRows({ sel, filter, all, branchId, onHeads }: { sel: ListSelection
       {result.isPending && <SkeletonList label="Loading stock" />}
       <Problem error={result.error} />
       {branch !== null && one.data && (phone
-        ? <StockLines data={one.data} showCost={canProfit} correctable={mayCorrect(me, branch) ? { branchId: branch } : undefined} elsewhere={elsewhere} onHeads={onHeads} />
-        : <StockTable rows={one.data} showCost={canProfit} flat filterKey={key} correctable={mayCorrect(me, branch) ? { branchId: branch } : undefined} elsewhere={elsewhere} />)}
-      {branch === null && many.data && (phone ? <StockLines data={many.data} showCost={canProfit} onHeads={onHeads} /> : <AllBranchesTable data={many.data} showCost={canProfit} flat filterKey={key} />)}
+        ? <StockLines data={one.data} showCost={canProfit} correctable={mayChange(me, branch) ? { branchId: branch } : undefined} elsewhere={elsewhere} onHeads={onHeads} />
+        : <StockTable rows={one.data} showCost={canProfit} flat filterKey={key} correctable={mayChange(me, branch) ? { branchId: branch } : undefined} elsewhere={elsewhere} />)}
+      {branch === null && many.data && (phone ? <StockLines data={many.data} showCost={canProfit} correctable={mayChange(me, null) ? { branchId: null } : undefined} onHeads={onHeads} /> : <AllBranchesTable data={many.data} showCost={canProfit} correctable={mayChange(me, null) ? { branchId: null } : undefined} flat filterKey={key} />)}
     </>
   );
 }
@@ -472,7 +453,7 @@ export function StockPage() {
   useCrumbTail(all ? 'By location' : undefined);
   const stockFilter: StockFilter = { query, categoryId, negativeOnly, level, includeClosed: showClosed, includeInactive: showInactive };
   const shopChosen = !all && branchId !== null;
-  const correctable = mayCorrect(me, branchId) && branchId !== null ? { branchId } : undefined;
+  const correctable = mayChange(me, branchId) && (all || branchId !== null) ? { branchId } : undefined;
   const narrowing = { pending: result.isPlaceholderData, searching: query !== '', filterKey: [all ? 'all' : branchId, query, categoryId, negativeOnly, level, showInactive].join('|') };
   const closedHidden = !quiet && all && !grouped && !showClosed ? (many.data?.closed_branches ?? 0) : 0;
   // The same controls on a laptop's page and in a phone's Filter sheet (issue #1395).
@@ -654,7 +635,7 @@ export function StockPage() {
         {!all && oneRows && (phone
           ? <StockLines key={match} first={fromAddress.item} data={oneRows} showCost={canProfit} correctable={correctable} elsewhere={elsewhere} onHeads={setHeads} />
           : <StockTable rows={oneRows} showCost={canProfit} correctable={correctable} elsewhere={elsewhere} {...narrowing} />)}
-        {all && manyData && (phone ? <StockLines key={match} first={fromAddress.item} data={manyData} showCost={canProfit} showValue={showValue && canProfit} onHeads={setHeads} /> : <AllBranchesTable data={manyData} showCost={canProfit} showValue={showValue && canProfit} {...narrowing} />)}
+        {all && manyData && (phone ? <StockLines key={match} first={fromAddress.item} data={manyData} showCost={canProfit} correctable={correctable} showValue={showValue && canProfit} onHeads={setHeads} /> : <AllBranchesTable data={manyData} showCost={canProfit} correctable={correctable} showValue={showValue && canProfit} {...narrowing} />)}
       </SearchResults>
       </div>
       )}

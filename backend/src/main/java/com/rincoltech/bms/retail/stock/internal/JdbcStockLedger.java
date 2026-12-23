@@ -206,7 +206,7 @@ class JdbcStockLedger implements StockLedger {
                     "average_cost_negative",
                     itemName(productId) + ": this would leave the rest of the stock at this branch at a cost below"
                             + " zero, because some of it was sold or moved at a higher average since. It cannot be done"
-                            + " here. Use Correct the quantity on the stock list, or count the stock.");
+                            + " here. Use Change on the item in My stock, or count the stock.");
         }
         if (a.averageMinor() > RetailCatalogue.MAX_AMOUNT_MINOR) {
             throw ApiException.rule(

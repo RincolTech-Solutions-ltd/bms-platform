@@ -56,7 +56,7 @@ function wrap(ui: ReactElement) {
 
 describe('Past usage and damage', () => {
   it('words the quantity with its unit and no minus sign, and costs it only with a unit cost', () => {
-    expect(takenOut(damaged)).toBe('0.5 litre');
+    expect(takenOut(damaged)).toBe('0.5 litres');
     expect(costOf(used)).toBe(3000);
     expect(costOf(damaged)).toBeNull();
   });

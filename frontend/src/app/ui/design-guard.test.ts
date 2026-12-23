@@ -1056,7 +1056,6 @@ export const PICKER_ALLOWLIST: Record<string, string> = {
   'areas/staff/retail/category-picker.tsx combobox': 'records',
   'areas/staff/retail/category-picker.tsx combobox #2': 'records',
   'areas/staff/retail/category-picker.tsx listbox': 'records',
-  'areas/staff/retail/stock-correct.tsx select choices': 'records',
   'areas/staff/retail/suppliers.tsx datalist': 'records',
   'areas/staff/imports/run.tsx datalist': 'records',
   // Area 2, branches and shops.
@@ -1069,6 +1068,7 @@ export const PICKER_ALLOWLIST: Record<string, string> = {
   'areas/staff/retail/return-new.tsx select branches.filter((b) => b.stocks_goods !== false)': 'branches',
   'areas/staff/retail/return-new.tsx select tills': 'branches',
   'areas/staff/retail/item-page.tsx select shops': 'branches',
+  'areas/staff/retail/change-item.tsx select shops': 'branches',
   'areas/staff/retail/transfer.tsx select destinations': 'branches',
   'areas/staff/lending/member-form.tsx SelectField allowed.map((b) => ({ value: b.id ?? \'\', label: branchLabel(': 'branches',
   // Area 3, packs and units of an item.

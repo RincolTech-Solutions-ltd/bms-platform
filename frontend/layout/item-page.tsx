@@ -3,7 +3,8 @@ import { RouterContextProvider } from '@tanstack/react-router';
 import { createRoot } from 'react-dom/client';
 import type { Me } from '../src/api/client';
 import type { ItemStock } from '../src/api/item-page';
-import { businessToday, type StockMovement } from '../src/api/retail';
+import { itemPageApi } from '../src/api/item-page';
+import { businessToday, retail, type Product, type StockMovement } from '../src/api/retail';
 import { mockMe } from '../src/api/retail-mock';
 import { StaffContext } from '../src/areas/staff/context';
 import { ItemPageView, movementsKey } from '../src/areas/staff/retail/item-page';
@@ -20,7 +21,8 @@ const query = new URLSearchParams(window.location.search);
 document.documentElement.style.fontSize = `${16 * Number(query.get('font') ?? '1')}px`;
 const cost = query.get('seller') !== '1';
 
-const me = { ...mockMe(cost ? 'admin' : 'sales'), tours: { 'tours-off': { status: 'dismissed', version: 1 } } } as unknown as Me;
+const base = mockMe(cost ? 'admin' : 'sales');
+const me = { ...base, require_change_reasons: query.get('reasons') === '1', branches: (base.branches ?? []).map((b, i) => ({ ...b, id: `b${i + 1}`, name: i === 0 ? 'Test Main Shop on the Long Market Street Opposite the Bus Park' : 'Test Back Store' })), tours: { 'tours-off': { status: 'dismissed', version: 1 } } } as unknown as Me;
 const branch = me.branches?.[0]?.id ?? '';
 const today = businessToday();
 const at = `${today}T09:00:00Z`;
@@ -39,7 +41,13 @@ const rows: StockMovement[] = [
   { id: 'm3', at, branch_id: 'b1', product_id: 'p1', unit: 'piece', kind: 'purchase', qty: '1235767.500', balance_after: '1235767.500', source_type: 'retail.purchase', historical: false, ...money(154470937500) },
 ];
 const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
-client.setQueryData(movementsKey('p1', '', '', ''),{ pages: [{ items: rows, next_cursor: 'more' }], pageParams: [''] });
+// ?all=1: every shop is chosen; else the page is of the first one, with its own movements.
+const all = query.get('all') === '1';
+client.setQueryData(movementsKey('p1', all ? '' : 'b1', '', ''), { pages: [{ items: rows, next_cursor: 'more' }], pageParams: [''] });
+// Change reads the item afresh: stand-ins, with an amount of nine digits.
+const product: Product = { id: 'p1', code: item.code, description: item.description, category: item.category, category_id: 'c1', unit: 'piece', unit_id: 'u1', active: true, version: 3, sell_minor: 999_999_999, ...(cost ? { cost_minor: 125_000_000 } : {}) };
+Object.assign(retail, { getProduct: () => Promise.resolve(product), listPurchases: () => Promise.resolve({ items: [{ id: 'b1', status: 'posted', purchased_on: '2026-12-03', lines: [{ product_id: product.id, cost_minor: 125_000_000 }] }] }) });
+Object.assign(itemPageApi, { item: () => Promise.resolve(item) });
 const router = layoutRouter('/staff/retail/items/p1');
 
 createRoot(document.getElementById('root') as HTMLElement).render(
@@ -47,7 +55,7 @@ createRoot(document.getElementById('root') as HTMLElement).render(
     <QueryClientProvider client={client}>
       <StaffContext.Provider value={{ me, branch }}>
         <div className="app-shell"><div className="app-content"><div className="nav-layout"><div className="nav-layout-main">
-          <ItemPageView item={item} productId="p1" />
+          <ItemPageView item={item} productId="p1" branch={all ? undefined : 'b1'} />
         </div></div></div></div>
       </StaffContext.Provider>
     </QueryClientProvider>

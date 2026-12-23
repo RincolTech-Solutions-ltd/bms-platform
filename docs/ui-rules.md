@@ -635,3 +635,14 @@ back to what opened it.
     otherwise Not known yet, and when it was read. A list of years with one
     year in it has no All row. The choices a person takes are kept for them, by the name tapped, on that phone (`retail/remembered.ts`); days picked by hand
     are not. `layout/report-pages.layout.test.ts` measures every report at 412 by 915 and 360 by 760.
+
+## What is changed often is changed in one place (issue #1472)
+
+60. What a person changes daily of a record stands in one sheet behind one button, **Change**, wherever the record is shown, filled in with
+    what is there now (`ChangeItem`, `frontend/src/areas/staff/retail/change-item.tsx`: the quantity, the name and the selling price of an
+    item). It may be several saves underneath, each with its own right, version, key and approval. Only what was changed is sent, and what
+    it says afterwards names each part: saved, kept on this phone, waiting, or not saved and why. It never says Saved for all when a part
+    is not, and Saved of a part only once the server answered yes to that very change. When the answer is lost it reads what is there now, and
+    says **Not known yet** until the server has told it; it never blames someone else for the person's own save. Nothing that happens to the
+    internet takes away what was typed: the form stays open, and the lists behind it are read again when it closes. A figure the app works
+    out, such as the buying price, is shown with where it comes from and the way to change it, never as a field.

@@ -958,8 +958,8 @@ class PurchasingService implements QuickAddPurchase {
         if (repo.historical(id)) {
             throw ApiException.rule(
                     "purchase_historical",
-                    "This purchase was imported from the old records, so it cannot be voided here. Use Correct the quantity"
-                            + " on the stock list instead.");
+                    "This purchase was imported from the old records, so it cannot be voided here. Use Change on the item"
+                            + " in My stock instead.");
         }
         if (repo.paidAgainst(id)) {
             throw ApiException.rule(
@@ -981,7 +981,7 @@ class PurchasingService implements QuickAddPurchase {
                             "purchase_stock_moved",
                             p.description() + ": this purchase added " + plain(product.getValue()) + " " + p.unit()
                                     + " but only " + plain(onHand) + " are in stock there now, because some were sold,"
-                                    + " used or moved. It cannot be voided. Use Correct the quantity on the stock list,"
+                                    + " used or moved. It cannot be voided. Use Change on the item in My stock,"
                                     + " or count the stock.");
                 }
             }
