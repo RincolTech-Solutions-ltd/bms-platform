@@ -8,9 +8,10 @@ import { mockMe } from '../../api/retail-mock';
 import { router as appRouter } from '../../app/router';
 import { ListHeader } from '../../app/ui/ListHeader';
 import { OfflineProvider, type Offline } from '../../offline/offline-context';
-import { TourProvider } from '../../tour/host';
+import { TourProvider, query } from '../../tour/host';
 import { StaffContext } from './context';
 import { ASK_STATUS_KEY } from './help/ask';
+import { HomeTitle } from './home-title';
 import { PageTop } from './page-menu';
 import { StaffBar } from './route';
 
@@ -96,6 +97,36 @@ describe('the one-row bar of a phone list', () => {
       expect(document.querySelector('.staff-bar-list'), path).toBeNull();
       cleanup();
     }
+  });
+
+  it('is on Home and the shop\'s start page, joined to nothing, and a tour finds Refresh behind the account button (issue #1442)', () => {
+    const lender = { ...me, modules: ['lending'], permissions: ['lending.loans.read'] } as unknown as Me;
+    show('/staff', { who: lender });
+    expect(inBar()).toEqual(['menu-button', 'top-title', 'top-menu']);
+    expect(document.querySelector('.staff-bar-alone')).not.toBeNull();
+    expect(screen.queryByTestId('shop-here')).toBeNull();
+    expect(document.querySelector('.crumb-row')).toBeNull();
+    const account = screen.getByRole('button', { name: /^Menu for/ });
+    vi.stubGlobal('CSS', { escape: (value: string) => value });
+    expect(['refresh', 'feature-search'].map(query)).toEqual([account, account]);
+    fireEvent.click(account);
+    expect(query('refresh')?.closest('.top-menu-panel')).not.toBeNull();
+    cleanup();
+    show('/staff/retail');
+    expect(inBar()).toEqual(expect.arrayContaining(['menu-button', 'top-title', 'top-menu']));
+    expect(screen.queryByTestId('shop-here')).toBeNull();
+    cleanup();
+    show(STOCK);
+    expect(document.querySelector('.staff-bar-alone')).toBeNull();
+  });
+
+  it('draws no title on a start page on a phone and keeps it for a screen reader', () => {
+    const { rerender } = render(<HomeTitle title="Home" tour="staff-home-header" />);
+    expect(screen.getByRole('heading', { level: 1, name: 'Home' }).className).toBe('visually-hidden');
+    phone = false;
+    rerender(<HomeTitle key="wide" title="Home" tour="staff-home-header" />);
+    expect(screen.getByRole('heading', { level: 1, name: 'Home' }).className).toBe('');
+    expect(document.querySelector('[data-tour="staff-home-header"]')).not.toBeNull();
   });
 
   it('holds the menu, the shop and the account, and the shop is there once', () => {

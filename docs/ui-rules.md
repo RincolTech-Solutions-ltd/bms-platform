@@ -552,7 +552,8 @@ back to what opened it.
     over two lines. The other columns open in place under the row (a native `details`, a 48px line), with any action of that row.
     The full table stays from 720px and on paper, printed from a phone too. A page about a loan is headed by the borrower's name
     (ADR-218), and a page where money is decided never fills a gap with a guess: what could not be read is said. On a phone the
-    pages of one loan and one member have the one-row bar of rule 52 with the name within 100px of the top, and a loan has one main
+    pages of one loan and one member, and the start pages (Home and the shop's own, with no title drawn), have the one-row bar of
+    rule 52 with the name, or the first card, within 100px of the top, and a loan has one main
     action with the rarer ones under More (issue #1432).
     `loan-top.dom.test.tsx` and `layout/loan-pages.layout.test.ts`.
 
