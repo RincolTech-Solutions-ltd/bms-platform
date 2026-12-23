@@ -39,6 +39,11 @@ export interface SyncDeps {
   refreshSession(): Promise<boolean>;
   /** The last refresh got no answer at all (no network): a try to do again later, not a sign-in to ask for. */
   refreshUnreachable?(): boolean;
+  /**
+   * Our server answers the ping now, and the session with it (ADR-222). A try something else answered then counts as a try: this one
+   * record is being stopped on its way (a firewall rule), and its maker is told in the end, as for a record the server cannot take.
+   */
+  serverUp?(): Promise<boolean>;
   report(item: OutboxItem): Promise<Decision>;
   decisions(clientSaleIds: string[]): Promise<Decision[]>;
   now(): number;
@@ -391,6 +396,9 @@ export class SyncEngine {
     try {
       const answer = await this.deps.send(item);
       const outcome = item.entry ? classifyEntry(answer.status, answer.body, item.entry.kind) : classify(answer.status, answer.body);
+      if (outcome.kind === 'retry' && (answer.body as { code?: unknown } | null | undefined)?.code === 'app_updating' && (await this.deps.serverUp?.())) {
+        return { kind: 'retry', message: 'The server could not take it just now.', answered: true };
+      }
       // Issue #870: a list of items whose rows were skipped comes back with Fix, its stock never dropped quietly.
       const skipped = item.entry?.kind === 'items' && outcome.kind === 'sent' ? itemsSkipped(item.entry, answer.body) : null;
       return skipped ? { kind: 'refused', code: ITEMS_SKIPPED_CODE, message: skipped.message, fix: skipped.fix } : outcome;

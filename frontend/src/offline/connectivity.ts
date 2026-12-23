@@ -3,6 +3,8 @@
 // the browser saying online is believed once a ping answers. Issue #769: a ping with no answer within PING_TIMEOUT_MS, twice in
 // a row, counts as offline, since on a weak mobile connection a slow answer means a sale would hang.
 
+import { notOurServer } from './reach';
+
 export interface Connectivity {
   online(): boolean;
   subscribe(listener: () => void): () => void;
@@ -81,6 +83,7 @@ export const WRITE_DEADLINE_MS = 30_000;
 interface LiveConnectivity {
   miss(): void;
   hit(): void;
+  unreachable(): void;
   online(): boolean;
 }
 let live: LiveConnectivity | null = null;
@@ -111,6 +114,12 @@ export function noteRequestTimedOut(): void {
  * deadline never reaches this (the caller was already given up on); the next ping or request says online instead. */
 export function noteRequestAnswered(): void {
   live?.hit();
+}
+
+/** Something else answered in our server's place (ADR-222): the ping is asked at once, so the app is offline within seconds, not at the
+ * next half minute, and one bad answer beside a working server changes nothing. */
+export function noteServerUnreachable(): void {
+  live?.unreachable();
 }
 
 export interface ConnectivityDeps {
@@ -149,6 +158,12 @@ export function createConnectivity(deps: ConnectivityDeps): Connectivity {
   const hit = () => {
     if (deps.navigatorOnline()) set(true);
   };
+  let asking = false;
+  const unreachable = () => {
+    if (asking || !state) return;
+    asking = true;
+    void check().finally(() => (asking = false));
+  };
   const check = async () => {
     if (!deps.navigatorOnline()) {
       set(false);
@@ -178,7 +193,7 @@ export function createConnectivity(deps: ConnectivityDeps): Connectivity {
       stops.push(deps.addListener('offline', () => set(false)));
       stops.push(deps.addListener('online', () => void check()));
       stops.push(deps.every(() => void check(), PING_EVERY_MS));
-      registerLiveConnectivity({ miss, hit, online: () => state });
+      registerLiveConnectivity({ miss, hit, unreachable, online: () => state });
       stops.push(() => registerLiveConnectivity(null));
       if (deps.knownOffline?.()) set(false);
       void check();
@@ -198,8 +213,9 @@ export function browserConnectivity(knownOffline?: () => boolean): Connectivity 
       try {
         const response = await fetch('/healthz', { cache: 'no-store', signal });
         // Reading the server's time never turns an answered ping into a failed one.
-        if (response.ok) rememberOnline(response.headers?.get?.('Date') ?? null);
-        return response.ok;
+        const ours = response.ok && !notOurServer(response);
+        if (ours) rememberOnline(response.headers?.get?.('Date') ?? null);
+        return ours;
       } catch (e) {
         // The fetch cut off by its own 3 s limit is a slow ping, not a failed one, so it is pinged again (issue #769).
         const name = (e as { name?: string } | null)?.name;
