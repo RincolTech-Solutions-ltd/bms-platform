@@ -196,10 +196,10 @@ export function updateBody(before: Loan, d: ApplicationDraft): UpdateLoanBody {
   const was = draftOf(before);
   const c = currencyOf(before.currency);
   const body: UpdateLoanBody = {};
-  if (d.amount !== was.amount) body.requested_principal_minor = minor(d.amount, c) ?? undefined;
-  if (d.term !== was.term && count(d.term) !== null) body.requested_term_count = count(d.term) ?? undefined;
+  if (!sameSent('amount', d, was, c)) body.requested_principal_minor = minor(d.amount, c) ?? undefined;
+  if (!sameSent('term', d, was, c) && count(d.term) !== null) body.requested_term_count = count(d.term) ?? undefined;
   if (d.purpose !== was.purpose) body.purpose_category = d.purpose;
-  if (d.purposeText !== was.purposeText) body.purpose_text = d.purposeText.trim();
+  if (!sameSent('purposeText', d, was, c)) body.purpose_text = d.purposeText.trim();
   if (d.date !== was.date && d.date !== '') body.proposed_disbursement_date = d.date;
   return body;
 }
@@ -214,11 +214,61 @@ export function pledgesBody(d: ApplicationDraft, currency: string): PledgeInput[
 
 /** True when the guarantors or pledges to send differ from what the loan holds now. */
 export function partiesChanged(before: Loan | undefined, d: ApplicationDraft, currency: string): { guarantors: boolean; pledges: boolean } {
-  const heldG = (before?.guarantors ?? []).map((g) => ({ member_id: g.member_id, guaranteed_amount_minor: g.guaranteed_amount_minor, relationship: g.relationship ?? undefined }));
-  const heldP = (before?.collateral ?? []).map((p) => ({ collateral_id: p.collateral_id, pledged_value_minor: p.pledged_value_minor }));
+  const held = before ? draftOf(before) : blankApplication();
+  return { guarantors: !sameSent('guarantors', d, held, currency), pledges: !sameSent('pledges', d, held, currency) };
+}
+
+/** What an application's form can change. The member and the product of a draft are fixed. */
+const FIELDS = ['amount', 'term', 'purpose', 'purposeText', 'date', 'guarantors', 'pledges'] as const;
+export type ApplicationField = (typeof FIELDS)[number];
+
+const inOrder = <T,>(rows: T[], id: (row: T) => string | undefined): T[] => [...rows].sort((a, b) => ((id(a) ?? '') < (id(b) ?? '') ? -1 : 1));
+
+/** A field as it is sent, so "450000" and "450,000", or a guarantor by name and by number, are the same. */
+export function sentOf(key: ApplicationField, d: ApplicationDraft, currency: string): unknown {
+  switch (key) {
+    case 'amount': return minor(d.amount, currency) ?? d.amount.trim();
+    case 'term': return count(d.term) ?? d.term.trim();
+    // As sets: the server gives the rows of one save back in any order.
+    case 'guarantors': return inOrder(guarantorsBody(d, currency), (g) => g.member_id);
+    case 'pledges': return inOrder(pledgesBody(d, currency), (p) => p.collateral_id);
+    default: return d[key].trim();
+  }
+}
+export const sameSent = (key: ApplicationField, a: ApplicationDraft, b: ApplicationDraft, currency: string): boolean => JSON.stringify(sentOf(key, a, currency)) === JSON.stringify(sentOf(key, b, currency));
+
+/**
+ * The newest draft (`now`) under what was typed (issue #1455). `opened` is the application as the person found it, `saved` the last one
+ * this form knows the server had, with what the server filled in itself (the product's usual time). A field left alone takes the newest
+ * (`taken` when someone else changed it since `saved`). A typed one always stays as typed, and is a clash when
+ * someone else saved another value for it since: the person chooses. The same value on both sides is neither, as after an own save
+ * whose answer was lost.
+ */
+export function mergeApplication(opened: ApplicationDraft, saved: ApplicationDraft, mine: ApplicationDraft, latest: ApplicationDraft, currency: string) {
+  // The loan names a guarantor by number and an item by kind: the words this form already has for them stay.
+  const names = new Map([...opened.guarantors, ...mine.guarantors].map((g) => [g.memberId, g.name]));
+  const labels = new Map([...opened.pledges, ...mine.pledges].map((p) => [p.collateralId, p.label]));
+  const named = (d: ApplicationDraft): ApplicationDraft => ({
+    ...d,
+    guarantors: d.guarantors.map((g) => ({ ...g, name: names.get(g.memberId) ?? g.name })),
+    pledges: d.pledges.map((p) => ({ ...p, label: labels.get(p.collateralId) ?? p.label })),
+  });
+  const now = named(latest);
+  const same = (key: ApplicationField, a: ApplicationDraft, b: ApplicationDraft) => sameSent(key, a, b, currency);
+  // An empty time or day cannot be sent: the server keeps its own, so there is nothing of the person's to keep or to choose.
+  const unsaid = (key: ApplicationField) => (key === 'term' || key === 'date') && mine[key].trim() === '';
+  const typed = FIELDS.filter((key) => !unsaid(key) && !same(key, mine, opened));
+  const differs = FIELDS.filter((key) => !same(key, mine, now));
+  const lost = differs.filter((key) => typed.includes(key));
+  const pick = (keys: readonly ApplicationField[], from: ApplicationDraft) => Object.fromEntries(keys.map((key) => [key, from[key]]));
   return {
-    guarantors: JSON.stringify(heldG) !== JSON.stringify(guarantorsBody(d, currency)),
-    pledges: JSON.stringify(heldP) !== JSON.stringify(pledgesBody(d, currency)),
+    now,
+    was: named(saved),
+    draft: { ...now, ...pick(lost, mine) } as ApplicationDraft,
+    opened: { ...now, ...pick(typed, opened) } as ApplicationDraft,
+    clashes: lost.filter((key) => !same(key, now, saved)),
+    taken: differs.filter((key) => !typed.includes(key) && !same(key, now, saved)),
+    lost,
   };
 }
 

@@ -33,7 +33,7 @@ vi.mock('@tanstack/react-router', async (original) => {
   };
 });
 
-const { AskBusiness } = await import('./ask-business');
+const { AskBusiness, UNDO_MS, sidesClass } = await import('./ask-business');
 
 const LOAN = '55555555-5555-4555-8555-555555555555';
 
@@ -158,6 +158,37 @@ describe('Ask your business', () => {
     } finally {
       notifyManager.setScheduler((run) => setTimeout(run, 0));
     }
+  });
+
+  it('shows two periods as a small table, each named once, with the way to the page under it', async () => {
+    server.ask.mockResolvedValueOnce(answer({
+      figure: 'UGX 700,000 owed to you',
+      lines: [{
+        text: 'This is what you made:',
+        table: { currency: 'UGX', heads: ['2025 up to 23 December', '2026 up to 23 December'], rows: [{ label: 'Earned', amounts: ['872,156', '42,411,145'] }, { label: 'Left over', amounts: ['-127,844', '40,411,145'] }] },
+        rows: [{ text: 'Main reason: interest collected rose by UGX 41,538,989', link: null }],
+        link: { screen: 'performance' },
+      }],
+    }));
+    show();
+    await type('compare 2025 with 2026');
+    const table = within(await screen.findByRole('table', { name: 'This is what you made:' }));
+    expect(table.getAllByRole('columnheader').map((c) => c.textContent)).toEqual(['UGX', '2025 up to 23 December', '2026 up to 23 December']);
+    expect(table.getByRole('row', { name: /^Earned/ }).textContent).toBe('Earned872,15642,411,145');
+    expect(table.getAllByText(/up to 23 December/)).toHaveLength(2);
+    expect(screen.getByText(/^Main reason/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Open How my lending is doing' }).getAttribute('href')).toBe('/staff/lending/performance');
+    // One fact beside the large amount.
+    expect(document.querySelector('.ask-figure')?.textContent).toBe('UGX 700,000 owed to you');
+  });
+
+  it('lays a table out by its longest amount', () => {
+    const of = (heads: number, ...amounts: string[]) => sidesClass({ currency: 'UGX', heads: Array.from({ length: heads }, (_, i) => `${i}`), rows: [{ label: 'Earned', amounts }] });
+    expect(of(2, '872,156', '-42,411,145')).toBe('ask-sides');
+    expect(of(2, '1', '1,242,411,145')).toBe('ask-sides ask-sides-under');
+    expect(of(2, '1', '-1,242,411,145')).toBe('ask-sides ask-sides-under ask-sides-long');
+    expect(of(3, '1', '842,411,145', '2')).toBe('ask-sides ask-sides-under ask-sides-three');
+    expect(of(3, '1', '-842,411,145', '2')).toBe('ask-sides ask-sides-lines');
   });
 
   it('keeps the answers and the conversation while a loan is open', async () => {
@@ -349,16 +380,117 @@ describe('Ask your business', () => {
   });
 
   it('marks any answer as wrong once, also one that says it cannot, and says what the server did', async () => {
-    server.wrong.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
-    server.ask.mockResolvedValueOnce(answer({ kind: 'cannot', figure: null, before: 'I cannot find that in the records I can look up.', lines: [], step: null, notes: [], next: [] }));
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      server.wrong.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+      server.ask.mockResolvedValueOnce(answer({ kind: 'cannot', figure: null, before: 'I cannot find that in the records I can look up.', lines: [], step: null, notes: [], next: [] }));
+      show();
+      await type('who is late');
+      fireEvent.click(await screen.findByRole('button', { name: 'This answer is wrong' }));
+      expect(screen.getByText('Marked as wrong.')).toBeTruthy();
+      expect(server.wrong).not.toHaveBeenCalled();
+      await act(() => vi.advanceTimersByTimeAsync(UNDO_MS));
+      expect(await screen.findByText(/We have noted that this answer is wrong/)).toBeTruthy();
+      expect(server.wrong).toHaveBeenCalledWith('q-1');
+      await type('and who is not');
+      fireEvent.click(await screen.findByRole('button', { name: 'This answer is wrong' }));
+      await act(() => vi.advanceTimersByTimeAsync(UNDO_MS));
+      expect(await screen.findByText(/We could not mark this answer/)).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('takes a mark back for a few seconds, and sends it at once when the person leaves', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      server.wrong.mockResolvedValue(true);
+      const page = show();
+      await type('who is late');
+      fireEvent.click(await screen.findByRole('button', { name: 'This answer is wrong' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+      await act(() => vi.advanceTimersByTimeAsync(UNDO_MS * 2));
+      expect(server.wrong).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: 'This answer is wrong' }));
+      page.unmount();
+      expect(server.wrong).toHaveBeenCalledTimes(1);
+      window.dispatchEvent(new Event('pagehide'));
+      expect(server.wrong).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the focus on Undo, on the button after it, and never drops it to the top of the page', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      server.wrong.mockResolvedValue(true);
+      show();
+      await type('who is late');
+      const mark = () => screen.getByRole('button', { name: 'This answer is wrong' });
+      await screen.findByRole('button', { name: 'This answer is wrong' });
+      const press = (b: HTMLElement) => { b.focus(); fireEvent.click(b); };
+      press(mark());
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Undo' }));
+      press(screen.getByRole('button', { name: 'Undo' }));
+      expect(document.activeElement).toBe(mark());
+      press(mark());
+      await act(() => vi.advanceTimersByTimeAsync(UNDO_MS));
+      await screen.findByText(/We have noted that this answer is wrong/);
+      expect(document.activeElement?.className).toBe('ask-wrong');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each(['visibilitychange', 'pagehide'])('sends a mark once, at once, when the app is put away or closed (%s)', async (event) => {
+    server.wrong.mockResolvedValue(true);
     show();
     await type('who is late');
     fireEvent.click(await screen.findByRole('button', { name: 'This answer is wrong' }));
-    expect(await screen.findByText(/We have noted that this answer is wrong/)).toBeTruthy();
-    expect(server.wrong).toHaveBeenCalledWith('q-1');
-    await type('and who is not');
-    fireEvent.click(await screen.findByRole('button', { name: 'This answer is wrong' }));
-    expect(await screen.findByText(/We could not mark this answer/)).toBeTruthy();
+    const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    await act(async () => { (event === 'pagehide' ? window : document).dispatchEvent(new Event(event)); });
+    await act(async () => { window.dispatchEvent(new Event('pagehide')); });
+    expect(server.wrong).toHaveBeenCalledTimes(1);
+    hidden.mockRestore();
+  });
+
+  it('switches off what asks or marks while a question runs, each in its place, and hears no second tap of the same finger', async () => {
+    server.wrong.mockResolvedValue(true);
+    show();
+    await type('who is late');
+    await screen.findByRole('article', { name: 'Answer to: who is late' });
+    const gone = vi.fn();
+    const before = window.HTMLElement.prototype.scrollIntoView;
+    window.HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) { gone(this.className); };
+    try {
+      const two = later();
+      const offered = screen.getByRole('button', { name: 'Is late money growing?' });
+      fireEvent.click(offered);
+      expect(gone).toHaveBeenCalledWith('ask-work');
+      for (const name of ['Is late money growing?', 'Who has not paid this month?', 'This answer is wrong', 'Clear the answers']) {
+        expect((screen.getByRole('button', { name }) as HTMLButtonElement).disabled, name).toBe(true);
+      }
+      // Under the finger there is a loan now: this tap was not meant for it. A key press on it is.
+      const loan = screen.getByRole('link', { name: /^Call Test Borrower 01/ });
+      expect(fireEvent.click(loan, { detail: 1 })).toBe(false);
+      await waitFor(() => expect(server.ask).toHaveBeenCalledTimes(2));
+      // Stop is heard from the start.
+      const stop = vi.spyOn(AbortController.prototype, 'abort');
+      fireEvent.click(screen.getByRole('button', { name: 'Stop' }), { detail: 1 });
+      expect(stop).toHaveBeenCalled();
+      stop.mockRestore();
+      await two.give(answer({ question_id: 'q-2' }));
+      const shown = within(await screen.findByRole('article', { name: 'Answer to: Is late money growing?' }));
+      const wrong = shown.getByRole('button', { name: 'This answer is wrong' }) as HTMLButtonElement;
+      await waitFor(() => expect(wrong.disabled).toBe(false));
+      fireEvent.click(wrong, { detail: 2 });
+      expect(screen.queryByText('Marked as wrong.')).toBeNull();
+      fireEvent.click(wrong);
+      expect(screen.getByText('Marked as wrong.')).toBeTruthy();
+    } finally {
+      window.HTMLElement.prototype.scrollIntoView = before;
+    }
   });
 
   it('is not drawn where it is not offered, and says so plainly when the day is used up', async () => {

@@ -153,5 +153,7 @@ describe('the AI assistant settings', () => {
     expect(html).toContain('Questions to Ask your business today: 12 used, 28 left.');
     expect(html).not.toContain('Used today');
     expect(html).toContain('This limit is for Explain this only; 0 stops it.');
+    expect(html).toContain('Most that Explain this may use in a day');
+    expect(html).not.toContain('Tokens a day');
   });
 });
