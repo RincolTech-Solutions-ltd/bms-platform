@@ -328,6 +328,14 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   Follow-up (issue #1073): the live check also takes `customer_id` and `sale_date`, passes over a list the caller may not price
   from (no `retail.pricelist.use` and not the buyer's own or group's list, `SalesPricing.usable`), prices the list on the sale
   date (Edit this sale sends the sale's), and the Sell screen holds it while a re-price is in flight (`useFloorChecks(..., hold)`).
+- **Built (opening the app after a release shows the new version the first time, issue #1425, ADR-088 decisions 6 and 7,
+  NFR-OFF-06):** PWA only, no migration, no API change. `frontend/src/app/open-newest.ts` asks for `/app-build.json` beside the start and,
+  on another build with nothing touched, typed, kept or waiting to be sent, has the worker save every file of the
+  opened screen behind the page in use (`BMS_OPEN_BUILD` in `public/offline-sw.js`, cache `bms-next-<build>`, `screen-files.json` from
+  `screen-routes.ts`), then reloads once; a touch, or 3 seconds, and the saved version stays. Load the page again opens the saved build offline.
+  **Rule: old code may run after new code on one phone, so what is kept on the phone (IndexedDB `bms-offline` and its version, the
+  outbox, kept forms and counts) must stay readable by the release before.** A form that keeps work under a new key adds it
+  to `open-newest.ts`. Tests: `open-newest.test.ts`, `open-newest.dom.test.tsx`, `layout/open-newest.sw.test.ts`.
 - **Built (a browser with no service worker is told of a new version, issue #1425, ADR-088 decision 5, NFR-OFF-06):** PWA only,
   no migration, no API change. Chrome on an iPhone has no worker, so nothing ever told its open tab of a release.
   `frontend/src/app/without-worker.ts` has the updater's checks ask the web server for `/app-build.json` there; the same notice and

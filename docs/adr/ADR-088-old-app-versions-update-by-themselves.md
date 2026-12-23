@@ -21,6 +21,9 @@ in `deploy/` changed for this amendment.
 through the service worker, so a browser with none for the app (Chrome on an iPhone, ADR-150) was never told: a tab loaded one
 evening still ran the old app the next morning and said nothing. Decisions 2, 3 and 4 are unchanged.
 
+**Amended again by issue #1425:** decision 6 below is added, for a browser with a service worker. The worker answers every open from
+the build saved on the phone, so a person who opened a link to a new screen after a release saw the old app first.
+
 ## Context
 
 The owner asked that "someone on an old version always gets forced to refresh and get new updates". Phones stayed on old builds
@@ -129,11 +132,49 @@ commit time as well.
      operator's set-up), whose token is out of the address; every step after the password of a sign-in and of turning on
      two-step sign-in, whose code step, secret and recovery codes are on that page only; and an upload or feedback on its way,
      which is sent outside the API client and was not counted as a write before.
+6. **Opening the app after a release shows the new version the first time (added by #1425).** `frontend/src/app/open-newest.ts`,
+   started beside the app and never before it:
+   - **Finding out.** The page asks the web server for `/app-build.json` (decision 5) and waits 0.7 seconds at most. The app renders
+     meanwhile as always, so an ordinary open does not wait for it. An answer slower than that means a link on which a
+     screen's files cannot come in time: nothing more is fetched, and the update comes at decision 2's moments.
+   - **Only when nothing can be lost.** No touch, key, wheel or input since the open, no write sent, the check of decision 2, and
+     nothing in the stores: a cart or money form of this tab or one sent with no answer known, an unfinished member or loan form, a
+     stock count in progress, any outbox item of anybody's that is not sent or discarded. A store that cannot be read counts as
+     work. All of it is asked again right before the reload.
+   - **Nobody waits.** The saved version opens at once and stays in use while the new one is fetched behind it. A touch at any time
+     before the reload keeps it. A loading screen over the page during the fetch was built first and dropped: on a slow phone it
+     made a shop counter wait 3 seconds for a version that then did not come.
+   - **The opened screen is on the phone whole before anything opens.** The worker in charge fetches the new `index.html`, checks its
+     build mark, and saves every file the opened screen needs in a cache apart (`bms-next-<build>`). Which files those are comes from
+     `screen-files.json`, written by the build from `router.tsx` and the bundle; CI opens every screen of the real build and
+     compares. An address it does not name is never called ready. The main address waits for the person's own first screen. Only when
+     all of it is there within 3 seconds of the start does the page reload, under the app's own loading screen. Past that no
+     further file is asked for, and what came stays for the next open.
+   - **What the worker answers after that.** That address, and any other whose files are all there, opens the new build while there is
+     a network, so a refresh stays on it. Everything else, and every open offline, is the worker's own complete build until the
+     new build's worker has saved all of its files (ADR-150 decision 2). That one then clears what was kept apart. A page that
+     already runs its build gets no notice and no second reload.
+   - **The way back.** A screen of the new build not opened yet may be missing if the network goes away meanwhile. Load the page
+     again then works offline too: when the worker holds another build than the page, it is told to open that one.
+   - **One reload, counted** in the tab's session storage, never twice for one build, beside the one reload a minute of decision 4.
+     Where the storage is refused, full or does not outlive a reload, there is no reload on opening at all.
+   - **Address and sign-in.** The reload opens the address the person opened, its parameters and its part after the # included. It
+     waits for a refresh of the session that is on its way, because leaving in the middle of one would lose the new cookie and
+     end the session (ADR-014).
+   - **Coming back** after 30 minutes or more in the background is an open too, at the address on screen, unless a field the
+     person typed into still holds text.
+7. **Old code may run after new code on one phone (#1425).** With decision 6 a page of the new build can be followed by one of the saved,
+   older build, and before it by two tabs side by side. So a release that changes what is kept on the phone (IndexedDB
+   `bms-offline`, its version and its stores, the outbox items, the kept forms and counts) must leave it readable and writable by the
+   release before it. IndexedDB refuses to open a database at a lower version than it has, so a raised version would lock the older
+   build out of the unsent sales: first release code that opens the database at whatever version it finds, raise the version one
+   release later.
 
 ## Consequences
 
 **Better:**
 
+- A link to a new screen opens that screen the first time after a release (#1425).
 - An iPhone Chrome tab left open overnight gets the new version when the person comes back to it (#1425).
 
 - A phone left open on an old build updates within minutes of a deploy, by itself, without losing a cart or a typed form.
@@ -154,7 +195,17 @@ commit time as well.
   returns to the tab) if nobody taps Update now; a release that must land everywhere at once still forces itself through
   decision 3's 426, unaffected by this amendment.
 
+- Every open makes one more very small request (#1425). On a link too slow for the opened screen's files the first open after a release
+  still shows the old version, and so it does for a person who starts tapping at once. On a good link the old screen may
+  be seen for a moment before the new one takes its place.
+
 **Watch for:**
+
+- The first release that carries decision 6 still opens old once: the worker and the page on the phone are from before it (#1425).
+- `open-newest.ts` reads the forms' stores by the start of their keys, so as not to load the shop's and the lender's screens at the
+  start. A new form that keeps work on the phone under another name must be added there; `open-newest.dom.test.tsx` fills today's stores
+  with their own code, so a renamed key fails.
+- `screen-routes.ts` reads `router.tsx` as text; `screen-routes.test.ts` fails when an address of the router is not found by it.
 
 - `BMS_MIN_CLIENT_BUILD` set before the new web build is live: every app would be told to update into the same old build. The
   one-reload-a-minute rule stops a loop, but set it only once the release's web container serves (`docs/runbooks/deploy.md`).

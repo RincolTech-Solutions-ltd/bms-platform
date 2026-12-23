@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { Toast } from '../areas/staff/retail/toast';
+import { BrandLoader } from '../components/states';
 import { claimReload, loadFreshApp, OFFLINE_MESSAGE, reloadClaimState, reloadOnce } from './stale-app';
 import { hasUnsavedWork } from './unsaved-work';
 import { appKnownOffline } from '../offline/connectivity';
@@ -92,6 +93,7 @@ export function createUpdater(deps: UpdaterDeps) {
   let applying = false;
   let lastCheck = Number.NEGATIVE_INFINITY;
   let writes = 0;
+  let wrote = false;
   // The claim failed although the peek allowed it (a storage that forgets, or refuses a write when full): reloads cannot be
   // counted on this page, so it never tries again, and never shows the toast again.
   let claimBroken = false;
@@ -211,8 +213,15 @@ export function createUpdater(deps: UpdaterDeps) {
       touches++;
       if (ready) deps.armIdleTimer(trySoon, IDLE_MS);
     },
+    /** The one check of every safe moment, for the open of the app too (#1425). */
+    safe,
     writeStarted() {
       writes++;
+      wrote = true;
+    },
+    /** Whether this page sent any write since it opened (#1425). */
+    get wrote() {
+      return wrote;
     },
     /**
      * No write, however it ends, tries the update again by itself (review of #1031): that is a fourth, unlisted safe
@@ -247,6 +256,18 @@ const show = (next: Shown) => {
   shown = next;
   watchers.forEach((w) => w());
 };
+// The app's own loading screen over the page while the newest version is fetched right after opening (#1425, open-newest.ts).
+// Beside `shown`, never in it: what the update has to say meanwhile is still there when the open goes on as it was.
+const OPENING = { kind: 'opening' } as const;
+let opening = false;
+/** Covers the page with the loading screen, or takes it away again. */
+export function showOpening(on: boolean): void {
+  opening = on;
+  watchers.forEach((w) => w());
+}
+/** Whether the server refused this app as too old: that screen and its reload go first. */
+export const forcedUpdate = (): boolean => shown.kind === 'forced';
+const nowShown = () => (opening && shown.kind !== 'forced' ? OPENING : shown);
 let hintHandle: ReturnType<typeof setTimeout> | undefined;
 /**
  * Flashes `text` over the notice or preload-error pill for a few seconds when its one button did nothing, so a tap never
@@ -278,6 +299,8 @@ const isTyping = () => {
 const isOnline = () => (typeof navigator === 'undefined' || navigator.onLine !== false) && !appKnownOffline();
 
 let registration: ServiceWorkerRegistration | undefined;
+/** Whether a registration has a worker in it at all: one whose first install failed stays, empty (#1425). */
+export const hasWorker = (reg: ServiceWorkerRegistration | undefined): boolean => Boolean(reg?.active ?? reg?.waiting ?? reg?.installing);
 let idleHandle: ReturnType<typeof setTimeout> | undefined;
 
 /** What without-worker.ts gives the updater for a browser with no service worker (#1425). */
@@ -297,7 +320,7 @@ const HINTS = { busy: NOTICE_BUSY_HINT, later: NOTICE_LATER_HINT, ready: NOTICE_
 /** The app's one updater. */
 export const updater = createUpdater({
   build: CLIENT_BUILD,
-  update: async () => (registration ? registration.update() : withoutWorker?.look()),
+  update: async () => (hasWorker(registration) ? registration?.update() : withoutWorker?.look()),
   ask: () => withoutWorker?.ask() ?? null,
   tried: () => withoutWorker?.tried() ?? false,
   reload: () => {
@@ -327,11 +350,14 @@ export const updater = createUpdater({
   },
 });
 
+/** The server refused this build, so the saved one, which may be older still, is never what opens instead. */
+const loadForced = () => loadFreshApp(undefined, undefined, async () => false);
+
 /**
  * Step 3: the server refused this app as too old. The screen covers the app so nothing more is typed or sent, and the new app
  * loads as #543's "Load the page again" does: it waits up to 45 s for the new worker, then reloads.
  */
-export function forceUpdate(load: () => Promise<'reloaded' | 'offline'> = () => loadFreshApp(), claim: () => boolean = () => claimReload()): void {
+export function forceUpdate(load: () => Promise<'reloaded' | 'offline'> = loadForced, claim: () => boolean = () => claimReload()): void {
   if (shown.kind === 'forced' && shown.state === 'updating') return;
   if (!isOnline()) return show({ kind: 'forced', state: 'offline' });
   // Reloaded less than a minute ago and still too old: the person gets the button rather than a loop.
@@ -339,7 +365,7 @@ export function forceUpdate(load: () => Promise<'reloaded' | 'offline'> = () => 
   getNewApp(load);
 }
 
-function getNewApp(load: () => Promise<'reloaded' | 'offline'> = () => loadFreshApp()): void {
+function getNewApp(load: () => Promise<'reloaded' | 'offline'> = loadForced): void {
   show({ kind: 'forced', state: 'updating' });
   // A load that fails offers the button rather than leaving "Updating…" on screen for ever.
   void load().then(
@@ -396,8 +422,15 @@ export function AutoUpdateLayer() {
       watchers.add(w);
       return () => void watchers.delete(w);
     },
-    () => shown,
+    nowShown,
   );
+  if (now.kind === 'opening') {
+    return (
+      <div className="app-update-screen app-opening">
+        <BrandLoader />
+      </div>
+    );
+  }
   if (now.kind === 'toast') return <Toast message={UPDATING_TOAST} tone="info" />;
   if (now.kind === 'notice') {
     return (

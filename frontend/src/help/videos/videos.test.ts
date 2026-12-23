@@ -158,7 +158,7 @@ describe('the videos stay out of the offline precache (FR-HLP-18, ADR-150)', () 
     const screen = { type: 'chunk', fileName: 'assets/page-b2.js', isEntry: false, imports: [], moduleIds: ['/src/areas/staff/help/page.tsx'], viteMetadata: { importedCss: new Set<string>() } };
     const bundle = { 'index.html': { type: 'asset', fileName: 'index.html', source: '<head></head>' }, [entry.fileName]: entry, [screen.fileName]: screen } as unknown as Rollup.OutputBundle;
     const plugin = offlineFiles();
-    (plugin.generateBundle as unknown as (this: unknown, o: unknown, b: Rollup.OutputBundle) => void).call({ emitFile: (f: { fileName: string; source: string }) => emitted.push(f) }, {}, bundle);
+    (plugin.generateBundle as unknown as (this: unknown, o: unknown, b: Rollup.OutputBundle) => void).call({ getModuleInfo: () => null, emitFile: (f: { fileName: string; source: string }) => emitted.push(f) }, {}, bundle);
     const files = JSON.parse(emitted.find((f) => f.fileName === 'offline-files.json')?.source ?? '{}') as { shell: string[]; required: string[]; optional: string[] };
     const all = [...files.shell, ...files.required, ...files.optional];
     expect(all.some((n) => n.startsWith('help/'))).toBe(true);

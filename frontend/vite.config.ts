@@ -5,6 +5,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin, type Rollup } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { screenRoutes } from './src/app/screen-routes';
 
 // One PWA with a staff area and a member area, split by route and lazily loaded (ADR-009).
 // In development the API runs on :8080 (make dev); the dev server proxies to it so the app is
@@ -100,8 +101,48 @@ export function offlineFiles(): Plugin {
       // The worker learns its own build from a script it imports at install (kept with it for its whole life), and checks the
       // page it saves as its shell is of that build by the mark in the page itself: old and new workers share one precache.
       this.emitFile({ type: 'asset', fileName: 'offline-build.js', source: `self.BMS_BUILD = ${JSON.stringify(build)};\n` });
-      // What a browser with no service worker asks the server: the build it serves now (issue #1425). Never precached, never cached.
+      // What an open app asks the server: the build it serves now (issue #1425). Never precached, never cached.
       this.emitFile({ type: 'asset', fileName: 'app-build.json', source: JSON.stringify({ build }) });
+      // Which files each screen needs, so an app opened after a release goes to the new build only once its screen is there whole.
+      const at = (file: string) => fileURLToPath(new URL(file, new URL('./src/app/', import.meta.url)));
+      const plain = (id: string | null) => id?.replace(/\.tsx?$/, '');
+      // Its own chunk, or the shared one that took it in.
+      const chunkOf = (module: string) =>
+        [...chunks.values()].find((c) => plain(c.facadeModuleId) === module) ?? [...chunks.values()].find((c) => c.moduleIds.some((id) => plain(id) === module));
+      const needs = (start: Rollup.OutputChunk[]) => {
+        const all = new Set<string>();
+        const walk = (name: string) => {
+          const chunk = chunks.get(name);
+          if (!chunk || all.has(name)) return;
+          all.add(name);
+          for (const css of chunk.viteMetadata?.importedCss ?? []) all.add(css);
+          chunk.imports.forEach(walk);
+        };
+        start.forEach((chunk) => walk(chunk.fileName));
+        return all;
+      };
+      const router = at('router.tsx');
+      const entries = [...chunks.values()].filter((c) => c.isEntry);
+      // What the start itself loads beside the router's screens (the main address's profile, the worker's registration).
+      const beside = entries
+        .flatMap((c) => c.moduleIds)
+        .filter((id) => id !== router)
+        .flatMap((id) => this.getModuleInfo(id)?.dynamicallyImportedIds ?? [])
+        .flatMap((id) => chunkOf(plain(id) ?? '') ?? []);
+      const always = needs([...entries, ...beside]);
+      const screens = screenRoutes(readFileSync(router, 'utf8')).flatMap(({ path, files }) => {
+        const own = files.map((file) => chunkOf(at(file)));
+        // A screen whose file is not found is left out: its address then opens the saved version.
+        return own.every((c) => c !== undefined) ? [[path, [...needs(own)].filter((n) => !always.has(n))] as const] : [];
+      });
+      const listed = [...new Set([...always, ...screens.flatMap(([, names]) => names)])].sort();
+      const place = new Map(listed.map((n, i) => [n, i]));
+      const numbers = (names: Iterable<string>) => [...names].map((n) => place.get(n));
+      this.emitFile({
+        type: 'asset',
+        fileName: 'screen-files.json',
+        source: JSON.stringify({ build, files: listed, always: numbers(always), screens: Object.fromEntries(screens.map(([path, names]) => [path, numbers(names)])) }),
+      });
       const page = bundle['index.html'];
       if (page?.type === 'asset') page.source = String(page.source).replace('<head>', `<head>\n    <meta name="bms-build" content="${build}" />`);
     },

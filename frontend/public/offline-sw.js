@@ -72,7 +72,7 @@ function bmsKeepable(response, path) {
  * Saves into `cache` every entry not in it yet: a copy of the same file from another cache (an unchanged hashed file, a help
  * picture of the same content hash), else the network, tried twice. Returns how many needed files could not be saved.
  */
-async function bmsSaveInto(cache, entries) {
+async function bmsSaveInto(cache, entries, parallel = BMS_SAVE_PARALLEL, until = Infinity) {
   let missing = 0;
   const queue = [...entries];
   const worker = async () => {
@@ -80,6 +80,10 @@ async function bmsSaveInto(cache, entries) {
       const next = queue.shift();
       if (!next) return;
       const [path, needed] = next;
+      if (Date.now() >= until) {
+        if (needed) missing += 1;
+        return;
+      }
       try {
         if (await cache.match(path)) continue;
         const kept = await caches.match(path);
@@ -96,7 +100,7 @@ async function bmsSaveInto(cache, entries) {
       }
     }
   };
-  await Promise.all(Array.from({ length: BMS_SAVE_PARALLEL }, worker));
+  await Promise.all(Array.from({ length: parallel }, worker));
   return missing;
 }
 
@@ -306,7 +310,101 @@ function bmsSaveForOffline() {
   return bmsSaving;
 }
 
+// Opening the app after a release shows the new version the first time (issue #1425, ADR-088 decision 6). The page that just opened
+// finds out the server has another build and asks this worker for it. Its index.html, its screen-files.json (which files each
+// screen needs) and every file of the opened screen are saved in a cache apart, `bms-next-<build>`, and only then is the page told
+// to load again. From then on that address, and any other whose files are all there, opens the new build while there is a network;
+// everything else, and every open offline, is still this worker's own complete build until the new build's worker takes over.
+const BMS_NEXT = 'bms-next-';
+const BMS_OPENED_KEY = '/__bms-next-opened';
+// More at a time than an install: a person is waiting for these.
+const BMS_OPEN_PARALLEL = 12;
+
+const bmsMark = (build) => `name="bms-build" content="${build}"`;
+const bmsAddress = (url) => {
+  const { pathname, search } = new URL(url);
+  return pathname + search;
+};
+
+/** The files `url`'s screen needs beyond the page's own, or null for an address the build does not name. */
+function bmsScreen(listed, url) {
+  const parts = new URL(url).pathname.replace(/\/+$/, '').split('/');
+  const fits = (path) => {
+    const own = path.replace(/\/+$/, '').split('/');
+    return own.length === parts.length && own.every((p, i) => p === parts[i] || (p.startsWith('$') && parts[i] !== ''));
+  };
+  const found = Object.keys(listed.screens).filter(fits);
+  // An address written out comes before one with a parameter in its place.
+  found.sort((a, b) => a.split('$').length - b.split('$').length);
+  return found.length > 0 ? listed.screens[found[0]].map((n) => `/${listed.files[n]}`) : null;
+}
+
+/** The page of `build` and its list, saved together; null when the server answers another build. */
+async function bmsNextList(cache, build) {
+  const kept = await cache.match('/screen-files.json');
+  if (kept && (await cache.match('/index.html'))) return kept.json();
+  const [page, list] = await Promise.all([fetch('/index.html', { cache: 'no-cache' }), fetch('/screen-files.json', { cache: 'no-cache' })]);
+  if (!bmsKeepable(page, '/index.html') || !bmsKeepable(list, '/screen-files.json')) return null;
+  const listed = await list.clone().json();
+  if (listed.build !== build || !(await page.clone().text()).includes(bmsMark(build))) return null;
+  await cache.put('/index.html', page);
+  await cache.put('/screen-files.json', list);
+  return listed;
+}
+
+/** Saves what `urls` need of `build`, asking for nothing more past `until`; false when any is missing. What came stays for the next try. */
+async function bmsPrepareBuild(build, urls, until) {
+  if (!/^[0-9a-f]{16}$/.test(build)) return false;
+  // This worker is the new build's own: it took over while the page asked.
+  if (build === BMS_BUILD) return Boolean(await (await caches.open(BMS_OWN)).match('/index.html'));
+  const cache = await caches.open(BMS_NEXT + build);
+  const listed = await bmsNextList(cache, build);
+  if (!listed) return false;
+  const screens = urls.map((url) => bmsScreen(listed, url));
+  if (screens.includes(null)) return false;
+  const files = new Set([...listed.always.map((n) => `/${listed.files[n]}`), ...screens.flat()]);
+  return (await bmsSaveInto(cache, [...files].map((path) => [path, true]), BMS_OPEN_PARALLEL, until)) === 0;
+}
+
+/** Notes that `url` was opened on `build`; a build prepared before it goes. */
+async function bmsOpened(build, url) {
+  const cache = await caches.open(BMS_NEXT + build);
+  const kept = await cache.match(BMS_OPENED_KEY);
+  const urls = kept ? await kept.json() : [];
+  await cache.put(BMS_OPENED_KEY, new Response(JSON.stringify([...new Set([...urls, bmsAddress(url)])].slice(-50))));
+  for (const name of await caches.keys()) if (name.startsWith(BMS_NEXT) && name !== BMS_NEXT + build) await caches.delete(name);
+}
+
+/** The new build's page for `url`, when it was opened there or holds all its files; undefined offline and before any was opened. */
+async function bmsNextPage(url) {
+  if (self.navigator && self.navigator.onLine === false) return undefined;
+  for (const name of await caches.keys()) {
+    if (!name.startsWith(BMS_NEXT) || name === BMS_NEXT + BMS_BUILD) continue;
+    const cache = await caches.open(name);
+    const opened = await cache.match(BMS_OPENED_KEY);
+    if (!opened) continue;
+    if ((await opened.json()).includes(bmsAddress(url))) return cache.match('/index.html');
+    // The main address only leads elsewhere, to a screen it does not name.
+    if (/^\/(staff\/?)?$/.test(new URL(url).pathname)) continue;
+    const files = bmsScreen(await (await cache.match('/screen-files.json')).json(), url);
+    if (files && (await Promise.all(files.map((path) => cache.match(path)))).every(Boolean)) return cache.match('/index.html');
+  }
+  return undefined;
+}
+
+/** The next loads are this worker's own complete build again; false when it has none to open. */
+async function bmsOpenSaved() {
+  for (const name of await caches.keys()) if (name.startsWith(BMS_NEXT)) await (await caches.open(name)).delete(BMS_OPENED_KEY);
+  return Boolean(await (await caches.open(BMS_OWN)).match('/index.html'));
+}
+
 async function bmsNavigate(event) {
+  try {
+    const next = await bmsNextPage(event.request.url);
+    if (next) return next;
+  } catch (e) {
+    // The build already saved opens instead.
+  }
   try {
     const shell = (await (await caches.open(BMS_OWN)).match('/index.html')) || (await bmsPrecached('/index.html'));
     if (shell) return shell;
@@ -387,6 +485,26 @@ self.addEventListener('fetch', (event) => {
 
 self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'BMS_SAVE_FOR_OFFLINE') event.waitUntil(bmsSaveForOffline());
+  const port = event.ports && event.ports[0];
+  if (!event.data || !port) return;
+  if (event.data.type === 'BMS_WHICH_BUILD') port.postMessage({ build: BMS_BUILD });
+  if (event.data.type === 'BMS_OPEN_SAVED') event.waitUntil(bmsOpenSaved().catch(() => false).then((ok) => port.postMessage({ ok })));
+  if (event.data.type === 'BMS_OPEN_BUILD') {
+    const { build, urls, within } = event.data;
+    const until = Date.now() + Number(within);
+    event.waitUntil(
+      bmsPrepareBuild(String(build), urls, until)
+        .then(async (ok) => {
+          // Too late for the page that asked: it opened the saved build and must not be handed the new one behind its back. What
+          // was saved is there for the next open.
+          if (!ok || Date.now() >= until) return false;
+          if (build !== BMS_BUILD) await bmsOpened(build, urls[0]);
+          return true;
+        })
+        .catch(() => false)
+        .then((ok) => port.postMessage({ ok })),
+    );
+  }
 });
 
 // A newly active worker says which build is active and saves what is missing. Not inside the activate event's waitUntil: the
@@ -394,4 +512,9 @@ self.addEventListener('message', (event) => {
 // every open page also asks (frontend/src/offline/ready.tsx), which keeps the worker alive for it.
 self.addEventListener('activate', () => {
   bmsSaveForOffline();
+  // What was opened ahead of this worker, whichever build it was, is not needed any more: this one is saved whole.
+  caches
+    .keys()
+    .then((names) => Promise.all(names.filter((name) => name.startsWith(BMS_NEXT)).map((name) => caches.delete(name))))
+    .catch(() => {});
 });
