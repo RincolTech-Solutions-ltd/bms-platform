@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { RetailError, businessZone, retail, type StocktakeLine, type StocktakeSummary } from '../../../api/retail';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { Folded } from '../../../app/ui/Folded';
 import { Segmented } from '../../../app/ui/Segmented';
 import { useStaff } from '../context';
 import { whenSaved } from './count-save-state';
@@ -73,7 +74,7 @@ export function OwnCounts({ branchId }: { branchId: string }) {
  * The owner's list of counts waiting at every branch where they may approve, each row naming its branch (review of #1071);
  * Open shows one to approve or send back. On My stock and on Count stock alike.
  */
-export function WaitingCounts() {
+export function WaitingCounts({ folded = false }: { /** One row that opens, on a phone's My stock (issue #1395). */ folded?: boolean } = {}) {
   const { me } = useStaff();
   const may = holdsAt(me, COMMIT_COUNT, null);
   const waiting = useQuery({ queryKey: waitingKey, queryFn: () => retail.waitingStocktakes(), enabled: may });
@@ -82,21 +83,24 @@ export function WaitingCounts() {
   const { show, toast } = useToast();
   if (!may) return null;
   const list = waiting.data ?? [];
+  const title = `Counts waiting for you (${list.length})`;
   return (
     <>
       {open !== null ? (
         <WaitingReview id={open} onDone={(words) => { closeReview(); if (words) show(words, 'success'); }} />
       ) : list.length > 0 && (
         <section className="stack" aria-label="Counts waiting for you" data-testid="waiting-counts">
-          <h2>{`Counts waiting for you (${list.length})`}</h2>
-          {list.map((c) => (
-            <div key={c.id} className="rt-card line-card" data-testid={`waiting-${c.id}`}>
-              <p><strong>{c.counted_by_name ?? 'A colleague'}</strong>{` counted ${countedWhen(c.created_at, businessZone())}`}</p>
-              <p className="hint">{`${c.branch_name ?? 'A branch'}. ${waitingWords(c)}`}</p>
-              <button type="button" onClick={() => setOpen(c.id ?? '')} aria-label={`Open the count by ${c.counted_by_name ?? 'a colleague'}`}>Open</button>
-            </div>
-          ))}
-          {list.length >= WAITING_AT_MOST && <p className="hint" data-testid="waiting-more">{`These are the oldest ${WAITING_AT_MOST}. More are waiting: approve or send back some to see the rest.`}</p>}
+          {!folded && <h2>{title}</h2>}
+          <Folded on={folded} label={title}>
+            {list.map((c) => (
+              <div key={c.id} className="rt-card line-card" data-testid={`waiting-${c.id}`}>
+                <p><strong>{c.counted_by_name ?? 'A colleague'}</strong>{` counted ${countedWhen(c.created_at, businessZone())}`}</p>
+                <p className="hint">{`${c.branch_name ?? 'A branch'}. ${waitingWords(c)}`}</p>
+                <button type="button" onClick={() => setOpen(c.id ?? '')} aria-label={`Open the count by ${c.counted_by_name ?? 'a colleague'}`}>Open</button>
+              </div>
+            ))}
+            {list.length >= WAITING_AT_MOST && <p className="hint" data-testid="waiting-more">{`These are the oldest ${WAITING_AT_MOST}. More are waiting: approve or send back some to see the rest.`}</p>}
+          </Folded>
         </section>
       )}
       <Problem error={waiting.error} />

@@ -43,7 +43,7 @@ function screens(dir: string): string[] {
   });
 }
 
-// Screens other pull requests are rewriting now (#1395, #1405): each leaves this list when it takes Amounts. An exact count.
+// Screens other pull requests are rewriting now (#1405): each leaves this list when it takes Amounts. An exact count.
 const NOT_YET: Record<string, number> = {
   'lending/application-form.tsx': 3,
   'lending/application-view.tsx': 8,
@@ -53,7 +53,6 @@ const NOT_YET: Record<string, number> = {
   'lending/loan.tsx': 12,
   'lending/loans.tsx': 1,
   'retail/credit-note.tsx': 1,
-  'retail/stock.tsx': 4,
 };
 
 describe('an amount on a staff screen', () => {

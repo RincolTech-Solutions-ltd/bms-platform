@@ -193,6 +193,8 @@ class EveningReportIT extends IntegrationTest {
         assertThat(r.get("covers").get("every").asBoolean()).isTrue();
 
         // Issue #1401: one of the two shops ticked, and the report says so.
+        user(t, api);
+        administrator(t, api);
         ResponseEntity<JsonNode> view = api.get("/evening-report/settings", OWNER);
         Map<String, Object> one = body(false, List.of(), null);
         one.put("branch_ids", List.of(t.headOffice()));

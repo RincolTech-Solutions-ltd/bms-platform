@@ -23,7 +23,7 @@ const opensNativePicker = (el: HTMLElement) => el instanceof HTMLInputElement &&
 // How far down the top must be dragged, in px, to close the sheet rather than spring back.
 const SWIPE_CLOSE = 96;
 
-export function Sheet({ open, onClose, title, children, actions, tall = false }: {
+export function Sheet({ open, onClose, title, children, actions, tall = false, half = false }: {
   open: boolean;
   onClose: () => void;
   title: string;
@@ -35,6 +35,8 @@ export function Sheet({ open, onClose, title, children, actions, tall = false }:
   actions?: ReactNode;
   /** Opens at full height on a phone whatever its content, as a picker whose list a search narrows (#578). */
   tall?: boolean;
+  /** At most about half the screen on a phone, over a page dimmed only a little: the list behind it is what it changes (issue #1395). */
+  half?: boolean;
 }) {
   const panel = useRef<HTMLDivElement>(null);
   // What had focus when the sheet opened, given it back on close (Radix gives it back only to a Dialog.Trigger).
@@ -83,7 +85,7 @@ export function Sheet({ open, onClose, title, children, actions, tall = false }:
   return (
     <Dialog.Root open={open} onOpenChange={(next) => next || onClose()}>
       <Dialog.Portal>
-        <div className="sheet-layer">
+        <div className={half ? 'sheet-layer sheet-half' : 'sheet-layer'}>
           <Dialog.Overlay className="sheet-scrim" />
           <Dialog.Content
             ref={panel}

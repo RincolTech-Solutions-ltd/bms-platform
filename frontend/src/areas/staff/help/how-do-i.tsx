@@ -24,6 +24,37 @@ export function HowDoILink({ pathname, me }: { pathname: string; me: Me }) {
   );
 }
 
+/** The same three ways to help as rows of the account menu, on a phone's list with the one-row bar (issue #1395, ADR-216). */
+export function HelpItems({ pathname, me }: { pathname: string; me: Me }) {
+  const ask = useAskEnabled();
+  const sells = useSells(me);
+  const fresh = useIsNew(HELP_FEATURE);
+  const article = articleForScreen(pathname, me);
+  const name = ask ? screenNameOf(pathname, me, sells) : null;
+  const all = ask ? 'Ask BMS' : 'All how-tos';
+  return (
+    <>
+      {article && (
+        <Link to="/staff/help/$articleId" params={{ articleId: article.id }} className="btn btn-ghost top-menu-item" aria-label={`How do I? ${article.title}`} data-tour="how-do-i">
+          {icons.help}
+          How do I?
+        </Link>
+      )}
+      {name && (
+        <Link to="/staff/help" search={{ about: name, screen: pathname.replace(/\/$/, '') } as never} hash="ask" className="btn btn-ghost top-menu-item" data-testid="screen-ask">
+          {icons.help}
+          {`Ask about ${name}`}
+        </Link>
+      )}
+      <Link to="/staff/help" hash="ask" className="btn btn-ghost top-menu-item" aria-label={fresh ? `${all}, New` : all}>
+        {icons.ask}
+        {all}
+        <NewDot feature={HELP_FEATURE} />
+      </Link>
+    </>
+  );
+}
+
 /**
  * The Ask button of the staff top bar (issue #603, round 2), next to Search on every staff screen but /staff/help itself: Ask
  * (named Ask BMS) while the business has Ask BMS on, else How do I?, never Help, which names the top menu's tours sheet (WCAG

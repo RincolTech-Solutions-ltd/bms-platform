@@ -15,19 +15,20 @@ import { NewLogoCard } from '../../install/NewIcon';
 import { createPush } from '../../push/push';
 import { TurnOnCard } from '../../push/TurnOnCard';
 import { TourProvider } from '../../tour/host';
-import { CrumbProvider, StaffBreadcrumbs } from '../../components/breadcrumbs';
+import { CrumbProvider } from '../../components/breadcrumbs';
 import { icons } from '../../components/icons';
 import { MenuItemLink, SideMenu, SideNav, useCloseMenu, useIsPhone } from '../../components/side-menu';
 import { BusyButton } from '../../app/ui/BusyButton';
 import { RefreshButton } from '../../app/refresh-button';
-import { BackArrow, isHome } from '../../app/back';
+import { BackArrow } from '../../app/back';
 import { useHelpSheet } from '../../tour/host';
 import { BrandLoader } from '../../components/states';
 import { BillingBanner } from './billing/banner';
-import { MenuShop, ShopHere, initials, storedOrDefaultBranch, useActiveBranch, useBranchSwitch } from './branch-picker';
+import { MenuShop, initials, storedOrDefaultBranch, useActiveBranch, useBranchSwitch } from './branch-picker';
 import { BranchTitle, DemoBanner, OfflineBanner, SignOutEverywhere, TopMenu } from './top-bar';
 import { StaffContext, useOptionalStaff } from './context';
 import { FeatureSearch } from './feature-search';
+import { ListBack, PageMenu, PageTop, useListBar } from './page-menu';
 import { PlanNotice } from './plan';
 import { FOOT_LINKS, roleOf, staffMenu, useMenuCounts } from './menu';
 import { useSells } from './retail/nav';
@@ -36,7 +37,7 @@ import { canSeeProfit, showRetail } from './retail/permissions';
 import { LAYOUT_HOME, currentLayout, layoutOfPath, saveLayout, useMainEntry, type Layout } from './layout-choice';
 import { rememberPage } from './feedback/feedback-state';
 import { useAskEnabled } from './help/ask';
-import { AskButton, HowDoILink, ScreenAsk } from './help/how-do-i';
+import { AskButton } from './help/how-do-i';
 import { TwoStepNotices } from './two-step/notices';
 import { ExportReadyNotice } from './export-notice';
 import { OwnTwoStep } from './two-step/own';
@@ -388,12 +389,7 @@ function StaffLayout() {
               <ExportReadyNotice me={profile} pathname={pathname} />
               {!mock && <BillingBanner canOpenBilling={(profile.permissions ?? []).includes('core.billing.read')} />}
               {!mock && <PlanNotice />}
-              <div className="crumb-row">
-                <StaffBreadcrumbs besideArrow={!isHome(pathname, LAYOUT_HOME[currentLayout(profile)])} />
-                {!mustSetUp(profile) && <HowDoILink pathname={pathname} me={profile} />}
-                {!mustSetUp(profile) && <ScreenAsk pathname={pathname} me={profile} />}
-              </div>
-              {!mustSetUp(profile) && !guarded && <ShopHere me={profile} branch={branch} onChoose={choose} />}
+              <PageTop me={profile} branch={branch} onChoose={choose} guarded={guarded} />
               {mustSetUp(profile) ? (
                 <OwnTwoStep blocking />
               ) : guarded ? (
@@ -590,6 +586,26 @@ export function StaffBar({
   signOutInBar?: boolean;
 }) {
   const phone = useIsPhone();
+  const list = useListBar(me);
+  const openSync = useRef<(() => void) | null>(null);
+  // Issue #1395 (ADR-216): on a phone's list one row, the menu, the shop and the account, with the sync sign only when it has news.
+  if (list) {
+    return (
+      <>
+        <header className="staff-bar staff-bar-list">
+          <div className="staff-bar-top">
+            <ListBack me={me} />
+            <StaffDrawer me={me} branch={branch} onBranch={onBranch} busy={busy} onSignOut={onSignOut} />
+            <BranchTitle me={me} branch={branch} onChoose={onBranch} />
+            <SyncStatus quiet opener={openSync} />
+            <TopMenu me={me} busy={busy} onSignOut={onSignOut} onSignOutEverywhere={onSignOutEverywhere} onMyDetails={onMyDetails} signOut={signOutInBar} page={<PageMenu me={me} openSync={openSync} />} />
+          </div>
+        </header>
+        <OfflineBanner me={me} />
+        <DemoBanner />
+      </>
+    );
+  }
   return (
     <>
       <header className="staff-bar">

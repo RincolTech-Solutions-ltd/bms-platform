@@ -6,7 +6,7 @@ import { businessToday, salesParams, type AllBranchesStock, type DailyProfit, ty
 import { createMockRetail, mockMe } from '../../../api/retail-mock';
 import { StaffContext } from '../context';
 import { Receipt, SaleForm } from './sale';
-import { AllBranchesList, AllBranchesTable, StockLevelFilter, StockPage, StockTable } from './stock';
+import { AllBranchesTable, StockLevelFilter, StockLines, StockPage, StockTable } from './stock';
 import { StocktakeReview, dropWords } from './stocktake';
 import { bigDrop } from './maths';
 import { BranchTotals, ProfitTable, ValuationTable } from './profit';
@@ -118,19 +118,20 @@ describe('stock screen', () => {
     expect(sales).not.toContain('Buying');
   });
 
-  it('shows cost then price on the all-branches table and the phone cards', () => {
+  it('shows cost then price on the all-branches table and the phone lines', () => {
     const data = { branches: [{ id: 'b1', code: 'BR1', name: 'Test Branch A' }], items: [{ product_id: 'p1', description: 'Test Item 01', unit: 'piece', total_qty: '3.000', sell_minor: 6000, cost_minor: 3500, balances: [{ branch_id: 'b1', qty: '3.000' }] }] } as AllBranchesStock;
     const table = renderToString(<AllBranchesTable data={data} showCost />);
     expect(table.indexOf('>Average buying price <')).toBeGreaterThan(-1);
     expect(table.indexOf('>Average buying price <')).toBeLessThan(table.indexOf('>Selling price <'));
-    const cards = renderToString(<AllBranchesList data={data} showCost />);
-    expect(cards).toContain('Buying price <span class="num">UGX 3,500</span> · Selling price <span class="num">UGX 6,000</span>');
-    // Issue #707: the phone cards carry the same two tips as the table headers, once above the list.
-    expect(cards).toContain('aria-label="More about Average buying price"');
-    expect(cards).toContain('aria-label="More about Selling price"');
-    const sales = renderToString(<AllBranchesList data={data} showCost={false} />);
-    expect(sales).toContain('Selling price <span class="num">UGX 6,000</span>');
-    expect(sales).toContain('aria-label="More about Selling price"');
+    // Issue #1395: each figure under its heading, whose name is also in the line for a screen reader.
+    const lines = renderToString(<StockLines data={data} showCost />);
+    expect(lines.indexOf('Buying price')).toBeGreaterThan(-1);
+    expect(lines.indexOf('Buying price')).toBeLessThan(lines.indexOf('Selling price'));
+    expect(lines).toContain('</small>3,500</span>');
+    const sales = renderToString(<StockLines data={data} showCost={false} />);
+    expect(sales).toContain('Selling price');
+    expect(sales).toContain('</small>6,000</span>');
+    expect(sales).not.toContain('3,500');
     expect(sales).not.toContain('Buying');
     expect(sales).not.toContain('buying');
   });
@@ -532,13 +533,12 @@ describe('All branches (#144)', () => {
     expect(renderToString(<AllBranchesTable data={without} showCost />)).not.toMatch(/cost/i);
   });
 
-  it('on a phone shows the total and a button for the per-branch breakdown', () => {
-    const html = renderToString(<AllBranchesList data={data} showCost={false} />);
-    expect(html).toContain('Total');
-    expect(html).toContain('Show branches');
+  it('on a phone shows the total in a line that opens the quantity of each shop', () => {
+    const html = renderToString(<StockLines data={data} showCost={false} />);
+    expect(html).toContain('In all shops');
     expect(html).toContain('aria-expanded="false"');
     expect(html).not.toContain('Test Branch B');
-    expect(html).toContain('Negative');
+    expect(html).toContain('Stock is below zero in a shop');
   });
 
   it('says there are no items when the list is empty', () => {

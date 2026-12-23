@@ -7,7 +7,7 @@ import type { StockRow } from '../src/api/retail';
 import { mockMe } from '../src/api/retail-mock';
 import { ShopHere, useBranchSwitch } from '../src/areas/staff/branch-picker';
 import { StaffContext } from '../src/areas/staff/context';
-import { StockTable } from '../src/areas/staff/retail/stock';
+import { StockLines } from '../src/areas/staff/retail/stock';
 import { useToast } from '../src/areas/staff/retail/toast';
 import { Gate } from '../src/areas/staff/retail/ui';
 import { StaffTabBar } from '../src/areas/staff/tabs';
@@ -15,8 +15,8 @@ import '../src/app/theme.css';
 import '../src/app/ui/index.css';
 import { layoutRouter } from './router';
 
-// The page my-stock.layout.test.ts lays out in a real browser (issue #680): My stock on a phone as a card per item, below the shop
-// label the staff layout draws above every page, and the toast a switch shows. ?font= scales the root font size as a phone's large text setting does,
+// The page my-stock.layout.test.ts lays out in a real browser (issue #680): the lines of My stock on a phone (issue #1395), below the shop
+// label the staff layout draws above every page without a list header, and the toast a switch shows. ?font= scales the root font size as a phone's large text setting does,
 // ?theme=dark draws the dark theme, ?screenToast=1 a toast of the screen's own. Every name is invented.
 
 const query = new URLSearchParams(window.location.search);
@@ -61,7 +61,7 @@ function Page() {
         <div className="nav-layout-main">
           <ShopHere me={me} branch={branch} onChoose={choose} />
           <Gate screen="stock" title="My stock">
-            <StockTable rows={rows} showCost correctable={{ branchId: branch }} />
+            <StockLines data={rows} showCost correctable={{ branchId: branch }} />
             {query.get('screenToast') === '1' && <CorrectedToast />}
           </Gate>
           {toast}

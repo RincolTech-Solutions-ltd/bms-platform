@@ -38,7 +38,7 @@ export const money = (minor: number): string => formatMinor(minor, RETAIL_CURREN
  * by digit. Use it wherever an amount is drawn; money() stays for words built as text (a label, a toast, an aria-label).
  */
 export function Money({ minor }: { minor: number }) {
-  return <span className="num amount">{money(minor)}</span>;
+  return <span className="num amount"><Amounts>{money(minor)}</Amounts></span>;
 }
 
 // The look lives in src/app/ui/retail.css with the shared design tokens (#95). The screens used to
@@ -126,7 +126,7 @@ export function Problem({ error }: { error: unknown }) {
 }
 
 /** Shows its children only when the session may use the screen; otherwise nothing of the screen. */
-export function Gate({ screen, title, children, wide }: { screen: RetailScreen; title: string; children: ReactNode; wide?: boolean }) {
+export function Gate({ screen, title, children, wide, quietTitle = false }: { screen: RetailScreen; title: string; children: ReactNode; wide?: boolean; /** The title for a screen reader only, where the tab under the list names the screen (issue #1395). */ quietTitle?: boolean }) {
   const { me } = useStaff();
   if (!canUse(me, screen)) {
     return (
@@ -138,7 +138,7 @@ export function Gate({ screen, title, children, wide }: { screen: RetailScreen; 
   }
   return (
     <main className={wide ? 'rt rt-wide' : 'rt'}>
-      <h1>{title}</h1>
+      <h1 className={quietTitle ? 'visually-hidden' : undefined}>{title}</h1>
       {/* Issue #1159: a report's small icon buttons (Group by) go to the period picker's days line, wherever they are drawn. */}
       <ReportToolsPlace>{children}</ReportToolsPlace>
     </main>

@@ -41,7 +41,8 @@ vi.mock('../../../api/retail', async (original) => {
   };
 });
 
-const { PricesAndStockPage, warningsOf } = await import('./prices-and-stock');
+const { PricesAndStockPage } = await import('./prices-and-stock');
+const { warningsOf } = await import('./item-lines');
 
 const owner = mockMe('admin');
 const seller = mockMe('sales');

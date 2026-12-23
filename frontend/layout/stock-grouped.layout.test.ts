@@ -1,6 +1,7 @@
 import { chromium, type Browser, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openLayout, settle } from './open';
+import { checkGroupedHeading, scrollTo } from './stock-list-checks';
 
 // Stock, Grouped, on a phone 412 and 360 wide (issue #1397, FR-RET-143): two totals side by side under their headings, UGX 999,999,999
 // whole on one line, the heading that names the shops still in view after a scroll at each level, and no sideways scroll.
@@ -27,7 +28,7 @@ const measure = (page: Page) =>
     const box = (s: string) => document.querySelector(s)?.getBoundingClientRect();
     return {
       page: document.documentElement.scrollWidth,
-      barBottom: box('.find-bar')?.bottom ?? 0,
+      barBottom: Math.max(box('.lh-search')?.bottom ?? 0, box('.lh-heads')?.bottom ?? 0),
       headTop: box('.sw-head')?.top ?? 0,
       headBottom: box('.sw-head')?.bottom ?? 0,
       title: document.querySelector('.sw-title')?.textContent ?? '',
@@ -67,7 +68,7 @@ describe.each([412, 360])('Stock grouped at %ipx', (width) => {
 
   it('keeps the heading in view while the categories, then the shops, scroll', async () => {
     const page = await open(width);
-    await page.evaluate(() => window.scrollTo(0, 1500));
+    await scrollTo(page, 1500);
     await settle(page.locator('.sw-head'));
     const down = await measure(page);
     expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(1000);
@@ -79,6 +80,29 @@ describe.each([412, 360])('Stock grouped at %ipx', (width) => {
     const shops = await measure(page);
     expect(shops.title).toContain('All shops, Test extension cables');
     expect(shops.page).toBeLessThanOrEqual(width);
+    await page.close();
+  });
+
+  // Issue #1395 (review of #1400): the header over it slides, so the heading goes with it, both ways.
+  it.each(['no-preference', 'reduce'] as const)('keeps the two names of the amounts in view while the header slides away and back, reduced motion: %s', async (reducedMotion) => {
+    const page = await browser.newPage({ viewport: { width, height: 915 }, hasTouch: true, isMobile: true, reducedMotion });
+    await openLayout(page, 'layout/stock-grouped.html?', page.locator('.sw-line'));
+    await checkGroupedHeading(page, `Grouped, ${reducedMotion} at ${width}px`);
+    await page.close();
+  });
+
+  // Turned on its side the phone is as wide as a laptop and gets the laptop's bars, then new ones when it is turned back.
+  it.each(['upright', 'on its side'])('keeps them in view after the phone is turned, opened %s', async (first) => {
+    const upright = { width, height: 915 };
+    const side = { width: 915, height: width };
+    const page = await browser.newPage({ viewport: first === 'upright' ? upright : side, hasTouch: true, isMobile: true });
+    await openLayout(page, 'layout/stock-grouped.html?', page.locator('.sw-line'));
+    await page.setViewportSize(side);
+    await page.locator('.find-bar').waitFor();
+    await page.setViewportSize(upright);
+    await page.locator('.lh-search').waitFor();
+    await settle(page.locator('.sw-head'));
+    await checkGroupedHeading(page, `Grouped, turned, opened ${first} at ${width}px`);
     await page.close();
   });
 
@@ -110,7 +134,7 @@ describe.each([412, 360])('Stock grouped at %ipx', (width) => {
     expect(shop.title).toMatch(/: what your stock is worth$/);
     expect(shop.title).not.toContain('All shops');
     for (const l of shop.lines) expect(l.figures, l.text).toHaveLength(2);
-    await one.evaluate(() => window.scrollTo(0, 1500));
+    await scrollTo(one, 1500);
     await settle(one.locator('.sw-head'));
     const down = await measure(one);
     expect(Math.abs(down.headTop - down.barBottom)).toBeLessThanOrEqual(3);
