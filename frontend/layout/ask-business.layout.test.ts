@@ -40,9 +40,10 @@ describe.each(CASES)('Ask your business at %spx, font scale %s', (width, font) =
         };
       }));
     expect(seen).toHaveLength(2);
-    // Ask, two lines, two rows to call, copy, the screen under the answer, the thing to do, two wrong buttons at most, two people and
+    // Ask, two lines, two rows to call and one Call button, copy, the screen under the answer, the thing to do, two wrong buttons at most, two people and
     // two questions.
-    expect(seen[0]?.targets.length).toBeGreaterThanOrEqual(11);
+    expect(seen[0]?.targets.length).toBeGreaterThanOrEqual(12);
+    expect(seen[0]?.targets.filter((t) => t.words === 'Call'), 'a button to call').toHaveLength(1);
     expect(seen[1]?.targets.map((t) => t.words)).toEqual(['Stop']);
     expect(seen[0]?.boxTop ?? 9999, 'the box on the first screen').toBeLessThan(300);
     expect(seen[0]?.amounts, 'the amount on one line').toEqual([1]);

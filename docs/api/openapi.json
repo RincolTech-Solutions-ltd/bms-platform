@@ -1274,6 +1274,17 @@
           }
         }
       },
+      "AskBusinessCall" : {
+        "description" : "The borrower of a row to call; null without lending.members.contact in the loan's branch",
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "phone" : {
+            "type" : "string"
+          }
+        }
+      },
       "AskBusinessChoice" : {
         "description" : "A name in the question fits several: the person picks one and asks again",
         "properties" : {
@@ -1389,6 +1400,9 @@
       "AskBusinessRow" : {
         "description" : "One thing to do next, or null",
         "properties" : {
+          "call" : {
+            "$ref" : "#/components/schemas/AskBusinessCall"
+          },
           "link" : {
             "$ref" : "#/components/schemas/AskBusinessLink"
           },

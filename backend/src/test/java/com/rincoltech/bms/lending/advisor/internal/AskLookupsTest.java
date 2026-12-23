@@ -477,7 +477,7 @@ class AskLookupsTest {
                                 .orElseThrow()
                         == count(m.group(3)));
         shape(
-                "You could say to " + M + ": \"Good day\\. (?:" + U
+                "You could say to " + M + ": \"Good day, \\{M:\\1\\}\\. (?:" + U
                         + " on your (loans?) is late, and the first of it was due on " + DAY
                         + "|You are late with a loan payment)\\. Which day this week can you pay, and how much\\?\"",
                 m -> {

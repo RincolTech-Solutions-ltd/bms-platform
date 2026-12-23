@@ -1,5 +1,6 @@
 import { revision, sources } from 'virtual:help-corpus';
 import type { Me } from '../api/client';
+import { askOffered } from '../api/ask-offered';
 import { capabilityEnabled, stepVisible, type Module } from '../tour/model';
 
 // The help corpus (issue #598, ADR-095): one short Markdown article per task, kept in src/help/articles and bundled with the app,
@@ -44,6 +45,8 @@ export interface Article {
   needsAny: string[];
   /** A capability of the article's module that must be on (ADR-033), such as the evening report's; none when absent. */
   capability?: string;
+  /** About something only some businesses are offered: shown where this phone has seen it offered (ADR-220). */
+  offered: boolean;
   /** Route paths whose How do I? link opens this article (a `$name` segment matches any one segment). */
   screens: string[];
   words: string[];
@@ -79,6 +82,7 @@ export function parseArticle(id: string, source: string): Article {
     needs: list(meta.needs),
     needsAny: list(meta.needs_any),
     capability: meta.capability || undefined,
+    offered: meta.offered === 'ask-business',
     screens: list(meta.screens),
     words: list(meta.words),
     intro: [],
@@ -111,6 +115,7 @@ export const ARTICLES: Article[] = Object.entries(sources)
 
 /** Whether this person may read the article: the same permission and module rules as a tour step. */
 export function articleVisible(article: Article, me: Me): boolean {
+  if (article.offered && !askOffered()) return false;
   const needsAny = article.needsAny.length > 0 ? article.needsAny : undefined;
   if (article.capability && !capabilityEnabled(me, { module: article.module ?? 'retail', key: article.capability })) return false;
   return stepVisible({ id: article.id, title: article.title, body: '', needs: article.needs, needsAny, module: article.module }, me);

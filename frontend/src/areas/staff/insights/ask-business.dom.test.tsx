@@ -282,6 +282,19 @@ describe('Ask your business', () => {
     vi.unstubAllGlobals();
   });
 
+  it('offers to call a person whose number came with the answer, and nobody else', async () => {
+    const rows = [
+      { text: 'Test Borrower 01: UGX 650,000 late', link: { screen: 'loan' as const, id: LOAN }, call: { name: 'Test Borrower 01', phone: '+256700000001' } },
+      { text: 'Test Borrower 02: UGX 260,000 late', link: { screen: 'loan' as const, id: LOAN } },
+    ];
+    server.ask.mockResolvedValueOnce(answer({ lines: [{ text: 'Call these first:', call: true, rows, link: null }] }));
+    show();
+    await type('who should I call');
+    const call = await screen.findByRole('link', { name: 'Call Test Borrower 01' });
+    expect(call.getAttribute('href')).toBe('tel:+256700000001');
+    expect(screen.queryByRole('link', { name: 'Call Test Borrower 02' })).toBeNull();
+  });
+
   it('asks who is meant when a name fits several, and asks again with the one picked', async () => {
     server.ask.mockResolvedValueOnce(answer({
       kind: 'choose', question_id: null, figure: null, lines: [], step: null, notes: [], next: [], before: 'Who do you mean by "veska"?',

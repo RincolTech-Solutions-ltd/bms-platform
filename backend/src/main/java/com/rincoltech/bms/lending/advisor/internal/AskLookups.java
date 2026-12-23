@@ -533,7 +533,8 @@ final class AskLookups {
         }
         out.plain(
                 "late_say",
-                "You could say to " + member(p.id) + ": \"Good day. " + late
+                // The name is in the words themselves: copied alone, they still say whose debt it is.
+                "You could say to " + member(p.id) + ": \"Good day, " + member(p.id) + ". " + late
                         + " Which day this week can you pay, and how much?\"",
                 Link.loan(p.loan));
     }

@@ -290,6 +290,8 @@ class AskQuestionTest {
             lend Talo 5m and Okot 77 500k | lend M2 5m and M1 500k
             did Okot 77 pay 200000 on 5 December | did M1 pay 200,000 on 5 december
             loans over 500000 in 2025 and 2026 | loans over 500,000 in 2025 and 2026
+            compare 2024, 2025 and 2026 | compare 2024, 2025 and 2026
+            was 2026 better than 2025 or 2024 | was 2026 better than 2025 or 2024
             can I lend 800000 on 27/12/2026 | can i lend 800,000 on 27 12 2026
             """;
 
@@ -371,6 +373,76 @@ class AskQuestionTest {
         assertThat(AskQuestion.clean("call Okot 77 2 345 678", d, new AskCodes(), Map.of())
                         .sent())
                 .isEqualTo("call M1 " + AskQuestion.TAKEN_OUT);
+    }
+
+    /** "Okot 45" is not Okot 77 because no other Okot is there: the person is asked, and never told of somebody else's debt. */
+    @Test
+    void frAia18_aNumberNobodyHasIsAskedAboutNeverTakenForAnother() {
+        Directory d = new Directory(
+                List.of(
+                        new Named(TALO, "Okot 77", MAIN),
+                        new Named(VESKA, "Akello Grace", MAIN),
+                        new Named(VESKA_TWO, "Test Borrower 0057", MAIN)),
+                List.of(new Named(OFFICER, "Ysolde Kempt", null)),
+                List.of(),
+                Map.of());
+        Map<String, List<Object>> asked = new java.util.LinkedHashMap<>();
+        asked.put("how is Okot 45 paying", List.of("okot", TALO, "how is M1 paying"));
+        asked.put("what should I say to Okot 45", List.of("okot", TALO, "what should i say to M1"));
+        asked.put("what should I say to Okot no. 45?", List.of("okot", TALO, "what should i say to M1?"));
+        asked.put("what should I say to okot45", List.of("okot", TALO, "what should i say to M1"));
+        asked.put("does Okot forty five owe me", List.of("okot", TALO, "does M1 owe me"));
+        asked.put("what do I say to Akello Grace 3", List.of("akello grace", VESKA, "what do i say to M1"));
+        asked.put("how is Test Borrower 0058 paying", List.of("test borrower", VESKA_TWO, "how is M1 paying"));
+        asked.forEach((text, is) -> {
+            Cleaned c = AskQuestion.clean(text, d, new AskCodes(), Map.of());
+            assertThat(c.sent()).as(text).isNull();
+            assertThat(c.choice().word()).as(text).isEqualTo(is.get(0));
+            assertThat(c.choice().candidates())
+                    .as(text)
+                    .extracting(AskQuestion.Candidate::id)
+                    .containsExactly((UUID) is.get(1));
+            assertThat(AskQuestion.clean(text, d, new AskCodes(), Map.of((String) is.get(0), (UUID) is.get(1)))
+                            .sent())
+                    .as(text)
+                    .isEqualTo(is.get(2));
+        });
+        // A long number after a name that has one of its own may have been part of it.
+        assertThat(AskQuestion.clean("how is Okot 045123 paying", d, new AskCodes(), Map.of())
+                        .sent())
+                .isNull();
+        // Nothing is asked where the number is no part of a name.
+        Map<String, String> plain = new java.util.LinkedHashMap<>();
+        plain.put("how is Okot paying", "how is M1 paying");
+        plain.put("how is Okot 77 paying", "how is M1 paying");
+        plain.put("is Okot 45 days late", "is M1 45 days late");
+        plain.put("can I lend Akello Grace 500000", "can i lend M1 500,000");
+        plain.put("can I lend Akello Grace 5m", "can i lend M1 5m");
+        plain.put("what did Akello Grace 2026 payments come to", "what did M1 2026 payments come to");
+        plain.put("does Ysolde 20 late loans have", "does O1 20 late loans have");
+        plain.put("call Akello Grace 0772 123 456", "call M1 " + AskQuestion.TAKEN_OUT);
+        plain.forEach((text, sent) -> assertThat(
+                        AskQuestion.clean(text, d, new AskCodes(), Map.of()).sent())
+                .as(text)
+                .isEqualTo(sent));
+    }
+
+    /** A long sum beside figures that begin with 0 may be the rest of a phone number; beside a whole one it is a sum. */
+    @Test
+    void frAia18_aLongSumBesideFiguresThatBeginWithZeroGoesToo() {
+        for (String text : List.of(
+                "call 07 for Talo Brindlow on 85754000",
+                "call 07 for Talo Brindlow on 85,754,000",
+                "07 then 72500000 please",
+                "077 or 2500000")) {
+            assertThat(clean(text).sent())
+                    .as(text)
+                    .contains(AskQuestion.TAKEN_OUT)
+                    .doesNotContainPattern("\\d{3}");
+        }
+        assertThat(clean("call 0772 123 456 about 500,000").sent())
+                .isEqualTo("call " + AskQuestion.TAKEN_OUT + " about 500,000");
+        assertThat(clean("can I lend 5,000,000 on 05/12/2026").sent()).isEqualTo("can i lend 5,000,000 on 05 12 2026");
     }
 
     /** Two names that each fit several: each is asked about once, and both choices together let the question go. */

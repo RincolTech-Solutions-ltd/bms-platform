@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { Link } from '@tanstack/react-router';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ASK_OFFLINE, AskStopped, askBusiness, type AskAnswer, type AskLine, type AskLink, type AskQuestion, type AskStatus } from '../../../api/ask-business';
+import { askOffered } from '../../../api/ask-offered';
 import { businessToday, businessZone } from '../../../api/retail';
 import { branchFilter } from '../../../auth/branch';
 import { icons } from '../../../components/icons';
@@ -9,6 +10,7 @@ import { BusyButton } from '../../../app/ui/BusyButton';
 import { Field } from '../../../app/ui/Field';
 import { RowChevron } from '../../../app/ui/ListRow';
 import { useOptionalStaff } from '../context';
+import { CallButton } from '../lending/loan-top';
 
 // Ask your business (issue #1393, ADR-220), at the top of Home and on the Insights page of a lender: a box, a few questions this
 // business's own records can answer now, and the answers under it, the newest first: the main figure large, then short lines, each
@@ -23,19 +25,6 @@ import { useOptionalStaff } from '../context';
 export const ASK_STATUS_KEY = ['advisor', 'ask'] as const;
 const KEPT_KEY = 'ask-answers';
 
-/** Whether this phone has seen the assistant offered: with no answer from the server it is all we know, and it holds nothing else. */
-const OFFERED = 'bms.ask.offered';
-
-function offered(now?: boolean): boolean {
-  try {
-    if (now === true) localStorage.setItem(OFFERED, '1');
-    if (now === false) localStorage.removeItem(OFFERED);
-    return localStorage.getItem(OFFERED) === '1';
-  } catch {
-    return false;
-  }
-}
-
 /** Whether a person may ask now, and what the answers are about under the branch chosen at the top. */
 export function useAskStatus(enabled = true) {
   const branchId = branchFilter(useOptionalStaff()?.branch ?? null)?.[0];
@@ -43,7 +32,7 @@ export function useAskStatus(enabled = true) {
     queryKey: [...ASK_STATUS_KEY, branchId ?? 'all'],
     queryFn: async () => {
       const s = await askBusiness.status(branchId);
-      offered(s.reason !== 'off');
+      askOffered(s.reason !== 'off');
       return s;
     },
     staleTime: 5 * 60_000,
@@ -135,7 +124,11 @@ function Line({ line }: { line: AskLine }) {
       {line.rows.length > 0 && (
         <ul className="ask-rows">
           {line.rows.map((row, i) => (
-            <li key={`${i} ${row.text}`}><Go link={row.link} open={line.call}>{row.text}</Go></li>
+            <li key={`${i} ${row.text}`} className={row.call ? 'ask-callable' : undefined}>
+              <Go link={row.link} open={line.call && !row.call}>{row.text}</Go>
+              {/* The number comes only to a person who may see it (lending.members.contact in the loan's branch). */}
+              {row.call && <CallButton phone={row.call.phone} name={row.call.name} compact />}
+            </li>
           ))}
         </ul>
       )}
@@ -361,7 +354,7 @@ function AskBox({ place }: { place: 'home' | 'insights' | 'help' }) {
 
   if (!s) {
     // Not known yet, or not to be known: said only where it was offered before, so a business without it never sees the box.
-    if ((!status.isError && status.fetchStatus !== 'paused') || !offered()) return null;
+    if ((!status.isError && status.fetchStatus !== 'paused') || !askOffered()) return null;
     return (
       <section className="card ask" aria-labelledby="ask-business">
         <h2 id="ask-business" className="card-title">Ask your business</h2>

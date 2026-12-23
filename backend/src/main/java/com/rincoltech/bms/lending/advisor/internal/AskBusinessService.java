@@ -9,6 +9,7 @@ import com.rincoltech.bms.kernel.Principal;
 import com.rincoltech.bms.kernel.TenantContext;
 import com.rincoltech.bms.lending.advisor.internal.AskApi.AnswerView;
 import com.rincoltech.bms.lending.advisor.internal.AskApi.AskRequest;
+import com.rincoltech.bms.lending.advisor.internal.AskApi.CallView;
 import com.rincoltech.bms.lending.advisor.internal.AskApi.ChoiceView;
 import com.rincoltech.bms.lending.advisor.internal.AskApi.LineView;
 import com.rincoltech.bms.lending.advisor.internal.AskApi.LinkView;
@@ -24,6 +25,7 @@ import com.rincoltech.bms.lending.advisor.internal.AskFound.Link;
 import com.rincoltech.bms.lending.advisor.internal.AskShown.Shown;
 import com.rincoltech.bms.lending.insights.LendingPerformance;
 import com.rincoltech.bms.lending.insights.LoanRecords;
+import com.rincoltech.bms.lending.insights.LoanRecords.Contact;
 import com.rincoltech.bms.lending.insights.LoanRecords.Reach;
 import com.rincoltech.bms.lending.insights.LoanRecords.Running;
 import com.rincoltech.bms.lending.watch.LoanWatchFindings;
@@ -32,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.stream.IntStream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -67,6 +70,9 @@ class AskBusinessService {
             "performance", LendingPerformance.PERMISSION,
             "investments", "lending.investments.read",
             "reports", LendingPerformance.PERMISSION);
+
+    /** The line of people to call. */
+    private static final String CALL = "late_call";
 
     private final AssistantQuestions questions;
     private final AskConversations conversations;
@@ -232,6 +238,15 @@ class AskBusinessService {
         question.close(o.kind(), o.reason(), o.lookups(), o.said());
         c.add(new Turn(cleaned.sent(), AskShown.told(o, engine::coded)));
         Shown shown = AskShown.of(o, cleaned, lookups.reach().everything(), c.codes, records::names);
+        // Read only now, for the screen alone: the model and the conversation never hold a phone number.
+        Map<UUID, Contact> contacts =
+                records.contacts(IntStream.range(0, o.lines().size())
+                        .filter(i -> o.lines().get(i).about().equals(CALL))
+                        .mapToObj(i -> shown.lines().get(i).rows().stream())
+                        .flatMap(rows -> rows)
+                        .filter(r -> r.link() != null && r.link().id() != null)
+                        .map(r -> r.link().id())
+                        .toList());
         List<LineView> lines = new ArrayList<>();
         for (int i = 0; i < shown.lines().size(); i++) {
             AskShown.ShownLine l = shown.lines().get(i);
@@ -239,11 +254,16 @@ class AskBusinessService {
             lines.add(new LineView(
                     l.text(),
                     l.rows().stream()
-                            .map(r -> new RowView(r.text(), link(r.link(), me)))
+                            .map(r -> new RowView(
+                                    r.text(),
+                                    link(r.link(), me),
+                                    of.about().equals(CALL) && r.link() != null
+                                            ? call(contacts.get(r.link().id()))
+                                            : null))
                             .toList(),
                     link(l.link(), me),
                     of.about().equals("late_say") ? quoted(l.text()) : null,
-                    of.about().equals("late_call")));
+                    of.about().equals(CALL)));
         }
         return new AnswerView(
                 o.kind(),
@@ -260,12 +280,16 @@ class AskBusinessService {
                 link(shown.link(), me),
                 shown.step() == null
                         ? null
-                        : new RowView(shown.step().text(), link(shown.step().link(), me)),
+                        : new RowView(shown.step().text(), link(shown.step().link(), me), null),
                 shown.notes(),
                 null,
                 questions.left() < 1 ? List.of() : AskNext.of(o, known(lookups.reach(), me)),
                 o.lines().isEmpty() ? null : counted(lookups.reach(), o.lines().getFirst()),
                 questions.left());
+    }
+
+    private static CallView call(Contact c) {
+        return c == null ? null : new CallView(c.name(), c.phone());
     }
 
     private static LinkView link(Link link, Principal me) {
@@ -354,10 +378,12 @@ class AskBusinessService {
                 null,
                 null,
                 c.id,
-                many
-                        ? "More than " + OPTIONS + " names fit \"" + choice.word()
-                                + "\". Pick one, or type the full name."
-                        : "Who do you mean by \"" + choice.word() + "\"?",
+                fits.size() == 1
+                        ? "Do you mean " + fits.getFirst().name() + "?"
+                        : many
+                                ? "More than " + OPTIONS + " names fit \"" + choice.word()
+                                        + "\". Pick one, or type the full name."
+                                : "Who do you mean by \"" + choice.word() + "\"?",
                 null,
                 List.of(),
                 null,

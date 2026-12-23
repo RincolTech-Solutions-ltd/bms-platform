@@ -64,9 +64,11 @@ passed. The issue asked how strict the wording can be while an answer still read
 5. **Nothing personal leaves.** A question is rebuilt from our own list of 4,600 everyday words, codes and amounts (`AskQuestion`). Names of
    members, staff and branches and loan numbers are matched here first, also a little misspelt, and go as M1, O1, B1. A full name with a
    number in it ("Mukasa John 2", issue #1430) is matched before anything is done to numbers, and wins
-   outright; where a number stands after a name that others have with a number, who is meant is asked. The figures of the whole question
+   outright; where a number stands after a name that others have with a number, who is meant is asked. A number nobody has is asked about
+   too, also when one person alone has the rest of the name: "what should I say to Okot 45" gave a message with the debt of Okot 77. Now it
+   asks "Do you mean Okot 77?" first. The figures of the whole question
    count together, on whichever side of a name they stand, and in doubt a number is left out and the person told. Round sums, up to
-   two whole years, dates, percentages and counts of days or people stay together ("compare 2025 with 2026", "between 100000 and 500000"):
+   three whole years, dates, percentages and counts of days or people stay together ("compare 2025 with 2026", "between 100000 and 500000"):
    a question made of nothing else is no phone number. A name that fits
    several is chosen by the person before anything is sent; where two names do, each is asked about once, and the picks are kept in the
    conversation until the question is understood. "Veska Kranz" is not taken for the Veska we have. A misspelt word
@@ -108,7 +110,13 @@ passed. The issue asked how strict the wording can be while an answer still read
    stands large over an answer is set by our code beside the first sentence and must be one of that sentence; the branch named beside it is
    the one that line counted, never the one on the screen. The two questions offered under an answer are ours (`AskNext`), and only where
    something is known to answer them, as each uses one of the day's. A lookup gets its tick when it has returned, once. A message ready to
-   copy tells a borrower all they are late with, or no sum at all to a person who may not see all their loans.
+   copy tells a borrower all they are late with, or no sum at all to a person who may not see all their loans, and always has the
+   borrower's name in it.
+   - **Calling.** A person in the call list has a Call button when the one who asks holds `lending.members.contact` in the loan's branch
+     (ADR-064, as the late loans do since ADR-218). The number is read after the model is done, for the screen alone: it is in no prompt, no
+     conversation and no log.
+   - **The help article** is shown only where the phone has seen the box offered, and Ask BMS leaves it out, so no business reads of it before
+     it may use it.
    - **What stays, and for whom.** Answers live in the app's memory, with the time, so that Back from a loan finds them (ADR-159): of the
      person who asked, until the end of the business day or Clear. Nothing is written to the phone but whether the box was offered
      before, so that being offline can be said.

@@ -33,7 +33,7 @@ const answer: AskAnswer = {
       text: 'Call these first, the most late money on top (those more than 90 days late are left out):',
       call: true,
       rows: [
-        { text: `${NAME}: UGX 450,000,000 late on 2 loans, the oldest by 88 days, last paid on 18 November`, link: loan },
+        { text: `${NAME}: UGX 450,000,000 late on 2 loans, the oldest by 88 days, last paid on 18 November`, link: loan, call: { name: NAME, phone: '+256700000001' } },
         { text: 'Test Borrower 02: UGX 1,500,000 late, the oldest by 1 day, nothing paid on it yet', link: null },
       ],
     },

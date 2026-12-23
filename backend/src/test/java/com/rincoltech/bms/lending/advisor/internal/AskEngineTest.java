@@ -458,8 +458,8 @@ class AskEngineTest {
                         who
                                 + ": UGX 200,000 late, the oldest by 13 days, nothing paid on it yet; last paid on 26 November on another loan")
                 .contains(
-                        "You could say to " + who
-                                + ": \"Good day. UGX 200,000 on your loan is late, and the first of it was due on 10 December. Which day this week can you pay, and how much?\"");
+                        "You could say to " + who + ": \"Good day, " + who
+                                + ". UGX 200,000 on your loan is late, and the first of it was due on 10 December. Which day this week can you pay, and how much?\"");
         assertThat(lookups(b).borrower(of(null, null, m)).lines().getFirst().text())
                 .isEqualTo(who + " owes you UGX 300,000. UGX 200,000 of it is late, the oldest by 13 days.");
     }
@@ -636,16 +636,16 @@ class AskEngineTest {
                         3,
                         LocalDate.of(2026, 11, 1)));
         String whole = "You could say to " + AskFound.token('M', m)
-                + ": \"Good day. UGX 1,100,000 on your loans is late, and the first of it was due on 8 November."
+                + ": \"Good day, " + AskFound.token('M', m)
+                + ". UGX 1,100,000 on your loans is late, and the first of it was due on 8 November."
                 + " Which day this week can you pay, and how much?\"";
         assertThat(texts(lookups(b).late(of(null, other, null)))).contains(whole);
         assertThat(texts(lookups(b).borrower(of(null, null, m)))).contains(whole);
         // The officer who sees only their own loans cannot know the rest, so no sum is named.
         b.own = b.officers.getFirst();
         assertThat(texts(lookups(b).borrower(of(null, null, m))))
-                .contains(
-                        "You could say to " + AskFound.token('M', m)
-                                + ": \"Good day. You are late with a loan payment. Which day this week can you pay, and how much?\"");
+                .contains("You could say to " + AskFound.token('M', m) + ": \"Good day, " + AskFound.token('M', m)
+                        + ". You are late with a loan payment. Which day this week can you pay, and how much?\"");
     }
 
     /** Issue #1430: two lists of one answer never seem to deny each other over a payment on another loan. */

@@ -319,7 +319,7 @@
   }, {
     "answer" : "{\"lines\":[\"a8\",\"a9\"],\"step\":\"do_a1\",\"cannot\":\"none\"}"
   } ],
-  "answer" : [ "Call these first, the most late money on top (those more than 90 days late are left out):", "  - Zanib Palvany: UGX 1,378,927 late, the oldest by 71 days, nothing paid on it yet", "  - Oskri Palvany: UGX 795,215 late, the oldest by 53 days, paid some today", "  - Lumeq Harrowen: UGX 315,000 late, the oldest by 21 days, last paid on 6 December", "  - Lumeq Lantero: UGX 281,360 late, the oldest by 21 days, paid some today", "  - Veska Mosengo: UGX 177,726 late, the oldest by 9 days, paid some today", "You could say to Zanib Palvany: \"Good day. UGX 1,378,927 on your loan is late, and the first of it was due on 13 October. Which day this week can you pay, and how much?\"", "Next: Call Zanib Palvany today and agree a day to pay.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
+  "answer" : [ "Call these first, the most late money on top (those more than 90 days late are left out):", "  - Zanib Palvany: UGX 1,378,927 late, the oldest by 71 days, nothing paid on it yet", "  - Oskri Palvany: UGX 795,215 late, the oldest by 53 days, paid some today", "  - Lumeq Harrowen: UGX 315,000 late, the oldest by 21 days, last paid on 6 December", "  - Lumeq Lantero: UGX 281,360 late, the oldest by 21 days, paid some today", "  - Veska Mosengo: UGX 177,726 late, the oldest by 9 days, paid some today", "You could say to Zanib Palvany: \"Good day, Zanib Palvany. UGX 1,378,927 on your loan is late, and the first of it was due on 13 October. Which day this week can you pay, and how much?\"", "Next: Call Zanib Palvany today and agree a day to pay.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
 }, {
   "business" : "trouble",
   "asked" : "who has been late the longest",
@@ -479,7 +479,7 @@
   }, {
     "answer" : "{\"lines\":[\"a1\",\"a7\",\"a3\"],\"step\":\"do_a1\",\"cannot\":\"none\"}"
   } ],
-  "answer" : [ "Zanib Palvany owes you UGX 1,755,000. UGX 1,378,927 of it is late, the oldest by 71 days.", "You could say to Zanib Palvany: \"Good day. UGX 1,378,927 on your loan is late, and the first of it was due on 13 October. Which day this week can you pay, and how much?\"", "The next instalment is UGX 125,357, due on 29 December.", "Next: Call Zanib Palvany today and agree a day to pay.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
+  "answer" : [ "Zanib Palvany owes you UGX 1,755,000. UGX 1,378,927 of it is late, the oldest by 71 days.", "You could say to Zanib Palvany: \"Good day, Zanib Palvany. UGX 1,378,927 on your loan is late, and the first of it was due on 13 October. Which day this week can you pay, and how much?\"", "The next instalment is UGX 125,357, due on 29 December.", "Next: Call Zanib Palvany today and agree a day to pay.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
 }, {
   "business" : "salary",
   "asked" : "does Veka Mosengo still owe me",
@@ -1112,7 +1112,7 @@
   }, {
     "answer" : "{\"lines\": [\"a7\", \"a8\"], \"step\": \"do_a1\", \"cannot\": \"none\"}"
   } ],
-  "answer" : [ "Among the loans you can see, call these first, the most late money on top (those more than 90 days late are left out):", "  - Oskri Palvany: UGX 795,215 late, the oldest by 53 days, paid some today", "  - Lumeq Lantero: UGX 281,360 late, the oldest by 21 days, paid some today", "  - Pirro Wexolo: UGX 119,166 late, the oldest by 1 day, last paid on 15 December", "  - Balika Brindlow: UGX 115,000 late, the oldest by 9 days, paid some today", "  - Mirev Tessimo: UGX 68,750 late, the oldest by 33 days, last paid on 5 December", "You could say to Oskri Palvany: \"Good day. You are late with a loan payment. Which day this week can you pay, and how much?\"", "Next: Call Oskri Palvany today and agree a day to pay.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
+  "answer" : [ "Among the loans you can see, call these first, the most late money on top (those more than 90 days late are left out):", "  - Oskri Palvany: UGX 795,215 late, the oldest by 53 days, paid some today", "  - Lumeq Lantero: UGX 281,360 late, the oldest by 21 days, paid some today", "  - Pirro Wexolo: UGX 119,166 late, the oldest by 1 day, last paid on 15 December", "  - Balika Brindlow: UGX 115,000 late, the oldest by 9 days, paid some today", "  - Mirev Tessimo: UGX 68,750 late, the oldest by 33 days, last paid on 5 December", "You could say to Oskri Palvany: \"Good day, Oskri Palvany. You are late with a loan payment. Which day this week can you pay, and how much?\"", "Next: Call Oskri Palvany today and agree a day to pay.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
 }, {
   "business" : "market@officer",
   "asked" : "how much should I collect this week",
@@ -1294,7 +1294,7 @@
   }, {
     "answer" : "{\"lines\": [\"a8\", \"a9\"], \"step\": \"do_a1\", \"cannot\": \"none\"}"
   } ],
-  "answer" : [ "Call these first, the most late money on top (those more than 90 days late are left out):", "  - Zanib Palvany: UGX 1,378,927 late, the oldest by 71 days, nothing paid on it yet", "  - Oskri Palvany: UGX 795,215 late, the oldest by 53 days, paid some today", "  - Lumeq Harrowen: UGX 315,000 late, the oldest by 21 days, last paid on 6 December", "  - Lumeq Lantero: UGX 281,360 late, the oldest by 21 days, paid some today", "  - Veska Mosengo: UGX 177,726 late, the oldest by 9 days, paid some today", "You could say to Zanib Palvany: \"Good day. UGX 1,378,927 on your loan is late, and the first of it was due on 13 October. Which day this week can you pay, and how much?\"", "Next: Call Zanib Palvany today and agree a day to pay.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
+  "answer" : [ "Call these first, the most late money on top (those more than 90 days late are left out):", "  - Zanib Palvany: UGX 1,378,927 late, the oldest by 71 days, nothing paid on it yet", "  - Oskri Palvany: UGX 795,215 late, the oldest by 53 days, paid some today", "  - Lumeq Harrowen: UGX 315,000 late, the oldest by 21 days, last paid on 6 December", "  - Lumeq Lantero: UGX 281,360 late, the oldest by 21 days, paid some today", "  - Veska Mosengo: UGX 177,726 late, the oldest by 9 days, paid some today", "You could say to Zanib Palvany: \"Good day, Zanib Palvany. UGX 1,378,927 on your loan is late, and the first of it was due on 13 October. Which day this week can you pay, and how much?\"", "Next: Call Zanib Palvany today and agree a day to pay.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
 }, {
   "business" : "numbered",
   "asked" : "Tell me about Test Borrower 0007",

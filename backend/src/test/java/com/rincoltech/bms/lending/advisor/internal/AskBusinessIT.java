@@ -546,6 +546,68 @@ class AskBusinessIT extends LendingBookFixtures {
         assertThat(script().requests()).isEmpty();
     }
 
+    /** A number nobody has after a name: "Do you mean", and no word of the other person's debt, nor a message to copy. */
+    @Test
+    void frAia18_aNumberNobodyHasIsAskedAbout() {
+        String okot = member("Oskri 77", "0700000061", t.headOffice(), true);
+        JsonNode a = ask("what should I say to Oskri 45");
+        assertThat(a.get("kind").asString()).isEqualTo("choose");
+        assertThat(a.get("before").asString()).isEqualTo("Do you mean Oskri 77?");
+        assertThat(a.get("choice").get("options")).hasSize(1);
+        assertThat(a.get("choice").get("options").get(0).get("id").asString()).isEqualTo(okot);
+        assertThat(a.get("lines")).isEmpty();
+        assertThat(script().requests()).isEmpty();
+    }
+
+    /** The number to call: for whoever may see it in the loan's branch, never for the model, and in no other line. */
+    @Test
+    void frAia23_aPersonToCallHasTheirNumberOnlyForWhoMaySeeIt() {
+        build(book(), t.headOffice());
+        for (boolean may : new boolean[] {true, false}) {
+            script().reset();
+            looksUp("late_loans", "{}");
+            script().then(r -> {
+                String call = found(r).getFirst()
+                        .lines()
+                        .filter(l -> l.contains("Call these first") || l.contains("Call first"))
+                        .findFirst()
+                        .orElseThrow();
+                java.util.regex.Matcher m =
+                        java.util.regex.Pattern.compile("\\ba\\d+\\b").matcher(call);
+                assertThat(m.find()).isTrue();
+                return reply(
+                        List.of(),
+                        "{\"lines\": [\"a1\", \"" + m.group() + "\"], \"step\": \"\", \"cannot\": \"none\"}");
+            });
+            ResponseEntity<String> r = post(
+                    owner,
+                    may ? OWNER + ",lending.members.contact" : OWNER,
+                    "*",
+                    Map.of("question", "who should I call"));
+            JsonNode a = events(r.getBody(), "answer").getFirst();
+            JsonNode rows = a.get("lines").get(1).get("rows");
+            assertThat(a.get("lines").get(1).get("call").asBoolean()).isTrue();
+            assertThat(rows).isNotEmpty();
+            rows.forEach(row -> {
+                if (may) {
+                    assertThat(row.get("call").get("phone").asString()).startsWith("+256");
+                    assertThat(row.get("text").asString())
+                            .startsWith(row.get("call").get("name").asString() + ":");
+                } else {
+                    assertThat(row.get("call").isNull()).isTrue();
+                }
+            });
+            if (!may) {
+                assertThat(r.getBody()).doesNotContain("+256");
+            }
+            for (Request sent : script().requests()) {
+                assertThat(String.join("\n", sent.texts()))
+                        .doesNotContain("+256")
+                        .doesNotContain("07000");
+            }
+        }
+    }
+
     /** Review of PR #1423: the second choice used to forget the first, and the question never ended. */
     @Test
     void frAia18_twoNamesThatFitSeveralAreEachChosenOnce() {

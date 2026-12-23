@@ -402,6 +402,21 @@ dialog h2 {
   min-width: 0;
 }
 
+.ask-callable {
+  display: flex;
+  align-items: center;
+  gap: var(--tap-gap);
+}
+
+.ask-callable .ask-row {
+  flex: 1;
+  min-width: 0;
+}
+
+.ask-callable .ln-call {
+  flex: none;
+}
+
 /* A list row's chevron reaches 8px into the row's own padding; this row has none. */
 .ask-row .list-row-chevron {
   margin-right: 0;
