@@ -67,6 +67,9 @@ class InsightsService {
     static final String ALL_OFFICERS = "lending.insights.all_officers";
     static final String MEMBERS_READ = "lending.members.read";
 
+    /** ADR-064: see a borrower's whole phone number on a collection list, in the loan's branch. */
+    static final String MEMBERS_CONTACT = "lending.members.contact";
+
     /** Rows a drill-down returns on the page; an export returns up to {@link #EXPORT_LIMIT}. */
     static final int TABLE_LIMIT = 200;
 
@@ -767,7 +770,9 @@ class InsightsService {
 
     @Transactional(readOnly = true)
     TableResponse table(String key, Scope s, Map<String, String> params) {
-        return tables.table(key, s, params, zone(), TABLE_LIMIT);
+        Principal principal = CurrentPrincipal.require();
+        return tables.withPhones(
+                tables.table(key, s, params, zone(), TABLE_LIMIT), branch -> principal.may(MEMBERS_CONTACT, branch));
     }
 
     /** The table as CSV; names masked for a caller without member read access; the export is audited. */

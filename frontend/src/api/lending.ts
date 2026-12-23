@@ -142,9 +142,10 @@ export const lending = {
     return list.items ?? [];
   },
 
-  async getMemberName(memberId: string): Promise<string | undefined> {
+  /** The borrower as the member page shows them, for the name and the call button on the loan (issue #1405). */
+  async getBorrower(memberId: string): Promise<{ name?: string; phone?: string }> {
     const member = unwrap(await api.GET('/api/v1/lending/members/{member_id}', { params: { path: { member_id: memberId } } }));
-    return member.full_name;
+    return { name: member.full_name, phone: member.phone_e164 };
   },
 
   async repay(id: string, body: RepaymentRequest, idempotencyKey: string): Promise<RepaymentResult> {

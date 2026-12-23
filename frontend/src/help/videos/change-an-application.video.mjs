@@ -38,7 +38,8 @@ export default {
       say: 'He came back to say he needs less, over a longer time. Tap Change the application.',
       async run(d) {
         await d.tap(d.page.getByRole('link', { name: 'Change the application' }));
-        await d.see(d.page.getByRole('heading', { name: 'Change the application', level: 1 }), 'the form opens with what he asked');
+        // The page is headed by the borrower's name (issue #1405); the form is named for what it does.
+        await d.see(d.page.getByRole('form', { name: 'Change the application' }), 'the form opens with what he asked');
       },
     },
     {

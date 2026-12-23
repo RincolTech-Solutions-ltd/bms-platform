@@ -415,3 +415,18 @@ find this in the help yet. Tap Ask us", while Find a screen knew the screen.
    the missing articles first.
 3. A small ? after How do I? on each screen opens Ask about that screen, its name filled in. 48px, the link colour, no glow.
 4. Rules touched: one primary action per view (Ask stays the one button), no glow, information never red, plain words.
+
+## The loan pages on a phone (issue #1405, ADR-218)
+
+From the phone audit of 23 Dec 2026 and a walkthrough filmed on the demo lender the same day:
+
+1. The decision named a loan, a member number and a product, never the borrower; Approve started 846px down. Now the page is headed
+   by the name, then the amount, the time, the purpose, what the person already owes and what is late, then Approve and Decline.
+2. A loan opened on its number, and the payments table was 1,104px wide. Now it opens on what is still to pay, what is late and
+   by how many days, and the next payment; each payment is one row that opens to its parts. The statements, the investment and the
+   credit note follow the same rule.
+3. "Call the borrowers" opened a table with the amount and the days late off the screen and no number. Now each row is the name,
+   the amount and the days late, with Call for whoever may call that branch's borrowers.
+4. An application marked appraised said "No appraisal is on record." It was the fabricated seed's; the page now says what is
+   missing and what to do.
+5. Rules touched: name first, no table wider than the screen, one date format, status in words as well as colour, 48px targets.

@@ -12,6 +12,7 @@ import { Problem } from '../retail/ui';
 import { sayDone } from '../retail/toast';
 import { APPRAISAL_ORDER, appraisalBody, appraisalProblems, type AppraisalDraft } from './application-state';
 import { ApplicationFacts } from './application-view';
+import { AskedFor, borrowerOf } from './loan-top';
 import { Group, SaveBar, TextField, useFormErrors } from './form-fields';
 import { LendingGate } from './loans';
 import { currencyOf, money } from './loan-state';
@@ -67,12 +68,9 @@ export function AppraiseForm({ loan }: { loan: Loan }) {
 
   return (
     <form className="mf" onSubmit={(e) => void submit(e)} noValidate aria-label="Appraise the application" data-tour="appraise-form">
-      <section className="rt-card stack" aria-labelledby="apf-loan" data-tour="appraise-loan">
-        <h2 id="apf-loan">The application</h2>
-        <p>Loan {loan.loan_no}, member {loan.member_no}, product {loan.product_code}</p>
-        <ApplicationFacts loan={loan} />
+      <AskedFor loan={loan} page="Appraise" tour="appraise-loan">
         {largest > 0 && <p>The largest payment would be <strong className="num">{money(largest, currency)}</strong>.</p>}
-      </section>
+      </AskedFor>
       <Group title="What the member earns and pays" tourId="appraise-money">
         <TextField name="declared_monthly_income_minor" label={`Income a month (${currency})`} form={form} inputMode={inputMode} value={draft.income} onChange={(v) => set('income', v)}
           hint={declared != null ? `Leave empty to use the income on the member's details, ${money(declared, currency)}.` : 'Leave empty to use the income on the member\'s details.'} />
@@ -81,6 +79,11 @@ export function AppraiseForm({ loan }: { loan: Loan }) {
         <TextField name="visit_notes" label="Notes from the visit" form={form} type="textarea" rows={4} maxLength={2000} value={draft.notes} onChange={(v) => set('notes', v)} />
       </Group>
       <Problem error={failure ? new Error(failure) : null} />
+      <section className="rt-card stack" aria-labelledby="apf-loan">
+        <h2 id="apf-loan">More about the application</h2>
+        <p>Loan {loan.loan_no}, member {loan.member_no}, product {loan.product_code}</p>
+        <ApplicationFacts loan={loan} />
+      </section>
       <SaveBar label={loan.status === 'appraised' ? 'Appraise again' : 'Appraise'} busy={busy} tourId="appraise-save"
         cancel={<Link to="/staff/lending/loans/$loanId" params={{ loanId: loan.id ?? '' }} className="btn btn-ghost">Cancel</Link>} />
     </form>
@@ -102,7 +105,7 @@ export function AppraiseBody({ loanId }: { loanId: string }) {
   const l = loan.data;
   useCrumbLabel(l?.loan_no ? `Appraise ${l.loan_no}` : undefined);
   return (
-    <LendingGate title="Appraise">
+    <LendingGate title={borrowerOf(l, 'Appraise')}>
       {loan.isPending && <p className="loading">Loading the application</p>}
       <Problem error={loan.error} />
       {l && (applicationSteps(me, l).includes('appraise') ? <AppraiseForm loan={l} /> : <NoAccess what="appraise this application" />)}

@@ -19,6 +19,8 @@ import {
 } from './investment-state';
 import { InvestmentsGate } from './investments';
 import { methodWords, money, words } from './loan-state';
+import { showDate } from '../../../app/ui/DateField';
+import { PhoneRows } from '../../../app/ui/PhoneRows';
 
 // One investment (FR-INV-03 to FR-INV-11): its terms and balances, the actions the session may
 // take on it in this status, the accrual and payout schedule, and the statement of every money
@@ -56,7 +58,7 @@ export function InvestmentHeader({ inv }: { inv: Investment }) {
   );
 }
 
-const date = (d: string | undefined) => d ?? 'None';
+const date = (d: string | undefined) => (d ? showDate(d) : 'None');
 
 export function InvestmentBalances({ inv }: { inv: Investment }) {
   const c = inv.currency;
@@ -99,7 +101,7 @@ export function InvestmentBalances({ inv }: { inv: Investment }) {
         {inv.closed_on && (
           <>
             <dt>Closed on</dt>
-            <dd>{inv.closed_on}</dd>
+            <dd>{showDate(inv.closed_on)}</dd>
           </>
         )}
       </dl>
@@ -112,7 +114,8 @@ export function InvestmentScheduleTable({ schedule }: { schedule: InvestmentSche
   const rows = schedule.periods ?? [];
   if (rows.length === 0) return <p className="empty-state">The schedule is set when the investment is funded.</p>;
   return (
-    <div className="table-wrap" tabIndex={0} role="region" aria-labelledby="iv-schedule">
+    <>
+    <div className="table-wrap has-phone-rows" tabIndex={0} role="region" aria-labelledby="iv-schedule">
       <table>
         <thead>
           <tr>
@@ -129,7 +132,7 @@ export function InvestmentScheduleTable({ schedule }: { schedule: InvestmentSche
           {rows.map((r) => (
             <tr key={r.period_no}>
               <td className="num">{r.period_no}</td>
-              <td>{r.period_end}</td>
+              <td className="nowrap">{showDate(r.period_end)}</td>
               <td className="num">{money(r.opening_balance_minor, c)}</td>
               <td className="num">{money(r.return_minor, c)}</td>
               <td className="num">{money(r.cumulative_return_minor, c)}</td>
@@ -147,6 +150,15 @@ export function InvestmentScheduleTable({ schedule }: { schedule: InvestmentSche
         </tfoot>
       </table>
     </div>
+    <PhoneRows label="Schedule" rows={rows.map((r) => ({
+      key: r.period_no ?? 0,
+      title: showDate(r.period_end),
+      note: `Month ${r.period_no ?? ''}${r.payout ? ', paid out' : ''}`,
+      amount: money(r.return_minor, c),
+      state: words(r.status),
+      parts: [['On', money(r.opening_balance_minor, c)], ['Return to date', money(r.cumulative_return_minor, c)]],
+    }))} total={{ key: 'total', title: 'Total return', amount: money(schedule.total_return_minor, c) }} />
+    </>
   );
 }
 
@@ -165,7 +177,7 @@ export function StatementList({ inv, lines }: { inv: Investment; lines: Investme
               <span className="num">{money(t.amount_minor, inv.currency)}</span>
             </p>
             <p className="ln-muted">
-              {t.value_date}
+              {showDate(t.value_date)}
               {t.receipt_no && `, ${t.receipt_no}`}
               {t.payment_method_key && `, ${methodWords(t.payment_method_key)}`}
               {t.period_no && `, month ${t.period_no}`}
