@@ -556,7 +556,7 @@ export function StockPage() {
     ...(closedHidden > 0 ? [{ key: 'closed-hidden', label: `${closedHidden} closed ${closedHidden === 1 ? 'shop' : 'shops'} hidden`, on: false, onTap: () => setShowClosed(true) }] : []),
   ] as ListChip[]).map((c) => ({ ...c, onTap: () => { c.onTap(); toTop(); } }));
   const shopNow = (grouped ? openedAt(list.open, 'branch') : undefined) ?? (all ? 'All branches' : branchName);
-  // The groups have a heading of their own that stays and names the shop; over the items under them the shop and the category are said.
+  // The groups have a heading of their own that stays, names the shop and says what is wrong; over the items under them the shop and the category are said.
   const where = !grouped ? shopNow : heads ? [shopNow, openedAt(list.open, 'category')].filter(Boolean).join(', ') : '';
   const clearAll = () => {
     setCategoryId('');
@@ -601,7 +601,7 @@ export function StockPage() {
             }
             chips={<ListChips chips={chips} found={search.term !== '' && counted !== undefined ? `${counted} found` : undefined} />}
             tools={<ReportToolsSlot />}
-            where={<ShopNow name={where} />}
+            where={grouped && !heads ? null : <ShopNow name={where} />}
             heads={!quiet && heads && <PhoneHeadings columns={heads} all={heads.all} tip={false} />}
           />
         </>
@@ -633,6 +633,7 @@ export function StockPage() {
           <ListGroupBy chain={list.chain} order={STOCK_ORDER} names={STOCK_NAMES} onChange={list.setChain} />
           <div data-tour="stock-list">
             <GroupedStock
+              now={phone && !heads ? <ShopNow name="" /> : undefined}
               view={list} filter={stockFilter} chain={withoutShop(list.chain, shopChosen)} enabled range={shopChosen ? { branchId } : {}}
               renderRows={(sel) => <StockRows sel={sel} filter={stockFilter} all={all} branchId={branchId} onHeads={setHeads} />}
             />

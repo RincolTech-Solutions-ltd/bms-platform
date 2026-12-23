@@ -172,6 +172,21 @@ it('says it is offline in the bar while it shows, and over the headings after a 
   await page.close();
 });
 
+it.each([360, 412])('says it over the groups too, in the line of their heading, within the 100px: %ipx', async (width) => {
+  const page = await open(browser, { width, height: 760 }, 'view=grouped&offline=1');
+  await scrollTo(page, 3000);
+  const m = await page.evaluate(() => {
+    const now = document.querySelector<HTMLElement>('.sw-now');
+    const r = now?.getBoundingClientRect() ?? new DOMRect();
+    return { text: now?.textContent, right: r.right, onTop: document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === now, fixed: document.querySelector('.sw-head')?.getBoundingClientRect().bottom ?? Infinity };
+  });
+  expect(m.text).toBe('Offline · 1 waiting to sync');
+  expect(m.onTop, 'nothing over it').toBe(true);
+  expect(m.right).toBeLessThanOrEqual(width);
+  expect(m.fixed).toBeLessThanOrEqual(100);
+  await page.close();
+});
+
 it('holds what the bar no longer shows in the account menu, inside the screen', async () => {
   const page = await open(browser, { width: 360, height: 640 });
   await page.getByRole('button', { name: /^Menu for/ }).click();

@@ -65,7 +65,7 @@ export const measure = (page: Page): Promise<Measured> =>
       gap: box('.ps-list').top - box('.lh-heads').bottom,
       tabs,
       sideways: document.documentElement.scrollWidth - width,
-      past: `page ${document.documentElement.scrollWidth}, root ${document.documentElement.clientWidth}, window ${window.innerWidth}: ${[...document.querySelectorAll('body *')].filter((e) => e.getBoundingClientRect().right > width + 0.5 && !e.closest('.lh-chip-row')).slice(0, 8).map((e) => `${e.tagName}.${e.getAttribute('class') ?? ''}`).join(' ')}`,
+      past: `page ${document.documentElement.scrollWidth}, root ${document.documentElement.clientWidth}, window ${window.innerWidth}: ${[...document.querySelectorAll('body *')].filter((e) => e.getBoundingClientRect().right > width + 0.5 && !e.closest('.lh-chip-row')).slice(0, 8).map((e) => `${e.tagName}.${e.getAttribute('class') ?? ''}`).join(' ')}; text wider than its box: ${[...document.querySelectorAll<HTMLElement>('body *')].filter((e) => e.scrollWidth > e.clientWidth + 1 && e.clientWidth > 1 && getComputedStyle(e).overflowX === 'visible').slice(0, 8).map((e) => `${e.tagName}.${e.getAttribute('class') ?? ''} ${e.scrollWidth}`).join(' ')}`,
       where: { text: where?.textContent ?? '', shown: where !== null && getComputedStyle(where).opacity === '1', cut: where !== null && where.scrollWidth > where.clientWidth },
       headings: [...document.querySelectorAll('.lh-heads .ps-headings > span')].map((h) => h.textContent ?? ''),
     };
@@ -107,4 +107,39 @@ export async function checkScroll(page: Page, name: string, least: { open: numbe
   expect(await places()).toEqual(before);
   await scrollTo(page, 0);
   expect((await measure(page)).items).toBe(first.items);
+}
+
+/** What a person sees of the heading of the groups (issue #1397): where it stands, and whether each name is on top of every bar. */
+const groupedHeading = (page: Page) =>
+  page.evaluate(() => {
+    const search = document.querySelector('.lh-search')?.getBoundingClientRect().bottom ?? 0;
+    const head = document.querySelector('.sw-head')?.getBoundingClientRect();
+    const tabs = document.querySelector('.tab-bar')?.getBoundingClientRect().top ?? 0;
+    // What a finger would touch in the middle of each name: the name itself, never a bar drawn over it.
+    const names = [...document.querySelectorAll<HTMLElement>('.sw-head .ps-headings > span')].map((n) => {
+      const r = n.getBoundingClientRect();
+      const top = document.elementFromPoint(r.right - 4, r.top + r.height / 2);
+      return { text: n.textContent ?? '', shown: top !== null && (n.contains(top) || top.contains(n)) && top.closest('.sw-head') !== null };
+    });
+    const lines = [...document.querySelectorAll('.sw-line')].map((l) => l.getBoundingClientRect()).filter((r) => r.top >= (head?.bottom ?? 0) - 1 && r.bottom <= tabs + 1);
+    return { search, headTop: head?.top ?? 0, headBottom: head?.bottom ?? 0, names, lines: lines.length };
+  });
+
+/** The two names of the amounts stay in view, clear of the search, while the header slides away and back; at most 100px stays. */
+export async function checkGroupedHeading(page: Page, name: string, least = 9): Promise<void> {
+  const both = [{ text: 'You paid', shown: true }, { text: 'You can sell it for', shown: true }];
+  for (const y of [60, 140, 220, 300, 420, 1500]) {
+    await scrollTo(page, y);
+    const m = await groupedHeading(page);
+    expect(m.names, `${name} at ${y}px`).toEqual(both);
+    expect(m.headTop, `${name} at ${y}px, under the search`).toBeGreaterThanOrEqual(m.search - 2);
+  }
+  const down = await groupedHeading(page);
+  console.log(`${name}: ${Math.round(down.headBottom)}px fixed, ${down.lines} whole groups`);
+  expect(down.headBottom, 'what stays fixed, headings included').toBeLessThanOrEqual(100);
+  expect(down.lines).toBeGreaterThanOrEqual(least);
+  await scrollTo(page, 1400);
+  const back = await groupedHeading(page);
+  expect(back.names, `${name}, on the way up`).toEqual(both);
+  expect(back.headTop).toBeGreaterThanOrEqual(back.search - 2);
 }

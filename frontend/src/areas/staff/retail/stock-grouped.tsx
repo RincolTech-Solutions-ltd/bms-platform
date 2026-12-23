@@ -76,14 +76,14 @@ interface Covers { shop: string; category?: string }
  * The heading that stays in view (issue #1397): the shop or shops the totals cover, then the names of the amounts. On a narrow
  * line the shop's name is cut before the category's.
  */
-function Heading({ covers: { shop, category }, about, columns }: { covers: Covers; about: string; columns: Columns }) {
+function Heading({ covers: { shop, category }, about, columns, now }: { covers: Covers; about: string; columns: Columns; /** On a phone, what is wrong while the top bar that says it is away: Offline, and how many wait (issue #1395). */ now?: ReactNode }) {
   useUnderTheBars();
   return (
     <>
     {/* Where the heading stands in the page: a phone's list header gets small only once it is there (ListHeader, issue #1395). */}
     <div data-list-start="" />
     <div className="sw-head">
-      <h2 className="sw-title"><span className="sw-covers">{category ? <><span className="sw-shop">{shop},</span> <span className="sw-category">{category}:</span></> : <span className="sw-shop">{shop}:</span>}</span> <span>{about}</span></h2>
+      <h2 className="sw-title"><span className="sw-covers">{category ? <><span className="sw-shop">{shop},</span> <span className="sw-category">{category}:</span></> : <span className="sw-shop">{shop}:</span>}</span> <span>{about}</span>{now && <span className="sw-now">{now}</span>}</h2>
       {count(columns) > 0 && (
         <div className="ps-headings" data-columns={count(columns)} aria-hidden="true">
           {columns.paid && <span>{WORDS.youPaid}</span>}
@@ -106,7 +106,7 @@ function leftOut(closed: number, inactive: number): string | null {
 }
 
 /** One level: the heading, the total of everything in it, then a block for each category or shop. */
-function Worth({ at, covers, shops, narrowed }: { at: LevelDrawn<StockChainLevel, StockSummaryGroup>; covers: Covers; shops: string; narrowed: boolean }) {
+function Worth({ at, covers, shops, narrowed, now }: { now?: ReactNode; at: LevelDrawn<StockChainLevel, StockSummaryGroup>; covers: Covers; shops: string; narrowed: boolean }) {
   const { level, groups, total, closed, inactive, onAll, onOpen } = at;
   const some = total ?? groups[0];
   const columns: Columns = { paid: some?.cost_minor !== undefined, sell: some?.value_minor !== undefined };
@@ -117,7 +117,7 @@ function Worth({ at, covers, shops, narrowed }: { at: LevelDrawn<StockChainLevel
   const everything = level === 'category' ? 'All categories' : shops;
   return (
     <>
-      <Heading covers={covers} about={about} columns={columns} />
+      <Heading covers={covers} about={about} columns={columns} now={now} />
       {count(columns) > 0 && <p className="hint sw-hint">Totals for {narrowed ? 'the items shown' : 'the stock on the shelf'}, not the price of one item.</p>}
       {missing && <p className="hint sw-hint">{missing}</p>}
       <ul className="ps-list" data-columns={count(columns)} aria-label={level === 'category' ? 'Categories' : 'Shops'}>
@@ -162,17 +162,18 @@ function useCovers(view: ListViewState<StockChainLevel>): { shops: string; cover
   };
 }
 
-export function GroupedStock({ view, filter, chain, range, enabled, renderRows }: {
+export function GroupedStock({ view, filter, chain, range, enabled, renderRows, now }: {
   view: ListViewState<StockChainLevel>;
   filter: StockFilter;
   chain: StockChainLevel[];
   range: ListSelection;
   enabled: boolean;
   renderRows: (sel: ListSelection) => ReactNode;
+  now?: ReactNode;
 }) {
   const { shops, coversOf } = useCovers(view);
   const narrowed = filter.query !== '' || filter.categoryId !== '' || filter.negativeOnly || filter.level !== '';
-  const kind = kindFor(filter, (at) => <Worth at={at} covers={coversOf(at.sel)} shops={shops} narrowed={narrowed} />);
+  const kind = kindFor(filter, (at) => <Worth at={at} covers={coversOf(at.sel)} shops={shops} narrowed={narrowed} now={now} />);
   return (
     // A new shop starts the list again, so its heading never stands over the last shop's totals.
     <ListChain<StockChainLevel, StockSummaryGroup>
