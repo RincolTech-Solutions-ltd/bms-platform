@@ -12,7 +12,7 @@ import { router as appRouter } from '../../../app/router';
 import { StaffContext } from '../context';
 import { CashDays, CashSummary, shortDay } from './cash-summary';
 import { ControlsPage } from './controls';
-import { EveningReportView, noSalesWords } from './evening-report';
+import { EveningReportView, besideTotalWords, noSalesWords, salesOfDay, stillTrue } from './evening-report';
 import { BarToolsSlot } from '../../../app/ui/bar-tools';
 import { ExportButton } from '../../../app/ui/ExportButton';
 import { EVENING_SAMPLE } from './evening-test-data';
@@ -137,6 +137,25 @@ describe('a report on a phone', () => {
     expect(noSalesWords({ ...known, waiting: 2 }, true)).toEqual({ head: 'Not known yet', more: ['2 sales on this phone not sent yet.', 'No sales when this was read, at 23 Dec 2026 09:10.'] });
     expect(noSalesWords({ ...known, others: 1 }, true).head).toBe('Not known yet');
     expect(noSalesWords({ ...known, sent: true, fresh: false }, true)).toEqual({ head: 'No sales when this was sent, at 23 Dec 2026 09:10', more: [] });
+  });
+
+  it('Evening report says beside a total what is not in it, and when an older answer was read', () => {
+    const known = { fresh: true, at: '23 Dec 2026 09:10', sent: false, waiting: 0, others: 0 };
+    expect(besideTotalWords(known)).toEqual([]);
+    expect(besideTotalWords({ ...known, waiting: 1 })).toEqual(['1 sale on this phone not sent yet, so not in this total.']);
+    expect(besideTotalWords({ ...known, fresh: false })).toEqual(['This total was read at 23 Dec 2026 09:10.']);
+    expect(besideTotalWords({ ...known, sent: true, fresh: false })).toEqual([]);
+  });
+
+  it('Evening report keeps its words for a day that is over, and counts the waiting sales of the day on screen alone', () => {
+    const at = (time: string) => Date.parse(`2026-12-23T${time}Z`);
+    expect(stillTrue('2026-12-22', at('09:00:00'), at('12:00:00'))).toBe(true);
+    expect(stillTrue('2026-12-23', at('09:00:00'), at('09:04:00'))).toBe(true);
+    expect(stillTrue('2026-12-23', at('09:00:00'), at('09:06:00'))).toBe(false);
+    // Read while the day was still going, looked at the day after.
+    expect(stillTrue('2026-12-23', at('09:00:00'), at('09:00:00') + 86_400_000)).toBe(false);
+    const items = [{ request: { sale_date: '2026-12-23' } }, { request: {}, occurredAt: '2026-12-23T10:00:00Z' }, { request: { sale_date: '2026-12-20' } }, { entry: {}, occurredAt: '2026-12-23T10:00:00Z' }] as never;
+    expect([salesOfDay(items, '2026-12-23'), salesOfDay(items, '2026-12-20'), salesOfDay(items, '2026-12-13')]).toEqual([2, 1, 0]);
   });
 
   it('a page with two Exports has one icon in the bar, which asks which list, each with its own days', async () => {
