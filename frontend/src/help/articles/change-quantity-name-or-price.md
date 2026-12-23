@@ -11,7 +11,7 @@ One button changes all three: how many you have, the name and the selling price.
 
 1. Open **My stock** and tap the item, then tap **Change**. The same button is on the item's own page. On **Items** it is **Change quantity, name or price**.
 2. Change what is wrong: how many are in stock at your shop, the **Name** or the **Selling price**. Leave the rest as it is. On a phone only this item is on the screen.
-3. Did you change the quantity? You can tap why: **I typed it wrongly** or **I counted it wrongly**. You need not, unless the owner turned on **Ask for a reason when something changes**. Who changed it, when, and the old and new number are always kept.
+3. Did you change the quantity? You can say why under **Reason**: type any words, or tap **I typed it wrongly** or **I counted it wrongly** and change it if you like. You need not, unless the owner turned on **Ask for a reason when something changes**. Who changed it, when, and the old and new number are always kept.
 4. Tap **Save**. The app says what is saved. If one part could not be saved, it names that part and keeps it there for you.
 
 > The buying price is not typed here. It is the average of what you paid for the stock in that shop, so it changes when you buy, and your past profit stays right. Paid a different price? Correct the purchase in **Past purchases**.

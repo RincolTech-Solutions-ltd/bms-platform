@@ -264,8 +264,8 @@ class RetailChangeReasonsIT extends IntegrationTest {
 
     // ---- deleting and editing a sale ----------------------------------------------------------
 
-    /** A quantity put right on My stock (issue #1476): 100 to 90 to 80, with or without the code. */
-    ResponseEntity<JsonNode> correct(String from, String to, String reasonCode) {
+    /** A quantity put right on My stock (issue #1476): 100 to 90 to 80, with or without a code or words. */
+    ResponseEntity<JsonNode> correct(String from, String to, String reasonCode, String note) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("branch_id", hq);
         body.put("product_id", pen);
@@ -274,12 +274,15 @@ class RetailChangeReasonsIT extends IntegrationTest {
         if (reasonCode != null) {
             body.put("reason_code", reasonCode);
         }
+        if (note != null) {
+            body.put("note", note);
+        }
         return send("/stock/corrections", body, RetailTestSupport.ADMIN);
     }
 
     @Test
     void frRet106AStockCorrectionKeepsQuantityChangedByDefaultAndNeedsAReasonWhenOn() {
-        ResponseEntity<JsonNode> corrected = correct("100", "90", null);
+        ResponseEntity<JsonNode> corrected = correct("100", "90", null, null);
         assertThat(corrected.getStatusCode()).as("%s", corrected.getBody()).isEqualTo(HttpStatus.CREATED);
         assertThat(corrected.getBody().get("reason_code").asString()).isEqualTo("quantity_changed");
         assertThat(corrected.getBody().get("old_qty").asString()).isEqualTo("100.000");
@@ -295,10 +298,19 @@ class RetailChangeReasonsIT extends IntegrationTest {
         assertThat(exported("retail.stock.corrected")).contains("quantity_changed");
 
         reasonsOn();
-        ResponseEntity<JsonNode> refused = correct("90", "80", null);
+        ResponseEntity<JsonNode> refused = correct("90", "80", null, null);
         assertThat(refused.getStatusCode()).as("%s", refused.getBody()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(field(refused)).isEqualTo("reason_code");
-        assertThat(correct("90", "80", "miscount").getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(code(correct("90", "80", "other", " "))).isEqualTo("validation_failed");
+        // The person's own words are a reason too, kept and shown as they were written.
+        ResponseEntity<JsonNode> own = correct("90", "80", "other", "Ten were in the wrong box");
+        assertThat(own.getStatusCode()).as("%s", own.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(own.getBody().get("reason_code").asString()).isEqualTo("other");
+        JsonNode after = api.get("/stock/movements?product_id=" + pen + "&branch_id=" + hq, RetailTestSupport.ADMIN)
+                .getBody()
+                .get("items");
+        assertThat(after.get(after.size() - 1).get("note").asString()).isEqualTo("Ten were in the wrong box");
+        assertThat(correct("80", "70", "miscount", null).getStatusCode()).isEqualTo(HttpStatus.CREATED);
     }
 
     @Test

@@ -213,9 +213,10 @@ class ControlsRepository {
                                 "c.created_by",
                                 "(c.created_at AT TIME ZONE :tz)::date",
                                 "c.created_at",
-                                "CASE c.reason_code WHEN 'entry_mistake' THEN 'Entry mistake'"
+                                "CASE WHEN c.reason_code = 'other' THEN c.note ELSE"
+                                        + " CASE c.reason_code WHEN 'entry_mistake' THEN 'Entry mistake'"
                                         + " WHEN 'quantity_changed' THEN 'Quantity changed' ELSE 'Miscount' END"
-                                        + " || coalesce(': ' || c.note, '')",
+                                        + " || coalesce(': ' || c.note, '') END",
                                 "round(abs(c.new_qty - c.old_qty) * p.sell_minor)::bigint",
                                 "p.description || ' (' || trim_scale(c.old_qty)::text || ' to ' ||"
                                         + " trim_scale(c.new_qty)::text || ')'",

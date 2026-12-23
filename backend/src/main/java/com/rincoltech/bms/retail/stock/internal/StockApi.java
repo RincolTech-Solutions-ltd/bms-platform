@@ -494,12 +494,12 @@ final class StockApi {
                                     + "shows that; 409 stock_moved when it has changed since, with current_qty, the quantity now")
             BigDecimal expectedQty,
 
-            @Pattern(regexp = "entry_mistake|miscount")
+            @Pattern(regexp = "entry_mistake|miscount|other")
             @Schema(
                     description =
-                            "entry_mistake (a restock or sale was entered wrongly) or miscount. Needed only while the"
-                                    + " business asks for reasons (ADR-148); left out, the correction is kept as"
-                                    + " quantity_changed")
+                            "entry_mistake (a restock or sale was entered wrongly), miscount, or other with the person's"
+                                    + " own words in note. Needed only while the business asks for reasons (ADR-148);"
+                                    + " with neither a code nor a note the correction is kept as quantity_changed")
             String reasonCode,
 
             @Size(max = 280) String note) {}

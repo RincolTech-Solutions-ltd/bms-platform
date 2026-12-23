@@ -57,6 +57,8 @@ class StockCorrectionService {
     static final String PATH = "/api/v1/retail/stock/corrections";
     /** Nobody said why: still a correction, never a loss. */
     static final String QUANTITY_CHANGED = "quantity_changed";
+    /** The person's own words, in the note. */
+    static final String OTHER = "other";
 
     private final StockRepository repo;
     private final StockLedger ledger;
@@ -133,17 +135,25 @@ class StockCorrectionService {
                 idempotencyKey, "POST", PATH, r, CorrectionOutcome.class, () -> correctOrAsk(explained(r)));
     }
 
-    /** ADR-148 (issue #1476): why is asked only while the business asks for reasons; else one left out has a code of its own. */
+    /**
+     * ADR-148 (issue #1476): why is asked only while the business asks for reasons. The person's own words are kept as they
+     * wrote them, under {@code other}; with none, the correction has a code of its own.
+     */
     private CorrectionRequest explained(CorrectionRequest r) {
-        if (r.reasonCode() != null) {
-            return r;
+        boolean ready = r.reasonCode() != null && !OTHER.equals(r.reasonCode());
+        boolean said = r.note() != null && !r.note().isBlank();
+        if (!ready && !said && reasons.required()) {
+            throw ApiException.validation(List.of(new FieldProblem("reason_code", "invalid", "Give a reason.")));
         }
-        if (reasons.required()) {
-            throw ApiException.validation(
-                    List.of(new FieldProblem("reason_code", "invalid", "Choose why the quantity changes.")));
-        }
-        return new CorrectionRequest(
-                r.branchId(), r.productId(), r.newQty(), r.expectedQty(), QUANTITY_CHANGED, r.note());
+        return ready
+                ? r
+                : new CorrectionRequest(
+                        r.branchId(),
+                        r.productId(),
+                        r.newQty(),
+                        r.expectedQty(),
+                        said ? OTHER : QUANTITY_CHANGED,
+                        r.note());
     }
 
     private static String words(String reasonCode) {
@@ -277,7 +287,9 @@ class StockCorrectionService {
         BigDecimal difference = c.difference();
         long cost = c.cost();
         String note = r.note() == null || r.note().isBlank() ? null : r.note().trim();
-        String words = words(r.reasonCode()) + (note == null ? "" : ": " + note);
+        String words = OTHER.equals(r.reasonCode()) && note != null
+                ? note
+                : words(r.reasonCode()) + (note == null ? "" : ": " + note);
         LocalDate today = clock.today(tenant.profile().timezone());
         UUID movementId = ledger.record(
                         today,

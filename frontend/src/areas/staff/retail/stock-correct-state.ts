@@ -7,6 +7,8 @@ import { qtyWords } from './units-state';
 
 export type ReasonCode = 'entry_mistake' | 'miscount';
 
+/** The two ready reasons: a tap writes one in the reason field, where it can be changed. */
+
 export const REASONS: { value: ReasonCode; label: string }[] = [
   { value: 'entry_mistake', label: 'I typed it wrongly' },
   { value: 'miscount', label: 'I counted it wrongly' },
@@ -30,15 +32,16 @@ export function differenceWords(typed: string, current: string, unit: string | u
 }
 
 /** The request body for the right quantity. */
-export function correctionRequest(branchId: string, productId: string, typed: string, reason: ReasonCode | null, note: string, expected: string) {
+export function correctionRequest(branchId: string, productId: string, typed: string, reason: string, expected: string) {
+  const words = reason.trim();
+  const ready = REASONS.find((r) => r.label === words);
   return {
     branch_id: branchId,
     product_id: productId,
     new_qty: qtyString(parseCount(typed) ?? 0),
     expected_qty: expected,
-    // Left out, the server keeps it as a quantity changed (ADR-148).
-    ...(reason ? { reason_code: reason } : {}),
-    ...(note.trim() ? { note: note.trim() } : {}),
+    // The person's own words go as they wrote them; with none, the server keeps it as a quantity changed (ADR-148).
+    ...(ready ? { reason_code: ready.value } : words ? { reason_code: 'other', note: words } : {}),
   };
 }
 

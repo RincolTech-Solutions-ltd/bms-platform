@@ -207,6 +207,10 @@ li.item-shop {
   margin-block: 0;
 }
 
+.change-item .chip-row {
+  margin: 0;
+}
+
 .change-item input,
 .change-item select {
   margin-bottom: 0;

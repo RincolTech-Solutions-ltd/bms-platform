@@ -1649,10 +1649,10 @@ export function createMockRetail(): RetailApi {
         const waiting = mockWaiting('retail_stock_correction', Math.round((Math.abs(next - was) * p.costMinor) / 1000), nextId('apr'));
         if (waiting) return waiting;
         move(body.branch_id, p.id, next - was);
-        const code = body.reason_code ?? 'quantity_changed';
+        const code = body.reason_code && (body.reason_code !== 'other' || body.note) ? body.reason_code : body.note ? 'other' : 'quantity_changed';
         const label = { entry_mistake: 'Entry mistake', miscount: 'Miscount' }[code] ?? 'Quantity changed';
         const id = nextId('c');
-        logMove({ branch_id: body.branch_id, product_id: p.id, kind: 'adjustment', qty: fromMilli(next - was), source_type: 'retail.stock_correction', note: body.note ? `${label}: ${body.note}` : label, correction: { reason_code: code, old_qty: fromMilli(was), new_qty: fromMilli(next) } });
+        logMove({ branch_id: body.branch_id, product_id: p.id, kind: 'adjustment', qty: fromMilli(next - was), source_type: 'retail.stock_correction', note: !body.note ? label : code === 'other' ? body.note : `${label}: ${body.note}`, correction: { reason_code: code, old_qty: fromMilli(was), new_qty: fromMilli(next) } });
         return { id, branch_id: body.branch_id, product_id: p.id, code: p.code, description: p.description, old_qty: fromMilli(was), new_qty: fromMilli(next), reason_code: code, ...(body.note ? { note: body.note } : {}), at: new Date().toISOString(), by: mockMe('admin').user_id };
       })),
 
