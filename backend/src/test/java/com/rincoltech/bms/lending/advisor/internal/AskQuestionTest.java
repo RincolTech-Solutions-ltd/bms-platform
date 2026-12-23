@@ -293,6 +293,24 @@ class AskQuestionTest {
             compare 2024, 2025 and 2026 | compare 2024, 2025 and 2026
             was 2026 better than 2025 or 2024 | was 2026 better than 2025 or 2024
             can I lend 800000 on 27/12/2026 | can i lend 800,000 on 27 12 2026
+            did Akello Grace 5 december payment come in | did M1 5 december payment come in
+            Akello Grace 12 march loan | M1 12 march loan
+            Akello Grace 23/12/2026 payment | M1 23 12 2026 payment
+            can I lend Akello Grace 800 | can i lend M1 800
+            Lakeside 3 worst loans | B1 3 worst loans
+            Okot 77 5 december payment | M1 5 december payment
+            Okot 77 23/12/2026 payment | M1 23 12 2026 payment
+            did Akello Grace 5 to 12 december payments come in | did M1 5 to 12 december payments come in
+            show Lakeside 5 oldest late loans | show B1 5 oldest late loans
+            what are Lakeside 10 biggest loans | what are B1 10 biggest loans
+            Akello Grace 3 missed payments | M1 3 missed payments
+            did Akello Grace 2 loans end | did M1 2 loans end
+            Akello Grace 5/12 payment | M1 5 12 payment
+            can I give Akello Grace 50 today | can i give M1 50 today
+            can I lend to Akello Grace 300 more | can i lend to M1 300 more
+            Akello Grace 10% interest | M1 10% interest
+            did Mukasa John 2 1 december payment come in | did M1 1 december payment come in
+            can I lend Mukasa John 2 500k | can i lend M1 500k
             """;
 
     @Test
@@ -301,8 +319,9 @@ class AskQuestionTest {
                 new Named(TALO, "Mukasa John 2", MAIN),
                 new Named(VESKA, "Mukasa John", MAIN),
                 new Named(VESKA_TWO, "Okot 77", MAIN),
-                new Named(SUNDAY, "Talo Brindlow", MAIN));
-        Directory d = new Directory(people, List.of(), List.of(), Map.of());
+                new Named(SUNDAY, "Talo Brindlow", MAIN),
+                new Named(new UUID(1, 5), "Akello Grace", MAIN));
+        Directory d = new Directory(people, List.of(), List.of(new Named(LAKE, "Lakeside Trellin", LAKE)), Map.of());
         List<String> lines = EVERYDAY.lines().toList();
         assertThat(lines).hasSizeGreaterThanOrEqualTo(60);
         org.assertj.core.api.SoftAssertions all = new org.assertj.core.api.SoftAssertions();
@@ -391,6 +410,9 @@ class AskQuestionTest {
         asked.put("what should I say to Okot 45", List.of("okot", TALO, "what should i say to M1"));
         asked.put("what should I say to Okot no. 45?", List.of("okot", TALO, "what should i say to M1?"));
         asked.put("what should I say to okot45", List.of("okot", TALO, "what should i say to M1"));
+        asked.put("what is Okot 45 loan balance", List.of("okot", TALO, "what is M1 loan balance"));
+        asked.put("how are Okot 45 payments", List.of("okot", TALO, "how are M1 payments"));
+        asked.put("Akello Grace 3 loan", List.of("akello grace", VESKA, "M1 loan"));
         asked.put("does Okot forty five owe me", List.of("okot", TALO, "does M1 owe me"));
         asked.put("what do I say to Akello Grace 3", List.of("akello grace", VESKA, "what do i say to M1"));
         asked.put("how is Test Borrower 0058 paying", List.of("test borrower", VESKA_TWO, "how is M1 paying"));
@@ -402,11 +424,14 @@ class AskQuestionTest {
                     .as(text)
                     .extracting(AskQuestion.Candidate::id)
                     .containsExactly((UUID) is.get(1));
-            assertThat(AskQuestion.clean(text, d, new AskCodes(), Map.of((String) is.get(0), (UUID) is.get(1)))
-                            .sent())
-                    .as(text)
-                    .isEqualTo(is.get(2));
+            Cleaned picked = AskQuestion.clean(text, d, new AskCodes(), Map.of((String) is.get(0), (UUID) is.get(1)));
+            assertThat(picked.sent()).as(text).isEqualTo(is.get(2));
+            // The number is dropped, and the person is told as whom the name was read.
+            assertThat(picked.read()).as(text).hasSize(1);
+            assertThat(picked.read().values()).as(text).containsAnyOf("Okot 77", "Akello Grace", "Test Borrower 0057");
         });
+        Cleaned told = AskQuestion.clean("how is Okot 45 paying", d, new AskCodes(), Map.of("okot", TALO));
+        assertThat(told.read()).isEqualTo(Map.of("Okot 45", "Okot 77"));
         // A long number after a name that has one of its own may have been part of it.
         assertThat(AskQuestion.clean("how is Okot 045123 paying", d, new AskCodes(), Map.of())
                         .sent())
@@ -416,6 +441,9 @@ class AskQuestionTest {
         plain.put("how is Okot paying", "how is M1 paying");
         plain.put("how is Okot 77 paying", "how is M1 paying");
         plain.put("is Okot 45 days late", "is M1 45 days late");
+        plain.put("did Akello Grace 5 december payment come in", "did M1 5 december payment come in");
+        plain.put("can I lend Akello Grace 800", "can i lend M1 800");
+        plain.put("Test Borrower 0057 5 december payment", "M1 5 december payment");
         plain.put("can I lend Akello Grace 500000", "can i lend M1 500,000");
         plain.put("can I lend Akello Grace 5m", "can i lend M1 5m");
         plain.put("what did Akello Grace 2026 payments come to", "what did M1 2026 payments come to");

@@ -648,6 +648,16 @@ class AskEngineTest {
                         + ". You are late with a loan payment. Which day this week can you pay, and how much?\"");
     }
 
+    /** Issue #1435: to a person who may not read the name, the message greets nobody as "Member 12". */
+    @Test
+    void frAia19_aMessageGreetsNobodyByAMemberNumber() {
+        MadeUpLender b = two(100_000);
+        UUID m = b.loans.get(1).member();
+        b.names.put(m, "Member M-0012");
+        assertThat(texts(lookups(b).borrower(of(null, null, m))))
+                .anySatisfy(l -> assertThat(l).contains(": \"Good day. UGX "));
+    }
+
     /** Issue #1430: two lists of one answer never seem to deny each other over a payment on another loan. */
     @Test
     void frAia19_aPaymentOnAnotherLoanIsToldAsThat() {

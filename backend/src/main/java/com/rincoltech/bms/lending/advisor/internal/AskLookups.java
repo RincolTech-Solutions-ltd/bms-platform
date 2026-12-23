@@ -531,10 +531,13 @@ final class AskLookups {
         } else {
             late = "You are late with a loan payment.";
         }
+        // The name is in the words themselves: copied alone, they still say whose debt it is. A person who may
+        // not read the name gets "Member 12", and nobody is greeted as that.
+        String name = records.names(List.of(p.id)).get(p.id);
+        boolean named = name != null && !name.matches("Member \\S*\\d\\S*");
         out.plain(
                 "late_say",
-                // The name is in the words themselves: copied alone, they still say whose debt it is.
-                "You could say to " + member(p.id) + ": \"Good day, " + member(p.id) + ". " + late
+                "You could say to " + member(p.id) + ": \"Good day" + (named ? ", " + member(p.id) : "") + ". " + late
                         + " Which day this week can you pay, and how much?\"",
                 Link.loan(p.loan));
     }

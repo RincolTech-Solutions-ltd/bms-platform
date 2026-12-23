@@ -66,7 +66,8 @@ passed. The issue asked how strict the wording can be while an answer still read
    number in it ("Mukasa John 2", issue #1430) is matched before anything is done to numbers, and wins
    outright; where a number stands after a name that others have with a number, who is meant is asked. A number nobody has is asked about
    too, also when one person alone has the rest of the name: "what should I say to Okot 45" gave a message with the debt of Okot 77. Now it
-   asks "Do you mean Okot 77?" first. The figures of the whole question
+   asks "Do you mean Okot 77?" first, and the answer says that "Okot 45" was read as "Okot 77". A date, a sum, a share or a count after
+   a name ("5 december", "3 worst loans") is no part of it. The figures of the whole question
    count together, on whichever side of a name they stand, and in doubt a number is left out and the person told. Round sums, up to
    three whole years, dates, percentages and counts of days or people stay together ("compare 2025 with 2026", "between 100000 and 500000"):
    a question made of nothing else is no phone number. A name that fits
@@ -111,7 +112,7 @@ passed. The issue asked how strict the wording can be while an answer still read
    the one that line counted, never the one on the screen. The two questions offered under an answer are ours (`AskNext`), and only where
    something is known to answer them, as each uses one of the day's. A lookup gets its tick when it has returned, once. A message ready to
    copy tells a borrower all they are late with, or no sum at all to a person who may not see all their loans, and always has the
-   borrower's name in it.
+   borrower's name in it, but for a person who may not read the name.
    - **Calling.** A person in the call list has a Call button when the one who asks holds `lending.members.contact` in the loan's branch
      (ADR-064, as the late loans do since ADR-218). The number is read after the model is done, for the screen alone: it is in no prompt, no
      conversation and no log.

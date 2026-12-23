@@ -566,19 +566,7 @@ class AskBusinessIT extends LendingBookFixtures {
         for (boolean may : new boolean[] {true, false}) {
             script().reset();
             looksUp("late_loans", "{}");
-            script().then(r -> {
-                String call = found(r).getFirst()
-                        .lines()
-                        .filter(l -> l.contains("Call these first") || l.contains("Call first"))
-                        .findFirst()
-                        .orElseThrow();
-                java.util.regex.Matcher m =
-                        java.util.regex.Pattern.compile("\\ba\\d+\\b").matcher(call);
-                assertThat(m.find()).isTrue();
-                return reply(
-                        List.of(),
-                        "{\"lines\": [\"a1\", \"" + m.group() + "\"], \"step\": \"\", \"cannot\": \"none\"}");
-            });
+            callsFirst();
             ResponseEntity<String> r = post(
                     owner,
                     may ? OWNER + ",lending.members.contact" : OWNER,
@@ -604,6 +592,67 @@ class AskBusinessIT extends LendingBookFixtures {
                 assertThat(String.join("\n", sent.texts()))
                         .doesNotContain("+256")
                         .doesNotContain("07000");
+            }
+        }
+    }
+
+    /** The plain answer and then the people to call, whichever number that line has. */
+    private void callsFirst() {
+        script().then(r -> {
+            String call = found(r).getFirst()
+                    .lines()
+                    .filter(l -> l.contains("Call these first") || l.contains("Call first"))
+                    .findFirst()
+                    .orElseThrow();
+            java.util.regex.Matcher m =
+                    java.util.regex.Pattern.compile("\\ba\\d+\\b").matcher(call);
+            assertThat(m.find()).isTrue();
+            return reply(
+                    List.of(), "{\"lines\": [\"a1\", \"" + m.group() + "\"], \"step\": \"\", \"cannot\": \"none\"}");
+        });
+    }
+
+    private UUID runningLoanOf(int borrower) {
+        return TestDatabase.owner()
+                .sql("SELECT l.id FROM lending_loans l JOIN lending_members m ON m.id = l.member_id"
+                        + " WHERE l.tenant_id = ? AND m.full_name = ? AND l.status = 'active'")
+                .params(t.tenantId(), MadeUpBook.borrower(borrower))
+                .query(UUID.class)
+                .single();
+    }
+
+    /** Late in two branches: the row stands for the loan with the most late money, and its branch decides about the number. */
+    @Test
+    void frAia23_theNumberFollowsTheBranchOfTheLoanTheRowOpens() {
+        build(book(), t.headOffice());
+        UUID larger = runningLoanOf(2);
+        UUID smaller = runningLoanOf(3);
+        TestDatabase.owner()
+                .sql("UPDATE lending_loans SET branch_id = ?,"
+                        + " member_id = (SELECT member_id FROM lending_loans WHERE id = ?) WHERE id = ?")
+                .params(t.secondBranch(), larger, smaller)
+                .update();
+        for (UUID branch : List.of(t.headOffice(), t.secondBranch())) {
+            script().reset();
+            looksUp("late_loans", "{}");
+            callsFirst();
+            HttpHeaders h = as(owner, OWNER + ",lending.members.contact", "*", null);
+            h.add("X-Dev-Scopes", "lending.members.contact=" + branch);
+            h.setContentType(MediaType.APPLICATION_JSON);
+            h.setAccept(List.of(MediaType.TEXT_EVENT_STREAM));
+            ResponseEntity<String> r = http.exchange(
+                    ASK, HttpMethod.POST, new HttpEntity<>(Map.of("question", "who should I call"), h), String.class);
+            JsonNode rows =
+                    events(r.getBody(), "answer").getFirst().get("lines").get(1).get("rows");
+            assertThat(rows).hasSize(1);
+            JsonNode row = rows.get(0);
+            assertThat(row.get("text").asString()).contains(" on 2 loans");
+            assertThat(row.get("link").get("id").asString()).isEqualTo(larger.toString());
+            if (branch.equals(t.headOffice())) {
+                assertThat(row.get("call").get("phone").asString()).startsWith("+256");
+            } else {
+                assertThat(row.get("call").isNull()).isTrue();
+                assertThat(r.getBody()).doesNotContain("+256");
             }
         }
     }

@@ -54,7 +54,7 @@ final class AskQuestion {
     /**
      * @param sent the question as it may leave; null when there is a choice to make or the language is not one we read
      * @param unknown the words left out, for the person alone
-     * @param read misspelt words and how each was read, for the person alone
+     * @param read names whose number nobody has and misspelt words, and how each was read, for the person alone
      * @param number a number was taken out
      * @param foreign most of the words are none we know: most likely another language
      * @param change it begins as an order to change something, which no answer to "who do you mean" would make possible
@@ -321,6 +321,21 @@ final class AskQuestion {
             "(?:people|persons?|loans?|borrowers?|customers?|clients?|members?|officers?|staff|branch(?:es)?"
                     + "|payments?|instal?lments?|times|investors?|applications?)";
 
+    private static final String MONTH_NAME =
+            "(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?"
+                    + "|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
+
+    /** What stands between a number and what it counts, "3 late loans", and what else is counted. */
+    private static final String KIND_OF =
+            "(?:late|overdue|new|old|more|other|different|running|active|unpaid|missed|open|closed|small|big)";
+
+    private static final String COUNTED_TOO = "(?:" + COUNTED
+            + "|promises?|deposits?|guarantors?|defaulters?|calls?|visits?|receipts?|savings|investments?)";
+
+    /** After a number: "3 worst loans". */
+    private static final String RANKED =
+            "(?:worst|best|oldest|newest|latest|biggest|largest|smallest|highest|lowest|longest|top|most)";
+
     /** Numbers in words that may be part of a name typed out, "Okot two"; "one", "first" and "second" stand in too much else. */
     private static final Set<String> SPOKEN_AFTER = Set.of(
             "two",
@@ -541,6 +556,8 @@ final class AskQuestion {
         StringBuilder out = new StringBuilder();
         List<String> unknown = new ArrayList<>();
         Map<String, String> read = new LinkedHashMap<>();
+        Map<String, String> picked = new LinkedHashMap<>();
+        boolean left = false;
         int words = 0;
         int strange = 0;
         {
@@ -568,10 +585,8 @@ final class AskQuestion {
                 Names.Run run = names.at(pieces, p);
                 if (run != null) {
                     String said = run.said(pieces, p);
-                    // "Mukasa John 3" is not Mukasa John while there is a Mukasa John 2, and "Okot 45" is not Okot 77:
-                    // who is
-                    // meant is asked.
-                    Names.After after = names.after(run, pieces, p + run.length(), said);
+                    // "Mukasa John 3" is not Mukasa John while there is a Mukasa John 2, nor "Okot 45" Okot 77.
+                    Names.After after = names.after(run, pieces, p, said);
                     List<Candidate> all = after.all();
                     List<Candidate> fits = all;
                     UUID pick = chosen.get(said);
@@ -583,7 +598,16 @@ final class AskQuestion {
                     }
                     Candidate c = fits.getFirst();
                     out.append(' ').append(codes.of(c.kind(), c.id()));
-                    p += run.length() + after.number();
+                    int took = run.length() + after.number();
+                    if (after.number() > 0) {
+                        // The number is dropped, so the person is told whom it was read as.
+                        String typed = pieces.subList(p, p + took).stream()
+                                .map(Piece::text)
+                                .collect(Collectors.joining(" "));
+                        left |= typed.contains(TAKEN_OUT);
+                        picked.put(typed.contains(TAKEN_OUT) ? said : typed, c.name());
+                    }
+                    p += took;
                     continue;
                 }
                 String known = everyday(piece);
@@ -604,20 +628,31 @@ final class AskQuestion {
         }
         boolean foreign = strange >= 2 && strange * 2 >= words;
         String sent = out.toString().replaceAll("\\s+", " ").strip();
+        read.forEach(picked::putIfAbsent);
         return new Cleaned(
-                foreign ? null : sent, null, List.copyOf(unknown), read, sent.contains(TAKEN_OUT), foreign, changes(s));
+                foreign ? null : sent,
+                null,
+                List.copyOf(unknown),
+                picked,
+                left || sent.contains(TAKEN_OUT),
+                foreign,
+                changes(s));
     }
 
     /** @param text the question with each full name that has a number in it as a mark for its code */
     private record Numbered(String text, Choice choice, int figures) {}
 
     /**
-     * What may stand after the last figure of a name: no more figures, a sum that can be nothing else, or a count of days.
+     * What may stand after the last figure of a name: no more figures, a sum that can be nothing else, a date, or a count.
      * "John 2 500,000" is John 2 and a sum; "John 772 345678" may be the beginning of a phone number, so no name takes its first figures.
      */
     private static final String ENDS =
             "(?![\\p{L}\\p{N}])(?=[^\\p{L}\\p{N}]*(?:$|\\p{L})|\\s{1,2}\\d{1,3}(?:,\\d{3})*,000(?![\\d,]|"
-                    + "[^\\p{L}\\d]{1,5}\\d)|\\s{1,2}[1-9]\\d{0,2}\\s+" + UNITS + "\\b)";
+                    + "[^\\p{L}\\d]{1,5}\\d)|\\s{1,2}[1-9]\\d{0,2}\\s+(?:" + UNITS + "|" + RANKED + "|(?:" + KIND_OF
+                    + "\\s+)?" + COUNTED_TOO
+                    + ")\\b|\\s{1,2}[1-9]\\d{0,2}(?:\\.\\d{1,2})?\\s?(?:%|(?:k|m|million|percent)\\b)"
+                    + "|\\s{1,2}(?:0?[1-9]|[12]\\d|3[01])(?:\\s+(?:to|and)\\s+\\d{1,2})?\\s+" + MONTH_NAME + "\\b"
+                    + "|\\s{1,2}(?:" + TYPED_DATES.pattern() + "))";
 
     /** And before it: no figures that the figures of a name could belong to. */
     private static final String GOES_ON = "(?!,\\d{3})(?=[^\\p{L}\\p{N}]{1,5}\\d)";
@@ -1006,13 +1041,15 @@ final class AskQuestion {
          */
         record After(List<Candidate> all, boolean ask, int number) {}
 
-        private static final Set<String> COUNT_OF = Set.of("late", "new", "more", "other", "running", "small", "big");
+        private static final Set<String> MONEY =
+                Set.of("lend", "lent", "give", "gave", "pay", "charge", "refund", "advance");
 
         /**
          * What a number right after a name does to it: those who have the same name with a number in it may be meant too, and a name
-         * nobody has with that number is asked about. A sum, a year, a share or a count of something is no part of a name.
+         * nobody has with that number is asked about. A sum, a date, a share or a count of something is no part of a name.
          */
-        After after(Run run, List<Piece> pieces, int end, String said) {
+        After after(Run run, List<Piece> pieces, int start, String said) {
+            int end = start + run.length();
             After none = new After(run.fits(), false, 0);
             int at = end;
             while (at < pieces.size()
@@ -1040,9 +1077,12 @@ final class AskQuestion {
             boolean other = clearly(next)
                     || TypedNumbers.isYear(next)
                     || next.matches("(?i)[0-9.]+(?:k|m|bn|st|nd|rd|th)")
-                    || then.matches("million|thousand|billion|%|percent|times|" + UNITS)
-                    || then.matches(COUNTED)
-                    || COUNT_OF.contains(then) && last.matches(COUNTED);
+                    || then.matches("million|thousand|billion|%|percent|" + UNITS)
+                    || date(
+                            next,
+                            then,
+                            last,
+                            past + 2 < pieces.size() ? pieces.get(past + 2).lower() : "");
             if (other) {
                 return none;
             }
@@ -1058,11 +1098,42 @@ final class AskQuestion {
                 }
             });
             boolean small = spoken || next.matches("\\d{1,4}");
-            // A long number after "Talo Brindlow" is a phone number that was left out; after "Okot", when the one Okot
-            // has a number, it
-            // may have been the number of somebody else.
-            boolean ask = small || all.stream().anyMatch(c -> hasNumber(wordsOf.get(c)));
+            // A long number after "Talo Brindlow" is a phone number that was left out. After "Okot", when the one Okot
+            // has a number, it may have been the number of somebody else.
+            boolean numbered = all.stream().anyMatch(c -> hasNumber(wordsOf.get(c)));
+            // "Akello Grace 3 worst loans", but "Akello Grace 3 loan" may be somebody's name. And where a name does
+            // have a number,
+            // "Okot 45 payments" may be the payments of an Okot 45.
+            boolean count = then.matches(RANKED)
+                    || then.matches(COUNTED_TOO) && many(next, then)
+                    || then.matches(KIND_OF) && last.matches(COUNTED_TOO) && many(next, last);
+            // "Can I lend Akello Grace 800": nobody of that name has a number, and this one is money.
+            String before = start > 0 ? pieces.get(start - 1).lower() : "";
+            if (before.equals("to") && start > 1) {
+                before = pieces.get(start - 2).lower();
+            }
+            if (!numbered
+                    && all.size() == 1
+                    && (count || next.matches("[1-9]\\d*00") || !spoken && MONEY.contains(before))) {
+                return none;
+            }
+            boolean ask = small || numbered;
             return new After(List.copyOf(all), ask, ask ? past - end : 0);
+        }
+
+        /** "3 loans" and "1 loan", never "3 loan". */
+        private static boolean many(String number, String noun) {
+            return number.equals("1") || noun.endsWith("s") || noun.matches("people|staff");
+        }
+
+        /** "5 december", "5 to 12 december", and 23/12/2026 or 5/12, whose marks are gone by now. */
+        private static boolean date(String next, String then, String last, String more) {
+            if (!next.matches("0?[1-9]|[12]\\d|3[01]")) {
+                return false;
+            }
+            return then.matches(MONTH_NAME)
+                    || then.matches("0?[1-9]|1[0-2]")
+                    || then.matches("and|to|or") && last.matches("0?[1-9]|[12]\\d|3[01]") && more.matches(MONTH_NAME);
         }
 
         private static boolean hasNumber(List<String> words) {
