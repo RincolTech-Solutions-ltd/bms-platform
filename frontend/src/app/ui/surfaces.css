@@ -394,6 +394,11 @@ dialog h2 {
   min-width: 0;
 }
 
+/* A list row's chevron reaches 8px into the row's own padding; this row has none. */
+.ask-row .list-row-chevron {
+  margin-right: 0;
+}
+
 .ask-step .ask-row {
   margin-bottom: var(--space-3);
   padding: var(--space-2) var(--space-4);
