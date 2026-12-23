@@ -188,7 +188,7 @@ describe('editing a member', () => {
   });
 
   it('on a stale version keeps what was typed and says someone else changed it', async () => {
-    const mock = createMembersMock([{ ...existing, version: 5 }]);
+    const mock = createMembersMock([{ ...existing, village: 'Test Village Z', version: 5 }]);
     mount(<MemberForm member={existing} />, mock.api);
     type(/^Work or business/, 'Test trader');
     fireEvent.click(save());

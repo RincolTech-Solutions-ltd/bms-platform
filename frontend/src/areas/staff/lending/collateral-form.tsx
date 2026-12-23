@@ -12,6 +12,7 @@ import { blankCollateral, collateralProblems, createBody, CUSTODY, draftOf, OWNE
 import { CollateralGate } from './member-ui';
 import { Group, SaveBar, SelectField, TextField, useFormErrors } from './form-fields';
 import { FieldsNeededNote } from '../../../app/ui/Field';
+import { TheirsReplaced, theirWords, isStale, keepMine, saveOver, useOnScreen } from '../../../app/ui/edit-form';
 import { mayManageCollateral } from './member-permissions';
 import { MemberPicker } from './member-picker';
 import { PhotoQueueControl, usePhotoQueue, type Sender } from './photo-queue';
@@ -28,6 +29,14 @@ import { exponentOf } from '../../../components/money';
 
 const ORDER = ['member_id', 'description', 'reference_no', 'owner_name', 'estimated_value_minor', 'storage_location'] as const;
 
+/** The form's own words for an item's fields, for one that two people changed. */
+const COLLATERAL_LABELS = { description: 'description', referenceNo: 'reference number', ownerName: 'owner\'s name', ownerRelationship: 'who owns it', value: 'what it is worth' };
+/** What the form changes of an item: where it is kept moves on its own page, and does not stop a save here. */
+const shownOf = (c: CollateralItem) => {
+  const { description, referenceNo, ownerName, ownerRelationship, value } = draftOf(c);
+  return [description, referenceNo, ownerName, ownerRelationship, value];
+};
+
 export function CollateralForm({ item: loaded, memberId }: { item?: CollateralItem; memberId?: string }) {
   const { me } = useStaff();
   const api = useCollateralApi();
@@ -43,6 +52,25 @@ export function CollateralForm({ item: loaded, memberId }: { item?: CollateralIt
   const [failure, setFailure] = useState<string | null>(null);
   const guard = useSaveGuard<CollateralItem>();
   const [stale, setStale] = useState(false);
+  const onScreen = useOnScreen();
+  // What someone else put in a field that was changed here too (issue #1436): said before Save replaces it.
+  const [both, setBoth] = useState('');
+  /** Use their changes and keep mine: the newest item under what was typed, so a field left alone is never sent back as it was. */
+  const useTheirs = async () => {
+    if (!item) return;
+    try {
+      const latest = (await api.get(item.id ?? '')).item;
+      if (!latest) throw new Error('No item in the answer.');
+      const { draft: next, clashes } = keepMine(draftOf(item), draft, draftOf(latest));
+      setBoth(theirWords(draftOf(latest), clashes, COLLATERAL_LABELS));
+      setDraft({ ...next, ...Object.fromEntries(clashes.map((key) => [key, draft[key]])) });
+      setBase(latest);
+      setFailure(null);
+      setStale(false);
+    } catch {
+      setFailure('The latest version could not be loaded. Check the connection.');
+    }
+  };
   // The new item whose photos still need sending: its retry screen shows only when a photo failed, and then `done` (the toast)
   // has not run, so success is said once.
   const [photosFor, setPhotosFor] = useState<CollateralItem | null>(null);
@@ -79,7 +107,7 @@ export function CollateralForm({ item: loaded, memberId }: { item?: CollateralIt
     try {
       if (item) {
         const body = updateBody(item, draft);
-        done(Object.keys(body).length === 0 ? item : await api.update(item.id ?? '', item.version ?? 0, body));
+        done(Object.keys(body).length === 0 ? item : await saveOver(item, { send: (version) => api.update(item.id ?? '', version, body), read: async () => (await api.get(item.id ?? '')).item, fields: shownOf }, onScreen));
         return;
       }
       const created = await api.create(createBody(draft, currency), idempotencyKey);
@@ -87,10 +115,11 @@ export function CollateralForm({ item: loaded, memberId }: { item?: CollateralIt
       if (photos.waiting === 0) done(created);
       else if ((await photos.sendAll(sender(created.id ?? ''))).failed === 0) done(created);
     } catch (raw) {
+      // Said over the form, with Use their changes and keep mine.
+      if (isStale(raw)) return setStale(true);
       const error = asFormError(raw);
       form.refuse(error.fields, ORDER);
-      if (error.code === 'version_conflict') setStale(true);
-      setFailure(Object.keys(error.fields).length > 0 && error.code !== 'version_conflict' ? null : error.message);
+      setFailure(Object.keys(error.fields).length > 0 ? null : error.message);
       // The answer may have been lost, and an item with no reference number has nothing on the server to stop a second one:
       // look at the member's collateral, and allow no other save until that look has worked.
       if (!editing && unknownOutcome(error)) await guard.check(lookUp);
@@ -117,9 +146,10 @@ export function CollateralForm({ item: loaded, memberId }: { item?: CollateralIt
       {stale && (
         <div role="alert" className="alert alert-warning">
           <p>Someone else changed this item since you opened it. What you typed is kept.</p>
-          <button type="button" className="btn-sm" onClick={() => void api.get(item?.id ?? '').then((d) => { setBase(d.item); setStale(false); }).catch(() => setFailure('The latest version could not be loaded. Check the connection.'))}>Use their changes and keep mine</button>
+          <button type="button" className="btn-sm" onClick={() => void useTheirs()}>Use their changes and keep mine</button>
         </div>
       )}
+      {!stale && <TheirsReplaced theirs={both} />}
       <SaveGuardNotice guard={guard} what="item" canRelease found={(c) => <Link to="/staff/lending/collateral/$collateralId" params={{ collateralId: c.id ?? '' }}>Open it</Link>} />
       <Group title="The item" tourId="collateral-item">
         {!editing && <MemberPicker id={form.idOf('member_id')} chosen={shown} error={form.error('member_id')} errorId={`${form.idOf('member_id')}-error`}

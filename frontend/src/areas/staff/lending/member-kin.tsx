@@ -5,6 +5,7 @@ import { useMembersApi } from '../../../api/lending-context';
 import type { NextOfKin } from '../../../api/members';
 import { Problem } from '../retail/ui';
 import { Group, SaveBar, SelectField, TextField, useFormErrors } from './form-fields';
+import { ChangedMeanwhile, inWords, isStale, useEditForm, type EditForm } from '../../../app/ui/edit-form';
 import { FieldsNeededNote } from '../../../app/ui/Field';
 import { blankKin, kinBody, kinProblems, RELATIONSHIPS, relationshipWords, type KinDraft } from './member-state';
 import { normaliseUganda, showPhone } from './member-state';
@@ -16,12 +17,20 @@ import { BusyButton } from '../../../app/ui/BusyButton';
 
 const ORDER = ['full_name', 'phone'] as const;
 
-function KinForm({ kin, memberId, onDone }: { kin?: NextOfKin; memberId: string; onDone: () => void }) {
+const kinDraftOf = (kin: NextOfKin): KinDraft => ({ fullName: kin.full_name ?? '', phone: kin.phone_e164 ?? '', relationship: kin.relationship ?? 'other', location: kin.location ?? '', isPrimary: !!kin.is_primary });
+
+interface KinFormProps { kin?: NextOfKin; memberId: string; onDone: () => void }
+
+/** Adds a next of kin, or changes one over the person as they were when the form opened (issue #1436). */
+function KinForm(props: KinFormProps) {
+  const edit = useEditForm<NextOfKin>(props.kin ?? null);
+  return <KinFields key={edit.round} {...props} kin={edit.from ?? undefined} edit={edit} />;
+}
+
+function KinFields({ kin, memberId, onDone, edit }: KinFormProps & { edit: EditForm<NextOfKin> }) {
   const api = useMembersApi();
   const queryClient = useQueryClient();
-  const [draft, setDraft] = useState<KinDraft>(() => (kin
-    ? { fullName: kin.full_name ?? '', phone: kin.phone_e164 ?? '', relationship: kin.relationship ?? 'other', location: kin.location ?? '', isPrimary: !!kin.is_primary }
-    : blankKin()));
+  const [draft, setDraft] = useState<KinDraft>(() => (kin ? kinDraftOf(kin) : blankKin()));
   const form = useFormErrors(kinProblems(draft), kin ? `nk-${kin.id}` : 'nk-new');
   const [failure, setFailure] = useState<string | null>(null);
   const guard = useSaveGuard<NextOfKin>();
@@ -31,13 +40,26 @@ function KinForm({ kin, memberId, onDone }: { kin?: NextOfKin; memberId: string;
     return (await api.listKin(memberId)).find((k) => k.phone_e164 === phone && k.full_name?.trim().toLowerCase() === draft.fullName.trim().toLowerCase()) ?? null;
   };
   const save = useMutation({
-    mutationFn: () => (kin ? api.updateKin(kin.id ?? '', kin.version ?? 0, kinBody(draft)) : api.addKin(memberId, kinBody(draft))),
+    mutationFn: () => {
+      if (!kin) return api.addKin(memberId, kinBody(draft));
+      const was = kinDraftOf(kin);
+      return edit.save({
+        send: (version) => api.updateKin(kin.id ?? '', version, kinBody(draft)), read: async () => (await api.listKin(memberId)).find((k) => k.id === kin.id), fields: kinDraftOf,
+      }, inWords(
+        draft.fullName !== was.fullName && `full name ${draft.fullName.trim()}`,
+        draft.relationship !== was.relationship && relationshipWords(draft.relationship),
+        draft.phone !== was.phone && `phone number ${draft.phone.trim()}`,
+        draft.location !== was.location && (draft.location.trim() ? `where they live ${draft.location.trim()}` : 'nothing for where they live'),
+        draft.isPrimary !== was.isPrimary && (draft.isPrimary ? 'the first person to call' : 'not the first person to call'),
+      ));
+    },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['members', 'kin', memberId] });
       void queryClient.invalidateQueries({ queryKey: ['members', 'one', memberId] });
       onDone();
     },
     onError: (raw) => {
+      if (isStale(raw)) return void queryClient.invalidateQueries({ queryKey: ['members', 'kin', memberId] });
       const e = asFormError(raw);
       form.refuse(e.fields, ORDER);
       setFailure(Object.keys(e.fields).length > 0 ? null : e.message);
@@ -50,10 +72,15 @@ function KinForm({ kin, memberId, onDone }: { kin?: NextOfKin; memberId: string;
     e.preventDefault();
     setFailure(null);
     if (save.isPending || guard.blocked || !form.attempt(ORDER)) return;
+    if (kin && JSON.stringify(draft) === JSON.stringify(kinDraftOf(kin))) {
+      if (!edit.nothingToSave()) onDone();
+      return;
+    }
     save.mutate();
   };
   return (
     <form onSubmit={submit} noValidate aria-label={kin ? 'Change next of kin' : 'Add a next of kin'} className="mf" data-tour="kin-form">
+      <ChangedMeanwhile name={kin?.full_name ?? 'this next of kin'} refused={edit.refused} />
       <FieldsNeededNote />
       <Group title={kin ? 'Change next of kin' : 'Add a next of kin'}>
         <TextField name="full_name" label="Full name" form={form} required value={draft.fullName} onChange={(v) => setDraft((d) => ({ ...d, fullName: v }))} maxLength={200} />

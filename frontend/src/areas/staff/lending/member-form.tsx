@@ -11,6 +11,7 @@ import { Problem } from '../retail/ui';
 import { sayDone } from '../retail/toast';
 import { Group, SaveBar, SelectField, TextField, useFormErrors } from './form-fields';
 import { FieldsNeededNote } from '../../../app/ui/Field';
+import { TheirsReplaced, theirWords, isStale, keepMine, saveOver, useOnScreen } from '../../../app/ui/edit-form';
 import { businessToday } from '../../../api/retail';
 import { currencyOf, tenantCurrency } from './loan-state';
 import { exponentOf } from '../../../components/money';
@@ -99,6 +100,12 @@ export function DuplicateList({ candidates, hold, confirmed, onConfirm, phoneSha
   );
 }
 
+/** The form's own words for a member's fields, for one that two people changed. */
+const MEMBER_LABELS = {
+  fullName: 'full name', phone: 'phone number', altPhone: 'another phone number', idType: 'kind of ID', nationalId: 'national ID number', otherIdNumber: 'ID number', dateOfBirth: 'date of birth', gender: 'gender',
+  maritalStatus: 'marital status', district: 'district', village: 'village or town', location: 'place', occupation: 'work or business', monthlyIncome: 'income a month', status: 'status',
+};
+
 export function MemberForm({ member: loaded, onSaved }: { member?: MemberRecord; onSaved?: (m: MemberRecord) => void }) {
   const { me, branch } = useStaff();
   const api = useMembersApi();
@@ -118,6 +125,27 @@ export function MemberForm({ member: loaded, onSaved }: { member?: MemberRecord;
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [stale, setStale] = useState(false);
+  const onScreen = useOnScreen();
+  // What someone else put in a field that was changed here too (issue #1436): said before Save replaces it.
+  const [both, setBoth] = useState('');
+  /** Use their changes and keep mine: the newest member under what was typed, so a field left alone is never sent back as it was. */
+  const useTheirs = async () => {
+    if (!member) return;
+    try {
+      const latest = await api.get(member.id ?? '');
+      const { draft: next, clashes } = keepMine({ ...draftOf(member), status: member.status ?? 'active' }, { ...draft, status }, { ...draftOf(latest), status: latest.status ?? 'active' });
+      const mine = { ...draft, status };
+      const { status: nextStatus, ...fields } = { ...next, ...Object.fromEntries(clashes.map((key) => [key, mine[key]])) };
+      setBoth(theirWords({ ...draftOf(latest), status: latest.status ?? 'active' }, clashes, MEMBER_LABELS));
+      setDraft({ ...fields, confirmedNotDuplicate: draft.confirmedNotDuplicate });
+      setStatus(nextStatus);
+      setBase(latest);
+      setFailure(null);
+      setStale(false);
+    } catch {
+      setFailure('The latest version could not be loaded. Check the connection.');
+    }
+  };
   const guard = useSaveGuard<DuplicateCandidate>();
   // A lost answer that the look-up resolves as "already saved" is a saved record too: the draft goes (issue #1013, review of #1016).
   const foundSaved = guard.state.phase === 'found';
@@ -188,7 +216,7 @@ export function MemberForm({ member: loaded, onSaved }: { member?: MemberRecord;
           finish(member);
           return;
         }
-        finish(await api.update(member.id ?? '', member.version ?? 0, body));
+        finish(await saveOver(member, { send: (version) => api.update(member.id ?? '', version, body), read: () => api.get(member.id ?? ''), fields: (m) => [draftOf(m), m.status] }, onScreen));
         return;
       }
       const created = await api.create(createBody(draft, currency), idempotencyKey);
@@ -196,12 +224,13 @@ export function MemberForm({ member: loaded, onSaved }: { member?: MemberRecord;
       setPhotosFor(created);
       if (idFront.waiting + idBack.waiting === 0 || (await sendPhotos(created.id ?? ''))) finish(created);
     } catch (raw) {
+      // Said over the form, with Use their changes and keep mine.
+      if (isStale(raw)) return setStale(true);
       const error = asFormError(raw);
       form.refuse(error.fields, ORDER);
-      if (error.code === 'version_conflict') setStale(true);
       if (error.code === 'duplicate_phone') setServerPhone(true);
       if (error.code === 'duplicate_phone' || error.code === 'duplicate_nin') void queryClient.invalidateQueries({ queryKey: ['members', 'duplicates'] });
-      setFailure(Object.keys(error.fields).length > 0 && error.code !== 'version_conflict' ? null : error.message);
+      setFailure(Object.keys(error.fields).length > 0 ? null : error.message);
       // The answer may have been lost: look the member up, and allow no other save until that look has worked.
       if (!editing && unknownOutcome(error)) await guard.check(lookUp);
     } finally {
@@ -241,9 +270,10 @@ export function MemberForm({ member: loaded, onSaved }: { member?: MemberRecord;
       {stale && (
         <div role="alert" className="alert alert-warning">
           <p>Someone else changed this member since you opened it. What you typed is kept.</p>
-          <button type="button" className="btn-sm" onClick={() => void api.get(member?.id ?? '').then((latest) => { setBase(latest); setStale(false); }).catch(() => setFailure('The latest version could not be loaded. Check the connection.'))}>Use their changes and keep mine</button>
+          <button type="button" className="btn-sm" onClick={() => void useTheirs()}>Use their changes and keep mine</button>
         </div>
       )}
+      {!stale && <TheirsReplaced theirs={both} />}
       <SaveGuardNotice guard={guard} what="member" found={(c) => <Link to="/staff/lending/members/$memberId" params={{ memberId: c.id ?? '' }}>Open {c.member_no}</Link>} />
       <Group title="Who is the member" tourId="member-who">
         {editing ? (

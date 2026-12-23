@@ -67,6 +67,16 @@ export async function saveOver<T extends Versioned, R>(from: T, { send, read, fi
   }
 }
 
+/** For a form that saves with {@link saveOver} itself: whether it is still on the screen, however it was left. */
+export function useOnScreen(): () => boolean {
+  const left = useRef(false);
+  useEffect(() => {
+    left.current = false;
+    return () => void (left.current = true);
+  }, []);
+  return useCallback(() => !left.current, []);
+}
+
 /** What a person typed that a refused save did not keep, whether the form shows the newest record now, and whether Save was tapped again. */
 export interface Refused { yours: string; fresh: boolean; unchanged?: boolean }
 
@@ -137,3 +147,48 @@ export function ChangedMeanwhile({ name, refused }: { name: string; refused: Ref
 
 /** The parts of `yours` that apply, in one line. */
 export const inWords = (...parts: (string | false | null | undefined)[]): string => parts.filter(Boolean).join(', ');
+
+/**
+ * "Use their changes and keep mine", for a long form where starting again would cost the person their typing: a field only they changed
+ * keeps their text, one they left alone takes the newest, so nothing of a colleague's is undone, and one both changed takes the newest
+ * too and is named in `clashes`, to be said with `yours`.
+ */
+export function keepMine<D extends object>(before: D, mine: D, now: D): { draft: D; clashes: (keyof D)[] } {
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  const draft = { ...now };
+  const clashes: (keyof D)[] = [];
+  for (const key of Object.keys(now) as (keyof D)[]) {
+    if (same(mine[key], before[key]) || same(mine[key], now[key])) continue;
+    if (same(now[key], before[key])) draft[key] = mine[key];
+    else clashes.push(key);
+  }
+  return { draft, clashes };
+}
+
+/** The fields both people changed, with what this one had put in, in words: `labels` names a field in the form's own words. */
+export const clashWords = <D extends object>(mine: D, clashes: (keyof D)[], labels: Partial<Record<keyof D, string>>): string =>
+  inWords(...clashes.map((key) => {
+    const value = mine[key];
+    const label = labels[key];
+    if (!label) return false;
+    return typeof value === 'string' && value.trim() !== '' ? `${label} ${value.trim()}` : typeof value === 'string' ? `no ${label}` : label;
+  }));
+
+/** Over a long form that took the newest of a field both changed: what this person had put in, in the words of `ChangedMeanwhile`. */
+export function BothChanged({ yours }: { yours: string }) {
+  if (yours === '') return null;
+  return <p role="alert" className="alert alert-warning">{`The form now shows what they saved. You had chosen: ${yours}. Put it in again if it is still right, then Save.`}</p>;
+}
+
+/** What the other person had put in the fields both changed: "Teacher for work or business". */
+export const theirWords = <D extends object>(theirs: D, clashes: (keyof D)[], labels: Partial<Record<keyof D, string>>): string =>
+  inWords(...clashes.map((key) => {
+    const value = theirs[key];
+    return labels[key] && `${typeof value === 'string' && value.trim() !== '' ? value.trim() : 'nothing'} for ${labels[key]}`;
+  }));
+
+/** After "Use their changes and keep mine" was tapped: what they had put in a field both changed, which Save would replace. */
+export function TheirsReplaced({ theirs }: { theirs: string }) {
+  if (theirs === '') return null;
+  return <p role="alert" className="alert alert-warning">{`They had put in ${theirs}. Yours is kept in the form, and Save puts it in place of theirs.`}</p>;
+}
