@@ -139,6 +139,7 @@ class Positions {
      * snapshot of that night holds what had been recorded by then, and payments are often typed in days later: set against today it
      * told a lender that late money had fallen when it had risen. A reversed payment counts on no day, and what was waived later
      * was owed then. Payments go to the oldest instalments first, so a loan is late by what fell due less what was paid.
+     * A loan brought in from paper by mistake and undone never ran: it is cancelled, yet keeps its day and its schedule.
      *
      * @return null when it cannot be known: BMS did not hold the whole book of the scope on that day
      */
@@ -155,7 +156,8 @@ class Positions {
         String sql = """
                 WITH book AS (
                     SELECT l.id FROM lending_loans l
-                     WHERE l.disbursed_on <= :d AND (l.written_off_on IS NULL OR l.written_off_on > :d)
+                     WHERE l.status <> 'cancelled'
+                       AND l.disbursed_on <= :d AND (l.written_off_on IS NULL OR l.written_off_on > :d)
                        AND (l.restructured_on IS NULL OR l.restructured_on > :d)""" + s.loanFilter("l", p) + """
 
                 ), due AS (
@@ -193,7 +195,8 @@ class Positions {
 
     /**
      * The first day from which BMS holds the whole book: the day the first loan was entered, or the last day loans were brought
-     * in from a paper register, whichever is later. Before it, a comparison would show the move to BMS, not the business.
+     * in from a paper register, whichever is later; one whose bring-in was undone does not count. Before it, a comparison would
+     * show the move to BMS, not the business.
      */
     LocalDate completeSince(Scope s, java.time.ZoneId zone) {
         if (s.empty()) {
@@ -202,7 +205,8 @@ class Positions {
         Map<String, Object> p = new LinkedHashMap<>();
         p.put("zone", zone.getId());
         String sql = """
-                SELECT greatest((min(l.created_at) AT TIME ZONE :zone)::date, max(l.brought_in_on)) AS since
+                SELECT greatest((min(l.created_at) AT TIME ZONE :zone)::date,
+                                max(l.brought_in_on) FILTER (WHERE l.status <> 'cancelled')) AS since
                   FROM lending_loans l WHERE l.status <> 'draft'""" + s.loanFilter("l", p);
         Date since = jdbc.sql(sql)
                 .params(p)

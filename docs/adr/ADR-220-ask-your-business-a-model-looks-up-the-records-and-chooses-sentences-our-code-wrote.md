@@ -60,7 +60,7 @@ passed. The issue asked how strict the wording can be while an answer still read
    - **A past day is worked out, never read from what was recorded then** (issue #1435). On the live demo lender the late money "is UGX
      23,286,254 less than on 23 November", and it had risen: payments made by that day had been typed in a month later, and the nightly
      snapshot still held those loans as late. A real lender records payments days late all the time. `Positions.lateOn` takes the schedules
-     and the payments by the day they were made, leaves out a payment that was reversed, and answers nothing for a day on which BMS did not
+     and the payments by the day they were made, leaves out a payment that was reversed and a loan whose bring-in was undone, and answers nothing for a day on which BMS did not
      hold the whole book. The morning brief and Explain this use it too.
 4. **Lookups are thin and run as the person.** `LoanRecords` (`lending.insights`), `LendingPerformance` and `LoanWatchFindings`
    resolve the caller's own scope on every call, as the screens do, in short read-only transactions under row-level security. An input

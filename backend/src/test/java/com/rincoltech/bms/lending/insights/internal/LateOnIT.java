@@ -56,4 +56,41 @@ class LateOnIT extends IntegrationTest {
                 () -> tx.execute(s -> positions.lateOn(all, LocalDate.of(2000, 1, 1), BusinessClock.DEFAULT_ZONE)));
         assertThat(before).isNull();
     }
+
+    /**
+     * A loan brought in by mistake and undone ends cancelled and keeps its day, its schedule and the day it was brought in: it is
+     * late on no day, and does not move the day from which the book is whole.
+     */
+    @Test
+    void aLoanWhoseBringInWasUndoneIsLateOnNoDay() {
+        TestDatabase.Fixture t = TestDatabase.tenant("late-undone", true);
+        seeder.seed(t.slug());
+        LocalDate today = clock.today(BusinessClock.DEFAULT_ZONE);
+        LocalDate then = today.minusDays(3);
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        Scope all = new Scope(today, today, today, null, null, null, "UGX");
+        java.util.function.Function<LocalDate, Long> late = day -> tenants.callAsTenant(
+                t.slug(), "lending", () -> tx.execute(s -> positions.lateOn(all, day, BusinessClock.DEFAULT_ZONE)));
+        TestDatabase.owner()
+                .sql("UPDATE lending_loans SET created_at = created_at - interval '5 years' WHERE tenant_id = ?")
+                .param(t.tenantId())
+                .update();
+        Position one = tenants.callAsTenant(
+                        t.slug(),
+                        "lending",
+                        () -> tx.execute(s -> positions.live(all).stream()
+                                .filter(p -> p.daysPastDue() > 5)
+                                .findFirst()))
+                .orElseThrow();
+        long before = late.apply(today);
+        assertThat(late.apply(then)).isNotNull();
+
+        TestDatabase.owner()
+                .sql("UPDATE lending_loans SET status = 'cancelled', go_live_on = ?, brought_in_on = ? WHERE id = ?")
+                .params(java.sql.Date.valueOf(today), java.sql.Date.valueOf(today), one.loanId())
+                .update();
+
+        assertThat(late.apply(today)).isEqualTo(before - one.arrearsMinor());
+        assertThat(late.apply(then)).as("brought in today and undone").isNotNull();
+    }
 }

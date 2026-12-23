@@ -148,7 +148,8 @@ class LoanRecordsService implements LoanRecords {
         Map<String, Object> p = new LinkedHashMap<>();
         p.put("zone", zone.getId());
         String sql = """
-                SELECT greatest((min(l.created_at) AT TIME ZONE :zone)::date, max(l.brought_in_on)) AS since
+                SELECT greatest((min(l.created_at) AT TIME ZONE :zone)::date,
+                                max(l.brought_in_on) FILTER (WHERE l.status <> 'cancelled')) AS since
                   FROM lending_loans l WHERE l.status <> 'draft'""" + s.loanFilter("l", p);
         return jdbc.sql(sql)
                 .params(p)
