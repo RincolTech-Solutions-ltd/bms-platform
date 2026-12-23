@@ -56,14 +56,19 @@ describe.each(LISTS)('$name', ({ name, params, empty }) => {
     it('gives every control of the header and the + a 48px target, 8px from the next, clear of the last row', async () => {
       const page = await open(browser, { width, height }, params, {}, 'shop-lists');
       const targets = await page.locator('.staff-bar-top > button, .staff-bar-top .top-menu-button, .staff-bar-top .top-title, .lh-search input, .lh-search button, .lh-chips button, .add-fab, .action-bar button').evaluateAll((all) =>
-        all.map((el) => ({ name: `${el.className} ${el.textContent ?? ''}`.trim(), box: el.getBoundingClientRect().toJSON() as DOMRect })).filter((t) => t.box.width > 0));
+        all.map((el) => {
+          const box = el.getBoundingClientRect().toJSON() as DOMRect & { seen: number };
+          // A chip that runs past the end of its row is there only as far as the row shows it.
+          box.seen = Math.min(box.right, el.closest('.lh-chip-row')?.getBoundingClientRect().right ?? Infinity);
+          return { name: `${el.className} ${el.textContent ?? ''}`.trim(), box };
+        }).filter((t) => t.box.width > 0 && t.box.left < t.box.seen));
       expect(targets.length).toBeGreaterThanOrEqual(6);
       for (const [i, a] of targets.entries()) {
         expect(Math.min(a.box.width, a.box.height), a.name).toBeGreaterThanOrEqual(47.5);
         for (const b of targets.slice(i + 1)) {
           // The buttons at the end of the search field are part of it.
           if (a.name === '' && a.box.top === b.box.top) continue;
-          expect(Math.max(b.box.left - a.box.right, a.box.left - b.box.right, b.box.top - a.box.bottom, a.box.top - b.box.bottom), `${a.name} to ${b.name}`).toBeGreaterThanOrEqual(7.5);
+          expect(Math.max(b.box.left - a.box.seen, a.box.left - b.box.seen, b.box.top - a.box.bottom, a.box.top - b.box.bottom), `${a.name} to ${b.name}`).toBeGreaterThanOrEqual(7.5);
         }
       }
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
