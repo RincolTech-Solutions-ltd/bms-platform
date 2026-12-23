@@ -167,6 +167,7 @@ commit it and delete it later, because a commit is permanent.
 | `.github/workflows/adr-citation-guard.yml` | Every cited ADR exists or is marked pending |
 | `.github/workflows/placeholder-migration-guard.yml` | No migration keeps the placeholder number `V99` (renumbered to the next free number at merge, no override; Flyway runs with `outOfOrder` off; the first job of `deploy.yml` refuses it too) |
 | `.github/workflows/tour-guard.yml` | A pull request that adds or renames a route under `frontend/src/areas` changes `frontend/src/tour/` too (a page tour, a bumped version), or its body has a line `TOUR-EXEMPT: <reason>` (ADR-049) |
+| `.github/workflows/client-name-guard.yml` | No tracked file names a client or a client's staff; the list is the secret `CLIENT_NAME_PATTERNS`, and the log gives a file and a line only (ADR-224) |
 | `.github/workflows/architecture-model.yml` | `docs/workspace.dsl` validates against the pinned CLI and the static site builds |
 | `.github/workflows/linked-issue-guard.yml` | Every code or architecture pull request closes an issue |
 | `.github/workflows/estimate-guard.yml` | Leaf-only estimates, every item typed, no orphans (runs once the board is configured) |

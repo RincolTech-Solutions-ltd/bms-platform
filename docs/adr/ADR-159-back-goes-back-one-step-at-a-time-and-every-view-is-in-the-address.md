@@ -14,7 +14,7 @@ opened it for one item; the phone's own Back and swipe-back are unchanged. Amend
 
 ## Context
 
-The owner (Hatibu) reported that going back in the new app jumps straight to the home page. In AppSheet a back arrow at the
+The owner reported that going back in the new app jumps straight to the home page. In AppSheet a back arrow at the
 top left of every screen goes back one step at a time, in the order the screens and views were opened, and he asked for the
 same on "all screens and pages and views". Four things in our app worked against that:
 

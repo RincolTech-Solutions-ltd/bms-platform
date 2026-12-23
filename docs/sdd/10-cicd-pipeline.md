@@ -118,6 +118,19 @@ still holds a migration numbered `V99` (the placeholder a branch uses when it ca
 block every later migration, because Flyway runs with `outOfOrder` off), until the number is taken: there is no override. The first job of `deploy.yml` refuses the same file, so no image is built and the staging pointer never moves to a commit that holds one.
 `tour-guard` (ADR-049, issue #337) is a further small guard on the same runners: it fails a pull request that adds or renames a route (a `createLazyRoute`, `createFileRoute`, `createRoute`, `retailScreen` or `lendingScreen` line added under `frontend/src/areas` or in `frontend/src/app/router.tsx`, tests excluded) without a change under `frontend/src/tour/`, unless the pull request body has a line `TOUR-EXEMPT: <reason>`; it reads only the diff and the body (passed as an environment variable, never interpolated), runs its own unit test first, and re-runs when the body is edited.
 
+`client-name-guard` (ADR-224, issue #1479) fails a pull request or a push to main when a tracked file, or its path, names a client or a
+client's staff. The names are the repository secret `CLIENT_NAME_PATTERNS`, one regular expression per line, so it runs on a
+GitHub-hosted runner always (a shared self-hosted runner never holds a secret). It prints a file and a line only. Without the secret (a
+pull request from a fork) it passes with a notice that nothing was checked. The only files it skips are the applied migrations `V75`,
+`V88`, `V158` and `V159`. To add a name, the maintainer adds a line to the list kept outside the repository, tries it on a clone, sets
+the secret again and runs the workflow by hand on main:
+
+```
+CLIENT_NAME_PATTERNS="$(cat <list>)" python3 .github/scripts/client_name_guard.py
+gh secret set CLIENT_NAME_PATTERNS < <list>
+gh workflow run client-name-guard.yml
+```
+
 `pull_request` is used, never `pull_request_target`: a run for a fork's pull request gets a
 read-only token and no secrets. Nothing in CI pushes images or deploys.
 

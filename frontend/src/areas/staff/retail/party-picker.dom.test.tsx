@@ -136,7 +136,7 @@ describe('the beneficiary picker (issue #1030)', () => {
 
   it('the clean sheet (every beneficiary switched off): still shows No beneficiary and the add row, never a dead end', async () => {
     // The owner's operator switches every one of the 137 old names off on 5 Dec 2026 (issue #1030, "Done when"): the
-    // optional field must still open and let Hatibu add the first new name, not fall back to the empty-list line.
+    // optional field must still open and let the owner add the first new name, not fall back to the empty-list line.
     createCashParty.mockResolvedValue({ id: 'new1', name: 'Gamma Traders', kind: 'other', active: true });
     open(<Harness parties={PARTIES.map((p) => ({ ...p, active: false }))} />);
     openPicker();

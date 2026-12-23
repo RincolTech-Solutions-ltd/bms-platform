@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (issue #1053, the HATS owner's second offline report, 7 Dec 2026: the installed app launched with mobile data off
+Accepted (issue #1053, the pilot shop's owner's second offline report, 7 Dec 2026: the installed app launched with mobile data off
 showed Android Chrome's own "You're offline" page, the app icon on a purple background, instead of the app). Completes the
 scope note of ADR-146, which left "a cold load of the shell itself with no network" to the service worker without proving it;
 amends how ADR-009 and ADR-050's generated service worker caches the build and how ADR-095's help pictures are kept offline.

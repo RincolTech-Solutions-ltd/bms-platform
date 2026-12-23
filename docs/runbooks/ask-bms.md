@@ -116,7 +116,7 @@ taps once to add them.
 
 | Name | Default | Notes |
 |---|---|---|
-| `BMS_SETUP_AI_TENANTS` | empty | Tenant **ids**, comma separated. Separate from `BMS_HELP_ASK_TENANTS`. Name HATS, Modern Electronics, Dodo's and Yasad first (D62), each only once its owner has agreed |
+| `BMS_SETUP_AI_TENANTS` | empty | Tenant **ids**, comma separated. Separate from `BMS_HELP_ASK_TENANTS`. Name the pilot businesses first (D62), each only once its owner has agreed |
 | `BMS_SETUP_AI_GEMINI_PHOTO_MODEL` | empty | The Gemini model that reads a photo; empty is `BMS_HELP_ASK_GEMINI_MODEL`, which reads pictures |
 | `BMS_SETUP_AI_GROQ_PHOTO_MODEL` | empty | A Groq vision model; empty leaves Groq out of photos. DeepSeek reads no pictures and is never sent one |
 | `BMS_SETUP_AI_DAILY_DRAFTS` | 30 | Drafts one business may send to the providers a day |

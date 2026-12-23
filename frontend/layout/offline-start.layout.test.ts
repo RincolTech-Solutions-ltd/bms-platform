@@ -8,7 +8,7 @@ import { openLayout } from './open';
 // the app's own route tree, so the real staff shell and the real screens): (a) offline, every request rejecting at
 // once, and (b) a black hole, navigator.onLine staying true and every request left unanswered. Both must reach the
 // real Sell screen (/staff/retail/sale) and the real All sales screen (/staff/retail/sales) with its saved figures within
-// 10 seconds, and (b) must show the offline banner inside the same budget. HATS owner's own case was (b): a Chrome tab
+// 10 seconds, and (b) must show the offline banner inside the same budget. The pilot shop owner's own case was (b): a Chrome tab
 // with mobile data off showing "connected" while nothing answers. Both then go back to Sell and record a cash sale
 // from the item the first online visit saved to this device, and the outbox holds it (brief item 3). Every id, name
 // and amount below is invented.
@@ -120,7 +120,7 @@ describe('a cold start after one online visit (issue #1032)', () => {
 
   it('a black hole, navigator.onLine true and every request left unanswered: reaches the real Sell and All sales screens and the offline banner within 10 seconds, and records a cash sale', async () => {
     const page = await firstOnlineVisit();
-    // No navigator.onLine override: the device still says it is connected, as Hatibu's phone did. The handlers never
+    // No navigator.onLine override: the device still says it is connected, as the owner's phone did. The handlers never
     // fulfil, continue or abort, so every matching request stays pending for good: the black hole.
     await page.route('**/api/v1/**', () => {});
     await page.route('**/healthz', () => {});

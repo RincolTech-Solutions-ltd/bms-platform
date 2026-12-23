@@ -64,7 +64,7 @@ export const WHOLESALER: WholesalerSeed = {
     { code: 'MD', name: 'Main Depot', is_head_office: true },
     { code: 'BS', name: 'Bulk Store', is_head_office: false, sells_goods: false },
   ],
-  owner: 'Ruth Owner',
+  owner: 'Sarah Owner',
   seller: 'Peter Seller',
   categories: ['Drinks', 'Food', 'Soap and cleaning'],
   products: [

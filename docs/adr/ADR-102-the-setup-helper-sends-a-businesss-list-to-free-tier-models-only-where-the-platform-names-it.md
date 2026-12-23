@@ -27,7 +27,7 @@ read. So what is sent, what is kept and who it is sent for has to be decided, an
    approval of every loan) is the one review, and its own button (Add, or Record and send for approval) is the one tap that saves.
    The draft endpoints write nothing but their log row and the spend.
 2. **On per business, off by default.** The helper reads a list only for a tenant id in `BMS_SETUP_AI_TENANTS` (the platform
-   names HATS, Modern Electronics, Dodo's and Yasad first). For any other business `GET /help/setup` says `enabled: false`, the
+   names the pilot businesses first). For any other business `GET /help/setup` says `enabled: false`, the
    box is not drawn, and both draft endpoints answer 403 `setup_ai_off` before anything of the business is read. The switch is
    separate from Ask BMS's, since a business may want help answered without sending its records.
 3. **What is sent.** To the one provider being tried, over https to its allow-listed host: the fixed instructions; the list as

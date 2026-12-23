@@ -172,7 +172,7 @@ describe('the item form outside a category', () => {
     expect(document.querySelector('form .fields-needed')?.textContent).toBe('Fields marked * are needed.');
     const category = screen.getByLabelText(/^Category/);
     const description = screen.getByLabelText(/^Description/);
-    // Hatibu, 23 Oct 2026: the category comes before the description.
+    // The owner, 23 Oct 2026: the category comes before the description.
     expect(category.compareDocumentPosition(description) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(category.getAttribute('aria-required')).toBe('true');
     expect(description.getAttribute('aria-required')).toBe('true');

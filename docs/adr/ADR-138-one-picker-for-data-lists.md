@@ -53,7 +53,7 @@ fixed options (loan statuses 10, investment statuses 8, order views 9, months 12
 the owner is asked to confirm. The work began while issue #1007 (Expenses and Savings) is still open, by the owner's instruction;
 the guard leaves those two files alone until it lands.
 
-## Amendment (issue #1030, HATS owner, 5 Dec 2026)
+## Amendment (issue #1030, pilot shop owner, 5 Dec 2026)
 
 The party picker named in decision 4's `records` area (`party-picker.tsx`, docs/specs/picker-audit.md) is converted ahead of the
 rest of that area, by the owner's direct ask for the Expenses Beneficiary field (with 137 names he could not search or type).

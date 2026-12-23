@@ -49,7 +49,7 @@ switches on. Lending is the first vertical; retail was brought forward (ADR-020)
 - Migrations: claim the next number on issue #50 before using it, one migration PR at a time,
   and merge one only after the last Deploy on `main` is green and `/version` on staging shows
   `main`'s sha.
-- Fabricated data only in the repo: no real names, client data or money figures.
+- Fabricated data only in the repo: no real names, client data or money figures (`client-name-guard`, ADR-224).
 - After changing an API, regenerate the snapshot and the client:
   `UPDATE_OPENAPI_SNAPSHOT=true mvn -B verify -Dit.test=OpenApiSnapshotIT -Dtest=none -Dsurefire.failIfNoSpecifiedTests=false`,
   then in `frontend/`: `npx openapi-typescript ../docs/api/openapi.json -o src/api/schema.d.ts`

@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (issue #1032, the HATS owner's report of 5 Dec 2026: Hatibu turned his mobile data off, opened the app in
+Accepted (issue #1032, the pilot shop's owner's report of 5 Dec 2026: the owner turned his mobile data off, opened the app in
 Chrome, and it stayed on "Loading" for ever, because nothing failed, it only never answered). Amends ADR-067
 decision 4 and NFR-OFF-08; builds on ADR-116 and ADR-133, which already read offline as a reason to show what is
 saved rather than wait. No migration, no endpoint, no permission.
@@ -26,7 +26,7 @@ Three ways were weighed:
 
 - **Rely on the browser's online and offline events alone.** Already in place (ADR-067 decision 4, `navigator.onLine`
   and the health ping), and still the fastest signal when it fires. Refused as the only mechanism: it is exactly what
-  did not fire in Hatibu's case, and a read or the session refresh never went through the ping at all.
+  did not fire in the owner's case, and a read or the session refresh never went through the ping at all.
 - **Abort every request with an `AbortController` at its deadline.** Simplest to reason about, but a write whose
   answer might still arrive (a sale, a daily entry) would have that chance taken away before the server's own answer
   could record it, undoing ADR-067 decision 14's race, which abandons but never cancels a sale's own request so a
@@ -116,7 +116,7 @@ Three ways were weighed:
 
 ## Consequences
 
-**Better:** Hatibu's case (mobile data off, a Chrome tab, "connected" yet unreachable) now opens on the saved profile
+**Better:** the owner's case (mobile data off, a Chrome tab, "connected" yet unreachable) now opens on the saved profile
 and the saved figures within seconds, as AppSheet did, with the offline banner up, and a cash sale can still be built
 from the catalogue a first online visit saved and kept on the phone. A real-browser test
 (`frontend/layout/offline-start.layout.test.ts`) proves it through the app's own route tree: the real `StaffLayout`

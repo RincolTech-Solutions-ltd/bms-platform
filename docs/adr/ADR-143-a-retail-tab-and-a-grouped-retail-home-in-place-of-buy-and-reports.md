@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (issue #1026, the pilot tenant's owner Hatibu, 5 Dec 2026, relayed by Hillary). Amends ADR-086 decision 3 (the side
+Accepted (issue #1026, the pilot shop's owner, 5 Dec 2026, relayed by Hillary). Amends ADR-086 decision 3 (the side
 menu's Business row was named Reports) and the bottom tabs of issue #539, ADR-033's trade build plan unaffected. Frontend
 only: no migration, no endpoint, no permission added.
 
@@ -11,7 +11,7 @@ only: no migration, no endpoint, no permission added.
 On the phone the bottom tabs are Sell, My stock, Buy, Money and More (issue #539's decisions D29 and D31 keep the bar at
 five tabs). The shop's own screens, sales records, stock, buying, savings, expenses, banking, reports, sit one tap down inside
 Money and More, or behind the side menu's Business row, named Reports even though the page it opens (`/staff/retail`,
-`RetailHome`) already lists every shop screen the session may use, as one tile per screen. Hatibu could not find a single
+`RetailHome`) already lists every shop screen the session may use, as one tile per screen. The owner could not find a single
 place that showed him everything his shop could do, the way the AppSheet menu he moved from had (View sales data, Expense
 records, Add new stock, Low stock items, Stock valuation and so on, each named and grouped).
 
@@ -36,7 +36,7 @@ records, Add new stock, Low stock items, Stock valuation and so on, each named a
    `HOME_GROUP` says for it. Of what is left, the Money group is exactly the screens of `MONEY_SCREENS`, the same list
    the phone's Money tab already reads, so the two can never drift apart. This is the same screen list `SCREENS` and the
    same `canUse` gate as before (ADR-086 decision 2): a new screen needs no second list to keep in step. The list comes
-   before the owner's dashboard (or a seller's own sales), not after: a tap on the Retail tab, Hatibu's included, finds
+   before the owner's dashboard (or a seller's own sales), not after: a tap on the Retail tab, the owner's included, finds
    the list without scrolling past figures first, which the dashboard's own `rt-wide` page stays wide enough for either
    way.
 3. **The side menu's Business row is renamed Retail** (it was Reports, `frontend/src/areas/staff/menu.tsx`): the icon

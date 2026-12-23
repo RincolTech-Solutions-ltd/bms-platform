@@ -5,7 +5,7 @@ import { chromium, type Browser } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { banner, coldOpen, dataOff, DIST_NEXT, firstOnlineVisit, newPhone, OPEN_MS, openShop, SAVED_SALES, workerSettled } from './sw-shop';
 
-// The installed app opened with the data off (issue #1053, the HATS owner's second offline report, ADR-150, NFR-OFF-01,
+// The installed app opened with the data off (issue #1053, the pilot shop's owner's second offline report, ADR-150, NFR-OFF-01,
 // FR-RET-104). The layout harness of issue #1032 (offline-start.layout.test.ts) has no service worker, so it never proved
 // what the shop's phone does: a cold start of the shell itself with no network. Here the production build (dist/, from
 // npm run build) is served exactly as the web container's Caddyfile serves it (hashed files immutable or 404, every other

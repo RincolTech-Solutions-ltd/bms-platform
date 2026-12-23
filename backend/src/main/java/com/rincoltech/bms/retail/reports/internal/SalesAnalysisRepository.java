@@ -63,7 +63,7 @@ class SalesAnalysisRepository {
      * {@code count(DISTINCT s.id)} still counts sales) and belongs to the seller of its sale ({@code origin_id} is the sale's
      * id on both halves, issue #1252). A line written off as damaged gives back its credit and not its cost: the goods are gone, so the cost of the sale stands. The planner pushes the date filter into both halves, but the plans are
      * NOT the plans of the sales alone: the returns half adds scans of two small tables and an index scan of retail_sales, and the
-     * lateral join is one more node. Measured on a HATS-sized scratch database (21,600 sales, 43,200 lines): +0 to +4 percent with no
+     * lateral join is one more node. Measured on a pilot-shop-sized scratch database (21,600 sales, 43,200 lines): +0 to +4 percent with no
      * returns, +7 to +24 percent with 3,000 returns (ADR-033, the amendment on returns).
      */
     static final String NET_LINES = """

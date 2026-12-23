@@ -26,7 +26,7 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * FR-RET-106, ADR-148 as amended (issue #1042): the Owner's setting {@code require_change_reasons}. Off (the default for every
- * business, HATS being the baseline) a change is accepted without a reason and keeps a fixed one the Controls page groups by,
+ * business, the pilot shop being the baseline) a change is accepted without a reason and keeps a fixed one the Controls page groups by,
  * while the permissions, the minimum profit and the 7-day rule refuse exactly as before; on, every missing reason is refused
  * as it was before issue #1042. Every name and amount is fabricated.
  */

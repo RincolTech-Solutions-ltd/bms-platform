@@ -33,7 +33,7 @@ function fill() {
 
 describe('the code in the link', () => {
   it('reads ?ref= in upper case, and ignores a malformed one', () => {
-    expect(referralCodeFrom('?ref=dodos7k')).toBe('DODOS7K');
+    expect(referralCodeFrom('?ref=mango7k')).toBe('MANGO7K');
     expect(referralCodeFrom('?x=1&ref=%20TESTS7K%20')).toBe('TESTS7K');
     expect(referralCodeFrom('?ref=no!')).toBe('');
     expect(referralCodeFrom('?ref=ab')).toBe('');

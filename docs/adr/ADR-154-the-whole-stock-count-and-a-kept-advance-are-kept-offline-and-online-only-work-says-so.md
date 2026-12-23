@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (issue #1055, final slice, the HATS owner's report of 7 Dec 2026: "you cant add an item when you are offline ... same
+Accepted (issue #1055, final slice, the pilot shop's owner's report of 7 Dec 2026: "you cant add an item when you are offline ... same
 should apply to sales, expense, purchases, savings and all entries"; the owner leaves AppSheet only once every entry works
 offline). Amends ADR-067 decision 13 and NFR-OFF-04 again; builds on ADR-151 (a temporary id the server resolves), ADR-152 (the
 same outbox, the day an entry was made never changed) and ADR-153 (records added offline, `retail_new_record_refs`). Carries out
@@ -113,7 +113,7 @@ Two ways were weighed for the count:
 
 **Better:**
 
-- Every daily entry of the staff app works with no data; what cannot is said before the person starts. The HATS owner can
+- Every daily entry of the staff app works with no data; what cannot is said before the person starts. The pilot shop's owner can
   leave AppSheet.
 - A count made offline never undoes a sale someone else made meanwhile: it is refused and checked, not guessed.
 - One more kind on the existing table; no new route.

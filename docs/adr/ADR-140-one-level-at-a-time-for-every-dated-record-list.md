@@ -22,7 +22,7 @@ drill-down's own Back take the same step.
 Sales (`sales-grouped.tsx`, `sales-chain.tsx`) and the other dated record lists (Savings, Expenses, Purchases, Stock, Usage, all
 through `list-chain.tsx`) group by a chain of levels, each a request that carries what was opened above it: shop, year, month,
 salesperson, day, category, item. Opening a group nested its children inside its own row, in the same list, and nothing closed a
-sibling: the owner (Hatibu) recorded himself opening Sales and finding the other years and months still on the page, open or not,
+sibling: the owner recorded himself opening Sales and finding the other years and months still on the page, open or not,
 "overcrowding the screen" and confusing the person reading it. His own reference is AppSheet's "View sales Data by cash": a chain
 of full screens, one level at a time, each starting with an All row and then one row per choice with its own total, nothing from
 other choices left on screen, and a breadcrumb-like way back.
@@ -84,7 +84,7 @@ The chain itself, the request it drives and the branch, permission and sort rule
 ## Consequences
 
 **Better:** a shop owner sees exactly the years, then exactly one year's months, then one month's days, matching the AppSheet
-flow Hatibu already knows; the All row, the breadcrumb, Today and Yesterday and the remembered place are one engine, so a new
+flow the owner already knows; the All row, the breadcrumb, Today and Yesterday and the remembered place are one engine, so a new
 dated list (another cash book member, or a future one) gets all of it by building on `ListChain` without writing any of this
 again; Sales keeps its own particular figures without a generic component bending to fit them.
 

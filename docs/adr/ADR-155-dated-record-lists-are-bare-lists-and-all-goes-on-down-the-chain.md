@@ -10,7 +10,7 @@ Amended by ADR-159 (issue #1075): All and every other level are a history step i
 
 ## Context
 
-ADR-140 (issue #1019) drew one level at a time, with an All row first on every level. The owner (Hatibu) recorded the shipped
+ADR-140 (issue #1019) drew one level at a time, with an All row first on every level. The owner recorded the shipped
 app on 8 Dec 2026 and three things were still not his AppSheet:
 
 1. **The chain stopped after the salesperson.** He went shop, year, month, salesperson and then landed on one long flat list of
@@ -89,7 +89,7 @@ will add up to more than its row. Group by amount still lists whole sales; foldi
 
 ## Amendment of 2026-12-09 (issue #1062): every level row is the catalogue's ListRow
 
-The owner (Hatibu) on 8 and 9 Dec 2026: the items sold on a day were still not clear, while the items of the product
+The owner on 8 and 9 Dec 2026: the items sold on a day were still not clear, while the items of the product
 catalogue "display properly in lists"; asked whether the items of a day should show the same way, he said yes. Decision 4's
 bare row put the title, the grey count and the amount in one grid inside `.rt-group-head`, so on a 360px phone a long item
 name and its numbers crowded each other.

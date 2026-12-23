@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (issue #1018, HATS owner request of 5 Dec 2026, review of pull request #1020). No migration, no endpoint, no
+Accepted (issue #1018, pilot shop owner request of 5 Dec 2026, review of pull request #1020). No migration, no endpoint, no
 permission.
 
 Amended by ADR-155 (issue #1060): All now goes on down the chain with the same choice instead of opening onto rows, so

@@ -9,7 +9,7 @@ gives the data export's Sold by the same fallback.
 
 ## Context
 
-On the HATS staging copy 10,327 sales sit under the salesperson "Unknown" in All sales. They came from the shop's old AppSheet
+On the pilot shop's staging copy about 10,000 sales sit under the salesperson "Unknown" in All sales. They came from the shop's old AppSheet
 through the import: every imported sale has `created_by` set to the import (`RetailHistory.IMPORT_ACTOR`), which is not a user
 of the business, and the person who made the sale in the old app is kept only in `retail_import_refs.source_user`. The
 salesperson level grouped by `created_by` and took the name from `users`, so all of the old sellers became one Unknown row, and
@@ -54,13 +54,13 @@ shop, a month or a seller sells at a good margin.
 
 ## Consequences
 
-Better: HATS's 10,327 imported sales spread over their real sellers in every report, and a drill-down under an old seller lists
+Better: the pilot shop's imported sales spread over their real sellers in every report, and a drill-down under an old seller lists
 exactly their sales; the owner sees at a glance which shop, month or seller sells at the best and the worst margin, and can sort
 by it.
 
 Worse: the seller of a sale is no longer a plain column: the grouped queries join `users` and a derived table of the business's
 import records, and the `seller_id` filter is a condition with two uncorrelated subqueries. `retail_import_refs` has no index on
-its target, so the derived table is one scan of the business's import records per statement (about 30,000 rows for HATS),
+its target, so the derived table is one scan of the business's import records per statement (about 30,000 rows for the pilot shop),
 hash-joined; cheap next to the sales it groups, but measured only on a small local copy. An index `(tenant_id, target_id)` is the
 follow-up (#1262), once #1250 (V178) has merged.
 

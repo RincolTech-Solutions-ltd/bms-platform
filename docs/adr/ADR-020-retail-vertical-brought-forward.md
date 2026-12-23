@@ -149,7 +149,7 @@ Flyway number at merge time.
 
 ## Amendment: a per business minimum profit floor, not only "above cost" (2026-12-05, issue #1022)
 
-Accepted on the merge of the pull request that closes #1022. The HATS owner (Hatibu) showed the app, side by side with the
+Accepted on the merge of the pull request that closes #1022. The pilot shop's owner showed the app, side by side with the
 AppSheet it replaces: AppSheet warns at once, under the box, when a typed price is not above the standard buying price; the
 new app only says so when the sale is refused, and only against cost, never a minimum profit. On 5 Dec 2026 at 16:27 IST the
 owner set a stricter rule: a sale must clear not just the cost but the cost plus a minimum profit that rises in steps as the
@@ -157,7 +157,7 @@ item's cost does (a table of eleven bands, from 500 on the cheapest items to 60,
 whose unit price is not above the product's cost is refused... unless the user holds `retail.price.below_cost`" is replaced:
 
 - **A per business table of bands**, not constants in code: `retail_profit_bands` (tenant scoped, forced row-level security,
-  from a cost per piece to the minimum profit it asks for). Empty, as it is for every tenant but HATS (seeded by the
+  from a cost per piece to the minimum profit it asks for). Empty, as it is for every tenant but the pilot shop (seeded by the
   migration), keeps decision 5 exactly as it reads today: a price strictly above cost. A tenant with bands is judged
   against its floor, cost plus the band's minimum profit; equal to the floor is allowed, below it is refused.
 - **One floor function**, `bms_retail_profit_floor(cost_minor)`, reads the table and answers null (no band for this cost: the
@@ -190,7 +190,7 @@ from it the next time a band is added. Migration V158 takes the next free Flyway
 
 ## Amendment: named band sets for categories and price lists, and the words of a refusal (2026-12-12, issue #1064)
 
-Accepted on the merge of the pull request that closes #1064. Two requests from the HATS owner followed the first amendment.
+Accepted on the merge of the pull request that closes #1064. Two requests from the pilot shop's owner followed the first amendment.
 Cables need their own minimum profit, smaller than the general bands on a cheap cable and larger on a drum. And a wholesale
 price list was held to the same floor as a walk-in price, so wholesale could not be priced at all. He also could not read
 the bands screen as he writes his own list ("0 to 2,000"), and was refused a price above cost with words that said it must

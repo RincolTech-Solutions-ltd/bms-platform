@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (issue #1048, the HATS owner's request of 7 Dec 2026: "kindly put an icon for adding an item just below the last item
+Accepted (issue #1048, the pilot shop's owner's request of 7 Dec 2026: "kindly put an icon for adding an item just below the last item
 you have added on the list ... Just imagine if you have a list of over 5 to 20 items"). Builds on ADR-135 (the item picker opens
 full screen on a phone), ADR-136 (the phone item picker holds the whole list) and ADR-138 (one picker for data lists). No
 migration, no endpoint, no permission, no API change. Requirement FR-RET-109.

@@ -10,7 +10,7 @@ definer function, no table or row changes.
 ## Context
 
 On staging every weekly copy from the week of 9 November 2026 ended as `failed` with the reason `email_failed`, for every
-business, large or small (HATS 2.5 MB, the lending demo 9 KB), about 30 minutes after the week was queued. The outbox rows
+business, large or small (the pilot shop 2.5 MB, the lending demo 9 KB), about 30 minutes after the week was queued. The outbox rows
 of those weeks were all `failed` after one attempt with `not_on_staging_allowlist`, and so was every other email on staging in
 the same period (password resets, verification, trial reminders): no email of any kind left staging. The cause was
 configuration, not the weekly copy: since the allow-list arrived (#333, merged 3 November) staging sends only to
@@ -52,7 +52,7 @@ an unverified from-domain all looked the same.
 6. **The size limit is unchanged.** A workbook over `bms.data-export.attach-max-bytes` (`BMS_DATA_EXPORT_ATTACH_MAX_BYTES`,
    5 MiB) is already sent as the link to the signed-in Business set-up, where the Owner downloads the full copy kept 30
    days (ADR-074 decision 9); that link needs no signing secret in the email and stays the "secure download link". Resend's
-   own limit is about 40 MB once encoded (`resend_too_large`). No business on staging is near either: HATS, the largest, is
+   own limit is about 40 MB once encoded (`resend_too_large`). No business on staging is near either: the pilot shop, the largest, is
    2.5 MB.
 
 ## Consequences
