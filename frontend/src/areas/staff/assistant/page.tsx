@@ -126,7 +126,7 @@ export function AssistantCaps({ saved, asked, busy, error, onSave }: { saved: Ad
       {asked ? (
         <>
           <p>{`Questions to Ask your business today: ${asked.used} used, ${asked.left} left.`}</p>
-          <p className="hint">The limit below is for Explain this, not for questions. When it is reached the automatic summary is shown. 0 stops Explain this.</p>
+          <p className="hint">This limit is for Explain this only; 0 stops it.</p>
         </>
       ) : (
         <p className="hint">

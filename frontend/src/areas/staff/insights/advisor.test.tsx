@@ -152,6 +152,6 @@ describe('the AI assistant settings', () => {
     const html = renderToString(<AssistantCaps saved={{ ...settings, tokens_used_today: 0 }} asked={{ used: 12, left: 28 }} busy={false} error={null} onSave={() => {}} />);
     expect(html).toContain('Questions to Ask your business today: 12 used, 28 left.');
     expect(html).not.toContain('Used today');
-    expect(html).toContain('The limit below is for Explain this, not for questions.');
+    expect(html).toContain('This limit is for Explain this only; 0 stops it.');
   });
 });
