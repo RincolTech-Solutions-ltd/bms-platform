@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useDeviceOnline } from '../app/refresh-button';
 import { figuresTime } from './read-cache';
+import { offlineReadiness, type Readiness } from './readiness';
 
 // Ready for offline (issue #1053, ADR-150): whether the app itself is saved on this phone, so a cold start with the data off
 // opens it rather than Chrome's own offline page, and when it was saved. The service worker (public/offline-sw.js) precaches
@@ -9,49 +10,7 @@ import { figuresTime } from './read-cache';
 // the line on More says what a cold start would find right now, after an eviction or a cleared cache too. The app asks the worker to save on every start,
 // when the connection comes back and when a new worker takes over, and asks the browser to keep the storage once installed.
 
-const STATUS_CACHE = 'bms-offline-status';
-const READY_KEY = '/__bms-offline-ready';
-const ACTIVE_KEY = '/__bms-offline-active';
 const SAVED_EVENT = 'bms-offline-saved';
-
-export interface Readiness {
-  ready: boolean;
-  /** When the build of the active worker was fully saved (ISO), while ready. */
-  savedAt?: string;
-  /** The browser has no service worker, so the app can never be kept for offline here. */
-  unsupported?: boolean;
-}
-
-async function json<T>(response: Response | undefined): Promise<T | null> {
-  return response ? ((await response.json()) as T) : null;
-}
-
-/**
- * What a cold start with no network would find in this phone's caches now: the active worker's build marked saved, and its
- * own cache (`bms-assets-<build>`, public/offline-sw.js) holding its page, its list and every script and style the list needs.
- */
-export async function offlineReadiness(
-  store: CacheStorage | undefined = typeof caches === 'undefined' ? undefined : caches,
-  hasWorker: boolean = typeof navigator !== 'undefined' && 'serviceWorker' in navigator,
-): Promise<Readiness> {
-  if (store === undefined || !hasWorker) return { ready: false, unsupported: true };
-  try {
-    const active = await json<{ build?: string }>(await store.match(ACTIVE_KEY, { cacheName: STATUS_CACHE }));
-    const mark = await json<{ build?: string; savedAt?: string }>(await store.match(READY_KEY, { cacheName: STATUS_CACHE }));
-    if (!active?.build || mark?.build !== active.build) return { ready: false };
-    const name = `bms-assets-${active.build}`;
-    if (!(await store.has(name))) return { ready: false };
-    const own = await store.open(name);
-    const files = await json<{ build?: string; shell?: string[]; required?: string[] }>(await own.match('/offline-files.json'));
-    if (!(await own.match('/index.html')) || files?.build !== active.build) return { ready: false };
-    for (const path of [...(files.shell ?? []).filter((p) => p.startsWith('assets/')), ...(files.required ?? [])]) {
-      if (!(await own.match(`/${path}`))) return { ready: false };
-    }
-    return { ready: true, savedAt: mark.savedAt };
-  } catch {
-    return { ready: false };
-  }
-}
 
 /** The one plain line: "Ready for offline: yes, saved today at 14:05", or no and what to do. Null while it is being checked. */
 export function readyWords(readiness: Readiness | null, now: number, online: boolean, zone?: string): string {

@@ -52,8 +52,16 @@ final class AskEngine {
      * @param cannot why the records cannot answer, or null
      * @param reason a closed word for a plain or failed answer, else null
      * @param lookups the lookups that ran, in order
+     * @param found what the lines they returned were about, chosen or not
      */
-    record Outcome(String kind, List<Line> lines, Step step, Cannot cannot, String reason, List<String> lookups) {
+    record Outcome(
+            String kind,
+            List<Line> lines,
+            Step step,
+            Cannot cannot,
+            String reason,
+            List<String> lookups,
+            Set<String> found) {
 
         /** The closed words of the lines shown: nothing of their text. */
         List<String> said() {
@@ -63,6 +71,23 @@ final class AskEngine {
                 out.add("cannot_" + cannot.word());
             }
             return out;
+        }
+    }
+
+    /**
+     * What is told while a question is worked on.
+     *
+     * @param text what goes on now, or null
+     * @param done what has just been finished, or null: only of a lookup that ran and returned, and once
+     */
+    record Work(String text, String done) {
+
+        static Work now(String text) {
+            return new Work(text, null);
+        }
+
+        static Work done(String done) {
+            return new Work(null, done);
         }
     }
 
@@ -76,16 +101,17 @@ final class AskEngine {
     private final AskLookups lookups;
     private final AskCodes codes;
     private final ObjectMapper mapper;
-    private final Consumer<String> progress;
+    private final Consumer<Work> progress;
 
     private final Map<String, Line> lines = new LinkedHashMap<>();
     private final Map<String, Step> steps = new LinkedHashMap<>();
     private final List<Line> firsts = new ArrayList<>();
     private final List<String> ran = new ArrayList<>();
+    private final Set<String> told = new HashSet<>();
     /** A lookup asked for again with the same inputs, and where its lines are: some models ask twice. */
     private final Map<String, String> answered = new java.util.HashMap<>();
 
-    AskEngine(AskLookups lookups, AskCodes codes, ObjectMapper mapper, Consumer<String> progress) {
+    AskEngine(AskLookups lookups, AskCodes codes, ObjectMapper mapper, Consumer<Work> progress) {
         this.lookups = lookups;
         this.codes = codes;
         this.mapper = mapper;
@@ -106,6 +132,7 @@ final class AskEngine {
                 if (!reply.calls().isEmpty()) {
                     messages.add(Message.reply(reply));
                     messages.add(Message.found(run(reply.calls(), turn >= TURNS - 2)));
+                    progress.accept(Work.now(AskPrompt.WEIGHING));
                     continue;
                 }
                 Object read = read(reply.answer());
@@ -140,6 +167,12 @@ final class AskEngine {
                 .map(id -> codes.of('B', id))
                 .toList();
         out.append(places.size() < 2 ? "There is one branch.\n" : "Branches: " + String.join(", ", places) + ".\n");
+        if (lookups.chosen() != null) {
+            out.append("The owner's screen shows branch ")
+                    .append(codes.of('B', lookups.chosen()))
+                    .append(
+                            ": the question is about it, unless it names another branch or says all, or the whole business.\n");
+        }
         if (!before.isEmpty()) {
             out.append("\nEarlier in this conversation:\n");
             before.forEach(t -> out.append("Asked: ")
@@ -159,10 +192,10 @@ final class AskEngine {
                 continue;
             }
             // Tells the person what is being read, and stops here when they have left.
-            progress.accept(AskPrompt.progress(c.name()));
+            progress.accept(Work.now(AskPrompt.progress(c.name())));
             try {
                 AskPrompt.refuseUnused(c.name(), c.input());
-                Args args = args(c.input());
+                Args args = args(c.name(), c.input());
                 String had = answered.get(c.name() + args);
                 if (had != null) {
                     out.add(new Found(
@@ -174,6 +207,10 @@ final class AskEngine {
                 answered.put(c.name() + args, (char) ('a' + ran.size() - 1) + "1 and on");
                 out.add(new Found(
                         c.id(), numbered(found) + (last ? "\nAnswer now with the lines you have." : ""), false));
+                String done = AskPrompt.done(AskPrompt.progress(c.name()));
+                if (told.add(done)) {
+                    progress.accept(Work.done(done));
+                }
             } catch (AskLookups.Unusable e) {
                 out.add(new Found(c.id(), e.getMessage(), true));
             } catch (ApiException e) {
@@ -213,12 +250,17 @@ final class AskEngine {
     }
 
     /** The inputs, each checked: a code must be one of this conversation, a day a day. */
-    private Args args(JsonNode in) {
+    private Args args(String lookup, JsonNode in) {
+        // A question is about the branch on the screen unless it names another, or all of them.
+        String named = text(in, "branch");
+        UUID branch = named == null
+                ? AskPrompt.takes(lookup, "branch") ? lookups.chosen() : null
+                : named.equalsIgnoreCase(AskPrompt.ALL) ? null : code(in, "branch", 'B');
         return new Args(
                 text(in, "when"),
                 date(in, "from"),
                 date(in, "to"),
-                code(in, "branch", 'B'),
+                branch,
                 code(in, "officer", 'O'),
                 code(in, "member", 'M'),
                 text(in, "order"),
@@ -294,6 +336,10 @@ final class AskEngine {
         return out.toString().strip();
     }
 
+    private Set<String> found() {
+        return lines.values().stream().map(Line::about).collect(java.util.stream.Collectors.toUnmodifiableSet());
+    }
+
     List<String> ran() {
         return List.copyOf(ran);
     }
@@ -339,7 +385,7 @@ final class AskEngine {
         }
         List<Line> out = told(picked.subList(0, Math.min(LINES, picked.size())));
         Step step = steps.get(root.path("step").asString("").strip());
-        return new Outcome(cannot == null ? "answered" : "cannot", out, step, cannot, null, List.copyOf(ran));
+        return new Outcome(cannot == null ? "answered" : "cannot", out, step, cannot, null, List.copyOf(ran), found());
     }
 
     /** A line and the letter of the lookup it came from. */
@@ -377,6 +423,7 @@ final class AskEngine {
                 null,
                 null,
                 reason,
-                List.copyOf(ran));
+                List.copyOf(ran),
+                found());
     }
 }

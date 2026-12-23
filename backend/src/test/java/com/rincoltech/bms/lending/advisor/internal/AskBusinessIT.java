@@ -315,6 +315,9 @@ class AskBusinessIT extends LendingBookFixtures {
         assertThat(a.get("kind").asString()).isEqualTo("answered");
         assertThat(a.toString()).contains("Test Borrower");
         assertThat(a.get("step").get("link").get("screen").asString()).isEqualTo("loan");
+        assertThat(a.get("figure").asString()).isEqualTo("UGX 720,000 late");
+        assertThat(a.get("next")).hasSize(2);
+        assertThat(a.get("covers").asString()).isEqualTo("All your branches");
         for (Request r : script().requests()) {
             String all = String.join("\n", r.texts());
             assertThat(all)
@@ -500,7 +503,7 @@ class AskBusinessIT extends LendingBookFixtures {
                             com.rincoltech.bms.kernel.CurrentPrincipal.set(com.rincoltech.bms.kernel.Principal.uniform(
                                     owner, "staff", java.util.Set.of(OWNER.split(",")), true, java.util.Set.of()));
                             try {
-                                return service.ask(new AskApi.AskRequest("who is late", null, null), x -> {
+                                return service.ask(new AskApi.AskRequest("who is late", null, null, null), x -> {
                                     throw new AskEngine.Left();
                                 });
                             } finally {
@@ -525,6 +528,12 @@ class AskBusinessIT extends LendingBookFixtures {
         JsonNode a = ask("how is Veska doing");
         assertThat(a.get("kind").asString()).isEqualTo("choose");
         assertThat(a.get("choice").get("options")).hasSize(2);
+        // An order to change something is answered at once, whoever is meant.
+        JsonNode order = ask("write off the loan of Veska");
+        assertThat(order.get("kind").asString()).isEqualTo("cannot");
+        assertThat(order.get("before").asString())
+                .startsWith("I can look things up for you, but I cannot change a record");
+        assertThat(order.get("choice").isNull()).isTrue();
         assertThat(script().requests()).isEmpty();
         looksUp("one_borrower", "{\"member\": \"M1\"}");
         answers("{\"lines\": [\"a1\"], \"step\": \"\", \"cannot\": \"none\"}");
@@ -535,6 +544,37 @@ class AskBusinessIT extends LendingBookFixtures {
         assertThat(l.get("kind").asString()).isEqualTo("language");
         assertThat(l.get("before").asString()).isEqualTo(AskBusinessService.LANGUAGE);
         assertThat(script().requests()).isEmpty();
+    }
+
+    /** Review of PR #1423: the second choice used to forget the first, and the question never ended. */
+    @Test
+    void frAia18_twoNamesThatFitSeveralAreEachChosenOnce() {
+        String one = member("Veska Mosengo", "0700000051", t.headOffice(), true);
+        member("Veska Harrowen", "0700000052", t.headOffice(), true);
+        String two = member("Zanib Oskri", "0700000053", t.headOffice(), true);
+        member("Zanib Trellin", "0700000054", t.headOffice(), true);
+        String question = "who owes more, Veska or Zanib";
+        JsonNode first = ask(question);
+        assertThat(first.get("choice").get("word").asString()).isEqualTo("veska");
+        JsonNode second = ask(Map.of(
+                "question",
+                question,
+                "conversation_id",
+                first.get("conversation_id").asString(),
+                "chosen",
+                Map.of("word", "veska", "id", one)));
+        assertThat(second.get("choice").get("word").asString()).isEqualTo("zanib");
+        assertThat(script().requests()).isEmpty();
+        looksUp("one_borrower", "{\"member\": \"M1\"}");
+        answers("{\"lines\": [\"a1\"], \"step\": \"\", \"cannot\": \"none\"}");
+        JsonNode answered = ask(Map.of(
+                "question",
+                question,
+                "conversation_id",
+                second.get("conversation_id").asString(),
+                "chosen",
+                Map.of("word", "zanib", "id", two)));
+        assertThat(lines(answered)).containsExactly("Veska Mosengo has no running loan now.");
     }
 
     @Test

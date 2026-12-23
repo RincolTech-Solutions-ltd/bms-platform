@@ -1221,6 +1221,14 @@
             "format" : "uuid",
             "type" : "string"
           },
+          "covers" : {
+            "description" : "What the answer is about, as in the status",
+            "type" : "string"
+          },
+          "figure" : {
+            "description" : "The amount the answer is about, to stand large over it, or null",
+            "type" : "string"
+          },
           "kind" : {
             "description" : "answered; cannot (the records do not hold it, or only part); plain (our own choice of what was found); choose (a name fits several); language; not_allowed; refused (off, the day's questions are used, or no provider); failed",
             "type" : "string"
@@ -1237,6 +1245,14 @@
           },
           "link" : {
             "$ref" : "#/components/schemas/AskBusinessLink"
+          },
+          "next" : {
+            "description" : "Up to two questions that go on from this answer",
+            "items" : {
+              "description" : "Up to two questions that go on from this answer",
+              "type" : "string"
+            },
+            "type" : "array"
           },
           "notes" : {
             "items" : {
@@ -1288,6 +1304,14 @@
       },
       "AskBusinessLine" : {
         "properties" : {
+          "call" : {
+            "description" : "The rows are people to call",
+            "type" : "boolean"
+          },
+          "copy" : {
+            "description" : "Words the person may copy and send, or null",
+            "type" : "string"
+          },
           "link" : {
             "$ref" : "#/components/schemas/AskBusinessLink"
           },
@@ -1305,7 +1329,17 @@
       "AskBusinessLink" : {
         "description" : "The screen that goes with before or after",
         "properties" : {
+          "branch_id" : {
+            "description" : "For late: the branch the line was about, or null",
+            "format" : "uuid",
+            "type" : "string"
+          },
           "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "officer_id" : {
+            "description" : "For late: the loan officer the line was about, or null",
             "format" : "uuid",
             "type" : "string"
           },
@@ -1331,6 +1365,11 @@
       },
       "AskBusinessRequest" : {
         "properties" : {
+          "branch_id" : {
+            "description" : "The branch chosen at the top of the screen; null for all of them",
+            "format" : "uuid",
+            "type" : "string"
+          },
           "chosen" : {
             "$ref" : "#/components/schemas/AskBusinessChosen"
           },
@@ -1360,6 +1399,10 @@
       },
       "AskBusinessStatus" : {
         "properties" : {
+          "covers" : {
+            "description" : "What the answers are about: a branch, all of them, or what this person may see; null where there is one branch",
+            "type" : "string"
+          },
           "examples" : {
             "description" : "A few questions that fit this business now",
             "items" : {
@@ -36490,6 +36533,15 @@
     "/api/v1/lending/advisor/ask" : {
       "get" : {
         "operationId" : "getAskBusinessStatus",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "branch_id",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
         "responses" : {
           "200" : {
             "content" : {

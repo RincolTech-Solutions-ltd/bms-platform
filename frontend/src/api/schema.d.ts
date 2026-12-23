@@ -11021,12 +11021,18 @@ export interface components {
             choice?: components["schemas"]["AskBusinessChoice"];
             /** Format: uuid */
             conversation_id?: string;
+            /** @description What the answer is about, as in the status */
+            covers?: string;
+            /** @description The amount the answer is about, to stand large over it, or null */
+            figure?: string;
             /** @description answered; cannot (the records do not hold it, or only part); plain (our own choice of what was found); choose (a name fits several); language; not_allowed; refused (off, the day's questions are used, or no provider); failed */
             kind?: string;
             /** Format: int32 */
             left?: number;
             lines?: components["schemas"]["AskBusinessLine"][];
             link?: components["schemas"]["AskBusinessLink"];
+            /** @description Up to two questions that go on from this answer */
+            next?: string[];
             notes?: string[];
             /**
              * Format: uuid
@@ -11048,14 +11054,28 @@ export interface components {
             word: string;
         };
         AskBusinessLine: {
+            /** @description The rows are people to call */
+            call?: boolean;
+            /** @description Words the person may copy and send, or null */
+            copy?: string;
             link?: components["schemas"]["AskBusinessLink"];
             rows?: components["schemas"]["AskBusinessRow"][];
             text?: string;
         };
         /** @description The screen that goes with before or after */
         AskBusinessLink: {
+            /**
+             * Format: uuid
+             * @description For late: the branch the line was about, or null
+             */
+            branch_id?: string;
             /** Format: uuid */
             id?: string;
+            /**
+             * Format: uuid
+             * @description For late: the loan officer the line was about, or null
+             */
+            officer_id?: string;
             /** @description loan, member, members, loans, late, insights, performance, investments, reports or help */
             screen?: string;
         };
@@ -11066,6 +11086,11 @@ export interface components {
             name?: string;
         };
         AskBusinessRequest: {
+            /**
+             * Format: uuid
+             * @description The branch chosen at the top of the screen; null for all of them
+             */
+            branch_id?: string;
             chosen?: components["schemas"]["AskBusinessChosen"];
             /**
              * Format: uuid
@@ -11080,6 +11105,8 @@ export interface components {
             text?: string;
         };
         AskBusinessStatus: {
+            /** @description What the answers are about: a branch, all of them, or what this person may see; null where there is one branch */
+            covers?: string;
             /** @description A few questions that fit this business now */
             examples?: string[];
             /**
@@ -29398,7 +29425,9 @@ export interface operations {
     };
     getAskBusinessStatus: {
         parameters: {
-            query?: never;
+            query?: {
+                branch_id?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;

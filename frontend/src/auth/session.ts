@@ -71,6 +71,27 @@ export function endMainEntry(): void {
   mainEntry = false;
 }
 
+/** Whose figures the app holds in memory now, and what drops them. */
+let heldFor: string | null = null;
+const droppers = new Set<() => void>();
+
+/**
+ * Registers what forgets everything read for a person (the query cache, main.tsx). It runs when a session ends by itself and
+ * whenever somebody else signs in, so on a shared phone nobody is shown what the last person read (issue #1393; before, only a
+ * sign-out on purpose did it). What a person keeps on the phone for reading offline is their own copy and stays.
+ */
+export function onPersonLeft(drop: () => void): () => void {
+  droppers.add(drop);
+  return () => droppers.delete(drop);
+}
+
+/** This person's figures are about to be shown: anybody else's go first. */
+export function showsFor(userId: string | null): void {
+  if (userId === null) return;
+  if (heldFor !== null && heldFor !== userId) droppers.forEach((drop) => drop());
+  heldFor = userId;
+}
+
 export function setAccessToken(token: string | null): void {
   // A new sign-in replaced the refresh cookie: the session left behind by an offline sign-out is no longer this device's.
   if (token !== null) {
@@ -78,7 +99,11 @@ export function setAccessToken(token: string | null): void {
     clearLogoutPending();
   }
   accessToken = token;
-  if (token !== null) lastUser = subjectOf(token);
+  if (token !== null) {
+    lastUser = subjectOf(token);
+    // Before anybody is told of the new token, so no screen draws the last person's figures under it.
+    showsFor(lastUser);
+  }
   listeners.forEach((l) => l());
 }
 
@@ -88,11 +113,15 @@ export function setAccessToken(token: string | null): void {
  */
 export function sentToSignIn(screen: ReturnTo): void {
   rememberReturn(screen, lastUser);
+  // The session is over, though nobody pressed Sign out: the next one at this phone may be somebody else.
+  droppers.forEach((drop) => drop());
+  heldFor = null;
 }
 
 /** A deliberate sign-out: nothing is kept to go back to, and the tab forgets whose it was. */
 export function signedOutOnPurpose(): void {
   lastUser = null;
+  heldFor = null;
   forgetReturn();
 }
 

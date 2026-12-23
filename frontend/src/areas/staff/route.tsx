@@ -5,7 +5,7 @@ import { api, fetchMe, fetchSettings, type Me } from '../../api/client';
 import { loadRetailMock, retailMockEnabled, setBusinessZone } from '../../api/retail';
 import { backFromSignIn, movedTo, type ReturnTo } from '../../auth/return-to';
 import { forgetEveryAddName, setKeptAddPolicy } from '../../app/ui/EmptyChoice';
-import { endPendingLogout, getAccessToken, logoutPending, markLogoutPending, refreshFailedOffline, refreshSession, sentToSignIn, setAccessToken, signedInUser, signedOutOnPurpose, subscribe } from '../../auth/session';
+import { endPendingLogout, getAccessToken, logoutPending, markLogoutPending, refreshFailedOffline, refreshSession, sentToSignIn, showsFor, setAccessToken, signedInUser, signedOutOnPurpose, subscribe } from '../../auth/session';
 import { OfflineProvider, forgetReads, lastProfile, useOfflineSupport, waitingNow } from '../../offline/offline-context';
 import { dropKeptFor, useKeptSweep } from './lending/kept-form';
 import { SignOutWarning } from '../../offline/sign-out-warning';
@@ -130,7 +130,11 @@ export function usePatientFallbackProfile(patient: boolean, have: boolean): Me |
     }
     let live = true;
     void lastProfile().then((saved) => {
-      if (live) setFallback(saved);
+      if (!live) return;
+      // As when the app opens with no network: a different person's sign-in later drops what this profile showed.
+      const signedIn = signedInUser();
+      if (saved && (signedIn === null || signedIn === saved.user_id)) showsFor(saved.user_id ?? null);
+      setFallback(saved);
     });
     return () => {
       live = false;
@@ -160,6 +164,8 @@ export function useSessionRestore(token: string | null, mock: boolean, navigate:
     }
     void refreshSession(true).then(async (ok) => {
       const saved = !ok && refreshFailedOffline() ? await lastProfile() : null;
+      // Opened with no network on somebody's saved profile: a different person's sign-in later drops what it showed.
+      showsFor(saved?.user_id ?? null);
       setOfflineMe(saved);
       setRestoring(false);
       if (!ok && !saved) {

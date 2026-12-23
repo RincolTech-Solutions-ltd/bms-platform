@@ -20,6 +20,7 @@ import { BarList, ColumnChart, LineChart, type BarRow } from './charts';
 import { CallButton } from '../lending/loan-top';
 import { LateLoans, lateLoansOf } from './late-loans';
 import { formatValue, presetRange, words } from './format';
+import { AskBusiness } from './ask-business';
 import { MorningBriefCard } from './morning-brief';
 import { showLending } from '../lending/permissions';
 import { showMembers } from '../lending/member-permissions';
@@ -223,6 +224,7 @@ function InsightsPage() {
       {tab === 'brief' && (
         <section aria-label="Morning brief" data-tour="insights-brief">
           {canUseAdvisor(me) && <MorningBriefCard branchIds={branchFilter(branch)} ready={branch !== null} onRows={openRows} />}
+          {canUseAdvisor(me) && <AskBusiness />}
           <Problem error={brief.error} />
           {brief.data && (
             <>
