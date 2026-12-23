@@ -9,7 +9,7 @@ words: appraise, appraisal, approve loan, decide, decline, application waiting, 
 ---
 An application is appraised, then decided. You see only the step your role allows.
 
-1. Tap **More**, then **Loans**, and pick **Submitted** or **Appraised** to see the applications waiting.
+1. Tap **More**, then **Loans**, and tap **Applications** to see the ones waiting. On a phone, **Filter** shows only the submitted or the appraised ones.
    ![Applications waiting for a decision](decide-a-loan-application-1.webp)
 2. Open the application. The button at the bottom takes it on: **Appraise** after the visit, then **Decide**.
    ![The next step at the bottom](decide-a-loan-application-2.webp)

@@ -7,6 +7,7 @@ import { icons } from '../../components/icons';
 import { useIsPhone } from '../../components/side-menu';
 import { useOptionalStaff } from './context';
 import { homeParts, homeSummaryQuery } from './home-cards';
+import { lenderOnly, lenderTabs, type LenderTabId } from './lender';
 import { showSavings } from './lending/savings-permissions';
 import { HELP_FEATURE, staffAreas } from './menu';
 import { showReceivePayments } from './payments/state';
@@ -16,12 +17,12 @@ import { MONEY_SCREENS, SCREENS, canUse, screensFor, showRetail, type RetailScre
 // The bottom tabs on a phone (issue #539, decisions D29 and D31; the Retail tab replaces Buy, issue #1026): the five daily jobs,
 // Sell, My stock, Retail, Money and More, each an icon above its label. Below 720px they replace the side menu's drawer; from
 // 720px the sidebar stays and there are no tabs. A tab whose module or capability is off, or whose pages the session may not use,
-// is not drawn; More is always there and lists the staff areas the session may open (menu.tsx). The bar is fixed to the bottom,
+// is not drawn; a business that only lends has tabs of its own (issue #1404); More is always there and lists the staff areas the session may open (menu.tsx). The bar is fixed to the bottom,
 // takes the iPhone's home indicator inset, and sets the class has-tab-bar and its measured height on the root while it shows, so
 // a sticky action bar (the sale's total, a save bar) sits on top of it and never under it (navigation.css). While the soft
 // keyboard is up the bar steps aside.
 
-export type TabId = 'sell' | 'stock' | 'retail' | 'money' | 'more';
+export type TabId = 'sell' | 'stock' | 'retail' | 'money' | 'more' | LenderTabId;
 
 export interface Tab {
   id: TabId;
@@ -30,6 +31,10 @@ export interface Tab {
   icon: ReactNode;
   /** The pages on which this tab is the current one, each with the pages under it. */
   paths: string[];
+  /** Pages on which this tab is the current one alone, not the pages under them (Home, and the Loans list over every lending page). */
+  at?: string[];
+  /** The menu's own tour anchors this tab answers for on a phone (data-tour-also). */
+  also?: string;
   /** The router's own active match must stay exact (as MenuItemLink does for Home): `to` is a parent of other pages. */
   exact?: boolean;
 }
@@ -70,8 +75,27 @@ const MONEY_SHORTCUTS: { screen: RetailScreen; to: string; label: string; hint: 
 /** The Money page's big shortcut buttons the session may use, in their fixed order. Empty means the page shows none. */
 export const moneyShortcuts = (me: Me) => (showRetail(me) ? MONEY_SHORTCUTS.filter((s) => canUse(me, s.screen)) : []);
 
+const COLLATERAL = '/staff/lending/collateral';
+
+/** What each of a lender's tabs opens and stands for; which ones there are is lenderTabs' word (lender.ts, issue #1404). */
+const LENDER_TABS: Record<LenderTabId, Omit<Tab, 'id' | 'label'>> = {
+  home: { to: '/staff', icon: icons.home, paths: [], at: ['/staff'], exact: true },
+  loans: { to: '/staff/lending', icon: icons.lending, at: ['/staff/lending'], exact: true, also: 'nav-lending', paths: ['/staff/lending/loans', '/staff/lending/applications', '/staff/lending/existing-loans'] },
+  // Collateral is under Members, as in the menu, unless it has the fourth tab itself.
+  members: { to: '/staff/lending/members', icon: icons.people, also: 'nav-members', paths: ['/staff/lending/members', COLLATERAL] },
+  savings: { to: '/staff/lending/savings', icon: icons.savings, paths: ['/staff/lending/savings'] },
+  investments: { to: '/staff/lending/investments', icon: icons.investments, paths: ['/staff/lending/investments'] },
+  collateral: { to: COLLATERAL, icon: icons.lock, paths: [COLLATERAL] },
+};
+
 /** The tabs the session gets, in their fixed order. `sells` is useSells: false while every branch it may sell at is a store. */
 export function staffTabs(me: Me, { sells }: { sells: boolean }): Tab[] {
+  const more: Tab = { id: 'more', to: '/staff/more', label: 'More', icon: icons.menu, paths: ['/staff/more'] };
+  if (lenderOnly(me)) {
+    const own = lenderTabs(me);
+    const collateral = own.some((t) => t.id === 'collateral');
+    return [...own.map((t) => ({ ...t, ...LENDER_TABS[t.id], ...(t.id === 'members' && collateral ? { paths: ['/staff/lending/members'] } : {}) })), more];
+  }
   const money = moneyLinks(me);
   const shortcuts = moneyShortcuts(me);
   const tabs: (Tab | false)[] = [
@@ -104,7 +128,7 @@ export function staffTabs(me: Me, { sells }: { sells: boolean }): Tab[] {
       icon: icons.coins,
       paths: ['/staff/money', ...money.map((m) => m.to), ...shortcuts.map((s) => s.to)],
     },
-    { id: 'more', to: '/staff/more', label: 'More', icon: icons.menu, paths: ['/staff/more'] },
+    more,
   ];
   return tabs.filter((t): t is Tab => t !== false);
 }
@@ -116,6 +140,9 @@ const under = (pathname: string, path: string) => pathname === path || pathname.
  * the Retail tab's broad '/staff/retail' never steals a page Sell, My stock or Money names more specifically.
  */
 export function currentTab(tabs: Tab[], pathname: string): TabId | undefined {
+  const here = pathname.replace(/(.)\/+$/, '$1');
+  const exact = tabs.find((t) => t.at?.includes(here));
+  if (exact) return exact.id;
   let best: { id: TabId; path: string } | undefined;
   for (const t of tabs) {
     for (const p of t.paths) {
@@ -192,6 +219,7 @@ export function TabBar({ me, away = false, barRef }: { me: Me; away?: boolean; b
   // The help page's New dot sits on More, which lists it (issue #603), and More says New in its name.
   const fresh = useIsNew(HELP_FEATURE);
   const underMore = useMemo(() => staffAreas(me, { sells }).flatMap((l) => (l.tour ? [l.tour] : [])), [me, sells]);
+  const answered = tabs.flatMap((t) => (t.also ? [t.also] : []));
   return (
     <nav ref={barRef} className="tab-bar" aria-label="Main" data-tour="tab-bar" data-tour-also="retail-nav" hidden={away}>
       <ul>
@@ -207,7 +235,7 @@ export function TabBar({ me, away = false, barRef }: { me: Me; away?: boolean; b
                 className="tab"
                 aria-current={t.id === current ? 'page' : undefined}
                 data-tour={`tab-${t.id}`}
-                data-tour-also={t.id === 'more' ? ['nav-areas', ...underMore].join(' ') : undefined}
+                data-tour-also={t.id === 'more' ? ['nav-areas', ...underMore.filter((a) => !answered.includes(a))].join(' ') : t.also}
               >
                 <span className="tab-icon">
                   {t.icon}

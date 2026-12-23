@@ -196,7 +196,7 @@ describe('the Ask button of the top bar (issue #603, round 2)', () => {
   it.each([
     ['Sell', '/staff/retail/sale'],
     ['Prices and stock', '/staff/retail/prices-and-stock'],
-    ['Loans', '/staff/lending'],
+    ['one loan', '/staff/lending/loans/l1'],
   ])('shows on %s as Ask BMS next to Search, opening /staff/help at the question box, with the New dot', async (_screen, path) => {
     ask.status.mockResolvedValue({ enabled: true, revision: 'r' });
     show(bar(), path);

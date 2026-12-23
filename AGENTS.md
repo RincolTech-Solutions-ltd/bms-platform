@@ -2271,6 +2271,14 @@ and delete it later: a commit is permanent.
 - No dashes, no real data, no secrets.
 - Reviewed and approved by someone other than the author.
 
+- **Built (a lender's tabs, and lists that start with live loans, issue #1404, ADR-219, FR-UXN-22; the lending performance page's
+  jump and chart colours, issue #1418):** no migration, no new permission; additive API. `GET /lending/loans` takes `order=collect`
+  (keyset over `LoanRepository.CollectPlace`; `totals` on the first page, with their `covers` and `as_of`) and `late`; `GET /lending/loans/positions` says what
+  members owe; the loans Export takes `show`. `areas/staff/lender.ts` is the one list of a lender's tabs (`tabs.tsx`, the tours);
+  `lending/lender-list.tsx` draws Loans, Members, Savings, Investments and Collateral over `ListHeader` (ADR-216). Tests:
+  `LoanApplicationIT`, `ScreenExportsSlice3IT`, `lender-lists.dom.test.tsx`, `tabs.dom.test.tsx`,
+  `layout/lender-lists.layout.test.ts`.
+
 - **Built (loan pages headed by the borrower, tables that fit a phone, a call button on late loans, issue #1405, ADR-218,
   FR-UXN-20):** no migration, no new permission; additive API. `member_name` on `GET /lending/loans/{loan_id}`; the `arrears`
   drill-down answers a `phone` column (kind `phone`) only with `lending.members.contact` in the loan's branch, never in the CSV
@@ -2305,7 +2313,7 @@ and delete it later: a commit is permanent.
   says the same; a new `KeyFigure` must pass `covers`; `covers-guard.test.ts` holds the rest. `GET /lending/advisor/brief` takes `branch_id`;
   credit control and the credit collector name closed shops still owed money (`closed_shops`) and give one sum.
 
-- **Built (an amount never breaks over two lines and stands beside its label, issue #1409, FR-UXN-22, ui-rules rule 55):** PWA only.
+- **Built (an amount never breaks over two lines and stands beside its label, issue #1409, FR-UXN-23, ui-rules rule 56):** PWA only.
   Draw an amount with `Money` or `<Amounts>{...}</Amounts>` (`frontend/src/components/Amounts.tsx`), a whole sentence included; keep
   `money()` for text that leaves the screen. Figures under a row are `Figures` pairs (`app/ui/Figures.tsx`). `amounts-guard.test.ts` fails
   on an amount drawn bare. In a test, `says(...)`
@@ -2943,6 +2951,8 @@ Accepted (this list is the ADR index):
 - ADR-218 Loan pages are headed by the borrower, and a late loan can be called (Accepted, #1405; amends ADR-030, extends
   ADR-064): `member_name` on the loan, what the borrower owes before a decision, `phone` on the arrears table only with
   `lending.members.contact`, `PhoneRows` for wide tables on a phone
+- ADR-219 A lender has tabs of its own, and its loans open on the ones to collect (Accepted, #1404; amends ADR-159): Home, Loans,
+  Members, Savings and More; `order=collect` with its own cursor; totals and members' positions under `lending.loans.read`
 - ADR-220 Ask your business: a model looks up the records and chooses sentences our code wrote (Accepted, #1393; amends ADR-037 and
   ADR-209, replaces ADR-176 for lending on the screen): 18 read-only lookups as the signed-in person, no word of the model shown
   (free wording was measured and let false sentences through), codes for every name, an allowance of its own in `ai_questions`, one

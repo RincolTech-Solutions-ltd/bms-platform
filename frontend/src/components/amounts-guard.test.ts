@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
-// Issue #1409 (docs/ui-rules.md rule 55): an amount drawn as text on a staff screen goes through Amounts or Money, which keep it on one
+// Issue #1409 (docs/ui-rules.md rule 56): an amount drawn as text on a staff screen goes through Amounts or Money, which keep it on one
 // line. This finds the ones that do not, by reading the screens' own syntax: money(...) or a sentence holding it, straight in the JSX.
 
 const STAFF = fileURLToPath(new URL('../areas/staff/', import.meta.url));

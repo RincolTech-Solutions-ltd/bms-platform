@@ -1,7 +1,8 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { Link, createLazyRoute } from '@tanstack/react-router';
 import { useMemo, useState } from 'react';
-import { NoResults, SearchBox } from '../../../app/ui/SearchBox';
+import type { ListChip } from '../../../app/ui/ListHeader';
+import { NoResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import type { CollateralItem } from '../../../api/collateral';
 import { useCollateralApi } from '../../../api/lending-context';
@@ -9,9 +10,9 @@ import { branchFilter } from '../../../auth/branch';
 import { EmptyState } from '../../../components/states';
 import { useOptionalStaff, useStaff } from '../context';
 import { Problem } from '../retail/ui';
-import { custodyBadge, custodyWords, ownerWords, TYPES, typeWords } from './collateral-state';
-import { money } from './loan-state';
-import { mayManageCollateral } from './member-permissions';
+import { custodyWords, ownerWords, TYPES, typeWords } from './collateral-state';
+import { mayManageCollateral, showCollateral } from './member-permissions';
+import { Amount, LenderList, ListLoading, RowBody, Rows } from './lender-list';
 import { CollateralGate, CustomerNav } from './member-ui';
 import { Amounts } from '../../../components/Amounts';
 
@@ -28,27 +29,29 @@ const CUSTODY_FILTER = [
   { value: 'disposed', label: 'Sold or disposed of' },
 ];
 
+const HEADS = ['Who keeps it', 'Worth about'];
+
 export function CollateralRows({ items }: { items: CollateralItem[] }) {
   const tenantCurrency = useOptionalStaff()?.me.tenant_currency;
   if (items.length === 0) return <p className="empty-state">No items match.</p>;
   return (
-    <ul className="ln-list" data-tour="collateral-list">
+    <Rows heads={HEADS} label="Collateral" tour="collateral-list">
       {items.map((c) => (
         <li key={c.id}>
-          <Link className="ln-item" to="/staff/lending/collateral/$collateralId" params={{ collateralId: c.id ?? '' }}>
-            <span className="ln-item-head">
-              <strong>{c.description}</strong>
-              <span className={custodyBadge(c.custody_status)}>{custodyWords(c.custody_status)}</span>
-            </span>
-            <span>{typeWords(c.collateral_type)}{c.reference_no ? `, ${c.reference_no}` : ''}</span>
-            <span className="ln-item-facts">
-              <span>Worth about <Amounts>{money(c.collateral_value_minor ?? c.estimated_value_minor, c.currency ?? tenantCurrency)}</Amounts></span>
-              <span>Owner: {c.owner_name ?? ownerWords(c.owner_relationship)}</span>
-            </span>
+          <Link className="ps-line ln-item" to="/staff/lending/collateral/$collateralId" params={{ collateralId: c.id ?? '' }}>
+            <RowBody
+              heads={HEADS}
+              row={{
+                name: c.description,
+                no: c.reference_no,
+                figures: [custodyWords(c.custody_status), <Amount key="w" minor={c.collateral_value_minor ?? c.estimated_value_minor} currency={c.currency ?? tenantCurrency} />],
+                note: `${typeWords(c.collateral_type)}. Owner: ${c.owner_name ?? ownerWords(c.owner_relationship)}`,
+              }}
+            />
           </Link>
         </li>
       ))}
-    </ul>
+    </Rows>
   );
 }
 
@@ -71,24 +74,36 @@ export function CollateralList() {
     return t === '' ? all : all.filter((c) => [c.description, c.reference_no, c.owner_name].some((v) => (v ?? '').toLowerCase().includes(t)));
   }, [all, search.term]);
   const add = mayManageCollateral(me);
+  if (!showCollateral(me)) return <CollateralGate title="Collateral">{null}</CollateralGate>;
+  const kind = TYPES.find((t) => t.value === type);
+  const keeper = (value: string): ListChip => ({ key: value, label: CUSTODY_FILTER.find((c) => c.value === value)?.label ?? value, on: custody === value, onTap: () => setCustody(custody === value ? '' : value) });
   return (
-    <CollateralGate title="Collateral">
-      <CustomerNav />
-      {add && <Link to="/staff/lending/collateral/new" className="btn rt-primary btn-block" data-tour="collateral-add">Register collateral</Link>}
-      <form role="search" className="ln-search" data-tour="collateral-filters" onSubmit={(e) => e.preventDefault()}>
-        <SearchBox id="col-q" label="Find an item (description, reference or owner)" search={search} fetching={pages.isFetching} count={pages.data ? items.length : undefined} more={pages.hasNextPage}
-          hint="Looks through the items loaded below." />
-        <label htmlFor="col-type">Kind</label>
-        <select id="col-type" value={type} onChange={(e) => setType(e.target.value)}>
-          <option value="">All</option>
-          {TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
-        </select>
-        <label htmlFor="col-custody">Who keeps it</label>
-        <select id="col-custody" value={custody} onChange={(e) => setCustody(e.target.value)}>
-          {CUSTODY_FILTER.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
-        </select>
-      </form>
-      {pages.isPending && branch !== null && <p className="loading">Loading collateral</p>}
+    <LenderList
+      id="col-q" title="Collateral" label="Find an item among those loaded (description, reference or owner)" placeholder="Search the items below" tour="collateral-filters"
+      search={search} fetching={pages.isFetching} shown={pages.data ? items.length : undefined} more={pages.hasNextPage}
+      chips={[
+        ...(kind ? [{ key: 'kind', label: kind.label, on: true, onTap: () => setType('') }] : []),
+        ...(custody !== '' && !['in_custody', 'pledged'].includes(custody) ? [keeper(custody)] : []),
+        keeper('in_custody'), keeper('pledged'),
+      ]}
+      onClear={() => { setType(''); setCustody(''); }} heads={HEADS}
+      filters={(
+        <>
+          <label htmlFor="col-type">Kind</label>
+          <select id="col-type" value={type} onChange={(e) => setType(e.target.value)}>
+            <option value="">All</option>
+            {TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+          </select>
+          <label htmlFor="col-custody">Who keeps it</label>
+          <select id="col-custody" value={custody} onChange={(e) => setCustody(e.target.value)}>
+            {CUSTODY_FILTER.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+          </select>
+        </>
+      )}
+      nav={<CustomerNav />}
+      add={add ? { to: '/staff/lending/collateral/new', label: 'Register collateral', tour: 'collateral-add' } : undefined}
+    >
+      {branch !== null && <ListLoading read={pages} what="collateral" />}
       <Problem error={pages.error} />
       {pages.data && all.length === 0 ? (
         <EmptyState title="No collateral registered." action={add ? <Link to="/staff/lending/collateral/new" className="btn">Register the first item</Link> : undefined}>
@@ -102,7 +117,7 @@ export function CollateralList() {
           {pages.isFetchingNextPage ? 'Loading' : 'Load more'}
         </button>
       )}
-    </CollateralGate>
+    </LenderList>
   );
 }
 

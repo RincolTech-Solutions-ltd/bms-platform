@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { createLazyRoute } from '@tanstack/react-router';
-import { useState, type ReactNode } from 'react';
+import { createLazyRoute, useRouter } from '@tanstack/react-router';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   lendingPerformance,
   performanceKeys,
@@ -20,6 +20,7 @@ import { allOf, asOf, placesWord } from '../covers-words';
 import type { Me } from '../../../api/client';
 import { useStaff } from '../context';
 import { ColumnChart } from '../insights/charts';
+import { useUnderTheBars } from '../retail/under-the-bars';
 import { DrillTrail, useDrillOpen, type DrillOpen } from '../retail/drill-ui';
 import { ExplainLending } from './explain-lending';
 import { money as lendingMoney } from './loan-state';
@@ -261,6 +262,20 @@ function MadeSoFar({ focus }: { focus: string | null }) {
   const branchIds = focus ? [focus] : undefined;
   const [basis, setBasis] = useState<Basis>('net');
   const drill = useDrillOpen(() => new Map(), (open) => pathParts(open) !== undefined);
+  useUnderTheBars();
+  const section = useRef<HTMLElement>(null);
+  // Each level is a step of the address, and the router takes the page to its top on every step (issue #1418). What was opened is
+  // here, so this part's own top comes back into view as the step is drawn, before the person sees it move. On Back the browser
+  // then puts the page where the person tapped, as on every screen.
+  const router = useRouter({ warn: false });
+  const seen = useRef(drill.open);
+  const place = useRef(drill.open);
+  place.current = drill.open;
+  useEffect(() => router?.subscribe('onRendered', () => {
+    if (seen.current === place.current) return;
+    seen.current = place.current;
+    section.current?.scrollIntoView?.({ block: 'start' });
+  }), [router]);
   const path = pathParts(drill.open) ?? [];
   const depth = path.length;
   const here = path.at(-1);
@@ -287,7 +302,7 @@ function MadeSoFar({ focus }: { focus: string | null }) {
   const title = here ? `${crumbs.at(-1)?.label ?? ''}` : 'Everything so far';
   const shown = s ? (here ? title : `Everything so far, ${shortRange(s.from, s.to)}`) : title;
   return (
-    <section className="lp-made" aria-labelledby="lp-made-title" data-tour="lending-perf-drill">
+    <section ref={section} className="lp-made" aria-labelledby="lp-made-title" data-tour="lending-perf-drill">
       <h2 id="lp-made-title">Made so far</h2>
       <Covers of={s?.covers} days={shown} />
       <Segmented label="Show income" options={BASES} value={basis} onChange={setBasis} tour="lending-perf-basis" />

@@ -570,6 +570,13 @@ class ScreenExportsSlice3IT extends LendingBookSupport {
         assertThat(data(t, officer, read, key, params("status", "written_off")))
                 .contains("LN0007")
                 .doesNotContain("LN0001");
+        // Issue #1404: the groups the list shows, the ended loans apart from the ones not finished.
+        assertThat(data(t, officer, read, key, params("show", "ended")))
+                .contains("LN0007")
+                .doesNotContain("LN0001");
+        assertThat(data(t, officer, read, key, params("show", "live")))
+                .contains("LN0001")
+                .doesNotContain("LN0007");
         assertThat(data(t, officer, read, key, params("q", "LN0003")))
                 .contains("LN0003")
                 .doesNotContain("LN0002");

@@ -570,6 +570,8 @@ describe('deciding', () => {
       expect(screen.getByRole('alert').textContent).toContain('There is no connection, so what they already owe cannot be known now.');
       fireEvent.click(screen.getByRole('radio', { name: 'Approve' }));
       expect(approve().disabled).toBe(true);
+      // The way on is beside the button too: the one at the top may be scrolled away by then.
+      expect(screen.getAllByRole('button', { name: 'Check again' })).toHaveLength(2);
     } finally {
       onlineManager.setOnline(true);
     }

@@ -2223,6 +2223,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/lending/loans/positions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What each of these members owes on running loans in the caller's branch scope (issue #1404) */
+        get: operations["listMemberLoanPositions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/lending/loans/summary": {
         parameters: {
             query?: never;
@@ -14402,8 +14419,16 @@ export interface components {
             reason: string;
         };
         LoanPage: {
+            /**
+             * Format: date
+             * @description With totals: the business date they are for
+             */
+            as_of?: string;
+            covers?: components["schemas"]["FiguresCover"];
             items?: components["schemas"]["LoanListItem"][];
             next_cursor?: string;
+            /** @description Issue #1404: on the first page of order=collect without a search, one per currency; absent otherwise */
+            totals?: components["schemas"]["LoanTotals"][];
         };
         LoanPledge: {
             /** Format: uuid */
@@ -14864,6 +14889,30 @@ export interface components {
         LoanStatusHistory: {
             items?: components["schemas"]["LoanStatusChange"][];
         };
+        /** @description Issue #1404: the running loans of the branches listed, in one currency, whatever the other filters; the sums of the same rows' total_outstanding_minor and arrears */
+        LoanTotals: {
+            currency?: string;
+            /**
+             * Format: int32
+             * @description Of those, the loans with a payment past its day
+             */
+            late_loans?: number;
+            /**
+             * Format: int64
+             * @description What is past its day on them
+             */
+            late_minor?: number;
+            /**
+             * Format: int32
+             * @description Active loans
+             */
+            loans?: number;
+            /**
+             * Format: int64
+             * @description Principal, interest, fees and penalties still owed on them
+             */
+            owed_minor?: number;
+        };
         LoanTransaction: {
             allocations?: components["schemas"]["LoanAllocation"][];
             /** Format: int64 */
@@ -15067,6 +15116,24 @@ export interface components {
             national_id_masked?: string;
             phone_e164_masked?: string;
             status?: string;
+        };
+        /** @description Issue #1404: what one member owes on their running loans */
+        MemberLoanPosition: {
+            currency?: string;
+            /**
+             * Format: int32
+             * @description The most days any of them is late; 0 when none is
+             */
+            days_past_due?: number;
+            /** Format: int32 */
+            loans?: number;
+            /** Format: uuid */
+            member_id?: string;
+            /** Format: int64 */
+            owed_minor?: number;
+        };
+        MemberLoanPositions: {
+            items?: components["schemas"]["MemberLoanPosition"][];
         };
         MemberPage: {
             items?: components["schemas"]["MemberListItem"][];
@@ -31005,6 +31072,10 @@ export interface operations {
                 officer_user_id?: string;
                 product_id?: string;
                 q?: string;
+                /** @description created (the default), or collect: running loans first, the most days late first among them, then applications, then ended loans; the first page carries totals */
+                order?: string;
+                /** @description Only running loans with a payment past its day (issue #1404) */
+                late?: boolean;
                 limit?: number;
                 cursor?: string;
             };
@@ -31045,6 +31116,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Loan"];
+                };
+            };
+        };
+    };
+    listMemberLoanPositions: {
+        parameters: {
+            query: {
+                member_id: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberLoanPositions"];
                 };
             };
         };

@@ -63,7 +63,7 @@ describe.each([
     );
     for (const t of tables) expect(t.table, 'table within its box').toBeLessThanOrEqual(t.room);
     expect(await broken(p)).toEqual([]);
-    // The same page with the largest amount in every place (issue #1409, rule 55).
+    // The same page with the largest amount in every place (issue #1409, rule 56).
     expect((await offenders(p)).bad).toEqual([]);
     await p.close();
   });

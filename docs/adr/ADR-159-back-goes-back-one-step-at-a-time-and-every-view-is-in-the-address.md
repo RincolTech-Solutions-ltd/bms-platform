@@ -9,7 +9,8 @@ only: no migration, no API change, no permission added. The service worker and t
 only: the member portal and the platform console are out of scope and have no arrow.
 
 Amended by ADR-216 (issue #1395): a phone's list with the one-row top bar, My stock first, has no back arrow except where a link
-opened it for one item; the phone's own Back and swipe-back are unchanged.
+opened it for one item; the phone's own Back and swipe-back are unchanged. Amended by ADR-219 (issue
+#1404): a business that only lends has tabs of its own.
 
 ## Context
 

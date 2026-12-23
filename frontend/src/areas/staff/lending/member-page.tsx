@@ -111,13 +111,13 @@ function Relationships({ memberId }: { memberId: string }) {
 }
 
 function MemberLoans({ memberId, canApply }: { memberId: string; canApply: boolean }) {
-  const loans = useQuery({ queryKey: ['lending', 'loans', 'member', memberId], queryFn: () => lending.listLoans({ memberId }) });
+  const loans = useQuery({ queryKey: ['lending', 'loans', 'member', memberId], queryFn: () => lending.listLoans({ memberId, collect: true }) });
   return (
     <section className="rt-card stack" aria-labelledby="loans-title" data-tour="member-loans">
       <h2 id="loans-title">Loans</h2>
       {loans.isPending && <p className="loading">Loading loans</p>}
       <Problem error={loans.error} />
-      {loans.data && ((loans.data.items ?? []).length === 0 ? <p className="empty-state">No loans yet.</p> : <LoanRows items={draftsFirst(loans.data.items ?? [])} />)}
+      {loans.data && ((loans.data.items ?? []).length === 0 ? <p className="empty-state">No loans yet.</p> : <LoanRows items={draftsFirst(loans.data.items ?? [])} headed />)}
       {canApply && <Link to="/staff/lending/applications/new" search={{ memberId }} className="btn btn-block" data-tour="member-apply">Start a loan application</Link>}
     </section>
   );

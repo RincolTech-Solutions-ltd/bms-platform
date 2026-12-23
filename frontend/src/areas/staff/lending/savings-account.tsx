@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Link, createLazyRoute, getRouteApi } from '@tanstack/react-router';
 import { useState } from 'react';
+import { showDate } from '../../../app/ui/DateField';
 import { savings, type SavingsAccount, type SavingsTransaction } from '../../../api/savings';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { useStaff } from '../context';
@@ -55,11 +56,26 @@ export function AccountCard({ account }: { account: SavingsAccount }) {
         {a.product_name} ({a.product_code}), {a.interest_calc === 'none' ? 'no interest' : `${(a.interest_rate_bp ?? 0) / 100}% a year, ${words(a.interest_calc)}, posted ${a.interest_posting}`}
       </p>
       {a.status_reason && a.status !== 'active' && <p className="ln-muted">Reason: {a.status_reason}</p>}
+      <div className="key-figure ln-still">
+        <span className="key-figure-label">Balance</span>
+        <strong className="key-figure-value num"><Amounts>{money(a.balance_minor, c)}</Amounts></strong>
+        <dl className="key-figure-rows">
+          <div className="key-figure-row">
+            <dt>Can be paid out now</dt>
+            <dd><Amounts>{money(a.available_minor ?? 0, c)}</Amounts></dd>
+          </div>
+        </dl>
+      </div>
+    </section>
+  );
+}
+
+/** The account's terms and days, under what can be done with it (issue #1404). */
+export function AccountFacts({ account: a }: { account: SavingsAccount }) {
+  const c = a.currency;
+  return (
+    <section aria-label="About the account" className="rt-card">
       <dl className="ln-facts">
-        <dt className="ln-strong">Balance</dt>
-        <dd className="ln-strong"><Amounts>{money(a.balance_minor, c)}</Amounts></dd>
-        <dt>Can be paid out now</dt>
-        <dd><Amounts>{money(a.available_minor ?? 0, c)}</Amounts></dd>
         <dt>Minimum balance</dt>
         <dd><Amounts>{money(a.min_balance_minor ?? 0, c)}</Amounts></dd>
         <dt>Withdrawal fee</dt>
@@ -73,15 +89,15 @@ export function AccountCard({ account }: { account: SavingsAccount }) {
         <dt>Interest earned, not yet posted</dt>
         <dd><Amounts>{money(a.accrued_interest_minor ?? 0, c)}</Amounts></dd>
         <dt>Last posted to</dt>
-        <dd>{a.last_interest_posted_to ?? 'None yet'}</dd>
+        <dd>{a.last_interest_posted_to ? showDate(a.last_interest_posted_to) : 'None yet'}</dd>
         <dt>Opened</dt>
-        <dd>{a.opened_on}</dd>
+        <dd>{showDate(a.opened_on)}</dd>
         <dt>Last member deposit or withdrawal</dt>
-        <dd>{a.last_member_txn_on ?? 'None yet'}</dd>
+        <dd>{a.last_member_txn_on ? showDate(a.last_member_txn_on) : 'None yet'}</dd>
         {a.closed_on && (
           <>
             <dt>Closed</dt>
-            <dd>{a.closed_on}</dd>
+            <dd>{showDate(a.closed_on)}</dd>
           </>
         )}
       </dl>
@@ -105,7 +121,7 @@ export function SavingsTransactions({ account, items }: { account: SavingsAccoun
             </span>
           </p>
           <p className="ln-muted">
-            {t.value_date}
+            {showDate(t.value_date)}
             {t.receipt_no && `, ${t.receipt_no}`}
             {t.payment_method_key && `, ${methodWords(t.payment_method_key)}`}
             {t.external_reference && `, ref ${t.external_reference}`}
@@ -171,6 +187,7 @@ export function AccountView({ account }: { account: SavingsAccount }) {
           Statement
         </Link>
       </p>
+      <AccountFacts account={account} />
       <h2 data-tour="savings-transactions">Transactions</h2>
       {txns.isPending && <p className="loading">Loading transactions</p>}
       <Problem error={txns.error} />
@@ -192,10 +209,10 @@ function AccountPage() {
   useCrumbLabel(account.data?.account_no);
   return (
     <SavingsGate title="Savings account">
-      <Link to="/staff/lending/savings" className="btn btn-ghost">Back to savings</Link>
       {account.isPending && <p className="loading">Loading the account</p>}
       <Problem error={account.error} />
       {account.data && <AccountView account={account.data} />}
+      <p><Link to="/staff/lending/savings" className="btn btn-ghost">Back to savings</Link></p>
     </SavingsGate>
   );
 }

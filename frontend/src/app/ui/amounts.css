@@ -1,5 +1,5 @@
 /*
- * An amount is one piece (issue #1409, docs/ui-rules.md rule 55): the currency and the digits never part over two lines. The words
+ * An amount is one piece (issue #1409, docs/ui-rules.md rule 56): the currency and the digits never part over two lines. The words
  * around it wrap; where a row is short of room the amount goes under its label or name.
  */
 .amount,

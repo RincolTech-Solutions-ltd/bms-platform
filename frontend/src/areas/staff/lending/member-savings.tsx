@@ -77,7 +77,6 @@ export function MemberSavingsBody({ memberId }: { memberId: string }) {
   const total = items.reduce((sum, a) => sum + (a.balance_minor ?? 0), 0);
   return (
     <>
-      <Link to="/staff/lending/savings" className="btn btn-ghost" data-tour="member-savings-back">Back to savings</Link>
       {first && (
         <section className="rt-card ln-head" aria-label="Member">
           <p>
@@ -97,7 +96,7 @@ export function MemberSavingsBody({ memberId }: { memberId: string }) {
       <div data-tour="member-savings-accounts">
         {accounts.isPending && <p className="loading">Loading the member's accounts</p>}
         <Problem error={accounts.error} />
-        {accounts.data && <AccountRows items={items} />}
+        {accounts.data && <AccountRows items={items} headed />}
       </div>
       {mayOpenAccounts(me) &&
         (opening ? (
@@ -109,6 +108,7 @@ export function MemberSavingsBody({ memberId }: { memberId: string }) {
           <button type="button" className="rt-primary btn-block" data-tour="member-savings-open" onClick={() => setOpening(true)}>Open a savings account</button>
         ))}
       <MemberSmsControl memberId={memberId} />
+      <p><Link to="/staff/lending/savings" className="btn btn-ghost" data-tour="member-savings-back">Back to savings</Link></p>
     </>
   );
 }

@@ -662,7 +662,7 @@ button.list-row:focus-visible {
 }
 
 .key-figure-value {
-  /* Smaller only where the phone is too narrow for the amount in one piece (rule 55); amounts.css makes the figure its container. */
+  /* Smaller only where the phone is too narrow for the amount in one piece (rule 56); amounts.css makes the figure its container. */
   font-size: min(var(--text-display), 11cqi);
   font-weight: var(--weight-display);
   line-height: var(--leading-tight);

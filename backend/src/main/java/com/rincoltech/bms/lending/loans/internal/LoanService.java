@@ -23,11 +23,13 @@ import com.rincoltech.bms.lending.loans.internal.LoanApi.HomeSummary;
 import com.rincoltech.bms.lending.loans.internal.LoanApi.LoanListItem;
 import com.rincoltech.bms.lending.loans.internal.LoanApi.LoanPage;
 import com.rincoltech.bms.lending.loans.internal.LoanApi.LoanResponse;
+import com.rincoltech.bms.lending.loans.internal.LoanApi.MemberPositions;
 import com.rincoltech.bms.lending.loans.internal.LoanApi.Pledge;
 import com.rincoltech.bms.lending.loans.internal.LoanApi.PledgeInput;
 import com.rincoltech.bms.lending.loans.internal.LoanApi.ScheduleItem;
 import com.rincoltech.bms.lending.loans.internal.LoanApi.StatusHistory;
 import com.rincoltech.bms.lending.loans.internal.LoanApi.UpdateLoanRequest;
+import com.rincoltech.bms.lending.loans.internal.LoanRepository.CollectPlace;
 import com.rincoltech.bms.lending.loans.internal.LoanRepository.GuarantorRow;
 import com.rincoltech.bms.lending.loans.internal.LoanRepository.Loan;
 import com.rincoltech.bms.lending.loans.internal.LoanRepository.PledgeRow;
@@ -224,9 +226,17 @@ class LoanService {
             UUID officerId,
             UUID productId,
             String q,
+            String order,
+            boolean late,
             Integer limit,
             String cursor) {
+        if (order != null && !order.equals("created") && !order.equals("collect")) {
+            throw ApiException.rule("invalid_order", "The order is created or collect.");
+        }
         Principal principal = CurrentPrincipal.require();
+        if ("collect".equals(order)) {
+            return toCollect(principal, branchIds, statuses, memberId, officerId, productId, q, late, limit, cursor);
+        }
         int size = limit == null ? DEFAULT_LIMIT : Math.clamp(limit, 1, MAX_LIMIT);
         Search.Query search = Search.parse(q);
         Search.After position = Search.unwrap(search, cursor);
@@ -248,7 +258,10 @@ class LoanService {
                 position.rank(),
                 afterCreated,
                 afterId,
-                size + 1);
+                size + 1,
+                null,
+                late,
+                null);
         boolean more = rows.size() > size;
         List<Search.Ranked<LoanListItem>> items = more ? rows.subList(0, size) : rows;
         String next = more
@@ -258,15 +271,88 @@ class LoanService {
                         Cursor.encode(items.getLast().row().createdAt() + "|"
                                 + items.getLast().row().id()))
                 : null;
-        List<LoanListItem> listed = items.stream().map(Search.Ranked::row).toList();
-        if (memberId != null) {
-            Map<UUID, Integer> late =
-                    repo.daysLate(listed.stream().map(LoanListItem::id).toList(), today());
-            listed = listed.stream()
-                    .map(l -> l.withDaysLateNow(late.getOrDefault(l.id(), 0)))
-                    .toList();
+        return new LoanPage(listed(items, memberId), next, null, null, null);
+    }
+
+    /** The rows as they are answered; in a list of one member's loans, with the days late as of now (issue #1405). */
+    private List<LoanListItem> listed(List<Search.Ranked<LoanListItem>> items, UUID memberId) {
+        List<LoanListItem> rows = items.stream().map(Search.Ranked::row).toList();
+        if (memberId == null) {
+            return rows;
         }
-        return new LoanPage(listed, next);
+        Map<UUID, Integer> late =
+                repo.daysLate(rows.stream().map(LoanListItem::id).toList(), today());
+        return rows.stream()
+                .map(l -> l.withDaysLateNow(late.getOrDefault(l.id(), 0)))
+                .toList();
+    }
+
+    /**
+     * Issue #1404: the list a collector works down. Running loans come first, the most days late first and then the
+     * earliest day due; applications after them and ended loans last, the newest first. The cursor carries the last
+     * row's whole place in that order, so a page starts right after it whatever was added since.
+     */
+    private LoanPage toCollect(
+            Principal principal,
+            List<UUID> branchIds,
+            List<String> statuses,
+            UUID memberId,
+            UUID officerId,
+            UUID productId,
+            String q,
+            boolean late,
+            Integer limit,
+            String cursor) {
+        int size = limit == null ? DEFAULT_LIMIT : Math.clamp(limit, 1, MAX_LIMIT);
+        Search.Query search = Search.parse(q);
+        Search.After position = Search.unwrap(search, cursor);
+        CollectPlace after = Cursor.decodeKey(position.cursor())
+                .map(k -> CollectPlace.parse(k.sortKey(), k.id()))
+                .orElse(null);
+        List<UUID> scope = principal.branchFilter("lending.loans.read", branchIds);
+        List<Search.Ranked<LoanListItem>> rows = repo.page(
+                scope,
+                statuses,
+                memberId,
+                officerId,
+                productId,
+                search,
+                principal.branchFilter("lending.members.read", null),
+                position.rank(),
+                null,
+                null,
+                size + 1,
+                null,
+                late,
+                after == null ? CollectPlace.START : after);
+        boolean more = rows.size() > size;
+        List<Search.Ranked<LoanListItem>> items = more ? rows.subList(0, size) : rows;
+        String next = more
+                ? Search.wrap(
+                        search,
+                        items.getLast().rank(),
+                        Cursor.encode(CollectPlace.of(items.getLast().row()).encoded()))
+                : null;
+        boolean first = after == null && search == null && memberId == null && officerId == null && productId == null;
+        return new LoanPage(
+                listed(items, memberId),
+                next,
+                first ? repo.runningTotals(scope) : null,
+                first ? today() : null,
+                first ? places.cover(scope) : null);
+    }
+
+    /** The most members {@link #positions} answers for at once: one page of the member list. */
+    static final int MAX_POSITIONS = 200;
+
+    /** Issue #1404: what each member owes on running loans, in the caller's lending.loans.read scope. */
+    @Transactional(readOnly = true)
+    MemberPositions positions(List<UUID> memberIds) {
+        if (memberIds.size() > MAX_POSITIONS) {
+            throw ApiException.rule("too_many_members", "At most " + MAX_POSITIONS + " members at once.");
+        }
+        return new MemberPositions(
+                repo.positions(memberIds, CurrentPrincipal.require().branchFilter("lending.loans.read", null)));
     }
 
     /** Draft only; omitted fields are unchanged; the new terms are checked against the loan's product version. */

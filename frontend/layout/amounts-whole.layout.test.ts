@@ -7,7 +7,7 @@ import { helpCorpus } from '../vite.config';
 import { offenders } from './amount-checks';
 import { openLayout, settle } from './open';
 
-// Issue #1409 (docs/ui-rules.md rule 55): an amount never breaks over two lines. The whole shop runs here on the retail mock, and the
+// Issue #1409 (docs/ui-rules.md rule 56): an amount never breaks over two lines. The whole shop runs here on the retail mock, and the
 // test opens every list and report of the router, then one record of each kind those pages link to. On each it writes UGX 999,999,999
 // over every amount drawn, the largest a shop here meets, and reads where the browser put it: on one line, and not past the edge of
 // the phone (a table that scrolls inside its own box may run on). Every offender of the run is listed at once.

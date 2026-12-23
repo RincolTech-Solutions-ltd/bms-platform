@@ -8,6 +8,7 @@ import { FeatureSearch } from './feature-search';
 import { useAskEnabled } from './help/ask';
 import { STAFF_SECTIONS, staffAreas } from './menu';
 import { useSells } from './retail/nav';
+import { lenderOnly } from './lender';
 import { moneyLinks, moneyShortcuts } from './tabs';
 import { Tile, TileGrid } from '../../app/ui/Tile';
 import { NoAccess } from '../../app/ui/EmptyState';
@@ -28,7 +29,7 @@ export function MoneyPage() {
       <div className="page-header">
         <div>
           <h1>Money</h1>
-          <p>Cash, savings, spending and who owes you.</p>
+          <p>{lenderOnly(me) ? 'Member savings and payments into the business.' : 'Cash, savings, spending and who owes you.'}</p>
         </div>
       </div>
       {links.length === 0 && shortcuts.length === 0 && <NoAccess what="any money pages" />}

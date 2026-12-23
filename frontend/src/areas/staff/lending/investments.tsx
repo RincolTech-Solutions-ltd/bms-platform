@@ -1,16 +1,18 @@
-import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
+import { useInfiniteQuery } from '@tanstack/react-query';
 import { Link, createLazyRoute, getRouteApi } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
 import { ExportButton } from '../../../app/ui/ExportButton';
-import { Highlight, NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
+import { Highlight, NoResults, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { investments, type Investment } from '../../../api/investments';
 import { branchFilter } from '../../../auth/branch';
 import { useStaff } from '../context';
 import { MemberLink } from './member-ui';
 import { Problem } from '../retail/ui';
-import { INVESTMENTS_OPEN, PRODUCTS_MANAGE, investmentBadge, may, percent, showInvestments } from './investment-state';
+import { INVESTMENTS_OPEN, PRODUCTS_MANAGE, may, showInvestments } from './investment-state';
 import { money, words } from './loan-state';
+import { showDate } from '../../../app/ui/DateField';
+import { Amount, LenderList, ListLoading, RowBody, Rows, joined, sameBranch } from './lender-list';
 import { showSavings } from './savings-permissions';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { Amounts } from '../../../components/Amounts';
@@ -20,6 +22,19 @@ import { Amounts } from '../../../components/Amounts';
 // The list follows the branch chosen at the top of the page and pages with the server's cursor.
 
 export const STATUSES = ['', 'active', 'matured', 'pending_funding', 'paid_out', 'rolled_over', 'withdrawn_early', 'cancelled'];
+
+/** The investments sub-menu: over a page, and under the list on a phone. */
+function InvestmentsNav() {
+  const { me } = useStaff();
+  return (
+    <nav className="iv-nav" aria-label="Investments" data-tour="investments-nav">
+      <Link to="/staff/lending/investments" activeOptions={{ exact: true }}>All</Link>
+      <Link to="/staff/lending/investments/maturities">Maturities</Link>
+      {may(me, INVESTMENTS_OPEN) && <Link to="/staff/lending/investments/new">New investment</Link>}
+      <Link to="/staff/lending/investments/products">{may(me, PRODUCTS_MANAGE) ? 'Products setup' : 'Products'}</Link>
+    </nav>
+  );
+}
 
 /** Shows its children only to a session that may read investments, with the investments sub-menu. */
 export function InvestmentsGate({ title, children }: { title: string; children: ReactNode }) {
@@ -34,42 +49,35 @@ export function InvestmentsGate({ title, children }: { title: string; children: 
   }
   return (
     <main className="rt ln">
-      <nav className="iv-nav" aria-label="Investments" data-tour="investments-nav">
-        <Link to="/staff/lending/investments" activeOptions={{ exact: true }}>All</Link>
-        <Link to="/staff/lending/investments/maturities">Maturities</Link>
-        {may(me, INVESTMENTS_OPEN) && <Link to="/staff/lending/investments/new">New investment</Link>}
-        <Link to="/staff/lending/investments/products">{may(me, PRODUCTS_MANAGE) ? 'Products setup' : 'Products'}</Link>
-      </nav>
+      <InvestmentsNav />
       <h1>{title}</h1>
       {children}
     </main>
   );
 }
 
-export function InvestmentRows({ items, term = '' }: { items: Investment[]; term?: string }) {
+const HEADS = ['State', 'Amount', 'Ends on'];
+
+export function InvestmentRows({ items, term = '', headed }: { items: Investment[]; term?: string; headed?: boolean }) {
   if (items.length === 0) return <p className="empty-state">No investments match. Change the search or filters, or add one with New investment.</p>;
   return (
-    <ul className="ln-list">
+    <Rows heads={HEADS} label="Investments" headed={headed}>
       {items.map((i) => (
         <li key={i.id}>
-          <Link className="ln-item" to="/staff/lending/investments/$investmentId" params={{ investmentId: i.id ?? '' }}>
-            <span className="ln-item-head">
-              <strong><Highlight text={i.account_no ?? ''} term={term} /></strong>
-              <span className={investmentBadge(i.status)}>{words(i.status)}</span>
-            </span>
-            <span>
-              <Highlight text={i.member_name ?? ''} term={term} /> (<Highlight text={i.member_no ?? ''} term={term} />)
-            </span>
-            <span className="ln-item-facts">
-              <span><Amounts>{money(i.principal_minor, i.currency)}</Amounts></span>
-              <span>{i.product_name}, {percent(i.return_rate_bp)} a year, {i.term_months} months</span>
-              {i.maturity_date && <span>Matures {i.maturity_date}</span>}
-              {(i.return_available_minor ?? 0) > 0 && <span className="rt-flag">Return due <Amounts>{money(i.return_available_minor, i.currency)}</Amounts></span>}
-            </span>
+          <Link className="ps-line ln-item" to="/staff/lending/investments/$investmentId" params={{ investmentId: i.id ?? '' }}>
+            <RowBody
+              heads={HEADS}
+              row={{
+                name: <Highlight text={i.member_name || `Member ${i.member_no ?? ''}`} term={term} />,
+                no: <Highlight text={i.account_no ?? ''} term={term} />,
+                figures: [i.status === 'active' ? 'Running' : words(i.status), <Amount key="a" minor={i.principal_minor} currency={i.currency} />, i.maturity_date ? showDate(i.maturity_date) : 'Not started'],
+                note: (i.return_available_minor ?? 0) > 0 ? <span className="rt-flag">Return due <Amounts>{money(i.return_available_minor, i.currency)}</Amounts></span> : undefined,
+              }}
+            />
           </Link>
         </li>
       ))}
-    </ul>
+    </Rows>
   );
 }
 
@@ -81,11 +89,11 @@ function useInvestmentPages(q: string, status: string, memberId?: string) {
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.next_cursor || undefined,
     enabled: branch !== null,
-    placeholderData: keepPreviousData,
+    placeholderData: sameBranch(branch, 2),
   });
   return {
     pages,
-    items: (pages.data?.pages ?? []).flatMap((p) => p.items ?? []),
+    items: joined(pages.data?.pages),
     waiting: pages.isPending && branch !== null,
     fetching: pages.isPlaceholderData || (pages.isFetching && !pages.isFetchingNextPage),
   };
@@ -101,26 +109,31 @@ function MoreButton({ pages }: { pages: ReturnType<typeof useInvestmentPages>['p
 }
 
 export function Investments() {
-  const { branch } = useStaff();
+  const { branch, me } = useStaff();
   const search = useLiveSearch();
   const [status, setStatus] = useState('');
   const { pages, items, waiting, fetching } = useInvestmentPages(search.term, status);
+  if (!showInvestments(me)) return <InvestmentsGate title="Investments">{null}</InvestmentsGate>;
+  const chip = (value: string) => ({ key: value, label: words(value), on: status === value, onTap: () => setStatus(status === value ? '' : value) });
   return (
-    <InvestmentsGate title="Investments">
-      <form role="search" className="ln-search" data-tour="investments-search" onSubmit={(e) => { e.preventDefault(); search.flush(); }}>
-        <SearchBox id="inv-q" label="Account number, member number, name or phone" search={search} fetching={fetching} count={pages.data ? items.length : undefined} more={pages.hasNextPage} />
-        <label htmlFor="inv-status">Status</label>
-        <select id="inv-status" data-tour="investments-status" value={status} onChange={(e) => setStatus(e.target.value)}>
-          {STATUSES.map((s) => (
-            <option key={s} value={s}>
-              {s === '' ? 'All' : words(s)}
-            </option>
-          ))}
-        </select>
-      </form>
-      {/* Issue #1317 (ADR-196): every investment under the shop, status and search on screen; the search is kept masked. */}
-      <ExportButton exportKey="lending.export.investments" what="the investments on screen, every one, not only the ones loaded" params={{ branch_id: branchFilter(branch), status: status || undefined, q: search.term || undefined }} />
-      {waiting && <p className="loading">Loading investments</p>}
+    <LenderList
+      id="inv-q" title="Investments" label="Account number, member number, name or phone" placeholder="Search investments" tour="investments-search" filterTour="investments-status"
+      search={search} fetching={fetching} shown={pages.data ? items.length : undefined} more={pages.hasNextPage}
+      chips={[...(status !== '' && !['active', 'matured'].includes(status) ? [chip(status)] : []), chip('active'), chip('matured')]}
+      onClear={() => setStatus('')} heads={HEADS}
+      filters={(
+        <>
+          <label htmlFor="inv-status">Status</label>
+          <select id="inv-status" data-tour="investments-status" value={status} onChange={(e) => setStatus(e.target.value)}>
+            {STATUSES.map((s) => <option key={s} value={s}>{s === '' ? 'All' : words(s)}</option>)}
+          </select>
+        </>
+      )}
+      nav={<InvestmentsNav />}
+      // Issue #1317 (ADR-196): every investment under the shop, status and search on screen; the search is kept masked.
+      exporter={<ExportButton exportKey="lending.export.investments" what="the investments on screen, every one, not only the ones loaded" params={{ branch_id: branchFilter(branch), status: status || undefined, q: search.term || undefined }} />}
+    >
+      {waiting && <ListLoading read={pages} what="investments" />}
       <Problem error={pages.error} />
       {pages.data && (
         <SearchResults fetching={fetching}>
@@ -128,7 +141,7 @@ export function Investments() {
         </SearchResults>
       )}
       <MoreButton pages={pages} />
-    </InvestmentsGate>
+    </LenderList>
   );
 }
 
@@ -163,7 +176,7 @@ export function MemberInvestmentsBody({ memberId }: { memberId: string }) {
       <div data-tour="member-investments-list">
         {waiting && <p className="loading">Loading investments</p>}
         <Problem error={pages.error} />
-        {pages.data && <InvestmentRows items={items} />}
+        {pages.data && (items.length === 0 ? <p className="empty-state">This person has no investments.</p> : <InvestmentRows items={items} headed />)}
       </div>
       <MoreButton pages={pages} />
     </>
