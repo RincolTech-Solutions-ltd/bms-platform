@@ -283,13 +283,14 @@ export const bankingPage: Tour = {
   id: 'page-banking',
   // Version 2: the list alone; the form is on its own page behind the round + (issue #1142). Version 3: Group by is a small
   // icon at the right of the dates (issue #1159, review of #1162).
-  version: 3,
+  // Version 4: on a phone Group by is one tap, with More choices for the rest (issue #1444).
+  version: 4,
   title: 'This page: banking',
   audience: (me) => held(me, BANKING),
   autoStart: false,
   page: '/staff/retail/banking',
   steps: [
-    step({ id: 'records', target: 'banking-records', needs: [CASHBOOK_READ], optional: true, title: 'Banking records', body: 'Choose the dates, then tap a year, a month and a day to see what was banked. Tap the Group by icon at the right of the dates to choose the order. Move a level up or down, take one out, or add one back. If one was a mistake, tap Void and give the reason.' }),
+    step({ id: 'records', target: 'banking-records', needs: [CASHBOOK_READ], optional: true, title: 'Banking records', body: 'Choose the dates, then tap a year, a month and a day to see what was banked. Tap the Group by icon at the right of the dates to choose what comes first. On a laptop, or under More choices on a phone, move a level up or down, take one out, or add one back. If one was a mistake, tap Void and give the reason.' }),
     step({ id: 'add', target: 'banking-add-link', title: 'Add banking', body: 'Tap the round + at the bottom to record cash you took to the bank.' }),
     step({ id: 'report', target: 'banking-report-link', optional: true, title: 'See it by day', body: 'Tap Banking report to compare, day by day, what was expected with what was banked.' }),
   ],
@@ -330,13 +331,14 @@ export const expensesPage: Tour = {
   // the category and item are typed (issue #1007). Version 4: the report opens by year, month and day (issue #1139). Version 5:
   // the list alone, by shop, year, month, category and day in the owner's Group by order; the form behind the round + (issue #1142).
   // Version 6: Group by is a small icon at the right of the dates (issue #1159, review of #1162).
-  version: 6,
+  // Version 7: on a phone Group by is one tap, with More choices for the rest (issue #1444).
+  version: 7,
   title: 'This page: expenses',
   audience: (me) => held(me, EXPENSE_RECORD),
   autoStart: false,
   page: '/staff/retail/expenses',
   steps: [
-    step({ id: 'records', target: 'expense-records', needs: [CASHBOOK_READ], optional: true, title: 'Expense records', body: 'Choose the dates, then tap a year, a month, a category and a day to see what was spent. Tap the Group by icon at the right of the dates to choose the order. Move a level up or down, take one out, or add one back. If one was a mistake, tap Edit to change it, or Delete to take it out of the cash book.' }),
+    step({ id: 'records', target: 'expense-records', needs: [CASHBOOK_READ], optional: true, title: 'Expense records', body: 'Choose the dates, then tap a year, a month, a category and a day to see what was spent. Tap the Group by icon at the right of the dates to choose what comes first. On a laptop, or under More choices on a phone, move a level up or down, take one out, or add one back. If one was a mistake, tap Edit to change it, or Delete to take it out of the cash book.' }),
     step({ id: 'add', target: 'expense-add-link', title: 'Add expense', body: 'Tap the round + at the bottom to record money spent. The form opens on its own page.' }),
     step({ id: 'report', target: 'expenses-report-link', optional: true, title: 'The report', body: 'Tap Expenses report to see what was spent in the order you choose, or the totals by category, item, shop or month.' }),
     step({ id: 'lists', target: 'expenses-lists-link', needs: [EXPENSE_MANAGE, CASHBOOK_READ], optional: true, title: 'Change what you can pick', body: 'Tap Expense lists to add a category or an item.' }),
@@ -364,7 +366,8 @@ export const expensesReportPage: Tour = {
   // button and Add expense the round + at the bottom (issue #1142).
   // Version 4: Totals keeps its label and says it is on by being pressed; the + has its own anchor (review of #1143).
   // Version 5: the compact header (issue #1159): Totals and Group by are small icons at the right of the dates, All the first crumb.
-  version: 5,
+  // Version 6: on a phone Group by is one tap, with More choices for the rest (issue #1444).
+  version: 6,
   title: 'This page: expenses report',
   audience: (me) => held(me, CASHBOOK_READ),
   autoStart: false,
@@ -372,7 +375,7 @@ export const expensesReportPage: Tour = {
   steps: [
     step({ id: 'window', target: 'expenses-report-window', title: 'Choose the dates', body: 'Tap Today, Week, Month or Custom. Only the years, months and days in these dates show below.' }),
     step({ id: 'view', target: 'expenses-report-view', title: 'Totals', body: 'Tap the Totals icon (the sum sign) for the totals by category, item, shop or month. Tap it again to come back to the records.' }),
-    step({ id: 'rows', target: 'expenses-report-rows', title: 'The expenses', body: 'Tap a year, then a month, a category and a day to see those expenses. All shows everything at that level. Tap a name in the line at the top, or All, to go back up. Tap the Group by icon beside Totals to choose the order. Move a level up or down, take one out, or add one back.' }),
+    step({ id: 'rows', target: 'expenses-report-rows', title: 'The expenses', body: 'Tap a year, then a month, a category and a day to see those expenses. All shows everything at that level. Tap a name in the line at the top, or All, to go back up. Tap the Group by icon beside Totals to choose what comes first. On a laptop, or under More choices on a phone, move a level up or down, take one out, or add one back.' }),
     step({ id: 'record', target: 'expenses-report-add', needs: [EXPENSE_RECORD], optional: true, title: 'Add expense', body: 'Tap the round + at the bottom to record a new expense.' }),
   ],
 };
@@ -394,13 +397,14 @@ export const withdrawalsPage: Tour = {
   id: 'page-withdrawals',
   // Version 2: the list alone; the form is on its own page behind the round + (issue #1142). Version 3: Group by is a small
   // icon at the right of the dates (issue #1159, review of #1162).
-  version: 3,
+  // Version 4: on a phone Group by is one tap, with More choices for the rest (issue #1444).
+  version: 4,
   title: 'This page: cash withdrawals',
   audience: (me) => held(me, WITHDRAWAL),
   autoStart: false,
   page: '/staff/retail/withdrawals',
   steps: [
-    step({ id: 'records', target: 'withdrawal-records', needs: [CASHBOOK_READ], optional: true, title: 'Withdrawal records', body: 'Choose the dates, then tap a year, a month and a day to see what was taken out. Tap the Group by icon at the right of the dates to choose the order. Move a level up or down, take one out, or add one back. If one was a mistake, tap Void and give the reason.' }),
+    step({ id: 'records', target: 'withdrawal-records', needs: [CASHBOOK_READ], optional: true, title: 'Withdrawal records', body: 'Choose the dates, then tap a year, a month and a day to see what was taken out. Tap the Group by icon at the right of the dates to choose what comes first. On a laptop, or under More choices on a phone, move a level up or down, take one out, or add one back. If one was a mistake, tap Void and give the reason.' }),
     step({ id: 'add', target: 'withdrawal-add-link', title: 'Add withdrawal', body: 'Tap the round + at the bottom to record cash taken from the bank.' }),
   ],
 };
@@ -426,14 +430,15 @@ export const advancesPage: Tour = {
   // Version 4: the list step says how to open a year, a month and a day, and that Group by is a small icon at the right of the
   // dates (issue #1159, review of #1162).
   // Version 5: Show offers Repayments, every repayment of the dates by person, year and month (issue #1277).
-  version: 5,
+  // Version 6: on a phone Group by is one tap, with More choices for the rest (issue #1444).
+  version: 6,
   title: 'This page: advances',
   audience: (me) => held(me, ADVANCE_CREATE) || held(me, ADVANCE_REPAY),
   autoStart: false,
   page: '/staff/retail/advances',
   steps: [
     step({ id: 'show', target: 'advance-show', needs: [CASHBOOK_READ], optional: true, title: 'Show', body: 'Choose the dates, then what to show. All lists every advance. Owing lists those with a balance. Who owes sums the balances by person. Repaid lists every repayment by person, year and month.' }),
-    step({ id: 'body', target: 'advance-body', title: 'The advances', body: 'Tap a year, a month and a day to find an advance. Tap the Group by icon at the right of the dates to choose the order. Move a level up or down, take one out, or add one back. Tap Open on an advance to see its repayments. Tap Repay there when money comes back.' }),
+    step({ id: 'body', target: 'advance-body', title: 'The advances', body: 'Tap a year, a month and a day to find an advance. Tap the Group by icon at the right of the dates to choose what comes first. On a laptop, or under More choices on a phone, move a level up or down, take one out, or add one back. Tap Open on an advance to see its repayments. Tap Repay there when money comes back.' }),
     step({ id: 'add', target: 'advance-add-link', needs: [ADVANCE_CREATE], optional: true, title: 'New advance', body: 'Tap the round + at the bottom to pay out a new advance.' }),
     step({ id: 'repay', target: 'advance-repay-row', needs: [ADVANCE_REPAY], unless: [ADVANCE_CREATE], optional: true, title: 'Repay an advance', body: 'Tap Repay an advance when money comes back on an advance.' }),
   ],
@@ -514,13 +519,14 @@ export const savingsPage: Tour = {
   // Version 2: the date is any of the last 7 days, and the day it is for is shown (issue #1007). Version 3: the list alone; the
   // form is on its own page behind the round + (issue #1142). Version 4: Group by is a small icon at the right of the dates
   // (issue #1159, review of #1162).
-  version: 4,
+  // Version 5: on a phone Group by is one tap, with More choices for the rest (issue #1444).
+  version: 5,
   title: 'This page: savings',
   audience: (me) => held(me, SAVINGS),
   autoStart: false,
   page: '/staff/retail/savings',
   steps: [
-    step({ id: 'records', target: 'savings-records', needs: [CASHBOOK_READ], optional: true, title: 'Savings records', body: 'Choose the dates, then tap a year, a month and a day to see what was set aside. Tap the Group by icon at the right of the dates to choose the order. Move a level up or down, take one out, or add one back. If one was a mistake, tap Void and give the reason.' }),
+    step({ id: 'records', target: 'savings-records', needs: [CASHBOOK_READ], optional: true, title: 'Savings records', body: 'Choose the dates, then tap a year, a month and a day to see what was set aside. Tap the Group by icon at the right of the dates to choose what comes first. On a laptop, or under More choices on a phone, move a level up or down, take one out, or add one back. If one was a mistake, tap Void and give the reason.' }),
     step({ id: 'add', target: 'savings-add-link', title: 'Add savings', body: 'Tap the round + at the bottom to set money aside for a day.' }),
   ],
 };

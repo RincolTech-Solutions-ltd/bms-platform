@@ -220,6 +220,15 @@ describe('the header of My stock on a phone', () => {
     await waitFor(() => expect(last(stockSummary)).toMatchObject({ level: 'branch', chain: ['branch', 'category'] }));
   });
 
+  it('never says the file has the closed shops, which it leaves out', async () => {
+    closed = 1;
+    show(admin, ALL_BRANCHES);
+    fireEvent.click(await screen.findByRole('button', { name: /closed shop hidden/ }));
+    await way(/^By category/);
+    fireEvent.click(await screen.findByRole('button', { name: 'Export' }));
+    expect((await screen.findByRole('dialog', { name: 'Export this list' })).querySelector('.export-about')?.textContent).toBe('Without closed shops, by category, All shops');
+  });
+
   it('opens a remembered order by its first level', async () => {
     const user = admin.user_id ?? '';
     writeView(user, 'stock', 'grouped');
@@ -241,6 +250,7 @@ describe('the header of My stock on a phone', () => {
     const files = await screen.findByRole('dialog', { name: 'Export this list' });
     expect(files.querySelector('.export-about')?.textContent).toMatch(/^Low stock, by category, /);
     expect(files.textContent).not.toMatch(/days/i);
+    expect(files.textContent).not.toContain('closed');
     expect(within(files).getAllByRole('button').map((b) => b.textContent)).toEqual(['', 'XLSExcel To work with the numbers', 'PDFPDF To print or send']);
   });
 

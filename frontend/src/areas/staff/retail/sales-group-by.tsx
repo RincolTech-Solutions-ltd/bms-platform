@@ -24,26 +24,8 @@ export function GroupBy<L extends string = ChainLevel>({ chain, levels, usual: u
   const [open, setOpen] = useState(false);
   const out = droppedLevels(chain, levels);
   const usual = chain.length === usualOrder.length && chain.every((l, i) => l === usualOrder[i]);
-  // On a phone one tap chooses (issue #1444); the full order is a laptop's.
-  if (phone) {
-    return (
-      <>
-        <button type="button" className="btn-ghost pick-menu" aria-haspopup="dialog" data-tour={tour} onClick={() => setOpen(true)}>
-          <span>Group by {chain.map((l) => (names[l] ?? l).toLowerCase()).slice(0, 2).join(', then ')}</span>
-          {icons.chevron}
-        </button>
-        <Sheet open={open} onClose={() => setOpen(false)} title="Group by">
-          <GroupPick chain={chain} levels={levels} usual={usualOrder} names={names} onPick={(next) => { setOpen(false); onChange(next); }} />
-        </Sheet>
-      </>
-    );
-  }
-  return (
-    <details className="rt-groupby" data-tour={tour}>
-      <summary>
-        <strong>Group by</strong>{' '}
-        <span className="rt-groupby-now">{chain.map((l) => names[l]).join(', ')}</span>
-      </summary>
+  const full = (
+    <>
       <ol className="rt-groupby-list">
         {chain.map((level, i) => (
           <li key={level}>
@@ -63,6 +45,29 @@ export function GroupBy<L extends string = ChainLevel>({ chain, levels, usual: u
         </p>
       )}
       {!usual && <button type="button" onClick={() => onChange([...usualOrder])}>Use the usual order</button>}
+    </>
+  );
+  // On a phone one tap chooses, and the full order is behind More choices (issue #1444).
+  if (phone) {
+    return (
+      <>
+        <button type="button" className="btn-ghost pick-menu" aria-haspopup="dialog" data-tour={tour} onClick={() => setOpen(true)}>
+          <span>Group by {chain.map((l) => (names[l] ?? l).toLowerCase()).slice(0, 2).join(', then ')}</span>
+          {icons.chevron}
+        </button>
+        <Sheet open={open} onClose={() => setOpen(false)} title="Group by">
+          <GroupPick chain={chain} levels={levels} usual={usualOrder} names={names} onPick={(next) => { setOpen(false); onChange(next); }}>{full}</GroupPick>
+        </Sheet>
+      </>
+    );
+  }
+  return (
+    <details className="rt-groupby" data-tour={tour}>
+      <summary>
+        <strong>Group by</strong>{' '}
+        <span className="rt-groupby-now">{chain.map((l) => names[l]).join(', ')}</span>
+      </summary>
+      {full}
     </details>
   );
 }

@@ -545,7 +545,7 @@ back to what opened it.
     rows. A list this phone never loaded says so offline.
     Export is in the top bar, beside the account. How a list is shown (item by item, by category, by shop) is one labelled menu at the end of
     the chips (`PickMenu`): one tap chooses and closes, with nothing to order, take out or finish; a report's Group by does the same on
-    a phone (`GroupPick`). Filter shows a number only from two filters. Groups with two amounts are one line a row (`stock-worth.tsx`):
+    a phone (`GroupPick`), with More choices as its last line for the full order. Filter shows a number only from two filters. Groups with two amounts are one line a row (`stock-worth.tsx`):
     the name gives way, an amount never, the currency is said once in the headings, and the total is the first row (issue #1444).
 
 ## Tables on a phone (issue #1405)

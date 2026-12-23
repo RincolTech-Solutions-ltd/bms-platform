@@ -72,7 +72,9 @@ export function WorthLines({ label, groups, total, nameOf, warningsOf, missing, 
   }, [onHeads, columns]);
   const everything = total?.items_count === undefined ? 'All items' : `All ${total.items_count.toLocaleString('en')} ${total.items_count === 1 ? 'item' : 'items'}`;
   // A row has room for a sign only; the words for all of them stand once, under the rows.
-  const said = [...(total ? warningsOf(total) : []), ...(missing ? [missing.replace(/\.$/, '')] : [])];
+  const sum = (of: 'negative_count' | 'no_buying_price_count' | 'no_selling_price_count') => groups.reduce((n, g) => n + (g[of] ?? 0), 0);
+  const whole = total ?? { negative_count: sum('negative_count'), no_buying_price_count: sum('no_buying_price_count'), no_selling_price_count: sum('no_selling_price_count') };
+  const said = [...warningsOf(whole), ...(missing ? [missing.replace(/\.$/, '')] : [])];
   return (
     <>
       <ul className="ps-list sw-list" aria-label={label}>

@@ -629,7 +629,7 @@ export function StockPage() {
           <div data-tour="stock-list">
             <GroupedStock
               onHeads={phone ? setWorth : undefined}
-              about={[...chips.filter((c) => c.on).map((c) => ordinaryCase(c.label)), ...(search.term ? [`"${search.term}"`] : [])]}
+              about={[...chips.filter((c) => c.on && c.key !== 'closed').map((c) => ordinaryCase(c.label)), /* The file never holds a closed shop. */ ...(all && showClosed ? ['without closed shops'] : []), ...(search.term ? [`"${search.term}"`] : [])]}
               view={list} filter={stockFilter} chain={withoutShop(list.chain, shopChosen)} enabled range={shopChosen ? { branchId } : {}}
               renderRows={(sel) => <StockRows sel={sel} filter={stockFilter} all={all} branchId={branchId} onHeads={setHeads} />}
             />

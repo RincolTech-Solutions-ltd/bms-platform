@@ -1049,7 +1049,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
 - **Built (My stock by category in one line, issue #1444, FR-UXN-19):** PWA only, no migration, no API change, no permission. On a
   phone `GroupedStock` draws `WorthLines` (`retail/stock-worth.tsx`) and gives the amounts' widths to `WorthHeadings` in `ListHeader`;
   `PickMenu` (`app/ui/PickMenu.tsx`) is the one-tap menu, `GroupPick` (`retail/group-pick.tsx`) the same for `ListGroupBy` and the
-  sales `GroupBy`. `ExportButton` stands in the bar's `BarToolsSlot` (`app/ui/bar-tools.tsx`) where there is one; `ExportPlaces` names
+  sales `GroupBy`, with the full grouping behind More choices. `filtersOf` names every filter an export carries in its sheet. `ExportButton` stands in the bar's `BarToolsSlot` (`app/ui/bar-tools.tsx`) where there is one; `ExportPlaces` names
   its shops. Tests: `stock-phone.dom.test.tsx`, `group-pick.test.ts`, `layout/stock-grouped.layout.test.ts`.
 - **Built (the phone header of My stock, issue #1395, ADR-216, FR-UXN-19):** PWA only, no migration, no API change, no
   permission. On a phone `StaffBar` has one row on the screens of `LIST_SCREENS` (`areas/staff/page-menu.tsx`, My stock alone so

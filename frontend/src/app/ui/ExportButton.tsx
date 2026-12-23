@@ -141,11 +141,33 @@ export const ExportPlaces = createContext<(params: Record<string, unknown>) => s
 
 const words = (v: unknown) => (typeof v === 'string' ? v : '');
 
-/** "Sales, Shop One, 1 to 21 Dec 2026": what is in the file. The days only where the export has days. */
+/** What an export is told that filters nothing: the level, the shops and days (said on their own), the order and the sums a report works with. */
+const NO_FILTER = new Set(['level', 'group', 'branch_id', 'from', 'to', 'date', 'sort', 'basis', 'figures', 'target_bp', 'lead_days', 'cover_days', 'slow_days']);
+
+const SEARCHES = new Set(['q', 'query', 'buyer']);
+
+/** The filters in words. One whose value is an id is named for what it is; the value of any other is said. */
+const FILTERS: Record<string, string> = {
+  category_id: 'one category', item_id: 'one item', product_id: 'one item', seller_id: 'one salesperson', person_id: 'one person', unit_id: 'one single unit',
+  open_only: 'only what is still owed', hidden: 'with the hidden items', negative_only: 'only below zero', include_inactive: 'with inactive items',
+};
+const VALUES: Record<string, string> = { 'active true': 'without deleted items', 'active false': 'only deleted items', 'status posted': 'without the undone ones' };
+
+/** Every filter an export carries, in words: one no list here knows is still named, so the line never passes a part off as the whole. */
+export function filtersOf(params: Record<string, unknown>): string[] {
+  return Object.entries(exportParams(params)).filter(([key]) => !NO_FILTER.has(key)).map(([key, value]) => {
+    if (SEARCHES.has(key)) return `search "${String(value)}"`;
+    const plain = key.replace(/_/g, ' ');
+    const said = String(value).replace(/_/g, ' ');
+    return VALUES[`${key} ${String(value)}`] ?? FILTERS[key] ?? (UUID.test(String(value)) ? `one ${plain.replace(/ id$/, '')}` : key === 'status' || key === 'show' || key === 'owing' ? `only ${said}` : `${plain} ${said}`);
+  });
+}
+
+/** "Sales, one salesperson, Shop One, 1 to 21 Dec 2026": what is in the file, from what the export itself is told. The days only where it has days. */
 export function aboutExport(what: string, params: Record<string, unknown>, places: string | undefined): string {
   const name = what.replace(/^the /, '').replace(/ on screen/, '');
   const days = params.date ? showDate(words(params.date)) : params.to ? showRange(words(params.from), words(params.to)) : undefined;
-  return [name.charAt(0).toUpperCase() + name.slice(1), places, days].filter(Boolean).join(', ');
+  return [name.charAt(0).toUpperCase() + name.slice(1), ...filtersOf(params), places, days].filter(Boolean).join(', ');
 }
 
 export function ExportButton({ exportKey, params, what, about }: {
