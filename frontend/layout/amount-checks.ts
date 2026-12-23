@@ -44,6 +44,9 @@ export function checkAmounts(amount: string): Offenders {
       let scrolls = false;
       for (let e: HTMLElement | null = at; e && e !== main; e = e.parentElement) if (/auto|scroll/.test(getComputedStyle(e).overflowX)) scrolls = true;
       if (!scrolls && right > window.innerWidth + 0.5) bad.push(`past the edge, ${where}`);
+      // A figure is never smaller than the text beside it, whatever its box: base size at the person's own text size.
+      const figure = at.closest('.iv-card-value, .an-stat-value, .key-figure-value, .rc-total, .rt-total-amount, .ev-hero, .success-amount');
+      if (figure && parseFloat(getComputedStyle(figure).fontSize) < parseFloat(getComputedStyle(document.documentElement).fontSize) - 0.5) bad.push(`smaller than the text beside it, ${where}`);
       const box = at.closest(BOX);
       if (box) {
         const style = getComputedStyle(box);

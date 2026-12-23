@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { says } from '../../../components/amounts-test-kit';
 import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
@@ -255,8 +256,8 @@ describe('a loan application', () => {
     press(/^Send for appraisal/);
     await waitFor(() => expect(valueOf(/^Amount asked for/)).toMatch(/700/));
     // Never without a word: what they saved, and what stood there, is said beside Send.
-    expect(screen.getByText(/^Amount asked for: UGX\s700,000 \(it was: UGX\s1,000,000\)$/)).toBeTruthy();
-    expect(screen.getByText(/^Guarantors: Member M000002, UGX\s500,000 \(it was: Member M000002, UGX\s300,000\)$/)).toBeTruthy();
+    expect(screen.getByText(says(/^Amount asked for: UGX\s700,000 \(it was: UGX\s1,000,000\)$/))).toBeTruthy();
+    expect(screen.getByText(says(/^Guarantors: Member M000002, UGX\s500,000 \(it was: Member M000002, UGX\s300,000\)$/))).toBeTruthy();
     expect(valueOf(/^More about what it is for/)).toBe('Test stock for the shop');
     await settle();
     press(/^Send for appraisal/);
@@ -280,7 +281,7 @@ describe('a loan application', () => {
     type(/^How long/, '9');
     await colleague({ requested_principal_minor: 700_000, requested_term_count: 3 });
     press(/^Send for appraisal/);
-    const words = await screen.findByText(/^You: UGX\s1,500,000\. Saved by someone else: UGX\s700,000\.$/);
+    const words = await screen.findByText(says(/^You: UGX\s1,500,000\. Saved by someone else: UGX\s700,000\.$/));
     expect(screen.getByText('You: 9 months. Saved by someone else: 3 months.')).toBeTruthy();
     const box = words.closest('[role="alert"]') as HTMLElement;
     expect(document.activeElement).toBe(box);
@@ -317,7 +318,7 @@ describe('a loan application', () => {
     type(/^Amount they guarantee/, '450000');
     await colleague({ guarantors: [{ member_id: 'm2', member_no: 'M000002', guaranteed_amount_minor: 200_000 }, { member_id: 'm3', member_no: 'M000003', guaranteed_amount_minor: 100_000 }] });
     press(/^Send for appraisal/);
-    expect(await screen.findByText(/^You: Member M000002, UGX\s450,000\. Saved by someone else: Member M000002, UGX\s200,000; Member M000003, UGX\s100,000\.$/)).toBeTruthy();
+    expect(await screen.findByText(says(/^You: Member M000002, UGX\s450,000\. Saved by someone else: Member M000002, UGX\s200,000; Member M000003, UGX\s100,000\.$/))).toBeTruthy();
     fireEvent.click(inGroup('Guarantors', 'Keep mine'));
     press(/^Send for appraisal/);
     await waitFor(() => expect(kept.status).toBe('submitted'));
@@ -333,7 +334,7 @@ describe('a loan application', () => {
       return false;
     };
     press(/^Send for appraisal/);
-    expect(await screen.findByText(/^You: UGX\s1,500,000\. Saved by someone else: UGX\s700,000\.$/)).toBeTruthy();
+    expect(await screen.findByText(says(/^You: UGX\s1,500,000\. Saved by someone else: UGX\s700,000\.$/))).toBeTruthy();
     expect(sendButton().disabled).toBe(true);
     expect(kept.status).toBe('draft');
   });
@@ -345,7 +346,7 @@ describe('a loan application', () => {
     await colleague({ status: 'submitted', submitted_by: 'u2' });
     press(/^Send for appraisal/);
     expect(await screen.findByText(/^Someone else already sent LN000001 for appraisal\. This form did not send it\.$/)).toBeTruthy();
-    expect(screen.getByText(/^Amount asked for: UGX\s1,500,000$/)).toBeTruthy();
+    expect(screen.getByText(says(/^Amount asked for: UGX\s1,500,000$/))).toBeTruthy();
     expect(screen.getByText('More about what it is for: Test stock for the shop')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Open the application' })).toBeTruthy();
     expect(kept.requested_principal_minor).toBe(1_000_000);
