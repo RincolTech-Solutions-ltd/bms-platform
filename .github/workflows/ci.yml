@@ -224,18 +224,10 @@ jobs:
       - name: Period picker, Home range picker, item picker scroll and the invite link warning, My stock header in WebKit as an iPhone (issues #971, #988, #1072, #1112 and #1395)
         if: steps.scope.outputs.run == 'true'
         timeout-minutes: 5
-        # Only a run that hangs is tried again, once; a failed test fails the step. Each test is listed as it ends, so the one missing hung.
+        # Never tried again: a failure that comes and goes is one too. Each test is listed as it ends, so one that hangs is the one missing.
         run: |
           npx playwright install webkit
-          checks() {
-            LAYOUT_WEBKIT=1 timeout -k 10 130 npx vitest run --reporter=verbose --reporter=hanging-process --config layout/vitest.config.ts layout/period-picker.webkit.layout.test.ts layout/home-range.webkit.layout.test.ts layout/item-scroll.webkit.layout.test.ts layout/invite-link-box.webkit.layout.test.ts layout/stock-list.webkit.layout.test.ts
-          }
-          checks || {
-            code=$?
-            [ "$code" -eq 124 ] || [ "$code" -eq 137 ] || exit "$code"
-            echo "::warning::The WebKit checks hung: the test missing from the list above is the one. Trying once more."
-            checks
-          }
+          LAYOUT_WEBKIT=1 npx vitest run --reporter=verbose --config layout/vitest.config.ts layout/period-picker.webkit.layout.test.ts layout/home-range.webkit.layout.test.ts layout/item-scroll.webkit.layout.test.ts layout/invite-link-box.webkit.layout.test.ts layout/stock-list.webkit.layout.test.ts
       - run: npm run build
         if: steps.scope.outputs.run == 'true'
       - name: The service worker precaches the help articles and pictures (issue #598)
