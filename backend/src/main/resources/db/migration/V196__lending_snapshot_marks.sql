@@ -20,7 +20,8 @@ SET LOCAL lock_timeout = '5s';
 LOCK TABLE lending_loan_transactions, lending_item_waivers, lending_loans IN SHARE ROW EXCLUSIVE MODE;
 
 CREATE TABLE lending_snapshot_marks (
-    id         bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    -- No counter: a sequence moves on even when its transaction is rolled back, and the dry run of an import must leave nothing.
+    id         uuid        NOT NULL DEFAULT gen_random_uuid() PRIMARY KEY,
     tenant_id  uuid        NOT NULL REFERENCES tenants (id),
     loan_id    uuid        NOT NULL,
     -- The first night that may be wrong.

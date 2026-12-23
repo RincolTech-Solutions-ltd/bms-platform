@@ -125,7 +125,7 @@ class SnapshotRewriter {
         return batches;
     }
 
-    private record Marked(UUID loan, LocalDate from, Long[] ids, boolean whole) {}
+    private record Marked(UUID loan, LocalDate from, UUID[] ids, boolean whole) {}
 
     /** @return whether there was something to do, so that there may be more */
     private boolean batch() {
@@ -139,13 +139,13 @@ class SnapshotRewriter {
                 .single()[0];
         List<Marked> found = jdbc.sql("""
                         SELECT loan_id, min(from_date) AS since, array_agg(id) AS ids, bool_or(whole_book) AS whole
-                          FROM lending_snapshot_marks GROUP BY loan_id ORDER BY bool_and(whole_book), min(id) LIMIT ?
+                          FROM lending_snapshot_marks GROUP BY loan_id ORDER BY bool_and(whole_book), min(created_at), loan_id LIMIT ?
                         """)
                 .param(LOANS)
                 .query((rs, n) -> new Marked(
                         rs.getObject("loan_id", UUID.class),
                         rs.getDate("since").toLocalDate(),
-                        (Long[]) rs.getArray("ids").getArray(),
+                        (UUID[]) rs.getArray("ids").getArray(),
                         rs.getBoolean("whole")))
                 .list();
         if (found.isEmpty()) {
@@ -171,7 +171,7 @@ class SnapshotRewriter {
                         taken.stream().map(Marked::from).toList(),
                         stored.toLocalDate());
         jdbc.sql("DELETE FROM lending_snapshot_marks WHERE id = ANY (?)")
-                .param(taken.stream().flatMap(m -> Arrays.stream(m.ids())).toArray(Long[]::new))
+                .param(taken.stream().flatMap(m -> Arrays.stream(m.ids())).toArray(UUID[]::new))
                 .update();
         if (taken.getFirst().whole()) {
             jdbc.sql("""
