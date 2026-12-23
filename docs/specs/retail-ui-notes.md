@@ -1613,8 +1613,8 @@ and showed the sheet of their old AppSheet app: Search, New, the list and Done. 
 ## Find items on a phone (issue #690, FR-UXN-13)
 
 On a phone My stock (issue #1395, above) and Items (issue #1402) have moved on from what this section says of them: Items has the
-categories as chips, Show in the Filter sheet, a line an item (category, stock here, selling price) and the round + for Add an item,
-with the other ways to add in one row over the form. Export is at the end of the chips. Count stock and Buy stock are in the menu.
+categories as chips, Show in the Filter sheet, a line an item (category, stock here, selling price) and the round + for Quick add,
+whose page leads to Add an item, with the other ways to add in one row over that form. The stock of an item just added says Not known yet until it is read. Export is at the end of the chips. Count stock and Buy stock are in the menu.
 
 The owner, 29 Oct 2026: "On mobile I can't easily find items and categories. It doesn't feel natural."
 

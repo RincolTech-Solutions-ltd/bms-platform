@@ -5,7 +5,7 @@ import { BusyButton } from '../../../app/ui/BusyButton';
 import { ExportButton } from '../../../app/ui/ExportButton';
 import { NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
-import { retail, type Customer, type Supplier } from '../../../api/retail';
+import { RetailError, retail, type Customer, type Supplier } from '../../../api/retail';
 import { BuyerAccount } from './buyer-account';
 import { BuyerPricing } from './buyer-pricing';
 import { AddPanel } from './catalogue';
@@ -80,7 +80,7 @@ export function PersonRow({ row, busy, extra, onSave, onToggle, bare = false }: 
         </div>
       ) : (
         <p className="cluster">
-          <button type="button" className="btn-sm" onClick={() => setEditing(true)} aria-label={`Edit ${row.name}`}>Edit</button>
+          <button type="button" className="btn-sm" onClick={() => { setName(row.name ?? ''); setContact(row.contact ?? ''); setEditing(true); }} aria-label={`Edit ${row.name}`}>Edit</button>
           {onToggle && (
             <BusyButton busy={busy ?? false} type="button" className="btn-sm" onClick={onToggle} aria-label={`${off ? 'Switch on' : 'Switch off'} ${row.name}`}>
               {off ? 'Switch on' : 'Switch off'}
@@ -92,6 +92,27 @@ export function PersonRow({ row, busy, extra, onSave, onToggle, bare = false }: 
   );
 }
 
+/** What is owed is counted for the list only, so a saved row keeps what was last read. */
+function withOwed(row: Person, was: Person): Person {
+  return 'balance_minor' in was && !('balance_minor' in row) ? { ...row, balance_minor: was.balance_minor } : row;
+}
+
+type ListPeople = (q: { query: string; cursor?: string; signal?: AbortSignal }) => Promise<PersonPage>;
+
+async function findPerson(list: ListPeople, id: string, name: string): Promise<Person | undefined> {
+  const named = (await list({ query: name })).items?.find((r) => r.id === id);
+  if (named) return named;
+  // Someone else may have changed the name.
+  let cursor: string | undefined;
+  do {
+    const page = await list({ query: '', ...(cursor ? { cursor } : {}) });
+    const found = page.items?.find((r) => r.id === id);
+    if (found) return found;
+    cursor = page.next_cursor || undefined;
+  } while (cursor);
+  return undefined;
+}
+
 interface PersonPage { items?: Person[]; next_cursor?: string | null }
 
 function PeopleList({ noun, plural, queryKey, list, create, update, canAdd, canSwitch, note, searchable, exportKey }: {
@@ -101,7 +122,7 @@ function PeopleList({ noun, plural, queryKey, list, create, update, canAdd, canS
   note?: string;
   plural: string;
   queryKey: string;
-  list: (q: { query: string; cursor?: string; signal?: AbortSignal }) => Promise<PersonPage>;
+  list: ListPeople;
   create: (b: { name: string; contact?: string }) => Promise<Person>;
   update: (id: string, version: number, b: PersonEdit & { active?: boolean }) => Promise<Person>;
   canAdd: boolean;
@@ -111,8 +132,17 @@ function PeopleList({ noun, plural, queryKey, list, create, update, canAdd, canS
   const queryClient = useQueryClient();
   const back = useComeBack();
   const phone = useIsPhone();
-  // Issue #1402: the customer whose sheet is open. One just added opens at once, before the list has read it again.
+  // Issue #1402: the customer whose sheet is open, as last read or saved: the list may not hold them (one just added, or past its pages).
   const [opened, setOpened] = useState<Person | null>(null);
+  const keep = (row: Person) => setOpened((was) => (was && was.id === row.id ? withOwed(row, was) : was));
+  /** A save refused as stale: reads the open customer again wherever they are, by name first, then through every page. */
+  const readAgain = async (id: string) => {
+    if (!opened || opened.id !== id) return;
+    try {
+      const now = await findPerson(list, id, opened.name ?? '');
+      if (now) keep(now);
+    } catch { /* The refusal is on screen; the next save asks again. */ }
+  };
   const { show, toast } = useToast();
   const [failure, setFailure] = useState<string | null>(null);
   const [name, setName] = useState('');
@@ -146,8 +176,11 @@ function PeopleList({ noun, plural, queryKey, list, create, update, canAdd, canS
   const change = useMutation({
     mutationFn: (v: { id: string; version: number | undefined; body: PersonEdit & { active?: boolean }; text: (row: Person) => string }) => update(v.id, requireVersion(v.version), v.body).then((row) => ({ row, text: v.text })),
     onMutate: () => setFailure(null),
-    onSuccess: ({ row, text }) => done(text(row)),
-    onError: (error) => setFailure(changeFailureText(error, queryClient)),
+    onSuccess: ({ row, text }) => { keep(row); done(text(row)); },
+    onError: (error, v) => {
+      setFailure(changeFailureText(error, queryClient));
+      if (error instanceof RetailError && error.code === 'version_conflict') void readAgain(v.id);
+    },
   });
   const closeAdd = () => { setAdding(false); setName(''); setContact(''); };
   const addForm = (
@@ -172,7 +205,7 @@ function PeopleList({ noun, plural, queryKey, list, create, update, canAdd, canS
       bare={bare}
       busy={change.isPending}
       extra={'balance_minor' in r
-        ? <><BuyerPricing row={r} /><BuyerAccount row={r} /></>
+        ? <><BuyerPricing row={r} onSaved={keep} onStale={() => void readAgain(r.id ?? '')} /><BuyerAccount row={r} /></>
         : <p><ScreenLink screen="supplierPayments" to="/staff/retail/supplier-payments/new" search={{ supplier: r.id ?? '' }} label={`Open items of ${r.name}`}>Open items</ScreenLink></p>}
       onSave={(edit) => change.mutate({ id: r.id ?? '', version: r.version, body: edit, text: (x) => `Saved the changes to "${x.name}".` })}
       {...(canSwitch
@@ -190,8 +223,9 @@ function PeopleList({ noun, plural, queryKey, list, create, update, canAdd, canS
         : {})}
     />
   );
-  // As the list has it now: a change saved in the sheet shows there at once.
-  const shown = opened && (people.find((r) => r.id === opened.id) ?? opened);
+  // The newer of the list's row and the one kept here, so a change shows at once and the next save is never sent with an old version.
+  const listed = opened && people.find((r) => r.id === opened.id);
+  const shown = listed && (listed.version ?? 0) >= (opened?.version ?? 0) ? listed : opened;
   const exporting = exportKey && <ExportButton exportKey={exportKey} what={`the ${plural} on screen`} params={{ q: query || undefined }} />;
   return (
     <>

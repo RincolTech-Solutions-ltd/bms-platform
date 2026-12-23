@@ -15,11 +15,12 @@ export default {
   staging: 'retaildemo',
   steps: [
     {
-      caption: 'On Items, tap Add an item',
-      say: 'One romper comes in three sizes and two colours. Add it once, with all of them. On Items, tap Add an item.',
+      caption: 'On Items, tap +, then Add an item',
+      say: 'One romper comes in three sizes and two colours. Add it once, with all of them. On Items, tap the plus, then Add an item with more details.',
       async run(d) {
         await d.pause(900);
-        await d.tap(d.page.getByRole('button', { name: 'Add an item', exact: true }).first());
+        await d.tap(d.page.locator('main').getByRole('link', { name: 'Quick add', exact: true }));
+        await d.tap(d.page.getByRole('link', { name: 'Add an item with more details' }));
       },
     },
     {

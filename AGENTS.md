@@ -1002,9 +1002,11 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   chips and `keepWithin` keeps the last answer across a filter but never across shops. `DocumentCard` and `QuotationCard` take `bare`
   for the kit's Sheet. Tests: `trade-lists-phone.dom.test.tsx`, `layout/shop-lists.layout.test.ts`.
 - **Built (Items and Customers who owe on the phone header, issue #1402, ADR-216, FR-UXN-19):** PWA only, no migration, no API
-  change, no permission. Both are in `LIST_SCREENS`; `ListBack` draws the arrow on every such list but My stock. `ItemLines` and
+  change, no permission. Both are in `LIST_SCREENS`; `ListBack` draws the arrow on every such list that is
+  no tab of the session (`staffTabs`). `ItemLines` and
   `ItemHeadings` (`retail/phone-find.tsx`) draw an item with the columns of `retail/item-lines.tsx`; `BuyersPage` draws `ListRow`s that
-  open `PersonRow` (`bare`) in the kit's Sheet. `AddHere` (`screen-link.tsx`) is the round + for a form on the page itself, and
+  open `PersonRow` (`bare`) in the kit's Sheet. The round + of Items opens Quick add (`AddButton`), whose page leads to
+  Add an item on a phone; `AddHere` (`screen-link.tsx`) is the round + for a form on the page itself, and
   `retail/phone-list.tsx` holds what these lists share. `ListHeader` leaves the chips row out when there is nothing to filter.
   Tests: `shop-lists-phone.dom.test.tsx`, `layout/shop-lists.layout.test.ts`.
 - **Built (the phone header of My stock, issue #1395, ADR-216, FR-UXN-19):** PWA only, no migration, no API change, no

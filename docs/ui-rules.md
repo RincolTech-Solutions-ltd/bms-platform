@@ -538,5 +538,6 @@ back to what opened it.
     (issue #1402) have it; `layout/stock-list.layout.test.ts` and `layout/shop-lists.layout.test.ts` measure it,
     and a list that moves to it adds the same measures. A list with nothing to filter has no chips row. A list that is not a tab of its
     own keeps the back arrow, before the menu. A row carries no button: a tap opens the record, or its sheet, where every action is, and
-    adding is the round +, or the bar at the foot for the one job of the screen (New order). A record is a line of who, a word, a day
-    and an amount (`RecordLines`); help and the pages beside a list come after its rows.
+    adding is the round +, which opens the form used most (Items: Quick add), or the bar at the foot for the one job of the screen (New
+    order). A record is a line of who, a word, a day and an amount (`RecordLines`); help and the pages beside a list come after its
+    rows. A list this phone never loaded says so offline.

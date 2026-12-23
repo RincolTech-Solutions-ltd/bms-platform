@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query';
+import { RouterContextProvider, RouterProvider, createMemoryHistory, createRootRoute, createRoute, createRouter } from '@tanstack/react-router';
 import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -21,6 +21,7 @@ const listCatalogue = vi.fn();
 const listCustomerPage = vi.fn();
 const createCustomer = vi.fn();
 const updateCustomer = vi.fn();
+const setCustomerPricing = vi.fn();
 
 vi.mock('../../../api/retail', async (original) => {
   const real = await original<typeof import('../../../api/retail')>();
@@ -32,7 +33,8 @@ vi.mock('../../../api/retail', async (original) => {
       listCustomerPage: (q: unknown) => listCustomerPage(q),
       createCustomer: (b: unknown) => createCustomer(b),
       updateCustomer: (id: string, v: number, b: unknown) => updateCustomer(id, v, b),
-      listCustomerGroups: () => Promise.resolve([]),
+      setCustomerPricing: (id: string, v: number, b: unknown) => setCustomerPricing(id, v, b),
+      listCustomerGroups: () => Promise.resolve([{ id: 'g1', name: 'Test Traders Group', active: true, version: 1 }]),
       listPriceLists: () => Promise.resolve([]),
       listUnits: () => Promise.resolve([{ id: 'u1', name: 'roll', active: true, version: 1 }]),
       getProduct: () => new Promise(() => undefined),
@@ -47,6 +49,9 @@ vi.mock('../../../api/retail', async (original) => {
 const { router: appRouter } = await import('../../../app/router');
 const { ProductsPage } = await import('./catalogue-products');
 const { BuyersPage } = await import('./catalogue-people');
+const { Route: QuickAddRoute } = await import('./quick-add');
+const QuickAddPage = QuickAddRoute.options.component as () => ReactNode;
+const { RetailError } = await import('../../../api/retail');
 
 const admin = { ...mockMe('admin'), module_capabilities: { retail: ['price_lists', 'customer_accounts'] } } as unknown as Me;
 const hq = admin.branches?.[0]?.id ?? '';
@@ -89,9 +94,10 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  onlineManager.setOnline(true);
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
-  for (const f of [listCatalogue, listCustomerPage, createCustomer, updateCustomer]) f.mockReset();
+  for (const f of [listCatalogue, listCustomerPage, createCustomer, updateCustomer, setCustomerPricing]) f.mockReset();
 });
 
 describe('Items on a phone', () => {
@@ -100,7 +106,7 @@ describe('Items on a phone', () => {
     await screen.findByRole('button', { name: /Test cable 2\.5mm/ });
     await waitFor(() => expect(chips()).toEqual(['Test Cables 9', 'Test Lighting 4']));
     expect(headings()).toEqual(['Category', 'In stock', 'Selling price']);
-    for (const gone of ['Count stock', 'Buy stock', 'Quick add', 'Add many items']) expect(screen.queryByRole('link', { name: gone })).toBeNull();
+    for (const gone of ['Count stock', 'Buy stock', 'Add an item', 'Add many items']) expect(screen.queryByRole('link', { name: gone })).toBeNull();
     expect(screen.queryByRole('combobox')).toBeNull();
   });
 
@@ -127,13 +133,56 @@ describe('Items on a phone', () => {
     await waitFor(() => expect(last(listCatalogue).active).toBe(true));
   });
 
-  it('opens Add an item by the +, with every other way to add in one row over the form', async () => {
+  it('opens Quick add by the +, in one tap', async () => {
     showItems();
-    fireEvent.click(await screen.findByRole('button', { name: 'Add an item' }));
-    const others = await screen.findByRole('button', { name: 'Other ways to add items' });
-    fireEvent.click(others);
+    expect((await screen.findByRole('link', { name: 'Quick add' })).getAttribute('href')).toBe('/staff/retail/quick-add');
+    expect(screen.queryByRole('button', { name: 'Add an item' })).toBeNull();
+  });
+
+  it('leads from Quick add to Add an item, with every other way to add in one row over that form', async () => {
+    // Quick add reads its address, so it is drawn as a route.
+    const root = createRootRoute();
+    const routeTree = root.addChildren([createRoute({ getParentRoute: () => root, path: '/staff/retail/quick-add', component: QuickAddPage })]);
+    const router = createRouter({ routeTree, history: createMemoryHistory({ initialEntries: ['/staff/retail/quick-add'] }) });
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <StaffContext.Provider value={{ me: admin, branch: hq }}><RouterProvider router={router as never} /></StaffContext.Provider>
+      </QueryClientProvider>,
+    );
+    const more = (await screen.findByRole('link', { name: 'Add an item with more details' })).getAttribute('href') ?? '';
+    expect(more).toBe('/staff/retail/catalogue/products?item=new');
+    cleanup();
+    showItems(admin, hq, more);
+    fireEvent.click(await screen.findByRole('button', { name: 'Other ways to add items' }));
     for (const way of ['Quick add', 'Add many items', 'Add an item with sizes and colours', 'Join items as sizes of one item']) expect(screen.getByRole('link', { name: way })).toBeTruthy();
     expect(document.querySelector('.lh-search')).toBeNull();
+  });
+
+  it('leaves the price out when none was sent, and says No price yet only when nobody set one', async () => {
+    listCatalogue.mockResolvedValue({ items: items.map(({ sell_minor: _sell, ...p }) => p) });
+    showItems();
+    await screen.findByRole('button', { name: /Test cable 2\.5mm/ });
+    expect(headings()).toEqual(['Category', 'In stock']);
+    expect(document.querySelector('.ps-list')?.textContent).not.toContain('price');
+    cleanup();
+    listCatalogue.mockResolvedValue({ items: [{ ...items[0], sell_minor: 0 }] });
+    showItems();
+    expect((await screen.findByRole('button', { name: /Test cable 2\.5mm/ })).textContent).toContain('No price yet');
+  });
+
+  it('does not call an item out of stock before its stock is read', async () => {
+    listCatalogue.mockResolvedValue({ items: [items[1], (({ qty: _qty, ...p }) => p)(items[0] as Product)] });
+    showItems();
+    expect((await screen.findByRole('button', { name: /Test cable 2\.5mm/ })).textContent).toContain('Not known yet');
+    expect(screen.getByRole('button', { name: /Test bulb 9W/ }).textContent).toContain('Out of stock');
+  });
+
+  it('says offline that a shop never loaded is not on this phone, also with a category remembered', async () => {
+    localStorage.setItem('bms.findChip.items', 'c1');
+    onlineManager.setOnline(false);
+    showItems();
+    expect(await screen.findByText('This list is not on this phone yet. It shows when you are online.')).toBeTruthy();
+    expect(screen.queryByText('Loading')).toBeNull();
   });
 
   it('opens an item on its form, with Change price and its stock in each shop', async () => {
@@ -200,6 +249,57 @@ describe('Customers who owe on a phone', () => {
     const opened = await screen.findByRole('dialog', { name: 'Test Buyer 03' });
     expect(within(opened).getByRole('link', { name: 'Open the account of Test Buyer 03' })).toBeTruthy();
     expect(opened.textContent).toContain('Owes nothing');
+  });
+
+  /** One customer past the list's first page, just added: the list's answer never holds them. */
+  const addUnlisted = async () => {
+    createCustomer.mockResolvedValue({ id: 'b9', name: 'Test Wholesaler', version: 1 });
+    showBuyers();
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a customer' }));
+    fireEvent.change(within(sheet('Add a customer')).getByLabelText('Name'), { target: { value: 'Test Wholesaler' } });
+    fireEvent.click(within(sheet('Add a customer')).getByRole('button', { name: 'Add customer' }));
+    return screen.findByRole('dialog', { name: 'Test Wholesaler' });
+  };
+  const editContact = (open: HTMLElement, contact: string) => {
+    fireEvent.click(within(open).getByRole('button', { name: /^Edit / }));
+    fireEvent.change(within(open).getByLabelText('Phone or other contact'), { target: { value: contact } });
+    fireEvent.click(within(open).getByRole('button', { name: 'Save' }));
+  };
+
+  it('keeps a customer who is not in the list up to date through a price change and two edits', async () => {
+    const open = await addUnlisted();
+    setCustomerPricing.mockResolvedValue({ id: 'b9', name: 'Test Wholesaler', customer_group_id: 'g1', version: 2 });
+    fireEvent.click(within(open).getByRole('button', { name: 'Change the prices of Test Wholesaler' }));
+    fireEvent.change(await within(open).findByLabelText('Customer group'), { target: { value: 'g1' } });
+    fireEvent.click(within(open).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(open.textContent).toContain('Group: Test Traders Group.'));
+    expect(setCustomerPricing).toHaveBeenCalledWith('b9', 1, { customer_group_id: 'g1' });
+
+    updateCustomer.mockResolvedValue({ id: 'b9', name: 'Test Wholesaler', contact: '0700 000 091', customer_group_id: 'g1', version: 3 });
+    editContact(open, '0700 000 091');
+    await waitFor(() => expect(updateCustomer).toHaveBeenLastCalledWith('b9', 2, { contact: '0700 000 091' }));
+    await waitFor(() => expect(open.textContent).toContain('0700 000 091'));
+    expect(open.textContent).toContain('Owes nothing');
+    await within(open).findByRole('button', { name: /^Edit / });
+    editContact(open, '0700 000 092');
+    await waitFor(() => expect(updateCustomer).toHaveBeenLastCalledWith('b9', 3, { contact: '0700 000 092' }));
+  });
+
+  it('reads that customer again when a save is refused as stale, also under a new name on a later page', async () => {
+    const open = await addUnlisted();
+    listCustomerPage.mockImplementation((q: { query?: string; cursor?: string }) => Promise.resolve(
+      q.query ? { items: [] } : q.cursor ? { items: [{ id: 'b9', name: 'Test Wholesaler Two', contact: '0700 000 099', balance_minor: 5000, version: 4 }] } : { items: customers, next_cursor: 'next' }));
+    updateCustomer.mockRejectedValue(new RetailError('Changed', 409, 'version_conflict'));
+    editContact(open, '0700 000 091');
+    const fresh = await screen.findByRole('dialog', { name: 'Test Wholesaler Two' });
+    expect(within(fresh).getByText(/^This was changed by someone else/)).toBeTruthy();
+    expect(fresh.textContent).toContain('0700 000 099');
+    updateCustomer.mockResolvedValue({ id: 'b9', name: 'Test Wholesaler Three', contact: '0700 000 099', version: 5 });
+    fireEvent.click(within(fresh).getByRole('button', { name: /^Edit / }));
+    fireEvent.change(within(fresh).getByLabelText('Name'), { target: { value: 'Test Wholesaler Three' } });
+    fireEvent.click(within(fresh).getByRole('button', { name: 'Save' }));
+    // Only what was changed here is sent: the other person's phone number stays.
+    await waitFor(() => expect(updateCustomer).toHaveBeenLastCalledWith('b9', 4, { name: 'Test Wholesaler Three' }));
   });
 
   it('shows nothing of prices or accounts where they are off', async () => {

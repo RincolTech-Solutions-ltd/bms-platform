@@ -146,3 +146,6 @@ export function RecordLines({ label, heads, lines, to, onOpen }: {
 export function ListFoot({ children }: { children: ReactNode }) {
   return <div className="list-foot">{children}</div>;
 }
+
+/** Offline, on a list this phone never loaded. */
+export const NOT_ON_PHONE = 'This list is not on this phone yet. It shows when you are online.';
