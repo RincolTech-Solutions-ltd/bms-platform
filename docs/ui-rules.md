@@ -562,3 +562,11 @@ back to what opened it.
     with a shop says shops everywhere, one that only lends says branches (`placesWord`). A closed shop is in no picker: its part of a sum
     is named beside it. Two totals of the same thing on one page cover the same shops and days, or each says how it differs.
     `layout/totals-scope.layout.test.ts` measures 412 and 360.
+
+## A lender's lists and tabs (issue #1404)
+
+55. A business that only lends has the tabs Home, Loans, Members, Savings and More (ADR-219), from the one list in
+    `frontend/src/areas/staff/lender.ts`. Its lists are drawn by `LenderList` (`lending/lender-list.tsx`) over the header of rule 52:
+    the person's name first, then figures in columns under headings, the loan or account number small, a row that is one link. The
+    screens beside a list stand under it on a phone, and its one action is the round button. A total over a list says what it
+    covers as rule 54 has it. The same measures as rule 52 at 412 by 915 and 360 by 760: `layout/lender-lists.layout.test.ts`.

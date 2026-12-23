@@ -136,12 +136,26 @@ describe('the bottom tabs on a phone (issue #539)', () => {
     }
   });
 
-  it('hides the shop tabs when retail is switched off, and Money when no money page is allowed, leaving More', () => {
-    show({ ...admin, modules: ['lending'] } as Me);
-    expect(tabNames()).toEqual(['More']);
+  // JUSTIFICATION-A3: issue #1404 gives a business that only lends tabs of its own; one with both keeps the shop's.
+  it('gives a business that only lends Home, Loans, Members, Savings and More, each for who may open it (issue #1404)', () => {
+    const lender = (...permissions: string[]) => ({ ...officer, permissions }) as Me;
+    show(lender('lending.loans.read', 'lending.members.read', 'lending.savings.read', 'lending.investments.read'));
+    expect(tabNames()).toEqual(['Home', 'Loans', 'Members', 'Savings', 'More']);
     cleanup();
     show(officer);
-    expect(tabNames()).toEqual(['More']);
+    expect(tabNames()).toEqual(['Home', 'Loans', 'Members', 'More']);
+    // No savings to open: the next lending list the person may open.
+    expect(staffTabs(lender('lending.loans.read', 'lending.members.read', 'lending.investments.read', 'lending.collateral.read'), { sells: false }).map((t) => t.label)).toEqual(['Home', 'Loans', 'Members', 'Investments', 'More']);
+    expect(staffTabs(lender('lending.loans.read', 'lending.members.read', 'lending.collateral.read'), { sells: false }).map((t) => t.label)).toEqual(['Home', 'Loans', 'Members', 'Collateral', 'More']);
+    // A business with both keeps today's tabs, for a loan officer of it too.
+    expect(staffTabs({ ...officer, modules: ['retail', 'lending'] } as Me, { sells: false }).map((t) => t.label)).toEqual(['More']);
+  });
+
+  it('marks a lender\'s tab on its own pages, and none on a page the tabs do not name', () => {
+    const tabs = staffTabs({ ...officer, permissions: ['lending.loans.read', 'lending.members.read', 'lending.savings.read'] } as Me, { sells: false });
+    for (const [at, tab] of [['/staff', 'home'], ['/staff/', 'home'], ['/staff/lending', 'loans'], ['/staff/lending/loans/l1/decide', 'loans'], ['/staff/lending/members/m1/savings', 'members'], ['/staff/lending/collateral', 'members'], ['/staff/lending/savings/accounts/s1', 'savings'], ['/staff/more', 'more'], ['/staff/lending/investments', undefined], ['/staff/approvals', undefined]] as const) {
+      expect(currentTab(tabs, at), at).toBe(tab);
+    }
   });
 
   // Every permission any retail screen needs, held at once: if a future change ever grew a sixth tab id, this is the

@@ -112,7 +112,7 @@ export function DecisionForm({ loan, appraisal }: { loan: Loan; appraisal?: Loan
         <ApplicationFacts loan={loan} />
       </section>
       {appraisal && <AppraisalCard appraisal={appraisal} currency={currency} />}
-      <SaveBar label={LABELS[draft.decision]} busy={busy} blocked={held} tourId="decide-save"
+      <SaveBar label={LABELS[draft.decision]} busy={busy} blocked={held} unblock={(owing.state === 'offline' || owing.state === 'failed') && <button type="button" className="btn-sm" onClick={owing.again}>Check again</button>} tourId="decide-save"
         cancel={<Link to="/staff/lending/loans/$loanId" params={{ loanId: loan.id ?? '' }} className="btn btn-ghost">Cancel</Link>} />
     </form>
   );

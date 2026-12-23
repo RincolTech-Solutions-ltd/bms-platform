@@ -1,14 +1,16 @@
-import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
+import { useInfiniteQuery } from '@tanstack/react-query';
 import { Link, createLazyRoute } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
 import { ExportButton } from '../../../app/ui/ExportButton';
-import { Highlight, NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
+import { Highlight, NoResults, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { savings, type SavingsAccount } from '../../../api/savings';
 import { branchFilter } from '../../../auth/branch';
 import { useStaff } from '../context';
 import { Problem } from '../retail/ui';
-import { money, words } from './loan-state';
+import type { Me } from '../../../api/client';
+import { words } from './loan-state';
+import { Amount, LenderList, ListLoading, RowBody, Rows, joined, sameBranch } from './lender-list';
 import { mayManageProducts, showSavings } from './savings-permissions';
 import { NoAccess } from '../../../app/ui/EmptyState';
 
@@ -32,6 +34,16 @@ export function savingsBadge(status: string | undefined): string {
   }
 }
 
+/** Accounts and Products, as two 48px links. */
+function SavingsNav({ me }: { me: Me }) {
+  return (
+    <nav className="sv-nav" aria-label="Savings" data-tour="savings-nav">
+      <Link to="/staff/lending/savings" activeOptions={{ exact: true }}>Accounts</Link>
+      {mayManageProducts(me) && <Link to="/staff/lending/savings/products">Products</Link>}
+    </nav>
+  );
+}
+
 /** Shows its children only to a session that may read savings, with the savings sub-navigation. */
 export function SavingsGate({ title, children }: { title: string; children: ReactNode }) {
   const { me } = useStaff();
@@ -40,10 +52,7 @@ export function SavingsGate({ title, children }: { title: string; children: Reac
       <h1>{title}</h1>
       {showSavings(me) ? (
         <>
-          <nav className="sv-nav" aria-label="Savings" data-tour="savings-nav">
-            <Link to="/staff/lending/savings" activeOptions={{ exact: true }}>Accounts</Link>
-            {mayManageProducts(me) && <Link to="/staff/lending/savings/products">Products</Link>}
-          </nav>
+          <SavingsNav me={me} />
           {children}
         </>
       ) : (
@@ -53,33 +62,32 @@ export function SavingsGate({ title, children }: { title: string; children: Reac
   );
 }
 
-export function AccountRows({ items, term = '' }: { items: SavingsAccount[]; term?: string }) {
+const HEADS = ['Account', 'Balance'];
+
+export function AccountRows({ items, term = '', headed }: { items: SavingsAccount[]; term?: string; headed?: boolean }) {
   if (items.length === 0) return <p className="empty-state">No savings accounts match. Change the search or filters, or open one from the member's page.</p>;
   return (
-    <ul className="ln-list">
+    <Rows heads={HEADS} label="Savings accounts" headed={headed}>
       {items.map((a) => (
         <li key={a.id}>
-          <Link className="ln-item" to="/staff/lending/savings/accounts/$accountId" params={{ accountId: a.id ?? '' }}>
-            <span className="ln-item-head">
-              <strong><Highlight text={a.account_no ?? ''} term={term} /></strong>
-              <span className={savingsBadge(a.status)}>{words(a.status)}</span>
-            </span>
-            <span>
-              <Highlight text={a.member_name ?? ''} term={term} /> (<Highlight text={a.member_no ?? ''} term={term} />)
-            </span>
-            <span className="ln-item-facts">
-              <span>Balance {money(a.balance_minor ?? 0, a.currency)}</span>
-              <span>{a.product_name}</span>
-            </span>
+          <Link className="ps-line ln-item" to="/staff/lending/savings/accounts/$accountId" params={{ accountId: a.id ?? '' }}>
+            <RowBody
+              heads={HEADS}
+              row={{
+                name: <Highlight text={a.member_name || `Member ${a.member_no ?? ''}`} term={term} />,
+                no: <Highlight text={a.account_no ?? ''} term={term} />,
+                figures: [<>{a.product_name}{a.status !== 'active' && `, ${words(a.status).toLowerCase()}`}</>, <Amount key="b" minor={a.balance_minor ?? 0} currency={a.currency} />],
+              }}
+            />
           </Link>
         </li>
       ))}
-    </ul>
+    </Rows>
   );
 }
 
 export function Accounts() {
-  const { branch } = useStaff();
+  const { branch, me } = useStaff();
   const search = useLiveSearch();
   const [status, setStatus] = useState('');
   const pages = useInfiniteQuery({
@@ -88,26 +96,30 @@ export function Accounts() {
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.next_cursor || undefined,
     enabled: branch !== null,
-    placeholderData: keepPreviousData,
+    placeholderData: sameBranch(branch, 2),
   });
-  const items = (pages.data?.pages ?? []).flatMap((p) => p.items ?? []);
+  const items = joined(pages.data?.pages);
   const fetching = pages.isPlaceholderData || (pages.isFetching && !pages.isFetchingNextPage);
+  if (!showSavings(me)) return <SavingsGate title="Savings">{null}</SavingsGate>;
   return (
-    <SavingsGate title="Savings">
-      <form role="search" className="ln-search" data-tour="savings-search" onSubmit={(e) => { e.preventDefault(); search.flush(); }}>
-        <SearchBox id="sv-q" label="Account number, member number, name or phone" search={search} fetching={fetching} count={pages.data ? items.length : undefined} more={pages.hasNextPage} />
-        <label htmlFor="sv-status">Status</label>
-        <select id="sv-status" data-tour="savings-status" value={status} onChange={(e) => setStatus(e.target.value)}>
-          {SAVINGS_STATUSES.map((s) => (
-            <option key={s} value={s}>
-              {s === '' ? 'All' : words(s)}
-            </option>
-          ))}
-        </select>
-      </form>
-      {/* Issue #1317 (ADR-196): every account under the shop, status and search on screen; the search is kept masked. */}
-      <ExportButton exportKey="lending.export.savings" what="the savings accounts on screen, every one, not only the ones loaded" params={{ branch_id: branchFilter(branch), status: status || undefined, q: search.term || undefined }} />
-      {pages.isPending && branch !== null && <p className="loading">Loading savings accounts</p>}
+    <LenderList
+      id="sv-q" title="Savings" label="Account number, member number, name or phone" placeholder="Search savings" tour="savings-search" filterTour="savings-status"
+      search={search} fetching={fetching} shown={pages.data ? items.length : undefined} more={pages.hasNextPage}
+      chips={SAVINGS_STATUSES.filter((s) => s !== '').map((s) => ({ key: s, label: words(s), on: status === s, onTap: () => setStatus(status === s ? '' : s) }))}
+      onClear={() => setStatus('')} heads={HEADS}
+      filters={(
+        <>
+          <label htmlFor="sv-status">Status</label>
+          <select id="sv-status" data-tour="savings-status" value={status} onChange={(e) => setStatus(e.target.value)}>
+            {SAVINGS_STATUSES.map((s) => <option key={s} value={s}>{s === '' ? 'All' : words(s)}</option>)}
+          </select>
+        </>
+      )}
+      nav={<SavingsNav me={me} />}
+      // Issue #1317 (ADR-196): every account under the shop, status and search on screen; the search is kept masked.
+      exporter={<ExportButton exportKey="lending.export.savings" what="the savings accounts on screen, every one, not only the ones loaded" params={{ branch_id: branchFilter(branch), status: status || undefined, q: search.term || undefined }} />}
+    >
+      {branch !== null && <ListLoading read={pages} what="savings accounts" />}
       <Problem error={pages.error} />
       {pages.data && (
         <SearchResults fetching={fetching}>
@@ -119,7 +131,7 @@ export function Accounts() {
           {pages.isFetchingNextPage ? 'Loading' : 'Load more'}
         </button>
       )}
-    </SavingsGate>
+    </LenderList>
   );
 }
 

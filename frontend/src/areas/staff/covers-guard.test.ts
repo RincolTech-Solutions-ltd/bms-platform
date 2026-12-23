@@ -42,7 +42,7 @@ const SAME_HEADING: Record<string, number> = {
 };
 
 // The classes totals are drawn with, and Savings' own total line: a label in words is the sum of all of it, a name is one of its parts.
-const TOTAL = /className="(?:rt-total|an-stats|rc-total)[ "]|<Total label="/;
+const TOTAL = /className="(?:rt-total|an-stats|rc-total|ll-total)[ "]|<Total label="/;
 
 const SUMS = /\.totals\b|<DrillTrail\b|<ListChain\b/;
 const NO_COVERS: Record<string, string> = {

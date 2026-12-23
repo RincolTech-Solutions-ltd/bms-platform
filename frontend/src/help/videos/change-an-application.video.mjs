@@ -3,7 +3,7 @@
 // words `say` and `run`, which really taps and types in the app while they are said; `d.see` checks what must show. Mugisha Brian's
 // draft school fees loan, LN000209, is the made-up lending-group seed (lending-book.mjs); lending-applications.mjs answers the form.
 
-import { LENDINGDEMO_SKIP, lendingRoutes, loanRow, openFromMore } from './lending.mjs';
+import { chooseStatus, LENDINGDEMO_SKIP, lendingRoutes, loanRow, openFromMore } from './lending.mjs';
 
 export default {
   article: 'change-an-application',
@@ -19,7 +19,7 @@ export default {
       async run(d) {
         await d.pause(900);
         await openFromMore(d, 'Loans');
-        await d.choose(d.page.getByLabel('Status', { exact: true }), 'Draft');
+        await chooseStatus(d, 'Draft');
         await d.see(loanRow(d.page, 'LN000209'), 'the draft of Mugisha Brian is listed');
       },
     },

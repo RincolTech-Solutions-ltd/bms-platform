@@ -1,4 +1,5 @@
 import type { Me } from '../api/client';
+import { lenderOnly, lenderTabs } from '../areas/staff/lender';
 import { showSavings } from '../areas/staff/lending/savings-permissions';
 import { showReceivePayments } from '../areas/staff/payments/state';
 import { MONEY_SCREENS, canUse, screensFor, showRetail } from '../areas/staff/retail/permissions';
@@ -98,7 +99,7 @@ const loanSearch: TourStep = {
   module: 'lending',
   needs: [LOANS],
   title: 'Find a loan',
-  body: 'Type the loan number, the member number or a name, then tap Search.',
+  body: 'The list opens on the loans to collect, the most days late first. Type a loan number, a member number or a name to find any loan, an old one too.',
 };
 
 const loanApplications: TourStep = {
@@ -107,8 +108,8 @@ const loanApplications: TourStep = {
   target: 'loan-status',
   module: 'lending',
   needs: [LOANS],
-  title: 'Applications',
-  body: 'Pick Submitted or Appraised to see applications waiting for a decision. Pick Approved to see loans ready to pay out.',
+  title: 'Late loans and applications',
+  body: 'Late, Applications and Ended are one tap here. Filter shows one status alone, such as Appraised for those waiting for a decision, or Approved for those ready to pay out.',
 };
 
 // Feature search (issue #551): the Search button in the staff bar finds any screen by what you want to do. Everyone signed in has it.
@@ -126,6 +127,8 @@ const search: TourStep = {
  * Retail (issue #1026, in Buy's old place) shows for anyone who may use any retail screen at all.
  */
 export function tabNamesFor(me: Me): string[] {
+  // A business that only lends has its own (issue #1404), from the one list the bar draws.
+  if (lenderOnly(me)) return lenderTabs(me).map((t) => t.label);
   const retail = showRetail(me);
   const money = (retail && MONEY_SCREENS.some((screen) => canUse(me, screen))) || showSavings(me) || showReceivePayments(me);
   const names: (string | false)[] = [
@@ -863,10 +866,10 @@ export const setupPage: Tour = {
   ],
 };
 
-// Version 2 adds New loan application (issue #280 slice 3).
+// Version 2 adds New loan application (issue #280 slice 3). Version 3 opens on the loans to collect (issue #1404).
 export const loansPage: Tour = {
   id: 'page-loans',
-  version: 2,
+  version: 3,
   title: 'This page: loans',
   audience: (me) => held(me, LOANS),
   autoStart: false,
@@ -1250,6 +1253,8 @@ export const moneyPage: Tour = {
       body: 'Money is one of the tabs at the bottom.',
       bodyFor: (me) => {
         const jobs = tabNamesFor(me).filter((n) => n !== 'Money');
+        // A lender's tabs have no Money (issue #1404); the page is still found by its address and by Search.
+        if (lenderOnly(me)) return `Tap ${jobs.slice(0, -1).join(', ')}${jobs.length > 1 ? ' or ' : ''}${jobs[jobs.length - 1]} at the bottom to get back to the daily jobs.`;
         const back = jobs.length > 1 ? `${jobs.slice(0, -1).join(', ')} or ${jobs[jobs.length - 1]}` : jobs[0];
         return back ? `Money is one of the tabs at the bottom. Tap ${back} to get back to the daily jobs.` : 'Money is one of the tabs at the bottom. More has everything else.';
       },

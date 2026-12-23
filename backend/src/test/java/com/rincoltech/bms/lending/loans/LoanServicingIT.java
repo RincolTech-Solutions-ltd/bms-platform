@@ -3148,6 +3148,60 @@ class LoanServicingIT extends LoanFixtures {
         assertThat(d.getBody().get("code").asString()).isEqualTo("approver_conflict");
     }
 
+    /**
+     * Issue #1405, ADR-218: the days late shown before a decision come from the schedule, whatever the nightly run has
+     * stored: ten for a loan ten days late though the stored figure says none, the same when only part of what is late
+     * was waived, none once a waiver and a payment settle it, and none for a loan not due yet.
+     */
+    // JUSTIFICATION-A3: review of #1417, this figure stands over Approve and had no test with a late loan.
+    @Test
+    void theDaysLateNowOfOneMembersLoansComeFromTheSchedule() {
+        LocalDate tenLate = dueDaysAgo(1, 10);
+        String late = approved(exampleB("LATENOW1"), 1_200_000, 3, 90);
+        disburse(late, tenLate);
+        String partWaived = approved(exampleB("LATENOW2"), 1_200_000, 3, 91);
+        disburse(partWaived, tenLate);
+        itemWaived(partWaived, 1, "interest", 120_000);
+        String settled = approved(exampleB("LATENOW3"), 1_200_000, 3, 92);
+        disburse(settled, tenLate);
+        itemWaived(settled, 1, "interest", 20_000);
+        repaid(settled, 500_000, today);
+        String notDue = approved(exampleB("LATENOW4"), 1_200_000, 3, 93);
+        disburse(notDue, today.minusDays(3));
+        // As after a night whose run did not happen.
+        TestDatabase.owner()
+                .sql("UPDATE lending_loans SET days_past_due = 0 WHERE tenant_id = ?")
+                .param(t.tenantId())
+                .update();
+
+        assertThat(daysLateNow(late)).isEqualTo(10);
+        assertThat(daysLateNow(partWaived)).isEqualTo(10);
+        assertThat(daysLateNow(settled)).isZero();
+        assertThat(daysLateNow(notDue)).isZero();
+        // Only in a list of one member's loans.
+        JsonNode everyone = asOfficer(HttpMethod.GET, LOANS, null, null)
+                .getBody()
+                .get("items")
+                .get(0)
+                .get("days_late_now");
+        assertThat(everyone == null || everyone.isNull()).isTrue();
+    }
+
+    private int daysLateNow(String loan) {
+        String member = loan(loan).get("member_id").asString();
+        for (String order : List.of("", "&order=collect")) {
+            JsonNode items = asOfficer(HttpMethod.GET, LOANS + "?member_id=" + member + order, null, null)
+                    .getBody()
+                    .get("items");
+            assertThat(items).hasSize(1);
+            assertThat(items.get(0).get("days_past_due").asInt()).isZero();
+            if (!order.isEmpty()) {
+                return items.get(0).get("days_late_now").asInt();
+            }
+        }
+        throw new AssertionError("not reached");
+    }
+
     // ---- Fee and interest waivers (FR-ARR-04, #265) ------------------------------------------
 
     /** A second branch manager: holds the waiver approval but not the accountant's permission. */

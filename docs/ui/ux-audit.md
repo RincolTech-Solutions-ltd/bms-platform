@@ -430,3 +430,13 @@ From the phone audit of 23 Dec 2026 and a walkthrough filmed on the demo lender 
 4. An application marked appraised said "No appraisal is on record." It was the fabricated seed's; the page now says what is
    missing and what to do.
 5. Rules touched: name first, no table wider than the screen, one date format, status in words as well as colour, 48px targets.
+
+## A lender's tabs and lists on a phone (issues #1404 and #1418, ADR-219)
+
+1. Loans and Members were rows inside More. They are tabs now, one tap from any lending screen.
+2. Loans opened on one closed loan. It opens on the loans to collect, the most days late first, with the days late on the row and
+   the total still to pay with its branch; Late, Applications and Ended are chips.
+3. Members said nothing of what a person owes. The row says it, to whoever may read those loans.
+4. How my lending is doing jumped to the top of the page on every period opened, and its chart was black. What was opened stays in
+   view, down and back, and the chart has the colours of Insights on any screen.
+5. Rules touched: content on the first screen, one row on top, name first, a total says what it covers, 48px targets.
