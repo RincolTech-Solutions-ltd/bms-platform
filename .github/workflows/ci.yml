@@ -208,11 +208,34 @@ jobs:
         run: |
           npx playwright install chromium
           npm run test:layout
+      # 140 MB of system packages, 2 seconds as a rule. A slow mirror once took over 11 minutes and the job its 30 (issue #1461), so a try
+      # is stopped after 2 minutes and the second one asks the next mirror; what is already here is kept.
+      - name: System packages for WebKit, from the next mirror when the first is slow (issue #1461)
+        if: steps.scope.outputs.run == 'true'
+        timeout-minutes: 5
+        run: |
+          deps() { sudo env "PATH=$PATH" timeout -k 10 120 node_modules/.bin/playwright install-deps webkit; }
+          deps || {
+            echo "::warning::The packages for WebKit did not come in 2 minutes; trying the next mirror."
+            sudo sed -i '/azure/d' /etc/apt/apt-mirrors.txt || true
+            sudo dpkg --configure -a
+            deps
+          }
       - name: Period picker, Home range picker, item picker scroll and the invite link warning, My stock header in WebKit as an iPhone (issues #971, #988, #1072, #1112 and #1395)
         if: steps.scope.outputs.run == 'true'
+        timeout-minutes: 5
+        # Only a run that hangs is tried again, once; a failed test fails the step. Each test is listed as it ends, so the one missing hung.
         run: |
-          npx playwright install --with-deps webkit
-          LAYOUT_WEBKIT=1 npx vitest run --config layout/vitest.config.ts layout/period-picker.webkit.layout.test.ts layout/home-range.webkit.layout.test.ts layout/item-scroll.webkit.layout.test.ts layout/invite-link-box.webkit.layout.test.ts layout/stock-list.webkit.layout.test.ts
+          npx playwright install webkit
+          checks() {
+            LAYOUT_WEBKIT=1 timeout -k 10 130 npx vitest run --reporter=verbose --reporter=hanging-process --config layout/vitest.config.ts layout/period-picker.webkit.layout.test.ts layout/home-range.webkit.layout.test.ts layout/item-scroll.webkit.layout.test.ts layout/invite-link-box.webkit.layout.test.ts layout/stock-list.webkit.layout.test.ts
+          }
+          checks || {
+            code=$?
+            [ "$code" -eq 124 ] || [ "$code" -eq 137 ] || exit "$code"
+            echo "::warning::The WebKit checks hung: the test missing from the list above is the one. Trying once more."
+            checks
+          }
       - run: npm run build
         if: steps.scope.outputs.run == 'true'
       - name: The service worker precaches the help articles and pictures (issue #598)
