@@ -455,7 +455,7 @@ export function createCashbookMock(env: CashbookEnv): Pick<RetailApi, Keys> {
 
     cashDaily: (q) =>
       run(() => {
-        const from = q.from ?? daysBefore(env.today(), 30);
+        const from = q.from ?? daysBefore(env.today(), 29);
         const to = q.to ?? env.today();
         const days = new Set<string>();
         const add = (r: { branch_id: string; business_date: string }) => {
@@ -509,7 +509,7 @@ export function createCashbookMock(env: CashbookEnv): Pick<RetailApi, Keys> {
 
     bankingReport: (q) =>
       run(() => {
-        const from = q.from ?? daysBefore(env.today(), 30);
+        const from = q.from ?? daysBefore(env.today(), 29);
         const to = q.to ?? env.today();
         const keys = new Set<string>();
         bankings.filter((r) => inWindow(r, { ...q, from, to })).forEach((r) => keys.add(`${r.branch_id}|${r.business_date}`));
@@ -535,7 +535,7 @@ export function createCashbookMock(env: CashbookEnv): Pick<RetailApi, Keys> {
 
     expensesReport: (q) =>
       run(() => {
-        const from = q.from ?? daysBefore(env.today(), 30);
+        const from = q.from ?? daysBefore(env.today(), 29);
         const to = q.to ?? env.today();
         const rows = expenses.filter((r) => inWindow(r, { ...q, from, to })).map(expenseRow);
         return { currency: 'UGX', from, to, group_by: q.groupBy, items: group(rows, q.groupBy), count: rows.length, total_minor: rows.reduce((s, r) => s + (r.amount_minor ?? 0), 0) };
@@ -544,7 +544,7 @@ export function createCashbookMock(env: CashbookEnv): Pick<RetailApi, Keys> {
     // Issue #1134: what was spent from savings in the window, and what the savings hold at its end (profit read only).
     savingsReport: (q) =>
       run((): SavingsReport => {
-        const from = q.from ?? daysBefore(env.today(), 30);
+        const from = q.from ?? daysBefore(env.today(), 29);
         const to = q.to ?? env.today();
         const inScope = (r: Rec) => !r.voided && (!q.branchIds || q.branchIds.length === 0 || q.branchIds.includes(r.branch_id));
         const spent = env.profit() ? newestFirst(expenses.filter((r) => inScope(r) && r.paid_from === 'savings' && r.business_date >= from && r.business_date <= to)) : [];

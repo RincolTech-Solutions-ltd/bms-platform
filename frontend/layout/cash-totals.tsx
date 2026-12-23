@@ -28,7 +28,7 @@ const rows: Expense[] = [
   { id: 'e4', branch_id: b, business_date: earlier, amount_minor: 4000, ...rent, item_name: 'Test item 04' },
 ];
 const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
-client.setQueryData(['retail', 'expenses', undefined, daysBefore(today, 30), today], rows);
+client.setQueryData(['retail', 'expenses', undefined, daysBefore(today, 29), today], rows);
 
 createRoot(document.getElementById('root') as HTMLElement).render(
   <RouterContextProvider router={layoutRouter('/staff/retail/expenses')}>

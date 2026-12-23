@@ -97,7 +97,7 @@ describe('paid from on the form and the list', () => {
       { id: 'x2', branch_id: branch, business_date: today, amount_minor: 5000, category_name: 'Staff', item_name: 'Salary', voided: false, paid_from: 'bank' },
       { id: 'x3', branch_id: branch, business_date: today, amount_minor: 600, category_name: 'Transport', item_name: 'Fuel', voided: false, paid_from: 'cash' },
     ];
-    client.setQueryData(['retail', 'expenses', [branch], daysBefore(today, 30), today], rows);
+    client.setQueryData(['retail', 'expenses', [branch], daysBefore(today, 29), today], rows);
     const out = page('admin', <ExpenseRecords />, client);
     expect(out).toContain('from savings');
     expect(out).toContain('from bank');
@@ -108,7 +108,7 @@ describe('paid from on the form and the list', () => {
 describe('spent from savings', () => {
   it('lists what was spent from savings with its total and what the savings hold now', () => {
     const client = new QueryClient();
-    const from = daysBefore(today, 30);
+    const from = daysBefore(today, 29);
     client.setQueryData(['retail', 'savings-report', [branch], from, today], {
       currency: 'UGX', from, to: today, items: [], spent_minor: 9000, balance_minor: 1000,
       spending: [
@@ -125,7 +125,7 @@ describe('spent from savings', () => {
 
   it('shows nothing when nothing was spent from savings', () => {
     const client = new QueryClient();
-    const from = daysBefore(today, 30);
+    const from = daysBefore(today, 29);
     client.setQueryData(['retail', 'savings-report', [branch], from, today], { currency: 'UGX', from, to: today, items: [], spending: [], spent_minor: 0 });
     expect(page('admin', <SavingsSpending scope={[branch]} from={from} to={today} />, client)).not.toContain('Spent from savings');
   });

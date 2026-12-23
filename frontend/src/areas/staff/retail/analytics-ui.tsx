@@ -1,6 +1,6 @@
 import { Link, useRouter } from '@tanstack/react-router';
 import { useContext, type ReactNode } from 'react';
-import { businessToday, daysBefore } from '../../../api/retail';
+import { lastDays } from '../../../api/retail';
 import { StaffContext } from '../context';
 import { showPercent } from './maths';
 import { canUse } from './permissions';
@@ -55,8 +55,7 @@ export function ToSales({ children, credit = false }: { children: ReactNode; cre
 
 /** The default range: the last 30 days, ending today in the business's timezone. */
 export function defaultRange(): { from: string; to: string } {
-  const to = businessToday();
-  return { from: daysBefore(to, 29), to };
+  return lastDays(30);
 }
 
 /** Plain words when the range is not usable, else null. Both ends count, as on the server. */

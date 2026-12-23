@@ -1,7 +1,7 @@
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
-import { businessToday, daysBefore, retail, type EntryDistance, type StockMovement, type UsageLevel, type UsageSummaryGroup } from '../../../api/retail';
+import { businessToday, lastDays, retail, type EntryDistance, type StockMovement, type UsageLevel, type UsageSummaryGroup } from '../../../api/retail';
 import { ListChain, ViewSwitch, useListView, type TreeKind } from './list-chain';
 import { USAGE_ORDER, USAGE_PLURALS, listUser, withoutShop, type ListSelection } from './list-chain-state';
 import { periodTitle } from './sales-grouped-state';
@@ -169,7 +169,7 @@ export function UsageHistoryPage() {
   // Issue #798: a count on Stock health opens this page on its days and its branch (`?from=&to=&branch=`).
   const { search: asked, go } = useAddress();
   const day = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined);
-  const [from, setFrom] = useState(day(asked.from) ?? daysBefore(today, 30));
+  const [from, setFrom] = useState(day(asked.from) ?? lastDays(30, today).from);
   const [to, setTo] = useState(day(asked.to) ?? today);
   const askedBranch = typeof asked.branch === 'string' && asked.branch !== '' ? asked.branch : undefined;
   // `?kind=used|damaged|missing` (a count on Stock health) shows only that kind, in the flat list, until Show used and damaged.
@@ -252,7 +252,7 @@ export function UsageHistoryPage() {
       {page.data && items.length === 0 && kind !== 'missing' && (
         <EmptyState
           text="Nothing was used or damaged in these dates."
-          action={canUse(me, 'usage') ? { label: 'Record usage or damage', to: '/staff/retail/usage' } : { label: 'Show the last year', onClick: () => { setFrom(daysBefore(today, 365)); setTo(today); } }}
+          action={canUse(me, 'usage') ? { label: 'Record usage or damage', to: '/staff/retail/usage' } : { label: 'Show the last year', onClick: () => { setFrom(lastDays(365, today).from); setTo(today); } }}
         />
       )}
       <ul style={{ listStyle: 'none', padding: 0 }} data-tour="usage-history-list">

@@ -17,7 +17,7 @@ vi.mock('@tanstack/react-router', async (original) => {
 });
 
 const today = businessToday();
-const from = daysBefore(today, 30);
+const from = daysBefore(today, 29);
 
 function show() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });

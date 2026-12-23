@@ -351,6 +351,14 @@ export function daysBefore(date: string, days: number): string {
   return d.toISOString().slice(0, 10); // business-day-ok: a calendar sum on a UTC midnight
 }
 
+/**
+ * The last `days` days with `today` one of them, both ends counted (issue #1438): 7 is today and the six days before it, as the
+ * server's own defaults, the exports and the PDF count them. Every window a page opens on is made here.
+ */
+export function lastDays(days: number, today: string = businessToday()): { from: string; to: string } {
+  return { from: daysBefore(today, days - 1), to: today };
+}
+
 /** Stock lists can show only items out of stock (zero or less) or low (at or below the server's threshold, 5). */
 export type StockLevel = 'out' | 'low';
 

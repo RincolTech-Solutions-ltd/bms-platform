@@ -147,7 +147,7 @@ describe('expense records, report and lists', () => {
 
   it('lists expenses grouped by year, month and day with Edit and Delete only for a holder of the void permission (issue #830)', () => {
     const client = new QueryClient();
-    client.setQueryData(['retail', 'expenses', [branch], daysBefore(today, 30), today], rows);
+    client.setQueryData(['retail', 'expenses', [branch], daysBefore(today, 29), today], rows);
     const admin = page('admin', <ExpenseRecords />, client);
     // One shop is chosen at the top of the page, so the shop level is left out (issue #1139).
     expect(admin).not.toContain('list-row-title">Test Branch A');
@@ -168,7 +168,7 @@ describe('expense records, report and lists', () => {
     // RetailCashbookExpensesIT.aSwitchedOffBeneficiaryStillNamesTheExpenseItWasRecordedAgainst (EXPENSE_SELECT has no
     // active filter), which this frontend test cannot exercise on its own.
     const client = new QueryClient();
-    client.setQueryData(['retail', 'expenses', [branch], daysBefore(today, 30), today], [rows[0]!]);
+    client.setQueryData(['retail', 'expenses', [branch], daysBefore(today, 29), today], [rows[0]!]);
     client.setQueryData(['retail', 'cash-parties'], [{ id: 'p-vendor-01', name: 'Test Vendor 01', kind: 'supplier', active: false }]);
     const out = page('admin', <ExpenseRecords />, client);
     expect(out).toContain('Transport / Fuel, for Test Vendor 01');
@@ -176,7 +176,7 @@ describe('expense records, report and lists', () => {
 
   it('opens the report as the drill-down straight under the period, the totals behind one small button (issues #1139, #1142)', () => {
     const client = new QueryClient();
-    client.setQueryData(['retail', 'expenses', [branch], daysBefore(today, 30), today], rows);
+    client.setQueryData(['retail', 'expenses', [branch], daysBefore(today, 29), today], rows);
     const out = page('admin', <ExpensesReportScreen />, client);
     const picker = out.indexOf('period-picker');
     const views = out.indexOf('aria-label="Totals"');

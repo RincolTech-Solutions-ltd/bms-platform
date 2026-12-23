@@ -4,7 +4,7 @@ import { Link, createLazyRoute, getRouteApi, useNavigate } from '@tanstack/react
 import { RowChevron } from '../../../app/ui/ListRow';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { useRef, useState } from 'react';
-import { businessToday, daysBefore, retail, type Purchase } from '../../../api/retail';
+import { businessToday, lastDays, retail, type Purchase } from '../../../api/retail';
 import { useStaff } from '../context';
 import { usePersistedDraft } from './idempotency';
 import { showDate } from './maths';
@@ -138,7 +138,7 @@ export function RestockCard({ purchase, supplier, onDone }: { purchase: Purchase
 
 export function RestocksPage() {
   const today = businessToday();
-  const [from, setFrom] = useState(daysBefore(today, 60));
+  const [from, setFrom] = useState(lastDays(60, today).from);
   const [to, setTo] = useState(today);
   const [status, setStatus] = useState<'all' | 'posted' | 'voided'>('all');
   const [message, setMessage] = useState<string | null>(null);

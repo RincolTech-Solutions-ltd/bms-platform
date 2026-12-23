@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { businessToday, daysBefore } from '../../api/retail';
+import { businessToday, daysBefore, lastDays } from '../../api/retail';
 import { icons } from '../../components/icons';
 import { useIsPhone } from '../../components/side-menu';
 import { DateField, showDate } from './DateField';
@@ -18,9 +18,9 @@ export function reportChoices(today: string): QuickChoice[] {
     { label: 'Today', from: today, to: today },
     { label: 'Yesterday', from: daysBefore(today, 1), to: daysBefore(today, 1) },
     { label: 'This week', ...presetRange('week', today) },
-    { label: 'Last 7 days', from: daysBefore(today, 6), to: today },
+    { label: 'Last 7 days', ...lastDays(7, today) },
     { label: 'This month', ...presetRange('month', today) },
-    { label: 'Last 30 days', from: daysBefore(today, 29), to: today },
+    { label: 'Last 30 days', ...lastDays(30, today) },
     { label: 'Last month', from: `${lastOfLastMonth.slice(0, 8)}01`, to: lastOfLastMonth },
     { label: 'This year', from: `${today.slice(0, 4)}-01-01`, to: today },
   ];

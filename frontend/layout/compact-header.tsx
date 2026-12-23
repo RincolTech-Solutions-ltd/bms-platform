@@ -30,7 +30,7 @@ const me = { ...mockMe('admin'), tours: { 'tours-off': { status: 'dismissed', ve
 try { localStorage.clear(); } catch { /* a blocked storage starts on the usual order anyway */ }
 const branch = me.branches?.[0]?.id ?? '';
 const today = businessToday();
-const from = daysBefore(today, 30);
+const from = daysBefore(today, 29);
 const scope = [branch];
 // The last fourteen days of this month, each one day of records.
 const days = Array.from({ length: 14 }, (_, i) => daysBefore(today, i)).filter((d) => d.slice(0, 7) === today.slice(0, 7));

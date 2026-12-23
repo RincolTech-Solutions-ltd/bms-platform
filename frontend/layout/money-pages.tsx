@@ -23,7 +23,7 @@ import { layoutRouter } from './router';
 const me = { ...mockMe('admin'), tours: { 'tours-off': { status: 'dismissed', version: 1 } } } as unknown as Me;
 const branch = me.branches?.[0]?.id ?? '';
 const today = businessToday();
-const from = daysBefore(today, 30);
+const from = daysBefore(today, 29);
 const scope = [branch];
 // Fourteen categories in this month, so the Expenses list (shop chosen, newest month open) runs past a phone's screen.
 const expenses: Expense[] = Array.from({ length: 14 }, (_, i) => ({
