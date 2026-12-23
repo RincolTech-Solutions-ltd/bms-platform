@@ -40,7 +40,7 @@ export default {
         await d.tap(d.page.getByRole('button', { name: 'Add a charge' }));
         await d.choose(d.page.getByLabel('Kind of charge 2'), 'Clearing');
         await d.type(d.page.getByLabel('Amount of charge 2'), '50000');
-        await d.see(d.page.getByText('The charges come to UGX 200,000.').first(), 'the charges come to 200,000');
+        await d.see(d.page.getByTestId('landed-charges-total').filter({ hasText: 'The charges come to UGX 200,000' }), 'the charges come to 200,000');
       },
     },
     {

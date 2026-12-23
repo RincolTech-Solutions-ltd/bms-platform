@@ -156,7 +156,7 @@ function Cards({ me, focus, onFocus }: { me: Me; focus: string | null; onFocus: 
 
 /** A statement line: its words with a "?" and the amount; `less` writes it as taken off. */
 function Line({ tip, minor, money, less = false, strong = false, extra }: { tip: HelpTipKey; minor: number; money: (m: number) => string; less?: boolean; strong?: boolean; extra?: ReactNode }) {
-  const amount = less ? `less ${money(minor)}` : money(minor);
+  const amount = <Amounts>{less ? `less ${money(minor)}` : money(minor)}</Amounts>;
   return (
     <div className={`lp-line${strong ? ' lp-line-total' : ''}`}>
       <dt>{HELP_TIPS[tip].label} <HelpTip tip={tip} /></dt>
@@ -194,7 +194,7 @@ export function StatementView({ statement, title }: { statement: LendingStatemen
         />
         <div className="lp-line lp-line-total">
           <dt>{HELP_TIPS.lendingNetIncome.label} <HelpTip tip="lendingNetIncome" /></dt>
-          <dd className="num"><strong>{net}</strong></dd>
+          <dd className="num"><strong><Amounts>{net}</Amounts></strong></dd>
         </div>
       </dl>
       <dl className="lp-lines lp-context">

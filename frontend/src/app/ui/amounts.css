@@ -30,8 +30,7 @@
 }
 
 /* A row of a card: the amount keeps its width and the name beside it wraps. */
-.rt-row > *:has(> .amount:only-child),
-.rt-row > .num {
+.rt-row > *:has(> .amount:only-child) {
   min-width: min-content;
 }
 
