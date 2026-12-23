@@ -53,7 +53,7 @@ const refresh: TourStep = {
   id: 'refresh',
   target: 'refresh',
   title: 'Get the latest figures',
-  body: 'Tap the round arrow at the top, just before Search, to load the latest figures on this page. On a phone it is in your menu at the top right on Home and on the lists. The installed app has no reload button.',
+  body: 'Tap the round arrow at the top, just before Search, to load the latest figures on this page. On a phone some pages, such as Home, have it in your menu at the top right. The installed app has no reload button.',
 };
 
 // The Notifications and app page (ADR-050): install BMS as an app and turn on notifications on this device. Everyone signed in has it.
@@ -117,7 +117,7 @@ const search: TourStep = {
   id: 'search',
   target: 'feature-search',
   title: 'Find any screen',
-  body: 'Tap Search at the top and type what you want to do, like sell, buy stock, expenses or owe. Tap the screen to open it. On a laptop, press / or Ctrl and K (Cmd and K on a Mac). On a phone it is also at the top of More. On a phone it is in your menu at the top right on Home and on the lists.',
+  body: 'Tap Search at the top and type what you want to do, like sell, buy stock, expenses or owe. Tap the screen to open it. On a laptop, press / or Ctrl and K (Cmd and K on a Mac). On a phone it is also at the top of More. Phone pages such as Home have it in the menu at the top right.',
 };
 
 /**

@@ -36,7 +36,7 @@ rather than an icon that has to be learned.
 5. **The shop is always named.** The shop decides what every figure means. While the bar is away its name stands in a line over
    the headings, with Offline and the number waiting when there is something to say. A grouped list opened into a shop names it.
 6. **Reduced motion: nothing slides.** The bar and the chips scroll away with the page and are at its top, and the search, the
-   shop's name and the headings stay.
+   shop's name and the headings stay. On a page with no search (decisions 11 and 12) the bar itself stays.
 7. **A line per item, as on Prices and stock** (`item-lines.tsx`, shared by both). A tap opens what the card held: the category,
    each shop's quantity, Open the item and Correct. Where the item is when none is here stays on the line itself.
    With one shop's list on screen, choosing another shop never shows the last one's lines under the new name.
