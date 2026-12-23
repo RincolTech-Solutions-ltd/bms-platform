@@ -2104,7 +2104,7 @@
     {
       "key": "tokensADay",
       "label": "the daily limit",
-      "text": "Counted in tokens, which measure how much the assistant reads and writes. It stops for the day when it reaches this limit.",
+      "text": "Tokens measure how much the assistant reads and writes. It stops for the day when it reaches this limit.",
       "path": "/staff/assistant"
     }
   ]

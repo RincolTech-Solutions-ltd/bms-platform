@@ -414,9 +414,45 @@ describe('Ask your business', () => {
       fireEvent.click(screen.getByRole('button', { name: 'This answer is wrong' }));
       page.unmount();
       expect(server.wrong).toHaveBeenCalledTimes(1);
+      window.dispatchEvent(new Event('pagehide'));
+      expect(server.wrong).toHaveBeenCalledTimes(1);
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('keeps the focus on Undo, on the button after it, and never drops it to the top of the page', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      server.wrong.mockResolvedValue(true);
+      show();
+      await type('who is late');
+      const mark = () => screen.getByRole('button', { name: 'This answer is wrong' });
+      await screen.findByRole('button', { name: 'This answer is wrong' });
+      const press = (b: HTMLElement) => { b.focus(); fireEvent.click(b); };
+      press(mark());
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Undo' }));
+      press(screen.getByRole('button', { name: 'Undo' }));
+      expect(document.activeElement).toBe(mark());
+      press(mark());
+      await act(() => vi.advanceTimersByTimeAsync(UNDO_MS));
+      await screen.findByText(/We have noted that this answer is wrong/);
+      expect(document.activeElement?.className).toBe('ask-wrong');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each(['visibilitychange', 'pagehide'])('sends a mark once, at once, when the app is put away or closed (%s)', async (event) => {
+    server.wrong.mockResolvedValue(true);
+    show();
+    await type('who is late');
+    fireEvent.click(await screen.findByRole('button', { name: 'This answer is wrong' }));
+    const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    await act(async () => { (event === 'pagehide' ? window : document).dispatchEvent(new Event(event)); });
+    await act(async () => { window.dispatchEvent(new Event('pagehide')); });
+    expect(server.wrong).toHaveBeenCalledTimes(1);
+    hidden.mockRestore();
   });
 
   it('switches off what asks or marks while a question runs, each in its place, and hears no second tap of the same finger', async () => {
@@ -439,6 +475,11 @@ describe('Ask your business', () => {
       const loan = screen.getByRole('link', { name: /^Call Test Borrower 01/ });
       expect(fireEvent.click(loan, { detail: 1 })).toBe(false);
       await waitFor(() => expect(server.ask).toHaveBeenCalledTimes(2));
+      // Stop is heard from the start.
+      const stop = vi.spyOn(AbortController.prototype, 'abort');
+      fireEvent.click(screen.getByRole('button', { name: 'Stop' }), { detail: 1 });
+      expect(stop).toHaveBeenCalled();
+      stop.mockRestore();
       await two.give(answer({ question_id: 'q-2' }));
       const shown = within(await screen.findByRole('article', { name: 'Answer to: Is late money growing?' }));
       const wrong = shown.getByRole('button', { name: 'This answer is wrong' }) as HTMLButtonElement;

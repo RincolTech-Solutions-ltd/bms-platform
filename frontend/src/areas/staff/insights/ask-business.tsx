@@ -199,30 +199,59 @@ function Wrong({ questionId, disabled }: { questionId: string; disabled: boolean
     const soon = setTimeout(() => mutate(), UNDO_MS);
     return () => clearTimeout(soon);
   }, [marked, mutate]);
-  useEffect(() => () => {
-    if (unsent.current) void askBusiness.wrong(questionId).catch(() => undefined);
-  }, [questionId]);
-  if (wrong.isSuccess) {
+  useEffect(() => {
+    // Closed or put away: it said "Marked as wrong", so it is sent now.
+    const away = () => {
+      if (document.visibilityState !== 'hidden' || !unsent.current) return;
+      unsent.current = false;
+      mutate();
+    };
+    const closed = () => {
+      if (!unsent.current) return;
+      unsent.current = false;
+      void askBusiness.wrong(questionId).catch(() => undefined);
+    };
+    document.addEventListener('visibilitychange', away);
+    window.addEventListener('pagehide', closed);
+    return () => {
+      document.removeEventListener('visibilitychange', away);
+      window.removeEventListener('pagehide', closed);
+      closed();
+    };
+  }, [questionId, mutate]);
+  // The button that was pressed goes away: the focus goes to the one in its place, never to the top of the page.
+  const place = useRef<HTMLDivElement>(null);
+  const pressed = useRef(false);
+  const shows = wrong.isSuccess ? 'said' : marked && wrong.isIdle ? 'undo' : 'mark';
+  useEffect(() => {
+    if (!pressed.current || (document.activeElement && document.activeElement !== document.body)) return;
+    (place.current?.querySelector('button') ?? place.current)?.focus({ preventScroll: true });
+  }, [shows]);
+  return <div ref={place} className="ask-wrong" tabIndex={-1}>{state()}</div>;
+
+  function state() {
+    if (wrong.isSuccess) {
+      return (
+        <p className="hint" role="status">
+          {wrong.data ? 'Thank you. We have noted that this answer is wrong and will look at how it was found.' : 'We could not mark this answer. Ask again and mark the new one.'}
+        </p>
+      );
+    }
+    if (marked && wrong.isIdle) {
+      return (
+        <div className="ask-undo">
+          <span role="status">Marked as wrong.</span>
+          <button type="button" className="btn-ghost btn-sm" onClick={() => setMarked(false)}>Undo</button>
+        </div>
+      );
+    }
     return (
-      <p className="hint" role="status">
-        {wrong.data ? 'Thank you. We have noted that this answer is wrong and will look at how it was found.' : 'We could not mark this answer. Ask again and mark the new one.'}
-      </p>
+      <>
+        <BusyButton type="button" className="btn-ghost btn-sm" busy={wrong.isPending} disabled={disabled} onClick={() => { pressed.current = true; if (wrong.isError) wrong.mutate(); else setMarked(true); }}>This answer is wrong</BusyButton>
+        {wrong.isError && <p role="alert" className="alert alert-danger">{wrong.error instanceof Error ? wrong.error.message : 'Could not send that. Try again in a moment.'}</p>}
+      </>
     );
   }
-  if (marked && wrong.isIdle) {
-    return (
-      <div className="ask-undo">
-        <span role="status">Marked as wrong.</span>
-        <button type="button" className="btn-ghost btn-sm" onClick={() => setMarked(false)}>Undo</button>
-      </div>
-    );
-  }
-  return (
-    <>
-      <BusyButton type="button" className="btn-ghost btn-sm" busy={wrong.isPending} disabled={disabled} onClick={() => (wrong.isError ? wrong.mutate() : setMarked(true))}>This answer is wrong</BusyButton>
-      {wrong.isError && <p role="alert" className="alert alert-danger">{wrong.error instanceof Error ? wrong.error.message : 'Could not send that. Try again in a moment.'}</p>}
-    </>
-  );
 }
 
 const sentence = (question: string) => question.charAt(0).toUpperCase() + question.slice(1);
@@ -428,7 +457,10 @@ function AskBox({ place }: { place: 'home' | 'insights' | 'help' }) {
   }, [gaveUp]);
   const notYet = (e: MouseEvent) => {
     // A finger only: a key or a screen reader presses what it is on, wherever that has gone.
-    if (e.detail === 0 || Date.now() >= settled.current || !answers.current?.contains(e.target as Node)) return;
+    const on = e.target as Element;
+    if (e.detail === 0 || Date.now() >= settled.current || !answers.current?.contains(on)) return;
+    // Stop is heard from the start.
+    if (on.closest('.ask-work')) return;
     e.preventDefault();
     e.stopPropagation();
   };

@@ -340,6 +340,7 @@ dialog h2 {
 
 .ask-copy button,
 .ask-answer > button,
+.ask-wrong > button,
 .ask-work button {
   min-height: var(--tap);
 }
@@ -359,6 +360,10 @@ dialog h2 {
 .ask-work-now button {
   flex: none;
   margin-left: auto;
+}
+
+.ask-wrong:focus {
+  outline: none;
 }
 
 /* Undo stands on the right, away from the finger that has just marked the answer. */
