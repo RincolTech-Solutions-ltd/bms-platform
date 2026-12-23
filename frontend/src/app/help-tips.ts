@@ -77,8 +77,8 @@ export const HELP_TIPS = {
   },
   // Issue #798 (rule 3 of #336): the words left without a tip by the audit.
   tokensADay: {
-    label: 'Tokens a day',
-    text: 'Tokens measure how much the assistant reads and writes. It stops for the day when it reaches this limit.',
+    label: 'the daily limit',
+    text: 'Counted in tokens, which measure how much the assistant reads and writes. It stops for the day when it reaches this limit.',
   },
   kyc: {
     label: 'KYC',

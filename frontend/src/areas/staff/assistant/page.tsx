@@ -142,7 +142,7 @@ export function AssistantCaps({ saved, asked, busy, error, onSave }: { saved: Ad
           if (valid && !busy) onSave(Number(tokens.trim()));
         }}
       >
-        <div className="help-tip-heading"><label htmlFor="assistant-token-cap">Tokens a day</label> <HelpTip tip="tokensADay" /></div>
+        <div className="help-tip-heading"><label htmlFor="assistant-token-cap">{asked ? 'Most that Explain this may use in a day' : 'Most the assistant may use in a day'}</label> <HelpTip tip="tokensADay" /></div>
         <input id="assistant-token-cap" inputMode="numeric" value={tokens} onChange={(e) => setTokens(e.target.value)} aria-invalid={!valid} />
         {!valid && <p role="alert" className="field-error">Use a whole number, 0 or more.</p>}
         {error && <p role="alert" className="alert alert-danger">{error}</p>}
