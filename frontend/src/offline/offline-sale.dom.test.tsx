@@ -53,7 +53,7 @@ const { RecordSale } = await import('../areas/staff/retail/sale');
 const { OfflineProvider, othersOnPhone, waitingNow } = await import('./offline-context');
 const { SyncStatus } = await import('./sync-status');
 const { testOffline } = await import('./test-kit');
-const { setAccessToken } = await import('../auth/session');
+const { getAccessToken, refreshSession, setAccessToken } = await import('../auth/session');
 const { RetailError } = await import('../api/retail');
 
 const seller = mockMe('sales');
@@ -73,6 +73,9 @@ function screenWith(offline: ReturnType<typeof testOffline>, me = seller) {
     </QueryClientProvider>,
   );
 }
+
+/** Our API's own 401. */
+const refusal = () => new Response('{"code":"unauthenticated"}', { status: 401, headers: { 'content-type': 'application/problem+json', 'Bms-Build': 'test' } });
 
 /** Online: finds the bulb, adds it and presses Record sale. */
 async function addBulbAndRecord() {
@@ -396,17 +399,17 @@ describe('Record a sale offline', () => {
   // JUSTIFICATION-A3: a new test the review asks for (#769), not a mechanism.
   it.each([
     ['slow', true],
-    ['failed', false],
+    ['refused', false],
   ])('through the real client, a 401 with a %s refresh is never kept and says to sign in (issue #769)', async (_kind, slow) => {
     // The real retail.createSale and api client: a write answered 401 is refreshed once inside the client (issue #1347), and
-    // neither a slow nor a failed refresh can put the sale in the outbox: the sale is not sent again and the form says to sign in.
+    // neither a slow nor a refused refresh can put the sale in the outbox: the sale is not sent again and the form says to sign in.
     // The expired token stays in memory meanwhile, so only the client's word that the sale waits on the refresh keeps it off
     // the phone in the slow case.
     const real = await vi.importActual<typeof import('../api/retail')>('../api/retail');
     createSale.mockImplementation((body: never, key: string) => real.retail.createSale(body, key));
     listProducts.mockResolvedValue([bulb]);
     let release: (r: Response) => void = () => undefined;
-    const refresh = () => (slow ? new Promise<Response>((resolve) => (release = resolve)) : noNetwork());
+    const refresh = () => (slow ? new Promise<Response>((resolve) => (release = resolve)) : Promise.resolve(refusal()));
     const urls: string[] = [];
     vi.mocked(fetch).mockImplementation(async (input) => {
       const url = input instanceof Request ? input.url : String(input);
@@ -431,11 +434,35 @@ describe('Record a sale offline', () => {
       expect(urls.some((u) => u.includes('/auth/refresh'))).toBe(true);
     } finally {
       // The rotation held in flight ends (refused), so the next test starts with none.
-      release(new Response('{}', { status: 401 }));
+      release(refusal());
       await waitFor(() => expect(urls.filter((u) => u.endsWith('/api/v1/retail/sales'))).toHaveLength(1));
       setAccessToken(null);
       vi.mocked(fetch).mockImplementation(noNetwork);
     }
+  });
+
+  it.each([
+    ['gets no answer', noNetwork],
+    ['fails on our server', async () => new Response('{"code":"internal_error"}', { status: 500, headers: { 'content-type': 'application/problem+json', 'Bms-Build': 'test' } })],
+  ])('keeps the sale when it is answered 401 and the refresh %s: nobody ended the session (ADR-222)', async (_kind, refresh) => {
+    const real = await vi.importActual<typeof import('../api/retail')>('../api/retail');
+    createSale.mockImplementation((body: never, key: string) => real.retail.createSale(body, key));
+    listProducts.mockResolvedValue([bulb]);
+    vi.mocked(fetch).mockImplementation(async (input) => ((input instanceof Request ? input.url : String(input)).includes('/auth/refresh') ? refresh() : refusal()));
+    // Opened on the saved profile, or a token that ran out: either way no session was refused.
+    for (const token of [null, 'test-token-expired']) {
+      setAccessToken(token);
+      const offline = testOffline(seller, { online: true, catalogue });
+      if (!offline) throw new Error('a seller sells offline');
+      screenWith(offline);
+      await addBulbAndRecord();
+      expect(await screen.findByText('Sale saved on this phone')).toBeTruthy();
+      expect(screen.queryByText(/Your session has ended/)).toBeNull();
+      expect(offline.engine.snapshot().items).toHaveLength(1);
+      cleanup();
+      sessionStorage.clear();
+    }
+    vi.mocked(fetch).mockImplementation(noNetwork);
   });
 
   // JUSTIFICATION-A3: a new test the review asks for (#769), not a mechanism.
@@ -455,7 +482,9 @@ describe('Record a sale offline', () => {
     sessionStorage.clear();
 
     // A refused refresh left no session, then the network fails: still never kept as saved.
-    setAccessToken(null);
+    vi.mocked(fetch).mockResolvedValueOnce(refusal());
+    await refreshSession();
+    expect(getAccessToken()).toBeNull();
     createSale.mockReset();
     createSale.mockRejectedValue(new TypeError('Failed to fetch'));
     screenWith(offline);

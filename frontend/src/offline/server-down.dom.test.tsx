@@ -50,13 +50,13 @@ const token = `${part({ alg: 'none' })}.${part({ sub: me.user_id })}.sig`;
 const cloudflare = (status = 530) => new Response('<!DOCTYPE html><title>Error 1033</title>', { status, headers: { 'content-type': 'text/html; charset=UTF-8' } });
 const ours = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': status < 400 ? 'application/json' : 'application/problem+json', 'Bms-Build': 'test', Date: new Date().toUTCString() } });
 
-/** The server when it is up: each write is recorded once by its key. `refused`: it no longer takes this person's cookie. */
-function up(refused = false) {
+/** The server when it is up: each write is recorded once by its key. `refresh`: what it says to this person's cookie. */
+function up(refresh: 'ok' | 'refused' | 'failing' = 'ok') {
   const recorded = { sales: new Map<string, unknown>(), purchases: new Map<string, unknown>() };
   server.answer = async (request) => {
     const path = new URL(request.url).pathname;
     if (path === '/healthz') return ours(200, { status: 'UP' });
-    if (path === '/api/v1/auth/refresh') return refused ? ours(401, { code: 'unauthenticated' }) : ours(200, { access_token: token });
+    if (path === '/api/v1/auth/refresh') return refresh === 'refused' ? ours(401, { code: 'unauthenticated' }) : refresh === 'failing' ? ours(500, { code: 'internal_error' }) : ours(200, { access_token: token });
     if (path === '/api/v1/me') return ours(200, me);
     const kind = path === '/api/v1/retail/sales' ? 'sales' : path === '/api/v1/retail/purchases' ? 'purchases' : null;
     if (kind && request.method === 'POST') {
@@ -110,6 +110,14 @@ afterEach(() => {
   setAccessToken(null);
 });
 
+async function sellBulb(press: string | RegExp) {
+  fireEvent.change(await screen.findByRole('combobox', { name: 'Find an item by name, code or category' }, SLOW), { target: { value: 'bulb' } });
+  fireEvent.click(await screen.findByRole('option', { name: /^Test Bulb 9W/ }));
+  const save = screen.getByRole('button', { name: press });
+  await waitFor(() => expect(save.getAttribute('data-not-ready')).not.toBe('true'));
+  fireEvent.click(save);
+}
+
 describe('the server is off and the phone has internet', () => {
   it('opens cold, sells and buys stock, and both arrive once when the server is back', async () => {
     await morning();
@@ -119,11 +127,7 @@ describe('the server is off and the phone has internet', () => {
     // A sale, as on any day.
     await screen.findByTestId('offline-note', {}, SLOW);
     expect(router.state.location.pathname).toBe('/staff/retail/sale');
-    fireEvent.change(await screen.findByRole('combobox', { name: 'Find an item by name, code or category' }), { target: { value: 'bulb' } });
-    fireEvent.click(await screen.findByRole('option', { name: /^Test Bulb 9W/ }));
-    const save = screen.getByRole('button', { name: 'Save on this phone' });
-    await waitFor(() => expect(save.getAttribute('data-not-ready')).not.toBe('true'));
-    fireEvent.click(save);
+    await sellBulb('Save on this phone');
     await screen.findByTestId('receipt-number', {}, SLOW);
 
     // Stock bought: the form left half filled in this tab, then saved.
@@ -144,12 +148,24 @@ describe('the server is off and the phone has internet', () => {
     expect(router.state.location.pathname).toBe('/staff/retail/restock');
   });
 
+  it('our server answers but cannot say whether the session lives: the sale stays on the phone and goes by itself', async () => {
+    await morning();
+    up('failing');
+    const router = open('/staff/retail/sale');
+    await sellBulb(/^(Record sale|Save on this phone)/);
+    await screen.findByTestId('receipt-number', {}, SLOW);
+    expect(screen.queryByText(/Your session has ended/)).toBeNull();
+    expect(router.state.location.pathname).toBe('/staff/retail/sale');
+    const recorded = up();
+    await waitFor(() => expect(recorded.sales.size).toBe(1), { timeout: 45_000 });
+  });
+
   it('a session the server ended meanwhile goes to Sign in once the server says so', async () => {
     await morning();
     down();
     const router = open('/staff/retail/sale');
     await screen.findByTestId('offline-note', {}, SLOW);
-    up(true);
+    up('refused');
     await act(async () => { window.dispatchEvent(new Event('online')); });
     await waitFor(() => expect(router.state.location.pathname).toBe('/sign-in'), SLOW);
   });

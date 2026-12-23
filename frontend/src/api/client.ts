@@ -1,6 +1,6 @@
 import createClient, { type Middleware } from 'openapi-fetch';
 import { clientBuildHeader, forceUpdate, updater } from '../app/auto-update';
-import { getAccessToken, refreshSession, subjectOf, tenantHeaders } from '../auth/session';
+import { getAccessToken, refreshFailedOffline, refreshSession, subjectOf, tenantHeaders } from '../auth/session';
 import { REQUEST_DEADLINE_MS, WRITE_DEADLINE_MS, noteRequestAnswered, noteRequestTimedOut, noteServerUnreachable } from '../offline/connectivity';
 import { notOurServer } from '../offline/reach';
 import { APP_UPDATING, APP_UPDATING_CHECK, APP_UPDATING_MAYBE_SAVED } from './retail-errors';
@@ -103,7 +103,9 @@ const auth: Middleware = {
     } finally {
       awaitSignIn(key, -1);
     }
-    if (!renewed) return response;
+    // The refresh got no real answer (ADR-222): whether the session lives is not known, and the 401 proves nothing was saved, so this
+    // reads as not reached, never as "Your session has ended".
+    if (!renewed) return refreshFailedOffline() ? updating(503, wordsFor(request)) : response;
     // A write goes again only under the same person's sign-in (issue #852): a refresh in this browser may bring another
     // person's session, and a write that went out with no token, or one this page cannot read, is left to its own screen or
     // the outbox to send.

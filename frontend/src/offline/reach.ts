@@ -5,6 +5,11 @@
 /** What a person is told when the server cannot be reached and nothing on the phone can stand in for it. */
 export const UNREACHABLE_WORDS = 'BMS cannot be reached right now. Your work on this phone is safe. Try again in a few minutes.';
 
+/** True for a refusal our own API made: the only answer that may end a session. A failure or "too many tries" is none. */
+export function ourRefusal(response: Response): boolean {
+  return Boolean(response.headers?.get('Bms-Build')) && response.status >= 400 && response.status < 500 && ![408, 425, 426, 429].includes(response.status);
+}
+
 /** True for an answer somebody else gave in our API's place. Every answer of the API itself carries `Bms-Build` (ADR-088). */
 export function notOurServer(response: Response): boolean {
   if (response.headers?.get('Bms-Build')) return false;

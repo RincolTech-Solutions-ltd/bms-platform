@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getAccessToken, refreshFailedOffline, refreshSession, setAccessToken } from '../auth/session';
+import { cancelPendingLogout, getAccessToken, refreshFailedOffline, refreshSession, setAccessToken } from '../auth/session';
 import { applyOutcome, classify, MAX_SERVER_TRIES, type OutboxItem } from './outbox';
 import { browserConnectivity, noteServerUnreachable } from './connectivity';
 import { notOurServer } from './reach';
@@ -8,6 +8,9 @@ import { notOurServer } from './reach';
 
 const page = (status: number, headers: Record<string, string> = {}) => new Response('<html></html>', { status, headers: { 'content-type': 'text/html', ...headers } });
 const json = (status: number, headers: Record<string, string> = {}) => new Response('{"code":"x"}', { status, headers: { 'content-type': 'application/problem+json', ...headers } });
+/** What a proxy or a tunnel may answer in plain text. */
+const text = (status: number) => new Response('error code: 1020', { status, headers: { 'content-type': 'text/plain' } });
+const OURS = { 'Bms-Build': 'abc1234' };
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -24,7 +27,7 @@ it('tells our API from whoever answers in its place', () => {
 });
 
 describe('the session', () => {
-  it.each([page(530), page(502), page(200), page(401), json(500), json(503), json(429)])('is kept when the refresh gets %o', async (answer) => {
+  it.each([page(530), page(502), page(200), page(401), text(403), new Response(null, { status: 404 }), json(401), json(500, OURS), json(429, OURS)])('is kept when the refresh gets %o', async (answer) => {
     setAccessToken('held');
     vi.stubGlobal('fetch', vi.fn(async () => answer));
     expect(await refreshSession()).toBe(false);
@@ -32,12 +35,28 @@ describe('the session', () => {
     expect(getAccessToken()).toBe('held');
   });
 
-  it('ends on our API\'s own 401', async () => {
+  it.each([401, 404])('ends on our API\'s own %i', async (status) => {
     setAccessToken('held');
-    vi.stubGlobal('fetch', vi.fn(async () => json(401)));
+    vi.stubGlobal('fetch', vi.fn(async () => json(status, OURS)));
     expect(await refreshSession()).toBe(false);
     expect(refreshFailedOffline()).toBe(false);
     expect(getAccessToken()).toBeNull();
+  });
+
+  it('ignores a refresh still on its way when somebody starts to sign in', async () => {
+    let answer: (r: Response) => void = () => undefined;
+    const sent: AbortSignal[] = [];
+    vi.stubGlobal('fetch', vi.fn((_: string, init: RequestInit) => {
+      if (init.signal) sent.push(init.signal);
+      return new Promise<Response>((resolve) => (answer = resolve));
+    }));
+    const before = refreshSession(true);
+    cancelPendingLogout();
+    expect(sent[0]?.aborted).toBe(true);
+    setAccessToken('the-new-person');
+    answer(new Response('{"access_token":"the-person-before"}', { headers: { 'content-type': 'application/json', ...OURS } }));
+    await before;
+    expect(getAccessToken()).toBe('the-new-person');
   });
 });
 

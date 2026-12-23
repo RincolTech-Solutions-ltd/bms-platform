@@ -9,7 +9,7 @@ import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { RetailError, retail, type Product, type ResolvedLine, type Sale, type SalePayment, type SaleRequest } from '../../../api/retail';
 import { droppedConnection, waitingOnSignIn } from '../../../api/client';
 import { retailMessage } from '../../../api/retail-errors';
-import { getAccessToken } from '../../../auth/session';
+import { getAccessToken, refreshFailedOffline } from '../../../auth/session';
 import { mayKeepOnPhone, offlineProblem, offlineSale } from '../../../offline/catalogue';
 import { NoAnswer, SALE_ANSWER_MS, answerWithin } from '../../../offline/connectivity';
 import { useKeptRecords, useOffline, useOnline, useOutbox } from '../../../offline/offline-context';
@@ -427,7 +427,8 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
         // With no session left (a refused refresh, a sign-out), or a 401 whose refresh has not answered in time, the sale is
         // never kept as saved: the person is told to sign in. The request may still be recorded (a late refresh sends it once
         // more under the same key), so the form stays locked (`sent` kept) and Try again sends the same sale.
-        if (!getAccessToken() || waitingOnSignIn(key)) {
+        // No token because the refresh got no real answer (ADR-222) is no ended session: the sale is kept.
+        if ((!getAccessToken() && !refreshFailedOffline()) || waitingOnSignIn(key)) {
           await answered();
           throw new Error(`${retailMessage({ code: 'unauthenticated' }, 401)} Then tap Try again: the same sale is sent, never twice.`);
         }
