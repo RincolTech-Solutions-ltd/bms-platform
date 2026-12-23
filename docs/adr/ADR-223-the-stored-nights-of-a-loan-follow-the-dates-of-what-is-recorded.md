@@ -1,4 +1,4 @@
-# ADR-222: The stored nights of a loan follow the dates of what is recorded
+# ADR-223: The stored nights of a loan follow the dates of what is recorded
 
 ## Status: Accepted
 

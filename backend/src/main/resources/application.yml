@@ -416,7 +416,7 @@ bms:
   # tests switch it off so that a tick never charges penalties on a test's loans, and drive the run themselves.
   lending:
     arrears-job-enabled: ${BMS_LENDING_ARREARS_JOB_ENABLED:true}
-    # Works every stored night of every lender out again, once for each business (issue #1443, ADR-222); what it changed is kept
+    # Works every stored night of every lender out again, once for each business (issue #1443, ADR-223); what it changed is kept
     # in lending_snapshot_rewrites. Off by default. Nights that go wrong from now on are put right without it.
     snapshots:
       rewrite-all: ${BMS_LENDING_SNAPSHOTS_REWRITE_ALL:false}

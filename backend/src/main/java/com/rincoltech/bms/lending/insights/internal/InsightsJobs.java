@@ -26,7 +26,7 @@ class InsightsJobs {
                         tenantJobs.forEachActiveTenantWithModule(SNAPSHOT, "lending", tenantId -> snapshots.nightly()));
     }
 
-    /** Every two minutes: stored nights that something recorded with an earlier date has made wrong (ADR-222). */
+    /** Every two minutes: stored nights that something recorded with an earlier date has made wrong (ADR-223). */
     @Bean
     RecurringTask<Void> insightsRewrite(SnapshotRewriter rewriter) {
         return Tasks.recurring(REWRITE, Schedules.fixedDelay(Duration.ofMinutes(2)))

@@ -1,4 +1,4 @@
--- V196: the stored nights of a loan follow the dates of what is recorded (issue #1443, ADR-222). Additive only.
+-- V196: the stored nights of a loan follow the dates of what is recorded (issue #1443, ADR-223). Additive only.
 --
 -- lending_loan_daily_snapshots held what had been typed in by each night: a payment entered on the 20th for the 5th left the
 -- nights between them late for ever. Now whatever changes a loan's past leaves a mark, "this loan, from this day", in the same

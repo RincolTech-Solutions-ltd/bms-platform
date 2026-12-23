@@ -323,7 +323,7 @@ class FlowFigures {
 
     /**
      * For each loan: the member, the penalties outstanding today, the last repayment on or before {@code date} (one
-     * that was reversed excluded, whenever it was: ADR-222), the last collection action
+     * that was reversed excluded, whenever it was: ADR-223), the last collection action
      * logged on or before it (by the business date in
      * {@code zone}), and the earliest promise to pay made by then and not settled by then.
      */

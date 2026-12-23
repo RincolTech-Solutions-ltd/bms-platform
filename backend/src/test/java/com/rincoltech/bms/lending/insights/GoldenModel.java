@@ -209,7 +209,7 @@ public final class GoldenModel {
     }
 
     /**
-     * Loans active at the end of {@code d}, by the dates of the money (ADR-222): a payment counts from its value date with the split
+     * Loans active at the end of {@code d}, by the dates of the money (ADR-223): a payment counts from its value date with the split
      * it has now, so a reversed one never counts, and what was waived or rebated later was owed then. What was paid is walked over
      * the instalments, the oldest first.
      */

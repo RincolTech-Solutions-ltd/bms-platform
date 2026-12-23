@@ -428,7 +428,7 @@ class LendingCollectionsReportsIT extends LendingBookSupport {
         UUID user = UUID.randomUUID();
         JsonNode file = file(f, user, ALL, run(f, user, ALL, ARREARS, Map.of("as_at", "2026-10-06"), "json"));
         // On 6 Oct CL02 was not yet late (its item fell due that day), and LT01 owed 300,000: the 10,000 of 3 Oct was
-        // reversed on the 7th, so it counts on no day and is nobody's last repayment (ADR-222). Penalties are blank,
+        // reversed on the 7th, so it counts on no day and is nobody's last repayment (ADR-223). Penalties are blank,
         // and so is their total.
         assertThat(rows(table(file, "arrears")))
                 .containsExactly(

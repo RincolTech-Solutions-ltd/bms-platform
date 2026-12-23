@@ -27,7 +27,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Issue #1443, ADR-222: whatever is recorded with an earlier date, every stored night ends as {@link GoldenModel} works it out from
+ * Issue #1443, ADR-223: whatever is recorded with an earlier date, every stored night ends as {@link GoldenModel} works it out from
  * the raw rows, which shares no code with the statement under test.
  */
 @Import(MovableClockConfig.class)

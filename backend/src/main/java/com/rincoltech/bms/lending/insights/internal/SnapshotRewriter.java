@@ -19,7 +19,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Puts right the stored nights of loans whose past was changed (issue #1443, ADR-222). The database marks a loan, from a day, in the
+ * Puts right the stored nights of loans whose past was changed (issue #1443, ADR-223). The database marks a loan, from a day, in the
  * transaction that records a payment, a reversal, a waiver, a write-off, a renewal or a bring-in with an earlier date; here the
  * marked nights are worked out again, one business at a time, each batch in a transaction of its own that takes its marks away. A
  * batch that fails leaves its marks, and one run twice changes nothing.

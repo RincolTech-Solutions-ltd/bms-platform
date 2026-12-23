@@ -15,7 +15,7 @@ import org.springframework.stereotype.Repository;
  * section 14.3). Two readings of the same rule: {@link #live} from the paid columns of the
  * schedule items, for today; {@link #standing} from the schedule and the allocation rows dated by the
  * value date of the payment they belong to, for any past date (the stored nights, their correction, and what was late on a past
- * day: ADR-222). A test checks that both agree on today.
+ * day: ADR-223). A test checks that both agree on today.
  */
 @Repository
 class Positions {
@@ -190,7 +190,7 @@ class Positions {
     // readings of it (one day, a night, many nights of some loans) differ only in the pairs they ask for.
     /**
      * What each loan owed at the end of a night, for the pairs that {@code asked} selects ({@code loan_id}, {@code night}), as the
-     * common table expressions of a statement that ends in {@code standing} (ADR-222): principal and interest still to pay, what was
+     * common table expressions of a statement that ends in {@code standing} (ADR-223): principal and interest still to pay, what was
      * late, and the oldest day not paid. It follows the dates of the money and not the day it was typed in. A payment counts from its
      * value date with the split it has now, so one that was reversed counts on no day; what was waived, or rebated at an early
      * settlement, was owed before that. Payments go to the oldest instalments first, so the first day not paid is where what fell
@@ -310,7 +310,7 @@ class Positions {
 
     /**
      * Works out again the nights of these loans, each from its day up to {@code last}, the last night stored, and puts right those
-     * that differ (ADR-222). A night that is there keeps its branch, officer and product, which are those of that night; run twice,
+     * that differ (ADR-223). A night that is there keeps its branch, officer and product, which are those of that night; run twice,
      * the second time changes nothing.
      */
     Rewritten rewrite(List<UUID> loans, List<LocalDate> from, LocalDate last) {

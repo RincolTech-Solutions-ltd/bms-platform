@@ -93,7 +93,7 @@ class InsightsGoldenIT extends IntegrationTest {
         seeder.seed(b.slug());
         reversedTxn = reverseARepaymentWithALaterOne(a);
         // The reversal takes the payment back from the day it was made on: the nights since then are put right
-        // (ADR-222).
+        // (ADR-223).
         assertThat(StoredNights.work(context, a.tenantId())).isPositive();
         ma = GoldenModel.load(a.tenantId());
         mb = GoldenModel.load(b.tenantId());

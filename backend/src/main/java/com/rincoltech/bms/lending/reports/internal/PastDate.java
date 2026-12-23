@@ -2,7 +2,7 @@ package com.rincoltech.bms.lending.reports.internal;
 
 import com.rincoltech.bms.core.reporting.ReportOutput;
 
-/** What a report of the loan book on a past date says of itself: the figures follow what is recorded later (ADR-222). */
+/** What a report of the loan book on a past date says of itself: the figures follow what is recorded later (ADR-223). */
 final class PastDate {
 
     static final String NOTE =

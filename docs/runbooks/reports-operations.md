@@ -166,7 +166,7 @@ SELECT week_of, status, attached, reason, finished_at FROM data_export_weekly OR
 A workbook over `BMS_DATA_EXPORT_ATTACH_MAX_BYTES` (5 MiB) goes as a link to Business set-up, not as a file (the card says
 "sent ... as a link"). The Owner can always make a full copy with Download my data.
 
-## Stored nights of loans (ADR-222)
+## Stored nights of loans (ADR-223)
 
 `lending.insights-snapshot` (00:45) writes a night for every running loan. `lending.insights-rewrite` (every two minutes) works out
 again the nights of a loan for which something was recorded with an earlier date. For a few minutes after two weeks of older payments
@@ -177,7 +177,7 @@ business: look for `lending.insights-rewrite failed` in the log.
 SELECT tenant_id, count(*), min(created_at) FROM lending_snapshot_marks GROUP BY 1 ORDER BY 3;   -- as bms_owner
 ```
 
-**Once, for the nights stored before ADR-222:** set `BMS_LENDING_SNAPSHOTS_REWRITE_ALL=true` and `docker compose up -d api`. Each lender
+**Once, for the nights stored before ADR-223:** set `BMS_LENDING_SNAPSHOTS_REWRITE_ALL=true` and `docker compose up -d api`. Each lender
 is taken once; payments typed in meanwhile go first. The log says `stored nights of the whole book rewritten` for each, and the table
 keeps what changed. When every row is finished, set it back to false.
 

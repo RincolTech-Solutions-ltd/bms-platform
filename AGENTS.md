@@ -689,7 +689,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   accepted an earlier version keeps the assistant, sees a line on Home (`assistant/notice.tsx`) and accepts the new text on
   `/staff/assistant` (`AiSettings.acceptNotice`). `FigureQuestionsService.EVERYDAY_WORDS` widens the words a question may hold,
   never with a given name, and no phone or ID number leaves however it is split or spelled; a refusal says why; lending answers name the branches they cover. Insights tabs no longer shrink.
-- **Built (stored nights follow the dates of what is recorded, issue #1443, ADR-222):** migration `V196`. Triggers on
+- **Built (stored nights follow the dates of what is recorded, issue #1443, ADR-223):** migration `V196`. Triggers on
   `lending_loan_transactions`, `lending_item_waivers` and `lending_loans` leave a row in `lending_snapshot_marks`; the job
   `lending.insights-rewrite` (`SnapshotRewriter`) works those nights of `lending_loan_daily_snapshots` out again. What a loan owed on a
   past day has one statement, `Positions.standing`: never write a second one. A new table that moves what a loan owes needs its
