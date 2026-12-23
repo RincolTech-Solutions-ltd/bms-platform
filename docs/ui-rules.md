@@ -294,7 +294,9 @@ back to what opened it.
     protected by this rule alone (ADR-088 "Worse"). "This screen could not open." with its own Load the page again button replaces
     the same screen's own emergency reload when something on the page is unsaved, so a deploy landing while someone is mid-sale
     or mid-form never reloads without asking. The same notice serves a browser with no service worker (issue #1425); there a touch, key
-    or scroll since the safe moment calls the update off, and Update now always says in the notice what came of it.
+    or scroll since the safe moment calls the update off, and Update now always says in the notice what came of it. Right after the app is opened, or shown again after 30 minutes, the app's own loading
+    screen (`BrandLoader`) covers the page for the moment of the reload to a newer version. Nobody waits under it while that version is fetched, and never a
+    blank page.
 
 ## Money (issue #1021)
 

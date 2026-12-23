@@ -451,6 +451,6 @@ describe('the plugin leaves the reload to the app', () => {
     // main.tsx passes onNeedReload; if a plugin upgrade dropped this branch, the immediate mid-sale reload would be back.
     const register = readFileSync(fileURLToPath(new URL('../../node_modules/vite-plugin-pwa/dist/client/build/register.js', import.meta.url)), 'utf8');
     expect(register).toMatch(/addEventListener\("activated"[\s\S]*?if \(onNeedReload\)\s*onNeedReload\(\);\s*else\s*window\.location\.reload\(\)/);
-    expect(readFileSync(fileURLToPath(new URL('../main.tsx', import.meta.url)), 'utf8')).toMatch(/onNeedReload: \(\) => updater\.workerChanged\(\)/);
+    expect(readFileSync(fileURLToPath(new URL('../main.tsx', import.meta.url)), 'utf8')).toMatch(/onNeedReload: \(\) => void workerTookOver\(\)/);
   });
 });

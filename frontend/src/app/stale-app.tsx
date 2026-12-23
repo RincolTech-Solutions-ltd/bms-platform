@@ -1,6 +1,7 @@
 import { createLazyRoute, type ErrorComponentProps } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 import { reportPreloadError } from './auto-update';
+import { askWorker, pageBuild } from './this-page';
 import { hasUnsavedWork } from './unsaved-work';
 import { appKnownOffline } from '../offline/connectivity';
 
@@ -220,19 +221,41 @@ async function updateWorker(checkMs: number): Promise<void> {
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+const ASK_WORKER_MS = 1_000;
+
+/**
+ * A page of a new build may run before that build is saved whole (#1425, open-newest.ts): a screen of it not opened yet is then not on
+ * the phone. The worker in charge holds a complete build of its own; when it is another than this page's, it is told to answer the
+ * next load with that one, so Load the page again works with no network too. False when there is no such build to go to.
+ */
+async function toSavedBuild(): Promise<boolean> {
+  const worker = typeof navigator !== 'undefined' ? navigator.serviceWorker?.controller : undefined;
+  const own = pageBuild();
+  if (!worker || !own) return false;
+  const holds = await askWorker<{ build?: string }>(worker, { type: 'BMS_WHICH_BUILD' }, ASK_WORKER_MS);
+  if (!holds?.build || holds.build === own) return false;
+  return (await askWorker<{ ok?: boolean }>(worker, { type: 'BMS_OPEN_SAVED' }, ASK_WORKER_MS))?.ok === true;
+}
+
 /**
  * Loads the newest app, also when the phone's offline copy (the service worker) still holds the old one
  * (Hillary, 24 Oct 2026: refreshing kept showing "A new version of the app is ready"). It lets the new worker take
  * over first, for at most UPDATE_LIMIT_MS, then always reloads. It deletes no saved app files and keeps the worker
  * registered, so the app still opens offline and the phone keeps its push notices sign-up (ADR-050); the server
  * keeps the old app files for a phone that is still behind (#525). Offline it reloads nothing and returns 'offline':
- * a reload without network would only show the browser's offline page.
+ * a reload without network would only show the browser's offline page. The one exception is a page whose build the worker does not
+ * hold (`toSavedBuild`): the worker's own complete build then opens.
  */
 export async function loadFreshApp(
   reload: () => void = () => location.reload(),
   limitMs = UPDATE_LIMIT_MS,
+  toSaved: () => Promise<boolean> = toSavedBuild,
 ): Promise<'reloaded' | 'offline'> {
-  if (isOffline()) return 'offline';
+  if (isOffline()) {
+    if (!(await toSaved())) return 'offline';
+    reload();
+    return 'reloaded';
+  }
   let timer: ReturnType<typeof setTimeout> | undefined;
   const limit = new Promise<void>((resolve) => {
     timer = setTimeout(resolve, limitMs);
@@ -240,6 +263,7 @@ export async function loadFreshApp(
   // A browser that refuses any of this still gets the plain reload.
   await Promise.race([updateWorker(Math.min(CHECK_LIMIT_MS, limitMs)).catch(() => undefined), limit]);
   clearTimeout(timer);
+  await toSaved();
   reload();
   return 'reloaded';
 }

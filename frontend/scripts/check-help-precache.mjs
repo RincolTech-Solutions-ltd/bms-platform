@@ -3,6 +3,7 @@
 // so How do I...? still works offline once the app has saved itself. The how-to videos (issue #1098, ADR-162) are in neither:
 // they load only when played. A change to the PWA's config that drops a picture, puts the
 // whole build back into the precache or brings back workbox's own navigation route fails here, not on a shop's phone.
+import { gzipSync } from 'node:zlib';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 
 const dist = new URL('../dist/', import.meta.url);
@@ -23,6 +24,14 @@ if (!readFileSync(new URL('index.html', dist), 'utf8').includes(`<meta name="bms
 // What a browser with no service worker asks the server (issue #1425) names this build and is never answered from the phone.
 if (JSON.parse(readFileSync(new URL('app-build.json', dist), 'utf8')).build !== files.build) problems.push('app-build.json does not name the build of offline-files.json');
 if (precached.includes('app-build.json')) problems.push('the precache holds app-build.json, so an old app would never learn of a new build');
+// The list a worker reads to open a new build ahead of its install (issue #1425): of this build, with every file in it, Sell's own included.
+const screens = JSON.parse(readFileSync(new URL('screen-files.json', dist), 'utf8'));
+if (screens.build !== files.build) problems.push('screen-files.json does not name the build of offline-files.json');
+if (precached.includes('screen-files.json')) problems.push('the precache holds screen-files.json');
+const gone = screens.files.filter((n) => !existsSync(new URL(n, dist)));
+if (gone.length > 0) problems.push(`screen-files.json names files the build does not have: ${gone.join(', ')}`);
+for (const n of files.shell.filter((f) => f.startsWith('assets/'))) if (!screens.always.map((i) => screens.files[i]).includes(n)) problems.push(`screen-files.json misses ${n} in always`);
+for (const path of ['/staff', '/staff/retail/sale', '/staff/retail/sales', '/sign-in']) if (!screens.screens[path]?.length) problems.push(`screen-files.json has no files for ${path}`);
 // The how-to videos (issue #1098, ADR-162) are static files fetched only when played: never in the precache.
 const videos = precached.filter((u) => u.startsWith('help-videos/') || /\.(mp4|vtt)$/.test(u));
 if (videos.length > 0) problems.push(`the precache holds help video file(s): ${videos.join(', ')}`);
@@ -50,6 +59,8 @@ if (problems.length > 0) {
   console.error(`The offline shell is wrong:\n- ${problems.join('\n- ')}`);
   process.exit(1);
 }
+const sellKb = Math.round([...screens.always, ...(screens.screens['/staff/retail/sale'] ?? [])].reduce((sum, i) => sum + gzipSync(readFileSync(new URL(screens.files[i], dist))).length, 0) / 1024);
+console.log(`Opening Sell on a new build needs ${screens.always.length + screens.screens['/staff/retail/sale'].length} files, ${sellKb} KB gzipped; ${Object.keys(screens.screens).length} addresses are listed.`);
 console.log(
   `The precache holds the shell only (${precached.length} files, ${files.shell.length} of them scripts and styles of assets/); ` +
     `offline-files.json saves ${files.required.length} scripts and styles and ${files.optional.length} fonts and pictures at run time, ` +

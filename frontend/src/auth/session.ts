@@ -108,6 +108,15 @@ let unreachable = false;
 export function refreshFailedOffline(): boolean {
   return unreachable;
 }
+/** Whether a refresh is on its way: a page left now would lose the new cookie, and the next refresh would end the session. */
+export function refreshing(): boolean {
+  return inFlight !== null;
+}
+
+/** Resolves once no refresh is on its way (issue #1425); never rejects. */
+export async function refreshSettled(): Promise<void> {
+  while (inFlight) await inFlight;
+}
 let refreshPath = '/api/v1/auth/refresh';
 
 /**

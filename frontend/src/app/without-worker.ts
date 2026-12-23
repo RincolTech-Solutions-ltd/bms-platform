@@ -1,5 +1,6 @@
 import { deviceStore } from '../offline/store';
-import { setWithoutWorker, updater, type PageAnswer } from './auto-update';
+import { hasWorker, setWithoutWorker, updater, type PageAnswer } from './auto-update';
+import { pageBuild, within } from './this-page';
 
 // A browser with no service worker for the app (#1425): Chrome on an iPhone has none, and in some browsers it never registers. The
 // updater learned of a new version only from the worker that takes over, so such a tab kept the old app for as long as it stayed
@@ -11,21 +12,6 @@ import { setWithoutWorker, updater, type PageAnswer } from './auto-update';
 export const PAGE_THERE_MS = 5_000;
 /** A phone that just woke often fails its first request: asked once more after this. */
 const AGAIN_MS = 1_000;
-
-/** `asked`'s answer, or `otherwise` when it fails or takes longer than `ms`. */
-function within<T>(asked: Promise<T>, ms: number, otherwise: T): Promise<T> {
-  return new Promise<T>((resolve) => {
-    const timer = setTimeout(() => resolve(otherwise), ms);
-    const done = (value: T) => {
-      clearTimeout(timer);
-      resolve(value);
-    };
-    asked.then(done, () => done(otherwise));
-  });
-}
-
-/** The build of the page that is open: the mark vite.config.ts writes into index.html; empty in development. */
-const pageBuild = (): string => document.querySelector('meta[name="bms-build"]')?.getAttribute('content') ?? '';
 
 /**
  * The build the web server hands out now, when it is another than this page's; null otherwise. The API's Bms-Build is only the hint to
@@ -72,8 +58,11 @@ async function look(): Promise<void> {
   if (!pageBuild()) return;
   const sw = 'serviceWorker' in navigator ? navigator.serviceWorker : undefined;
   const registration = await sw?.getRegistration().catch(() => undefined);
-  // It has a worker after all, not handed to the updater yet: the worker's own way.
-  if (registration) return void (await registration.update());
+  // It has a worker after all, not handed to the updater yet: the worker's own way. One whose first install failed has none in it.
+  if (registration) {
+    await registration.update().catch(() => undefined);
+    if (hasWorker(registration)) return;
+  }
   if (sw?.controller) return;
   let build: string | null;
   try {
