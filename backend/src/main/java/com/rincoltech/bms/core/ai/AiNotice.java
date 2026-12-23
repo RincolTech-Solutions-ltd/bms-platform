@@ -29,6 +29,12 @@ public record AiNotice(String version, String shortText, String text) {
     /** Raised with every change of wording. The first edition was {@code advisor-1} and {@code retail-advisor-1}. */
     static final int EDITION = 2;
 
+    /**
+     * Whether the notice with Ask your business ({@link AiNoticeNext}, issue #1393) is in force. The product owner approves its words
+     * first; until then {@link AssistantQuestions} lets in one business at most, the demo lender.
+     */
+    public static final boolean ASK_IN_FORCE = false;
+
     private static final String WHERE =
             "When the AI assistant is on, BMS sends the information below to outside companies that run AI services, in"
                     + " countries outside Uganda. Once it is sent, we cannot take it back.";
@@ -151,6 +157,10 @@ public record AiNotice(String version, String shortText, String text) {
 
     /** The notice for a business with these modules; with neither, everything the assistant can send. */
     public static AiNotice forModules(boolean lending, boolean retail) {
+        return ASK_IN_FORCE ? AiNoticeNext.forModules(lending, retail) : edition2(lending, retail);
+    }
+
+    private static AiNotice edition2(boolean lending, boolean retail) {
         boolean loans = lending || !retail;
         boolean shop = retail || !lending;
         List<String> out = new ArrayList<>();
