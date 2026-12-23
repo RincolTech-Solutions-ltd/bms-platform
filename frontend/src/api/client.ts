@@ -55,31 +55,11 @@ function takeSpare(request: Request): Request | undefined {
   spare.delete(request);
   return copy;
 }
-/**
- * The Idempotency-Keys of writes the server refused with a 401 that now wait on the refresh before they are sent again, each
- * with how many attempts wait under it: a first attempt and its deploy-gap resend share one key, and one finishing must not
- * clear the other (review of #1349).
- */
-const awaitingSignIn = new Map<string, number>();
-function awaitSignIn(key: string | null, step: 1 | -1): void {
-  if (!key) return;
-  const left = (awaitingSignIn.get(key) ?? 0) + step;
-  if (left > 0) awaitingSignIn.set(key, left);
-  else awaitingSignIn.delete(key);
-}
 /** The same person: both tokens name one, and it is the same. Two tokens this page cannot read are never the same person. */
 const samePerson = (a: string | null, b: string | null) => {
   const who = subjectOf(a);
   return who !== null && who === subjectOf(b);
 };
-/**
- * True while the write sent under `key` was answered 401 and waits on the session refresh. A screen that gives up on a write
- * after a deadline (Sell, issue #769) reads it: that write was refused, not lost on the network, so it is never kept on the
- * phone as saved while the session is in doubt.
- */
-export function waitingOnSignIn(key: string): boolean {
-  return awaitingSignIn.has(key);
-}
 const auth: Middleware = {
   onRequest({ request }) {
     Object.entries(tenantHeaders()).forEach(([k, v]) => request.headers.set(k, v));
@@ -95,14 +75,7 @@ const auth: Middleware = {
     const copy = takeSpare(request);
     const sent = sentWith.get(request) ?? null;
     const current = getAccessToken();
-    const key = request.headers.get('Idempotency-Key');
-    awaitSignIn(key, 1);
-    let renewed: boolean;
-    try {
-      renewed = current !== null && current !== sent ? true : await refreshSession();
-    } finally {
-      awaitSignIn(key, -1);
-    }
+    const renewed = current !== null && current !== sent ? true : await refreshSession();
     // The refresh got no real answer (ADR-222): whether the session lives is not known, and the 401 proves nothing was saved, so this
     // reads as not reached, never as "Your session has ended".
     if (!renewed) return refreshFailedOffline() ? updating(503, wordsFor(request)) : response;

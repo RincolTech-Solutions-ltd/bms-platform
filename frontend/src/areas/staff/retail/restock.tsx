@@ -584,6 +584,8 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
                 const kept = live || !(entries.offlineMode || read?.isError) ? null : newerStock(savedStock(l.product.id, id), read?.data, id, read?.dataUpdatedAt);
                 const stock = holdsAt(me, 'retail.stock.read', id)
                   ? branchStockAfter(lines, l.product.id, live ?? (kept ? { stock_by_branch: [{ branch_id: id, qty: kept.qty }] } : undefined), id, deliveredInto(replaces, l.product.id, id)) : null;
+                // A saved quantity may be from before the delivery being edited, so what the edit makes of it is not known.
+                if (stock && kept && deliveredInto(replaces, l.product.id, id) !== 0) stock.after = null;
                 const amount = worthShown ? branchAmount(l, id) : null;
                 const last = stock ? (stock.after ?? stock.now) : 0;
                 const hintId = `q-${i}-${id}-hint`;

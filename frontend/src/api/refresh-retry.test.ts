@@ -59,7 +59,7 @@ import { getAccessToken, setAccessToken } from '../auth/session';
 // The tokens are shaped like real ones (header.claims.signature), so the person they are for can be read: test-person-a
 // in both, with an expired and a fresh one. A token this page cannot read never counts as the same person (review of #1349).
 import { branches } from './branches';
-import { APP_UPDATING_CHECK, api, updatingRetry, waitingOnSignIn } from './client';
+import { APP_UPDATING_CHECK, api, updatingRetry } from './client';
 import { RetailError, retail } from './retail';
 
 const SESSION_ENDED = 'Your session has ended. Sign in again.';
@@ -246,29 +246,5 @@ describe('the resend after a refresh', () => {
     // A read saves nothing and is still sent again.
     const { error } = await api.GET('/api/v1/me');
     expect(error).toBeUndefined();
-  });
-
-  it('keeps a key waiting while any attempt under it still waits on the refresh', async () => {
-    let refreshDone!: (r: Response) => void;
-    let releaseSecond!: () => void;
-    const second = new Promise<void>((resolve) => (releaseSecond = resolve));
-    server.refresh = () => new Promise<Response>((resolve) => (refreshDone = resolve));
-    server.hold = (n) => (n === 2 ? second : undefined);
-    // The first attempt meets the expired token and waits on the refresh.
-    const one = retail.createPurchase(purchase, 'test-key-1348-b');
-    await vi.waitFor(() => expect(server.refreshes).toBe(1));
-    expect(waitingOnSignIn('test-key-1348-b')).toBe(true);
-    // A second attempt under the same key went out with the expired token too; its 401 comes back once the token in memory
-    // has changed, so it goes again at once with no refresh of its own and is saved.
-    const two = retail.createPurchase(purchase, 'test-key-1348-b');
-    await vi.waitFor(() => expect(server.count).toBe(2));
-    setAccessToken('h.eyJzdWIiOiJ0ZXN0LXBlcnNvbi1hIiwibiI6ImZyZXNoIn0.s');
-    releaseSecond();
-    await two;
-    // The first attempt still waits on the refresh, so its key still does.
-    expect(waitingOnSignIn('test-key-1348-b')).toBe(true);
-    refreshDone(new Response(JSON.stringify({ access_token: 'h.eyJzdWIiOiJ0ZXN0LXBlcnNvbi1hIiwibiI6ImZyZXNoIn0.s' }), { status: 200 }));
-    await one;
-    expect(waitingOnSignIn('test-key-1348-b')).toBe(false);
   });
 });
