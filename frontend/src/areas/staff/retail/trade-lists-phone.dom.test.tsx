@@ -138,6 +138,8 @@ describe('the lists of money and goods on a phone', () => {
     expect(line.getAttribute('href')).toBe(href);
     for (const words of says) expect(line.textContent).toContain(words);
     expect(screen.getByRole('link', { name: add }).className).toBe('add-fab');
+    // These pages never follow the chosen shop, and say so in the words of the bar (issue #1401).
+    expect(document.querySelector('.lh-where')?.textContent).toBe('All shops');
     expect(screen.getByRole('link', { name: beside })).toBeTruthy();
     fireEvent.click(chip(kind));
     await waitFor(() => expect(last(read)).toMatchObject(asks));
