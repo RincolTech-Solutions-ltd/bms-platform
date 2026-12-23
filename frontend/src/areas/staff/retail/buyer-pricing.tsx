@@ -4,7 +4,8 @@ import { BusyButton } from '../../../app/ui/BusyButton';
 import { retail, type Customer } from '../../../api/retail';
 import { useStaff } from '../context';
 import { PRICELIST_MANAGE, PRICE_LISTS, capabilityOn, holds } from './permissions';
-import { ChangedMeanwhile, Problem, isStale, reloadIfStale, requireVersion, type Refused } from './ui';
+import { ChangedMeanwhile, inWords, isStale, useEditForm } from '../../../app/ui/edit-form';
+import { Problem, reloadIfStale } from './ui';
 import { EmptyChoice, showsEmptyChoice } from '../../../app/ui/EmptyChoice';
 import { addOn } from './screen-link';
 
@@ -12,36 +13,37 @@ import { addOn } from './screen-link';
 // the price_lists feature is on and only to retail.pricelist.manage: the list a buyer is on is what that buyer pays. The buyer's own list wins
 // over the group's list; with neither, the buyer pays the retail price.
 
-export function BuyerPricing({ row, onSaved, onStale }: { row: Customer; onSaved?: (row: Customer) => void; /** The save was refused as changed by someone else: reads the customer again. */ onStale?: (row: Customer) => Promise<Customer | undefined> }) {
+export function BuyerPricing({ row, onSaved, onRead }: { row: Customer; onSaved?: (row: Customer) => void; /** The customer as they are now, read after a save was refused. */ onRead?: (row: Customer) => Promise<Customer | undefined> }) {
   const { me } = useStaff();
   // The lists and groups are read with retail.pricelist.manage (they are negotiated prices); without it a buyer shows nothing here.
   const on = capabilityOn(me, 'retail', PRICE_LISTS) && holds(me, PRICELIST_MANAGE);
   const queryClient = useQueryClient();
-  // The customer as they were when the form opened. The server takes both choices together, so an untouched one goes as it was then,
-  // with that version: a newer change by someone else is refused, never undone (review of #1424).
-  const [from, setFrom] = useState<Customer | null>(null);
+  // Over the customer as they were when the form opened (issue #1436). The server takes both choices together, so an untouched one goes
+  // as it was then, with that version: a newer change by someone else is refused, never undone.
+  const form = useEditForm<Customer>();
+  const { from } = form;
   const [groupId, setGroupId] = useState('');
   const [listId, setListId] = useState('');
-  const [refused, setRefused] = useState<Refused | null>(null);
+  const [filled, setFilled] = useState(0);
+  if (from && filled !== form.round) {
+    setFilled(form.round);
+    setGroupId(from.customer_group_id ?? '');
+    setListId(from.price_list_id ?? '');
+  }
   const editing = from !== null;
-  const start = (customer: Customer) => { setFrom(customer); setGroupId(customer.customer_group_id ?? ''); setListId(customer.price_list_id ?? ''); };
-  const close = () => { setFrom(null); setRefused(null); };
   const groups = useQuery({ queryKey: ['retail', 'customer-groups'], queryFn: () => retail.listCustomerGroups(), enabled: on });
   const lists = useQuery({ queryKey: ['retail', 'price-lists'], queryFn: () => retail.listPriceLists(), enabled: on });
   const save = useMutation({
-    mutationFn: (opened: Customer) => retail.setCustomerPricing(opened.id ?? '', requireVersion(opened.version), { ...(groupId ? { customer_group_id: groupId } : {}), ...(listId ? { price_list_id: listId } : {}) }),
-    onSuccess: (saved) => { close(); onSaved?.(saved); void queryClient.invalidateQueries({ queryKey: ['retail'] }); },
-    onError: async (error, opened) => {
-      reloadIfStale(error, queryClient);
-      if (!isStale(error)) return;
-      const chose = [
-        groupId !== (opened.customer_group_id ?? '') && (groupId ? `customer group ${(groups.data ?? []).find((g) => g.id === groupId)?.name ?? ''}` : 'no customer group'),
-        listId !== (opened.price_list_id ?? '') && (listId ? `own price list ${(lists.data ?? []).find((l) => l.id === listId)?.name ?? ''}` : 'no own price list'),
-      ].filter(Boolean).join(', ');
-      const now = await onStale?.(opened);
-      setRefused({ yours: chose, fresh: now !== undefined });
-      if (now) start(now);
-    },
+    mutationFn: (opened: Customer) => form.save({
+      send: (version) => retail.setCustomerPricing(opened.id ?? '', version, { ...(groupId ? { customer_group_id: groupId } : {}), ...(listId ? { price_list_id: listId } : {}) }),
+      read: async () => onRead?.(opened),
+      fields: (c) => [c.customer_group_id ?? '', c.price_list_id ?? ''],
+    }, inWords(
+      groupId !== (opened.customer_group_id ?? '') && (groupId ? `customer group ${(groups.data ?? []).find((g) => g.id === groupId)?.name ?? ''}` : 'no customer group'),
+      listId !== (opened.price_list_id ?? '') && (listId ? `own price list ${(lists.data ?? []).find((l) => l.id === listId)?.name ?? ''}` : 'no own price list'),
+    )),
+    onSuccess: (saved) => { form.close(); onSaved?.(saved); void queryClient.invalidateQueries({ queryKey: ['retail'] }); },
+    onError: (error) => reloadIfStale(error, queryClient),
     meta: { success: `Prices saved for ${row.name ?? 'the customer'}` },
   });
   if (!on) return null;
@@ -55,10 +57,10 @@ export function BuyerPricing({ row, onSaved, onStale }: { row: Customer; onSaved
         {group ? `Group: ${group.name}. ` : 'No group. '}
         {list ? `Own price list: ${list.name}.` : group?.price_list ? `Priced from the group's list ${group.price_list}.` : 'Pays the retail price.'}
       </p>
-      {!editing && <p><button type="button" className="btn-sm" onClick={() => { save.reset(); start(row); }} aria-label={`Change the prices of ${row.name}`}>Change prices</button></p>}
+      {!editing && <p><button type="button" className="btn-sm" onClick={() => { save.reset(); form.open(row); }} aria-label={`Change the prices of ${row.name}`}>Change prices</button></p>}
       {from && (
         <div className="stack">
-          {refused && <ChangedMeanwhile name={row.name ?? 'the customer'} refused={refused} />}
+          <ChangedMeanwhile name={row.name ?? 'the customer'} refused={form.refused} />
           {showsEmptyChoice(groups, groups.data && groupChoices) ? (
             <EmptyChoice id={`buyer-group-${row.id}`} label="Customer group" load={groups} text="No customer groups yet." add={{
               label: 'Add a customer group', name: 'Name of the new group', send: 'Add group',
@@ -88,8 +90,11 @@ export function BuyerPricing({ row, onSaved, onStale }: { row: Customer; onSaved
           )}
           <Problem error={save.error && !isStale(save.error) ? save.error : null} />
           <p className="cluster">
-            <BusyButton busy={save.isPending} type="button" onClick={() => (groupId === (from.customer_group_id ?? '') && listId === (from.price_list_id ?? '') ? close() : save.mutate(from))}>Save</BusyButton>
-            <button type="button" className="btn-ghost" onClick={() => { close(); save.reset(); }}>Cancel</button>
+            <BusyButton busy={save.isPending} type="button" onClick={() => {
+              if (groupId !== (from.customer_group_id ?? '') || listId !== (from.price_list_id ?? '')) save.mutate(from);
+              else if (!form.nothingToSave()) form.close();
+            }}>Save</BusyButton>
+            <button type="button" className="btn-ghost" onClick={() => { form.close(); save.reset(); }}>Cancel</button>
           </p>
         </div>
       )}

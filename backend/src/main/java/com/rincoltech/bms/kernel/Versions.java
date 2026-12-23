@@ -12,12 +12,17 @@ public final class Versions {
      * 428 {@code precondition_required}; anything else that is not a version is malformed.
      */
     public static int fromIfMatch(String ifMatch) {
+        return fromIfMatch(ifMatch, "Send the If-Match header with the version from the last read.");
+    }
+
+    /**
+     * As {@link #fromIfMatch(String)}, with the words for a missing version. For a change that did not need one before:
+     * an app that has not updated yet shows them to the person as they are.
+     */
+    public static int fromIfMatch(String ifMatch, String missing) {
         if (ifMatch == null || ifMatch.isBlank()) {
             throw new ApiException(
-                    HttpStatus.PRECONDITION_REQUIRED,
-                    "precondition_required",
-                    "If-Match required",
-                    "Send the If-Match header with the version from the last read.");
+                    HttpStatus.PRECONDITION_REQUIRED, "precondition_required", "If-Match required", missing);
         }
         String v = ifMatch.trim();
         if (v.startsWith("W/")) {

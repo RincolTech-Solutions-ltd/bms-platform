@@ -88,7 +88,7 @@ describe('categories and units', () => {
 describe('suppliers and credit buyers', () => {
   it('shows what a buyer owes and offers no switch', () => {
     const buyer: Customer = { id: 'b1', name: 'Test Buyer 01', contact: '+256700000001', balance_minor: 12000 };
-    const html = renderToString(<ul><PersonRow row={buyer} onSave={async () => ({ as: 'saved' })} /></ul>);
+    const html = renderToString(<ul><PersonRow row={buyer} onSave={async () => buyer} /></ul>);
     expect(html).toContain('Test Buyer 01');
     expect(html).toContain('UGX 12,000');
     expect(html).toContain('all your branches');

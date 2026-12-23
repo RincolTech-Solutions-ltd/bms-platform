@@ -369,13 +369,16 @@ its own ping to say so again from zero (ADR-146 decision 5).
 
 ## 7.9 Optimistic concurrency
 
-Mutable resources return `ETag: "<version>"` on GET. Three kinds of write require
-`If-Match: "<version>"`: a `PATCH` of such a resource, a state transition on it, and the retail
-manual price edit (`POST /retail/products/{product_id}/prices`, #77), which is a `POST` but changes
+Mutable resources return `ETag: "<version>"` on GET. Four kinds of write require
+`If-Match: "<version>"`: a `PATCH` of such a resource, a state transition on it, replacing a person's
+roles (`PUT /users/{user_id}/roles`, issue #1436), and the retail manual price edit (`POST /retail/products/{product_id}/prices`, #77), which is a `POST` but changes
 the product's prices in place. Without the header the answer is 428 `precondition_required`; a
 mismatch returns 409 `version_conflict` with the current version in the body. Money-moving
 endpoints lock the target row (`SELECT ... FOR UPDATE`) instead, and do not need `If-Match`; a
 retail transfer and its void are among them.
+
+A screen sends the version its form opened on, never the newest one it has read since, and only what the person changed
+(ADR-221, `useEditForm` in `frontend/src/app/ui/edit-form.tsx`).
 
 ## 7.10 Rate limits
 
@@ -641,7 +644,7 @@ re-encoded image of that tenant, and the keys of its enabled modules (no counts,
 | GET | `/users` | `core.users.read` | Each user carries `is_owner` (ADR-062) |
 | POST | `/users` | `core.users.manage` | Invite; returns the user and the one-time link once (`invitation.url`, `invitation.expires_at`). FR-IAM-01. The email is saved with every whitespace character removed and in lower case, here and on PATCH (issue #823); the same email typed with other spaces is 409 `duplicate_email`. Inviting someone as `tenant_admin` is the Owner's alone (403 `owner_only`, ADR-062, FR-IAM-18) |
 | GET, PATCH | `/users/{user_id}` | read / manage | PATCH of another administrator's name or contact is the Owner's alone (403 `owner_only`; 403 `owner_protected` on the Owner). One's own is open to every administrator. The Owner changing their own email or phone also sends `totp_code` (with an authenticator) or `password` (without one), checked before the change (422 `totp_required`, `password_required`, `invalid_mfa_code`, `invalid_password`; 422 `step_up_required` if the check was skipped); the old email address is then told (`identity.contact_changed`), or the old phone by SMS for an Owner with no email where the business's SMS is on, and the Owner's transfer waits 24 hours. Every change of email or phone sets `users.contact_changed_at` (ADR-062). Since issue #883 a changed email of any active person is told at the new address (`identity.email_changed_new`) and, for anyone but the Owner, at the old one (`identity.email_changed_old`), which names neither address. The PWA calls it from My details (one's own) and the Users page (someone else's) |
-| PUT | `/users/{user_id}/roles` | `core.users.manage` | `[{role_key, branch_id or null}]`. Changing another administrator's roles, or giving `tenant_admin` to someone who is not one, is the Owner's alone (403 `owner_only`, `owner_protected`); the Owner cannot take `tenant_admin` off themselves (422 `owner_must_transfer_first`) |
+| PUT | `/users/{user_id}/roles` | `core.users.manage` | `[{role_key, branch_id or null}]`, the whole list, with `If-Match` (section 7.9; issue #1436, ADR-221): 428 `precondition_required` without it, with a detail in plain words since an older app shows it as it is, 409 `version_conflict` when the person was changed since; it moves the person's version. Changing another administrator's roles, or giving `tenant_admin` to someone who is not one, is the Owner's alone (403 `owner_only`, `owner_protected`); the Owner cannot take `tenant_admin` off themselves (422 `owner_must_transfer_first`) |
 | POST | `/users/{user_id}/deactivate` | `core.users.manage` | Revokes every session. FR-IAM-08. An administrator only by the Owner (403 `owner_only`); the Owner by nobody (403 `owner_protected`) |
 | POST | `/users/{user_id}/invitation` | `core.users.manage` | New one-time link for a user still invited; the previous link stops working. FR-IAM-01. For an invited administrator, the Owner's alone (403 `owner_only`) |
 | POST | `/users/{user_id}/mfa/reset` | `core.users.manage` | Another user only. FR-IAM-12. Another administrator's only by the Owner (403 `owner_only`, `owner_protected`) |

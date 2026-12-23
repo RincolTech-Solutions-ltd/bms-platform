@@ -10402,7 +10402,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Replace a user's roles and branch scopes (FR-IAM-01) */
+        /** Replace a user's roles and branch scopes over the version last read, in If-Match (FR-IAM-01) */
         put: operations["setUserRoles"];
         post?: never;
         delete?: never;
@@ -45111,7 +45111,9 @@ export interface operations {
     setUserRoles: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "If-Match"?: string;
+            };
             path: {
                 user_id: string;
             };
