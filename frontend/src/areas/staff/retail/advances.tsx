@@ -583,7 +583,7 @@ export function AddAdvanceScreen() {
   const [round, setRound] = useState(0);
   const leave = useLeave(ADVANCES);
   return (
-    <Gate screen="recordAdvance" title="New advance" small>
+    <Gate screen="recordAdvance" title="New advance">
       <div data-tour="advance-form">
       {branchId === null ? <BranchRequired permissions={[ADVANCE_CREATE]} /> : saved ? (
         <Saved title="Advance recorded" again="Record another advance" onAgain={() => { setSaved(null); setRound((n) => n + 1); }} onDone={leave}>
@@ -611,7 +611,7 @@ export function RepayAdvanceScreen() {
   const phone = useIsPhone();
   const receiving = branchId !== null && <p className="branch-line">Receiving branch: <strong><BranchLink branchId={branchId}>{branchName}</BranchLink></strong></p>;
   return (
-    <Gate screen="repayAdvance" title="Repay an advance" small>
+    <Gate screen="repayAdvance" title="Repay an advance">
       <div data-tour="repay-form">
       {branchId === null ? <BranchRequired permissions={[ADVANCE_REPAY]} /> : saved ? (
         <Saved title="Repayment recorded" again="Record another repayment" onAgain={() => { setSaved(null); setRound((n) => n + 1); }} onDone={leave}>

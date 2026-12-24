@@ -313,9 +313,9 @@ export function PlanCard({ mfaEnabled }: { mfaEnabled: boolean }) {
       )}
 
       {scheduled.length + (p.requests ?? []).length > 0 && (
-        <ul>
+        <ul className="set-list">
           {scheduled.map((c) => (
-            <li key={c.id}>
+            <li key={c.id} className="set-line">
               {changeWords(c)}{' '}
               {p.can_change && !ended && (c.effective_on ?? '') > today && (
                 <BusyButton type="button" className="btn-ghost" busy={busy} onClick={() => undo(c)}>
@@ -327,10 +327,10 @@ export function PlanCard({ mfaEnabled }: { mfaEnabled: boolean }) {
           {(p.changes ?? [])
             .filter((c) => c.status !== 'scheduled')
             .map((c) => (
-              <li key={c.id}>{changeWords(c)}</li>
+              <li key={c.id} className="set-line">{changeWords(c)}</li>
             ))}
           {(p.requests ?? []).map((r) => (
-            <li key={r.id}>{requestWords(r)}</li>
+            <li key={r.id} className="set-line">{requestWords(r)}</li>
           ))}
         </ul>
       )}

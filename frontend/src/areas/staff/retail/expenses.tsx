@@ -409,7 +409,7 @@ export function RecordExpenseScreen() {
   // The trail names the page for what it does (review of #1143): changing an expense, not adding one.
   useCrumbLabel(edit ? 'Change an expense' : undefined);
   return (
-    <Gate screen="recordExpense" title={edit ? 'Change an expense' : 'Add expense'} small>
+    <Gate screen="recordExpense" title={edit ? 'Change an expense' : 'Add expense'}>
       {edit ? <EditFromAddress id={edit} day={address?.day} branch={address?.branch} /> : <NewExpense />}
     </Gate>
   );

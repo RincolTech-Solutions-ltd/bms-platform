@@ -315,7 +315,7 @@ export function ReceiveBlindPage() {
     </>
   );
   return (
-    <Gate screen="goodsReceived" title="Receive goods without an order" small>
+    <Gate screen="goodsReceived" title="Receive goods without an order">
       {!phone && help}
       {kept ? <SizesKeptNote kept={kept} /> : <ReceiveFormView form={draft} blind suppliers={suppliers} branches={branches} picker={picker} busy={save.isPending} error={save.error} onChange={(f) => setDraft(() => f)} onSubmit={() => save.mutate()} />}
       {!kept && draft.lines.length > 0 && !save.isPending && <button type="button" className="btn-ghost" onClick={() => { discard(); save.reset(); }}>Clear this form</button>}

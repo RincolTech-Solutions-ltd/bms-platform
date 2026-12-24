@@ -31,7 +31,7 @@ const PROFILES: { value: Profile; hint: string }[] = [
   { value: 'stores_and_shops', hint: 'Stores that receive stock and send it to your shops. Any number of each.' },
   {
     value: 'wholesale',
-    hint: 'You sell in bulk to other shops: price lists and customer prices, quotations, invoices and delivery notes, credit to shops, packs and purchase orders.',
+    hint: 'You sell in bulk to other shops: price lists, invoices, credit and purchase orders.',
   },
   { value: 'wholesale_and_shops', hint: 'You sell in bulk to other shops, and over the counter in your own shops.' },
 ];
@@ -242,7 +242,7 @@ export function RetailSettings() {
   // A page that is switched off links to its own switch here (issue #1412): #cap-returns.
   useHashSection(read.data !== undefined);
   return (
-    <Gate screen="settings" title="Retail settings" settings small>
+    <Gate screen="settings" title="Retail settings" settings>
       {toast}
       <p>Say what kind of business this is, and which features to use. Every feature starts off.</p>
       {read.isPending && <SkeletonList label="Loading settings" />}

@@ -864,7 +864,7 @@ export function RestockPage() {
   const phone = useIsPhone();
   const past = <Link className="link-row" data-tour="restock-past" to="/staff/retail/restocks">Past purchases, to correct a mistake<RowChevron /></Link>;
   return (
-    <Gate screen="restock" title={WORDS.buyStock} small>
+    <Gate screen="restock" title={WORDS.buyStock}>
       {!phone && past}
       {done ? (
         <RestockSaved purchase={done.purchase} context={done.context} onNew={() => { setDone(null); setRound((n) => n + 1); }} />

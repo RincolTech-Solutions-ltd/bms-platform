@@ -165,7 +165,7 @@ export function ApprovalRulesScreen() {
           <section key={module} className="stack" aria-label={MODULE_TITLES[module] ?? module} data-tour={`approval-rules-${module}`}>
             <h2>{MODULE_TITLES[module] ?? module}</h2>
             {module === 'lending' && <p className="hint">A licensed lender keeps a second person on these.</p>}
-            <ul className="stack">
+            <ul className="set-cards">
               {rules
                 .filter((r) => r.module === module)
                 .map((r) => (

@@ -60,12 +60,12 @@ export function BranchRoles() {
     },
   });
   return (
-    <Gate screen="branchRoles" title="Branch roles" settings small>
+    <Gate screen="branchRoles" title="Branch roles" settings>
       <NeedsInternet what="Changing a branch role" />
       <p data-tour="branch-roles-help">A store keeps stock and feeds the shop. Only a shop sells to customers. Mark a store on Branches.</p>
       {roles.isPending && <SkeletonList label="Loading branches" />}
       <Problem error={roles.error ?? (set.error && new Error(changeFailureText(set.error)))} />
-      <ul className="stack" data-tour="retail-roles">
+      <ul className="set-cards" data-tour="retail-roles">
         {(roles.data ?? []).map((r) => (
           <RoleRow key={r.branch_id} row={r} busy={set.isPending} extra={<p><ScreenLink screen="stockByLocation" to="/staff/retail/stock-by-location" label={`See the stock of ${r.name ?? r.code}`}>Stock</ScreenLink></p>} onChange={(role) => set.mutate({ branchId: r.branch_id ?? '', role, name: r.name || r.code || 'This branch' })} />
         ))}

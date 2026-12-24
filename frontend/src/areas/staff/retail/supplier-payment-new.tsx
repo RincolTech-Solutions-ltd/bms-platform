@@ -180,7 +180,7 @@ export function SupplierPaymentNewPage() {
     </p>
   );
   return (
-    <Gate screen="supplierPayments" title={WORDS.payASupplier} small>
+    <Gate screen="supplierPayments" title={WORDS.payASupplier}>
       {!phone && links}
       <PaymentFormView
         form={draft}

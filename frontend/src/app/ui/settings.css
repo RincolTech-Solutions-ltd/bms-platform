@@ -40,6 +40,11 @@
   flex: none;
 }
 
+.set-row > :is(input[type='checkbox'], input[type='radio']) {
+  width: 24px !important;
+  height: 24px;
+}
+
 .set-row-box.set-row-box {
   flex-wrap: wrap;
 }
@@ -82,6 +87,11 @@
   list-style: none;
 }
 
+/* Words after the rows stand clear of them. */
+.set-row + :not(.set-row, .hint-line, .hint, .set-more) {
+  margin-top: var(--space-3);
+}
+
 /* What a row says in more than its one line keeps its own room under it. */
 .set-row + .set-more,
 .set-row + .hint-line,
@@ -91,7 +101,7 @@
 
 /* The card's name stands in the card, not on its edge, as the heading of a card does. */
 .settings-page :is(fieldset, .rt-card) {
-  margin: var(--space-4) 0;
+  margin: var(--space-4) 0 0;
   padding: var(--space-4);
 }
 
@@ -125,7 +135,24 @@
   font-size: var(--text-base);
 }
 
+.settings-page .rt-card h2 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-lg);
+}
+
+@media (max-width: 719px) {
+  /* The page's name in one small row, as every phone page under the one-row bar has it. */
+  .settings-page > h1 {
+    margin-bottom: var(--space-2);
+    font-size: var(--text-lg);
+  }
+}
+
 /* A list of cards (Branches, Approval rules) has no frame round it. */
+.set-cards > li {
+  list-style: none;
+}
+
 .settings-page ul:has(> li.rt-card) {
   padding: 0;
   border: 0;

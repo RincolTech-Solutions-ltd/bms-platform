@@ -1067,7 +1067,7 @@ export function StocktakePage() {
   if (opened === null && branchId !== null) setOpened(branchId);
   const fresh = branchId !== null && branchId === (opened ?? branchId);
   return (
-    <Gate screen="stocktake" title={WORDS.countStock} small>
+    <Gate screen="stocktake" title={WORDS.countStock}>
       {!online && <p role="status" className="alert alert-warning" data-testid="count-offline-before">{COUNT_OFFLINE_BEFORE}</p>}
       {branchId === null ? (
         <BranchRequired permissions={needsOf('stocktake')} stocking />

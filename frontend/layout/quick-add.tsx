@@ -35,7 +35,7 @@ createRoot(document.getElementById('root') as HTMLElement).render(
         <div className="app-shell"><div className="app-content">
         <div className="nav-layout">
           <div className="nav-layout-main">
-            <Gate screen="quickAdd" title={QUICK_ADD} small>
+            <Gate screen="quickAdd" title={QUICK_ADD}>
               <p>An item, its prices and how many you have, in one tap.</p>
               <QuickAddForm onSell={() => undefined} />
             </Gate>
