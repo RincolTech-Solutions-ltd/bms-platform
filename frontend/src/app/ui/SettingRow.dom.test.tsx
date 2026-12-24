@@ -10,7 +10,7 @@ afterEach(cleanup);
 it('has the name first, its line under it and the switch at the end, and a tap on the words switches it', () => {
   const onChange = vi.fn();
   render(<SettingRow title="Customer returns" hint="Take goods back." checked={false} onChange={onChange} />);
-  const box = screen.getByRole('checkbox', { name: 'Customer returns Take goods back.' });
+  const box = screen.getByRole('checkbox', { name: /^Customer returns\s*Take goods back\.$/ });
   const row = box.closest('label') as HTMLElement;
   expect([...row.children].map((e) => e.tagName)).toEqual(['SPAN', 'INPUT']);
   expect(row.querySelector('strong')?.textContent).toBe('Customer returns');

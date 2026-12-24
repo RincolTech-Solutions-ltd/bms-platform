@@ -99,12 +99,13 @@
   margin-top: calc(-1 * var(--space-2));
 }
 
-/* The card's name stands in the card, not on its edge, as the heading of a card does. */
 .settings-page :is(fieldset, .rt-card) {
   margin: var(--space-4) 0 0;
   padding: var(--space-4);
 }
 
+/* The card's name stands in the card, not on its edge, as the heading of a card does. A legend leaves the edge only as a float; at full
+   width, first in its group, it moves nothing out of its order (design-guard.test.ts allows this one). */
 .settings-page fieldset > legend {
   float: left;
   width: 100%;

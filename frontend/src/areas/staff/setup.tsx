@@ -478,7 +478,7 @@ export function Setup() {
               aria-describedby="salespeople-savings-hint" onChange={(e) => setSalespeopleSavings(e.target.checked)} />
             <div id="salespeople-savings-hint">
               <Hint>
-                They can work out the day&apos;s profit from it. Anyone who sells at a shop can then open its Savings, change the amount, save it
+                A salesperson who sees the savings amount can work out the day&apos;s profit from it. Anyone who sells at a shop can then open its Savings, change the amount, save it
                 and see the savings of every month with their amounts, including days saved before you turned this on. Only you, the owner,
                 can change this.
               </Hint>

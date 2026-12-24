@@ -972,7 +972,8 @@ describe('design guard, every button class keeps the 48px target (issue #825)', 
   // does so in an inline style. A grid placement is allowed in general layout, but never on the ActionBar, a sheet's foot or a
   // button in them.
   it.each(allStylesheets.map((f) => relative(SRC, f)))('%s never reorders what it draws', (file) => {
-    const css = code(file);
+    // One float moves nothing: a legend at full width, first in its group, which only a float takes off the group's top edge (issue #1412).
+    const css = code(file).replace(/legend\s*\{\s*float: left;\s*width: 100%;/g, 'legend {');
     expect(css.match(/row-reverse|column-reverse|(?<![\w-])order\s*:|direction\s*:\s*rtl|grid-auto-flow\s*:[^;]*dense|(?<![\w-])float\s*:\s*(?:left|right|inline-start|inline-end)/)?.[0] ?? null).toBeNull();
     const bars = rulesOf(css).filter(({ selectors }) => selectors.some((s) => /\.(?:action-bar|sheet-actions)(?![\w-])/.test(s)));
     expect(bars.filter(({ body }) => /grid-(?:column|row|area)\s*:/.test(body)).map(({ selectors }) => selectors.join(', '))).toEqual([]);

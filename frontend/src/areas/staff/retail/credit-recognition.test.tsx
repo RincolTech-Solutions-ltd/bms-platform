@@ -38,6 +38,9 @@ const onPayment: Dashboard = {
   range: range({ sales_minor: 5000, sale_count: 3, average_sale_minor: 1667, gross_profit_minor: 800, received_minor: 2000 }),
 };
 
+/** The box of the choice with this name in the page's HTML: a row has its name first and its box at the end (ui-rules rule 64). */
+const boxOf = (html: string, name: string) => html.split(`<strong>${name}</strong>`)[1]?.match(/<input[^>]*>/)?.[0] ?? 'no box';
+
 describe('the setting', () => {
   it('reads anything but on_payment as the way it works today', () => {
     expect(recognitionOf(undefined)).toBe('on_sale');
@@ -72,7 +75,8 @@ describe('the setting', () => {
     expect(html).toContain('When the sale is made');
     expect(html).toContain('When the buyer pays');
     expect(html).toContain('data-tour="retail-credit-recognition"');
-    expect(html).toMatch(/checked=""[^>]*\/><span><strong>When the sale is made/);
+    expect(boxOf(html, 'When the sale is made')).toContain('checked=""');
+    expect(boxOf(html, 'When the buyer pays')).not.toContain('checked');
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Review change/);
   });
 
@@ -107,7 +111,7 @@ describe('the setting', () => {
       </QueryClientProvider>,
     );
     expect(started).toContain(CANNOT_SWITCH_OFF);
-    expect(started).toMatch(/<input[^>]*disabled=""[^>]*\/><span><strong>When the sale is made/);
+    expect(boxOf(started, 'When the sale is made')).toContain('disabled=""');
     expect(started).not.toContain('Review change');
     const pending = renderToString(
       <QueryClientProvider client={new QueryClient()}>
@@ -125,7 +129,7 @@ describe('the setting', () => {
         <CreditRecognitionSetting read={{ capabilities: { profile: 'shops', credit_sale_recognition: 'on_payment' }, version: 2 }} />
       </QueryClientProvider>,
     );
-    expect(html).toMatch(/checked=""[^>]*\/><span><strong>When the buyer pays/);
+    expect(boxOf(html, 'When the buyer pays')).toContain('checked=""');
   });
 });
 

@@ -224,7 +224,7 @@ export function LowStockLevelSetting({ read, onSaved }: { read: CapabilitiesRead
   return (
     <fieldset className="stack" data-tour="retail-low-stock-level">
       <legend>Low stock</legend>
-      <SettingBox id="low-stock-level" title="Count an item as low at" hint="This many or fewer left. An item's own level comes first." problem={problem} inputMode="numeric" pattern="[0-9]*" value={typed} onChange={(e) => setTyped(e.target.value)} />
+      <SettingBox id="low-stock-level" title="Count an item as low at" hint="Count an item as low when this many or fewer are left. An item's own level comes first." problem={problem} inputMode="numeric" pattern="[0-9]*" value={typed} onChange={(e) => setTyped(e.target.value)} />
       <SettingBox id="low-stock-selling-days" title="Only if it sold in the last (days)" hint="The rest are under Not selling on My stock. 0 counts every item." problem={daysProblem} inputMode="numeric" pattern="[0-9]*" value={typedDays} onChange={(e) => setTypedDays(e.target.value)} />
       <Problem error={save.error && new Error(changeFailureText(save.error))} />
       <p className="cluster">

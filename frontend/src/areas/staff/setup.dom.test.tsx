@@ -275,7 +275,7 @@ describe('the set-up hints and module wording', () => {
   it('keeps lending words off a retail-only business', async () => {
     show({ modules: ['retail'] });
     const reports = await screen.findByLabelText(/Let staff run reports/);
-    expect(reports.parentElement?.textContent).toContain('sales, stock, profit and others');
+    expect(document.getElementById(reports.getAttribute('aria-describedby') ?? '')?.textContent).toContain('sales, stock, profit and others');
     expect(document.body.textContent).not.toContain('portfolio at risk');
     expect(document.body.textContent).toContain('new orders, low stock, credit to collect');
   });
@@ -283,7 +283,7 @@ describe('the set-up hints and module wording', () => {
   it('keeps retail words off a lending-only business', async () => {
     show({ modules: ['lending'] });
     const reports = await screen.findByLabelText(/Let staff run reports/);
-    expect(reports.parentElement?.textContent).toContain('portfolio at risk and others');
+    expect(document.getElementById(reports.getAttribute('aria-describedby') ?? '')?.textContent).toContain('portfolio at risk and others');
     expect(document.body.textContent).not.toMatch(/low stock|sales, stock/);
     expect(screen.queryByRole('group', { name: 'Notifications' })).toBeNull();
   });

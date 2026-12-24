@@ -39,6 +39,8 @@ function look() {
     small: [...main.querySelectorAll('button, a.btn, label.set-row, select, input:not([type=checkbox]):not([type=radio])')].filter((e) => shown(e) && e.getBoundingClientRect().height < 47.5).map(say),
     wide: document.documentElement.scrollWidth - window.innerWidth,
     bar: document.querySelector('.staff-bar')?.getBoundingClientRect().height ?? 0,
+    // The heading of a group of fields stands inside its card, not on the card's edge.
+    onTheEdge: [...main.querySelectorAll('fieldset > legend')].filter((e) => shown(e) && edged(e.parentElement as Element) && e.getBoundingClientRect().top - (e.parentElement as Element).getBoundingClientRect().top < 8).map(say),
     // A box to tick that stands in no row, so its name and its words could run together.
     loose: [...main.querySelectorAll('input[type=checkbox], input[type=radio]')].filter((e) => shown(e) && !e.closest('.set-row, .segmented, [role=radiogroup]')).map((e) => say(e.closest('label') ?? e)),
     rows: [...main.querySelectorAll('label.set-row')].filter(shown).map((row) => {
@@ -64,6 +66,7 @@ describe.each([[412, 915, 1], [360, 760, 1], [360, 760, 1.5]])('the settings pag
     expect(seen.bullets).toEqual([]);
     expect(seen.small).toEqual([]);
     expect(seen.loose).toEqual([]);
+    expect(seen.onTheEdge).toEqual([]);
     expect(seen.wide).toBeLessThanOrEqual(0);
     expect(seen.bar, 'the one-row bar').toBeLessThanOrEqual(64);
     if (SWITCHES.includes(name)) expect(seen.rows.length).toBeGreaterThan(0);
