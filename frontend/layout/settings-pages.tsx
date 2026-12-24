@@ -15,7 +15,12 @@ import { RetailSettings } from '../src/areas/staff/retail/settings';
 import { StaffBar } from '../src/areas/staff/route';
 import { Setup } from '../src/areas/staff/setup';
 import { SHORT_LINK_QUERY } from '../src/areas/staff/short-link';
+import { AssistantSettingsPage } from '../src/areas/staff/assistant/page';
+import { ASK_STATUS_KEY } from '../src/areas/staff/insights/ask-business';
+import { SmsShell } from '../src/areas/staff/sms/layout';
+import { OptOutsScreen } from '../src/areas/staff/sms/opt-outs';
 import { SmsSettingsScreen } from '../src/areas/staff/sms/settings';
+import { WordingScreen } from '../src/areas/staff/sms/wording';
 import { StaffTabBar } from '../src/areas/staff/tabs';
 import { TwoStepPolicyScreen } from '../src/areas/staff/two-step/page';
 import { TourProvider } from '../src/tour/host';
@@ -24,10 +29,11 @@ import '../src/app/ui/index.css';
 import { layoutRouter } from './router';
 
 // The page settings-pages.layout.test.ts lays out in a real browser (issue #1412): every settings page of an owner with a shop and
-// lending, under the staff area's own bar. ?page= names it (PAGES below) and ?font= scales the root font size. Nothing is fetched;
+// lending, under the staff area's own bar. ?page= names it (PAGES below), ?off=1 has SMS and the assistant switched off, and ?font= scales the root font size. Nothing is fetched;
 // every name and figure is invented.
 
 const query = new URLSearchParams(window.location.search);
+const off = query.get('off') === '1';
 document.documentElement.style.fontSize = `${16 * Number(query.get('font') ?? '1')}px`;
 onlineManager.setEventListener(() => undefined);
 
@@ -37,12 +43,16 @@ const me = {
   is_owner: true,
   modules: ['retail', 'lending'],
   permission_scopes: undefined,
-  permissions: [...(base.permissions ?? []), 'core.settings.read', 'core.settings.manage', 'core.branches.read', 'core.branches.manage', 'core.users.read', 'core.billing.read', 'core.data_export.run'],
+  permissions: [...(base.permissions ?? []), 'core.settings.read', 'core.settings.manage', 'core.branches.read', 'core.branches.manage', 'core.users.read', 'core.billing.read', 'core.data_export.run', 'core.notifications.read', 'core.notification_templates.manage', 'lending.advisor.configure', 'lending.advisor.read'],
   module_capabilities: { retail: ['branch_roles', 'units', 'price_lists', 'customer_accounts', 'documents', 'purchasing', 'returns'] },
   tours: { 'tours-off': { status: 'dismissed', version: 1 } },
 } as unknown as Me;
 const branch = me.branches?.[0]?.id ?? null;
 const shops = ['Test shop on the main road', 'Test shop 2', 'Test store'];
+
+const WORDS = 'We have received {amount}. Thank you.';
+const SAMPLE = 'Test Traders: We have received UGX 1,000. Thank you.';
+const MEASURE = { encoding: 'gsm7', units: 52, segments: 1, worst_case_segments: 1, estimated_cost_minor: null, currency: null };
 
 const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
 const known: [readonly unknown[], unknown][] = [
@@ -70,10 +80,25 @@ const known: [readonly unknown[], unknown][] = [
   ] }],
   [['notification-settings'], { version: 1, push_available: true, daily_summary_time: '20:00', timezone: 'Africa/Kampala' }],
   [['sms', 'settings'], {
-    enabled: true, operator_enabled: true, mode: 'sink', test_message_available: false, sender_id: null, sender_status: 'none', approved_sender_ids: [], window_start: '08:00', window_end: '18:00', window_zone: 'Kampala',
+    enabled: !off, operator_enabled: true, mode: 'sink', test_message_available: false, sender_id: null, sender_status: 'none', approved_sender_ids: [], window_start: '08:00', window_end: '18:00', window_zone: 'Kampala',
     window_earliest: '07:00', window_latest: '20:00', window_min_minutes: 60, daily_cap: null, monthly_cap: null, daily_ceiling: 500, monthly_ceiling: 5000, effective_daily_cap: 500, effective_monthly_cap: 5000, used_today: 3, used_this_month: 40,
     include_balance: false, acknowledgement: { text: 'Test notice.', text_version: '1' }, acknowledged_text_version: '1', acknowledged_at: '2026-12-01T08:00:00Z', acknowledged_by: null, version: 1,
   }],
+  [['sms', 'templates'], [{
+    event_key: 'test', channel: 'sms', title: 'Test receipt', default_text: WORDS, placeholders: [{ name: 'amount', description: 'The amount paid', sample: 'UGX 1,000', max_length: 12 }], override: null,
+    sample_text: SAMPLE, measure: MEASURE, note: null, max_chars: 300, max_worst_case_segments: 2,
+  }]],
+  [['sms', 'preview', 'test', WORDS], { text: SAMPLE, measure: MEASURE, note: null }],
+  [['sms', 'opt-outs', '', '', ''], { pages: [{ items: [
+    { id: 'o1', kind: 'number', member_id: null, scope: 'all', source: 'staff', recipient_masked: '+256 7** *** 001', created_at: '2026-12-01T08:00:00Z', created_by: null },
+    { id: 'o2', kind: 'member', member_id: 'm1', scope: 'reminders', source: 'staff', recipient_masked: null, created_at: '2026-12-02T08:00:00Z', created_by: null },
+  ], next_cursor: null }], pageParams: [undefined] }],
+  [['advisor', 'settings'], {
+    enabled: !off, allowed: true, provider_configured: true, daily_token_cap: 50_000, daily_cost_cap_micro: 0, cost_currency: 'USD', tokens_used_today: 1200, cost_used_today_micro: 0, acknowledged_by: null,
+    // On under an earlier notice, so the new one waits to be accepted.
+    acknowledged_at: off ? null : '2026-12-01T08:00:00Z', acknowledged_text_version: off ? null : 'assistant-2-both', acknowledgement: { text: 'Test list of what is sent.', short_text: 'Test notice of what is sent.', text_version: 'assistant-3-both' }, version: 1,
+  }],
+  [[...ASK_STATUS_KEY, branch ?? 'all'], { on: false, reason: 'off' }],
 ];
 for (const [key, data] of known) client.setQueryData(key, data);
 
@@ -85,7 +110,10 @@ const PAGES: Record<string, { path: string; page: ReactElement }> = {
   approvals: { path: '/staff/setup/approvals', page: <ApprovalRulesScreen /> },
   'two-step': { path: '/staff/setup/two-step', page: <TwoStepPolicyScreen /> },
   notifications: { path: '/staff/setup/notifications', page: <BusinessNotificationsScreen /> },
-  sms: { path: '/staff/sms', page: <main className="rt ln settings-page"><h1>Text messages (SMS)</h1><SmsSettingsScreen /></main> },
+  sms: { path: '/staff/sms', page: <SmsShell><SmsSettingsScreen /></SmsShell> },
+  wording: { path: '/staff/sms/wording', page: <SmsShell><WordingScreen /></SmsShell> },
+  'opt-outs': { path: '/staff/sms/opt-outs', page: <SmsShell><OptOutsScreen /></SmsShell> },
+  assistant: { path: '/staff/assistant', page: <AssistantSettingsPage /> },
 };
 const { path, page } = PAGES[query.get('page') ?? 'retail'] as { path: string; page: ReactElement };
 const ignore = () => undefined;

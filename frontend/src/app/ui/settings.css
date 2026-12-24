@@ -143,7 +143,7 @@
 
 @media (max-width: 719px) {
   /* The page's name in one small row, as every phone page under the one-row bar has it. */
-  .settings-page > h1 {
+  :is(.settings-page, .small-title) > h1 {
     margin-bottom: var(--space-2);
     font-size: var(--text-lg);
   }
@@ -158,4 +158,9 @@
   padding: 0;
   border: 0;
   background: none;
+}
+
+/* A link to a setting, a rule or a card (useHashSection) lands clear of the bar over the page. */
+.settings-page :is(li, fieldset, section, legend)[id] {
+  scroll-margin-top: 5.5rem;
 }

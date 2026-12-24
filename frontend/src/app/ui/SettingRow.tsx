@@ -29,7 +29,7 @@ export function SettingBox({ id, title, hint, problem, ...input }: Input & { id:
         {hint && <p className="hint" id={`${id}-hint`}>{hint}</p>}
       </div>
       <input {...input} id={id} aria-invalid={Boolean(problem)} aria-describedby={about || undefined} autoComplete="off" />
-      {problem && <p className="hint" role="alert" id={`${id}-problem`}>{problem}</p>}
+      {problem && <p className="field-error" role="alert" id={`${id}-problem`}>{problem}</p>}
     </div>
   );
 }

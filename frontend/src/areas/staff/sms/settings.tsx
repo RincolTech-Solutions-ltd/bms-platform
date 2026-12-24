@@ -100,9 +100,7 @@ export function SwitchPanel({ saved, canManage, busy, error, onChange }: {
           }}
         >
           <p role="note" className="alert alert-warning pre-line" data-testid="sms-notice">{saved.acknowledgement.text}</p>
-          <label>
-            <input type="checkbox" checked={ticked} onChange={(e) => setTicked(e.target.checked)} /> I have read this and accept it for my business
-          </label>
+          <SettingRow title="I have read this and accept it for my business" checked={ticked} onChange={(e) => setTicked(e.target.checked)} />
           <p className="cluster">
             <BusyButton type="submit" className="rt-primary" busy={busy} disabled={!ticked}>
               Switch SMS on
@@ -157,7 +155,7 @@ function Editor({ saved, canManage, notice, setNotice }: { saved: SmsSettings; c
   const sender = saved.sender_id;
 
   return (
-    <div className="stack">
+    <div className="stack settings-page">
       <SwitchPanel
         saved={saved}
         canManage={canManage}

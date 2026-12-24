@@ -68,10 +68,14 @@ createRoot(document.getElementById('root') as HTMLElement).render(
       <StaffContext.Provider value={{ me, branch }}>
         <OfflineProvider value={offline}>
           <TourProvider me={me} saveProgress={false}>
-            <div className="app-shell">
-              <StaffBar me={me} branch={branch} onBranch={() => undefined} onSignOut={() => undefined} />
-              <PageFigures />
-            </div>
+            <div className="app-shell"><div className="app-content"><div className="nav-layout">
+              {/* On a laptop the sidebar takes its room beside the bar. */}
+              {window.innerWidth >= 720 && <div className="side-nav" />}
+              <div className="nav-layout-main">
+                <StaffBar me={me} branch={branch} onBranch={() => undefined} onSignOut={() => undefined} />
+                <PageFigures />
+              </div>
+            </div></div></div>
           </TourProvider>
         </OfflineProvider>
       </StaffContext.Provider>

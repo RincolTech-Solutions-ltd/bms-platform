@@ -168,7 +168,8 @@ back to what opened it.
     sit closer, the Online dot is the dot and the number waiting alone in every state (its name keeps the words, "Offline, 3
     waiting to sync") and Ask is its icon alone; with Refresh in the bar the controls touch, each exactly a 48px target (issue #631), so the business and the branch keep their first word and the start of the
     second (issue #605; at a phone's double text size, their first two letters). An offline banner sits under the bar while the device has no network. The Powered-by footer
-    shows only on More and the settings pages, and the page colour fills the viewport. On a phone, every page has the one-row bar of rule 52
+    shows only on More and the settings pages, and the page colour fills the viewport. Beside the sidebar a small window has less room: below 1150px
+    the bar leaves out how old the figures are, and below 1000px its controls are icons with their names kept. On a phone, every page has the one-row bar of rule 52
     instead (issue #1412), except while two-step set-up blocks the page.
 20. A phone shows one crumb, a back chevron and "Back to" the parent, with no slash, only where the header has no back arrow
     (Home; issue #1075: the arrow is the one Back elsewhere, rule 45); a screen never adds a second Back to
@@ -693,4 +694,5 @@ back to what opened it.
     hairline between them: **no bullet, no box in a box**, and no name run together with its explanation. The page carries `settings-page`
     (`Gate`'s `settings`), which gives any older field on it the same look (`app/ui/settings.css`). What a switch does, the review step before it is
     saved, and landing on a switch a link named (rule 63) are the page's own and stay.
-    `layout/settings-pages.layout.test.ts` measures every settings page at 412 by 915 and 360 by 760, and with larger text.
+    `layout/settings-pages.layout.test.ts` measures every settings page at 412 by 915 and 360 by 760, and with larger text. What is no setting on
+    such a page keeps its own shape: the message a member will get (SMS, Wording) stands in a frame.

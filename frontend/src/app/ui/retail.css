@@ -3606,9 +3606,3 @@ main:has(.add-fab) {
 .supplier-statement .num {
   white-space: nowrap;
 }
-
-/* Where a switched off page's button lands (issue #1412): clear of the bar over the page. */
-li[id^='cap-'],
-legend#plan {
-  scroll-margin-top: 5.5rem;
-}

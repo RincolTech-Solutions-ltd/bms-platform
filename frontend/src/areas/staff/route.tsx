@@ -576,9 +576,10 @@ function StaffDrawer({ me, branch, onBranch, busy, onSignOut }: { me: Me; branch
 }
 
 /**
- * The one top bar of the staff area (issue #526, replacing the brand bar and the staff bar of two rows): on a phone the business
- * and the branch in use as the title, which switches branch (from 720px they are at the top of the sidebar only, #564); Search (issue #551); Refresh beside it
- * (issue #631); the Online dot only while it has something to say; and one menu holding who is signed in, Help, Light or dark and Sign out. Below 720px the menu button at its left opens
+ * The one top bar of the staff area (issue #526, replacing the brand bar and the staff bar of two rows). On a phone it is one row on
+ * every page (ADR-216, issue #1412): the shop in use as the title, which switches shop (from 720px it is at the top of the sidebar only,
+ * #564), and Search, Refresh and Ask are in the account menu (PageMenu). On a laptop Search (issue #551), Refresh (issue #631) and Ask
+ * are in the bar. On both, the Online dot only while it has something to say, and one menu holding who is signed in, Help, Light or dark and Sign out. Below 720px the menu button at its left opens
  * the staff menu's drawer (issue #564), the back arrow before it on every screen but Home (issue #1075), Sign out moves to the drawer and the More tab's page (it stays in the top menu while
  * two-step set-up blocks the page, which has no tabs) and Sell is the first bottom tab (issue #539). With StaffSideNav and the tab
  * bar it carries the data-tour anchors the first-run tours light up (tour/tours.ts).

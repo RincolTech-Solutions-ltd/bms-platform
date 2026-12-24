@@ -136,16 +136,25 @@ describe.each([360, 390, 412])('the one-row bar at %ipx wide', (width) => {
   });
 });
 
-it.each([['on', '1', 'Ask BMS, New'], ['off', '0', 'How do I?, New']])('has Refresh, Search and Ask in the bar of a laptop, with Ask BMS %s', async (_state, ask, name) => {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-  const button = page.locator('.staff-bar-top .ask-open');
-  await openLayout(page, `layout/header.html?ask=${ask}`, button);
-  await settle(page.locator('.staff-bar-top'));
-  expect(await button.getAttribute('aria-label')).toBe(name);
-  expect(await button.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-  const names = (await checkTargets(page, 1280)).join(' ');
-  for (const part of ['back-arrow', 'refresh-button', 'find-open', 'ask-open', 'top-menu-button']) expect(names).toContain(part);
-  await page.close();
+// The sidebar takes 264px of a laptop, so 720px is the bar's tightest width: every control is inside it there too, as its icon.
+describe.each([720, 1000, 1150])('the bar of a laptop at %ipx wide', (width) => {
+  it.each([
+    ['on', '1', 'Ask BMS, New', 'online', 0],
+    ['off', '0', 'How do I?, New', 'online', 0],
+    ['on', '1', 'Ask BMS, New', 'syncing', 3],
+    ['off', '0', 'How do I?, New', 'offline', 3],
+  ] as const)('has Refresh, Search and Ask, with Ask BMS %s (%s), named %s, %s with %i waiting', async (_state, ask, name, sync, waiting) => {
+    const page = await browser.newPage({ viewport: { width, height: 800 } });
+    const button = page.locator('.staff-bar-top .ask-open');
+    await openLayout(page, `layout/header.html?ask=${ask}&sync=${sync}&waiting=${waiting}`, button);
+    await settle(page.locator('.staff-bar-top'));
+    expect(await button.getAttribute('aria-label')).toBe(name);
+    expect(await button.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    const names = (await checkTargets(page, width)).join(' ');
+    for (const part of ['back-arrow', 'sync-button', 'refresh-button', 'find-open', 'ask-open', 'top-menu-button']) expect(names).toContain(part);
+    expect(await page.getByRole('button', { name: 'Search' }).count()).toBe(1);
+    await page.close();
+  });
 });
 
 // JUSTIFICATION-A3: a new layout case for issue #763 (the offline banner at 360 and 412px) after the top bar cases it extends.

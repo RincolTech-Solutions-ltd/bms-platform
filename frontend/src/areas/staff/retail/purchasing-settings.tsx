@@ -42,7 +42,7 @@ export function PurchasingSettingsForm({ settings, busy, error, onSave }: {
       }}
     >
       <h2>Purchasing</h2>
-      <SettingBox id="tolerance-bill" title="How far a supplier invoice may differ from the goods received, in percent" hint="Above this a reason is asked for. 0 always asks." problem={billBp === null ? PERCENT : null} inputMode="decimal" value={bill} onChange={(e) => setBill(e.target.value)} />
+      <SettingBox id="tolerance-bill" title="How far a supplier invoice may differ from the goods received, in percent" hint="Above this a reason is asked for. 0 asks about any difference." problem={billBp === null ? PERCENT : null} inputMode="decimal" value={bill} onChange={(e) => setBill(e.target.value)} />
       <SettingBox id="tolerance-over" title="How much more than the order may be received, in percent" hint="0 means never more than was ordered." problem={overBp === null ? PERCENT : null} inputMode="decimal" value={over} onChange={(e) => setOver(e.target.value)} />
       <SettingRow title="Do not move goods out until their landed cost is in" checked={costing} onChange={(e) => setCosting(e.target.checked)} aria-describedby="require-costing-hint" />
       <div id="require-costing-hint"><Hint>A delivery not costed yet stays in its branch. While this is on, the quantity of a delivery that is held, not costed, cannot be moved out of its branch, though other stock of the same item can go. Add the landed cost, or release the hold, to free it.</Hint></div>

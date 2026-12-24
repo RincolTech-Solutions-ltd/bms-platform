@@ -70,14 +70,15 @@ function FindScreen({ me, onGo, onClose }: { me: Me; onGo: (feature: Feature) =>
 }
 
 /**
- * The Search button and its sheet. In the staff bar (`place` bar) it also listens for the keyboard shortcut and shows its word
- * only from 720px, the icon alone on a phone; on the More page it is a full width button with its word.
+ * The Search button and its sheet. In a laptop's bar (`place` bar) it also listens for the keyboard shortcut and shows
+ * its word from 1000px; on a phone it is Find a screen in the account menu (`menu`, issue #1412); on the More page it is a full width
+ * button with its word.
  */
 export function FeatureSearch({ me, place = 'bar' }: { me: Me; place?: 'bar' | 'more' | 'menu' }) {
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
   const phone = useIsPhone();
-  // In the account menu of a phone's list (issue #1395) it is the bar's own Search with its words.
+  // In the account menu of a phone (issues #1395 and #1412) it is the bar's own Search with its words.
   const bar = place !== 'more';
   const menu = place === 'menu';
 
