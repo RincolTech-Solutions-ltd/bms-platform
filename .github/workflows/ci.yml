@@ -280,7 +280,7 @@ jobs:
   webkit-loop:
     name: WebKit loop (temporary)
     runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '["self-hosted","jerome-laptop"]') }}
-    timeout-minutes: 28
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: frontend
@@ -293,25 +293,11 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci --no-audit --no-fund
       - run: npx playwright install --with-deps webkit
-      - name: The app of this branch, waiting for update() in every other round
+      - name: A question still open when the page leaves, bare worker and the app
         run: |
           npx vite build
           BMS_BUILD_SALT=next npx vite build --outDir dist-next --emptyOutDir
-          LOOP_ROUNDS=24 npx vitest run --config layout/zz-loop.config.ts
-      - name: The app of fe28cd9a, the same
-        if: always()
-        run: |
-          git fetch --depth 1 origin fe28cd9af6c38c45899d285076fb749d35ee4b79
-          git worktree add --detach /tmp/loop-old FETCH_HEAD
-          cp layout/zz-loop.config.ts layout/zz-loop.test.ts /tmp/loop-old/frontend/layout/
-          cd /tmp/loop-old/frontend
-          npm ci --no-audit --no-fund
-          npx vite build
-          BMS_BUILD_SALT=next npx vite build --outDir dist-next --emptyOutDir
-          LOOP_ARM='app of fe28cd9a' LOOP_ROUNDS=24 npx vitest run --config layout/zz-loop.config.ts
-      - name: Clean up
-        if: always()
-        run: git worktree remove --force /tmp/loop-old || true
+          npx vitest run --config layout/zz-loop.config.ts
 
   delivery:
     name: Workflows, scripts and compose files

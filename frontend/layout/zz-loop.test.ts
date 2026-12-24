@@ -1,20 +1,89 @@
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { webkit, type Browser, type BrowserContext, type Page } from 'playwright';
-import { afterAll, beforeAll, it } from 'vitest';
-import { DIST, DIST_NEXT, firstOnlineVisit, newPhone, openShop, SAVED_SALES } from './sw-shop';
+import { webkit, type Browser, type Page } from 'playwright';
+import { afterAll, beforeAll, describe, it } from 'vitest';
+import { DIST_NEXT, firstOnlineVisit, newPhone, openShop, SAVED_SALES } from './sw-shop';
 
-// Temporary (#1519), taken out before the merge: the WebKit case that failed twice, round after round, each step with its own limit so
-// that a hang names itself. Odd rounds wait for registration.update() as the failing test did, even rounds do not.
-const ROUNDS = Number(process.env.LOOP_ROUNDS ?? 24);
-const ARM = process.env.LOOP_ARM ?? 'app of this branch';
-const KEY = 'loop-diary';
-const buildOf = (dist: string) => (JSON.parse(readFileSync(join(dist, 'app-build.json'), 'utf8')) as { build: string }).build;
+// Temporary (#1519), taken out before the merge: does WebKit stop answering registration.update() when a page leaves with a question
+// still open? First with a bare worker and no code of the app, then with the app itself on a line where sw.js answers slowly.
 const within = <T,>(asked: Promise<T>, ms: number) => {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  return Promise.race([asked, new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(`no end in ${ms} ms`)), ms); })]).finally(() => clearTimeout(timer));
+  return Promise.race([asked, new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('HUNG')), ms); })]).finally(() => clearTimeout(timer));
 };
-const said = (asked: Promise<unknown>) => within(asked, 5_000).then((v) => (typeof v === 'string' ? v : JSON.stringify(v)), (e: unknown) => String(e).split('\n')[0]);
+const said = (asked: Promise<unknown>, ms: number) => within(asked, ms).then((v) => (typeof v === 'string' ? v : 'ok'), (e: unknown) => String(e).split('\n')[0]!.slice(0, 80));
+let browser: Browser;
+const count: Record<string, Record<string, number>> = {};
+const tally = (arm: string, result: string) => {
+  const of = (count[arm] ??= {});
+  of[result] = (of[result] ?? 0) + 1;
+};
+beforeAll(async () => {
+  browser = await webkit.launch();
+});
+afterAll(async () => {
+  for (const [arm, of] of Object.entries(count)) console.log(`LOOP ${arm}: ${JSON.stringify(of)}`);
+  await said(browser.close(), 5_000);
+});
+
+const ask = (page: Page) => page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration())!.update(); return 'answered'; });
+
+const ARMS = ['no question open', 'open for 1.5 s, reload after 0.2 s', 'never answered, reload after 0.2 s', 'asked as the page hides'] as const;
+describe.each(ARMS)('bare worker: %s', (arm) => {
+  it.each(Array.from({ length: 10 }, (_, i) => i + 1))('round %s', async () => {
+    let v = 1;
+    let mode: 'fast' | 'slow' | 'never' = 'fast';
+    const server = createServer((q, r) => {
+      const js = q.url === '/sw.js';
+      const answer = () => {
+        r.writeHead(200, { 'content-type': js ? 'text/javascript' : 'text/html', 'cache-control': 'no-cache' });
+        r.end(js ? `/*${v}*/self.addEventListener('install',()=>self.skipWaiting());self.addEventListener('activate',(e)=>e.waitUntil(self.clients.claim()));` : '<title>t</title>');
+      };
+      if (!js || mode === 'fast') return answer();
+      if (mode === 'slow') setTimeout(answer, 1_500);
+    });
+    await new Promise<void>((d) => server.listen(0, '127.0.0.1', d));
+    const url = `http://localhost:${(server.address() as AddressInfo).port}/`;
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await page.goto(url);
+    await page.evaluate(async () => { await navigator.serviceWorker.register('/sw.js'); await navigator.serviceWorker.ready; });
+    await page.waitForFunction(() => navigator.serviceWorker.controller !== null, undefined, { timeout: 10_000 });
+    if (arm.startsWith('open')) mode = 'slow';
+    if (arm.startsWith('never')) mode = 'never';
+    await page.evaluate((hides) => {
+      const go = () => void navigator.serviceWorker.getRegistration().then((r) => r?.update()).catch(() => undefined);
+      if (hides) void navigator.serviceWorker.getRegistration().then((r) => addEventListener('pagehide', () => void r?.update().catch(() => undefined)));
+      else go();
+    }, arm.startsWith('asked'));
+    if (arm.startsWith('no')) await page.waitForTimeout(500);
+    await page.waitForTimeout(200);
+    await said(page.reload(), 10_000);
+    mode = 'fast';
+    v = 2;
+    const first = await said(ask(page), 4_000);
+    const results = [`at once ${first}`];
+    if (first !== 'answered') {
+      await page.waitForTimeout(3_000);
+      results.push(`3 s later ${await said(ask(page), 3_000)}`);
+      await said(page.reload(), 5_000);
+      results.push(`after one more reload ${await said(ask(page), 3_000)}`);
+      results.push(`register again ${await said(page.evaluate(async () => { await navigator.serviceWorker.register('/sw.js'); return 'answered'; }), 3_000)}`);
+      results.push(`another address of the worker ${await said(page.evaluate(async () => { await navigator.serviceWorker.register('/sw.js?again'); return 'answered'; }), 3_000)}`);
+      const second = await context.newPage();
+      await said(second.goto(url), 5_000);
+      await said(page.close(), 3_000);
+      results.push(`in a new tab ${await said(ask(second), 3_000)}`);
+    }
+    tally(`bare worker, ${arm}`, results.join(', '));
+    await said(context.close(), 3_000);
+    server.closeAllConnections();
+    server.close();
+  }, 90_000);
+});
+
+const buildOf = (dist: string) => (JSON.parse(readFileSync(join(dist, 'app-build.json'), 'utf8')) as { build: string }).build;
 const see = (page: Page, state: 'hidden' | 'visible', hours = 0) =>
   page.evaluate(([v, h]) => {
     const now = Date.now.bind(Date);
@@ -22,110 +91,46 @@ const see = (page: Page, state: 'hidden' | 'visible', hours = 0) =>
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => v });
     document.dispatchEvent(new Event('visibilitychange'));
   }, [state, hours] as [string, number]);
-const diary = (context: BrowserContext) =>
-  context.addInitScript((key) => {
-    const note = (what: string) => {
-      try {
-        const line = `${new Date(performance.timeOrigin + performance.now()).toISOString().slice(14, 23)} ${what}${document.querySelector('.update-cover-on') ? ' cover' : ''}${document.querySelector('.toast') ? ' notice' : ''} claim=${sessionStorage.getItem('bms.staleReloadAt') ?? 'none'}`;
-        sessionStorage.setItem(key, `${sessionStorage.getItem(key) ?? ''}${line}\n`);
-      } catch {
-        // No storage: no diary.
-      }
-    };
-    (window as unknown as { note: typeof note }).note = note;
-    note('page starts');
-    for (const type of ['pageshow', 'pagehide', 'focus']) window.addEventListener(type, () => note(type));
-    document.addEventListener('visibilitychange', () => note(`visibilitychange ${document.visibilityState}`));
-    document.addEventListener('pointerdown', () => note('touch'));
-    navigator.serviceWorker?.addEventListener('controllerchange', () => note('controllerchange'));
-    navigator.serviceWorker?.addEventListener('message', (e) => note(`message ${JSON.stringify(e.data)}`));
-    void navigator.serviceWorker?.ready.then((reg) => {
-      const update = reg.update.bind(reg);
-      let n = 0;
-      // Every ask of the app and of the test, and how it ended.
-      ServiceWorkerRegistration.prototype.update = function asked() {
-        const mine = ++n;
-        note(`update ${mine} asked`);
-        const answer = update();
-        answer.then(() => note(`update ${mine} answered`), (e: unknown) => note(`update ${mine} failed ${String(e)}`));
-        return answer;
-      };
-      reg.addEventListener('updatefound', () => {
-        const next = reg.installing;
-        note('updatefound');
-        next?.addEventListener('statechange', () => note(`new worker ${next.state}`));
-      });
-    });
-  }, KEY);
 
-let browser: Browser;
-const results: string[] = [];
-beforeAll(async () => {
-  browser = await webkit.launch();
-});
-afterAll(async () => {
-  const count: Record<string, number> = {};
-  for (const r of results) count[r] = (count[r] ?? 0) + 1;
-  console.log(`LOOP ${ARM}: ${JSON.stringify(count)}`);
-  await said(browser.close());
-});
-
-it.each(Array.from({ length: ROUNDS }, (_, i) => i + 1))('round %s', async (n) => {
-  const waits = n % 2 === 1;
-  const from = Date.now();
-  const shop = await openShop();
-  const { context, page: first } = await newPhone(browser);
-  await diary(context);
-  let page: Page = first;
-  let at = '';
-  let since = 0;
-  const step = async <T,>(what: string, ms: number, run: () => Promise<T>) => {
-    at = what;
-    return within(run(), ms);
-  };
-  const running = (build: string) => page.waitForFunction((b) => document.querySelector('meta[name="bms-build"]')?.getAttribute('content') === b, build, { timeout: 45_000 });
-  const figures = () => page.getByText(SAVED_SALES).first().waitFor({ timeout: 30_000 });
-  const bad: string[] = [];
-  try {
-    await step('first visit', 60_000, () => firstOnlineVisit(first, shop));
-    await step('first tab closed', 10_000, () => first.close());
-    page = await step('second tab', 10_000, () => context.newPage());
-    await step('second tab opened', 20_000, () => page.goto(`${shop.origin}/staff/retail/sales?from=link`, { waitUntil: 'commit' }));
-    await step('figures', 20_000, figures);
-    await step('touch', 5_000, () => page.mouse.click(5, 300));
-    shop.root = DIST_NEXT;
-    await step('first return', 10_000, async () => { await see(page, 'hidden'); await see(page, 'visible', 9); });
-    await step('first release by itself', 20_000, () => running(buildOf(DIST_NEXT)));
-    await step('figures of it', 20_000, figures);
-    await step('second return and touch', 10_000, async () => { await see(page, 'hidden'); await see(page, 'visible', 9); await page.mouse.click(5, 300); });
-    since = shop.served.length;
-    shop.root = DIST;
+describe.each([['the app, sw.js takes 1.5 s', 1_500], ['the app, sw.js takes 6 s', 6_000]] as const)('%s', (arm, slow) => {
+  it.each(Array.from({ length: 10 }, (_, i) => i + 1))('round %s', async () => {
+    const shop = await openShop();
+    const { context, page: first } = await newPhone(browser);
+    await firstOnlineVisit(first, shop);
+    await first.close();
+    const page = await context.newPage();
+    const results: string[] = [];
+    const running = (build: string, ms: number) => page.waitForFunction((b) => document.querySelector('meta[name="bms-build"]')?.getAttribute('content') === b, build, { timeout: ms });
     try {
-      await step(waits ? 'update() waited for' : 'update() asked', 15_000, () => page.evaluate(async (wait) => {
-        sessionStorage.removeItem('bms.staleReloadAt');
-        const asked = navigator.serviceWorker.getRegistration().then((reg) => reg?.update());
-        if (wait) await asked;
-        else void asked.catch(() => undefined);
-      }, waits));
+      await page.goto(`${shop.origin}/staff/retail/sales?from=link`, { waitUntil: 'commit' });
+      await page.getByText(SAVED_SALES).first().waitFor();
+      await page.mouse.click(5, 300);
+      // The person comes back, the app asks, the line is slow, and the page is loaded again before the answer is there.
+      shop.slow = (path) => (path === '/sw.js' ? slow : 0);
+      await see(page, 'hidden');
+      await see(page, 'visible', 9);
+      await page.waitForTimeout(200);
+      results.push(`reload ${await said(page.reload(), 15_000)}`);
+      await page.getByText(SAVED_SALES).first().waitFor();
+      await page.mouse.click(5, 300);
+      shop.slow = () => 0;
+      shop.root = DIST_NEXT;
+      await page.waitForTimeout(500);
+      await page.evaluate(() => sessionStorage.removeItem('bms.staleReloadAt'));
+      await see(page, 'hidden');
+      await see(page, 'visible', 9);
+      results.push(`the new version by itself ${await said(running(buildOf(DIST_NEXT), 12_000), 13_000)}`);
+      if (!results[1]!.endsWith('ok')) {
+        results.push(`asked ${await said(ask(page), 5_000)}`);
+        const second = await context.newPage();
+        await said(second.goto(`${shop.origin}/staff/retail/sales?from=link`), 15_000);
+        results.push(`in a new tab ${await said(second.waitForFunction((b) => document.querySelector('meta[name="bms-build"]')?.getAttribute('content') === b, buildOf(DIST_NEXT), { timeout: 12_000 }), 13_000)}`);
+      }
     } catch (e) {
-      bad.push(`${at}: ${String(e).split('\n')[0]}`);
+      results.push(String(e).split('\n')[0]!);
     }
-    await step('notice', 20_000, () => page.getByText('A new version is ready. It starts when you are not busy.').waitFor({ timeout: 45_000 }));
-    await step('third return', 10_000, async () => { await see(page, 'hidden'); await see(page, 'visible'); });
-    await step('second release', 15_000, () => running(buildOf(DIST)));
-  } catch (e) {
-    bad.push(`${at}: ${String(e).split('\n')[0]}`);
-  }
-  const ms = Date.now() - from;
-  results.push(`${waits ? 'waits' : 'does not wait'}: ${bad.length ? bad.map((b) => b.split(':')[0]).join(' + ') : 'ok'}`);
-  if (bad.length || ms > 30_000) {
-    console.log(`LOOP ${ARM}, round ${n}, ${waits ? 'waits' : 'does not wait'}, ${ms} ms: ${bad.join(' | ') || 'slow'}
-diary: ${await said(page.evaluate((key) => sessionStorage.getItem(key) ?? '', KEY))}
-workers: ${await said(page.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); return `installing ${r?.installing?.state} waiting ${r?.waiting?.state} active ${r?.active?.state} controller ${navigator.serviceWorker.controller?.state}`; }))}
-saved: ${await said(page.evaluate(async () => [await caches.keys(), await (await caches.match('/__bms-offline-ready'))?.json()]))}
-builds: DIST ${buildOf(DIST)}, DIST_NEXT ${buildOf(DIST_NEXT)}, page ${await said(page.evaluate(() => document.querySelector('meta[name="bms-build"]')?.getAttribute('content') ?? ''))}
-served: ${shop.served.slice(since).filter((path) => !path.startsWith('/assets/')).join(' ')}`);
-  }
-  await said(context.close());
-  await said(shop.stop());
-}, 200_000);
+    tally(arm, results.join(', '));
+    await said(context.close(), 5_000);
+    await said(shop.stop(), 5_000);
+  }, 170_000);
+});

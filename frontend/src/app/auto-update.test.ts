@@ -20,6 +20,9 @@ const memory = () => {
   return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) } as unknown as Storage;
 };
 
+/** The browser has answered the last question for a new version; a reload waits for that (#1519). */
+const answered = () => new Promise<void>((done) => setTimeout(done));
+
 /** The app with somebody already using it, or `opened` just now with nothing touched yet (#1519). */
 function setUp(patch: Partial<UpdaterDeps> = {}, storage: Storage | null = memory(), opened = false) {
   let clock = 1_000_000;
@@ -431,6 +434,7 @@ describe('the offline sales outbox', () => {
     vi.stubGlobal('caches', { delete: deleteCache, keys: async () => ['workbox-precache'] });
     const { updater, reloads } = setUp();
     updater.serverBuild('sha-new0002');
+    await answered();
     updater.workerChanged();
     updater.trySoon();
     expect(reloads).toHaveLength(1);
@@ -489,11 +493,12 @@ describe('opening the app and coming back to it stay a safe moment until the fir
     expect(reloads).toHaveLength(1);
   });
 
-  it('a version that arrives after coming back applies at once; a touch since the return stops it', () => {
+  it('a version that arrives after coming back applies at once; a touch since the return stops it', async () => {
     for (const touched of [false, true]) {
       const { updater, reloads, tick } = setUp();
       tick(600_000);
       updater.shownAgain(600_000);
+      await answered();
       if (touched) updater.activity();
       tick(20_000);
       updater.workerChanged();
@@ -591,7 +596,7 @@ describe('opening the app and coming back to it stay a safe moment until the fir
     expect(reloads).toHaveLength(2);
   });
 
-  it('work on the page that no form registered leaves only the notice, at every moment but Update now', () => {
+  it('work on the page that no form registered leaves only the notice, at every moment but Update now', async () => {
     const { updater, reloads, fireIdle, notified, tick } = opened({ kept: () => true });
     updater.workerChanged();
     updater.trySoon();
@@ -600,6 +605,7 @@ describe('opening the app and coming back to it stay a safe moment until the fir
     fireIdle();
     expect(reloads).toEqual([]);
     expect(notified).toHaveLength(1);
+    await answered();
     updater.trySoon(true);
     expect(reloads).toHaveLength(1);
   });

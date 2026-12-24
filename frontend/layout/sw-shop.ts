@@ -74,6 +74,8 @@ export interface Shop {
   stop(): Promise<void>;
   /** Paths this returns true for are left unanswered for good: a link that never answers (the request hangs, never fails). */
   hang: (path: string) => boolean;
+  /** How long the answer to a path takes to start, on top of the link: a weak line. */
+  slow: (path: string) => number;
   /** Text added to sw.js from now on: a new build's worker, byte for byte different, as every deploy makes. */
   nextWorker: string;
   /** The build served now; a deploy switches it. Hashed files of the other build stay servable (ADR-078). */
@@ -95,7 +97,7 @@ export async function openShop(dropOnce: (path: string) => boolean = () => false
   const served: string[] = [];
   const dropped = new Set<string>();
   let session = 0;
-  const shop: Pick<Shop, 'hang' | 'nextWorker' | 'root' | 'oldPage' | 'reused' | 'link'> = { hang: (_path: string) => false, nextWorker: '', root: DIST, oldPage: false, reused: 0, link: null };
+  const shop: Pick<Shop, 'hang' | 'slow' | 'nextWorker' | 'root' | 'oldPage' | 'reused' | 'link'> = { hang: (_path: string) => false, slow: (_path: string) => 0, nextWorker: '', root: DIST, oldPage: false, reused: 0, link: null };
   // One link for the whole phone: answers wait their turn for its speed, as page, worker and install do on a real one. Done here and
   // not in the browser, whose own throttling leaves the service worker's requests out.
   let free = 0;
@@ -113,6 +115,11 @@ export async function openShop(dropOnce: (path: string) => boolean = () => false
     setTimeout(answer, free - Date.now());
   };
   const server = createServer((req: IncomingMessage, res: ServerResponse) => {
+    const wait = shop.slow((req.url ?? '/').split('?')[0]!);
+    if (wait > 0) setTimeout(() => serve(req, res), wait);
+    else serve(req, res);
+  });
+  const serve = (req: IncomingMessage, res: ServerResponse) => {
     const url = new URL(req.url ?? '/', 'http://shop');
     const path = decodeURIComponent(url.pathname);
     served.push(path);
@@ -158,7 +165,7 @@ export async function openShop(dropOnce: (path: string) => boolean = () => false
     const target = file && path !== '/index.html' ? file : join(pages, 'index.html');
     const body = path === '/sw.js' && shop.nextWorker ? `${readFileSync(target, 'utf8')}\n${shop.nextWorker}\n` : readFileSync(target);
     send(res, 200, TYPES[extname(target)] ?? 'application/octet-stream', 'no-cache', body);
-  });
+  };
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
   const { port } = server.address() as AddressInfo;
   return Object.assign(shop, {

@@ -8,7 +8,7 @@ import { startWithoutWorker } from './app/without-worker';
 import { router } from './app/router';
 import { DoneToast, doneToasts } from './areas/staff/retail/toast';
 import { refusedForReason } from './areas/staff/retail/change-reasons';
-import { pageSaved } from './app/page-work';
+import { followPages, pageSaved } from './app/page-work';
 import { reloadOnce } from './app/stale-app';
 import { hasUnsavedWork } from './app/unsaved-work';
 import { startOfflineSaving } from './offline/ready';
@@ -32,6 +32,9 @@ const queryClient: QueryClient = new QueryClient({
 queryClient.getMutationCache().subscribe((event) => {
   if (event.type === 'updated' && event.action.type === 'success') pageSaved();
 });
+
+// So does another address, at once.
+followPages(router.history);
 
 // Nothing read for one person is ever shown to the next one at a shared phone (session.ts).
 onPersonLeft(() => queryClient.clear());

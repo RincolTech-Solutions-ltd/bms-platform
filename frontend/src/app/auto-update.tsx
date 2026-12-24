@@ -75,11 +75,15 @@ export const RETURN_MS = 12_000;
 export const ARRIVE_MS = 90_000;
 /** While that moment lasts and something short is on its way (a sale being sent at the start), it is tried again this soon. */
 const MOMENT_AGAIN_MS = 1_000;
+/** A reload waits this long at most for the browser to answer the last question for a new version, inside the cover's own limit. */
+export const UNANSWERED_MS = 2_500;
 /**
  * The longest the cover may stand over the old page, counted only while somebody can see it. Nothing but the reload it announces may
  * need it, and that takes well under this; whatever else went wrong, the app is usable again after it.
  */
 export const COVER_MAX_MS = 5_000;
+/** The same with no service worker, where the new page comes over the network and not from the phone (#1425): a slow link needs longer. */
+export const COVER_NETWORK_MAX_MS = 30_000;
 
 export interface UpdaterDeps {
   /** With no service worker (#1425): asks the server for the new page before anything shows; null where a worker has it already. */
@@ -134,6 +138,8 @@ export function createUpdater(deps: UpdaterDeps) {
   // This page asked to be loaded again and is still here; `twice` once it has asked a second time.
   let reloading = false;
   let twice = false;
+  /** The question for a new version that the browser has not answered yet. */
+  let unanswered: Promise<void> | null = null;
   // The last opening or return, and the touches there had been by then (#1519).
   let moment = { at: deps.now(), touches: 0 };
   /** The app was just opened or come back to, and nobody has touched it since. */
@@ -141,12 +147,29 @@ export function createUpdater(deps: UpdaterDeps) {
 
   const check = () => {
     const now = deps.now();
-    if (!deps.online() || now - lastCheck < CHECK_QUIET_MS) return;
+    // Never while this page is on its way out (#1519): WebKit, the browser of every iPhone, leaves a question asked then unanswered, and
+    // with it every later one, so no new version came any more. The page that opens asks for itself.
+    if (applying || !deps.online() || now - lastCheck < CHECK_QUIET_MS) return;
     lastCheck = now;
-    void deps.update().catch(() => {
+    const answer = deps.update().catch(() => {
       // It asked nobody: the next answer naming another build may ask at once.
       if (lastCheck === now) lastCheck = Number.NEGATIVE_INFINITY;
+    }).then(() => {
+      if (unanswered === answer) unanswered = null;
     });
+    unanswered = answer;
+  };
+  /** Runs `then` once the browser has answered the last question, or after UNANSWERED_MS: a page that leaves in between could block it. */
+  const afterAnswer = (then: () => void) => {
+    if (!unanswered) return then();
+    let done = false;
+    const go = () => {
+      if (done) return;
+      done = true;
+      then();
+    };
+    setTimeout(go, UNANSWERED_MS);
+    void unanswered.then(go);
   };
   /** Looks again when the moment of opening or coming back may still take it, else after three quiet minutes. A touch starts the three minutes over. */
   const later = () => deps.armIdleTimer(trySoon, untouchedSince(ARRIVE_MS) && !safe() ? MOMENT_AGAIN_MS : IDLE_MS);
@@ -187,7 +210,9 @@ export function createUpdater(deps: UpdaterDeps) {
     return true;
   };
   const announce = (untouched: () => boolean) => {
-    deps.announce(() => {
+    deps.announce(() => afterAnswer(() => {
+      // The cover's own limit may have passed meanwhile.
+      if (!applying) return;
       if (untouched() && safe() && deps.online() && deps.claim()) {
         reloading = true;
         return deps.reload();
@@ -203,7 +228,7 @@ export function createUpdater(deps: UpdaterDeps) {
       // A claim refused here with the minute already free again means reloads cannot be counted at all on this page
       // (a storage that forgets what it is given, or refuses a write when full): never try to claim again this session.
       if (untouched() && safe() && deps.online() && deps.claimState() !== 'wait') claimBroken = true;
-    });
+    }));
   };
   /**
    * Tried at every safe moment: the tab hidden or shown again, the idle clock, and the notice's Update now button, all
@@ -281,8 +306,8 @@ export function createUpdater(deps: UpdaterDeps) {
       }
       // The 15-minute check of a phone that just woke may have run with no network yet: it does not count.
       if (away >= CHECK_QUIET_MS || deps.now() - lastCheck >= RETURN_QUIET_MS) lastCheck = Number.NEGATIVE_INFINITY;
-      check();
-      trySoon();
+      // A version that is ready is applied first, and then there is nothing to ask: the page it opens does.
+      if (trySoon() !== 'applied') check();
     },
     /** The page's clock stood still with nobody leaving it (a camera, a photo picker, a phone that woke): it asks, and starts nothing. */
     woke() {
@@ -385,9 +410,9 @@ const HINTS = { busy: NOTICE_BUSY_HINT, later: NOTICE_LATER_HINT, ready: NOTICE_
 let coverTimer: ReturnType<typeof setInterval> | undefined;
 const COVER_TICK_MS = 250;
 /** The cover's own limit, by a clock that runs only while the page is seen: a page that sleeps does not use it up. */
-function limitCover(): void {
+function limitCover(most = COVER_MAX_MS): void {
   clearInterval(coverTimer);
-  let left = COVER_MAX_MS;
+  let left = most;
   coverTimer = setInterval(() => {
     if (document.visibilityState !== 'hidden') left -= COVER_TICK_MS;
     if (left > 0) return;
@@ -414,7 +439,7 @@ export const updater = createUpdater({
   reload: () => {
     withoutWorker?.trying();
     coverStays();
-    limitCover();
+    limitCover(navigator.serviceWorker?.controller ? COVER_MAX_MS : COVER_NETWORK_MAX_MS);
     location.reload();
   },
   stop: () => {

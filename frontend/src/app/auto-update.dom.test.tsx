@@ -779,6 +779,10 @@ describe('opened or come back to, with a service worker (#1519)', () => {
 
   it('a form that registers nothing is held the same way until it is left; Update now is the person\'s own choice', async () => {
     const mod = await start();
+    const { createMemoryHistory } = await import('@tanstack/react-router');
+    const { followPages } = await import('./page-work');
+    const history = createMemoryHistory({ initialEntries: ['/form'] });
+    running.push(followPages(history));
     render(<form><label>Name<input defaultValue="" /></label></form>);
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Test Item 01' } });
     see('hidden');
@@ -788,7 +792,7 @@ describe('opened or come back to, with a service worker (#1519)', () => {
     act(() => mod.updater.workerChanged());
     await pass(60_000);
     expect(reload).not.toHaveBeenCalled();
-    Object.defineProperty(window, 'location', { value: { ...window.location, pathname: '/elsewhere', reload }, configurable: true });
+    history.push('/elsewhere');
     see('hidden');
     await pass(mod.HIDDEN_LEAD_MS);
     expect(reload).toHaveBeenCalledTimes(1);
@@ -800,6 +804,64 @@ describe('opened or come back to, with a service worker (#1519)', () => {
     act(() => listeners.message?.forEach((fn) => fn({ data: { type: 'BMS_OFFLINE_SAVED' } })));
     await pass(mod.COVER_LEAD_MS + 100);
     expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('a browser that never answers when asked for a new version holds nothing up: a worker that comes is taken, and the next return asks again', async () => {
+    const mod = await start();
+    const update = vi.fn(() => new Promise<void>(() => {}));
+    mod.setWorkerRegistration({ active: { state: 'activated' }, update } as unknown as ServiceWorkerRegistration);
+    await pass(3_000);
+    expect(update).toHaveBeenCalledTimes(1);
+    see('hidden');
+    await pass(20_000);
+    see('visible');
+    await pass(100);
+    expect(update).toHaveBeenCalledTimes(2);
+    mark = { build: NEW, previous: OLD };
+    act(() => listeners.message?.forEach((tell) => tell({ data: { type: 'BMS_OFFLINE_SAVED' } })));
+    await pass(mod.COVER_LEAD_MS + mod.UNANSWERED_MS + 100);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('nothing is asked of the browser while the page reloads, and a question still open is answered first', async () => {
+    const mod = await start();
+    let answer = () => {};
+    const update = vi.fn(() => new Promise<void>((done) => void (answer = done)));
+    mod.setWorkerRegistration({ active: { state: 'activated' }, update } as unknown as ServiceWorkerRegistration);
+    await pass(2_100);
+    expect(update).toHaveBeenCalledTimes(1);
+    act(() => mod.updater.workerChanged());
+    await pass(mod.COVER_LEAD_MS + 1_000);
+    expect(reload).not.toHaveBeenCalled();
+    answer();
+    await pass(10);
+    expect(reload).toHaveBeenCalledTimes(1);
+    // WebKit tells a page that goes away of one more visibilitychange.
+    see('visible');
+    act(() => mod.updater.serverBuild('sha-new0002'));
+    await pass(1_000);
+    expect(update).toHaveBeenCalledTimes(1);
+  });
+
+  it('a question the browser never answers holds the reload back for a moment only', async () => {
+    const mod = await start();
+    mod.setWorkerRegistration({ active: { state: 'activated' }, update: () => new Promise<void>(() => {}) } as unknown as ServiceWorkerRegistration);
+    await pass(2_100);
+    act(() => mod.updater.workerChanged());
+    await pass(mod.COVER_LEAD_MS + mod.UNANSWERED_MS);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('with no worker the new page comes over the network, so its reload gets longer before the cover goes', async () => {
+    const mod = await start();
+    Object.defineProperty(window.navigator, 'serviceWorker', { configurable: true, value: undefined });
+    act(() => mod.updater.workerChanged(true));
+    await pass(mod.COVER_LEAD_MS + mod.COVER_MAX_MS + 1_000);
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('Updating the app…')).toBeTruthy();
+    await pass(mod.COVER_NETWORK_MAX_MS);
+    expect(screen.queryByText('Updating the app…')).toBeNull();
+    expect(screen.getByText(mod.NOTICE_WORDS)).toBeTruthy();
   });
 
   it('a page the Back button restored is a return', async () => {
