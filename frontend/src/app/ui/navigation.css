@@ -136,7 +136,7 @@
   flex: 1 1 0;
   min-width: 0;
   min-height: var(--tap);
-  border-radius: var(--radius);
+  border-radius: var(--radius-control);
   /* Safari lets the chosen name inside the select laid over it widen the whole page (issue #1395). */
   overflow: hidden;
 }
@@ -263,7 +263,7 @@
   padding: var(--space-2);
   background: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-container);
   box-shadow: var(--shadow-lg);
 }
 
@@ -381,7 +381,7 @@
   gap: var(--space-2);
   margin: 0 0 var(--space-4);
   padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius);
+  border-radius: var(--radius-container);
   background: var(--color-neutral-tint);
   font-size: var(--text-sm);
 }
@@ -401,7 +401,7 @@
   max-width: 72px;
   object-fit: contain;
   vertical-align: middle;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-plain);
 }
 
 @media (min-width: 720px) {
@@ -416,6 +416,13 @@
 @media (min-width: 720px) and (max-width: 1249px) {
   .staff-bar-top .refresh-status {
     display: none;
+  }
+}
+
+/* Where the controls show their words, a button's wider side padding (issue #1521) would come out of the breadcrumbs' room. */
+@media (min-width: 1100px) {
+  .staff-bar-top :is(.refresh-button, .find-open, .sync-button) {
+    padding-inline: var(--space-3);
   }
 }
 
@@ -489,7 +496,7 @@
   height: 32px;
   flex: none;
   object-fit: contain;
-  border-radius: var(--radius);
+  border-radius: var(--radius-plain);
 }
 
 .current-shop-name {
@@ -639,7 +646,7 @@ body.side-menu-open {
   width: 40px;
   height: 40px;
   flex: none;
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-plain);
   object-fit: contain;
 }
 
@@ -694,7 +701,7 @@ img.menu-shop-logo {
   flex: 1 0 100%;
   min-width: 0;
   min-height: var(--tap);
-  border-radius: var(--radius);
+  border-radius: var(--radius-control);
   color: var(--color-link);
   font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
@@ -766,7 +773,7 @@ img.menu-shop-logo {
 
 .side-nav .side-menu-links::-webkit-scrollbar-thumb {
   border: 2px solid var(--color-surface);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   background: var(--color-border-strong);
 }
 
@@ -807,7 +814,7 @@ img.menu-shop-logo {
   min-height: var(--tap);
   padding: 0 var(--space-3);
   border: 0;
-  border-radius: var(--radius);
+  border-radius: var(--radius-control);
   background: none;
   color: var(--color-text);
   font: inherit;
@@ -1112,7 +1119,7 @@ img.menu-shop-logo {
 .sync-dot {
   width: 12px;
   height: 12px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   background: var(--color-success);
   box-shadow: 0 0 0 2px var(--color-surface);
 }
@@ -1170,7 +1177,7 @@ img.menu-shop-logo {
 .sync-row {
   padding: var(--space-3);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-container);
 }
 
 .sync-row-failed {
@@ -1220,7 +1227,7 @@ img.menu-shop-logo {
   padding: var(--space-4);
   background: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-container);
   box-shadow: var(--shadow-sm);
   color: var(--color-text);
   text-decoration: none;
@@ -1346,7 +1353,7 @@ img.menu-shop-logo {
 .tab:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: calc(-1 * var(--space-1));
-  border-radius: var(--radius);
+  border-radius: var(--radius-plain);
 }
 
 .tab-icon {
@@ -1362,7 +1369,7 @@ img.menu-shop-logo {
   content: '';
   position: absolute;
   inset: 0;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   background: var(--color-accent-tint);
   opacity: 0;
   transform: scaleX(0.6);
@@ -1398,7 +1405,7 @@ img.menu-shop-logo {
   min-width: var(--tab-badge);
   height: var(--tab-badge);
   padding: 0 var(--space-1);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   background: var(--color-danger-fill);
   color: var(--color-on-danger);
   font-size: var(--tab-badge-text);
@@ -1420,7 +1427,7 @@ img.menu-shop-logo {
   flex: none;
   margin-left: var(--space-2);
   padding: 0 var(--space-2);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   background: var(--color-primary);
   color: var(--color-on-primary);
   font-size: var(--text-xs);
@@ -1435,7 +1442,7 @@ img.menu-shop-logo {
   right: var(--space-2);
   width: var(--space-2);
   height: var(--space-2);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   background: var(--color-primary);
 }
 

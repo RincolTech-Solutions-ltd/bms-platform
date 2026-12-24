@@ -167,6 +167,10 @@ describe('the breadcrumbs in the bar of a laptop', () => {
     [800, 'online', 0, ['Expenses', 'Add expense']],
     [1000, 'online', 0, ALL],
     [1100, 'online', 0, ['Expenses', 'Add expense']],
+    // The longest sync words, just where the controls show their words and where the bar first says how old the figures are.
+    [1100, 'syncing', 3, ['Expenses']],
+    [1250, 'syncing', 3, ['Expenses']],
+    [1280, 'syncing', 3, ['Expenses', 'Add expense']],
     [1366, 'online', 0, ALL],
   ] as const)('can be read at %ipx wide, %s with %i waiting', async (width, sync, waiting, shown) => {
     const page = await browser.newPage({ viewport: { width, height: 800 } });

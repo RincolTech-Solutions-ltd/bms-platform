@@ -54,7 +54,7 @@ body {
 .brand-bar img:not(.logo-on-dark),
 .app-footer img:not(.logo-on-dark) {
   background: var(--color-logo-plate);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-plain);
 }
 
 /* The Rincol Tech logo in both themes (#115, LogoImg of shell.tsx): the black lettering on the light theme, the light lettering
@@ -88,7 +88,7 @@ body {
   padding: var(--space-1);
   background: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-container);
   box-shadow: var(--shadow-lg);
 }
 
@@ -100,7 +100,7 @@ body {
   min-height: var(--tap);
   padding: var(--space-2) var(--space-3);
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--color-text);
   font: inherit;
@@ -127,8 +127,8 @@ body {
   background: var(--brand);
   color: var(--brand-contrast);
   border: 0;
-  border-radius: 4px;
-  padding: 6px 12px;
+  border-radius: var(--radius-control);
+  padding: 6px 20px;
 }
 
 .badge-brand {
@@ -304,10 +304,12 @@ body {
   --space-8: 56px;
 
   /* Shape and depth */
-  --radius-sm: 6px;
-  --radius: 8px;
-  --radius-lg: 12px;
-  --radius-pill: 999px;
+  /* Corners, named by what a box is (issue #1521, docs/ui-rules.md rule 4). A control is half the height of the tallest one-line
+     control (56px), so every one-line control is a pill, a 48px square is a circle, and words on more lines never make a tall pill. */
+  --radius-control: 28px; /* a button, a one-line field, a chip, a tag, a count, a segmented control */
+  --radius-container: 20px; /* a card, a folded row's box, an alert, a box for many lines of text, a menu, a picker */
+  --radius-sheet: 24px; /* a sheet or a dialog */
+  --radius-plain: 8px; /* what is no control and no card: a table, a picture, a logo, the receipt on screen */
   --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.06);
   --shadow: 0 1px 3px rgba(16, 24, 40, 0.08), 0 1px 2px rgba(16, 24, 40, 0.04);
   --shadow-lg: 0 12px 32px -8px rgba(16, 24, 40, 0.18), 0 4px 8px -4px rgba(16, 24, 40, 0.06);

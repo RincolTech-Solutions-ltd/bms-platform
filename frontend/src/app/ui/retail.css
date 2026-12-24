@@ -84,7 +84,7 @@
   padding: var(--space-3) var(--space-4);
   background: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-container);
   box-shadow: var(--shadow-sm);
 }
 
@@ -347,7 +347,7 @@ li.item-shop {
   min-height: var(--tap);
   padding: 0 var(--space-4);
   border: 1px solid var(--color-border-strong);
-  border-radius: 999px;
+  border-radius: var(--radius-control);
   background: var(--color-surface);
   box-shadow: none;
   color: var(--color-text);
@@ -922,15 +922,13 @@ button.ps-line[aria-expanded='true'] .list-row-chevron > svg {
 }
 
 .rt ul:has(> li.rt-card) {
+  /* Each card has its own outline, so the list round them has none: a rounded box a step inside another reads as a double line. */
   margin: var(--space-2) 0 0;
-  padding: var(--space-1);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
-  background: var(--color-surface-muted);
+  padding: 0;
 }
 
 .rt ul > li.rt-card {
-  margin: var(--space-1) 0;
+  margin: var(--space-2) 0;
   box-shadow: none;
 }
 
@@ -957,7 +955,7 @@ button.ps-line[aria-expanded='true'] .list-row-chevron > svg {
   gap: var(--space-3);
   margin: var(--space-5) 0 var(--space-3);
   padding: var(--space-4);
-  border-radius: var(--radius);
+  border-radius: var(--radius-container);
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   font-size: var(--text-xl);
@@ -1126,7 +1124,7 @@ button.ps-line[aria-expanded='true'] .list-row-chevron > svg {
   padding: var(--space-3);
   background: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-container);
 }
 
 .an-stat-label {
@@ -1353,7 +1351,7 @@ th[scope='rowgroup'] .cat-head {
 .rt-group {
   margin: var(--space-2) 0;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-container);
   background: var(--color-surface);
 }
 
@@ -1363,15 +1361,16 @@ th[scope='rowgroup'] .cat-head {
   gap: 0 var(--space-3);
   width: 100%;
   min-height: var(--tap);
-  padding: var(--space-3);
+  padding: var(--space-3) var(--space-4);
   border: 0;
+  border-radius: var(--radius-container);
   background: transparent;
   text-align: left;
 }
 
 .rt-group-head[aria-expanded='true'] {
   background: var(--color-surface-muted);
-  border-radius: var(--radius) var(--radius) 0 0;
+  border-radius: var(--radius-container) var(--radius-container) 0 0;
 }
 
 .rt-group-title {
@@ -1485,7 +1484,7 @@ th[scope='rowgroup'] .cat-head {
 .rt-filters {
   margin: var(--space-2) 0;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-container);
   background: var(--color-surface);
 }
 
@@ -1493,6 +1492,15 @@ th[scope='rowgroup'] .cat-head {
   min-height: var(--tap);
   padding: var(--space-2) var(--space-3);
   cursor: pointer;
+}
+
+/* The line that opens a folded box fills it, so its keyboard ring takes the corners of the box: all four closed, the top two open. */
+:is(.rt-filters, .rt-groupby) > summary {
+  border-radius: var(--radius-container);
+}
+
+:is(.rt-filters, .rt-groupby)[open] > summary {
+  border-radius: var(--radius-container) var(--radius-container) 0 0;
 }
 
 .rt-filters-now {
@@ -1521,7 +1529,7 @@ th[scope='rowgroup'] .cat-head {
 .rt-groupby {
   margin: var(--space-2) 0;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-container);
   background: var(--color-surface);
 }
 
@@ -1598,6 +1606,19 @@ th[scope='rowgroup'] .cat-head {
 
 .rt-item-row {
   cursor: default;
+}
+
+/* The rows of a list standing alone are its box: its ends are rounded, and the rows between stay square. */
+.rt-drill-list > li:first-child,
+.rt-drill-list > li:first-child > .list-row {
+  border-start-start-radius: var(--radius-container);
+  border-start-end-radius: var(--radius-container);
+}
+
+.rt-drill-list > li:last-child,
+.rt-drill-list > li:last-child > .list-row {
+  border-end-start-radius: var(--radius-container);
+  border-end-end-radius: var(--radius-container);
 }
 
 .rt-day-sales {
@@ -1716,9 +1737,9 @@ th[scope='rowgroup'] .cat-head {
 
 .rc-chip {
   min-height: var(--tap);
-  padding: var(--space-1) var(--space-3);
+  padding: var(--space-1) var(--space-4);
   border: 1px solid var(--color-border-strong);
-  border-radius: 999px;
+  border-radius: var(--radius-control);
   background: var(--color-surface);
   color: var(--color-text);
   font: inherit;
@@ -1777,7 +1798,7 @@ th[scope='rowgroup'] .cat-head {
   padding: var(--space-3);
   background: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-container);
 }
 
 .rc-chart svg {
@@ -1900,7 +1921,25 @@ th[scope='rowgroup'] .cat-head {
   font-weight: 600;
 }
 
+/* The camera button stands inside the end of the Scan box and shares its outline (issue #1521, search.css has the same for Clear). */
+.scan-bar .rt-row:has(> .scan-camera) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0;
+}
+
+.scan-bar .rt-row > input:has(+ .scan-camera) {
+  grid-area: 1 / 1 / 2 / -1;
+  padding-right: calc(var(--tap) + var(--space-1));
+}
+
 .scan-bar .scan-camera {
+  grid-area: 1 / 2;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-link);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1930,7 +1969,7 @@ th[scope='rowgroup'] .cat-head {
   min-height: 0;
   width: 100%;
   object-fit: cover;
-  border-radius: var(--radius);
+  border-radius: var(--radius-container);
   background: var(--rt-black);
 }
 
@@ -2350,7 +2389,7 @@ td.num.qty-packs {
   margin-bottom: var(--space-3);
   padding: var(--space-3) var(--space-4);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-container);
   background: var(--color-surface);
 }
 
@@ -2419,7 +2458,7 @@ td.num.qty-packs {
 .ladder-sum {
   margin: 0;
   padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius);
+  border-radius: var(--radius-container);
   background: var(--color-neutral-tint);
   font-weight: 600;
   overflow-wrap: anywhere;
@@ -2428,7 +2467,7 @@ td.num.qty-packs {
 .ladder-check {
   padding: var(--space-3) var(--space-4);
   border: 1px solid var(--color-warning);
-  border-radius: var(--radius);
+  border-radius: var(--radius-container);
   background: var(--color-warning-tint);
 }
 
@@ -2455,7 +2494,7 @@ td.num.qty-packs {
   display: block;
   width: 100%;
   height: auto;
-  border-radius: var(--radius);
+  border-radius: var(--radius-plain);
   background: var(--color-bg);
 }
 
@@ -2562,7 +2601,7 @@ td.num.qty-packs {
   padding: var(--space-3);
   background: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-container);
 }
 
 .am-row-head {
@@ -2653,9 +2692,9 @@ td.num.qty-packs {
   min-width: var(--tap);
   min-height: var(--tap);
   max-width: 14rem;
-  padding: var(--space-1) var(--space-3);
+  padding: var(--space-1) var(--space-4);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-control);
   background: var(--color-surface);
   color: var(--color-text);
   text-align: left;
@@ -2803,7 +2842,7 @@ td.num.qty-packs {
   min-height: var(--tap);
   padding-inline: var(--space-3);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-control);
   background: var(--color-surface);
   color: var(--color-link);
   font-size: var(--text-sm);
@@ -2841,7 +2880,7 @@ td.num.qty-packs {
   font-variant-numeric: tabular-nums;
   padding: var(--space-3) var(--space-4);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-container);
   background: var(--color-surface);
 }
 
@@ -2857,7 +2896,7 @@ td.num.qty-packs {
   min-height: var(--tap);
   padding: var(--space-3) var(--space-4);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-control);
   background: var(--color-surface);
   color: var(--color-text);
   text-decoration: none;
@@ -2979,7 +3018,7 @@ td.num.qty-packs {
   padding: 0;
   overflow: hidden;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-plain);
   background: var(--color-surface-muted);
   cursor: zoom-in;
 }
@@ -3031,7 +3070,7 @@ td.num.qty-packs {
   min-width: var(--tap);
   padding: 0 var(--space-3);
   border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   background: var(--color-surface);
   color: var(--color-text);
   font: inherit;
@@ -3050,7 +3089,7 @@ td.num.qty-packs {
 .photo-chip img {
   width: 32px;
   height: 32px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   object-fit: cover;
 }
 
@@ -3102,7 +3141,7 @@ td.num.qty-packs {
   min-width: var(--tap);
   min-height: var(--tap);
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--rt-white);
 }
@@ -3162,7 +3201,7 @@ td.num.qty-packs {
   min-height: var(--tap);
   padding: var(--space-2);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-container);
   background: var(--color-surface);
   color: var(--color-text);
   text-align: left;
@@ -3177,7 +3216,7 @@ td.num.qty-packs {
   width: 100%;
   aspect-ratio: 1 / 1;
   overflow: hidden;
-  border-radius: var(--radius-sm);
+  border-radius: calc(var(--radius-container) - var(--space-2));
   background: var(--color-surface-muted);
 }
 
@@ -3222,7 +3261,7 @@ td.num.qty-packs {
   padding: var(--space-4);
   background: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-container);
 }
 
 .ev-card-title {
@@ -3343,7 +3382,7 @@ td.num.qty-packs {
   padding: var(--space-4);
   background: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-container);
 }
 
 .pd-title {
