@@ -14,7 +14,7 @@ import {
 } from '../../../api/reports';
 import { branchFilter } from '../../../auth/branch';
 import { BusyButton } from '../../../app/ui/BusyButton';
-import { EmptyState, NoAccess } from '../../../app/ui/EmptyState';
+import { EmptyState } from '../../../app/ui/EmptyState';
 import { Segmented } from '../../../app/ui/Segmented';
 import { useStaff } from '../context';
 import { Problem } from '../retail/ui';
@@ -22,6 +22,7 @@ import { holdsReports, maySwitchReportsOn, showReports } from './permissions';
 import { Card, ListRow, RowList } from '../../../app/ui/ListRow';
 import { showPerformance } from '../lending/permissions';
 import type { Me } from '../../../api/client';
+import { RefusedPage, lendingOff } from '../switched-off';
 
 // The report centre (extras slices D1 and D5, issues #214 and #229; ADR-038): the monthly pack first, then every report this
 // user may run, grouped by what it is about, each with its own form; then the user's own runs with their status, a filter, a
@@ -117,14 +118,7 @@ export function grouped(entries: ReportCatalogueEntry[]): { title: string; entri
 /** No report permission: no access. A holder while runs are off: the switched off note. Otherwise the report centre. */
 export function Reports() {
   const { me } = useStaff();
-  if (!holdsReports(me)) {
-    return (
-      <main className="rt ln">
-        <h1>Reports</h1>
-        <NoAccess />
-      </main>
-    );
-  }
+  if (!holdsReports(me)) return <RefusedPage title="Reports" off={lendingOff(me, holdsReports)} className="rt ln" />;
   if (!showReports(me)) return <ReportsOff canSwitch={maySwitchReportsOn(me)} me={me} />;
   return <ReportsPage />;
 }

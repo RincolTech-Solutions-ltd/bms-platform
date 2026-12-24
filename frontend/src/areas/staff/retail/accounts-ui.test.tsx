@@ -41,8 +41,8 @@ const noop = () => undefined;
 
 describe('the pages are closed unless the feature is on', () => {
   it('refuses the accounts page and an account while the feature is off', () => {
-    expect(page(mockMe('admin'), <AccountsPage />)).toContain('You do not have access');
-    expect(page(mockMe('admin'), <AccountScreen customerId="c1" me={mockMe('admin')} branch={branch} />)).toContain('You do not have access');
+    expect(page(mockMe('admin'), <AccountsPage />)).toContain('switched off for this business');
+    expect(page(mockMe('admin'), <AccountScreen customerId="c1" me={mockMe('admin')} branch={branch} />)).toContain('switched off for this business');
   });
 
   it('keeps the accounts page for whoever sets limits, and opens an account to whoever reads sales', () => {

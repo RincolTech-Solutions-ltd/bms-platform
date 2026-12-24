@@ -125,6 +125,14 @@ export function applicationSteps(me: Session, loan: { status?: string; branch_id
   });
 }
 
+/**
+ * The step is not for this loan's status, though this person may take it on another: nobody lacks a right, so the page says what
+ * the loan is instead (issue #1412).
+ */
+export function stepPassed(me: Session, loan: { status?: string; branch_id?: string; created_by?: string }, step: ApplicationStep): boolean {
+  return !STEP_STATUSES[step].includes(loan.status ?? '') && STEP_STATUSES[step].some((status) => applicationSteps(me, { ...loan, status }).includes(step));
+}
+
 // --- Fee and interest waivers (issue #265, FR-ARR-04) ------------------------------------------------------------------
 // Requested with `lending.charges.waive_request` in the loan's branch on an active loan; decided by someone who also holds the
 // accountant's permission, `lending.charges.waive_fee_interest`. The server checks both again.

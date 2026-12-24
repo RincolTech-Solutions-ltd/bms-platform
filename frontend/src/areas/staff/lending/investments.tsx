@@ -14,8 +14,8 @@ import { money, words } from './loan-state';
 import { showDate } from '../../../app/ui/DateField';
 import { Amount, LenderList, ListLoading, RowBody, Rows, joined, sameBranch } from './lender-list';
 import { showSavings } from './savings-permissions';
-import { NoAccess } from '../../../app/ui/EmptyState';
 import { Amounts } from '../../../components/Amounts';
+import { RefusedPage, lendingOff } from '../switched-off';
 
 // Investments (FR-INV-02, FR-INV-12): find an investment by its account number, the member's
 // number, name or phone, filter by status, and open it; the member tab lists one member's investments.
@@ -39,14 +39,7 @@ function InvestmentsNav() {
 /** Shows its children only to a session that may read investments, with the investments sub-menu. */
 export function InvestmentsGate({ title, children }: { title: string; children: ReactNode }) {
   const { me } = useStaff();
-  if (!showInvestments(me)) {
-    return (
-      <main className="rt ln">
-        <h1>{title}</h1>
-        <NoAccess />
-      </main>
-    );
-  }
+  if (!showInvestments(me)) return <RefusedPage title={title} off={lendingOff(me, showInvestments)} className="rt ln" />;
   return (
     <main className="rt ln">
       <InvestmentsNav />

@@ -117,14 +117,77 @@ it.each([412, 360])('opens a customer in a sheet that fits %ipx, with the calls,
   await page.close();
 });
 
-it.each(['documents', 'purchases', 'bills'])('stands the title clear of the bar where a page may not be opened, still at the top: %s', async (list) => {
-  const page = await browser.newPage({ viewport: { width: 360, height: 760 }, hasTouch: true, isMobile: true });
-  await openLayout(page, `layout/shop-lists.html?page=${list}&access=none`, page.getByText('You do not have access to this page'));
-  const title = await page.getByRole('heading', { level: 1 }).boundingBox();
+it.each(['documents', 'purchases', 'bills', 'return', 'receive'])('says a switched off page is off, its title clear of the bar and still at the top, with the way to switch it on: %s (issue #1412)', async (list) => {
+  for (const [width, height] of [[412, 915], [360, 760]] as const) {
+    const page = await browser.newPage({ viewport: { width, height }, hasTouch: true, isMobile: true });
+    await openLayout(page, `layout/shop-lists.html?page=${list}&access=none`, page.getByText(/ switched off for this business\.$/));
+    expect(await page.getByText('You do not have access').count()).toBe(0);
+    const title = await page.getByRole('heading', { level: 1 }).boundingBox();
+    const bar = await page.locator('.staff-bar').boundingBox();
+    const gap = (title?.y ?? 0) - ((bar?.y ?? 0) + (bar?.height ?? 0));
+    expect(gap).toBeGreaterThanOrEqual(8);
+    expect(gap).toBeLessThanOrEqual(24);
+    expect(title?.height ?? 0, 'one small row').toBeLessThanOrEqual(48);
+    const button = await page.getByRole('link', { name: 'Switch them on in Retail settings' }).boundingBox();
+    expect(button?.height ?? 0).toBeGreaterThanOrEqual(47.5);
+    expect((button?.x ?? 0) + (button?.width ?? 0)).toBeLessThanOrEqual(width);
+    await page.close();
+  }
+});
+
+it.each([[412, 915], [360, 760]])('lands on the switch the button named, clear of the bar, and stays there when our letters replace the phone\'s own, in Retail settings at %i by %i (issue #1412)', async (width, height) => {
+  const page = await browser.newPage({ viewport: { width, height }, hasTouch: true, isMobile: true });
+  // Wider letters at first, as before the web font is there: the words above take more lines, then fewer. No scroll anchoring, as in Safari.
+  await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => {
+    document.documentElement.style.overflowAnchor = 'none';
+    const wide = document.createElement('style');
+    wide.id = 'wide';
+    wide.textContent = '* { letter-spacing: 0.08em !important; }';
+    document.head.append(wide);
+  }));
+  await openLayout(page, 'layout/shop-lists.html?page=settings&access=none#cap-returns', page.locator('#cap-returns'));
+  await expect.poll(() => page.evaluate(() => document.activeElement?.closest('li')?.id)).toBe('cap-returns');
+  await page.evaluate(() => document.fonts.ready);
+  const clear = async (when: string) => {
+    await settle(page.locator('#cap-returns'));
+    const row = await page.locator('#cap-returns').boundingBox();
+    const bar = await page.locator('.staff-bar').boundingBox();
+    expect(row?.y ?? 0, when).toBeGreaterThanOrEqual((bar?.y ?? 0) + (bar?.height ?? 0));
+    expect((row?.y ?? 0) + (row?.height ?? 0), when).toBeLessThanOrEqual((await page.locator('.tab-bar').boundingBox())?.y ?? 0);
+  };
+  await clear('with wide letters');
+  const tall = await page.evaluate(() => document.documentElement.scrollHeight);
+  await page.evaluate(() => document.getElementById('wide')?.remove());
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThan(tall - 40);
+  await clear('with our letters');
+  await page.close();
+});
+
+it.each([[412, 915, 'a wheel'], [360, 760, 'a wheel'], [360, 760, 'focus elsewhere'], [360, 760, 'a scroll with no gesture']] as const)('lands on Plan and modules and stays on it while the cards above load, at %i by %i, until %s (issue #1412)', async (width, height, moves) => {
+  const page = await browser.newPage({ viewport: { width, height }, hasTouch: true, isMobile: true });
+  // Safari has no scroll anchoring; without it here, only the page itself can hold the place.
+  await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.overflowAnchor = 'none'; }));
+  await openLayout(page, 'layout/shop-lists.html?page=setup#plan', page.locator('#plan'));
+  const before = await page.evaluate(() => document.documentElement.scrollHeight);
+  await page.locator('html[data-late]').waitFor();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight)).toBeGreaterThan(before + 100);
+  await settle(page.locator('#plan'));
+  const plan = await page.locator('#plan').boundingBox();
   const bar = await page.locator('.staff-bar').boundingBox();
-  const gap = (title?.y ?? 0) - ((bar?.y ?? 0) + (bar?.height ?? 0));
-  expect(gap).toBeGreaterThanOrEqual(8);
-  expect(gap).toBeLessThanOrEqual(24);
+  const under = (plan?.y ?? 0) - ((bar?.y ?? 0) + (bar?.height ?? 0));
+  expect(under, 'clear of the bar').toBeGreaterThanOrEqual(0);
+  expect(under, 'right under the bar').toBeLessThanOrEqual(80);
+  expect(await page.evaluate(() => document.activeElement?.id)).toBe('plan');
+  // The person takes over: what grows after that moves nothing back.
+  if (moves === 'a wheel') await page.mouse.wheel(0, -300);
+  else if (moves === 'a scroll with no gesture') await page.evaluate(() => window.scrollBy(0, -300));
+  else await page.evaluate(() => document.querySelector<HTMLElement>('main a[href], main button')?.focus());
+  await page.waitForTimeout(200);
+  const at = await page.evaluate(() => scrollY);
+  await page.evaluate(() => { const more = document.createElement('div'); more.style.height = '200px'; document.querySelector('main')?.append(more); });
+  await page.waitForTimeout(200);
+  expect(await page.evaluate(() => scrollY)).toBe(at);
+  expect((await page.locator('#plan').boundingBox())?.y ?? 0, 'the person has moved off the section').toBeGreaterThan((plan?.y ?? 0) + 100);
   await page.close();
 });
 

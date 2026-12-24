@@ -6,7 +6,6 @@ import { asFormError } from '../../../api/lending-forms';
 import { useApplicationsApi } from '../../../api/lending-context';
 import type { LoanAppraisal } from '../../../api/loan-applications';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
-import { NoAccess } from '../../../app/ui/EmptyState';
 import { FieldsNeededNote } from '../../../app/ui/Field';
 import { exponentOf } from '../../../components/money';
 import { useStaff } from '../context';
@@ -19,6 +18,7 @@ import { Group, SaveBar, TextField, useFormErrors } from './form-fields';
 import { LendingGate } from './loans';
 import { currencyOf, money } from './loan-state';
 import { applicationSteps } from './permissions';
+import { StepRefused } from './step-refused';
 
 // The decision on an appraised application (issue #280 slice 4, FR-ORG-06, FR-ORG-07, FR-APR-03): approve at or below what was
 // asked for, or decline with a reason. The appraisal advises; this decides. Maker-checker: the person who sent or appraised the
@@ -137,7 +137,7 @@ export function DecideBody({ loanId }: { loanId: string }) {
     <LendingGate title={borrowerOf(l, 'Decision')}>
       {(loan.isPending || appraisals.isPending) && <p className="loading">Loading the application</p>}
       <Problem error={loan.error ?? appraisals.error} />
-      {l && appraisals.data && (applicationSteps(me, l).includes('decide') ? <DecisionForm loan={l} appraisal={appraisals.data[0]} /> : <NoAccess what="decide on this application" />)}
+      {l && appraisals.data && (applicationSteps(me, l).includes('decide') ? <DecisionForm loan={l} appraisal={appraisals.data[0]} /> : <StepRefused loan={l} step="decide" what="decide on this application" />)}
     </LendingGate>
   );
 }

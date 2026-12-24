@@ -677,3 +677,12 @@ back to what opened it.
     Existing loans do the same through `useFormErrors` (`form.press` on the form); the other loan forms do not yet (issue #1488).
     The help has the same bar (`HELP_SCREEN`): an answer starts with its words, and asking stands under them. The way to other pages (Past usage and damage, Adding many, What I owe suppliers) stands after the form.
     `layout/shop-lists.layout.test.ts` measures them all.
+
+63. A page that does not open says which of two things stops it (issue #1412, `areas/staff/switched-off.tsx`). **Switched off for the
+    business**: "Customer returns are switched off for this business.", by the name the switch has, with one button to that very switch
+    (`/staff/retail/settings#cap-<feature>`; for Shop and Lending **See Plan and modules**, `/staff/setup#plan`, since adding one may need an answer first) for whoever may use it; anyone else reads whom to ask.
+    **No right to the page**: `NoAccess`, whatever is switched on or off, so a person without the right is told nothing about the features of
+    the business. An owner is never told they have no access to a page that is only off, nor to a step of a loan that its status has passed
+    (`StepRefused`). `Gate`, `RetailRefused` and `lendingOff` choose the words from the page's own check; what opens does not change. On a phone the title of
+    such a page is one small row. No link leads to a page that is off: its name stays as plain words. The **More** page has the menu's
+    groups under the menu's names.

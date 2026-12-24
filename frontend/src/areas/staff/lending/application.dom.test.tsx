@@ -369,13 +369,23 @@ describe('the route gates (applicationSteps on the loaded loan)', () => {
     cleanup();
   };
 
+  // Past or before its time, for a person who may take the step: its status is said, not a right they already have (issue #1412).
+  const notNow = async (node: ReactElement, opts: { me: Me; loan: Loan }, form: string, words: string) => {
+    cleanup();
+    mount(node, opts);
+    expect(await screen.findByText(words)).toBeTruthy();
+    expect(screen.queryByRole('form', { name: form })).toBeNull();
+    expect(screen.queryByText(/You do not have access/)).toBeNull();
+    expect(screen.getByRole('link', { name: 'Open the loan' }).getAttribute('href')).toBe('/staff/lending/loans/l1');
+  };
+
   it('opens Change the application only to a creator in the loan\'s branch, on a draft', async () => {
     mount(<EditApplicationBody loanId="l1" />, { loan: loan('draft') });
     expect(await screen.findByRole('form', { name: 'Change the application' })).toBeTruthy();
     cleanup();
     await gate(<EditApplicationBody loanId="l1" />, { me: APPRAISER, loan: loan('draft') }, 'Change the application');
     await gate(<EditApplicationBody loanId="l1" />, { me: scoped('lending.loans.create'), loan: loan('draft') }, 'Change the application');
-    await gate(<EditApplicationBody loanId="l1" />, { me: OFFICER, loan: loan('submitted') }, 'Change the application');
+    await notNow(<EditApplicationBody loanId="l1" />, { me: OFFICER, loan: loan('submitted') }, 'Change the application', 'You cannot change this application now. Its status is: Submitted.');
   });
 
   it('opens Appraise only to an appraiser in the loan\'s branch, on a submitted or appraised loan', async () => {
@@ -384,7 +394,7 @@ describe('the route gates (applicationSteps on the loaded loan)', () => {
     cleanup();
     await gate(<AppraiseBody loanId="l1" />, { me: MANAGER, loan: loan('submitted') }, 'Appraise the application');
     await gate(<AppraiseBody loanId="l1" />, { me: scoped('lending.loans.appraise'), loan: loan('submitted') }, 'Appraise the application');
-    await gate(<AppraiseBody loanId="l1" />, { me: APPRAISER, loan: loan('draft') }, 'Appraise the application');
+    await notNow(<AppraiseBody loanId="l1" />, { me: APPRAISER, loan: loan('draft') }, 'Appraise the application', 'You cannot appraise this application now. Its status is: Draft, not sent yet.');
   });
 
   it('opens the decision only to an approver in the loan\'s branch, on an appraised loan', async () => {
@@ -393,7 +403,7 @@ describe('the route gates (applicationSteps on the loaded loan)', () => {
     cleanup();
     await gate(<DecideBody loanId="l1" />, { me: APPRAISER, loan: loan('appraised') }, 'Decide on the application');
     await gate(<DecideBody loanId="l1" />, { me: scoped('lending.loans.approve'), loan: loan('appraised') }, 'Decide on the application');
-    await gate(<DecideBody loanId="l1" />, { me: MANAGER, loan: loan('submitted') }, 'Decide on the application');
+    await notNow(<DecideBody loanId="l1" />, { me: MANAGER, loan: loan('submitted') }, 'Decide on the application', 'You cannot decide on this application now. Its status is: Submitted.');
   });
 });
 

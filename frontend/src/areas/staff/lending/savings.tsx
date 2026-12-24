@@ -12,7 +12,7 @@ import type { Me } from '../../../api/client';
 import { words } from './loan-state';
 import { Amount, LenderList, ListLoading, RowBody, Rows, joined, sameBranch } from './lender-list';
 import { mayManageProducts, showSavings } from './savings-permissions';
-import { NoAccess } from '../../../app/ui/EmptyState';
+import { RefusedPage, lendingOff } from '../switched-off';
 
 // Savings accounts (FR-SAV-02): find an account by its number, the member's number, name or phone, filter
 // by status, and open it. The list follows the branch chosen at the top of the page and pages with
@@ -47,17 +47,12 @@ function SavingsNav({ me }: { me: Me }) {
 /** Shows its children only to a session that may read savings, with the savings sub-navigation. */
 export function SavingsGate({ title, children }: { title: string; children: ReactNode }) {
   const { me } = useStaff();
+  if (!showSavings(me)) return <RefusedPage title={title} off={lendingOff(me, showSavings)} className="rt ln" />;
   return (
     <main className="rt ln">
       <h1>{title}</h1>
-      {showSavings(me) ? (
-        <>
-          <SavingsNav me={me} />
-          {children}
-        </>
-      ) : (
-        <NoAccess />
-      )}
+      <SavingsNav me={me} />
+      {children}
     </main>
   );
 }

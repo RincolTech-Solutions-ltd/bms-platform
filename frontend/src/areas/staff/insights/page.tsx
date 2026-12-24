@@ -37,10 +37,10 @@ import { showInvestments } from '../lending/investment-state';
 import { canExport, canManageDigest, canUseAdvisor, ownPortfolioOnly, showInsights } from './permissions';
 import { InsightsTabs } from './tabs';
 import { MetricCard, MetricGrid, drillOf, type DrillTarget } from './ui';
-import { NoAccess } from '../../../app/ui/EmptyState';
 import { HelpTip } from '../../../app/ui/HelpTip';
 import { useAddressJson, useAddressText, useAddressValue } from '../../../app/back';
 import { Amounts } from '../../../components/Amounts';
+import { RefusedPage, lendingOff } from '../switched-off';
 
 // Insights (#153, expectation 7): the morning brief, the loan portfolio, revenue from the ledger
 // and member activity, for the branch chosen in the staff bar and the filters here. Numbers are
@@ -71,14 +71,7 @@ const PRESETS = [
 
 export function Insights() {
   const { me } = useStaff();
-  if (!showInsights(me)) {
-    return (
-      <main className="rt ln iv">
-        <h1>Insights</h1>
-        <NoAccess />
-      </main>
-    );
-  }
+  if (!showInsights(me)) return <RefusedPage title="Insights" off={lendingOff(me, showInsights)} className="rt ln iv" />;
   return <InsightsPage />;
 }
 

@@ -14,12 +14,12 @@ import { SALE_RETURN, canOpenAccount, canUse, holdsAt } from './permissions';
 import { DISPOSITION_WORDS, reasonWords, returnedWords, settledWords, type Disposition } from './returns-state';
 import { showDate } from './transfers';
 import { Note, Problem, money, useBranchName, useToast } from './ui';
-import { NoAccess } from '../../../app/ui/EmptyState';
 import { PhoneRows } from '../../../app/ui/PhoneRows';
 import { Hint } from '../../../app/ui/Hint';
 import { ItemLink, SaleLink } from './screen-link';
 import { ReasonField, reasonToSend, useChangeReasons } from './change-reasons';
 import { Amounts } from '../../../components/Amounts';
+import { RetailRefused } from '../switched-off';
 
 // One credit note (returns capability, ADR-033, issue #201), on screen: the goods that came back, what each was credited,
 // where they went, and how the credit was settled. The printable credit note (a PDF under this number) shows while the documents capability is on. A
@@ -136,14 +136,7 @@ export function CreditNotePage() {
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
     },
   });
-  if (!allowed) {
-    return (
-      <main className="rt">
-        <h1>Credit note</h1>
-        <NoAccess />
-      </main>
-    );
-  }
+  if (!allowed) return <RetailRefused title="Credit note" screen="returns" />;
   return (
     <main className="rt rt-wide">
       <h1>{note.data?.credit_note_no ?? 'Credit note'}</h1>

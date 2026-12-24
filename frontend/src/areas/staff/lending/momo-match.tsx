@@ -4,7 +4,6 @@ import { useRef, useState } from 'react';
 import { lending, type LendingMomoLine, type LendingMomoMatch, type LendingMomoRecord } from '../../../api/lending';
 import { ActionBar } from '../../../app/ui/ActionBar';
 import { BusyButton } from '../../../app/ui/BusyButton';
-import { NoAccess } from '../../../app/ui/EmptyState';
 import { branchFilter } from '../../../auth/branch';
 import { icons } from '../../../components/icons';
 import { useStaff } from '../context';
@@ -16,6 +15,7 @@ import { holds } from './member-permissions';
 import { LOANS_READ, mayDo, showLending } from './permissions';
 import { SAVINGS_READ, maySave } from './savings-permissions';
 import { Amounts } from '../../../components/Amounts';
+import { RefusedPage, lendingOff } from '../switched-off';
 
 // Issue #1355 (part of #1147, ADR-175, FR-SAV-09): Check mobile money for a lender. The person pastes the business's MTN MoMo
 // or Airtel Money statement (the CSV export as text, or the SMS lines) and the server says, for each payment into the line,
@@ -174,14 +174,7 @@ export function LendingMomoMatchScreen() {
     }
     check.mutate();
   };
-  if (!showLending(me)) {
-    return (
-      <main className="rt ln">
-        <h1>Check mobile money</h1>
-        <NoAccess />
-      </main>
-    );
-  }
+  if (!showLending(me)) return <RefusedPage title="Check mobile money" off={lendingOff(me, showLending)} className="rt ln" />;
   return (
     <main className="rt ln">
       <h1>Check mobile money</h1>

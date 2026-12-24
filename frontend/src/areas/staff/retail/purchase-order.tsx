@@ -14,12 +14,12 @@ import type { ToastTone } from './toast';
 import { Problem, Success, money, useBranchName, useToast } from './ui';
 import { BranchLink, ItemLink } from './screen-link';
 import { BusyButton } from '../../../app/ui/BusyButton';
-import { NoAccess } from '../../../app/ui/EmptyState';
 import { Hint } from '../../../app/ui/Hint';
 import { reorder } from '../../../api/reorder';
 import { orderCaption } from './reorder-state';
 import { shareOrDownload } from './receipt-share';
 import { Amounts } from '../../../components/Amounts';
+import { RetailRefused } from '../switched-off';
 
 // One purchase order (the purchasing capability, ADR-033, issue #198): its lines with ordered, received and (for whoever manages
 // supplier invoices) billed, its status and its receipts, and what may be done next: change a draft, send it, cancel it, or
@@ -122,14 +122,7 @@ export function PurchaseOrderPage() {
       done(`Cancelled ${o.order_no ?? 'the order'}.`);
     },
   });
-  if (!allowed) {
-    return (
-      <main className="rt">
-        <h1>Purchase order</h1>
-        <NoAccess />
-      </main>
-    );
-  }
+  if (!allowed) return <RetailRefused title="Purchase order" screen="purchaseOrders" />;
   const o = order.data;
   const mayAct = o !== undefined && holdsAt(me, PURCHASE_CREATE, o.branch_id);
   return (

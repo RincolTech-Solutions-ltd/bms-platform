@@ -30,6 +30,7 @@ import { MemberPicker } from './member-picker';
 import { applicationSteps, mayApply } from './permissions';
 import { SaveGuardNotice, useSaveGuard } from './save-guard';
 import { Amounts } from '../../../components/Amounts';
+import { StepRefused } from './step-refused';
 
 // A loan application (issue #280 slice 3, FR-ORG-01 to FR-ORG-03): the member, the product, how much and for how long, what for,
 // guarantors and the member's collateral, then "Send for appraisal". The same form changes a draft (a send-back returns one). It
@@ -407,7 +408,7 @@ export function EditApplicationBody({ loanId }: { loanId: string }) {
     <LendingGate title={borrowerOf(l, 'Change the application')}>
       {loan.isPending && <p className="loading">Loading the application</p>}
       <Problem error={loan.error} />
-      {l && (applicationSteps(me, l).includes('edit') ? <ApplicationForm loan={l} /> : <NoAccess what="change this application" />)}
+      {l && (applicationSteps(me, l).includes('edit') ? <ApplicationForm loan={l} /> : <StepRefused loan={l} step="edit" what="change this application" />)}
     </LendingGate>
   );
 }

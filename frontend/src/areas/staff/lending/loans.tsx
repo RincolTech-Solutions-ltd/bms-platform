@@ -14,12 +14,12 @@ import { Problem } from '../retail/ui';
 import { loanStatusWords, money, words } from './loan-state';
 import { canBringIn } from './existing-loans-state';
 import { mayApply, showLending } from './permissions';
-import { NoAccess } from '../../../app/ui/EmptyState';
 import { ExportButton } from '../../../app/ui/ExportButton';
 import { Amount, LenderList, ListLoading, RowBody, Rows, joined, sameBranch, type LenderRow } from './lender-list';
 import { Amounts } from '../../../components/Amounts';
 import { ReportHead } from '../../../app/ui/ReportHead';
 import { useIsPhone } from '../../../components/side-menu';
+import { Refused, lendingOff } from '../switched-off';
 
 // Loans (FR-DIS, FR-REP): find a loan by its number, the member's number, name or phone, filter by
 // status, and open it. The search runs as you type (useLiveSearch, #241). The list follows the branch
@@ -48,10 +48,11 @@ const showOf = (value: string) => SHOWS.find((s) => s.value === value) ?? { valu
 export function LendingGate({ title, children, small = false }: { title: string; children: ReactNode; /** A form on a phone: its title in one small row, so its first box is on the first screen (issue #1407). */ small?: boolean }) {
   const { me } = useStaff();
   const phone = useIsPhone();
+  const open = showLending(me);
   return (
     <main className="rt ln">
-      {small && phone ? <ReportHead title={title} /> : <h1>{title}</h1>}
-      {showLending(me) ? children : <NoAccess />}
+      {(small || !open) && phone ? <ReportHead title={title} /> : <h1>{title}</h1>}
+      {open ? children : <Refused off={lendingOff(me, showLending)} />}
     </main>
   );
 }

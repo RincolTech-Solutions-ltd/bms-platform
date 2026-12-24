@@ -26,8 +26,8 @@ import { showUsers } from './users/state';
 // feedback are in the menu's footer.
 
 /**
- * The modules of a business with both, Shop and Lending (issue #471). The menu no longer heads them (issue #564); the Home cards
- * and the More page still do, and a link names its module with `section`.
+ * The modules of a business with both, Shop and Lending (issue #471). The menu and the More page no longer head them (issues #564, #1412);
+ * the Home cards still do, and a link names its module with `section`.
  */
 export const STAFF_SECTIONS: MenuSection[] = [
   { id: 'shop', label: 'Shop', icon: icons.shop },

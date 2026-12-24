@@ -78,7 +78,7 @@ export function LoanWatchCard({ branchIds }: { branchIds?: string[] }) {
       {watch.isError && <p role="alert">Could not check the loans. Try again in a moment.</p>}
       {data && findings.length === 0 && <p>No loans to worry about this week.</p>}
       {shown.length > 0 && (
-        <ol className="home-list" aria-label="Findings, most money at risk first">
+        <ol className="home-list home-list-sentences" aria-label="Findings, most money at risk first">
           {shown.map((f, i) => (
             <Finding key={`${f.kind}-${f.link_id ?? i}-${i}`} finding={f} currency={data?.currency} />
           ))}

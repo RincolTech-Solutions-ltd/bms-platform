@@ -150,7 +150,7 @@ export function PlanCard({ mfaEnabled }: { mfaEnabled: boolean }) {
   if (!plan.data) {
     return (
       <fieldset data-tour="setup-plan">
-        <legend>Plan and modules</legend>
+        <legend id="plan">Plan and modules</legend>
         {plan.isError ? <p role="alert">Could not load the plan.</p> : <p>Loading the plan</p>}
       </fieldset>
     );
@@ -218,7 +218,7 @@ export function PlanCard({ mfaEnabled }: { mfaEnabled: boolean }) {
 
   return (
     <fieldset data-tour="setup-plan">
-      <legend>Plan and modules</legend>
+      <legend id="plan">Plan and modules</legend>
       <p>
         Plan: <strong>{p.plan_name}</strong>
         {p.pilot ? ' (pilot, free)' : ''}

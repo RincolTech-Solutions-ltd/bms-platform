@@ -186,11 +186,76 @@ describe('recording an existing loan', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Check' }).getAttribute('aria-busy')).toBeNull());
     expect(screen.queryByText('What it would be')).toBeNull();
     expect(screen.queryByRole('button', { name: /Record and send/ })).toBeNull();
+    // Issue #1412: and the form says why there is no answer.
+    const why = screen.getByText('The figures changed. Check again.');
+    expect(why.getAttribute('role')).toBe('status');
     // Put back, they are the figures that were checked.
     type(/^Amount lent/, '1,200,000');
+    expect(screen.queryByText('The figures changed. Check again.')).toBeNull();
     fireEvent.click(await recordReady());
     await screen.findByText(/Recorded LN000101/);
     expect(vi.mocked(api.record).mock.calls[0]?.[0]).toEqual(vi.mocked(api.check).mock.calls[0]?.[0]);
+  });
+
+  it('says the figures changed until they are checked again, never over a check that failed (issue #1412)', async () => {
+    const check = vi.fn(async () => preview);
+    mount(<ExistingLoanForm api={fakeApi({ check })} />);
+    await fillTheLoan();
+    const said = () => screen.queryByText('The figures changed. Check again.');
+    expect(said()).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }));
+    await screen.findByText('What it would be');
+    expect(said()).toBeNull();
+    type(/^Amount lent/, '9,000,000');
+    expect(said()).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }));
+    await screen.findByText('What it would be');
+    expect(said()).toBeNull();
+    check.mockRejectedValueOnce(new ExistingLoanError('Refused.', 422, 'validation', { principal_minor: 'Too much.' }));
+    type(/^Amount lent/, '8,000,000');
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }));
+    await screen.findByText('Too much.');
+    expect(said()).toBeNull();
+  });
+
+  it('asks for no new check while the loan is being recorded (issue #1412)', async () => {
+    let done: (loan: ExistingLoan) => void = () => undefined;
+    const api = fakeApi({ record: vi.fn(() => new Promise<ExistingLoan>((r) => { done = r; })) });
+    mount(<ExistingLoanForm api={api} />);
+    await fillTheLoan();
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }));
+    fireEvent.click(await recordReady());
+    await waitFor(() => expect(api.record).toHaveBeenCalledTimes(1));
+    type(/^Amount lent/, '9,000,000');
+    expect(screen.queryByText('The figures changed. Check again.')).toBeNull();
+    done({ ...preview, loan_id: 'l1', loan_no: 'LN000101' });
+    await screen.findByText(/Recorded LN000101/);
+    expect(screen.queryByText('The figures changed. Check again.')).toBeNull();
+  });
+
+  it.each(['an answer', 'a refusal'])('says nothing over the empty form when %s to a check comes after the loan was recorded (issue #1412)', async (late) => {
+    let recorded: (loan: ExistingLoan) => void = () => undefined;
+    let answer: (loan: ExistingLoan) => void = () => undefined;
+    let refuse: (e: Error) => void = () => undefined;
+    const check = vi.fn(async () => preview);
+    const api = fakeApi({ check, record: vi.fn(() => new Promise<ExistingLoan>((r) => { recorded = r; })) });
+    mount(<ExistingLoanForm api={api} />);
+    await fillTheLoan();
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }));
+    fireEvent.click(await recordReady());
+    await waitFor(() => expect(api.record).toHaveBeenCalledTimes(1));
+    check.mockImplementationOnce(() => new Promise<ExistingLoan>((r, e) => { answer = r; refuse = e; }));
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }));
+    await waitFor(() => expect(check).toHaveBeenCalledTimes(2));
+    recorded({ ...preview, loan_id: 'l1', loan_no: 'LN000101' });
+    await screen.findByText(/Recorded LN000101/);
+    if (late === 'an answer') answer(preview);
+    else refuse(new ExistingLoanError('Refused.', 422, 'validation', { principal_minor: 'Too much.' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Check' }).getAttribute('aria-busy')).toBeNull());
+    expect(screen.getByText(/Recorded LN000101/)).toBeTruthy();
+    expect(screen.queryByText('The figures changed. Check again.')).toBeNull();
+    expect(screen.queryByText('What it would be')).toBeNull();
+    expect(screen.queryByText('Too much.')).toBeNull();
   });
 
   it('takes what the server said of a repayment away with it, and leaves the words of the others where they were', async () => {

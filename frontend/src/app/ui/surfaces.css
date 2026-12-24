@@ -234,6 +234,21 @@ dialog h2 {
   white-space: nowrap;
 }
 
+/* Loans to watch only (issue #1493): its words are whole sentences. When the amount, which never breaks, does not fit beside
+   them (large text, or the phone's own wider letters while ours load), it goes under them, never off the side of the page. */
+.home-list-sentences li {
+  flex-wrap: wrap;
+  row-gap: var(--space-1);
+}
+
+.home-list-sentences li > span:first-child {
+  flex: 1 1 8rem;
+}
+
+.home-list-sentences li > span:last-child {
+  margin-inline-start: auto;
+}
+
 /* Ask your business (issue #1393): a box, a few questions to begin with, and answers in short lines, each row that opens
    something a full-width target. */
 .ask-home-place:empty {

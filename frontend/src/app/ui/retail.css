@@ -3606,3 +3606,9 @@ main:has(.add-fab) {
 .supplier-statement .num {
   white-space: nowrap;
 }
+
+/* Where a switched off page's button lands (issue #1412): clear of the two rows of the bar on a phone. */
+li[id^='cap-'],
+legend#plan {
+  scroll-margin-top: 9rem;
+}

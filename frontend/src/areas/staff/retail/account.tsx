@@ -26,7 +26,6 @@ import { CREDIT_MANAGE, DOCUMENT_ISSUE, SALE_VOID, branchesWhere, canIssueDocume
 import { openMadePdf } from './documents-ui';
 import { ContactLinks } from './contact-links';
 import { Problem, changeFailureText, money, reloadIfStale, useToast } from './ui';
-import { NoAccess } from '../../../app/ui/EmptyState';
 import { showDate } from './maths';
 import { PeriodPicker } from '../../../app/ui/PeriodPicker';
 import { Hint } from '../../../app/ui/Hint';
@@ -34,6 +33,7 @@ import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { EmptyChoice } from '../../../app/ui/EmptyChoice';
 import { ReasonField, reasonToSend, useChangeReasons } from './change-reasons';
 import { Amounts } from '../../../components/Amounts';
+import { RetailRefused } from '../switched-off';
 
 // One credit buyer's account (customer_accounts capability, ADR-033, issue #196): the limit and the terms, what is owed,
 // payment on account, the payments taken, and the statement. A seller opens it from Credit buyers or Credit control; the
@@ -443,14 +443,7 @@ export function AccountScreen({ customerId, me, branch }: { customerId: string; 
   const statementPdf = useMutation({ mutationFn: () => openMadePdf(() => retail.customerStatementPdf(customerId, { from, to })) });
   useSaysCovers(account.data?.covers);
   const nameOf = (id: string | undefined) => branchLabel((me.branches ?? []).find((b) => b.id === id));
-  if (!allowed) {
-    return (
-      <main className="rt">
-        <h1>Customer account</h1>
-        <NoAccess />
-      </main>
-    );
-  }
+  if (!allowed) return <RetailRefused title="Customer account" screen="customerAccounts" may={canOpenAccount} />;
   return (
     <main className="rt rt-wide">
       <h1>{account.data?.name ?? 'Customer account'}</h1>
