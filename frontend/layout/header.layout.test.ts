@@ -253,13 +253,19 @@ describe('the shop at the top of the side menu', () => {
     ['Test Shop Market Street Wholesale and Retail Building ', 'North', 'N1', 'South', 'S1'],
     ['Test Shop Market Street Wholesale and Retail Building ', 'North', 'TESTSHOP21', 'South', 'TESTSHOP22'],
   ] as const)('tells %s%s (%s) from %s (%s)', async (start, endA, codeA, endB, codeB) => {
+    const drawn: string[] = [];
     for (const [end, code] of [[endA, codeA], [endB, codeB]] as const) {
       const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
       const row = page.locator('.side-nav .menu-shop-branch-name');
       await openLayout(page, `layout/header.html?code=${code}&branch=${encodeURIComponent(start + end)}`, row);
       await settle(row);
       expect(await row.getAttribute('title')).toBe(`${start}${end} (${code})`);
-      expect(await row.textContent()).toMatch(new RegExp(`^Test Shop Market .*${end} \\(${code}\\)$`));
+      // Its start, its end and the whole code are drawn, wherever the middle is cut.
+      const text = (await row.textContent()) ?? '';
+      expect(text.startsWith('Test Shop Market')).toBe(true);
+      expect(text.endsWith(`${end} (${code})`)).toBe(true);
+      expect(await row.locator('.menu-shop-branch-code').textContent()).toBe(`(${code})`);
+      drawn.push(text);
       const at = await row.evaluate((el) => {
         const ending = el.querySelector('.menu-shop-branch-code') as HTMLElement;
         const box = ending.getBoundingClientRect();
@@ -271,13 +277,19 @@ describe('the shop at the top of the side menu', () => {
         range.setEnd(words, words.length);
         const letter = range.getBoundingClientRect();
         const chevron = document.querySelector('.menu-shop-chevron')?.getBoundingClientRect().left ?? 264;
-        return { lines: Math.round(all.height / parseFloat(getComputedStyle(el).lineHeight)), whole: ending.getClientRects().length === 1 && box.right <= chevron + 0.5 && box.width > 12, sameLine: Math.abs(letter.bottom - box.bottom) < 2, gap: box.left - letter.right };
+        // Every letter of the code: on one line, inside the name's box, so nothing hides a part of it.
+        const codeText = document.createRange();
+        codeText.selectNodeContents(ending);
+        const letters = codeText.getBoundingClientRect();
+        const cut = codeText.getClientRects().length !== 1 || letters.left < all.left - 0.5 || letters.right > all.right + 0.5 || letters.bottom > all.bottom + 2 || el.scrollWidth > el.clientWidth;
+        return { lines: Math.round(all.height / parseFloat(getComputedStyle(el).lineHeight)), whole: !cut && ending.getClientRects().length === 1 && box.right <= chevron + 0.5 && box.width > 12, sameLine: Math.abs(letter.bottom - box.bottom) < 2, gap: box.left - letter.right };
       });
       expect(at.lines).toBe(2);
       expect(at.whole).toBe(true);
       if (at.sameLine) expect(at.gap).toBeLessThanOrEqual(8);
       await page.close();
     }
+    expect(drawn[0]).not.toBe(drawn[1]);
   });
 });
 
