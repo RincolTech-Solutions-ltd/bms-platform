@@ -17,6 +17,23 @@ describe('the lit row of the menu', () => {
     expect(SCREENS.map((s) => s.path.split('?')[0]!).filter((p) => !lit(p))).toEqual([]);
   });
 
+  it('lights a row for a seller and for a lender, whose menus are other lists', () => {
+    const menuOf = (me: Me, sells: boolean) => staffMenu(me, { sells }).flatMap((g) => g.links);
+    const litFor = (list: typeof rows, pathname: string) => list.find((r) => keyFor(r) === litRow(list, { pathname }))?.label;
+    const seller = menuOf(mockMe('sales') as Me, true);
+    for (const row of seller) expect(litFor(seller, row.to), row.to).toBeTruthy();
+    expect(litFor(seller, '/staff')).toBe('Home');
+    expect(litFor(seller, '/staff/retail/stock')).toBe('My stock');
+    expect(litFor(seller, '/staff/retail/some-page-with-no-row')).toBeTruthy();
+
+    const lender = menuOf({ ...owner, modules: ['lending'], module_capabilities: {}, permissions: ['lending.loans.read', 'lending.members.read', 'lending.savings.read', 'lending.collateral.read', 'core.approvals.read'] } as unknown as Me, false);
+    for (const row of lender) expect(litFor(lender, row.to), row.to).toBeTruthy();
+    expect(litFor(lender, '/staff')).toBe('Home');
+    expect(lender.some((row) => row.to.startsWith('/staff/retail'))).toBe(false);
+    for (const page of ['/staff/lending/loans', '/staff/lending/loans/one', '/staff/lending/members/one', '/staff/lending/collateral']) expect(litFor(lender, page), page).toBeTruthy();
+    expect(litFor(lender, '/staff/lending/loans/one')).toBe(litFor(lender, '/staff/lending/loans'));
+  });
+
   it('lights the page a record or a form belongs to', () => {
     expect(lit('/staff/retail/stock')).toBe('My stock');
     expect(lit('/staff/retail/stock/')).toBe('My stock');

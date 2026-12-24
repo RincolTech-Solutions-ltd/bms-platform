@@ -258,7 +258,7 @@ export function ReturnNewPage() {
   const about = s && <p className="hint">Sale {s.sale_no}, {showDate(s.sale_date)}{s.buyer_name ? <>, {canOpenAccount(me) && s.customer_id ? <Link to="/staff/retail/accounts/$customerId" params={{ customerId: s.customer_id }} aria-label={`Open the account of ${s.buyer_name}`}>{s.buyer_name}</Link> : s.buyer_name}</> : ''}, <Amounts>{money(s.total_minor ?? 0)}</Amounts>. Branch {branchLabel((me.branches ?? []).find((b) => b.id === s.branch_id)) || (branch ?? '')}.</p>;
   return (
     <main className="rt">
-      {phone ? <PageTitle title="Take goods back">{s?.sale_no && <span className="hint">{s.sale_no}</span>}</PageTitle> : <PageTitle title="Take goods back" />}
+      <PageTitle title="Take goods back">{phone && s?.sale_no && <span className="hint">{s.sale_no}</span>}</PageTitle>
       <NeedsInternet what="Taking goods back on a sale" />
       {(sale.isPending || earlier.isPending) && <SkeletonList label="Loading the sale" />}
       <Problem error={sale.error ?? earlier.error} />

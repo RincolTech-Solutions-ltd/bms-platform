@@ -44,6 +44,7 @@ export function shopGuarded(pathname: string): boolean {
 export function ShopAskOwner() {
   return (
     <main className="rt">
+      <PageTitle title="Your shop has no name yet" />
       <p role="status" data-testid="shop-ask-owner">{ASK_OWNER_SHOP}</p>
     </main>
   );

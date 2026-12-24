@@ -196,7 +196,7 @@ describe('the help entry (issue #603)', () => {
 async function openHelp() {
   HTMLDialogElement.prototype.showModal = function open() { this.setAttribute('open', ''); };
   HTMLDialogElement.prototype.close = function close() { this.removeAttribute('open'); };
-  fireEvent.click(await screen.findByRole('button', { name: 'How do I...?, New' }));
+  fireEvent.click(await screen.findByRole('button', { name: askOrHowDoI }));
   return screen.getByRole('dialog', { name: 'How do I...?' });
 }
 
@@ -235,6 +235,18 @@ describe('the one help button of a laptop (issues #603, #1505)', () => {
     const sheet = within(await openHelp());
     expect(sheet.getAllByRole('link')[0]?.textContent).toBe('Find an answer');
     expect(sheet.queryByRole('link', { name: /Ask/ })).toBeNull();
+  });
+
+  it('goes to the question box again when the help page is open already (issue #1505)', async () => {
+    show(<>{bar()}<HowDoIPage /></>, '/staff/help#ask');
+    const box = screen.getByRole('searchbox');
+    await waitFor(() => expect(document.activeElement).toBe(box));
+    const sheet = within(await openHelp());
+    const first = sheet.getAllByRole('link')[0]!;
+    first.focus();
+    expect(document.activeElement).not.toBe(box);
+    fireEvent.click(first);
+    await waitFor(() => expect(document.activeElement).toBe(box));
   });
 
   it('is lit on /staff/help itself, and is not drawn while two-step set-up keeps the header minimal', async () => {

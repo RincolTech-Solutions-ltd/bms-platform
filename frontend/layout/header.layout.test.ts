@@ -200,7 +200,7 @@ describe('the shop at the top of the side menu', () => {
     ['Test Shop Market Street Wholesale and Retail Building North', 'N1', 'Test Shop Market Street Wholesale and Retail Building South', 'S1', true],
   ] as const)('tells %s (%s) from %s (%s)', async (nameA, codeA, nameB, codeB, cut) => {
     const looks: string[] = [];
-    for (const [name, code] of [[nameA, codeA], [nameB, codeB]]) {
+    for (const [name, code] of [[nameA, codeA], [nameB, codeB]] as const) {
       const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
       const row = page.locator('.side-nav .menu-shop-branch-name');
       await openLayout(page, `layout/header.html?code=${code}&branch=${encodeURIComponent(name)}`, row);

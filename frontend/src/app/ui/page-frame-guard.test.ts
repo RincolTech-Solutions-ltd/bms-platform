@@ -50,7 +50,28 @@ function ownFrame(css: string, pageClasses: string[]): string[] {
 /** The classes the pages give their <main> or their PageFrame. */
 const pageClasses = [...new Set(pages.filter((p) => !NOT_SIGNED_IN.includes(short(p))).flatMap((p) => [...readFileSync(p, 'utf8').matchAll(/<(?:main|PageFrame)\b[^>]*?className="([^"]+)"/g)].flatMap(([, c]) => c!.split(' '))))].filter((c) => c !== 'stack');
 
+/**
+ * How many titles each <main> of a file draws, by the line it starts on: its own PageTitles, and those of a piece of the page kept in a
+ * constant and drawn as {head}. Two in one <main>, even one for each platform, are two titles to keep the same.
+ */
+function titlesOfPages(code: string): [number, number][] {
+  const count = (part: string) => (part.match(/<PageTitle\b/g) ?? []).length;
+  const pieces = new Map([...code.matchAll(/const (\w+) = \(\n([\s\S]*?)\n {2}\);/g)].map(([, name, body]) => [name!, count(body!)]));
+  return [...code.matchAll(/<main\b[\s\S]*?<\/main>/g)].map((m) => [
+    code.slice(0, m.index).split('\n').length,
+    count(m[0]) + [...m[0].matchAll(/\{(\w+)\}/g)].reduce((sum, [, name]) => sum + (pieces.get(name!) ?? 0), 0),
+  ]);
+}
+
 describe('the one page frame', () => {
+  it('has one title on every page, never none and never two', () => {
+    const wrong = pages.filter((p) => !NOT_SIGNED_IN.includes(short(p))).flatMap((p) => titlesOfPages(readFileSync(p, 'utf8')).filter(([, n]) => n !== 1).map(([line, n]) => `${short(p)}:${line} has ${n} titles`));
+    expect(wrong).toEqual([]);
+    expect(titlesOfPages('<main>\n<p>No title</p></main>')).toEqual([[1, 0]]);
+    expect(titlesOfPages('<main><PageTitle title="A" /><PageTitle title="B" /></main>')).toEqual([[1, 2]]);
+    expect(titlesOfPages('  const head = (\n    <PageTitle title="A" />\n  );\n<main>{head}</main>')).toEqual([[4, 1]]);
+  });
+
   it('has one title for each signed in page: no page draws an h1 of its own', () => {
     expect(pages.length).toBeGreaterThan(100);
     expect(pages.filter((p) => /<h1\b/.test(readFileSync(p, 'utf8'))).map(short)).toEqual(NOT_SIGNED_IN);

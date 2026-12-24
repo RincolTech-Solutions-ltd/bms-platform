@@ -16,6 +16,7 @@ import { homeSummaryKey } from './home-cards';
 import { PortalFrame } from '../platform/route';
 import { staffAreas, staffMenu } from './menu';
 import { SCREENS, SCREEN_CAPABILITY, needsOf } from './retail/permissions';
+import { MenuShop } from './branch-picker';
 import { StaffBar, StaffSideNav } from './route';
 
 // The staff menu (issue #564, owner decisions D38 and D44, ADR-086): one grouped list, the same on a phone and a laptop. Home, then
@@ -260,6 +261,19 @@ describe('the groups and their order (issue #564)', () => {
     expect(within(foot).getByText('Loan officer')).toBeTruthy();
     fireEvent.click(within(foot).getByRole('button', { name: 'Sign out' }));
     expect(signOut).toHaveBeenCalledTimes(1);
+  });
+
+  // Issue #1505: with no valid branch the picker must not show the first shop as chosen, since choosing it would then change nothing.
+  it('asks for a branch when none is in use, and takes the first one', () => {
+    const onChoose = vi.fn();
+    const { container } = render(<QueryClientProvider client={new QueryClient()}><RouterContextProvider router={createRouter({ routeTree: appRouter.routeTree, history: createMemoryHistory({ initialEntries: ['/staff'] }) })}><MenuShop me={admin} branch="gone" role="Owner" onChoose={onChoose} /></RouterContextProvider></QueryClientProvider>);
+    const select = container.querySelector('select') as HTMLSelectElement;
+    expect(container.querySelector('.menu-shop-branch-name')?.textContent).toBe('Choose a branch');
+    expect(select.value).toBe('');
+    expect(select.selectedOptions[0]?.textContent).toBe('Choose a branch');
+    const first = (admin.branches ?? [])[0]!.id!;
+    fireEvent.change(select, { target: { value: first } });
+    expect(onChoose).toHaveBeenCalledWith(first);
   });
 
   it('heads the menu with the business, the role and the branch in use, which switches branch', () => {

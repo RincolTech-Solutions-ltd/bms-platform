@@ -38,10 +38,7 @@ export function ImportQueue() {
   const head = (
     <>
       <Breadcrumbs items={[{ label: 'Operator portal', to: '/platform' }, { label: 'Imports' }]} />
-      <div className="cluster">
-        <PageTitle title="Imports" />
-        <TourButton />
-      </div>
+      <PageTitle title="Imports"><TourButton /></PageTitle>
     </>
   );
   if (!me.data) {
