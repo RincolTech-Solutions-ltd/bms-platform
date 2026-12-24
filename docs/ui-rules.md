@@ -24,7 +24,8 @@ back to what opened it.
      56px, the tallest one-line control, so words that wrap to more lines never make a tall pill.
    - `--radius-container` (20px): a card, a folded row's box, a choice row, an alert, a box for many lines of text, a menu, a picker.
    - `--radius-sheet` (24px): a sheet or a dialog.
-   - `--radius-plain` (8px): what is no control and no card, such as a table, a picture, a logo or the receipt on screen.
+   - `--radius-plain` (8px): what is no control and no card, such as a table, a picture, a logo or the receipt on screen, and
+     the shop's name in the phone's top bar, whose words start at the very edge.
    A full width row of a list is square inside its rounded box; a list of figures with no box round it rounds its two ends. A button inside a box (Scan, the camera, Clear) shares the
    outline of the box, and the focus ring goes round the whole box. A list of cards has no frame of its own round them.
 5. Content is left aligned. Only empty states and success states are centred.
@@ -171,8 +172,9 @@ back to what opened it.
 
 19. The staff area has one 56px top bar. On a laptop it holds the way back and the breadcrumbs, Search, Refresh, the one help button
     (How do I...?) and one menu for who is signed in, the theme and signing out; the business and the shop in use, which switches shop,
-    are at the top of the side menu, the name on two lines when it is long and its code always whole (issue #1505, rule 67). On a phone
-    the business and the shop are the bar's title, which switches shop, and Help is in the one menu. Refresh is
+    are at the top of the side menu, the name on two lines when it is long, cut in its middle when it is longer, with its code always whole (issue #1505, rule 67). On a phone
+    the business and the shop are the bar's title, which switches shop: with several shops the code always shows whole, on a small line of
+    its own when the name leaves no room, and only the name is cut (issue #1526). Help is in the one menu. Refresh is
     named Refresh, its icon alone on a phone (issue #631). The menu holds
     Sign out and Sign out everywhere (issue #647, on every screen size, after a question in the kit's Sheet). The Online dot shows only when it has news (offline,
     sending, sales waiting), and always for a manager, whose sheet settles other phones' sales; below 430px wide the controls

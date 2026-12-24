@@ -11,7 +11,7 @@ import { THEME_CHOICES, type ThemeChoice, useThemeChoice } from '../../app/theme
 import { BusyButton } from '../../app/ui/BusyButton';
 import { Segmented } from '../../app/ui/Segmented';
 import { Sheet } from '../../app/ui/Sheet';
-import { ALL_BRANCHES, branchLabel } from '../../auth/branch';
+import { ALL_BRANCHES, branchLabel, branchLabelParts } from '../../auth/branch';
 import { icons } from '../../components/icons';
 import { useHelpSheet, useTour } from '../../tour/host';
 import { useBackCloses } from '../../app/back';
@@ -40,13 +40,20 @@ export function BranchTitle({ me, branch, onChoose }: { me: Me; branch: string |
   const always = alwaysCovers(me, path, useSaid(path));
   const choices = always ? 0 : branches.length + (me.all_branches ? 1 : 0);
   const name = active ? branchLabel(active) : branch === ALL_BRANCHES ? allOf(placesWord(me)) : choices > 1 ? 'Choose a shop' : '';
+  // With shops to tell apart the code has a place of its own, which a long name never takes (issue #1526).
+  const [words, code] = active && !always && branches.length > 1 ? branchLabelParts(active) : [name, ''];
   return (
     <div className="top-title" data-tour="branch-picker">
       {active && !always ? <ShopLogo url={active.logo_url} name={name} /> : null}
       <span className="top-title-text">
         <span className="top-title-business">{brand.name}</span>
         <span className="top-title-branch">
-          <span className="top-title-name">{always ?? name}</span>
+          {code ? (
+            <span className="top-title-name top-title-parts" title={name}>
+              <span className="top-title-words">{words}</span>
+              <span className="top-title-code">{code}</span>
+            </span>
+          ) : <span className="top-title-name">{always ?? name}</span>}
           {choices > 1 && <span className="top-title-chevron" aria-hidden="true">{icons.chevron}</span>}
         </span>
       </span>

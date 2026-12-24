@@ -42,7 +42,7 @@
   font-size: var(--text-lg);
 }
 
-.staff-bar-list .top-title-name {
+.staff-bar-list .top-title-name:not(.top-title-parts) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
