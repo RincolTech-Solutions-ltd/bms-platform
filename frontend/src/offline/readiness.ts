@@ -62,14 +62,14 @@ export async function otherBuildSaved(): Promise<boolean> {
 }
 
 /**
- * Whether the worker in charge is a newer one than this page's: its build is saved whole, and this page's is the one it says it
- * replaced. A page loaded past the worker (a forced reload) is of a build the worker never replaced, so it is never called old.
+ * Whether the worker in charge is a newer one than this page's: its build is saved whole, and this page's is one it says
+ * was on this phone before it (all of them, since a page may sleep through more than one release). A page loaded past the worker (a forced reload) is of a build the worker never replaced, so it is never called old.
  */
 export async function replacedByWorker(): Promise<boolean> {
   if (!(await otherBuildSaved())) return false;
   try {
-    const mark = await json<{ previous?: string | null }>(await caches.match(READY_KEY, { cacheName: STATUS_CACHE }));
-    return mark?.previous === pageBuild();
+    const mark = await json<{ previous?: string | null; older?: string[] }>(await caches.match(READY_KEY, { cacheName: STATUS_CACHE }));
+    return mark?.previous === pageBuild() || (mark?.older ?? []).includes(pageBuild());
   } catch {
     return false;
   }

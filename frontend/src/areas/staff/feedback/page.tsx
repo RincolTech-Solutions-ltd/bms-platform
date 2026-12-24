@@ -11,6 +11,7 @@ import {
   myScreenshot,
   sendFeedback,
 } from '../../../api/feedback';
+import { useUnsavedWork } from '../../../app/unsaved-work';
 import { PageTitle } from '../../../app/ui/PageFrame';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { KIND_WORDS, KINDS, MESSAGE_MAX, SCREENSHOT_TYPES, STATUS_WORDS, messageProblem, pageBeforeFeedback, screenshotProblem } from './feedback-state';
@@ -40,6 +41,7 @@ export function FeedbackForm({ send = sendFeedback, from = pageBeforeFeedback, a
   const [screenshot, setScreenshot] = useState<File | null>(null);
   const [tried, setTried] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  useUnsavedWork(kind !== (ask ? 'question' : null) || message !== (ask ?? '') || screenshot !== null);
   const submit = useMutation({
     mutationFn: send,
     onSuccess: () => {

@@ -137,7 +137,7 @@ describe.each([
   });
 
   // Once, in Chromium: it waits on a slow link, and the shared runners are few.
-  it.runIf(name === 'Chromium')('on 4G the first figures after a release come as soon as without the switch, and the new version within the time it is waited for', async () => {
+  it.runIf(name === 'Chromium')('on 4G the first figures after a release come as soon as on a day with nothing new, and the new version within the time it is waited for', async () => {
     const shop = await openShop();
     const { context, page: first } = await newPhone(browser);
     await firstOnlineVisit(first, shop);
@@ -146,15 +146,13 @@ describe.each([
     const arrived: number[] = [];
     let now = builds.old;
     for (const arm of ['before', 'after', 'before', 'after', 'before', 'after'] as const) {
-      const to = now === builds.old ? builds.next : builds.old;
+      // "Before" opens the build that is already on the phone, with nothing new on the server: the app on any ordinary day.
+      const to = arm === 'before' ? now : now === builds.old ? builds.next : builds.old;
       shop.root = to === builds.next ? DIST_NEXT : DIST;
       const page = await context.newPage();
       await page.goto(`${shop.origin}/healthz`);
-      // The phone has nothing of the new build. "Before" is the app as it was: a reload it may not make this minute.
-      await page.evaluate(async ([gone, stay]) => {
-        await caches.delete(`bms-assets-${gone}`);
-        if (stay) sessionStorage.setItem('bms.staleReloadAt', String(Date.now()));
-      }, [to, arm === 'before'] as [string, boolean]);
+      // The phone has nothing of the new build.
+      if (arm === 'after') await page.evaluate((gone) => caches.delete(`bms-assets-${gone}`), to);
       shop.link = { ms: 100, kbps: 8_000 };
       const from = Date.now();
       await page.goto(`${shop.origin}${LINK}`, { waitUntil: 'commit' });
@@ -163,13 +161,13 @@ describe.each([
       if (arm === 'after') {
         await running(page, to, 90_000);
         arrived.push(Date.now() - from);
-      } else await page.getByText(NOTICE).waitFor({ timeout: 60_000 });
+      }
       now = to;
       shop.link = null;
       await page.close();
     }
     const middle = (all: number[]) => [...all].sort((a, b) => a - b)[1] ?? 0;
-    console.log(`4G, first open after a release: figures in ${times.before.join(' ')}ms before, ${times.after.join(' ')}ms after; the new version ${arrived.join(' ')}ms after opening`);
+    console.log(`4G, first figures: ${times.before.join(' ')}ms with nothing new, ${times.after.join(' ')}ms with a release; the new version ${arrived.join(' ')}ms after opening`);
     expect(middle(times.after) - middle(times.before)).toBeLessThan(250);
     await context.close();
     await shop.stop();

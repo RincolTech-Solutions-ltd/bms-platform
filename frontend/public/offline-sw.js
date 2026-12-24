@@ -19,6 +19,8 @@ const BMS_ASSETS = 'bms-assets-';
 const BMS_OWN = BMS_ASSETS + BMS_BUILD;
 const BMS_STATUS = 'bms-offline-status';
 const BMS_READY_KEY = '/__bms-offline-ready';
+/** How many builds before its own the ready mark names. */
+const BMS_OLDER_KEPT = 30;
 const BMS_ACTIVE_KEY = '/__bms-offline-active';
 const BMS_BUILDS_KEY = '/__bms-offline-builds';
 const BMS_CONFIG = '/app-config.json';
@@ -293,7 +295,10 @@ function bmsSaveForOffline() {
     }
     if (missing > 0) return false;
     const savedAt = ready && ready.build === BMS_BUILD ? ready.savedAt : new Date().toISOString();
-    await bmsPutStatus(BMS_READY_KEY, { build: BMS_BUILD, savedAt, previous: previous || null });
+    // Every build this phone had before, newest first, so a page that slept through several releases still knows itself as old (#1519).
+    const older = (ready && ready.older) || (ready && ready.previous ? [ready.previous] : []);
+    const replaced = [...new Set([previous, ...older])].filter((build) => build && build !== BMS_BUILD).slice(0, BMS_OLDER_KEPT);
+    await bmsPutStatus(BMS_READY_KEY, { build: BMS_BUILD, savedAt, previous: previous || null, older: replaced });
     return true;
   })()
     .catch(() => false)

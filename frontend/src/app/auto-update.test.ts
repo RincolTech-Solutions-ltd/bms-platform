@@ -578,13 +578,29 @@ describe('opening the app and coming back to it stay a safe moment until the fir
     expect(update).toHaveBeenCalledTimes(2);
   });
 
-  it('a reload the phone slept through is tried again at the next return, once the minute is over', () => {
+  it('a reload the phone slept through is asked for once more at the return, whatever the minute says, and only once', () => {
     const { updater, reloads, tick } = setUp();
     updater.workerChanged();
     updater.trySoon();
     expect(reloads).toHaveLength(1);
-    tick(61_000);
-    updater.shownAgain(61_000);
+    tick(5_000);
+    updater.shownAgain(5_000);
     expect(reloads).toHaveLength(2);
+    tick(5_000);
+    updater.shownAgain(5_000);
+    expect(reloads).toHaveLength(2);
+  });
+
+  it('work on the page that no form registered leaves only the notice, at every moment but Update now', () => {
+    const { updater, reloads, fireIdle, notified, tick } = opened({ kept: () => true });
+    updater.workerChanged();
+    updater.trySoon();
+    tick(600_000);
+    updater.shownAgain(600_000);
+    fireIdle();
+    expect(reloads).toEqual([]);
+    expect(notified).toHaveLength(1);
+    updater.trySoon(true);
+    expect(reloads).toHaveLength(1);
   });
 });

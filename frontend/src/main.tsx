@@ -8,6 +8,7 @@ import { startWithoutWorker } from './app/without-worker';
 import { router } from './app/router';
 import { DoneToast, doneToasts } from './areas/staff/retail/toast';
 import { refusedForReason } from './areas/staff/retail/change-reasons';
+import { pageSaved } from './app/page-work';
 import { reloadOnce } from './app/stale-app';
 import { hasUnsavedWork } from './app/unsaved-work';
 import { startOfflineSaving } from './offline/ready';
@@ -25,6 +26,11 @@ const queryClient: QueryClient = new QueryClient({
   mutationCache: doneToasts((error) => {
     if (refusedForReason(error)) void queryClient.invalidateQueries({ queryKey: ['me'] });
   }),
+});
+
+// A save that went through ends the hold of what was typed for it (#1519).
+queryClient.getMutationCache().subscribe((event) => {
+  if (event.type === 'updated' && event.action.type === 'success') pageSaved();
 });
 
 // Nothing read for one person is ever shown to the next one at a shared phone (session.ts).

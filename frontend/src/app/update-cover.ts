@@ -20,6 +20,15 @@ export function coverStays(): void {
   }
 }
 
+/** That reload was given up: the next opening is an ordinary one. */
+export function coverGone(): void {
+  try {
+    window.sessionStorage.removeItem(COVER_KEY);
+  } catch {
+    // Nothing kept.
+  }
+}
+
 /** Takes the cover away once `settled` holds for two looks in a row, at a touch, or after COVER_LIMIT_MS. */
 export function liftCover(settled: () => boolean): void {
   const root = document.documentElement;
