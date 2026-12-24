@@ -273,9 +273,9 @@ function MoreForSale({ sale, branchName }: { sale: Sale; branchName?: string }) 
 }
 
 /** The title of a page that shows one sale (issue #1509): its number, with its state beside it. It reads the sale OpenSale loads. */
-export function useSaleTitle(id: string | null): { title: string; tag?: ReactNode } {
+export function useSaleTitle(id: string | null): { /** None until the sale is read. */ title?: string; tag?: ReactNode } {
   const sale = useQuery({ queryKey: ['retail', 'sale', id], queryFn: () => retail.getSale(id ?? ''), enabled: false }).data;
-  if (!id || !sale?.sale_no) return { title: 'Sale' };
+  if (!id || !sale?.sale_no) return {};
   const state = saleState(sale, businessToday());
   return { title: `Sale ${sale.sale_no}`, tag: <span className={`badge badge-${state.tone}`}>{state.label}</span> };
 }
@@ -537,6 +537,7 @@ export function CreditSales() {
   const tapped = useRef<string | null>(null);
   const openHere = (id: string) => { tapped.current = router ? id : null; setOpen(id); };
   const saleTitle = useSaleTitle(open);
+  const title = open ? (saleTitle.title ?? 'Sale') : undefined;
   const today = businessToday();
   const { me } = useStaff();
   // Only the levels remember where they stood: the list of buyers opens nothing by itself.
@@ -559,7 +560,7 @@ export function CreditSales() {
   const phone = useIsPhone();
   const figures = useRootFigures(filter, {}, (all || branchId !== null) && !flat && owing !== 'buyers');
   return (
-    <Gate screen="creditSales" title={open ? saleTitle.title : 'Credit sales'} tag={open ? saleTitle.tag : undefined} head={!open && <><PickMenu title="Show" tour="credit-owing" picks={OWING} value={owing} onPick={setOwing} />{!phone && <ReportToolsSlot />}</>}>
+    <Gate screen="creditSales" title={title ?? 'Credit sales'} tag={open ? saleTitle.tag : undefined} head={!open && <><PickMenu title="Show" tour="credit-owing" picks={OWING} value={owing} onPick={setOwing} />{!phone && <ReportToolsSlot />}</>}>
       {open ? (
         <OpenSale id={open} onClose={() => setOpen(null)} titled leave={tapped.current === open ? undefined : 'See all credit sales'} />
       ) : owing === 'buyers' ? (

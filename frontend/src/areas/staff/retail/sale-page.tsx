@@ -9,8 +9,9 @@ import { Gate } from './ui';
 
 /** The page for a sale id. The page tour test draws it before the sale arrives, so its anchors are on the wrapper and the way back. */
 export function SalePageView({ saleId, onClose, fromList = false }: { saleId: string; onClose: () => void; /** All sales opened it, so Back finds the list as it was; else a row at the end goes there. */ fromList?: boolean }) {
+  const { title, tag } = useSaleTitle(saleId);
   return (
-    <Gate screen="salesHistory" {...useSaleTitle(saleId)}>
+    <Gate screen="salesHistory" title={title ?? 'Sale'} tag={tag}>
       <section aria-label="The sale" data-tour="sale-page-record">
         <OpenSale id={saleId} onClose={onClose} page leave={fromList ? undefined : 'See all sales'} />
       </section>
