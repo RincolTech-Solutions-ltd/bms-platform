@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (issue #1055, the HATS owner's report of 7 Dec 2026: "you cant add an item when you are offline. I think the app
+Accepted (issue #1055, the pilot shop's owner's report of 7 Dec 2026: "you cant add an item when you are offline. I think the app
 should allow you to add even if you are offline. same should apply to sales, expense, purchases, savings and all entries";
 the owner will leave AppSheet only once the app works offline as AppSheet does). Amends ADR-067 decision 13 (the daily entries
 kept on the phone) and NFR-OFF-04; builds on ADR-067 decisions 4 and 14 (one outbox, oldest first, one key per entry), ADR-116

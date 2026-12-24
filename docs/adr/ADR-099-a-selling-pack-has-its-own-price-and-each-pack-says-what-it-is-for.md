@@ -12,7 +12,7 @@ at merge if needed.
 ## Context
 
 Until now a pack sold at the item's piece price times its size, unless a price list priced it, and a walk-in sale has no price
-list. A shop sells a carton of 24 for less than 24 pieces, a dozen for less than 12, and a half carton at a price of its own: HATS
+list. A shop sells a carton of 24 for less than 24 pieces, a dozen for less than 12, and a half carton at a price of its own: the pilot shop
 sells cable by the box and by the metre at different prices and could not price them. The owner decided (D23) that selling packs
 have a fixed size and their own price, that walk-in sales use those prices, and that price lists still win over them. A half
 carton or a dozen is just another pack. The same pack table also holds packs that are only bought (a supplier's box of 10 the shop

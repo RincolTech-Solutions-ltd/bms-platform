@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed (issue #1007, HATS owner request of 4 Dec 2026); it becomes Accepted on merge of the pull request that carries it, and
+Proposed (issue #1007, pilot shop owner request of 4 Dec 2026); it becomes Accepted on merge of the pull request that carries it, and
 the owner of the business is asked to confirm it, because it relaxes a rule the owner asked for in ADR-120. Amends ADR-120
 decision 2 and decision 5 for expenses and savings only, ADR-130 decision 3 (the form's day) and ADR-115 decision 8 (sales staff
 open days of this month). No migration, no new endpoint, no new permission. Decision 8 (issue #1041) amends ADR-067
@@ -12,7 +12,7 @@ decision 13 for expenses and savings kept on the phone: an earlier day chosen in
 
 Shops close late, and some expenses come in very late or early the next morning. ADR-120 (issue #811) made the server date every
 entry today and left an earlier day to the holder of `retail.entry.backdate` (the owner), with a typed reason, so nobody could change a
-day whose cash was already counted and banked. The HATS owner now asks that staff can record the previous day (or any recent
+day whose cash was already counted and banked. The pilot shop's owner now asks that staff can record the previous day (or any recent
 day) the next morning, for savings and expenses, and see which day the entry is for. Before this change the only way was to ask
 the owner, who then typed a reason for each entry.
 

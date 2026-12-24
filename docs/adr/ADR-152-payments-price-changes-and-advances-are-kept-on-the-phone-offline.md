@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (issue #1055, second slice; the HATS owner's report of 7 Dec 2026: "the app should allow you to add even if you are
+Accepted (issue #1055, second slice; the pilot shop's owner's report of 7 Dec 2026: "the app should allow you to add even if you are
 offline. same should apply to sales, expense, purchases, savings and all entries"; the owner leaves AppSheet only once every
 entry works with no data). Amends ADR-067 decision 13 (the daily entries kept on the phone) and NFR-OFF-04 again; builds on
 ADR-151 (a record made offline has a temporary id the server resolves), ADR-137 decision 8 and the #1041 pattern (a refusal shown

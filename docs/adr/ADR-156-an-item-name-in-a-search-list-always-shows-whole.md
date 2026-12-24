@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (issue #1068, HATS owner report of 12 Dec 2026 with phone screenshots, Android Chrome). Amends decision 3 of ADR-135 (the
+Accepted (issue #1068, pilot shop owner report of 12 Dec 2026 with phone screenshots, Android Chrome). Amends decision 3 of ADR-135 (the
 name and code on one line, cut with an ellipsis) and decision 3 of ADR-136 (every row of the windowed list is 56px). No migration,
 no endpoint, no permission.
 
@@ -77,7 +77,7 @@ From the review of #1070. The decisions stand; four gaps are closed:
   settled 3px off, from -17.625 to -20.625); the cause and its fix are in the follow-up for #1166 below. Issue #1166 stays
   open until repeated CI runs show the check green.
   Whether a written `scrollTop` stops a finger's fling on a real iPhone is not something a desktop WebKit
-  shows; that stays the check on a phone before the HATS rollout.
+  shows; that stays the check on a phone before the pilot shop's rollout.
 - **A highlight stays in view.** A highlight moved by the arrow keys whose row grows past the bottom of the view when it is
   measured is scrolled up into view, its top kept in view. A highlight under the pointer, or a row the person scrolled away
   from, is not moved.
@@ -92,7 +92,7 @@ From the review of #1070. The decisions stand; four gaps are closed:
 
 From the review of #1087. The decisions stand:
 
-- **A touch fling is tested in Chromium.** HATS staff phones are Android, and the checks above scroll by script. A layout test
+- **A touch fling is tested in Chromium.** The pilot shop's staff phones are Android, and the checks above scroll by script. A layout test
   (`item-list.layout.test.ts`, 360 and 412) sends real touch events through CDP to Chromium with touch emulation, so the browser
   turns a quick swipe into a scroll and, after the finger lifts, a fling, through rows that all wrap and are not yet measured. On
   every frame the content only climbs, no blank space shows, and the fling carries on for rows after the finger lifts, so the

@@ -8,7 +8,7 @@ none offline, wait up to 45 s for the new worker, never unregister it) and on AD
 deploy), ADR-067 (the offline sales outbox in IndexedDB) and ADR-050 (push notices through the service worker). Renumbered at
 merge if needed.
 
-**Amended by issue #1031 (5 Dec 2026, HATS owner Hatibu):** decision 2's "at once when safe, otherwise at the next move between
+**Amended by issue #1031 (5 Dec 2026, pilot shop owner):** decision 2's "at once when safe, otherwise at the next move between
 screens" still reloaded the app while a person tapped from one screen to the next, which read as the app restarting under his
 hands, made worse by about ten deploys to the shop's live system in one day. Decision 2 below is rewritten to apply the update
 only at one of three safe moments and never at a screen change; decisions 1 and 3 are unchanged. FR-RET-103

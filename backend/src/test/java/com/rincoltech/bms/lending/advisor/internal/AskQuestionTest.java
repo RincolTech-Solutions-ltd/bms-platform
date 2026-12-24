@@ -293,22 +293,22 @@ class AskQuestionTest {
             compare 2024, 2025 and 2026 | compare 2024, 2025 and 2026
             was 2026 better than 2025 or 2024 | was 2026 better than 2025 or 2024
             can I lend 800000 on 27/12/2026 | can i lend 800,000 on 27 12 2026
-            did Akello Grace 5 december payment come in | did M1 5 december payment come in
-            Akello Grace 12 march loan | M1 12 march loan
-            Akello Grace 23/12/2026 payment | M1 23 12 2026 payment
-            can I lend Akello Grace 800 | can i lend M1 800
+            did Nakato Grace 5 december payment come in | did M1 5 december payment come in
+            Nakato Grace 12 march loan | M1 12 march loan
+            Nakato Grace 23/12/2026 payment | M1 23 12 2026 payment
+            can I lend Nakato Grace 800 | can i lend M1 800
             Lakeside 3 worst loans | B1 3 worst loans
             Okot 77 5 december payment | M1 5 december payment
             Okot 77 23/12/2026 payment | M1 23 12 2026 payment
-            did Akello Grace 5 to 12 december payments come in | did M1 5 to 12 december payments come in
+            did Nakato Grace 5 to 12 december payments come in | did M1 5 to 12 december payments come in
             show Lakeside 5 oldest late loans | show B1 5 oldest late loans
             what are Lakeside 10 biggest loans | what are B1 10 biggest loans
-            Akello Grace 3 missed payments | M1 3 missed payments
-            did Akello Grace 2 loans end | did M1 2 loans end
-            Akello Grace 5/12 payment | M1 5 12 payment
-            can I give Akello Grace 50 today | can i give M1 50 today
-            can I lend to Akello Grace 300 more | can i lend to M1 300 more
-            Akello Grace 10% interest | M1 10% interest
+            Nakato Grace 3 missed payments | M1 3 missed payments
+            did Nakato Grace 2 loans end | did M1 2 loans end
+            Nakato Grace 5/12 payment | M1 5 12 payment
+            can I give Nakato Grace 50 today | can i give M1 50 today
+            can I lend to Nakato Grace 300 more | can i lend to M1 300 more
+            Nakato Grace 10% interest | M1 10% interest
             did Mukasa John 2 1 december payment come in | did M1 1 december payment come in
             can I lend Mukasa John 2 500k | can i lend M1 500k
             """;
@@ -320,7 +320,7 @@ class AskQuestionTest {
                 new Named(VESKA, "Mukasa John", MAIN),
                 new Named(VESKA_TWO, "Okot 77", MAIN),
                 new Named(SUNDAY, "Talo Brindlow", MAIN),
-                new Named(new UUID(1, 5), "Akello Grace", MAIN));
+                new Named(new UUID(1, 5), "Nakato Grace", MAIN));
         Directory d = new Directory(people, List.of(), List.of(new Named(LAKE, "Lakeside Trellin", LAKE)), Map.of());
         List<String> lines = EVERYDAY.lines().toList();
         assertThat(lines).hasSizeGreaterThanOrEqualTo(60);
@@ -400,7 +400,7 @@ class AskQuestionTest {
         Directory d = new Directory(
                 List.of(
                         new Named(TALO, "Okot 77", MAIN),
-                        new Named(VESKA, "Akello Grace", MAIN),
+                        new Named(VESKA, "Nakato Grace", MAIN),
                         new Named(VESKA_TWO, "Test Borrower 0057", MAIN)),
                 List.of(new Named(OFFICER, "Ysolde Kempt", null)),
                 List.of(),
@@ -414,9 +414,9 @@ class AskQuestionTest {
         asked.put("how are Okot 45 payments", List.of("okot", TALO, "how are M1 payments"));
         asked.put("Okot 12 may be late", List.of("okot", TALO, "M1 may be late"));
         asked.put("I think Okot 5 may not pay", List.of("okot", TALO, "i think M1 may not pay"));
-        asked.put("Akello Grace 3 loan", List.of("akello grace", VESKA, "M1 loan"));
+        asked.put("Nakato Grace 3 loan", List.of("nakato grace", VESKA, "M1 loan"));
         asked.put("does Okot forty five owe me", List.of("okot", TALO, "does M1 owe me"));
-        asked.put("what do I say to Akello Grace 3", List.of("akello grace", VESKA, "what do i say to M1"));
+        asked.put("what do I say to Nakato Grace 3", List.of("nakato grace", VESKA, "what do i say to M1"));
         asked.put("how is Test Borrower 0058 paying", List.of("test borrower", VESKA_TWO, "how is M1 paying"));
         asked.forEach((text, is) -> {
             Cleaned c = AskQuestion.clean(text, d, new AskCodes(), Map.of());
@@ -430,7 +430,7 @@ class AskQuestionTest {
             assertThat(picked.sent()).as(text).isEqualTo(is.get(2));
             // The number is dropped, and the person is told as whom the name was read.
             assertThat(picked.read()).as(text).hasSize(1);
-            assertThat(picked.read().values()).as(text).containsAnyOf("Okot 77", "Akello Grace", "Test Borrower 0057");
+            assertThat(picked.read().values()).as(text).containsAnyOf("Okot 77", "Nakato Grace", "Test Borrower 0057");
         });
         Cleaned told = AskQuestion.clean("how is Okot 45 paying", d, new AskCodes(), Map.of("okot", TALO));
         assertThat(told.read()).isEqualTo(Map.of("Okot 45", "Okot 77"));
@@ -443,16 +443,16 @@ class AskQuestionTest {
         plain.put("how is Okot paying", "how is M1 paying");
         plain.put("how is Okot 77 paying", "how is M1 paying");
         plain.put("is Okot 45 days late", "is M1 45 days late");
-        plain.put("did Akello Grace 5 december payment come in", "did M1 5 december payment come in");
-        plain.put("did Akello Grace 12 may payment come in", "did M1 12 may payment come in");
+        plain.put("did Nakato Grace 5 december payment come in", "did M1 5 december payment come in");
+        plain.put("did Nakato Grace 12 may payment come in", "did M1 12 may payment come in");
         plain.put("what did Okot pay on 12 may", "what did M1 pay on 12 may");
-        plain.put("can I lend Akello Grace 800", "can i lend M1 800");
+        plain.put("can I lend Nakato Grace 800", "can i lend M1 800");
         plain.put("Test Borrower 0057 5 december payment", "M1 5 december payment");
-        plain.put("can I lend Akello Grace 500000", "can i lend M1 500,000");
-        plain.put("can I lend Akello Grace 5m", "can i lend M1 5m");
-        plain.put("what did Akello Grace 2026 payments come to", "what did M1 2026 payments come to");
+        plain.put("can I lend Nakato Grace 500000", "can i lend M1 500,000");
+        plain.put("can I lend Nakato Grace 5m", "can i lend M1 5m");
+        plain.put("what did Nakato Grace 2026 payments come to", "what did M1 2026 payments come to");
         plain.put("does Ysolde 20 late loans have", "does O1 20 late loans have");
-        plain.put("call Akello Grace 0772 123 456", "call M1 " + AskQuestion.TAKEN_OUT);
+        plain.put("call Nakato Grace 0772 123 456", "call M1 " + AskQuestion.TAKEN_OUT);
         plain.forEach((text, sent) -> assertThat(
                         AskQuestion.clean(text, d, new AskCodes(), Map.of()).sent())
                 .as(text)

@@ -26,9 +26,6 @@ const HERE = new URL('./', import.meta.url);
 const VIDEOS = new URL('../../../public/help-videos/', import.meta.url);
 const PICTURES = new URL('../../../public/help/', import.meta.url);
 const CONFIG = readFileSync(new URL('../../../vite.config.ts', import.meta.url), 'utf8');
-// Names of real clients, the live tenants' owners and people that must never appear in a seed, a script, a transcript or a captions
-// file.
-const REAL_NAMES = /\b(hats|hatibu|yasad|joyce|george|momo|precious|modern\s+electronics)/i;
 const sha = (url: URL) => createHash('sha256').update(readFileSync(url)).digest('hex');
 const fetched = Object.keys(manifest).every((id) => ['mp4', 'jpg', 'vtt'].every((kind) => existsSync(new URL(`${id}.${kind}`, VIDEOS))));
 const scripts = readdirSync(HERE).filter((n) => n.endsWith('.video.mjs')).map((n) => n.replace(/\.video\.mjs$/, '')).sort();
@@ -117,19 +114,8 @@ describe('the how-to videos (FR-HLP-16, FR-HLP-17)', () => {
     }
   });
 
-  it('names no real client or person in any script or transcript (FR-HLP-19)', () => {
-    for (const id of scripts) expect(readFileSync(new URL(`${id}.video.mjs`, HERE), 'utf8'), id).not.toMatch(REAL_NAMES);
-    expect(JSON.stringify(manifest)).not.toMatch(REAL_NAMES);
-  });
-
-  it.skipIf(!fetched)('names no real client or person in the captions files themselves, the words a viewer reads (issue #1105)', () => {
-    for (const id of Object.keys(manifest)) expect(readFileSync(new URL(`${id}.vtt`, VIDEOS), 'utf8'), id).not.toMatch(REAL_NAMES);
-  });
-
-  it('knows the real names it must refuse, the live tenants among them', () => {
-    for (const name of ['HATS', 'Yasad', 'Modern Electronics', 'modern  electronics']) expect(name).toMatch(REAL_NAMES);
-    expect(DEMO_SHOP.business).not.toMatch(REAL_NAMES);
-  });
+  // That no script, seed or transcript names a real client is checked by client-name-guard (ADR-224), whose list is not in git; the
+  // captions are pinned by the manifest's SHA-256 and hold its transcript.
 
   it('says no "demo" or "fabricated" in a transcript a viewer reads (ADR-183)', () => {
     for (const [id, video] of Object.entries(manifest)) for (const line of video.transcript) expect(line, id).not.toMatch(UNSAID);
@@ -173,7 +159,6 @@ describe('the Demo Shop seed is fabricated (FR-HLP-19)', () => {
     expect(demoShopSeed('new-shop')).toBe(NEW_SHOP);
     expect(DEMO_SHOP.fabricated).toBe(true);
     for (const c of DEMO_SHOP.customers) expect(c.contact).toMatch(/^\+2567000000\d\d$/);
-    expect(JSON.stringify(DEMO_SHOP)).not.toMatch(REAL_NAMES);
     for (const [code] of DEMO_SHOP.products) expect(DEMO_SHOP.stock[code], code).toBeDefined();
   });
 
@@ -301,7 +286,7 @@ describe('the walkthrough tests: every video script is an end-to-end test (issue
 
   it('runs only against the staging demo businesses, never a client business', () => {
     expect(stagingUrl('retaildemo')).toBe('https://retaildemo-bms-staging.rincoltech.com');
-    expect(() => stagingUrl('hats')).toThrow(/not a staging demo business/);
+    expect(() => stagingUrl('sunrise-shop')).toThrow(/not a staging demo business/);
     expect(STAGING_TENANTS).toEqual(['demoshop', 'retaildemo', 'tradedemo', 'lendingdemo']);
   });
 
@@ -386,7 +371,6 @@ describe('the clothes and bedding shop seed is fabricated (issue #1198)', () => 
     }
     const shown = [CLOTHES_SHOP.business, CLOTHES_SHOP.owner, CLOTHES_SHOP.seller, ...CLOTHES_SHOP.categories, ...names, ...CLOTHES_SHOP.suppliers, ...CLOTHES_SHOP.customers.map((c) => c.name)];
     for (const name of shown) expect(name).not.toMatch(UNSAID);
-    expect(JSON.stringify(CLOTHES_SHOP)).not.toMatch(REAL_NAMES);
     for (const c of CLOTHES_SHOP.customers) expect(c.contact).toMatch(/^\+2567000000\d\d$/);
     for (const [code] of CLOTHES_SHOP.products) expect(CLOTHES_SHOP.stock[code], code).toBeDefined();
   });
@@ -416,7 +400,6 @@ describe('the wholesaler seed is fabricated (walkthrough suite slice 2)', () => 
     const shown = [WHOLESALER.business, WHOLESALER.owner, WHOLESALER.seller, ...WHOLESALER.categories, ...WHOLESALER.products.map((p) => p[2]), ...WHOLESALER.suppliers,
       ...trade.moreSuppliers, ...trade.priceLists.map((l) => l.name), ...trade.groups.map((g) => g.name), ...trade.accounts.map((a) => a.name), ...WHOLESALER.customers.map((c) => c.name)];
     for (const name of shown) expect(name).not.toMatch(UNSAID);
-    expect(JSON.stringify(WHOLESALER)).not.toMatch(REAL_NAMES);
     for (const c of [...WHOLESALER.customers, ...trade.accounts]) expect(c.contact).toMatch(/^\+2567000000\d\d$/);
     for (const [code] of WHOLESALER.products) expect(WHOLESALER.stock[code], code).toBeDefined();
     // Two price lists, retail and wholesale; every carton price there is for an item that has a carton.
@@ -443,13 +426,8 @@ describe('the lending-group seed is fabricated (walkthrough suite slice 3, issue
     expect(BUSINESS['lending-group']).toBe(LENDING_GROUP.business);
     const shown = [LENDING_GROUP.business, LENDING_GROUP.owner, ...LENDING_GROUP.officers, ...LENDING_GROUP.branches, ...LENDING_GROUP.products, ...LENDING_GROUP.members.map((m) => m.full_name)];
     for (const name of shown) expect(name).not.toMatch(UNSAID);
-    expect(JSON.stringify(LENDING_GROUP)).not.toMatch(REAL_NAMES);
     // Made-up numbers in the 0799 range, which we do not expect any subscriber to hold, so no real person's phone is shown.
     for (const m of LENDING_GROUP.members) expect(m.phone).toMatch(/^\+2567990000\d\d$/);
-    // Every file of the seed's lending server and every lending script is free of real names too.
-    for (const n of readdirSync(HERE).filter((f) => /^lending.*\.mjs$/.test(f) || (f.endsWith('.video.mjs') && modules[f.replace('.video.mjs', '')]?.seed === 'lending-group'))) {
-      expect(readFileSync(new URL(n, HERE), 'utf8'), n).not.toMatch(REAL_NAMES);
-    }
   });
 
   it('has a loan in every state, with the arrears the videos say counted from today', () => {

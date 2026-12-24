@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (issue #1042, the HATS owner's request of 7 Dec 2026: "asking us to type reasons why there are changes in
+Accepted (issue #1042, the pilot shop's owner's request of 7 Dec 2026: "asking us to type reasons why there are changes in
 sell price, when setting the prices, when editing savings, sales, and everything in the app ... delays the process.
 Remove that field"). Made reversible as a per-business setting. Amended before merge by the owner's second decision of
 7 Dec 2026 (00:46 IST, recorded on #1042: "Make it uniform for even other clients who will use the app, remember we are
@@ -21,19 +21,19 @@ reversed, an order, a quotation, a transfer or a purchase order cancelled, a usa
 receipt released or voided, a supplier invoice that differs from the goods received, a supplier credit, and selling
 above a buyer's credit limit. Each reason was added for a good purpose: it shows on the Controls page (ADR-047), in
 the audit and in exports. For a busy shop whose owner is also the person who would read those reasons, the field is a
-stop on every change: Hatibu reported a seller blocked at the till by a red empty box while selling at an agreed
+stop on every change: the owner reported a seller blocked at the till by a red empty box while selling at an agreed
 price. The reasons he asked to remove are not rules: none of them decides whether the change is allowed.
 
 Three ways were weighed:
 
-- **Remove every reason field.** Simplest for HATS, but every other business loses what it relies on, and the
+- **Remove every reason field.** Simplest for the pilot shop, but every other business loses what it relies on, and the
   Controls page could no longer group the changes by why. Refused.
 - **Make every reason optional for everyone.** Changes the behaviour of businesses that never asked for it, and a
   missing reason would leave a blank where Controls and exports group. Refused.
 - **One Owner-only setting; off, a reason is optional and a fixed reason is written when nothing is typed.** The audit,
   the Controls page and the exports still have a reason to group by, and an Owner can turn typed reasons on at any time.
-  Chosen. It was first written on by default, so other businesses kept the old behaviour and only HATS switched it off;
-  the owner then asked that every client behave as HATS does (HATS is the baseline of the platform), so it is off by
+  Chosen. It was first written on by default, so other businesses kept the old behaviour and only the pilot shop switched it off;
+  the owner then asked that every client behave as the pilot shop does (the pilot shop is the baseline of the platform), so it is off by
   default.
 
 ## Decision
@@ -95,7 +95,7 @@ the message), the note that settles a sale made offline that clashed, and the ru
 
 ## Consequences
 
-**Better:** every shop sells and corrects without being stopped to explain, at the till and offline, the same for HATS
+**Better:** every shop sells and corrects without being stopped to explain, at the till and offline, the same for the pilot shop
 and for every other business. Controls, the audit and the exports keep a reason for every change, so the counts and the
 grouping still work, and an Owner who wants typed reasons turns them on at any time.
 

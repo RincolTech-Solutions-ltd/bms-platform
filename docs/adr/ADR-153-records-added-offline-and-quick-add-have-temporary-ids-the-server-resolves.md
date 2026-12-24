@@ -5,7 +5,7 @@
 Decision 8 is carried further by ADR-154 (issue #1055, final slice): every online-only screen says so before the person starts,
 and the stock count, Move stock and usage of a new item and a repayment of a kept advance are kept offline.
 
-Accepted (issue #1055, last slice, the HATS owner's report of 7 Dec 2026: "you cant add an item when you are offline ... same
+Accepted (issue #1055, last slice, the pilot shop's owner's report of 7 Dec 2026: "you cant add an item when you are offline ... same
 should apply to sales, expense, purchases, savings and all entries"; the owner leaves AppSheet only once every entry works
 offline). Carries out ADR-151 decision 8 for Quick add, Items and the shared add sheet; amends ADR-067 decision 13 and
 NFR-OFF-04 again; builds on ADR-151 (a temporary id the server resolves), ADR-152 (the same outbox for payments and advances)

@@ -70,7 +70,7 @@ lists had no Group by, so a person could not reorder them, and ADR-168 noted tha
 5. **Arrival.** A list (not the report) still opens on its newest month; a category or item level, wherever the owner puts it,
    opens on its own only when it holds a single group, so the list never picks one category out of several.
 
-6. **One compact header on every drill-down list (issue #1159).** On the HATS owner's own Expenses report at 412px the figures
+6. **One compact header on every drill-down list (issue #1159).** On the pilot shop's owner's own Expenses report at 412px the figures
    started below the fold at every level: a 2 by 2 grid of periods, the days line, a Totals button, an inline Group by card, a
    Back button, a breadcrumb over two lines, Start again and a search box. Now the same shared pieces draw, on the Expenses
    report, Expenses, Savings, Banking, Cash withdrawals, Advances, All sales and Past purchases (and Past usage and the grouped

@@ -809,7 +809,7 @@ final class AskQuestion {
         boolean first = true;
         while (m.find()) {
             String word = m.group();
-            // "Akello's" is Akello; "borrowers'" is borrowers.
+            // "Nakato's" is Nakato; "borrowers'" is borrowers.
             String bare = word.replaceAll("'(?:s|S)?$", "");
             out.add(new Piece(
                     bare.isEmpty() ? word : bare, bare.replace("'", "").toLowerCase(Locale.ROOT), first));
@@ -1108,13 +1108,13 @@ final class AskQuestion {
             // A long number after "Talo Brindlow" is a phone number that was left out. After "Okot", when the one Okot
             // has a number, it may have been the number of somebody else.
             boolean numbered = all.stream().anyMatch(c -> hasNumber(wordsOf.get(c)));
-            // "Akello Grace 3 worst loans", but "Akello Grace 3 loan" may be somebody's name. And where a name does
+            // "Nakato Grace 3 worst loans", but "Nakato Grace 3 loan" may be somebody's name. And where a name does
             // have a number,
             // "Okot 45 payments" may be the payments of an Okot 45.
             boolean count = then.matches(RANKED)
                     || then.matches(COUNTED_TOO) && many(next, then)
                     || then.matches(KIND_OF) && last.matches(COUNTED_TOO) && many(next, last);
-            // "Can I lend Akello Grace 800": nobody of that name has a number, and this one is money.
+            // "Can I lend Nakato Grace 800": nobody of that name has a number, and this one is money.
             String before = start > 0 ? pieces.get(start - 1).lower() : "";
             if (before.equals("to") && start > 1) {
                 before = pieces.get(start - 2).lower();

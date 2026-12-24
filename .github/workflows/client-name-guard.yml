@@ -1,0 +1,34 @@
+name: Client name guard
+
+# This repository is public. No tracked file may name a client or a client's staff (AGENTS.md, Content boundary; ADR-224). The
+# names cannot be listed here, so they are the Actions secret CLIENT_NAME_PATTERNS, one regular expression per line. The log is
+# public too: a finding is a file and a line, never the text or the pattern. A pull request from a fork or by Dependabot gets
+# no secret, so the guard says it checked nothing and passes, and the run on main after the merge checks; any other run with no
+# list fails. `pull_request`, never `pull_request_target`. A GitHub-hosted runner always, because it holds a secret and the
+# shared self-hosted runner never does (ADR-018 finding H1). See .github/scripts/client_name_guard.py.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  client-names:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: The guard itself behaves as documented
+        run: python3 .github/scripts/test_client_name_guard.py
+      - name: No tracked file names a client
+        env:
+          CLIENT_NAME_PATTERNS: ${{ secrets.CLIENT_NAME_PATTERNS }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: python3 .github/scripts/client_name_guard.py

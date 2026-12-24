@@ -192,7 +192,7 @@ class RetailCashbookExpensesIT extends IntegrationTest {
         // The picker only offers an active beneficiary, but an expense already recorded against one keeps its name
         // once that beneficiary is switched off: EXPENSE_SELECT joins retail_cash_parties by party_id with no active
         // filter, so the row (switched off, not deleted) still answers party_name.
-        // "other" is the only kind the Beneficiary field offers (expenses.tsx), the HATS clean-sheet case.
+        // "other" is the only kind the Beneficiary field offers (expenses.tsx), the pilot shop's clean-sheet case.
         UUID party = cb.party("Test Old Beneficiary 09", "other");
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("branch_id", hq);

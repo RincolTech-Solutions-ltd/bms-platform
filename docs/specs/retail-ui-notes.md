@@ -1714,7 +1714,7 @@ form you were on. That is how AppSheet works."
 
 ## Item pickers (issue #534, FR-UXN-07)
 
-Hatibu (HATS Gayaza) found the always-open list of items under the search box confusing, and asked for the AppSheet dropdown:
+The pilot shop's owner found the always-open list of items under the search box confusing, and asked for the AppSheet dropdown:
 the items show only while you search, and go away once one is picked. Every item picker is now the one shared component
 `ItemCombobox` (`frontend/src/app/ui/ItemCombobox.tsx`); `ProductPicker` (`retail/ui.tsx`) wraps it with the catalogue search.
 
@@ -2396,7 +2396,7 @@ below it, with no way to see every item sold that day in one list, the way "View
 
 ## Minimum profit by cost band (issue #1022, ADR-020 decision 5 as amended)
 
-The HATS owner showed the app side by side with AppSheet, which warns under the Selling price box at once; the new app only
+The pilot shop's owner showed the app side by side with AppSheet, which warns under the Selling price box at once; the new app only
 refused at Record sale, and only against cost. Sell and Edit this sale now call a small server check (`price-floor-state.ts`,
 `useFloorChecks`), debounced about 300ms after the last key, while the price, quantity or pack changes: it answers only yes or
 no, never the cost. The red field error reads "The selling price is too low. It must be above the buying price." under the
@@ -2426,9 +2426,9 @@ Rules touched: 1 (no stripe), 10 and 33 (labelled `MoneyInput`), 17 (plain words
 picker says so), 27 (`DataPicker`), 30 (the live field error). Tests: `profit-bands.dom.test.tsx`, `profit-bands-state.test.ts`,
 `sale-price-floor.dom.test.tsx`, `edit-sale.dom.test.tsx`, `layout/profit-bands.layout.test.ts`.
 
-## The Beneficiary field is the shared data picker (issue #1030, HATS owner, ADR-138 amendment, FR-RET-102)
+## The Beneficiary field is the shared data picker (issue #1030, pilot shop owner, ADR-138 amendment, FR-RET-102)
 
-Hatibu (HATS owner) asked for the Expenses Beneficiary field to search and type as the Item field already does, with 137 names he
+The pilot shop's owner asked for the Expenses Beneficiary field to search and type as the Item field already does, with many names he
 could not otherwise find. `PartyPicker` (`frontend/src/areas/staff/retail/party-picker.tsx`) now moves onto `DataPicker`, exactly
 as the Item field: a 48px button that opens full screen on a phone (a card from 720px) listing every active beneficiary A to Z,
 typing narrows the list at once, case blind, matching anywhere in the name; a "No beneficiary" row stays at the top for the
@@ -2456,9 +2456,9 @@ field's placeholder and label, an old expense still naming a switched-off benefi
 `expense-item.layout.test.ts` (the field and its list and add sheet at 360 and 412px wide in Chromium); the backend side
 (`RetailCashbookExpensesIT`, `RetailCashbookAdvancesIT`) proves the same for the records and the report.
 
-## A switched-off beneficiary typed again is offered back (issue #1039, HATS owner, ADR-147, FR-RET-105)
+## A switched-off beneficiary typed again is offered back (issue #1039, pilot shop owner, ADR-147, FR-RET-105)
 
-After the clean sheet of 5 Dec 2026 switched off all 137 old beneficiaries, Hatibu typed "Shop" in the Beneficiary field's add
+After the clean sheet of 5 Dec 2026 switched off all the old beneficiaries, the owner typed "Shop" in the Beneficiary field's add
 sheet and was told "There is already someone with that name in the list", while the picker (active names only) could not find
 it. Now a name that matches a switched-off party of the same kind, case blind and trimmed, is answered by the server with 409
 `party_switched_off` (a party switched off under a sibling kind, a supplier "Shop" typed again as "other", counts too), and
@@ -2486,7 +2486,7 @@ Amended by issue #1060 ("Sales and other dated records as bare AppSheet lists" b
 instead of listing the rows, each row is the name, the count and one amount, the summary card above a level is gone, and All
 sales ends on the items and their sale lines.
 
-The owner (Hatibu, with AppSheet screen recordings) found the grouped lists of issues #341 and #350 crowded: opening a group
+The owner (with AppSheet screen recordings) found the grouped lists of issues #341 and #350 crowded: opening a group
 nested its children in the same list, and the other years and months stayed on the page, open or not. AppSheet's own flow is a
 chain of full screens, one level at a time, each starting with an All row. This issue makes every dated record list behave that
 way: Sales (All sales, Credit sales), Savings, Expenses, Purchases (past restocks), and the other lists that share the same
@@ -2551,7 +2551,7 @@ grouping engine (Stock, Usage).
 
 ## Sales and other dated records as bare AppSheet lists (issue #1060, ADR-155, FR-RET-115)
 
-Amends "One level at a time for every dated record list" above. The owner (Hatibu) recorded the shipped app on 8 Dec 2026 and
+Amends "One level at a time for every dated record list" above. The owner recorded the shipped app on 8 Dec 2026 and
 compared it frame by frame with his AppSheet recording of 5 Dec.
 
 - **Why the chain stopped after the salesperson.** The default Group by was always the full chain (`DEFAULT_CHAIN`: shop,
@@ -2590,7 +2590,7 @@ compared it frame by frame with his AppSheet recording of 5 Dec.
 
 ## Dated lists drawn with the catalogue's ListRow (issue #1062, ADR-155 amendment)
 
-Hatibu, 8 and 9 Dec 2026: the items sold on a day were still not clear, while the catalogue's Items list "displays
+The owner, 8 and 9 Dec 2026: the items sold on a day were still not clear, while the catalogue's Items list "displays
 properly"; the sales list should show them the same way.
 
 - **Every level row is ListRow.** Sales (shop, year, month, salesperson, day, category, item) and the shared list chain
@@ -2610,10 +2610,10 @@ properly"; the sales list should show them the same way.
 
 ## No typed reasons when the Owner turns them off (issue #1042, ADR-148, FR-RET-106)
 
-Hatibu, the HATS owner, asked on 7 Dec 2026 that nobody be asked to type why a price, a sale or a record changed: his example
+The pilot shop's owner asked on 7 Dec 2026 that nobody be asked to type why a price, a sale or a record changed: his example
 was Sell, a line of RPA USB T-C sold at another price, held by the red empty box "Why is the price changed? (at least 5
 characters)" beside Use the list price. Business set-up gains, for the Owner only, a Reasons for changes box with one tick,
-"Ask for a reason when something changes", unticked for every business (the owner's second decision: HATS is the baseline for every client), and one line under it on what it does. Off, on every
+"Ask for a reason when something changes", unticked for every business (the owner's second decision: the pilot shop is the baseline for every client), and one line under it on what it does. Off, on every
 screen that asked why (Sell's changed price, online and offline; the price form on an item; Edit this sale; the cash book's
 Void; the date's "Why an earlier date"; Usage and its undo; Move stock's undo and Take this back; the order's and the
 quotation's cancel; the customer order's changed price; Reverse on a customer account; the credit note's void; every
@@ -2627,9 +2627,9 @@ Sell anyway?" with one Sell anyway button, nothing to type; with reasons on it a
 words (ADR-148 decision 4). An earlier date with no note sends "Earlier date", so an entry kept offline still says the day was
 chosen. Tests: `change-reasons.dom.test.tsx`.
 
-## Add an item right under the last line (issue #1048, HATS owner, ADR-149, FR-RET-109)
+## Add an item right under the last line (issue #1048, pilot shop owner, ADR-149, FR-RET-109)
 
-Hatibu, 7 Dec 2026: on a purchase or a sale of 5 to 20 items each line had Remove but nothing to add the next one, so every item
+The owner, 7 Dec 2026: on a purchase or a sale of 5 to 20 items each line had Remove but nothing to add the next one, so every item
 meant scrolling back up to "Find an item", then down again to its quantity. Now, once a list has a line, "Add an item" (a plus
 and the words, a 48px target, full width on a phone) stands right under the last line, before whatever the screen has next
 (the customer and payment on Sell, the payment, receipt and supplier on Buy stock, which keeps the supplier last as issue #1045
@@ -2670,7 +2670,7 @@ and 412px: under the last line both as the 20th line lands and once still, never
 and still in view with the keyboard up, Back leaves the page where it was; on Buy stock a failed stock read, no stock rows and a
 wrapped hint keep every line the height it landed with).
 
-## An item added offline, sold and bought offline (issue #1055, HATS owner, ADR-151, FR-RET-111, first slice)
+## An item added offline, sold and bought offline (issue #1055, pilot shop owner, ADR-151, FR-RET-111, first slice)
 
 - **Sell, offline:** under the item search on the phone's saved items, Not in the list? Add it here opens the same short form
   as online (Item code, Category, Description, Single unit, Buying price for someone who reads profit, Selling price), with an
@@ -2702,7 +2702,7 @@ wrapped hint keep every line the height it landed with).
 - **Next slices (issue #1055):** Quick add, Items, categories, beneficiaries, suppliers and customers in the shared add sheet,
   then stock counts, price changes and advances, on the same outbox and the same temporary ids.
 
-## Payments, a price change and advances kept offline (issue #1055, HATS owner, ADR-152, FR-RET-112, second slice)
+## Payments, a price change and advances kept offline (issue #1055, pilot shop owner, ADR-152, FR-RET-112, second slice)
 
 - **Record payment and Mark as paid on a credit sale (the sale page and Credit sales), offline:** the amber note at the top
   "You are offline. This payment is kept on this phone and sent when the phone is back online." above the same form; Save
@@ -2746,7 +2746,7 @@ wrapped hint keep every line the height it landed with).
   New item here on Count stock; customers, suppliers and categories added offline; every remaining online-only screen (voids,
   approvals, users and roles, closing a day) says so before the person starts.
 
-## Records added offline, Items and Quick add (issue #1055, HATS owner, ADR-153, FR-RET-113, last slice)
+## Records added offline, Items and Quick add (issue #1055, pilot shop owner, ADR-153, FR-RET-113, last slice)
 
 - **Buy stock, offline:** the Supplier field keeps "+ Add a supplier" at the foot of its list. The sheet "Add a supplier" takes the
   name; Add supplier keeps the supplier on the phone, closes the sheet and chooses it, with the toast "New supplier, Test Depot
@@ -2778,7 +2778,7 @@ wrapped hint keep every line the height it landed with).
   supplier first; this is sent after it." Fix on a refused record opens its Name in place ("Fix the new supplier") with Send it
   again and Cancel; Discard says how many entries use it.
 
-## The whole count, new items moved and used, and a kept advance repaid, offline (issue #1055, HATS owner, ADR-154, FR-RET-114, final slice)
+## The whole count, new items moved and used, and a kept advance repaid, offline (issue #1055, pilot shop owner, ADR-154, FR-RET-114, final slice)
 
 - **Count stock, offline:** the amber note at the top before anything is counted: "You are offline. Your counts are kept on this
   phone as you type them. Review the difference and save the count here: it is kept on this phone and saved when the phone is
@@ -2817,7 +2817,7 @@ wrapped hint keep every line the height it landed with).
 
 ## Back one step at a time (issue #1075, ADR-159, FR-UXN-17)
 
-The owner (Hatibu, 12 Dec 2026, with the AppSheet "View sales Data by cash" screen and its back arrow circled) found that
+The owner (12 Dec 2026, with the AppSheet "View sales Data by cash" screen and its back arrow circled) found that
 going back jumped straight to Home, and asked for one step at a time on all screens, pages and views. Now:
 
 - **The arrow.** Top left of the staff bar on every screen but the person's Home (`/staff` office, `/staff/retail` phone),
@@ -2846,7 +2846,7 @@ going back jumped straight to Home, and asked for one step at a time on all scre
 
 ## Every report opens by year, month and day (issue #1139, ADR-168)
 
-The owner (Hatibu, 16 Dec 2026, with a screenshot of the Expenses report) asked that the Expenses report, Savings and every other
+The owner (16 Dec 2026, with a screenshot of the Expenses report) asked that the Expenses report, Savings and every other
 report show the same way as the sales: year, month, day, then the records of that day. Now:
 
 - **The usual chains.** Savings, Banked cash records, Cash withdrawals, Advances, Expense records and the Expenses report: shop,

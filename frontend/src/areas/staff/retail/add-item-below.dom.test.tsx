@@ -24,7 +24,7 @@ import { UsageForm } from './usage';
 import { ReceiveBlindPage } from './goods-receive';
 import { PurchaseOrderNewPage } from './purchase-order-form';
 
-// Issue #1048 (FR-RET-109, ADR-149), the HATS owner: on a list of 5 to 20 items, adding one more meant scrolling back up to the
+// Issue #1048 (FR-RET-109, ADR-149), the pilot shop's owner: on a list of 5 to 20 items, adding one more meant scrolling back up to the
 // search. Every screen with an item search above its lines now has Add an item right under the last line. It is not drawn with no
 // lines, it opens the screen's own item picker (full screen on a phone), and a pick adds the line, scrolls it into view and puts the
 // cursor in its quantity box; Back adds nothing and leaves the cursor on the button. The retail adapter is the fabricated mock.

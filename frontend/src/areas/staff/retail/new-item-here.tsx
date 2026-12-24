@@ -26,7 +26,7 @@ import { Problem, money } from './ui';
 import { ADD_NEEDS_COST } from './permissions';
 
 // Add an item while buying or counting stock (issue #505): under the item search, "Not in the list? Add it here" opens a
-// short form in the order of the owner's AppSheet form (Hatibu, 23 Oct 2026): Item code (shown, made by the app from the
+// short form in the order of the owner's AppSheet form (the owner, 23 Oct 2026): Item code (shown, made by the app from the
 // category, never typed: issue #562), Category (the first field the person fills), Description, Counted in, Buying price,
 // Selling price, the quantity, one Save. Saving creates the item through the same create call as Items, so the server makes the code
 // (ADR-081) and keeps the name rules (issue #352); the screen then puts it on the purchase or the count without leaving.

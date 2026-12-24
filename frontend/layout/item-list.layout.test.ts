@@ -322,7 +322,7 @@ type FlingFrame = { row: number; into: number; blankTop: number; blankBottom: nu
 type FlingWindow = { flingFrames: FlingFrame[]; flingStop: boolean; flingLifted: boolean };
 
 /**
- * Issue #1091: a finger fling, as on the Android phones HATS staff use. The checks above scroll by script; this one sends real touch
+ * Issue #1091: a finger fling, as on the Android phones the pilot shop's staff use. The checks above scroll by script; this one sends real touch
  * events through CDP (Input.dispatchTouchEvent) to Chromium with touch emulation, so the browser itself turns the swipe into a
  * scroll and, after the finger lifts, a fling. Every name wraps, so the rows drawn on the way up measure taller than counted and
  * the list writes scrollTop to put its top row back while the fling runs. Read on every frame: the content only climbs (the top

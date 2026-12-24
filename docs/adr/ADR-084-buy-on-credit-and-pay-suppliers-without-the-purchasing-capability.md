@@ -75,7 +75,7 @@ There is no back-date window, as for expenses (`CashbookSupport.businessDate` re
 shows as the server's message. Unapplied supplier credits and a cash refund from a supplier stay deferred (issue #199). A PDF of the
 supplier statement, if owners ask for one, belongs with the documents capability like the customer statement's.
 
-## Amendment (issue #1045, HATS owner Hatibu, 7 Dec 2026): the supplier comes last and every purchase names one
+## Amendment (issue #1045, pilot shop owner, 7 Dec 2026): the supplier comes last and every purchase names one
 
 The owner buys many items from different suppliers and remembers the supplier best once the goods are entered: "let the supplier
 come at last after entering the product name and details". Asked whether a purchase may need a supplier per line, he answered

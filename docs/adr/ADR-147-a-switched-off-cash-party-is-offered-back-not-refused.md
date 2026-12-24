@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (issue #1039, the HATS owner's report of 6 Dec 2026: after the clean sheet of 5 Dec, which switched off all 137
+Accepted (issue #1039, the pilot shop's owner's report of 6 Dec 2026: after the clean sheet of 5 Dec, which switched off all the
 old beneficiaries, adding "Shop" in the Expenses Beneficiary field was refused with "that name is already in the app", while
 the picker, which lists active names only, could not find it; the owner's operator switched "Shop" back on by hand). Builds on
 the ADR-138 amendment of issue #1030 (the beneficiary picker, FR-RET-102) and follows ADR-118 decision 3, where a switched-off
@@ -22,7 +22,7 @@ and the only way out was a database change.
 Three ways were weighed:
 
 - **Show switched-off parties in the picker under a "Switched off" row with a Switch on action.** It shows the person what
-  exists before they type, but it puts 137 retired names back on every Expenses form (the clean sheet's whole point was to
+  exists before they type, but it puts every retired name back on every Expenses form (the clean sheet's whole point was to
   clear them) and adds a second kind of row to the shared data picker for one field. Refused for now; the add sheet already
   sits exactly where the person meets the problem.
 - **Drop the uniqueness of switched-off names, so the add makes a new party.** Old expenses would then name one "Shop" and

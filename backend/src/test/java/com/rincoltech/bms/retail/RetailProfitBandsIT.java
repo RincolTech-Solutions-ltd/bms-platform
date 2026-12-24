@@ -112,41 +112,41 @@ class RetailProfitBandsIT extends IntegrationTest {
                 .isFalse();
     }
 
-    /** Every band edge of the owner's table (issue #1022): 5,000/5,001 and 1,000,000/1,000,001. */
+    /** Every band edge of an invented table (issue #1022): 3,000/3,001 and 800,000/800,001. */
     @Test
     void everyBandEdgeIsAllowedAtTheFloorAndRefusedJustBelowIt() {
-        seedBand(0, 500);
-        seedBand(5_001, 2_000);
-        seedBand(700_001, 50_000);
-        seedBand(1_000_001, 60_000);
+        seedBand(0, 300);
+        seedBand(3_001, 1_100);
+        seedBand(400_001, 33_000);
+        seedBand(800_001, 44_000);
 
-        // Cost 5,000 is in the 0 to 5,000 band: floor 5,500.
-        UUID atFive = productAt(5_000);
-        assertThat(code(sellAt(atFive, 5_499, ADMIN))).isEqualTo("price_below_cost");
-        assertThat(sellAt(atFive, 5_500, ADMIN).getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        // Cost 3,000 is in the 0 to 3,000 band: floor 3,300.
+        UUID atEdge = productAt(3_000);
+        assertThat(code(sellAt(atEdge, 3_299, ADMIN))).isEqualTo("price_below_cost");
+        assertThat(sellAt(atEdge, 3_300, ADMIN).getStatusCode()).isEqualTo(HttpStatus.CREATED);
 
-        // Cost 5,001 is the next band: floor 7,001.
-        UUID justAbove = productAt(5_001);
-        assertThat(code(sellAt(justAbove, 7_000, ADMIN))).isEqualTo("price_below_cost");
-        assertThat(sellAt(justAbove, 7_001, ADMIN).getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        // Cost 3,001 is the next band: floor 4,101.
+        UUID justAbove = productAt(3_001);
+        assertThat(code(sellAt(justAbove, 4_100, ADMIN))).isEqualTo("price_below_cost");
+        assertThat(sellAt(justAbove, 4_101, ADMIN).getStatusCode()).isEqualTo(HttpStatus.CREATED);
 
-        // A cost of exactly 1,000,000 is in the 700,001 to 1,000,000 band (owner's note): floor 1,050,000.
-        UUID million = productAt(1_000_000);
-        assertThat(code(sellAt(million, 1_049_999, ADMIN))).isEqualTo("price_below_cost");
-        assertThat(sellAt(million, 1_050_000, ADMIN).getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        // A cost of exactly 800,000 is in the 400,001 to 800,000 band: floor 833,000.
+        UUID topEdge = productAt(800_000);
+        assertThat(code(sellAt(topEdge, 832_999, ADMIN))).isEqualTo("price_below_cost");
+        assertThat(sellAt(topEdge, 833_000, ADMIN).getStatusCode()).isEqualTo(HttpStatus.CREATED);
 
-        // One above it is the open ended top band: floor 1,060,001.
-        UUID aboveMillion = productAt(1_000_001);
-        assertThat(code(sellAt(aboveMillion, 1_060_000, ADMIN))).isEqualTo("price_below_cost");
-        assertThat(sellAt(aboveMillion, 1_060_001, ADMIN).getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        // One above it is the open ended top band: floor 844,001.
+        UUID aboveTopEdge = productAt(800_001);
+        assertThat(code(sellAt(aboveTopEdge, 844_000, ADMIN))).isEqualTo("price_below_cost");
+        assertThat(sellAt(aboveTopEdge, 844_001, ADMIN).getStatusCode()).isEqualTo(HttpStatus.CREATED);
     }
 
     /** A pack line is judged on its line total against the cost of its pieces plus the minimum profit times them. */
     @Test
     void aPackLineIsJudgedOnItsLineTotal() {
-        seedBand(0, 500);
-        seedBand(5_001, 2_000);
-        // Cost 5,000 a piece, floor 5,500; a pack of 3 pieces floors at 16,500.
+        seedBand(0, 300);
+        seedBand(8_001, 1_100);
+        // Cost 5,000 a piece, floor 5,300; a pack of 3 pieces floors at 15,900.
         UUID item = productAt(5_000);
         UUID carton = api.unit("carton-pb");
         assertThat(api.post("/products/" + item + "/units", Map.of("unit_id", carton, "factor", "3"), ADMIN)
@@ -158,20 +158,20 @@ class RetailProfitBandsIT extends IntegrationTest {
         low.put("payment_method", "cash");
         low.put(
                 "lines",
-                List.of(Map.of("product_id", item, "unit_id", carton, "qty", "1", "unit_price_minor", 16_499)));
+                List.of(Map.of("product_id", item, "unit_id", carton, "qty", "1", "unit_price_minor", 15_899)));
         assertThat(code(api.postKeyed(
                         "/sales", low, ADMIN, "*", UUID.randomUUID().toString())))
                 .isEqualTo("price_below_cost");
 
-        assertThat(check(item, carton, "1", 16_499, ADMIN).getBody().get("ok").asBoolean())
+        assertThat(check(item, carton, "1", 15_899, ADMIN).getBody().get("ok").asBoolean())
                 .isFalse();
-        assertThat(check(item, carton, "1", 16_500, ADMIN).getBody().get("ok").asBoolean())
+        assertThat(check(item, carton, "1", 15_900, ADMIN).getBody().get("ok").asBoolean())
                 .isTrue();
 
         Map<String, Object> ok = new LinkedHashMap<>();
         ok.put("branch_id", t.headOffice());
         ok.put("payment_method", "cash");
-        ok.put("lines", List.of(Map.of("product_id", item, "unit_id", carton, "qty", "1", "unit_price_minor", 16_500)));
+        ok.put("lines", List.of(Map.of("product_id", item, "unit_id", carton, "qty", "1", "unit_price_minor", 15_900)));
         assertThat(api.postKeyed("/sales", ok, ADMIN, "*", UUID.randomUUID().toString())
                         .getStatusCode())
                 .isEqualTo(HttpStatus.CREATED);
@@ -180,7 +180,7 @@ class RetailProfitBandsIT extends IntegrationTest {
     /** Issue #64: a custom role holding retail.price.below_cost still goes under the floor after bands are set. */
     @Test
     void theBelowCostPermissionStillBypassesTheFloor() {
-        seedBand(0, 500);
+        seedBand(0, 300);
         String custom = RetailTestSupport.SALES + ",retail.price.below_cost";
         assertThat(sellAt(product, 100, custom).getStatusCode()).isEqualTo(HttpStatus.CREATED);
     }
@@ -193,8 +193,8 @@ class RetailProfitBandsIT extends IntegrationTest {
      */
     @Test
     void theLiveCheckNeverCarriesCostAndNamesTheLowestPriceOnlyToACostReader() {
-        seedBand(0, 500);
-        // Cost 5,000, floor 5,500.
+        seedBand(0, 300);
+        // Cost 5,000, floor 5,300.
         ResponseEntity<JsonNode> admin = check(product, null, "1", 5_000, ADMIN);
         ResponseEntity<JsonNode> sales = check(product, null, "1", 5_000, RetailTestSupport.SALES);
         ResponseEntity<JsonNode> belowCostHolder =
@@ -207,7 +207,7 @@ class RetailProfitBandsIT extends IntegrationTest {
         }
         assertThat(sales.getBody().propertyNames()).containsExactly("ok", "rule");
         assertThat(belowCostHolder.getBody().propertyNames()).containsExactly("ok", "rule");
-        assertThat(admin.getBody().get("lowest_price_minor").asLong()).isEqualTo(5_500);
+        assertThat(admin.getBody().get("lowest_price_minor").asLong()).isEqualTo(5_300);
         // No band: the old rule, and nothing named.
         TestDatabase.owner()
                 .sql("DELETE FROM retail_profit_bands WHERE tenant_id = ?")
@@ -247,13 +247,13 @@ class RetailProfitBandsIT extends IntegrationTest {
         assertThat(read.getBody().get("version").asInt()).isEqualTo(1);
 
         ResponseEntity<JsonNode> noIfMatch =
-                saveBands(List.of(Map.of("from_cost_minor", 0, "min_profit_minor", 500)), null);
+                saveBands(List.of(Map.of("from_cost_minor", 0, "min_profit_minor", 300)), null);
         assertThat(noIfMatch.getStatusCode()).isEqualTo(HttpStatus.PRECONDITION_REQUIRED);
 
         ResponseEntity<JsonNode> saved = saveBands(
                 List.of(
-                        Map.of("from_cost_minor", 0, "min_profit_minor", 500),
-                        Map.of("from_cost_minor", 5_001, "min_profit_minor", 2_000)),
+                        Map.of("from_cost_minor", 0, "min_profit_minor", 300),
+                        Map.of("from_cost_minor", 8_001, "min_profit_minor", 1_100)),
                 read.getHeaders().getETag());
         assertThat(saved.getStatusCode()).as("%s", saved.getBody()).isEqualTo(HttpStatus.OK);
         assertThat(saved.getBody().get("bands")).hasSize(2);
@@ -262,7 +262,7 @@ class RetailProfitBandsIT extends IntegrationTest {
         ResponseEntity<JsonNode> stale = saveBands(List.of(), read.getHeaders().getETag());
         assertThat(stale.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
 
-        assertThat(sellAt(product, 5_499, ADMIN).getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(sellAt(product, 5_299, ADMIN).getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
     }
 
     @Test
@@ -270,14 +270,14 @@ class RetailProfitBandsIT extends IntegrationTest {
         String etag = readBands().getHeaders().getETag();
         ResponseEntity<JsonNode> overlap = saveBands(
                 List.of(
-                        Map.of("from_cost_minor", 0, "min_profit_minor", 500),
-                        Map.of("from_cost_minor", 0, "min_profit_minor", 2_000)),
+                        Map.of("from_cost_minor", 0, "min_profit_minor", 300),
+                        Map.of("from_cost_minor", 0, "min_profit_minor", 1_100)),
                 etag);
         assertThat(overlap.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(code(overlap)).isEqualTo("profit_bands_overlap");
 
         ResponseEntity<JsonNode> gap =
-                saveBands(List.of(Map.of("from_cost_minor", 5_000, "min_profit_minor", 500)), etag);
+                saveBands(List.of(Map.of("from_cost_minor", 5_000, "min_profit_minor", 300)), etag);
         assertThat(gap.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(code(gap)).isEqualTo("profit_bands_gap");
 

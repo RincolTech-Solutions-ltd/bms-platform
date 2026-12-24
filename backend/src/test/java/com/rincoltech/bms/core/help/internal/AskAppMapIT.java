@@ -292,9 +292,9 @@ class AskAppMapIT extends IntegrationTest {
                 900,
                 20,
                 "stop"));
-        ask(admin, "where are my margins akello", null);
+        ask(admin, "where are my margins nakato", null);
         String sent = GEMINI.requests().get(0).messages().get(1).content();
-        assertThat(sent).contains("where are my margins _").doesNotContain("akello");
+        assertThat(sent).contains("where are my margins _").doesNotContain("nakato");
     }
 
     // JUSTIFICATION-A3: review should-fix 4 on #1251 asks for proof V177 kept the provider
@@ -384,8 +384,8 @@ class AskAppMapIT extends IntegrationTest {
 
     @Test
     void frHlp25_aGapKeepsOnlyTheAppsOwnWordsAndTheWeeklyListAddsThemUpWithNoBusiness() {
-        ask(admin, "Where are my margins Akello?", null);
-        ask(admin, "where are my margins akello", null);
+        ask(admin, "Where are my margins Nakato?", null);
+        ask(admin, "where are my margins nakato", null);
         assertThat(gaps())
                 .extracting(g -> g.get("words"))
                 .containsExactlyInAnyOrder("where are my margins [name]", "where are my margins _");
@@ -416,7 +416,7 @@ class AskAppMapIT extends IntegrationTest {
             assertThat(g.asked()).isGreaterThanOrEqualTo(1);
             assertThat(g.appMap()).isGreaterThanOrEqualTo(1);
         });
-        assertThat(week).noneMatch(g -> g.words().contains("akello"));
+        assertThat(week).noneMatch(g -> g.words().contains("nakato"));
 
         // The operator's route: platform operators only, no business named.
         Api platform = Api.platform(Api.withoutRetries(http));

@@ -439,7 +439,7 @@ function ProductFields({ product, live = product, edit, category: fixed, onSaved
       {fixed ? (
         <p data-tour="item-category-fixed">Category: <strong>{fixed.name}</strong></p>
       ) : !variant && (
-        // Hatibu, 23 Oct 2026: the category comes first, before the description, so the code can follow from it.
+        // The owner, 23 Oct 2026: the category comes first, before the description, so the code can follow from it.
         <CategoryPicker
           id="item-category"
           keeps={keeps}

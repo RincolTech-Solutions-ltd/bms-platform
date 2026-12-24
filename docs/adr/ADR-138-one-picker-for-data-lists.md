@@ -53,10 +53,10 @@ fixed options (loan statuses 10, investment statuses 8, order views 9, months 12
 the owner is asked to confirm. The work began while issue #1007 (Expenses and Savings) is still open, by the owner's instruction;
 the guard leaves those two files alone until it lands.
 
-## Amendment (issue #1030, HATS owner, 5 Dec 2026)
+## Amendment (issue #1030, pilot shop owner, 5 Dec 2026)
 
 The party picker named in decision 4's `records` area (`party-picker.tsx`, docs/specs/picker-audit.md) is converted ahead of the
-rest of that area, by the owner's direct ask for the Expenses Beneficiary field (with 137 names he could not search or type).
+rest of that area, by the owner's direct ask for the Expenses Beneficiary field (with many names he could not search or type).
 `PartyPicker` moves onto `DataPicker` exactly as decision 1 describes, with its own add sheet (`useAddInPlace`, the name and, with
 more than one kind to add, a `Segmented` of them, a short fixed list that stays off the guard by decision 2) in place of the
 native select and the separate "Add a new beneficiary" button. A party switched off is left off the list a new entry offers, but

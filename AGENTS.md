@@ -282,10 +282,10 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   opened sale (`edit-sale.tsx`, `edit-sale-state.ts`), "Replaced by" and "Replaces" on the sale, the welcome tour's fix a sale step (version 32).
   Tests: `RetailSaleEditIT` (a banked day is not rewritten, no backdate permission needed, the seller kept, the price override kept, the credit limit,
   the imported and written-off refusals, the three constraints validated), `RetailSalesKeyPerPersonIT`, `IdempotencyCallersTest`, `edit-sale-state.test.ts`, `edit-sale.dom.test.tsx`, `layout/edit-sale.layout.test.ts`.
-- **Built (minimum profit by cost band, issue #1022, ADR-020 decision 5 as amended; the HATS owner's rule of 5 Dec 2026):** migration `V158`
+- **Built (minimum profit by cost band, issue #1022, ADR-020 decision 5 as amended; the pilot shop's owner's rule of 5 Dec 2026):** migration `V158`
   (directly after `V157`): `retail_profit_bands` (tenant scoped, forced RLS: from a cost per piece to the minimum profit per piece the business
-  asks for) and `retail_profit_band_settings` (the version `If-Match` protects, created lazily on the first save); seeded for the HATS tenant
-  (slug `hats`) with the owner's eleven bands, empty for every other tenant (today's rule, above cost). `bms_retail_profit_floor(cost_minor)`,
+  asks for) and `retail_profit_band_settings` (the version `If-Match` protects, created lazily on the first save); seeded for the pilot shop's tenant
+  (by its slug) with the owner's bands, empty for every other tenant (today's rule, above cost). `bms_retail_profit_floor(cost_minor)`,
   a plain SQL function (never `SECURITY DEFINER`), is the one floor every caller reads: it answers null (no band for this cost: the caller keeps
   the old "strictly above cost" rule, at whatever level it compares) or the floor, cost plus the band's minimum profit (equal to it allowed,
   below refused). Replaces the simple "not above cost" test in `SalesService.priceLines` (Record sale and Edit this sale, which already shares
@@ -305,12 +305,12 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   reads the function's result with `.optional().orElse(null)`, not `.single()`: the function legitimately answers null for every tenant but the
   seeded one, which `.single()` (Spring's `DataAccessUtils`) refuses, so every sale and the live check answered 500 until this was caught. The
   seed toggles `FORCE ROW LEVEL SECURITY` off and back on `retail_profit_bands` for the insert when the migrating role lacks `BYPASSRLS`, as V94,
-  V103 and V109 already do; `hats` as a literal tenant slug follows V75's own precedent (`yasad`, `dodos`), not the pilot tenant's anonymised
-  naming (that rule names the lending vertical's single customer only). No permission added. Tests: `RetailProfitBandsIT` (every band edge, a
+  V103 and V109 already do; the literal tenant slug follows V75's own precedent, and an applied migration never changes, so `client-name-guard` skips
+  both files (ADR-224); no new migration names a client. No permission added. Tests: `RetailProfitBandsIT` (every band edge, a
   pack line, an empty table, an overlapping or gapped table refused, the live check's shape the same for every permission, never a cost),
   `sale-price-floor.dom.test.tsx`, `profit-bands.dom.test.tsx`, the floor tests added to `edit-sale.dom.test.tsx`, `layout/price-floor.layout.test.ts`,
   `layout/edit-sale-floor.layout.test.ts`, `layout/profit-bands.layout.test.ts`.
-- **Built (named minimum profit band sets, issue #1064, ADR-020 decision 5 as amended again, FR-RET-116; the HATS owner's requests of 11
+- **Built (named minimum profit band sets, issue #1064, ADR-020 decision 5 as amended again, FR-RET-116; the pilot shop's owner's requests of 11
   and 12 Dec 2026):** migration `V163` (directly after `V162`, expand only): the rows of `retail_profit_bands` stay as the general
   bands (`band_set_id` null), and `retail_profit_band_sets` (Cables, Wholesale) sit beside them, attached to categories
   (`retail_profit_band_set_categories`) and price lists (`retail_profit_band_set_price_lists`), one set per category and per list.
@@ -352,8 +352,8 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   reload off. One automatic try for each build in a tab. In every browser the one-time link pages, the steps
   after the password and two-step set-up count as unsaved work, and a write sent outside `api` goes through `whileSending`. Tests: `without-worker.dom.test.tsx`,
   `layout/without-worker.sw.test.ts` (Chromium and WebKit, two builds).
-- **Built (the app never restarts under a person's hands after a deploy, issue #1031, ADR-088 amended, FR-RET-103; the HATS
-  owner Hatibu's report of 5 Dec 2026):** PWA only, no migration, no API change. `frontend/src/app/auto-update.tsx` no longer
+- **Built (the app never restarts under a person's hands after a deploy, issue #1031, ADR-088 amended, FR-RET-103; the pilot shop's
+  owner's report of 5 Dec 2026):** PWA only, no migration, no API change. `frontend/src/app/auto-update.tsx` no longer
   applies an update at a move between screens, nor from any other timer or unregistered event (a hung write's forced end, the
   one-reload-a-minute retry): once a new worker has taken over, a quiet persistent notice, "A new version is ready. It starts
   when you are not busy." (`docs/ui-rules.md` rule 32), stays up with an Update now button until the update applies at one of
@@ -536,7 +536,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
 - **Built (the rest of the Owner's powers, issue #571, the rest of #325, FR-SUB-13, FR-TEN-09, FR-IAM-18, ADR-090):** migration `V102` (directly after `V101`, merged): `billing_contacts` (the Owner names who gets the reminders and receipts; `PUT`, `DELETE /api/v1/billing/contact`, Owner only, audited `core.billing.contact_changed`; never a sign-in contact; `BillingService.recipient()` reads it before the Owner) and `tenant_closures` (the Owner's request to close the business, `GET`, `POST /api/v1/closure` with the owner step-up and `POST /api/v1/closure/cancel`, Owner only). While a request is open the resolver answers `closing` and every write is 423 `business_closing` except sign-in, the exports, any file's signed address and the cancel; billing leaves the business out (`platform_tenants_cancelling`); `GET /plan/status` gains `closing_remove_after`. The request queues the full Download my data workbook for the Owner through the new public port `DataExports` of `core.reporting` (`core.platform` now depends on `core.reporting`) and emails the Owner (`platform.closure_requested`, `platform.closure_cancelled`) and every operator. The operator lists the requests (`GET /platform/closures`) and removes one after its cooling-off (`bms.platform.closure-cooling-off-days`, 30) with their own code and a reason (`POST /platform/closures/{id}/remove`, 422 `cooling_off`, 409 `closure_not_open`): in one transaction the core's eraser (`app_erase_core_personal_data`) and every kernel `PersonalDataEraser` bean (`DocumentErasure` in `core.documents`, deleting every stored file after the commit; `LendingErasure` in `lending.members` and `RetailErasure` in `retail.sales`, through `lending_erase_personal_data` and `retail_erase_personal_data`) delete or anonymise the personal data, money records stay anonymised and read only until `keep_until` (`BMS_CLOSED_RETENTION_YEARS`, 5 by default, after the end of the business's financial year, the Owner's setting `financial_year_end_month` else June, in which it closed, that is the request; owner decision D46; the buyer's TIN kept in a document's snapshot), when the daily job `core.platform.closed-retention` deletes every remaining row but the tenant, users and closure rows (`platform_purge_closed_tenant`; off in `IntegrationTest`, which calls `ClosureService.purgeDue`), and the tenant becomes `closed` (a new `tenants.status`). The removal begins only outside a business's transaction with the operator authenticated in the database (`platform_begin_tenant_removal`: a live platform session and a code used in the last two minutes), the core's eraser also clears every note, memo and reason column and strips the personal keys of the audit and platform logs, and a closing business is left out of `app_list_active_tenants`, `app_list_active_tenants_with_module` and `app_tenant_is_active` (no jobs, no SMS or push). Every BEFORE UPDATE or DELETE row trigger function of a business's table lets a change through only inside a removal or a purge (`bms_erasing`): **a migration that replaces one of them must keep `bms_erasing(to_jsonb(OLD))`**, and a new tenant table with personal data needs its module's eraser (`BusinessClosureIT.frTen09_theRemovalLeavesNoPersonalDataInAnyTable` scans every tenant table). `GET /platform/tenants/without-owner` lists the businesses with no Owner and their active administrators for Set as the owner (the existing `make-owner`). Screens: Plan and billing gains Who gets the bills (tour `page-billing` v2), Business set-up gains Close the business (`/staff/setup/close`, what closing means, a review step, the Owner's proof, then Cancel the closing; tour `page-close`), every member of staff sees the closing notice, and the operator portal gains Businesses closing (`/platform/closures`, tour `page-operator-closures`) and Businesses with no owner (`/platform/no-owner`, tour `page-operator-no-owner`). Runbook: `docs/runbooks/closing-a-business.md` (removal, the deletion of the kept records after `keep_until`, setting an Owner). Tests: `BusinessClosureIT`, `OwnerlessBusinessesIT`, `BillingAutomationIT.frSub13_*`, `RlsIsolationIT` (factory rows for the two tables; `seedOneRowInEveryTable` and `tenantOwnedTables` are now public), `close.dom.test.tsx`, `contact.dom.test.tsx`, `closures.dom.test.tsx`, `plan.dom.test.tsx`, `tours.test.tsx`, `tours-operator.test.tsx`.
 - **Built (the shop's own barcodes are EAN-13, issue #524, owner decision D25, ADR-070 decision 12, FR-RET-68):** migration `V93` (the next number after `V92`; it replaces the V87 check so a made code may be `code128` or an `ean13` starting with 2; no new sequence key). `POST /retail/products/barcodes/generate` now makes `210`, nine digits from `tenant_sequences` key `retail_barcode` and the GS1 check digit (`Barcodes.generated`), locks every item before the sequence, and skips a number another code holds; an item with an `IN` code made before keeps it, and it still scans and prints as Code 128. The label sheet draws an EAN-13 to the GS1 layout with its digits (`ean13Modules` in `barcode-state.ts`, `BarcodeSvg` in `catalogue-barcodes.tsx`). Tests: `BarcodesTest`, `RetailBarcodesIT`, `barcode-state.test.ts`, `scan.dom.test.tsx`.
 - **Built (a recent day for an expense and for savings, typed pickers, issue #1007, ADR-137, FR-RET-86):** no migration. Anyone who records an expense or savings may date it to today or any of the last 7 days with no reason (`CashbookSupport.recentEntryDate`); refused with nothing written: older than 7 days 403 `date_not_today`, before the first live day 422 `before_first_live_day`, a banked day 422 `day_closed`; the owner keeps ADR-120. The screen shows the 48px date, "Entry for 3 Dec 2026 (yesterday)", the day's suggestion and totals, and "Cash summary for 3 Dec 2026" (`/staff/retail/cash-summary?day=`). The category, item and savings reason are `ChoicePicker` (the one `ItemCombobox`, typed first letters). The savings suggestion rule is unchanged. Tests: `RetailEntryDatesIT`, `RetailSalesStaffSavingsIT`, `entry-date.dom.test.tsx`, `ChoicePicker.dom.test.tsx`, layout `expense-item` and `savings-date`.
-- **Built (an expense or savings kept offline keeps the day its maker chose, issue #1041, ADR-137 decision 8, FR-RET-108, for HATS):** no migration, no permission, no new endpoint (the `RetailOfflineEntry` description changed). `CashbookSupport.recentEntryDate` with an `offline` block and a `business_date` before the day made (`chosenBefore`) judges that day by the recent day rules counted back from the day made, and `SavingsService` dates savings so too (not by the phone, not by the form's ADR-130 mark); a later or absent date is the phone's day as before. Expenses and Savings show the Date box offline, `offlineBody` keeps `business_date` and `date_reason` for those two kinds only, the kept words name the day ("..., for 30 Nov 2026"), and a refusal shows on the entry with Fix on that day (`classify` says a detail equal to its field's words once). Tests: `RetailOfflineEntriesClockIT`, `RetailSalesStaffSavingsIT`, `offline-forms.dom.test.tsx`, `entries.test.ts`, `outbox.test.ts`.
+- **Built (an expense or savings kept offline keeps the day its maker chose, issue #1041, ADR-137 decision 8, FR-RET-108, for the pilot shop):** no migration, no permission, no new endpoint (the `RetailOfflineEntry` description changed). `CashbookSupport.recentEntryDate` with an `offline` block and a `business_date` before the day made (`chosenBefore`) judges that day by the recent day rules counted back from the day made, and `SavingsService` dates savings so too (not by the phone, not by the form's ADR-130 mark); a later or absent date is the phone's day as before. Expenses and Savings show the Date box offline, `offlineBody` keeps `business_date` and `date_reason` for those two kinds only, the kept words name the day ("..., for 30 Nov 2026"), and a refusal shows on the entry with Fix on that day (`classify` says a detail equal to its field's words once). Tests: `RetailOfflineEntriesClockIT`, `RetailSalesStaffSavingsIT`, `offline-forms.dom.test.tsx`, `entries.test.ts`, `outbox.test.ts`.
 - **Built (savings capped at profit less expenses, the savings reason optional, issue #538, ADR-080, FR-RET-18, FR-RET-19):** migration `V95` (claimed after `V94`; it replaces `retail_daily_savings_check1` with `retail_daily_savings_overwrite_reason_chk`, a not-blank check on a reason that is present; no other screen's reason changes). `GET /retail/savings/suggestion` adds `day_expenses_minor*`, `available_minor*` and `existing_amount_minor*`; the savings create and the expense create and void share a per-branch, per-day advisory lock, and a later expense leaves the savings and the screen says "Saved UGX X; profit less expenses is now UGX Y"; the suggestion is the rate times the available amount; `POST /retail/savings` refuses an amount above it with 422 `savings_above_available`; `overwrite_reason` is optional. The Savings screen shows profit, expenses and available, says the cap under the amount on blur, offers "Add a reason (optional)" as a pick list, and after a save shows the toast with the amount and the day, the saved state and the record at once. Tests: `RetailCashbookSavingsIT`, `RetailCashbookGuardsIT`, `savings.test.tsx`, `savings.dom.test.tsx`.
 - **Built (the Owner sets the savings rate and basis, issue #1065, ADR-080 decision 7, FR-RET-18):** migration `V166` (each savings record keeps the share and basis it was saved under; a saved day is explained and capped with them). `PATCH /settings`
   takes `savings_rate_bp` (0 to 10000 in steps of 10) and `savings_basis` (`after`, the default, or `before`), Owner only (403
@@ -1299,7 +1299,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   cost, Should sell for and Expected profit (or loss) in the total's box, live (`restockWorth`, `DeliveryWorth`), and each
   Past purchases row the three the server sent; anyone else sees Total cost as before. Past purchases is a kept read
   (ADR-116). Tests: `RetailDeliveryWorthIT`, `delivery-worth.dom.test.tsx`, `layout/delivery-worth.layout.test.ts`.
-- **Built (stock now and after on Buy stock, issue #967, FR-RET-94, AppSheet parity for HATS):** no migration and no permission.
+- **Built (stock now and after on Buy stock, issue #967, FR-RET-94, AppSheet parity for the pilot shop):** no migration and no permission.
   `GET /retail/products/{product_id}` also carries `stock_by_branch` (`{branch_id, qty}` for each branch the caller may read
   whose balance is not zero). Buy stock reads it per line (`useQueries` on its own key `['retail', 'product-stock', id]`,
   never the `['retail', 'product', id]` entry other screens keep, a minute fresh) and says under each branch quantity In stock
@@ -1308,14 +1308,14 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   leaves out holds none, as the server lists every readable branch whose balance is not zero; a profit reader at every branch on the form also sees the Amount for it (`branchAmount`), and the total's box
   gives the expected profit on cost (`profitPercent`, `DeliveryWorth percent`). Each branch quantity is the kit's `Stepper`.
   Tests: `RetailProductInactiveIT`, `delivery-worth.dom.test.tsx`, `layout/delivery-worth.layout.test.ts`.
-- **Built (sales reports as in AppSheet, issue #975, FR-RET-96, for HATS):** no migration and no permission. All sales and Sales
+- **Built (sales reports as in AppSheet, issue #975, FR-RET-96, for the pilot shop):** no migration and no permission. All sales and Sales
   analysis, with All branches at the top, show a shop list (`ShopRail` in `shop-rail.tsx`): All and every shop the person reads with
   its total, a tap narrowing the report to that shop; and, for a profit reader, a Cash or Profit switch (`ReportViewSwitch`) that
   makes the shop totals, the group figures of All sales (`profitView` in `sales-chain.tsx`) and the Profit and Margin columns of
   Sales analysis lead with the profit. All sales reads the shop level of `GET /retail/sales/summary` (`useShopFigures`); Sales
   analysis its `by_branch`, which now lists every shop that sold, not cut by `top` (`EVERY_SHOP`). A row of 48px chips on a phone,
   a left rail from 1024px. Tests: `RetailSalesAnalysisIT`, `shop-rail.dom.test.tsx`, `layout/shop-rail.layout.test.ts`.
-- **Built (Group by amount on All sales, issue #983, FR-RET-97, for HATS):** frontend only, no migration, no permission, no API
+- **Built (Group by amount on All sales, issue #983, FR-RET-97, for the pilot shop):** frontend only, no migration, no permission, no API
   change. A Group by amount checkbox on All sales groups the sales under an opened group by their `total_minor` (cash view) or their
   `profit_minor` (profit view, #975), each distinct value a header with count and total, smallest first, no profit figure last
   (`AmountGroups` and `amountGroups` in `sales-amount-groups.tsx`, used by `DaySales` in `sales.tsx`). Past 12 values every group
@@ -1339,13 +1339,13 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   movements the paged list shows; `cost_minor` only with `retail.profit.read` in every branch covered, counts and the
   quantity at item level for everyone. Tests: `RetailUsageSummaryIT`, `cash-totals.dom.test.tsx`, `usage-grouped.dom.test.tsx`,
   `layout/cash-totals.layout.test.ts`, `layout/usage-history.layout.test.ts`.
-- **Built (a request that hangs times out and the app opens on the saved data, issue #1032, ADR-146, FR-RET-104, for HATS):**
+- **Built (a request that hangs times out and the app opens on the saved data, issue #1032, ADR-146, FR-RET-104, for the pilot shop):**
   PWA only, no migration, no permission, no API change. The typed API client (`frontend/src/api/client.ts`) gives every request
   a deadline (`REQUEST_DEADLINE_MS` 6 s for a read, `WRITE_DEADLINE_MS` 30 s for a write, both in `offline/connectivity.ts`): past
   it the request is abandoned, never aborted, and reads exactly as a dropped connection (`markDropped`), so the offline paths of
   ADR-067 and ADR-116 already written take over. `refreshSession()` (`auth/session.ts`) races the same 6 second deadline against
   its own shared, never-aborted request, so a late rotation can still store its token and a second caller shares the one
-  rotation; a start-up on a connection that never answers (`navigator.onLine` true, nothing comes back, as the HATS owner's
+  rotation; a start-up on a connection that never answers (`navigator.onLine` true, nothing comes back, as the pilot shop's owner's
   Chrome tab showed) still falls back to the saved profile and the offline banner within seconds instead of an endless Loading.
   `usePatientLabel` in `areas/staff/route.tsx` turns the loading screen's own label patient past 8 seconds ("No internet.
   Opening what is saved on this phone."), covering the whole gate (the session restore, `useActiveBranch`'s stock read and
@@ -1434,15 +1434,15 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   `sale-bar.dom.test.tsx`, `edit-sale.dom.test.tsx`, `sale-change.dom.test.tsx`, `entry-warnings.dom.test.tsx`,
   `scan.dom.test.tsx`, `new-item-here.dom.test.tsx`, `stocktake.dom.test.tsx`, `design-guard.test.ts`. The owner rule
   is also carried in `docs/sdd/03-functional-requirements.md` (FR-UXN-15) and `docs/specs/retail-ui-notes.md`.
-- **Built (a switched-off beneficiary typed again is offered back, issue #1039, ADR-147, FR-RET-105, for HATS):** no
+- **Built (a switched-off beneficiary typed again is offered back, issue #1039, ADR-147, FR-RET-105, for the pilot shop):** no
   migration, no new route or permission. `POST /retail/cash-parties` answers a name matching a switched-off party of the same
   kind (case blind, trimmed) with 409 `party_switched_off` (`existing_id`, `existing_name`, `may_switch_on`) instead of
   `duplicate_party`, which stays for an active match; with `switch_on: true` and `retail.expense.manage` (else 403) it switches
   that same row back on and answers 200, so old expenses keep their link. The party picker's add sheet offers "Switch on and
   choose" to whoever may, and tells anyone else to ask the owner. Tests: `RetailCashbookExpensesIT`,
   `party-picker.dom.test.tsx`.
-- **Built (no typed reasons unless the Owner turns them on, issue #1042, ADR-148, FR-RET-106, for HATS and every business):** The
-  Owner-only setting `require_change_reasons` (default false for every business, HATS being the baseline; migration `V159`
+- **Built (no typed reasons unless the Owner turns them on, issue #1042, ADR-148, FR-RET-106, for the pilot shop and every business):** The
+  Owner-only setting `require_change_reasons` (default false for every business, the pilot shop being the baseline; migration `V159`
   writes the explicit false for every retail business that held no value; audited, on `/settings` and `/me`; Business
   set-up "Ask for a reason when something changes"). A test of a missing reason's refusal turns it on first
   (`RetailTestSupport.askForReasons`). Every retail reason check goes through the port `core.tenancy.ChangeReasons`
@@ -1451,12 +1451,12 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   shared `ReasonField` with `useChangeReasons()` (`frontend/src/areas/staff/retail/change-reasons.tsx`, ui-rules rule 35).
   Permissions, the minimum profit, the date rules, approvals, the bad-debt write-off, the offline discard and the duplicate
   name are unchanged. Tests: `RetailChangeReasonsIT`, `change-reasons.dom.test.tsx`.
-- **Built (Add an item right under the last line, issue #1048, ADR-149, FR-RET-109, for HATS):** no migration, no endpoint,
+- **Built (Add an item right under the last line, issue #1048, ADR-149, FR-RET-109, for the pilot shop):** no migration, no endpoint,
   no permission. `AddItemBelow` and `openItemPicker` (`frontend/src/app/ui/ItemCombobox.tsx`) draw "Add an item" under the last
   line of every screen with an item search above its lines and open that screen's own picker (full screen on a phone, a card on
   a laptop); a pick adds the line, scrolls to it and focuses its quantity box. A new screen of this kind draws it too (ui-rules
   rule 36). Tests: `add-item-below.dom.test.tsx`, `layout/add-item-below.layout.test.ts`.
-- **Built (the installed app opens with the data off, issue #1053, ADR-150, FR-RET-110, NFR-OFF-01, NFR-OFF-12, for HATS):** PWA
+- **Built (the installed app opens with the data off, issue #1053, ADR-150, FR-RET-110, NFR-OFF-01, NFR-OFF-12, for the pilot shop):** PWA
   only, no migration, no endpoint, no permission. The service worker precaches only the shell (the `offlineFiles` plugin in
   `frontend/vite.config.ts`: index.html, the entry scripts with their static imports and CSS, icons, the worker's scripts and
   `offline-files.json`); every other script, style, font and help picture is listed in `offline-files.json` and kept in the
@@ -1472,7 +1472,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   real worker, the network really off; run after `npm run build` and `BMS_BUILD_SALT=next npx vite build --outDir dist-next` with `npx vitest run --config layout/sw.vitest.config.ts`),
   `ready.test.ts`, `scripts/check-help-precache.mjs`.
 - **Built (an item added offline, sold and bought offline, issue #1055 first slice, ADR-151, FR-RET-111, NFR-OFF-13, for
-  HATS):** migration `V160` (`retail_new_item_refs`), no new endpoint or permission. Not in the list? Add it here on Sell and
+  the pilot shop):** migration `V160` (`retail_new_item_refs`), no new endpoint or permission. Not in the list? Add it here on Sell and
   Buy stock (`keepsOffline` of `NewItemHere`) keeps a new item in the outbox as an entry of kind `item` for
   `POST /retail/products` with a temporary id (`client_ref`), shows it at once in every list the phone searches
   (`useCatalogue`, `withNewItems`) and puts it on the line; the server makes it once under `client_ref` and resolves it in
@@ -1483,7 +1483,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   (categories, parties) must be resolved by every route that names it. Tests: `RetailOfflineNewItemsIT`,
   `offline/new-items.test.ts`, `offline/offline-new-item.dom.test.tsx`, `layout/offline-new-item.layout.test.ts`.
 - **Built (payments, a price change and advances kept offline, issue #1055 second slice, ADR-152, FR-RET-112, NFR-OFF-14,
-  for HATS):** no migration, no new endpoint or permission. The outbox carries six more kinds (`sale-payment`,
+  for the pilot shop):** no migration, no new endpoint or permission. The outbox carries six more kinds (`sale-payment`,
   `account-payment`, `payment-reversal`, `price`, `advance`, `repayment`, `offline/entries.ts`), each to its record's route
   under the form's key, an entry's own headers sent with it (`OutboxEntry.headers`, a price change's `If-Match`). The payment
   requests, `AdvanceRequest` and `RepaymentRequest` take the `offline` block outside what the key covers (`forKey`); a payment
@@ -1494,7 +1494,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   anything is counted, what is kept and what waits. Tests: `RetailOfflineEntriesTwoIT`, `offline/entries.test.ts`,
   `offline/offline-entries-two.dom.test.tsx`, `layout/offline-entries-two.layout.test.ts`.
 - **Built (records added offline, Items and Quick add, issue #1055 last slice items 1 and 2, ADR-153, FR-RET-113,
-  NFR-OFF-15, for HATS):** migration `V161` (`retail_new_record_refs`), no new endpoint or permission. `POST /retail/categories`,
+  NFR-OFF-15, for the pilot shop):** migration `V161` (`retail_new_record_refs`), no new endpoint or permission. `POST /retail/categories`,
   `/units`, `/cash-parties`, `/suppliers` and `/customers` take `client_ref` through `NewRecordRefs` (`retail.catalogue`, lock,
   keep, resolve; 200 `Idempotent-Replayed` for the same ref, 422 `client_ref_taken`); products and Quick add resolve a temporary
   category and unit, expenses and advances a party, purchases a supplier and sales a customer, before the key. Quick add takes
@@ -1507,7 +1507,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   `layout/offline-new-records.layout.test.ts`. Next in #1055: the stock count in the outbox, repaying an advance still on the
   phone, Move stock and usage of a new item (built, below).
 - **Built (the whole count, new items moved and used, a kept advance repaid, and online only said first, issue #1055 final
-  slice, ADR-154, FR-RET-114, NFR-OFF-16, for HATS):** migration `V162` (the kind `advance` in `retail_new_record_refs`), no new
+  slice, ADR-154, FR-RET-114, NFR-OFF-16, for the pilot shop):** migration `V162` (the kind `advance` in `retail_new_record_refs`), no new
   endpoint or permission. `POST /retail/stocktakes` takes an optional Idempotency-Key, `commit`, `acknowledged` and `offline`
   (created and committed in one transaction, dated the day made, 409 `stock_changed_since_count` when someone else moved a
   counted item since the phone was last online or the counter's own later sale arrived first, `StockRepository.movedSince`); counts, `/transfers` and `/usage` resolve a temporary item id
@@ -1519,7 +1519,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   every online-only starting button offline and head the wholly online screens. Tests: `RetailOfflineCountsAndAdvancesIT`,
   `offline/counts-and-advances.test.ts`, `offline/offline-counts-and-advances.dom.test.tsx`,
   `layout/offline-counts.layout.test.ts`.
-- **Built (the app's number on the count sheet, issue #1069, ADR-157, FR-RET-117, for HATS):** migration `V164` (directly
+- **Built (the app's number on the count sheet, issue #1069, ADR-157, FR-RET-117, for the pilot shop):** migration `V164` (directly
   after `V163`): the permission `retail.stocktake.see_expected`, not money moving, granted to `tenant_admin`; route `GET
   /retail/stocktakes/expected` (`StockService.expected`, `StockRepository.expectedAt`), 403 without it and 404 outside the
   caller's branches. Count stock asks for it only for a holder at the branch (`holdsAt`, `SEE_EXPECTED`): each line says "In
@@ -1528,7 +1528,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   the 0 button reads Finished (0) for everyone; page tour `page-stocktake` version 9 and the help article name both. The
   choice is kept on the screen only, not with the counts kept on the phone. Tests: `RetailStocktakeExpectedIT`,
   `MigrationOrderIT`, `PermissionMatrixIT` (the matrix row), `stocktake.dom.test.tsx`, `corpus.test.ts`.
-- **Built (a count waits for the owner, issue #1069 owner requirements, ADR-158, FR-RET-118, for HATS):** migration `V165`
+- **Built (a count waits for the owner, issue #1069 owner requirements, ADR-158, FR-RET-118, for the pilot shop):** migration `V165`
   (directly after `V164`). `POST /retail/stocktakes` needs `retail.stocktake.count` (owner, storekeeper, branch manager,
   supervisor, Sales); without `retail.stocktake.commit` at the branch the count is saved `waiting` and stock does not change
   (`StockService.record`). Approve is the existing commit with `keep_app_number` (`StockService.commit`, `kept_app_number` on
@@ -1543,7 +1543,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   lines at the app's number; the owner's list covers every branch with `branch_name`, on My stock too; the count's action is the
   sticky `ActionBar`. Tests: `RetailStocktakeWaitingIT`, `RetailStocktakeExpectedIT`, `MigrationOrderIT`, `PermissionMatrixIT`,
   `stocktake-waiting.dom.test.tsx`, `offline-counts-and-advances.dom.test.tsx`.
-- **Built (full item names in every item search, issue #1068, ADR-156, FR-UXN-16, for HATS):** PWA only, no migration, no API
+- **Built (full item names in every item search, issue #1068, ADR-156, FR-UXN-16, for the pilot shop):** PWA only, no migration, no API
   change. Every `ItemCombobox` row shows the item name and code whole, wrapped (`.cb-text` breaks a long word; `.ip-box .pr-name`
   lost its ellipsis), and grows to fit, at least `ROW_PX` (56px) with no fixed height (`.ip-local .cb-option`). The phone's windowed
   list measures each drawn row with a ResizeObserver (heights kept by the item's key, an unmeasured row counts as `ROW_PX`) and
@@ -1576,7 +1576,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   (`item-list.layout.test.ts`, real touch events through CDP) climbs through rows not yet measured with no step back, no blank
   space and no stop after the finger lifts; it found the row divider's border making the first drawn row 1px shorter, so the
   windowed list draws the divider as an inset shadow; a row as tall as ROW_PX is kept as ROW_PX and not read again.
-- **Built (back goes back one step at a time, issue #1075, ADR-159, FR-UXN-17, for HATS):** PWA only, no migration, no API
+- **Built (back goes back one step at a time, issue #1075, ADR-159, FR-UXN-17, for the pilot shop):** PWA only, no migration, no API
   change, staff screens only. `BackArrow` (`frontend/src/app/back.tsx`) at the top left of the staff bar, before the menu
   button, on every screen but the person's layout's Home, 48px, "Back" for a screen reader; `stepBack` goes to the previous
   step of the session (`__TSR_index` above 0), else one drill-down level up in place, else the breadcrumb parent
@@ -1587,7 +1587,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   (`useBackCloses`, `pushOverlayStep`) and closes first. Rule 45 of `docs/ui-rules.md`. Pictures: `docs/ui/back-arrow-1075/`.
   Tests: `src/app/back.dom.test.tsx`, `sales-chain.dom.test.tsx`, `cash-totals.dom.test.tsx`, `list-grouped.dom.test.tsx`,
   `side-menu.dom.test.tsx`.
-- **Built (prices and packs, issue #1080, ADR-160, FR-RET-33, FR-RET-35, FR-RET-45, for HATS):** PWA only, no migration, no
+- **Built (prices and packs, issue #1080, ADR-160, FR-RET-33, FR-RET-35, FR-RET-45, for the pilot shop):** PWA only, no migration, no
   API change. The menu's Prices and packs group (Price lists, Cartons and boxes, each with a muted line, `MenuLink.hint`,
   read as the link's description) before Wholesale; the same on More and on the Retail page (`PRICES_AND_PACKS` in
   `retail/permissions.ts`). Cartons and boxes opens Items with `packs=yes` and the line "Tap an item to add its carton or
@@ -2265,6 +2265,10 @@ numbers, addresses or emails of real people, no logos, no interest rates or fees
 charged, no budgets, book sizes or any money figure from a real client, no contracts or
 commercial terms. The only real people named in this repository are the team below.
 
+Say "the pilot shop", "the pilot lender" or "the owner" instead. `client-name-guard` (ADR-224) fails a pull request that names a
+client; it gives the file and the line, never the name. Its list is the Actions secret `CLIENT_NAME_PATTERNS`: never write a
+client's name in the repository to test or extend it, and never in a branch name, a commit message, an issue or a pull request.
+
 Fixtures and examples use invented values: names like `Test Borrower 01`, phones in the
 `+2567000000NN` range, NINs like `CMTEST0000001A`, round amounts. Do not commit real data
 and delete it later: a commit is permanent.
@@ -2709,47 +2713,47 @@ Accepted (this list is the ADR index):
   time>, you are offline", never as live (online, until the server answers), read only (no payment, delete, write off,
   return or document on any sale), with a plain line when nothing is saved that never promises a copy that will not be kept;
   a person who only reads reports gets no copy yet (frontend `offline/saved-report.tsx`, no migration)
-- ADR-148 The Owner chooses whether a change needs a typed reason (Accepted, #1042, HATS owner): `require_change_reasons`,
-  off by default for every business (HATS is the baseline), Owner only; off, a reason that is only a reason is optional
+- ADR-148 The Owner chooses whether a change needs a typed reason (Accepted, #1042, pilot shop owner): `require_change_reasons`,
+  off by default for every business (the pilot shop is the baseline), Owner only; off, a reason that is only a reason is optional
   and the server keeps a fixed one (`core.tenancy.ChangeReasons`) so the audit, Controls and exports still group the
   change; rules (permissions, minimum profit, date rules, approvals) never change with it (migration `V159`)
-- ADR-149 Add an item right under the last line opens the same item picker (Accepted, #1048, HATS owner)
-- ADR-150 The installed app opens offline from a small shell that never throws (Accepted, #1053, HATS owner): the worker
+- ADR-149 Add an item right under the last line opens the same item picker (Accepted, #1048, pilot shop owner)
+- ADR-150 The installed app opens offline from a small shell that never throws (Accepted, #1053, pilot shop owner): the worker
   precaches only the shell, saves the rest of the build listed in `offline-files.json` at run time (two builds, capped),
   answers every page itself (shell, network, else its own plain page naming what is saved), and More says Ready for offline
   yes or no with the time; completes ADR-146's scope note (frontend `public/offline-sw.js`, `offline/ready.tsx`, no migration)
-- ADR-151 An item added offline has a temporary id the server resolves (Accepted, #1055, HATS owner): the phone keeps a new
+- ADR-151 An item added offline has a temporary id the server resolves (Accepted, #1055, pilot shop owner): the phone keeps a new
   item in the outbox with a temporary id and shows it at once; the server makes it once under that id and resolves it in the
   sales and deliveries sent after it; what uses a new item waits for it, never holds up the rest, and a refused one is fixed
   on the phone under the same id (migration `V160`)
-- ADR-152 Payments, price changes and advances are kept on the phone offline (Accepted, #1055, HATS owner): a payment on a
+- ADR-152 Payments, price changes and advances are kept on the phone offline (Accepted, #1055, pilot shop owner): a payment on a
   credit sale or an account, its reversal, a price change, an advance and its repayment go in the same outbox under the form's
   key; an entry of a day keeps the day it was made, a price change and a reversal go as sent online, the price with its
   If-Match and an optional key; a stale price is refused plainly with Fix (no migration)
-- ADR-153 Records added offline, and Quick add, have temporary ids the server resolves (Accepted, #1055, HATS owner): a
+- ADR-153 Records added offline, and Quick add, have temporary ids the server resolves (Accepted, #1055, pilot shop owner): a
   category, unit, beneficiary or party, supplier or customer added in the shared add sheet, an item added on Items and Quick add
   are kept in the same outbox under a temporary id; one table `retail_new_record_refs` (`V161`) makes each once and every route
   that names it resolves it before anything else; sizes, packages and paying from the till stay online, said before
 - ADR-154 The whole stock count, and a repayment of a kept advance, are kept offline; what stays online says so first (Accepted,
-  #1055 final slice, HATS owner): the count is one outbox entry created and committed once (`commit`, an optional key), dated
+  #1055 final slice, pilot shop owner): the count is one outbox entry created and committed once (`commit`, an optional key), dated
   the day it was made and refused with `stock_changed_since_count` when someone else moved a counted item since; counts, moves
   and usage resolve a temporary item id; an advance has a temporary id its repayment names (`V162`); every online-only button
   is replaced offline by a line saying it needs the internet
-- ADR-157 The owner sees the app's number while counting and answers each difference on its line (Accepted, #1069, HATS
+- ADR-157 The owner sees the app's number while counting and answers each difference on its line (Accepted, #1069, pilot shop
   owner): `retail.stocktake.see_expected` (`V164`, tenant admin by default, scoped by branch) and `GET
   /retail/stocktakes/expected`, refused to everyone else so a staff count stays blind until the review; a holder's line says
   "In the app: N", a differing count "2 fewer than the app" with Use my count (default) or Keep the app number (the line is
   left out); the 0 button reads Finished (0) for everyone; the commit keeps the existing trail
-- ADR-158 A count by someone who may not commit waits for the owner (Accepted, #1069 owner requirements, HATS owner):
+- ADR-158 A count by someone who may not commit waits for the owner (Accepted, #1069 owner requirements, pilot shop owner):
   `retail.stocktake.count` (`V165`) saves a count, held by the owner, storekeeper, branch manager, supervisor and Sales;
   without `retail.stocktake.commit` it is `waiting` and stock does not change; approve is the commit with `keep_app_number`,
   send back ends it with a note; commit stays with the owner and the storekeeper; see_expected also for managers and
   supervisors; blind covers every count route; a difference is applied once; managers read stock and sellers keep My stock
-- ADR-159 Back goes back one step at a time, and every view a person can go back to is in the address (Accepted, #1075, HATS
+- ADR-159 Back goes back one step at a time, and every view a person can go back to is in the address (Accepted, #1075, pilot shop
   owner): a back arrow before the menu on every staff screen but the person's Home; the previous step of the session, else up
   one drill-down level, else the breadcrumb parent; drill-down levels, tabs, view filters and records opened in place in the
   address, each a history step; every overlay closes first on Back; amends ADR-140 and ADR-155
-- ADR-160 Prices and packs is its own menu group, and a pack is added in one place (Accepted, #1080, HATS owner): Price lists
+- ADR-160 Prices and packs is its own menu group, and a pack is added in one place (Accepted, #1080, pilot shop owner): Price lists
   and Cartons and boxes under Prices and packs, each with one line, in the menu, on More and on the Retail page; Cartons and
   boxes opens Items with a line that says a pack is added inside its item; the ladder's Add a bigger package is the item
   page's one add, with It holds, Used for and the price; Buy stock's unit hint only without such a pack; amends ADR-092
@@ -3020,6 +3024,8 @@ Accepted (this list is the ADR index):
   (free wording was measured and let false sentences through), codes for every name, an allowance of its own in `ai_questions`, one
   named business, marked as made up, until the product owner approves the notice
 - ADR-221 A form saves over the record it opened on; a person's roles need the version they were read with
+- ADR-224 No file names a client, and CI checks it from a list kept outside git (Accepted, #1479): `client-name-guard`, the secret
+  `CLIENT_NAME_PATTERNS`, a log with file and line only, four applied migrations as the only exceptions
 - ADR-178 Replies on WhatsApp: an inbound relay route and finding the business from the sender's number (#1148; the
   numbers 175 and 177 went to #1147 and #1150, 179 to #1151)
 

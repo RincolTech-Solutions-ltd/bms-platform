@@ -2249,7 +2249,7 @@ class MigrationOrderIT {
      * JUSTIFICATION-A3: a new test case; no existing case migrates subscriptions across the trial clock migration.
      */
     @Test
-    void operatorScreensMigrationMarksTheAgreedPilotsAndDatesTheOtherTrials() {
+    void operatorScreensMigrationMarksTheAgreedPilotsAndDatesTheOtherTrials() throws Exception {
         try (PostgreSQLContainer postgres = database()) {
             postgres.start();
             assertThat(flyway(postgres, "74").migrate().targetSchemaVersion).isEqualTo("74");
@@ -2262,7 +2262,14 @@ class MigrationOrderIT {
                     .update();
             UUID pilot = UUID.randomUUID();
             UUID demo = UUID.randomUUID();
-            for (Object[] t : new Object[][] {{pilot, "hats"}, {demo, "test-v75-demo"}}) {
+            // The agreed slugs are clients' names, so they are read from the migration and never written here
+            // (ADR-224).
+            String agreed = Files.readString(Path.of(MigrationOrderIT.class
+                            .getResource("/db/migration/V75__operator_businesses_and_price_book.sql")
+                            .toURI()))
+                    .split("t\\.slug IN \\('")[1]
+                    .split("'")[0];
+            for (Object[] t : new Object[][] {{pilot, agreed}, {demo, "test-v75-demo"}}) {
                 owner.sql(
                                 "SELECT platform_create_tenant(?, ?, 'Test Business', 'growth', 'UGX', 'Africa/Kampala', '{retail}',"
                                         + " gen_random_uuid(), 'HQ', 'Head Office', ?)")
@@ -2434,7 +2441,7 @@ class MigrationOrderIT {
             assertThat(flyway(postgres, before).migrate().targetSchemaVersion).isEqualTo(before);
             JdbcClient owner = JdbcClient.create(
                     new DriverManagerDataSource(postgres.getJdbcUrl(), "bms_owner", TestDatabase.OWNER_PASSWORD));
-            for (String slug : List.of("dodos-shop", "dodos-mart", "x9-42")) {
+            for (String slug : List.of("mango-shop", "mango-mart", "x9-42")) {
                 owner.sql(
                                 "INSERT INTO tenants (id, slug, name, plan_id) VALUES (?, ?, 'Test Tenant V88', '00000000-0000-4000-8000-000000000001')")
                         .params(UUID.randomUUID(), slug)
@@ -2448,8 +2455,8 @@ class MigrationOrderIT {
                     .query(String.class)
                     .list();
             assertThat(codes).hasSize(3).doesNotHaveDuplicates();
-            assertThat(codes.get(0)).startsWith("DODOS");
-            assertThat(codes.get(1)).startsWith("DODOS");
+            assertThat(codes.get(0)).startsWith("MANGO");
+            assertThat(codes.get(1)).startsWith("MANGO");
             UUID later = UUID.randomUUID();
             owner.sql(
                             "INSERT INTO tenants (id, slug, name, plan_id) VALUES (?, 'later-shop', 'Test Tenant Later', '00000000-0000-4000-8000-000000000001')")

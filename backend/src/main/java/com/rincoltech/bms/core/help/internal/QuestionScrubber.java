@@ -73,7 +73,7 @@ final class QuestionScrubber {
             at = m.end();
         }
         out.append(s.substring(at));
-        // Two names in a row ("Akello Grace") read as one.
+        // Two names in a row ("Nakato Grace") read as one.
         return out.toString()
                 .replaceAll("\\[name\\](?:\\s+\\[name\\])+", "[name]")
                 .strip();

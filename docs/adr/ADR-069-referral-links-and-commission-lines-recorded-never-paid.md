@@ -22,7 +22,7 @@ data, and a business must not be able to refer itself.
 
 1. **Every business has one referral code and a link.** A trigger on `tenants` gives each new business a code when it is created
    and `V88` backfills every business that exists: up to five letters of the slug and two characters from an alphabet without 0,
-   1, I and O (for example `DODOS7K`), four characters after ten taken tries, eight random characters after twenty or for a slug
+   1, I and O (for example `MANGO7K`), four characters after ten taken tries, eight random characters after twenty or for a slug
    with fewer than two letters. Codes are unique, stored in upper case, matched without case, and never change
    (`referral_codes`, append-only). The link is the platform sign-up with the code: `{platform origin}/sign-up?ref=CODE`.
 2. **The sign-up takes the code; Activate makes the referral.** The sign-up page reads `?ref=` into an optional "Referred by"

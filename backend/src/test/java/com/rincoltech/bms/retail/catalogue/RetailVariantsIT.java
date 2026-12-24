@@ -627,7 +627,7 @@ class RetailVariantsIT extends IntegrationTest {
 
     @Test
     void adr044AnItemsNameIsKeptOncePerUnitAgainstItemsWithAndWithoutSizes() {
-        // The HATS case: a shop that has "Test Twin Cable" as an item names an item with sizes the same.
+        // The pilot shop's case: a shop that has "Test Twin Cable" as an item names an item with sizes the same.
         UUID existing = plain("TWIN-1", "Test Twin Cable");
         ResponseEntity<JsonNode> same = createFamily("test  twin cable", List.of("1.5mm", "2.5mm"), List.of());
         assertThat(same.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
