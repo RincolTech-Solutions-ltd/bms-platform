@@ -54,7 +54,7 @@ function visibleText(el: Element): string {
   return seen;
 }
 
-// What a person must see of "Store 1 140025 (BR1)". At the default size, the first word and the start of the second. At font scale 2 (a
+// What a person must see of the name in "Store 1 140025 (BR1)", whose code stands beside or under it. At the default size, the first word and the start of the second. At font scale 2 (a
 // phone's large text setting) the text doubles, and the accepted minimum is its first two letters ("St"); a third letter fits on one
 // machine's fonts and not on CI's.
 const MINIMUM: Record<number, RegExp> = { 1: /^Store 1/, 2: /^St/ };
@@ -93,7 +93,7 @@ describe.each([360, 390, 412])('the one-row bar at %ipx wide', (width) => {
   describe.each([1, 2])('at font scale %i', (font) => {
     it.each(SYNC)('keeps the shop readable with the sync sign %s and %i waiting', async (sync, waiting, name, shows) => {
       const page = await browser.newPage({ viewport: { width, height: 700 }, hasTouch: true, isMobile: true });
-      const title = page.locator('.staff-bar-top .top-title-name');
+      const title = page.locator('.staff-bar-top .top-title-words');
       await openLayout(page, `layout/header.html?font=${font}&ask=1&sync=${sync}&waiting=${waiting}&branch=${encodeURIComponent('Store 1 140025')}`, title);
       const button = page.locator('.staff-bar-top .sync-button');
       if (name === null) expect(await button.count()).toBe(0);
@@ -112,7 +112,7 @@ describe.each([360, 390, 412])('the one-row bar at %ipx wide', (width) => {
 
     it('cuts a long shop name inside its own space, and has the rest in the account menu', async () => {
       const page = await browser.newPage({ viewport: { width, height: 700 }, hasTouch: true, isMobile: true });
-      const title = page.locator('.staff-bar-top .top-title-name');
+      const title = page.locator('.staff-bar-top .top-title-words');
       await openLayout(page, `layout/header.html?font=${font}&ask=1`, title);
       await settle(page.locator('.staff-bar-top'));
       const cut = await title.evaluate((el) => ({ cut: el.scrollWidth > el.clientWidth, ellipsis: getComputedStyle(el).textOverflow, wrap: getComputedStyle(el).whiteSpace, over: el.getBoundingClientRect().right - (el.closest('.top-title')?.getBoundingClientRect().right ?? 0) }));
@@ -132,6 +132,60 @@ describe.each([360, 390, 412])('the one-row bar at %ipx wide', (width) => {
         expect(box.x + box.width).toBeLessThanOrEqual(width);
       }
       await page.close();
+    });
+  });
+});
+
+// Issue #1526: two shops whose names differ only at the end must never look the same in the phone's bar, where a sale would go into the
+// wrong one: the code always shows whole, with and without a page's Export in the bar, also in large text. A name has room for its
+// first letters beside it, and a business of one shop, with nothing to tell apart, reads as before.
+describe('the shop and its code in the bar of a phone', () => {
+  const bar = async (width: number, font: number, more: string) => {
+    const page = await browser.newPage({ viewport: { width, height: 700 }, hasTouch: true, isMobile: true });
+    const name = page.locator('.staff-bar-top .top-title-name');
+    // Its box can be gone (display: contents), so the bar is what is waited for.
+    await openLayout(page, `layout/header.html?font=${font}&ask=1${more}`, page.locator('.staff-bar-top .top-title'));
+    if (more.includes('export=1')) await page.locator('.report-tools button').waitFor();
+    await settle(page.locator('.staff-bar-top'));
+    return { page, name };
+  };
+  const long = 'Test Shop Market Street ';
+
+  describe.each([320, 360, 390])('at %ipx wide', (width) => {
+    it.each([
+      [1, 0, 'N1', 'S1'], [1, 1, 'N1', 'S1'], [1, 0, 'TESTSHOP21', 'TESTSHOP22'], [1, 1, 'TESTSHOP21', 'TESTSHOP22'], [2, 1, 'TESTSH2', 'TESTSH3'],
+    ])('tells two long names apart, at font scale %i with Export %i, by %s and %s', async (font, exported, codeA, codeB) => {
+      for (const [end, code] of [['North', codeA], ['South', codeB]]) {
+        const { page, name } = await bar(width, font, `&export=${exported}&code=${code}&branch=${encodeURIComponent(long + end)}`);
+        expect(await name.textContent()).toBe(`${long}${end} (${code})`);
+        const at = await page.locator('.top-title-code').evaluate((el) => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          const text = range.getBoundingClientRect();
+          const title = (el.closest('.top-title') as HTMLElement).getBoundingClientRect();
+          const words = document.querySelector('.top-title-words') as HTMLElement;
+          return { width: text.width, left: text.left - title.left, right: title.right - text.right, top: text.top - title.top, bottom: title.bottom - text.bottom, words: words.getBoundingClientRect().width, under: text.top - words.getBoundingClientRect().bottom, corner: parseFloat(getComputedStyle(el.closest('.top-title') as HTMLElement).borderBottomLeftRadius) };
+        });
+        // The title hides what is over its edge, so a control's round corner would cut the first letters.
+        expect(at.corner, 'the corner of the title').toBeLessThanOrEqual(8);
+        expect(at.width, 'the code is drawn').toBeGreaterThan(12);
+        for (const side of ['left', 'right', 'top', 'bottom'] as const) expect(at[side], `the code is inside the bar's title: ${side}`).toBeGreaterThanOrEqual(-1);
+        expect(at.words, 'the name keeps its first letters').toBeGreaterThanOrEqual(40);
+        expect(at.under, 'the code covers no part of the name').toBeGreaterThanOrEqual(-6);
+        await checkTargets(page, width);
+        await page.close();
+      }
+    });
+
+    it('keeps the bar 60px high, and one line for the one shop of a business', async () => {
+      const many = await bar(width, 1, `&export=1&code=S1&branch=${encodeURIComponent(`${long}South`)}`);
+      expect((await many.page.locator('.staff-bar').boundingBox())?.height).toBeLessThanOrEqual(64);
+      await many.page.close();
+      const one = await bar(width, 1, '&export=1&shops=1&code=MS&branch=Main%20Shop');
+      expect(await one.name.textContent()).toBe('Main Shop (MS)');
+      expect(await one.page.locator('.top-title-code').count()).toBe(0);
+      expect(await one.name.evaluate((el) => getComputedStyle(el).whiteSpace)).toBe('nowrap');
+      await one.page.close();
     });
   });
 });
@@ -197,37 +251,52 @@ describe('the breadcrumbs in the bar of a laptop', () => {
 });
 
 // Issue #1505: on a laptop the shop in use is named in the side menu alone, so two shops whose long names differ only at the end must
-// never look the same there: a sale would go into the wrong one. The name takes two lines and the code always shows.
+// never look the same there: a sale would go into the wrong one. The name takes two lines, cut in its middle when it is longer still, and
+// the whole code follows its last word (issue #1526).
 describe('the shop at the top of the side menu', () => {
   it.each([
-    ['Test Shop Market Street North', 'N1', 'Test Shop Market Street South', 'S1', false],
-    ['Test Shop Market Street Wholesale and Retail Building North', 'N1', 'Test Shop Market Street Wholesale and Retail Building South', 'S1', true],
-  ] as const)('tells %s (%s) from %s (%s)', async (nameA, codeA, nameB, codeB, cut) => {
-    const looks: string[] = [];
-    for (const [name, code] of [[nameA, codeA], [nameB, codeB]] as const) {
+    ['Test Shop Market Street ', 'North', 'N1', 'South', 'S1'],
+    ['Test Shop Market Street Wholesale and Retail Building ', 'North', 'N1', 'South', 'S1'],
+    ['Test Shop Market Street Wholesale and Retail Building ', 'North', 'TESTSHOP21', 'South', 'TESTSHOP22'],
+  ] as const)('tells %s%s (%s) from %s (%s)', async (start, endA, codeA, endB, codeB) => {
+    const drawn: string[] = [];
+    for (const [end, code] of [[endA, codeA], [endB, codeB]] as const) {
       const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
       const row = page.locator('.side-nav .menu-shop-branch-name');
-      await openLayout(page, `layout/header.html?code=${code}&branch=${encodeURIComponent(name)}`, row);
+      await openLayout(page, `layout/header.html?code=${code}&branch=${encodeURIComponent(start + end)}`, row);
       await settle(row);
-      const label = `${name} (${code})`;
-      expect(await row.textContent()).toBe(label);
-      expect(await row.getAttribute('title')).toBe(label);
+      expect(await row.getAttribute('title')).toBe(`${start}${end} (${code})`);
+      // Its start, its end and the whole code are drawn, wherever the middle is cut.
+      const text = (await row.textContent()) ?? '';
+      expect(text.startsWith('Test Shop Market')).toBe(true);
+      expect(text.endsWith(`${end} (${code})`)).toBe(true);
+      // The space before the code is part of the code's element, so the two never touch.
+      expect(await row.locator('.menu-shop-branch-code').textContent()).toBe(` (${code})`);
+      drawn.push(text);
       const at = await row.evaluate((el) => {
-        const words = el.querySelector('.menu-shop-branch-words') as HTMLElement;
         const ending = el.querySelector('.menu-shop-branch-code') as HTMLElement;
+        const box = ending.getBoundingClientRect();
+        const all = el.getBoundingClientRect();
+        // The last letter of the name, which the code stands right after.
         const range = document.createRange();
-        range.selectNodeContents(ending);
-        const text = range.getBoundingClientRect();
-        const side = (el.closest('.side-nav') as HTMLElement).getBoundingClientRect();
-        const chevron = document.querySelector('.menu-shop-chevron')?.getBoundingClientRect().left ?? side.right;
-        const lines = Math.round(words.getBoundingClientRect().height / parseFloat(getComputedStyle(words).lineHeight));
-        return { lines, cut: words.scrollHeight > words.clientHeight + 1, clear: text.width > 0 && text.left >= words.getBoundingClientRect().right - 0.5 && text.right <= chevron + 0.5, inside: text.right <= side.right && ending.scrollWidth <= ending.clientWidth + 1 };
+        const words = el.firstChild as Text;
+        range.setStart(words, words.length - 1);
+        range.setEnd(words, words.length);
+        const letter = range.getBoundingClientRect();
+        const chevron = document.querySelector('.menu-shop-chevron')?.getBoundingClientRect().left ?? 264;
+        // Every letter of the code: on one line, inside the name's box, so nothing hides a part of it.
+        const codeText = document.createRange();
+        codeText.selectNodeContents(ending);
+        const letters = codeText.getBoundingClientRect();
+        const cut = codeText.getClientRects().length !== 1 || letters.left < all.left - 0.5 || letters.right > all.right + 0.5 || letters.bottom > all.bottom + 2 || el.scrollWidth > el.clientWidth;
+        return { lines: Math.round(all.height / parseFloat(getComputedStyle(el).lineHeight)), whole: !cut && ending.getClientRects().length === 1 && box.right <= chevron + 0.5 && box.width > 12, sameLine: Math.abs(letter.bottom - box.bottom) < 2, gap: box.left - letter.right };
       });
-      expect(at).toEqual({ lines: 2, cut, clear: true, inside: true });
-      looks.push(await row.innerText());
-      if (looks.length === 2) expect(looks[0]).not.toBe(looks[1]);
+      expect(at.lines).toBe(2);
+      expect(at.whole).toBe(true);
+      if (at.sameLine) expect(at.gap).toBeLessThanOrEqual(8);
       await page.close();
     }
+    expect(drawn[0]).not.toBe(drawn[1]);
   });
 });
 
