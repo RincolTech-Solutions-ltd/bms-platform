@@ -19,6 +19,8 @@ import { PurchaseOrdersPage } from '../src/areas/staff/retail/purchase-orders';
 import { QuotationsPage } from '../src/areas/staff/retail/quotations';
 import { SupplierBillsPage } from '../src/areas/staff/retail/supplier-bills';
 import { SupplierPaymentsPage } from '../src/areas/staff/retail/supplier-payments';
+import { RestockPage } from '../src/areas/staff/retail/restock';
+import { StocktakePage } from '../src/areas/staff/retail/stocktake';
 import { StaffBar } from '../src/areas/staff/route';
 import { StaffTabBar } from '../src/areas/staff/tabs';
 import { OfflineProvider, type Offline } from '../src/offline/offline-context';
@@ -29,7 +31,7 @@ import { layoutRouter } from './router';
 
 // The page shop-lists.layout.test.ts lays out in a real browser (issue #1402): a shop list as the staff layout draws it, under the
 // one-row bar and the list header. ?page= names it (PAGES below). ?count= is how many rows its list has, 0
-// for an empty one; ?shop=all chooses every shop; ?role=sales is a seller. ?font= scales the root font size as a phone's large text
+// for an empty one; the forms Buy stock and Count stock (issue #1407) stand under the same bar, ?offline=1 with no internet; ?shop=all chooses every shop; ?role=sales is a seller. ?font= scales the root font size as a phone's large text
 // setting does. The reads are stand-ins; nothing else is fetched. Every name, number and amount is invented.
 
 const query = new URLSearchParams(window.location.search);
@@ -88,12 +90,15 @@ client.setQueryDefaults(['retail', 'catalogue', 'products'], { networkMode: 'alw
 client.setQueryDefaults(['retail', 'catalogue', 'buyers'], { networkMode: 'always' });
 client.setQueryData(['retail', 'catalogue', 'categories'], ['Test Lighting', 'Test Fittings and switches', 'Test Cables and wires', 'Test Solar panels'].map((name, i) => ({ id: `c${i}`, name, active: true, product_count: 13 + i * 7, version: 1 })));
 client.setQueryData(['retail', 'customer-groups'], []);
+client.setQueryData(['retail', 'suppliers'], []);
+client.setQueryData(['retail', 'stock', shop, '', false], products(count).map(({ id, ...p }) => ({ ...p, product_id: id })));
+client.setQueryData(['retail', 'stocktakes', 'unfinished', shop], []);
 client.setQueryData(['retail', 'price-lists'], []);
 client.setQueryData(ASK_STATUS_KEY, { enabled: true, revision: 'layout' });
 client.setQueryData(['app-config'], { tenantHostPattern: '{slug}.0.0.1', platformHost: 'localhost' });
 client.setQueryData(['branding'], { display_name: 'Test Traders', logo_url: null });
 const quiet = { items: [], syncing: false, needsSignIn: false };
-const offline = { manager: true, othersWaiting: 0, connectivity: { online: () => true, subscribe: () => () => undefined }, engine: { subscribe: () => () => undefined, snapshot: () => quiet } } as unknown as Offline;
+const offline = { manager: true, othersWaiting: 0, connectivity: { online: () => query.get('offline') !== '1', subscribe: () => () => undefined }, engine: { subscribe: () => () => undefined, snapshot: () => quiet } } as unknown as Offline;
 const ignore = () => undefined;
 
 const PAGES: Record<string, { path: string; page: ReactElement }> = {
@@ -105,6 +110,8 @@ const PAGES: Record<string, { path: string; page: ReactElement }> = {
   quotations: { path: '/staff/retail/quotations', page: <QuotationsPage /> },
   purchases: { path: '/staff/retail/purchase-orders', page: <PurchaseOrdersPage /> },
   receipts: { path: '/staff/retail/goods-received', page: <GoodsReceivedPage /> },
+  buy: { path: '/staff/retail/restock', page: <RestockPage /> },
+  count: { path: '/staff/retail/stocktake', page: <StocktakePage /> },
   bills: { path: '/staff/retail/supplier-bills', page: <SupplierBillsPage /> },
 };
 const { path, page } = PAGES[query.get('page') ?? 'items'] as { path: string; page: ReactElement };

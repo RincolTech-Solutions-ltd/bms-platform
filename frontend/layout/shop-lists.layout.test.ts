@@ -166,3 +166,40 @@ it.each(['payments', 'bills'])('never cuts an amount or a day of a record, nine 
   for (const o of owed) expect(o.over, o.text ?? '').toBeLessThanOrEqual(0.5);
   await page.close();
 });
+
+// Issue #1407 (ui-rules rule 62): the two stock forms under the same bar start with the box a person fills first.
+describe.each([['Buy stock', 'page=buy'], ['Count stock', 'page=count']])('%s', (name, params) => {
+  const show = async (width: number, height: number, more = '') => {
+    const page = await browser.newPage({ viewport: { width, height }, hasTouch: true, isMobile: true });
+    const box = page.getByRole('button', { name: /by name, code or category/ }).first();
+    await openLayout(page, `layout/shop-lists.html?${params}${more}`, box);
+    await settle(page.locator('main'));
+    const at = await box.boundingBox();
+    const bar = await page.locator('.action-bar').boundingBox();
+    const sideways = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    return { page, top: at?.y ?? Infinity, bottom: (at?.y ?? Infinity) + (at?.height ?? 0), bar: bar?.y ?? 0, sideways };
+  };
+
+  it.each([[390, 800], [412, 900], [360, 760]])('has its first box at most 300px down at %i by %i', async (width, height) => {
+    const { page, top, sideways } = await show(width, height);
+    expect(top).toBeLessThanOrEqual(300);
+    expect(sideways).toBeLessThanOrEqual(0);
+    expect(await page.getByRole('heading', { level: 1, name }).isVisible()).toBe(true);
+    await page.close();
+  });
+
+  it('keeps the first box on the first screen with no internet, the offline words over it', async () => {
+    const { page, top, bottom, bar } = await show(390, 800, '&offline=1');
+    const words = await page.getByTestId(name === 'Buy stock' ? 'offline-form-note' : 'count-offline-before').boundingBox();
+    expect((words?.y ?? Infinity) + (words?.height ?? 0)).toBeLessThanOrEqual(top);
+    expect(bottom).toBeLessThanOrEqual(bar);
+    await page.close();
+  });
+
+  it('keeps it on the first screen with text twice the size', async () => {
+    const { page, bottom, bar, sideways } = await show(412, 900, '&font=2');
+    expect(bottom).toBeLessThanOrEqual(bar);
+    expect(sideways).toBeLessThanOrEqual(0);
+    await page.close();
+  });
+});

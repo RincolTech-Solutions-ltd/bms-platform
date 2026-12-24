@@ -190,6 +190,29 @@ describe('the one-row bar of a phone list', () => {
     expect(document.querySelector('.top-title-name')?.textContent).toBe('All shops');
   });
 
+  it('is on Buy stock and Count stock, with the way back, the shop picker and the help in the account menu (issue #1407)', () => {
+    for (const path of ['/staff/retail/restock', '/staff/retail/stocktake']) {
+      phone = true;
+      const { onBranch } = show(path);
+      expect(inBar(), path).toEqual(['back-arrow', 'menu-button', 'top-title', 'top-menu']);
+      expect(document.querySelector('.staff-bar-alone'), path).not.toBeNull();
+      expect(screen.queryByTestId('shop-here'), path).toBeNull();
+      expect(document.querySelector('.crumb-row'), path).toBeNull();
+      fireEvent.change(screen.getByRole('combobox', { name: 'Branch' }), { target: { value: me.branches?.[1]?.id } });
+      expect(onBranch, path).toHaveBeenCalledWith(me.branches?.[1]?.id);
+      fireEvent.click(screen.getByRole('button', { name: /^Menu for/ }));
+      const panel = document.querySelector('.top-menu-panel') as HTMLElement;
+      expect(within(panel).getByRole('button', { name: 'Refresh' }), path).toBeTruthy();
+      expect(within(panel).getByText('How do I?'), path).toBeTruthy();
+      cleanup();
+      phone = false;
+      show(path);
+      expect(document.querySelector('.staff-bar-list'), path).toBeNull();
+      expect(screen.getByTestId('shop-here'), path).toBeTruthy();
+      cleanup();
+    }
+  });
+
   it('leaves every other screen, and a laptop, their own bar', () => {
     show('/staff/retail/prices-and-stock');
     expect(inBar()).toEqual(expect.arrayContaining(['back-arrow', 'sync-status', 'refresh', 'find-open', 'ask-open']));

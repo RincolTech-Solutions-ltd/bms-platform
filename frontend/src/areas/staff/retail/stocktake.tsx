@@ -9,6 +9,7 @@ import { filterItems } from '../../../app/ui/itemFilter';
 import { Highlight } from '../../../app/ui/SearchBox';
 import { AddItemBelow, ItemCombobox } from '../../../app/ui/ItemCombobox';
 import { matchesSearch, useLiveSearch } from '../../../app/ui/useLiveSearch';
+import { Hint } from '../../../app/ui/Hint';
 import { CountInput, countChangeHandler, groupedCount } from '../../../app/ui/MoneyInput';
 import { RetailError, businessZone, retail, type Product, type StockRow, type Stocktake, type StocktakeLine } from '../../../api/retail';
 import { bigDrop, milliOf, parseCount, parseQty, qtyString, showQty } from './maths';
@@ -81,6 +82,9 @@ const APP_CHOICES = [{ value: 'use', label: 'Use my count' }, { value: 'keep', l
 export const SEND_TO_OWNER = 'Send to the owner';
 /** Review of #1071: the count sheet's one primary action for someone who saves to stock, in the sticky bar. */
 export const REVIEW_COUNT = 'Review the count';
+
+/** How to count, in short: at the top of the sheet on a laptop, after the list on a phone. */
+const HOW_TO_COUNT = 'Find or scan each item you count, or work down the list Not counted yet. Type how many you counted, or 0 for an item that is gone. An item kept in cartons takes cartons and pieces, or pieces alone. Leave an item empty if you did not count it.';
 
 export function StocktakeReview({ stocktake, onCommit, busy, units, packs, saveLabel = 'Save the count' }: {
   stocktake: Stocktake;
@@ -913,10 +917,10 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
   return (
     <>
       {!only && <>
-      <WaitingCounts />
+      <WaitingCounts folded={phone} />
       <OwnCounts branchId={branchId} />
-      <UnfinishedCounts branchId={branchId} onFinish={openDraft} />
-      <Note>Find or scan each item you count, or work down the list Not counted yet. Type how many you counted, or 0 for an item that is gone. An item kept in cartons takes cartons and pieces, or pieces alone. Leave an item empty if you did not count it.</Note>
+      <UnfinishedCounts branchId={branchId} onFinish={openDraft} folded={phone} />
+      {!phone && <Note>{HOW_TO_COUNT}</Note>}
       {/* Issue #681: the person counting always sees that their work is kept, and where. */}
       <p className="hint count-saved-all" role="status" data-testid="count-saved-all">{savedWords}</p>
       {saving.other && <p className="hint" data-testid="count-other-tab">{otherTabWords(saving.other)}</p>}
@@ -1011,6 +1015,8 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
           {phone ? notCounted.length > 0 && <ul className="row-list">{notCounted.map(row)}</ul> : notCounted.map((r) => line(r, true))}
         </div>
       )}
+      {/* On a phone the help comes after the list (issue #1407); How do I? in the account menu says it too. */}
+      {phone && !only && <Hint full>{HOW_TO_COUNT}</Hint>}
       {!only && <>
       {/* Review of #1071, owner of 12 Dec: on a phone the one primary action sticks to the bottom of the screen, outside the
           lists, so it is in reach on a sheet of a thousand items. */}
@@ -1053,13 +1059,14 @@ export const COUNT_OFFLINE_BEFORE =
 export function StocktakePage() {
   const { branchId } = useStockingBranch();
   const online = useOnline();
+  const phone = useIsPhone();
   const { item, from, finish } = (useRouter({ warn: false })?.state.location.search ?? {}) as { item?: string; from?: string; finish?: string };
   // The item and where it came from belong to the branch the count first opened at: Count another branch starts a plain count.
   const [opened, setOpened] = useState<string | null>(branchId);
   if (opened === null && branchId !== null) setOpened(branchId);
   const fresh = branchId !== null && branchId === (opened ?? branchId);
   return (
-    <Gate screen="stocktake" title={WORDS.countStock}>
+    <Gate screen="stocktake" title={WORDS.countStock} small={phone}>
       {!online && <p role="status" className="alert alert-warning" data-testid="count-offline-before">{COUNT_OFFLINE_BEFORE}</p>}
       {branchId === null ? (
         <BranchRequired permissions={needsOf('stocktake')} stocking />

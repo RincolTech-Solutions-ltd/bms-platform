@@ -22,7 +22,9 @@ import { ActionBar } from '../../../app/ui/ActionBar';
 import { AddItemBelow } from '../../../app/ui/ItemCombobox';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { Field, FieldsNeededNote } from '../../../app/ui/Field';
+import { Hint } from '../../../app/ui/Hint';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
+import { useIsPhone } from '../../../components/side-menu';
 import { WORDS, howManyInEach, useFromNowOn } from '../../../app/glossary';
 import { NewItemHere, type AddedItem } from './new-item-here';
 import { RowChevron } from '../../../app/ui/ListRow';
@@ -241,6 +243,9 @@ export const METHODS: { value: PurchasePayment; label: string }[] = [
   { value: 'credit', label: `${WORDS.onCredit} (owed to the supplier)` },
 ];
 
+/** What a saved purchase does to the prices: at the top of the form on a laptop, over Save on a phone. */
+const pricesChange = (where: 'above' | 'below') => `Saving a purchase changes the buying and selling price of every item ${where} to the values you enter. The change is recorded in the price history.`;
+
 /** What the Supplier field says when Save is pressed with none chosen (issue #1045). */
 export const CHOOSE_SUPPLIER = 'Choose the supplier.';
 
@@ -296,6 +301,7 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
   replaces?: Purchase;
 }) {
   const { me, branch } = useStaff();
+  const phone = useIsPhone();
   const canProfit = useProfitAccess();
   // A new selling price applies in every shop, so only someone who may change prices sets it here (ADR-055); Purchasing given
   // to a seller keeps the item's price, which the form sends back unchanged.
@@ -481,6 +487,11 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
 
   // Issue #1045 (review of #1046): a delivery kept on the phone, or the next one after it, starts with no message about the supplier.
   if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={() => { setTried(false); setLeftLines(new Set()); entries.another(); }} newLabel="Record another delivery" />;
+  // Issue #812: a delivery kept on the phone is dated when it was made, so no date is asked offline.
+  const boughtOn = !entries.offlineMode && <DateField id="bought-on" label="Bought on" entry={dated} value={dated.day} reason={draft.dateReason} onChange={setPurchasedOn} onReason={(dateReason) => setDraft((d) => ({ ...d, dateReason }))} />;
+  // Issue #1407: on a phone the first box is the first item, and the day, today already, stands with how it was paid. A purchase
+  // edited or entered again keeps its own day at the top, over the warning about it.
+  const dateLater = phone && !again;
   return (
     <form
       onSubmit={(e) => { e.preventDefault(); if (!blocked && !save.isPending && !editOffline) entry.check(); }}
@@ -489,11 +500,10 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
       onSubmitCapture={(e) => { if (e.target === e.currentTarget) setTried(true); }}
     >
       {editOffline ? <EditNeedsInternet /> : entries.offlineMode && <OfflineFormNote what="delivery" />}
-      <Note>Saving a purchase changes the buying and selling price of every item below to the values you enter. The change is recorded in the price history.</Note>
+      {!phone && <Note>{pricesChange('below')}</Note>}
       <FieldsNeededNote />
 
-      {/* Issue #812: a delivery kept on the phone is dated when it was made, so no date is asked offline. */}
-      {!entries.offlineMode && <DateField id="bought-on" label="Bought on" entry={dated} value={dated.day} reason={draft.dateReason} onChange={setPurchasedOn} onReason={(dateReason) => setDraft((d) => ({ ...d, dateReason }))} />}
+      {!dateLater && boughtOn}
       {again && dated.earlier && (
         <p role="note" className="alert alert-warning" data-testid="date-warning">
           This purchase is dated {showDate(dated.day)}. The cash book of that day may be banked already, and saving will change its figures. Use today's date unless the goods really arrived then.
@@ -633,6 +643,7 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
         return (here && document.getElementById(want)) ? want : document.querySelector(`input[id^="q-${i}-"]`)?.id ?? want;
       }} />
 
+      {dateLater && boughtOn}
       <fieldset data-tour="restock-paid">
         <legend>{WORDS.paidHow}<span className="field-star" aria-hidden="true"> *</span></legend>
         {METHODS.map((m) => (
@@ -709,6 +720,8 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
         )}
       />
       </div>
+      {/* What saving does to the prices, never cut: on a phone right over Save (issue #1407). */}
+      {phone && <Hint full>{pricesChange('above')}</Hint>}
       <Problem error={save.error} />
       {/* Issue #1045 (review of #1046): Save carries the live total cost, as Record sale does (docs/ui-rules.md rule 6), so it is in
           view when the supplier, the last field, is chosen; a delivery that cost nothing (free samples) shows no amount. The bar has
@@ -846,9 +859,11 @@ export function RestockPage() {
   const [round, setRound] = useState(0);
   const { again, edit } = useRouterState({ select: (state) => state.location.search }) as { again?: string; edit?: string };
   const navigate = useNavigate();
+  const phone = useIsPhone();
+  const past = <Link className="link-row" data-tour="restock-past" to="/staff/retail/restocks">Past purchases, to correct a mistake<RowChevron /></Link>;
   return (
-    <Gate screen="restock" title={WORDS.buyStock}>
-      <Link className="link-row" data-tour="restock-past" to="/staff/retail/restocks">Past purchases, to correct a mistake<RowChevron /></Link>
+    <Gate screen="restock" title={WORDS.buyStock} small={phone}>
+      {!phone && past}
       {done ? (
         <RestockSaved purchase={done.purchase} context={done.context} onNew={() => { setDone(null); setRound((n) => n + 1); }} />
       ) : typeof edit === 'string' && edit !== '' ? (
@@ -859,6 +874,8 @@ export function RestockPage() {
       ) : (
         <RestockForm key={round} onSaved={(purchase, context) => setDone({ purchase, context })} />
       )}
+      {/* On a phone the pages beside a form come after it (issue #1407, as rule 52 has it for a list). */}
+      {phone && <p>{past}</p>}
     </Gate>
   );
 }

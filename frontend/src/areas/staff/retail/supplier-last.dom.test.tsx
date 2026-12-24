@@ -194,3 +194,36 @@ describe('Buy stock asks for the supplier last (issue #1045)', () => {
     expect(replace.mock.calls[0]?.[1]).toMatchObject({ supplier_id: SUPPLIER });
   });
 });
+
+describe('Buy stock on a phone starts with the item search (issue #1407)', () => {
+  const phone = (is: boolean) => vi.stubGlobal('matchMedia', (media: string) => ({ matches: is && media === '(max-width: 719px)', media, addEventListener: () => undefined, removeEventListener: () => undefined }));
+  const search = () => document.querySelector('[data-tour="restock-search"]');
+  const paid = () => document.querySelector('[data-tour="restock-paid"]');
+  const day = () => document.getElementById('bought-on');
+  const prices = () => screen.getByText(/^Saving a purchase changes the buying and selling price/);
+  const owner = { ...admin, is_owner: true } as typeof admin;
+  const form = (again = false) => <StaffContext.Provider value={{ me: owner, branch }}><RestockForm draftName={`restock-phone:${again}`} again={again} /></StaffContext.Provider>;
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('has the day before Paid how and what saving changes over Save', () => {
+    phone(true);
+    open(form());
+    expect(before(search(), day())).toBe(true);
+    expect(before(day(), paid())).toBe(true);
+    expect(before(supplier(), prices())).toBe(true);
+    expect(before(prices(), saveButton())).toBe(true);
+  });
+
+  it('keeps the day at the top of a purchase entered again', () => {
+    phone(true);
+    open(form(true));
+    expect(before(day(), search())).toBe(true);
+  });
+
+  it('leaves a laptop as it was', () => {
+    phone(false);
+    open(form());
+    expect(before(prices(), day())).toBe(true);
+    expect(before(day(), search())).toBe(true);
+  });
+});

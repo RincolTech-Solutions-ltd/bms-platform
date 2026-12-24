@@ -127,7 +127,7 @@ export function Problem({ error }: { error: unknown }) {
 }
 
 /** Shows its children only when the session may use the screen; otherwise nothing of the screen. */
-export function Gate({ screen, title, children, wide, quietTitle = false, head }: { screen: RetailScreen; title: string; children: ReactNode; wide?: boolean; /** The title for a screen reader only, where the tab under the list names the screen (issue #1395). */ quietTitle?: boolean; /** A report on a phone: what stands beside its title, the days and Filter (issue #1410). */ head?: ReactNode }) {
+export function Gate({ screen, title, children, wide, quietTitle = false, head, small = false }: { screen: RetailScreen; title: string; children: ReactNode; wide?: boolean; /** The title for a screen reader only, where the tab under the list names the screen (issue #1395). */ quietTitle?: boolean; /** A report on a phone: what stands beside its title, the days and Filter (issue #1410). */ head?: ReactNode; /** A form on a phone: its title in the one small row of a report's, so its first box is on the first screen (issue #1407). */ small?: boolean }) {
   const { me } = useStaff();
   if (!canUse(me, screen)) {
     return (
@@ -141,7 +141,7 @@ export function Gate({ screen, title, children, wide, quietTitle = false, head }
     <main className={wide ? 'rt rt-wide' : 'rt'}>
       {/* Issue #1159: a report's small icon buttons (Group by) go to the period picker's days line, wherever they are drawn. */}
       <ReportToolsPlace>
-        {head ? <ReportHead title={title}>{head}</ReportHead> : <h1 className={quietTitle ? 'visually-hidden' : undefined}>{title}</h1>}
+        {head || small ? <ReportHead title={title}>{head}</ReportHead> : <h1 className={quietTitle ? 'visually-hidden' : undefined}>{title}</h1>}
         {children}
       </ReportToolsPlace>
     </main>
