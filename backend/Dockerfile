@@ -9,10 +9,15 @@
 # architecture; only the runtime stage is per target, and it has no RUN step, so nothing in it
 # executes under emulation either.
 
+# The Maven repository the build starts from, a folder `repository` (issue #1499, ADR-226). deploy.yml names a build context `m2`,
+# which replaces this stage; without one (docker compose) it is empty and Maven downloads into the cache mount, once per machine.
+FROM --platform=$BUILDPLATFORM scratch AS m2
+WORKDIR /repository
+
 FROM --platform=$BUILDPLATFORM maven:3.9-eclipse-temurin-25 AS build
 WORKDIR /src
 COPY pom.xml .
-RUN --mount=type=cache,target=/root/.m2 mvn -B -q dependency:go-offline
+COPY .mvn ./.mvn
 COPY src ./src
 # The How do I...? articles Ask BMS answers from (ADR-095, ADR-096), from the `help` build context (frontend/src/help/articles,
 # named by deploy.yml and docker-compose.yml), where pom.xml's resource looks for them: ../frontend/src/help/articles.
@@ -23,7 +28,11 @@ RUN ls /frontend/src/help/articles/*.md > /dev/null
 COPY --from=words . /frontend/src/words/
 RUN ls /frontend/src/words/unit-words.json /frontend/src/words/standard-units.json /frontend/src/words/app-map.json > /dev/null
 # Tests, formatting and the architecture checks run in CI (mvn verify) before any image is built.
-RUN --mount=type=cache,target=/root/.m2 mvn -B -q package -DskipTests -Dspotless.check.skip=true \
+# Not quiet: each file Maven fetches shows as a "Downloading from central" line. No dependency:go-offline step before it: that
+# fetched plugins this build never runs, and what it fetched is in no cache CI keeps.
+RUN --mount=type=cache,target=/root/.m2 --mount=type=bind,from=m2,target=/m2 \
+    cp -a /m2/repository /root/.m2/ \
+    && mvn -B package -DskipTests -Dspotless.check.skip=true \
     && java -Djarmode=tools -jar target/bms-api.jar extract --layers --destination /extracted
 
 FROM eclipse-temurin:25-jre AS runtime

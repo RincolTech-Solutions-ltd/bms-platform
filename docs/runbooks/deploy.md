@@ -85,6 +85,32 @@ error in the journal (`docker compose --project-name bms logs migrate` on the ho
 Fix it, then `rm /opt/bms/state/last_failed_tag` to retry the same release, or merge a fix (a new tag is
 tried at once).
 
+### Maven Central refuses a download (429 Too Many Requests)
+
+The job "Build and push api" or a backend shard fails with `status code: 429, reason phrase: Too Many Requests` and
+`Could not transfer artifact ... from/to central`. The code is not at fault: Maven Central refuses that runner's address for a while.
+Maven has then already tried 6 times over 3 and a half minutes (`backend/.mvn/maven.config`). Wait a few minutes and re-run the failed
+job; it gets another runner.
+
+It should be rare, because a normal run downloads nothing (issue #1499, ADR-226):
+
+- **What the cache is.** One copy of the Maven repository (`~/.m2/repository`) in the GitHub Actions cache, named
+  `maven-<hash of backend/pom.xml>`. Shard 1 of `ci.yml` saves it after it passed, when there is none for this `pom.xml` yet. The other
+  shards and the api image build only read it. On `main` only a copy saved on `main` is read.
+- **See if it works.** `Downloading from central` in the log of a shard or of "Build and push api" names each file that was fetched. A
+  few or none is normal. Hundreds are normal only in the first runs after `pom.xml` changed. In "Build and push api" the step
+  "Hand it to the image build" says which copy was restored.
+- **Clear it**, when a file in it is damaged (an error such as `invalid LOC header` or `zip END header not found` that a re-run does
+  not cure):
+
+  ```bash
+  gh cache list --repo RincolTech-Solutions-ltd/bms-platform --key maven-
+  gh cache delete <id> --repo RincolTech-Solutions-ltd/bms-platform
+  ```
+
+  The next CI run on `main` downloads everything once and saves a new copy. Until then an image build uses an older copy, or none.
+- **Space.** One copy is about 135 MB, of the 10 GB GitHub keeps for the repository. A copy nobody read for 7 days is deleted by itself.
+
 ### Detected resolved migration not applied to database: N
 
 Flyway runs with outOfOrder off. A migration whose version is below one the database already has (V178
