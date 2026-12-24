@@ -365,41 +365,82 @@ const purchaseAnswer = (cost = true) => async (q: PurchasesSummaryQuery): Promis
   return { group_by: q.level, levels: q.chain, ...(next ? { next_level: next } : {}), currency: 'UGX', has_more: false, items: [cost ? g : { ...g, total_minor: undefined }] };
 };
 
+/** A purchase as its row: what was bought, when, from whom, the total and how it was paid (issue #1509). */
+const ROW = /^Test Product Cable 2\.5mm/;
+const purchase = () => screen.findByRole('link', { name: ROW });
+/** What the groups asked the summary, apart from the page's own total and suppliers (one level each). */
+const asked = () => purchasesSummary.mock.calls.map((c) => c[0]).filter((q) => q.chain.length > 1);
+
+describe('the purchases of the days chosen (issue #1509)', () => {
+  beforeEach(() => {
+    purchasesSummary.mockImplementation(purchaseAnswer());
+    listPurchases.mockResolvedValue({ items: [restock] });
+  });
+  const figure = () => waitFor(() => {
+    const found = document.querySelector('.key-figure');
+    if (!found) throw new Error('No big amount yet');
+    return found.textContent ?? '';
+  });
+
+  it('opens on what was bought in the last 30 days, the server\'s own total, and each purchase as a row that opens it', async () => {
+    show(<RestocksPage />, hq);
+    expect(await figure()).toContain('UGX 20,000');
+    expect(await figure()).toContain('2 purchases');
+    expect(await figure()).toContain('1 voided, not counted');
+    const row = await purchase();
+    expect(row.textContent).toContain('from Test Supplier 01');
+    expect(row.textContent).toContain('Cash');
+    expect(row.getAttribute('href')).toBe('/staff/retail/restocks/r1');
+    expect(listPurchases).toHaveBeenCalledWith(expect.objectContaining({ from: daysBefore(businessToday(), 29), to: businessToday(), branchId: hq }));
+    expect(within(await screen.findByRole('list', { name: 'Who you bought from' })).getByText('Test Supplier 01')).toBeTruthy();
+  });
+
+  it('says how many, and no amount, to a person the server sends no cost', async () => {
+    purchasesSummary.mockImplementation(purchaseAnswer(false));
+    listPurchases.mockResolvedValue({ items: [{ ...restock, total_minor: undefined }] });
+    show(<RestocksPage />, hq);
+    expect(await figure()).toContain('2 purchases');
+    expect((await purchase()).textContent).not.toContain('UGX');
+    expect(await figure()).not.toContain('UGX');
+  });
+
+  it('says so in plain words when nothing was bought', async () => {
+    purchasesSummary.mockImplementation(async (q) => ({ ...(await purchaseAnswer()(q)), items: [] }));
+    listPurchases.mockResolvedValue({ items: [] });
+    show(<RestocksPage />, hq);
+    expect(await screen.findByText('No purchases in these days.')).toBeTruthy();
+  });
+});
+
 describe('the past restocks, grouped', () => {
   beforeEach(() => {
     purchasesSummary.mockImplementation(purchaseAnswer());
     listPurchases.mockResolvedValue({ items: [restock] });
   });
 
-  // Issue #1139: Past purchases opens grouped, year, month and day as All sales does; the flat list once chosen stays.
-  it('opens grouped by year, month and day until the flat list is chosen, then stays flat', async () => {
+  // Issue #1509: Past purchases opens on the purchases of the days chosen; the groups, once chosen, stay as they were.
+  it('opens on its purchases until Grouped is chosen, then stays grouped by shop, year, month and day', async () => {
+    show(<RestocksPage />);
+    expect(await purchase()).toBeTruthy();
+    await viewAs('Grouped');
+    await head(/^Test Branch/);
+    expect(asked()[0]).toMatchObject({ chain: ['branch', 'year', 'month', 'day', 'supplier', 'category', 'item'] });
+    cleanup();
+    listPurchases.mockClear();
     show(<RestocksPage />);
     await head(/^Test Branch/);
-    expect(purchasesSummary.mock.calls[0]?.[0]).toMatchObject({ chain: ['branch', 'year', 'month', 'day', 'supplier', 'category', 'item'] });
-    await viewAs('Flat list');
-    expect(await screen.findByText('RP00000001')).toBeTruthy();
-    cleanup();
-    purchasesSummary.mockClear();
-    show(<RestocksPage />);
-    expect(await screen.findByText('RP00000001')).toBeTruthy();
-    expect(purchasesSummary).not.toHaveBeenCalled();
+    expect(listPurchases).not.toHaveBeenCalled();
   });
 
   it('leaves the shop out with one shop chosen at the top, starting at the years of that shop (issue #1139)', async () => {
+    writeView(user, 'restocks', 'grouped');
     show(<RestocksPage />, hq);
     await head(/^2026/);
-    expect(purchasesSummary.mock.calls[0]?.[0]).toMatchObject({ level: 'year', chain: ['year', 'month', 'day', 'supplier', 'category', 'item'], branchId: hq });
+    expect(asked()[0]).toMatchObject({ level: 'year', chain: ['year', 'month', 'day', 'supplier', 'category', 'item'], branchId: hq });
     expect(screen.queryAllByRole('button', { name: /^Test Branch/ })).toHaveLength(0);
     // Group by still offers the shop: leaving it out here never drops it from the person's own order.
     await openGroupBy();
     expect(document.querySelector('.rt-groupby-now')?.textContent).toContain('Shop');
-  });
-
-  it('reads a flat list remembered before issue #1139 once as grouped', async () => {
-    localStorage.setItem(`bms.listView.restocks.${user}`, 'flat');
-    show(<RestocksPage />);
-    await head(/^Test Branch/);
-    expect(localStorage.getItem(`bms.listView.restocks.${user}`)).toBe('grouped');
   });
 
   it('groups by the chain with the counts, the voided apart and the cost the server sent', async () => {
@@ -412,7 +453,7 @@ describe('the past restocks, grouped', () => {
     expect(y.textContent).toContain('2 purchases');
     expect(y.textContent).toContain('1 voided (not counted)');
     expect(y.textContent).toContain('20,000');
-    expect(purchasesSummary.mock.calls.map((c) => c[0]).find((q) => q.level === 'year')).toMatchObject({ level: 'year', chain: ['year', 'supplier'] });
+    expect(asked().find((q) => q.level === 'year')).toMatchObject({ level: 'year', chain: ['year', 'supplier'] });
     expect(listPurchases).not.toHaveBeenCalled();
   });
 
@@ -423,7 +464,7 @@ describe('the past restocks, grouped', () => {
     fireEvent.change(await screen.findByLabelText('Show'), { target: { value: 'voided' } });
     await viewAs('Grouped');
     fireEvent.click(await head(/Test Supplier 01/));
-    await screen.findByText('RP00000001');
+    await purchase();
     expect(purchasesSummary.mock.calls.map((c) => c[0]).filter((q) => q.level === 'supplier').at(-1)).toMatchObject({ status: 'voided' });
     expect(listPurchases).toHaveBeenLastCalledWith(expect.objectContaining({ supplierId: 's1', status: 'voided' }));
   });
@@ -431,25 +472,25 @@ describe('the past restocks, grouped', () => {
   // JUSTIFICATION-A3: review of #1162 must-fix 1 asks for a visible cue of a choice hidden in the sheet; this is its test.
   // Review of #1162 (issue #1159): what the sheet holds is named on its button, and a choice in it that is not how the page
   // opens stays in sight under the dates, so a list of voided purchases only never looks like purchases gone missing.
-  it('names the sheet Show and group and shows a non-default choice under the dates (#1159)', async () => {
+  it('names the sheet Show and group and shows which purchases are listed (#1159)', async () => {
     writeChainOf(user, 'restocks', ['supplier']);
+    writeView(user, 'restocks', 'grouped');
     show(<RestocksPage />);
     expect(await screen.findByRole('button', { name: 'Show and group: Supplier' })).toBeTruthy();
-    expect(document.querySelector('.rt-filters-now')).toBeNull();
+    expect(screen.queryByText(/^Only: /)).toBeNull();
     await openGroupBy();
     expect(screen.getByRole('dialog', { name: 'Show and group' })).toBeTruthy();
     fireEvent.change(await screen.findByLabelText('Show'), { target: { value: 'voided' } });
     await closeGroupBy();
     // The same word as the choice in the sheet (review of #1162).
-    expect((await screen.findByText('Showing: Voided')).className).toBe('rt-filters-now');
+    expect(await screen.findByText('Only: Voided')).toBeTruthy();
     await viewAs('Flat list');
-    expect(await screen.findByText('Showing: Voided, Flat list')).toBeTruthy();
     // The flat list has no levels, so the button is named for what it still holds.
     expect(screen.getByRole('button', { name: 'Show and group' })).toBeTruthy();
     await openGroupBy();
     fireEvent.change(await screen.findByLabelText('Show'), { target: { value: 'all' } });
     await viewAs('Grouped');
-    await waitFor(() => expect(document.querySelector('.rt-filters-now')).toBeNull());
+    await waitFor(() => expect(screen.queryByText(/^Only: /)).toBeNull());
   });
 
   it('leaves the cost out when the server sent none', async () => {
@@ -461,15 +502,14 @@ describe('the past restocks, grouped', () => {
     expect(y.textContent).not.toContain('20,000');
   });
 
-  it('lists the restocks of the last opened group with the cards that correct them', async () => {
+  it('lists the restocks of the last opened group, each opening the purchase that corrects it', async () => {
     writeChainOf(user, 'restocks', ['supplier']);
     show(<RestocksPage />);
     await viewAs('Grouped');
     fireEvent.click(await head(/Test Supplier 01/));
-    expect(await screen.findByText('RP00000001')).toBeTruthy();
+    expect(await purchase()).toBeTruthy();
     expect(listPurchases).toHaveBeenCalledWith(expect.objectContaining({ supplierId: 's1' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Correct purchase RP00000001' }));
-    expect(screen.getByRole('form', { name: 'Correct this purchase' })).toBeTruthy();
+    expect((await purchase()).getAttribute('href')).toBe('/staff/retail/restocks/r1');
   });
 
   it('passes what was opened above to the next level and to the restocks', async () => {
@@ -483,7 +523,7 @@ describe('the past restocks, grouped', () => {
     expect(asked?.from?.slice(0, 4)).toBe('2026');
     expect(asked?.to?.slice(0, 4)).toBe('2026');
     expect((asked?.from ?? '') >= '2026-01-01' && (asked?.to ?? '') <= '2026-12-31').toBe(true);
-    await screen.findByText('RP00000001');
+    await purchase();
     expect(listPurchases).toHaveBeenCalledWith(expect.objectContaining({ supplierId: 's1', from: asked?.from, to: asked?.to }));
   });
 });
@@ -536,7 +576,7 @@ describe('the past restocks, one level at a time', () => {
     await viewAs('Grouped');
     fireEvent.click(await head(/^2026/));
     fireEvent.click(await head(/^Test Supplier 01/));
-    expect(await screen.findByText('RP00000001')).toBeTruthy();
+    expect(await purchase()).toBeTruthy();
     act(() => window.history.back());
     expect(await head(/^Test Supplier 01/)).toBeTruthy();
     act(() => window.history.back());
@@ -548,7 +588,7 @@ describe('the past restocks, one level at a time', () => {
     window.history.replaceState({ __TSR_index: 0 }, '', `/staff/retail/restocks?drill=${encodeURIComponent(drill)}`);
     show(<RestocksPage />);
     await viewAs('Grouped');
-    expect(await screen.findByText('RP00000001')).toBeTruthy();
+    expect(await purchase()).toBeTruthy();
     const toParent = vi.fn();
     act(() => stepBack(toParent));
     expect(await head(/^Test Supplier 01/)).toBeTruthy();
@@ -570,7 +610,7 @@ describe('the past restocks, one level at a time', () => {
     await viewAs('Grouped');
     fireEvent.click(await head(/^2026/));
     fireEvent.click(await head(/^Test Supplier 01/));
-    expect(await screen.findByText('RP00000001')).toBeTruthy();
+    expect(await purchase()).toBeTruthy();
     expect(at()).toBe(3);
 
     await openGroupBy();
@@ -581,7 +621,7 @@ describe('the past restocks, one level at a time', () => {
     expect(at()).toBe(3);
     await waitFor(() => expect(drill()).toBe('[]'));
     expect(await head(/^Test Supplier 01/)).toBeTruthy();
-    expect(screen.queryByText('RP00000001')).toBeNull();
+    expect(screen.queryByRole('link', { name: ROW })).toBeNull();
     expect(screen.queryByRole('navigation', { name: 'Where you are' })).toBeNull();
 
     // One Back: the step before it, never the same deep path a second time. That step named the year opened under the old
@@ -592,7 +632,7 @@ describe('the past restocks, one level at a time', () => {
     await waitFor(() => expect(drill()).toBe('[]'));
     expect(await head(/^Test Supplier 01/)).toBeTruthy();
     expect(screen.queryByRole('navigation', { name: 'Where you are' })).toBeNull();
-    expect(screen.queryByText('RP00000001')).toBeNull();
+    expect(screen.queryByRole('link', { name: ROW })).toBeNull();
   });
 
   it('the All row shows the restocks directly, skipping the supplier grouping', async () => {
@@ -600,7 +640,7 @@ describe('the past restocks, one level at a time', () => {
     await viewAs('Grouped');
     fireEvent.click(await head(/^2026/));
     fireEvent.click(await head(/^All/));
-    expect(await screen.findByText('RP00000001')).toBeTruthy();
+    expect(await purchase()).toBeTruthy();
     // The year is narrowed by the page's own dates (the same intersection the sibling test above checks), so only
     // the absence of a supplierId says the supplier level was skipped, not the year's own full span.
     const asked = listPurchases.mock.calls.at(-1)?.[0] as { from?: string; to?: string; supplierId?: string } | undefined;
@@ -670,7 +710,7 @@ describe('the past restocks, one level at a time', () => {
     await waitFor(() => expect(purchasesSummary).toHaveBeenCalledWith(expect.objectContaining({ level: 'item', categoryId: 'c1' })));
     const asked = purchasesSummary.mock.calls.map((c) => c[0]).find((q) => q.level === 'item');
     expect(asked?.supplierId).toBeUndefined();
-    expect(screen.queryByText('RP00000001')).toBeNull();
+    expect(screen.queryByRole('link', { name: ROW })).toBeNull();
   });
 
   // JUSTIFICATION-A3: one test for the one guard (review of 2e0289a, must-fix): rule 28 below any category, not only a day.

@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { creditByLevels, pickShow, salesByLevels } from '../../../test-utils/sales-levels';
 import { retail, type Sale } from '../../../api/retail';
 import { createMockRetail, mockMe } from '../../../api/retail-mock';
 import { ALL_BRANCHES } from '../../../auth/branch';
@@ -23,6 +24,7 @@ beforeEach(() => {
   // The remembered drill-down place (issue #1019) is real localStorage: without this, a day already opened by an
   // earlier test in this file is found again here instead of the years this test means to open.
   localStorage.clear();
+  salesByLevels(mockMe('admin'));
   // These lists are grouped by the chain the person chose; this file uses year, month, day so a day's sales are the bottom (issue #341).
   writeChain(chainUser(mockMe('admin')), 'all', ['year', 'month', 'day']);
   writeChain(chainUser(mockMe('admin')), 'credit', ['year', 'month', 'day']);
@@ -106,11 +108,12 @@ describe('SaleList passes each sale to its action', () => {
 
 describe('the Credit sales list', () => {
   it('offers Record payment on the rows that owe, and refreshes the list after a payment', async () => {
+    creditByLevels();
     const list = vi.spyOn(retail, 'listSales');
     screenOf(<CreditSales />);
     // Still owing is the flat list of exactly the sales with something left to pay (the mock's newest credit sale is
     // paid off in full), so there is no year, month or day to open first.
-    fireEvent.change(await screen.findByLabelText('Show'), { target: { value: 'owing' } });
+    pickShow('All credit sales', 'Still owing');
     const buttons = await screen.findAllByRole('button', { name: 'Record payment' });
     expect(buttons.length).toBeGreaterThan(0);
     const calls = list.mock.calls.length;
@@ -128,6 +131,7 @@ describe('the Credit sales list', () => {
     const run = { id: 'run-1', export_key: 'retail.export.credit_sales', format: 'xlsx', status: 'queued', file_name: 'Credit sales.xlsx' };
     const create = vi.spyOn(exportsClient, 'create').mockResolvedValue(run);
     vi.spyOn(exportsClient, 'get').mockResolvedValue(run);
+    creditByLevels();
     screenOf(<CreditSales />);
     // The chain: the level on screen.
     fireEvent.click(await screen.findByRole('button', { name: 'Export' }));
@@ -136,7 +140,7 @@ describe('the Credit sales list', () => {
     expect(create.mock.calls[0]?.[0]).toBe('retail.export.credit_sales');
     expect(create.mock.calls[0]?.[2]).toMatchObject({ level: 'year' });
     // Still owing: the flat list's own Export carries the Show filter.
-    fireEvent.change(await screen.findByLabelText('Show'), { target: { value: 'owing' } });
+    pickShow('All credit sales', 'Still owing');
     await screen.findAllByRole('button', { name: 'Record payment' });
     fireEvent.click(screen.getByRole('button', { name: 'Export' }));
     fireEvent.click(await screen.findByRole('button', { name: /Excel/ }));
@@ -145,8 +149,9 @@ describe('the Credit sales list', () => {
   });
 
   it('opens a sale with its payment buttons', async () => {
+    creditByLevels();
     screenOf(<CreditSales />);
-    fireEvent.change(await screen.findByLabelText('Show'), { target: { value: 'owing' } });
+    pickShow('All credit sales', 'Still owing');
     const owing = (await screen.findAllByRole('button', { name: 'Record payment' }))[0]?.closest('li') as HTMLElement;
     fireEvent.click(within(owing).getByRole('button', { name: /^Open the sale/ }));
     expect(await screen.findByRole('button', { name: 'Mark as paid' })).toBeTruthy();
@@ -166,6 +171,8 @@ describe('the All sales list', () => {
     const rows = (await screen.findAllByRole('button', { name: /^Open the sale/ })).map((b) => b.closest('li') as HTMLElement);
     const cashRow = rows.find((li) => within(li).queryByText('Cash', { selector: 'strong' })) as HTMLElement;
     fireEvent.click(within(cashRow).getByRole('button', { name: /^Open the sale/ }));
+    // Edit and delete are used now and then: one tap away, on the sale itself (issue #1509).
+    fireEvent.click(await screen.findByText('Edit or delete'));
     fireEvent.click(await screen.findByRole('button', { name: 'Delete this sale' }));
     expect(screen.getByTestId('void-sale-question').textContent).toMatch(/^Delete this sale\? The stock goes back/);
     fireEvent.change(screen.getByLabelText(/Why\? \(optional\)/), { target: { value: 'Rung up twice' } });

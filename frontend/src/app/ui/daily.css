@@ -43,6 +43,21 @@
   overflow-wrap: break-word;
 }
 
+/* Where a large text size leaves no room beside a row's words, or beside the name of a card, the amount goes under them at the right, whole. */
+.row-list .list-row:has(> :is(.list-row-amount, .list-row-end)),
+.ui-card-head:has(> .list-row-amount) {
+  flex-wrap: wrap;
+  row-gap: var(--space-1);
+}
+
+.row-list .list-row:has(> :is(.list-row-amount, .list-row-end)) > .list-row-text {
+  flex: 1 1 6.5rem;
+}
+
+:is(.list-row, .ui-card-head) > :is(.list-row-amount, .list-row-end) {
+  margin-left: auto;
+}
+
 /* A row's words start at its left edge, whatever else it holds. */
 .row-list .list-row {
   justify-content: flex-start;
@@ -382,7 +397,8 @@
 }
 
 /* A search right above the chips of its list. */
-.sb + .count-chips {
+.sb + .count-chips,
+.sb + .alert {
   margin-top: var(--space-3);
 }
 

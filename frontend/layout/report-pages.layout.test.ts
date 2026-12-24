@@ -43,7 +43,7 @@ const first = (page: Page, words = '') =>
 // The first figure of Stock health is how many items to buy. Over All sales stand its days, Filter, Cash or Profit and Group by, in two rows;
 // over Cash summary its days and the path of the month it opens on (Back, All, the year).
 const REPORTS = [
-  { name: 'sales', controls: 5 }, { name: 'cash', controls: 4 }, { name: 'profit', controls: 1 }, { name: 'evening', controls: 1 }, { name: 'analysis', controls: 2 }, { name: 'margins', controls: 2 },
+  { name: 'sales', controls: 5 }, { name: 'credit-sales', controls: 1 }, { name: 'purchases', controls: 2 }, { name: 'cash', controls: 4 }, { name: 'profit', controls: 1 }, { name: 'evening', controls: 1 }, { name: 'analysis', controls: 2 }, { name: 'margins', controls: 2 },
   { name: 'health', controls: 1, words: 'To buy now' }, { name: 'credit', controls: 1 }, { name: 'controls', controls: 2 }, { name: 'orders', controls: 1 }, { name: 'insights', controls: 2 },
 ];
 
@@ -62,7 +62,7 @@ describe.each([[412, 915], [360, 760]])('the reports at %i by %i', (width, heigh
     await page.close();
   });
 
-  it.each([['evening', 'No sales yet today'], ['controls', 'found nothing in these days.'], ['orders', 'Delivery fees taken'], ['health', 'Nothing needs buying at this pace.']])('%s with nothing in it says so near the top', async (name, words) => {
+  it.each([['sales', 'No sales in these days.'], ['credit-sales', 'Customers owe you'], ['evening', 'No sales yet today'], ['controls', 'found nothing in these days.'], ['orders', 'Delivery fees taken'], ['health', 'Nothing needs buying at this pace.']])('%s with nothing in it says so near the top', async (name, words) => {
     const page = await open(width, height, `page=${name}&quiet=1`);
     expect((await first(page, words)).top).toBeLessThanOrEqual(300);
     await page.close();

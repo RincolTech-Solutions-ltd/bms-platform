@@ -53,6 +53,7 @@ vi.mock('../../../api/retail', async (original) => {
 
 const { router: appRouter } = await import('../../../app/router');
 const { writeChain } = await import('./sales-chain-state');
+const { keep } = await import('./remembered');
 /** The retail mock's session user (`mockMe` in api/retail-mock.ts), named here: importing the mock would race its lazy load. */
 const MOCK_USER = '00000000-0000-4000-8000-0000000000f1';
 
@@ -86,6 +87,8 @@ async function openFromTheList(router: ReturnType<typeof app>) {
 
 beforeEach(() => {
   localStorage.clear();
+  // As a person who chose the levels in Group by (issue #1509).
+  keep(MOCK_USER, 'sales.by', 'levels');
   writeChain(MOCK_USER, 'all', ['year', 'month', 'day']);
 });
 afterEach(cleanup);

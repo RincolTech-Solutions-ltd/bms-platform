@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { openFilters, pickShow, salesByLevels, shutFilters } from '../test-utils/sales-levels';
 import { api } from '../api/client';
 import { businessToday, daysBefore } from '../api/retail';
 import { mockMe } from '../api/retail-mock';
@@ -125,6 +126,9 @@ beforeEach(() => {
   // The remembered drill-down place (issue #1019) is real localStorage, so a test that throws before reaching its own
   // cleanup must never leave the next one a stale place to open on.
   localStorage.clear();
+  // The levels of All sales and Credit sales, as a person who chose them opens them (issue #1509).
+  salesByLevels(me);
+  window.history.replaceState(null, '', '/');
 });
 
 afterEach(() => {
@@ -138,6 +142,33 @@ describe('the reports with no internet (#976)', () => {
     const { AllSales } = await import('../areas/staff/retail/sales');
     routes['/api/v1/retail/sales/summary'] = { items: [{ key: '2026', label: '2026', sales_count: 3, total_minor: 150_000 }], has_more: false };
     await openOffline(<AllSales />, '3 sales');
+  });
+
+  it('All sales day by day shows the saved days and the sales of the newest one (issue #1509)', async () => {
+    const { AllSales } = await import('../areas/staff/retail/sales');
+    localStorage.clear();
+    routes['/api/v1/retail/sales/summary'] = { items: [{ key: TODAY, from: TODAY, to: TODAY, sales_count: 3, total_minor: 150_000 }], has_more: false };
+    routes['/api/v1/retail/sales'] = { items: [{ id: 's-9', sale_no: 'S-000109', branch_id: branch, sale_date: TODAY, status: 'completed', payment_method: 'cash', total_minor: 150_000, paid_minor: 150_000, balance_minor: 0, buyer_name: 'Test Buyer Nine', lines: [] }], next_cursor: null };
+    await openOffline(<AllSales />, 'Test Buyer Nine');
+    expect(document.querySelector('.key-figure')?.textContent).toContain('UGX 150,000');
+  });
+
+  it('All sales day by day says nothing is saved on a phone that never opened it (issue #1509)', async () => {
+    const { AllSales } = await import('../areas/staff/retail/sales');
+    localStorage.clear();
+    await openNeverSaved(<AllSales />);
+  });
+
+  it('Credit sales shows the saved buyers and what they owe, and says so when nothing is saved (issue #1509)', async () => {
+    const { CreditSales } = await import('../areas/staff/retail/sales');
+    routes['/api/v1/retail/sales/credit-buyers'] = {
+      currency: 'UGX', all: { buyers: 1, owed_minor: 90_000 }, late: { buyers: 1, owed_minor: 90_000 }, soon: { buyers: 0, owed_minor: 0 }, later: { buyers: 0, owed_minor: 0 }, late_minor: 60_000, has_more: false,
+      items: [{ key: 'n:test buyer ten', name: 'Test Buyer Ten', sales_count: 2, owed_minor: 90_000, late_minor: 60_000, days_left: -12, due_date: daysBefore(TODAY, 12) }],
+    };
+    await openOffline(<CreditSales />, 'Test Buyer Ten');
+    expect(document.querySelector('.key-figure')?.textContent).toContain('UGX 90,000');
+    cleanup();
+    await openNeverSaved(<CreditSales />);
   });
 
   it('Daily profit shows the saved report with the time it was saved', async () => {
@@ -199,8 +230,8 @@ describe('the reports with no internet (#976)', () => {
     const store = memoryStore();
     const first = newClient();
     const keeper = keepReads(first, store, SCOPE, accessOf(me), () => Date.now(), 0);
+    window.history.replaceState(null, '', '/?show=owing');
     show(first, ui, true);
-    fireEvent.change(screen.getByLabelText('Show'), { target: { value: 'owing' } });
     expect(await screen.findByRole('button', { name: 'Record payment' })).toBeTruthy();
     await waitFor(async () => expect((await store.readCache(SCOPE))?.entries.some((e) => e.queryKey[1] === 'sales' && typeof e.queryKey[2] === 'object') ?? false).toBe(true));
     keeper.stop();
@@ -210,8 +241,8 @@ describe('the reports with no internet (#976)', () => {
     onlineManager.setOnline(false);
     const second = newClient();
     restore(second, await store.readCache(SCOPE), Date.now(), accessOf(me));
+    window.history.replaceState(null, '', '/?show=owing');
     show(second, ui, false);
-    fireEvent.change(screen.getByLabelText('Show'), { target: { value: 'owing' } });
     expect((await screen.findAllByText(says(/still owes UGX 40,000/))).length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: 'Record payment' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Mark as paid' })).toBeNull();
@@ -322,8 +353,8 @@ describe('the reports with no internet (#976)', () => {
     const store = memoryStore();
     const first = newClient();
     const keeper = keepReads(first, store, SCOPE, accessOf(me), () => Date.now(), 0);
+    window.history.replaceState(null, '', '/?show=owing');
     show(first, <CreditSales />, true);
-    fireEvent.change(screen.getByLabelText('Show'), { target: { value: 'owing' } });
     expect(await screen.findByRole('button', { name: 'Record payment' })).toBeTruthy();
     await waitFor(async () => expect((await store.readCache(SCOPE))?.entries.some((e) => e.queryKey[1] === 'sales' && typeof e.queryKey[2] === 'object') ?? false).toBe(true));
     keeper.stop();
@@ -335,8 +366,8 @@ describe('the reports with no internet (#976)', () => {
       : Promise.resolve({ data: { items: [] }, response: new Response(null, { status: 200 }) })) as never);
     const second = newClient();
     restore(second, await store.readCache(SCOPE), Date.now(), accessOf(me));
+    window.history.replaceState(null, '', '/?show=owing');
     show(second, <CreditSales />, true);
-    fireEvent.change(screen.getByLabelText('Show'), { target: { value: 'owing' } });
     expect((await screen.findAllByText(says(/still owes UGX 50,000/))).length).toBeGreaterThan(0);
     await screen.findByText('Server error');
     expect(screen.queryByRole('button', { name: 'Record payment' })).toBeNull();
@@ -408,10 +439,10 @@ describe('the reports with no internet (#976)', () => {
       calls += 1;
       return calls === 1 ? Promise.resolve({ data: { items: [sale], next_cursor: null }, response: new Response(null, { status: 200 }) }) : new Promise(() => undefined);
     }) as never);
+    window.history.replaceState(null, '', '/?show=owing');
     show(newClient(), <CreditSales />, true);
-    fireEvent.change(screen.getByLabelText('Show'), { target: { value: 'owing' } });
     expect(await screen.findByRole('button', { name: 'Record payment' })).toBeTruthy();
-    fireEvent.change(screen.getByLabelText('Show'), { target: { value: 'overdue' } });
+    pickShow('Still owing', 'Overdue');
     await waitFor(() => expect(calls).toBe(2));
     // The owing rows stay on screen while the overdue list loads, with nothing to change on them.
     expect(screen.getAllByText(says(/still owes UGX 30,000/)).length).toBeGreaterThan(0);
@@ -425,8 +456,8 @@ describe('the reports with no internet (#976)', () => {
     const store = memoryStore();
     const first = newClient();
     const keeper = keepReads(first, store, SCOPE, accessOf(me), () => Date.now(), 0);
+    window.history.replaceState(null, '', '/?show=owing');
     show(first, <CreditSales />, true);
-    fireEvent.change(screen.getByLabelText('Show'), { target: { value: 'owing' } });
     expect(await screen.findByRole('button', { name: 'Record payment' })).toBeTruthy();
     await waitFor(async () => expect((await store.readCache(SCOPE))?.entries.some((e) => e.queryKey[1] === 'sales' && typeof e.queryKey[2] === 'object') ?? false).toBe(true));
     keeper.stop();
@@ -436,11 +467,11 @@ describe('the reports with no internet (#976)', () => {
     onlineManager.setOnline(false);
     const second = newClient();
     restore(second, await store.readCache(SCOPE), Date.now(), accessOf(me));
+    window.history.replaceState(null, '', '/?show=owing');
     show(second, <CreditSales />, false);
-    fireEvent.change(screen.getByLabelText('Show'), { target: { value: 'owing' } });
     expect((await screen.findAllByText(says(/still owes UGX 40,000/))).length).toBeGreaterThan(0);
     // Overdue was never opened online: the owing rows go, and the list says nothing is saved.
-    fireEvent.change(screen.getByLabelText('Show'), { target: { value: 'overdue' } });
+    pickShow('Still owing', 'Overdue');
     expect(await screen.findByTestId('nothing-saved')).toBeTruthy();
     expect(screen.queryByText(says(/still owes UGX 40,000/))).toBeNull();
     expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
@@ -478,8 +509,10 @@ describe('the reports with no internet (#976)', () => {
     // first call, with nothing left to click for that step.
     const openGrouped = async (fresh = true) => {
       // The second mount is a reload of the same address, which keeps Group by amount on (issue #1075): tick it only if off.
+      await openFilters();
       const byAmount = screen.getByLabelText('Group by amount') as HTMLInputElement;
       if (!byAmount.checked) fireEvent.click(byAmount);
+      shutFilters();
       if (fresh) fireEvent.click(await screen.findByRole('button', { name: notAllRow(/1 sale/) }));
       const expand = await screen.findByRole('button', { name: 'Expand all' }).catch(() => null);
       if (expand && !(expand as HTMLButtonElement).disabled) fireEvent.click(expand);

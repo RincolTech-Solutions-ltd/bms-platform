@@ -48,8 +48,7 @@ describe('what is remembered', () => {
   });
 
   // Issue #1139: Past purchases and Past usage open grouped (year, month, day, as All sales).
-  it('opens Past purchases and Past usage grouped, reads an old flat once as grouped, then keeps a later choice', () => {
-    expect(readView('u1', 'restocks')).toBe('grouped');
+  it('opens Past usage grouped, reads an old flat once as grouped, then keeps a later choice', () => {
     expect(readView('u1', 'usage')).toBe('grouped');
     localStorage.setItem('bms.listView.usage.u2', 'flat');
     expect(readView('u2', 'usage')).toBe('grouped');
@@ -59,6 +58,15 @@ describe('what is remembered', () => {
     expect(readView('u2', 'usage')).toBe('flat');
     // A list that is not dated is untouched.
     expect(readView('u3', 'stock')).toBe('flat');
+  });
+
+  // Issue #1509: Past purchases opens on the purchases of the days chosen; the groups stay for whoever chose them.
+  it('opens Past purchases on its rows, and grouped for a person who chose that', () => {
+    expect(readView('u1', 'restocks')).toBe('flat');
+    writeView('u1', 'restocks', 'grouped');
+    expect(readView('u1', 'restocks')).toBe('grouped');
+    writeView('u1', 'restocks', 'flat');
+    expect(readView('u1', 'restocks')).toBe('flat');
   });
 
   it('survives blocked storage', () => {
