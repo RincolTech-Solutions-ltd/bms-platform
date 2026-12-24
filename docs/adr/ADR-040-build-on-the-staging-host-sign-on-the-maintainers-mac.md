@@ -189,3 +189,8 @@ platform, so no emulation is needed (as before).
 ## Amendment 2026-10-21: where the deploy jobs run is a switch
 
 The deploy runner on Jerome's laptop went offline three times on 20 Oct 2026 (battery, Modern Standby, WSL DNS), and each time staging stopped receiving releases. `deploy.yml` now reads the repository variable `DEPLOY_RUNS_ON` (a JSON list) for meta, build, staging-pointer and promote; unset, they run on the `bms-deploy` runner as before. While the repository is public, hosted minutes cost nothing, so it is set to `["ubuntu-latest"]`; it is unset again when the repository goes private. Signing is unchanged: the private key stays in the maintainer's Keychain and the pointer still moves only after cosign verifies the Mac's signatures. A permanent home on the Rincoltech Hetzner box, under its own user with a memory cap, is the planned replacement for the laptop.
+
+## Amendment 2026-12-24: the api build starts from a saved Maven repository
+
+ADR-226 (issue #1499): the api image build starts from the Maven files that the tests saved on `main`. There is still no Docker layer
+cache, for the reasons above; ADR-226 says why they do not hold for these files.

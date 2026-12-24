@@ -54,7 +54,21 @@ jobs:
         with:
           distribution: temurin
           java-version: "25"
-          cache: maven
+          # Every file fetched from Maven Central shows in the log; a normal run shows none (issue #1499).
+          show-download-progress: true
+      # Issue #1499, ADR-226: one saved Maven repository for the four shards and the image build (deploy.yml). Not setup-java's
+      # own cache: the first shard to finish saved that one, and shards 2 to 4 never fetch the formatter's jars, so shard 1
+      # fetched them again on every run. Only shard 1 saves, because it runs everything. When pom.xml changes, shard 1 starts
+      # empty, so old versions never pile up, and the others start from the last copy. The key names the kind of runner, because a
+      # copy unpacks to a path relative to the work folder and another kind of runner would not find it.
+      - name: Restore the Maven repository
+        id: m2
+        if: steps.scope.outputs.run == 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ runner.environment }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('backend/pom.xml') }}
+          restore-keys: ${{ matrix.shard != 1 && format('maven-{0}-{1}-{2}-', runner.environment, runner.os, runner.arch) || '' }}
       # Shard 1: unit and architecture tests (Surefire), formatting (Spotless), then its integration tests against
       # PostgreSQL 16 in Testcontainers (Failsafe), OpenAPI snapshot included. Shards 2 to 4: compile, then only their
       # integration tests (RLS isolation, ledger invariants, the APIs, actuator exposure, route permissions and the rest).
@@ -87,6 +101,14 @@ jobs:
             mvn -B verify -Dit.test="$its" -Dspotless.check.skip=true \
               -Dtest=NoUnitTestsHere -Dsurefire.failIfNoSpecifiedTests=false
           fi
+      # Only a GitHub-hosted runner saves: it is new for each job. On a self-hosted one ~/.m2 still holds what earlier pull requests
+      # left there, and a run on main would save that for the signed api image (ADR-226).
+      - name: Save the Maven repository
+        if: runner.environment == 'github-hosted' && matrix.shard == 1 && steps.scope.outputs.run == 'true' && steps.m2.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.m2/repository
+          key: ${{ steps.m2.outputs.cache-primary-key }}
       - name: Keep test reports
         if: failure()
         uses: actions/upload-artifact@v7
@@ -133,7 +155,14 @@ jobs:
         with:
           distribution: temurin
           java-version: "25"
-          cache: maven
+          show-download-progress: true
+      - name: Restore the Maven repository
+        # The copy backend shard 1 saves (ADR-226); this job never saves one.
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ runner.environment }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('backend/pom.xml') }}
+          restore-keys: maven-${{ runner.environment }}-${{ runner.os }}-${{ runner.arch }}-
       - name: ReportMemoryIT
         run: >-
           mvn -B verify -Dit.test=ReportMemoryIT -Dreports.memory.run=true
@@ -158,7 +187,14 @@ jobs:
         with:
           distribution: temurin
           java-version: "25"
-          cache: maven
+          show-download-progress: true
+      - name: Restore the Maven repository
+        # The copy backend shard 1 saves (ADR-226); this job never saves one.
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ runner.environment }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('backend/pom.xml') }}
+          restore-keys: maven-${{ runner.environment }}-${{ runner.os }}-${{ runner.arch }}-
       - name: ImportBigFileIT
         run: >-
           mvn -B verify -Dit.test=ImportBigFileIT -Dimports.bigfile.run=true

@@ -20,6 +20,9 @@ permissions:
   pull-requests: read
   issues: read
 
+# Reads caches, never saves one: what a run on main saves can reach the signed api image (ADR-226).
+cache-mode: read
+
 jobs:
   build:
     if: >-

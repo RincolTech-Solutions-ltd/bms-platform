@@ -3,3 +3,8 @@ self-hosted-runner:
   labels:
     - hillary-pi
     - bms-deploy
+# actionlint 1.7.12 does not know GitHub's `cache-mode` key yet. Remove this when a newer version does.
+paths:
+  .github/workflows/*.yml:
+    ignore:
+      - 'unexpected key "cache-mode" for'

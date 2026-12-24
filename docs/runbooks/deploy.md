@@ -85,6 +85,37 @@ error in the journal (`docker compose --project-name bms logs migrate` on the ho
 Fix it, then `rm /opt/bms/state/last_failed_tag` to retry the same release, or merge a fix (a new tag is
 tried at once).
 
+### Maven Central refuses a download (429 Too Many Requests)
+
+The job "Build and push api" or a backend shard fails with `status code: 429, reason phrase: Too Many Requests` and
+`Could not transfer artifact ... from/to central`. The code is not at fault: Maven Central refuses that runner's address for a while.
+Maven has then already tried that file 6 times more over 3 and a half minutes (`backend/.mvn/maven.config`). When the answer says how
+long to wait (`Retry-After`), Maven waits that long instead: up to 5 minutes each time, so up to 30 minutes for one file, and a job that
+seems to hang may be doing this. When it asks for more than 5 minutes, Maven gives up at once. Wait a few minutes and re-run the failed
+job; it gets another runner.
+
+It should be rare, because a normal run downloads nothing (issue #1499, ADR-226):
+
+- **What the cache is.** One copy of the Maven repository (`~/.m2/repository`) in the GitHub Actions cache, named
+  `maven-<kind of runner>-<hash of backend/pom.xml>`. Shard 1 of `ci.yml` saves it after it passed, when there is none for this
+  `pom.xml` yet, and only on a GitHub-hosted runner. The other shards, the two on-request jobs and the api image build only read it. On
+  `main` only a copy saved on `main` is read, and the image build takes only the copy for exactly its own `pom.xml`.
+- **See if it works.** `Downloading from central` in the log of a shard or of "Build and push api" names each file that was fetched. A
+  few or none is normal. Hundreds are normal only in the first runs after `pom.xml` changed. In "Build and push api" the step
+  "Hand it to the image build" says how many files it got and from which copy; 0 files means the build downloads everything.
+- **After a change of `pom.xml`** the release of that merge downloads everything, and so does each later one until shard 1 has passed
+  once on `main`. If shard 1 failed there, even on a test that has nothing to do with it, no copy was saved: re-run that failed job.
+- **Clear it**, when a file in it is damaged (an error such as `invalid LOC header` or `zip END header not found` that a re-run does
+  not cure):
+
+  ```bash
+  gh cache list --repo RincolTech-Solutions-ltd/bms-platform --key maven-
+  gh cache delete <id> --repo RincolTech-Solutions-ltd/bms-platform
+  ```
+
+  The next CI run on `main` downloads everything once and saves a new copy. Until then an image build downloads everything too.
+- **Space.** One copy is about 135 MB, of the 10 GB GitHub keeps for the repository. A copy nobody read for 7 days is deleted by itself.
+
 ### Detected resolved migration not applied to database: N
 
 Flyway runs with outOfOrder off. A migration whose version is below one the database already has (V178

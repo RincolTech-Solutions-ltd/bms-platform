@@ -1,4 +1,4 @@
-# Developer entry points. Backend needs JDK 25 and Maven 3.9; frontend needs Node 20.19 or later;
+# Developer entry points. Backend needs JDK 25 and Maven 3.9.5 or later; frontend needs Node 20.19 or later;
 # both need Docker (the backend integration tests start PostgreSQL 16 with Testcontainers).
 .PHONY: dev down seed seed-lending test test-backend test-frontend lint fmt migrate build openapi document-samples help-videos help-videos-publish help-videos-fetch walkthrough clean psql
 

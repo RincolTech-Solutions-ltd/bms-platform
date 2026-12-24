@@ -19,6 +19,9 @@ on:
 permissions:
   contents: read
 
+# Reads caches, never saves one: what a run on main saves can reach the signed api image (ADR-226).
+cache-mode: read
+
 jobs:
   contract:
     name: Africa's Talking sandbox contract

@@ -112,6 +112,16 @@ unless the shards' result is `success` (a skipped result fails too) (a prose-onl
 whole suite in one `mvn -B verify`. With three laptop runners, a fourth shard queues until one is free or the staging
 host's runner takes it.
 
+**Maven files (ADR-226, issue #1499).** The four shards and the api image build start from one saved copy of the Maven repository in
+the GitHub Actions cache, `maven-<kind of runner>-<hash of backend/pom.xml>`. Only shard 1 saves it, after it passed, because only
+shard 1 runs everything, the Spotless formatter included, and only on a GitHub-hosted runner, because a self-hosted one keeps files that
+earlier pull requests left. When `pom.xml` changes, shard 1 starts empty and the other shards start from the last copy; the image build
+uses only the copy made for exactly its own `pom.xml`. The two on-request jobs read the copy and never save it. A
+normal run fetches nothing from Maven Central; each file a run does fetch shows in the log as `Downloading from central`. A refused
+download (429 or 503) is tried again up to 6 times: over 3 and a half minutes, or after the waits Maven Central asks for in
+`Retry-After` (`backend/.mvn/maven.config`, Maven 3.9.5 or later). Runbook: `docs/runbooks/deploy.md`,
+"Maven Central refuses a download".
+
 The documentation guards (`dash-guard`, `adr-citation-guard`, `architecture-model`,
 `linked-issue-guard`) run as their own workflows (ADR-005), and so does `placeholder-migration-guard`, which fails a pull request that
 still holds a migration numbered `V99` (the placeholder a branch uses when it cannot know the next free number; a `V99` on main would
@@ -149,7 +159,7 @@ manual one in `docs/runbooks/sms-setup.md`.
   `github.run_number` (issue #1097, ADR-161): every new run gets the next number and a re-run keeps it for the same commit, so a
   later build never has a lower one; a run number that is not a positive whole number fails the job.
 - `build` (matrix `api`, `web`, `proxy`) builds each image once with Buildx, for `linux/amd64`
-  and `linux/arm64`, with the GitHub Actions cache per image, and pushes one manifest list
+  and `linux/arm64`, and pushes one manifest list
   `ghcr.io/rincoltech-solutions-ltd/bms-platform-<image>:sha-<7>`. The api image receives the
   tag as `GIT_SHA`; the web image receives it as `GIT_SHA`, the commit time as `GIT_TIME` (ADR-088) and the build number as
   `BUILD_NUMBER`, which it shows as "Version 0.1.0 (build N)" (ADR-161). Every image carries the labels `org.opencontainers.image.source`,
@@ -164,7 +174,12 @@ manual one in `docs/runbooks/sms-setup.md`.
   the `linux/amd64` manifest from layer copies, never a `RUN` (ADR-040). The matrix builds one image at
   a time (`max-parallel: 1`) to stay inside the runner's memory cap. The build uses no layer cache: the GitHub
   Actions cache is a hosted service that failed the first real deploy, and a registry cache could carry a layer
-  poisoned by any workflow with `packages: write` into a signed image (ADR-040).
+  poisoned by any workflow with `packages: write` into a signed image (ADR-040). The api build does start from the Maven repository
+  that shard 1 of `ci.yml` saved on `main` (section 10.3, ADR-226), passed in as the build context `m2`; without it
+  the build downloads what it needs. This is a new way into the signed api image: Maven does not check files it already has. A pull
+  request or a branch cannot write the copy, but a job of a run on `main` that may save caches can, whatever its `permissions`: mainly
+  the jobs of `ci.yml`, `deploy.yml` and `help-videos.yml`, which run merged code and its packages. `claude-build.yml` (not active),
+  `sms-sandbox-contract.yml` and `walkthrough-e2e.yml` have `cache-mode: read`, so they cannot. The rest is accepted (ADR-226, issue #1504).
 - **Signing (ADR-018 finding H2, as amended by ADR-040).** The private key lives only in the
   maintainer's Keychain (items `bms-cosign-key`, `bms-cosign-password`); it is no longer a repository
   secret and no runner ever sees it. Each build job writes `image`, `digest` and `revision` in a
