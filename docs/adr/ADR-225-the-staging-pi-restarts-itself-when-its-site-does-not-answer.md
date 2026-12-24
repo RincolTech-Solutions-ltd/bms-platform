@@ -19,10 +19,18 @@ ADR-058 run on the Pi itself, so with no internet they cannot send their alert e
    router is only asked so that the history can say whether it answered.
 3. **It does not restart in a loop.** It never restarts the host in the first 10 minutes of uptime. After a restart of its own it
    waits until the host has been up for an hour. Both are measured by uptime, because the clock can be wrong until the internet is back.
+   - It writes a mark on the disk before a restart, with the id of the boot. The boot that follows takes the mark as its own, so the
+     hour counts for that whole boot, however often the service is stopped and started in it.
+   - If the mark cannot be written, for example on a disk that went read-only, no boot restarts the host before an hour of uptime.
+   - If the restart command fails, the service ends with an error, systemd starts it again and it tries again.
 4. **A running release goes first.** While `state/deploy.lock` is held it waits, for 15 minutes at most.
 5. **Another server tells the owner.** `pi-online-alert` runs each minute on a cloud server away from the home site. It sends one
    WhatsApp message after 10 minutes without an answer, and one when the site is back. The Pi restarts at 5 minutes, so a message
-   normally means that the restart did not help. A message that could not be sent is tried again on the next run.
+   normally means that the restart did not help.
+   - A try is saved before the message goes out. If the state cannot be saved, no message goes out and the run fails: a message each
+     minute is worse than none, and the Pi still restarts itself.
+   - After a try that failed, the next one waits 5 minutes, then 10, 20 and so on, up to 6 hours. A try whose outcome is not known (the
+     bridge answered too late) counts as failed, so a message may come twice, but it is not lost.
 6. **Who gets the message stays out of git.** The recipient and the address of the WhatsApp bridge are in a settings file on that
    server. With no such file the run fails.
 7. **Both are installed by hand** from `deploy/pi-watchdog/`, and a release does not carry them. One of them is for a different
@@ -47,4 +55,5 @@ ADR-058 run on the Pi itself, so with no internet they cannot send their alert e
   report a backup or a drill that is missing. An offline drill and an import rehearsal do hold the lock, and are cut off after the
   15 minutes.
 - Accepted: both run as root, as they were first installed. The alert does not need it and could get a user of its own later.
+- Worse: when the bridge is down for long, the message can come up to 6 hours after the bridge is back.
 - Accepted: nothing watches the alert server for this. If it stops, no message comes; the Pi still restarts itself.

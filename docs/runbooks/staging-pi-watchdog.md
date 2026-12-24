@@ -5,7 +5,7 @@
 
 | Piece | Runs on | What it does |
 |---|---|---|
-| `pi-net-watchdog` (service) | The staging Pi | Opens the public `/version` page every 30 seconds. After 5 minutes without a 200 it restarts the Pi. Not in the first 10 minutes of uptime, not before an hour of uptime after its own restart, and it waits up to 15 minutes for a running release |
+| `pi-net-watchdog` (service) | The staging Pi | Opens the public `/version` page every 30 seconds. After 5 minutes without a 200 it restarts the Pi. Not in the first 10 minutes of uptime, not before an hour of uptime after its own restart (stopping and starting the service does not change that), and it waits up to 15 minutes for a running release |
 | `pi-online-alert` (service and timer) | Another server, away from the home site | Checks the same page each minute. Sends the owner one WhatsApp message after 10 minutes offline, and one when it is back |
 
 The files are in `deploy/pi-watchdog/`. A release does not install or update them: do it by hand, from a checkout of `main`.
@@ -27,6 +27,10 @@ sudo systemctl daemon-reload
 sudo systemctl enable pi-net-watchdog
 sudo systemctl restart pi-net-watchdog
 ```
+
+An update keeps the hour after a restart of its own. **Only the version of 24 December 2026 does not:** it deleted its mark when it
+started. When you replace that one, first look at the last line of `/var/lib/pi-net-watchdog/history.log` (no file: no restart yet) and
+wait until the Pi has been up for an hour if the last restart was its own.
 
 Check that it works:
 
@@ -92,14 +96,26 @@ rm -r /tmp/pi-online-alert-try
 | Question | Where |
 |---|---|
 | When did the Pi restart itself, and did the router answer? | `cat /var/lib/pi-net-watchdog/history.log` on the Pi. One line for each restart of its own; the file is not there before the first one |
-| What has the watchdog seen? | `journalctl -u pi-net-watchdog --no-pager` on the Pi: "no answer", "answers again after", "a release is running" |
-| Is the Pi online now, seen from outside? | `cat /var/lib/pi-online-alert/state.json` on the alert server. `since` is there only while it is offline, `told` when the message went out |
-| Did a message fail? | `journalctl -u pi-online-alert.service` on the alert server: "send failed" |
+| What has the watchdog seen? | `journalctl -u pi-net-watchdog --no-pager` on the Pi: "no answer", "answers again after", "a release is running", "cannot write", "the restart command failed" |
+| Is the Pi online now, seen from outside? | `cat /var/lib/pi-online-alert/state.json` on the alert server. `since` is there while it is offline, `told` is true when the bridge said the message was sent, `tries` counts the tries, and `back` is there while the "back online" message still has to go out |
+| Did a message fail? | `journalctl -u pi-online-alert.service` on the alert server: "send failed", or "the state cannot be saved" |
 
 The time in `history.log` can be wrong when the Pi started without internet.
 
 A line says "router does not answer": the Pi had lost the home network. "Router answers": the home internet, the tunnel, Cloudflare or
 the API was the cause.
+
+**"cannot write" on the Pi:** the state folder cannot be written, usually because the SD card is failing and the disk went read-only.
+The watchdog then restarts the host only after an hour of uptime, in every boot. Check the disk (`findmnt /`, `journalctl -k`).
+
+**When a message is not sent, or its outcome is not known.** The bridge can deliver a message and still answer too late (after 20
+seconds). The alert then cannot know, and it chooses to try again: **the same message may come more than once, but it is not lost.** The
+next try waits 5 minutes, then 10, 20, 40 and so on, up to 6 hours. "Back online" follows any try, also one that failed. To try again
+at once after the bridge is repaired, on the alert server: `rm /var/lib/pi-online-alert/state.json`. The 10 minutes then start again,
+and a "back online" message that was still waiting is dropped.
+
+**"the state cannot be saved" on the alert server:** each run fails and **no message goes out**, because without its state the alert would
+send one each minute. Make room on the disk (`df -h /var/lib`). A state file that is damaged is not a problem: the alert starts afresh.
 
 ## 4. When the message comes
 

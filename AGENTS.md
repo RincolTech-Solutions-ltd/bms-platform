@@ -910,9 +910,10 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   `restore-from-backup.md` sections 5 to 7, `security-incident.md` and `support-and-on-call.md` (owner placeholders to fill).
 - **Built (the staging Pi restarts itself, issue #1483, ADR-225):** host side only, staging only. `deploy/pi-watchdog/`:
   `pi-net-watchdog.sh` (a service on the Pi) restarts the host after 5 minutes without a 200 from the public `/version` page, not in
-  the first 10 minutes of uptime, not before an hour of uptime after its own restart, and waits up to 15 minutes for
-  `state/deploy.lock`; `pi-online-alert.py` (a timer on another server) sends the owner a WhatsApp message after 10 minutes offline
-  and when it is back, its recipient and bridge read from `/etc/pi-online-alert.env`, never from git. Installed by hand, not part of a
+  the first 10 minutes of uptime, not before an hour of uptime after its own restart (for the whole boot, by a mark with the boot id; every boot when
+  the mark cannot be written), and waits up to 15 minutes for `state/deploy.lock`; `pi-online-alert.py` (a timer on another server) sends the owner a WhatsApp message after 10 minutes offline
+  and when it is back, its recipient and bridge read from `/etc/pi-online-alert.env`, never from git; it saves a try before it sends, and waits 5 minutes to 6 hours after a
+  failed one. Installed by hand, not part of a
   release. Tests: `deploy/tests/pi-net-watchdog-test.sh`, `pi-online-alert-test.py` (CI). Runbook `docs/runbooks/staging-pi-watchdog.md`.
 - **Built (backups to a public key, issue #46 item 3, owner decision D121, ADR-129):** host side and the operator's Mac only, no
   migration and no application change. `backup.sh` pipes `pg_dump` into `age` to `BACKUP_AGE_RECIPIENT` and fails before it dumps,

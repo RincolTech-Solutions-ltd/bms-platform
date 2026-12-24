@@ -645,9 +645,11 @@ Staging runs on an ARM64 host that already exists at a Rincol home site: a Raspb
 - **It restarts itself when its site does not answer** (ADR-225, issue #1483). `pi-net-watchdog.service` runs on the host as root,
   outside Docker and `bms.slice`. Every 30 seconds it opens the public `/version` page; after 5 minutes without a 200 it restarts the
   host. Not in the first 10 minutes of uptime, not before an hour of uptime after its own restart, and it waits up to 15 minutes
-  while `state/deploy.lock` is held. Its restarts are in `/var/lib/pi-net-watchdog/history.log`. A restart stops the other workloads
+  while `state/deploy.lock` is held. The hour counts for the whole boot, kept by a mark on the disk with the boot id; if the mark
+  cannot be written, every boot waits the hour. Its restarts are in `/var/lib/pi-net-watchdog/history.log`. A restart stops the other workloads
   of the host too. `pi-online-alert.timer` runs on a separate cloud server each minute and sends the owner one WhatsApp message after
-  10 minutes offline and one when the site is back; the recipient and the bridge are in a settings file there, not in git. Both come
+  10 minutes offline and one when the site is back; the recipient and the bridge are in a settings file there, not in git. A try is saved before
+  the message goes out: with no state to save there is no message, and after a failed try the wait grows from 5 minutes to 6 hours. Both come
   from `deploy/pi-watchdog/`, are installed by hand and are not part of a release: `docs/runbooks/staging-pi-watchdog.md`.
 - **Sizing is for fabricated data** and a handful of testers. Response times on staging do not
   predict production.
