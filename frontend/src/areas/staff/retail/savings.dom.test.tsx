@@ -258,7 +258,7 @@ describe('the savings screen for sales staff', () => {
 
   it('with the switch off has no access and asks nothing of the server', () => {
     open({ ...sales, salespeople_see_savings_amount: false });
-    expect(screen.getByRole('heading', { name: 'Savings' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Shop savings' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Save savings' })).toBeNull();
     expect(savingsSuggestion).not.toHaveBeenCalled();
     expect(listSavings).not.toHaveBeenCalled();

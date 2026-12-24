@@ -67,6 +67,12 @@ rather than an icon that has to be learned.
     are gone; only `LIST_SCREENS` is left, for the lists whose search is joined to the bar. The one exception is a page that two-step
     set-up blocks, which keeps the short header with the way out. The title is one small row under the bar on every page of the shop and
     every settings page. A laptop keeps its bar.
+15. **Amended 2026-12-24 (issue #1412): a page has one name and one home.** Retail, Money and More listed the same pages, some under two
+    names. The menu's and the page's names are now one, the plainest of the two, and no address changed. On a phone, what the tabs Sell, My stock
+    and Money hold is not listed on Retail or More again, and the shop's pages are not on More. A laptop has no tabs, so its menu and its Retail
+    page still list everything, as the drawer does. The help page is always How do I...?, with one question box for the articles, Ask BMS
+    and the figures: the person chooses where a question goes by the button, since a question about figures leaves the phone under other
+    rules (ADR-176) than one about the app (ADR-096). Ask your business (ADR-220) keeps its own box on Home and Insights and is linked from the help.
 
 ## Consequences
 
@@ -76,6 +82,8 @@ after a scroll at 412 by 915 and 393 by 760. A new list gets the header from one
 **Worse:** Refresh and help are two taps on a phone, on every page since decision 14. Correct, the category and
 each shop's quantity are one tap further than on the card. Prices and stock, Items and Categories are reached from the menu on a
 phone, no longer from the top of My stock.
+
+**Worse since decision 15:** someone used to finding Expenses under Retail on a phone now finds it under Money only.
 
 **Watch for:** My stock with no filter and Prices and stock now show a phone the same lines. They should become one screen; that is
 the product owner's choice and is not made here. The search's label is for a screen reader and the words in the field name it on

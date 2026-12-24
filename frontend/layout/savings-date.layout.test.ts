@@ -40,7 +40,7 @@ describe.each([360, 412])('The savings date at %ipx', (width) => {
       await page.getByText(new RegExp(`Sold on ${Number(day.slice(8))} `)).waitFor();
     }
     inside(await page.getByText(/You can enter today or any of the last 7 days/).boundingBox(), 'rules hint');
-    inside(await page.getByRole('link', { name: /Cash summary for/ }).boundingBox(), 'cash summary link');
+    inside(await page.getByRole('link', { name: /Cash book for/ }).boundingBox(), 'cash summary link');
     expect(await page.evaluate(() => document.documentElement.scrollWidth), 'page width').toBeLessThanOrEqual(width);
     await page.close();
   });

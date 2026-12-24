@@ -112,7 +112,7 @@ describe('the header of My stock on a phone', () => {
     expect(screen.queryByRole('checkbox')).toBeNull();
     expect(screen.queryByRole('radio')).toBeNull();
     // The title is for a screen reader; the tab names the screen for everyone else.
-    expect(screen.getByRole('heading', { level: 1, name: 'Stock' }).className).toBe('visually-hidden');
+    expect(screen.getByRole('heading', { level: 1, name: 'My stock' }).className).toBe('visually-hidden');
   });
 
   it('says offline that a shop never loaded is not on this phone, also with a category remembered', async () => {

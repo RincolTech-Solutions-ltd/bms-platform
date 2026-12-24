@@ -207,7 +207,7 @@ describe('recent days for expenses and savings (ADR-137)', () => {
     expect(screen.getByTestId(`${id}-for`).textContent).toMatch(/^Entry for .* \(yesterday\)$/);
     // A recent day asks no reason, and shows a way to its Cash summary.
     expect(screen.queryByText('Why an earlier date')).toBeNull();
-    expect(screen.getByRole('link', { name: /Cash summary for/ })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Cash book for/ })).toBeTruthy();
   });
 
   it('says why when a day older than 7 days is typed, and dates the entry for what it will be', () => {

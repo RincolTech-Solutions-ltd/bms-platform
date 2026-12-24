@@ -64,7 +64,7 @@ void seed().then((names) => {
           <div className="app-shell"><div className="app-content"><div className="nav-layout">
             <div className="nav-layout-main rt">
               <header className="staff-bar"><div className="staff-bar-top"><strong>Test Shop Ntinda</strong></div></header>
-              <h1>{screen === 'restock' ? 'Buy stock' : 'Record a sale'}</h1>
+              <h1>{screen === 'restock' ? 'Buy stock' : 'Sell'}</h1>
               {screen === 'restock' ? <RestockForm /> : <SaleForm branchId={branch} />}
             </div>
           </div></div></div>

@@ -53,7 +53,7 @@ describe('the installed app opened with the data off, through its real service w
 
     const sell = Date.now();
     await coldOpen(page, '(c) deep route /staff/retail/sale', () => page.goto(`${shop.origin}/staff/retail/sale`), worker);
-    await page.getByRole('heading', { name: 'Record a sale', level: 1 }).waitFor({ timeout: OPEN_MS });
+    await page.getByRole('heading', { name: 'Sell', level: 1 }).waitFor({ timeout: OPEN_MS });
     console.log(`(c) deep route offline: the Sell screen in ${Date.now() - sell}ms`);
 
     // (d) Android discarded the page in the background (the owner's video: WhatsApp, then back from recent apps): the app comes
@@ -116,7 +116,7 @@ describe('the installed app opened with the data off, through its real service w
     console.log(`caches cleared, then one start online: More says "${await page.getByTestId('offline-ready').innerText()}"`);
     await dataOff(context, shop);
     await coldOpen(page, 'cold start after the app saved itself again', () => page.goto(`${shop.origin}/staff/retail/sale`), worker);
-    await page.getByRole('heading', { name: 'Record a sale', level: 1 }).waitFor({ timeout: OPEN_MS });
+    await page.getByRole('heading', { name: 'Sell', level: 1 }).waitFor({ timeout: OPEN_MS });
     await context.close();
   });
 
@@ -147,7 +147,7 @@ describe('the installed app opened with the data off, through its real service w
     await coldOpen(page, 'cold start with a deploy cut off', () => page.goto(`${shop.origin}/staff?start=main`), worker);
     await banner(page).waitFor({ timeout: OPEN_MS });
     await coldOpen(page, 'Sell after a deploy cut off', () => page.goto(`${shop.origin}/staff/retail/sale`), worker);
-    await page.getByRole('heading', { name: 'Record a sale', level: 1 }).waitFor({ timeout: OPEN_MS });
+    await page.getByRole('heading', { name: 'Sell', level: 1 }).waitFor({ timeout: OPEN_MS });
     console.log(`a deploy cut off mid-install: Sell opened offline on the build already saved (${await workerSettled(page, 5_000)})`);
     await context.close();
   });
@@ -167,7 +167,7 @@ describe('the installed app opened with the data off, through its real service w
     const nextServed = shop.served.filter((p) => p.endsWith('-next.js')).length;
     await dataOff(context, shop);
     await coldOpen(page, 'Sell on the new build', () => page.goto(`${shop.origin}/staff/retail/sale`), worker);
-    await page.getByRole('heading', { name: 'Record a sale', level: 1 }).waitFor({ timeout: OPEN_MS });
+    await page.getByRole('heading', { name: 'Sell', level: 1 }).waitFor({ timeout: OPEN_MS });
     const scripts = await page.evaluate(() => [...document.querySelectorAll('script[src]')].map((s) => s.getAttribute('src') ?? ''));
     expect(scripts.some((src) => src.endsWith('-next.js')), `the page runs the new build: ${scripts.join(', ')}`).toBe(true);
     console.log(`a deploy with the network on: ${nextServed} files of the new build saved before it took over; Sell opened offline on it`);

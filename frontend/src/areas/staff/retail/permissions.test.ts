@@ -18,7 +18,7 @@ describe('retail permission gating', () => {
     expect(canUse(sales, 'stocktake')).toBe(true);
     // Stock value, even at the selling price, is the owner's figure (ADR-055), so the seller has no Stock value tile.
     // Since V74 the cash book is the till's (ADR-055), so the seeded sales role has no cash book tile.
-    expect(screensFor(sales).map((s) => s.screen)).toEqual(['sale', 'creditSales', 'salesHistory', 'orders', 'usage', 'stock', 'pricesAndStock', 'stocktake', 'transfers', 'stockHealth', 'creditControl', 'catalogue']);
+    expect(screensFor(sales).map((s) => s.screen)).toEqual(['sale', 'buyers', 'creditSales', 'salesHistory', 'orders', 'usage', 'stock', 'pricesAndStock', 'stocktake', 'transfers', 'stockHealth', 'creditControl']);
     expect(canUse(sales, 'transfer')).toBe(false);
   });
 
@@ -51,7 +51,7 @@ describe('retail permission gating', () => {
     expect(only('retail.purchase.create')).toEqual(['restock']);
     expect(only('retail.usage.report')).toEqual(['usage']);
     expect(only('retail.stock.read')).toEqual(['stock', 'transfers', 'stockHealth']);
-    expect(only('retail.profit.read')).toEqual(['profit', 'margins', 'evaluation']);
+    expect(only('retail.profit.read')).toEqual(['evaluation', 'profit', 'margins']);
     expect(only('retail.sale.read')).toEqual(['creditSales', 'salesHistory', 'creditControl']);
     // ADR-055: the sales analysis and the orders report add up everybody's sales, so they are the owner's.
     expect(screensFor({ permissions: ['retail.sale.read', 'retail.sale.all_sellers'] }).map((s) => s.screen)).toContain('salesAnalysis');
@@ -84,8 +84,8 @@ describe('retail permission gating', () => {
     // features on. The tile of a capability (Branch roles) is absent while the capability is off.
     expect(screensFor(admin).map((s) => s.screen)).toEqual(
       [
-        'sale', 'creditSales', 'salesHistory', 'orders', 'ordersReport', 'restock', 'usage', 'stock', 'pricesAndStock', 'stocktake', 'quickAdd', 'transfer', 'transfers', 'valuation', 'profit',
-        'salesAnalysis', 'margins', 'stockHealth', 'creditControl', 'evaluation', 'controls', 'catalogue',
+        'sale', 'buyers', 'creditSales', 'salesHistory', 'orders', 'ordersReport', 'restock', 'usage', 'stock', 'pricesAndStock', 'stocktake', 'quickAdd', 'transfer', 'transfers', 'valuation', 'evaluation', 'profit',
+        'salesAnalysis', 'margins', 'stockHealth', 'creditControl', 'controls', 'catalogue',
         'banking', 'savings', 'expenses', 'withdrawals', 'advances', 'cashSummary', 'momoMatch', 'bankingReport', 'expensesReport', 'expenseSetup',
         // Paying suppliers and what is owed need no capability (issue #557): they pay what Buy stock bought on credit.
         'supplierPayments', 'supplierPayables',
@@ -110,7 +110,7 @@ describe('retail permission gating', () => {
     expect(only('retail.cashbook.read', 'retail.till.close')).toEqual(['cashSummary', 'momoMatch', 'bankingReport', 'expensesReport']);
     expect(only('retail.expense.manage')).toEqual([]);
     expect(only('retail.expense.manage', 'retail.cashbook.read')).toEqual(['bankingReport', 'expensesReport', 'expenseSetup']);
-    expect(only('retail.cashbook.void', 'retail.savings.overwrite', 'retail.profit.read')).toEqual(['profit', 'margins', 'evaluation']);
+    expect(only('retail.cashbook.void', 'retail.savings.overwrite', 'retail.profit.read')).toEqual(['evaluation', 'profit', 'margins']);
   });
 
   it('gives the cashier the cash book screens that record, and none that need profit or setup', () => {
@@ -162,10 +162,10 @@ describe('the shop rows of the staff menu', () => {
 
   it('gives an administrator every row of Today, Stock and Money', () => {
     expect(rows(mockMe('admin'))).toEqual([
-      ['home', ['Home', 'How do I?']],
+      ['home', ['Home', 'How do I...?']],
       ['today', ['Sell', 'Orders']],
       ['stock', ['My stock', 'Prices and stock', 'Buy stock', 'Count stock', 'Quick add', 'Move stock', 'Items and categories']],
-      ['money', ['Cash book', 'Expenses', 'Customers who owe', 'What I owe suppliers', 'Savings and advances']],
+      ['money', ['Cash book', 'Expenses', 'Customers who owe', 'Credit sales', 'What I owe suppliers', 'Shop savings', 'Advances']],
       ['prices', []],
       ['wholesale', []],
       ['lending', []],
@@ -175,10 +175,10 @@ describe('the shop rows of the staff menu', () => {
 
   it('gives a cashier the cash book rows their permissions allow', () => {
     expect(rows(mockMe('cashier'))).toEqual([
-      ['home', ['Home', 'How do I?']],
+      ['home', ['Home', 'How do I...?']],
       ['today', ['Sell', 'Orders']],
-      ['stock', ['My stock', 'Prices and stock', 'Count stock', 'Items and categories']],
-      ['money', ['Cash book', 'Expenses', 'Customers who owe', 'Savings and advances']],
+      ['stock', ['My stock', 'Prices and stock', 'Count stock']],
+      ['money', ['Cash book', 'Expenses', 'Customers who owe', 'Credit sales', 'Shop savings']],
       ['prices', []],
       ['wholesale', []],
       ['lending', []],
@@ -203,10 +203,10 @@ describe('the shop rows of the staff menu', () => {
   it('gives a seller without the cash book only the rows they may open', () => {
     // ADR-055: the seeded sales role has no cash book.
     expect(rows(mockMe('sales'))).toEqual([
-      ['home', ['Home', 'How do I?']],
+      ['home', ['Home', 'How do I...?']],
       ['today', ['Sell', 'Orders']],
-      ['stock', ['My stock', 'Prices and stock', 'Count stock', 'Items and categories']],
-      ['money', ['Customers who owe']],
+      ['stock', ['My stock', 'Prices and stock', 'Count stock']],
+      ['money', ['Customers who owe', 'Credit sales']],
       ['prices', []],
       ['wholesale', []],
       ['lending', []],

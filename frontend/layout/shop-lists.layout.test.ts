@@ -23,7 +23,7 @@ const LISTS = [
   { name: 'Customers who owe', params: 'page=buyers', empty: 'No customers who owe yet. Tap + to add the first one.' },
   { name: 'Orders', params: 'page=orders', empty: 'No orders here. Take one with New order.' },
   { name: 'Supplier payments', params: 'page=payments', empty: 'No payments to suppliers yet. Tap + to pay a supplier.' },
-  { name: 'Documents', params: 'page=documents', empty: 'No documents found.' },
+  { name: 'Invoices and delivery notes', params: 'page=documents', empty: 'No documents found.' },
   { name: 'Quotations', params: 'page=quotations', empty: 'No quotations here. Tap + to make one.' },
   { name: 'Purchase orders', params: 'page=purchases', empty: 'No purchase orders yet. Tap + to make one.' },
   { name: 'Goods received', params: 'page=receipts', empty: 'No goods have been received yet. Receive them against a purchase order, or tap + for goods without an order.' },
@@ -280,7 +280,7 @@ describe.each([['Buy stock', 'page=buy'], ['Count stock', 'page=count']])('%s', 
 // Issue #1407: the other daily forms. The first box is on top, the amount of a money form on the first screen over the save bar, the bar
 // at most 80px with its words on one line and nothing of the page showing under it, and no error before anything was typed.
 const FORMS = [
-  { name: 'Record a sale', page: 'sell' },
+  { name: 'Sell', page: 'sell' },
   { name: 'Move stock', page: 'move' },
   { name: 'Usage and damage', page: 'usage' },
   { name: 'Quick add', page: 'quick' },
@@ -464,6 +464,26 @@ describe('one spacing and one background for the forms on a phone (issue #1407)'
 });
 
 describe('the help on a phone (issue #1407)', () => {
+  // Issue #1412: one question box, whatever may be asked in it, with at least four common questions whole over the tabs.
+  it.each([
+    [412, 915, '&ask=off'], [360, 760, '&ask=off'],
+    [412, 915, '&net=1'], [360, 760, '&net=1'],
+    [412, 915, '&net=1&figures=1'], [360, 760, '&net=1&figures=1'],
+  ])('has one question box and four common questions on the first screen at %i by %i (%s)', async (width, height, params) => {
+    const page = await browser.newPage({ viewport: { width, height }, hasTouch: true, isMobile: true });
+    await openLayout(page, `layout/shop-lists.html?page=help${params}`, page.getByRole('list', { name: 'Common questions' }));
+    await settle(page.locator('main'));
+    expect(await page.locator('main :is(input, textarea)').count()).toBe(1);
+    expect(await page.getByRole('button', { name: 'Ask', exact: true }).count()).toBe(params.includes('net=1') ? 1 : 0);
+    expect(await page.getByRole('button', { name: 'Get the figure' }).count()).toBe(params.includes('figures=1') ? 1 : 0);
+    const bar = (await page.locator('.tab-bar').boundingBox())?.y ?? 0;
+    const rows = await page.getByRole('list', { name: 'Common questions' }).getByRole('link').evaluateAll((all) => all.map((a) => a.getBoundingClientRect().toJSON() as DOMRect));
+    expect(rows.filter((r) => r.bottom <= bar).length, 'common questions on the first screen').toBeGreaterThanOrEqual(4);
+    for (const r of rows) expect(r.height).toBeGreaterThanOrEqual(48);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+    await page.close();
+  });
+
   it.each([[412, 915], [360, 760]])('starts the answer, and the box to ask in, at most 300px down at %i by %i', async (width, height) => {
     const page = await browser.newPage({ viewport: { width, height }, hasTouch: true, isMobile: true });
     await openLayout(page, 'layout/shop-lists.html?page=answer', page.locator('.help-steps').first());

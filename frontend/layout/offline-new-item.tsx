@@ -63,7 +63,7 @@ void seed().then((catalogue) => {
         <StaffContext.Provider value={{ me, branch }}>
           <OfflineProvider value={offline}>
             <div className="app-shell"><div className="app-content"><main className="rt">
-              <h1>Record a sale</h1>
+              <h1>Sell</h1>
               <SaleForm branchId={branch} />
               <h1>Buy stock</h1>
               <RestockForm />

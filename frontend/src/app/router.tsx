@@ -224,7 +224,7 @@ const retailCatalogueRoute = retailScreen('/catalogue', 'Items and categories').
 const retailProductsRoute = retailScreen('/catalogue/products', 'Items', textParams('category', 'unit', 'price', 'packs')).lazy(() => screenFile(import('../areas/staff/retail/catalogue-products')).then((m) => m.ProductsRoute));
 // Items with sizes and colours (issue #384): under Items, so the trail reads Catalogue, Items, then the item.
 const retailSizesNewRoute = retailScreen('/catalogue/products/sizes/new', 'Add an item with sizes and colours').lazy(() => screenFile(import('../areas/staff/retail/catalogue-variants')).then((m) => m.NewFamilyRoute));
-const retailSizesJoinRoute = retailScreen('/catalogue/products/sizes/join', 'Put items together as sizes').lazy(() => screenFile(import('../areas/staff/retail/catalogue-variants')).then((m) => m.JoinRoute));
+const retailSizesJoinRoute = retailScreen('/catalogue/products/sizes/join', 'Put items together as sizes of one item').lazy(() => screenFile(import('../areas/staff/retail/catalogue-variants')).then((m) => m.JoinRoute));
 const retailSizesRoute = retailScreen('/catalogue/products/sizes/$familyId', 'Sizes and colours').lazy(() => screenFile(import('../areas/staff/retail/catalogue-family')).then((m) => m.FamilyRoute));
 const retailCategoriesRoute = retailScreen('/catalogue/categories', 'Categories').lazy(() => screenFile(import('../areas/staff/retail/catalogue-lists')).then((m) => m.CategoriesRoute));
 // One category with its items and Add an item there (issue #493): under Categories, so the trail reads Catalogue, Categories, then the category.
@@ -275,7 +275,7 @@ const retailReturnsRoute = retailScreen('/returns', 'Customer returns').lazy(() 
 // Issue #1287: `line` is the sale line a Return goods button on a line was pressed for; the form opens with it first.
 const retailReturnNewRoute = retailScreen('/returns/new/$saleId', 'Take goods back', textParams('line')).lazy(() => screenFile(import('../areas/staff/retail/return-new')).then((m) => m.Route));
 const retailReturnRoute = retailScreen('/returns/$returnId', 'Credit note').lazy(() => screenFile(import('../areas/staff/retail/credit-note')).then((m) => m.Route));
-const retailAccountRoute = retailScreen('/accounts/$customerId', 'Account').lazy(() => screenFile(import('../areas/staff/retail/account')).then((m) => m.Route));
+const retailAccountRoute = retailScreen('/accounts/$customerId', 'Customer account').lazy(() => screenFile(import('../areas/staff/retail/account')).then((m) => m.Route));
 // Optional purchasing (ADR-033, issue #198): each route is lazy-loaded and shown only while the purchasing capability is on.
 const retailPurchaseOrdersRoute = retailScreen('/purchase-orders', 'Purchase orders').lazy(() => screenFile(import('../areas/staff/retail/purchase-orders')).then((m) => m.Route));
 const retailReorderRoute = retailScreen('/reorder', 'Running out').lazy(() => screenFile(import('../areas/staff/retail/reorder')).then((m) => m.Route));
@@ -285,7 +285,7 @@ const retailReorderLeadDaysListRoute = retailScreen('/reorder/suppliers', 'Deliv
 const retailReorderLeadDaysRoute = retailScreen('/reorder/suppliers/$supplierId', 'Delivery days').lazy(() => screenFile(import('../areas/staff/retail/reorder')).then((m) => m.LeadDaysRoute));
 const retailPurchaseOrderNewRoute = retailScreen('/purchase-orders/new', 'New purchase order').lazy(() => screenFile(import('../areas/staff/retail/purchase-order-form')).then((m) => m.NewRoute));
 const retailPurchaseOrderRoute = retailScreen('/purchase-orders/$orderId', 'Purchase order').lazy(() => screenFile(import('../areas/staff/retail/purchase-order')).then((m) => m.Route));
-const retailPurchaseOrderEditRoute = retailScreen('/purchase-orders/$orderId/edit', 'Change order').lazy(() => screenFile(import('../areas/staff/retail/purchase-order-form')).then((m) => m.EditRoute));
+const retailPurchaseOrderEditRoute = retailScreen('/purchase-orders/$orderId/edit', 'Change purchase order').lazy(() => screenFile(import('../areas/staff/retail/purchase-order-form')).then((m) => m.EditRoute));
 const retailPurchaseOrderReceiveRoute = retailScreen('/purchase-orders/$orderId/receive', 'Receive goods').lazy(() => screenFile(import('../areas/staff/retail/goods-receive')).then((m) => m.OrderReceiveRoute));
 const retailGoodsReceivedRoute = retailScreen('/goods-received', 'Goods received').lazy(() => screenFile(import('../areas/staff/retail/goods-received')).then((m) => m.Route));
 const retailGoodsReceivedNewRoute = retailScreen('/goods-received/new', 'Receive goods without an order').lazy(() => screenFile(import('../areas/staff/retail/goods-receive')).then((m) => m.BlindRoute));
@@ -386,16 +386,16 @@ const lendingScreen = <P extends string>(path: P, crumb: string) => createRoute(
 const applicationNewRoute = createRoute({
   getParentRoute: () => staffLendingRoute,
   path: '/applications/new',
-  staticData: { crumb: 'New application' },
+  staticData: { crumb: 'New loan application' },
   // The member to start from, as an id (never a phone or an ID number).
   validateSearch: (s: Record<string, unknown>): { memberId?: string } => ({ memberId: typeof s.memberId === 'string' ? s.memberId : undefined }),
 }).lazy(() => screenFile(import('../areas/staff/lending/application-form')).then((m) => m.NewRoute));
-const applicationEditRoute = lendingScreen('/loans/$loanId/edit', 'Change application').lazy(() => screenFile(import('../areas/staff/lending/application-form')).then((m) => m.EditRoute));
+const applicationEditRoute = lendingScreen('/loans/$loanId/edit', 'Change the application').lazy(() => screenFile(import('../areas/staff/lending/application-form')).then((m) => m.EditRoute));
 const appraiseRoute = lendingScreen('/loans/$loanId/appraise', 'Appraise').lazy(() => screenFile(import('../areas/staff/lending/appraise')).then((m) => m.Route));
 const decideRoute = lendingScreen('/loans/$loanId/decide', 'Decision').lazy(() => screenFile(import('../areas/staff/lending/decide')).then((m) => m.Route));
 const savingsRoute = lendingScreen('/savings', 'Savings').lazy(() => screenFile(import('../areas/staff/lending/savings')).then((m) => m.Route));
 const savingsProductsRoute = lendingScreen('/savings/products', 'Savings products').lazy(() => screenFile(import('../areas/staff/lending/savings-products')).then((m) => m.Route));
-const savingsAccountRoute = lendingScreen('/savings/accounts/$accountId', 'Account').lazy(() => screenFile(import('../areas/staff/lending/savings-account')).then((m) => m.Route));
+const savingsAccountRoute = lendingScreen('/savings/accounts/$accountId', 'Savings account').lazy(() => screenFile(import('../areas/staff/lending/savings-account')).then((m) => m.Route));
 const savingsStatementRoute = lendingScreen('/savings/accounts/$accountId/statement', 'Statement').lazy(() =>
   screenFile(import('../areas/staff/lending/savings-statement')).then((m) => m.Route),
 );
@@ -408,13 +408,13 @@ const lendingPerformanceRoute = lendingScreen('/performance', 'How my lending is
 // Issue #1355 (ADR-175): a pasted mobile money statement matched to the lender's loan repayments and savings deposits.
 const lendingMomoMatchRoute = lendingScreen('/momo', 'Check mobile money').lazy(() => screenFile(import('../areas/staff/lending/momo-match')).then((m) => m.Route));
 const existingLoansRoute = lendingScreen('/existing-loans', 'Existing loans').lazy(() => screenFile(import('../areas/staff/lending/existing-loans')).then((m) => m.Route));
-const existingLoansImportRoute = lendingScreen('/existing-loans/import', 'Import').lazy(() =>
+const existingLoansImportRoute = lendingScreen('/existing-loans/import', 'Import existing loans').lazy(() =>
   screenFile(import('../areas/staff/lending/existing-loans-import')).then((m) => m.Route),
 );
 const membersRoute = lendingScreen('/members', 'Members').lazy(() => screenFile(import('../areas/staff/lending/members')).then((m) => m.Route));
-const memberNewRoute = lendingScreen('/members/new', 'New member').lazy(() => screenFile(import('../areas/staff/lending/member-form')).then((m) => m.NewRoute));
+const memberNewRoute = lendingScreen('/members/new', 'Add a member').lazy(() => screenFile(import('../areas/staff/lending/member-form')).then((m) => m.NewRoute));
 const lendingMemberRoute = lendingScreen('/members/$memberId', 'Member').lazy(() => screenFile(import('../areas/staff/lending/member-page')).then((m) => m.Route));
-const memberEditRoute = lendingScreen('/members/$memberId/edit', 'Change details').lazy(() => screenFile(import('../areas/staff/lending/member-form')).then((m) => m.EditRoute));
+const memberEditRoute = lendingScreen('/members/$memberId/edit', 'Change member details').lazy(() => screenFile(import('../areas/staff/lending/member-form')).then((m) => m.EditRoute));
 const collateralRoute = lendingScreen('/collateral', 'Collateral').lazy(() => screenFile(import('../areas/staff/lending/collateral')).then((m) => m.Route));
 const collateralNewRoute = createRoute({
   getParentRoute: () => staffLendingRoute,
@@ -424,7 +424,7 @@ const collateralNewRoute = createRoute({
   validateSearch: (s: Record<string, unknown>): { memberId?: string } => ({ memberId: typeof s.memberId === 'string' ? s.memberId : undefined }),
 }).lazy(() => screenFile(import('../areas/staff/lending/collateral-form')).then((m) => m.NewRoute));
 const collateralItemRoute = lendingScreen('/collateral/$collateralId', 'Item').lazy(() => screenFile(import('../areas/staff/lending/collateral-page')).then((m) => m.Route));
-const collateralEditRoute = lendingScreen('/collateral/$collateralId/edit', 'Change details').lazy(() => screenFile(import('../areas/staff/lending/collateral-form')).then((m) => m.EditRoute));
+const collateralEditRoute = lendingScreen('/collateral/$collateralId/edit', 'Change collateral').lazy(() => screenFile(import('../areas/staff/lending/collateral-form')).then((m) => m.EditRoute));
 const investmentsRoute = lendingScreen('/investments', 'Investments').lazy(() => screenFile(import('../areas/staff/lending/investments')).then((m) => m.Route));
 const investmentNewRoute = lendingScreen('/investments/new', 'New investment').lazy(() => screenFile(import('../areas/staff/lending/investment-new')).then((m) => m.Route));
 const investmentMaturitiesRoute = lendingScreen('/investments/maturities', 'Maturities').lazy(() => screenFile(import('../areas/staff/lending/maturities')).then((m) => m.Route));

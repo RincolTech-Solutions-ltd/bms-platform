@@ -154,7 +154,7 @@ export const ACTIONS: { to: string; label: string; hint: string; may: (me: Me) =
 /**
  * Every screen and main action the session may open, each once. `sells` is useSells, as for the menu. The retail screens come
  * first with their menu names (Buy stock, Count stock, Customers who owe), then the Money page's links, then the menu's areas,
- * Help among them (its line says Ask BMS while `ask`, useAskEnabled, says the business has it on; issue #603).
+ * How do I...? among them (its line speaks of Ask BMS while `ask`, useAskEnabled, says the business has it on; issue #603).
  */
 export function featuresFor(me: Me, { sells, ask = false }: { sells: boolean; ask?: boolean }): Feature[] {
   const retail = showRetail(me);
@@ -208,7 +208,9 @@ export function findFeatures(features: Feature[], term: string): Feature[] {
     const label = wordsOf(feature.label);
     const synonyms = [...label, ...feature.synonyms.flatMap(wordsOf)];
     const all = [...synonyms, ...wordsOf(feature.hint ?? '')];
-    const rank = label.join(' ').startsWith(whole) ? 0 : covers(label, typed) ? 1 : covers(synonyms, typed) ? 2 : covers(all, typed) ? 3 : -1;
+    // "stock" is My stock before Stock moves.
+    const name = label[0] === 'my' && label.length > 1 ? label.slice(1) : label;
+    const rank = label.join(' ').startsWith(whole) || name.join(' ').startsWith(whole) ? 0 : covers(label, typed) ? 1 : covers(synonyms, typed) ? 2 : covers(all, typed) ? 3 : -1;
     if (rank >= 0) ranked.push({ feature, rank, at });
   });
   return ranked.sort((a, b) => a.rank - b.rank || a.at - b.at).map((r) => r.feature);

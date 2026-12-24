@@ -144,10 +144,10 @@ afterEach(() => {
 });
 
 const RETAIL_ONLY: [string, string[]][] = [
-  ['', ['Home', 'How do I?']],
+  ['', ['Home', 'How do I...?']],
   ['Today', ['Sell', 'Orders']],
   ['Stock', ['My stock', 'Prices and stock', 'Buy stock', 'Count stock', 'Quick add', 'Move stock', 'Items and categories']],
-  ['Money', ['Cash book', 'Expenses', 'Customers who owe', 'What I owe suppliers', 'Savings and advances']],
+  ['Money', ['Cash book', 'Expenses', 'Customers who owe', 'Credit sales', 'What I owe suppliers', 'Shop savings', 'Advances']],
   ['Business', ['Retail', 'Controls', 'Business set-up']],
 ];
 
@@ -166,7 +166,7 @@ describe('the groups and their order (issue #564)', () => {
     widthIs(false);
     show(lender);
     expect(groupsOf(sidebar())).toEqual([
-      ['', ['Home', 'How do I?']],
+      ['', ['Home', 'How do I...?']],
       ['Today', ['Approvals']],
       ['Lending', ['Loans', 'Members', 'Check mobile money', 'Insights']],
       ['Business', ['Staff', 'Business set-up']],
@@ -208,7 +208,7 @@ describe('the groups and their order (issue #564)', () => {
     const groups = groupsOf(sidebar());
     expect(groups.map(([heading]) => heading)).toEqual(['', 'Today', 'Stock', 'Money', 'Prices and packs', 'Wholesale', 'Business']);
     expect(groups[4]).toEqual(['Prices and packs', ['Price lists', 'Cartons and boxes']]);
-    expect(groups[5]).toEqual(['Wholesale', ['Credit to shops', 'Quotations', 'Invoices and delivery notes', 'Purchase orders']]);
+    expect(groups[5]).toEqual(['Wholesale', ['Customer accounts', 'Quotations', 'Invoices and delivery notes', 'Purchase orders']]);
     const prices = within(sidebar()).getByRole('group', { name: 'Prices and packs' });
     const priceLists = within(prices).getByRole('link', { name: 'Price lists' });
     expect(priceLists.getAttribute('href')).toBe('/staff/retail/price-lists');
@@ -366,9 +366,9 @@ describe('the menu follows the permissions', () => {
     const scope = { all_branches: true, branch_ids: [] };
     const whole = { ...admin, permissions, permission_scopes: Object.fromEntries(permissions.map((p) => [p, scope])), module_capabilities: { retail: [...new Set(Object.values(SCREEN_CAPABILITY))] } } as Me;
     const shop = staffMenu(whole, { sells: true }).filter((g) => ['today', 'stock', 'money'].includes(g.id));
-    expect(shop.flatMap((g) => g.links).length).toBe(14);
+    expect(shop.flatMap((g) => g.links).length).toBe(16);
     expect(shop.find((g) => g.id === 'stock')?.links.length).toBe(7);
-    expect(shop.find((g) => g.id === 'money')?.links.length).toBe(5);
+    expect(shop.find((g) => g.id === 'money')?.links.length).toBe(7);
   });
 });
 

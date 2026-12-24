@@ -74,12 +74,12 @@ describe('the staff layout wires the tabs', () => {
     // A laptop: on a phone it is in the account menu, under the one-row bar (issue #1412).
     phone(1280);
     start(seller, '/staff/more');
-    await waitFor(() => expect(document.querySelector('.staff-bar .ask-open')?.getAttribute('aria-label')).toBe('How do I?, New'), { timeout: 10000 });
+    await waitFor(() => expect(document.querySelector('.staff-bar .ask-open')?.getAttribute('aria-label')).toBe('How do I...?, New'), { timeout: 10000 });
     cleanup();
     phone();
     start({ ...seller, mfa_required: true, mfa_enabled: false } as Me, '/staff');
     await screen.findByRole('button', { name: /^Menu for / }, { timeout: 10000 });
-    expect(screen.queryByRole('link', { name: /^(Ask BMS|How do I\?)(, New)?$/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: /^How do I\.\.\.\?(, New)?$/ })).toBeNull();
   });
 
   it('puts Sign out in the top bar and draws no tabs while two-step set-up blocks the page (mustSetUp)', async () => {

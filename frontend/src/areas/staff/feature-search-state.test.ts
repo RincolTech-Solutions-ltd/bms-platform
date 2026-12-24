@@ -151,23 +151,23 @@ describe('feature search: what it lists (issue #551)', () => {
 
 describe('feature search: how it matches (issue #551)', () => {
   it('finds the main jobs by their glossary names', () => {
-    expect(labels(admin, 'record a sale')[0]).toBe('Record a sale');
+    expect(labels(admin, 'record a sale')[0]).toBe('Sell');
     expect(labels(admin, 'buy stock')[0]).toBe('Buy stock');
     expect(labels(admin, 'count stock')[0]).toBe('Count stock');
     expect(labels(admin, 'customers who owe')[0]).toBe('Customers who owe');
     expect(labels(admin, 'move stock')[0]).toBe('Move stock');
     expect(labels(cashier, 'expenses')[0]).toBe('Expenses');
-    expect(labels(cashier, 'savings')[0]).toBe('Savings');
+    expect(labels(cashier, 'savings')[0]).toBe('Shop savings');
     expect(labels(everything, 'users')[0]).toBe('Staff');
     expect(labels(admin, 'add an item')[0]).toBe('Add an item');
   });
 
   it('finds them by the everyday words people type, in English and Luganda', () => {
-    expect(labels(seller, 'sell')).toContain('Record a sale');
+    expect(labels(seller, 'sell')).toContain('Sell');
     expect(labels(admin, 'restock')).toContain('Buy stock');
     expect(labels(admin, 'purchase')).toContain('Buy stock');
     expect(labels(cashier, 'spend')).toContain('Expenses');
-    expect(labels(cashier, 'save')).toContain('Savings');
+    expect(labels(cashier, 'save')).toContain('Shop savings');
     expect(labels(admin, 'stock take')).toContain('Count stock');
     expect(labels(admin, 'stocktake')).toContain('Count stock');
     expect(labels(admin, 'debt')).toContain('Customers who owe');
@@ -175,7 +175,7 @@ describe('feature search: how it matches (issue #551)', () => {
     expect(labels(admin, 'product')).toContain('Items');
     expect(labels(everything, 'staff')).toContain('Staff');
     expect(labels(everything, 'abakozi')).toContain('Staff');
-    expect(labels(seller, 'okutunda')).toContain('Record a sale');
+    expect(labels(seller, 'okutunda')).toContain('Sell');
     expect(labels(admin, 'okugula')).toContain('Buy stock');
     expect(labels(admin, 'bbanja')).toContain('Customers who owe');
   });
@@ -192,7 +192,7 @@ describe('feature search: how it matches (issue #551)', () => {
 
   it('puts a name that starts with the words before one found by a synonym or a hint', () => {
     const found = labels(admin, 'stock');
-    expect(found[0]).toBe('Stock');
+    expect(found[0]).toBe('My stock');
     expect(found.indexOf('Stock value')).toBeLessThan(found.indexOf(found.find((l) => !/stock/i.test(l)) ?? 'none'));
   });
 

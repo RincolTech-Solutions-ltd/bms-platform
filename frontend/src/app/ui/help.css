@@ -120,6 +120,40 @@
   min-height: var(--tap);
 }
 
+/* The one question box of the help (issue #1412): as little height as it can, so four common questions stand on the first screen. */
+.help-question form > .sb {
+  margin-bottom: 0;
+}
+
+.help-question label {
+  margin-top: 0;
+}
+
+.help-question .hint {
+  margin-bottom: 0;
+}
+
+/* The line of the search, still read out when it comes, takes no room while it says nothing. */
+.help-question .sb-status:empty {
+  min-height: 0;
+  margin: 0;
+}
+
+.help-question-send {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
+}
+
+/* Side by side while both fit, one under the other with large text. */
+.help-question form .help-question-send > button {
+  flex: 1 1 8.5rem;
+  width: auto;
+  min-height: var(--tap);
+  margin: 0;
+}
+
 /* Ask BMS (issue #20, ADR-096): the answer keeps the line breaks of its numbered steps. */
 .help-answer {
   margin: 0 0 var(--space-3);

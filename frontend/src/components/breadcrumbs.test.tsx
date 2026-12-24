@@ -112,12 +112,12 @@ describe('the route table', () => {
     }
   });
 
-  it('writes the trail of the stock screen as Home, Retail, Stock', async () => {
+  it('writes the trail of the stock screen as Home, Retail, My stock', async () => {
     const router = memory('/staff/retail/stock');
     await router.load();
     const out = renderToStaticMarkup(<RouterContextProvider router={router}><StaffBreadcrumbs /></RouterContextProvider>);
     const names = [...out.matchAll(/<span class="crumb-text">([^<]*)<\/span>|aria-current="page"[^>]*>([^<]*)</g)].map((m) => m[1] ?? m[2]);
-    expect(names).toEqual(['Home', 'Retail', 'Stock']);
+    expect(names).toEqual(['Home', 'Retail', 'My stock']);
   });
 
   it('writes a detail screen as its parent and the generic label until the entity is loaded', async () => {

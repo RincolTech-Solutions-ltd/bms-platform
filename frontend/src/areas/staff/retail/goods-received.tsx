@@ -212,7 +212,7 @@ export function GoodsReceiptPage() {
   const r = receipt.data;
   return (
     <main className="rt rt-wide">
-      <h1>{r?.receipt_no ?? 'Goods received'}</h1>
+      <h1>{r?.receipt_no ?? 'Delivery'}</h1>
       {receipt.isPending && <SkeletonList label="Loading the delivery" />}
       <Problem error={receipt.error} />
       {/* Issue #1145 (ADR-171): the page a saved delivery opens on says how many items it made too cheap to sell. */}

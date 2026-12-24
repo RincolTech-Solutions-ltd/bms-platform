@@ -784,9 +784,9 @@ and no permission.
   wrong format; names and phones by branch and both files refused after the name permission is lost; an officer's pack of their own loans;
   a past period end from the snapshot and refused without it; both files deleted after 30 days; the ready email.
 
-## 14.11 Retail: the profit drill of Business evaluation (issue #1255, ADR-194)
+## 14.11 Retail: the profit drill of What my stock is worth (issue #1255, ADR-194)
 
-Not a report run of the catalogue: a read of the Business evaluation page (`GET /retail/reports/business-evaluation/profit`,
+Not a report run of the catalogue: a read of the What my stock is worth page (`GET /retail/reports/business-evaluation/profit`,
 `retail.profit.read`, chapter 7 section 7.11.20, FR-RET-133). It groups the profit made so far by year, month, ISO week or day on
 the business's own dates, with no day limit, and answers the statement of the range:
 

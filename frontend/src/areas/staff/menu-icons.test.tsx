@@ -76,12 +76,12 @@ function sideMenu(me: Me) {
 }
 
 const AREA_LABELS = [
-  'Home', 'How do I?',
+  'Home', 'How do I...?',
   'Sell', 'Orders', 'Approvals',
   'My stock', 'Prices and stock', 'Buy stock', 'Count stock', 'Quick add', 'Move stock', 'Items and categories',
-  'Cash book', 'Expenses', 'Customers who owe', 'What I owe suppliers', 'Savings and advances',
-  'Loans', 'Members', 'Savings', 'Investments', 'Check mobile money', 'Insights', 'Loan reports',
-  'Retail', 'Controls', 'Staff', 'Receive payments', 'Unallocated payments', 'Payment reconciliation', 'SMS', 'AI assistant', 'Business set-up',
+  'Cash book', 'Expenses', 'Customers who owe', 'Credit sales', 'What I owe suppliers', 'Shop savings', 'Advances',
+  'Loans', 'Members', 'Savings', 'Investments', 'Check mobile money', 'Insights', 'Reports',
+  'Retail', 'Controls', 'Staff', 'Receive payments', 'Unallocated payments', 'Payment reconciliation', 'Text messages', 'AI assistant', 'Business set-up',
   'Download all my data',
   'Notifications', 'Feedback',
 ];

@@ -62,7 +62,7 @@ flushSync(() => createRoot(document.getElementById('root') as HTMLElement).rende
         <div className="app-shell"><div className="app-content"><div className="nav-layout">
           <div className="nav-layout-main rt">
             <header className="staff-bar"><div className="staff-bar-top"><strong>Test Shop Ntinda</strong></div></header>
-            <h1>Record a sale</h1>
+            <h1>Sell</h1>
             {offlinePicker
               ? <OfflineProductPicker branchId={branch} onAdd={(p) => (window as unknown as { added: string[] }).added.push(p.code ?? '')} />
               : <ProductPicker id="sale-search" branchId={branch} showPrice warnStock onAdd={(p) => (window as unknown as { added: string[] }).added.push(p.code ?? '')} />}

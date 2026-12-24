@@ -150,8 +150,8 @@ describe('the one-row bar of a phone list', () => {
     fireEvent.click(within(panel).getByRole('button', { name: 'Refresh' }));
     // Refresh stays open to say how it went.
     expect(panel.hidden).toBe(false);
-    expect(within(panel).getByRole('link', { name: 'Ask about Stock' }).getAttribute('href')).toContain('/staff/help');
-    expect(within(panel).getByRole('link', { name: /^Ask BMS/ })).toBeTruthy();
+    expect(within(panel).getByRole('link', { name: 'Ask about My stock' }).getAttribute('href')).toContain('/staff/help');
+    expect(within(panel).getByRole('link', { name: /^How do I\.\.\.\?/ })).toBeTruthy();
     fireEvent.click(within(panel).getByRole('button', { name: 'Find a screen' }));
     expect(await screen.findByRole('dialog', { name: 'Find a screen' })).toBeTruthy();
     expect(panel.hidden).toBe(true);
@@ -200,7 +200,7 @@ describe('the one-row bar of a phone list', () => {
       const panel = document.querySelector('.top-menu-panel') as HTMLElement;
       expect(within(panel).getByRole('button', { name: 'Refresh' }), path).toBeTruthy();
       // Where an article is about the page: these money forms have none yet.
-      if (!/expenses|withdrawals|advances|supplier-payments|returns|goods-received/.test(path)) expect(within(panel).getByText('How do I?'), path).toBeTruthy();
+      if (!/expenses|withdrawals|advances|supplier-payments|returns|goods-received/.test(path)) expect(within(panel).getByText('How this page works'), path).toBeTruthy();
       cleanup();
       phone = false;
       show(path);

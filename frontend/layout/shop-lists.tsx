@@ -59,7 +59,8 @@ const query = new URLSearchParams(window.location.search);
 document.documentElement.style.fontSize = `${16 * Number(query.get('font') ?? '1')}px`;
 try { localStorage.clear(); } catch { /* a blocked storage starts on the usual list anyway */ }
 onlineManager.setEventListener(() => undefined);
-onlineManager.setOnline(false);
+// ?net=1: the phone has internet, so the question box of Help may ask (issue #1412).
+onlineManager.setOnline(query.get('net') === '1');
 
 const base = mockMe(query.get('role') === 'sales' ? 'sales' : 'admin');
 const me = {

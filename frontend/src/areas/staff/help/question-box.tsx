@@ -85,10 +85,10 @@ export function QuestionBox({ search, count, ask, figures, screen, onAnswered, o
         />
         {error && <p id="help-q-error" role="alert" className="field-error">{error}</p>}
         {(ask || figures !== null) && (
-          <p className="help-question-send">
+          <div className="help-question-send">
             {ask && <BusyButton type="submit" className="rt-primary" busy={help.isPending}>Ask</BusyButton>}
             {figures !== null && <BusyButton type="button" className={ask ? 'btn-ghost' : 'rt-primary'} busy={figure.isPending} onClick={() => send('figure')}>Get the figure</BusyButton>}
-          </p>
+          </div>
         )}
       </form>
       <div aria-live="polite">

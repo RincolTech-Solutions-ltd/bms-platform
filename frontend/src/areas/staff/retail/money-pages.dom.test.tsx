@@ -144,7 +144,7 @@ describe('a money list or report page draws no form (issue #1142)', () => {
     await waitFor(() => expect(document.querySelector('.period-picker')).not.toBeNull());
     expect(find.queryByRole('link', { name: 'Repay an advance' })).toBeNull();
     // The Cash summary link sits under the list, as on the other money lists, never above the period.
-    const summary = find.getByRole('link', { name: 'Cash summary' });
+    const summary = find.getByRole('link', { name: 'Cash book' });
     expect(document.querySelector('.period-picker')?.compareDocumentPosition(summary)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 });
