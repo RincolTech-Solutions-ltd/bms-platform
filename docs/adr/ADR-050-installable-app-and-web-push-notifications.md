@@ -55,7 +55,7 @@ protocol), who may be pushed to and how a device belongs to a person, which even
    iPad and for Chrome on Android before its prompt; and for any other browser, or a page opened inside another app, which browser to
    open (Safari or Chrome) with a button that copies the address.
    - It is **not a block**: "Carry on in the browser", Back and Escape close it.
-   - It asks **once a calendar day per device** (`bms.install.askedOn`), only as Home opens (where a sign-in lands) and before the
+   - It asks **once a calendar day per device**, on the business's calendar (`bms.install.askedOn`), only as Home opens (where a sign-in lands) and before the
      person has touched it. Never on another address, over typed changes, a half made sale, an open sheet, a tour or one about to
      start, a shop's first steps or a two-step set-up, nor while something of the person's is unsent. Where the day cannot be
      remembered it does not ask. While it is up the app's own update waits (ADR-088).

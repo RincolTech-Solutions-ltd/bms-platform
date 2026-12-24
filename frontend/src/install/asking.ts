@@ -1,3 +1,4 @@
+import { businessToday } from '../api/retail';
 import { hasUnsavedWork } from '../app/unsaved-work';
 import { LAYOUT_HOME } from '../areas/staff/layout-choice';
 import { waiting } from '../offline/outbox';
@@ -5,15 +6,13 @@ import { deviceStore, scopeOf, type OfflineStore } from '../offline/store';
 
 // When the install page may ask (issue #1520): once a calendar day on this device, only as Home opens, and never over work.
 
-/** The day the page was last shown on this device, as the phone's calendar has it. */
+/** The day the page was last shown on this device, on the business's calendar. */
 export const ASKED_KEY = 'bms.install.askedOn';
-
-const dayOf = (now: Date): string => `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 
 /** True when the page was shown today, and also when storage is blocked: what cannot be remembered is not asked, or it would be asked at every opening. */
 export function askedToday(now: Date = new Date()): boolean {
   try {
-    return localStorage.getItem(ASKED_KEY) === dayOf(now);
+    return localStorage.getItem(ASKED_KEY) === businessToday(now);
   } catch {
     return true;
   }
@@ -22,7 +21,7 @@ export function askedToday(now: Date = new Date()): boolean {
 /** Remembers today; false when it could not be remembered. */
 export function rememberAsked(now: Date = new Date()): boolean {
   try {
-    localStorage.setItem(ASKED_KEY, dayOf(now));
+    localStorage.setItem(ASKED_KEY, businessToday(now));
     return askedToday(now);
   } catch {
     return false;

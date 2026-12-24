@@ -75,6 +75,17 @@ describe('when the install page asks', () => {
     expect(page()).not.toBeNull();
   });
 
+  it("counts the day on the business's calendar, not the phone's", async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const { askedToday, rememberAsked } = await import('./asking');
+    vi.setSystemTime(new Date('2026-10-28T20:59:00Z'));
+    expect(rememberAsked()).toBe(true);
+    expect(askedToday()).toBe(true);
+    // Midnight in Kampala, still the 28th in UTC.
+    vi.setSystemTime(new Date('2026-10-28T21:01:00Z'));
+    expect(askedToday()).toBe(false);
+  });
+
   it.each(['/staff/retail/sale', '/staff/lending/loans/123', '/staff/setup', '/staff/retail/catalogue'])('never on %s', async (path) => {
     at.path = path;
     await open(SAFARI);
