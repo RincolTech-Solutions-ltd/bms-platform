@@ -909,7 +909,8 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   `bash deploy/tests/monitor-test.sh` (CI, with shellcheck). Runbooks `docs/runbooks/monitoring-and-alerts.md`,
   `restore-from-backup.md` sections 5 to 7, `security-incident.md` and `support-and-on-call.md` (owner placeholders to fill).
 - **Built (one saved Maven repository, issue #1499, ADR-226):** CI only. Backend shard 1 saves `~/.m2/repository` in the GitHub Actions
-  cache as `maven-<hash of backend/pom.xml>`; the four shards and the api image build (`deploy.yml`, build context `m2`) start from it.
+  cache as `maven-<kind of runner>-<hash of backend/pom.xml>`, on a GitHub-hosted runner only; the four shards and the api image build
+  (`deploy.yml`, build context `m2`, this exact `pom.xml` only) start from it. `cache-mode: read` stops a workflow from saving caches.
   `backend/.mvn/maven.config` makes Maven try a refused download (429, 503) 6 times. A build step that shard 1 does not run is not in
   the copy. Runbook `docs/runbooks/deploy.md`, "Maven Central refuses a download".
 - **Built (the staging Pi restarts itself, issue #1483, ADR-225):** host side only, staging only. `deploy/pi-watchdog/`:
@@ -2199,7 +2200,7 @@ package; `internal` is closed. Tables of a vertical are prefixed with its key (`
 
 ## How to run it
 
-Tools: JDK 25 (Temurin), Maven 3.9, Node 20.19 or later, Docker (the backend integration
+Tools: JDK 25 (Temurin), Maven 3.9.5 or later (`backend/.mvn/maven.config` sets retries older ones ignore), Node 20.19 or later, Docker (the backend integration
 tests start PostgreSQL 16 through Testcontainers).
 
 | Command | Does |

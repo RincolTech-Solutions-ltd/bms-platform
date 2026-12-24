@@ -113,10 +113,13 @@ whole suite in one `mvn -B verify`. With three laptop runners, a fourth shard qu
 host's runner takes it.
 
 **Maven files (ADR-226, issue #1499).** The four shards and the api image build start from one saved copy of the Maven repository in
-the GitHub Actions cache, `maven-<hash of backend/pom.xml>`. Only shard 1 saves it, after it passed, because only shard 1 runs
-everything, the Spotless formatter included. When `pom.xml` changes, shard 1 starts empty and the others start from the last copy. A
+the GitHub Actions cache, `maven-<kind of runner>-<hash of backend/pom.xml>`. Only shard 1 saves it, after it passed, because only
+shard 1 runs everything, the Spotless formatter included, and only on a GitHub-hosted runner, because a self-hosted one keeps files that
+earlier pull requests left. When `pom.xml` changes, shard 1 starts empty and the other shards start from the last copy; the image build
+uses only the copy made for exactly its own `pom.xml`. The two on-request jobs read the copy and never save it. A
 normal run fetches nothing from Maven Central; each file a run does fetch shows in the log as `Downloading from central`. A refused
-download (429 or 503) is tried again 6 times over 3 and a half minutes (`backend/.mvn/maven.config`). Runbook: `docs/runbooks/deploy.md`,
+download (429 or 503) is tried again up to 6 times: over 3 and a half minutes, or after the waits Maven Central asks for in
+`Retry-After` (`backend/.mvn/maven.config`, Maven 3.9.5 or later). Runbook: `docs/runbooks/deploy.md`,
 "Maven Central refuses a download".
 
 The documentation guards (`dash-guard`, `adr-citation-guard`, `architecture-model`,
@@ -172,8 +175,11 @@ manual one in `docs/runbooks/sms-setup.md`.
   a time (`max-parallel: 1`) to stay inside the runner's memory cap. The build uses no layer cache: the GitHub
   Actions cache is a hosted service that failed the first real deploy, and a registry cache could carry a layer
   poisoned by any workflow with `packages: write` into a signed image (ADR-040). The api build does start from the Maven repository
-  that shard 1 of `ci.yml` saved on `main` (section 10.3, ADR-226), passed in as the build context `m2`; a pull request or a branch
-  cannot write that copy, and without it the build downloads what it needs.
+  that shard 1 of `ci.yml` saved on `main` (section 10.3, ADR-226), passed in as the build context `m2`; without it
+  the build downloads what it needs. This is a new way into the signed api image: Maven does not check files it already has. A pull
+  request or a branch cannot write the copy, but a job of a run on `main` that may save caches can, whatever its `permissions`: mainly
+  the jobs of `ci.yml`, `deploy.yml` and `help-videos.yml`, which run merged code and its packages. `claude-build.yml` (not active),
+  `sms-sandbox-contract.yml` and `walkthrough-e2e.yml` have `cache-mode: read`, so they cannot. The rest is accepted (ADR-226, issue #1504).
 - **Signing (ADR-018 finding H2, as amended by ADR-040).** The private key lives only in the
   maintainer's Keychain (items `bms-cosign-key`, `bms-cosign-password`); it is no longer a repository
   secret and no runner ever sees it. Each build job writes `image`, `digest` and `revision` in a

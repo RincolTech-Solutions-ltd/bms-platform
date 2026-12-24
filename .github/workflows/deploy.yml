@@ -201,9 +201,10 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      # Issue #1499, ADR-226: the api build starts from the Maven repository that ci.yml saved on main (a cache saved by a pull
-      # request or a branch cannot be read here). The key and the path are ci.yml's. Never required: with no copy, or when the
-      # cache service fails, the folder is empty and Maven downloads what it needs.
+      # Issue #1499, ADR-226: the api build starts from the Maven repository that ci.yml saved on main for exactly this pom.xml (a
+      # cache saved by a pull request or a branch cannot be read here). The key and the path are ci.yml's; no restore-keys, so an
+      # older copy never gets into the signed image. Never required: with no copy, or when the cache service fails, the folder is
+      # empty and Maven downloads what it needs.
       - name: Restore the Maven repository
         id: m2
         if: matrix.image == 'api'
@@ -212,18 +213,17 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ~/.m2/repository
-          key: maven-${{ hashFiles('backend/pom.xml') }}
-          restore-keys: maven-
+          key: maven-${{ runner.environment }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('backend/pom.xml') }}
       - name: Hand it to the image build
         if: matrix.image == 'api'
         env:
           RESTORED: ${{ steps.m2.outputs.cache-matched-key }}
         run: |
-          echo "Maven repository restored from: ${RESTORED:-nothing}"
           # A restore that broke off halfway names no key: start empty rather than from half a copy.
           [ -n "$RESTORED" ] || rm -rf ~/.m2/repository
           mkdir -p ~/.m2/repository maven-cache
           mv ~/.m2/repository maven-cache/repository
+          echo "Maven files handed over: $(find maven-cache/repository -type f | wc -l) (copy: ${RESTORED:-none})"
       # The version and revision labels are what the staging host's puller reads from the
       # `staging` pointer to find the release and the commit of its host files (ADR-018).
       - id: push

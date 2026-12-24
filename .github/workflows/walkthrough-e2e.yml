@@ -41,6 +41,9 @@ on:
 permissions:
   contents: read
 
+# Reads caches, never saves one: what a run on main saves can reach the signed api image (ADR-226).
+cache-mode: read
+
 concurrency:
   group: walkthrough-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true

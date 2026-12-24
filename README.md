@@ -14,7 +14,7 @@ in through mobile money.
 
 Developers and coding agents start with **[AGENTS.md](AGENTS.md)**.
 
-Requirements: JDK 25, Maven 3.9, Node 20.19 or later, Docker.
+Requirements: JDK 25, Maven 3.9.5 or later, Node 20.19 or later, Docker.
 
 ```bash
 make dev      # PostgreSQL 16, one-shot migrate, API, web and a local proxy; seeds the "demo" tenant
