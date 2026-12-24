@@ -163,7 +163,7 @@ it.each([[412, 915], [360, 760]])('lands on the switch the button named, clear o
   await page.close();
 });
 
-it.each([[412, 915], [360, 760]])('lands on Plan and modules and stays on it while the cards above load, until the person moves the page, at %i by %i (issue #1412)', async (width, height) => {
+it.each([[412, 915, 'a wheel'], [360, 760, 'a wheel'], [360, 760, 'focus elsewhere'], [360, 760, 'a scroll with no gesture']] as const)('lands on Plan and modules and stays on it while the cards above load, at %i by %i, until %s (issue #1412)', async (width, height, moves) => {
   const page = await browser.newPage({ viewport: { width, height }, hasTouch: true, isMobile: true });
   // Safari has no scroll anchoring; without it here, only the page itself can hold the place.
   await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.overflowAnchor = 'none'; }));
@@ -179,12 +179,15 @@ it.each([[412, 915], [360, 760]])('lands on Plan and modules and stays on it whi
   expect(under, 'right under the bar').toBeLessThanOrEqual(80);
   expect(await page.evaluate(() => document.activeElement?.id)).toBe('plan');
   // The person takes over: what grows after that moves nothing back.
-  await page.mouse.wheel(0, -300);
+  if (moves === 'a wheel') await page.mouse.wheel(0, -300);
+  else if (moves === 'a scroll with no gesture') await page.evaluate(() => window.scrollBy(0, -300));
+  else await page.evaluate(() => document.querySelector<HTMLElement>('main a[href], main button')?.focus());
   await page.waitForTimeout(200);
   const at = await page.evaluate(() => scrollY);
   await page.evaluate(() => { const more = document.createElement('div'); more.style.height = '200px'; document.querySelector('main')?.append(more); });
   await page.waitForTimeout(200);
   expect(await page.evaluate(() => scrollY)).toBe(at);
+  expect((await page.locator('#plan').boundingBox())?.y ?? 0, 'the person has moved off the section').toBeGreaterThan((plan?.y ?? 0) + 100);
   await page.close();
 });
 

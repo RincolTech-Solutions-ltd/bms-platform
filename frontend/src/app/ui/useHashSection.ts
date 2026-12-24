@@ -23,19 +23,45 @@ const MOVES = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
 
 /**
  * Keeps the section where the page landed on it while the cards above it load and grow (issue #1412): not every browser does this
- * by itself (Safari has no scroll anchoring). It lets go as soon as the person touches, scrolls or types.
+ * by itself (Safari has no scroll anchoring). It lets go as soon as the person touches, scrolls or types. A screen reader's
+ * gesture or a tap on the phone's status bar may send none of those events, so it also lets go when the focus goes outside the
+ * section and on any scroll that is not its own.
  */
-function holdPlace(section: HTMLElement): () => void {
+export function holdPlace(section: HTMLElement): () => void {
   if (typeof ResizeObserver === 'undefined') return () => undefined;
-  const observer = new ResizeObserver(() => section.scrollIntoView({ block: 'start' }));
+  const top = () => section.getBoundingClientRect().top;
+  let scrolled = window.scrollY;
+  let place = top();
+  const observer = new ResizeObserver(() => {
+    section.scrollIntoView({ block: 'start' });
+    scrolled = window.scrollY;
+    place = top();
+  });
+  const onFocus = (e: FocusEvent) => {
+    if (e.target instanceof Node && !section.contains(e.target)) stop();
+  };
+  const onScroll = () => {
+    const y = window.scrollY;
+    // Its own scroll, whose event comes a frame later; or a box inside the page that scrolled.
+    if (Math.abs(y - scrolled) <= 1) return;
+    // The browser's own doing: it kept the section in place (scroll anchoring), or the page got shorter than where it stood.
+    const kept = Math.abs(top() - place) <= 1;
+    const shortened = y < scrolled && y + window.innerHeight >= document.documentElement.scrollHeight - 1;
+    if (kept || shortened) scrolled = y;
+    else stop();
+  };
   const stop = () => {
     clearTimeout(timer);
     observer.disconnect();
     for (const move of MOVES) window.removeEventListener(move, stop, true);
+    window.removeEventListener('focusin', onFocus);
+    window.removeEventListener('scroll', onScroll);
   };
   const timer = setTimeout(stop, HOLD_MS);
   observer.observe(document.body);
   for (const move of MOVES) window.addEventListener(move, stop, { capture: true, passive: true });
+  window.addEventListener('focusin', onFocus);
+  window.addEventListener('scroll', onScroll, { passive: true });
   return stop;
 }
 

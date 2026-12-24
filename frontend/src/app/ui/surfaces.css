@@ -222,24 +222,31 @@ dialog h2 {
 
 .home-list li {
   display: flex;
-  flex-wrap: wrap;
   justify-content: space-between;
-  gap: var(--space-1) var(--space-3);
+  gap: var(--space-3);
   overflow-wrap: anywhere;
-}
-
-/* The words keep at least this much of the row. When the amount, which never breaks, does not fit beside them (large text, or
-   the phone's own wider letters while ours load), it goes under them, never off the side of the page (issue #1493). */
-.home-list li > :first-child:not(:only-child) {
-  flex: 1 1 8rem;
 }
 
 /* The amount beside its words. Words that stand alone wrap like any others (issue #1371). */
 .home-list li > span:last-child:not(:only-child) {
-  margin-inline-start: auto;
   font-weight: var(--weight-semibold);
   text-align: end;
   white-space: nowrap;
+}
+
+/* Loans to watch only (issue #1493): its words are whole sentences. When the amount, which never breaks, does not fit beside
+   them (large text, or the phone's own wider letters while ours load), it goes under them, never off the side of the page. */
+.home-list-sentences li {
+  flex-wrap: wrap;
+  row-gap: var(--space-1);
+}
+
+.home-list-sentences li > span:first-child {
+  flex: 1 1 8rem;
+}
+
+.home-list-sentences li > span:last-child {
+  margin-inline-start: auto;
 }
 
 /* Ask your business (issue #1393): a box, a few questions to begin with, and answers in short lines, each row that opens
