@@ -36,6 +36,23 @@ export function branchLabel(b: BranchChoice | undefined): string {
 }
 
 /**
+ * The label of a branch in two parts, its name and its code (" (BR1)", empty when the label has none). Two shops often differ only at
+ * the end of their names, so where there is little room the name gives way and the code never does (issues #1505, #1526).
+ */
+export function branchLabelParts(b: BranchChoice | undefined): [name: string, code: string] {
+  const label = branchLabel(b);
+  const code = ` (${(b?.code ?? '').trim()})`;
+  return label.endsWith(code) ? [label.slice(0, -code.length), code] : [label, ''];
+}
+
+/** A name of more than `most` characters cut in its middle, since its end is what tells it from the next one. */
+export function middleCut(name: string, most: number): string {
+  if (name.length <= most) return name;
+  const end = Math.floor((most - 1) / 2);
+  return `${name.slice(0, most - 1 - end).trimEnd()}…${name.slice(-end).trimStart()}`;
+}
+
+/**
  * The branch the staff area starts on (#103): the stored choice when still allowed (the last one this
  * user picked), else the only branch the user has, else a branch that holds stock (the user's default
  * branch first), else the default branch, but never a head office with nothing on its shelves while

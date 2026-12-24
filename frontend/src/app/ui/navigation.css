@@ -136,7 +136,9 @@
   flex: 1 1 0;
   min-width: 0;
   min-height: var(--tap);
-  border-radius: var(--radius-control);
+  /* Not a control's corner: the words start at the very edge, and with overflow hidden a round corner would cut their first letters. */
+  border-radius: var(--radius-plain);
+  container: shop / inline-size;
   /* Safari lets the chosen name inside the select laid over it widen the whole page (issue #1395). */
   overflow: hidden;
 }
@@ -170,6 +172,54 @@
   align-items: center;
   gap: var(--space-1);
   font-weight: var(--weight-semibold);
+}
+
+/* The shop with others to tell it from (issue #1526): the name and its code on one line, else the code on a small line of its own,
+   where only the name is cut. */
+.top-title-parts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.3em;
+  min-width: 0;
+}
+
+.top-title-words {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.top-title-code {
+  max-width: 100%;
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+/* Beside Export on a small phone, or in large text: the arrow stands by the name, and the code has the whole width under them. */
+@container shop (max-width: 9rem) {
+  .top-title .top-title-branch:has(> .top-title-parts) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0;
+    font-size: var(--text-sm);
+  }
+
+  .top-title-parts {
+    display: contents;
+  }
+
+  .top-title-parts + .top-title-chevron {
+    grid-area: 1 / 2;
+  }
+
+  .top-title-code {
+    grid-area: 2 / 1 / 3 / -1;
+    font-size: min(var(--text-xs), 18px);
+  }
 }
 
 .top-title-chevron {
@@ -712,28 +762,16 @@ img.menu-shop-logo {
   outline-offset: 2px;
 }
 
-/* A long name takes a second line and its code never gives way: two shops may differ only at the end (issue #1505). */
+/* A long name takes a second line and its code follows the last word, never split and never cut: two shops may differ only at the end
+   (issues #1505, #1526). */
 .menu-shop-branch-name {
-  display: flex;
-  align-items: flex-end;
   min-width: 0;
   line-height: var(--leading-tight);
-}
-
-.menu-shop-branch-words {
-  display: -webkit-box;
-  min-width: 0;
-  overflow: hidden;
   overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
 }
 
 .menu-shop-branch-code {
-  flex: none;
-  max-width: 50%;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
+  white-space: nowrap;
 }
 
 .menu-shop-chevron {

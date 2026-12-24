@@ -6,6 +6,7 @@ import { mockMe } from '../src/api/retail-mock';
 import { StaffContext } from '../src/areas/staff/context';
 import { ASK_STATUS_KEY } from '../src/areas/staff/help/ask';
 import { MenuShop } from '../src/areas/staff/branch-picker';
+import { ExportButton } from '../src/app/ui/ExportButton';
 import { StaffBar } from '../src/areas/staff/route';
 import { OfflineProvider, type Offline } from '../src/offline/offline-context';
 import { TourProvider } from '../src/tour/host';
@@ -18,6 +19,7 @@ import { layoutRouter, trailRouter } from './router';
 // ?font= scales the root font size as a phone's large text setting does. Since issue #605 the bar also holds the sync
 // indicator of a person who sells offline (?sync= online, offline or syncing; ?waiting= the sales queued) and the branch (?branch=).
 // Issue #1505: ?branch= and ?code= name the shop at the top of the side menu, and ?trail=1 stands on Add expense, four pages deep.
+// Issue #1526: ?export=1 puts a page's Export in the phone's bar, and ?shops=1 is a business of one shop.
 // Every name is invented.
 
 const query = new URLSearchParams(window.location.search);
@@ -27,7 +29,8 @@ const owner = mockMe('admin');
 const me = {
   ...owner,
   tours: { 'tours-off': { status: 'dismissed', version: 1 } },
-  branches: (owner.branches ?? []).map((b, i) => (i === 0 ? { ...b, name: query.get('branch') ?? 'Nakawa Market Road Wholesale and Retail Shop', ...(query.get('code') ? { code: query.get('code') } : {}), logo_url: null } : b)),
+  ...(query.get('shops') === '1' ? { all_branches: false } : {}),
+  branches: (owner.branches ?? []).slice(0, Number(query.get('shops') ?? '9')).map((b, i) => (i === 0 ? { ...b, name: query.get('branch') ?? 'Nakawa Market Road Wholesale and Retail Shop', ...(query.get('code') ? { code: query.get('code') } : {}), logo_url: null } : b)),
 } as unknown as Me;
 const branch = me.branches?.[0]?.id ?? null;
 const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
@@ -78,6 +81,7 @@ createRoot(document.getElementById('root') as HTMLElement).render(
               <div className="nav-layout-main">
                 <StaffBar me={me} branch={branch} onBranch={() => undefined} onSignOut={() => undefined} />
                 <PageFigures />
+                {query.get('export') === '1' && <ExportButton exportKey="retail.export.sales" params={{}} what="the sales on screen" />}
               </div>
             </div></div></div>
           </TourProvider>

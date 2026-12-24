@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ALL_BRANCHES, branchLabel, initialBranch, type MeForBranches } from './branch';
+import { ALL_BRANCHES, branchLabel, branchLabelParts, initialBranch, middleCut, type MeForBranches } from './branch';
 
 // #103 and #105 with fabricated branches: a head office that holds no stock and three shops that do.
 const HQ = { id: 'hq', code: 'HQ', name: 'Head Office', is_head_office: true };
@@ -18,6 +18,18 @@ describe('branch label (#105)', () => {
     expect(branchLabel(shops[1])).toBe('Test Shop B (TSB)');
     expect(branchLabel({ code: 'BR9' })).toBe('BR9');
     expect(branchLabel(undefined)).toBe('');
+  });
+
+  it('parts the code from the name, and cuts a long name in its middle (issue #1526)', () => {
+    expect(branchLabelParts(HQ)).toEqual(['Head Office', ' (HQ)']);
+    expect(branchLabelParts({ code: 'second', name: 'SECOND' })).toEqual(['SECOND', '']);
+    expect(branchLabelParts({ code: 'BR9' })).toEqual(['BR9', '']);
+    expect(branchLabelParts(undefined)).toEqual(['', '']);
+    expect(middleCut('Test Shop North', 15)).toBe('Test Shop North');
+    const [north, south] = ['North', 'South'].map((end) => middleCut(`Test Shop Market Street Wholesale and Retail Building ${end}`, 43));
+    expect(north).toBe('Test Shop Market Stre…Retail Building North');
+    expect(south).toMatch(/South$/);
+    expect(north!.length).toBeLessThanOrEqual(43);
   });
 });
 
