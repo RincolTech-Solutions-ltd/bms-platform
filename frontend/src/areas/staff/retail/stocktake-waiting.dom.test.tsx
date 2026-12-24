@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { RetailError, type StockRow, type Stocktake } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
 import { StaffContext } from '../context';
@@ -153,6 +153,23 @@ describe('a count by someone without commit waits for the owner', () => {
     const back = screen.getByTestId('own-count-w3');
     expect(back.textContent).toContain('The owner sent your count back.');
     expect(back.textContent).toContain('Note: Count the soap again');
+  });
+
+  it('folds the counts waiting to one row on a phone, and keeps one sent back whole (issue #1407)', async () => {
+    vi.stubGlobal('matchMedia', (media: string) => ({ matches: media === '(max-width: 719px)', media, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    onTestFinished(() => void vi.unstubAllGlobals());
+    listStock.mockResolvedValue([soap]);
+    ownStocktakes.mockResolvedValue([
+      { ...summary, id: 'w2' },
+      { ...summary, id: 'w3', status: 'sent_back', sent_back_note: 'Count the soap again' },
+      { ...summary, id: 'w5' },
+    ]);
+    openAs(seller());
+    expect((await screen.findByTestId('own-count-w3')).textContent).toContain('Note: Count the soap again');
+    expect(screen.queryByTestId('own-count-w2')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '2 counts waiting for the owner' }));
+    expect(screen.getByTestId('own-count-w2').textContent).toContain('Waiting for the owner');
+    expect(screen.getByTestId('own-count-w5')).toBeTruthy();
   });
 
   it('never tells a blind counter whether their waiting count matches the app', async () => {

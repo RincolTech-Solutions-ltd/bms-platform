@@ -9,7 +9,7 @@ words: mistake, wrong, correct, undo, cancel purchase, void, wrong quantity, wro
 ---
 A purchase is never deleted. You correct it, and then enter it again with the right figures.
 
-1. On **Buy stock**, tap **Past purchases, to correct a mistake** at the top.
+1. On **Buy stock**, tap **Past purchases, to correct a mistake**. On a phone it is at the end of the page, below Save. On a computer it is at the top.
    ![Open Past purchases](fix-a-purchase-1.webp)
 2. Find the purchase by its days, tap **Correct this purchase** and give the reason. The stock, the books and the prices go back. The purchase stays in the list as voided.
    ![Tap Correct this purchase](fix-a-purchase-2.webp)

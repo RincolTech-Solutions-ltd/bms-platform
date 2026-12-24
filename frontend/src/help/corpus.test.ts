@@ -202,8 +202,8 @@ describe('searching the help', () => {
 describe('who sees which article', () => {
   it('shows a seller the selling and branch answers, never the administrator ones', () => {
     const mine = ids(articlesFor(seller));
-    expect(mine).toEqual(expect.arrayContaining(['record-a-sale', 'why-no-sale-at-a-store', 'switch-branch', 'store-or-shop', 'invitation-link-used-or-replaced', 'entry-warnings']));
-    for (const id of ['add-a-branch', 'invite-someone', 'choose-what-needs-approval', 'count-stock', 'buy-stock', 'loan-application']) expect(mine).not.toContain(id);
+    expect(mine).toEqual(expect.arrayContaining(['record-a-sale', 'count-stock', 'why-no-sale-at-a-store', 'switch-branch', 'store-or-shop', 'invitation-link-used-or-replaced', 'entry-warnings']));
+    for (const id of ['add-a-branch', 'invite-someone', 'choose-what-needs-approval', 'buy-stock', 'loan-application']) expect(mine).not.toContain(id);
   });
 
   it('shows a loan officer the loan answers and none of the shop ones', () => {
@@ -664,6 +664,15 @@ describe('the count stock words (issue #629)', () => {
     // Switch branch, Count stock and the warning's Confirm and Change are drawn by the shell, the menu and the entry checks.
     for (const label of labels.filter((l) => !['Switch branch', 'Count stock', 'Confirm', 'Change'].includes(l))) expect(screen + unfinished, label).toMatch(whole(label));
     expect(count.words).toContain('save the count');
+  });
+
+  // Issue #1407: someone who counts for the owner to approve reads how too, and what their button does.
+  it('are for someone who may count but not save to stock as well', () => {
+    const counter = { ...seller, permissions: ['retail.stock.read', 'retail.stocktake.count'] } as Me;
+    expect(articleForScreen('/staff/retail/stocktake', counter)?.id).toBe('count-stock');
+    expect(ids(articlesFor(counter))).toEqual(expect.arrayContaining(['count-stock', 'count-stock-by-size']));
+    for (const id of ['count-stock', 'count-stock-by-size']) expect(articleText(articleById(id)!), id).toContain('If your button says Send to the owner');
+    expect(ids(articlesFor({ ...counter, permissions: ['retail.stock.read'] } as Me))).not.toContain('count-stock');
   });
 
   it('never say Finish for saving a count, in an article, a word a person searches with or the tour', () => {

@@ -6,7 +6,7 @@ import { businessToday, retail } from '../../../api/retail';
 import { createMockRetail, mockMe } from '../../../api/retail-mock';
 import { pickData, pickItem } from '../../../test-utils/item-picker';
 import { StaffContext } from '../context';
-import { Again, CHOOSE_SUPPLIER, RestockForm } from './restock';
+import { Again, CHOOSE_SUPPLIER, RestockForm, RestockPage } from './restock';
 
 // Buy stock with the supplier last (issue #1045, ADR-084 as amended, FR-RET-107): the items and their details come first and the
 // Supplier is the last field, right before Save, which carries the live total (its move onto the shared data picker is #1049);
@@ -19,7 +19,7 @@ vi.setConfig({ testTimeout: 20000 });
 
 vi.mock('@tanstack/react-router', async (original) => {
   const real = await original<typeof import('@tanstack/react-router')>();
-  return { ...real, Link: ({ children, to }: { children: unknown; to: string }) => <a href={to}>{children as never}</a> };
+  return { ...real, useRouterState: () => ({}), useNavigate: () => () => undefined, Link: ({ children, to }: { children: unknown; to: string }) => <a href={to}>{children as never}</a> };
 });
 
 const admin = mockMe('admin');
@@ -218,6 +218,32 @@ describe('Buy stock on a phone starts with the item search (issue #1407)', () =>
     phone(true);
     open(form(true));
     expect(before(day(), search())).toBe(true);
+  });
+
+  it('keeps the day at the top of a draft of an earlier day, and does not move it while it is edited', () => {
+    phone(true);
+    const key = 'draft-of-yesterday';
+    const show = () => open(<StaffContext.Provider value={{ me: owner, branch }}><RestockForm draftName={key} /></StaffContext.Provider>);
+    const change = (value: string) => fireEvent.change(day() as HTMLInputElement, { target: { value } });
+    const today = businessToday();
+    const yesterday = new Date(Date.parse(`${today}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+    show();
+    change(yesterday);
+    expect(before(search(), day())).toBe(true);
+    cleanup();
+    show();
+    expect((day() as HTMLInputElement).value).toBe(yesterday);
+    expect(before(day(), search())).toBe(true);
+    change(today);
+    expect(before(day(), search())).toBe(true);
+  });
+
+  it.each([['after the form on a phone', true], ['over it on a laptop', false]])('has Past purchases %s', async (_where, is) => {
+    phone(is);
+    open(<StaffContext.Provider value={{ me: owner, branch }}><RestockPage /></StaffContext.Provider>);
+    const past = screen.getByRole('link', { name: /^Past purchases/ });
+    expect(before(saveButton(), past)).toBe(is);
+    expect(before(past, search())).toBe(!is);
   });
 
   it('leaves a laptop as it was', () => {

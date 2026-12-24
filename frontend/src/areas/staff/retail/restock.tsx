@@ -319,6 +319,8 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
   const field = <K extends keyof RestockDraft>(k: K) => (v: RestockDraft[K]) => setDraft((d) => ({ ...d, [k]: v }));
   const setSupplierId = field('supplierId');
   const setPurchasedOn = field('purchasedOn');
+  // Issue #1407: read once, when the form opens, so the day never moves while it is edited.
+  const [oldDay] = useState(() => purchasedOn < businessToday());
   const setMethod = field('method');
   const setLines = (f: (ls: RestockLine[]) => RestockLine[]) => setDraft((d) => ({ ...d, lines: f(d.lines) }));
   const suppliers = useQuery({ queryKey: ['retail', 'suppliers'], queryFn: () => retail.listSuppliers() });
@@ -490,8 +492,8 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
   // Issue #812: a delivery kept on the phone is dated when it was made, so no date is asked offline.
   const boughtOn = !entries.offlineMode && <DateField id="bought-on" label="Bought on" entry={dated} value={dated.day} reason={draft.dateReason} onChange={setPurchasedOn} onReason={(dateReason) => setDraft((d) => ({ ...d, dateReason }))} />;
   // Issue #1407: on a phone the first box is the first item, and the day, today already, stands with how it was paid. A purchase
-  // edited or entered again keeps its own day at the top, over the warning about it.
-  const dateLater = phone && !again;
+  // edited or entered again keeps its own day at the top, over the warning about it, and so does a draft of an earlier day.
+  const dateLater = phone && !again && !oldDay;
   return (
     <form
       onSubmit={(e) => { e.preventDefault(); if (!blocked && !save.isPending && !editOffline) entry.check(); }}
