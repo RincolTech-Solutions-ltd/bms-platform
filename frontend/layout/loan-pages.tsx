@@ -80,6 +80,15 @@ const appraisal: LoanAppraisal = {
 const products = [{ id: 'p1', code: 'TEST-MONTHLY', name: 'Test monthly loan', active: true, current_version: { id: 'v1', currency: 'UGX', min_principal_minor: 100_000, max_principal_minor: 50_000_000, min_term_count: 1, max_term_count: 12, term_unit: 'month', repayment_frequency: 'monthly', interest_method: 'flat', interest_rate_bp: 300, rate_unit: 'per_month', guarantors_required: 1, collateral_required: false } }];
 const existing = {
   goLive: async () => ({ go_live_date: today }), list: async () => [], products: async () => products,
+  // What a check answers, so a tap on Check can be followed by another; data-recorded says how many loans a tap recorded.
+  check: async () => ({
+    currency: 'UGX', schedule: [1, 2, 3].map((no) => ({ no, due_date: day(30 * no - 60), principal_due_minor: BIG, interest_due_minor: BIG, paid_minor: 0, unpaid_minor: BIG, status: 'overdue' })),
+    position: { total_outstanding_minor: BIG, principal_outstanding_minor: BIG, arrears_minor: BIG, days_past_due: 32, next_due_date: day(30), total_paid_minor: 0, settled: false },
+  }),
+  record: async () => {
+    document.documentElement.dataset.recorded = String(Number(document.documentElement.dataset.recorded ?? 0) + 1);
+    return { loan_no: 'LN000101' };
+  },
 } as unknown as ExistingLoansApi;
 const applications = {
   get: async () => loan(page === 'appraise' ? 'submitted' : page === 'edit' ? 'draft' : 'appraised'),

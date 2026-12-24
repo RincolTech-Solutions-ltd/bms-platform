@@ -225,6 +225,37 @@ const FORMS = [
   { name: 'Register collateral', page: 'new-collateral', file: 'loan-pages' },
   { name: 'Existing loans', page: 'existing', amount: '#el-principal-minor', file: 'loan-pages' },
 ];
+// Existing loans: the answer is read before the loan is recorded, so a finger that taps Check twice never records it.
+it.each([[412, 915], [360, 760]])('records no old loan by a second tap where Check was pressed, and by one tap on Record after it is read, at %i by %i', async (width, height) => {
+  const page = await browser.newPage({ viewport: { width, height }, hasTouch: true, isMobile: true });
+  await openLayout(page, 'layout/loan-pages.html?page=existing', page.locator('#el-principal-minor'));
+  await page.locator('#el-member-id').fill('M000201');
+  await page.getByRole('button', { name: /M000201/ }).tap();
+  await page.locator('#el-product-id').selectOption('p1');
+  await page.locator('#el-principal-minor').fill('1200000');
+  await page.locator('#el-disbursement-date').fill('2026-01-15');
+  const check = page.locator('.action-bar button');
+  const at = await check.boundingBox();
+  const [x, y] = [(at?.x ?? 0) + (at?.width ?? 0) / 2, (at?.y ?? 0) + (at?.height ?? 0) / 2];
+  const record = page.getByRole('button', { name: 'Record and send for approval' });
+  await page.touchscreen.tap(x, y);
+  await record.waitFor();
+  for (const wait of [0, 400, 1200]) {
+    await page.waitForTimeout(wait);
+    await page.touchscreen.tap(x, y);
+  }
+  expect(await page.locator('html').getAttribute('data-recorded')).toBeNull();
+  const bar = await page.locator('.action-bar').boundingBox();
+  expect(bar?.height ?? Infinity).toBeLessThanOrEqual(80);
+  // The person is at the answer, over the bar; Record is the one brand button, reached at its end.
+  expect((await page.getByRole('heading', { name: 'What it would be' }).boundingBox())?.y ?? Infinity).toBeLessThan((bar?.y ?? 0) / 2);
+  expect(await page.locator('main .rt-primary').count()).toBe(1);
+  await record.tap();
+  await page.getByText(/Recorded LN000101/).waitFor();
+  expect(await page.locator('html').getAttribute('data-recorded')).toBe('1');
+  await page.close();
+});
+
 // The one bar is held to the bottom of the screen on pages that are no form too: their last words can be read over it.
 it.each([
   ['Orders', 'shop-lists.html?page=orders'],
