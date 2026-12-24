@@ -46,26 +46,35 @@ export function waitingWords(c: Pick<StocktakeSummary, 'lines' | 'differences'>)
 }
 
 /** The counter's own counts here: each one waiting for the owner, or sent back with the owner's note. */
-export function OwnCounts({ branchId }: { branchId: string }) {
+export function OwnCounts({ branchId, folded = false }: { branchId: string; /** Those waiting are one row that opens, on a phone (issue #1407). */ folded?: boolean }) {
   const { me } = useStaff();
   // A holder of commit saves to stock, so only a counter whose counts wait has any to show.
   const waits = holdsAt(me, COUNT_STOCK, branchId) && !holdsAt(me, COMMIT_COUNT, branchId);
   const own = useQuery({ queryKey: ownKey(branchId), queryFn: () => retail.ownStocktakes(branchId), enabled: waits });
-  if (!waits || (own.data ?? []).length === 0) return null;
+  const list = own.data ?? [];
+  if (!waits || list.length === 0) return null;
+  const card = (c: StocktakeSummary) => (c.status === 'sent_back' ? (
+    <div key={c.id} className="alert alert-warning" data-testid={`own-count-${c.id}`}>
+      <p><strong>The owner sent your count back.</strong></p>
+      <p>{`Note: ${c.sent_back_note ?? ''}`}</p>
+      <p>Count those items again and send the count.</p>
+    </div>
+  ) : (
+    <div key={c.id} className="alert alert-info" data-testid={`own-count-${c.id}`}>
+      <p><strong>Waiting for the owner</strong></p>
+      <p>{`Your count ${countedWhen(c.created_at, businessZone())} (${waitingWords(c)}). Stock changes when the owner approves it.`}</p>
+    </div>
+  ));
+  // One sent back asks for work, so it is never folded; one waiting asks for nothing.
+  const waiting = list.filter((c) => c.status !== 'sent_back');
   return (
     <section className="stack" aria-label="Your counts" data-testid="own-counts">
-      {(own.data ?? []).map((c) => (c.status === 'sent_back' ? (
-        <div key={c.id} className="alert alert-warning" data-testid={`own-count-${c.id}`}>
-          <p><strong>The owner sent your count back.</strong></p>
-          <p>{`Note: ${c.sent_back_note ?? ''}`}</p>
-          <p>Count those items again and send the count.</p>
-        </div>
-      ) : (
-        <div key={c.id} className="alert alert-info" data-testid={`own-count-${c.id}`}>
-          <p><strong>Waiting for the owner</strong></p>
-          <p>{`Your count ${countedWhen(c.created_at, businessZone())} (${waitingWords(c)}). Stock changes when the owner approves it.`}</p>
-        </div>
-      )))}
+      {folded ? (
+        <>
+          {list.filter((c) => c.status === 'sent_back').map(card)}
+          {waiting.length > 0 && <Folded on label={`${waiting.length} ${waiting.length === 1 ? 'count' : 'counts'} waiting for the owner`}>{waiting.map(card)}</Folded>}
+        </>
+      ) : list.map(card)}
     </section>
   );
 }

@@ -652,3 +652,13 @@ back to what opened it.
     and **Back to the list**, the phone's Back too. A scan opens the item it counted and keeps the Scan box.
     A barcode a hand scanner types into an open count is a scan too (`scanner-typing.ts`): it opens that item, and the count stays as it was.
     Every way out keeps the count as counted, and so does a reload. A laptop keeps the whole sheet.
+
+62. On a phone an entry form starts with the first box a person fills (issue #1407), under the one-row bar of rule 52 (`FORM_SCREENS` in
+    `areas/staff/page-menu.tsx`; Buy stock and Count stock so far) and its title in one small row (`Gate`'s `small`). With no notice to show,
+    the box is at most 300px down at 390 by 800, 412 by 900 and 360 by 760, and with no internet it is still on the first screen. What the form
+    does not need first stands lower: the day, today already, beside how it was paid (a purchase edited or entered again, or a draft of an
+    earlier day, keeps its day at the top), what saving changes right over the save bar and never cut, the help and the pages beside the
+    form after it. Offline words and refusals stay at the top, whole; a count not finished or waiting is one 48px row that opens (`Folded`),
+    and one the owner sent back stays whole. The exception: with no internet and the phone's text at double size the offline words fill the
+    first screen, and the box is a scroll below them. A laptop keeps its layout.
+    `layout/shop-lists.layout.test.ts` measures it.

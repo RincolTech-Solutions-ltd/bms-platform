@@ -769,6 +769,27 @@ describe('one item at a time on a phone', () => {
   const field = (id: string) => document.getElementById(`count-${id}`) as HTMLInputElement;
   const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 
+  it('has the help after the list, and the rule about an empty item over it (issue #1407)', async () => {
+    phone();
+    const row = await screen.findByRole('button', { name: /Test Lamp Three/ });
+    const help = screen.getByText(/^Find or scan each item you count/);
+    const rule = screen.getByText('Tap an item to count it, and leave an item empty if you did not count it.');
+    expect(row.compareDocumentPosition(help) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(rule.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('folds a count not finished to one row, and Finish it opens from there (issue #1407)', async () => {
+    unfinishedStocktakes.mockResolvedValue([{ id: 'st-old', branch_id: 'b', created_at: '2026-10-29T09:00:00Z', lines: 4 }]);
+    getStocktake.mockResolvedValue({ id: 'st-old', status: 'draft', lines: [{ product_id: 'A-1', code: 'A-1', description: 'Test Lamp One', expected_qty: '5.000', counted_qty: '4.000', variance_qty: '-1.000' }] });
+    phone();
+    const fold = await screen.findByRole('button', { name: '1 count not finished' });
+    expect(screen.queryByTestId('unfinished-st-old')).toBeNull();
+    fireEvent.click(fold);
+    fireEvent.click(within(screen.getByTestId('unfinished-st-old')).getByRole('button', { name: 'Finish it' }));
+    expect(await screen.findByRole('heading', { name: 'Review the difference' })).toBeTruthy();
+    expect(getStocktake).toHaveBeenCalledWith('st-old');
+  });
+
   it('shows only the item tapped, goes on in the order of the list, and keeps each count', async () => {
     phone();
     fireEvent.click(await screen.findByRole('button', { name: /^Test Lamp Two/ }));

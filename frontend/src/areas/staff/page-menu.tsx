@@ -34,15 +34,18 @@ const LIST_SCREENS = new Set([
 /** The pages of one loan and one member (issue #1432) and of one item (issue #1472): headed by the name, right under the same bar. */
 const RECORD_SCREENS = /^\/staff\/(?:retail\/items\/[^/]+|lending\/(?:loans\/[^/]+(?:\/(?:edit|appraise|decide))?|members\/(?!new$)[^/]+))$/;
 
+/** The entry forms whose first box comes first (issue #1407, ui-rules rule 62), under a one-row title. The others follow one by one. */
+const FORM_SCREENS = new Set(['/staff/retail/restock', '/staff/retail/stocktake']);
+
 /** Where a person starts: Home, and the shop's own start page. What needs them today comes right under the same bar. */
 const START_SCREENS = new Set(['/staff', '/staff/retail']);
 
-/** True on a phone, on a start page, a list, a report or a record with the one-row top bar; never while two-step set-up blocks the page. */
+/** True on a phone, on a start page, a list, a report, a form or a record with the one-row top bar; never while two-step set-up blocks the page. */
 export function useListBar(me: Me): boolean {
   const phone = useIsPhone();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const path = pathname.replace(/\/+$/, '');
-  return phone && (LIST_SCREENS.has(path) || REPORT_SCREENS.has(path) || START_SCREENS.has(path) || RECORD_SCREENS.test(path)) && !mustSetUp(me);
+  return phone && (LIST_SCREENS.has(path) || REPORT_SCREENS.has(path) || FORM_SCREENS.has(path) || START_SCREENS.has(path) || RECORD_SCREENS.test(path)) && !mustSetUp(me);
 }
 
 /** True where a list's search follows the bar, with no room of its own between them; every other page stands clear of it. */

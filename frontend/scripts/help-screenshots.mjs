@@ -228,6 +228,8 @@ const SHOTS = {
     async mock(page) {
       // The mock keeps what is saved only until the next page load, so the purchase is saved and its list opened by links.
       await go(page, MOCK, '/staff/retail/restock');
+      // On a phone Past purchases stands after the form, below Save (issue #1407).
+      await shoot(page, 'fix-a-purchase-1.webp', tour(page, 'restock-past'));
       await page.getByLabel('Find an item by name, code or category').first().fill('socket');
       await page.getByRole('option', { name: /Double socket/ }).first().click();
       await page.getByLabel(/^Cost each/).first().fill('8000');
@@ -235,7 +237,6 @@ const SHOTS = {
       await page.getByLabel('Cash', { exact: true }).check();
       await tour(page, 'restock-save').click();
       await page.waitForTimeout(4000);
-      await shoot(page, 'fix-a-purchase-1.webp', tour(page, 'restock-past'));
       await tour(page, 'restock-past').click();
       await page.waitForLoadState('networkidle');
       await shoot(page, 'fix-a-purchase-2.webp', page.getByRole('button', { name: /^Correct purchase/ }).first());
