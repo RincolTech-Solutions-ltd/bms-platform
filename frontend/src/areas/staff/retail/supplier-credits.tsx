@@ -15,7 +15,7 @@ import { PAYABLE_MANAGE, canUse, holdsAt } from './permissions';
 import { Facts, MoreButton, ReasonPanel, StatusBadge, SupplierOwed, useActionKeys, useCursorList } from './purchasing-ui';
 import { showDate } from './transfers';
 import { Gate, Problem, money, useBranchName, useToast } from './ui';
-import { BranchLink, ItemLink } from './screen-link';
+import { AddLink, BranchLink, ItemLink } from './screen-link';
 import { Hint } from '../../../app/ui/Hint';
 import { Amounts } from '../../../components/Amounts';
 import { RetailRefused } from '../switched-off';
@@ -52,7 +52,6 @@ export function SupplierCreditsPage() {
         and what it takes comes off what that invoice leaves you to pay. Start from the invoice itself, or from the button below.
       </Hint>
       <p className="cluster">
-        <Link className="btn rt-primary" to="/staff/retail/supplier-credits/new" data-tour="credit-new">New supplier credit note</Link>
         <Link className="btn-sm" to="/staff/retail/supplier-bills">Supplier invoices</Link>
       </p>
       {list.query.isPending && <p className="loading">Loading</p>}
@@ -75,6 +74,7 @@ export function SupplierCreditsPage() {
         </SearchResults>
       </div>
       <MoreButton list={list} noun="credit notes" />
+      <AddLink to="/staff/retail/supplier-credits/new" label="New supplier credit note" tour="credit-new" />
     </Gate>
   );
 }

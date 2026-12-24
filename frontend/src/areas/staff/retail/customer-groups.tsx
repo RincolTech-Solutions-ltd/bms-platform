@@ -11,6 +11,7 @@ import { Gate, Problem, changeFailureText, requireVersion } from './ui';
 import { WORDS } from '../../../app/glossary';
 import { EmptyChoice, showsEmptyChoice } from '../../../app/ui/EmptyChoice';
 import { useOptionalStaff, useStaff } from '../context';
+import { ActionBar } from '../../../app/ui/ActionBar';
 
 // Customer groups (ADR-033, issue #195): customers that share a price list. A buyer's own list wins over the list of
 // the group; a buyer is put in a group on the Credit buyers page. A group is switched off, never deleted. Each group
@@ -157,8 +158,8 @@ export function CustomerGroups() {
               </select>
             </>
           )}
-          <BusyButton busy={create.isPending} type="submit" className="rt-primary" notReady={name.trim() === ''}>Add group</BusyButton>
           <Problem error={create.error} />
+          <ActionBar><BusyButton busy={create.isPending} type="submit" className="rt-primary" notReady={name.trim() === ''}>Add group</BusyButton></ActionBar>
         </form>
       </AddPanel></div>
       <Problem error={failure && new Error(failure)} />

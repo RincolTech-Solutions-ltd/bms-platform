@@ -56,6 +56,7 @@ import { Hint } from '../../../app/ui/Hint';
 import { ReasonField, reasonGiven, useChangeReasons } from './change-reasons';
 import { useAddressOpen } from '../../../app/back';
 import { Amounts } from '../../../components/Amounts';
+import { ActionBar } from '../../../app/ui/ActionBar';
 
 // Items (#146): list with search, category and active filters; add and edit an item's
 // description, category, unit and whether it is on sale (issue #493: added inside a category, the item
@@ -611,8 +612,10 @@ function ProductFields({ product, live = product, edit, category: fixed, onSaved
         />
       )}
       {!exists && !packError && !isStale(save.error) && <Problem error={save.error ?? check.error} />}
-      <BusyButton busy={busy} type="submit" className="rt-primary" disabled={exists !== null || similar !== null}>{product ? 'Save changes' : 'Add item'}</BusyButton>
-      <button type="button" className="btn-ghost" onClick={onCancel}>Cancel</button>
+      <ActionBar>
+        <button type="button" className="btn-ghost" onClick={onCancel}>Cancel</button>
+        <BusyButton busy={busy} type="submit" className="rt-primary" disabled={exists !== null || similar !== null}>{product ? 'Save changes' : 'Add item'}</BusyButton>
+      </ActionBar>
     </form>
   );
 }
@@ -751,8 +754,10 @@ function PriceFields({ product, edit, onSaved, onCancel }: PriceFormProps & { ed
         {hint && <p role="note" className="alert alert-warning"><Amounts>{hint}</Amounts></p>}
         <ReasonField id="price-reason" label="Why is the price changing?" value={reason} onChange={setReason} asked={reasonsAsked} />
         <Problem error={isStale(save.error) ? null : save.error} />
-        <BusyButton busy={save.isPending} type="submit" className="rt-primary" notReady={!valid}>Save the new price</BusyButton>
-        <button type="button" className="btn-ghost" onClick={onCancel}>Cancel</button>
+        <ActionBar>
+          <button type="button" className="btn-ghost" onClick={onCancel}>Cancel</button>
+          <BusyButton busy={save.isPending} type="submit" className="rt-primary" notReady={!valid}>Save the new price</BusyButton>
+        </ActionBar>
       </form>
       <h2>Price history</h2>
       {history.isPending && entries.offlineMode && <p className="muted">The price history shows when the phone is back online.</p>}
@@ -953,9 +958,7 @@ export function ProductList({ onEdit, onPrice, onAdd, added }: { onEdit: (id: st
         </div>
       )}
       <p className="cluster">
-        {/* Not a second primary action (rule 6): Quick add sits with the other ways to add, as a plain button. */}
-        {canUse(me, 'quickAdd') && <Link className="btn" to={'/staff/retail/quick-add' as never}>Quick add</Link>}
-        {/* Issue #870: a list of items at once on Import items, beside Quick add. */}
+        {/* Issue #870: a list of items at once on Import items. Quick add is the page's main button, in the bar (issue #1506). */}
         {canUse(me, 'importer') && <Link className="btn" to={'/staff/retail/catalogue/import' as never}>Add many items</Link>}
         {mayAddItems(me) && <button type="button" onClick={onAdd} data-tour="product-add">Add an item</button>}
         {mayAddItems(me) && <SizesLinks />}
@@ -991,7 +994,7 @@ export function ProductList({ onEdit, onPrice, onAdd, added }: { onEdit: (id: st
         />
       ) : shownUnit !== ''
         ? <p className="empty-state">No items use this unit. Choose Show every unit, or give an item this unit with Change.</p>
-        : <p className="empty-state">{phone && mayAddItems(me) ? 'No items found. Tap + to add one, or choose another category.' : 'No items found. Add one with Add an item, or choose another category.'}</p>)}
+        : <p className="empty-state">{phone && mayAddItems(me) ? 'No items found. Add one with Quick add, or choose another category.' : 'No items found. Add one with Add an item, or choose another category.'}</p>)}
       <div data-tour="product-list">
         <SearchResults fetching={finding}>
           {phone ? (
@@ -1005,11 +1008,11 @@ export function ProductList({ onEdit, onPrice, onAdd, added }: { onEdit: (id: st
         </SearchResults>
       </div>
       {page.hasNextPage && <button type="button" onClick={() => void page.fetchNextPage()} disabled={page.isFetchingNextPage || page.isPlaceholderData}>{page.isFetchingNextPage ? 'Loading' : 'Show more items'}</button>}
-      {phone && (mayAddItems(me)
+      {mayAddItems(me)
         // Quick add is what a shop owner uses daily, so it is the one tap; its page leads to Add an item (review of #1424). Whoever may
         // add an item here may use it: both need the same rights.
-        ? <AddButton screen="quickAdd" to="/staff/retail/quick-add" label="Quick add" tour="product-add" holds="product-add-sizes product-join-sizes" />
-        : <p className="hint" data-testid="items-needs-cost">{ADD_NEEDS_COST}</p>)}
+        ? <AddButton screen="quickAdd" to="/staff/retail/quick-add" label="Quick add" {...(phone ? { tour: 'product-add', holds: 'product-add-sizes product-join-sizes' } : {})} />
+        : phone && <p className="hint" data-testid="items-needs-cost">{ADD_NEEDS_COST}</p>}
     </>
   );
 }

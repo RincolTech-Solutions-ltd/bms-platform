@@ -53,6 +53,7 @@ export function SupplierPaymentsPage() {
   const phone = useIsPhone();
   const help = 'Money paid to suppliers. A payment clears the oldest supplier invoices and stock bought on credit first, unless you choose what it pays.';
   const exporting = <ExportButton exportKey="retail.export.supplier_payments" what="the payments on screen" params={{ q: query || undefined, status: status || undefined }} />;
+  const add = <AddButton screen="supplierPayments" to="/staff/retail/supplier-payments/new" label="Pay a supplier" tour="payments-new" />;
   if (phone) {
     const heads: [string, string, string] = [WORDS.paidHow, 'Paid on', 'Amount'];
     return (
@@ -81,7 +82,7 @@ export function SupplierPaymentsPage() {
           <Hint full tour="payments-help">{help}</Hint>
           <ScreenLink screen="supplierPayables" to="/staff/retail/supplier-payables">{WORDS.whatIOweSuppliers}</ScreenLink>
         </ListFoot>
-        <AddButton screen="supplierPayments" to="/staff/retail/supplier-payments/new" label="Pay a supplier" tour="payments-new" />
+        {add}
       </Gate>
     );
   }
@@ -89,7 +90,6 @@ export function SupplierPaymentsPage() {
     <Gate screen="supplierPayments" title="Supplier payments">
       <Hint tour="payments-help">{help}</Hint>
       <p className="cluster">
-        <Link className="btn rt-primary" to="/staff/retail/supplier-payments/new" data-tour="payments-new">Pay a supplier</Link>
         <Link className="btn-sm" to="/staff/retail/supplier-payables">{WORDS.whatIOweSuppliers}</Link>
       </p>
       {list.query.isPending && <p className="loading">Loading</p>}
@@ -114,6 +114,7 @@ export function SupplierPaymentsPage() {
         </SearchResults>
       </div>
       <MoreButton list={list} noun="payments" />
+      {add}
     </Gate>
   );
 }

@@ -1,4 +1,3 @@
-import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { PageTitle } from '../../../app/ui/PageFrame';
 import { ListChips, ListFilter, ListHeader, type ListChip } from '../../../app/ui/ListHeader';
@@ -92,7 +91,6 @@ export function LenderList({ id, title, label, placeholder, search, fetching, sh
       <main className="rt ln">
         <PageTitle title={title} />
         {nav}
-        {add && <p><Link to={add.to as never} className="btn rt-primary" data-tour={add.tour}>{add.label}</Link></p>}
         <form role="search" className="ln-search" data-tour={tour} onSubmit={(e) => { e.preventDefault(); search.flush(); }}>
           {box({})}
           {filters}
@@ -101,6 +99,7 @@ export function LenderList({ id, title, label, placeholder, search, fetching, sh
         {summary}
         {shown !== 0 && <Heads names={heads} />}
         {children}
+        {add && <AddLink to={add.to} label={add.label} tour={add.tour} />}
       </main>
     );
   }

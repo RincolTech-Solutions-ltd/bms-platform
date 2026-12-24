@@ -22,6 +22,7 @@ import { LOANS_CREATE, mayApply } from './permissions';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { HelpTip } from '../../../app/ui/HelpTip';
 import { Amounts } from '../../../components/Amounts';
+import { ActionBar } from '../../../app/ui/ActionBar';
 
 // A member's page (FR-MEM-05, FR-MEM-08, FR-MEM-09, FR-MEM-10): who they are, what is missing before their details can be
 // checked, the check itself for staff who may do it, next of kin, documents, the relationship panel, their loans, savings and
@@ -68,18 +69,18 @@ function KycPanel({ member, kinCount, hasIdFront }: { member: MemberRecord; kinC
         <>
           <p>Compare the details with the photo of the ID, then accept or refuse them.</p>
           {!rejecting ? (
-            <p className="cluster">
-              <BusyButton busy={decide.isPending} type="button" className="rt-primary" onClick={() => decide.mutate({ decision: 'verified' })}>Details are correct</BusyButton>
+            <ActionBar>
               <button type="button" className="btn-ghost" onClick={() => setRejecting(true)}>Do not accept</button>
-            </p>
+              <BusyButton busy={decide.isPending} type="button" className="rt-primary" onClick={() => decide.mutate({ decision: 'verified' })}>Details are correct</BusyButton>
+            </ActionBar>
           ) : (
             <div className="stack">
               <label htmlFor="kyc-note">Why are they not accepted</label>
               <textarea id="kyc-note" rows={3} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
-              <p className="cluster">
-                <BusyButton busy={decide.isPending} type="button" className="rt-primary" notReady={note.trim() === ''} onClick={() => decide.mutate({ decision: 'rejected', note: note.trim() })}>Not accepted</BusyButton>
+              <ActionBar>
                 <button type="button" className="btn-ghost" onClick={() => setRejecting(false)}>Cancel</button>
-              </p>
+                <BusyButton busy={decide.isPending} type="button" className="rt-primary" notReady={note.trim() === ''} onClick={() => decide.mutate({ decision: 'rejected', note: note.trim() })}>Not accepted</BusyButton>
+              </ActionBar>
             </div>
           )}
         </>

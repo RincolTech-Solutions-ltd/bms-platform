@@ -3,7 +3,7 @@ import { createLazyRoute, useNavigate, useSearch } from '@tanstack/react-router'
 import { useEffect, useRef } from 'react';
 import { SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
-import { businessToday, retail, type SupplierBill } from '../../../api/retail';
+import { RETAIL_CURRENCY, businessToday, retail, type SupplierBill } from '../../../api/retail';
 import { useStaff } from '../context';
 import { MIN_REASON } from './account-state';
 import {
@@ -14,12 +14,14 @@ import { usePersistedDraft } from './idempotency';
 import { qtyString } from './maths';
 import { qtyWords } from './units-state';
 import { showDate } from './transfers';
-import { Gate, Problem, money } from './ui';
+import { Gate, Problem, buttonAmount, money } from './ui';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { Hint } from '../../../app/ui/Hint';
 import { ReasonField, useChangeReasons } from './change-reasons';
 import { Amounts } from '../../../components/Amounts';
+import { parseMinor } from '../../../components/money';
+import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
 
 // The supplier credit note form (the purchasing capability, issue #199). Choose the supplier invoice the credit note is against, say
 // whether goods are sent back or a price is adjusted, and type, line by line, how many are sent back (or how much is taken off), then
@@ -143,8 +145,9 @@ export function CreditFormView({ form, bill, loadingLines, busy, error, onChange
       <input id="credit-note" value={form.note} maxLength={300} onChange={(e) => onChange({ ...form, note: e.target.value })} />
       {problem && form.billId !== '' && used.length > 0 && <p role="alert" className="rt-flag" data-testid="credit-problem"><Amounts>{problem}</Amounts></p>}
       <Problem error={error} />
-      <BusyButton type="submit" className="rt-primary" busy={busy === true} notReady={problem !== null} data-tour="credit-save">Save credit note</BusyButton>
-
+      <ActionBar>
+        <BusyButton type="submit" className="rt-primary" busy={busy === true} notReady={problem !== null} data-tour="credit-save"><ActionWords amount={buttonAmount(parseMinor(form.total, RETAIL_CURRENCY))}>Save credit note</ActionWords></BusyButton>
+      </ActionBar>
     </form>
   );
 }

@@ -12,6 +12,7 @@ import { flagWords, isCancellable, isSettled, linkTextWords, pollDelay, statusWo
 import { money, parseAmount } from './loan-state';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { Amounts } from '../../../components/Amounts';
+import { ActionBar } from '../../../app/ui/ActionBar';
 
 // "Collect by mobile money or card" on a loan (extras slice A3, issue #216; spec 3.2 and 3.10): staff enter the amount and the
 // payer's mobile number, the screen shows the payment link with a QR code and a copy button, and then follows the payment live. The
@@ -155,9 +156,11 @@ export function CollectForm({ target }: { target: CollectTarget }) {
         aria-invalid={draft.phone !== '' && !looksLikeUgandaMobile(draft.phone)}
       />
       <Problem error={start.error} />
-      <BusyButton busy={start.isPending} type="submit" className="rt-primary" notReady={!valid}>
-        Make the payment link
-      </BusyButton>
+      <ActionBar>
+        <BusyButton busy={start.isPending} type="submit" className="rt-primary" notReady={!valid}>
+          Make the payment link
+        </BusyButton>
+      </ActionBar>
     </form>
   );
 }

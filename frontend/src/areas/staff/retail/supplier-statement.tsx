@@ -15,6 +15,7 @@ import { statementLineWords, statementText } from './payables-state';
 import { Star } from './purchasing-ui';
 import { showDate } from './transfers';
 import { Gate, Problem, Money } from './ui';
+import { ActionBar } from '../../../app/ui/ActionBar';
 
 // A supplier's statement (issue #557, D15): what was owed at the start, each purchase on credit, invoice, payment, void and
 // reversal with the balance after it, and what is owed at the end. Like a customer statement it can be sent: Share uses the
@@ -92,11 +93,11 @@ export function SupplierStatementPage() {
       {statement.data && (
         <>
           <SupplierStatementView statement={statement.data} />
-          <p data-tour="supplier-statement-share">
+          <ActionBar tour="supplier-statement-share">
             <button type="button" className="rt-primary" onClick={() => void shareText(`${WORDS.supplierStatement}: ${name}`, statementText(statement.data))}>
               Share the statement
             </button>
-          </p>
+          </ActionBar>
         </>
       )}
     </Gate>

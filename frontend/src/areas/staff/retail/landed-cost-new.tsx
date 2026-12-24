@@ -18,9 +18,10 @@ import {
 import { qtyWords } from './units-state';
 import { SupplierField, useSuppliers, type SupplierOption } from './purchasing-ui';
 import { showDate } from './transfers';
-import { Gate, Problem, money } from './ui';
+import { Gate, Problem, buttonAmount, money } from './ui';
 import { Hint } from '../../../app/ui/Hint';
 import { Amounts } from '../../../components/Amounts';
+import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
 
 // The landed cost form (the purchasing capability, issue #199). Choose who is owed (the forwarder or agent, one of your supplier
 // rows) and their invoice, type the charges and the total printed on the invoice, choose how to share them over the goods, find the
@@ -182,7 +183,7 @@ export function LandedFormView({ form, suppliers, picker, onChange, onReview }: 
       <label htmlFor="landed-note">Note (optional)</label>
       <input id="landed-note" value={form.note} maxLength={300} onChange={(e) => onChange({ ...form, note: e.target.value })} />
       {problem && <p role="alert" className="rt-flag" data-testid="landed-problem"><Amounts>{problem}</Amounts></p>}
-      <button type="submit" className="rt-primary" disabled={problem !== null} data-tour="landed-review">Review</button>
+      <ActionBar><button type="submit" className="rt-primary" disabled={problem !== null} data-tour="landed-review">Review</button></ActionBar>
     </form>
   );
 }
@@ -209,10 +210,10 @@ export function ReviewPanel({ form, payee, preview, busy, error, onBack, onSave 
       {preview?.total_mismatch && <p role="alert" className="alert alert-danger">The total you typed is not the sum of the charges. Go back and check both against the invoice.</p>}
       {preview && <AllocationTable lines={lines} total={preview.total_minor} received={Object.fromEntries(form.lines.map((l) => [l.receiptLineId, l.received ?? '']))} />}
       <Problem error={error} />
-      <p className="cluster">
-        <BusyButton busy={busy ?? false} type="button" className="rt-primary" disabled={!preview || preview.total_mismatch === true} onClick={onSave}>Save landed cost</BusyButton>
+      <ActionBar>
         <button type="button" /* busy-exempt: going back waits for the save */ className="btn-ghost" onClick={onBack} disabled={busy}>Change something</button>
-      </p>
+        <BusyButton busy={busy ?? false} type="button" className="rt-primary" disabled={!preview || preview.total_mismatch === true} onClick={onSave}><ActionWords amount={buttonAmount(chargesTotal(form))}>Save landed cost</ActionWords></BusyButton>
+      </ActionBar>
     </section>
   );
 }

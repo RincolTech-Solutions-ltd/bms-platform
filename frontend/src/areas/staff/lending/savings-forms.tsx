@@ -8,6 +8,7 @@ import { Problem } from '../retail/ui';
 import { methodWords, money, parseAmount } from './loan-state';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { Amounts } from '../../../components/Amounts';
+import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
 
 // The money forms of a savings account: deposit, withdrawal, closure, reversal and the status
 // changes. Each money form has two steps: the details, then a confirmation that says exactly what
@@ -137,14 +138,14 @@ export function MoneyForm({ account, kind, onDone }: { account: SavingsAccount; 
           ))}
         </ul>
         <Problem error={save.error} />
-        <div className="sv-confirm-actions">
-          <BusyButton busy={save.isPending} type="button" className="rt-primary" onClick={() => save.mutate()}>
-            {`Confirm ${label.toLowerCase()}`}
-          </BusyButton>
+        <ActionBar>
           <button type="button" /* busy-exempt: change waits for the save */ disabled={save.isPending} onClick={() => setConfirming(false)}>
             Change
           </button>
-        </div>
+          <BusyButton busy={save.isPending} type="button" className="rt-primary" onClick={() => save.mutate()}>
+            <ActionWords amount={amountMinor ? money(amountMinor, account.currency) : undefined}>{`Confirm ${label.toLowerCase()}`}</ActionWords>
+          </BusyButton>
+        </ActionBar>
       </section>
     );
   }
@@ -161,9 +162,11 @@ export function MoneyForm({ account, kind, onDone }: { account: SavingsAccount; 
       <MethodChoice name={`${id}-method`} value={draft.method} onChange={(m) => update({ method: m })} />
       <label htmlFor={`${id}-ref`}>Reference (optional)</label>
       <input id={`${id}-ref`} maxLength={100} value={draft.reference} onChange={(e) => update({ reference: e.target.value })} autoComplete="off" />
-      <button type="submit" className="rt-primary btn-block" disabled={!valid}>
-        Review {label.toLowerCase()}
-      </button>
+      <ActionBar>
+        <button type="submit" className="rt-primary" disabled={!valid}>
+          <ActionWords amount={amountMinor ? money(amountMinor, account.currency) : undefined}>{`Review ${label.toLowerCase()}`}</ActionWords>
+        </button>
+      </ActionBar>
       {draft.amount !== '' && (
         <button type="button" className="btn-block" onClick={() => { discard(); save.reset(); }}>Clear this form</button>
       )}

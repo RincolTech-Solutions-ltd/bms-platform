@@ -8,6 +8,7 @@ import { canUse } from './permissions';
 import { showDate } from './transfers';
 import { Gate, Problem, money, useBranchName } from './ui';
 import { Amounts } from '../../../components/Amounts';
+import { ActionBar } from '../../../app/ui/ActionBar';
 
 // Issue #1147 (ADR-175, FR-RET-124): Check mobile money. The person pastes the shop's MTN MoMo or Airtel Money statement (the
 // CSV export as text, or the SMS lines) and the server says, for each payment into the line, whether a sale or payment of
@@ -130,11 +131,11 @@ export function MomoMatchScreen() {
       <div className="stack" data-tour="momo-paste">
         <label htmlFor="momo-text">Paste the MoMo or Airtel Money statement, or copy the payment messages from the phone</label>
         <textarea id="momo-text" rows={8} value={text} spellCheck={false} onChange={(e) => { setText(e.target.value); check.reset(); }} />
-        <p className="cluster">
-          <BusyButton type="button" className="btn btn-primary" busy={check.isPending} disabled={text.trim() === '' || !branch} onClick={() => check.mutate()}>
+        <ActionBar>
+          <BusyButton type="button" className="btn rt-primary" busy={check.isPending} disabled={text.trim() === '' || !branch} onClick={() => check.mutate()}>
             Check
           </BusyButton>
-        </p>
+        </ActionBar>
       </div>
       <Problem error={check.error} />
       {/* The anchor of the tour's result step is drawn before any check, where the answer appears. */}

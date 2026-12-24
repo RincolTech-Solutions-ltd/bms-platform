@@ -53,6 +53,7 @@ export function SupplierBillsPage() {
   const phone = useIsPhone();
   const help = 'A supplier invoice says what a supplier wants to be paid for goods you received. Record it against the goods, and the page checks it against what you ordered and received.';
   const exporting = <ExportButton exportKey="retail.export.supplier_bills" what="the invoices on screen" params={{ q: query || undefined, open_only: openOnly ? 'true' : undefined }} />;
+  const add = <AddButton screen="supplierBills" to="/staff/retail/supplier-bills/new" label="New supplier invoice" tour="bills-new" />;
   if (phone) {
     const heads: [string, string, string] = ['Owed, UGX', 'Due on', 'Total'];
     return (
@@ -81,7 +82,7 @@ export function SupplierBillsPage() {
           <Hint full tour="bills-help">{help}</Hint>
           <ScreenLink screen="supplierPayments" to="/staff/retail/supplier-payments">Supplier payments</ScreenLink>
         </ListFoot>
-        <AddButton screen="supplierBills" to="/staff/retail/supplier-bills/new" label="New supplier invoice" tour="bills-new" />
+        {add}
       </Gate>
     );
   }
@@ -89,7 +90,6 @@ export function SupplierBillsPage() {
     <Gate screen="supplierBills" title="Supplier invoices">
       <Hint tour="bills-help">{help}</Hint>
       <p className="cluster">
-        <Link className="btn rt-primary" to="/staff/retail/supplier-bills/new" data-tour="bills-new">New supplier invoice</Link>
         <Link className="btn-sm" to="/staff/retail/supplier-payments">Supplier payments</Link>
       </p>
       {list.query.isPending && <p className="loading">Loading</p>}
@@ -112,6 +112,7 @@ export function SupplierBillsPage() {
         </SearchResults>
       </div>
       <MoreButton list={list} noun="invoices" />
+      {add}
     </Gate>
   );
 }

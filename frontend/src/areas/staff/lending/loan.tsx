@@ -25,6 +25,7 @@ import { CallButton, StillOwed, borrowerOf } from './loan-top';
 import { PhoneRows } from '../../../app/ui/PhoneRows';
 import { waivable } from './waive-state';
 import { Amounts } from '../../../components/Amounts';
+import { ActionBar } from '../../../app/ui/ActionBar';
 
 // One loan (FR-DIS-04, FR-REP): its status and balances, the schedule with its totals row, and
 // its money events. The actions the session may take on a loan in this status sit under the
@@ -314,10 +315,13 @@ function LoanActions({ actions, open, onChoose, toForm }: { actions: LoanAction[
     </button>
   );
   const menu = phone && others.length > 1;
+  // Issue #1506: the main one stands in the bar at the bottom until its form is open, whose own button takes the bar.
+  const bar = !open && <ActionBar tour={others.length === 0 ? 'loan-actions' : undefined}>{button(main, 'rt-primary', () => requestAnimationFrame(toForm))}</ActionBar>;
+  if (bar && others.length === 0) return bar;
   return (
+    <>
     <div className={menu ? 'ln-actions ln-actions-more' : 'ln-actions'} role="group" aria-label="Actions" data-tour="loan-actions">
-      {/* While a form is open its own button is the main one. */}
-      {button(main, open ? undefined : 'rt-primary')}
+      {open && button(main)}
       {menu ? (
         <>
           <button type="button" aria-haspopup="dialog" onFocus={goOn} onClick={() => setMore(true)}>More</button>
@@ -327,6 +331,8 @@ function LoanActions({ actions, open, onChoose, toForm }: { actions: LoanAction[
         </>
       ) : others.map((a) => button(a))}
     </div>
+    {bar}
+    </>
   );
 }
 

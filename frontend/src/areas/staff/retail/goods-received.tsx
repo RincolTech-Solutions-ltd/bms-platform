@@ -54,6 +54,7 @@ export function GoodsReceivedPage() {
   const phone = useIsPhone();
   const help = 'Each delivery from a supplier is recorded here. Receive against an order from the order itself, or record a delivery that came with no order. A wrong delivery is undone by voiding it and receiving it again correctly. Goods sent back to a supplier are recorded on a supplier credit note. A delivery marked held is waiting for its freight and duty to be added as a landed cost.';
   const exporting = <ExportButton exportKey="retail.export.goods_received" what="the deliveries on screen" params={{ q: query || undefined, status: status || undefined }} />;
+  const add = <AddButton screen="goodsReceived" to="/staff/retail/goods-received/new" label="Receive goods without an order" tour="receipts-new" />;
   if (phone) {
     const heads: [string, string, string] = ['Order', 'Received on', 'Total'];
     return (
@@ -82,7 +83,7 @@ export function GoodsReceivedPage() {
           <Hint full tour="goods-received-help">{help}</Hint>
           <ScreenLink screen="purchaseOrders" to="/staff/retail/purchase-orders">Purchase orders</ScreenLink>
         </ListFoot>
-        <AddButton screen="goodsReceived" to="/staff/retail/goods-received/new" label="Receive goods without an order" tour="receipts-new" />
+        {add}
       </Gate>
     );
   }
@@ -90,7 +91,6 @@ export function GoodsReceivedPage() {
     <Gate screen="goodsReceived" title="Goods received">
       <Hint tour="goods-received-help">{help}</Hint>
       <p className="cluster">
-        <Link className="btn rt-primary" to="/staff/retail/goods-received/new" data-tour="receipts-new">Receive goods without an order</Link>
         <Link className="btn-sm" to="/staff/retail/purchase-orders">Purchase orders</Link>
       </p>
       {list.query.isPending && <p className="loading">Loading</p>}
@@ -115,6 +115,7 @@ export function GoodsReceivedPage() {
       </SearchResults>
       </div>
       <MoreButton list={list} noun="deliveries" />
+      {add}
     </Gate>
   );
 }

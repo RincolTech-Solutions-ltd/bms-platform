@@ -17,6 +17,7 @@ import { Amount, LenderList, ListLoading, RowBody, Rows, joined, sameBranch } fr
 import { showSavings } from './savings-permissions';
 import { Amounts } from '../../../components/Amounts';
 import { RefusedPage, lendingOff } from '../switched-off';
+import { AddLink } from '../retail/screen-link';
 
 // Investments (FR-INV-02, FR-INV-12): find an investment by its account number, the member's
 // number, name or phone, filter by status, and open it; the member tab lists one member's investments.
@@ -163,9 +164,7 @@ export function MemberInvestmentsBody({ memberId }: { memberId: string }) {
         </p>
       )}
       {may(me, INVESTMENTS_OPEN) && (
-        <Link className="btn rt-primary" to="/staff/lending/investments/member/$memberId/new" params={{ memberId }} data-tour="member-investments-new">
-          New investment for this member
-        </Link>
+        <AddLink to={`/staff/lending/investments/member/${memberId}/new`} label="New investment for this member" tour="member-investments-new" />
       )}
       <div data-tour="member-investments-list">
         {waiting && <p className="loading">Loading investments</p>}
