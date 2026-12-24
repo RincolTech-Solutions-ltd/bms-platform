@@ -270,7 +270,8 @@ describe('the shop at the top of the side menu', () => {
       const text = (await row.textContent()) ?? '';
       expect(text.startsWith('Test Shop Market')).toBe(true);
       expect(text.endsWith(`${end} (${code})`)).toBe(true);
-      expect(await row.locator('.menu-shop-branch-code').textContent()).toBe(`(${code})`);
+      // The space before the code is part of the code's element, so the two never touch.
+      expect(await row.locator('.menu-shop-branch-code').textContent()).toBe(` (${code})`);
       drawn.push(text);
       const at = await row.evaluate((el) => {
         const ending = el.querySelector('.menu-shop-branch-code') as HTMLElement;
