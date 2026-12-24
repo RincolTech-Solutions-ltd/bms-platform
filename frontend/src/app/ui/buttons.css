@@ -18,9 +18,9 @@ button,
   gap: var(--space-2);
   min-width: var(--tap);
   min-height: var(--tap);
-  padding: 10px 18px;
+  padding: 10px 20px;
   border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius);
+  border-radius: var(--radius-control);
   background: var(--color-surface);
   color: var(--color-text);
   font: inherit;
@@ -114,7 +114,7 @@ button[aria-disabled='true'],
 }
 
 .btn-sm {
-  padding: 6px 12px;
+  padding: 6px 14px;
   font-size: var(--text-sm);
 }
 
@@ -176,10 +176,10 @@ button[aria-disabled='true'],
  * The spinner takes the last 0.85em of the end padding (0.25em in, 0.6em wide), so a busy button keeps at
  * least 1.1em there and the label never runs under it. --busy-pad-end is the size's own end padding, so a
  * size whose padding already holds the spinner keeps its width. A small busy button (.btn-sm) has the same
- * end padding when idle, so it keeps its width too. A class that sets its own padding sets its own --busy-pad-end too, or it takes 18px.
+ * end padding when idle, so it keeps its width too. A class that sets its own padding sets its own --busy-pad-end too, or it takes 20px.
  */
 .busy-button {
-  --busy-pad-end: 18px;
+  --busy-pad-end: 20px;
 }
 
 .btn-lg.busy-button {
@@ -187,7 +187,7 @@ button[aria-disabled='true'],
 }
 
 .btn-sm.busy-button {
-  --busy-pad-end: 12px;
+  --busy-pad-end: 14px;
 }
 
 .btn-sm.busy-button,

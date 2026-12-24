@@ -164,8 +164,10 @@ describe('the shop and its code in the bar of a phone', () => {
           const text = range.getBoundingClientRect();
           const title = (el.closest('.top-title') as HTMLElement).getBoundingClientRect();
           const words = document.querySelector('.top-title-words') as HTMLElement;
-          return { width: text.width, left: text.left - title.left, right: title.right - text.right, top: text.top - title.top, bottom: title.bottom - text.bottom, words: words.getBoundingClientRect().width, under: text.top - words.getBoundingClientRect().bottom };
+          return { width: text.width, left: text.left - title.left, right: title.right - text.right, top: text.top - title.top, bottom: title.bottom - text.bottom, words: words.getBoundingClientRect().width, under: text.top - words.getBoundingClientRect().bottom, corner: parseFloat(getComputedStyle(el.closest('.top-title') as HTMLElement).borderBottomLeftRadius) };
         });
+        // The title hides what is over its edge, so a control's round corner would cut the first letters.
+        expect(at.corner, 'the corner of the title').toBeLessThanOrEqual(8);
         expect(at.width, 'the code is drawn').toBeGreaterThan(12);
         for (const side of ['left', 'right', 'top', 'bottom'] as const) expect(at[side], `the code is inside the bar's title: ${side}`).toBeGreaterThanOrEqual(-1);
         expect(at.words, 'the name keeps its first letters').toBeGreaterThanOrEqual(40);
@@ -219,6 +221,10 @@ describe('the breadcrumbs in the bar of a laptop', () => {
     [800, 'online', 0, ['Expenses', 'Add expense']],
     [1000, 'online', 0, ALL],
     [1100, 'online', 0, ['Expenses', 'Add expense']],
+    // The longest sync words, just where the controls show their words and where the bar first says how old the figures are.
+    [1100, 'syncing', 3, ['Expenses']],
+    [1250, 'syncing', 3, ['Expenses']],
+    [1280, 'syncing', 3, ['Expenses', 'Add expense']],
     [1366, 'online', 0, ALL],
   ] as const)('can be read at %ipx wide, %s with %i waiting', async (width, sync, waiting, shown) => {
     const page = await browser.newPage({ viewport: { width, height: 800 } });

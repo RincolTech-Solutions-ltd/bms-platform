@@ -29,7 +29,7 @@
   transform: translate(var(--tour-left, 0), var(--tour-top, 0));
   width: var(--tour-width, 0);
   height: var(--tour-height, 0);
-  border-radius: var(--radius);
+  border-radius: var(--radius-container);
   box-shadow: 0 0 0 3px var(--color-surface), 0 0 0 6px var(--color-accent), 0 0 0 100vmax var(--color-scrim);
   pointer-events: none;
 }
@@ -41,7 +41,7 @@
   max-width: 440px;
   margin: 0 auto;
   padding: var(--space-4);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-sheet);
   background: var(--color-surface);
   color: var(--color-text);
   box-shadow: var(--shadow-lg);
@@ -127,7 +127,7 @@
 
 .tour-dots li.is-current {
   width: 24px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   background: var(--color-primary);
 }
 
