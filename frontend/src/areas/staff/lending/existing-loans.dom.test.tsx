@@ -3,8 +3,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactElement } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Me } from '../../../api/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { markRepeatable, type Me } from '../../../api/client';
+import { onAPhone, pressSave } from '../../../test-utils/press-save';
 import { ExistingLoanError, type ExistingLoan, type ExistingLoanImportResult, type ExistingLoansApi } from '../../../api/existing-loans';
 import { LendingApiContext } from '../../../api/lending-context';
 import { createCollateralMock, createMembersMock } from '../../../api/members-mock';
@@ -79,12 +80,12 @@ async function fillTheLoan() {
   type(/^Find the member/, 'Borrower 21');
   fireEvent.click(await screen.findByRole('button', { name: /Test Borrower 21/ }, { timeout: 3000 }));
   await screen.findByRole('option', { name: /LOAN1/ });
-  type('Loan product', 'p1');
-  type('Amount lent', '1,200,000');
-  type('Date the money was given out', '2026-01-15');
+  type(/^Loan product/, 'p1');
+  type(/^Amount lent/, '1,200,000');
+  type(/^Date the money was given out/, '2026-01-15');
   fireEvent.click(screen.getByRole('button', { name: 'Add a repayment' }));
-  type('Date paid', '2026-02-15');
-  type('Amount paid', '520,000');
+  type(/^Date paid/, '2026-02-15');
+  type(/^Amount paid/, '520,000');
   type('Receipt number or note', 'Receipt 101');
 }
 
@@ -122,9 +123,9 @@ describe('recording an existing loan', () => {
     expect(screen.getByText('47')).toBeTruthy();
     expect(screen.getAllByText('2026-03-15').length).toBeGreaterThan(0);
     // A change after the check hides the record button until the loan is checked again.
-    type('Amount paid', '500,000');
+    type(/^Amount paid/, '500,000');
     expect(screen.queryByRole('button', { name: /Record and send/ })).toBeNull();
-    type('Amount paid', '520,000');
+    type(/^Amount paid/, '520,000');
     fireEvent.click(screen.getByRole('button', { name: 'Check' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Record and send for approval' }));
     await screen.findByText(/Recorded LN000101/);
@@ -144,7 +145,7 @@ describe('recording an existing loan', () => {
     await fillTheLoan();
     fireEvent.click(screen.getByRole('button', { name: 'Check' }));
     await screen.findByText(/Record a new loan the usual way/);
-    expect(screen.getByLabelText('Date the money was given out').getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByLabelText(/^Date the money was given out/).getAttribute('aria-invalid')).toBe('true');
     expect(screen.queryByRole('button', { name: /Record and send/ })).toBeNull();
   });
 
@@ -207,5 +208,99 @@ describe('importing existing loans from a file', () => {
     await screen.findByText(/Recorded 1 loans and skipped 0 already in/);
     await waitFor(() => expect(importCsv).toHaveBeenLastCalledWith(expect.any(String), false, expect.any(String)));
     expect(importCsv).toHaveBeenCalledTimes(2);
+  });
+});
+
+// Issue #1407: the form on a phone sends what a laptop sends, no step is skipped, and one press of Check goes to the first wrong box.
+describe('recording an existing loan on a phone (issue #1407)', () => {
+  beforeEach(onAPhone);
+  afterEach(() => vi.unstubAllGlobals());
+  const el = (id: string) => document.getElementById(id) as HTMLElement;
+  const check = () => screen.getByRole('button', { name: 'Check' });
+
+  it.each([
+    ['member', 'el-member-id', 'Choose the member.', async () => { fireEvent.click(screen.getByRole('button', { name: 'Choose another member' })); }],
+    ['product', 'el-product-id', 'Choose the loan product.', async () => type(/^Loan product/, '')],
+    ['amount', 'el-principal-minor', 'Enter the amount lent.', async () => type(/^Amount lent/, 'much')],
+    ['date', 'el-disbursement-date', 'Enter the date the money was given out.', async () => type(/^Date the money was given out/, '')],
+    ['term', 'el-term-count', /^The term is a whole number/, async () => type(/^Term/, '1.5')],
+    ['agreed amount', 'el-agreed-total-minor', /^Enter the amount to repay/, async () => type(/^Amount the borrower agreed/, 'x')],
+    ['day of a repayment', 'el-repayments[0].value-date', 'Enter the date it was paid.', async () => type(/^Date paid/, '')],
+    ['amount of a repayment', 'el-repayments[0].amount-minor', 'Enter the amount paid.', async () => type(/^Amount paid/, '')],
+  ] as [string, string, string | RegExp, () => Promise<void>][])('one press of Check goes to the wrong %s and says it, sending nothing', async (_what, id, words, spoil) => {
+    const api = fakeApi();
+    mount(<ExistingLoanForm api={api} />);
+    await fillTheLoan();
+    await spoil();
+    pressSave(check(), el('el-register-ref'));
+    expect(document.activeElement).toBe(el(id));
+    expect(el(`${id}-error`).textContent).toMatch(words);
+    expect(api.check).not.toHaveBeenCalled();
+  });
+
+  it('marks the repayment that is wrong when a blank one stands above it, for the form and for the server', async () => {
+    const api = fakeApi({ check: vi.fn(async () => { throw new ExistingLoanError('Refused.', 422, 'validation', { 'repayments[0].value_date': 'After go-live.' }); }) });
+    mount(<ExistingLoanForm api={api} />);
+    await fillTheLoan();
+    // The first row emptied, a second one filled but for its amount: the request has one row, the screen two.
+    for (const label of [/^Date paid/, /^Amount paid/, /^Receipt number/]) type(label, '');
+    fireEvent.click(screen.getByRole('button', { name: 'Add a repayment' }));
+    fireEvent.change(el('el-repayments[1].value-date'), { target: { value: '2026-02-15' } });
+    pressSave(check());
+    expect(document.activeElement).toBe(el('el-repayments[1].amount-minor'));
+    fireEvent.change(el('el-repayments[1].amount-minor'), { target: { value: '520,000' } });
+    await new Promise((r) => setTimeout(r, 20));
+    pressSave(check());
+    await waitFor(() => expect(el('el-repayments[1].value-date-error')?.textContent).toContain('After go-live.'));
+    expect(document.activeElement).toBe(el('el-repayments[1].value-date'));
+    expect(el('el-repayments[0].value-date-error')).toBeNull();
+  });
+
+  it('opens with nothing wrong, checks first, takes the person to the answer, then records what a laptop records', async () => {
+    const run = async () => {
+      const api = fakeApi();
+      mount(<ExistingLoanForm api={api} />);
+      expect(screen.queryByRole('alert')).toBeNull();
+      await fillTheLoan();
+      expect(screen.queryByRole('button', { name: /Record and send/ })).toBeNull();
+      pressSave(check());
+      const answer = await screen.findByText('What it would be');
+      expect(document.activeElement?.contains(answer)).toBe(true);
+      const record = screen.getByRole('button', { name: 'Record and send for approval' });
+      // The second tap of a double tap on Check lands where Record now stands: it records nothing.
+      fireEvent.click(record, { detail: 2 });
+      expect(api.record).not.toHaveBeenCalled();
+      await new Promise((r) => setTimeout(r, 20));
+      fireEvent.click(record, { detail: 1 });
+      await screen.findByText(/Recorded LN000101/);
+      // The next loan starts on a clean form, with nothing said to be wrong.
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect((screen.getByLabelText(/^Amount lent/) as HTMLInputElement).value).toBe('');
+      const sent = { check: vi.mocked(api.check).mock.calls[0]?.[0], record: vi.mocked(api.record).mock.calls[0]?.[0] };
+      cleanup();
+      return sent;
+    };
+    const phone = await run();
+    expect(phone.record).toEqual(phone.check);
+    vi.unstubAllGlobals();
+    expect(phone).toEqual(await run());
+  });
+
+  it('says a dropped check may be tried again, since it saves nothing', async () => {
+    const api = fakeApi({ check: vi.fn(async () => { throw markRepeatable(new TypeError('Failed to fetch')); }) });
+    mount(<ExistingLoanForm api={api} />);
+    await fillTheLoan();
+    pressSave(check());
+    expect((await screen.findByRole('alert')).textContent).toMatch(/then try again\.$/);
+  });
+
+  it('starts with the member, and keeps the go-live date, the import and the loans waiting on the page', async () => {
+    mount(<ExistingLoansPage api={fakeApi()} />);
+    const goLive = await screen.findByText(/The go-live date is 2026-04-01/);
+    const after = (a: Element, b: Element) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(after(screen.getByLabelText(/^Find the member/), goLive)).toBe(true);
+    expect(after(el('el-disbursement-date'), goLive)).toBe(true);
+    expect(after(check(), screen.getByRole('link', { name: /Import many loans/ }))).toBe(true);
+    expect(screen.getByRole('heading', { name: 'Waiting for approval' })).toBeTruthy();
   });
 });

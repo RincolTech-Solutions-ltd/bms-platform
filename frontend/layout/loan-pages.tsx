@@ -1,10 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { RouterContextProvider } from '@tanstack/react-router';
-import type { ReactElement } from 'react';
+import { RouterContextProvider, RouterProvider } from '@tanstack/react-router';
+import type { ComponentType, ReactElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Me } from '../src/api/client';
 import type { InsightsTable } from '../src/api/insights';
 import type { Investment, InvestmentSchedule, InvestmentStatement } from '../src/api/investments';
+import type { ExistingLoansApi } from '../src/api/existing-loans';
 import type { Loan, LoanSchedule } from '../src/api/lending';
 import type { MemberRecord } from '../src/api/members';
 import { createMembersMock } from '../src/api/members-mock';
@@ -23,7 +24,9 @@ import { TourProvider } from '../src/tour/host';
 import { DrillTable } from '../src/areas/staff/insights/page';
 import { AppraiseBody } from '../src/areas/staff/lending/appraise';
 import { DecideBody } from '../src/areas/staff/lending/decide';
-import { EditApplicationBody } from '../src/areas/staff/lending/application-form';
+import { EditApplicationBody, NewRoute as NewApplicationRoute } from '../src/areas/staff/lending/application-form';
+import { NewRoute as NewCollateralRoute } from '../src/areas/staff/lending/collateral-form';
+import { ExistingLoansPage } from '../src/areas/staff/lending/existing-loans';
 import { InvestmentScheduleTable } from '../src/areas/staff/lending/investment';
 import { StatementTable as CertificateStatement } from '../src/areas/staff/lending/investment-certificate';
 import { LoanView } from '../src/areas/staff/lending/loan';
@@ -32,15 +35,17 @@ import { LendingGate } from '../src/areas/staff/lending/loans';
 import { StatementTable } from '../src/areas/staff/lending/savings-statement';
 import { CreditNoteView } from '../src/areas/staff/retail/credit-note';
 import { SupplierStatementView } from '../src/areas/staff/retail/supplier-statement';
-import { layoutRouter } from './router';
+import { layoutRouter, matchedRouter } from './router';
 import '../src/app/theme.css';
 import '../src/app/ui/index.css';
 
 // The pages loan-pages.layout.test.ts lays out in a real browser (issue #1405), one by `?page=`: the four loan pages, the late
-// loans, and the statements whose tables gave way to rows on a phone. Long names and eight figure amounts; everything is invented.
+// loans, and the statements whose tables gave way to rows on a phone; and the three forms that start a record (issue #1407). ?font=
+// scales the root font size as a phone's large text setting does. Long names and eight figure amounts; everything is invented.
 
 const page = new URLSearchParams(window.location.search).get('page') ?? 'decide';
 // ?longest=1: every sentence a decision can carry over the choices, at its longest.
+document.documentElement.style.fontSize = `${16 * Number(new URLSearchParams(window.location.search).get('font') ?? '1')}px`;
 const longest = new URLSearchParams(window.location.search).get('longest') === '1';
 const today = businessToday();
 const day = (n: number) => daysBefore(today, -n);
@@ -50,7 +55,7 @@ const BIG = 38_805_600;
 const me = {
   user_id: 'u9', full_name: 'Test Manager 01', kind: 'staff', all_branches: true, modules: ['lending', 'retail'], branches: [{ id: 'b1', code: 'BR1', name: 'Test Branch A' }, { id: 'b2', code: 'BR2', name: 'Test Branch B' }],
   tours: { 'tours-off': { status: 'dismissed', version: 1 } },
-  permissions: ['lending.loans.read', 'lending.members.read', 'lending.loans.approve', 'lending.loans.appraise', 'lending.loans.create', 'lending.repayments.create', 'lending.loans.renew_request', 'lending.loans.write_off_request', 'core.payments.collect', 'lending.charges.waive_request', 'lending.insights.read'],
+  permissions: ['lending.loans.read', 'lending.members.read', 'lending.loans.approve', 'lending.loans.appraise', 'lending.loans.create', 'lending.repayments.create', 'lending.loans.renew_request', 'lending.loans.write_off_request', 'core.payments.collect', 'lending.charges.waive_request', 'lending.insights.read', 'lending.collateral.read', 'lending.collateral.manage', 'lending.loans.bring_in'],
 } as unknown as Me;
 
 if (longest) me.permission_scopes = Object.fromEntries((me.permissions ?? []).map((p) => [p, { all_branches: false, branch_ids: ['b1'] }])) as Me['permission_scopes'];
@@ -72,6 +77,10 @@ const appraisal: LoanAppraisal = {
   id: 'a1', loan_id: 'l1', score: 68, band: 'B', recommendation: 'approve', flags: ['EXISTING_LOAN_IN_ARREARS', 'NEW_MEMBER'],
   components: { repayment_history: { points: 15, max: 40 } as never, affordability: { points: 28, max: 30 } as never }, declared_monthly_income_minor: 8_000_000, monthly_obligations_minor: 0, created_at: `${day(-3)}T08:00:00Z`,
 };
+const products = [{ id: 'p1', code: 'TEST-MONTHLY', name: 'Test monthly loan', active: true, current_version: { id: 'v1', currency: 'UGX', min_principal_minor: 100_000, max_principal_minor: 50_000_000, min_term_count: 1, max_term_count: 12, term_unit: 'month', repayment_frequency: 'monthly', interest_method: 'flat', interest_rate_bp: 300, rate_unit: 'per_month', guarantors_required: 1, collateral_required: false } }];
+const existing = {
+  goLive: async () => ({ go_live_date: today }), list: async () => [], products: async () => products,
+} as unknown as ExistingLoansApi;
 const applications = {
   get: async () => loan(page === 'appraise' ? 'submitted' : page === 'edit' ? 'draft' : 'appraised'),
   appraisals: async () => [appraisal],
@@ -80,7 +89,7 @@ const applications = {
     ...['w', 'z'].map((id) => ({ id, status: 'written_off', currency: 'UGX' })),
   ] : [{ id: 'x', status: 'active', currency: 'UGX', total_outstanding_minor: BIG, days_past_due: 132 }, { id: 'y', status: 'approved', currency: 'UGX', approved_principal_minor: BIG }],
     covers: { count: longest ? 2 : 3, of: 3, every: !longest, open_only: false, branch_closed: false, people: 'everyone' } }),
-  products: async () => [], product: async () => ({ id: 'p1', versions: [] }), drafts: async () => [], history: async () => [],
+  products: async () => products, product: async () => ({ id: 'p1', versions: [] }), drafts: async () => [], history: async () => [],
 };
 const member = { id: 'm1', branch_id: 'b1', member_no: 'M000201', full_name: NAME, phone_e164: '+256700000021', kyc_status: 'verified', status: 'active', version: 1 };
 const members = createMembersMock([member as MemberRecord]).api;
@@ -117,6 +126,7 @@ const PAGES: Record<string, () => ReactElement> = {
   investment: () => frame('Investment', <><h2 id="iv-schedule">Schedule</h2><InvestmentScheduleTable schedule={investmentSchedule} /></>),
   certificate: () => frame('Certificate', <CertificateStatement statement={certificate} />),
   credit: () => frame('Credit note', <CreditNoteView note={note} nameOf={() => 'Test Branch A'} />),
+  existing: () => <ExistingLoansPage api={existing} />,
   supplier: () => frame('Supplier statement', <SupplierStatementView statement={supplier} />),
 };
 
@@ -125,14 +135,17 @@ client.setQueryData(['lending', 'loan', 'l1', 'schedule'], schedule);
 client.setQueryData(['lending', 'loan', 'l1', 'transactions'], []);
 
 // The pages of one loan and one member stand under the staff area's own bar (issue #1432); the rest are drawn alone, as before.
-const AT: Record<string, string> = { decide: 'loans/l1/decide', appraise: 'loans/l1/appraise', edit: 'loans/l1/edit', application: 'loans/l1', loan: 'loans/l1', member: 'members/m1' };
+const AT: Record<string, string> = { decide: 'loans/l1/decide', appraise: 'loans/l1/appraise', edit: 'loans/l1/edit', application: 'loans/l1', loan: 'loans/l1', member: 'members/m1', existing: 'existing-loans', 'new-application': 'applications/new', 'new-collateral': 'collateral/new' };
+// These read the member from the address, which needs a route that is matched.
+const READS_ADDRESS: Record<string, ComponentType> = { 'new-application': NewApplicationRoute.options.component as ComponentType, 'new-collateral': NewCollateralRoute.options.component as ComponentType };
 const at = AT[page] && `/staff/lending/${AT[page]}`;
 const ignore = () => undefined;
 client.setQueryData(ASK_STATUS_KEY, { enabled: true, revision: 'layout' });
 client.setQueryData(['branding'], { display_name: 'Test Lender', logo_url: null });
 
 function Page() {
-  const body = PAGES[page]?.() ?? <p>No such page</p>;
+  const Reads = READS_ADDRESS[page];
+  const body = Reads ? <Reads /> : PAGES[page]?.() ?? <p>No such page</p>;
   if (!at) return <div className="app-content">{body}</div>;
   return (
     <TourProvider me={me} saveProgress={false}>
@@ -146,12 +159,13 @@ function Page() {
   );
 }
 
+const whole = (
+  <LendingApiContext.Provider value={{ members, collateral, applications } as never}>
+    <StaffContext.Provider value={{ me, branch: null }}><Page /></StaffContext.Provider>
+  </LendingApiContext.Provider>
+);
 createRoot(document.getElementById('root') as HTMLElement).render(
-  <RouterContextProvider router={layoutRouter(at || '/staff/lending') as never}>
-    <QueryClientProvider client={client}>
-      <LendingApiContext.Provider value={{ members, collateral, applications } as never}>
-        <StaffContext.Provider value={{ me, branch: null }}><Page /></StaffContext.Provider>
-      </LendingApiContext.Provider>
-    </QueryClientProvider>
-  </RouterContextProvider>,
+  <QueryClientProvider client={client}>
+    {at && READS_ADDRESS[page] ? <RouterProvider router={matchedRouter(at, () => whole) as never} /> : <RouterContextProvider router={layoutRouter(at || '/staff/lending') as never}>{whole}</RouterContextProvider>}
+  </QueryClientProvider>,
 );

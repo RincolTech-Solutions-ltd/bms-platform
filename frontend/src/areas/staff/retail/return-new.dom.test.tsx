@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useState, type ReactNode } from 'react';
 import { RouterProvider, createMemoryHistory, createRootRoute, createRouter } from '@tanstack/react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { pressSave } from '../../../test-utils/press-save';
 import type { Sale, SaleReturn } from '../../../api/retail';
 import { CreditNoteView, VoidPanel } from './credit-note';
 import { ReturnsThresholdWarning } from './settings';
@@ -68,6 +69,9 @@ describe('taking goods back', () => {
     expect(screen.getByTestId('return-plan').textContent).toContain('UGX 400 paid back');
     type(/Quantity to return/, '10.5');
     expect(save().getAttribute('data-not-ready')).toBe('true');
+    // Said once the box is left, never while the person types (issue #1407).
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.blur(screen.getByLabelText(/Quantity to return/));
     expect(screen.getAllByRole('alert')[0]?.textContent).toMatch(/at most 10/i);
   });
 
@@ -201,5 +205,64 @@ describe('the settings note', () => {
     cleanup();
     await inRouter(<ReturnsThresholdWarning capabilities={{ returns: false } as never} />);
     expect(screen.queryByTestId('returns-no-threshold')).toBeNull();
+  });
+});
+
+// Issue #1407: one press of Save goes to the first wrong box and says what is wrong there; nothing is said while the person types.
+describe('the first press of Record the return (issue #1407)', () => {
+  const el = (id: string) => document.getElementById(id) as HTMLElement;
+  const two = sale({ lines: [
+    { id: 'l1', line_no: 1, product_id: 'p1', description: 'Test Item 01', qty: '10.000', unit_price_minor: 100, line_total_minor: 1000 },
+    { id: 'l2', line_no: 2, product_id: 'p2', description: 'Test Item 02', qty: '3.000', unit_price_minor: 100, line_total_minor: 300 },
+  ] });
+
+  it('opens with nothing wrong, then asks for a quantity on the first line', () => {
+    const sent = vi.fn();
+    render(<Form s={two} onSubmit={sent} />);
+    expect(screen.queryByRole('alert')).toBeNull();
+    // Going past a line with nothing typed is not wrong: that line stays sold.
+    fireEvent.blur(el('qty-l1'));
+    expect(screen.queryByRole('alert')).toBeNull();
+    pressSave(save(), el('return-note'));
+    expect(document.activeElement).toBe(el('qty-l1'));
+    expect(el('qty-l1').getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByRole('alert').textContent).toBe('Enter the quantity that is coming back.');
+    expect(sent).not.toHaveBeenCalled();
+  });
+
+  it('goes to the line with too many, past a line that is right', () => {
+    render(<Form s={two} onSubmit={() => undefined} />);
+    fireEvent.change(el('qty-l1'), { target: { value: '1' } });
+    fireEvent.change(el('qty-l2'), { target: { value: '4' } });
+    pressSave(save(), el('qty-l2'));
+    expect(document.activeElement).toBe(el('qty-l2'));
+    expect(screen.getByRole('alert').textContent).toMatch(/At most 3/);
+  });
+
+  it('goes to where the goods are put back, not to the quantity', () => {
+    render(<Form s={sale()} onSubmit={() => undefined} />);
+    type(/Quantity to return/, '2');
+    type(/Put them back at/, '');
+    pressSave(save(), el('qty-l1'));
+    expect(document.activeElement).toBe(el('branch-l1'));
+    expect(el('branch-l1').getAttribute('aria-invalid')).toBe('true');
+    expect(el('qty-l1').getAttribute('aria-invalid')).toBe('false');
+  });
+
+  it('goes to how the rest is paid out', () => {
+    render(<Form s={sale({ payment_method: 'credit', paid_minor: 900, balance_minor: 100 })} onSubmit={() => undefined} />);
+    type(/Quantity to return/, '5');
+    pressSave(save(), el('qty-l1'));
+    expect(document.activeElement).toBe(el('money-method'));
+    expect(screen.getByRole('alert').textContent).toMatch(/Choose how the other UGX 400/);
+  });
+
+  it('goes to how the customer is repaid when that way cannot be', () => {
+    render(<Form s={sale({ payment_method: 'credit', paid_minor: 100, balance_minor: 900 })} onSubmit={() => undefined} />);
+    type(/Quantity to return/, '5');
+    type('Repay by', 'cash');
+    pressSave(save(), el('qty-l1'));
+    expect(document.activeElement).toBe(el('refund-choice'));
+    expect(screen.getByRole('alert').textContent).toMatch(/^Only UGX 100/);
   });
 });

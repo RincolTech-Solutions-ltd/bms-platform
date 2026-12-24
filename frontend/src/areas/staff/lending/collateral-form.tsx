@@ -20,6 +20,7 @@ import { SaveGuardNotice, useSaveGuard } from './save-guard';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { currencyOf, tenantCurrency } from './loan-state';
 import { exponentOf, parseMinor } from '../../../components/money';
+import { useIsPhone } from '../../../components/side-menu';
 
 // Register or change a collateral item (issue #280, FR-COL-01, FR-COL-05): the member it belongs to (found by searching), the
 // kind, a description, the title, logbook or plate number, who owns it, what it is worth, whether the owner keeps it or we
@@ -42,6 +43,7 @@ const itemValue = (c: CollateralItem) => (key: keyof CollateralDraft, d: Collate
 
 export function CollateralForm({ item: loaded, memberId }: { item?: CollateralItem; memberId?: string }) {
   const { me } = useStaff();
+  const phone = useIsPhone();
   const api = useCollateralApi();
   const members = useMembersApi();
   const navigate = useNavigate();
@@ -54,6 +56,8 @@ export function CollateralForm({ item: loaded, memberId }: { item?: CollateralIt
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const guard = useSaveGuard<CollateralItem>();
+  // The summary line shows once Save was pressed, never while the person is still going down the form.
+  const [tried, setTried] = useState(false);
   const [stale, setStale] = useState(false);
   const [refusals, setRefusals] = useState(0);
   const onScreen = useOnScreen();
@@ -108,6 +112,7 @@ export function CollateralForm({ item: loaded, memberId }: { item?: CollateralIt
     e.preventDefault();
     if (busy || guard.blocked || photos.busy) return;
     setFailure(null);
+    setTried(true);
     if (!form.attempt(ORDER)) return;
     setBusy(true);
     try {
@@ -152,12 +157,12 @@ export function CollateralForm({ item: loaded, memberId }: { item?: CollateralIt
   }
   const owned = draft.ownerRelationship !== 'self';
   return (
-    <form className="mf" onSubmit={(e) => void submit(e)} noValidate aria-label={editing ? 'Change collateral' : 'Register collateral'} data-tour="collateral-form">
+    <form className="mf" {...form.press} onSubmit={(e) => void submit(e)} noValidate aria-label={editing ? 'Change collateral' : 'Register collateral'} data-tour="collateral-form">
       <FieldsNeededNote />
-      {form.count(ORDER) > 0 && <p role="alert" className="alert alert-danger">Some entries need a look. They are marked below.</p>}
+      {tried && form.count(ORDER) > 0 && <p role="alert" className="alert alert-danger">Some entries need a look. They are marked below.</p>}
       <SaveGuardNotice guard={guard} what="item" canRelease found={(c) => <Link to="/staff/lending/collateral/$collateralId" params={{ collateralId: c.id ?? '' }}>Open it</Link>} />
       <Group title="The item" tourId="collateral-item">
-        {!editing && <MemberPicker id={form.idOf('member_id')} chosen={shown} error={form.error('member_id')} errorId={`${form.idOf('member_id')}-error`}
+        {!editing && <MemberPicker id={form.idOf('member_id')} required chosen={shown} error={form.error('member_id')} errorId={`${form.idOf('member_id')}-error`}
           onChoose={(m) => { setChosen(m); set('memberId', m?.id ?? ''); }} />}
         {!editing && (
           <SelectField name="type" label="Kind of collateral" form={form} value={draft.type} onChange={(v) => set('type', v)} options={TYPES} />
@@ -192,7 +197,7 @@ export function CollateralForm({ item: loaded, memberId }: { item?: CollateralIt
       )}
       {!stale && <TheirsReplaced theirs={both} />}
       <SaveBar label={editing ? 'Save changes' : 'Register collateral'} busy={busy} blocked={guard.blocked ? 'Wait for the check above before saving again.' : photos.busy ? 'Wait for the photo to be ready.' : undefined}
-        cancel={editing ? <Link to="/staff/lending/collateral/$collateralId" params={{ collateralId: item?.id ?? '' }} className="btn btn-ghost">Cancel</Link> : <Link to="/staff/lending/collateral" className="btn btn-ghost">Cancel</Link>} tourId="collateral-save" />
+        cancel={phone && !editing ? undefined : editing ? <Link to="/staff/lending/collateral/$collateralId" params={{ collateralId: item?.id ?? '' }} className="btn btn-ghost">Cancel</Link> : <Link to="/staff/lending/collateral" className="btn btn-ghost">Cancel</Link>} tourId="collateral-save" />
     </form>
   );
 }
@@ -203,7 +208,7 @@ function NewCollateral() {
   const { me } = useStaff();
   const { memberId } = newRoute.useSearch();
   return (
-    <CollateralGate title="Register collateral" tourId="collateral-new">
+    <CollateralGate title="Register collateral" tourId="collateral-new" small>
       {mayManageCollateral(me) ? <CollateralForm memberId={memberId} /> : <NoAccess what="register collateral" />}
     </CollateralGate>
   );

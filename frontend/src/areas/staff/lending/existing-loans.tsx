@@ -1,18 +1,24 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute } from '@tanstack/react-router';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { ActionBar } from '../../../app/ui/ActionBar';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { DateField } from '../../../app/ui/DateField';
+import { FieldsNeededNote } from '../../../app/ui/Field';
+import { ReportHead } from '../../../app/ui/ReportHead';
+import { useIsPhone } from '../../../components/side-menu';
 import { ExistingLoanError, existingLoans, type ExistingLoan, type ExistingLoansApi, type ExistingLoanSummary } from '../../../api/existing-loans';
 import { PAYMENT_METHODS } from '../../../api/lending';
 import { useStaff } from '../context';
 import { newIdempotencyKey } from '../retail/idempotency';
 import { Note, Problem, Success } from '../retail/ui';
-import { canBringIn, emptyDraft, emptyRepayment, goLiveWords, toRequest, type LoanDraft, type RepaymentDraft } from './existing-loans-state';
+import { canBringIn, emptyDraft, emptyRepayment, fieldOrder, goLiveWords, onScreenRows, toRequest, type LoanDraft, type RepaymentDraft } from './existing-loans-state';
+import { SelectField, TextField, useFormErrors, type FormErrors } from './form-fields';
 import { money, words } from './loan-state';
 import { MemberPicker } from './member-picker';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { Hint } from '../../../app/ui/Hint';
-import { EmptyChoice, showsEmptyChoice } from '../../../app/ui/EmptyChoice';
+import { showsEmptyChoice } from '../../../app/ui/EmptyChoice';
 import { Amounts } from '../../../components/Amounts';
 
 // Record an existing loan (issue #466, FR-EXL-01 to FR-EXL-04, ADR-071), for a business moving off a paper register: the
@@ -69,42 +75,44 @@ export function ExistingLoanView({ loan }: { loan: ExistingLoan }) {
   );
 }
 
-function RepaymentRow({ r, i, error, onChange, onRemove }: {
+function RepaymentRow({ r, i, form, onChange, onRemove }: {
   r: RepaymentDraft;
   i: number;
-  error: (field: string) => string | undefined;
+  form: FormErrors;
   onChange: (r: RepaymentDraft) => void;
   onRemove: () => void;
 }) {
-  const id = (f: string) => `el-r${i}-${f}`;
-  const dateError = error(`repayments[${i}].value_date`);
-  const amountError = error(`repayments[${i}].amount_minor`);
+  const name = (f: string) => `repayments[${i}].${f}`;
   return (
     <fieldset className="rt-card">
       <legend>Repayment {i + 1}</legend>
-      <label htmlFor={id('date')}>Date paid</label>
-      <input id={id('date')} type="date" value={r.date} onChange={(e) => onChange({ ...r, date: e.target.value })} aria-invalid={!!dateError} />
-      {dateError && <p className="field-error" role="alert">{dateError}</p>}
-      <label htmlFor={id('amount')}>Amount paid</label>
-      <input id={id('amount')} inputMode="decimal" value={r.amount} onChange={(e) => onChange({ ...r, amount: e.target.value })} aria-invalid={!!amountError} />
-      {amountError && <p className="field-error" role="alert">{amountError}</p>}
-      <label htmlFor={id('method')}>How it was paid</label>
-      <select id={id('method')} value={r.method} onChange={(e) => onChange({ ...r, method: e.target.value })}>
-        {PAYMENT_METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
-      </select>
-      <label htmlFor={id('note')}>Receipt number or note</label>
-      <input id={id('note')} maxLength={100} value={r.note} onChange={(e) => onChange({ ...r, note: e.target.value })} />
+      <DayBox form={form} name={name('value_date')} label="Date paid" value={r.date} onChange={(date) => onChange({ ...r, date })} />
+      <TextField form={form} name={name('amount_minor')} label="Amount paid" required inputMode="decimal" value={r.amount} onChange={(amount) => onChange({ ...r, amount })} />
+      <SelectField form={form} name={name('payment_method_key')} label="How it was paid" value={r.method} onChange={(method) => onChange({ ...r, method })} options={PAYMENT_METHODS} />
+      <TextField form={form} name={name('note')} label="Receipt number or note" maxLength={100} value={r.note} onChange={(note) => onChange({ ...r, note })} />
       <button type="button" className="btn-sm btn-ghost" onClick={onRemove}>Remove this repayment</button>
     </fieldset>
   );
 }
 
-export function ExistingLoanForm({ api = existingLoans }: { api?: ExistingLoansApi }) {
+/** A day from the register: never folded to Today, since it is always an earlier one that the person reads off the page. */
+function DayBox({ form, name, label, value, onChange }: { form: FormErrors; name: string; label: string; value: string; onChange: (value: string) => void }) {
+  return (
+    <DateField id={form.idOf(name)} label={<>{label}<span className="field-star" aria-hidden="true"> *</span></>} required value={value} error={form.error(name)}
+      onBlur={() => form.touch(name)} onChange={(v) => { form.edited(name); onChange(v); }} />
+  );
+}
+
+/** `note`: what the go-live date allows; on a phone it stands under the date it is about, so the first box comes first (issue #1407). */
+export function ExistingLoanForm({ api = existingLoans, note }: { api?: ExistingLoansApi; note?: ReactNode }) {
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<LoanDraft>(emptyDraft);
   const [chosen, setChosen] = useState<{ id: string; name: string; no: string } | null>(null);
   const [idempotencyKey, setKey] = useState(newIdempotencyKey);
-  const [problems, setProblems] = useState<Record<string, string>>({});
+  // The summary line shows once Check was pressed, never on a form nobody has tried to check yet.
+  const [tried, setTried] = useState(false);
+  // What failed that no box on the form can say.
+  const [failure, setFailure] = useState<unknown>(null);
   const [checked, setChecked] = useState<{ body: string; loan: ExistingLoan } | null>(null);
   const [recorded, setRecorded] = useState<ExistingLoan | null>(null);
   const products = useQuery({ queryKey: ['lending', 'loan-products', 'active'], queryFn: () => api.products() });
@@ -113,98 +121,103 @@ export function ExistingLoanForm({ api = existingLoans }: { api?: ExistingLoansA
   const request = toRequest(draft, currency);
   const bodyText = request.body ? JSON.stringify(request.body) : '';
   const current = checked && checked.body === bodyText ? checked.loan : null;
+  const order = fieldOrder(draft);
+  const form = useFormErrors(onScreenRows(request.problems, draft.repayments), 'el');
   const set = <K extends keyof LoanDraft>(key: K, value: LoanDraft[K]) => {
     setDraft((d) => ({ ...d, [key]: value }));
     setRecorded(null);
   };
-  const fieldErrors = (e: unknown): Record<string, string> => (e instanceof ExistingLoanError ? e.fields : {});
+  const refused = (e: unknown) => {
+    const fields = onScreenRows(e instanceof ExistingLoanError ? e.fields : {}, draft.repayments);
+    form.refuse(fields, order);
+    setFailure(Object.keys(fields).some((name) => order.includes(name)) ? null : e);
+  };
   // toast-exempt: saves nothing: the check saves nothing; the loan it would record shows below the form
   const check = useMutation({
     mutationFn: () => api.check(request.body!),
-    onSuccess: (loan) => {
-      setChecked({ body: bodyText, loan });
-      setProblems({});
-    },
-    onError: (e) => setProblems(fieldErrors(e)),
+    onMutate: () => setFailure(null),
+    onSuccess: (loan) => setChecked({ body: bodyText, loan }),
+    onError: refused,
   });
   // toast-exempt: waits for approval: the loan waits for a second person's approval, and the Success note on this form says so
   const record = useMutation({
     mutationFn: () => api.record(request.body!, idempotencyKey),
+    onMutate: () => setFailure(null),
     onSuccess: (loan) => {
       setRecorded(loan);
       setChecked(null);
       setDraft(emptyDraft());
       setChosen(null);
       setKey(newIdempotencyKey());
+      form.reset();
+      setTried(false);
       void queryClient.invalidateQueries({ queryKey: ['lending', 'existing-loans'] });
     },
-    onError: (e) => setProblems(fieldErrors(e)),
+    onError: refused,
   });
-  const error = (field: string): string | undefined => problems[field];
+  // The answer takes the place Check had, so the person is taken to it: they read it before the button under it records the loan.
+  const result = useRef<HTMLDivElement>(null);
+  const answer = checked?.loan;
+  useEffect(() => {
+    if (!answer) return;
+    result.current?.scrollIntoView?.({ block: 'start' });
+    result.current?.focus({ preventScroll: true });
+  }, [answer]);
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (!request.body) {
-      setProblems(request.problems);
-      return;
-    }
+    setTried(true);
+    if (!form.attempt(order) || !request.body) return;
     check.mutate();
   };
   const setRepayment = (i: number, r: RepaymentDraft) =>
     set('repayments', draft.repayments.map((x, k) => (k === i ? r : x)));
+  const unit = product?.current_version?.term_unit;
+  const usual = product?.current_version?.default_term_count;
   return (
-    <form className="mf" aria-label="Record an existing loan" noValidate onSubmit={submit} data-tour="existing-form">
-      <MemberPicker id="el-member" chosen={chosen} error={error('member_id')} errorId="el-member-error"
-        onChoose={(m) => { setChosen(m); set('memberId', m?.id ?? null); }} />
-      {showsEmptyChoice(products) ? (
-        <EmptyChoice id="el-product" label="Loan product" load={products} text="No loan products yet." ask="Ask the owner to add a loan product first." />
-      ) : (
-      <>
-      <label htmlFor="el-product">Loan product</label>
-      <select id="el-product" value={draft.productId} onChange={(e) => set('productId', e.target.value)} aria-invalid={!!error('product_id')}>
-        <option value="">Choose the product</option>
-        {(products.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.code}: {p.name}</option>)}
-      </select>
-      </>
-      )}
-      {error('product_id') && <p className="field-error" role="alert">{error('product_id')}</p>}
-      <label htmlFor="el-principal">Amount lent</label>
-      <input id="el-principal" inputMode="decimal" value={draft.principal} onChange={(e) => set('principal', e.target.value)} aria-invalid={!!error('principal_minor')} />
-      {error('principal_minor') && <p className="field-error" role="alert">{error('principal_minor')}</p>}
-      <label htmlFor="el-date">Date the money was given out</label>
-      <input id="el-date" type="date" value={draft.disbursementDate} onChange={(e) => set('disbursementDate', e.target.value)} aria-invalid={!!error('disbursement_date')} />
-      {error('disbursement_date') && <p className="field-error" role="alert">{error('disbursement_date')}</p>}
-      <label htmlFor="el-term">Term{product?.current_version?.term_unit ? ` (${product.current_version.term_unit}s)` : ''}</label>
-      <input id="el-term" inputMode="numeric" value={draft.term} placeholder={product?.current_version?.default_term_count?.toString()} onChange={(e) => set('term', e.target.value)} aria-invalid={!!error('term_count')} />
-      {error('term_count') && <p className="field-error" role="alert">{error('term_count')}</p>}
-      <label htmlFor="el-agreed">Amount the borrower agreed to repay (optional)</label>
-      <input id="el-agreed" inputMode="decimal" value={draft.agreedTotal} onChange={(e) => set('agreedTotal', e.target.value)} aria-invalid={!!error('agreed_total_minor')} />
-      <Hint>Leave it empty to use the product's rate. When given, the difference is spread as interest.</Hint>
-      {error('agreed_total_minor') && <p className="field-error" role="alert">{error('agreed_total_minor')}</p>}
-      <label htmlFor="el-ref">Number in the register (optional)</label>
-      <input id="el-ref" maxLength={40} value={draft.registerRef} onChange={(e) => set('registerRef', e.target.value)} aria-invalid={!!error('register_ref')} />
-      {error('register_ref') && <p className="field-error" role="alert">{error('register_ref')}</p>}
+    <form className="mf" aria-label="Record an existing loan" noValidate {...form.press} onSubmit={submit} data-tour="existing-form">
+      <FieldsNeededNote />
+      {tried && form.count(order) > 0 && <p role="alert" className="alert alert-danger">Some entries need a look. They are marked below.</p>}
+      <div className="mf-boxes">
+        <MemberPicker id={form.idOf('member_id')} required chosen={chosen} error={form.error('member_id')} errorId={`${form.idOf('member_id')}-error`}
+          onChoose={(m) => { setChosen(m); form.edited('member_id'); set('memberId', m?.id ?? null); }} />
+        <SelectField form={form} name="product_id" label="Loan product" required value={draft.productId} onChange={(v) => set('productId', v)} blankLabel="Choose the product"
+          options={(products.data ?? []).map((p) => ({ value: p.id ?? '', label: `${p.code}: ${p.name}` }))}
+          empty={showsEmptyChoice(products) ? { text: 'No loan products yet.', ask: 'Ask the owner to add a loan product first.', load: products } : undefined} />
+        <TextField form={form} name="principal_minor" label="Amount lent" required inputMode="decimal" value={draft.principal} onChange={(v) => set('principal', v)} />
+        <DayBox form={form} name="disbursement_date" label="Date the money was given out" value={draft.disbursementDate} onChange={(v) => set('disbursementDate', v)} />
+        {note && <div className="mf-note">{note}</div>}
+        <TextField form={form} name="term_count" label={`Term${unit ? ` (${unit}s)` : ''}`} inputMode="numeric" value={draft.term} onChange={(v) => set('term', v)}
+          hint={usual ? `Leave it empty for the product's usual ${usual}.` : undefined} />
+        <TextField form={form} name="agreed_total_minor" label="Amount the borrower agreed to repay (optional)" inputMode="decimal" value={draft.agreedTotal} onChange={(v) => set('agreedTotal', v)}
+          hint="Leave it empty to use the product's rate. When given, the difference is spread as interest." />
+        <TextField form={form} name="register_ref" label="Number in the register (optional)" maxLength={40} value={draft.registerRef} onChange={(v) => set('registerRef', v)} />
+      </div>
       <h2>Repayments already received</h2>
       {draft.repayments.length === 0 && <Hint full>None yet. Add each repayment the register shows, in any order.</Hint>}
       {draft.repayments.map((r, i) => (
-        <RepaymentRow key={i} r={r} i={i} error={error} onChange={(x) => setRepayment(i, x)}
+        <RepaymentRow key={i} r={r} i={i} form={form} onChange={(x) => setRepayment(i, x)}
           onRemove={() => set('repayments', draft.repayments.filter((_, k) => k !== i))} />
       ))}
       <button type="button" className="btn-sm" onClick={() => set('repayments', [...draft.repayments, emptyRepayment()])}>Add a repayment</button>
-      {Object.keys(problems).length > 0 && <p role="alert" className="alert alert-danger">Some entries need a look. They are marked above.</p>}
-      <Problem error={Object.keys(problems).length === 0 ? (check.error ?? record.error) : null} />
       {/* One brand button at a time (rule 3, issue #798): once the loan is checked, Record is the primary and Check a plain button. */}
-      <BusyButton busy={check.isPending} type="submit" className={current ? undefined : 'rt-primary'} data-tour="existing-check">Check</BusyButton>
-      {current && <ExistingLoanView loan={current} />}
-      {current && (
-        <BusyButton busy={record.isPending} type="button" className="rt-primary" onClick={() => record.mutate()}>
-          Record and send for approval
-        </BusyButton>
-      )}
+      {current && <BusyButton busy={check.isPending} type="submit" data-tour="existing-check">Check</BusyButton>}
+      {current && <div ref={result} tabIndex={-1} className="mf-answer"><ExistingLoanView loan={current} /></div>}
+      <Problem error={failure} />
       {recorded && (
         <Success>
           Recorded {recorded.loan_no}. It counts once a second person approves it in the approvals inbox.
         </Success>
       )}
+      <ActionBar className="mf-actionbar">
+        {/* Record stands where Check stood, so the second tap of a double tap on Check never records the loan unread. */}
+        {current ? (
+          <BusyButton key="record" busy={record.isPending} type="button" className="rt-primary" onClick={(e) => { if (e.detail < 2) record.mutate(); }}>
+            Record and send for approval
+          </BusyButton>
+        ) : (
+          <BusyButton key="check" busy={check.isPending} type="submit" className="rt-primary" data-tour="existing-check">Check</BusyButton>
+        )}
+      </ActionBar>
     </form>
   );
 }
@@ -251,18 +264,24 @@ export function WaitingLoans({ api = existingLoans }: { api?: ExistingLoansApi }
 export function ExistingLoansPage({ api = existingLoans }: { api?: ExistingLoansApi }) {
   const { me } = useStaff();
   const goLive = useQuery({ queryKey: ['lending', 'go-live'], queryFn: () => api.goLive(), enabled: canBringIn(me) });
+  const phone = useIsPhone();
+  const note = (
+    <div data-tour="existing-go-live">
+      <Note>{goLiveWords(goLive.data)} No penalty is charged for the time before a loan is brought in.</Note>
+    </div>
+  );
+  const many = <p data-tour="existing-import-link"><Link to="/staff/lending/existing-loans/import">Import many loans from a CSV file</Link></p>;
   return (
     <main className="rt ln">
-      <h1>Existing loans</h1>
+      {phone ? <ReportHead title="Existing loans" /> : <h1>Existing loans</h1>}
       {!canBringIn(me) ? (
         <NoAccess />
       ) : (
         <>
-          <div data-tour="existing-go-live">
-            <Note>{goLiveWords(goLive.data)} No penalty is charged for the time before a loan is brought in.</Note>
-          </div>
-          <p data-tour="existing-import-link"><Link to="/staff/lending/existing-loans/import">Import many loans from a CSV file</Link></p>
-          <ExistingLoanForm api={api} />
+          {!phone && note}
+          {!phone && many}
+          <ExistingLoanForm api={api} note={phone && note} />
+          {phone && many}
           <WaitingLoans api={api} />
         </>
       )}

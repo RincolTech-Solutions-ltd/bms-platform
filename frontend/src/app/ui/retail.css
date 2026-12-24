@@ -1293,6 +1293,42 @@ button.ps-line[aria-expanded='true'] .list-row-chevron > svg {
   padding-bottom: var(--bottom-bar, 0px);
 }
 
+@media (max-width: 719px) {
+  /* The page makes room for its one bar itself (kit.css). */
+  :root[data-one-bar] .sale-form {
+    padding-bottom: 0;
+  }
+
+  /* The label is in the middle, as on every form, until there is an amount to stand on the right (issue #1407). */
+  .sale-bar .sale-bar-action:not(:has(.sale-bar-amount)) {
+    justify-content: center;
+  }
+
+  /* No white behind the fields of a form that only locks them: the page shows, as on the other forms. */
+  .sale-lock {
+    background: none;
+  }
+
+  /* One spacing for every form: a label brings its own room above and 6px to its box, so the grid adds none (issue #1407). */
+  .form-flow,
+  .form-flow .stack {
+    display: block;
+  }
+
+  .form-flow :is(.field, .fields-needed) {
+    margin-bottom: 0;
+  }
+
+  .form-flow .stack + .stack {
+    margin-top: var(--space-4);
+  }
+
+  .form-flow .stack > .date-field-row,
+  .form-flow .stack > * + :is(a, button, .btn, .rt-card, .cluster) {
+    margin-top: var(--space-3);
+  }
+}
+
 /* An item going on the sale (#508): a new line slides up 8px and fades in, and the count beside Items pops on every add or
    top-up, without overshoot. Both are keyed by the add in sale.tsx, so nothing moves on a removal or a refused duplicate. The
    pop is its own class, set only after an add, so a badge that mounts with lines restored from a saved draft stays still. */

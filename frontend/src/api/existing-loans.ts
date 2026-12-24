@@ -1,4 +1,4 @@
-import { api, problemOf } from './client';
+import { api, problemOf, markRepeatable } from './client';
 import { LendingError, lendingMessage } from './lending';
 import type { RetailProblem } from './retail-errors';
 import type { components } from './schema';
@@ -69,7 +69,11 @@ export const existingLoans = {
 
   /** What the loan would be: nothing is saved. */
   async check(body: RecordExistingLoanRequest): Promise<ExistingLoan> {
-    return unwrap(await api.POST('/api/v1/lending/existing-loans', { params: { query: { dry_run: true } }, body }));
+    const answer = await api.POST('/api/v1/lending/existing-loans', { params: { query: { dry_run: true } }, body }).catch((e: unknown) => {
+      // It saves nothing, so after a dropped connection it may always be tried again (issue #1407).
+      throw e instanceof Error ? markRepeatable(e) : e;
+    });
+    return unwrap(answer);
   },
 
   /** Records the loan; it waits as brought_in for a second person's approval. */

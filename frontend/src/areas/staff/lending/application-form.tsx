@@ -9,6 +9,7 @@ import { showChoice } from '../../../app/ui/clash';
 import { isStale } from '../../../app/ui/edit-form';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { exponentOf } from '../../../components/money';
+import { useIsPhone } from '../../../components/side-menu';
 import { useStaff } from '../context';
 import { Problem } from '../retail/ui';
 import { sayDone } from '../retail/toast';
@@ -45,6 +46,7 @@ interface Props {
 
 export function ApplicationForm({ loan: loaded, memberId }: Props) {
   const { me } = useStaff();
+  const phone = useIsPhone();
   const api = useApplicationsApi();
   const members = useMembersApi();
   const collateralApi = useCollateralApi();
@@ -217,6 +219,17 @@ export function ApplicationForm({ loan: loaded, memberId }: Props) {
   const setPledgeAmount = (i: number, amount: string) => setDraft((d) => ({ ...d, pledges: d.pledges.map((x, j) => (j === i ? { ...x, amount } : x)) }));
   const setGuarantor = (i: number, patch: Partial<GuarantorDraft>) => setDraft((d) => ({ ...d, guarantors: d.guarantors.map((g, j) => (j === i ? { ...g, ...patch } : g)) }));
 
+  // Issue #1407: on a phone what the product allows stands under the amount and the time it is about, so the amount is on the first screen.
+  const allows = terms && (
+    <dl className="ln-facts" aria-label="What the product allows">
+      <dt>Interest</dt><dd>{rateWords(terms.interest_rate_bp, terms.rate_unit, terms.interest_method)}</dd>
+      <dt>Amount</dt><dd><Amounts>{money(terms.min_principal_minor, currency)}</Amounts> to <Amounts>{money(terms.max_principal_minor, currency)}</Amounts></dd>
+      <dt>Time</dt><dd>{termWords(terms.min_term_count, terms.term_unit)} to {termWords(terms.max_term_count, terms.term_unit)}</dd>
+      {terms.requires_guarantor && <><dt>Guarantor</dt><dd>Needed</dd></>}
+      {terms.requires_collateral && <><dt>Collateral</dt><dd>Needed</dd></>}
+    </dl>
+  );
+
   if (kept.offer) {
     return (
       <KeptFormOffer what="new loan application" at={kept.offer.at}
@@ -228,7 +241,7 @@ export function ApplicationForm({ loan: loaded, memberId }: Props) {
   if (gone) return <AlreadySent gone={gone} unit={{ currency, termUnit: terms?.term_unit ?? base?.term_unit }} />;
 
   return (
-    <form ref={formBox} className="mf" onSubmit={(e) => void submit(e)} noValidate aria-label={editing ? 'Change the application' : 'New loan application'} data-tour="application-form">
+    <form ref={formBox} className="mf" {...form.press} onSubmit={(e) => void submit(e)} noValidate aria-label={editing ? 'Change the application' : 'New loan application'} data-tour="application-form">
       {open && (
         <section className="rt-card stack" aria-labelledby="af-open-draft">
           <p id="af-open-draft" role="status">{draftQuestion(open, today, businessZone())}</p>
@@ -256,18 +269,11 @@ export function ApplicationForm({ loan: loaded, memberId }: Props) {
               empty={products.data || products.isError ? { text: 'No loan products yet.', ask: 'Ask the owner to add a loan product first.', load: products } : undefined} />
           </>
         )}
-        {terms && (
-          <dl className="ln-facts" aria-label="What the product allows">
-            <dt>Interest</dt><dd>{rateWords(terms.interest_rate_bp, terms.rate_unit, terms.interest_method)}</dd>
-            <dt>Amount</dt><dd><Amounts>{money(terms.min_principal_minor, currency)}</Amounts> to <Amounts>{money(terms.max_principal_minor, currency)}</Amounts></dd>
-            <dt>Time</dt><dd>{termWords(terms.min_term_count, terms.term_unit)} to {termWords(terms.max_term_count, terms.term_unit)}</dd>
-            {terms.requires_guarantor && <><dt>Guarantor</dt><dd>Needed</dd></>}
-            {terms.requires_collateral && <><dt>Collateral</dt><dd>Needed</dd></>}
-          </dl>
-        )}
+        {!phone && allows}
         <TextField name="requested_principal_minor" label={`Amount asked for (${currency})`} form={form} required inputMode={inputMode} value={draft.amount} onChange={(v) => set('amount', v)} />
         <TextField name="requested_term_count" label={`How long, in ${termWords(2, terms?.term_unit ?? base?.term_unit ?? 'month').replace(/^2 /, '')}`} form={form} inputMode="numeric" value={draft.term} onChange={(v) => set('term', v)}
           hint={terms?.default_term_count ? `Leave empty for the product's usual ${termWords(terms.default_term_count, terms.term_unit)}.` : undefined} />
+        {phone && allows}
         <SelectField name="purpose_category" label="What the loan is for" form={form} required value={draft.purpose} onChange={(v) => set('purpose', v)} options={PURPOSES} blankLabel="Choose" />
         <TextField name="purpose_text" label="More about what it is for" form={form} type="textarea" rows={2} maxLength={300} value={draft.purposeText} onChange={(v) => set('purposeText', v)} />
         <TextField name="proposed_disbursement_date" label="When the member wants the money" form={form} type="date" value={draft.date} onChange={(v) => set('date', v)}
@@ -279,7 +285,7 @@ export function ApplicationForm({ loan: loaded, memberId }: Props) {
         <ul className="ln-list">
           {draft.guarantors.map((g, i) => (
             <li key={g.memberId} className="rt-card stack">
-              <p className="ln-item-head">
+              <p id={form.idOf(`guarantors[${i}].member_id`)} tabIndex={-1} className="ln-item-head">
                 <strong>{g.name}</strong>
                 <button type="button" className="btn-sm btn-ghost" onClick={() => setDraft((d) => ({ ...d, guarantors: d.guarantors.filter((_, j) => j !== i) }))} aria-label={`Remove ${g.name}`}>Remove</button>
               </p>
@@ -290,7 +296,7 @@ export function ApplicationForm({ loan: loaded, memberId }: Props) {
           ))}
         </ul>
         {addingGuarantor ? (
-          <MemberPicker id="af-guarantor-find" label="Find the guarantor (number, name, phone or national ID)" chosenLabel="Guarantor" chosen={null}
+          <MemberPicker id={form.idOf('guarantors')} errorId={form.error('guarantors') ? `${form.idOf('guarantors')}-error` : undefined} who="guarantor" chosenLabel="Guarantor" chosen={null}
             onChoose={(m) => {
               if (m) setDraft((d) => (d.guarantors.some((g) => g.memberId === m.id) ? d : { ...d, guarantors: [...d.guarantors, { memberId: m.id, name: m.name, no: m.no, amount: draft.amount, relationship: '' }] }));
               form.edited('guarantors');
@@ -352,7 +358,7 @@ export function ApplicationForm({ loan: loaded, memberId }: Props) {
       )}
       <SaveBar label="Send for appraisal" busy={busy} blocked={held} tourId="application-send"
         unblock={clashes.length > 0 && <button type="button" className="btn-sm" onClick={() => showChoice('af')}>Show the choice</button>}
-        cancel={editing ? <Link to="/staff/lending/loans/$loanId" params={{ loanId: base?.id ?? '' }} className="btn btn-ghost">Cancel</Link> : <Link to="/staff/lending" className="btn btn-ghost">Cancel</Link>} />
+        cancel={phone && !editing ? undefined : editing ? <Link to="/staff/lending/loans/$loanId" params={{ loanId: base?.id ?? '' }} className="btn btn-ghost">Cancel</Link> : <Link to="/staff/lending" className="btn btn-ghost">Cancel</Link>} />
     </form>
   );
 }
@@ -377,7 +383,7 @@ function NewApplication() {
   const { me } = useStaff();
   const { memberId } = newRoute.useSearch();
   return (
-    <LendingGate title="New loan application">
+    <LendingGate title="New loan application" small>
       {mayApply(me) ? <ApplicationForm memberId={memberId} /> : <NoAccess what="start a loan application" />}
     </LendingGate>
   );

@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Highlight, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { EmptyChoice } from '../../../app/ui/EmptyChoice';
 import { MEMBERS_CREATE } from './member-permissions';
+import { useIsPhone } from '../../../components/side-menu';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { useMembersApi } from '../../../api/lending-context';
 import type { MemberListItem } from '../../../api/members';
@@ -11,19 +12,20 @@ import { useStaff } from '../context';
 // Choose a member by searching as you type (number, name, phone or national ID; never in the address). Used where a record
 // belongs to a member, such as new collateral. A chosen member shows as a line with a way to choose another.
 
-export function MemberPicker({ id, chosen, onChoose, error, errorId, label = 'Find the member (number, name, phone or national ID)', chosenLabel = 'Member', required }: {
+export function MemberPicker({ id, chosen, onChoose, error, errorId, who = 'member', chosenLabel = 'Member', required }: {
   id: string;
   chosen: { id: string; name: string; no: string } | null;
   onChoose: (m: { id: string; name: string; no: string } | null) => void;
   error?: string;
   errorId?: string;
-  /** The search box's label, for a picker that finds someone other than the record's member (a guarantor). */
-  label?: string;
+  /** Whom the search finds, when not the record's member (a guarantor). */
+  who?: string;
   chosenLabel?: string;
   required?: boolean;
 }) {
   const { me, branch } = useStaff();
   const api = useMembersApi();
+  const phone = useIsPhone();
   const search = useLiveSearch();
   const found = useQuery({
     queryKey: ['members', 'picker', branch, search.term],
@@ -37,8 +39,10 @@ export function MemberPicker({ id, chosen, onChoose, error, errorId, label = 'Fi
         <p className="ph-label">{chosenLabel}</p>
         <p className="cluster">
           <strong>{chosen.name}</strong> ({chosen.no})
-          <button type="button" className="btn-sm btn-ghost" onClick={() => onChoose(null)}>Choose another member</button>
+          {/* The way to put a refused member right, so the form's first wrong box is here (issue #1407). */}
+          <button type="button" id={id} className="btn-sm btn-ghost" aria-describedby={error ? errorId : undefined} onClick={() => onChoose(null)}>Choose another member</button>
         </p>
+        {error && <p id={errorId} className="field-error" role="alert">{error}</p>}
       </div>
     );
   }
@@ -46,7 +50,7 @@ export function MemberPicker({ id, chosen, onChoose, error, errorId, label = 'Fi
   const fetching = found.isFetching;
   return (
     <div className="mf-field" data-tour="member-picker">
-      <SearchBox id={id} label={label} required={required} search={search} fetching={fetching} count={search.term && found.data ? items.length : undefined} />
+      <SearchBox id={id} label={phone ? `Find the ${who}` : `Find the ${who} (number, name, phone or national ID)`} hint={phone ? 'Type a number, name, phone or national ID.' : undefined} required={required} errorId={error ? errorId : undefined} search={search} fetching={fetching} count={search.term && found.data ? items.length : undefined} />
       {error && <p id={errorId} className="field-error" role="alert">{error}</p>}
       {search.term !== '' && found.data && (
         <SearchResults fetching={fetching}>

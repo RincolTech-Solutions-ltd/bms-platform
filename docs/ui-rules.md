@@ -655,7 +655,8 @@ back to what opened it.
 
 62. On a phone an entry form starts with the first box a person fills (issue #1407), under the one-row bar of rule 52 (`FORM_SCREENS` in
     `areas/staff/page-menu.tsx`; the daily shop forms: Sell, Buy stock, Count stock, Move stock, Usage and damage, Quick add, Add banking,
-    Add savings, Add expense, Add withdrawal, New advance, Repay an advance and Pay a supplier) and its title in one small row (`Gate`'s `small`). With no notice to show,
+    Add savings, Add expense, Add withdrawal, New advance, Repay an advance, Pay a supplier, Take goods back and goods received without an order;
+    and New loan application, Register collateral and Existing loans) and its title in one small row (`Gate`'s `small`). With no notice to show,
     the box is at most 300px down at 390 by 800, 412 by 900 and 360 by 760, and with no internet it is still on the first screen. What the form
     does not need first stands lower: the day, today already, beside how it was paid (a purchase edited or entered again, or a draft of an
     earlier day, keeps its day at the top), what saving changes right over the save bar and never cut, the help and the pages beside the
@@ -667,7 +668,11 @@ back to what opened it.
     the same, and the line, rules and reason about the day show once another day is chosen. **The scan button stands inside the item
     search** (`scanBeside`), and the Scan box shows when asked for, before any question about the camera, or at once where there is no camera; it then stays on
     that phone until Hide the Scan box. Where a mouse is used the box stays as it was. **The save bar** (`ActionBar`) is on every one of these
-    forms, at most 80px high. **An amount is said to be wrong** once the person leaves the box or presses Save (`useLeftBox`), never as the
+    forms, at most 80px high and at the bottom of the screen right above the tabs, on a page too short to scroll as well (`data-one-bar`, `kit.css`); with it
+    the way out is the back arrow, so a new entry has no Cancel beside Save. Its label is in the middle, and moves aside only for an amount. **One spacing**: 16px over a label
+    and 6px to its box, on the page's own background; a form built of stacks takes `form-flow`. **An amount is said to be wrong** once the person leaves the box or presses Save (`useLeftBox`), never as the
     form opens; a wrong box carries `data-needed` from the start, so the first press of Save takes the person to it. **A note reads top to bottom**, its words in one flow and its buttons under them (`.alert` in `feedback.css`, issue #1129).
-    The way to other pages (Past usage and damage, Adding many, What I owe suppliers) stands after the form.
-    `layout/shop-lists.layout.test.ts` measures it.
+    **Leaving a box by pressing Save says nothing until the press
+    has ended** (`useSavePress`, `app/ui/save-press.ts`), or the words would move the button from under the finger; the loan forms do the same through `useFormErrors`.
+    The help has the same bar (`HELP_SCREEN`): an answer starts with its words, and asking stands under them. The way to other pages (Past usage and damage, Adding many, What I owe suppliers) stands after the form.
+    `layout/shop-lists.layout.test.ts` measures them all.

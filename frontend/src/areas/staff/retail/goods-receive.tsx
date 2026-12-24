@@ -3,23 +3,27 @@ import { createLazyRoute, getRouteApi, useNavigate } from '@tanstack/react-route
 import { useState, type ReactNode } from 'react';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { AddItemBelow } from '../../../app/ui/ItemCombobox';
-import { retail, type GoodsReceiptRequest, type Product, type PurchaseOrder } from '../../../api/retail';
+import { businessToday, retail, type GoodsReceiptRequest, type Product, type PurchaseOrder } from '../../../api/retail';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { SkeletonList } from '../../../components/states';
 import { useOptionalStaff, useStaff } from '../context';
 import { newIdempotencyKey, usePersistedDraft } from './idempotency';
 import { UNITS, canUse, capabilityOn } from './permissions';
 import {
-  blankReceipt, blindLineFor, buildReceiptRequest, isReceived, overOrdered, receiptProblem, receiveFactor, receiveFormFor, receiveLineProblem, receiveTotal,
+  blankReceipt, blindLineFor, buildReceiptRequest, isReceived, NONE_ARRIVED, overOrdered, receiptProblem, receiveFactor, receiveFormFor, receiveLineFlaw, receiveTotal,
   sizeDiffers, withReceiveUnit, type ReceiveForm, type ReceiveLineForm,
 } from './purchasing-state';
 import { Field, FieldsNeededNote } from '../../../app/ui/Field';
+import { ActionBar } from '../../../app/ui/ActionBar';
+import { DateField } from '../../../app/ui/DateField';
+import { useSavePress } from '../../../app/ui/save-press';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { howManyInEach, useFromNowOn } from '../../../app/glossary';
 import { useOrderBranches } from './purchase-order-form';
 import { BranchField, SupplierField, useSuppliers, type SupplierOption } from './purchasing-ui';
 import { showQty } from './maths';
-import { Gate, Problem, ProductPicker, money } from './ui';
+import { Gate, Problem, ProductPicker, money, useIsPhone } from './ui';
+import { dayRow } from './cash-ui';
 import { ScanBar } from './scan';
 import { PACK_UNUSABLE, plusOne } from './barcode-state';
 import { hasOwnPrice, mayKeepSize, OWN_PRICE_KEEPS_SIZE, quantityIn, unitWord } from './units-state';
@@ -31,14 +35,27 @@ import { Amounts } from '../../../components/Amounts';
 // is typed, sets the item's price. The form starts with what is still to come on the order and its cost; the person changes
 // what really arrived. Over-receiving is allowed only up to the allowance the business set, and the server says when it is too much.
 
-function LineCard({ line, index, order, onChange, onRemove }: {
+function LineCard({ line, index, order, onChange, onRemove, said, onLeave, wanted }: {
   line: ReceiveLineForm;
+  /** What is wrong with the line is said: a box of it was left, or Save was pressed (issue #1407). */
+  said: boolean;
+  onLeave: () => void;
+  /** No line has a quantity yet: Save goes to this first one. `said`: Save was pressed, so it says so. */
+  wanted?: { said: boolean };
   index: number;
   order?: PurchaseOrder;
   onChange: (line: ReceiveLineForm) => void;
   onRemove?: () => void;
 }) {
-  const problem = receiveLineProblem(line);
+  const flaw = receiveLineFlaw(line);
+  const words = flaw && said ? flaw.words : wanted?.said ? NONE_ARRIVED : null;
+  // Wrong from the start for the first press of Save, marked for the person only once it is said.
+  const box = (name: NonNullable<typeof flaw>['box']) => ({
+    onBlur: onLeave,
+    'aria-invalid': words !== null && (flaw?.box ?? 'qty') === name,
+    'aria-describedby': words !== null && (flaw?.box ?? 'qty') === name ? `rc-flaw-${index}` : undefined,
+    'data-needed': flaw?.box === name || (wanted !== undefined && name === 'qty') || undefined,
+  });
   const more = overOrdered(line, order);
   // A new selling price applies in every shop: offered only to someone who may change prices (ADR-055).
   // Outside the staff layout (a test of the line alone) the server is the only judge, so the field shows.
@@ -69,7 +86,7 @@ function LineCard({ line, index, order, onChange, onRemove }: {
       )}
       {line.unitId && (
         <div data-testid={`receive-size-${index}`}>
-          <Field id={`rc-size-${index}`} required inputMode="decimal" label={howManyInEach(line.baseUnit, line.unitLabel)}
+          <Field id={`rc-size-${index}`} required showError={said} data-needed={factor === null || undefined} inputMode="decimal" label={howManyInEach(line.baseUnit, line.unitLabel)}
             hint={`${line.orderLineId ? 'Ordered at' : 'Usually'} ${showQty(line.usualSize ?? '')}. Change it when this delivery's ${line.unitLabel} held a different number.`}
             error={factor === null ? 'Enter 1 or more, with at most three decimals.' : null}
             value={line.packSize ?? showQty(line.usualSize ?? '')} onChange={(e) => onChange({ ...line, packSize: e.target.value })} />
@@ -92,22 +109,22 @@ function LineCard({ line, index, order, onChange, onRemove }: {
       <div className="rt-row">
         <div>
           <label htmlFor={`rc-qty-${index}`}>Received of {line.description} ({line.unitLabel})</label>
-          <input id={`rc-qty-${index}`} inputMode="decimal" value={line.qty} placeholder="0" onChange={(e) => onChange({ ...line, qty: e.target.value })} aria-invalid={problem !== null} />
+          <input id={`rc-qty-${index}`} inputMode="decimal" value={line.qty} placeholder="0" onChange={(e) => onChange({ ...line, qty: e.target.value })} {...box('qty')} />
         </div>
         <div>
           <label htmlFor={`rc-cost-${index}`}>Cost of one {line.unitLabel} of {line.description}</label>
-          <MoneyAmountInput id={`rc-cost-${index}`} value={line.cost} onChange={(v) => onChange({ ...line, cost: v })} aria-invalid={problem !== null} />
+          <MoneyAmountInput id={`rc-cost-${index}`} value={line.cost} onChange={(v) => onChange({ ...line, cost: v })} {...box('cost')} />
         </div>
       </div>
       {canPrice && (
         <>
           <label htmlFor={`rc-sell-${index}`}>New selling price of {line.description}, per {line.baseUnit} (optional)</label>
-          <MoneyAmountInput id={`rc-sell-${index}`} value={line.sell} placeholder="Leave blank to keep the price" onChange={(v) => onChange({ ...line, sell: v })} />
+          <MoneyAmountInput id={`rc-sell-${index}`} value={line.sell} placeholder="Leave blank to keep the price" onChange={(v) => onChange({ ...line, sell: v })} {...box('sell')} />
         </>
       )}
       {more && <p role="note" className="alert alert-warning">This is more than was ordered. It is allowed only up to the amount the business has set; if it is too much, the server will say so.</p>}
-      {problem && <p role="alert" className="rt-flag">{problem}</p>}
-      {isReceived(line) && problem === null && <p data-testid={`receive-line-total-${index}`}>Worth <strong><Amounts>{money(receiveTotal([line]))}</Amounts></strong></p>}
+      {words && <p id={`rc-flaw-${index}`} role="alert" className="rt-flag">{words}</p>}
+      {isReceived(line) && flaw === null && <p data-testid={`receive-line-total-${index}`}>Worth <strong><Amounts>{money(receiveTotal([line]))}</Amounts></strong></p>}
       {onRemove && <button type="button" className="btn-ghost" onClick={onRemove} aria-label={`Remove ${line.description}`}>Remove</button>}
     </li>
   );
@@ -130,22 +147,24 @@ export function ReceiveFormView({ form, blind, order, suppliers, branches, picke
   onSubmit: () => void;
 }) {
   const problem = receiptProblem(form, blind);
+  const phone = useIsPhone();
+  // Issue #1407: what is wrong is said once its box was left or Save was pressed; the first press of Save goes to the first wrong box.
+  const [left, setLeft] = useState<ReadonlySet<string>>(new Set());
+  const [pressed, setPressed] = useState(false);
+  const press = useSavePress(() => setPressed(true));
+  const leave = (line: string) => press.leave(() => setLeft((was) => (was.has(line) ? was : new Set(was).add(line))));
+  const none = !form.lines.some(isReceived);
   const setLine = (i: number, line: ReceiveLineForm) => onChange({ ...form, lines: form.lines.map((l, n) => (n === i ? line : l)) });
-  return (
-    <form className="stack" onSubmit={(e) => { e.preventDefault(); if (!problem && !busy) onSubmit(); }} data-tour="receive-form">
-      {form.lines.some((l) => l.unitId) && <FieldsNeededNote />}
-      <div className="stack" data-tour="receive-who">
-        {blind ? (
-          <SupplierField id="receive-supplier" value={form.supplierId} suppliers={suppliers} onChange={(supplierId) => onChange({ ...form, supplierId })} />
-        ) : (
-          <p><strong>Supplier:</strong> {order?.supplier_name}</p>
-        )}
-        <BranchField id="receive-branch" label="The goods go into" value={form.branchId} branches={branches} onChange={(branchId) => onChange({ ...form, branchId })} />
-        <label htmlFor="receive-date">Received on</label>
-        <input id="receive-date" type="date" value={form.receivedOn} onChange={(e) => onChange({ ...form, receivedOn: e.target.value })} />
-        <label htmlFor="receive-ref">Supplier&apos;s delivery note number (optional)</label>
-        <input id="receive-ref" value={form.deliveryRef} maxLength={60} onChange={(e) => onChange({ ...form, deliveryRef: e.target.value })} />
-      </div>
+  const about = (
+    <>
+      <DateField id="receive-date" label="Received on" value={form.receivedOn} onChange={(receivedOn) => onChange({ ...form, receivedOn })}
+        row={phone ? (form.receivedOn === '' ? 'No day chosen' : dayRow(form.receivedOn, businessToday())) : undefined} />
+      <label htmlFor="receive-ref">Supplier&apos;s delivery note number (optional)</label>
+      <input id="receive-ref" value={form.deliveryRef} maxLength={60} onChange={(e) => onChange({ ...form, deliveryRef: e.target.value })} />
+    </>
+  );
+  const rest = (
+    <>
       <label htmlFor="receive-note">Note (optional)</label>
       <input id="receive-note" value={form.note} maxLength={300} onChange={(e) => onChange({ ...form, note: e.target.value })} />
       <div data-tour="receive-hold">
@@ -155,20 +174,42 @@ export function ReceiveFormView({ form, blind, order, suppliers, branches, picke
         </label>
         <Hint full>Tick this when freight or duty is still to come. The delivery shows as held, not costed, until you add the landed cost or release the hold.</Hint>
       </div>
+    </>
+  );
+  // On a phone the items come right after who and where, and the day (today already), the delivery note and the hold after them.
+  const later = phone && blind;
+  return (
+    <form className="stack form-flow" {...press.form} onSubmit={(e) => { e.preventDefault(); if (!problem && !busy) onSubmit(); }} data-tour="receive-form">
+      {(blind || form.lines.some((l) => l.unitId)) && <FieldsNeededNote />}
+      <div className="stack" data-tour="receive-who">
+        {blind ? (
+          <SupplierField id="receive-supplier" required value={form.supplierId} suppliers={suppliers} onChange={(supplierId) => onChange({ ...form, supplierId })} />
+        ) : (
+          <p><strong>Supplier:</strong> {order?.supplier_name}</p>
+        )}
+        <BranchField id="receive-branch" required label="The goods go into" value={form.branchId} branches={branches} onChange={(branchId) => onChange({ ...form, branchId })} />
+        {!later && about}
+      </div>
+      {!later && rest}
       {picker && <div data-tour="receive-items">{picker}</div>}
       <h2>What arrived</h2>
-      {form.lines.length === 0 && <p className="empty-state">{blind ? 'No items yet. Type an item above and tap it in the list, or scan it.' : 'Everything on this order has arrived.'}</p>}
+      {form.lines.length === 0 && <p className="empty-state" tabIndex={-1} data-needed={blind || undefined}>{blind ? 'No items yet. Type an item above and tap it in the list, or scan it.' : 'Everything on this order has arrived.'}</p>}
       <ul style={{ listStyle: 'none', padding: 0 }} data-tour="receive-lines">
         {form.lines.map((l, i) => (
-          <LineCard key={l.key} line={l} index={i} order={order} onChange={(line) => setLine(i, line)} onRemove={blind ? () => onChange({ ...form, lines: form.lines.filter((_, n) => n !== i) }) : undefined} />
+          <LineCard key={l.key} line={l} index={i} order={order} onChange={(line) => setLine(i, line)} onRemove={blind ? () => onChange({ ...form, lines: form.lines.filter((_, n) => n !== i) }) : undefined}
+            said={pressed || left.has(l.key)} onLeave={() => leave(l.key)} wanted={none && i === 0 ? { said: pressed } : undefined} />
         ))}
       </ul>
       {/* Issue #1048: goods with no order take the next item right here, from the picker above. */}
       {blind && picker && <AddItemBelow picker={RECEIVE_PICKER} lines={form.lines.map((l) => l.key)} focus={(i) => `rc-qty-${i}`} />}
+      {later && about}
+      {later && rest}
       <p className="rt-total" aria-live="polite" data-testid="receive-total">Worth <Amounts>{money(receiveTotal(form.lines))}</Amounts></p>
-      {problem && form.lines.length > 0 && <p role="alert" className="rt-flag">{problem}</p>}
+      {problem && (pressed || left.size > 0) && <p role="alert" className="rt-flag">{problem}</p>}
       <Problem error={error} />
-      <BusyButton busy={busy ?? false} type="submit" className="rt-primary" notReady={problem !== null} data-tour="receive-save">Save goods received</BusyButton>
+      <ActionBar>
+        <BusyButton busy={busy ?? false} type="submit" className="rt-primary" notReady={problem !== null} data-tour="receive-save">Save goods received</BusyButton>
+      </ActionBar>
     </form>
   );
 }
@@ -245,6 +286,8 @@ export function ReceiveAgainstOrderPage() {
 /** Receive goods with no order: the supplier, then the items, how many and at what cost. */
 export function ReceiveBlindPage() {
   const { me } = useStaff();
+  const phone = useIsPhone();
+  const help = <Hint>Use this when goods arrive with no purchase order. Choose the supplier, add what arrived and what it cost.</Hint>;
   const { branches, defaultBranch } = useOrderBranches();
   const unitsOn = capabilityOn(me, 'retail', UNITS);
   const { key, draft, setDraft, finish, discard } = usePersistedDraft<ReceiveForm>(`goods-received:${me.user_id ?? ''}:blind`, blankReceipt(defaultBranch));
@@ -272,10 +315,11 @@ export function ReceiveBlindPage() {
     </>
   );
   return (
-    <Gate screen="goodsReceived" title="Receive goods without an order">
-      <Hint>Use this when goods arrive with no purchase order. Choose the supplier, add what arrived and what it cost.</Hint>
+    <Gate screen="goodsReceived" title="Receive goods without an order" small>
+      {!phone && help}
       {kept ? <SizesKeptNote kept={kept} /> : <ReceiveFormView form={draft} blind suppliers={suppliers} branches={branches} picker={picker} busy={save.isPending} error={save.error} onChange={(f) => setDraft(() => f)} onSubmit={() => save.mutate()} />}
       {!kept && draft.lines.length > 0 && !save.isPending && <button type="button" className="btn-ghost" onClick={() => { discard(); save.reset(); }}>Clear this form</button>}
+      {phone && help}
     </Gate>
   );
 }

@@ -3,11 +3,12 @@ import { RouterContextProvider, RouterProvider, createMemoryHistory, createRootR
 import { useState, type ComponentType, type ReactElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Me } from '../src/api/client';
-import { businessToday, retail, type Customer, type GoodsReceipt, type Product, type PurchaseOrder, type Quotation, type RetailDocument, type SupplierBill, type SupplierPayment } from '../src/api/retail';
+import { businessToday, retail, type Customer, type GoodsReceipt, type Product, type PurchaseOrder, type Quotation, type RetailDocument, type Sale, type SupplierBill, type SupplierPayment } from '../src/api/retail';
 import { retailOrders, type Order } from '../src/api/retail-orders';
 import { mockMe } from '../src/api/retail-mock';
 import { ALL_BRANCHES } from '../src/auth/branch';
 import { StaffContext } from '../src/areas/staff/context';
+import { ArticleView, HowDoIPage } from '../src/areas/staff/help/page';
 import { ASK_STATUS_KEY } from '../src/areas/staff/help/ask';
 import { PageTop } from '../src/areas/staff/page-menu';
 import { BuyersPage } from '../src/areas/staff/retail/catalogue-people';
@@ -26,6 +27,7 @@ import { RecordExpenseScreen } from '../src/areas/staff/retail/expenses';
 import { Route as QuickAddRoute } from '../src/areas/staff/retail/quick-add';
 import { RestockPage } from '../src/areas/staff/retail/restock';
 import { RecordSale } from '../src/areas/staff/retail/sale';
+import { ReturnNewPage } from '../src/areas/staff/retail/return-new';
 import { AddSavingsScreen } from '../src/areas/staff/retail/savings';
 import { SupplierPaymentNewPage } from '../src/areas/staff/retail/supplier-payment-new';
 import { MoveStock } from '../src/areas/staff/retail/transfer';
@@ -38,7 +40,7 @@ import { OfflineProvider, type Offline } from '../src/offline/offline-context';
 import { TourProvider } from '../src/tour/host';
 import '../src/app/theme.css';
 import '../src/app/ui/index.css';
-import { layoutRouter } from './router';
+import { layoutRouter, matchedRouter } from './router';
 
 // The page shop-lists.layout.test.ts lays out in a real browser (issue #1402): a shop list as the staff layout draws it, under the
 // one-row bar and the list header. ?page= names it (PAGES below). ?count= is how many rows its list has, 0
@@ -55,7 +57,7 @@ const base = mockMe(query.get('role') === 'sales' ? 'sales' : 'admin');
 const me = {
   ...base,
   // ?access=none: the business has none of these, so their pages say so.
-  module_capabilities: { retail: query.get('access') === 'none' ? [] : ['price_lists', 'customer_accounts', 'documents', 'purchasing', 'customer_orders'] },
+  module_capabilities: { retail: query.get('access') === 'none' ? [] : ['price_lists', 'customer_accounts', 'documents', 'purchasing', 'customer_orders', 'returns'] },
   branches: (base.branches ?? []).map((b, i) => (i === 0 ? { ...b, name: 'Another test shop with a rather long name on the main road', logo_url: null } : b)),
   tours: { 'tours-off': { status: 'dismissed', version: 1 } },
 } as unknown as Me;
@@ -101,7 +103,7 @@ client.setQueryDefaults(['retail', 'catalogue', 'products'], { networkMode: 'alw
 client.setQueryDefaults(['retail', 'catalogue', 'buyers'], { networkMode: 'always' });
 client.setQueryData(['retail', 'catalogue', 'categories'], ['Test Lighting', 'Test Fittings and switches', 'Test Cables and wires', 'Test Solar panels'].map((name, i) => ({ id: `c${i}`, name, active: true, product_count: 13 + i * 7, version: 1 })));
 client.setQueryData(['retail', 'customer-groups'], []);
-client.setQueryData(['retail', 'suppliers'], query.get('page') === 'pay' ? [{ id: 's1', name: 'Test Supplier 01', active: true }] : []);
+client.setQueryData(['retail', 'suppliers'], ['pay', 'receive'].includes(query.get('page') ?? '') ? [{ id: 's1', name: 'Test Supplier 01', active: true }] : []);
 client.setQueryData(['retail', 'stock', shop, '', false], products(count).map(({ id, ...p }) => ({ ...p, product_id: id })));
 client.setQueryData(['retail', 'stocktakes', 'unfinished', shop], []);
 client.setQueryData(['retail', 'price-lists'], []);
@@ -110,6 +112,11 @@ client.setQueryData(['app-config'], { tenantHostPattern: '{slug}.0.0.1', platfor
 client.setQueryData(['branding'], { display_name: 'Test Traders', logo_url: null });
 client.setQueryData(['retail', 'banking-expected', shop, businessToday()], { branch_id: shop, business_date: businessToday(), cash_expected_minor: 0, expected_minor: 0, savings_minor: 0, banked_so_far_minor: 0 });
 client.setQueryData(['retail', 'savings-suggestion', shop, businessToday()], { business_date: businessToday(), total_sold_minor: 0, daily_profit_minor: 0, day_expenses_minor: 0, available_minor: 0, suggested_minor: 0, may_change_amount: true });
+client.setQueryData(['retail', 'sale-returns', 's1'], []);
+client.setQueryData(['retail', 'sale', 's1'], {
+  id: 's1', sale_no: 'SA-BR1-000321', branch_id: shop, sale_date: '2026-12-21', status: 'completed', payment_method: 'credit', customer_id: 'b1', buyer_name: 'Test Buyer 02 Hardware and Building Supplies Limited', total_minor: 12_500_000, paid_minor: 0, balance_minor: 12_500_000,
+  lines: ['Test item 1', long].map((description, i) => ({ id: `l${i}`, line_no: i + 1, product_id: `p${i}`, description, qty: '10.000', unit_price_minor: 625_000, line_total_minor: 6_250_000 })),
+} as unknown as Sale);
 const quiet = { items: [], syncing: false, needsSignIn: false };
 const offline = { manager: true, othersWaiting: 0, connectivity: { online: () => query.get('offline') !== '1', subscribe: () => () => undefined }, engine: { subscribe: () => () => undefined, snapshot: () => quiet } } as unknown as Offline;
 const ignore = () => undefined;
@@ -139,6 +146,9 @@ const PAGES: Record<string, { path: string; page: ReactElement }> = {
   repay: { path: '/staff/retail/advances/repay', page: <RepayAdvanceScreen /> },
   receive: { path: '/staff/retail/goods-received/new', page: <ReceiveBlind /> },
   pay: { path: '/staff/retail/supplier-payments/new', page: <SupplierPaymentNewPage /> },
+  return: { path: '/staff/retail/returns/new/$saleId', page: <ReturnNewPage /> },
+  help: { path: '/staff/help', page: <HowDoIPage /> },
+  answer: { path: '/staff/help/record-a-sale', page: <ArticleView articleId="record-a-sale" /> },
   bills: { path: '/staff/retail/supplier-bills', page: <SupplierBillsPage /> },
 };
 const { path, page } = PAGES[query.get('page') ?? 'items'] as { path: string; page: ReactElement };
@@ -168,7 +178,9 @@ function Screen() {
 
 createRoot(document.getElementById('root') as HTMLElement).render(
   <QueryClientProvider client={client}>
-    {READS_SEARCH.includes(query.get('page') ?? '') ? (
+    {path.includes('$') ? (
+      <RouterProvider router={matchedRouter(path, Screen, path.replace('$saleId', 's1')) as never} />
+    ) : READS_SEARCH.includes(query.get('page') ?? '') ? (
       <RouterProvider router={createRouter({ routeTree: createRootRoute({ component: Screen, notFoundComponent: () => null }), history: createMemoryHistory({ initialEntries: [path] }) }) as never} />
     ) : (
       <RouterContextProvider router={layoutRouter(path)}><Screen /></RouterContextProvider>

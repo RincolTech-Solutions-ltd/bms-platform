@@ -38,8 +38,13 @@ const RECORD_SCREENS = /^\/staff\/(?:retail\/items\/[^/]+|lending\/(?:loans\/[^/
 const FORM_SCREENS = new Set([
   '/staff/retail/restock', '/staff/retail/stocktake', '/staff/retail/sale', '/staff/retail/transfer', '/staff/retail/usage', '/staff/retail/quick-add',
   '/staff/retail/banking/new', '/staff/retail/savings/new', '/staff/retail/expenses/new', '/staff/retail/withdrawals/new',
-  '/staff/retail/advances/new', '/staff/retail/advances/repay', '/staff/retail/supplier-payments/new',
+  '/staff/retail/advances/new', '/staff/retail/advances/repay', '/staff/retail/supplier-payments/new', '/staff/retail/goods-received/new',
+  '/staff/lending/applications/new', '/staff/lending/collateral/new', '/staff/lending/existing-loans',
 ]);
+/** The help, and one answer of it (issue #1407): the answer starts under its small title. */
+const HELP_SCREEN = /^\/staff\/help(?:\/[^/]+)?$/;
+/** Take goods back is opened on a sale, so its address ends in that sale. */
+const RETURN_SCREEN = /^\/staff\/retail\/returns\/new\/[^/]+$/;
 
 /** Where a person starts: Home, and the shop's own start page. What needs them today comes right under the same bar. */
 const START_SCREENS = new Set(['/staff', '/staff/retail']);
@@ -49,7 +54,7 @@ export function useListBar(me: Me): boolean {
   const phone = useIsPhone();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const path = pathname.replace(/\/+$/, '');
-  return phone && (LIST_SCREENS.has(path) || REPORT_SCREENS.has(path) || FORM_SCREENS.has(path) || START_SCREENS.has(path) || RECORD_SCREENS.test(path)) && !mustSetUp(me);
+  return phone && (LIST_SCREENS.has(path) || REPORT_SCREENS.has(path) || FORM_SCREENS.has(path) || START_SCREENS.has(path) || RECORD_SCREENS.test(path) || RETURN_SCREEN.test(path) || HELP_SCREEN.test(path)) && !mustSetUp(me);
 }
 
 /** True where a list's search follows the bar, with no room of its own between them; every other page stands clear of it. */

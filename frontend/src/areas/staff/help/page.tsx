@@ -3,9 +3,11 @@ import { Link, createLazyRoute, useRouterState } from '@tanstack/react-router';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Card, ListRow, RowList } from '../../../app/ui/ListRow';
 import { markFeatureSeen } from '../../../app/ui/NewBadge';
+import { ReportHead } from '../../../app/ui/ReportHead';
 import { SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
+import { useIsPhone } from '../../../components/side-menu';
 import { JOBS, articleById, articleVisible, articlesFor, searchArticles, type Article, type Inline } from '../../../help/corpus';
 import { useStaff } from '../context';
 import { HELP_FEATURE } from '../menu';
@@ -35,6 +37,11 @@ export function AskUs({ text }: { text: string }) {
       </Link>
     </p>
   );
+}
+
+/** The title of a help page: one small row on a phone, under its one-row bar (issue #1407). */
+function Title({ children }: { children: string }) {
+  return useIsPhone() ? <ReportHead title={children} /> : <h1>{children}</h1>;
 }
 
 const isOnline = () => onlineManager.isOnline();
@@ -82,10 +89,13 @@ export function HowDoIPage() {
     focused.current = true;
     document.querySelector<HTMLElement>(askShown ? '.help-ask-bms input' : '#help-q')?.focus();
   }, [hash, known, askShown]);
+  // On a phone the box to ask in comes first and these words end the page (issue #1407).
+  const phone = useIsPhone();
+  const what = <p>Short answers with pictures, for the jobs you do in BMS. They work without the internet too.</p>;
   return (
     <main className="rt ln stack help-page">
-      <h1>How do I...?</h1>
-      <p>Short answers with pictures, for the jobs you do in BMS. They work without the internet too.</p>
+      <Title>How do I...?</Title>
+      {!phone && what}
       {askShown && <AskBms onAsked={setAsked} onNotFound={setAskNotFound} initialQuestion={about.question} screen={about.screen} />}
       {/* Issue #1148 (ADR-176): a question about the business's own figures, answered from a report with its link. */}
       <AskFigures />
@@ -116,6 +126,7 @@ export function HowDoIPage() {
         )}
       </SearchResults>
       {(search.text.trim() || !(askShown && askNotFound)) && <AskUs text={search.text.trim() ? search.text : asked} />}
+      {phone && what}
     </main>
   );
 }
@@ -127,6 +138,7 @@ export function ArticleView({ articleId }: { articleId: string }) {
   const allowed = article !== undefined && articleVisible(article, me);
   const askShown = useAskShown(useAskEnabled());
   const [askNotFound, setAskNotFound] = useState(false);
+  const phone = useIsPhone();
   // An article is part of /staff/help: reading one retires the New badge too (issue #603); one not found or for another role is not read.
   useEffect(() => {
     if (allowed) markFeatureSeen(HELP_FEATURE);
@@ -135,7 +147,7 @@ export function ArticleView({ articleId }: { articleId: string }) {
   if (!article || !allowed) {
     return (
       <main className="rt ln stack help-page">
-        <h1>How do I...?</h1>
+        <Title>How do I...?</Title>
         <p className="empty-state">{article ? 'This article is for another role. Ask your administrator if you need to do this.' : 'This article could not be found.'}</p>
         <p>
           <Link to="/staff/help" className="btn">All the answers</Link>
@@ -143,13 +155,14 @@ export function ArticleView({ articleId }: { articleId: string }) {
       </main>
     );
   }
+  // A person the article did not answer asks straight away (issue #603); on a phone the answer comes first, so they ask under it (issue #1407).
+  const ask = askShown && <AskBms onNotFound={setAskNotFound} />;
   return (
     <main className="rt ln stack help-page">
-      <h1>{article.title}</h1>
+      <Title>{article.title}</Title>
       {/* Issue #1098 (ADR-162): an article with a how-to video shows it first, a poster to tap; it loads nothing until played. */}
       <HelpVideo articleId={article.id} />
-      {/* A person the article did not answer asks straight away (issue #603). */}
-      {askShown && <AskBms onNotFound={setAskNotFound} />}
+      {!phone && ask}
       {article.intro.map((runs, i) => (
         <p key={i} data-tour={i === 0 ? 'help-article-intro' : undefined}>
           <Words runs={runs} />
@@ -170,6 +183,7 @@ export function ArticleView({ articleId }: { articleId: string }) {
           <Words runs={runs} />
         </p>
       ))}
+      {phone && ask}
       {!(askShown && askNotFound) && <AskUs text={article.title} />}
       <p>
         <Link to="/staff/help" className="btn btn-ghost">All the answers</Link>

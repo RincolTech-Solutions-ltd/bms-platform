@@ -5,7 +5,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactElement } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { onAPhone, pressSave } from '../../../test-utils/press-save';
 import { openInNewTab } from '../../../api/lending-forms';
 import type { CollateralItem } from '../../../api/collateral';
 import type { Me } from '../../../api/client';
@@ -306,5 +307,87 @@ describe('phone width layout', () => {
       expect(input.id, 'every input has an id for its label').not.toBe('');
       expect(form.querySelector(`label[for="${input.id}"]`), `label for ${input.id}`).not.toBeNull();
     }
+  });
+});
+
+// Issue #1407: the form on a phone sends what a laptop sends, and one press of Save goes to the first wrong box and says it there.
+describe('registering collateral on a phone (issue #1407)', () => {
+  beforeEach(onAPhone);
+  afterEach(() => vi.unstubAllGlobals());
+  const el = (id: string) => document.getElementById(id) as HTMLElement;
+  const errorOf = (id: string) => el(`${id}-error`)?.textContent ?? '';
+
+  it.each([
+    ['member', 'cf-member-id', /Choose the member/],
+    ['description', 'cf-description', /Describe the item/],
+    ['plate', 'cf-reference-no', /plate number/],
+    ['owner', 'cf-owner-name', /name of the person/],
+    ['value', 'cf-estimated-value-minor', /Type the value/],
+    ['place', 'cf-storage-location', /where the item is kept/],
+  ])('one press of Save goes to the wrong %s and says it, sending nothing', async (without, id, words) => {
+    const { collateral } = mount(<CollateralForm memberId={without === 'member' ? undefined : holder.id} />);
+    if (without !== 'member') await screen.findByText('Test Holder 01');
+    if (without === 'plate') type(/^Kind of collateral/, 'vehicle');
+    if (without !== 'description') type(/^Describe the item/, 'Test plot');
+    if (without === 'owner') type(/^Who owns it/, 'other');
+    if (without === 'value') type(/^What it is worth/, 'a lot');
+    if (without === 'place') type(/^Who keeps it/, 'in_custody');
+    pressSave(save(), el('cf-reference-no'));
+    expect(document.activeElement).toBe(el(id));
+    expect(errorOf(id)).toMatch(words);
+    expect(collateral.calls.create).toHaveLength(0);
+  });
+
+  it('goes there on the one press from the wrong box itself, whose words wait until the press has ended', () => {
+    mount(<CollateralForm memberId={holder.id} />);
+    pressSave(save(), el('cf-description'));
+    expect(document.activeElement).toBe(el('cf-description'));
+    expect(errorOf('cf-description')).toMatch(/Describe the item/);
+  });
+
+  it('says nothing at the top while the person is still going down the form', () => {
+    mount(<CollateralForm />);
+    fireEvent.blur(el('cf-description'));
+    expect(errorOf('cf-description')).toMatch(/Describe the item/);
+    expect(screen.queryByText(/Some entries need a look/)).toBeNull();
+  });
+
+  it('sends exactly what a laptop sends, and keeps the photos', async () => {
+    const send = async () => {
+      const { collateral } = mount(<CollateralForm memberId={holder.id} />);
+      await screen.findByText('Test Holder 01');
+      type(/^Kind of collateral/, 'vehicle');
+      type(/^Describe the item/, 'Test motorcycle');
+      type(/^Plate number/, 'UXX 001X');
+      type(/^Who owns it/, 'other');
+      type(/^Owner's name/, 'Test Owner 01');
+      type(/^What it is worth/, '4,000,000');
+      type(/^Who keeps it/, 'in_custody');
+      type(/^Where it is kept/, 'Test yard');
+      const boxes = [...document.querySelectorAll('form :is(input, select, textarea)')].map((b) => b.id || (b as HTMLInputElement).type).sort();
+      expect(boxes).toContain('cf-photos-file');
+      const upload = vi.spyOn(collateral.api, 'uploadDocument');
+      fireEvent.change(el('cf-photos-file'), { target: { files: [new File([new Uint8Array(10)], 'test-logbook.pdf', { type: 'application/pdf' })] } });
+      await screen.findByText(/test-logbook\.pdf/);
+      await waitFor(() => expect(save().disabled).toBe(false));
+      pressSave(save());
+      await waitFor(() => expect(collateral.calls.create).toHaveLength(1));
+      await waitFor(() => expect(upload).toHaveBeenCalledTimes(1));
+      expect(upload.mock.calls[0]?.[2]).toBe('test-logbook.pdf');
+      cleanup();
+      return { body: collateral.calls.create[0]?.body, boxes };
+    };
+    const phone = await send();
+    vi.unstubAllGlobals();
+    expect(phone).toEqual(await send());
+    expect(phone.body).toEqual({
+      member_id: holder.id, collateral_type: 'vehicle', description: 'Test motorcycle', reference_no: 'UXX 001X', owner_name: 'Test Owner 01', owner_relationship: 'other',
+      estimated_value_minor: 4_000_000, custody_status: 'in_custody', storage_location: 'Test yard',
+    });
+  });
+
+  it('has one save bar with the one button', () => {
+    mount(<CollateralForm memberId={holder.id} />);
+    expect(save().closest('.action-bar')?.querySelectorAll('button, a')).toHaveLength(1);
   });
 });

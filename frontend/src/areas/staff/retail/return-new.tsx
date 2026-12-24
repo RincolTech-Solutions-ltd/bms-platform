@@ -11,12 +11,16 @@ import { qtyString, showQty } from './maths';
 import { usePersistedDraft } from './idempotency';
 import { SALE_RETURN, branchesWhere, canOpenAccount, canUse, holdsAt, sellingBranches } from './permissions';
 import {
-  DISPOSITION_WORDS, MONEY_METHODS, accountRefundAllowed, REASONS, REFUND_WORDS, backOf, blankReturn, blankRow, buildReturnRequest, lineUnit, plannedLines, refundPlan, remainingMilli,
+  DISPOSITION_WORDS, MONEY_METHODS, NO_QUANTITY, PUT_BACK_WHERE, accountRefundAllowed, REASONS, REFUND_WORDS, backOf, blankReturn, blankRow, buildReturnRequest, lineUnit, plannedLines, refundPlan, remainingMilli,
   resolved, returnProblem, rowProblem, soldMilli, type Back, type Disposition, type MoneyMethod, type RefundChoice, type ReturnForm, type RowForm,
 } from './returns-state';
 import { showDate } from './transfers';
 import { Problem, Success, money } from './ui';
+import { ActionBar } from '../../../app/ui/ActionBar';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { ReportHead } from '../../../app/ui/ReportHead';
+import { useSavePress } from '../../../app/ui/save-press';
+import { useIsPhone } from '../../../components/side-menu';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { Hint } from '../../../app/ui/Hint';
 import { EmptyChoice } from '../../../app/ui/EmptyChoice';
@@ -39,8 +43,13 @@ const accountWhy = (sale: Sale): string =>
 const qtyWords = (milli: number): string => showQty(qtyString(milli));
 
 /** One line of the sale: what was sold and returned, and the fields for what is coming back. */
-export function ReturnRow({ line, row, back, branches, onChange, chosen = false }: {
+export function ReturnRow({ line, row, back, branches, onChange, chosen = false, said = true, onLeave, wanted = false }: {
   line: SaleLine;
+  /** What is wrong with the row is said: its box was left, or Save was pressed (issue #1407). Never while the person types. */
+  said?: boolean;
+  onLeave?: () => void;
+  /** Save was pressed with no quantity on any line: this first line asks for one. */
+  wanted?: boolean;
   /** Issue #1287: the line a Return goods button on a line was pressed for: its quantity box takes the cursor. */
   chosen?: boolean;
   row: RowForm;
@@ -50,23 +59,33 @@ export function ReturnRow({ line, row, back, branches, onChange, chosen = false 
 }) {
   const id = line.id ?? '';
   const left = remainingMilli(line, back);
-  const problem = rowProblem(line, row, back);
+  const problem = rowProblem(line, row, back) ?? (wanted ? NO_QUANTITY : null);
+  const place = problem === PUT_BACK_WHERE;
+  const flaw = said && problem !== null;
   const unit = lineUnit(line);
   useEffect(() => {
     if (chosen) document.getElementById(`qty-${id}`)?.focus();
   }, [chosen, id]);
   const planned = problem === null && row.qty.trim() !== '' ? plannedLines({ lines: [line] }, { ...blankReturn(), rows: { [id]: row } }, back)[0] : undefined;
+  // Issue #1407: on a phone what was sold stands under the quantity, and the label does not say the item's name again, so the box comes first.
+  const phone = useIsPhone();
+  const under = phone && left > 0;
+  const sold = (
+    <p className="hint">
+      Sold {qtyWords(soldMilli(line))}{unit ? ` (${showQty(line.sale_qty ?? '')} ${unit})` : ''}, at <Amounts>{money(line.line_total_minor ?? 0)}</Amounts> in all.
+      {' '}{left <= 0 ? 'All of it has come back.' : `${qtyWords(left)} can still come back.`}
+    </p>
+  );
   return (
     <li className="rt-card" data-testid={`return-row-${id}`}>
       <p><strong>{line.description}</strong></p>
-      <p className="hint">
-        Sold {qtyWords(soldMilli(line))}{unit ? ` (${showQty(line.sale_qty ?? '')} ${unit})` : ''}, at <Amounts>{money(line.line_total_minor ?? 0)}</Amounts> in all.
-        {' '}{left <= 0 ? 'All of it has come back.' : `${qtyWords(left)} can still come back.`}
-      </p>
+      {!under && sold}
       {left > 0 && (
         <div className="stack">
-          <label htmlFor={`qty-${id}`}>Quantity to return of {line.description}</label>
-          <input id={`qty-${id}`} inputMode="decimal" value={row.qty} onChange={(e) => onChange({ ...row, qty: e.target.value })} aria-invalid={problem !== null} />
+          <label htmlFor={`qty-${id}`}>Quantity to return<span className={phone ? 'visually-hidden' : undefined}> of {line.description}</span></label>
+          <input id={`qty-${id}`} inputMode="decimal" value={row.qty} onChange={(e) => onChange({ ...row, qty: e.target.value })} onBlur={onLeave}
+            aria-invalid={flaw && !place} aria-describedby={flaw && !place ? `flaw-${id}` : undefined} data-needed={(problem !== null && !place) || undefined} />
+          {under && sold}
           {unit && (
             <>
               <label htmlFor={`unit-${id}`}>Returned in</label>
@@ -91,7 +110,8 @@ export function ReturnRow({ line, row, back, branches, onChange, chosen = false 
                   {branches.some((b) => b.stocks_goods !== false) ? (
                   <>
                   <label htmlFor={`branch-${id}`}>Put them back at</label>
-                  <select id={`branch-${id}`} value={row.restockBranchId} onChange={(e) => onChange({ ...row, restockBranchId: e.target.value })}>
+                  <select id={`branch-${id}`} value={row.restockBranchId} onChange={(e) => onChange({ ...row, restockBranchId: e.target.value })} onBlur={onLeave}
+                    aria-invalid={flaw && place} aria-describedby={flaw && place ? `flaw-${id}` : undefined} data-needed={place || undefined}>
                     <option value="">Choose a branch or store</option>
                     {branches.filter((b) => b.stocks_goods !== false).map((b) => <option key={b.id} value={b.id}>{branchLabel(b)}</option>)}
                   </select>
@@ -104,7 +124,7 @@ export function ReturnRow({ line, row, back, branches, onChange, chosen = false 
               {row.disposition === 'write_off' && <Hint full>Damaged goods never go back into stock. Their cost is written off.</Hint>}
             </>
           )}
-          {problem && <p role="alert" className="rt-flag"><Amounts>{problem}</Amounts></p>}
+          {flaw && <p id={`flaw-${id}`} role="alert" className="rt-flag"><Amounts>{problem}</Amounts></p>}
           {planned && <p data-testid={`credit-${id}`}>Credit for this line: <strong><Amounts>{money(planned.creditMinor)}</Amounts></strong></p>}
         </div>
       )}
@@ -134,18 +154,30 @@ export function ReturnFormView({ sale, back, form: chosen, branches, usualIsStor
   const total = planned.reduce((sum, p) => sum + p.creditMinor, 0);
   const plan = refundPlan(sale, total, form, back);
   const problem = returnProblem(sale, chosen, back);
+  const askHow = plan.problem === null && plan.needsMoneyMethod && form.moneyMethod === '';
+  // Issue #1407: what is wrong is said once its box was left or Save was pressed; the first press of Save goes to the first wrong box.
+  const [left, setLeft] = useState<ReadonlySet<string>>(new Set(Object.keys(chosen.rows)));
+  const [pressed, setPressed] = useState(false);
+  const press = useSavePress(() => setPressed(true));
+  const leave = (name: string) => press.leave(() => setLeft((was) => (was.has(name) ? was : new Set(was).add(name))));
+  const told = pressed || left.size > 0;
+  const lines = [...(sale.lines ?? [])].sort((a, b) => Number(b.id === firstLine) - Number(a.id === firstLine));
+  const none = !(sale.lines ?? []).some((l) => (form.rows[l.id ?? '']?.qty ?? '').trim() !== '');
+  const first = none ? lines.find((l) => remainingMilli(l, back) > 0)?.id : undefined;
   const setRow = (lineId: string, row: RowForm) => onChange({ ...form, rows: { ...form.rows, [lineId]: row } });
   return (
-    <form className="stack" onSubmit={(e) => { e.preventDefault(); if (!problem && !busy) onSubmit(); }} data-tour="return-form">
+    <form className="stack form-flow" {...press.form} onSubmit={(e) => { e.preventDefault(); if (!problem && !busy) onSubmit(); }} data-tour="return-form">
       <ul style={{ listStyle: 'none', padding: 0 }} data-tour="return-lines">
-        {[...(sale.lines ?? [])].sort((a, b) => Number(b.id === firstLine) - Number(a.id === firstLine)).map((l) => (
-          <ReturnRow key={l.id} line={l} row={form.rows[l.id ?? ''] ?? blankRow(sale.branch_id ?? '')} back={back} branches={branches} onChange={(row) => setRow(l.id ?? '', row)} chosen={firstLine !== undefined && l.id === firstLine} />
+        {lines.map((l) => (
+          <ReturnRow key={l.id} line={l} row={form.rows[l.id ?? ''] ?? blankRow(sale.branch_id ?? '')} back={back} branches={branches} onChange={(row) => setRow(l.id ?? '', row)} chosen={firstLine !== undefined && l.id === firstLine}
+            said={pressed || (left.has(l.id ?? '') && (form.rows[l.id ?? '']?.qty ?? '').trim() !== '')} onLeave={() => leave(l.id ?? '')} wanted={l.id !== undefined && l.id === first} />
         ))}
       </ul>
       <section aria-label="How it is settled" className="rt-card" data-tour="return-refund">
         <h2>How the customer is repaid</h2>
         <label htmlFor="refund-choice">Repay by</label>
-        <select id="refund-choice" value={form.refund} onChange={(e) => onChange({ ...form, refund: e.target.value as RefundChoice, moneyMethod: '' })}>
+        <select id="refund-choice" value={form.refund} onChange={(e) => onChange({ ...form, refund: e.target.value as RefundChoice, moneyMethod: '' })}
+          aria-invalid={told && plan.problem !== null} aria-describedby={told && plan.problem !== null ? 'return-problem' : undefined} data-needed={plan.problem !== null || undefined}>
           {(Object.keys(REFUND_WORDS) as RefundChoice[]).map((m) => (
             <option key={m} value={m} disabled={m === 'account' && !accountRefundAllowed(sale)}>{REFUND_WORDS[m]}</option>
           ))}
@@ -164,7 +196,8 @@ export function ReturnFormView({ sale, back, form: chosen, branches, usualIsStor
         {plan.needsMoneyMethod && (
           <>
             <label htmlFor="money-method">The part that is not taken off the balance is paid back by</label>
-            <select id="money-method" value={form.moneyMethod} onChange={(e) => onChange({ ...form, moneyMethod: e.target.value as '' | MoneyMethod })}>
+            <select id="money-method" value={form.moneyMethod} onChange={(e) => onChange({ ...form, moneyMethod: e.target.value as '' | MoneyMethod })} onBlur={() => leave('money-method')}
+              aria-invalid={askHow && (pressed || left.has('money-method'))} aria-describedby={told && askHow ? 'return-problem' : undefined} data-needed={askHow || undefined}>
               <option value="">Choose how</option>
               {MONEY_METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
             </select>
@@ -180,10 +213,11 @@ export function ReturnFormView({ sale, back, form: chosen, branches, usualIsStor
         <label htmlFor="return-note">Note (optional)</label>
         <input id="return-note" value={form.note} maxLength={300} onChange={(e) => onChange({ ...form, note: e.target.value })} />
       </section>
-      {problem && planned.length > 0 && <p role="alert" className="rt-flag"><Amounts>{problem}</Amounts></p>}
+      {told && (plan.problem !== null || askHow) && <p id="return-problem" role="alert" className="rt-flag"><Amounts>{problem}</Amounts></p>}
       <Problem error={error} />
-      <BusyButton type="submit" className="rt-primary" busy={busy === true} notReady={problem !== null} data-tour="return-save">Record the return</BusyButton>
-
+      <ActionBar>
+        <BusyButton type="submit" className="rt-primary" busy={busy === true} notReady={problem !== null} data-tour="return-save">Record the return</BusyButton>
+      </ActionBar>
     </form>
   );
 }
@@ -195,6 +229,7 @@ export function ReturnNewPage() {
   const { line } = route.useSearch();
   const { me, branch } = useStaff();
   const queryClient = useQueryClient();
+  const phone = useIsPhone();
   const allowed = canUse(me, 'returns');
   const [outcome, setOutcome] = useState<ReturnOutcome | null>(null);
   const sale = useQuery({ queryKey: ['retail', 'sale', saleId], queryFn: () => retail.getSale(saleId), enabled: allowed });
@@ -226,9 +261,11 @@ export function ReturnNewPage() {
     );
   }
   const s = sale.data;
+  // Issue #1407: on a phone the sale's number stands beside the title and the rest about the sale under the form, so the first box comes first.
+  const about = s && <p className="hint">Sale {s.sale_no}, {showDate(s.sale_date)}{s.buyer_name ? <>, {canOpenAccount(me) && s.customer_id ? <Link to="/staff/retail/accounts/$customerId" params={{ customerId: s.customer_id }} aria-label={`Open the account of ${s.buyer_name}`}>{s.buyer_name}</Link> : s.buyer_name}</> : ''}, <Amounts>{money(s.total_minor ?? 0)}</Amounts>. Branch {branchLabel((me.branches ?? []).find((b) => b.id === s.branch_id)) || (branch ?? '')}.</p>;
   return (
     <main className="rt rt-wide">
-      <h1>Take goods back</h1>
+      {phone ? <ReportHead title="Take goods back">{s?.sale_no && <span className="hint">{s.sale_no}</span>}</ReportHead> : <h1>Take goods back</h1>}
       <NeedsInternet what="Taking goods back on a sale" />
       {(sale.isPending || earlier.isPending) && <SkeletonList label="Loading the sale" />}
       <Problem error={sale.error ?? earlier.error} />
@@ -245,7 +282,7 @@ export function ReturnNewPage() {
       {s && s.status !== 'voided' && !holdsAt(me, SALE_RETURN, s.branch_id) && <p className="empty-state">You cannot take goods back for the branch of this sale.</p>}
       {s && s.status !== 'voided' && holdsAt(me, SALE_RETURN, s.branch_id) && (
         <>
-          <p className="hint">Sale {s.sale_no}, {showDate(s.sale_date)}{s.buyer_name ? <>, {canOpenAccount(me) && s.customer_id ? <Link to="/staff/retail/accounts/$customerId" params={{ customerId: s.customer_id }} aria-label={`Open the account of ${s.buyer_name}`}>{s.buyer_name}</Link> : s.buyer_name}</> : ''}, <Amounts>{money(s.total_minor ?? 0)}</Amounts>. Branch {branchLabel((me.branches ?? []).find((b) => b.id === s.branch_id)) || (branch ?? '')}.</p>
+          {!phone && about}
           <ReturnFormView
             sale={s}
             back={back}
@@ -258,6 +295,7 @@ export function ReturnNewPage() {
             onSubmit={() => send.mutate(s)}
             {...(line ? { firstLine: line } : {})}
           />
+          {phone && about}
         </>
       )}
     </main>

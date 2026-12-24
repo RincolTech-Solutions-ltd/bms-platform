@@ -68,7 +68,7 @@ export function toRequest(d: LoanDraft, currency: string | undefined): { body?: 
   }
   const repayments: RecordExistingLoanRequest['repayments'] = [];
   d.repayments.forEach((r) => {
-    if (r.date.trim() === '' && r.amount.trim() === '' && r.note.trim() === '') return;
+    if (blankRepayment(r)) return;
     const i = repayments.length;
     const amount = parseAmount(r.amount, currency);
     if (!isIsoDate(r.date)) problems[`repayments[${i}].value_date`] = 'Enter the date it was paid.';
@@ -90,6 +90,23 @@ export function toRequest(d: LoanDraft, currency: string | undefined): { body?: 
     },
   };
 }
+
+const blankRepayment = (r: RepaymentDraft): boolean => r.date.trim() === '' && r.amount.trim() === '' && r.note.trim() === '';
+
+/**
+ * Problems named by the request's own rows, as `toRequest` and the server name them, by the rows on the screen instead: a blank row is
+ * not sent, so the second row on the screen may be `repayments[0]` of the request (issue #1407: Check goes to the box that is wrong).
+ */
+export function onScreenRows(problems: Record<string, string>, rows: readonly RepaymentDraft[]): Record<string, string> {
+  const sent = rows.flatMap((r, i) => (blankRepayment(r) ? [] : [i]));
+  return Object.fromEntries(Object.entries(problems).map(([key, words]) => [key.replace(/^repayments\[(\d+)\]/, (all, i) => (sent[Number(i)] === undefined ? all : `repayments[${sent[Number(i)]}]`)), words]));
+}
+
+/** The boxes of the form from top to bottom, by the server's field names. */
+export const fieldOrder = (d: LoanDraft): string[] => [
+  'member_id', 'product_id', 'principal_minor', 'disbursement_date', 'term_count', 'agreed_total_minor', 'register_ref',
+  ...d.repayments.flatMap((_, i) => [`repayments[${i}].value_date`, `repayments[${i}].amount_minor`, `repayments[${i}].payment_method_key`, `repayments[${i}].note`]),
+];
 
 /** The go-live date and where it comes from, in plain words. */
 export function goLiveWords(g: GoLiveDate | undefined): string {

@@ -218,13 +218,19 @@ const FORMS = [
   { name: 'New advance', page: 'advance', amount: '#advance-principal' },
   { name: 'Repay an advance', page: 'repay', amount: '#repay-amount' },
   { name: 'Pay a supplier', page: 'pay', amount: '#pay-amount' },
+  { name: 'Take goods back', page: 'return' },
+  { name: 'Receive goods without an order', page: 'receive' },
+  { name: 'New loan application', page: 'new-application', amount: '#af-requested-principal-minor', file: 'loan-pages' },
+  // What the item is worth is an estimate the person may leave empty, so it is not an amount the form is about.
+  { name: 'Register collateral', page: 'new-collateral', file: 'loan-pages' },
+  { name: 'Existing loans', page: 'existing', amount: '#el-principal-minor', file: 'loan-pages' },
 ];
 const FIRST_BOX = 'main :is(input, select, textarea, .ip-open)';
 
-describe.each(FORMS)('$name', ({ name, page: form, amount }) => {
+describe.each(FORMS)('$name', ({ name, page: form, amount, file = 'shop-lists' }: { name: string; page: string; amount?: string; file?: string }) => {
   it.each([[412, 915], [360, 760]])('shows its first box, its amount and its save bar at %i by %i', async (width, height) => {
     const page = await browser.newPage({ viewport: { width, height }, hasTouch: true, isMobile: true });
-    await openLayout(page, `layout/shop-lists.html?page=${form}`, page.locator(amount ?? FIRST_BOX).first());
+    await openLayout(page, `layout/${file}.html?page=${form}`, page.locator(amount ?? FIRST_BOX).first());
     await settle(page.locator('main'));
     expect(await page.getByRole('heading', { level: 1, name }).isVisible()).toBe(true);
     const first = await page.locator(FIRST_BOX).first().boundingBox();
@@ -233,7 +239,10 @@ describe.each(FORMS)('$name', ({ name, page: form, amount }) => {
     const bar = await page.locator('.action-bar').boundingBox();
     const tabs = await page.locator('.tab-bar').boundingBox();
     expect(bar?.height ?? Infinity, 'the save bar').toBeLessThanOrEqual(80);
-    expect((bar?.y ?? Infinity) + (bar?.height ?? 0)).toBeLessThanOrEqual((tabs?.y ?? 0) + 0.5);
+    // At the bottom of the screen, right on the tabs, on a form too short to scroll as well, its button and label in the middle.
+    expect(Math.abs((bar?.y ?? Infinity) + (bar?.height ?? 0) - (tabs?.y ?? 0)), 'from the bar to the tabs').toBeLessThanOrEqual(1);
+    const off = await page.locator('.action-bar .rt-primary').evaluate((b) => { const r = document.createRange(); r.selectNodeContents(b); const [t, own] = [r.getBoundingClientRect(), b.getBoundingClientRect()]; return Math.abs(t.left + t.right - own.left - own.right) / 2; });
+    expect(off, 'the label off the middle').toBeLessThanOrEqual(2);
     // The label on one line.
     const label = await page.locator('.action-bar .rt-primary').evaluate((b) => { const r = document.createRange(); r.selectNodeContents(b); return r.getBoundingClientRect().height; });
     expect(label).toBeLessThanOrEqual(36);
@@ -243,12 +252,16 @@ describe.each(FORMS)('$name', ({ name, page: form, amount }) => {
     }
     expect(await page.locator('main :is(.rt-flag, .alert-danger, .field-error, [aria-invalid="true"])').count(), 'errors as it opens').toBe(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+    // At the end of the page nothing of the form is left under the bar.
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const last = await page.evaluate(() => Math.max(...[...document.querySelectorAll('main *')].filter((e) => !e.closest('.action-bar, .visually-hidden') && e.checkVisibility()).map((e) => e.getBoundingClientRect().bottom)));
+    expect(last, 'the end of the page over the bar').toBeLessThanOrEqual((await page.locator('.action-bar').boundingBox())?.y ?? 0);
     await page.close();
   });
 
   it('fits text twice the size at 360px', async () => {
     const page = await browser.newPage({ viewport: { width: 360, height: 760 }, hasTouch: true, isMobile: true });
-    await openLayout(page, `layout/shop-lists.html?page=${form}&font=2`, page.locator(FIRST_BOX).first());
+    await openLayout(page, `layout/${file}.html?page=${form}&font=2`, page.locator(FIRST_BOX).first());
     await settle(page.locator('main'));
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
     // The first box and Save can both be reached as the form opens: the box starts over the bar, and the whole button is over the tabs.
@@ -306,4 +319,41 @@ it('reads a note on a phone top to bottom, its bold words and the rest in one fl
   });
   expect(below).toBeGreaterThanOrEqual(0);
   await page.close();
+});
+
+describe('one spacing and one background for the forms on a phone (issue #1407)', () => {
+  it.each(['quick', 'pay', 'receive', 'withdrawal'])('%s: 6px from a label to its box, and the page behind the fields', async (form) => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true });
+    await openLayout(page, `layout/shop-lists.html?page=${form}`, page.locator(FIRST_BOX).first());
+    await settle(page.locator('main'));
+    const gaps = await page.evaluate(() => [...document.querySelectorAll<HTMLInputElement>('main form :is(input:not([type="radio"], [type="checkbox"], [type="file"], [type="date"]), select)')]
+      .filter((b) => b.checkVisibility() && b.labels?.[0] && !b.labels[0].contains(b) && !b.labels[0].parentElement?.querySelector('.help-tip'))
+      .map((b) => Math.round(b.getBoundingClientRect().top - (b.labels?.[0]?.getBoundingClientRect().bottom ?? 0))));
+    expect(gaps.length).toBeGreaterThan(0);
+    for (const gap of gaps) expect(gap).toBeLessThanOrEqual(8);
+    await page.close();
+  });
+
+  it.each(['quick', 'sell'])('%s: no white behind the fields', async (form) => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true });
+    await openLayout(page, `layout/shop-lists.html?page=${form}`, page.locator(FIRST_BOX).first());
+    expect(await page.locator('.form-lock, .sale-lock').first().evaluate((f) => getComputedStyle(f).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
+    await page.close();
+  });
+});
+
+describe('the help on a phone (issue #1407)', () => {
+  it.each([[412, 915], [360, 760]])('starts the answer, and the box to ask in, at most 300px down at %i by %i', async (width, height) => {
+    const page = await browser.newPage({ viewport: { width, height }, hasTouch: true, isMobile: true });
+    await openLayout(page, 'layout/shop-lists.html?page=answer', page.locator('.help-steps').first());
+    await settle(page.locator('main'));
+    expect((await page.locator('main h1').boundingBox())?.y ?? Infinity).toBeLessThanOrEqual(100);
+    const answer = await page.locator('main :is([data-tour="help-article-intro"], .help-video, .help-steps)').first().boundingBox();
+    expect(answer?.y ?? Infinity, 'how far down the answer starts').toBeLessThanOrEqual(300);
+    await openLayout(page, 'layout/shop-lists.html?page=help', page.locator(FIRST_BOX).first());
+    await settle(page.locator('main'));
+    expect((await page.locator(FIRST_BOX).first().boundingBox())?.y ?? Infinity).toBeLessThanOrEqual(300);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+    await page.close();
+  });
 });
