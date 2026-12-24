@@ -63,7 +63,8 @@ export function BankingForm({ branchId, onSaved, onDone }: { branchId: string; o
   const minor = amountOrNull(shown);
   const phone = useIsPhone();
   const { left, box, form } = useLeftBox(!!draft.amount?.trim());
-  const wrong = left && shown.trim() !== '' && minor === null;
+  const bad = shown.trim() !== '' && minor === null;
+  const wrong = left && bad;
   // Issue #812: offline, or when the network drops, the banking is kept on the phone; the figures wait for the network.
   const entries = useEntrySave();
   const body = { branch_id: branchId, ...dateFields(entry), amount_minor: minor ?? 0, ...(draft.reference.trim() ? { reference: draft.reference.trim() } : {}) };
@@ -103,7 +104,7 @@ export function BankingForm({ branchId, onSaved, onDone }: { branchId: string; o
       {!entries.offlineMode && <DateField id="banking-date" label="Date" entry={entry} value={entry.day} reason={draft.dateReason} onChange={(date) => setDraft((d) => ({ ...d, date, amount: null }))} onReason={(dateReason) => setDraft((d) => ({ ...d, dateReason }))} />}
       {!phone && figures}
       <label htmlFor="banking-amount">Amount banked</label>
-      <MoneyAmountInput id="banking-amount" value={shown} onChange={(v) => setDraft((d) => ({ ...d, amount: v }))} {...box} aria-invalid={wrong} />
+      <MoneyAmountInput id="banking-amount" value={shown} onChange={(v) => setDraft((d) => ({ ...d, amount: v }))} {...box} aria-invalid={wrong} data-needed={bad || undefined} />
       {wrong && <p role="alert" className="rt-flag">Enter the amount in whole shillings.</p>}
       {/* Issue #1407: on a phone the amount is on the first screen, and what was expected stands right under it. */}
       {phone && figures}

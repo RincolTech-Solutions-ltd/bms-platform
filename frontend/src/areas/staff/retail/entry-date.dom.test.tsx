@@ -310,14 +310,35 @@ describe('an amount is wrong only once the person has left the box (issue #1407)
     fireEvent.click(screen.getByRole('button', { name: 'Save withdrawal' }));
     expect(screen.getByRole('alert').textContent).toBe('Enter the amount in whole shillings.');
   });
-});
 
-describe('a connection that dropped (issue #1407)', () => {
-  it('is said in plain words, never in the browser\'s', async () => {
-    const { errorWords } = await import('./ui');
-    for (const text of ['Failed to fetch', 'Load failed', 'NetworkError when attempting to fetch resource.']) {
-      expect(errorWords(new TypeError(text))).toBe('The connection dropped before an answer came back. Check the connection, then try again.');
-    }
-    expect(errorWords(new Error('This day is closed.'))).toBe('This day is closed.');
+  // Review of #1486: the mark on a wrong amount waited for a second render, so the first press of Save found nothing to go to.
+  const forms: [string, string, string, () => ReactElement][] = [
+    ['Add banking', 'banking-amount', 'Save banking', () => <BankingForm branchId={branch} />],
+    ['Add withdrawal', 'withdrawal-amount', 'Save withdrawal', () => <WithdrawalForm branchId={branch} />],
+    ['New advance', 'advance-principal', 'Save advance', () => <AdvanceForm branchId={branch} />],
+    ['Repay an advance', 'repay-amount', 'Save repayment', () => <RepaymentForm branchId={branch} />],
+    ['Add savings', 'savings-amount', 'Save savings', () => <SavingsForm branchId={branch} />],
+  ];
+  describe.each([['with the box left first', true], ['with the cursor still in it', false]])('%s', (_how, leftFirst) => {
+    it.each(forms)('one press of Save goes to the wrong amount and says it: %s', async (name, id, save, form) => {
+      open(owner, form());
+      await waitFor(() => expect(box(id)).not.toBeNull());
+      if (name === 'New advance') await pickData('Who is the advance for?', 'Test Owner 01');
+      await settle();
+      // Far above anything the day can hold for savings; no amount at all for the others.
+      type(id, id === 'savings-amount' ? '999999999999' : '0');
+      if (leftFirst) fireEvent.blur(box(id) as HTMLElement);
+      const button = screen.getByRole('button', { name: save });
+      // The press as a browser sends it: the pointer goes down, the box is left, the button is pressed.
+      box(id)?.focus();
+      fireEvent.pointerDown(button);
+      button.focus();
+      // Nothing is drawn between the two, or the button would move from under the finger and the press be lost.
+      if (!leftFirst) expect(box(id)?.getAttribute('aria-invalid')).not.toBe('true');
+      fireEvent.click(button);
+      expect(document.activeElement).toBe(box(id));
+      expect(box(id)?.getAttribute('aria-invalid')).toBe('true');
+      expect(screen.getAllByRole('alert').length).toBeGreaterThan(0);
+    });
   });
 });

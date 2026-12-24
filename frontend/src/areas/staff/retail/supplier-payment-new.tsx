@@ -63,7 +63,7 @@ export function PaymentFormView({ form, suppliers, branches, items, owed, loadin
   const amount = (
     <>
       <label htmlFor="pay-amount">Amount paid<Star /></label>
-      <MoneyAmountInput id="pay-amount" aria-required value={form.amount} onChange={(v) => onChange({ ...form, amount: v })} {...leftBox.box} />
+      <MoneyAmountInput id="pay-amount" aria-required value={form.amount} onChange={(v) => onChange({ ...form, amount: v })} {...leftBox.box} data-needed={(form.amount.trim() !== '' && paymentAmount(form) === null) || undefined} />
     </>
   );
   return (

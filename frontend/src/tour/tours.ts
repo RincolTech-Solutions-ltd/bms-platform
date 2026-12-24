@@ -519,7 +519,7 @@ export const retailSales: Tour = {
       module: 'retail',
       optional: true,
       title: 'Scan here',
-      body: 'On a phone, tap the barcode button in the search to scan with the camera. With a scanner, keep the cursor in the Scan box and scan. The item is added, and a second scan adds one more. You can also type the barcode and press Enter. Typing in a quantity or price is never taken for a scan.',
+      body: 'On a phone, tap the barcode button in the search and use the camera. For a hand scanner, tap it and choose Type the barcode or use a scanner. The Scan box then stays: keep the cursor in it and scan. The item is added, and a second scan adds one more. Typing in a quantity or price is never taken for a scan.',
     },
     {
       id: 'sale-payment',
@@ -1037,7 +1037,7 @@ export const stocktakePage: Tour = {
       id: 'scan',
       target: 'scan-bar',
       title: 'Scan here',
-      body: 'Or scan each item as you count it: with the barcode button in the search, or in the Scan box. Each scan adds one to its count and marks the line.',
+      body: 'Or scan each item as you count: with the barcode button in the search on a phone, or in the Scan box. Each scan adds one to its count and marks the line.',
     },
     {
       id: 'review',

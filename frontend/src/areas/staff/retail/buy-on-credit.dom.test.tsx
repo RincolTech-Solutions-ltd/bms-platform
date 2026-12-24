@@ -188,6 +188,14 @@ describe('Pay a supplier', () => {
     expect(buildPaymentRequest(sent.mock.calls[0]?.[0] as PaymentForm, items)).toMatchObject({ paid_on: businessToday(), amount_minor: 40000, method: 'cash' });
   });
 
+  it('goes to a wrong amount on the first press of Save (review of #1486)', () => {
+    render(<Form onSubmit={() => undefined} />);
+    const amount = screen.getByLabelText(/Amount paid/);
+    fireEvent.change(amount, { target: { value: '0' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save payment' }));
+    expect(document.activeElement).toBe(amount);
+  });
+
   it('draws every amount on the form in tabular figures: what is owed, what is left to give out and the warnings', () => {
     render(<Form onSubmit={() => undefined} />);
     expect(screen.getByTestId('owed-total').querySelector('.num')?.textContent).toBe('UGX 42,000');

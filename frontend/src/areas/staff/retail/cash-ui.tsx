@@ -36,17 +36,25 @@ export function useEntryDate(branchId: string | null | undefined, chosen: string
 
 /**
  * When a form says a box is wrong (issue #1407, ui-rules rule 10): once the person has left the box or pressed Save, never when the
- * form opens. `started`: a draft came back with something typed, so its problem shows at once.
+ * form opens. `started`: a draft came back with something typed, so its problem shows at once. The words wait, the mark does not:
+ * the form puts `data-needed` on a wrong box from the start, so the first press of Save finds it (focusFirstMissing runs inside that
+ * press, before React has drawn `aria-invalid`).
  */
 export function useLeftBox(started = false) {
   const [left, setLeft] = useState(started);
-  const leave = () => setLeft(true);
+  // A press of Save leaves the box first. Said at that moment, the words would move the button from under the finger and the press
+  // would be lost, so they wait for the press itself.
+  const pressing = useRef(false);
+  const onSave = (e: { target: EventTarget }) => e.target instanceof Element && e.target.closest('button[type="submit"]') !== null;
+  const leave = () => { pressing.current = false; setLeft(true); };
   return {
     left,
-    box: { onBlur: leave },
+    setLeft,
+    box: { onBlur: () => { if (!pressing.current) leave(); } },
     form: {
+      onPointerDownCapture: (e: { target: EventTarget }) => { pressing.current = onSave(e); },
       onSubmitCapture: leave,
-      onClickCapture: (e: { target: EventTarget }) => { if (e.target instanceof Element && e.target.closest('button[type="submit"]')) leave(); },
+      onClickCapture: (e: { target: EventTarget }) => { if (onSave(e)) leave(); },
     },
   };
 }

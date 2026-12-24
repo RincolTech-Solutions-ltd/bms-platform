@@ -13,6 +13,7 @@ import { PageTop } from '../src/areas/staff/page-menu';
 import { BuyersPage } from '../src/areas/staff/retail/catalogue-people';
 import { ProductsPage } from '../src/areas/staff/retail/catalogue-products';
 import { DocumentsPage } from '../src/areas/staff/retail/documents';
+import { BlindRoute } from '../src/areas/staff/retail/goods-receive';
 import { GoodsReceivedPage } from '../src/areas/staff/retail/goods-received';
 import { OrdersPage } from '../src/areas/staff/retail/orders';
 import { PurchaseOrdersPage } from '../src/areas/staff/retail/purchase-orders';
@@ -114,6 +115,7 @@ const offline = { manager: true, othersWaiting: 0, connectivity: { online: () =>
 const ignore = () => undefined;
 
 const QuickAdd = QuickAddRoute.options.component as ComponentType;
+const ReceiveBlind = BlindRoute.options.component as ComponentType;
 const PAGES: Record<string, { path: string; page: ReactElement }> = {
   items: { path: '/staff/retail/catalogue/products', page: <ProductsPage /> },
   buyers: { path: '/staff/retail/catalogue/buyers', page: <BuyersPage /> },
@@ -135,6 +137,7 @@ const PAGES: Record<string, { path: string; page: ReactElement }> = {
   withdrawal: { path: '/staff/retail/withdrawals/new', page: <AddWithdrawalScreen /> },
   advance: { path: '/staff/retail/advances/new', page: <AddAdvanceScreen /> },
   repay: { path: '/staff/retail/advances/repay', page: <RepayAdvanceScreen /> },
+  receive: { path: '/staff/retail/goods-received/new', page: <ReceiveBlind /> },
   pay: { path: '/staff/retail/supplier-payments/new', page: <SupplierPaymentNewPage /> },
   bills: { path: '/staff/retail/supplier-bills', page: <SupplierBillsPage /> },
 };

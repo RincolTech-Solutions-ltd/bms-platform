@@ -191,7 +191,7 @@ describe('the one-row bar of a phone list', () => {
   });
 
   it('is on every daily entry form, with the way back, the shop picker and the help in the account menu (issue #1407)', () => {
-    for (const path of ['restock', 'stocktake', 'transfer', 'usage', 'quick-add', 'banking/new', 'savings/new', 'expenses/new', 'withdrawals/new', 'advances/new', 'advances/repay', 'supplier-payments/new'].map((p) => `/staff/retail/${p}`)) {
+    for (const path of ['sale', 'restock', 'stocktake', 'transfer', 'usage', 'quick-add', 'banking/new', 'savings/new', 'expenses/new', 'withdrawals/new', 'advances/new', 'advances/repay', 'supplier-payments/new'].map((p) => `/staff/retail/${p}`)) {
       phone = true;
       const { onBranch } = show(path);
       expect(inBar(), path).toEqual(['back-arrow', 'menu-button', 'top-title', 'top-menu']);

@@ -26,9 +26,8 @@ export const SCAN_EVENT = 'scan-open';
 export const scanBeside = (bar: string | undefined) => (bar && !finePointer() ? <ScanButton bar={bar} /> : undefined);
 
 function ScanButton({ bar }: { bar: string }) {
-  const words = cameraSupported() ? 'Scan with the camera' : 'Type or scan a barcode';
   return (
-    <button type="button" className="ip-scan" aria-label={words} title={words} data-tour="scan-bar" data-scan-button={bar}
+    <button type="button" className="ip-scan" aria-label="Scan a barcode" title="Scan a barcode" data-tour="scan-bar" data-scan-button={bar}
       onClick={() => [...document.querySelectorAll<HTMLElement>('[data-scan-bar]')].find((el) => el.dataset.scanBar === bar)?.dispatchEvent(new CustomEvent(SCAN_EVENT))}>
       {icons.scan}
     </button>

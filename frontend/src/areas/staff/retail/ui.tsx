@@ -8,7 +8,7 @@ import { Highlight } from '../../../app/ui/SearchBox';
 import { ItemCombobox } from '../../../app/ui/ItemCombobox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { CountInput, countChangeHandler, countDigits, groupDigitRuns, groupedCount, nextCaretKept } from '../../../app/ui/MoneyInput';
-import { droppedConnection, type Me } from '../../../api/client';
+import { repeatable, type Me } from '../../../api/client';
 import { RETAIL_CURRENCY, RetailError, retail, type BranchRole, type Product } from '../../../api/retail';
 import { ALL_BRANCHES, branchLabel } from '../../../auth/branch';
 import { Amounts } from '../../../components/Amounts';
@@ -111,10 +111,19 @@ export function reloadIfStale(error: unknown, queryClient: QueryClient): void {
   if (error instanceof RetailError && error.code === 'version_conflict') void queryClient.invalidateQueries({ queryKey: ['retail'] });
 }
 
-/** What an error says, in plain words: never the browser's own, such as "Failed to fetch" for a connection that dropped (issue #1407). */
+/** A browser's own words for a connection that dropped: Chrome, Safari (three of them), Firefox and React Native's web view. */
+const BROWSER_WORDS = /failed to fetch|load failed|networkerror|network request failed|network connection was lost|internet connection appears to be offline/i;
+
+/**
+ * What an error says, in plain words: never the browser's own, such as "Failed to fetch" for a connection that dropped (issue #1407).
+ * "Try again" is said only where trying again cannot save twice (a read, or a write with an Idempotency-Key). The API client's own
+ * words, such as the app updating or a server that did not answer in time, are left as they are.
+ */
 export function errorWords(error: unknown): string {
-  if (error instanceof TypeError && (droppedConnection(error) || /failed to fetch|load failed|networkerror|network request failed/i.test(error.message))) {
-    return 'The connection dropped before an answer came back. Check the connection, then try again.';
+  if (error instanceof TypeError && BROWSER_WORDS.test(error.message)) {
+    return repeatable(error)
+      ? 'The connection dropped before an answer came back. Check the connection, then try again.'
+      : 'The connection dropped, so this may have been saved. Check before you try again.';
   }
   return error instanceof Error ? error.message : 'Something went wrong.';
 }

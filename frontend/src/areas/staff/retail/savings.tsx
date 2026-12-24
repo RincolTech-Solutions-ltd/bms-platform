@@ -6,7 +6,7 @@ import { showRange } from '../../../app/ui/PeriodPicker';
 import { Covers } from '../covers';
 import { useStaff } from '../context';
 import { monthLabel } from './cash-state';
-import { cashExport, DateField, RecordsByShop, Saved, WindowFields, useEntryDate, useLeave, useReadScope, useSavedFor, useWindow } from './cash-ui';
+import { cashExport, DateField, RecordsByShop, Saved, WindowFields, useEntryDate, useLeave, useLeftBox, useReadScope, useSavedFor, useWindow } from './cash-ui';
 import { usePersistedDraft } from './idempotency';
 import { CASHBOOK_READ, SALE_CREATE, SAVINGS_OVERWRITE, SAVINGS_RECORD, canSeeProfit, holds, savesAsSalesStaff } from './permissions';
 import { SAVINGS_REASONS, afterSavingsConflict, explainSuggestion, nowAboveWords, planSavings, reasonText, seesAmounts } from './savings-state';
@@ -73,7 +73,7 @@ export function SavingsForm({ branchId, onSaved, onDone }: { branchId: string; o
   const phone = useIsPhone();
   const { key, draft, setDraft, finish, discard, name } = usePersistedDraft<SavingsDraft>(`savings:${me.user_id ?? ''}:${branchId}`, { date: businessToday(), ...EMPTY });
   // A draft restored with an amount shows its problem at once; a fresh form waits for blur (rule 10).
-  const [touched, setTouched] = useState(() => draft.amount.trim() !== '');
+  const { left: touched, setLeft: setTouched, box, form } = useLeftBox(draft.amount.trim() !== '');
   const [reasonOpen, setReasonOpen] = useState(false);
   // ADR-137: today or one of the last 7 days for anyone, any earlier day for the owner (ADR-120), with the figures of the chosen day.
   const entry = useEntryDate(branchId, draft.date, draft.dateReason, true);
@@ -136,7 +136,8 @@ export function SavingsForm({ branchId, onSaved, onDone }: { branchId: string; o
   const blocked = !s || !plan || plan.problem !== null || s.existing_id != null || entry.reasonMissing || save.isPending;
   const update = (patch: Partial<SavingsDraft>) => setDraft((d) => ({ ...d, ...patch }));
   // Validation shows on blur (docs/ui-rules.md rule 10) or when Save is pressed; the cap never waits for the server.
-  const showProblem = touched && plan?.problem != null && draft.amount.trim() !== '' && !(plan.overwrite && !canOverwrite);
+  const bad = plan?.problem != null && draft.amount.trim() !== '' && !(plan.overwrite && !canOverwrite);
+  const showProblem = touched && bad;
 
   const sold = s && (
     <p>
@@ -157,7 +158,7 @@ export function SavingsForm({ branchId, onSaved, onDone }: { branchId: string; o
 
   if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} onDone={onDone} />;
   return (
-    <form onSubmit={(e) => { e.preventDefault(); setTouched(true); if (!blocked) save.mutate(); }}>
+    <form {...form} onSubmit={(e) => { e.preventDefault(); if (!blocked) save.mutate(); }}>
       {entries.offlineMode && <OfflineFormNote what="savings record" />}
       {entries.offlineMode && !s && <Note>The day's figures are not saved on this phone. Open Savings once while online to save them.</Note>}
       {/* Issue #799: sales staff open days of this month only; the server refuses an earlier one too. */}
@@ -196,8 +197,9 @@ export function SavingsForm({ branchId, onSaved, onDone }: { branchId: string; o
                 id="savings-amount"
                 value={draft.amount}
                 onChange={(v) => update({ amount: v })}
-                onBlur={() => setTouched(true)}
+                {...box}
                 aria-invalid={showProblem}
+                data-needed={bad || undefined}
                 aria-describedby={showProblem ? 'savings-amount-problem' : undefined}
               />
               {showProblem && <p id="savings-amount-problem" role="alert" className="rt-flag">{plan?.problem}</p>}

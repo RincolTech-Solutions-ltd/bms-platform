@@ -250,7 +250,7 @@ describe('FR-RET-68 scanning on the stock count', () => {
       await screen.findByText(EMPTY_COUNT);
       // Issue #1407: the Scan box is asked for once from the scan button in the search.
       expect(scanBox()).toBeNull();
-      fireEvent.click(screen.getByRole('button', { name: 'Type or scan a barcode' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Scan a barcode' }));
       scan(EAN);
       const count = () => document.getElementById(`count-${LAMP}`) as HTMLInputElement | null;
       await waitFor(() => expect(count()?.value).toBe('1'));
@@ -338,7 +338,7 @@ describe('the scan button inside the item search of a phone (issue #1407)', () =
     await retail.addBarcode(LAMP, { code: EAN });
     screenOf(<SaleForm branchId={BRANCH} />);
     expect(scanBox()).toBeNull();
-    fireEvent.click(await screen.findByRole('button', { name: 'Scan with the camera' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Scan a barcode' }));
     fireEvent.click(await screen.findByText('Fake camera read'));
     await waitFor(() => expect((document.getElementById('qty-0') as HTMLInputElement | null)?.value).toBe('1'));
     expect(scanBox()).toBeNull();
@@ -349,7 +349,7 @@ describe('the scan button inside the item search of a phone (issue #1407)', () =
     Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia: vi.fn() }, configurable: true });
     await retail.addBarcode(LAMP, { code: EAN });
     screenOf(<SaleForm branchId={BRANCH} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Scan with the camera' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Scan a barcode' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Type the barcode or use a scanner' }));
     expect(screen.queryByText('Fake camera read')).toBeNull();
     expect(document.activeElement).toBe(scanBox());
@@ -361,7 +361,7 @@ describe('the scan button inside the item search of a phone (issue #1407)', () =
     expect(scanBox()).not.toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Hide the Scan box' }));
     expect(scanBox()).toBeNull();
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Scan with the camera' }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Scan a barcode' }));
   });
 
   it('is not drawn where a mouse is used, also in a narrow window: the Scan box is there with the cursor in it', () => {

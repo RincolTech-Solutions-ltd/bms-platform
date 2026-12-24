@@ -149,6 +149,17 @@ export function droppedConnection(error: unknown): boolean {
   return error instanceof TypeError && (error as TypeError & { [DROPPED]?: boolean })[DROPPED] === true;
 }
 
+// A request that is safe to send again whatever became of it: a read, or a write whose Idempotency-Key makes the server answer the
+// first result once more. Only then may a screen say "try again" about a connection that dropped (review of #1486).
+const REPEATABLE = Symbol.for('bms.repeatable');
+/** Marks the error of a request that may be sent again without saving twice; returns it. */
+export function markRepeatable<E extends Error>(error: E): E {
+  (error as E & { [REPEATABLE]?: boolean })[REPEATABLE] = true;
+  return error;
+}
+/** Whether trying again after this error can save nothing twice; false when that is not known. */
+export const repeatable = (error: unknown): boolean => error instanceof Error && (error as Error & { [REPEATABLE]?: boolean })[REPEATABLE] === true;
+
 // Requests one of whose attempts may have reached the API, so whether it was saved is not known.
 const maybeSaved = new WeakSet<Request>();
 /** The words for a request that ended without an answer, from what its attempts prove. */
@@ -207,6 +218,7 @@ async function gapAnswer(request: Request, response: Response, send: typeof fetc
 /** The deploy-gap rules for a request that got no answer: undefined keeps the error as it is, else what to give instead. */
 async function gapFailure(request: Request, error: unknown, send: typeof fetch): Promise<Response | Error | undefined> {
   if ((error as { name?: string } | null)?.name === 'AbortError') return undefined;
+  if (error instanceof TypeError && (savesNothing(request) || keyed(request))) markRepeatable(error);
   if (!online()) {
     if (error instanceof TypeError) markDropped(error);
     return undefined;

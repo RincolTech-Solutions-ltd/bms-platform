@@ -32,15 +32,17 @@ createRoot(document.getElementById('root') as HTMLElement).render(
   <RouterContextProvider router={router}>
     <QueryClientProvider client={client}>
       <StaffContext.Provider value={{ me, branch }}>
+        <div className="app-shell"><div className="app-content">
         <div className="nav-layout">
           <div className="nav-layout-main">
-            <Gate screen="quickAdd" title={QUICK_ADD}>
+            <Gate screen="quickAdd" title={QUICK_ADD} small>
               <p>An item, its prices and how many you have, in one tap.</p>
               <QuickAddForm onSell={() => undefined} />
             </Gate>
           </div>
           <StaffTabBar me={me} />
         </div>
+        </div></div>
       </StaffContext.Provider>
     </QueryClientProvider>
   </RouterContextProvider>,

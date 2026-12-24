@@ -91,7 +91,8 @@ export function AdvanceForm({ branchId, onSaved, onDone }: { branchId: string; o
   const parties = useCashParties();
   const minor = amountOrNull(draft.principal);
   const { left, box, form } = useLeftBox(draft.principal.trim() !== '');
-  const wrong = left && draft.principal.trim() !== '' && minor === null;
+  const bad = draft.principal.trim() !== '' && minor === null;
+  const wrong = left && bad;
   const entry = useEntryDate(branchId, draft.date, draft.dateReason);
   // Issue #1055 (ADR-152): offline, or when the network drops, the advance is kept on the phone and dated the day it was made.
   const entries = useEntrySave();
@@ -153,7 +154,7 @@ export function AdvanceForm({ branchId, onSaved, onDone }: { branchId: string; o
         onChange={(takenById) => update({ takenById })} thing="person" things="people" noneLabel="Not recorded" optional
       />
       <label htmlFor="advance-principal">Amount advanced</label>
-      <MoneyAmountInput id="advance-principal" value={draft.principal} onChange={(v) => update({ principal: v })} {...box} aria-invalid={wrong} />
+      <MoneyAmountInput id="advance-principal" value={draft.principal} onChange={(v) => update({ principal: v })} {...box} aria-invalid={wrong} data-needed={bad || undefined} />
       {wrong && <p role="alert" className="rt-flag">Enter the amount in whole shillings.</p>}
       <label htmlFor="advance-purpose">What is it for? (optional)</label>
       <input id="advance-purpose" maxLength={300} value={draft.purpose} onChange={(e) => update({ purpose: e.target.value })} />
@@ -209,7 +210,8 @@ export function RepaymentForm({ branchId, onSaved, onDone, advanceId }: { branch
   const advance = owing.find((a) => a.id === draft.advanceId);
   const problem = repaymentProblem(advance, draft.amount);
   const { left, box, form } = useLeftBox(draft.amount.trim() !== '');
-  const wrong = left && draft.amount.trim() !== '' && problem !== null;
+  const bad = draft.amount.trim() !== '' && problem !== null;
+  const wrong = left && bad;
   const entry = useEntryDate(branchId, draft.date, draft.dateReason);
   // success-screen: the Saved panel replaces the form
   const save = useMutation({
@@ -269,7 +271,7 @@ export function RepaymentForm({ branchId, onSaved, onDone, advanceId }: { branch
         ))}
       </fieldset>
       <label htmlFor="repay-amount">Amount repaid</label>
-      <MoneyAmountInput id="repay-amount" value={draft.amount} onChange={(v) => update({ amount: v })} {...box} aria-invalid={wrong} />
+      <MoneyAmountInput id="repay-amount" value={draft.amount} onChange={(v) => update({ amount: v })} {...box} aria-invalid={wrong} data-needed={bad || undefined} />
       {advance && <p className="hint">Still owed on this advance: <Amounts>{money(advance.balance_minor ?? 0)}</Amounts>.</p>}
       {wrong && <p role="alert" className="rt-flag"><Amounts>{problem}</Amounts></p>}
       {!entries.offlineMode && <DateField id="repay-date" label="Date" entry={entry} value={entry.day} reason={draft.dateReason} onChange={(date) => update({ date })} onReason={(dateReason) => update({ dateReason })} />}

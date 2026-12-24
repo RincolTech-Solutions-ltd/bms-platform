@@ -665,9 +665,9 @@ back to what opened it.
     On a money form the amount is on the first screen too, over the save bar, and the figures it is judged by stand right under it.
     **The day is one row**, its label and "Today" (`DateField` of `cash-ui.tsx`, the kit's `row`): one tap opens the calendar, the date saved is
     the same, and the line, rules and reason about the day show once another day is chosen. **The scan button stands inside the item
-    search** (`scanBeside`), and the Scan box shows when asked for from the camera view, or at once where there is no camera; it then stays on
+    search** (`scanBeside`), and the Scan box shows when asked for, before any question about the camera, or at once where there is no camera; it then stays on
     that phone until Hide the Scan box. Where a mouse is used the box stays as it was. **The save bar** (`ActionBar`) is on every one of these
     forms, at most 80px high. **An amount is said to be wrong** once the person leaves the box or presses Save (`useLeftBox`), never as the
-    form opens. **A note reads top to bottom**, its words in one flow and its buttons under them (`.alert` in `feedback.css`, issue #1129).
+    form opens; a wrong box carries `data-needed` from the start, so the first press of Save takes the person to it. **A note reads top to bottom**, its words in one flow and its buttons under them (`.alert` in `feedback.css`, issue #1129).
     The way to other pages (Past usage and damage, Adding many, What I owe suppliers) stands after the form.
     `layout/shop-lists.layout.test.ts` measures it.

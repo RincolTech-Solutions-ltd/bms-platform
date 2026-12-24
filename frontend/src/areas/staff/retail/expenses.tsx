@@ -12,7 +12,7 @@ import { Covers } from '../covers';
 import { type FiguresCover } from '../covers-words';
 import { useStaff } from '../context';
 import { DateField, RecordsByShop, Saved, WindowFields, useEntryDate, useLeftBox, useLeave, useReadScope, useSavedFor, useWindow } from './cash-ui';
-import { voidLandsOn, type CashFigures } from './cash-state';
+import { amountOrNull, voidLandsOn, type CashFigures } from './cash-state';
 import { EXPENSE_LEVELS, EXPENSE_ORDER } from './list-chain-state';
 import {
   MIN_EXPLANATION, PAID_FROM_LABELS, PAID_FROM_NEEDS_NETWORK, activeCategories, deleteExpenseReason, draftOfExpense, itemsOf, needsExplanation, paidFromChoices, paidFromWords, planExpense, withItem,
@@ -199,7 +199,7 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel, 
       />
 
       <label htmlFor="expense-amount">Amount</label>
-      <MoneyAmountInput id="expense-amount" value={draft.amount} onChange={(v) => update({ amount: v })} {...box} />
+      <MoneyAmountInput id="expense-amount" value={draft.amount} onChange={(v) => update({ amount: v })} {...box} data-needed={(draft.amount.trim() !== '' && amountOrNull(draft.amount) === null) || undefined} />
 
       {fixedSource ? (
         <>

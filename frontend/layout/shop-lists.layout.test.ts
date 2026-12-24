@@ -249,12 +249,23 @@ describe.each(FORMS)('$name', ({ name, page: form, amount }) => {
   it('fits text twice the size at 360px', async () => {
     const page = await browser.newPage({ viewport: { width: 360, height: 760 }, hasTouch: true, isMobile: true });
     await openLayout(page, `layout/shop-lists.html?page=${form}&font=2`, page.locator(FIRST_BOX).first());
+    await settle(page.locator('main'));
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+    // The first box and Save can both be reached as the form opens: the box starts over the bar, and the whole button is over the tabs.
+    const first = await page.locator(FIRST_BOX).first().boundingBox();
+    const bar = await page.locator('.action-bar').boundingBox();
+    const save = await page.locator('.action-bar .rt-primary').boundingBox();
+    const tabs = await page.locator('.tab-bar').boundingBox();
+    expect((first?.y ?? Infinity) + (first?.height ?? 0), 'the first box over the bar').toBeLessThanOrEqual(bar?.y ?? 0);
+    expect(save?.y ?? -1).toBeGreaterThanOrEqual(0);
+    expect((save?.y ?? Infinity) + (save?.height ?? 0), 'Save over the tabs').toBeLessThanOrEqual((tabs?.y ?? 0) + 0.5);
+    // Pressed where it stands, nothing else takes the tap.
+    expect(await page.evaluate(([x, y]) => !!document.elementFromPoint(x as number, y as number)?.closest('.action-bar .rt-primary'), [(save?.x ?? 0) + (save?.width ?? 0) / 2, (save?.y ?? 0) + (save?.height ?? 0) / 2])).toBe(true);
     await page.close();
   });
 });
 
-it.each(['buy', 'count', 'sell', 'move'])('stands a 48px scan button inside the end of the item search: %s', async (form) => {
+it.each(['buy', 'count', 'sell', 'move', 'receive'])('stands a 48px scan button inside the end of the item search: %s', async (form) => {
   const page = await browser.newPage({ viewport: { width: 360, height: 760 }, hasTouch: true, isMobile: true });
   await openLayout(page, `layout/shop-lists.html?page=${form}`, page.locator('.ip-scan'));
   const scan = await page.locator('.ip-scan').boundingBox();
