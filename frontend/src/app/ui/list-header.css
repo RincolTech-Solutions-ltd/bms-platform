@@ -533,6 +533,11 @@ body:has(.staff-bar-list:not(.staff-bar-alone)) main:not(:has(.lh-search)) > h1:
   margin: 0;
   /* Clear of the bar when a long title has a line to itself. */
   padding-block: var(--space-2);
+  font-size: var(--text-lg);
+}
+
+/* A title with a choice beside it is larger; alone, such as on a page that is switched off, it keeps to one small row. */
+.rh:has(> .rh-controls:not(:empty)) > h1 {
   font-size: var(--text-xl);
 }
 
