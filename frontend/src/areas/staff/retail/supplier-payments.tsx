@@ -78,7 +78,7 @@ export function SupplierPaymentsPage() {
         <MoreButton list={list} noun="payments" />
         <ListFoot>
           <Hint full tour="payments-help">{help}</Hint>
-          <ScreenLink screen="supplierPayables" to="/staff/retail/supplier-payables">What you owe suppliers</ScreenLink>
+          <ScreenLink screen="supplierPayables" to="/staff/retail/supplier-payables">{WORDS.whatIOweSuppliers}</ScreenLink>
         </ListFoot>
         <AddButton screen="supplierPayments" to="/staff/retail/supplier-payments/new" label="Pay a supplier" tour="payments-new" />
       </Gate>
@@ -89,7 +89,7 @@ export function SupplierPaymentsPage() {
       <Hint tour="payments-help">{help}</Hint>
       <p className="cluster">
         <Link className="btn rt-primary" to="/staff/retail/supplier-payments/new" data-tour="payments-new">Pay a supplier</Link>
-        <Link className="btn-sm" to="/staff/retail/supplier-payables">What you owe suppliers</Link>
+        <Link className="btn-sm" to="/staff/retail/supplier-payables">{WORDS.whatIOweSuppliers}</Link>
       </p>
       {list.query.isPending && <p className="loading">Loading</p>}
       <Problem error={list.query.error} />

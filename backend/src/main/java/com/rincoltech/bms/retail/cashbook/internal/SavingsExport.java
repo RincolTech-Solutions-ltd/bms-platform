@@ -41,7 +41,7 @@ class SavingsExport extends CashRecordsExport<SavingsRow> {
 
     @Override
     public String fileReport() {
-        return "Savings";
+        return "Shop savings";
     }
 
     @Override

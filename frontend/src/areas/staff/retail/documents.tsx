@@ -68,7 +68,7 @@ export function DocumentsPage() {
     const heads: [string, string, string] = ['What it is', 'Made on', 'Total'];
     const shown = items.find((d) => d.id === opened);
     return (
-      <Gate screen="documents" title="Documents" quietTitle>
+      <Gate screen="documents" title="Invoices and delivery notes" quietTitle>
         <RecordHeader
           id="search-documents" label="Number or buyer" nouns={['document', 'documents']} search={search} fetching={fetching} count={list.data ? items.length : undefined} more={list.hasNextPage}
           chips={chipsFor<DocumentType | ''>(TYPES.map((t) => ({ value: t, label: `${TYPE_LABEL[t]}s` })), type, '', setType)} where={all ? undefined : branchName} heads={heads} tour="documents-list"
@@ -78,7 +78,7 @@ export function DocumentsPage() {
         {list.data && items.length === 0 && (search.term ? <NoResults term={search.term} onClear={search.clear} noun="documents" /> : <p className="empty-state">No documents found.</p>)}
         <SearchResults fetching={fetching}>
           <RecordLines
-            label="Documents" heads={heads} onOpen={setOpened}
+            label="Invoices and delivery notes" heads={heads} onOpen={setOpened}
             lines={items.map((d) => {
               const state = documentState(d);
               return {
@@ -95,7 +95,7 @@ export function DocumentsPage() {
     );
   }
   return (
-    <Gate screen="documents" title="Documents" wide>
+    <Gate screen="documents" title="Invoices and delivery notes" wide>
       {help}
       <div data-tour="documents-list">
         <SearchBox id="search-documents" label="Number or buyer" search={search} fetching={fetching} count={list.data ? items.length : undefined} more={list.hasNextPage} />

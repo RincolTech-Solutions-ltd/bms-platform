@@ -67,8 +67,8 @@
     },
     {
       "path": "/staff/help",
-      "label": "Ask BMS",
-      "hint": "",
+      "label": "How do I...?",
+      "hint": "Ask BMS a question, or find an answer",
       "words": [
         "help",
         "ask",
@@ -239,8 +239,8 @@
     },
     {
       "path": "/staff/lending/savings",
-      "label": "Member savings",
-      "hint": "Deposits and withdrawals of lending members",
+      "label": "Savings",
+      "hint": "",
       "words": [
         "save",
         "savings",
@@ -315,7 +315,7 @@
     },
     {
       "path": "/staff/reports",
-      "label": "Loan reports",
+      "label": "Reports",
       "hint": "",
       "words": [
         "report",
@@ -531,10 +531,11 @@
     },
     {
       "path": "/staff/retail/cash-summary",
-      "label": "Cash summary",
+      "label": "Cash book",
       "hint": "Each shop, each day",
       "words": [
         "cash",
+        "cash summary",
         "till",
         "close the day",
         "end of day",
@@ -575,8 +576,8 @@
     },
     {
       "path": "/staff/retail/catalogue",
-      "label": "Catalogue",
-      "hint": "Items, categories, units, suppliers and customers who owe",
+      "label": "Items and categories",
+      "hint": "Items, categories, units, suppliers and barcode labels",
       "words": [
         "catalogue",
         "catalog",
@@ -585,8 +586,11 @@
         "list"
       ],
       "needs": [
-        "retail.customer.manage",
-        "retail.sale.read"
+        "retail.catalogue.manage"
+      ],
+      "needs_any": [
+        "retail.purchase.create",
+        "retail.stock.read"
       ],
       "modules": [
         "retail"
@@ -596,7 +600,7 @@
     {
       "path": "/staff/retail/catalogue/buyers",
       "label": "Customers who owe",
-      "hint": "Who buys on credit",
+      "hint": "Each customer who buys on credit, and what they owe",
       "words": [
         "customer",
         "credit",
@@ -796,7 +800,7 @@
     {
       "path": "/staff/retail/credit-sales",
       "label": "Credit sales",
-      "hint": "Who owes, how much, and by when",
+      "hint": "Every sale on credit: still owing, overdue or paid",
       "words": [
         "credit",
         "owe",
@@ -859,9 +863,10 @@
     },
     {
       "path": "/staff/retail/documents",
-      "label": "Documents",
+      "label": "Invoices and delivery notes",
       "hint": "Invoices, delivery notes and quotations, with their numbers",
       "words": [
+        "document",
         "invoice",
         "delivery note",
         "print",
@@ -879,11 +884,13 @@
     },
     {
       "path": "/staff/retail/evaluation",
-      "label": "Business evaluation",
-      "hint": "Profit to date and what the stock is worth",
+      "label": "What my stock is worth",
+      "hint": "What each shop paid for its stock, what it can sell it for, and the profit made so far",
       "words": [
         "evaluation",
+        "business evaluation",
         "worth",
+        "profit",
         "net worth"
       ],
       "needs": [
@@ -1331,11 +1338,12 @@
     },
     {
       "path": "/staff/retail/sale",
-      "label": "Record a sale",
+      "label": "Sell",
       "hint": "Sell items and take payment",
       "words": [
         "sell",
         "sale",
+        "record a sale",
         "till",
         "checkout",
         "receipt",
@@ -1391,8 +1399,8 @@
     },
     {
       "path": "/staff/retail/savings",
-      "label": "Savings",
-      "hint": "Set money aside for the day",
+      "label": "Shop savings",
+      "hint": "The shop's money set aside each day",
       "words": [
         "save",
         "savings",
@@ -1482,7 +1490,7 @@
     },
     {
       "path": "/staff/retail/stock",
-      "label": "Stock",
+      "label": "My stock",
       "hint": "What is on the shelf",
       "words": [
         "stock",
@@ -1795,7 +1803,7 @@
     },
     {
       "path": "/staff/sms",
-      "label": "SMS",
+      "label": "Text messages",
       "hint": "",
       "words": [
         "sms",
@@ -1816,6 +1824,7 @@
       "words": [
         "staff",
         "users",
+        "staff users",
         "user",
         "people",
         "employee",

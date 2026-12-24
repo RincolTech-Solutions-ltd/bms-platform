@@ -14,12 +14,14 @@ export type Crumb = { label: string; to?: string; onSelect?: () => void };
 const fill = (pattern: string, params: Record<string, string>) =>
   pattern.replace(/\$(\w+)/g, (_, name: string) => encodeURIComponent(params[name] ?? ''));
 
-/** The routes on the way to `fullPath` that have a label, in order, each with its address. */
-export function trailFor(fullPath: string, params: Record<string, string>, labelAt: (pattern: string) => string | undefined): Crumb[] {
+/** The routes on the way to `fullPath` that have a label, in order, each with its address; `under` is the page's home when that is not its parent address. */
+export function trailFor(fullPath: string, params: Record<string, string>, labelAt: (pattern: string) => string | undefined, under?: string): Crumb[] {
   const segments = fullPath.split('/').filter(Boolean);
   const trail: Crumb[] = [];
   for (let i = 1; i <= segments.length; i++) {
     const pattern = `/${segments.slice(0, i).join('/')}`;
+    // A page whose home is not where its address says (issue #1412): the pages between its home and itself are left out.
+    if (under && i < segments.length && pattern.startsWith(`${under}/`)) continue;
     const label = labelAt(pattern);
     if (label) trail.push({ label, to: fill(pattern, params) });
   }
@@ -116,9 +118,9 @@ function useStaffTrail(): Crumb[] {
   return useMemo(() => {
     if (!leaf) return [];
     const route = (router.routesById as Record<string, { fullPath: string } | undefined>)[leaf.routeId];
-    const byId = router.routesById as unknown as Record<string, { options: { staticData?: { crumb?: string } } } | undefined>;
+    const byId = router.routesById as unknown as Record<string, { options: { staticData?: { crumb?: string; under?: string } } } | undefined>;
     const full = (route?.fullPath ?? leaf.pathname).replace(/\/+$/, '') || '/';
-    return withExtras(trailFor(full, leaf.params as Record<string, string>, (p) => byId[p]?.options.staticData?.crumb), extras);
+    return withExtras(trailFor(full, leaf.params as Record<string, string>, (p) => byId[p]?.options.staticData?.crumb, byId[full]?.options.staticData?.under), extras);
   }, [router, leaf, extras]);
 }
 

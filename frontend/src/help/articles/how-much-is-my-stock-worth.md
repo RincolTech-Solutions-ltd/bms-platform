@@ -7,7 +7,7 @@ needs: retail.profit.read
 screens: /staff/retail/evaluation
 words: stock worth, stock value, valuation, stock valuation, worth, expected profit, profit, made so far, business evaluation, at cost, at price, you paid, sell it for, all shops
 ---
-Business evaluation shows, for each shop and for all shops together, the profit made so far and what the stock is worth.
+This page shows, for each shop and for all shops together, the profit made so far and what the stock is worth.
 
 1. Tap **Retail** at the bottom, then **What my stock is worth** under Reports.
 2. Each shop has a card. **Made so far** is the profit in the period at the top (this month at first), today's profit, and the profit a day over the last 30 days. Tap **Today**, **Week**, **Month** or **Custom** to change the period.

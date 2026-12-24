@@ -247,7 +247,7 @@ export function CashSummary() {
     </>
   );
   return (
-    <Gate screen="cashSummary" title="Cash summary" head={head}>
+    <Gate screen="cashSummary" title="Cash book" head={head}>
       <SavedReportNotice report="cash" />
       {!phone && <div data-tour="cash-window"><WindowFields id="cash-summary" window={window} /></div>}
       {nothingSaved(report, offline) ? <NothingSaved /> : (

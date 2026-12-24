@@ -69,7 +69,7 @@ export function CashWhyScreen() {
   const signals = (data?.signals ?? []).map((s) => signalWords(s, money)).filter((w): w is string => w !== null);
   return (
     <Gate screen="cashWhy" title="Why the cash looks wrong">
-      <p className="hint" data-tour="cash-why-day">{where.branch ? `${shopName(where.branch)}, ${showDate(where.day)}` : 'Open it from a day of the Cash summary.'}</p>
+      <p className="hint" data-tour="cash-why-day">{where.branch ? `${shopName(where.branch)}, ${showDate(where.day)}` : 'Open it from a day of the Cash book.'}</p>
       <div className="stack" data-tour="cash-why-result">
         {answer.isPending && where.branch !== '' && <p className="loading">Loading</p>}
         <Problem error={answer.error} />
@@ -81,7 +81,7 @@ export function CashWhyScreen() {
             </div>
             <h2>Likely causes</h2>
             {(data.causes ?? []).length === 0 ? (
-              <p className="empty-state">No record stands out. Check the day's entries on the Cash summary.</p>
+              <p className="empty-state">No record stands out. Check the day's entries on the Cash book.</p>
             ) : (
               <ol className="why-causes">
                 {(data.causes ?? []).map((c) => <CauseRow key={`${c.code}-${c.record_kind}-${c.record_id ?? ''}`} cause={c} branchId={where.branch} />)}

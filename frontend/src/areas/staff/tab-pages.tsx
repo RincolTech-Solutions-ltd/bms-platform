@@ -9,7 +9,7 @@ import { useAskEnabled } from './help/ask';
 import { FOOT_LINKS, staffMenu } from './menu';
 import { useSells } from './retail/nav';
 import { lenderOnly } from './lender';
-import { moneyLinks, moneyShortcuts } from './tabs';
+import { moneyLinks, moneyShortcuts, useElsewhere } from './tabs';
 import { Tile, TileGrid } from '../../app/ui/Tile';
 import { NoAccess } from '../../app/ui/EmptyState';
 import { OfflineReady } from '../../offline/ready';
@@ -29,11 +29,11 @@ export function MoneyPage() {
       <div className="page-header">
         <div>
           <h1>Money</h1>
-          <p>{lenderOnly(me) ? 'Member savings and payments into the business.' : 'Cash, savings, spending and who owes you.'}</p>
+          <p>{lenderOnly(me) ? 'Payments into the business.' : 'Cash, savings, spending and who owes you.'}</p>
         </div>
       </div>
       {links.length === 0 && shortcuts.length === 0 && <NoAccess what="any money pages" />}
-      {/* Issue #1276 (ADR-200): Bank cash, Save, Expense and Advance one tap from the tab, each only for who may record it,
+      {/* Issue #1276 (ADR-200): Add banking, Add savings, Add expense and New advance one tap from the tab, each only for who may record it,
           also when the person may list no money page (review of #1278). */}
       {shortcuts.length > 0 && (
         <TileGrid label="Money shortcuts" tour="money-shortcuts">
@@ -75,7 +75,10 @@ export function MorePage() {
   const { me, branch, signOut, signingOut = false } = useStaff();
   const sells = useSells(me);
   // Issue #1412: the menu's own groups under the menu's own names, so a page is under one heading in both.
-  const groups = staffMenu(me, { sells, ask: useAskEnabled() });
+  const menu = staffMenu(me, { sells, ask: useAskEnabled() });
+  // One home for each page (issue #1412): on a phone what the other tabs hold is not here again.
+  const { onTabs, shopOnTabs } = useElsewhere(me);
+  const groups = menu.map((g) => ({ ...g, links: g.links.filter((l) => !(shopOnTabs && l.section === 'shop') && !onTabs.has(l.to)) }));
   return (
     <main className="tab-page">
       <div className="page-header">

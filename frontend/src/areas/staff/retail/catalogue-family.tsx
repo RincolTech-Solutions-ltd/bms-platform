@@ -54,11 +54,11 @@ export function FamilyScreen({ familyId }: { familyId: string }) {
     <Gate screen="products" title={f?.name ?? 'Sizes and colours'}>
       <p className="cluster" data-tour="family-links">
         <Link className="btn-sm" to={'/staff/retail/catalogue/products' as never}>Items</Link>
-        <ScreenLink screen="sale" to="/staff/retail/sale">Record a sale</ScreenLink>
+        <ScreenLink screen="sale" to="/staff/retail/sale">Sell</ScreenLink>
         <ScreenLink screen="restock" to="/staff/retail/restock">{WORDS.buyStock}</ScreenLink>
         <ScreenLink screen="transfer" to="/staff/retail/transfer">Move stock</ScreenLink>
-        <ScreenLink screen="stock" to="/staff/retail/stock">Stock</ScreenLink>
-        <ScreenLink screen="salesHistory" to="/staff/retail/sales">Sales</ScreenLink>
+        <ScreenLink screen="stock" to="/staff/retail/stock">My stock</ScreenLink>
+        <ScreenLink screen="salesHistory" to="/staff/retail/sales">All sales</ScreenLink>
       </p>
       <p className="hint">Each size and colour is an item of its own when you sell, buy, move or count stock: look for its name with the size and colour, such as {f?.variants?.[0]?.description ?? 'Baby romper (0-3m, Blue)'}.</p>
       {family.isPending && <p className="loading">Loading</p>}

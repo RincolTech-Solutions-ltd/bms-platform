@@ -1,4 +1,4 @@
-import { createLazyRoute } from '@tanstack/react-router';
+import { Navigate, createLazyRoute } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import type { Me } from '../../../api/client';
 import { useStaff } from '../context';
@@ -29,14 +29,14 @@ export function AddPanel({ label, open, onOpen, onClose, children }: { label: st
 }
 
 export const TILE_ICONS: Partial<Record<RetailScreen, keyof typeof icons>> = {
-  products: 'stock', categories: 'categories', units: 'units', suppliers: 'restock', buyers: 'customerAccounts', importer: 'importer', labels: 'labels', shopSetup: 'shop',
+  products: 'stock', categories: 'categories', units: 'units', suppliers: 'restock', importer: 'importer', labels: 'labels', shopSetup: 'shop',
 };
 
 export function CatalogueLinks() {
   const { me } = useStaff();
   const links = catalogueLinksFor(me);
   return (
-    <TileGrid label="Catalogue pages" tour="catalogue-links">
+    <TileGrid label="Items and categories pages" tour="catalogue-links">
       {/* Set up your shop (issue #625): the starting categories, units and packs of a kind of shop, first so a new shop finds it. */}
       {canUse(me, 'shopSetup') && (
         <Tile to="/staff/retail/catalogue/set-up" icon={icons[TILE_ICONS.shopSetup ?? 'catalogue']} label="Set up your shop" hint="Starting categories, units and packs for your kind of shop" tour="catalogue-shopSetup" />
@@ -52,8 +52,11 @@ export function CatalogueLinks() {
 }
 
 export function CataloguePage() {
+  const { me } = useStaff();
+  // Customers who owe moved to Money (issue #1412). For someone who opened this page for it alone, its old address leads there.
+  if (!canUse(me, 'catalogue') && canUse(me, 'buyers')) return <Navigate to="/staff/retail/catalogue/buyers" replace />;
   return (
-    <Gate screen="catalogue" title="Catalogue">
+    <Gate screen="catalogue" title="Items and categories">
       <p>What would you like to look after?</p>
       <CatalogueLinks />
     </Gate>

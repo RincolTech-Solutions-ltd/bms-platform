@@ -52,7 +52,7 @@ export const productsPage: Tour = {
     step({ id: 'sizes', target: 'product-add-sizes', title: 'Sizes and colours', body: 'Sell one design in several sizes or prints? Tap here and type the sizes and the colours once. Each one gets its own price, stock and item code.' }),
     step({ id: 'join', target: 'product-join-sizes', title: 'One item per size?', body: 'If you typed each size as its own item, tap here to join them. Each keeps its stock and history.' }),
     step({ id: 'filters', target: 'product-filters', title: 'Narrow the list', body: 'Choose Deleted only or Show deleted too to see items you no longer sell.' }),
-    step({ id: 'edit', target: 'product-list', title: 'Change an item', body: 'Tap an item on a phone, or Edit on a laptop, to change its name, category or single unit. Moving it to another category keeps its item code. Tap Stock to see how much of it you hold.' }),
+    step({ id: 'edit', target: 'product-list', title: 'Change an item', body: 'Tap an item on a phone, or Edit on a laptop, to change its name, category or single unit. Moving it to another category keeps its item code. Tap My stock to see how much of it you hold.' }),
     // Issue #412: the low-stock level is on the item's page, under Edit.
     step({ id: 'minimum', target: 'product-list', title: 'Warn me when stock is below', body: 'Open an item to set when you are told it is running low. On a phone tap the item; on a laptop tap Edit. Set one level for every shop and store, or a different one for a shop. With no level, you are told when it would run out within 14 days.' }),
     step({ id: 'price', target: 'product-list', needs: [PRICE_EDIT], optional: true, title: 'Change a price', body: 'Open an item and tap Change quantity, name or price. On a laptop, Change price is also in the list. The old price stays in its history, so earlier sales keep the price they were made at.' }),
@@ -556,7 +556,7 @@ export const branchRolesPage: Tour = {
   page: '/staff/retail/branch-roles',
   steps: [
     step({ id: 'help', target: 'branch-roles-help', title: 'Stores and shops', body: 'A store keeps stock and feeds the shop. Only a shop sells to customers. A branch can be both.' }),
-    step({ id: 'roles', target: 'retail-roles', title: 'Pick a role for each branch', body: 'Choose Shop or Both under the branch name. It saves at once. A store is marked on Branches. Tap Stock to see what each branch holds.' }),
+    step({ id: 'roles', target: 'retail-roles', title: 'Pick a role for each branch', body: 'Choose Shop or Both under the branch name. It saves at once. A store is marked on Branches. Tap My stock to see what each branch holds.' }),
   ],
 };
 

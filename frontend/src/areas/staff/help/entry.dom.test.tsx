@@ -12,7 +12,7 @@ import { NewBadge, restartBlinkClock } from '../../../app/ui/NewBadge';
 import { TourProvider } from '../../../tour/host';
 import { StaffContext } from '../context';
 
-// The help page's entry (issue #603): How do I?, or Ask BMS while the business has it on, just after Home on the More page, in the
+// The help page's entry (issue #603): How do I...?, whether or not the business has Ask BMS on (issue #1412), just after Home on the More page, in the
 // side menu and in feature search, with a New pill on the entry and a dot on the More tab. Both blink until the person opens
 // /staff/help once, then stay gone on this device; under reduced motion they stand still, and blocked storage breaks nothing.
 // Round 2: an Ask button in the top bar of every staff screen opens /staff/help with the cursor in the question box, and each
@@ -65,7 +65,7 @@ function show(children: ReactNode, path = '/staff/more', me: Me = admin) {
 }
 
 const bar = (me: Me = admin) => <StaffBar me={me} branch={null} onBranch={() => undefined} onSignOut={() => undefined} />;
-const askOrHowDoI = /^(Ask BMS|How do I\?)(, New)?$/;
+const askOrHowDoI = /^How do I\.\.\.\?(, New)?$/;
 
 const moreList = () => document.querySelector('[data-tour="more-list"] .row-list') as HTMLElement;
 const rowNames = () => within(moreList()).getAllByRole('link').map((a) => a.querySelector('.list-row-title')?.firstChild?.textContent);
@@ -88,7 +88,7 @@ afterEach(() => {
 });
 
 describe('the help entry (issue #603)', () => {
-  it('is How do I? just after Home on More while Ask BMS is off, with a blinking New pill, and a New dot on the More tab', async () => {
+  it('is How do I...? just after Home on More while Ask BMS is off, with a blinking New pill, and a New dot on the More tab', async () => {
     show(
       <>
         <MorePage />
@@ -96,14 +96,14 @@ describe('the help entry (issue #603)', () => {
       </>,
     );
     await waitFor(() => expect(ask.status).toHaveBeenCalled());
-    expect(rowNames().slice(0, 2)).toEqual(['Home', 'How do I?']);
-    expect(screen.getByRole('link', { name: 'How do I?, New' }).getAttribute('href')).toBe('/staff/help');
+    expect(rowNames().slice(0, 2)).toEqual(['Home', 'How do I...?']);
+    expect(screen.getByRole('link', { name: 'How do I...?, New' }).getAttribute('href')).toBe('/staff/help');
     expect(pill()?.className).toBe('new-badge new-blink');
     expect(dot()?.className).toBe('new-dot new-blink');
     expect(screen.getByRole('link', { name: 'More, New' })).toBeTruthy();
   });
 
-  it('is named Ask BMS where the business has Ask BMS on, on More and in the side menu', async () => {
+  it('keeps its one name where the business has Ask BMS on, on More and in the side menu', async () => {
     ask.status.mockResolvedValue({ enabled: true, revision: 'r' });
     screenIs(1280);
     show(
@@ -112,18 +112,18 @@ describe('the help entry (issue #603)', () => {
         <StaffSideNav me={admin} />
       </>,
     );
-    await waitFor(() => expect(rowNames().slice(0, 2)).toEqual(['Home', 'Ask BMS']));
+    await waitFor(() => expect(rowNames().slice(0, 2)).toEqual(['Home', 'How do I...?']));
     const menu = screen.getByRole('navigation', { name: 'Staff areas' });
-    const entry = within(menu).getByRole('link', { name: 'Ask BMS, New' });
+    const entry = within(menu).getByRole('link', { name: 'How do I...?, New' });
     expect(entry.getAttribute('href')).toBe('/staff/help');
     expect(within(menu).getAllByRole('link').indexOf(entry)).toBe(1);
   });
 
   it.each([
-    [false, 'help', 'How do I?'],
-    [false, 'ask', 'How do I?'],
-    [true, 'help', 'Ask BMS'],
-    [true, 'ask', 'Ask BMS'],
+    [false, 'help', 'How do I...?'],
+    [false, 'ask', 'How do I...?'],
+    [true, 'help', 'How do I...?'],
+    [true, 'ask', 'How do I...?'],
   ])('is found in feature search (Ask BMS on: %s) by typing %s', async (on, word, label) => {
     ask.status.mockResolvedValue({ enabled: on, revision: 'r' });
     show(<MorePage />);
@@ -153,7 +153,7 @@ describe('the help entry (issue #603)', () => {
     more.unmount();
     cleanup();
     show(<MorePage />);
-    await waitFor(() => expect(rowNames()[1]).toBe('How do I?'));
+    await waitFor(() => expect(rowNames()[1]).toBe('How do I...?'));
     expect(pill()).toBeNull();
   });
 
@@ -200,28 +200,27 @@ describe('the Ask button of the top bar (issue #603, round 2)', () => {
     ['Approvals', '/staff/approvals'],
     ['Prices and stock', '/staff/retail/prices-and-stock'],
     ['one pledge', '/staff/lending/collateral/c1'],
-  ])('shows on %s as Ask BMS next to Search, opening /staff/help at the question box, with the New dot', async (_screen, path) => {
+  ])('shows on %s next to Search, opening /staff/help at the question box, with the New dot', async (_screen, path) => {
     ask.status.mockResolvedValue({ enabled: true, revision: 'r' });
     show(bar(), path);
-    const button = await screen.findByRole('link', { name: 'Ask BMS, New' });
+    const button = await screen.findByRole('link', { name: 'How do I...?, New' });
     expect(button.getAttribute('href')).toBe('/staff/help#ask');
-    expect(button.textContent).toBe('Ask');
+    expect(button.textContent).toBe('How do I...?');
     expect(button.previousElementSibling?.textContent).toBe('Search');
     expect(within(button).getByTestId('new-dot').className).toBe('new-dot new-blink');
   });
 
-  it('says How do I? while Ask BMS is off for the business, never Help, which names the top menu tours sheet', async () => {
+  it('says How do I...? while Ask BMS is off too, never Help, which names the top menu tours sheet', async () => {
     show(bar(), '/staff/approvals');
-    await waitFor(() => expect(ask.status).toHaveBeenCalled());
-    const button = screen.getByRole('link', { name: 'How do I?, New' });
-    expect(button.textContent).toBe('How do I?');
+    const button = await screen.findByRole('link', { name: 'How do I...?, New' });
+    expect(button.textContent).toBe('How do I...?');
     expect(screen.queryByRole('link', { name: /Ask BMS/ })).toBeNull();
     expect(screen.queryByRole('link', { name: /^Help/ })).toBeNull();
   });
 
   it('is not drawn on /staff/help itself, nor while two-step set-up keeps the header minimal', async () => {
     show(bar(), '/staff/help');
-    await waitFor(() => expect(ask.status).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Search' })).toBeTruthy());
     expect(screen.queryByRole('link', { name: askOrHowDoI })).toBeNull();
     cleanup();
     // The layout hands StaffBar the profile; a person whose two-step set-up blocks the page gets the minimal header.
@@ -230,25 +229,25 @@ describe('the Ask button of the top bar (issue #603, round 2)', () => {
     expect(screen.queryByRole('link', { name: askOrHowDoI })).toBeNull();
   });
 
-  it('opens /staff/help#ask, where the cursor lands in the Ask BMS question box', async () => {
+  it('opens /staff/help#ask, where the cursor lands in the question box', async () => {
     ask.status.mockResolvedValue({ enabled: true, revision: 'r' });
     const { router } = show(bar(), '/staff/approvals');
-    fireEvent.click(await screen.findByRole('link', { name: 'Ask BMS, New' }));
+    fireEvent.click(await screen.findByRole('link', { name: 'How do I...?, New' }));
     await waitFor(() => expect(router.history.location.pathname).toBe('/staff/help'));
     expect(router.history.location.hash).toBe('#ask');
     cleanup();
     show(<HowDoIPage />, '/staff/help#ask');
-    const box = await screen.findByLabelText(/Your question/);
+    const box = screen.getByRole('searchbox');
     await waitFor(() => expect(document.activeElement).toBe(box));
   });
 
-  it('puts the cursor in the article search when Ask BMS is off', async () => {
+  it('puts the cursor in the same box when Ask BMS is off', async () => {
     show(<HowDoIPage />, '/staff/help#ask');
     await waitFor(() => expect(document.activeElement?.id).toBe('help-q'));
-    expect(screen.queryByLabelText(/Your question/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Ask' })).toBeNull();
   });
 
-  it('puts the cursor in the article search when the phone is offline and Ask BMS cannot be asked', async () => {
+  it('puts the cursor in the same box when the phone is offline and Ask BMS cannot be asked', async () => {
     onlineManager.setOnline(false);
     try {
       show(<HowDoIPage />, '/staff/help#ask');
@@ -261,17 +260,17 @@ describe('the Ask button of the top bar (issue #603, round 2)', () => {
 
   it('loses its dot and the New in its name once the person has opened /staff/help', async () => {
     show(bar(), '/staff/retail/prices-and-stock');
-    const button = await screen.findByRole('link', { name: 'How do I?, New' });
+    const button = await screen.findByRole('link', { name: 'How do I...?, New' });
     expect(within(button).queryByTestId('new-dot')).not.toBeNull();
     show(<HowDoIPage />, '/staff/help');
     await waitFor(() => expect(within(button).queryByTestId('new-dot')).toBeNull());
-    expect(button.getAttribute('aria-label')).toBe('How do I?');
+    expect(button.getAttribute('aria-label')).toBe('How do I...?');
   });
 
   it('loses its dot when the person reads an article, which is part of /staff/help', async () => {
     const [article] = articlesFor(admin);
     show(bar(), '/staff/retail/prices-and-stock');
-    const button = await screen.findByRole('link', { name: 'How do I?, New' });
+    const button = await screen.findByRole('link', { name: 'How do I...?, New' });
     show(<ArticleView articleId={article!.id} />, `/staff/help/${article!.id}`);
     await waitFor(() => expect(within(button).queryByTestId('new-dot')).toBeNull());
   });
@@ -320,17 +319,17 @@ describe('the blink and the Ask focus at their edges (issue #603, round 4)', () 
     }
   });
 
-  it('puts the cursor in the article search when the Ask BMS status cannot be read', async () => {
+  it('puts the cursor in the same box when the Ask BMS status cannot be read', async () => {
     ask.status.mockRejectedValue(new Error('server down'));
     show(<HowDoIPage />, '/staff/help#ask');
     await waitFor(() => expect(document.activeElement?.id).toBe('help-q'));
     expect(ask.status).toHaveBeenCalled();
   });
 
-  it('puts the cursor in the article search offline, even with Ask BMS remembered as on', async () => {
+  it('puts the cursor in the same box offline, even with Ask BMS remembered as on', async () => {
     ask.status.mockResolvedValue({ enabled: true, revision: 'r' });
     show(<HowDoIPage />, '/staff/help');
-    await screen.findByLabelText(/Your question/);
+    await screen.findByRole('button', { name: 'Ask' });
     cleanup();
     onlineManager.setOnline(false);
     try {

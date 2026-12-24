@@ -7,7 +7,7 @@ needs: retail.profit.read
 screens: /staff/retail/evaluation
 words: profit, net profit, gross profit, made so far, by year, by month, by week, by day, expenses, bad debts, own use, damage, credit, owed, statement, best month, worst month
 ---
-Business evaluation shows the profit you made in each year, month, week and day, before and after your costs.
+What my stock is worth also shows the profit you made in each year, month, week and day, before and after your costs.
 
 1. Tap **Retail** at the bottom, then **What my stock is worth** under Reports.
 2. On a shop's card tap **See it by year, month and day**. The last card shows all shops together.

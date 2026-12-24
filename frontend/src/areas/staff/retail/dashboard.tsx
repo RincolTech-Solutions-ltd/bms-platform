@@ -57,7 +57,7 @@ export function CashBookCards({ from, to, branchIds }: { from: string; to: strin
   });
   const links = (
     <p className="rc-links">
-      <ScreenLink screen="cashSummary" to="/staff/retail/cash-summary">Cash summary</ScreenLink>
+      <ScreenLink screen="cashSummary" to="/staff/retail/cash-summary">Cash book</ScreenLink>
       <ScreenLink screen="bankingReport" to="/staff/retail/banking-report">Banking report</ScreenLink>
     </p>
   );

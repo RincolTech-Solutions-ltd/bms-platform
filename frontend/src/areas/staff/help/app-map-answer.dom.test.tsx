@@ -51,7 +51,8 @@ function show(node: ReactNode, me: Me = owner, askOn = true) {
 const reply = (over: Partial<AskAnswer>): AskAnswer => ({ source: 'app_map', answer: null, cited: null, articles: [], screens: [], revision: 'r', ...over });
 
 async function askQuestion(text: string) {
-  const box = await screen.findByLabelText(/Your question/);
+  await screen.findByRole('button', { name: 'Ask' });
+  const box = screen.getByRole('searchbox');
   fireEvent.change(box, { target: { value: text } });
   fireEvent.click(screen.getByRole('button', { name: 'Ask' }));
 }
@@ -70,7 +71,7 @@ describe('an answer from the app map (FR-HLP-24)', () => {
     const screens = screen.getByRole('list', { name: 'Screens that may answer it' });
     expect(within(screens).getByRole('link', { name: /Margins/ }).getAttribute('href')).toBe('/staff/retail/margins');
     expect(screen.queryByText(/could not find this in the help/)).toBeNull();
-    expect(within(screen.getByRole('form', { name: 'Ask BMS' }).closest('section') as HTMLElement).queryByRole('link', { name: 'Ask us' })).toBeNull();
+    expect(within(screen.getByRole('region', { name: 'Your question' }) as HTMLElement).queryByRole('link', { name: 'Ask us' })).toBeNull();
   });
 
   it('with no line lists the screens as links, keeping a screen\'s search and section', async () => {
@@ -104,12 +105,12 @@ describe('the ? of a screen (FR-HLP-26)', () => {
   it('opens Ask about the screen, by its name, with its address, 48px and named for the screen', async () => {
     show(<ScreenAsk pathname="/staff/retail/stock" me={owner} />);
     const link = await screen.findByTestId('screen-ask');
-    expect(link.getAttribute('aria-label')).toBe('Ask about Stock');
+    expect(link.getAttribute('aria-label')).toBe('Ask about My stock');
     expect(link.textContent).toBe('?');
     const href = new URL(link.getAttribute('href') ?? '', 'http://x');
     expect(href.pathname).toBe('/staff/help');
     expect(href.hash).toBe('#ask');
-    expect(href.searchParams.get('about')).toBe('Stock');
+    expect(href.searchParams.get('about')).toBe('My stock');
     expect(href.searchParams.get('screen')).toBe('/staff/retail/stock');
     expect(link.className).toContain('btn-ghost');
   });
@@ -131,9 +132,9 @@ describe('the ? of a screen (FR-HLP-26)', () => {
     window.history.replaceState({}, '', '/staff/help?about=My%20stock&screen=%2Fstaff%2Fretail%2Fstock#ask');
     ask.ask.mockResolvedValue(reply({ source: 'no_match' }));
     show(<HowDoIPage />);
-    const box = (await screen.findByLabelText(/Your question/)) as HTMLInputElement;
+    const box = screen.getByRole('searchbox') as HTMLInputElement;
     expect(box.value).toBe('How do I use My stock?');
-    fireEvent.click(screen.getByRole('button', { name: 'Ask' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Ask' }));
     await waitFor(() => expect(ask.ask).toHaveBeenCalledWith('How do I use My stock?', '/staff/retail/stock'));
     expect(aboutFromUrl('?about=X&screen=https://evil.example')).toEqual({ question: 'How do I use X?', screen: null });
     expect(aboutFromUrl('')).toEqual({ question: '', screen: null });

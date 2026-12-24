@@ -183,7 +183,7 @@ export function KitPage() {
 
       <Example title="EmptyState" about="One line and one action, where the list would be.">
         <Card>
-          <EmptyState text="No sales today yet." action={{ label: 'Record a sale', to: '/staff/retail/sale' }} />
+          <EmptyState text="No sales today yet." action={{ label: 'Sell', to: '/staff/retail/sale' }} />
         </Card>
       </Example>
 

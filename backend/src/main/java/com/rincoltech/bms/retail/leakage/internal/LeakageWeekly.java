@@ -154,7 +154,7 @@ class LeakageWeekly {
         if (drafts.size() > LeakageService.TOP) {
             out.append("And ").append(drafts.size() - LeakageService.TOP).append(" more. ");
         }
-        return out.append("Open Business evaluation in the app to see the records behind each.")
+        return out.append("Open What my stock is worth in the app to see the records behind each.")
                 .toString();
     }
 

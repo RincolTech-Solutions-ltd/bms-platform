@@ -9,7 +9,7 @@ import { dueToAsk, readAsk, recordDone, recordNotNow } from './turn-on';
 // the installed app or right after they accept the install, while this device can have notifications and does not yet. The Turn on
 // button is the tap a browser requires before it may ask for permission: nothing is asked when the card appears. Not now asks again
 // after a few days, at most a few times (turn-on.ts). Once allowed, the staff area re-registers the device quietly on every visit
-// (push.sync), so the card is not needed again. The Notifications and app page keeps its own switch, unchanged.
+// (push.sync), so the card is not needed again. The Notifications page keeps its own switch, unchanged.
 
 const defaultPush = createPush();
 
@@ -63,7 +63,7 @@ export function TurnOnCard({ push = defaultPush, now = () => Date.now() }: { pus
         setDone('Notifications are on. This device will tell you when something needs you.');
       } else if (next === 'blocked') {
         recordDone();
-        setDone('The browser said no. You can allow notifications later in the browser settings, then turn them on in Notifications and app.');
+        setDone('The browser said no. You can allow notifications later in the browser settings, then turn them on in Notifications.');
       } else {
         // The question was closed without an answer: the same as Not now.
         recordNotNow(now());
@@ -72,7 +72,7 @@ export function TurnOnCard({ push = defaultPush, now = () => Date.now() }: { pus
     } catch {
       recordNotNow(now());
       setAsking(false);
-      setDone('Could not turn notifications on. You can try again in Notifications and app.');
+      setDone('Could not turn notifications on. You can try again in Notifications.');
     } finally {
       setBusy(false);
     }
@@ -99,7 +99,7 @@ export function TurnOnCard({ push = defaultPush, now = () => Date.now() }: { pus
         </button>
       </p>
       <p className="hint">
-        You can change this any time in <Link to="/staff/notifications">Notifications and app</Link>.
+        You can change this any time in <Link to="/staff/notifications">Notifications</Link>.
       </p>
     </aside>
   );

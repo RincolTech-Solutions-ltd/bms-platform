@@ -53,7 +53,8 @@ export function notFound(result: AskAnswer): boolean {
   return result.source === 'no_match' || (result.source === 'articles' && (result.reason === 'not_in_articles' || result.reason === 'all_failed'));
 }
 
-function Answer({ result, question }: { result: AskAnswer; question: string }) {
+/** What Ask BMS answered, as it is drawn under the box. */
+export function AskAnswerCard({ result, question }: { result: AskAnswer; question: string }) {
   if ((result.source === 'model' || result.source === 'cache') && result.answer && result.cited) {
     return (
       <Card title="Answer">
@@ -124,35 +125,26 @@ function Answer({ result, question }: { result: AskAnswer; question: string }) {
   );
 }
 
+/** Nothing, or why the question cannot be sent yet. */
+export const tooShortToAsk = (question: string): string | null => (question.trim().length < 3 ? 'Type your question, in your own words.' : null);
+
 /**
- * The Ask BMS box; `onAsked` hands the question to "Not answered? Ask us", and `onNotFound` tells the page whether the answer
+ * The Ask BMS box of an article; the page of all the answers has its one box in question-box.tsx (issue #1412). `onNotFound` tells the page whether the answer
  * shown says the help has none, with its own Ask us. It is told `false` when the box leaves the page, and an answer that arrives
  * after that is not passed on, so the page never hides its own Ask us for a box that is gone (issue #611).
  */
-export function AskBms({
-  onAsked,
-  onNotFound,
-  initialQuestion = '',
-  screen = null,
-}: {
-  onAsked?: (question: string) => void;
-  onNotFound?: (shown: boolean) => void;
-  /** The question the box starts with: the ? of a screen's header fills in that screen's name (issue #1242). */
-  initialQuestion?: string;
-  /** The address of the screen the question is about, sent with it so that screen comes first. */
-  screen?: string | null;
-}) {
-  const [question, setQuestion] = useState(initialQuestion);
+export function AskBms({ onNotFound }: { onNotFound?: (shown: boolean) => void }) {
+  const [question, setQuestion] = useState('');
   const [tried, setTried] = useState(false);
   // toast-exempt: saves nothing: asking a question saves nothing, the answer shows in the box
-  const ask = useMutation({ mutationFn: (q: string) => (screen ? askBms.ask(q, screen) : askBms.ask(q)) });
+  const ask = useMutation({ mutationFn: (q: string) => askBms.ask(q) });
   const tellNotFound = useRef(onNotFound);
   useEffect(() => {
     tellNotFound.current = onNotFound;
   });
   useEffect(() => () => tellNotFound.current?.(false), []);
   const text = question.trim();
-  const tooShort = text.length < 3 ? 'Type your question, in your own words.' : null;
+  const tooShort = tooShortToAsk(text);
   return (
     <section className="stack help-ask-bms" aria-labelledby="ask-bms-title">
       <h2 id="ask-bms-title">Ask BMS</h2>
@@ -163,7 +155,6 @@ export function AskBms({
           e.preventDefault();
           setTried(true);
           if (tooShort || ask.isPending) return;
-          onAsked?.(text);
           onNotFound?.(false);
           // Called with the mutate, not on the hook: TanStack drops these once the box has unmounted.
           ask.mutate(text, { onSuccess: (result) => tellNotFound.current?.(notFound(result)) });
@@ -197,7 +188,7 @@ export function AskBms({
             {ask.error instanceof Error ? ask.error.message : 'Could not ask now. The articles below still answer.'}
           </p>
         )}
-        {ask.data && <Answer result={ask.data} question={ask.variables ?? text} />}
+        {ask.data && <AskAnswerCard result={ask.data} question={ask.variables ?? text} />}
       </div>
     </section>
   );

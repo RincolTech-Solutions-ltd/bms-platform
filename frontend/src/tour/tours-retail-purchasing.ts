@@ -150,7 +150,7 @@ export const RETAIL_PURCHASING_TOURS: readonly Tour[] = [
   ]),
   page('supplier-credits', 'supplier credit notes', 'supplier-credits', payer, [
     step('help', 'credits-help', 'What a credit note is', 'It is what a supplier gives you when you send goods back, or when an invoice charged too much.'),
-    step('new', 'credit-new', 'Record one', 'Tap New credit note, then find the supplier invoice it is against.'),
+    step('new', 'credit-new', 'Record one', 'Tap New supplier credit note, then find the supplier invoice it is against.'),
     step('search', 'credits-search', 'Find a credit note', 'Type our number, the credit note number or the supplier.'),
     step('list', 'credits-list', 'Your credit notes', 'Tap Open to see the lines, or to void one.'),
   ]),

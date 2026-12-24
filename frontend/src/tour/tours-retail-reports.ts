@@ -33,7 +33,7 @@ export const retailHomePage: Tour = {
   page: '/staff/retail',
   steps: [
     retail({ id: 'tiles', target: 'retail-tiles', title: 'Every page in one list', body: 'Tap a row to open that page. You only see the pages you may use, grouped the way your shop works.' }),
-    retail({ id: 'sale', target: 'retail-sale', needs: [SELL], optional: true, title: 'Record a sale', body: 'Tap here when a customer pays. Pick the items, then save the sale.' }),
+    retail({ id: 'sale', target: 'retail-sale', needs: [SELL], optional: true, title: 'Sell', body: 'Tap here when a customer pays. Pick the items, then save the sale.' }),
     retail({ id: 'restock', target: 'retail-restock', needs: [RESTOCK], optional: true, title: 'Buy stock', body: 'Tap here when new goods arrive. Stock goes up and the buying price is saved.' }),
     retail({ id: 'stock', target: 'retail-stock', needs: [STOCK_READ], optional: true, title: 'Check your stock', body: 'Tap here to see how much of each item you hold, shop by shop.' }),
     // ADR-055: a seller sees their own figures; everybody's sales, profit and the value of the stock are the owner's.

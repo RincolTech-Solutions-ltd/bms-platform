@@ -163,7 +163,7 @@ export function SavingsForm({ branchId, onSaved, onDone }: { branchId: string; o
       {entries.offlineMode && !s && <Note>The day's figures are not saved on this phone. Open Savings once while online to save them.</Note>}
       {/* Issue #799: sales staff open days of this month only; the server refuses an earlier one too. */}
       <DateField id="savings-date" label="Date" entry={entry} value={entry.day} chosen={draft.date} reason={draft.dateReason} min={salesStaff ? `${businessToday().slice(0, 8)}01` : undefined} onChange={(date) => { update({ date, ...EMPTY }); setTouched(false); }} onReason={(dateReason) => update({ dateReason })} />
-      {!entries.offlineMode && entry.earlier && <p><ScreenLink screen="cashSummary" to="/staff/retail/cash-summary" search={{ day: entry.day }}>Cash summary for {showDate(entry.day)}</ScreenLink></p>}
+      {!entries.offlineMode && entry.earlier && <p><ScreenLink screen="cashSummary" to="/staff/retail/cash-summary" search={{ day: entry.day }}>Cash book for {showDate(entry.day)}</ScreenLink></p>}
       {suggestion.isError && <Problem error={suggestion.error} />}
       {suggestion.isPending && <p className="loading">Loading</p>}
       {s && (
@@ -377,7 +377,7 @@ export function SavingsScreen() {
   const salesStaff = savesAsSalesStaff(me);
   const { show, toast } = useToast();
   return (
-    <Gate screen="savings" title="Savings">
+    <Gate screen="savings" title="Shop savings">
       {toast}
       {salesStaff ? <SavingsByShop /> : holds(me, CASHBOOK_READ) && <SavingsRecords onVoided={(text) => show(text, 'success')} />}
       <AddButton screen="recordSavings" to={ADD_SAVINGS} label="Add savings" tour="savings-add-link" />
@@ -405,7 +405,7 @@ export function AddSavingsScreen() {
           <p>
             <BranchLink branchId={branchId}>{branchName}</BranchLink>, {showDate(saved.business_date)}. Sold that day: <Amounts>{money(saved.total_sold_minor ?? 0)}</Amounts>.
           </p>
-          <p><ScreenLink screen="cashSummary" to="/staff/retail/cash-summary" search={{ day: saved.business_date ?? '' }}>Cash summary for {showDate(saved.business_date)}</ScreenLink></p>
+          <p><ScreenLink screen="cashSummary" to="/staff/retail/cash-summary" search={{ day: saved.business_date ?? '' }}>Cash book for {showDate(saved.business_date)}</ScreenLink></p>
           {saved.amount_minor !== undefined ? <p>Amount saved: <strong><Amounts>{money(saved.amount_minor)}</Amounts></strong></p> : <p>The savings were recorded using the standard amount.</p>}
         </Saved>
       ) : (

@@ -173,7 +173,7 @@ const textParams = (...names: string[]) => (s: Record<string, unknown>) =>
   Object.fromEntries(names.map((n) => [n, typeof s[n] === 'string' ? s[n] : undefined])) as Record<string, string | undefined>;
 const retailHomeRoute = retailScreen('/').lazy(() => screenFile(import('../areas/staff/retail/home')).then((m) => m.Route));
 // `item` is the item Quick add just made (issue #632, Sell it) and `branch` where its stock was added: the sale starts with it on there.
-const retailSaleRoute = retailScreen('/sale', 'Record a sale', textParams('item', 'branch')).lazy(() => screenFile(import('../areas/staff/retail/sale')).then((m) => m.Route));
+const retailSaleRoute = retailScreen('/sale', 'Sell', textParams('item', 'branch')).lazy(() => screenFile(import('../areas/staff/retail/sale')).then((m) => m.Route));
 // Issue #336: `sale` opens one sale, so a sale number elsewhere links to it; `item` and `branch` open the stock of one item or branch.
 const retailCreditSalesRoute = retailScreen('/credit-sales', 'Credit sales', textParams('sale')).lazy(() => screenFile(import('../areas/staff/retail/sales')).then((m) => m.CreditRoute));
 const retailSalesRoute = retailScreen('/sales', 'All sales', textParams('sale')).lazy(() => screenFile(import('../areas/staff/retail/sales')).then((m) => m.Route));
@@ -191,7 +191,7 @@ const retailPurchaseRoute = retailScreen('/restocks/$purchaseId', 'Purchase').la
 const retailUsageRoute = retailScreen('/usage', 'Usage and damage').lazy(() => screenFile(import('../areas/staff/retail/usage')).then((m) => m.Route));
 // Issue #798: `branch`, `from`, `to` and `kind` (used or damaged) open the records behind a count on Stock health.
 const retailUsageHistoryRoute = retailScreen('/usage-history', 'Past usage and damage', textParams('branch', 'from', 'to', 'kind')).lazy(() => screenFile(import('../areas/staff/retail/usage-history')).then((m) => m.Route));
-const retailStockRoute = retailScreen('/stock', 'Stock', textParams('item', 'branch')).lazy(() => screenFile(import('../areas/staff/retail/stock')).then((m) => m.Route));
+const retailStockRoute = retailScreen('/stock', 'My stock', textParams('item', 'branch')).lazy(() => screenFile(import('../areas/staff/retail/stock')).then((m) => m.Route));
 // Issue #1384: quantity, buying price and selling price of every item, and a search over them.
 const retailPricesAndStockRoute = retailScreen('/prices-and-stock', 'Prices and stock').lazy(() => screenFile(import('../areas/staff/retail/prices-and-stock')).then((m) => m.Route));
 // The item page (issue #813): one item's stock in each shop and every movement of it with the balance after each.
@@ -215,9 +215,9 @@ const retailStockHealthRoute = retailScreen('/stock-health', 'Stock health').laz
 const retailCreditControlRoute = retailScreen('/credit-control', 'Credit control').lazy(() => screenFile(import('../areas/staff/retail/credit-control')).then((m) => m.Route));
 // Issue #1151 (ADR-179): who to chase for credit; no menu row, reached from Credit control and from search.
 const retailCreditCollectorRoute = retailScreen('/credit-collector', 'Collect credit').lazy(() => screenFile(import('../areas/staff/retail/credit-collector')).then((m) => m.Route));
-const retailEvaluationRoute = retailScreen('/evaluation', 'Business evaluation').lazy(() => screenFile(import('../areas/staff/retail/evaluation')).then((m) => m.Route));
+const retailEvaluationRoute = retailScreen('/evaluation', 'What my stock is worth').lazy(() => screenFile(import('../areas/staff/retail/evaluation')).then((m) => m.Route));
 const retailControlsRoute = retailScreen('/controls', 'Controls').lazy(() => screenFile(import('../areas/staff/retail/controls')).then((m) => m.Route));
-const retailCatalogueRoute = retailScreen('/catalogue', 'Catalogue').lazy(() => screenFile(import('../areas/staff/retail/catalogue')).then((m) => m.Route));
+const retailCatalogueRoute = retailScreen('/catalogue', 'Items and categories').lazy(() => screenFile(import('../areas/staff/retail/catalogue')).then((m) => m.Route));
 // Issue #798: `category` opens the items of one category, so a category name elsewhere links to them; `unit` (issue #863) the
 // items of one unit, from a unit row on Units.
 // Issue #1080: `packs=yes` is the menu's Cartons and boxes, whose list says how a pack is added.
@@ -239,7 +239,7 @@ const retailShopSetupRoute = retailScreen('/catalogue/set-up', 'Set up your shop
 const retailImportRoute = retailScreen('/catalogue/import', 'Import items').lazy(() => screenFile(import('../areas/staff/retail/catalogue-import')).then((m) => m.ImportRoute));
 // Barcode labels (issue #345): an A4 sheet of labels with the name, the price and the barcode.
 const retailLabelsRoute = retailScreen('/catalogue/labels', 'Barcode labels').lazy(() => screenFile(import('../areas/staff/retail/labels')).then((m) => m.LabelsRoute));
-const retailBuyersRoute = retailScreen('/catalogue/buyers', WORDS.customersWhoOwe).lazy(() => screenFile(import('../areas/staff/retail/catalogue-people')).then((m) => m.BuyersRoute));
+const retailBuyersRoute = createRoute({ getParentRoute: () => staffRetailRoute, path: '/catalogue/buyers', staticData: { crumb: WORDS.customersWhoOwe, under: '/staff/retail' } }).lazy(() => screenFile(import('../areas/staff/retail/catalogue-people')).then((m) => m.BuyersRoute));
 const retailBankingRoute = retailScreen('/banking', 'Banking').lazy(() => screenFile(import('../areas/staff/retail/banking')).then((m) => m.Route));
 const retailBankingReportRoute = retailScreen('/banking-report', 'Banking report').lazy(() => screenFile(import('../areas/staff/retail/banking')).then((m) => m.ReportRoute));
 const retailExpensesRoute = retailScreen('/expenses', 'Expenses', textParams('day', 'branch')).lazy(() => screenFile(import('../areas/staff/retail/expenses')).then((m) => m.Route));
@@ -257,19 +257,19 @@ const retailAddAdvanceRoute = retailScreen('/advances/new', 'New advance').lazy(
 const retailRepayAdvanceRoute = retailScreen('/advances/repay', 'Repay an advance', textParams('advance')).lazy(() => screenFile(import('../areas/staff/retail/advances')).then((m) => m.RepayRoute));
 const retailAdvancesRoute = retailScreen('/advances', 'Advances').lazy(() => screenFile(import('../areas/staff/retail/advances')).then((m) => m.Route));
 // `day` opens the summary on that one day, from Savings and Expenses (issue #1007).
-const retailCashSummaryRoute = retailScreen('/cash-summary', 'Cash summary', textParams('day')).lazy(() => screenFile(import('../areas/staff/retail/cash-summary')).then((m) => m.Route));
+const retailCashSummaryRoute = retailScreen('/cash-summary', 'Cash book', textParams('day')).lazy(() => screenFile(import('../areas/staff/retail/cash-summary')).then((m) => m.Route));
 // Issue #1147 (ADR-175): a pasted mobile money statement matched to the shop's sales.
 const retailMomoMatchRoute = retailScreen('/cash-summary/momo', 'Check mobile money').lazy(() => screenFile(import('../areas/staff/retail/momo-match')).then((m) => m.Route));
 // Issue #1146 (ADR-172): why a day's cash looks wrong, opened by the small Why? of a cash summary day or a banking.
 const retailCashWhyRoute = retailScreen('/cash-summary/why', 'Why the cash looks wrong', textParams('branch', 'day')).lazy(() => screenFile(import('../areas/staff/retail/cash-why')).then((m) => m.Route));
-const retailSavingsRoute = retailScreen('/savings', 'Savings').lazy(() => screenFile(import('../areas/staff/retail/savings')).then((m) => m.Route));
+const retailSavingsRoute = retailScreen('/savings', 'Shop savings').lazy(() => screenFile(import('../areas/staff/retail/savings')).then((m) => m.Route));
 const retailSettingsRoute = retailScreen('/settings', 'Retail settings').lazy(() => screenFile(import('../areas/staff/retail/settings')).then((m) => m.Route));
 const retailBranchRolesRoute = retailScreen('/branch-roles', 'Branch roles').lazy(() => screenFile(import('../areas/staff/retail/branch-roles')).then((m) => m.Route));
 const retailPriceListsRoute = retailScreen('/price-lists', 'Price lists').lazy(() => screenFile(import('../areas/staff/retail/price-lists')).then((m) => m.Route));
 const retailCustomerGroupsRoute = retailScreen('/customer-groups', 'Customer groups').lazy(() => screenFile(import('../areas/staff/retail/customer-groups')).then((m) => m.Route));
 const retailAccountsRoute = retailScreen('/accounts', 'Customer accounts').lazy(() => screenFile(import('../areas/staff/retail/accounts')).then((m) => m.Route));
 const retailCustomerAgeingRoute = retailScreen('/customer-ageing', 'Customer ageing').lazy(() => screenFile(import('../areas/staff/retail/customer-ageing')).then((m) => m.Route));
-const retailDocumentsRoute = retailScreen('/documents', 'Documents').lazy(() => screenFile(import('../areas/staff/retail/documents')).then((m) => m.Route));
+const retailDocumentsRoute = retailScreen('/documents', 'Invoices and delivery notes').lazy(() => screenFile(import('../areas/staff/retail/documents')).then((m) => m.Route));
 const retailQuotationsRoute = retailScreen('/quotations', 'Quotations').lazy(() => screenFile(import('../areas/staff/retail/quotations')).then((m) => m.Route));
 const retailReturnsRoute = retailScreen('/returns', 'Customer returns').lazy(() => screenFile(import('../areas/staff/retail/returns')).then((m) => m.Route));
 // Issue #1287: `line` is the sale line a Return goods button on a line was pressed for; the form opens with it first.
@@ -288,7 +288,7 @@ const retailPurchaseOrderRoute = retailScreen('/purchase-orders/$orderId', 'Purc
 const retailPurchaseOrderEditRoute = retailScreen('/purchase-orders/$orderId/edit', 'Change order').lazy(() => screenFile(import('../areas/staff/retail/purchase-order-form')).then((m) => m.EditRoute));
 const retailPurchaseOrderReceiveRoute = retailScreen('/purchase-orders/$orderId/receive', 'Receive goods').lazy(() => screenFile(import('../areas/staff/retail/goods-receive')).then((m) => m.OrderReceiveRoute));
 const retailGoodsReceivedRoute = retailScreen('/goods-received', 'Goods received').lazy(() => screenFile(import('../areas/staff/retail/goods-received')).then((m) => m.Route));
-const retailGoodsReceivedNewRoute = retailScreen('/goods-received/new', 'Receive without an order').lazy(() => screenFile(import('../areas/staff/retail/goods-receive')).then((m) => m.BlindRoute));
+const retailGoodsReceivedNewRoute = retailScreen('/goods-received/new', 'Receive goods without an order').lazy(() => screenFile(import('../areas/staff/retail/goods-receive')).then((m) => m.BlindRoute));
 const retailGoodsReceiptRoute = retailScreen('/goods-received/$receiptId', 'Delivery').lazy(() => screenFile(import('../areas/staff/retail/goods-received')).then((m) => m.DetailRoute));
 const retailSupplierBillsRoute = retailScreen('/supplier-bills', 'Supplier invoices').lazy(() => screenFile(import('../areas/staff/retail/supplier-bills')).then((m) => m.Route));
 const retailSupplierBillNewRoute = retailScreen('/supplier-bills/new', 'New supplier invoice').lazy(() => screenFile(import('../areas/staff/retail/supplier-bill-new')).then((m) => m.Route));
@@ -303,7 +303,7 @@ const retailLandedCostsRoute = retailScreen('/landed-costs', 'Landed costs').laz
 const retailLandedCostNewRoute = retailScreen('/landed-costs/new', 'New landed cost').lazy(() => screenFile(import('../areas/staff/retail/landed-cost-new')).then((m) => m.Route));
 const retailLandedCostRoute = retailScreen('/landed-costs/$landedCostId', 'Landed cost').lazy(() => screenFile(import('../areas/staff/retail/landed-costs')).then((m) => m.DetailRoute));
 const retailSupplierCreditsRoute = retailScreen('/supplier-credits', 'Supplier credit notes').lazy(() => screenFile(import('../areas/staff/retail/supplier-credits')).then((m) => m.Route));
-const retailSupplierCreditNewRoute = retailScreen('/supplier-credits/new', 'New credit note').lazy(() => screenFile(import('../areas/staff/retail/supplier-credit-new')).then((m) => m.Route));
+const retailSupplierCreditNewRoute = retailScreen('/supplier-credits/new', 'New supplier credit note').lazy(() => screenFile(import('../areas/staff/retail/supplier-credit-new')).then((m) => m.Route));
 const retailSupplierCreditRoute = retailScreen('/supplier-credits/$creditId', 'Supplier credit note').lazy(() => screenFile(import('../areas/staff/retail/supplier-credits')).then((m) => m.DetailRoute));
 
 // The living style page (#106): every component and illustration, for development builds and the
@@ -337,7 +337,7 @@ const staffReconciliationRoute = createRoute({ getParentRoute: () => staffRoute,
 );
 
 // Notifications and app: install BMS and turn notifications on for this device (ADR-050).
-const staffNotificationsRoute = createRoute({ getParentRoute: () => staffRoute, path: '/notifications', staticData: { crumb: 'Notifications and app' } }).lazy(() =>
+const staffNotificationsRoute = createRoute({ getParentRoute: () => staffRoute, path: '/notifications', staticData: { crumb: 'Notifications' } }).lazy(() =>
   screenFile(import('../areas/staff/notifications/page')).then((m) => m.Route),
 );
 // Feedback (issue #447, ADR-065): any member of staff sends an idea, a problem or a question to the BMS team.
@@ -357,7 +357,7 @@ const staffHelpArticleRoute = createRoute({ getParentRoute: () => staffRoute, pa
 );
 
 // Staff users: who works in the business, invite and roles (issue #319).
-const staffUsersRoute = createRoute({ getParentRoute: () => staffRoute, path: '/users', staticData: { crumb: 'Staff users' } }).lazy(() =>
+const staffUsersRoute = createRoute({ getParentRoute: () => staffRoute, path: '/users', staticData: { crumb: 'Staff' } }).lazy(() =>
   screenFile(import('../areas/staff/users/page')).then((m) => m.Route),
 );
 const staffUserInviteRoute = createRoute({ getParentRoute: () => staffRoute, path: '/users/new', staticData: { crumb: 'Invite someone' } }).lazy(() =>
@@ -367,7 +367,7 @@ const staffReportsRoute = createRoute({ getParentRoute: () => staffRoute, path: 
   screenFile(import('../areas/staff/reports/page')).then((m) => m.Route),
 );
 // Tenant SMS settings, wording and opt-outs (extras slice B3, issue #218): one heading, a small menu, three pages.
-const staffSmsRoute = createRoute({ getParentRoute: () => staffRoute, path: '/sms', staticData: { crumb: 'SMS' } }).lazy(() =>
+const staffSmsRoute = createRoute({ getParentRoute: () => staffRoute, path: '/sms', staticData: { crumb: 'Text messages' } }).lazy(() =>
   screenFile(import('../areas/staff/sms/layout')).then((m) => m.Route),
 );
 const smsSettingsRoute = createRoute({ getParentRoute: () => staffSmsRoute, path: '/' }).lazy(() =>
@@ -693,6 +693,8 @@ declare module '@tanstack/react-router' {
   // The breadcrumb label of a staff screen (components/breadcrumbs.tsx reads it; no label, no crumb).
   interface StaticDataRouteOption {
     crumb?: string;
+    /** The page's home when that is not its parent address: the pages between are left out of the trail (issue #1412). */
+    under?: string;
   }
   interface Register {
     router: typeof router;

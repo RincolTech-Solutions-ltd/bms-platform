@@ -150,7 +150,7 @@ export function AddWithdrawalScreen() {
           notes={<><Warnings words={(saved.warnings ?? []).map(warningWords).filter((w): w is string => w !== null)} /></>}
         >
           <p><BranchLink branchId={branchId}>{branchName}</BranchLink>, {showDate(saved.business_date)}: <strong><Amounts>{money(saved.amount_minor ?? 0)}</Amounts></strong> taken out of the bank.</p>
-          <p><ScreenLink screen="cashSummary" to="/staff/retail/cash-summary" search={{ day: saved.business_date ?? '' }}>Cash summary for {showDate(saved.business_date)}</ScreenLink></p>
+          <p><ScreenLink screen="cashSummary" to="/staff/retail/cash-summary" search={{ day: saved.business_date ?? '' }}>Cash book for {showDate(saved.business_date)}</ScreenLink></p>
         </Saved>
       ) : (
         <WithdrawalForm key={`${branchId}-${round}`} branchId={branchId} onSaved={setSaved} onDone={leave} />

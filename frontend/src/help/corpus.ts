@@ -142,6 +142,17 @@ const words = (text: string, skip: ReadonlySet<string> = new Set()) =>
 // Words that say nothing about the task, so "how do I move stock" ranks by "move" and "stock".
 const STOP = new Set(['how', 'do', 'i', 'a', 'an', 'the', 'to', 'of', 'in', 'on', 'my', 'is', 'it', 'and', 'or', 'can', 'what', 'why', 'does', 'for', 'from', 'with', 'me', 'at', 'this', 'that']);
 
+/** The questions people come with most, a shop's and a lender's in turn; the first screen of Help opens with the first few of them (issue #1412). */
+export const COMMON = [
+  'record-a-sale', 'record-a-loan-repayment', 'add-an-item-quickly', 'register-a-member', 'buy-stock', 'loan-application',
+  'count-stock', 'find-a-loan', 'close-the-day', 'invite-someone', 'install-bms', 'lost-phone', 'empty-list',
+] as const;
+
+/** Up to `most` common questions from the articles a person may read. */
+export function commonArticles(mine: readonly Article[], most = 5): Article[] {
+  return COMMON.flatMap((id) => mine.find((a) => a.id === id) ?? []).slice(0, most);
+}
+
 /**
  * The articles that match what was typed, best first: each word typed scores 3 in the title, 2 in the article's search words and
  * 1 in its text, a word of three letters or more also matching the start of a longer one. An article must match every word that

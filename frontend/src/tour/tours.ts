@@ -1,6 +1,5 @@
 import type { Me } from '../api/client';
 import { lenderOnly, lenderTabs } from '../areas/staff/lender';
-import { showSavings } from '../areas/staff/lending/savings-permissions';
 import { showReceivePayments } from '../areas/staff/payments/state';
 import { MONEY_SCREENS, canUse, screensFor, showRetail } from '../areas/staff/retail/permissions';
 import type { Tour, TourStep } from './model';
@@ -130,7 +129,7 @@ export function tabNamesFor(me: Me): string[] {
   // A business that only lends has its own (issue #1404), from the one list the bar draws.
   if (lenderOnly(me)) return lenderTabs(me).map((t) => t.label);
   const retail = showRetail(me);
-  const money = (retail && MONEY_SCREENS.some((screen) => canUse(me, screen))) || showSavings(me) || showReceivePayments(me);
+  const money = (retail && MONEY_SCREENS.some((screen) => canUse(me, screen))) || showReceivePayments(me);
   const names: (string | false)[] = [
     retail && canUse(me, 'sale') && 'Sell',
     retail && canUse(me, 'stock') && 'My stock',
@@ -500,7 +499,7 @@ export const retailSales: Tour = {
       route: '/staff/retail',
       target: 'retail-sale',
       module: 'retail',
-      title: 'Record a sale',
+      title: 'Sell',
       body: 'Tap here each time you sell. Add the items, choose how the customer pays, and save.',
     },
     {
@@ -1223,7 +1222,7 @@ export const moneyPage: Tour = {
   id: 'page-money',
   // Version 2 names only the tabs the person has (issue #544).
   // Version 3 says Retail instead of Buy among the tabs to go back to (issue #1026).
-  // Version 4 adds the shortcuts step (issue #1276, ADR-200): Bank cash, Save, Expense and Advance in one tap.
+  // Version 4 adds the shortcuts step (issue #1276, ADR-200): banking, savings, an expense or an advance in one tap.
   version: 4,
   title: 'This page: money',
   audience: () => true,
@@ -1237,7 +1236,7 @@ export const moneyPage: Tour = {
       module: 'retail',
       needsAny: ['retail.banking.record', 'retail.savings.record', 'retail.expense.record', 'retail.advance.create'],
       title: 'The evening jobs in one tap',
-      body: 'Bank cash, Save, Expense and Advance open their form at once. You see only the ones your role may record.',
+      body: 'Add banking, Add savings, Add expense and New advance open their form at once. You see only the ones your role may record.',
     },
     {
       id: 'list',
@@ -1301,8 +1300,8 @@ export const helpPage: Tour = {
   autoStart: false,
   page: '/staff/help',
   steps: [
-    { id: 'search', target: 'help-search', title: 'Say what you want to do', body: 'Type a few words, such as move stock or invite. The answers that match show under the box.' },
-    { id: 'groups', target: 'help-groups', optional: true, title: 'Answers by job', body: 'Or open a job, such as Sell or Count stock, and tap a question. You see only the answers for what your role can do.' },
+    { id: 'search', target: 'help-search', title: 'Say what you want to do', body: 'Type a few words, such as move stock or invite. The answers that match show under the box. If you see Ask, tap it for an answer in words.' },
+    { id: 'groups', target: 'help-groups', optional: true, title: 'Common questions', body: 'Or tap a question. The common ones come first, then the rest by job. You see only the answers for what your role can do.' },
     { id: 'ask', target: 'help-ask', title: 'Not answered?', body: 'Tap Ask us. Feedback opens as a question, with what you typed already in it.' },
   ],
 };
@@ -1705,7 +1704,7 @@ export const wholesaleGroup: Tour = {
     {
       id: 'intro',
       title: 'Prices and packs is in the menu',
-      body: 'Price lists and cartons and boxes are now together under Prices and packs. Credit to shops, quotations, invoices and purchase orders stay under Wholesale.',
+      body: 'Price lists and cartons and boxes are now together under Prices and packs. Customer accounts, quotations, invoices and purchase orders stay under Wholesale.',
     },
     {
       id: 'menu',
@@ -2038,7 +2037,7 @@ export const documentsCapability: Tour = {
   steps: [
     {
       id: 'intro',
-      title: 'Documents are on',
+      title: 'Invoices and quotations are on',
       body: 'You can now make an invoice or a delivery note from a sale, and a quotation before it. The till receipt is still the default: a sale never needs a document.',
     },
     {
@@ -2048,7 +2047,7 @@ export const documentsCapability: Tour = {
       module: 'retail',
       optional: true,
       title: 'Find your documents',
-      body: 'Open Documents to see every invoice, delivery note and quotation, and to open its PDF. Each has a number for its branch.',
+      body: 'Open Invoices and delivery notes to see every invoice, delivery note and quotation, and to open its PDF. Each has a number for its branch.',
     },
     {
       id: 'help',

@@ -8,7 +8,6 @@ import { useIsPhone } from '../../components/side-menu';
 import { useOptionalStaff } from './context';
 import { homeParts, homeSummaryQuery } from './home-cards';
 import { lenderOnly, lenderTabs, type LenderTabId } from './lender';
-import { showSavings } from './lending/savings-permissions';
 import { HELP_FEATURE, staffAreas } from './menu';
 import { showReceivePayments } from './payments/state';
 import { useSells } from './retail/nav';
@@ -33,7 +32,7 @@ export interface Tab {
   paths: string[];
   /** Pages on which this tab is the current one alone, not the pages under them (Home, and the Loans list over every lending page). */
   at?: string[];
-  /** The menu's own tour anchors this tab answers for on a phone (data-tour-also). */
+  /** The tour anchors this tab answers for on a phone (data-tour-also): the menu's own, and the rows Retail leaves to this tab (issue #1412). */
   also?: string;
   /** The router's own active match must stay exact (as MenuItemLink does for Home): `to` is a parent of other pages. */
   exact?: boolean;
@@ -47,17 +46,15 @@ export interface MoneyLink {
   hint: string;
 }
 
-// The Money page's own words where the menu's would be unclear side by side: the shop's Savings sits next to Member savings (#544).
-const MONEY_LABELS: Partial<Record<RetailScreen, string>> = { creditSales: 'Customers who owe', savings: 'Shop savings' };
-const MONEY_HINTS: Partial<Record<RetailScreen, string>> = { savings: "The shop's money set aside each day" };
-
-/** The money pages the session may use, in the order the Money page lists them. Empty means no Money tab. */
+/**
+ * The money pages the session may use, in the order the Money page lists them, each under its one name (issue #1412). Empty means no
+ * Money tab. The savings of members are a lending page, so their home is Lending.
+ */
 export function moneyLinks(me: Me): MoneyLink[] {
   const retail = showRetail(me) ? SCREENS.filter((s) => MONEY_SCREENS.includes(s.screen) && canUse(me, s.screen)) : [];
   const links: MoneyLink[] = retail
     .sort((a, b) => MONEY_SCREENS.indexOf(a.screen) - MONEY_SCREENS.indexOf(b.screen))
-    .map((s) => ({ to: s.path, label: MONEY_LABELS[s.screen] ?? s.label, hint: MONEY_HINTS[s.screen] ?? s.hint }));
-  if (showSavings(me)) links.push({ to: '/staff/lending/savings', label: 'Member savings', hint: 'Deposits and withdrawals of lending members' });
+    .map((s) => ({ to: s.path, label: s.label, hint: s.hint }));
   if (showReceivePayments(me)) links.push({ to: '/staff/payments', label: 'Receive payments', hint: 'Mobile money and card payments into the business' });
   return links;
 }
@@ -66,10 +63,10 @@ export function moneyLinks(me: Me): MoneyLink[] {
 // were on the old bottom bar. Each opens its own entry page (issue #1142) and is offered only to whoever may record it there.
 // JUSTIFICATION-A3: the issue's four buttons are data beside moneyLinks, filtered by the same canUse; no new mechanism.
 const MONEY_SHORTCUTS: { screen: RetailScreen; to: string; label: string; hint: string; icon: ReactNode }[] = [
-  { screen: 'recordBanking', to: '/staff/retail/banking/new', label: 'Bank cash', hint: 'Cash taken to the bank', icon: icons.banking },
-  { screen: 'recordSavings', to: '/staff/retail/savings/new', label: 'Save', hint: "Set today's money aside", icon: icons.savings },
-  { screen: 'recordExpense', to: '/staff/retail/expenses/new', label: 'Expense', hint: 'Money spent', icon: icons.expenses },
-  { screen: 'recordAdvance', to: '/staff/retail/advances/new', label: 'Advance', hint: 'Money paid out to repay later', icon: icons.advances },
+  { screen: 'recordBanking', to: '/staff/retail/banking/new', label: 'Add banking', hint: 'Cash taken to the bank', icon: icons.banking },
+  { screen: 'recordSavings', to: '/staff/retail/savings/new', label: 'Add savings', hint: "Set today's money aside", icon: icons.savings },
+  { screen: 'recordExpense', to: '/staff/retail/expenses/new', label: 'Add expense', hint: 'Money spent', icon: icons.expenses },
+  { screen: 'recordAdvance', to: '/staff/retail/advances/new', label: 'New advance', hint: 'Money paid out to repay later', icon: icons.advances },
 ];
 
 /** The Money page's big shortcut buttons the session may use, in their fixed order. Empty means the page shows none. */
@@ -88,6 +85,9 @@ const LENDER_TABS: Record<LenderTabId, Omit<Tab, 'id' | 'label'>> = {
   collateral: { to: COLLATERAL, icon: icons.lock, paths: [COLLATERAL] },
 };
 
+/** The tour anchor of a page's row on Retail. */
+const rowAnchor = (screen: RetailScreen) => `retail-${screen}`;
+
 /** The tabs the session gets, in their fixed order. `sells` is useSells: false while every branch it may sell at is a store. */
 export function staffTabs(me: Me, { sells }: { sells: boolean }): Tab[] {
   const more: Tab = { id: 'more', to: '/staff/more', label: 'More', icon: icons.menu, paths: ['/staff/more'] };
@@ -99,13 +99,14 @@ export function staffTabs(me: Me, { sells }: { sells: boolean }): Tab[] {
   const money = moneyLinks(me);
   const shortcuts = moneyShortcuts(me);
   const tabs: (Tab | false)[] = [
-    sells && { id: 'sell', to: pathOf('sale'), label: 'Sell', icon: icons.sale, paths: [pathOf('sale')] },
+    sells && { id: 'sell', to: pathOf('sale'), label: 'Sell', icon: icons.sale, also: rowAnchor('sale'), paths: [pathOf('sale')] },
     // Items and Categories are My stock's first two entries (issue #690), so the tab stays current on them.
     showRetail(me) && canUse(me, 'stock') && {
       id: 'stock',
       to: pathOf('stock'),
       label: 'My stock',
       icon: icons.stock,
+      also: rowAnchor('stock'),
       paths: [pathOf('stock'), pathOf('pricesAndStock'), pathOf('stocktake'), '/staff/retail/catalogue/products', '/staff/retail/catalogue/categories'],
     },
     // Retail takes the place of Buy (issue #1026): it opens the Retail page, every shop screen the session may use in one
@@ -126,6 +127,7 @@ export function staffTabs(me: Me, { sells }: { sells: boolean }): Tab[] {
       to: '/staff/money',
       label: 'Money',
       icon: icons.coins,
+      also: MONEY_SCREENS.map(rowAnchor).join(' '),
       paths: ['/staff/money', ...money.map((m) => m.to), ...shortcuts.map((s) => s.to)],
     },
     more,
@@ -295,4 +297,20 @@ export function StaffTabBar({ me }: { me: Me }) {
     return () => root.classList.remove('tab-bar-aside');
   }, [phone, keyboard]);
   return phone ? <TabBar me={me} away={keyboard} barRef={bar} /> : null;
+}
+
+/**
+ * One home for each page on a phone (issue #1412): the addresses the other tabs open or list, which Retail and More leave to them.
+ * Sell, My stock and the money pages are not on Retail, and none of the shop's pages is on More. A laptop has no tabs, so nothing is
+ * left out there; the menu still lists everything on both.
+ */
+export function useElsewhere(me: Me): { onTabs: ReadonlySet<string>; shopOnTabs: boolean } {
+  const phone = useIsPhone();
+  const sells = useSells(me);
+  return useMemo(() => {
+    const ids = phone && !lenderOnly(me) ? staffTabs(me, { sells }).map((t) => t.id) : [];
+    const money = ids.includes('money') ? moneyLinks(me).map((l) => l.to) : [];
+    const daily = (['sale', 'stock'] as const).filter((s) => ids.includes(s === 'sale' ? 'sell' : 'stock')).map(pathOf);
+    return { onTabs: new Set([...daily, ...money]), shopOnTabs: ids.includes('retail') };
+  }, [phone, me, sells]);
 }

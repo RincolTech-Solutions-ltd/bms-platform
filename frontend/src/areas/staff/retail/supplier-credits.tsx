@@ -51,7 +51,7 @@ export function SupplierCreditsPage() {
         and what it takes comes off what that invoice leaves you to pay. Start from the invoice itself, or from the button below.
       </Hint>
       <p className="cluster">
-        <Link className="btn rt-primary" to="/staff/retail/supplier-credits/new" data-tour="credit-new">New credit note</Link>
+        <Link className="btn rt-primary" to="/staff/retail/supplier-credits/new" data-tour="credit-new">New supplier credit note</Link>
         <Link className="btn-sm" to="/staff/retail/supplier-bills">Supplier invoices</Link>
       </p>
       {list.query.isPending && <p className="loading">Loading</p>}
@@ -65,7 +65,7 @@ export function SupplierCreditsPage() {
           <option value="voided">Voided</option>
         </select>
       </div>
-      {list.query.data && list.rows.length === 0 && (query ? <NoResults term={query} onClear={search.clear} noun="credit notes" /> : <p className="empty-state">No supplier credit notes yet. Add one with New credit note.</p>)}
+      {list.query.data && list.rows.length === 0 && (query ? <NoResults term={query} onClear={search.clear} noun="credit notes" /> : <p className="empty-state">No supplier credit notes yet. Add one with New supplier credit note.</p>)}
       <div data-tour="credits-list">
         <SearchResults fetching={list.finding}>
           <ul style={{ listStyle: 'none', padding: 0 }}>

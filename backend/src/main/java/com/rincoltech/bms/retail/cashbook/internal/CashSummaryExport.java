@@ -51,7 +51,7 @@ class CashSummaryExport implements ScreenExport {
 
     @Override
     public String fileReport() {
-        return "Cash summary";
+        return "Cash book";
     }
 
     @Override

@@ -64,7 +64,7 @@ export function SwitchPanel({ saved, canManage, busy, error, onChange }: {
   const note = modeNote(saved);
   return (
     <section className="rt-card stack" aria-labelledby="sms-switch" data-tour="sms-switch">
-      <h2 id="sms-switch">Text messages (SMS)</h2>
+      <h2 id="sms-switch">Send text messages (SMS)</h2>
       <p>
         {saved.enabled ? <span className="badge badge-success">On</span> : <span className="badge">Off</span>}{' '}
         {saved.enabled ? 'Your business sends text messages to members.' : 'Your business does not send text messages.'}

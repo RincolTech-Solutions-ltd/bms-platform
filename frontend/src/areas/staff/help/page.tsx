@@ -1,26 +1,27 @@
 import { onlineManager } from '@tanstack/react-query';
 import { Link, createLazyRoute, useRouterState } from '@tanstack/react-router';
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Card, ListRow, RowList } from '../../../app/ui/ListRow';
 import { markFeatureSeen } from '../../../app/ui/NewBadge';
 import { ReportHead } from '../../../app/ui/ReportHead';
-import { SearchBox, SearchResults } from '../../../app/ui/SearchBox';
-import { useLiveSearch } from '../../../app/ui/useLiveSearch';
+import { SearchResults } from '../../../app/ui/SearchBox';
+import { termFromUrl, useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { useIsPhone } from '../../../components/side-menu';
-import { JOBS, articleById, articleVisible, articlesFor, searchArticles, type Article, type Inline } from '../../../help/corpus';
+import { JOBS, articleById, articleVisible, articlesFor, commonArticles, searchArticles, type Article, type Inline } from '../../../help/corpus';
 import { useStaff } from '../context';
 import { HELP_FEATURE } from '../menu';
-import { AskBms, useAskEnabled, useAskStatus } from './ask';
-import { AskFigures } from './ask-figures';
+import { AskBms, useAskEnabled } from './ask';
+import { useFiguresArea, useOwnWords } from './ask-figures';
+import { QUESTION_MAX, QuestionBox } from './question-box';
 import { HelpVideo } from './video';
 
 // How do I...? (issue #598, ADR-095): short articles with pictures for the jobs a person does in BMS, under Help and feedback.
 // The articles ship with the app (src/help), so the page and its pictures work offline once the app is installed, and nothing is
 // sent anywhere while a person searches. A person sees only the articles their permissions allow. "Not answered? Ask us" opens
-// Feedback with what they searched for already typed. While the platform has Ask BMS on for the business (issue #20, ADR-096),
-// an Ask BMS box above the search, and at the top of each article (issue #603), answers a question from these articles and
-// links the one it comes from.
+// Feedback with what they searched for already typed. One box asks everything (issue #1412, question-box.tsx): the articles that
+// match show as a person types, and while the platform has Ask BMS on for the business (issue #20, ADR-096) or its figures may be
+// asked, the same words go there. The common questions come right under it. Each article has an Ask BMS box too (issue #603).
 
 function Words({ runs }: { runs: Inline }) {
   return <>{runs.map((r, i) => (r.strong ? <strong key={i}>{r.text}</strong> : <span key={i}>{r.text}</span>))}</>;
@@ -64,68 +65,96 @@ export function aboutFromUrl(search: string): { question: string; screen: string
   };
 }
 
+/**
+ * The words of the box stay with this step of the browser's history, so coming back from an article finds them again. They are
+ * not put in the address: a question may name a customer. An address with ?q= still opens with those words.
+ */
+const KEPT = 'helpQuestion';
+function keptQuestion(): string {
+  if (typeof window === 'undefined') return '';
+  const state = window.history.state as Record<string, unknown> | null;
+  const kept = state?.[KEPT];
+  return typeof kept === 'string' ? kept : termFromUrl(window.location.search, 'q');
+}
+
 export function HowDoIPage() {
   const { me } = useStaff();
   // Opening the page once retires its New badge on this device (issue #603).
   useEffect(() => markFeatureSeen(HELP_FEATURE), []);
   const mine = useMemo(() => articlesFor(me), [me]);
-  const search = useLiveSearch({ urlParam: 'q' });
-  const found = useMemo(() => searchArticles(mine, search.term), [mine, search.term]);
-  const { enabled: askEnabled, known } = useAskStatus();
-  const askShown = useAskShown(askEnabled);
-  const [asked, setAsked] = useState('');
+  const common = useMemo(() => commonArticles(mine), [mine]);
   // The ? of a screen's header (issue #1242): /staff/help?about=<screen name>&screen=<address>#ask fills in the question.
   const [about] = useState(() => aboutFromUrl(typeof window === 'undefined' ? '' : window.location.search));
-  // Ask BMS said the help has no answer, with its own Ask us right under it (issue #609): one Ask us, not two. Only while the box
-  // is drawn, so going offline or turning Ask BMS off never leaves the page without one (issue #611).
-  const [askNotFound, setAskNotFound] = useState(false);
-  // The top bar's Ask button opens /staff/help#ask (issue #603): once the server has said whether Ask BMS is on, the cursor goes
-  // to the question box, or to the article search while it is off or the phone is offline (a remembered "on" cannot be asked
-  // then). Only once per arrival.
-  const hash = useRouterState({ select: (state) => state.location.hash });
-  const focused = useRef(false);
+  const [initialText] = useState(() => keptQuestion() || about.question);
+  const search = useLiveSearch({ initialText, maxLength: QUESTION_MAX });
+  const { term } = search;
   useEffect(() => {
-    if (hash !== 'ask' || !known || focused.current) return;
-    focused.current = true;
-    document.querySelector<HTMLElement>(askShown ? '.help-ask-bms input' : '#help-q')?.focus();
-  }, [hash, known, askShown]);
+    const state = window.history.state as Record<string, unknown> | null;
+    if ((state?.[KEPT] ?? '') !== term) window.history.replaceState({ ...state, [KEPT]: term }, '', window.location.href);
+  }, [term]);
+  const found = useMemo(() => searchArticles(mine, term), [mine, term]);
+  const askShown = useAskShown(useAskEnabled());
+  const figuresOf = useFiguresArea();
+  const figures = useAskShown(figuresOf !== null) ? figuresOf : null;
+  const ownWords = useOwnWords() === 'yes';
+  // Ask BMS said the help has no answer, with its own Ask us right under it (issue #609): one Ask us, not two (issue #611).
+  const [askNotFound, setAskNotFound] = useState(false);
+  // The words the answer on show is for: it links its own articles, so the list of matches steps aside until they change.
+  const [answered, setAnswered] = useState<string | null>(null);
+  // The top bar's button opens /staff/help#ask (issue #603): the cursor goes to the question box, once per arrival.
+  const hash = useRouterState({ select: (state) => state.location.hash });
+  useEffect(() => {
+    if (hash === 'ask') document.getElementById('help-q')?.focus();
+  }, [hash]);
   // On a phone the box to ask in comes first and these words end the page (issue #1407).
   const phone = useIsPhone();
   const what = <p>Short answers with pictures, for the jobs you do in BMS. They work without the internet too.</p>;
+  const text = search.text.trim();
   return (
     <main className="rt ln stack help-page">
       <Title>How do I...?</Title>
       {!phone && what}
-      {askShown && <AskBms onAsked={setAsked} onNotFound={setAskNotFound} initialQuestion={about.question} screen={about.screen} />}
-      {/* Issue #1148 (ADR-176): a question about the business's own figures, answered from a report with its link. */}
-      <AskFigures />
-      <form role="search" data-tour="help-search" onSubmit={(e) => { e.preventDefault(); search.flush(); }}>
-        <SearchBox id="help-q" label="What do you want to do?" search={search} fetching={false} count={search.term ? found.length : undefined} hint="For example: move stock, invite, count" />
-      </form>
-      <SearchResults fetching={search.pending}>
-        {search.term ? (
-          found.length > 0 ? (
-            <Card>
-              <RowList label="Answers">{found.map(row)}</RowList>
-            </Card>
+      <QuestionBox
+        search={search} count={term ? found.length : undefined} ask={askShown} figures={figures} screen={about.screen}
+        onAnswered={setAnswered} onNotFound={setAskNotFound}
+      />
+      {answered !== null && answered === text ? null : (
+        <SearchResults fetching={search.pending}>
+          {term ? (
+            found.length > 0 ? (
+              <Card>
+                <RowList label="Answers">{found.map(row)}</RowList>
+              </Card>
+            ) : (
+              <p className="empty-state">No article answers that yet.</p>
+            )
           ) : (
-            <p className="empty-state">No article answers that yet.</p>
-          )
-        ) : (
-          <div className="stack" data-tour="help-groups">
-            {JOBS.map((job) => {
-              const here = mine.filter((a) => a.job === job.id);
-              return here.length === 0 ? null : (
-                <Card key={job.id} title={job.label}>
-                  <RowList label={job.label}>{here.map(row)}</RowList>
+            <div className="stack" data-tour="help-groups">
+              {common.length > 0 && (
+                <Card title="Common questions">
+                  <RowList label="Common questions">{common.map(row)}</RowList>
                 </Card>
-              );
-            })}
-            {mine.length === 0 && <p className="empty-state">There is no article for your role yet.</p>}
-          </div>
-        )}
-      </SearchResults>
-      {(search.text.trim() || !(askShown && askNotFound)) && <AskUs text={search.text.trim() ? search.text : asked} />}
+              )}
+              {/* A lender's own figures and members are asked about on Home (issue #1393). */}
+              {ownWords && (
+                <Card title="Your own business">
+                  <RowList label="Your own business"><ListRow title="Ask about your loans and members" meta="The question box on Home" to="/staff" /></RowList>
+                </Card>
+              )}
+              {JOBS.map((job) => {
+                const here = mine.filter((a) => a.job === job.id && !common.includes(a));
+                return here.length === 0 ? null : (
+                  <Card key={job.id} title={job.label}>
+                    <RowList label={job.label}>{here.map(row)}</RowList>
+                  </Card>
+                );
+              })}
+              {mine.length === 0 && <p className="empty-state">There is no article for your role yet.</p>}
+            </div>
+          )}
+        </SearchResults>
+      )}
+      {!(askShown && askNotFound) && <AskUs text={text} />}
       {phone && what}
     </main>
   );
