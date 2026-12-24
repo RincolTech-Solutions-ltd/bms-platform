@@ -310,7 +310,7 @@ export function PurchasePage({ purchaseId }: { purchaseId: string }) {
   useCrumbLabel(p?.purchase_no ? `Purchase ${p.purchase_no}` : undefined);
   const supplier = (suppliers.data ?? []).find((s) => s.id === p?.supplier_id);
   return (
-    <Gate screen="restock" title={p?.purchase_no ? `Purchase ${p.purchase_no}` : 'Purchase'} tag={p && <span className={p.status === 'voided' ? 'badge badge-warning' : 'badge badge-info'}>{stateOf(p)}</span>}>
+    <Gate screen="restock" title={p?.purchase_no ? `Purchase ${p.purchase_no}` : 'Purchase'} tag={p ? <span className={p.status === 'voided' ? 'badge badge-warning' : 'badge badge-info'}>{stateOf(p)}</span> : null}>
       {message && <Success>{message}</Success>}
       {purchase.isPending && <p className="loading">Loading</p>}
       <Problem error={purchase.error} />

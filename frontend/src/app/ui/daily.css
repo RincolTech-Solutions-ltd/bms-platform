@@ -397,6 +397,11 @@
   margin-top: var(--space-4);
 }
 
+/* An item's name is a tap target, taller than its line: its amounts stand level with it. */
+.sale-detail td {
+  vertical-align: middle;
+}
+
 /* A search right above the chips of its list. */
 .sb + .count-chips,
 .sb + .alert {
