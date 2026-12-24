@@ -36,17 +36,28 @@ class CreditBuyersRepository {
     /** Whose debts are read; {@code sellerId} is the caller's own id when they see only their own sales. */
     record Spec(List<UUID> branchIds, Search.Query buyer, UUID sellerId, LocalDate today, int soonDays) {}
 
-    /** One part of the buyers, and what of it is past its due date. */
-    record PartRow(Part part, long lateMinor) {}
+    /** One part of the buyers, and what of it is past its due date and due soon. */
+    record PartRow(Part part, long lateMinor, long soonMinor) {}
 
     /**
-     * Keeps the open sales of the buyers in one part (issue #1509), so a file of the sales holds what the list of buyers shows: a late
-     * buyer with every sale they still owe, not only the late ones. {@code same} is the caller's own filters, over which the earliest
-     * due date of each buyer is read.
+     * Keeps the open sales of the buyers in one part (issue #1509): a late buyer with every sale they still owe, not only the late
+     * ones. A {@code search} chooses the buyers and never their sales, so nobody seems to owe less than they do: whoever has one open
+     * sale it finds is kept with all of them. {@code same} is the caller's own filters, the search left out, over which a buyer's
+     * sales are told.
      */
     static void appendPart(
-            StringBuilder sql, Map<String, Object> params, String owing, CharSequence same, LocalDate today) {
+            StringBuilder sql,
+            Map<String, Object> params,
+            String owing,
+            CharSequence same,
+            Search.Query search,
+            LocalDate today) {
         sql.append(" AND ").append(OpenCredit.open(SALE));
+        if (search != null) {
+            Search.Match match = search.match(SalesRepository.BUYER_SEARCH);
+            sql.append(buyersOf(same + " AND " + match.where())).append(")");
+            params.putAll(match.params());
+        }
         String when = switch (owing.substring(BUYERS.length())) {
             case "all" -> null;
             case "late" -> "min(retail_sales.due_date) < :partToday";
@@ -57,22 +68,19 @@ class CreditBuyersRepository {
         if (when == null) {
             return;
         }
-        sql.append(" AND ")
-                .append(OpenCredit.buyer(SALE))
-                .append(" IN (SELECT ")
-                .append(OpenCredit.buyer(SALE))
-                .append(" FROM retail_sales WHERE ")
-                .append(OpenCredit.open(SALE))
-                .append(same)
-                .append(" GROUP BY 1 HAVING ")
-                .append(when)
-                .append(")");
+        sql.append(buyersOf(same)).append(" GROUP BY 1 HAVING ").append(when).append(")");
         if (when.contains(":partToday")) {
             params.put("partToday", Date.valueOf(today));
         }
         if (when.contains(":partSoon")) {
             params.put("partSoon", Date.valueOf(today.plusDays(CreditBuyersService.SOON_DAYS)));
         }
+    }
+
+    /** The start of "the buyer is one of those with such an open sale"; the caller closes the bracket. */
+    private static String buyersOf(CharSequence such) {
+        return " AND " + OpenCredit.buyer(SALE) + " IN (SELECT " + OpenCredit.buyer(SALE) + " FROM retail_sales WHERE "
+                + OpenCredit.open(SALE) + such;
     }
 
     /** One row a buyer, {@code part} saying how near the earliest due date is. */
@@ -83,9 +91,10 @@ class CreditBuyersRepository {
                 + " max(retail_sales.buyer_contact) AS contact, count(*) AS sales,"
                 + " sum(" + OpenCredit.owed(SALE) + ") AS owed, sum(" + OpenCredit.fee(SALE) + ") AS fee,"
                 + " sum(CASE WHEN retail_sales.due_date < :today THEN " + OpenCredit.owed(SALE)
-                + " ELSE 0 END) AS late, min(retail_sales.due_date) AS due"
+                + " ELSE 0 END) AS late, sum(CASE WHEN retail_sales.due_date BETWEEN :today AND :soon THEN "
+                + OpenCredit.owed(SALE) + " ELSE 0 END) AS soon, min(retail_sales.due_date) AS due"
                 + " FROM retail_sales LEFT JOIN retail_customers cu ON cu.tenant_id = retail_sales.tenant_id"
-                + " AND cu.id = retail_sales.customer_id WHERE " + OpenCredit.open(SALE));
+                + " AND cu.id = retail_sales.customer_id WHERE TRUE");
         params.put("today", Date.valueOf(spec.today()));
         params.put("soon", Date.valueOf(spec.today().plusDays(spec.soonDays())));
         SalesRepository.appendFilters(
@@ -99,8 +108,8 @@ class CreditBuyersRepository {
                 null,
                 spec.buyer(),
                 null,
-                null,
-                null,
+                BUYERS + "all",
+                spec.today(),
                 spec.sellerId(),
                 null);
         return sql.append(" GROUP BY 1), p AS (SELECT b.*, CASE WHEN b.due < :today THEN 'late'"
@@ -113,14 +122,15 @@ class CreditBuyersRepository {
         Map<String, Object> params = new LinkedHashMap<>();
         Map<String, PartRow> out = new HashMap<>();
         jdbc.sql(buyers(spec, params)
-                        + " SELECT part, count(*) AS buyers, sum(sales) AS sales, sum(owed) AS owed, sum(late) AS late"
-                        + " FROM p GROUP BY part")
+                        + " SELECT part, count(*) AS buyers, sum(sales) AS sales, sum(owed) AS owed, sum(late) AS late,"
+                        + " sum(soon) AS soon FROM p GROUP BY part")
                 .params(params)
                 .query((rs, n) -> Map.entry(
                         rs.getString("part"),
                         new PartRow(
                                 new Part(rs.getLong("buyers"), rs.getLong("sales"), rs.getLong("owed")),
-                                rs.getLong("late"))))
+                                rs.getLong("late"),
+                                rs.getLong("soon"))))
                 .list()
                 .forEach(e -> out.put(e.getKey(), e.getValue()));
         return out;

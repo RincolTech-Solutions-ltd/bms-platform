@@ -1346,7 +1346,7 @@ export function createMockRetail(): RetailApi {
     },
 
     creditBuyers: ({ branchId, buyer, due, offset = 0 }) =>
-      delay(creditBuyersOf(sales.filter((x) => saleMatches(x, { branchId, buyer, paymentMethod: 'credit', owing: 'owing' }, categoryOf)), { due, offset, today: businessToday() })),
+      delay(creditBuyersOf(sales.filter((x) => saleMatches(x, { branchId, paymentMethod: 'credit', owing: 'open' }, categoryOf)), (x) => saleMatches(x, { buyer }, categoryOf), { due, offset, today: businessToday() })),
 
     // The category and the item of a chain choose lines, not sales: summariseChain applies them, so the sales are matched without.
     salesSummary: (q) => delay(summariseChain(sales.filter((x) => saleMatches(x, { ...q, categoryId: undefined }, categoryOf)), q, {
@@ -2186,11 +2186,11 @@ export function createMockRetail(): RetailApi {
 function saleMatches(x: Sale, { branchId, from, to, buyer, paymentMethod, productId, sellerId, categoryId, customerId, status, owing }: Omit<SalesQuery, 'cursor' | 'signal'>, categoryOf: (productId?: string) => string | undefined): boolean {
   return (!branchId || x.branch_id === branchId) && (!sellerId || x.created_by === sellerId) && (!customerId || x.customer_id === customerId)
     && (!categoryId || (x.lines ?? []).some((l) => categoryOf(l.product_id) === categoryId)) && (!from || (x.sale_date ?? '') >= from) && (!to || (x.sale_date ?? '') <= to)
-    && (!buyer || (x.buyer_name ?? '').toLowerCase().includes(buyer.trim().toLowerCase()))
+    && (!buyer || [x.buyer_name, x.sale_no].some((w) => (w ?? '').toLowerCase().includes(buyer.trim().toLowerCase())))
     && (!paymentMethod || x.payment_method === paymentMethod) && (!productId || (x.lines ?? []).some((l) => l.product_id === productId))
     && (!status || x.status === status)
     && (!owing || (x.payment_method === 'credit' && x.status === 'completed' && (owing === 'paid' ? (x.balance_minor ?? 0) <= 0
-      : (x.balance_minor ?? 0) > 0 && (owing === 'owing' || (x.due_date ?? '9999') < businessToday()))));
+      : owing === 'open' ? (x.balance_minor ?? 0) + (x.delivery_fee_owed_minor ?? 0) > 0 : (x.balance_minor ?? 0) > 0 && (owing === 'owing' || (x.due_date ?? '9999') < businessToday()))));
 }
 
 /** A sale as the session may see it: cost and profit only with retail.profit.read. */

@@ -15630,6 +15630,11 @@
           "later" : {
             "$ref" : "#/components/schemas/RetailCreditBuyersPart"
           },
+          "later_minor" : {
+            "description" : "The debts due after that or with no due date; late_minor, soon_minor and later_minor add up to all.owed_minor",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "next_offset" : {
             "description" : "Ask again with offset = next_offset",
             "format" : "int32",
@@ -15641,6 +15646,11 @@
           "soon_days" : {
             "description" : "A debt due within this many days is due soon",
             "format" : "int32",
+            "type" : "integer"
+          },
+          "soon_minor" : {
+            "description" : "The debts due within soon_days alone, whoever owes them",
+            "format" : "int64",
             "type" : "integer"
           }
         }

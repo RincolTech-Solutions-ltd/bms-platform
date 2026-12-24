@@ -12,6 +12,7 @@ import com.rincoltech.bms.retail.sales.internal.SalesApi.Sale;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.SaleLine;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.WriteOffInfo;
 import com.rincoltech.bms.retail.stock.ImportedSellers;
+import com.rincoltech.bms.retail.stock.OpenCredit;
 import com.rincoltech.bms.retail.stock.Quantities;
 import java.math.BigDecimal;
 import java.sql.Date;
@@ -257,6 +258,12 @@ class SalesRepository {
                 null);
     }
 
+    /**
+     * The sales a customer still owes for, an unpaid delivery fee on the account included (issue #1509): {@code owing} counts the
+     * sale's own money only.
+     */
+    static final String OPEN = "open";
+
     /** As above, kept to the sales {@code saleIds} when not null (an Export's frozen search, issue #1319). */
     static void appendFilters(
             StringBuilder sql,
@@ -317,7 +324,9 @@ class SalesRepository {
                     + " WHERE cl.sale_id = retail_sales.id AND cp.category_id = :categoryId)");
             params.put("categoryId", categoryId);
         }
-        if (buyer != null) {
+        boolean buyersList = owing != null && owing.startsWith(CreditBuyersRepository.BUYERS);
+        // Issue #1509: in the customers list a search chooses the customers, never their sales (appendPart).
+        if (buyer != null && !buyersList) {
             Search.Match match = buyer.match(BUYER_SEARCH);
             sql.append(" AND ").append(match.where());
             params.putAll(match.params());
@@ -326,7 +335,7 @@ class SalesRepository {
             sql.append(" AND retail_sales.status = :status");
             params.put("status", status);
         }
-        if (owing != null && owing.startsWith(CreditBuyersRepository.BUYERS)) {
+        if (buyersList) {
             // Issue #1509: the customers list of Credit sales, whose part is told over a buyer's sales under these very
             // filters.
             StringBuilder same = new StringBuilder();
@@ -339,14 +348,16 @@ class SalesRepository {
                     customerId,
                     paymentMethod,
                     productId,
-                    buyer,
+                    null,
                     status,
                     null,
                     today,
                     sellerId,
                     categoryId,
                     saleIds);
-            CreditBuyersRepository.appendPart(sql, params, owing, same, today);
+            CreditBuyersRepository.appendPart(sql, params, owing, same, buyer, today);
+        } else if (OPEN.equals(owing)) {
+            sql.append(" AND ").append(OpenCredit.open("retail_sales"));
         } else if (owing != null) {
             sql.append(" AND retail_sales.payment_method = 'credit' AND retail_sales.status = 'completed'");
             switch (owing) {
@@ -719,8 +730,12 @@ class SalesRepository {
         if (saleIds.isEmpty()) {
             return names;
         }
-        jdbc.sql("SELECT s.id, " + ImportedSellers.name("se") + " AS seller FROM retail_sales s"
-                        + ImportedSellers.join("se", "s.tenant_id", "s.id", "s.created_by") + " WHERE s.id IN (:ids)")
+        // The import records of these sales alone: the join of the reports groups every imported sale of the business.
+        jdbc.sql("SELECT s.id, coalesce(u.full_name, n.source_user) AS seller FROM retail_sales s"
+                        + " LEFT JOIN users u ON u.tenant_id = s.tenant_id AND u.id = s.created_by"
+                        + " LEFT JOIN (SELECT target_id, min(source_user) AS source_user FROM retail_import_refs"
+                        + " WHERE target_type = 'retail.sale' AND target_id IN (:ids) GROUP BY target_id) n"
+                        + " ON n.target_id = s.id WHERE s.id IN (:ids)")
                 .param("ids", saleIds)
                 .query((rs, n) -> {
                     if (rs.getString("seller") != null) {

@@ -17866,6 +17866,11 @@ export interface components {
             late_minor?: number;
             later?: components["schemas"]["RetailCreditBuyersPart"];
             /**
+             * Format: int64
+             * @description The debts due after that or with no due date; late_minor, soon_minor and later_minor add up to all.owed_minor
+             */
+            later_minor?: number;
+            /**
              * Format: int32
              * @description Ask again with offset = next_offset
              */
@@ -17876,6 +17881,11 @@ export interface components {
              * @description A debt due within this many days is due soon
              */
             soon_days?: number;
+            /**
+             * Format: int64
+             * @description The debts due within soon_days alone, whoever owes them
+             */
+            soon_minor?: number;
         };
         /** @description Every buyer of one part together, whatever page was asked for */
         RetailCreditBuyersPart: {

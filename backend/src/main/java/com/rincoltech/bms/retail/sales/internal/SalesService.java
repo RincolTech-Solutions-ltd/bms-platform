@@ -1469,7 +1469,8 @@ class SalesService {
         return forCaller(repo.customer(id).orElseThrow());
     }
 
-    static final java.util.Set<String> OWING_FILTERS = java.util.Set.of("owing", "overdue", "paid");
+    static final java.util.Set<String> OWING_FILTERS =
+            java.util.Set.of("owing", SalesRepository.OPEN, "overdue", "paid");
 
     static final java.util.Set<String> PAYMENT_METHODS = java.util.Set.of("cash", "mobile_money", "bank", "credit");
 
@@ -1491,7 +1492,7 @@ class SalesService {
             String cursor) {
         if (owing != null && !OWING_FILTERS.contains(owing)) {
             throw ApiException.validation(
-                    List.of(new FieldProblem("owing", "invalid", "owing is owing, overdue or paid.")));
+                    List.of(new FieldProblem("owing", "invalid", "owing is owing, open, overdue or paid.")));
         }
         if (paymentMethod != null && !PAYMENT_METHODS.contains(paymentMethod)) {
             throw ApiException.validation(List.of(new FieldProblem(

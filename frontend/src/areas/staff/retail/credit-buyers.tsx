@@ -29,7 +29,11 @@ import { Problem, money } from './ui';
 // pages never changes one. A buyer opens on their sales still owing, and a sale on its own view, where Record payment is first.
 
 export type DueChoice = CreditDue | 'all';
-const PARTS: { value: CreditDue; label: string }[] = [{ value: 'late', label: 'Late' }, { value: 'soon', label: 'Due soon' }, { value: 'later', label: 'Later' }];
+const PARTS: { value: CreditDue; label: string; when: string }[] = [
+  { value: 'late', label: 'Late', when: 'The day has passed' },
+  { value: 'soon', label: 'Due soon', when: 'Within 7 days' },
+  { value: 'later', label: 'Later', when: 'After that, or no due date' },
+];
 
 function BuyerRow({ buyer, onOpen }: { buyer: CreditDebtor; onOpen: (key: string) => void }) {
   const owed = buyer.owed_minor ?? 0;
@@ -50,7 +54,7 @@ function OneBuyer({ buyer, branchId, own, onOpen, branchOf }: { buyer: CreditDeb
   const today = businessToday();
   const offline = useReportOffline();
   const { query, items } = useSales({
-    branchId, paymentMethod: 'credit', status: 'completed', owing: 'owing', sellerId: own ? me.user_id : undefined,
+    branchId, paymentMethod: 'credit', status: 'completed', owing: 'open', sellerId: own ? me.user_id : undefined,
     ...(buyer.customer_id ? { customerId: buyer.customer_id } : { buyer: buyer.name }),
   }, true);
   // Read whole: the total above is the server's own, so its sales show only once all of them are in hand.
@@ -74,7 +78,7 @@ function OneBuyer({ buyer, branchId, own, onOpen, branchOf }: { buyer: CreditDeb
         <Card title="Sales still owing">
           <RowList label="Sales still owing">
             {salesOf(buyer, items).map((s) => (
-              <SaleRow key={s.id} sale={s} today={today} onOpen={onOpen} dated buyer={false} branchOf={branchOf} amount={s.balance_minor ?? 0} due={dueWords(s.due_date ? daysTo(s.due_date, today) : undefined)} />
+              <SaleRow key={s.id} sale={s} today={today} onOpen={onOpen} dated buyer={false} branchOf={branchOf} amount={(s.balance_minor ?? 0) + (s.delivery_fee_owed_minor ?? 0)} due={dueWords(s.due_date ? daysTo(s.due_date, today) : undefined)} />
             ))}
           </RowList>
         </Card>
@@ -152,10 +156,11 @@ export function CreditBuyers({ branchId, enabled, search, due, onDue, who, onWho
   );
   const [soonBuyers, laterBuyers] = [answer?.soon?.buyers ?? 0, answer?.later?.buyers ?? 0];
   const restBuyers = due === 'soon' ? soonBuyers : due === 'later' ? laterBuyers : soonBuyers + laterBuyers;
+  // The money by its own due date, never by customer: Late is the late amount above, and the three add up to the total.
   const facts = (all?.buyers ?? 0) > 0 && (
     <Card title="When it is due">
       <RowList label="When it is due">
-        {PARTS.map((p) => <ListRow key={p.value} title={p.label} meta={customersWord(answer?.[p.value]?.buyers ?? 0)} amount={money(answer?.[p.value]?.owed_minor ?? 0)} />)}
+        {PARTS.map((p) => <ListRow key={p.value} title={p.label} meta={p.when} amount={money(answer?.[`${p.value}_minor`] ?? 0)} />)}
       </RowList>
     </Card>
   );
@@ -170,12 +175,12 @@ export function CreditBuyers({ branchId, enabled, search, due, onDue, who, onWho
         note={lateMinor > 0 ? <><span className="words-late"><Amounts>{`${money(lateMinor)} is late`}</Amounts></span>, from {customersWord(lateBuyers)}</> : (all?.buyers ?? 0) > 0 ? `Nothing is late, ${customersWord(all?.buyers ?? 0)}` : undefined}
       />
       {searchBox}
-      <CountChips label="When it is due" tour="credit-due" value={due} onChange={onDue} chips={[{ value: 'all', label: 'All', count: all?.buyers ?? 0 }, ...PARTS.map((p) => ({ ...p, count: answer?.[p.value]?.buyers ?? 0 }))]} />
+      <CountChips label="When it is due" tour="credit-due" value={due} onChange={onDue} chips={[{ value: 'all', label: 'All', count: all?.buyers ?? 0 }, ...PARTS.map((p) => ({ value: p.value, label: p.label, count: answer?.[p.value]?.buyers ?? 0 }))]} />
       <PageColumns label="What is owed in short" facts={facts || <></>}>
         <div data-tour="credit-buyers" className="sales-list">
           {query.isPlaceholderData ? <p className="loading">Loading</p> : rows.length === 0 ? (
             search.term ? <NoResults term={search.term} onClear={search.clear} noun="credit sales" />
-              : <EmptyState text={due === 'all' ? 'No customer owes you now. A sale paid by Credit shows here until it is paid.' : due === 'late' ? 'Nothing is late.' : 'Nothing is due then.'} />
+              : <EmptyState text={due === 'all' && own ? 'No customer owes on your own sales now. Sales other people made are under Every sale still owing.' : due === 'all' ? 'No customer owes you now. A sale paid by Credit shows here until it is paid.' : due === 'late' ? 'Nothing is late.' : 'Nothing is due then.'} />
           ) : (
             <>
               {part('Late', lateBuyers, late)}

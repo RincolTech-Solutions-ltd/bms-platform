@@ -69,7 +69,7 @@ final class CreditBuyersApi {
             @Schema(description = "A debt due within this many days is due soon")
             int soonDays,
 
-            @Schema(description = "Every buyer the search finds; late, soon and later add up to it")
+            @Schema(description = "Every buyer the search finds, with all they owe; late, soon and later add up to it")
             Part all,
 
             @Schema(description = "Buyers with a debt past its due date")
@@ -83,6 +83,14 @@ final class CreditBuyersApi {
 
             @Schema(description = "The debts past their due date alone")
             long lateMinor,
+
+            @Schema(description = "The debts due within soon_days alone, whoever owes them")
+            long soonMinor,
+
+            @Schema(
+                    description =
+                            "The debts due after that or with no due date; late_minor, soon_minor and later_minor add up to all.owed_minor")
+            long laterMinor,
 
             List<Buyer> items,
 

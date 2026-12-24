@@ -124,7 +124,42 @@ class RetailCreditBuyersIT extends IntegrationTest {
         part(all, "late", 1, 2, 6_000);
         part(all, "soon", 1, 1, 6_000);
         part(all, "later", 2, 2, 10_000);
+        // The money by its own due date: buyer 01's 2,000 is later though the buyer is late, and the three add up.
         assertThat(all.get("late_minor").asLong()).isEqualTo(4_000);
+        assertThat(all.get("soon_minor").asLong()).isEqualTo(6_000);
+        assertThat(all.get("later_minor").asLong()).isEqualTo(12_000);
+    }
+
+    /** One debt found shows its customer with all they owe, never the found sale alone (review of #1524). */
+    @Test
+    void aSearchForOneSaleShowsAllItsCustomerOwes() {
+        arrange();
+        UUID later = owe(api, t.headOffice(), "Test Zebra Traders", "1", today.plusDays(9));
+        owe(api, t.headOffice(), "Test Zebra Traders", "3", today.minusDays(5));
+        String no = api.get("/sales/" + later, ADMIN).getBody().get("sale_no").asString();
+        for (String query : List.of("buyer=" + no, "due=late&buyer=" + no)) {
+            JsonNode found = owing(query, ADMIN, "*");
+            assertThat(names(found)).as(query).containsExactly("Test Zebra Traders");
+            JsonNode row = found.get("items").get(0);
+            assertThat(row.get("sales_count").asLong()).isEqualTo(2);
+            assertThat(row.get("owed_minor").asLong()).isEqualTo(8_000);
+            assertThat(row.get("late_minor").asLong()).isEqualTo(6_000);
+            part(found, "all", 1, 2, 8_000);
+            part(found, "late", 1, 2, 8_000);
+            assertThat(found.get("later_minor").asLong()).isEqualTo(2_000);
+        }
+        assertThat(owing("due=later&buyer=" + no, ADMIN, "*").get("items")).isEmpty();
+    }
+
+    /** The search never tells a seller of a colleague's sale: neither its amount nor that it is there. */
+    @Test
+    void aSellersSearchStaysInTheirOwnSales() {
+        RetailTestSupport colleague = new RetailTestSupport(http, t);
+        UUID theirs = owe(colleague, t.headOffice(), "Test Buyer 01", "5", today.minusDays(2));
+        owe(api, t.headOffice(), "Test Buyer 01", "1", today.plusDays(2));
+        String no = api.get("/sales/" + theirs, ADMIN).getBody().get("sale_no").asString();
+        part(owing("buyer=" + no, SALES, "*"), "all", 0, 0, 0);
+        part(owing("buyer=" + no, ADMIN, "*"), "all", 1, 2, 12_000);
     }
 
     @Test

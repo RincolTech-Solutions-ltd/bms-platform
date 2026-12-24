@@ -240,7 +240,7 @@ class ScreenExportsSlice3fIT extends ScreenExportsItSupport {
                 .param(b.t().tenantId())
                 .query(UUID.class)
                 .single();
-        credit(b.api(), b.t().secondBranch(), item, "Test Buyer 01", "+256700000101", "2026-10-30");
+        UUID later = credit(b.api(), b.t().secondBranch(), item, "Test Buyer 01", "+256700000101", "2026-10-30");
         credit(b.api(), b.t().headOffice(), item, "Test Buyer 05", "+256700000505", "2026-10-16");
 
         assertThat(buyers(workbook(b.t(), owner, full, KEY, params("due", "all"))))
@@ -261,6 +261,12 @@ class ScreenExportsSlice3fIT extends ScreenExportsItSupport {
                 .containsExactly("Test Buyer 02");
         assertThat(buyers(workbook(b.t(), owner, full, KEY, params("due", "late", "buyer", SEARCHED))))
                 .isEmpty();
+
+        // One sale searched for brings its customer with everything they owe, as on the screen (review of #1524).
+        String no =
+                b.api().get("/sales/" + later, ADMIN).getBody().get("sale_no").asString();
+        assertThat(buyers(workbook(b.t(), owner, full, KEY, params("due", "late", "buyer", no))))
+                .containsExactly("Test Buyer 01", "Test Buyer 01");
 
         // At one shop a customer is late only for what they owe there, as on the screen.
         assertThat(buyers(workbook(

@@ -36,7 +36,7 @@ class CreditBuyersService {
     static final int MAX_LIMIT = 100;
     static final Set<String> PARTS = Set.of("late", "soon", "later");
 
-    private static final PartRow NOBODY = new PartRow(new Part(0, 0, 0), 0);
+    private static final PartRow NOBODY = new PartRow(new Part(0, 0, 0), 0, 0);
 
     private final CreditBuyersRepository repo;
     private final CurrentTenant tenant;
@@ -72,15 +72,20 @@ class CreditBuyersService {
         PartRow late = parts.getOrDefault("late", NOBODY);
         Part soon = parts.getOrDefault("soon", NOBODY).part();
         Part later = parts.getOrDefault("later", NOBODY).part();
+        Part all = sum(late.part(), soon, later);
+        // The money by its own due date: a late buyer may owe some that is not late yet.
+        long soonMinor = parts.values().stream().mapToLong(PartRow::soonMinor).sum();
         return new Buyers(
                 today,
                 tenant.profile().currency(),
                 SOON_DAYS,
-                sum(late.part(), soon, later),
+                all,
                 late.part(),
                 soon,
                 later,
                 late.lateMinor(),
+                soonMinor,
+                all.owedMinor() - late.lateMinor() - soonMinor,
                 more ? rows.subList(0, size) : rows,
                 more,
                 more ? from + size : null,

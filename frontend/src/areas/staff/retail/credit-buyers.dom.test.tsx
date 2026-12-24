@@ -43,7 +43,7 @@ const LATER = debtor('c3', 'Test Buyer Later', 30, 10_000, { sales_count: 1 });
 /** Totals of more buyers than the page holds: what the screen must show, whatever rows it has. */
 const answer = async (q: CreditBuyersQuery): Promise<CreditBuyers> => ({
   as_of: today, currency: 'UGX', soon_days: 7, all: { buyers: 80, sales: 120, owed_minor: 5_000_000 }, late: { buyers: 21, sales: 30, owed_minor: 1_400_000 },
-  soon: { buyers: 9, sales: 10, owed_minor: 600_000 }, later: { buyers: 50, sales: 80, owed_minor: 3_000_000 }, late_minor: 1_300_000,
+  soon: { buyers: 9, sales: 10, owed_minor: 600_000 }, later: { buyers: 50, sales: 80, owed_minor: 3_000_000 }, late_minor: 1_300_000, soon_minor: 700_000, later_minor: 3_000_000,
   items: { late: [LATE], soon: [SOON], later: [LATER], all: [LATE, SOON, LATER] }[q.due ?? 'all'], has_more: !q.offset, ...(q.offset ? {} : { next_offset: 50 }),
 });
 const debt = (id: string, over: Partial<Sale> = {}): Sale => ({
@@ -95,6 +95,26 @@ describe('what customers owe (issue #1509)', () => {
     expect(buyers.mock.calls[0]?.[0]).toMatchObject({ branchId: me.branches?.[0]?.id });
   });
 
+  it('splits the money by due date beside the list: Late is the late amount above, and the three add up to the total (review of #1524)', async () => {
+    show();
+    await row(/^Test Buyer Late /);
+    const card = await screen.findByRole('list', { name: 'When it is due' });
+    expect([...card.querySelectorAll('.list-row-amount')].map((a) => a.textContent)).toEqual(['UGX 1,300,000', 'UGX 700,000', 'UGX 3,000,000']);
+    // No second late amount anywhere on the page.
+    expect(document.body.textContent).not.toContain('UGX 1,400,000');
+  });
+
+  it('opens a customer who owes only a delivery fee on the sale it is for, with the fee as its amount (review of #1524)', async () => {
+    buyers.mockImplementation(async (q) => ({ ...(await answer(q)), items: [{ ...LATE, sales_count: 1, owed_minor: 5_000, late_minor: 5_000, delivery_fee_minor: 5_000 }], has_more: false }));
+    // As the server: a sale whose goods are paid is open, and not owing.
+    listSales.mockImplementation(async (q) => ({ items: q.owing === 'open' ? [debt('fee', { paid_minor: 50_000, balance_minor: 0, delivery_fee_owed_minor: 5_000 })] : [] }));
+    show();
+    fireEvent.click(await row(/^Test Buyer Late /));
+    const list = within(await screen.findByRole('list', { name: 'Sales still owing' }));
+    expect((await list.findByRole('button', { name: /^Test Product fee / })).textContent).toContain('UGX 5,000');
+    expect(screen.getByText(/is a delivery fee, paid on its order/)).toBeTruthy();
+  });
+
   it('exports the customers the chip on screen shows', async () => {
     const { exportsClient } = await import('../../../app/ui/ExportButton');
     const run = { id: 'run-1', export_key: 'retail.export.credit_sales', format: 'xlsx', status: 'queued', file_name: 'Credit sales.xlsx' };
@@ -134,7 +154,7 @@ describe('what customers owe (issue #1509)', () => {
     expect(list.getAllByRole('button')[0]?.textContent).toContain('UGX 40,000');
     expect(list.getAllByRole('button')[1]?.textContent).toContain('Due today');
     expect(document.querySelector('.key-figure')?.textContent).toContain('Test Buyer Late owes');
-    expect(listSales).toHaveBeenCalledWith(expect.objectContaining({ customerId: 'c1', owing: 'owing', status: 'completed', paymentMethod: 'credit' }));
+    expect(listSales).toHaveBeenCalledWith(expect.objectContaining({ customerId: 'c1', owing: 'open', status: 'completed', paymentMethod: 'credit' }));
     expect(document.querySelector('a[href^="tel:"]')).toBeTruthy();
     window.history.back();
     await waitFor(() => expect(document.querySelector('.key-figure')?.textContent).toContain('Customers owe you'));
@@ -154,6 +174,15 @@ describe('what customers owe (issue #1509)', () => {
     fireEvent.click(await row(/^Every sale still owing /));
     await waitFor(() => expect(new URLSearchParams(window.location.search).get('show')).toBe('owing'));
     expect((await screen.findAllByRole('button', { name: 'Record payment' })).length).toBeGreaterThan(0);
+  });
+
+  it('speaks of their own sales to a person who sees only those and has no debts there', async () => {
+    const zero = { buyers: 0, sales: 0, owed_minor: 0 };
+    buyers.mockImplementation(async () => ({ as_of: today, currency: 'UGX', soon_days: 7, all: zero, late: zero, soon: zero, later: zero, late_minor: 0, soon_minor: 0, later_minor: 0, items: [], has_more: false, covers: { people: 'own' } as CreditBuyers['covers'] }));
+    show();
+    expect(await screen.findByText(/^No customer owes on your own sales now\./)).toBeTruthy();
+    expect(screen.queryByText(/^No customer owes you now/)).toBeNull();
+    expect(screen.getByRole('button', { name: /^Every sale still owing / })).toBeTruthy();
   });
 
   it('says so in plain words when nobody owes, and when the server fails', async () => {
@@ -189,10 +218,19 @@ describe('the words of a debt', () => {
   });
 
   it('counts a buyer once, by their first due debt, in the mock as on the server', () => {
-    const got = creditBuyersOf([debt('a'), debt('b', { due_date: daysBefore(today, -20), balance_minor: 5_000 }), debt('c', { customer_id: undefined, buyer_name: 'Test Typed', due_date: undefined })], { offset: 0, today });
+    const got = creditBuyersOf([debt('a'), debt('b', { due_date: daysBefore(today, -20), balance_minor: 5_000 }), debt('c', { customer_id: undefined, buyer_name: 'Test Typed', due_date: undefined })], () => true, { offset: 0, today });
     expect(got.all).toMatchObject({ buyers: 2, sales: 3, owed_minor: 85_000 });
     expect(got.late).toMatchObject({ buyers: 1, owed_minor: 45_000 });
     expect(got.late_minor).toBe(40_000);
     expect(got.later?.buyers).toBe(1);
+    expect([got.late_minor, got.soon_minor, got.later_minor]).toEqual([40_000, 0, 45_000]);
+  });
+
+  it('shows a customer found by one sale with everything they owe, in the mock as on the server (review of #1524)', () => {
+    const debts = [debt('a'), debt('b', { due_date: daysBefore(today, -20), balance_minor: 5_000 }), debt('c', { customer_id: undefined, buyer_name: 'Test Typed' })];
+    const got = creditBuyersOf(debts, (s) => s.sale_no === 'S-b', { offset: 0, today });
+    expect(got.items).toHaveLength(1);
+    expect(got.items?.[0]).toMatchObject({ sales_count: 2, owed_minor: 45_000, late_minor: 40_000 });
+    expect(got.all).toMatchObject({ buyers: 1, sales: 2, owed_minor: 45_000 });
   });
 });

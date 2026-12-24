@@ -463,6 +463,7 @@ not the rows kept) and the register search ITs.
 (ADR-228). `owing` knows only owing and overdue, sale by sale, so a file asked for with Due soon chosen held every sale owing.
 **Decision:** `retail.export.credit_sales` takes `due` (`all`, `late`, `soon` or `later`). The file holds the sales owing of the customers
 that chip shows: a customer stands in one part, by their oldest debt, as on the screen (`SalesRepository.appendFilters`, shared with
-`GET /retail/sales/credit-buyers`). It has one more column, the delivery fee owed, because the amount on screen counts it. As on that
+`GET /retail/sales/credit-buyers`). A search with `due` chooses the customers, and
+the file holds all they owe (ADR-228); the sales it finds are frozen at the request as before. It has one more column, the delivery fee owed, because the amount on screen counts it. As on that
 screen, a person who sees only their own sales gets only their own debts (ADR-055). `due` with `owing` or with a level is refused with 422.
 No migration, no new permission, no new route. **Verified:** `ScreenExportsSlice3fIT` compares the file with the screen for each chip.

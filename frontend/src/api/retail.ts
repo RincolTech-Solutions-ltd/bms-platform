@@ -379,8 +379,8 @@ export interface SalesQuery {
   /** Sales to this customer (a buyer opened on Credit sales, issue #1509). */
   customerId?: string;
   status?: 'completed' | 'voided';
-  /** Credit sales only: still owing, overdue, or fully paid. Filtered on the server, across every page. */
-  owing?: 'owing' | 'overdue' | 'paid';
+  /** Credit sales only: still owing, open (owing, or a delivery fee on the account not paid yet), overdue, or fully paid. Filtered on the server, across every page. */
+  owing?: 'owing' | 'open' | 'overdue' | 'paid';
   cursor?: string;
 }
 
