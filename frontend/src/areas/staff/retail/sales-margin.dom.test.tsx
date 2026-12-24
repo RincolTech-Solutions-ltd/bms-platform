@@ -2,7 +2,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { openFilters, salesByLevels } from '../../../test-utils/sales-levels';
+import { openFilters, salesByLevels, shutFilters } from '../../../test-utils/sales-levels';
 import type { SalesSummary, SalesSummaryGroup, SalesSummaryQuery } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
 import { ALL_BRANCHES } from '../../../auth/branch';
@@ -187,6 +187,7 @@ describe('the margin on every profit row', () => {
     fireEvent.click(await screen.findByRole('radio', { name: 'Profit' }));
     await openFilters();
     expect((await screen.findByRole('radio', { name: 'Sort by profit' })).getAttribute('aria-checked')).toBe('true');
+    await shutFilters();
     await waitFor(async () => expect((await row(/^March 2026 /)).querySelector('.rt-margin')?.textContent).toBe('50% of sales'));
     const months = () => titles().filter((t) => t !== 'All');
     expect(months()).toEqual(['March 2026', 'February 2026', 'January 2026']);

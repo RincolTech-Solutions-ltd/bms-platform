@@ -29,7 +29,7 @@ vi.mock('@tanstack/react-router', async (original) => {
 
 vi.mock('../../../api/retail', async (original) => {
   const real = await original<typeof import('../../../api/retail')>();
-  return { ...real, retail: { getSale: (id: string) => getSale(id), paySale: (...a: unknown[]) => paySale(...a), voidSale: (...a: unknown[]) => voidSale(...a) } };
+  return { ...real, retail: { getSale: (id: string) => getSale(id), saleReceipt: async () => ({ receipt_no: 'R-TEST-1', buyer_name: 'Test Buyer' }), paySale: (...a: unknown[]) => paySale(...a), voidSale: (...a: unknown[]) => voidSale(...a) } };
 });
 
 const { RetailError } = await import('../../../api/retail');
@@ -84,12 +84,15 @@ describe('one sale (issue #1509)', () => {
     expect(figure).toContain('Still owed');
     expect(figure).toContain('UGX 10,000');
     expect(figure).toContain('of UGX 12,000');
+    await screen.findByRole('button', { name: 'Share receipt' });
     const at = inOrder(['Record payment', 'Share receipt', 'Edit or delete']);
-    expect(at.every((i) => i >= 0)).toBe(true);
+    expect(at.map((i) => i >= 0)).toEqual([true, true, true]);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
     expect(screen.queryByRole('button', { name: 'Delete this sale' })).toBeNull();
     fireEvent.click(screen.getByText('Edit or delete'));
-    expect(await screen.findByRole('button', { name: 'Delete this sale' })).toBeTruthy();
+    // A sale with a payment cannot be deleted, and says so there.
+    expect(screen.getByRole('button', { name: 'Edit or delete' }).getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByTestId('void-blocked')).toBeTruthy();
   });
 
   it('says the total of a paid sale, with no payment to record, and who sold it when the server sends the name', async () => {
@@ -99,6 +102,8 @@ describe('one sale (issue #1509)', () => {
     expect(screen.getByText('Test Seller One')).toBeTruthy();
     expect(document.querySelector('.key-figure')?.textContent).toContain('UGX 12,000');
     expect(screen.queryByRole('button', { name: 'Record payment' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit or delete' }));
+    expect(await screen.findByRole('button', { name: 'Delete this sale' })).toBeTruthy();
   });
 });
 

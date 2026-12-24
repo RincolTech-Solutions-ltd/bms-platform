@@ -94,9 +94,9 @@ describe('what customers owe (issue #1509)', () => {
   it('has a chip for when it is due with how many customers, asks the server for that part and goes on from its offset', async () => {
     show();
     await row(/^Test Buyer Late /);
-    const chips = within(screen.getByRole('group', { name: 'When it is due' }));
-    expect(chips.getAllByRole('button').map((b) => b.textContent)).toEqual(['All 80', 'Late 21', 'Due soon 9', 'Later 50']);
-    fireEvent.click(chips.getByRole('button', { name: /^Due soon/ }));
+    const chips = within(screen.getByRole('radiogroup', { name: 'When it is due' }));
+    expect(chips.getAllByRole('radio').map((b) => b.textContent)).toEqual(['All 80', 'Late 21', 'Due soon 9', 'Later 50']);
+    fireEvent.click(chips.getByRole('radio', { name: /^Due soon/ }));
     await waitFor(() => expect(screen.queryByRole('button', { name: /^Test Buyer Late / })).toBeNull());
     expect(await row(/^Test Buyer Soon /)).toBeTruthy();
     expect(new URLSearchParams(window.location.search).get('due')).toBe('soon');

@@ -86,6 +86,8 @@ async function groupOrder(): Promise<HTMLElement> {
   await openGroupOrder();
   return screen.findByRole('dialog', { name: 'Group by' });
 }
+/** The levels of the order, as the sheet lists them. */
+const orderOf = (control: HTMLElement) => [...control.querySelectorAll('.rt-groupby-name')].map((n) => n.textContent).join(', ');
 const trail = () => screen.findByRole('navigation', { name: 'Where you are' });
 // The row titles of the one level list holding the named row (never another list on the page, such as the shop rail).
 const levelTitlesOf = (ul: Element) => [...ul.querySelectorAll('.list-row-title')].map((t) => t.textContent ?? '');
@@ -906,14 +908,14 @@ describe('the Group by control', () => {
     show(<AllSales />);
     fireEvent.click(await head(/^Test Branch Gayaza /));
     const control = await groupOrder();
-    expect(control.textContent).toContain('Shop, Year, Month, Salesperson, Day, Product category, Item');
+    expect(orderOf(control)).toBe('Shop, Year, Month, Salesperson, Day, Product category, Item');
     fireEvent.click(within(control).getByRole('button', { name: 'Move Salesperson up' }));
     fireEvent.click(within(control).getByRole('button', { name: 'Remove Item' }));
-    expect(control.textContent).toContain('Shop, Year, Salesperson, Month, Day, Product category');
+    expect(orderOf(control)).toBe('Shop, Year, Salesperson, Month, Day, Product category');
     expect(readChain(chainUser(me), 'all')).toEqual(['branch', 'year', 'seller', 'month', 'day', 'category']);
     // Changing the chain closes what was open: back to the shops, not the months of Gayaza.
     expect(screen.queryByRole('navigation', { name: 'Where you are' })).toBeNull();
-    expect(await head(/^Test Branch Gayaza /)).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /^Test Branch Gayaza /, hidden: true })).toBeTruthy();
 
     fireEvent.click(within(control).getByRole('button', { name: 'Add Item' }));
     expect(readChain(chainUser(me), 'all')).toEqual(['branch', 'year', 'seller', 'month', 'day', 'category', 'item']);
@@ -931,12 +933,14 @@ describe('the Group by control', () => {
     summary.mockClear();
     vi.stubGlobal('localStorage', { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); } });
     try {
+      window.history.replaceState(null, '', '/?by=levels');
       show(<AllSales />);
       expect(await head(/^Test Branch Gayaza /)).toBeTruthy();
       fireEvent.click(within(await groupOrder()).getByRole('button', { name: 'Remove Item' }));
-      expect((await groupOrder()).textContent).toContain('Shop, Year, Month, Salesperson, Day, Product category');
+      expect(orderOf(await screen.findByRole('dialog', { name: 'Group by' }))).toBe('Shop, Year, Month, Salesperson, Day, Product category');
     } finally {
       vi.unstubAllGlobals();
+      window.history.replaceState(null, '', '/');
     }
   });
 
@@ -966,7 +970,7 @@ describe('All sales as bare lists, the full chain, filters out of the way (issue
     expect(within(filters).getByLabelText('Buyer, phone or sale number')).toBeTruthy();
     expect(within(filters).getByLabelText('Item (type part of its name or code)')).toBeTruthy();
     fireEvent.change(within(filters).getByLabelText('Paid by'), { target: { value: 'cash' } });
-    shutFilters();
+    await shutFilters();
     expect(await screen.findByText('Showing: Paid by Cash')).toBeTruthy();
   });
 

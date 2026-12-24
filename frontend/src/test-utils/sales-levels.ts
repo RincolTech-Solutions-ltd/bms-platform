@@ -1,4 +1,4 @@
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { keep } from '../areas/staff/retail/remembered';
 import { chainUser } from '../areas/staff/retail/sales-chain-state';
 
@@ -24,5 +24,11 @@ export async function openGroupOrder() {
 
 /** The filters of All sales, in their sheet. */
 export const openFilters = async () => fireEvent.click(await screen.findByRole('button', { name: /^Filter(, \d+ on)?$/ }));
-/** The sheet shut again, so the list can be read. */
-export const shutFilters = () => fireEvent.click(screen.getByRole('button', { name: 'Show the sales' }));
+/** The sheet shut again, so the list can be read. A choice that takes a history step of its own has shut it already. */
+export async function shutFilters() {
+  const done = screen.queryByRole('button', { name: 'Show the sales' });
+  if (done) fireEvent.click(done);
+  await waitFor(() => {
+    if (screen.queryByRole('dialog', { name: 'Filter' }) || (window.history.state as { overlay?: number } | null)?.overlay) throw new Error('the filters are still open');
+  });
+}

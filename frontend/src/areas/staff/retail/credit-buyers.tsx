@@ -63,7 +63,7 @@ function OneBuyer({ buyer, branchId, own, onOpen, branchOf }: { buyer: CreditDeb
   const fee = buyer.delivery_fee_minor ?? 0;
   return (
     <>
-      <KeyFigure label={`${buyer.name || 'This buyer'} owes`} covers="one record" value={money(buyer.owed_minor ?? 0)} note={(buyer.late_minor ?? 0) > 0 ? <span className="words-late">{money(buyer.late_minor ?? 0)} is late</span> : 'Nothing is late'} />
+      <KeyFigure label={`${buyer.name || 'This buyer'} owes`} covers="one record" value={money(buyer.owed_minor ?? 0)} note={(buyer.late_minor ?? 0) > 0 ? <span className="words-late"><Amounts>{`${money(buyer.late_minor ?? 0)} is late`}</Amounts></span> : 'Nothing is late'} />
       {fee > 0 && <p className="hint"><Amounts>{`${money(fee)} of this is a delivery fee, paid on its order.`}</Amounts></p>}
       <ContactLinks contact={buyer.contact} name={buyer.name} />
       {missing ? <NothingSaved /> : error && !query.data ? (
@@ -164,7 +164,7 @@ export function CreditBuyers({ branchId, enabled, search, due, onDue, who, onWho
         label="Customers owe you"
         covers={<Covers of={answer?.covers} />}
         value={money(all?.owed_minor ?? 0)}
-        note={lateMinor > 0 ? <><span className="words-late">{money(lateMinor)} is late</span>, from {customersWord(lateBuyers)}</> : (all?.buyers ?? 0) > 0 ? `Nothing is late, ${customersWord(all?.buyers ?? 0)}` : undefined}
+        note={lateMinor > 0 ? <><span className="words-late"><Amounts>{`${money(lateMinor)} is late`}</Amounts></span>, from {customersWord(lateBuyers)}</> : (all?.buyers ?? 0) > 0 ? `Nothing is late, ${customersWord(all?.buyers ?? 0)}` : undefined}
       />
       {searchBox}
       <CountChips label="When it is due" tour="credit-due" value={due} onChange={onDue} chips={[{ value: 'all', label: 'All', count: all?.buyers ?? 0 }, ...PARTS.map((p) => ({ ...p, count: answer?.[p.value]?.buyers ?? 0 }))]} />

@@ -541,10 +541,13 @@ export function CreditSales() {
       {open ? (
         <OpenSale id={open} onClose={() => setOpen(null)} />
       ) : owing === 'buyers' ? (
-        <CreditBuyers
-          branchId={filter.branchId} enabled={all || branchId !== null} search={search} due={due} onDue={setDue} who={who} onWho={setWho}
-          onOpen={setOpen} onEverySale={() => setOwing('owing')} branchOf={all ? nameOf : undefined}
-        />
+        <>
+          <SavedReportNotice report="sales" />
+          <CreditBuyers
+            branchId={filter.branchId} enabled={all || branchId !== null} search={search} due={due} onDue={setDue} who={who} onWho={setWho}
+            onOpen={setOpen} onEverySale={() => setOwing('owing')} branchOf={all ? nameOf : undefined}
+          />
+        </>
       ) : (
         <>
           <SearchBox id="credit-buyer" label="Buyer, phone or sale number" search={search} {...figures} />
@@ -576,8 +579,8 @@ const isDay = (raw: string) => /^\d{4}-\d{2}-\d{2}$/.test(raw);
 const EVERY_DAY = { from: '', to: '' };
 
 /** What All sales opens on: a link into the levels as it was made, else this person's last choice of days, else this week. */
-function openingOn(user: string, today: string): { by: SalesBy; days: { from: string; to: string } } {
-  if (currentDrill().size > 0) return { by: 'levels', days: EVERY_DAY };
+function openingOn(user: string, today: string, linked: boolean): { by: SalesBy; days: { from: string; to: string } } {
+  if (linked && currentDrill().size > 0) return { by: 'levels', days: EVERY_DAY };
   const by: SalesBy = readKept(user, 'sales.by') === 'levels' ? 'levels' : 'days';
   const name = readKept(user, 'sales.days');
   const named = name === 'Every day' ? EVERY_DAY : reportChoices(today).find((c) => c.label === name);
@@ -632,9 +635,9 @@ export function AllSales() {
   });
   useEffect(() => { allSalesKept = null; }, []);
   // Issue #1509: day by day, this week, unless this person last chose otherwise or a link names a level.
-  const [opening] = useState(() => openingOn(user, today));
-  const [by, setBy] = useAddressText<SalesBy>('by', kept?.by ?? (stale ? 'days' : opening.by), (raw) => raw === 'days' || raw === 'levels', true, stale, 'days');
-  const usual = stale ? usualDays(today) : opening.days;
+  const [opening] = useState(() => openingOn(user, today, !stale));
+  const [by, setBy] = useAddressText<SalesBy>('by', kept?.by ?? opening.by, (raw) => raw === 'days' || raw === 'levels', true, stale, 'days');
+  const usual = opening.days;
   // Issue #1075 (review of b292d9a): the period, the way of paying, the item, the Cash or Profit view and Group by amount are
   // in the address, each change a history step (the days one step for both ends); the typed buyer and item words are kept there
   // too but replace the step, so Back never undoes letters. A reload keeps them all; what the sale page kept fills any gap.
@@ -648,8 +651,8 @@ export function AllSales() {
   const [opened, setOpened] = useAddressText('day', kept?.opened ?? '', isDay, true, stale, '');
   // A stale handback starts fresh (issue #933): the views the address still names from before are cleared from it once.
   useEffect(() => {
-    if (stale) writeParams({ by: null, day: null, days: null, paid: null, product: null, view: null, amounts: null, buyer: null, item: null, shop: null, sort: null }, false);
-  }, [stale]);
+    if (stale) writeParams({ by: opening.by === 'levels' ? 'levels' : null, day: null, days: null, paid: null, product: null, view: null, amounts: null, buyer: null, item: null, shop: null, sort: null }, false);
+  }, [stale, opening]);
   const from = days.from;
   const to = days.to || today;
   const search = useLiveSearch({ initialText: kept?.buyer, urlParam: stale ? undefined : 'buyer' });

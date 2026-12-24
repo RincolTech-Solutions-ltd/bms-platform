@@ -512,7 +512,7 @@ describe('the reports with no internet (#976)', () => {
       await openFilters();
       const byAmount = screen.getByLabelText('Group by amount') as HTMLInputElement;
       if (!byAmount.checked) fireEvent.click(byAmount);
-      shutFilters();
+      await shutFilters();
       if (fresh) fireEvent.click(await screen.findByRole('button', { name: notAllRow(/1 sale/) }));
       const expand = await screen.findByRole('button', { name: 'Expand all' }).catch(() => null);
       if (expand && !(expand as HTMLButtonElement).disabled) fireEvent.click(expand);

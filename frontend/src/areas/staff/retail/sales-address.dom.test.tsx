@@ -123,7 +123,7 @@ describe('a sale opened from All sales', () => {
   it('goes to the sale\'s own address, and Back finds the same groups open and the same search', async () => {
     const router = show();
     fireEvent.change(await buyerBox(), { target: { value: 'Test' } });
-    shutFilters();
+    await shutFilters();
     await openTheDay();
     const before = await trail();
     const listIndex = router.state.location.state.__TSR_index;
@@ -148,7 +148,7 @@ describe('a sale opened from All sales', () => {
   it('keeps nothing past midnight: Back the next business day starts fresh', async () => {
     const router = show();
     fireEvent.change(await buyerBox(), { target: { value: 'Test' } });
-    shutFilters();
+    await shutFilters();
     await openTheDay();
     fireEvent.click(await screen.findByRole('button', { name: /^Open the sale of / }));
     await waitFor(() => expect(router.state.location.pathname).toBe(`/staff/retail/sales/${SALE}`));
@@ -199,7 +199,7 @@ describe('a sale opened from All sales', () => {
   it('starts fresh when All sales is reached any other way, such as from the menu after the sale', async () => {
     const router = show();
     fireEvent.change(await buyerBox(), { target: { value: 'Test' } });
-    shutFilters();
+    await shutFilters();
     await openTheDay();
     fireEvent.click(await screen.findByRole('button', { name: /^Open the sale of / }));
     await waitFor(() => expect(router.state.location.pathname).toBe(`/staff/retail/sales/${SALE}`));
@@ -243,8 +243,10 @@ describe('a sale opened from All sales', () => {
     fireEvent.click((await rail()).getAllByRole('button').find((b) => /^Test Branch/.test(b.getAttribute('aria-label') ?? '')) as HTMLElement);
     await openFilters();
     fireEvent.click(screen.getByLabelText('Group by amount'));
+    await shutFilters();
+    await openFilters();
     fireEvent.change(screen.getByLabelText('Paid by'), { target: { value: 'cash' } });
-    shutFilters();
+    await shutFilters();
     await openTheDay2();
     fireEvent.click(await screen.findByRole('button', { name: /^Open the sale of .* to Test Buyer One$/ }));
     await waitFor(() => expect(router.state.location.pathname).toBe(`/staff/retail/sales/${SALE}`));
@@ -258,13 +260,15 @@ describe('a sale opened from All sales', () => {
     await openFilters();
     expect((screen.getByLabelText('Group by amount') as HTMLInputElement).checked).toBe(true);
     expect((screen.getByLabelText('Paid by') as HTMLSelectElement).value).toBe('cash');
-    shutFilters();
+    await shutFilters();
 
     fireEvent.click((await rail()).getAllByRole('button').find((b) => /^All/.test(b.getAttribute('aria-label') ?? '')) as HTMLElement);
     await openFilters();
     fireEvent.click(screen.getByLabelText('Group by amount'));
+    await shutFilters();
+    await openFilters();
     fireEvent.change(screen.getByLabelText('Paid by'), { target: { value: '' } });
-    shutFilters();
+    await shutFilters();
     // Another change of the address (a level opened) reads every filter again: each stays empty.
     fireEvent.click(await head(/^2026 /));
     await waitFor(() => expect(new URLSearchParams(window.location.search).get('drill')).not.toBeNull());

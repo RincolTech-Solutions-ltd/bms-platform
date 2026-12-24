@@ -435,8 +435,10 @@ describe('a literal Back to All sales whose step still names its views (issue #1
     fireEvent.click(await (await rail()).findByRole('button', { name: /^Test Branch Gayaza/ }));
     await openFilters();
     fireEvent.click(screen.getByLabelText('Group by amount'));
+    await shutFilters();
+    await openFilters();
     fireEvent.change(screen.getByLabelText('Paid by'), { target: { value: 'cash' } });
-    shutFilters();
+    await shutFilters();
     const views = () => { const p = new URLSearchParams(window.location.search); return [p.get('shop') !== null, p.get('amounts'), p.get('paid')]; };
     await waitFor(() => expect(views()).toEqual([true, 'yes', 'cash']));
     fireEvent.click(await row(/^2026 /));
@@ -450,10 +452,8 @@ describe('a literal Back to All sales whose step still names its views (issue #1
     await at(router, '/staff/retail/sales');
     expect(views()).toEqual([true, 'yes', 'cash']);
     await waitFor(async () => expect((await (await rail()).findByRole('button', { name: /^Test Branch Gayaza/ })).getAttribute('aria-pressed')).toBe('true'));
-    await openFilters();
-    expect((screen.getByLabelText('Group by amount') as HTMLInputElement).checked).toBe(true);
-    expect((screen.getByLabelText('Paid by') as HTMLSelectElement).value).toBe('cash');
-    shutFilters();
+    // Read from the line over the list: the Filter sheet is a step of its own, and opening it would drop the step forward.
+    expect(await screen.findByText(/^Showing: .*Paid by Cash.*Grouped by amount/)).toBeTruthy();
     expect(await trail()).toEqual(['All', '2026', 'October 2026', expect.stringMatching(/19 October 2026/)]);
 
     // Review of 18b8eea: the sale page's handback held the same views, and the list took it on that first Back. Forward to
@@ -466,7 +466,7 @@ describe('a literal Back to All sales whose step still names its views (issue #1
     await openFilters();
     expect((screen.getByLabelText('Group by amount') as HTMLInputElement).checked).toBe(true);
     expect((screen.getByLabelText('Paid by') as HTMLSelectElement).value).toBe('cash');
-    shutFilters();
+    await shutFilters();
   });
 });
 

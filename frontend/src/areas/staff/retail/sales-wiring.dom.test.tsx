@@ -139,6 +139,8 @@ describe('the Credit sales list', () => {
     await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
     expect(create.mock.calls[0]?.[0]).toBe('retail.export.credit_sales');
     expect(create.mock.calls[0]?.[2]).toMatchObject({ level: 'year' });
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     // Still owing: the flat list's own Export carries the Show filter.
     pickShow('All credit sales', 'Still owing');
     await screen.findAllByRole('button', { name: 'Record payment' });

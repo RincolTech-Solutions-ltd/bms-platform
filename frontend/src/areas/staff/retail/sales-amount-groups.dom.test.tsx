@@ -88,8 +88,10 @@ describe('Group by amount on All sales (issue #983)', () => {
     show(<AllSales />);
     await openFilters();
     fireEvent.click(screen.getByRole('checkbox', { name: 'Group by amount' }));
+    await shutFilters();
+    await openFilters();
     expect(screen.getByText('The sales under each group are grouped by their sale amount, smallest first.')).toBeTruthy();
-    shutFilters();
+    await shutFilters();
     fireEvent.click(await screen.findByRole('button', { name: /^October 2026 / }));
     await screen.findByText('Test Buyer Alpha');
     expect(amountHeads().map((h) => h.textContent)).toEqual(['UGX 10,000 Total UGX 20,000 2 sales', 'UGX 20,000 Total UGX 20,000 1 sale', 'UGX 30,000 Total UGX 30,000 1 sale']);
@@ -106,8 +108,10 @@ describe('Group by amount on All sales (issue #983)', () => {
     fireEvent.click(await screen.findByRole('radio', { name: 'Profit' }));
     await openFilters();
     fireEvent.click(screen.getByRole('checkbox', { name: 'Group by amount' }));
+    await shutFilters();
+    await openFilters();
     expect(screen.getByText('The sales under each group are grouped by their profit, smallest first.')).toBeTruthy();
-    shutFilters();
+    await shutFilters();
     fireEvent.click(await screen.findByRole('button', { name: /^October 2026 .*UGX 14,000$/ }));
     await screen.findByText('Test Buyer Alpha');
     expect(amountHeads().map((h) => h.textContent)).toEqual(['UGX 2,000 Total UGX 4,000 2 sales', 'UGX 6,000 Total UGX 6,000 1 sale', 'No profit figure 1 sale']);
@@ -117,7 +121,7 @@ describe('Group by amount on All sales (issue #983)', () => {
     show(<AllSales />);
     await openFilters();
     fireEvent.click(screen.getByRole('checkbox', { name: 'Group by amount' }));
-    shutFilters();
+    await shutFilters();
     fireEvent.click(await screen.findByRole('button', { name: /^October 2026 / }));
     await screen.findByText('Test Buyer Alpha');
     const ten = screen.getByRole('button', { name: /^UGX 10,000 / });

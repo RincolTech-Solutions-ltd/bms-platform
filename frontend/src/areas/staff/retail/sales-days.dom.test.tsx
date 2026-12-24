@@ -108,14 +108,14 @@ describe('All sales day by day (issue #1509)', () => {
 
   it('has a chip for each way of paying that has sales, with its count, and one narrows the total and the list', async () => {
     show();
-    const chips = within(await screen.findByRole('group', { name: 'How it was paid' }));
-    await waitFor(() => expect(chips.getAllByRole('button').map((b) => b.textContent)).toEqual(['All 7', 'Cash 4', 'MoMo 2', 'Credit 1']));
-    fireEvent.click(chips.getByRole('button', { name: /^Cash/ }));
+    const chips = within(await screen.findByRole('radiogroup', { name: 'How it was paid' }));
+    await waitFor(() => expect(chips.getAllByRole('radio').map((b) => b.textContent)).toEqual(['All 7', 'Cash 4', 'MoMo 2', 'Credit 1']));
+    fireEvent.click(chips.getByRole('radio', { name: /^Cash/ }));
     await waitFor(async () => expect((await figure()).textContent).toContain('UGX 60,000'));
     expect((await figure()).textContent).toContain('Sold this week by cash');
     await waitFor(() => expect(listSales).toHaveBeenLastCalledWith(expect.objectContaining({ paymentMethod: 'cash' })));
     // The other chips keep their own counts.
-    expect(chips.getAllByRole('button').map((b) => b.textContent)).toEqual(['All 7', 'Cash 4', 'MoMo 2', 'Credit 1']);
+    expect(chips.getAllByRole('radio').map((b) => b.textContent)).toEqual(['All 7', 'Cash 4', 'MoMo 2', 'Credit 1']);
   });
 
   it('shows a long day as its newest ten and a row that opens the rest, never a part read as the day\'s total', async () => {
