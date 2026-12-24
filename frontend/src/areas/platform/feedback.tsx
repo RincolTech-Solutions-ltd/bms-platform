@@ -68,7 +68,7 @@ function Screenshot({ id, load }: { id: string; load: (id: string) => Promise<Bl
     );
   }
   if (blob.isError) return <p className="hint">Could not load the screenshot.</p>;
-  return url ? <img src={url} alt="Screenshot sent with this feedback" style={{ maxWidth: '100%', borderRadius: 6 }} /> : <p className="hint">Loading</p>;
+  return url ? <img src={url} alt="Screenshot sent with this feedback" style={{ maxWidth: '100%', borderRadius: 'var(--radius-plain)' }} /> : <p className="hint">Loading</p>;
 }
 
 function FeedbackCard({ item, save, link, loadScreenshot }: {
