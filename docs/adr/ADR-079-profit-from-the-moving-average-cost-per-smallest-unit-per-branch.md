@@ -14,7 +14,7 @@ Until now a product had one cost, `retail_products.cost_minor`, and the latest r
 line snapshotted that cost, and stock was valued at balance times that cost. When two deliveries of different carton sizes or
 prices are on the shelf together, the profit of every sale after the second delivery is worked out as if every piece had cost what
 the last carton cost, and the stock is revalued by every delivery without a journal (the "revaluation difference" of ADR-020
-decision 8). The pilot shop buys cartons of 24 and of 30 at different prices and sells in cartons, dozens and pieces; the owner wants the
+decision 8). A pilot shop buys cartons of 24 and of 30 at different prices and sells in cartons, dozens and pieces; the owner wants the
 day's profit right per piece (spec section 1 and 3).
 
 The method was always meant to be the moving weighted average (ADR-020 decision 6). Two questions were open: whether the average is

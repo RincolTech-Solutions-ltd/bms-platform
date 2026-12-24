@@ -120,8 +120,8 @@ block every later migration, because Flyway runs with `outOfOrder` off), until t
 
 `client-name-guard` (ADR-224, issue #1479) fails a pull request or a push to main when a tracked file, or its path, names a client or a
 client's staff. The names are the repository secret `CLIENT_NAME_PATTERNS`, one regular expression per line, so it runs on a
-GitHub-hosted runner always (a shared self-hosted runner never holds a secret). It prints a file and a line only. Without the secret (a
-pull request from a fork) it passes with a notice that nothing was checked. The only files it skips are the applied migrations `V75`,
+GitHub-hosted runner always (a shared self-hosted runner never holds a secret). It prints a file and a line only. A pull request
+from a fork or by Dependabot, which gets no secret, passes with a notice that nothing was checked; any other run without the list fails. The only files it skips are the applied migrations `V75`,
 `V88`, `V158` and `V159`. To add a name, the maintainer adds a line to the list kept outside the repository, tries it on a clone, sets
 the secret again and runs the workflow by hand on main:
 

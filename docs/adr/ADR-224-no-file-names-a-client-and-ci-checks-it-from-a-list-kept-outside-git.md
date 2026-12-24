@@ -23,12 +23,14 @@ screen notes, comments and a few tests. One test held a readable list of the nam
    otherwise. The maintainer keeps the source of it outside the repository and adds a line when a client signs up.
 4. **The log says a file and a line, never the text or the pattern**, because the log of a public repository is public. A name in a
    path is shown as `***`, and a line of the list that is not a valid expression is told by its number.
-5. **With no list it passes, with a notice that nothing was checked.** A pull request from a fork gets no secret; the run on main after
-   the merge has it. `pull_request_target`, which would hand the secret to a fork's code, is not used.
+5. **With no list it fails**, on main, by hand and on a pull request of this repository, so a secret that was deleted or emptied is
+   noticed. Only a pull request from a fork or by Dependabot, which GitHub gives no secret, passes with a notice that nothing was
+   checked; the run on main after the merge has the list. `pull_request_target`, which would hand the secret to a fork's code, is not used.
 6. **It runs on a GitHub-hosted runner**, whatever `CI_RUNS_ON` says, because it holds a secret.
 7. **The only exceptions are four applied migrations**: `V75`, `V88`, `V158` and `V159`. Flyway checks their checksum, so an edit
    would stop every server from starting. They are listed in the script by their full path, and a test refuses an exception that is
-   not a versioned migration. A test that needs a value from one of them reads it from the file.
+   not a versioned migration. `V158` also keeps the amounts it seeded, for the same reason: an applied migration cannot change. A test
+   that needs a value from one of them reads it from the file.
 
 ## Alternatives considered
 
@@ -45,4 +47,8 @@ screen notes, comments and a few tests. One test held a readable list of the nam
   name on the list also refuses an invented person of that name: choose another.
 - Watch for: a name that was pushed is public from that moment, even when the guard then fails, so rewrite the branch's commit rather
   than adding one on top. The guard does not read what a picture shows, a commit message, or the text of an issue or a pull request.
-  Until the secret is set it checks nothing. The older test stays until the list is set and has run on main; then it can go.
+  The older test stays until the guard has run on main; then it can go. A file with a NUL byte that is not a known binary type is
+  told in a warning, since its text was not read.
+- Accepted risk: a pull request of this repository runs its own copy of the workflow and the script with the secret, so a person who
+  can push a branch could make a run print the list. Running the script from the base commit would not close that, because the
+  workflow file comes from the pull request too. Only the team can push a branch, and a fork never gets the secret.

@@ -285,7 +285,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
 - **Built (minimum profit by cost band, issue #1022, ADR-020 decision 5 as amended; the pilot shop's owner's rule of 5 Dec 2026):** migration `V158`
   (directly after `V157`): `retail_profit_bands` (tenant scoped, forced RLS: from a cost per piece to the minimum profit per piece the business
   asks for) and `retail_profit_band_settings` (the version `If-Match` protects, created lazily on the first save); seeded for the pilot shop's tenant
-  (by its slug) with the owner's eleven bands, empty for every other tenant (today's rule, above cost). `bms_retail_profit_floor(cost_minor)`,
+  (by its slug) with the owner's bands, empty for every other tenant (today's rule, above cost). `bms_retail_profit_floor(cost_minor)`,
   a plain SQL function (never `SECURITY DEFINER`), is the one floor every caller reads: it answers null (no band for this cost: the caller keeps
   the old "strictly above cost" rule, at whatever level it compares) or the floor, cost plus the band's minimum profit (equal to it allowed,
   below refused). Replaces the simple "not above cost" test in `SalesService.priceLines` (Record sale and Edit this sale, which already shares

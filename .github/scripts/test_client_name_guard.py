@@ -43,8 +43,9 @@ class ClientNameGuardTest(unittest.TestCase):
         if add:
             self.git("add", "-f", name)
 
-    def run_guard(self, patterns: "str | None" = PATTERNS) -> subprocess.CompletedProcess:
-        env = {"PATH": os.environ.get("PATH", "")}
+    def run_guard(self, patterns: "str | None" = PATTERNS, **run: str) -> subprocess.CompletedProcess:
+        # Only what the test sets: the event of the run these tests are in must not change the answer.
+        env = {"PATH": os.environ.get("PATH", ""), "GITHUB_REPOSITORY": "our/repo", **run}
         if patterns is not None:
             env["CLIENT_NAME_PATTERNS"] = patterns
         return subprocess.run([sys.executable, str(SCRIPT)], cwd=self.root, env=env, capture_output=True, text=True, check=False)
@@ -101,16 +102,45 @@ class ClientNameGuardTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("old.csv:2 ", result.stdout)
 
-    def test_without_the_list_it_passes_and_says_nothing_was_checked(self) -> None:
-        self.write("a.md", "zorblat\n")
+    def without_a_list(self, code: int, level: str, **run: str) -> None:
         for patterns in (None, "", "\n# only a comment\n"):
-            result = self.run_guard(patterns)
-            self.assertEqual(result.returncode, 0, result.stdout)
-            self.assertIn("::notice", result.stdout)
+            result = self.run_guard(patterns, **run)
+            self.assertEqual(result.returncode, code, (run, result.stdout))
+            self.assertIn(f"::{level}", result.stdout)
             self.assertIn("no file was checked", result.stdout)
 
+    def test_without_the_list_a_push_to_main_fails(self) -> None:
+        self.without_a_list(1, "error", GITHUB_EVENT_NAME="push")
+        self.without_a_list(1, "error", GITHUB_EVENT_NAME="push", GITHUB_ACTOR="dependabot[bot]")
+
+    def test_without_the_list_a_run_by_hand_fails(self) -> None:
+        self.without_a_list(1, "error", GITHUB_EVENT_NAME="workflow_dispatch")
+        self.without_a_list(1, "error")
+
+    def test_without_the_list_a_pull_request_of_this_repository_fails(self) -> None:
+        self.without_a_list(1, "error", GITHUB_EVENT_NAME="pull_request", HEAD_REPO="our/repo", GITHUB_ACTOR="someone")
+        self.without_a_list(1, "error", GITHUB_EVENT_NAME="pull_request", HEAD_REPO="")
+
+    def test_without_the_list_a_pull_request_from_a_fork_passes_with_a_notice(self) -> None:
+        self.without_a_list(0, "notice", GITHUB_EVENT_NAME="pull_request", HEAD_REPO="other/repo", GITHUB_ACTOR="someone")
+
+    def test_without_the_list_a_pull_request_by_dependabot_passes_with_a_notice(self) -> None:
+        self.without_a_list(0, "notice", GITHUB_EVENT_NAME="pull_request", HEAD_REPO="our/repo", GITHUB_ACTOR="dependabot[bot]")
+
+    def test_with_the_list_a_fork_is_checked_like_any_other(self) -> None:
+        self.write("a.md", "zorblat\n")
+        self.assertEqual(self.run_guard(GITHUB_EVENT_NAME="pull_request", HEAD_REPO="other/repo").returncode, 1)
+
+    def test_a_file_with_a_nul_byte_that_is_no_known_binary_is_reported(self) -> None:
+        self.write("a.png", b"\0")
+        self.write("notes-vexo-1.csv", "zorblat\n".encode("utf-16"))
+        result = self.run_guard()
+        self.assertIn("::warning::notes-***.csv holds a NUL byte", result.stdout)
+        self.assertNotIn("a.png", result.stdout)
+        self.assert_silent(result)
+
     def test_a_line_that_is_no_usable_pattern_fails_by_its_number_only(self) -> None:
-        for bad in ("zorblat(", "zorblat|", "vexo*|x*"):
+        for bad in ("zorblat(", "zorblat|", "vexo*|x*", r"\b", ".", "zorblat{99999999999999999999}", "(" * 5000 + "zorblat" + ")" * 5000):
             result = self.run_guard("# list\n" + bad)
             self.assertEqual(result.returncode, 1, bad)
             self.assertIn("line 2 is not a usable", result.stdout)
@@ -139,6 +169,7 @@ class RepositoryTest(unittest.TestCase):
         text = "\n".join(line for line in WORKFLOW.read_text().splitlines() if not line.lstrip().startswith("#"))
         self.assertIn("CLIENT_NAME_PATTERNS: ${{ secrets.CLIENT_NAME_PATTERNS }}", text)
         self.assertNotIn("pull_request_target", text)
+        self.assertIn("HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}", text)
         self.assertIn("runs-on: ubuntu-latest", text)
         self.assertNotIn("self-hosted", text)
 

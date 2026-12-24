@@ -153,7 +153,7 @@ Accepted on the merge of the pull request that closes #1022. The pilot shop's ow
 AppSheet it replaces: AppSheet warns at once, under the box, when a typed price is not above the standard buying price; the
 new app only says so when the sale is refused, and only against cost, never a minimum profit. On 5 Dec 2026 at 16:27 IST the
 owner set a stricter rule: a sale must clear not just the cost but the cost plus a minimum profit that rises in steps as the
-item's cost does (a table of eleven bands, from 500 on the cheapest items to 60,000 above 1,000,000). Decision 5's "a sale
+item's cost does (a table of bands, from a small amount on the cheapest items to a much larger one on the dearest). Decision 5's "a sale
 whose unit price is not above the product's cost is refused... unless the user holds `retail.price.below_cost`" is replaced:
 
 - **A per business table of bands**, not constants in code: `retail_profit_bands` (tenant scoped, forced row-level security,

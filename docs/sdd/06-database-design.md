@@ -3161,7 +3161,7 @@ Built: migration `V158`. Two tables, forced row-level security with the standard
 `retail_profit_bands` (`bms_app` SELECT, INSERT, UPDATE, DELETE): `tenant_id`, `from_cost_minor bigint NOT NULL CHECK (>= 0)`,
 `min_profit_minor bigint NOT NULL CHECK (>= 0)`, primary key `(tenant_id, from_cost_minor)`. One row per band: the cost per piece it
 starts from and the minimum profit per piece it asks for; a band's reach is implied by the next band's start, so the table carries
-no "to" column. Empty for every tenant but the pilot shop, seeded with the owner's eleven bands by the migration. The whole list is replaced
+no "to" column. Empty for every tenant but the pilot shop, seeded with the owner's bands by the migration. The whole list is replaced
 together (`ProfitBandsService.update`), validated in Java, not by a database constraint: the bands must start at 0 (no gap before
 the first one, refused `profit_bands_gap`) and no two may start at the same cost (refused `profit_bands_overlap`).
 

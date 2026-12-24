@@ -2428,7 +2428,7 @@ picker says so), 27 (`DataPicker`), 30 (the live field error). Tests: `profit-ba
 
 ## The Beneficiary field is the shared data picker (issue #1030, pilot shop owner, ADR-138 amendment, FR-RET-102)
 
-The pilot shop's owner asked for the Expenses Beneficiary field to search and type as the Item field already does, with 137 names he
+The pilot shop's owner asked for the Expenses Beneficiary field to search and type as the Item field already does, with many names he
 could not otherwise find. `PartyPicker` (`frontend/src/areas/staff/retail/party-picker.tsx`) now moves onto `DataPicker`, exactly
 as the Item field: a 48px button that opens full screen on a phone (a card from 720px) listing every active beneficiary A to Z,
 typing narrows the list at once, case blind, matching anywhere in the name; a "No beneficiary" row stays at the top for the

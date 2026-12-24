@@ -13,13 +13,15 @@ matched too, those of binary files included. What a picture shows is not read.
 The log of a public repository is public, so a finding is a file and a line and nothing else: never the text found, never the
 pattern. In a path that itself holds a name, the name is shown as ***.
 
-With no list (a pull request from a fork gets no secret, and neither does Dependabot) it says so and passes; the run on main after
-the merge has the list. A line that is not a valid expression fails, named by its line number only.
+With no list it fails, so a secret that was deleted or emptied is noticed. Only a pull request from a fork or by Dependabot, which
+GitHub gives no secret, passes with a notice that nothing was checked; the run on main after the merge has the list. A line that is
+not a usable expression fails, named by its line number only.
 """
 import os
 import re
 import subprocess
 import sys
+import warnings
 
 # The only files that may hold a name: migrations a server has applied. Flyway checks their checksum, so an edit would stop every
 # server from starting (ADR-206). Nothing is ever added here for a new file: a new migration names no client.
@@ -33,9 +35,15 @@ APPLIED_MIGRATIONS = frozenset(
     )
 )
 
+# Ordinary text that names nobody: a pattern that matches it (a bare \b, .*, an empty alternative) would flag every file.
+HARMLESS = "The shop sold 24 pieces of soap_bar-2 today, paid by MoMo.\n"
+
+# Files with a NUL byte that hold no text to read. Any other file with one is reported, since its text was not checked.
+BINARY = frozenset("gif gz ico jar jpeg jpg mp3 mp4 otf pdf png ttf wav webm webp woff woff2 xlsx zip".split())
+
 
 def compiled(text: str) -> tuple[list[re.Pattern], list[int]]:
-    """The patterns, and the line numbers that are no usable pattern (not valid, or matching the empty text, so every line)."""
+    """The patterns, and the line numbers that are no usable pattern (not valid, or matching harmless text)."""
     patterns, bad = [], []
     for number, line in enumerate(text.splitlines(), 1):
         line = line.strip()
@@ -43,10 +51,10 @@ def compiled(text: str) -> tuple[list[re.Pattern], list[int]]:
             continue
         try:
             pattern = re.compile(line, re.IGNORECASE | re.MULTILINE)
-        except re.error:
+        except (re.error, OverflowError, RecursionError):
             bad.append(number)
             continue
-        if pattern.search(""):
+        if pattern.search("") or pattern.search(HARMLESS):
             bad.append(number)
         else:
             patterns.append(pattern)
@@ -58,14 +66,15 @@ def tracked() -> list[str]:
     return sorted(os.fsdecode(name) for name in out.split(b"\0") if name)
 
 
-def lines_with_a_name(path: str, patterns: list[re.Pattern]) -> list[int]:
+def lines_with_a_name(path: str, patterns: list[re.Pattern]) -> "list[int] | None":
+    """The lines that hold a name, or None for a file with a NUL byte, which is not read."""
     if os.path.islink(path):
         text = os.readlink(path)
     elif os.path.isfile(path):
         with open(path, "rb") as file:
             data = file.read()
         if b"\0" in data:
-            return []  # binary
+            return None
         text = data.decode("utf-8", errors="replace")
     else:
         return []  # a submodule, or deleted in the working tree
@@ -85,16 +94,29 @@ def escaped(text: str) -> str:
     return text
 
 
+def without_the_secret_by_design() -> bool:
+    """True for the runs GitHub gives no secret: a pull request from a fork, and one by Dependabot."""
+    if os.environ.get("GITHUB_EVENT_NAME") != "pull_request":
+        return False
+    head = os.environ.get("HEAD_REPO", "")
+    return bool(head) and head != os.environ.get("GITHUB_REPOSITORY") or os.environ.get("GITHUB_ACTOR") == "dependabot[bot]"
+
+
 def main() -> int:
+    warnings.simplefilter("ignore")  # a warning about a pattern may quote it
     patterns, bad = compiled(os.environ.get("CLIENT_NAME_PATTERNS", ""))
     if bad:
         print(f"::error::CLIENT_NAME_PATTERNS: line {', '.join(map(str, bad))} is not a usable regular expression "
-              "(not valid, or it matches the empty text). The line itself is not shown.")
+              "(not valid, or it matches ordinary text). The line itself is not shown.")
         return 1
     if not patterns:
-        print("::notice title=Client name guard did not check::CLIENT_NAME_PATTERNS is empty here (a pull request from a fork, or "
-              "the secret is not set), so no file was checked for client names. The run on main checks them once the secret is set.")
-        return 0
+        if without_the_secret_by_design():
+            print("::notice title=Client name guard did not check::A pull request from a fork or by Dependabot gets no secret, so no "
+                  "file was checked for client names. The run on main after the merge checks them.")
+            return 0
+        print("::error::CLIENT_NAME_PATTERNS is empty or not set, so no file was checked for client names. The maintainer sets the "
+              "secret from the list kept outside the repository (docs/sdd/10-cicd-pipeline.md, client-name-guard).")
+        return 1
     findings = 0
     files = tracked()
     for path in files:
@@ -104,7 +126,12 @@ def main() -> int:
         if shown != path:
             findings += 1
             print(f"::error::{escaped(shown)}: the path names a client or a client's staff (shown as ***).")
-        for line in lines_with_a_name(path, patterns):
+        lines = lines_with_a_name(path, patterns)
+        if lines is None:
+            if path.rpartition(".")[2].lower() not in BINARY:
+                print(f"::warning::{escaped(shown)} holds a NUL byte and is not a known binary type, so its text was not checked.")
+            continue
+        for line in lines:
             findings += 1
             print(f"::error file={escaped(shown)},line={line}::{escaped(shown)}:{line} names a client or a client's staff. Say what "
                   "they are instead (a pilot shop, a pilot lender, the owner), or use an invented name (AGENTS.md, Content boundary).")
