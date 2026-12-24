@@ -30,7 +30,7 @@ import tools.jackson.databind.ObjectMapper;
  * ({@code tenant_mismatch}); the session is not revoked ({@code session_revoked}, a primary key
  * lookup on every request, FR-IAM-08); the user is active. Permissions and branch scope are then
  * loaded from the role assignments, never from the token. The first request of a session is recorded on its row
- * ({@code first_used_at}, one write per rotation), which is how a refresh knows that the reply that carried this token
+ * ({@code first_used_at}, written once), which is how a refresh knows that the reply that carried this token
  * arrived (issue #1489, ADR-014).
  *
  * <p>Platform paths ({@code /api/v1/platform}) are served only on a host that names no tenant and

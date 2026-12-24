@@ -7,10 +7,17 @@ import com.rincoltech.bms.TestDatabase;
 import com.rincoltech.bms.testsupport.Api;
 import com.rincoltech.bms.testsupport.Api.Role;
 import com.rincoltech.bms.testsupport.Api.Session;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
@@ -179,6 +186,31 @@ class LostRefreshReplyIT extends IntegrationTest {
         assertThat(audits("core.auth.refresh_reply_lost")).isEqualTo(3);
     }
 
+    /** One cookie is good for three lost replies; sent once more it is a reuse, though nobody used what it gave out. */
+    @Test
+    void theFourthLostReplyOfOneCookieIsAReuse() {
+        for (int sent = 0; sent < 4; sent++) {
+            lostRefresh(first.refreshToken());
+        }
+        assertThat(audits("core.auth.refresh_reply_lost")).isEqualTo(3);
+
+        assertReuseEndsTheFamily(first.refreshToken());
+    }
+
+    /** The count is of one cookie: the next cookie of the session starts its own. */
+    @Test
+    void theNextCookieHasItsOwnCount() {
+        for (int sent = 0; sent < 3; sent++) {
+            lostRefresh(first.refreshToken());
+        }
+        ResponseEntity<JsonNode> arrived = api.refresh(first.refreshToken());
+        assertThat(me(access(arrived))).isEqualTo(HttpStatus.OK);
+        String next = api.refreshCookie(arrived);
+        lostRefresh(next);
+
+        assertThat(me(access(api.refresh(next)))).isEqualTo(HttpStatus.OK);
+    }
+
     /** A reply lost later in the same session is no different from the first one. */
     @Test
     void aReplyLostLaterInTheSessionIsRecoveredToo() {
@@ -340,6 +372,35 @@ class LostRefreshReplyIT extends IntegrationTest {
         assertReuseEndsTheFamily(first.refreshToken());
     }
 
+    /** The first use cannot be written: the request is not served, so no use goes unrecorded. The next one is served. */
+    @Test
+    void aRequestWhoseFirstUseCannotBeWrittenIsNotServed() {
+        ResponseEntity<JsonNode> arrived = api.refresh(first.refreshToken());
+        TestDatabase.owner().sql("""
+                        CREATE FUNCTION test_refuse_first_use() RETURNS trigger LANGUAGE plpgsql AS
+                        $$ BEGIN RAISE EXCEPTION 'test: the first use cannot be written'; END $$
+                        """).update();
+        try {
+            TestDatabase.owner()
+                    .sql("CREATE TRIGGER test_refuse_first_use BEFORE UPDATE OF first_used_at ON auth_sessions"
+                            + " FOR EACH ROW WHEN (NEW.user_id = '" + seller
+                            + "') EXECUTE FUNCTION test_refuse_first_use()")
+                    .update();
+
+            // A sign-out, so a request served all the same would show in the sessions.
+            assertThat(api.postForText("/api/v1/auth/logout", null, access(arrived))
+                            .getStatusCode()
+                            .is5xxServerError())
+                    .isTrue();
+            assertThat(current(seller)).isEqualTo(1);
+        } finally {
+            TestDatabase.owner()
+                    .sql("DROP FUNCTION test_refuse_first_use() CASCADE")
+                    .update();
+        }
+        assertThat(me(access(arrived))).isEqualTo(HttpStatus.OK);
+    }
+
     // ---- What ends a session still ends it ------------------------------------------------
 
     /** Sign out with the access token the page still holds: neither the old cookie nor the lost reply comes back. */
@@ -426,6 +487,101 @@ class LostRefreshReplyIT extends IntegrationTest {
         }
     }
 
+    /**
+     * The same race with its order fixed: the first use is written and not yet committed when the old cookie arrives. The
+     * refresh waits for it and then finds the session used; a check made before the wait would have replaced it.
+     */
+    @Test
+    void anOldCookieThatWaitsForTheFirstUseIsAReuse() throws Exception {
+        lostRefresh(first.refreshToken());
+        try (Connection use = TestDatabase.ownerDataSource().getConnection()) {
+            use.setAutoCommit(false);
+            onSuccessor(use, "first_used_at = now()");
+            CompletableFuture<ResponseEntity<JsonNode>> refresh =
+                    CompletableFuture.supplyAsync(() -> api.refresh(first.refreshToken()));
+            waitingOn(use);
+            use.commit();
+
+            assertThat(code(refresh.get(30, TimeUnit.SECONDS))).isEqualTo("session_revoked");
+        }
+        assertThat(live(seller)).isZero();
+    }
+
+    /** The other order: the replacement is not yet committed when the first request comes, which waits and is refused. */
+    @Test
+    void aFirstUseThatWaitsForTheReplacementIsRefused() throws Exception {
+        String arrived = access(api.refresh(first.refreshToken()));
+        try (Connection replacing = TestDatabase.ownerDataSource().getConnection()) {
+            replacing.setAutoCommit(false);
+            onSuccessor(replacing, "revoked_at = now(), revoked_reason = 'reply_lost'");
+            CompletableFuture<ResponseEntity<JsonNode>> use =
+                    CompletableFuture.supplyAsync(() -> api.get("/api/v1/me", arrived));
+            waitingOn(replacing);
+            replacing.commit();
+
+            assertThat(code(use.get(30, TimeUnit.SECONDS))).isEqualTo("session_revoked");
+        }
+    }
+
+    /**
+     * A sign-out that arrives while a refresh has written its new session and not committed it. The refresh is held at its
+     * audit row. Without the lock on the user's row the sign-out would wait on the old session, and miss the new one.
+     */
+    @Test
+    void aSignOutWaitsForARefreshAndEndsWhatItAdded() throws Exception {
+        assertThat(me(first.accessToken())).isEqualTo(HttpStatus.OK);
+        lostRefresh(first.refreshToken());
+        try (Connection held = TestDatabase.ownerDataSource().getConnection();
+                Statement statement = held.createStatement()) {
+            held.setAutoCommit(false);
+            statement.execute("LOCK TABLE audit_log IN SHARE MODE");
+            CompletableFuture<ResponseEntity<JsonNode>> refresh =
+                    CompletableFuture.supplyAsync(() -> api.refresh(first.refreshToken()));
+            int refreshing = waitingOn(held);
+            CompletableFuture<ResponseEntity<JsonNode>> signOut =
+                    CompletableFuture.supplyAsync(() -> api.post("/api/v1/auth/logout", null, first.accessToken()));
+            waitingOn(refreshing);
+            held.commit();
+
+            access(refresh.get(30, TimeUnit.SECONDS));
+            assertThat(signOut.get(30, TimeUnit.SECONDS).getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+        }
+        assertThat(live(seller)).isZero();
+    }
+
+    /** Writes to the seller's newest session, neither rotated nor revoked, in a transaction the test holds open. */
+    void onSuccessor(Connection connection, String set) throws SQLException {
+        try (PreparedStatement update = connection.prepareStatement("UPDATE auth_sessions SET " + set
+                + " WHERE user_id = ? AND rotated_at IS NULL AND revoked_at IS NULL")) {
+            update.setObject(1, seller);
+            assertThat(update.executeUpdate()).isEqualTo(1);
+        }
+    }
+
+    static int waitingOn(Connection connection) throws Exception {
+        try (Statement statement = connection.createStatement();
+                ResultSet pid = statement.executeQuery("SELECT pg_backend_pid()")) {
+            pid.next();
+            return waitingOn(pid.getInt(1));
+        }
+    }
+
+    /** The backend that waits on a lock the given backend holds, once there is one (10 seconds at most). */
+    static int waitingOn(int pid) throws InterruptedException {
+        for (int i = 0; i < 200; i++) {
+            List<Integer> waiting = TestDatabase.owner()
+                    .sql("SELECT pid FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid))")
+                    .param(pid)
+                    .query(Integer.class)
+                    .list();
+            if (!waiting.isEmpty()) {
+                return waiting.getFirst();
+            }
+            Thread.sleep(50);
+        }
+        throw new AssertionError("nothing waited on backend " + pid);
+    }
+
     /** The new cookie and the old one are refreshed together: whatever the order, the family is over. */
     @Test
     void theNewCookieAndTheOldOneRefreshedTogetherEndTheFamily() throws Exception {
@@ -485,6 +641,35 @@ class LostRefreshReplyIT extends IntegrationTest {
                 .params(action, operator)
                 .query(Long.class)
                 .single();
+    }
+
+    /** An operator's cookie is good for five minutes, not an hour. */
+    @Test
+    void aPlatformOperatorHasFiveMinutes() {
+        Api platform = Api.platform(http);
+        String login = Api.email("operator");
+        UUID operator = Api.platformUser(login);
+        Session session = platform.signIn(operator, login, Api.PASSWORD, null);
+        access(platform.refresh(session.refreshToken()));
+        rotatedEarlier(operator, "4 minutes");
+        access(platform.refresh(session.refreshToken()));
+        rotatedEarlier(operator, "2 minutes");
+
+        assertThat(code(platform.refresh(session.refreshToken()))).isEqualTo("session_revoked");
+        assertThat(platformAudits("core.auth.refresh_token_reused", operator)).isEqualTo(1);
+        assertThat(TestDatabase.owner()
+                        .sql("SELECT count(*) FROM platform_sessions WHERE platform_user_id = ? AND revoked_at IS NULL")
+                        .param(operator)
+                        .query(Long.class)
+                        .single())
+                .isZero();
+    }
+
+    static void rotatedEarlier(UUID operator, String interval) {
+        TestDatabase.owner()
+                .sql("UPDATE platform_sessions SET rotated_at = rotated_at - ?::interval WHERE platform_user_id = ?")
+                .params(interval, operator)
+                .update();
     }
 
     /** The same rules on the platform console: a lost reply is recovered, a used one makes the old cookie a reuse. */

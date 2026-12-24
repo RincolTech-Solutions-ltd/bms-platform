@@ -283,8 +283,8 @@ key waits while any attempt under it waits).
 
 ## Amendment of 2026-12-24 (issue #1489): a refresh whose reply was lost can be sent again
 
-**Context.** In 14 days, 9 sessions of a pilot shop ended as `rotation_reuse`: 3 within 30 seconds of the rotation, 3 within
-2 minutes, 3 later. The server had rotated the token, but the page was reloaded or closed, or the signal dropped, before the
+**Context.** In 14 days, 9 sessions of a pilot shop ended as `rotation_reuse`. Time from the last rotation to the
+reuse: six under 1 minute, then about 6 minutes, 39 minutes and 2 hours 17 minutes. The server had rotated the token, but the page was reloaded or closed, or the signal dropped, before the
 reply arrived. The browser still held the old cookie, sent it again, and the server took it for a stolen one. The browser lock
 of issue #1348 cannot help: a page that is gone gives up its lock, and its reply is lost all the same. The amendment of issue
 #1348 left a server window out as not needed. That was wrong.
@@ -295,10 +295,13 @@ of issue #1348 cannot help: a page that is gone gives up its lock, and its reply
    another takes its place, so one successor lives at a time. Used means its refresh token was exchanged, or one request came
    with its access token. From the first use on, the old token is a reuse and ends the family, as before.
 2. **The first use is recorded.** The authentication filter sets `first_used_at` on the session row at the first request made
-   with its access token, before the request is served: one small write per rotation, not per request. Without it a thief with
+   with its access token, before the request is served: written once per session, not per request (of requests sent together the first writes, the rest
+   wait for it and write nothing). When it cannot be written the request is not served. Without it a thief with
    the old cookie could take over a session its owner was working in, unnoticed until the owner's next refresh.
-3. **Only the direct predecessor, for one hour.** The rotated row names its successor (`replaced_by`); an older token is always a
-   reuse. The hour counts from the first rotation, so sending the token again never extends it. It is a second limit: what
+3. **Only the direct predecessor, for one hour, three times.** The rotated row names its successor (`replaced_by`); an older token is always a
+   reuse. The hour counts from the first rotation, so sending the token again never extends it. Eight of the nine measured cases fall
+   within it. One token is accepted again at most three times (`lost_replies`, counted under the row's lock, so requests sent together
+   cannot pass it); the next time is a reuse. That bounds the rows a token can write, since `/auth/refresh` has no throttle. Both are second limits: what
    protects the session is point 1. An unused successor means that the old token is still the newest one anybody has worked
    with, no more useful to a thief than before the rotation.
 4. **A successor revoked as lost that is presented after all is a reuse.** Its reply did reach somebody, so two holders exist, and
@@ -311,7 +314,8 @@ of issue #1348 cannot help: a page that is gone gives up its lock, and its reply
    `UPDATE` of the successor's row, so only one of them can succeed. Sign-out of one session now locks the user's row first too: a refresh running at the same moment
    could add a session the sign-out did not see.
 8. **Audited** as `core.auth.refresh_reply_lost` with the family. A reuse stays `core.auth.refresh_token_reused`, written once per family ended.
-9. **Platform operators have the same rules** (`platform_sessions`), inside their 2 idle hours.
+9. **Platform operators have the same rules** (`platform_sessions`) for five minutes, not an hour: no operator is known to have been
+   signed out this way, and their sessions are worth more to a thief.
 
 **Two holders of one cookie.**
 
@@ -320,22 +324,31 @@ of issue #1348 cannot help: a page that is gone gives up its lock, and its reply
 | The person works with the new session, the thief sends the old cookie | Reuse: the family ends |
 | The thief refreshes first and works, the person sends the old cookie | Reuse: the family ends |
 | The thief refreshes first and waits, the person sends the old cookie | The person goes on; what the thief holds is dead, and showing its cookie ends the family |
-| The thief sends the old cookie before the person has used the new session | The thief gets a session; the person's next request is refused, the app refreshes, and that ends the family |
-| The person's reply was lost and only the thief sends the old cookie, within the hour | The thief gets a session until the person next opens the app, which ends the family. The same as a cookie stolen before its rotation; before this amendment that attempt ended the family |
+| The thief sends the old cookie before the person has used the new session | **New.** The thief gets a session; the person's next request is refused, the app refreshes, and that ends the family |
+| The person's reply was lost and only the thief sends the old cookie, within the limit | **New.** The thief gets a session until the person next opens the app, which ends the family. The same as a cookie stolen before its rotation |
+
+In the two rows marked new, the thief's attempt ended the family at once before this amendment. Row 4 needs no lost reply, only an answer not used
+yet. **The upper bound:** the thief is found out by the person's next request or refresh from that browser. If that browser never comes
+back, the thief goes on by ordinary rotation until the family's absolute limit, 90 days from the sign-in for staff and 12 hours for
+operators, unless the session is ended another way (sign out everywhere, an administrator, a password reset). That is also the bound for a cookie stolen before its rotation.
 
 **Alternatives.** Accept the old token for some seconds whatever happened to its successor (common, simpler, no migration): it lets a thief
 in beside a working session. Give the same successor back: only its hash is stored, and storing the token itself
 would be worse than the fault. Have the app confirm each new cookie: one more call that can be lost the same way.
 Fix it in the app alone: the cookie is `HttpOnly` and the page that asked is gone.
 
-**What still ends a session.** A reply lost and the app opened again more than an hour later; an old request that reaches the
+**What still ends a session.** A reply lost and the app opened again more than an hour later (one of the nine measured cases; five minutes for an operator); a fourth lost reply of one cookie; an old request that reaches the
 server after a newer one, when the newer one's answer was already used or is the one replaced; two tabs refreshing together in a browser with no Web Locks API, when the first
 has used its session before the second asks; a token rotated by the release before this one.
 
-**Consequences.** Migration `V198` adds `first_used_at` and `replaced_by` to both session tables and the reason `reply_lost`. Watch for: how
+**Consequences.** Migration `V198` adds `first_used_at`, `replaced_by` and `lost_replies` to both session tables and the reason `reply_lost`.
+While two versions of the api run side by side (a deploy or a rollback, ADR-083), the old one records no first use: a session the new one gave out and
+that was used only on the old one still looks unused, so the old cookie is accepted until that session's next request to the new one. One
+successor lives at a time all the same, and the person's next request finds a thief out. Watch for: how
 often `core.auth.refresh_reply_lost` is written, and whether `rotation_reuse` goes on for honest people after an hour; the
-length is one constant (`AuthFlow.LOST_REPLY`). A new way to authenticate with an access token must go through the filter, or its
+lengths are `StaffAccounts.lostReplyLimit` and `PlatformAccounts.lostReplyLimit`, the cap is `AuthFlow.MAX_LOST_REPLIES`. A new way to authenticate with an access token must go through the filter, or its
 use is not recorded.
 
-**Tests.** `LostRefreshReplyIT` (each point and each row of the table but the last, the races of the first use, of the new cookie and of a sign-out against the old cookie, and
-an operator), `AuthConcurrencyIT` (one token sent 8 times at once leaves one session), `StaffAuthIT` (reuse as before).
+**Tests.** `LostRefreshReplyIT` (each point and each row of the table but the last, the races of the first use, of the new cookie and of a sign-out against the old cookie, the first use and the sign-out also
+with their order fixed by a held lock, a first use that cannot be written, and an operator), `AuthConcurrencyIT` (one token sent 4 times at once leaves one session,
+8 times ends the family after the fourth answer), `PasswordResetIT` (a reset after a lost reply), `SessionLimitsTest` (both limits), `StaffAuthIT` (reuse as before).

@@ -355,6 +355,23 @@ class PasswordResetIT extends IntegrationTest {
         assertThat(complete(second, NEW_PASSWORD).getStatusCode()).isEqualTo(HttpStatus.OK);
     }
 
+    /** Issue #1489: a refresh whose reply was lost, then a reset: neither the old cookie nor the lost one comes back. */
+    @Test
+    void aResetAfterALostRefreshReplyEndsTheSession() {
+        String email = Api.email("cashier");
+        UUID userId = user(email, "cashier");
+        Session before = api.signIn(userId, email, Api.PASSWORD, null);
+        String lost = api.refreshCookie(api.refresh(before.refreshToken()));
+        request(email);
+        assertThat(complete(tokenOf(emailedLink(email)), NEW_PASSWORD).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+
+        assertThat(api.refresh(before.refreshToken()).getBody().get("code").asString())
+                .isEqualTo("session_revoked");
+        assertThat(api.refresh(lost).getBody().get("code").asString()).isEqualTo("session_revoked");
+        assertThat(audits("core.auth.refresh_reply_lost", userId)).isZero();
+    }
+
     /** FR-IAM-15: a link lives one hour. */
     @Test
     void anExpiredLinkIsRefusedAndChangesNothing() {

@@ -46,10 +46,10 @@ class AuthFlow {
     static final Duration LOCK = Duration.ofMinutes(15);
 
     /**
-     * How long after a rotation its refresh token may still be sent again, while nobody has used what the rotation gave out
-     * (issue #1489, ADR-014). Counted from the first rotation, so sending it again never makes it longer.
+     * How many times one refresh token may be sent again after lost replies (issue #1489, ADR-014); the next time is a reuse.
+     * Bounds the rows one token can write, and the tries of whoever holds it.
      */
-    static final Duration LOST_REPLY = Duration.ofHours(1);
+    static final int MAX_LOST_REPLIES = 3;
 
     private final Passwords passwords;
     private final AccessTokens tokens;
@@ -491,7 +491,8 @@ class AuthFlow {
      * family is revoked, audited, and the caller signs in again.
      *
      * <p>One exception (issue #1489, ADR-014): the browser never got the reply (the page was reloaded, the signal dropped) and
-     * sends the token it still holds. For {@link #LOST_REPLY} after the rotation, and only while its successor was never used,
+     * sends the token it still holds. For {@link Accounts#lostReplyLimit} after the rotation, at most
+     * {@link #MAX_LOST_REPLIES} times, and only while its successor was never used,
      * neither refreshed nor its access token seen, the successor is revoked and another takes its place, with the same idle
      * and absolute expiry. So one successor lives at a time, and the first use of it settles who holds the session: after
      * that the old token is a reuse. A successor revoked this way that is presented after all is a reuse too, since its
@@ -557,15 +558,16 @@ class AuthFlow {
     }
 
     /**
-     * Revokes the unused successor of a token rotated within {@link #LOST_REPLY} and returns its idle expiry; {@code null}, with
+     * Revokes the unused successor of a token rotated within {@link Accounts#lostReplyLimit} and returns its idle expiry; {@code null}, with
      * nothing changed, when the token is a reuse. A row rotated by a release before issue #1489 names no successor and is
-     * always a reuse: whether its successor was used is not known.
+     * always a reuse: whether its successor was used is not known. The count is read under the row's lock and raised in the same
+     * transaction, so requests sent together cannot pass the cap.
      */
     private static Instant retireLostSuccessor(Accounts accounts, SessionStore.Row row, Instant now) {
-        boolean inTime = now.isBefore(row.rotatedAt().plus(LOST_REPLY))
+        boolean inTime = now.isBefore(row.rotatedAt().plus(accounts.lostReplyLimit()))
                 && now.isBefore(row.idleExpiresAt())
                 && now.isBefore(row.expiresAt());
-        if (!inTime || row.replacedBy() == null) {
+        if (!inTime || row.replacedBy() == null || row.lostReplies() >= MAX_LOST_REPLIES) {
             return null;
         }
         return accounts.sessions().retireUnused(row.replacedBy(), now).orElse(null);

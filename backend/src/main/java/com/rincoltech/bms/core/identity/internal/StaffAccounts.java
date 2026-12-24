@@ -83,6 +83,12 @@ class StaffAccounts implements Accounts {
         return Duration.ofDays(90);
     }
 
+    /** One hour: of the nine cases measured in a pilot shop, eight came back within it (issue #1489, ADR-014). */
+    @Override
+    public Duration lostReplyLimit() {
+        return Duration.ofHours(1);
+    }
+
     @Override
     public Optional<Account> byLogin(String login) {
         if (login == null || login.isBlank()) {

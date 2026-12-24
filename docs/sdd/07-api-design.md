@@ -103,7 +103,8 @@ side.
 2. Verify the access token signature and expiry.
 3. `tid` equals the host's tenant, else 401 `tenant_mismatch`.
 4. Session `sid` is not revoked (a primary key lookup in `auth_sessions`; there is no Redis,
-   ADR-008), else 401 `session_revoked` (FR-IAM-08).
+   ADR-008), else 401 `session_revoked` (FR-IAM-08). The first request of a session is recorded on its row (`first_used_at`,
+   written once) before it is served; if that cannot be written the request fails (issue #1489, ADR-014).
 5. User status is `active`.
 6. Tenant not `suspended` for state-changing methods, else 423 `tenant_suspended`. Staff sign-in,
    MFA, refresh and sign-out stay open so staff can still read and export (FR-TEN-06).
@@ -456,7 +457,7 @@ port (8081), which is never published outside the container network.
 | POST | `/auth/member/otp/verify` | public | `{phone, code}` returns a short-lived `pin_setup_token` (P2) |
 | POST | `/auth/member/pin` | public (pin_setup_token) | Sets PIN, returns tokens (P2) |
 | POST | `/auth/member/login` | public | `{phone, pin}` (P2) |
-| POST | `/auth/refresh` | refresh cookie | Rotates refresh token. The same cookie may be sent again within an hour when the reply was lost, until the session it gave out is first used; after that it is a reuse, 401 `session_revoked` (#1489, ADR-014). FR-IAM-07 |
+| POST | `/auth/refresh` | refresh cookie | Rotates refresh token. The same cookie may be sent again within an hour (an operator: five minutes), three times at most, when the reply was lost, until the session it gave out is first used; after that it is a reuse, 401 `session_revoked` (#1489, ADR-014). FR-IAM-07 |
 | POST | `/auth/logout` | authenticated staff | Revokes the session family; clears the cookie |
 | POST | `/auth/logout-everywhere` | authenticated staff | **Built (#647).** Sign out everywhere: revokes every session of the caller, this one included (`revoked_reason = sign_out`); clears the cookie; 204. Audited `core.auth.signed_out_everywhere` with `sessions_ended`. Allowed for a suspended business. FR-IAM-07, ADR-014 |
 | GET | `/me` | authenticated staff | User, roles, permissions, `permission_scopes` (per permission key `{all_branches, branch_ids}`, so a screen offers only the branches where its permission is held, ADR-017), `all_branches`, the open branches to switch between (each with `stocks_goods` and `sells_goods`; a closed branch is not listed, a branch that keeps no goods or a Store is listed but is not the default, ADR-041, ADR-048), the default branch, MFA state (`mfa_enabled`; `mfa_required`: must have a factor to sign in now; `mfa_due_by`: the deadline of the tenant's two-step policy for a covered user who has no factor yet and is inside the grace period, else null; `two_step_policy`: `off`, `roles` or `everyone`; `tenant_timezone`: the business's zone, in which `mfa_due_by` is a day's end, ADR-046), `tenant_currency` (the business's currency, which the lending forms type and show money in before the record they make carries one, issue #289) and unused recovery codes. Also `tours`: the guided tours the user finished or dismissed, by tour id (FR-IAM-14), and `salespeople_see_savings_amount`: the Owner's savings switch, so the PWA offers the Savings screen to a seller without the till only while it is on (issue #799, ADR-115). `require_change_reasons`: true only while the Owner asks for a reason when something changes (default false), else the PWA shows each reason box as an optional note (issue #1042, ADR-148, FR-RET-106). FR-BR-03 |

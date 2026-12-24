@@ -2358,8 +2358,8 @@ and delete it later: a commit is permanent.
   `layout/loan-pages.layout.test.ts`, `InsightsGoldenIT`, `LoanDecisionIT`, `LendingSeedIT`.
 
 - **Built (a refresh whose reply was lost no longer signs the person out, issue #1489, ADR-014 amendment):** migration `V198`
-  (`first_used_at`, `replaced_by` and the reason `reply_lost` on `auth_sessions` and `platform_sessions`), no API change. `AuthFlow.refresh`
-  accepts the direct predecessor for one hour while its successor was never used, and replaces the successor; anything else stays a
+  (`first_used_at`, `replaced_by`, `lost_replies` and the reason `reply_lost` on `auth_sessions` and `platform_sessions`), no API change. `AuthFlow.refresh`
+  accepts the direct predecessor for one hour (an operator: five minutes), three times at most, while its successor was never used, and replaces the successor; anything else stays a
   reuse. `AuthenticationFilter` records the first request of each session. Tests: `LostRefreshReplyIT`, `AuthConcurrencyIT`.
 
 - **Built (back to the screen after a sign-in, the typed supplier name kept, one refresh at a time across tabs, issue

@@ -30,6 +30,7 @@ final class SessionStore {
             Instant idleExpiresAt,
             Instant rotatedAt,
             UUID replacedBy,
+            int lostReplies,
             Instant revokedAt,
             String revokedReason) {}
 
@@ -104,24 +105,25 @@ final class SessionStore {
                 .update();
     }
 
-    /** The row's successor was lost with its reply and {@code successor} stands in its place; {@code rotated_at} stays. */
+    /** The row's successor was lost with its reply and {@code successor} stands in its place, counted; {@code rotated_at} stays. */
     void replaceSuccessor(UUID id, UUID successor) {
-        jdbc.sql("UPDATE " + table + " SET replaced_by = ? WHERE id = ?")
+        jdbc.sql("UPDATE " + table + " SET replaced_by = ?, lost_replies = lost_replies + 1 WHERE id = ?")
                 .params(successor, id)
                 .update();
     }
 
     /**
-     * Records the first use of a session's access token. False when the session has been revoked. One statement against
-     * {@link #retireUnused}: whichever commits first, the other finds the row changed, so a successor is never both used and
-     * replaced.
+     * Records the first use of a session's access token. False when the session has been revoked. Requests sent together may
+     * all come here: the first writes, the others wait for it, find the value set and write nothing. One conditional statement
+     * against {@link #retireUnused}: whichever commits first, the other finds the row changed, so a successor is never both used
+     * and replaced.
      */
     boolean markUsed(UUID id, Instant at) {
-        return jdbc.sql("UPDATE " + table
-                                + " SET first_used_at = COALESCE(first_used_at, ?) WHERE id = ? AND revoked_at IS NULL")
-                        .params(Timestamp.from(at), id)
-                        .update()
-                > 0;
+        int written = jdbc.sql("UPDATE " + table
+                        + " SET first_used_at = ? WHERE id = ? AND first_used_at IS NULL AND revoked_at IS NULL")
+                .params(Timestamp.from(at), id)
+                .update();
+        return written > 0 || byId(id).filter(row -> row.revokedAt() == null).isPresent();
     }
 
     /**
@@ -153,7 +155,7 @@ final class SessionStore {
 
     private String select() {
         return "SELECT id, " + userColumn + " AS user_id, family_id, expires_at, idle_expires_at, rotated_at,"
-                + " replaced_by, revoked_at, revoked_reason FROM " + table;
+                + " replaced_by, lost_replies, revoked_at, revoked_reason FROM " + table;
     }
 
     private Row map(ResultSet rs, int n) throws SQLException {
@@ -165,6 +167,7 @@ final class SessionStore {
                 instant(rs.getTimestamp("idle_expires_at")),
                 instant(rs.getTimestamp("rotated_at")),
                 rs.getObject("replaced_by", UUID.class),
+                rs.getInt("lost_replies"),
                 instant(rs.getTimestamp("revoked_at")),
                 rs.getString("revoked_reason"));
     }

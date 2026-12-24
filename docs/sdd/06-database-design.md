@@ -973,8 +973,9 @@ bound business only, by `tenant_referrals_mine()`.
 `revoked_at timestamptz`, `revoked_reason text` [`sign_out`, `rotation_reuse`,
 `user_deactivated`, `admin`, `mfa_reset`, `password_reset` (added by the migration of #320), `two_step_required` (added by
 `V67`: a session not renewed because its holder must have two-step sign-in and has none, ADR-046), `reply_lost` (`V198`)], `ip inet`, `user_agent text`,
-and since `V198` (issue #1489, ADR-014) `first_used_at timestamptz`, the first request made with the session's access token, and `replaced_by uuid`,
-the session a rotation gave out in its place (no foreign key: both rows are written in one transaction). A successor never used can be
+and since `V198` (issue #1489, ADR-014) `first_used_at timestamptz`, the first request made with the session's access token, `replaced_by uuid`,
+the session a rotation gave out in its place (no foreign key: both rows are written in one transaction), and `lost_replies integer NOT NULL
+DEFAULT 0`, how often its token was sent again after a lost reply (three at most). A successor never used can be
 replaced when its reply was lost; it is then revoked as `reply_lost`.
 Sign out everywhere writes `sign_out` on every session of the user and an administrator's sign-out of one staff member's
 devices writes `admin` (issue #647, no migration); the audit row tells them apart.

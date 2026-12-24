@@ -183,7 +183,7 @@ export const REFRESH_LOCK_HOLD_MS = 15_000;
  * The rotation call itself, ended after REFRESH_LOCK_HOLD_MS (review of #1350): a hidden tab's timers are throttled, so the cap
  * on the lock alone could hold it for a minute; the network call ends with it. An ended call reads as no answer at all
  * (`refreshFailedOffline`), as a dropped one always has. A rotation the server still took after it ended leaves this tab with
- * the old cookie; the server accepts it once more within the hour, since nobody used what that rotation gave (issue #1489).
+ * the old cookie; the server accepts it again for a limited time, since nobody used what that rotation gave (issue #1489).
  */
 let rotating: AbortController | null = null;
 function rotation(): Promise<Response> {
