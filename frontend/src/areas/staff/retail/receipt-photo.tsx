@@ -104,7 +104,7 @@ export function ReceiptPhotoChoice({ id, file, onChange, onRefused }: { id: stri
   };
   return (
     <div className="photo-choice receipt-photo-choice" role="group" aria-label="Receipt photo" data-testid={id}>
-      {preview && <img className="rt-photo" src={preview} alt="The receipt photo chosen" width={64} height={64} style={{ objectFit: 'cover', borderRadius: 6 }} />}
+      {preview && <img className="rt-photo" src={preview} alt="The receipt photo chosen" width={64} height={64} style={{ objectFit: 'cover', borderRadius: 'var(--radius-plain)' }} />}
       <p className="cluster">
         <label className="btn" htmlFor={`${id}-file`}>
           <input id={`${id}-file`} type="file" accept={PHOTO_TYPES} className="visually-hidden" onChange={pick} />
@@ -146,7 +146,7 @@ export function ReceiptPhoto({ kind, recordId, has, canAdd }: { kind: ReceiptKin
     return (
       <>
         <button type="button" className="btn-ghost receipt-photo-open" aria-label="Open the receipt photo" onClick={() => setOpen(true)} data-testid={`receipt-photo-${id}`}>
-          <img className="rt-photo" src={url} alt="Receipt photo" width={48} height={48} style={{ objectFit: 'cover', borderRadius: 6 }} />
+          <img className="rt-photo" src={url} alt="Receipt photo" width={48} height={48} style={{ objectFit: 'cover', borderRadius: 'var(--radius-plain)' }} />
           Receipt photo
         </button>
         <Sheet open={open} onClose={() => setOpen(false)} title="Receipt photo" tall>

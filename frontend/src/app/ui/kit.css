@@ -1,6 +1,6 @@
 /*
  * The component kit (#520, docs/ui-rules.md): the shared controls every screen moves onto in phase 3, one section each. Each
- * reads the tokens of ../theme.css only, keeps to the two radii (--radius, --radius-lg) and the two shadows (--shadow-sm,
+ * reads the tokens of ../theme.css only, keeps to the corner tokens (--radius-control, --radius-container, --radius-sheet) and the two shadows (--shadow-sm,
  * --shadow-lg), gives every target 48px (--tap), and moves only by transform and opacity on the one ease-out curve. The
  * components are in this folder (Segmented.tsx and the rest) and are shown together on /staff/kit.
  */
@@ -16,7 +16,7 @@
   max-width: 100%;
   padding: var(--space-1);
   margin: 0 var(--space-3) var(--space-4) 0;
-  border-radius: var(--radius);
+  border-radius: var(--radius-control);
   background: var(--color-neutral-tint);
 }
 
@@ -55,7 +55,7 @@
 .segmented-equal > button {
   flex: 1 1 4rem;
   min-width: min-content;
-  padding: var(--space-1);
+  padding: var(--space-1) var(--space-2);
   line-height: 1.3;
 }
 
@@ -100,7 +100,7 @@
   }
 }
 
-/* Stepper: minus and plus as 48px squares either side of the number, which is centred and tabular so it does not jitter as
+/* Stepper: minus and plus as 48px circles either side of the number, which is centred and tabular so it does not jitter as
    it changes. In a row of fields (the Sale screen's .rt-row) it keeps its own width and the next field wraps under it when the
    two do not fit, so on a 360px phone the price never covers the plus. */
 .stepper-field {
@@ -121,6 +121,7 @@
 }
 
 .stepper > input {
+  padding-inline: var(--space-2);
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
@@ -203,7 +204,7 @@
 .money-input-currency {
   position: absolute;
   top: 50%;
-  left: 12px;
+  left: 16px;
   transform: translateY(-50%);
   color: var(--color-text-muted);
   font-size: var(--text-base);
@@ -211,7 +212,7 @@
 }
 
 .money-input > input {
-  padding-left: calc(20px + 2rem);
+  padding-left: calc(24px + 2rem);
   font-weight: var(--weight-semibold);
   font-variant-numeric: tabular-nums;
 }
@@ -220,7 +221,7 @@
 .ui-card {
   margin-bottom: var(--space-4);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-container);
   background: var(--color-surface);
   box-shadow: var(--shadow-sm);
   overflow: hidden;
@@ -380,7 +381,7 @@ button.list-row:focus-visible {
   flex-direction: column;
   width: min(100%, 520px);
   max-height: 85vh;
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-sheet);
   background: var(--color-surface);
   color: var(--color-text);
   box-shadow: var(--shadow-lg);
@@ -455,7 +456,7 @@ button.list-row:focus-visible {
   .sheet-panel {
     width: 100%;
     max-height: 90vh;
-    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
     padding-bottom: env(safe-area-inset-bottom);
     animation-name: kit-sheet-up;
   }
@@ -474,7 +475,7 @@ button.list-row:focus-visible {
     display: block;
     width: 40px;
     height: 4px;
-    border-radius: var(--radius);
+    border-radius: var(--radius-control);
     background: var(--color-border-strong);
     transform: translateX(-50%);
   }
@@ -584,7 +585,7 @@ button.list-row:focus-visible {
   display: block;
   width: 60%;
   height: 14px;
-  border-radius: var(--radius);
+  border-radius: var(--radius-plain);
   background: var(--color-neutral-tint);
 }
 
@@ -964,9 +965,9 @@ button.list-row:focus-visible {
   align-items: center;
   min-height: var(--tap);
   margin-top: 6px;
-  padding: 0 var(--space-3);
+  padding: 0 var(--space-4);
   border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius);
+  border-radius: var(--radius-control);
   background: var(--color-surface);
   font-size: var(--text-base);
   font-variant-numeric: tabular-nums;
@@ -1001,9 +1002,9 @@ button.list-row:focus-visible {
   gap: 0 var(--space-3);
   min-height: var(--tap);
   margin: var(--space-3) 0;
-  padding: 0 var(--space-3);
+  padding: 0 var(--space-4);
   border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius);
+  border-radius: var(--radius-control);
   background: var(--color-surface);
 }
 
@@ -1201,7 +1202,7 @@ button.period-days {
   min-height: var(--tap);
   padding: var(--space-2) var(--space-4);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-control);
   background: var(--color-surface);
   color: var(--color-text);
   font-weight: var(--weight-semibold);

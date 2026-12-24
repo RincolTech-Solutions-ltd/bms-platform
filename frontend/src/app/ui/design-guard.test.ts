@@ -373,10 +373,41 @@ describe('design guard, the rules the kit holds every screen to', () => {
   const kit = code('app/ui/kit.css');
   const rule = (selector: string) => kit.match(new RegExp(`\\n${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{([^}]*)\\}`))?.[1] ?? '';
 
-  // Rule 4: two radii and two shadows. The kit keeps to --radius and --radius-lg, --shadow-sm and --shadow-lg.
-  it('the kit uses the two radii and the two shadows only', () => {
-    const radii = [...kit.matchAll(/border-radius:\s*([^;]+);/g)].flatMap(([, v]) => (v as string).split(/\s+/));
-    expect(new Set(radii)).toEqual(new Set(['var(--radius)', 'var(--radius-lg)', '0']));
+  // Rule 4: corners say what a box is (issue #1521), through four tokens of theme.css and nothing else: no raw length, in any
+  // stylesheet or inline style. 0 is a full width row of a list, 50% a dot or a round picture, inherit the box round it.
+  const RADII = ['var(--radius-control)', 'var(--radius-container)', 'var(--radius-sheet)', 'var(--radius-plain)'];
+  it.each(allStylesheets.map((f) => relative(SRC, f)))('%s takes every corner from the four corner tokens', (file) => {
+    const radii = [...code(file).matchAll(/border(?:-[a-z]+)*-radius:\s*([^;}]+)/g)]
+      // A box a few steps inside another takes its curve less the steps between them.
+      .flatMap(([, v]) => (v as string).trim().replace(/calc\((var\(--radius-[a-z]+\)) - var\(--space-\d\)\)/g, '$1').split(/\s+/));
+    expect(radii.filter((v) => ![...RADII, '0', '50%', 'inherit'].includes(v)), file).toEqual([]);
+  });
+
+  it.each(components.map((f) => relative(SRC, f)))('%s rounds no corner by a length of its own', (file) => {
+    const inline = [...code(file).matchAll(/border\w*Radius:\s*([^,}]+)/g)].map(([, v]) => (v as string).trim().replace(/^'|'$/g, ''));
+    expect(inline.filter((v) => !RADII.includes(v)), file).toEqual([]);
+  });
+
+  it('defines the four corner tokens and no other, a control as half the tallest one-line control', () => {
+    const tokens = [...code('app/theme.css').matchAll(/(--radius[\w-]*):\s*([^;]+);/g)].map(([, name, value]) => [name, value]);
+    expect(tokens).toEqual([['--radius-control', '28px'], ['--radius-container', '20px'], ['--radius-sheet', '24px'], ['--radius-plain', '8px']]);
+  });
+
+  it('draws controls as pills, boxes softly rounded, and a sheet by its own token', () => {
+    const at = (file: string, selector: string) => [...code(file).matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .filter(([, s]) => (s as string).split(/,(?![^(]*\))/).some((one) => one.trim() === selector))
+      .map(([, , body]) => (body as string).match(/border-radius:\s*([^;]+);/)?.[1]).filter(Boolean).at(-1);
+    for (const [file, selector] of [['buttons', 'button'], ['forms', 'select'], ['kit', '.segmented'], ['search', '.ip-open'], ['search', '.ip-field-beside'], ['feedback', '.badge'], ['navigation', '.side-menu-links a']] as const) {
+      expect(at(`app/ui/${file}.css`, selector), selector).toBe('var(--radius-control)');
+    }
+    for (const [file, selector] of [['kit', '.ui-card'], ['forms', 'textarea'], ['forms', 'fieldset'], ['feedback', '.alert'], ['search', '.cb-pop'], ['daily', '.line-cards']] as const) {
+      expect(at(`app/ui/${file}.css`, selector), selector).toBe('var(--radius-container)');
+    }
+    for (const selector of ['dialog', '.sheet']) expect(at('app/ui/surfaces.css', selector), selector).toBe('var(--radius-sheet)');
+  });
+
+  // Rule 4: two shadows. The kit keeps to --shadow-sm and --shadow-lg.
+  it('the kit uses the two shadows only', () => {
     // The focus ring is not a depth: it is the keyboard ring, put back where a reset removed it.
     const shadows = [...kit.matchAll(/box-shadow:\s*([^;]+);/g)].flatMap(([, v]) => (v as string).split(/,\s*/)).filter((v) => v !== 'var(--focus-ring)');
     expect(new Set(shadows)).toEqual(new Set(['none', 'var(--shadow-sm)', 'var(--shadow-lg)']));

@@ -18,7 +18,15 @@ back to what opened it.
 1. No coloured stripe on any edge of a card, alert, toast or tile.
 2. No purple or indigo default, no gradients on text, buttons or backgrounds, no glow, no glassmorphism.
 3. No emoji as icons. One icon set (`frontend/src/components/icons.tsx`) at one stroke weight, and icons only where they add meaning.
-4. At most 2 shadow levels and 2 radius values.
+4. At most 2 shadow levels. Corners say what a box is (issue #1521), through four tokens of `theme.css` and nothing else:
+   - `--radius-control`: a button, a one-line field, a select, a chip, a tag, a count, a segmented control and its chosen part,
+     a menu button, the active menu item. On one line it is a pill, and a 48px square button is a circle. The token is half of
+     56px, the tallest one-line control, so words that wrap to more lines never make a tall pill.
+   - `--radius-container` (20px): a card, a folded row's box, a choice row, an alert, a box for many lines of text, a menu, a picker.
+   - `--radius-sheet` (24px): a sheet or a dialog.
+   - `--radius-plain` (8px): what is no control and no card, such as a table, a picture, a logo or the receipt on screen.
+   A full width row of a list is square inside its rounded box. A button inside a box (Scan, the camera, Clear) shares the
+   outline of the box, and the focus ring goes round the whole box. A list of cards has no frame of its own round them.
 5. Content is left aligned. Only empty states and success states are centred.
 
 ## Actions

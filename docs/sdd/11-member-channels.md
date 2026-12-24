@@ -88,7 +88,7 @@ page; the logo stays the main brand mark.
 
 Every area draws with one design layer in the Rincol Tech look: white surfaces on a light grey page,
 Open Sans (self-hosted from `@fontsource-variable/open-sans`, so no font CDN and nothing extra in the
-CSP), bold headings, 8px corners and soft shadows. The tokens are CSS custom properties in
+CSP), bold headings, round controls and softly rounded cards and soft shadows. The tokens are CSS custom properties in
 `frontend/src/app/theme.css`; the component styles are in `frontend/src/app/ui/`, imported once by
 `main.tsx`. The catalogue and the rules for new screens are in `docs/ui/design-system.md`.
 
@@ -96,7 +96,7 @@ CSP), bold headings, 8px corners and soft shadows. The tokens are CSS custom pro
 |---|---|
 | Colour roles | `--color-bg`, `--color-surface`, `--color-text`, `--color-text-muted`, `--color-border`, `--color-border-strong`, `--color-primary`, `--color-on-primary`, `--color-accent`, `--color-link`, `--color-focus`, `--color-danger`, `--color-success`, `--color-warning` and their `-tint` backgrounds |
 | Type | `--font-sans`, `--font-mono`, `--text-xs` to `--text-3xl`, `--weight-regular` to `--weight-bold` |
-| Space, shape, depth | `--space-1` (4px) to `--space-8` (56px), `--radius-sm`, `--radius`, `--radius-lg`, `--shadow-sm`, `--shadow`, `--shadow-lg` |
+| Space, shape, depth | `--space-1` (4px) to `--space-8` (56px), `--radius-control`, `--radius-container`, `--radius-sheet`, `--radius-plain`, `--shadow-sm`, `--shadow`, `--shadow-lg` |
 | Layers and interaction | `--z-nav`, `--z-overlay`, `--z-modal`, `--z-toast`, `--tap` (44px), `--focus-ring` |
 
 The Rincol blue `#00adef` reads at only 2.5:1 on white, so it is the accent (borders, focus halos,

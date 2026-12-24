@@ -54,7 +54,7 @@
   padding: var(--space-3);
   background: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-container);
 }
 
 .iv-filters label {
@@ -105,7 +105,7 @@
   background: var(--color-surface);
   color: var(--color-text);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
 }
 
 .iv-tab-on,
@@ -157,7 +157,7 @@
   padding: var(--space-3);
   background: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-container);
   box-shadow: var(--shadow-sm);
 }
 
@@ -195,7 +195,7 @@
   border: 0;
   box-shadow: none;
   font-size: var(--text-xl);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-control);
   cursor: pointer;
   text-decoration: underline dotted var(--color-border-strong);
   text-underline-offset: 6px;
@@ -251,10 +251,10 @@
   z-index: var(--z-overlay);
   max-width: 420px;
   margin-inline: auto;
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4);
   background: var(--color-inverse);
   color: var(--color-on-inverse);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-container);
   box-shadow: var(--shadow-lg);
   font-size: var(--text-sm);
   font-style: normal;
@@ -271,7 +271,7 @@
   padding: var(--space-3);
   background: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-container);
 }
 
 .iv-chart figcaption {
@@ -392,7 +392,7 @@ line.iv-grid {
   width: 12px;
   height: 12px;
   margin-right: var(--space-1);
-  border-radius: 3px;
+  border-radius: var(--radius-plain);
   vertical-align: -1px;
 }
 
@@ -560,7 +560,7 @@ line.iv-grid {
   background: var(--color-surface);
   color: var(--color-link);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-control);
 }
 
 /* The rows behind a number: one line per row, the table scrolls sideways inside its card. */
@@ -609,7 +609,7 @@ line.iv-grid {
   padding: var(--space-3);
   background: var(--color-surface-muted);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-container);
   font-family: var(--font-sans);
   font-size: var(--text-sm);
   white-space: pre-wrap;
