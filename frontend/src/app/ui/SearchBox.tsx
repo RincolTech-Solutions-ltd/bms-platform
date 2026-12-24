@@ -9,7 +9,7 @@ import { highlightParts, searchStatus, type LiveSearch } from './useLiveSearch';
  * the answer to the previous term. `count` is how many rows the answer holds so far (undefined until
  * the first answer), `more` that another page is available.
  */
-export function SearchBox({ id, label, search, fetching, count, more, minLength = 1, hint, required, placeholder, trailing }: {
+export function SearchBox({ id, label, search, fetching, count, more, minLength = 1, hint, required, errorId, placeholder, trailing }: {
   id: string;
   label: string;
   search: LiveSearch;
@@ -20,6 +20,8 @@ export function SearchBox({ id, label, search, fetching, count, more, minLength 
   hint?: string;
   /** The search picks something the form needs: the label carries the star and the input aria-required. */
   required?: boolean;
+  /** The id of the words that say what is wrong, while they show: the input is marked wrong and described by them. */
+  errorId?: string;
   /** In a phone's list header (issue #1395): the words in the empty field. The label is then for a screen reader only. */
   placeholder?: string;
   /** A control at the end of the field: the list's Filter button. */
@@ -39,7 +41,7 @@ export function SearchBox({ id, label, search, fetching, count, more, minLength 
     <div className={placeholder === undefined ? 'sb' : 'sb sb-one-row'}>
       <label htmlFor={id} className={placeholder === undefined ? undefined : 'visually-hidden'}>{label}{required ? <span className="field-star" aria-hidden="true"> *</span> : null}</label>
       <div className="sb-field">
-        <input id={id} ref={input} aria-describedby={`${id}-status`} aria-required={required || undefined} placeholder={placeholder} {...search.inputProps} />
+        <input id={id} ref={input} aria-describedby={errorId ? `${errorId} ${id}-status` : `${id}-status`} aria-invalid={errorId ? true : undefined} aria-required={required || undefined} placeholder={placeholder} {...search.inputProps} />
         {search.text !== '' && (
           <button type="button" className="sb-clear" aria-label="Clear search" onClick={() => { search.clear(); input.current?.focus(); }}>
             Clear

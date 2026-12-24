@@ -290,3 +290,10 @@ legend {
   margin: 0;
   min-width: 0;
 }
+
+@media (max-width: 719px) {
+  /* The page shows behind the fields, as on the other forms (issue #1407). */
+  .form-lock {
+    background: none;
+  }
+}

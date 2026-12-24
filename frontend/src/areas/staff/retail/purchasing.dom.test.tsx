@@ -2,7 +2,8 @@
 import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { onAPhone, pressSave } from '../../../test-utils/press-save';
 import { RetailError, businessToday, type GoodsReceipt, type PurchaseOrder, type SupplierBillMatch, type SupplierOpenItem, type SupplierPayables } from '../../../api/retail';
 import { retailMessage } from '../../../api/retail-errors';
 import { router as appRouter } from '../../../app/router';
@@ -12,7 +13,7 @@ import { PurchaseOrderView } from './purchase-order';
 import { OrderFormView } from './purchase-order-form';
 import { PurchasingSettingsForm } from './purchasing-settings';
 import { billLinesFrom, blankBill, blankPayment, buildBillRequest, buildPaymentRequest, type BillForm, type PaymentForm } from './payables-state';
-import { blankOrder, blankReceipt, buildOrderRequest, buildReceiptRequest, orderLineFor, receiveFormFor, type OrderForm, type ReceiveForm } from './purchasing-state';
+import { blankOrder, blankReceipt, blindLineFor, buildOrderRequest, buildReceiptRequest, orderLineFor, receiveFormFor, withReceiveUnit, type OrderForm, type ReceiveForm } from './purchasing-state';
 import { ReasonPanel } from './purchasing-ui';
 import { BillFormView } from './supplier-bill-new';
 import { PaymentFormView } from './supplier-payment-new';
@@ -176,12 +177,12 @@ describe('the goods received form', () => {
 
   it('asks for the supplier only when there is no order, and offers only the branches given', () => {
     const { unmount } = render(<Form onSubmit={() => undefined} />);
-    expect(screen.queryByLabelText('Supplier')).toBeNull();
+    expect(screen.queryByLabelText(/^Supplier \*/)).toBeNull();
     expect(screen.getByText(/Test Supplier 01/)).toBeTruthy();
     unmount();
     render(<ReceiveFormView form={blankReceipt('')} blind suppliers={suppliers} branches={branches} picker={null} onChange={() => undefined} onSubmit={() => undefined} />);
-    expect(screen.getByLabelText('Supplier')).toBeTruthy();
-    const where = screen.getByLabelText('The goods go into') as HTMLSelectElement;
+    expect(screen.getByLabelText(/^Supplier \*/)).toBeTruthy();
+    const where = screen.getByLabelText(/^The goods go into/) as HTMLSelectElement;
     expect(within(where).getAllByRole('option').map((o) => o.textContent)).toEqual(['Choose a branch or store', 'Test Branch A (BR1)', 'Test Store B (ST2)']);
     expect(button('Save goods received').getAttribute('data-not-ready')).toBe('true');
   });
@@ -443,5 +444,61 @@ describe('the purchasing settings', () => {
     expect(screen.getByRole('alert').textContent).toMatch(/0 to 100/);
     type(/supplier invoice may differ/, '101');
     expect(button('Save purchasing settings').disabled).toBe(true);
+  });
+});
+
+// Issue #1407: goods received without an order on a phone. The items come after who and where, what is sent is what a laptop sends, and
+// one press of Save goes to the first wrong box.
+describe('goods received without an order on a phone (issue #1407)', () => {
+  beforeEach(onAPhone);
+  afterEach(() => vi.unstubAllGlobals());
+  const el = (id: string) => document.getElementById(id) as HTMLElement;
+  const good: ReceiveForm = { ...blankReceipt('b1'), supplierId: 's1', lines: [{ ...blindLineFor(bulb as never, true, 'k1'), qty: '3' }] };
+  function Form({ start = good, onSubmit = () => undefined }: { start?: ReceiveForm; onSubmit?: (form: ReceiveForm) => void }) {
+    const [form, setForm] = useState<ReceiveForm>(start);
+    return <ReceiveFormView form={form} blind suppliers={suppliers} branches={branches} picker={<button type="button">Test picker</button>} onChange={setForm} onSubmit={() => onSubmit(form)} />;
+  }
+  const line = good.lines[0]!;
+
+  it.each([
+    ['supplier', { ...good, supplierId: '' }, () => el('receive-supplier')],
+    ['branch', { ...good, branchId: '' }, () => el('receive-branch')],
+    ['list with no item', { ...good, lines: [] }, () => screen.getByText(/^No items yet/)],
+    ['quantity left out', { ...good, lines: [{ ...line, qty: '' }] }, () => el('rc-qty-0')],
+    ['quantity', { ...good, lines: [{ ...line, qty: 'many' }] }, () => el('rc-qty-0')],
+    ['cost', { ...good, lines: [{ ...line, cost: '' }] }, () => el('rc-cost-0')],
+    ['number in each box', { ...good, lines: [{ ...withReceiveUnit(line, 'u-box'), cost: '42000', packSize: '0' }] }, () => el('rc-size-0')],
+  ] as [string, ReceiveForm, () => HTMLElement][])('one press of Save goes to the wrong %s and says it', (_what, start, box) => {
+    const sent = vi.fn();
+    render(<Form start={start} onSubmit={sent} />);
+    expect(screen.queryByRole('alert')).toBeNull();
+    pressSave(button('Save goods received'), el('receive-note'));
+    expect(document.activeElement).toBe(box());
+    expect(screen.getAllByRole('alert').length).toBeGreaterThan(0);
+    expect(sent).not.toHaveBeenCalled();
+  });
+
+  it('has the items before the day, which is one row reading Today, and saves what a laptop saves', () => {
+    const run = () => {
+      const sent = vi.fn();
+      render(<Form onSubmit={sent} />);
+      type(/^Supplier's delivery note number/, 'DN-1');
+      type(/^Note/, 'Test note');
+      fireEvent.click(screen.getByLabelText('Hold until the landed cost is in'));
+      const boxes = [...document.querySelectorAll('form :is(input, select, textarea)')].map((b) => b.id || (b as HTMLInputElement).type).sort();
+      const itemsFirst = Boolean(screen.getByText('Test picker').compareDocumentPosition(el('receive-date')) & Node.DOCUMENT_POSITION_FOLLOWING);
+      const row = document.querySelector('.date-field-row .date-face-text')?.textContent;
+      pressSave(button('Save goods received'));
+      cleanup();
+      return { body: buildReceiptRequest(sent.mock.calls[0]?.[0] as ReceiveForm), boxes, itemsFirst, row };
+    };
+    const phone = run();
+    vi.unstubAllGlobals();
+    const laptop = run();
+    expect(phone).toMatchObject({ itemsFirst: true, row: 'Today' });
+    expect(laptop).toMatchObject({ itemsFirst: false, row: undefined });
+    expect(phone.boxes).toEqual(laptop.boxes);
+    expect(phone.body).toEqual(laptop.body);
+    expect(phone.body).toMatchObject({ supplier_id: 's1', branch_id: 'b1', received_on: businessToday(), delivery_ref: 'DN-1', note: 'Test note', hold_for_costing: true });
   });
 });

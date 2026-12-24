@@ -247,7 +247,7 @@ async function bars(page: Page) {
     const r = bar.getBoundingClientRect();
     const buttons = [...bar.querySelectorAll<HTMLElement>(':scope > :is(button, a)')];
     return {
-      sticky: cs.position === 'sticky',
+      sticky: cs.position === 'sticky' || cs.position === 'fixed',
       edge: { left: r.left, top: r.top, right: r.right, bottom: r.bottom },
       inner: { left: r.left + parseFloat(cs.paddingLeft), right: r.right - parseFloat(cs.paddingRight) },
       boxes: buttons.map((b) => { const x = b.getBoundingClientRect(); return { left: x.left, top: x.top, right: x.right, bottom: x.bottom, width: x.width }; }),
@@ -326,7 +326,7 @@ describe.each(SCREENS)('the buttons of $screen (#825)', ({ screen, ready, main, 
         const tabs = document.querySelector('.tab-bar')?.getBoundingClientRect().top ?? window.innerHeight;
         return { position: bar ? getComputedStyle(bar).position : '', bottom: el.getBoundingClientRect().bottom, tabs };
       });
-      expect(stuck.position).toBe('sticky');
+      expect(stuck.position).toBe('fixed');
       expect(stuck.bottom, 'the main action shows above the bottom tabs').toBeLessThanOrEqual(stuck.tabs + 0.5);
     }
     if (secondary) {

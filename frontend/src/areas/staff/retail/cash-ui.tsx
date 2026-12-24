@@ -8,6 +8,7 @@ import { businessToday, daysBefore, lastDays } from '../../../api/retail';
 import { useStaff } from '../context';
 import { Hint } from '../../../app/ui/Hint';
 import { DateField as DayField } from '../../../app/ui/DateField';
+import { useSavePress } from '../../../app/ui/save-press';
 import { showDate } from './maths';
 import { MIN_DATE_REASON, RECENT_DAYS, allCashGroup, cashGroups, entryDate, enteredBy, recordsWord, rowsIn, savedFor, voidLandsOn, voidOffered, type CashFigures, type CashGroup, type EntryDate } from './cash-state';
 import { newIdempotencyKey } from './idempotency';
@@ -42,36 +43,8 @@ export function useEntryDate(branchId: string | null | undefined, chosen: string
  */
 export function useLeftBox(started = false) {
   const [left, setLeft] = useState(started);
-  // A press of Save leaves the box first. Said at that moment, the words would move the button from under the finger and the press
-  // would be lost, so they wait for the press itself.
-  const pressing = useRef(false);
-  const onSave = (e: { target: EventTarget }) => (e.target instanceof Element ? e.target.closest('button[type="submit"]') : null);
-  const waiting = useRef(false);
-  const leave = () => { pressing.current = false; waiting.current = false; setLeft(true); };
-  // A press that slides off Save, or that a scroll takes over, never becomes one: the box was left after all, so the words show.
-  const watch = (save: Element) => {
-    const stop = new AbortController();
-    const end = (e: PointerEvent) => {
-      stop.abort();
-      // A finger's events all go to where it went down, so what is under it now is asked of the page.
-      const at = document.elementFromPoint?.(e.clientX, e.clientY) ?? e.target;
-      if (e.type === 'pointerup' && at instanceof Node && save.contains(at)) return;
-      pressing.current = false;
-      if (waiting.current) leave();
-    };
-    window.addEventListener('pointerup', end, { capture: true, signal: stop.signal });
-    window.addEventListener('pointercancel', end, { capture: true, signal: stop.signal });
-  };
-  return {
-    left,
-    setLeft,
-    box: { onBlur: () => { if (pressing.current) waiting.current = true; else leave(); } },
-    form: {
-      onPointerDownCapture: (e: { target: EventTarget }) => { const save = onSave(e); pressing.current = save !== null; waiting.current = false; if (save) watch(save); },
-      onSubmitCapture: leave,
-      onClickCapture: (e: { target: EventTarget }) => { if (onSave(e)) leave(); },
-    },
-  };
+  const save = useSavePress(() => setLeft(true));
+  return { left, setLeft, box: { onBlur: () => save.leave(() => setLeft(true)) }, form: save.form };
 }
 
 /** "today", "yesterday" or the weekday: how far back an entry's day is, for the line that says which day it is for. */

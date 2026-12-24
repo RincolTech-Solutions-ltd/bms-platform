@@ -2298,7 +2298,7 @@ route: My details is a sheet, and the Users page gains one action. The server ke
   "-", "." or letter to give its own plain-words error; an entry that reads as invalid groups its own digit runs too,
   through `groupDigitRuns()`/`nextCaretKept()`, the sign, the point and the letter kept exactly where they were.
   Design-guard rule 33 holds every other money-worded box to it as
-  an allowlist that may only shrink (`MONEY_INPUT_ALLOWLIST`, pinned at exactly 24 lines by the literal count in one
+  an allowlist that may only shrink (`MONEY_INPUT_ALLOWLIST`, pinned at exactly 21 lines by the literal count in one
   test, not an editable constant); the owner's scope decision on #1021 (5 Dec 2026) moves every currency-variable
   amount, including the platform's own add-on and plan prices (two of which were wrongly converted in an earlier
   round of this pull request and are reverted), which may take cents the shared input does not yet group, to #1029,

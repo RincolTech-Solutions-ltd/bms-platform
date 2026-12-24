@@ -59,6 +59,9 @@ rather than an icon that has to be learned.
     decision 6 on these pages; a laptop keeps both.
 13. **Amended 2026-12-24 (issue #1407): entry forms get the bar too** (`FORM_SCREENS`), Buy stock and Count stock first, then every
     daily shop form (ui-rules rule 62 names them). The title stays in view, small, since several forms start with the same search. They always have the back arrow, being no tab.
+    The last of them, the same day: Take goods back, goods received without an order, New loan application, Register collateral and
+    Existing loans, and the help with its answers (`HELP_SCREEN`). A phone's one save bar is fixed above the tabs instead of sticky, so
+    a short form has it at the bottom too; two bars on one page each stick in their own place.
 
 ## Consequences
 

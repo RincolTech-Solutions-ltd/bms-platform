@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useId, useState, type ReactNode } from 'react';
+import { ActionBar } from '../../../app/ui/ActionBar';
 import type { FieldMessages } from '../../../api/lending-forms';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { EmptyChoice, type ChoiceAdd } from '../../../app/ui/EmptyChoice';
 import { HelpTip } from '../../../app/ui/HelpTip';
+import { useSavePress } from '../../../app/ui/save-press';
 import type { HelpTipKey } from '../../../app/help-tips';
 
 // Accessible form pieces shared by the member and collateral forms (issue #280): a label above every
@@ -22,9 +24,15 @@ export interface FormErrors {
   attempt(order: readonly string[]): boolean;
   /** The server refused: shows its field messages and moves focus to the first (in `order`). */
   refuse(fields: FieldMessages, order: readonly string[]): void;
+  /** What was sent is being asked again, or was right: what the server said before goes, on every box. */
+  accept(): void;
   /** How many entries are marked wrong right now. */
   count(order: readonly string[]): number;
   idOf(name: string): string;
+  /** A new, empty form under the same hook: nothing left, nothing tried, nothing refused. */
+  reset(): void;
+  /** Spread on the <form>: what leaving a box would say waits for a press of Save to end, so the press is never lost. */
+  press: ReturnType<typeof useSavePress>['form'];
 }
 
 /** `problems` are the client's checks of the whole draft; `prefix` makes the input ids unique on the page. */
@@ -33,17 +41,27 @@ export function useFormErrors(problems: FieldMessages, prefix: string): FormErro
   const [attempted, setAttempted] = useState(false);
   const [server, setServer] = useState<FieldMessages>({});
   const [focus, setFocus] = useState<{ id: string; n: number } | null>(null);
+  const save = useSavePress();
   const idOf = useCallback((name: string) => `${prefix}-${name.replace(/_/g, '-')}`, [prefix]);
 
   useEffect(() => {
-    if (focus && typeof document !== 'undefined') document.getElementById(focus.id)?.focus();
+    const box = focus && typeof document !== 'undefined' ? document.getElementById(focus.id) : null;
+    // Clear of the bars above and below, as focusFirstMissing does.
+    box?.scrollIntoView?.({ block: 'center' });
+    box?.focus();
   }, [focus]);
 
   const first = (all: FieldMessages, order: readonly string[]) => order.find((n) => all[n]) ?? Object.keys(all)[0];
   return {
     idOf,
     error: (name) => server[name] ?? (attempted || touched.has(name) ? problems[name] : undefined),
-    touch: (name) => setTouched((t) => (t.has(name) ? t : new Set(t).add(name))),
+    press: save.form,
+    touch: (name) => save.leave(() => setTouched((t) => (t.has(name) ? t : new Set(t).add(name)))),
+    reset: () => {
+      setTouched(new Set());
+      setAttempted(false);
+      setServer({});
+    },
     edited: (name) =>
       setServer((s) => {
         if (!(name in s)) return s;
@@ -62,6 +80,7 @@ export function useFormErrors(problems: FieldMessages, prefix: string): FormErro
       const name = first(fields, order);
       if (name !== undefined) setFocus((f) => ({ id: idOf(name), n: (f?.n ?? 0) + 1 }));
     },
+    accept: () => setServer({}),
     // Only the entries marked on the screen: an empty new form, not yet tried, says nothing is wrong (walkthrough slice 3, #1197).
     count: (order) => order.filter((n) => server[n] || ((attempted || touched.has(n)) && problems[n])).length,
   };
@@ -176,17 +195,23 @@ export function Group({ title, children, tourId, tip }: { title: string; childre
 
 /**
  * The save bar: sticks to the bottom of the screen on a phone so the main action is always under the thumb, says in words
- * what is stopping it, and keeps Cancel next to it.
+ * what is stopping it, and keeps Cancel next to it. Without `cancel`, on a phone's form whose way out is the arrow in the bar above
+ * (issue #1407), it is the one bar of every form: one button the full width.
  */
-export function SaveBar({ label, busy, blocked, unblock, cancel, tourId }: { label: string; busy: boolean; blocked?: string; /** A button that may end what blocks it, beside the words that say what it is. */ unblock?: ReactNode; cancel: ReactNode; tourId?: string }) {
+export function SaveBar({ label, busy, blocked, unblock, cancel, tourId }: { label: string; busy: boolean; blocked?: string; /** A button that may end what blocks it, beside the words that say what it is. */ unblock?: ReactNode; cancel?: ReactNode; tourId?: string }) {
+  const note = blocked && <div className="mf-savebar-note"><span role="status">{blocked}</span>{unblock}</div>;
+  const save = (
+    <BusyButton busy={busy} type="submit" className="rt-primary" disabled={!!blocked} aria-disabled={busy || !!blocked}>
+      {label}
+    </BusyButton>
+  );
+  if (!cancel) return <ActionBar className="mf-actionbar" tour={tourId}>{note}{save}</ActionBar>;
   return (
     <div className="mf-savebar" data-tour={tourId}>
-      {blocked && <div className="mf-savebar-note"><span role="status">{blocked}</span>{unblock}</div>}
+      {note}
       <div className="mf-savebar-row">
         {cancel}
-        <BusyButton busy={busy} type="submit" className="rt-primary" disabled={!!blocked} aria-disabled={busy || !!blocked}>
-          {label}
-        </BusyButton>
+        {save}
       </div>
     </div>
   );

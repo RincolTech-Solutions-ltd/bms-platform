@@ -130,6 +130,11 @@ export function creditFor(line: Pick<SaleLine, 'id' | 'qty' | 'line_total_minor'
   return baseMilli === remainingMilli(line, back) ? left : Math.min(shareOf(charged, baseMilli, soldMilli(line)), left);
 }
 
+/** Nothing is coming back yet. */
+export const NO_QUANTITY = 'Enter the quantity that is coming back.';
+/** The one problem of a row that is about where the goods go, not about how many came back. */
+export const PUT_BACK_WHERE = 'Choose where it is put back.';
+
 /** A problem with one row, in words, or null; an empty row is not a problem, it is a line that stays. */
 export function rowProblem(line: SaleLine, row: RowForm, back: Back): string | null {
   if (row.qty.trim() === '') return null;
@@ -139,7 +144,7 @@ export function rowProblem(line: SaleLine, row: RowForm, back: Back): string | n
   if (base === null) return 'That quantity does not convert exactly to the item\'s own unit.';
   const left = remainingMilli(line, back);
   if (base > left) return left <= 0 ? 'All of this has come back already.' : `At most ${qtyString(left).replace(/\.?0+$/, '')} can still be returned.`;
-  if (row.disposition === 'restock' && row.restockBranchId === '') return 'Choose where it is put back.';
+  if (row.disposition === 'restock' && row.restockBranchId === '') return PUT_BACK_WHERE;
   return null;
 }
 
@@ -209,7 +214,7 @@ export function returnProblem(sale: Sale, chosen: ReturnForm, back: Back): strin
     if (problem) return `${line.description}: ${problem}`;
   }
   const planned = plannedLines(sale, form, back);
-  if (planned.length === 0) return 'Enter the quantity that is coming back.';
+  if (planned.length === 0) return NO_QUANTITY;
   const total = planned.reduce((sum, p) => sum + p.creditMinor, 0);
   const plan = refundPlan(sale, total, form, back);
   if (plan.problem) return plan.problem;

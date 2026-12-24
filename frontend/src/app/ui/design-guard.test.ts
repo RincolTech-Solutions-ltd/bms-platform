@@ -106,13 +106,11 @@ const RAW_DATE_LEFT: Record<string, [count: number, why: string]> = {
   'areas/staff/lending/actions.tsx': [3, 'repayment, disbursement and payoff days, single dates (#989)'],
   'areas/staff/lending/application-form.tsx': [1, 'TextField date with form errors, needs a Field date mode (#989)'],
   'areas/staff/lending/collateral-page.tsx': [1, 'TextField date with form errors, needs a Field date mode (#989)'],
-  'areas/staff/lending/existing-loans.tsx': [2, 'payment and given-out days, single dates (#989)'],
   'areas/staff/lending/investment-actions.tsx': [1, 'the day money was received, a single date (#989)'],
   'areas/staff/lending/member-form.tsx': [1, 'TextField date of birth with form errors, needs a Field date mode (#989)'],
   'areas/staff/lending/renew.tsx': [1, 'the renewal date, a single date (#989)'],
   'areas/staff/reports/page.tsx': [1, 'the report date, a single date (#989)'],
   'areas/staff/retail/account.tsx': [1, 'the day a payment on account came in, a single date (#989)'],
-  'areas/staff/retail/goods-receive.tsx': [1, 'the day goods came in, a single date (#989)'],
   'areas/staff/retail/order.tsx': [1, 'the delivery day, a single date (#989)'],
   'areas/staff/retail/orders.tsx': [2, 'pay-by and delivery days, single dates (#989)'],
   'areas/staff/retail/purchase-order-form.tsx': [1, 'the expected day, a single date (#989)'],
@@ -1097,7 +1095,7 @@ export const PICKER_ALLOWLIST: Record<string, string> = {
   'areas/staff/insights/page.tsx select products': 'lending',
   'areas/staff/insights/page.tsx select officers': 'lending',
   'areas/staff/lending/application-form.tsx SelectField (products.data ?? []).map((p) => ({ value: p.id ?? \'\', label': 'lending',
-  'areas/staff/lending/existing-loans.tsx select (products.data ?? [])': 'lending',
+  'areas/staff/lending/existing-loans.tsx SelectField (products.data ?? []).map((p) => ({ value: p.id ?? \'\', label': 'lending',
   'areas/staff/lending/existing-loans-import.tsx select (products.data ?? [])': 'lending',
   'areas/staff/lending/investment-new.tsx select active': 'lending',
   'areas/staff/lending/member-savings.tsx select active': 'lending',
@@ -1378,11 +1376,8 @@ export const MONEY_INPUT_ALLOWLIST: Record<string, string> = {
   'areas/platform/business.tsx input #1': 'what a business paid, in the business\'s own currency (business.currency), which may have cents; moved to #1029',
   'areas/staff/lending/actions.tsx input #1': 'a loan repayment, in the loan\'s own currency (loan.currency), which may have cents; moved to #1029',
   'areas/staff/lending/collect.tsx input #1': 'a payment link amount, in the loan\'s own currency, which may have cents; moved to #1029',
-  'areas/staff/lending/existing-loans.tsx input #1': 'a payment on an imported loan, in the loan\'s own currency, which may have cents; moved to #1029',
-  'areas/staff/lending/existing-loans.tsx input #2': 'the principal of an imported loan (Amount lent), in the loan\'s own currency, which may have cents; moved to #1029',
-  // Found only once a <label> is read too (review finding 6): "agreedTotal" in its own id has no word boundary before
-  // "Total", but its label does say "Amount".
-  'areas/staff/lending/existing-loans.tsx input #3': 'what the borrower agreed to repay on an imported loan, in the loan\'s own currency, which may have cents; moved to #1029',
+  // The amounts of an existing loan are the lending forms' TextField, as on a loan application (issue #1407), which this guard does not
+  // read; they stay in the loan's own currency, which may have cents, and move with #1029.
   'areas/staff/lending/investment-new.tsx input #1': 'an investment amount, in the product\'s own currency, which may have cents; moved to #1029',
   'areas/staff/lending/savings-forms.tsx input #1': 'a savings deposit or withdrawal, in the account\'s own currency, which may have cents; moved to #1029',
   'areas/staff/lending/savings-products.tsx Field #1': 'the lowest balance that earns interest, in the tenant currency, which may have cents; moved to #1029',
@@ -1456,8 +1451,8 @@ describe('design guard, one money input for every amount (issue #1021)', () => {
   // Review round 5 (the owner's scope decision on #1021): pinned on the literal count alone, not a named constant
   // a pull request could bump in the same diff as adding a line; a conversion that removes a line must lower this
   // number in the same change, and adding a line without converting anything fails here until it does.
-  it('holds exactly 24 listed fields: a conversion lowers this number, nothing adds a line without it', () => {
-    expect(Object.keys(MONEY_INPUT_ALLOWLIST).length).toBe(24);
+  it('holds exactly 21 listed fields: a conversion lowers this number, nothing adds a line without it', () => {
+    expect(Object.keys(MONEY_INPUT_ALLOWLIST).length).toBe(21);
   });
 
   // Review round 6, should-fix 4: nothing stopped MoneyAmountInput being dropped into a file #1029 owns, which

@@ -5,7 +5,8 @@ import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react
 import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { onAPhone, pressSave } from '../../../test-utils/press-save';
 import type { CollateralItem } from '../../../api/collateral';
 import type { Me } from '../../../api/client';
 import type { Loan, LoanListItem } from '../../../api/lending';
@@ -804,5 +805,133 @@ describe('keeping the new loan application form', () => {
     expect(kept()).toBeNull();
     mount(<ApplicationForm />);
     expect(offer()).toBeNull();
+  });
+});
+
+// Issue #1407: the form on a phone. It carries a customer's money and data, so what it sends is compared with the laptop's, and one
+// press of Send goes to the first wrong box and says what is wrong there.
+describe('on a phone (issue #1407)', () => {
+  beforeEach(onAPhone);
+  afterEach(() => vi.unstubAllGlobals());
+  const button = () => screen.getByRole('button', { name: 'Send for appraisal' });
+  const el = (id: string) => document.getElementById(id) as HTMLElement;
+
+  const fill = async (without: string) => {
+    if (without !== 'member') await screen.findByText('Test Borrower 01');
+    await screen.findByRole('option', { name: /Test monthly loan/ });
+    if (without !== 'product') type(/^Loan product/, ['guarantor', 'finding a guarantor', 'collateral', 'pledge'].includes(without) ? 'p2' : 'p1');
+    type(/^Amount asked for/, without === 'amount' ? '12 thousand' : '1,200,000');
+    if (without === 'time') type(/^How long, in months/, 'six');
+    if (without !== 'purpose') type(/^What the loan is for/, 'business');
+    if (without === 'date') type(/^When the member wants the money/, '2020-01-01');
+    if (['guarantor amount', 'collateral', 'pledge', 'own guarantor'].includes(without)) {
+      fireEvent.click(screen.getByRole('button', { name: 'Add a guarantor' }));
+      type(/^Find the guarantor/, without === 'own guarantor' ? 'Borrower' : 'Guarantor');
+      fireEvent.click(await screen.findByRole('button', { name: without === 'own guarantor' ? /Test Borrower 01/ : /Test Guarantor 01/ }));
+      type(/^Amount they guarantee/, without === 'guarantor amount' ? 'all' : '400,000');
+    }
+    if (without === 'finding a guarantor') fireEvent.click(screen.getByRole('button', { name: 'Add a guarantor' }));
+    if (without === 'pledge') {
+      fireEvent.click(await screen.findByRole('checkbox', { name: /Land title: Test plot/ }));
+      type(/^Amount of the loan it secures/, '9,000,000');
+    }
+  };
+
+  it.each([
+    ['member', 'af-member-id', /Choose the member/],
+    ['product', 'af-product-id', /Choose the loan product/],
+    ['amount', 'af-requested-principal-minor', /Type the amount/],
+    ['time', 'af-requested-term-count', /whole number/],
+    ['purpose', 'af-purpose-category', /what the loan is for/],
+    ['date', 'af-proposed-disbursement-date', /today or a later day/],
+    ['guarantor', 'af-guarantors', /at least one guarantor/],
+    ['finding a guarantor', 'af-guarantors', /at least one guarantor/],
+    ['guarantor amount', 'af-guarantors[0].guaranteed-amount-minor', /how much they guarantee/],
+    ['own guarantor', 'af-guarantors[0].member-id', /cannot guarantee their own loan/],
+    ['collateral', 'af-collateral', /needs collateral/],
+    ['pledge', 'af-collateral[0].pledged-value-minor', /is worth/],
+  ])('one press of Send goes to the wrong %s and says it, sending nothing', async (without, id, words) => {
+    const api = mount(<ApplicationForm memberId={without === 'member' ? undefined : borrower.id} />);
+    await fill(without);
+    pressSave(button(), el('af-purpose-text'));
+    expect(document.activeElement).toBe(el(id));
+    expect(errorOf(id)).toMatch(words);
+    expect(api.calls).toEqual([]);
+  });
+
+  it('goes there on the one press from the wrong box itself, whose words wait until the press has ended', async () => {
+    const api = mount(<ApplicationForm memberId={borrower.id} />);
+    await fill('amount');
+    pressSave(button(), el('af-requested-principal-minor'));
+    expect(document.activeElement).toBe(el('af-requested-principal-minor'));
+    expect(errorOf('af-requested-principal-minor')).toMatch(/Type the amount/);
+    expect(api.calls).toEqual([]);
+  });
+
+  it('goes to the way to choose another member when the server refuses the one chosen, and says why there', async () => {
+    const api = mount(<ApplicationForm memberId={borrower.id} />);
+    await fill('');
+    api.failNext('create', new FormError('Refused.', 422, 'validation', { member_id: 'Search for the member again.' }));
+    pressSave(button(), el('af-purpose-text'));
+    await waitFor(() => expect(errorOf('af-member-id')).toBe('Search for the member again.'));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Choose another member' }));
+  });
+
+  it('sends exactly what a laptop sends: the member, the terms, the day, the guarantor and the collateral', async () => {
+    const day = '2099-01-05';
+    const save = async () => {
+      const api = mount(<ApplicationForm memberId={borrower.id} />);
+      await fill('');
+      type(/^How long, in months/, '6');
+      type(/^More about what it is for/, 'Test stock for a shop');
+      type(/^When the member wants the money/, day);
+      fireEvent.click(screen.getByRole('button', { name: 'Add a guarantor' }));
+      type(/^Find the guarantor/, 'Guarantor');
+      fireEvent.click(await screen.findByRole('button', { name: /Test Guarantor 01/ }));
+      type(/^How they know the member/, 'Test neighbour');
+      fireEvent.click(await screen.findByRole('checkbox', { name: /Land title: Test plot/ }));
+      // Everything a laptop shows is on the phone too: every labelled box, in whatever order.
+      const boxes = [...document.querySelectorAll('form :is(input, select, textarea)')].map((b) => b.id || (b as HTMLInputElement).type).sort();
+      const facts = screen.getByLabelText('What the product allows').textContent;
+      pressSave(button());
+      await waitFor(() => expect(api.calls.map((c) => c.name)).toEqual(['create', 'guarantors', 'collateral', 'submit']));
+      cleanup();
+      localStorage.clear();
+      return { calls: api.calls, boxes, facts };
+    };
+    const phone = await save();
+    vi.unstubAllGlobals();
+    expect(phone).toEqual(await save());
+    expect(phone.calls[0]?.body).toEqual({ member_id: borrower.id, product_id: 'p1', requested_principal_minor: 1_200_000, requested_term_count: 6, purpose_category: 'business', purpose_text: 'Test stock for a shop', proposed_disbursement_date: day });
+  });
+
+  it('has one save bar with the one button, and what the product allows under the amount', async () => {
+    mount(<ApplicationForm memberId={borrower.id} />);
+    await fill('');
+    const bar = button().closest('.action-bar') as HTMLElement;
+    expect(within(bar).getAllByRole('button')).toHaveLength(1);
+    expect(screen.queryByRole('link', { name: 'Cancel' })).toBeNull();
+    expect(screen.getByLabelText(/^Amount asked for/).compareDocumentPosition(screen.getByLabelText('What the product allows')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('keeps the one bar and the pressed button through sending and after a send that failed', async () => {
+    const api = mount(<ApplicationForm memberId={borrower.id} />);
+    await fill('');
+    let fail: (e: unknown) => void = () => undefined;
+    const submit = vi.spyOn(api.api, 'submit').mockImplementation(() => new Promise((_, no) => { fail = no; }));
+    const pressed = button();
+    const same = () => {
+      expect(button()).toBe(pressed);
+      expect(document.activeElement).toBe(pressed);
+      expect(pressed.closest('.action-bar')).toBeTruthy();
+      expect(screen.queryByRole('link', { name: 'Cancel' })).toBeNull();
+    };
+    pressSave(pressed);
+    // The draft exists now, and the send is still out.
+    await waitFor(() => expect(submit).toHaveBeenCalled());
+    same();
+    fail(new Error('Test refusal'));
+    await screen.findByText(/is saved as draft/);
+    same();
   });
 });

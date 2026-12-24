@@ -191,7 +191,7 @@ describe('the one-row bar of a phone list', () => {
   });
 
   it('is on every daily entry form, with the way back, the shop picker and the help in the account menu (issue #1407)', () => {
-    for (const path of ['sale', 'restock', 'stocktake', 'transfer', 'usage', 'quick-add', 'banking/new', 'savings/new', 'expenses/new', 'withdrawals/new', 'advances/new', 'advances/repay', 'supplier-payments/new'].map((p) => `/staff/retail/${p}`)) {
+    for (const path of ['sale', 'restock', 'stocktake', 'transfer', 'usage', 'quick-add', 'banking/new', 'savings/new', 'expenses/new', 'withdrawals/new', 'advances/new', 'advances/repay', 'supplier-payments/new', 'goods-received/new', 'returns/new/s1'].map((p) => `/staff/retail/${p}`)) {
       phone = true;
       const { onBranch } = show(path);
       expect(inBar(), path).toEqual(['back-arrow', 'menu-button', 'top-title', 'top-menu']);
@@ -204,12 +204,28 @@ describe('the one-row bar of a phone list', () => {
       const panel = document.querySelector('.top-menu-panel') as HTMLElement;
       expect(within(panel).getByRole('button', { name: 'Refresh' }), path).toBeTruthy();
       // Where an article is about the page: these money forms have none yet.
-      if (!/expenses|withdrawals|advances|supplier-payments/.test(path)) expect(within(panel).getByText('How do I?'), path).toBeTruthy();
+      if (!/expenses|withdrawals|advances|supplier-payments|returns|goods-received/.test(path)) expect(within(panel).getByText('How do I?'), path).toBeTruthy();
       cleanup();
       phone = false;
       show(path);
       expect(document.querySelector('.staff-bar-list'), path).toBeNull();
       expect(screen.getByTestId('shop-here'), path).toBeTruthy();
+      cleanup();
+    }
+  });
+
+  it('is on the three loan forms, and on the help and its answers (issue #1407)', () => {
+    const lender = { ...me, modules: ['lending', 'retail'] } as Me;
+    for (const path of ['/staff/lending/applications/new', '/staff/lending/collateral/new', '/staff/lending/existing-loans', '/staff/help', '/staff/help/record-a-sale']) {
+      phone = true;
+      show(path, { who: lender });
+      expect(inBar()[0], path).toBe('back-arrow');
+      expect(document.querySelector('.staff-bar-alone'), path).not.toBeNull();
+      expect(document.querySelector('.crumb-row'), path).toBeNull();
+      cleanup();
+      phone = false;
+      show(path, { who: lender });
+      expect(document.querySelector('.staff-bar-list'), path).toBeNull();
       cleanup();
     }
   });

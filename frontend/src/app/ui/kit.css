@@ -740,6 +740,23 @@ button.list-row:focus-visible {
     margin-top: var(--tap-gap);
   }
 
+  /* The page's one bar stays at the bottom of the screen, above the tabs, on a page too short to scroll as well (issue #1407);
+     the page ends with room for it. */
+  :root[data-one-bar] .action-bar {
+    position: fixed;
+    right: var(--space-4);
+    left: var(--space-4);
+  }
+
+  /* What follows the bar's form on the page keeps the room the bar gave it. */
+  :root[data-one-bar] :is(form:has(.action-bar) + *, .action-bar + *) {
+    margin-top: var(--space-4);
+  }
+
+  :root[data-one-bar] .app-shell {
+    padding-bottom: var(--bottom-bar, 0px);
+  }
+
   /* Over the bottom tabs (issue #539): the bar stops on top of them, and they take the home indicator inset. */
   .has-tab-bar .action-bar {
     bottom: var(--tab-bar-offset);

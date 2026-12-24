@@ -318,18 +318,24 @@ export const sizeDiffers = (l: ReceiveLineForm): boolean => {
 };
 
 /** Whether the line is being received now: it has something typed in its quantity. */
+/** No line has a quantity yet. */
+export const NONE_ARRIVED = 'Enter how many arrived for at least one item.';
+
 export const isReceived = (l: ReceiveLineForm): boolean => l.qty.trim() !== '';
 
 /** Why one line cannot be saved yet, in plain words; null when it can (or when nothing of it is received). */
-export function receiveLineProblem(l: ReceiveLineForm): string | null {
+export const receiveLineProblem = (l: ReceiveLineForm): string | null => receiveLineFlaw(l)?.words ?? null;
+
+/** The same, with the box it is about, so Save can go to that one (issue #1407). */
+export function receiveLineFlaw(l: ReceiveLineForm): { box: 'qty' | 'size' | 'cost' | 'sell'; words: string } | null {
   if (!isReceived(l)) return null;
   const qty = parseQty(l.qty);
-  if (qty === null) return 'Enter how many arrived, as a number above zero with at most three decimals.';
+  if (qty === null) return { box: 'qty', words: 'Enter how many arrived, as a number above zero with at most three decimals.' };
   const factor = receiveFactor(l);
-  if (factor === null) return `Enter how many ${plural(l.baseUnit)} were in each ${l.unitLabel}: 1 or more.`;
-  if (factor && baseQtyMilli(qty, factor) === null) return `That does not convert exactly to ${l.baseUnit}. Change it.`;
-  if (parseMinor(l.cost, RETAIL_CURRENCY) === null) return 'Enter what one cost, in whole shillings.';
-  if (l.sell.trim() !== '' && parseMinor(l.sell, RETAIL_CURRENCY) === null) return 'Enter the new selling price in whole shillings, or leave it blank.';
+  if (factor === null) return { box: 'size', words: `Enter how many ${plural(l.baseUnit)} were in each ${l.unitLabel}: 1 or more.` };
+  if (factor && baseQtyMilli(qty, factor) === null) return { box: 'qty', words: `That does not convert exactly to ${l.baseUnit}. Change it.` };
+  if (parseMinor(l.cost, RETAIL_CURRENCY) === null) return { box: 'cost', words: 'Enter what one cost, in whole shillings.' };
+  if (l.sell.trim() !== '' && parseMinor(l.sell, RETAIL_CURRENCY) === null) return { box: 'sell', words: 'Enter the new selling price in whole shillings, or leave it blank.' };
   return null;
 }
 
@@ -357,7 +363,7 @@ export function overOrdered(l: ReceiveLineForm, order: PurchaseOrder | undefined
 export function receiptProblem(form: ReceiveForm, blind: boolean): string | null {
   if (blind && form.supplierId === '') return 'Choose the supplier.';
   if (form.branchId === '') return 'Choose where the goods go.';
-  if (!form.lines.some(isReceived)) return 'Enter how many arrived for at least one item.';
+  if (!form.lines.some(isReceived)) return NONE_ARRIVED;
   if (form.lines.some((l) => receiveLineProblem(l) !== null)) return 'Check the lines marked in red.';
   return null;
 }

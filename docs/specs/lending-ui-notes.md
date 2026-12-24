@@ -118,7 +118,7 @@ Phone-first staff screens on the generated client (`src/api/members.ts`, `src/ap
 | `/staff/lending/members/$memberId` | The member's page: details, checking the details (what is missing; accept or refuse), next of kin, documents, who names the member as kin, loans, collateral, savings and investments links, text-message choice | `lending.members.read`; changes `lending.members.update`; the check `lending.members.verify_kyc` |
 | `/staff/lending/members/$memberId/edit` | Change details, and the member's status | `lending.members.update` in the member's branch |
 | `/staff/lending/collateral` | The register: search over the loaded items, filter by kind and by who keeps it, Register collateral | `lending.collateral.read` (register: `lending.collateral.manage`) |
-| `/staff/lending/collateral/new` | Register collateral: member (found by searching; `?memberId=` from the member's page), kind, description, title, logbook or plate number, owner, estimate, who keeps it, photos | `lending.collateral.manage` |
+| `/staff/lending/collateral/new` | Register collateral: (on a phone under the one-row bar with one save bar, as New application, issue #1407) member (found by searching; `?memberId=` from the member's page), kind, description, title, logbook or plate number, owner, estimate, who keeps it, photos | `lending.collateral.manage` |
 | `/staff/lending/collateral/$collateralId` | One item: facts, photos and scans, valuations (add), history of custody and the changes allowed from where it is now | read; changes `lending.collateral.manage`; release `lending.collateral.release_request` |
 | `/staff/lending/collateral/$collateralId/edit` | Change details | `lending.collateral.manage` |
 
@@ -144,7 +144,7 @@ Phone-first staff screens on the generated client (`src/api/loan-applications.ts
 
 | Route | Screen | Permissions needed |
 |---|---|---|
-| `/staff/lending/applications/new` | New application: member (found by searching; `?memberId=` from the member's page), product with its interest, amount and term limits, amount, term (empty takes the product's usual), purpose, more about it, when the money is wanted, guarantors (found by searching, amount, how they know the member), the member's collateral that can secure it (held, valued, in the loan's currency) with the amount each secures | `lending.loans.create` and `lending.members.read` |
+| `/staff/lending/applications/new` | New application: (on a phone what the product allows stands under the amount and the term, and Send for appraisal alone in the save bar, issue #1407) member (found by searching; `?memberId=` from the member's page), product with its interest, amount and term limits, amount, term (empty takes the product's usual), purpose, more about it, when the money is wanted, guarantors (found by searching, amount, how they know the member), the member's collateral that can secure it (held, valued, in the loan's currency) with the amount each secures | `lending.loans.create` and `lending.members.read` |
 | `/staff/lending/loans/$loanId/edit` | Change a draft: everything but the member and product | `lending.loans.create` in the loan's branch, draft only |
 | `/staff/lending/loans/$loanId` | An application: where it stands (a send-back shows its note from the status history), what was asked, approved terms, interest, purpose, guarantors, collateral, the latest appraisal, the provisional schedule; the next step | `lending.loans.read` |
 | `/staff/lending/loans/$loanId/appraise` | Appraise: income a month (empty uses the member's declared income), other payments a month, visit notes; again on an appraised one | `lending.loans.appraise` in the loan's branch |
@@ -223,3 +223,14 @@ link; a file older than 30 days reads "Deleted after 30 days". Cancel stops a wa
 report; it hands the file over. The file type is chosen from what the report offers, with the PDF (to read and print) first, then Excel
 (a workbook), CSV and JSON; a run in the list names its type in words ("Excel", not "XLSX"). Slice D2 added the PDF and Excel types and the
 report "Loan portfolio outstanding" beside "Portfolio at risk and ageing".
+
+## Existing loans on a phone (issue #1407)
+
+- The member comes first; the go-live note stands under the date it is about, and Import many loans after the form. The save bar has **Check**,
+  also after it has answered, plain then. **Record and send for approval** stands under the answer, so a second tap on Check only checks again, and
+  it does nothing for the first second after the answer is drawn (`aria-disabled`, so it keeps the focus).
+- An answer is kept with the request it was given for: figures changed since, also while the check was out, take Record away, and Record sends
+  the request that was checked. What the server said of an earlier try goes when the next one starts.
+- The day of an old loan is never folded to Today: it is always an earlier one.
+- What is wrong shows under its own box, a server's refusal too. A repayment row left blank is not sent, so the server's row number is mapped back
+  to the row on the screen (`onScreenRows`), by the row's own `id`, so removing a repayment takes its words with it.

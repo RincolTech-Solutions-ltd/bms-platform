@@ -87,7 +87,7 @@ export const RETAIL_PURCHASING_TOURS: readonly Tour[] = [
     step('void', 'receipt-void', 'A wrong delivery', 'Void it with a reason, then receive it again correctly. The goods come out of stock again.', { optional: true }),
   ]),
   page('receive-blind', 'receive goods without an order', 'goods-received/new', purchaser, [
-    step('who', 'receive-who', 'Who and where', 'Choose the supplier and the branch the goods go into. Type the delivery note number if there is one.'),
+    step('who', 'receive-who', 'Who and where', 'Choose the supplier and the branch the goods go into. The delivery note number has its own box, if there is one.'),
     step('items', 'receive-items', 'Add what arrived', 'Type part of an item name and tap it to add it.'),
     step('lines', 'receive-lines', 'How many and what cost', 'Type how many arrived and what one cost. You can also type a new selling price.'),
     step('save', 'receive-save', 'Save', 'Tap Save goods received. The goods go into stock.'),

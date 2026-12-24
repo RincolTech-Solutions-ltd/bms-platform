@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Product, Sale } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
+import { ActionBar } from '../../../app/ui/ActionBar';
 import { StaffContext } from '../context';
 import { pickItem } from '../../../test-utils/item-picker';
 
@@ -105,6 +106,33 @@ describe('the bar height', () => {
   });
 });
 
+describe('where the bar stands (issue #1407)', () => {
+  it('is held to the bottom of the screen while it is the only one, and two never lie on each other', () => {
+    const one = () => document.documentElement.hasAttribute('data-one-bar');
+    const first = render(<ActionBar><button type="button">Test save 1</button></ActionBar>);
+    expect(one()).toBe(true);
+    const second = render(<ActionBar><button type="button">Test save 2</button></ActionBar>);
+    expect(one()).toBe(false);
+    second.unmount();
+    expect(one()).toBe(true);
+    first.unmount();
+    expect(one()).toBe(false);
+  });
+
+  it('keeps its height on the page when the other of two goes', () => {
+    const style = window.getComputedStyle;
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((el) => (el.classList.contains('action-bar') ? ({ position: 'sticky' } as CSSStyleDeclaration) : style(el)));
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) { return { height: this.dataset.testid === 'tall' ? 120 : 72 } as DOMRect; });
+    const height = () => document.documentElement.style.getPropertyValue('--bottom-bar');
+    const first = render(<ActionBar><button type="button">Test save 1</button></ActionBar>);
+    const second = render(<ActionBar testId="tall"><button type="button">Test save 2</button></ActionBar>);
+    second.unmount();
+    expect(height()).toBe('72px');
+    first.unmount();
+    expect(height()).toBe('');
+  });
+});
+
 describe('adding an item', () => {
   it('slides the line in, pops the count beside Items and buzzes once', async () => {
     const vibrate = vi.fn(() => true);
@@ -180,6 +208,8 @@ describe('the sale screen stylesheet', () => {
     const phone = css('kit.css').match(/@media \(max-width: 719px\) \{\s*\.action-bar \{([^}]*)\}/);
     expect(phone?.[1]).toMatch(/position: sticky;\s*bottom: 0;/);
     expect(phone?.[1]).toMatch(/margin: [^;]*calc\(-1 \* var\(--space-4\)\)/);
+    expect(css('kit.css')).toMatch(/:root\[data-one-bar\] \.action-bar \{\s*position: fixed;/);
+    expect(css('kit.css')).toMatch(/:root\[data-one-bar\] \.app-shell \{\s*padding-bottom: var\(--bottom-bar, 0px\);/);
     // The height comes from SaleBar's measure, never a fixed figure behind :has().
     expect(retail).not.toMatch(/:has\(\.sale-bar\)/);
     expect(retail).toMatch(/:root \{\s*scroll-padding-bottom: calc\(var\(--bottom-bar, 0px\)/);

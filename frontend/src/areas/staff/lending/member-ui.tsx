@@ -3,6 +3,8 @@ import { Link } from '@tanstack/react-router';
 import { useOptionalStaff, useStaff } from '../context';
 import { showCollateral, showMembers } from './member-permissions';
 import { NoAccess } from '../../../app/ui/EmptyState';
+import { ReportHead } from '../../../app/ui/ReportHead';
+import { useIsPhone } from '../../../components/side-menu';
 
 // The frame of the member and collateral screens (issue #280): the page heading, the access check and the small menu
 // between Members and Collateral. Same page classes as the loan screens.
@@ -24,11 +26,12 @@ export function MembersGate({ title, children, tourId }: { title: string; childr
   );
 }
 
-export function CollateralGate({ title, children, tourId }: { title: string; children: ReactNode; tourId?: string }) {
+export function CollateralGate({ title, children, tourId, small = false }: { title: string; children: ReactNode; tourId?: string; /** A form on a phone (issue #1407), as LendingGate's. */ small?: boolean }) {
   const { me } = useStaff();
+  const phone = useIsPhone();
   return (
     <main className="rt ln" data-tour={tourId}>
-      <h1>{title}</h1>
+      {small && phone ? <ReportHead title={title} /> : <h1>{title}</h1>}
       {showCollateral(me) ? children : <NoAccess />}
     </main>
   );

@@ -522,7 +522,7 @@ function QuickAddFields({ initialName, onSell, firstItem, emptyShop }: { initial
   }
 
   return (
-    <form ref={form} className="stack" onSubmit={submit} noValidate aria-label={QUICK_ADD}>
+    <form ref={form} className="stack form-flow" onSubmit={submit} noValidate aria-label={QUICK_ADD}>
       {/* Issue #1055: said before anything is typed; Sell and Buy stock keep a new item on the phone offline. */}
       {!online && <p role="status" className="alert alert-warning" data-testid="qa-offline-before">{keeps ? QUICK_ADD_KEPT : QUICK_ADD_OFFLINE_BEFORE}</p>}
       {extrasOffline && <p role="alert" className="alert alert-warning" data-testid="qa-extras-offline">{QUICK_ADD_EXTRAS_OFFLINE}</p>}

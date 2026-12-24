@@ -25,9 +25,9 @@ describe('bringing in existing loans', () => {
         agreedTotal: '',
         registerRef: ' REG-001 ',
         repayments: [
-          { date: '2026-02-15', amount: '520,000', method: 'cash', note: 'Receipt 101' },
-          { date: '', amount: '', method: 'cash', note: '' },
-          { date: '2026-03-01', amount: '300000', method: 'mtn_momo', note: ' ' },
+          { id: 0, date: '2026-02-15', amount: '520,000', method: 'cash', note: 'Receipt 101' },
+          { id: 1, date: '', amount: '', method: 'cash', note: '' },
+          { id: 2, date: '2026-03-01', amount: '300000', method: 'mtn_momo', note: ' ' },
         ],
       },
       'UGX',
@@ -55,7 +55,7 @@ describe('bringing in existing loans', () => {
         principal: 'abc',
         term: '0',
         agreedTotal: 'x',
-        repayments: [{ date: '15/02/2026', amount: '', method: 'cash', note: 'paid' }],
+        repayments: [{ id: 0, date: '15/02/2026', amount: '', method: 'cash', note: 'paid' }],
       },
       'UGX',
     );
