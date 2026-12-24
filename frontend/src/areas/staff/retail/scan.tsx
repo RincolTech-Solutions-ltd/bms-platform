@@ -1,12 +1,14 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { retail, type Product } from '../../../api/retail';
 import { useOffline } from '../../../offline/offline-context';
 import { icons } from '../../../components/icons';
 import { useStaff } from '../context';
 import { findByBarcodeIn, spreadsheetDamaged } from './barcode-state';
 import { holds } from './permissions';
-import { Problem, ProductPicker } from './ui';
+import { SCAN_EVENT, cameraSupported, finePointer } from './scan-button';
+import { Problem, ProductPicker, useIsPhone } from './ui';
 
 // Scanning on the sale, restock, move stock and stock count forms (ADR-070, issue #345; FR-RET-68). Three ways in,
 // one path out: a USB or Bluetooth scanner that types the code into the Scan box and presses Enter, a code typed there
@@ -16,23 +18,29 @@ import { Problem, ProductPicker } from './ui';
 
 const CameraScanner = lazy(() => import('./camera-scan'));
 
-/** The camera can be offered: the browser can open it (an https page on a phone or computer with a camera API). */
-export function cameraSupported(): boolean {
-  return typeof navigator !== 'undefined' && typeof navigator.mediaDevices?.getUserMedia === 'function';
+export { cameraSupported } from './scan-button';
+
+// Issue #1407: a phone with a hand scanner keeps the Scan box once it was asked for, until it is hidden again.
+const BOX_KEY = 'bms.scan-box';
+function boxKept(): boolean {
+  try {
+    return localStorage.getItem(BOX_KEY) === 'shown';
+  } catch {
+    return false;
+  }
+}
+function keepBox(shown: boolean) {
+  try {
+    if (shown) localStorage.setItem(BOX_KEY, 'shown');
+    else localStorage.removeItem(BOX_KEY);
+  } catch {
+    // A phone that keeps nothing hides the box next time; nothing else changes.
+  }
 }
 
 /** The page is on a plain http address, where a browser never offers the camera. */
 export function insecureAddress(): boolean {
   return typeof window !== 'undefined' && window.isSecureContext === false;
-}
-
-/** A mouse or trackpad is the main pointer (a till or a laptop, not a phone); true where the browser cannot say. */
-function finePointer(): boolean {
-  try {
-    return window.matchMedia('(pointer: fine)').matches;
-  } catch {
-    return true;
-  }
 }
 
 /** A short beep and a buzz on a phone that can, so a scan is noticed without looking; silent where it cannot. */
@@ -72,7 +80,11 @@ type OnFound = (product: Product, unitId?: string, readAt?: number) => string | 
 /** A barcode a hand scanner typed into another field of the screen, looked up here as if scanned into the box; a new object each time. */
 export interface ScannedElsewhere { code: string; onFound: OnFound }
 
-export function ScanBar({ id, branchId, onFound, autoFocus = false, toasts = false, elsewhere }: { id: string; branchId?: string; onFound: OnFound; autoFocus?: boolean; toasts?: boolean; elsewhere?: ScannedElsewhere | null }) {
+export function ScanBar({ id, branchId, onFound, autoFocus = false, toasts = false, elsewhere, inSearch = false }: { id: string; branchId?: string; onFound: OnFound; autoFocus?: boolean; toasts?: boolean; elsewhere?: ScannedElsewhere | null; /** A ScanButton for this bar stands in the item search above (issue #1407), so on a phone the box shows only when asked for. */ inSearch?: boolean }) {
+  const phone = useIsPhone();
+  const compact = phone && inSearch && !finePointer();
+  const [boxShown, setBoxShown] = useState(boxKept);
+  const drawBox = !compact || boxShown;
   const { me } = useStaff();
   const queryClient = useQueryClient();
   const offline = useOffline();
@@ -97,6 +109,23 @@ export function ScanBar({ id, branchId, onFound, autoFocus = false, toasts = fal
     const at = document.activeElement;
     if (at === box.current || ((at === null || at === document.body) && (holdFocus || finePointer()))) box.current?.focus();
   };
+
+  const bar = useRef<HTMLDivElement>(null);
+  /** The Scan box with the cursor in it, inside the tap itself, so a phone opens its keyboard. */
+  const typeInstead = () => {
+    keepBox(true);
+    flushSync(() => { setCamera(false); setBoxShown(true); });
+    box.current?.focus();
+  };
+  const toButton = () => document.querySelector<HTMLElement>(`[data-scan-button="${id}"]`)?.focus();
+  const openNow = useRef(typeInstead);
+  openNow.current = () => (cameraSupported() ? setCamera(true) : typeInstead());
+  useEffect(() => {
+    const at = bar.current;
+    const open = () => openNow.current();
+    at?.addEventListener(SCAN_EVENT, open);
+    return () => at?.removeEventListener(SCAN_EVENT, open);
+  }, []);
 
   const taking = useRef(onFound);
   const found = (product: Product, unitId?: string, readAt?: number) => {
@@ -178,7 +207,8 @@ export function ScanBar({ id, branchId, onFound, autoFocus = false, toasts = fal
   };
 
   return (
-    <div className="scan-bar" data-tour="scan-bar">
+    <div className={drawBox ? 'scan-bar' : 'scan-bar scan-bar-shut'} ref={bar} data-scan-bar={id} data-tour={compact ? undefined : 'scan-bar'}>
+      {drawBox && <>
       <label htmlFor={id}>Scan here</label>
       <div className="rt-row">
         <input
@@ -203,7 +233,7 @@ export function ScanBar({ id, branchId, onFound, autoFocus = false, toasts = fal
             void lookUp(code);
           }}
         />
-        {cameraSupported() && (
+        {!compact && cameraSupported() && (
           <button type="button" className="scan-camera" aria-label="Scan with the camera" title="Scan with the camera" onClick={() => setCamera(true)} data-tour="scan-camera">
             {icons.scan}
           </button>
@@ -211,6 +241,8 @@ export function ScanBar({ id, branchId, onFound, autoFocus = false, toasts = fal
       </div>
       <p id={`${id}-hint`} className="hint">A barcode scanner types into this box. You can also type the barcode and press Enter.</p>
       {!cameraSupported() && insecureAddress() && <p className="hint">The camera works only on the secure (https) address.</p>}
+      {compact && <button type="button" className="btn-ghost" onClick={() => { keepBox(false); setText(''); setBoxShown(false); toButton(); }}>Hide the Scan box</button>}
+      </>}
       <p aria-live="polite" className="hint">
         {busy ? 'Looking up' : outcome?.kind === 'added' && !toasts ? `Added ${outcome.name}.` : ''}
       </p>
@@ -244,7 +276,8 @@ export function ScanBar({ id, branchId, onFound, autoFocus = false, toasts = fal
               setCamera(false);
               void lookUp(code);
             }}
-            onClose={() => setCamera(false)}
+            onClose={() => { setCamera(false); if (compact) setTimeout(toButton); }}
+            onType={compact ? typeInstead : undefined}
           />
         </Suspense>
       )}

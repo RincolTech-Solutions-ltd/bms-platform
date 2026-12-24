@@ -39,7 +39,7 @@ vi.mock('../../../api/retail', async (original) => {
   };
 });
 
-const { LocationAsk, ShopLocationsCard, usable, useWhereNow, whereWords, ASK_REASON } = await import('./entry-location');
+const { LocationAskAfterSale, ShopLocationsCard, usable, useWhereNow, whereWords, ASK_REASON } = await import('./entry-location');
 const { SaleDetail } = await import('./sales');
 const { UsageHistoryPage } = await import('./usage-history');
 const { offlineSale } = await import('../../../offline/catalogue');
@@ -82,38 +82,48 @@ function Probe({ onLocation }: { onLocation: (l: unknown) => void }) {
   const where = useWhereNow();
   return (
     <>
-      <LocationAsk where={where} />
+      <LocationAskAfterSale />
       <button type="button" onClick={() => onLocation(where.now().location)}>Save</button>
     </>
   );
 }
 
 describe('the phone asks once', () => {
+  // Issue #1407: the question stands on Sell only, under a saved sale.
+  it('never asks on Usage and damage', async () => {
+    const { UsageForm } = await import('./usage');
+    wrap(<UsageForm branchId={branch} />);
+    expect(screen.getByText('What happened?')).toBeTruthy();
+    expect(screen.queryByText(/The owner asks the app/)).toBeNull();
+    expect(getCurrentPosition).not.toHaveBeenCalled();
+  });
+
   it('gives the plain reason, and after Allow the position goes with the next entry', async () => {
     const seen = vi.fn();
     wrap(<Probe onLocation={seen} />);
-    expect(screen.getByTestId('location-ask').textContent).toContain(ASK_REASON);
+    expect(screen.getByTestId('location-ask-after-sale').textContent).toContain(ASK_REASON);
     expect(getCurrentPosition).not.toHaveBeenCalled();
     fireEvent.click(screen.getByText('Allow'));
-    await waitFor(() => expect(screen.queryByTestId('location-ask')).toBeNull());
+    await waitFor(() => expect(screen.queryByTestId('location-ask-after-sale')).toBeNull());
+    cleanup();
+    // The next entry's form, opened after the answer.
+    wrap(<Probe onLocation={seen} />);
     fireEvent.click(screen.getByText('Save'));
     expect(seen).toHaveBeenLastCalledWith({ latitude: 0.31396, longitude: 32.5811, accuracy_m: 12 });
-    cleanup();
-    wrap(<Probe onLocation={seen} />);
-    expect(screen.queryByTestId('location-ask')).toBeNull();
+    expect(screen.queryByTestId('location-ask-after-sale')).toBeNull();
   });
 
   it('after No thanks it never asks again and the entry goes without a position', () => {
     const seen = vi.fn();
     wrap(<Probe onLocation={seen} />);
     fireEvent.click(screen.getByText('No thanks'));
-    expect(screen.queryByTestId('location-ask')).toBeNull();
+    expect(screen.queryByTestId('location-ask-after-sale')).toBeNull();
     fireEvent.click(screen.getByText('Save'));
     expect(seen).toHaveBeenLastCalledWith(undefined);
     expect(getCurrentPosition).not.toHaveBeenCalled();
     cleanup();
     wrap(<Probe onLocation={seen} />);
-    expect(screen.queryByTestId('location-ask')).toBeNull();
+    expect(screen.queryByTestId('location-ask-after-sale')).toBeNull();
   });
 
   it('a phone that gives no position never blocks the entry', () => {

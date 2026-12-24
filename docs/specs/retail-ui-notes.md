@@ -2040,6 +2040,10 @@ ADR-070, FR-RET-68, migration `V87`. Generic for every business; no capability s
   form does, and with it ticked the code is added as Code 128. Anyone else reads "Ask an administrator to add it to the
   item, or find the item by name above." A scanned code holding % ; ? # / or \ (a foreign Code 128) is
   never sent to the server: no item can hold it, so it gets the unknown code message at once, without the add button.
+- **On a phone (issue #1407)** the scan button stands inside the end of the item search (`scan-button.tsx`, `scanBeside`, data-tour
+  `scan-bar`) and opens the camera of the form's `ScanBar` (`inSearch`), which then draws only what was found. **Type the barcode or use a
+  scanner** in the camera view shows the Scan box, kept on that phone (`bms.scan-box`) until **Hide the Scan box**. Count stock with one
+  item open keeps its Scan box. A device with a mouse keeps the box, also in a narrow window.
 - **Camera** (`camera-scan.tsx`, loaded on Scan): the back camera full screen, "Hold the barcode inside the frame, about a hand
   away.", Close the camera. The browser's BarcodeDetector reads the frames; on an iPhone Quagga2 (loaded only then) reads a still
   four times a second. A blocked camera says how to allow it (on an iPhone: Settings, Safari, Camera); a missing or busy camera and

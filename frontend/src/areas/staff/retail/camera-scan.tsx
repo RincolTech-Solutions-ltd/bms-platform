@@ -68,7 +68,7 @@ async function makeReader(): Promise<(frame: HTMLCanvasElement) => Promise<strin
     });
 }
 
-export default function CameraScanner({ onCode, onClose }: { onCode: (code: string) => void; onClose: () => void }) {
+export default function CameraScanner({ onCode, onClose, onType }: { onCode: (code: string) => void; onClose: () => void; /** The way to the Scan box where the screen shows none (issue #1407). */ onType?: () => void }) {
   const video = useRef<HTMLVideoElement>(null);
   const [problem, setProblem] = useState<string | null>(null);
   // The parent's callback changes on every render; the camera opens once.
@@ -130,6 +130,7 @@ export default function CameraScanner({ onCode, onClose }: { onCode: (code: stri
           <p className="hint">Hold the barcode inside the frame, about a hand away.</p>
         </>
       )}
+      {onType && <button type="button" onClick={onType}>Type the barcode or use a scanner</button>}
       <button type="button" onClick={onClose}>Close the camera</button>
     </div>
   );

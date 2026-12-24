@@ -194,7 +194,7 @@ describe('the help entry (issue #603)', () => {
 
 describe('the Ask button of the top bar (issue #603, round 2)', () => {
   it.each([
-    ['Sell', '/staff/retail/sale'],
+    ['Approvals', '/staff/approvals'],
     ['Prices and stock', '/staff/retail/prices-and-stock'],
     ['one pledge', '/staff/lending/collateral/c1'],
   ])('shows on %s as Ask BMS next to Search, opening /staff/help at the question box, with the New dot', async (_screen, path) => {
@@ -208,7 +208,7 @@ describe('the Ask button of the top bar (issue #603, round 2)', () => {
   });
 
   it('says How do I? while Ask BMS is off for the business, never Help, which names the top menu tours sheet', async () => {
-    show(bar(), '/staff/retail/sale');
+    show(bar(), '/staff/approvals');
     await waitFor(() => expect(ask.status).toHaveBeenCalled());
     const button = screen.getByRole('link', { name: 'How do I?, New' });
     expect(button.textContent).toBe('How do I?');
@@ -229,7 +229,7 @@ describe('the Ask button of the top bar (issue #603, round 2)', () => {
 
   it('opens /staff/help#ask, where the cursor lands in the Ask BMS question box', async () => {
     ask.status.mockResolvedValue({ enabled: true, revision: 'r' });
-    const { router } = show(bar(), '/staff/retail/sale');
+    const { router } = show(bar(), '/staff/approvals');
     fireEvent.click(await screen.findByRole('link', { name: 'Ask BMS, New' }));
     await waitFor(() => expect(router.history.location.pathname).toBe('/staff/help'));
     expect(router.history.location.hash).toBe('#ask');

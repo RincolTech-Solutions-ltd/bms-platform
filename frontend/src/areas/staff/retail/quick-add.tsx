@@ -33,6 +33,7 @@ import { QuickAddedNext } from './next-steps';
 import { useNoItemsYet } from './first-items';
 import { SupplierField, useSuppliers } from './purchasing-ui';
 import { ScreenLink } from './screen-link';
+import { ActionBar } from '../../../app/ui/ActionBar';
 import { Gate, Problem, money, useIsPhone, useProfitAccess, useStockingBranch } from './ui';
 import { Amounts } from '../../../components/Amounts';
 
@@ -772,10 +773,10 @@ function QuickAddFields({ initialName, onSell, firstItem, emptyShop }: { initial
         // A refused package shows on its row; with the rows hidden (No), here.
         !exists && !(packError && packages.length > 0) && <Problem error={add.error} />
       )}
-      <p className="cluster" data-tour="quick-add-go">
-        <BusyButton busy={add.isPending} type="submit" className="rt-primary" disabled={exists !== null}>Add</BusyButton>
-        {refused && <button type="button" className="btn-ghost" onClick={startAgain}>Start again</button>}
-      </p>
+      {refused && <p><button type="button" className="btn-ghost" onClick={startAgain}>Start again</button></p>}
+      <ActionBar>
+        <BusyButton busy={add.isPending} type="submit" className="rt-primary" data-tour="quick-add-go" disabled={exists !== null}>Add</BusyButton>
+      </ActionBar>
     </form>
   );
 }
@@ -794,12 +795,11 @@ function QuickAddScreen() {
   useEffect(() => {
     if (noItems) setFirstItem(true);
   }, [noItems]);
+  // Issue #870: the owner adding stock for a whole shop is sent to the list.
+  const many = <ScreenLink screen="importer" to="/staff/retail/catalogue/import">Adding many? Add them as a list</ScreenLink>;
   return (
-    <Gate screen="quickAdd" title={QUICK_ADD}>
-      {/* Issue #870: the owner adding stock for a whole shop is sent to the list. */}
-      <ScreenLink screen="importer" to="/staff/retail/catalogue/import">Adding many? Add them as a list</ScreenLink>
-      {/* Issue #1402: on a phone the + of Items opens this page, so Add an item is one tap further, here. */}
-      {phone && <ScreenLink screen="products" to="/staff/retail/catalogue/products" search={{ item: 'new' }}>Add an item with more details</ScreenLink>}
+    <Gate screen="quickAdd" title={QUICK_ADD} small>
+      {!phone && many}
       <QuickAddForm
         firstItem={firstItem}
         emptyShop={noItems}
@@ -809,6 +809,10 @@ function QuickAddScreen() {
           void navigate({ to: '/staff/retail/sale', search: { item: productId, branch: branchId } as never });
         }}
       />
+      {/* Issue #1407: on a phone the first box comes first and the other ways to add stand after the form. Issue #1402: the + of
+          Items opens this page there, so Add an item is one tap further, here. */}
+      {phone && many}
+      {phone && <ScreenLink screen="products" to="/staff/retail/catalogue/products" search={{ item: 'new' }}>Add an item with more details</ScreenLink>}
     </Gate>
   );
 }

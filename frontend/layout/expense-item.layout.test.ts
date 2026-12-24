@@ -69,9 +69,11 @@ describe.each([360, 412])('The entry date and the pickers on the expense form at
       const field = await page.locator('#expense-date').boundingBox();
       inside(field, 'date field');
       expect(field!.height, 'date field').toBeGreaterThanOrEqual(48);
-      inside(await line.boundingBox(), 'entry for line');
       const text = (await line.textContent()) ?? '';
       expect(text).toMatch(day === today ? /^Entry for .* \(today\)$/ : /^Entry for .* \(yesterday\)$/);
+      // Issue #1407: today is the one row "Today", the line then for a screen reader only.
+      if (day === today) continue;
+      inside(await line.boundingBox(), 'entry for line');
       // The line is whole: it is not clipped by its own box.
       expect(await line.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
     }

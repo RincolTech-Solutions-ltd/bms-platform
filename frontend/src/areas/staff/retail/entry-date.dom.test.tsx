@@ -259,3 +259,65 @@ describe('recent days for expenses and savings (ADR-137)', () => {
     expect(body).not.toHaveProperty('date_reason');
   });
 });
+
+describe('on a phone (issue #1407)', () => {
+  beforeEach(() => vi.stubGlobal('matchMedia', (media: string) => ({ matches: media === '(max-width: 719px)', media, addEventListener: () => undefined, removeEventListener: () => undefined })));
+  afterEach(() => vi.unstubAllGlobals());
+  const words = () => document.querySelector('.date-field-row .date-face-text')?.textContent;
+
+  it('folds the day to Today in one row over the same date box, and says the day once another is chosen', async () => {
+    const create = vi.spyOn(retail, 'createWithdrawal');
+    open(owner, <WithdrawalForm branchId={branch} />);
+    expect(words()).toBe('Today');
+    expect(screen.getByLabelText('Date')).toBe(box('withdrawal-date'));
+    expect((box('withdrawal-date') as HTMLInputElement).value).toBe(today);
+    expect(screen.getByTestId('withdrawal-date-for').className).toBe('visually-hidden');
+    type('withdrawal-date', daysBefore(today, 1));
+    expect(words()).toBe('Yesterday');
+    expect(screen.getByTestId('withdrawal-date-for').className).toBe('entry-for');
+    expect(box('withdrawal-date-reason')).not.toBeNull();
+    // Back to today: the entry goes with no date, as before, and the server dates it.
+    type('withdrawal-date', today);
+    expect(words()).toBe('Today');
+    type('withdrawal-amount', '5000');
+    fireEvent.click(screen.getByRole('button', { name: 'Save withdrawal' }));
+    await waitFor(() => expect(create).toHaveBeenCalled());
+    expect(create.mock.calls[0]?.[0]).not.toHaveProperty('business_date');
+  });
+
+  it('puts the amount banked before what was expected', async () => {
+    open(owner, <BankingForm branchId={branch} />);
+    const figures = await screen.findByLabelText('What to expect');
+    expect((box('banking-amount') as HTMLElement).compareDocumentPosition(figures) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
+describe('an amount is wrong only once the person has left the box (issue #1407)', () => {
+  it('says nothing as Add banking opens on 0 and while it is typed in, then says it on leaving', async () => {
+    const real = await retail.bankingExpected({ branchId: branch, date: today });
+    retail.bankingExpected = () => Promise.resolve({ ...real, expected_minor: 0, expected_after_savings_minor: undefined, banked_so_far_minor: 0 });
+    open(owner, <BankingForm branchId={branch} />);
+    await waitFor(() => expect((box('banking-amount') as HTMLInputElement).value).toBe('0'));
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.blur(box('banking-amount') as HTMLElement);
+    expect(screen.getByRole('alert').textContent).toBe('Enter the amount in whole shillings.');
+  });
+
+  it('says it on Save too', () => {
+    open(owner, <WithdrawalForm branchId={branch} />);
+    type('withdrawal-amount', '0');
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Save withdrawal' }));
+    expect(screen.getByRole('alert').textContent).toBe('Enter the amount in whole shillings.');
+  });
+});
+
+describe('a connection that dropped (issue #1407)', () => {
+  it('is said in plain words, never in the browser\'s', async () => {
+    const { errorWords } = await import('./ui');
+    for (const text of ['Failed to fetch', 'Load failed', 'NetworkError when attempting to fetch resource.']) {
+      expect(errorWords(new TypeError(text))).toBe('The connection dropped before an answer came back. Check the connection, then try again.');
+    }
+    expect(errorWords(new Error('This day is closed.'))).toBe('This day is closed.');
+  });
+});

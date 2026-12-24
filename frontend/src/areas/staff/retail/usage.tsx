@@ -5,9 +5,9 @@ import { retail, type Product, type Usage, type UsageRequest } from '../../../ap
 import { useStaff } from '../context';
 import { usePersistedDraft } from './idempotency';
 import { parseQty, qtyString } from './maths';
-import { BranchRequired, Gate, Problem, ProductPicker, useStockingBranch } from './ui';
+import { BranchRequired, Gate, Problem, ProductPicker, useIsPhone, useStockingBranch } from './ui';
 import { canUse, needsOf } from './permissions';
-import { LocationAsk, useWhereNow } from './entry-location';
+import { useWhereNow } from './entry-location';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { ActionBar } from '../../../app/ui/ActionBar';
 import { AddItemBelow } from '../../../app/ui/ItemCombobox';
@@ -82,7 +82,6 @@ export function UsageForm({ branchId, onSaved }: { branchId: string; onSaved?: (
   return (
     <form onSubmit={(e) => { e.preventDefault(); if (valid && !save.isPending) save.mutate(); }}>
       {entries.offlineMode && <OfflineFormNote what="usage or damage record" />}
-      <LocationAsk where={where} />
 
       <fieldset data-tour="usage-kind">
         <legend>What happened?</legend>
@@ -134,9 +133,12 @@ export function UsagePage() {
   const { branchId } = useStockingBranch();
   const [done, setDone] = useState<Usage | null>(null);
   const [round, setRound] = useState(0);
+  // Issue #1407: on a phone the first box comes first, and the way to the past ones stands after the form.
+  const phone = useIsPhone();
+  const past = canUse(me, 'stock') && <Link className="link-row" data-tour="usage-past" to="/staff/retail/usage-history">Past usage and damage<RowChevron /></Link>;
   return (
-    <Gate screen="usage" title="Usage and damage">
-      {canUse(me, 'stock') && <Link className="link-row" data-tour="usage-past" to="/staff/retail/usage-history">Past usage and damage<RowChevron /></Link>}
+    <Gate screen="usage" title="Usage and damage" small>
+      {!phone && past}
       {branchId === null ? (
         <BranchRequired permissions={needsOf('usage')} stocking />
       ) : done ? (
@@ -150,6 +152,7 @@ export function UsagePage() {
           <UsageForm key={`${branchId}-${round}`} branchId={branchId} onSaved={setDone} />
         </>
       )}
+      {phone && past}
     </Gate>
   );
 }

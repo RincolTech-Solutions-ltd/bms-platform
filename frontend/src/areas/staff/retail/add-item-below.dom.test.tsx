@@ -346,6 +346,8 @@ describe('Add an item and the rest of Sell (review of #1050)', () => {
     fireEvent.click(await found(() => addBelow('sale-search'), 'Add an item'));
     await pickInScreen(SOCKET);
     await waitFor(() => expect(document.activeElement?.id).toBe('qty-1'), WAIT);
+    // Issue #1407: on a phone the Scan box opens from the scan button in the search; this browser has no camera.
+    fireEvent.click(await screen.findByRole('button', { name: 'Type or scan a barcode' }));
     const scan = await screen.findByLabelText('Scan here');
     fireEvent.change(scan, { target: { value: '4006381333931' } });
     fireEvent.keyDown(scan, { key: 'Enter' });

@@ -59,7 +59,7 @@ export const restockPage: Tour = {
   page: '/staff/retail/restock',
   steps: [
     retail({ id: 'search', target: 'restock-search', title: 'Add the items', body: 'Type part of the name or code, and tap each item you bought in the list under the box. Then fill in the buying price, the selling price and how many went to each branch.' }),
-    retail({ id: 'scan', target: 'scan-bar', title: 'Scan here', body: 'Or scan each item in the Scan box. It is added for the branch at the top, and a second scan adds one more.' }),
+    retail({ id: 'scan', target: 'scan-bar', title: 'Scan here', body: 'Or scan each item: with the barcode button in the search on a phone, or in the Scan box. It is added for the branch at the top, and a second scan adds one more.' }),
     retail({ id: 'paid', target: 'restock-paid', title: 'How you paid', body: 'Choose Cash, Mobile money, Bank or On credit. On credit means you pay the supplier later.' }),
     retail({ id: 'supplier', target: 'restock-supplier', title: 'Who supplied it', body: 'Last, pick the supplier you bought from, or add a new one with + Add a supplier. Every purchase needs one.' }),
     retail({ id: 'save', target: 'restock-save', title: 'Save the purchase', body: 'Tap Save the purchase. Stock goes up, and the buying and selling price of each item change to what you typed. If a quantity or unit is unusual for an item, a note beside it asks you to Confirm or Change it first.' }),
@@ -159,7 +159,7 @@ export const transferPage: Tour = {
   steps: [
     retail({ id: 'to', target: 'transfer-to', title: 'Where it goes', body: 'The branch chosen at the top of the page is where the stock leaves from. Pick the branch it goes to.' }),
     retail({ id: 'search', target: 'transfer-search', title: 'Add the items', body: 'Type part of the name or code, and tap each item to move in the list under the box.' }),
-    retail({ id: 'scan', target: 'scan-bar', title: 'Scan here', body: 'Or scan each item in the Scan box. It is added, and a second scan adds one more.' }),
+    retail({ id: 'scan', target: 'scan-bar', title: 'Scan here', body: 'Or scan each item: with the barcode button in the search on a phone, or in the Scan box. It is added, and a second scan adds one more.' }),
     retail({ id: 'items', target: 'transfer-items', title: 'How many', body: 'Type the quantity for each item. You cannot move more than the branch holds.' }),
     retail({ id: 'save', target: 'transfer-save', title: 'Save the move', body: 'Tap Move stock, or Send stock if the other branch must receive it first. If a quantity is unusual for an item, a note beside it asks you to Confirm or Change it first.' }),
   ],

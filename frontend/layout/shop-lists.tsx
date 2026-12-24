@@ -1,9 +1,9 @@
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query';
-import { RouterContextProvider } from '@tanstack/react-router';
-import { useState, type ReactElement } from 'react';
+import { RouterContextProvider, RouterProvider, createMemoryHistory, createRootRoute, createRouter } from '@tanstack/react-router';
+import { useState, type ComponentType, type ReactElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Me } from '../src/api/client';
-import { retail, type Customer, type GoodsReceipt, type Product, type PurchaseOrder, type Quotation, type RetailDocument, type SupplierBill, type SupplierPayment } from '../src/api/retail';
+import { businessToday, retail, type Customer, type GoodsReceipt, type Product, type PurchaseOrder, type Quotation, type RetailDocument, type SupplierBill, type SupplierPayment } from '../src/api/retail';
 import { retailOrders, type Order } from '../src/api/retail-orders';
 import { mockMe } from '../src/api/retail-mock';
 import { ALL_BRANCHES } from '../src/auth/branch';
@@ -19,7 +19,17 @@ import { PurchaseOrdersPage } from '../src/areas/staff/retail/purchase-orders';
 import { QuotationsPage } from '../src/areas/staff/retail/quotations';
 import { SupplierBillsPage } from '../src/areas/staff/retail/supplier-bills';
 import { SupplierPaymentsPage } from '../src/areas/staff/retail/supplier-payments';
+import { AddAdvanceScreen, RepayAdvanceScreen } from '../src/areas/staff/retail/advances';
+import { AddBankingScreen } from '../src/areas/staff/retail/banking';
+import { RecordExpenseScreen } from '../src/areas/staff/retail/expenses';
+import { Route as QuickAddRoute } from '../src/areas/staff/retail/quick-add';
 import { RestockPage } from '../src/areas/staff/retail/restock';
+import { RecordSale } from '../src/areas/staff/retail/sale';
+import { AddSavingsScreen } from '../src/areas/staff/retail/savings';
+import { SupplierPaymentNewPage } from '../src/areas/staff/retail/supplier-payment-new';
+import { MoveStock } from '../src/areas/staff/retail/transfer';
+import { UsagePage } from '../src/areas/staff/retail/usage';
+import { AddWithdrawalScreen } from '../src/areas/staff/retail/withdrawals';
 import { StocktakePage } from '../src/areas/staff/retail/stocktake';
 import { StaffBar } from '../src/areas/staff/route';
 import { StaffTabBar } from '../src/areas/staff/tabs';
@@ -31,7 +41,7 @@ import { layoutRouter } from './router';
 
 // The page shop-lists.layout.test.ts lays out in a real browser (issue #1402): a shop list as the staff layout draws it, under the
 // one-row bar and the list header. ?page= names it (PAGES below). ?count= is how many rows its list has, 0
-// for an empty one; the forms Buy stock and Count stock (issue #1407) stand under the same bar, ?offline=1 with no internet; ?shop=all chooses every shop; ?role=sales is a seller. ?font= scales the root font size as a phone's large text
+// for an empty one; the entry forms (issue #1407) stand under the same bar, ?offline=1 with no internet; ?shop=all chooses every shop; ?role=sales is a seller. ?font= scales the root font size as a phone's large text
 // setting does. The reads are stand-ins; nothing else is fetched. Every name, number and amount is invented.
 
 const query = new URLSearchParams(window.location.search);
@@ -90,17 +100,20 @@ client.setQueryDefaults(['retail', 'catalogue', 'products'], { networkMode: 'alw
 client.setQueryDefaults(['retail', 'catalogue', 'buyers'], { networkMode: 'always' });
 client.setQueryData(['retail', 'catalogue', 'categories'], ['Test Lighting', 'Test Fittings and switches', 'Test Cables and wires', 'Test Solar panels'].map((name, i) => ({ id: `c${i}`, name, active: true, product_count: 13 + i * 7, version: 1 })));
 client.setQueryData(['retail', 'customer-groups'], []);
-client.setQueryData(['retail', 'suppliers'], []);
+client.setQueryData(['retail', 'suppliers'], query.get('page') === 'pay' ? [{ id: 's1', name: 'Test Supplier 01', active: true }] : []);
 client.setQueryData(['retail', 'stock', shop, '', false], products(count).map(({ id, ...p }) => ({ ...p, product_id: id })));
 client.setQueryData(['retail', 'stocktakes', 'unfinished', shop], []);
 client.setQueryData(['retail', 'price-lists'], []);
 client.setQueryData(ASK_STATUS_KEY, { enabled: true, revision: 'layout' });
 client.setQueryData(['app-config'], { tenantHostPattern: '{slug}.0.0.1', platformHost: 'localhost' });
 client.setQueryData(['branding'], { display_name: 'Test Traders', logo_url: null });
+client.setQueryData(['retail', 'banking-expected', shop, businessToday()], { branch_id: shop, business_date: businessToday(), cash_expected_minor: 0, expected_minor: 0, savings_minor: 0, banked_so_far_minor: 0 });
+client.setQueryData(['retail', 'savings-suggestion', shop, businessToday()], { business_date: businessToday(), total_sold_minor: 0, daily_profit_minor: 0, day_expenses_minor: 0, available_minor: 0, suggested_minor: 0, may_change_amount: true });
 const quiet = { items: [], syncing: false, needsSignIn: false };
 const offline = { manager: true, othersWaiting: 0, connectivity: { online: () => query.get('offline') !== '1', subscribe: () => () => undefined }, engine: { subscribe: () => () => undefined, snapshot: () => quiet } } as unknown as Offline;
 const ignore = () => undefined;
 
+const QuickAdd = QuickAddRoute.options.component as ComponentType;
 const PAGES: Record<string, { path: string; page: ReactElement }> = {
   items: { path: '/staff/retail/catalogue/products', page: <ProductsPage /> },
   buyers: { path: '/staff/retail/catalogue/buyers', page: <BuyersPage /> },
@@ -112,9 +125,23 @@ const PAGES: Record<string, { path: string; page: ReactElement }> = {
   receipts: { path: '/staff/retail/goods-received', page: <GoodsReceivedPage /> },
   buy: { path: '/staff/retail/restock', page: <RestockPage /> },
   count: { path: '/staff/retail/stocktake', page: <StocktakePage /> },
+  sell: { path: '/staff/retail/sale', page: <RecordSale /> },
+  move: { path: '/staff/retail/transfer', page: <MoveStock /> },
+  usage: { path: '/staff/retail/usage', page: <UsagePage /> },
+  quick: { path: '/staff/retail/quick-add', page: <QuickAdd /> },
+  banking: { path: '/staff/retail/banking/new', page: <AddBankingScreen /> },
+  savings: { path: '/staff/retail/savings/new', page: <AddSavingsScreen /> },
+  expense: { path: '/staff/retail/expenses/new', page: <RecordExpenseScreen /> },
+  withdrawal: { path: '/staff/retail/withdrawals/new', page: <AddWithdrawalScreen /> },
+  advance: { path: '/staff/retail/advances/new', page: <AddAdvanceScreen /> },
+  repay: { path: '/staff/retail/advances/repay', page: <RepayAdvanceScreen /> },
+  pay: { path: '/staff/retail/supplier-payments/new', page: <SupplierPaymentNewPage /> },
   bills: { path: '/staff/retail/supplier-bills', page: <SupplierBillsPage /> },
 };
 const { path, page } = PAGES[query.get('page') ?? 'items'] as { path: string; page: ReactElement };
+
+// These read what the address asks for (useSearch), which needs a route that is matched.
+const READS_SEARCH = ['quick', 'pay'];
 
 function Screen() {
   const [branch, setBranch] = useState(query.get('shop') === 'all' ? ALL_BRANCHES : shop);
@@ -137,9 +164,11 @@ function Screen() {
 }
 
 createRoot(document.getElementById('root') as HTMLElement).render(
-  <RouterContextProvider router={layoutRouter(path)}>
-    <QueryClientProvider client={client}>
-      <Screen />
-    </QueryClientProvider>
-  </RouterContextProvider>,
+  <QueryClientProvider client={client}>
+    {READS_SEARCH.includes(query.get('page') ?? '') ? (
+      <RouterProvider router={createRouter({ routeTree: createRootRoute({ component: Screen, notFoundComponent: () => null }), history: createMemoryHistory({ initialEntries: [path] }) }) as never} />
+    ) : (
+      <RouterContextProvider router={layoutRouter(path)}><Screen /></RouterContextProvider>
+    )}
+  </QueryClientProvider>,
 );

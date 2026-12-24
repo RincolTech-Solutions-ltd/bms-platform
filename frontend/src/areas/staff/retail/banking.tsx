@@ -6,13 +6,13 @@ import { businessToday, retail, type Banking, type BankingDay, type BankingExpec
 import { useStaff } from '../context';
 import { alreadyBankedLabel, bankingPrefill } from './banking-state';
 import { amountOrNull, clockTime, dateFields, flagWords, groupByShopMonth, warningWords, type BankingFlag } from './cash-state';
-import { cashExport, DateField, ImportedBadge, RecordsByShop, Saved, Warnings, WindowFields, useEntryDate, useLeave, useReadScope, useSavedFor, useWindow } from './cash-ui';
+import { cashExport, DateField, ImportedBadge, RecordsByShop, Saved, Warnings, WindowFields, useEntryDate, useLeave, useLeftBox, useReadScope, useSavedFor, useWindow } from './cash-ui';
 import { usePersistedDraft } from './idempotency';
 import { CASHBOOK_READ, holds, needsOf } from './permissions';
 import { AddButton, BranchLink, ScreenLink } from './screen-link';
 import { useToast } from './toast';
 import { WhyLink } from './cash-why';
-import { BranchRequired, Gate, Problem, money, useBranchName, useSingleBranch } from './ui';
+import { BranchRequired, Gate, Problem, money, useBranchName, useIsPhone, useSingleBranch } from './ui';
 import { showDate } from './transfers';
 import { ActionBar } from '../../../app/ui/ActionBar';
 import { Hint } from '../../../app/ui/Hint';
@@ -61,6 +61,9 @@ export function BankingForm({ branchId, onSaved, onDone }: { branchId: string; o
   const expected = useQuery({ queryKey: ['retail', 'banking-expected', branchId, entry.day], queryFn: () => retail.bankingExpected({ branchId, date: entry.day }) });
   const shown = draft.amount ?? bankingPrefill(expected.data);
   const minor = amountOrNull(shown);
+  const phone = useIsPhone();
+  const { left, box, form } = useLeftBox(!!draft.amount?.trim());
+  const wrong = left && shown.trim() !== '' && minor === null;
   // Issue #812: offline, or when the network drops, the banking is kept on the phone; the figures wait for the network.
   const entries = useEntrySave();
   const body = { branch_id: branchId, ...dateFields(entry), amount_minor: minor ?? 0, ...(draft.reference.trim() ? { reference: draft.reference.trim() } : {}) };
@@ -87,16 +90,23 @@ export function BankingForm({ branchId, onSaved, onDone }: { branchId: string; o
   // Offline the date is the phone's (issue #812): the figures and the owner's earlier day wait for the network.
   const blocked = minor === null || ((expected.isPending || entry.reasonMissing) && !entries.offlineMode) || save.isPending;
   if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} onDone={onDone} />;
-  return (
-    <form onSubmit={(e) => { e.preventDefault(); if (!blocked) save.mutate(); }}>
-      {entries.offlineMode && <OfflineFormNote what="banking" />}
-      {!entries.offlineMode && <DateField id="banking-date" label="Date" entry={entry} value={entry.day} reason={draft.dateReason} onChange={(date) => setDraft((d) => ({ ...d, date, amount: null }))} onReason={(dateReason) => setDraft((d) => ({ ...d, dateReason }))} />}
+  const figures = (
+    <>
       {expected.isError && <Problem error={expected.error} />}
       {expected.isPending && !entries.offlineMode && <p className="loading">Loading</p>}
       {expected.data && <ExpectedFigures expected={expected.data} date={entry.day} />}
+    </>
+  );
+  return (
+    <form {...form} onSubmit={(e) => { e.preventDefault(); if (!blocked) save.mutate(); }}>
+      {entries.offlineMode && <OfflineFormNote what="banking" />}
+      {!entries.offlineMode && <DateField id="banking-date" label="Date" entry={entry} value={entry.day} reason={draft.dateReason} onChange={(date) => setDraft((d) => ({ ...d, date, amount: null }))} onReason={(dateReason) => setDraft((d) => ({ ...d, dateReason }))} />}
+      {!phone && figures}
       <label htmlFor="banking-amount">Amount banked</label>
-      <MoneyAmountInput id="banking-amount" value={shown} onChange={(v) => setDraft((d) => ({ ...d, amount: v }))} aria-invalid={shown.trim() !== '' && minor === null} />
-      {shown.trim() !== '' && minor === null && <p role="alert" className="rt-flag">Enter the amount in whole shillings.</p>}
+      <MoneyAmountInput id="banking-amount" value={shown} onChange={(v) => setDraft((d) => ({ ...d, amount: v }))} {...box} aria-invalid={wrong} />
+      {wrong && <p role="alert" className="rt-flag">Enter the amount in whole shillings.</p>}
+      {/* Issue #1407: on a phone the amount is on the first screen, and what was expected stands right under it. */}
+      {phone && figures}
       <label htmlFor="banking-reference">Bank reference (optional)</label>
       <input id="banking-reference" maxLength={100} value={draft.reference} onChange={(e) => setDraft((d) => ({ ...d, reference: e.target.value }))} />
       <Problem error={save.error} />
@@ -199,7 +209,7 @@ export function AddBankingScreen() {
   const [round, setRound] = useState(0);
   const leave = useLeave('/staff/retail/banking');
   return (
-    <Gate screen="recordBanking" title="Add banking">
+    <Gate screen="recordBanking" title="Add banking" small>
       <div data-tour="banking-form">
       {branchId === null ? (
         <BranchRequired permissions={needsOf('recordBanking')} />

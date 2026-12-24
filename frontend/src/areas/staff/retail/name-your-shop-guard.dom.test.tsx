@@ -148,7 +148,7 @@ describe('a new business names its shop before any retail page', () => {
     expect(router.state.location.pathname).toBe('/staff/retail/quick-add');
     expect(api.POST).toHaveBeenCalledWith('/api/v1/branches', expect.objectContaining({ body: expect.objectContaining({ name: 'Test Shop Kawempe' }) }));
     // The new shop is the branch in use: the bar names it.
-    await waitFor(() => expect(screen.getByTestId('shop-here').textContent).toContain('Test Shop Kawempe'), { timeout: 5000 });
+    await waitFor(() => expect(document.querySelector('.staff-bar-top .top-title')?.textContent).toContain('Test Shop Kawempe'), { timeout: 5000 });
   }, 20_000);
 
   it('on a plan with room for one branch, renames Head Office into the shop and opens the page asked for in it', async () => {
@@ -164,7 +164,7 @@ describe('a new business names its shop before any retail page', () => {
       '/api/v1/branches/{branch_id}',
       expect.objectContaining({ body: { name: 'Test Shop Kawempe', location: 'Test Market', sells_goods: true, stocks_goods: true } }),
     );
-    await waitFor(() => expect(screen.getByTestId('shop-here').textContent).toContain('Test Shop Kawempe'), { timeout: 5000 });
+    await waitFor(() => expect(document.querySelector('.staff-bar-top .top-title')?.textContent).toContain('Test Shop Kawempe'), { timeout: 5000 });
   }, 20_000);
 });
 
@@ -185,7 +185,7 @@ describe('after the shop is saved (review of #1191, round 3)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save my shop' }));
     await waitFor(() => expect(screen.queryByRole('heading', { name: 'Name your shop' })).toBeNull(), { timeout: 5000 });
     expect((api.POST as unknown as { mock: { calls: unknown[] } }).mock.calls).toHaveLength(1);
-    await waitFor(() => expect(screen.getByTestId('shop-here').textContent).toContain('Test Shop Kawempe'), { timeout: 5000 });
+    await waitFor(() => expect(document.querySelector('.staff-bar-top .top-title')?.textContent).toContain('Test Shop Kawempe'), { timeout: 5000 });
   }, 30_000);
 
   it('offline, says the shop is saved and opens it once back online', async () => {
@@ -197,7 +197,7 @@ describe('after the shop is saved (review of #1191, round 3)', () => {
     expect((await screen.findByTestId('shop-opening', {}, { timeout: 5000 })).textContent).toBe('Saved. Your shop opens when you are back online.');
     onlineManager.setOnline(true);
     await waitFor(() => expect(screen.queryByTestId('shop-opening')).toBeNull(), { timeout: 5000 });
-    await waitFor(() => expect(screen.getByTestId('shop-here').textContent).toContain('Test Shop Kawempe'), { timeout: 5000 });
+    await waitFor(() => expect(document.querySelector('.staff-bar-top .top-title')?.textContent).toContain('Test Shop Kawempe'), { timeout: 5000 });
   }, 20_000);
 });
 

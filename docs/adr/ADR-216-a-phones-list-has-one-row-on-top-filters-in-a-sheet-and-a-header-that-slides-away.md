@@ -57,8 +57,8 @@ rather than an icon that has to be learned.
     to keep, so it does not use `ListHeader`: its head (`ReportHead`) is one row with the title, the days in one button and Filter, and
     it leaves with the page while the bar stays. On a phone this takes the place of the period picker's row and days line of ADR-169
     decision 6 on these pages; a laptop keeps both.
-13. **Amended 2026-12-24 (issue #1407): entry forms get the bar too** (`FORM_SCREENS`), Buy stock and Count stock first, the others one by
-    one. The title stays in view, small, since both forms start with the same search. They always have the back arrow, being no tab.
+13. **Amended 2026-12-24 (issue #1407): entry forms get the bar too** (`FORM_SCREENS`), Buy stock and Count stock first, then every
+    daily shop form (ui-rules rule 62 names them). The title stays in view, small, since several forms start with the same search. They always have the back arrow, being no tab.
 
 ## Consequences
 

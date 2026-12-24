@@ -12,7 +12,7 @@ import { CASHBOOK_READ, SALE_CREATE, SAVINGS_OVERWRITE, SAVINGS_RECORD, canSeePr
 import { SAVINGS_REASONS, afterSavingsConflict, explainSuggestion, nowAboveWords, planSavings, reasonText, seesAmounts } from './savings-state';
 import { AddButton, BranchLink, ScreenLink } from './screen-link';
 import { useToast } from './toast';
-import { BranchRequired, Gate, Note, Problem, money, useBranchName, useSingleBranch } from './ui';
+import { BranchRequired, Gate, Note, Problem, money, useBranchName, useIsPhone, useSingleBranch } from './ui';
 import { showDate } from './transfers';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { ChoicePicker } from '../../../app/ui/ChoicePicker';
@@ -70,6 +70,7 @@ export function SavingsForm({ branchId, onSaved, onDone }: { branchId: string; o
   const queryClient = useQueryClient();
   const { me } = useStaff();
   const shopName = useBranchName();
+  const phone = useIsPhone();
   const { key, draft, setDraft, finish, discard, name } = usePersistedDraft<SavingsDraft>(`savings:${me.user_id ?? ''}:${branchId}`, { date: businessToday(), ...EMPTY });
   // A draft restored with an amount shows its problem at once; a fresh form waits for blur (rule 10).
   const [touched, setTouched] = useState(() => draft.amount.trim() !== '');
@@ -137,6 +138,23 @@ export function SavingsForm({ branchId, onSaved, onDone }: { branchId: string; o
   // Validation shows on blur (docs/ui-rules.md rule 10) or when Save is pressed; the cap never waits for the server.
   const showProblem = touched && plan?.problem != null && draft.amount.trim() !== '' && !(plan.overwrite && !canOverwrite);
 
+  const sold = s && (
+    <p>
+      Sold on {showDate(s.business_date ?? entry.day)}: <strong><Amounts>{money(s.total_sold_minor ?? 0)}</Amounts></strong>
+    </p>
+  );
+  // Issue #1407: on a phone the suggestion and the amount are on the first screen, and the day they come from stands under them.
+  const figuresLast = phone && s !== undefined && s.existing_id == null && profitView;
+  const figures = !s || s.daily_profit_minor === undefined ? null : s.available_minor !== undefined ? (
+    <dl className="rt-figures" aria-label="The day's figures">
+      <div><dt>Profit for the day</dt><dd><Amounts>{money(s.daily_profit_minor ?? 0)}</Amounts></dd></div>
+      <div><dt>Expenses for the day</dt><dd><Amounts>{money(s.day_expenses_minor ?? 0)}</Amounts></dd></div>
+      <div><dt>Available to save</dt><dd><strong><Amounts>{money(s.available_minor)}</Amounts></strong></dd></div>
+    </dl>
+  ) : (
+    <p>Profit for the day: <strong><Amounts>{money(s.daily_profit_minor)}</Amounts></strong></p>
+  );
+
   if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} onDone={onDone} />;
   return (
     <form onSubmit={(e) => { e.preventDefault(); setTouched(true); if (!blocked) save.mutate(); }}>
@@ -149,9 +167,7 @@ export function SavingsForm({ branchId, onSaved, onDone }: { branchId: string; o
       {suggestion.isPending && <p className="loading">Loading</p>}
       {s && (
         <>
-          <p>
-            Sold on {showDate(s.business_date ?? entry.day)}: <strong><Amounts>{money(s.total_sold_minor ?? 0)}</Amounts></strong>
-          </p>
+          {!figuresLast && sold}
           {/* Issue #799 (the owner's request): a saved day shows only what was saved, never its suggestion. */}
           {s.existing_id != null ? (
             <>
@@ -164,15 +180,7 @@ export function SavingsForm({ branchId, onSaved, onDone }: { branchId: string; o
             </>
           ) : profitView ? (
             <>
-              {s.daily_profit_minor === undefined ? null : s.available_minor !== undefined ? (
-                <dl className="rt-figures" aria-label="The day's figures">
-                  <div><dt>Profit for the day</dt><dd><Amounts>{money(s.daily_profit_minor ?? 0)}</Amounts></dd></div>
-                  <div><dt>Expenses for the day</dt><dd><Amounts>{money(s.day_expenses_minor ?? 0)}</Amounts></dd></div>
-                  <div><dt>Available to save</dt><dd><strong><Amounts>{money(s.available_minor)}</Amounts></strong></dd></div>
-                </dl>
-              ) : (
-                <p>Profit for the day: <strong><Amounts>{money(s.daily_profit_minor)}</Amounts></strong></p>
-              )}
+              {!figuresLast && figures}
               <div aria-live="polite"><KeyFigure label="Suggested savings" covers={<Covers place={shopName(branchId)} days={showDate(entry.day)} />} value={money(s.suggested_minor ?? 0)} /></div>
               {explained && (
                 <div className="rt-suggestion-why" data-testid="suggestion-why">
@@ -212,6 +220,7 @@ export function SavingsForm({ branchId, onSaved, onDone }: { branchId: string; o
                 )
               )}
               {plan?.overwrite && !canOverwrite && <Note>Only an administrator can change the amount. Clear the amount to save the suggested one.</Note>}
+              {figuresLast && <div className="savings-day">{sold}{figures}</div>}
             </>
           ) : (
             <Note>Savings will be recorded using the standard amount.</Note>
@@ -385,7 +394,7 @@ export function AddSavingsScreen() {
   const [round, setRound] = useState(0);
   const leave = useLeave('/staff/retail/savings');
   return (
-    <Gate screen="recordSavings" title="Add savings">
+    <Gate screen="recordSavings" title="Add savings" small>
       <div data-tour="savings-form">
       {branchId === null ? (
         <BranchRequired permissions={[salesStaff ? SALE_CREATE : SAVINGS_RECORD]} />

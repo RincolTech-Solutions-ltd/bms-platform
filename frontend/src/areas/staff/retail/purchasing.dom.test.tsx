@@ -323,6 +323,9 @@ describe('the supplier payment form', () => {
     expect(save().getAttribute('data-not-ready')).toBeNull();
     type(/Amount paid/, '42001');
     expect(save().getAttribute('data-not-ready')).toBe('true');
+    // Issue #1407: said once the box is left, never while it is typed in.
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.blur(screen.getByLabelText(/Amount paid/));
     expect(screen.getAllByRole('alert')[0]?.textContent).toMatch(/owed UGX 42,000/);
     type(/Amount paid/, '40000');
     fireEvent.click(save());

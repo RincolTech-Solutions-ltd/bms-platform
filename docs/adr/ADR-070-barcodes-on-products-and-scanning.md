@@ -81,6 +81,11 @@ or Bluetooth scanner at the till, many have only phones.
    person for certain, and a wrong guess changes money or stock. A dedicated box needs no guess: what lands in it is a code, at any
    speed, and what lands anywhere else is typing. The cost is one habit, keeping the cursor in the Scan box, which the box helps
    by taking the cursor back after each scan; a scan with the cursor in another field types into that field, and the person sees it.
+   **Amended 2026-12-24 (issue #1407): on a phone the box is shown when asked for.** There a scan button stands inside the end of the
+   item search and opens the camera, which is how a phone scans. "Type the barcode or use a scanner" in the camera view shows the Scan
+   box with the cursor in it, and so does the scan button itself where the browser has no camera. Once shown, the box stays on that phone,
+   for a shop with a hand scanner, until "Hide the Scan box". What a scanner may type into is unchanged: the Scan box only. A device
+   whose main pointer is a mouse or trackpad keeps the box as before, also in a narrow window.
 
 12. **The shop's own codes are EAN-13 in GS1's restricted-circulation range (owner decision D25, 24 Oct 2026, issue #524).** A
    made code is `21` (GS1 sets 20 to 29 aside for numbers used only inside one business and never gives them to a brand, so a made

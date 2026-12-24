@@ -11,7 +11,7 @@ import { showRange } from '../../../app/ui/PeriodPicker';
 import { Covers } from '../covers';
 import { type FiguresCover } from '../covers-words';
 import { useStaff } from '../context';
-import { DateField, RecordsByShop, Saved, WindowFields, useEntryDate, useLeave, useReadScope, useSavedFor, useWindow } from './cash-ui';
+import { DateField, RecordsByShop, Saved, WindowFields, useEntryDate, useLeftBox, useLeave, useReadScope, useSavedFor, useWindow } from './cash-ui';
 import { voidLandsOn, type CashFigures } from './cash-state';
 import { EXPENSE_LEVELS, EXPENSE_ORDER } from './list-chain-state';
 import {
@@ -148,11 +148,12 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel, 
     },
     onAdded: () => undefined,
   } : null;
+  const { left, box, form } = useLeftBox(draft.amount.trim() !== '');
   const editOffline = replaces !== undefined && entries.offlineMode;
   const blocked = plan.problem !== null || save.isPending || editOffline || needsNetwork;
   if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} onDone={onDone} />;
   return (
-    <form onSubmit={(e) => { e.preventDefault(); if (!blocked) save.mutate(); }}>
+    <form {...form} onSubmit={(e) => { e.preventDefault(); if (!blocked) save.mutate(); }}>
       {editOffline ? <EditNeedsInternet /> : entries.offlineMode && <OfflineFormNote what="expense" />}
       <DateField id="expense-date" label="Date" entry={entry} value={entry.day} chosen={draft.date} reason={draft.dateReason} onChange={(date) => update({ date })} onReason={(dateReason) => update({ dateReason })} />
       {!entries.offlineMode && entry.earlier && <p><ScreenLink screen="cashSummary" to="/staff/retail/cash-summary" search={{ day: entry.day }}>Cash summary for {showDate(entry.day)}</ScreenLink></p>}
@@ -198,7 +199,7 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel, 
       />
 
       <label htmlFor="expense-amount">Amount</label>
-      <MoneyAmountInput id="expense-amount" value={draft.amount} onChange={(v) => update({ amount: v })} />
+      <MoneyAmountInput id="expense-amount" value={draft.amount} onChange={(v) => update({ amount: v })} {...box} />
 
       {fixedSource ? (
         <>
@@ -216,7 +217,7 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel, 
       <ReceiptPhotoChoice id="expense-receipt" file={receipt} onChange={setReceipt} />
 
       {needsNetwork && <p role="alert" className="rt-flag">{PAID_FROM_NEEDS_NETWORK}</p>}
-      {plan.problem && draft.categoryId !== '' && draft.amount.trim() !== '' && <p role="alert" className="rt-flag">{plan.problem}</p>}
+      {left && plan.problem && draft.categoryId !== '' && draft.amount.trim() !== '' && <p role="alert" className="rt-flag">{plan.problem}</p>}
       <Problem error={save.error} />
       <ActionBar>
         <BusyButton busy={save.isPending} type="submit" className="rt-primary" notReady={blocked}>
@@ -408,7 +409,7 @@ export function RecordExpenseScreen() {
   // The trail names the page for what it does (review of #1143): changing an expense, not adding one.
   useCrumbLabel(edit ? 'Change an expense' : undefined);
   return (
-    <Gate screen="recordExpense" title={edit ? 'Change an expense' : 'Add expense'}>
+    <Gate screen="recordExpense" title={edit ? 'Change an expense' : 'Add expense'} small>
       {edit ? <EditFromAddress id={edit} day={address?.day} branch={address?.branch} /> : <NewExpense />}
     </Gate>
   );

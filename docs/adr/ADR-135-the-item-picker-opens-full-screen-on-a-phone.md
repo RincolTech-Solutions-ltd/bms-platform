@@ -27,7 +27,8 @@ field opens a list that uses the whole screen.
    barcode scan and the busy flows are the screens' own and unchanged. Back and Escape close
    without adding. The search is emptied on close and the cursor goes back to the button that opened the picker, unless the add
    moved it on (a new line's quantity, a dialog). A key typed on that button (a keyboard or a wedge scanner) opens the screen with
-   that key in the box, so the next item is typed straight away. A barcode is read by the Scan box, which is unchanged.
+   that key in the box, so the next item is typed straight away. A barcode is read by the Scan box, which is unchanged. (Since issue #1407 the
+   scan button of a form that scans stands inside the end of this button on a phone: ADR-070 decision 11.)
 5. **The keyboard.** Chrome Android 108 and later, and iOS Safari, resize only the visual viewport for the keyboard, so `100dvh`
    does not shrink. The viewport meta stays as it was (the tab bar relies on no `interactive-widget`), and the screen sets its own height
    and offset from `window.visualViewport` (resize and scroll), so the list ends above the keyboard in both. While the screen is

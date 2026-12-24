@@ -601,8 +601,9 @@ describe('the tab bar styles', () => {
   it('lifts the sale bar and the save bar on top of it, never under it', () => {
     const kitCss = read('kit.css');
     const lendingCss = read('lending.css');
-    // The sale's bar is the kit's ActionBar since issue #526.
+    // The sale's bar is the kit's ActionBar since issue #526. No line of the page shows between it and the tabs (#1407).
     expect(kitCss).toMatch(/\.has-tab-bar \.action-bar \{\s*bottom: var\(--tab-bar-offset\);/);
+    expect(kitCss).toMatch(/\.has-tab-bar \.action-bar::after \{[^}]*inset: 100% 0 auto;\s*height: 1px;/);
     expect(lendingCss).toMatch(/\.has-tab-bar \.mf-savebar \{\s*bottom: var\(--tab-bar-offset\);/);
     expect(read('feedback.css')).toMatch(/var\(--tab-bar-offset, 0px\)/);
     // The offset is the bar's height, and 0 while the keyboard has the bar aside; the body's padding stays --tab-bar (#544).

@@ -193,6 +193,7 @@ describe('Pay a supplier', () => {
     expect(screen.getByTestId('owed-total').querySelector('.num')?.textContent).toBe('UGX 42,000');
     for (const li of screen.getByTestId('owed-list').querySelectorAll('li')) expect(li.querySelector('.num')).toBeTruthy();
     fireEvent.change(screen.getByLabelText(/Amount paid/), { target: { value: '50000' } });
+    fireEvent.blur(screen.getByLabelText(/Amount paid/));
     const alert = screen.getAllByRole('alert')[0]!;
     expect(alert.textContent).toMatch(/UGX 42,000/);
     expect(alert.className).toContain('num');

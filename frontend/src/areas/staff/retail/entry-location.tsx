@@ -10,7 +10,8 @@ import { showDate } from './maths';
 // position of the last two minutes goes with the entry, also with a sale kept on the phone to send later. Only the owner
 // (retail.entry_location.read) ever sees how far from the shop an entry was made, in words, never the position itself.
 // Issue #1153 (ADR-181, amending ADR-122 decision 7): on Sell the question is never above the search. It is a small line under a
-// sale just saved (LocationAskAfterSale), so the first thing a new owner sees on Sell is the item search; the usage form keeps it.
+// sale just saved (LocationAskAfterSale), so the first thing a new owner sees on Sell is the item search. Issue #1407: the
+// usage form no longer asks; it sends the position once this phone has said yes after a sale.
 
 const ANSWER_KEY = 'bms.entry-location';
 /** A position older than this is not sent with an entry. */
@@ -51,15 +52,11 @@ function geolocation(): Geolocation | undefined {
 }
 
 export type WhereNow = {
-  /** True until this phone has answered once. */
-  asking: boolean;
-  allow: () => void;
-  decline: () => void;
   /** `{ location }` to spread into an entry's request when a recent position is known, otherwise `{}`. */
   now: () => { location?: DeviceLocation };
 };
 
-/** This phone's latest position for the next entry, asked for once with {@link ASK_REASON}. */
+/** This phone's latest position for the next entry, once it has said yes to {@link LocationAskAfterSale}. */
 export function useWhereNow(): WhereNow {
   const geo = geolocation();
   const [answer, setAnswer] = useState<Answer>(storedAnswer);
@@ -84,15 +81,6 @@ export function useWhereNow(): WhereNow {
     if (answer === 'yes') take();
   }, [answer, take]);
   return {
-    asking: geo !== undefined && answer === null,
-    allow: () => {
-      remember('yes');
-      setAnswer('yes');
-    },
-    decline: () => {
-      remember('no');
-      setAnswer('no');
-    },
     now: () => {
       const l = last.current;
       // A fresh position for the next entry; this one never waits for it.
@@ -100,21 +88,6 @@ export function useWhereNow(): WhereNow {
       return l && Date.now() - l.at <= FRESH_MS ? { location: l.fix } : {};
     },
   };
-}
-
-/** The one-time question, above the usage form; gone once answered. Sell asks under a saved sale instead (ADR-181). */
-export function LocationAsk({ where }: { where: WhereNow }) {
-  if (!where.asking) return null;
-  return (
-    <div role="status" className="alert alert-info" data-testid="location-ask">
-      <p>{ASK_REASON}</p>
-      <p>Your phone asks you next, and saying no never stops a sale.</p>
-      <div className="form-actions">
-        <button type="button" onClick={where.allow}>Allow</button>
-        <button type="button" className="btn-ghost" onClick={where.decline}>No thanks</button>
-      </div>
-    </div>
-  );
 }
 
 /** How far from the shop each of these entries was made, by id; empty unless `enabled` (the owner's permission). */

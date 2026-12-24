@@ -11,7 +11,10 @@ import {
 } from './payables-state';
 import { BranchField, Star, SupplierField, useSuppliers, type SupplierOption } from './purchasing-ui';
 import { showDate } from './transfers';
-import { Gate, Problem, Money, money } from './ui';
+import { Gate, Problem, Money, money, useIsPhone } from './ui';
+import { dayRow, useLeftBox } from './cash-ui';
+import { ActionBar } from '../../../app/ui/ActionBar';
+import { DateField } from '../../../app/ui/DateField';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { FieldsNeededNote } from '../../../app/ui/Field';
@@ -53,8 +56,18 @@ export function PaymentFormView({ form, suppliers, branches, items, owed, loadin
 }) {
   const problem = paymentProblem(form, items, owed);
   const left = remainingMinor(form);
+  const phone = useIsPhone();
+  const today = businessToday();
+  const leftBox = useLeftBox(form.amount.trim() !== '');
+  // Issue #1407: on a phone the amount comes right after the supplier, so it is on the first screen.
+  const amount = (
+    <>
+      <label htmlFor="pay-amount">Amount paid<Star /></label>
+      <MoneyAmountInput id="pay-amount" aria-required value={form.amount} onChange={(v) => onChange({ ...form, amount: v })} {...leftBox.box} />
+    </>
+  );
   return (
-    <form className="stack" onSubmit={(e) => { e.preventDefault(); if (!problem && !busy) onSubmit(); }} data-tour="payment-form">
+    <form className="stack" {...leftBox.form} onSubmit={(e) => { e.preventDefault(); if (!problem && !busy) onSubmit(); }} data-tour="payment-form">
       <FieldsNeededNote />
       <div className="stack" data-tour="payment-supplier">
         <SupplierField id="pay-supplier" required value={form.supplierId} suppliers={suppliers} onChange={(supplierId) => onChange({ ...form, supplierId, amounts: {} })} />
@@ -67,15 +80,15 @@ export function PaymentFormView({ form, suppliers, branches, items, owed, loadin
         )}
       </div>
       <div className="stack" data-tour="payment-amount">
+        {phone && amount}
         <BranchField id="pay-branch" required label="Paid from the till or bank of" value={form.branchId} branches={branches} onChange={(branchId) => onChange({ ...form, branchId })} />
         <label htmlFor="pay-method">{WORDS.paidHow}<Star /></label>
         <select id="pay-method" aria-required value={form.method} onChange={(e) => onChange({ ...form, method: e.target.value as PaymentMethod })}>
           {PAYMENT_METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
         </select>
-        <label htmlFor="pay-amount">Amount paid<Star /></label>
-        <MoneyAmountInput id="pay-amount" aria-required value={form.amount} onChange={(v) => onChange({ ...form, amount: v })} />
-        <label htmlFor="pay-date">Date paid<Star /></label>
-        <input id="pay-date" type="date" aria-required max={businessToday()} value={paidOnOf(form)} onChange={(e) => onChange({ ...form, paidOn: e.target.value === businessToday() ? '' : e.target.value, amounts: {} })} />
+        {!phone && amount}
+        <DateField id="pay-date" label={<>Date paid<Star /></>} required max={today} value={paidOnOf(form)} row={phone ? dayRow(paidOnOf(form), today) : undefined}
+          onChange={(day) => onChange({ ...form, paidOn: day === today ? '' : day, amounts: {} })} />
         <p className="hint">Today or an earlier day; it pays what was owed that day.</p>
       </div>
       <label htmlFor="pay-ref">Reference, such as a bank or mobile money number (optional)</label>
@@ -114,10 +127,11 @@ export function PaymentFormView({ form, suppliers, branches, items, owed, loadin
           </p>
         </section>
       )}
-      {problem && (form.amount.trim() !== '' || form.supplierId !== '') && <p role="alert" className="rt-flag num"><Amounts>{problem}</Amounts></p>}
+      {leftBox.left && problem && (form.amount.trim() !== '' || form.supplierId !== '') && <p role="alert" className="rt-flag num"><Amounts>{problem}</Amounts></p>}
       <Problem error={error} />
-      <BusyButton type="submit" className="rt-primary" busy={busy === true} notReady={problem !== null} data-tour="payment-save">Save payment</BusyButton>
-
+      <ActionBar>
+        <BusyButton type="submit" className="rt-primary" busy={busy === true} notReady={problem !== null} data-tour="payment-save">Save payment</BusyButton>
+      </ActionBar>
     </form>
   );
 }
@@ -153,13 +167,18 @@ export function SupplierPaymentNewPage() {
     },
     meta: { success: (payment: { payment_no?: string; amount_minor?: number }) => `${payment?.payment_no ? `Supplier payment ${payment.payment_no}` : 'Supplier payment'}${payment?.amount_minor !== undefined ? ` of ${money(payment.amount_minor)}` : ''} recorded` },
   });
+  // Issue #1407: on a phone the supplier comes first and the ways to other pages stand after the form.
+  const phone = useIsPhone();
+  const links = (
+    <p className="cluster">
+      <Link className="btn btn-sm" to="/staff/retail/supplier-payables">{WORDS.whatIOweSuppliers}</Link>
+      <Link className="btn btn-sm" to="/staff/retail/supplier-payments">Supplier payments</Link>
+      {draft.supplierId !== '' && <Link className="btn btn-sm" to="/staff/retail/suppliers/$supplierId/statement" params={{ supplierId: draft.supplierId }}>Statement</Link>}
+    </p>
+  );
   return (
-    <Gate screen="supplierPayments" title={WORDS.payASupplier}>
-      <p className="cluster">
-        <Link className="btn btn-sm" to="/staff/retail/supplier-payables">{WORDS.whatIOweSuppliers}</Link>
-        <Link className="btn btn-sm" to="/staff/retail/supplier-payments">Supplier payments</Link>
-        {draft.supplierId !== '' && <Link className="btn btn-sm" to="/staff/retail/suppliers/$supplierId/statement" params={{ supplierId: draft.supplierId }}>Statement</Link>}
-      </p>
+    <Gate screen="supplierPayments" title={WORDS.payASupplier} small>
+      {!phone && links}
       <PaymentFormView
         form={draft}
         suppliers={suppliers}
@@ -173,6 +192,7 @@ export function SupplierPaymentNewPage() {
         onSubmit={() => save.mutate()}
       />
       {draft.amount !== '' && !save.isPending && <button type="button" className="btn-ghost" onClick={() => { discard(); save.reset(); }}>Clear this form</button>}
+      {phone && links}
     </Gate>
   );
 }
