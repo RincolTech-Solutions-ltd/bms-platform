@@ -203,7 +203,7 @@ function CashTree({ rows, links, levels, within }: { rows: CashDailyRow[]; links
   // Issue #1243 (ADR-196): Export takes the level and the shop and days on screen; the shops at the top when none is opened.
   const exporting: ListExport<CashLevel> = {
     key: 'retail.export.cash_summary',
-    what: 'the cash summary on screen',
+    what: 'the cash book on screen',
     params: (level, sel) => ({ level, branch_id: sel.branchId ? [sel.branchId] : scope, from: sel.from, to: sel.to }),
   };
   return (

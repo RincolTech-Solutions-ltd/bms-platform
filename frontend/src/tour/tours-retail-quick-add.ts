@@ -11,7 +11,6 @@ const retail = (step: Omit<TourStep, 'module'>): TourStep => ({ module: 'retail'
 export const quickAddPage: Tour = {
   id: 'page-quick-add',
   version: 4,
-  title: 'This page: quick add',
   audience: (me) => held(me, 'retail.catalogue.manage') && held(me, 'retail.stock.read') && held(me, 'retail.profit.read'),
   autoStart: false,
   page: '/staff/retail/quick-add',

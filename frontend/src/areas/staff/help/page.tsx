@@ -8,7 +8,7 @@ import { SearchResults } from '../../../app/ui/SearchBox';
 import { termFromUrl, useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { useIsPhone } from '../../../components/side-menu';
-import { JOBS, articleById, articleVisible, articlesFor, commonArticles, searchArticles, type Article, type Inline } from '../../../help/corpus';
+import { JOBS, articleById, articleVisible, articlesFor, commonArticles, exampleQuestion, articleForScreen, searchArticles, type Article, type Inline } from '../../../help/corpus';
 import { useStaff } from '../context';
 import { HELP_FEATURE } from '../menu';
 import { AskBms, useAskEnabled } from './ask';
@@ -92,7 +92,15 @@ export function HowDoIPage() {
     const state = window.history.state as Record<string, unknown> | null;
     if ((state?.[KEPT] ?? '') !== term) window.history.replaceState({ ...state, [KEPT]: term }, '', window.location.href);
   }, [term]);
-  const found = useMemo(() => searchArticles(mine, term), [mine, term]);
+  // The question a screen's ? filled in (issue #1242) is not one the person typed: with no match it opens the screen's own article,
+  // or the page as it opens by itself, never "No article answers that yet." (issue #1412).
+  const filledIn = about.question !== '' && term === about.question;
+  const found = useMemo(() => {
+    const matches = searchArticles(mine, term);
+    const own = filledIn && matches.length === 0 && about.screen ? articleForScreen(about.screen.split(/[?#]/)[0]!, me) : undefined;
+    return own ? [own] : matches;
+  }, [mine, term, filledIn, about.screen, me]);
+  const searching = term !== '' && !(filledIn && found.length === 0);
   const askShown = useAskShown(useAskEnabled());
   const figuresOf = useFiguresArea();
   const figures = useAskShown(figuresOf !== null) ? figuresOf : null;
@@ -115,12 +123,12 @@ export function HowDoIPage() {
       <Title>How do I...?</Title>
       {!phone && what}
       <QuestionBox
-        search={search} count={term ? found.length : undefined} ask={askShown} figures={figures} screen={about.screen}
-        onAnswered={setAnswered} onNotFound={setAskNotFound}
+        search={searching ? search : { ...search, term: '' }} count={searching ? found.length : undefined} example={exampleQuestion(mine)}
+        ask={askShown} figures={figures} screen={about.screen} onAnswered={setAnswered} onNotFound={setAskNotFound}
       />
       {answered !== null && answered === text ? null : (
         <SearchResults fetching={search.pending}>
-          {term ? (
+          {searching ? (
             found.length > 0 ? (
               <Card>
                 <RowList label="Answers">{found.map(row)}</RowList>

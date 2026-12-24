@@ -9,6 +9,7 @@ import type { AskAnswer } from '../../../api/help';
 import { mockMe } from '../../../api/retail-mock';
 import { router as appRouter } from '../../../app/router';
 import { StaffContext } from '../context';
+import { SCREENS } from '../retail/permissions';
 
 // Ask BMS answers from the app itself (issue #1242, ADR-189): when no article answers, the screens to open, with the assistant's
 // one line when there is one, and no Ask us; and the ? of a screen's header (FR-HLP-26), which opens Ask with that screen's name
@@ -126,6 +127,25 @@ describe('the ? of a screen (FR-HLP-26)', () => {
     expect(screen.queryByTestId('screen-ask')).toBeNull();
     expect(screenNameOf('/staff/retail/margins', seller, true)).toBeNull();
     expect(screenNameOf('/staff/retail/margins/', owner, true)).toBe('Margins');
+  });
+
+  it('never opens on "No article answers that yet.": the screen\'s own article or the common questions show (issue #1412)', () => {
+    const empty: string[] = [];
+    const common: string[] = [];
+    for (const s of SCREENS) {
+      window.history.replaceState({}, '', `/staff/help?about=${encodeURIComponent(s.label)}&screen=${encodeURIComponent(s.path)}#ask`);
+      show(<HowDoIPage />);
+      if (screen.queryByText('No article answers that yet.') || screen.queryByText(/^No results/)) empty.push(s.label);
+      if (screen.queryByRole('list', { name: 'Common questions' })) common.push(s.label);
+      cleanup();
+    }
+    expect(empty).toEqual([]);
+    expect(common.length).toBeGreaterThan(0);
+    // Words the person typed still say that nothing matches.
+    show(<HowDoIPage />);
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'zzqx wvvy' } });
+    fireEvent.submit(screen.getByRole('search'));
+    expect(screen.getByText('No article answers that yet.')).toBeTruthy();
   });
 
   it('fills in the question on the help page and sends the screen with it', async () => {

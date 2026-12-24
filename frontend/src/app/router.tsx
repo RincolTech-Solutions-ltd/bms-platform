@@ -87,7 +87,7 @@ const staffRoute = createRoute({ getParentRoute: () => rootRoute, path: '/staff'
   screenFile(import('../areas/staff/route')).then((m) => m.Route),
 );
 
-const staffHomeRoute = createRoute({ getParentRoute: () => staffRoute, path: '/' }).lazy(() =>
+const staffHomeRoute = createRoute({ getParentRoute: () => staffRoute, path: '/', staticData: { crumb: 'Home' } }).lazy(() =>
   screenFile(import('../areas/staff/home')).then((m) => m.Route),
 );
 
@@ -171,7 +171,7 @@ const retailScreen = <P extends string>(path: P, crumb?: string, search?: (s: Re
 /** The text parameters of the address that a screen reads, each one or nothing. */
 const textParams = (...names: string[]) => (s: Record<string, unknown>) =>
   Object.fromEntries(names.map((n) => [n, typeof s[n] === 'string' ? s[n] : undefined])) as Record<string, string | undefined>;
-const retailHomeRoute = retailScreen('/').lazy(() => screenFile(import('../areas/staff/retail/home')).then((m) => m.Route));
+const retailHomeRoute = retailScreen('/', 'Retail').lazy(() => screenFile(import('../areas/staff/retail/home')).then((m) => m.Route));
 // `item` is the item Quick add just made (issue #632, Sell it) and `branch` where its stock was added: the sale starts with it on there.
 const retailSaleRoute = retailScreen('/sale', 'Sell', textParams('item', 'branch')).lazy(() => screenFile(import('../areas/staff/retail/sale')).then((m) => m.Route));
 // Issue #336: `sale` opens one sale, so a sale number elsewhere links to it; `item` and `branch` open the stock of one item or branch.
@@ -313,7 +313,7 @@ const styleRoute = createRoute({ getParentRoute: () => rootRoute, path: '/style'
 );
 
 const staffLendingRoute = createRoute({ getParentRoute: () => staffRoute, path: '/lending', component: Outlet, staticData: { crumb: 'Lending' } });
-const lendingLoansRoute = createRoute({ getParentRoute: () => staffLendingRoute, path: '/' }).lazy(() =>
+const lendingLoansRoute = createRoute({ getParentRoute: () => staffLendingRoute, path: '/', staticData: { crumb: 'Loans' } }).lazy(() =>
   screenFile(import('../areas/staff/lending/loans')).then((m) => m.Route),
 );
 const staffInsightsRoute = createRoute({ getParentRoute: () => staffRoute, path: '/insights', staticData: { crumb: 'Insights' } }).lazy(() =>
@@ -370,7 +370,7 @@ const staffReportsRoute = createRoute({ getParentRoute: () => staffRoute, path: 
 const staffSmsRoute = createRoute({ getParentRoute: () => staffRoute, path: '/sms', staticData: { crumb: 'Text messages' } }).lazy(() =>
   screenFile(import('../areas/staff/sms/layout')).then((m) => m.Route),
 );
-const smsSettingsRoute = createRoute({ getParentRoute: () => staffSmsRoute, path: '/' }).lazy(() =>
+const smsSettingsRoute = createRoute({ getParentRoute: () => staffSmsRoute, path: '/', staticData: { crumb: 'Text messages' } }).lazy(() =>
   screenFile(import('../areas/staff/sms/settings')).then((m) => m.Route),
 );
 const smsWordingRoute = createRoute({ getParentRoute: () => staffSmsRoute, path: '/wording', staticData: { crumb: 'Wording' } }).lazy(() =>

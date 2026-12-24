@@ -1,4 +1,4 @@
-import { Link, useNavigate, useRouterState } from '@tanstack/react-router';
+import { Link, useNavigate, useRouter, useRouterState } from '@tanstack/react-router';
 import { type KeyboardEvent, type ReactNode, createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api, type Me } from '../api/client';
@@ -18,6 +18,7 @@ import {
   pageTourFor,
   samePage,
   stepsFor,
+  tourTitle,
   trapFocus,
 } from './model';
 import { TourBackdrop, TourCard } from './spotlight';
@@ -78,6 +79,7 @@ export function query(target: string): HTMLElement | null {
  */
 export function TourProvider({ me, saveProgress = true, hold = false, children }: { me: Me; saveProgress?: boolean; hold?: boolean; children: ReactNode }) {
   const navigate = useNavigate();
+  const { routesByPath } = useRouter();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const [progress, setProgress] = useState<Progress>(() => (me.tours ?? {}) as Progress);
   const [active, setActive] = useState<Active | null>(null);
@@ -292,7 +294,7 @@ export function TourProvider({ me, saveProgress = true, hold = false, children }
         createPortal(
           <TourBackdrop lit={target !== null} holeRef={hole}>
             <TourCard
-              tourTitle={active.tour.title}
+              tourTitle={tourTitle(active.tour, routesByPath)}
               step={step}
               index={active.index}
               total={active.steps.length}

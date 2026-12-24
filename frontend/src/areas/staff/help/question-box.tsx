@@ -16,19 +16,17 @@ import { FigureCard } from './ask-figures';
 /** The most characters of a question; the server takes no more. */
 export const QUESTION_MAX = 300;
 
-function hintFor(ask: boolean, figures: boolean): string {
-  if (figures) return 'Say what you want to do, or ask about your figures.';
-  return ask ? 'For example: how do I invite a cashier?' : 'For example: move stock, invite, count';
-}
 
 /**
  * `onAnswered` says which words the answer on show is for (null when there is none), so the page does not list the articles
  * twice; `onNotFound` whether Ask BMS said the help has no answer, with its own Ask us.
  */
-export function QuestionBox({ search, count, ask, figures, screen, onAnswered, onNotFound }: {
+export function QuestionBox({ search, count, example, ask, figures, screen, onAnswered, onNotFound }: {
   search: LiveSearch;
   /** How many articles match, undefined while nothing is typed. */
   count: number | undefined;
+  /** A question this person's own articles answer, said under the empty box. */
+  example: string | undefined;
   /** Whether Ask BMS can be asked now. */
   ask: boolean;
   /** Which figures can be asked about now, or null. */
@@ -57,6 +55,14 @@ export function QuestionBox({ search, count, ask, figures, screen, onAnswered, o
   // Other words than the ones it was about: that line goes, and the page's own Ask us comes back.
   useEffect(() => { if (missing && text !== help.variables) resetHelp(); }, [missing, text, help.variables, resetHelp]);
   useEffect(() => { onNotFound(missing); }, [missing, onNotFound]);
+  // Other words start a new search: the answer to the old ones goes (issue #1412). One that arrives after the words changed stays,
+  // with the question it was for, until the next change.
+  const latest = useRef({ help, figure });
+  latest.current = { help, figure };
+  useEffect(() => {
+    for (const asked of [latest.current.help, latest.current.figure]) if (!asked.isPending && !asked.isIdle && asked.variables !== text) asked.reset();
+  }, [text]);
+  const about = help.data ? help.variables : figure.data ? figure.variables : undefined;
   const answered = (help.data !== undefined ? help.variables : undefined) ?? (figure.data?.source === 'figure' ? figure.variables : undefined) ?? null;
   useEffect(() => { onAnswered(answered); }, [answered, onAnswered]);
 
@@ -79,7 +85,7 @@ export function QuestionBox({ search, count, ask, figures, screen, onAnswered, o
     <section className="stack help-question" aria-label="Your question">
       <form ref={box} role="search" data-tour="help-search" onSubmit={(e) => { e.preventDefault(); if (ask) send('help'); else search.flush(); }}>
         <SearchBox
-          id="help-q" label="What do you want to do?" fetching={false} count={count} hint={hintFor(ask, figures !== null)} errorId={error ? 'help-q-error' : undefined}
+          id="help-q" label="What do you want to do?" fetching={false} count={count} hint={figures !== null ? 'Say what you want to do, or ask about your figures.' : example} errorId={error ? 'help-q-error' : undefined}
           // Enter asks while there is somebody to ask; else it only settles the list, as every search box does.
           search={ask ? { ...search, inputProps: { ...search.inputProps, onKeyDown: (e) => { if (e.key !== 'Enter') search.inputProps.onKeyDown(e); } } } : search}
         />
@@ -97,6 +103,7 @@ export function QuestionBox({ search, count, ask, figures, screen, onAnswered, o
             {failed instanceof Error ? failed.message : 'Could not ask now. The articles below still answer.'}
           </p>
         )}
+        {about !== undefined && about !== text && <p className="hint">{`You asked: ${about}`}</p>}
         {help.data && <AskAnswerCard result={help.data} question={help.variables ?? text} />}
         {figure.data && <FigureCard result={figure.data} />}
       </div>

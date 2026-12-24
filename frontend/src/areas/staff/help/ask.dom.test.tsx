@@ -95,6 +95,28 @@ describe('Ask BMS', () => {
     );
   });
 
+  it('drops an answer when other words are typed, and one that arrives late says which question it was for (issue #1412)', async () => {
+    ask.status.mockResolvedValue({ enabled: true, revision: 'r' });
+    const cited = { id: 'count-stock', title: 'How do I count stock?' };
+    ask.ask.mockResolvedValueOnce(reply({ source: 'model', answer: 'Open Count stock.', cited, articles: [cited] }));
+    show(<HowDoIPage />);
+    await askQuestion('how do I count');
+    expect((await screen.findByTestId('ask-answer')).textContent).toBe('Open Count stock.');
+    expect(screen.queryByText(/^You asked/)).toBeNull();
+    const box = screen.getByRole('searchbox');
+    fireEvent.change(box, { target: { value: 'move stock' } });
+    await waitFor(() => expect(screen.queryByTestId('ask-answer')).toBeNull());
+
+    let answer: (a: AskAnswer) => void = () => undefined;
+    ask.ask.mockReturnValueOnce(new Promise<AskAnswer>((resolve) => { answer = resolve; }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ask' }));
+    await waitFor(() => expect(ask.ask).toHaveBeenLastCalledWith('move stock'));
+    fireEvent.change(box, { target: { value: 'close the day' } });
+    await act(async () => answer(reply({ source: 'model', answer: 'Open Move stock.', cited, articles: [cited] })));
+    expect((await screen.findByTestId('ask-answer')).textContent).toBe('Open Move stock.');
+    expect(screen.getByText('You asked: move stock')).toBeTruthy();
+  });
+
   it('says when the job is another role\'s, lists the articles when no answer was written, and says when none matches', async () => {
     ask.status.mockResolvedValue({ enabled: true, revision: 'r' });
     ask.ask.mockResolvedValueOnce(

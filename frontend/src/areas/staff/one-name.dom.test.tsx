@@ -16,10 +16,12 @@ import { HELP_NAME, staffMenu } from './menu';
 import { RetailHome } from './retail/home';
 import { CATALOGUE_LINKS, SCREENS, SCREEN_CAPABILITY, needsOf } from './retail/permissions';
 import { MoneyPage, MorePage } from './tab-pages';
-import { moneyLinks, staffTabs } from './tabs';
+import { moneyLinks, moneyShortcuts, staffTabs } from './tabs';
+import { tourTitle } from '../../tour/model';
+import { TOURS } from '../../tour/tours';
 
-// One name and one home for each page (issue #1412, FR-UXN-30, ADR-216): the menu, the search, the breadcrumb, the title on the page
-// and every list that links it say the same words, and on a phone no page is listed on two of Retail, Money and More.
+// One name and one home for each page (issue #1412, FR-UXN-30, ADR-216): the menu, the search, the breadcrumb, the title on the page,
+// its tour and every list that links it say the same words, and on a phone no page is listed on two of Retail, Money and More.
 
 vi.mock('./retail/dashboard', () => ({ RetailDashboard: () => null }));
 vi.mock('./retail/own-sales', () => ({ OwnSales: () => null }));
@@ -40,9 +42,55 @@ const crumbOf = (path: string): string | undefined => {
 };
 const named = [...SCREENS, ...CATALOGUE_LINKS].filter((s) => !s.path.includes('?'));
 
+const src = join(process.cwd(), 'src');
+const sources = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? sources(join(dir, e.name)) : /(?<!\.test)\.tsx?$/.test(e.name) ? [join(dir, e.name)] : []));
+/** Every text the staff files keep under a name: WORDS and the constants in capitals. */
+const consts = new Map<string, string>([...Object.entries(WORDS).map(([k, v]) => [`WORDS.${k}`, v] as const), ['HELP_NAME', HELP_NAME]]);
+for (const f of sources(join(src, 'areas/staff'))) for (const [, name, value] of readFileSync(f, 'utf8').matchAll(/const ([A-Z_]+)(?::[^=]+)? = '([^']+)'/g)) if (!consts.has(name!)) consts.set(name!, value!);
+
+/** The routes whose page file matches `where`: their address as the route declares it, their breadcrumb and the file. */
+function routeFiles(where: RegExp): { path: string; crumb: string | undefined; file: string }[] {
+  const router = readFileSync(join(src, 'app/router.tsx'), 'utf8');
+  return [...router.matchAll(/^const \w+Route = [\s\S]*?;$/gm)].flatMap(([route]) => {
+    const file = where.exec(route)?.[1];
+    if (!file) return [];
+    const found = /crumb: (?:'([^']+)'|([A-Z][\w.]+))/.exec(route) ?? /Screen\('[^']+', (?:'([^']+)'|([A-Z][\w.]+))/.exec(route);
+    const path = normalize(join(src, `${file}.tsx`));
+    expect(existsSync(path), path).toBe(true);
+    return [{ path: /path: '([^']+)'/.exec(route)?.[1] ?? '', crumb: found?.[1] ?? consts.get(found?.[2] ?? ''), file: path }];
+  });
+}
+
+/**
+ * Every main title a page's file can draw: the h1, the phone's title row, and the title a gate or a refusal draws for the page. Each
+ * text of a title worked out counts, and a name of a text by its text; words with a value in them (a purchase number) name a record.
+ */
+function mainTitles(code: string): string[] {
+  const said: string[] = [];
+  const worked = (expression: string) => {
+    if (/^\s*title\s*$/.test(expression)) {
+      for (const [, line] of code.matchAll(/\btitle(?::[^=\n]+)? = ([^\n]*)/g)) worked(line!);
+      return;
+    }
+    // The text a value is compared with is not a title.
+    const text = expression.replace(/[=!]== '[^']*'/g, '').replaceAll("''", '').replace(/`[^`]*`/g, '');
+    for (const [, t] of text.matchAll(/'([^']+)'/g)) said.push(t!);
+    for (const [c] of text.matchAll(/\b[A-Z][\w.]+/g)) if (consts.has(c)) said.push(consts.get(c)!);
+  };
+  for (const [, words, expression] of code.matchAll(/<(?:h1|Title)\b[^>]*>(?:([^<{\n]+)|\{([^\n]*?)\}<)/g)) {
+    if (words) said.push(words.trim());
+    else worked(expression!);
+  }
+  for (const [, words, expression] of code.matchAll(/<(?:ReportHead|RefusedPage|StepHeader|\w*Gate)\b(?:[^>]|=>)*?\btitle=(?:"([^"]+)"|\{([^\n]*?)\}(?=[ >\n]))/g)) {
+    if (words) said.push(words);
+    else worked(expression!);
+  }
+  return said;
+}
+
 describe('one name for each page', () => {
   it.each(named.map((s) => [s.path, s.label] as const))('%s is "%s" in the breadcrumb too', (path, label) => {
-    expect(crumbOf(path) ?? (path === '/staff/retail' ? 'Retail' : undefined)).toBe(label);
+    expect(crumbOf(path)).toBe(label);
   });
 
   it('is the same in the menu, the search and the lists of the tabs', () => {
@@ -61,40 +109,54 @@ describe('one name for each page', () => {
     expect([...pages].filter(([n, to]) => to.length > 1 && n !== 'Check mobile money')).toEqual([]);
   });
 
-  it('is the title on the page: the words of each route\'s breadcrumb are a heading in its file', () => {
-    const src = join(process.cwd(), 'src');
-    const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(dir, e.name)) : /(?<!\.test)\.tsx?$/.test(e.name) ? [join(dir, e.name)] : []));
-    const consts = new Map(Object.entries(WORDS).map(([k, v]) => [`WORDS.${k}`, v as string]));
-    consts.set('HELP_NAME', HELP_NAME);
-    for (const f of files(join(src, 'areas/staff'))) for (const [, name, value] of readFileSync(f, 'utf8').matchAll(/const ([A-Z_]+)(?::[^=]+)? = '([^']+)'/g)) if (!consts.has(name!)) consts.set(name!, value!);
-    const titles = (code: string) => {
-      const said = new Set<string>();
-      for (const [, t] of code.matchAll(/<(?:h1|Title)[^>]*>([^<{]+)</g)) said.add(t!.trim());
-      for (const [, t] of code.matchAll(/title="([^"]+)"/g)) said.add(t!);
-      // A title worked out: every text in its expression, and every name of a text.
-      for (const [line] of code.matchAll(/(?:title=\{|<h1[^>]*>\{|title(?::[^=\n]+)? = )[^\n]*/g)) {
-        for (const [, t] of line.replaceAll("''", '').matchAll(/'([^']+)'/g)) said.add(t!);
-        for (const [c] of line.matchAll(/\b[A-Z][\w.]+/g)) if (consts.has(c)) said.add(consts.get(c)!);
-      }
-      return said;
-    };
-    // Named after what they open (a purchase number, an article), or sections of one page with their own row of links.
-    const other = new Set(['Home', 'Purchase', 'Answer', 'Wording', 'Opt-outs']);
-    const router = readFileSync(join(src, 'app/router.tsx'), 'utf8');
-    const wrong: string[] = [];
-    let read = 0;
-    for (const [route] of router.matchAll(/^const \w+Route = [\s\S]*?;$/gm)) {
-      const file = /import\('\.\.\/(areas\/staff\/[^']+)'\)/.exec(route)?.[1];
-      const found = /crumb: (?:'([^']+)'|([A-Z][\w.]+))/.exec(route) ?? /Screen\('[^']+', (?:'([^']+)'|([A-Z][\w.]+))/.exec(route);
-      const crumb = found?.[1] ?? consts.get(found?.[2] ?? '');
-      if (!file || !crumb || other.has(crumb)) continue;
-      const path = normalize(join(src, `${file}.tsx`));
-      if (!existsSync(path)) continue;
-      read += 1;
-      if (!titles(readFileSync(path, 'utf8')).has(crumb)) wrong.push(`${crumb}: ${file}`);
+  it('is on every tab, and on every shortcut of Money, which opens the page it is named after', () => {
+    const opens = [...staffTabs(everything, { sells: true }), ...moneyShortcuts(everything)];
+    expect(moneyShortcuts(everything).length).toBe(4);
+    expect(opens.filter((l) => crumbOf(l.to) !== l.label).map((l) => `${l.to}: ${l.label} / ${crumbOf(l.to)}`)).toEqual([]);
+  });
+
+  it('is what the page tour says above its steps, and an operator page\'s tour says the title of the page', () => {
+    const pages = TOURS.filter((t) => t.page !== undefined);
+    const staff = pages.filter((t) => t.page!.startsWith('/staff'));
+    expect(staff.length).toBeGreaterThan(130);
+    // Named by the route table alone, so a tour cannot carry a name of its own.
+    expect(staff.filter((t) => t.title !== undefined).map((t) => t.id)).toEqual([]);
+    expect(staff.filter((t) => crumbOf(t.page!) === undefined || tourTitle(t, appRouter.routesByPath) !== `This page: ${crumbOf(t.page!)}`).map((t) => t.id)).toEqual([]);
+    // Outside the staff area there are no breadcrumbs: the tour writes the title of the page's own file.
+    const files = routeFiles(/import\('\.\.\/(areas\/(?:platform|onboarding)\/[^']+)'\)/);
+    // Titled by the business and its import.
+    const records: Record<string, string> = { '/platform/businesses/$tenantId': 'Business', '/platform/imports/$slug/$runId': 'Import' };
+    const other = pages.filter((t) => !t.page!.startsWith('/staff'));
+    expect(other.length).toBeGreaterThan(8);
+    for (const t of other) {
+      const file = files.find((f) => t.page!.replace('/platform', '') === f.path || t.page === f.path)?.file;
+      const said = records[t.page!] ?? (file && mainTitles(readFileSync(file, 'utf8')).find((n) => t.title === `This page: ${n}`));
+      expect(t.title, t.page).toBe(`This page: ${said}`);
     }
-    expect(read).toBeGreaterThan(90);
+  });
+
+  it('is the only title of the page: every main title in a page\'s file is the breadcrumb of a route of that file, and each has one', () => {
+    // Titles that name a step or a record of the page and not the page itself.
+    const steps = new Set(['Sign off the import', 'Change an expense']);
+    // Named after what they open (an article), sections of Text messages, whose title its layout draws, or the greeting of Home.
+    const untitled = new Set(['help/page.tsx Answer', 'sms/wording.tsx Wording', 'sms/opt-outs.tsx Opt-outs', 'sms/settings.tsx Text messages', 'staff/home.tsx Home', 'staff/route.tsx Home']);
+    const crumbs = new Map<string, Set<string>>();
+    for (const { file, crumb } of routeFiles(/import\('\.\.\/(areas\/staff\/[^']+)'\)/)) if (crumb) crumbs.set(file, (crumbs.get(file) ?? new Set()).add(crumb));
+    expect(crumbs.size).toBeGreaterThan(90);
+    const wrong: string[] = [];
+    for (const [file, names] of crumbs) {
+      const said = new Set(mainTitles(readFileSync(file, 'utf8')));
+      const at = file.slice(file.indexOf('areas'));
+      for (const n of names) if (!untitled.has(`${file.split('/').slice(-2).join('/')} ${n}`) && !said.has(n)) wrong.push(`${at}: no title "${n}"`);
+      for (const n of said) if (!names.has(n) && !steps.has(n)) wrong.push(`${at}: "${n}" is not its name`);
+    }
     expect(wrong).toEqual([]);
+  });
+
+  it('would notice a second name', () => {
+    expect(mainTitles('<h1>Staff</h1>\n<h1>People</h1>')).toEqual(['Staff', 'People']);
+    expect(mainTitles("<Gate screen=\"expenses\" title={edit ? 'Change it' : 'Add expense'}>")).toEqual(['Change it', 'Add expense']);
+    expect(mainTitles('<Card title="Not a page">')).toEqual([]);
   });
 });
 

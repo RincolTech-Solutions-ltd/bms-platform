@@ -68,7 +68,7 @@ rather than an icon that has to be learned.
     set-up blocks, which keeps the short header with the way out. The title is one small row under the bar on every page of the shop and
     every settings page. A laptop keeps its bar.
 15. **Amended 2026-12-24 (issue #1412): a page has one name and one home.** Retail, Money and More listed the same pages, some under two
-    names. The menu's and the page's names are now one, the plainest of the two, and no address changed. On a phone, what the tabs Sell, My stock
+    names. The menu's and the page's names are now one, the plainest of the two, and no address changed. A page tour takes its title from the route table. On a phone, what the tabs Sell, My stock
     and Money hold is not listed on Retail or More again, and the shop's pages are not on More. A laptop has no tabs, so its menu and its Retail
     page still list everything, as the drawer does. The help page is always How do I...?, with one question box for the articles, Ask BMS
     and the figures: the person chooses where a question goes by the button, since a question about figures leaves the phone under other

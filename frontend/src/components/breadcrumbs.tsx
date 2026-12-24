@@ -120,7 +120,10 @@ function useStaffTrail(): Crumb[] {
     const route = (router.routesById as Record<string, { fullPath: string } | undefined>)[leaf.routeId];
     const byId = router.routesById as unknown as Record<string, { options: { staticData?: { crumb?: string; under?: string } } } | undefined>;
     const full = (route?.fullPath ?? leaf.pathname).replace(/\/+$/, '') || '/';
-    return withExtras(trailFor(full, leaf.params as Record<string, string>, (p) => byId[p]?.options.staticData?.crumb, byId[full]?.options.staticData?.under), extras);
+    const trail = trailFor(full, leaf.params as Record<string, string>, (p) => byId[p]?.options.staticData?.crumb, byId[full]?.options.staticData?.under);
+    // The first page of a section has its own name: Lending holds Loans (issue #1412).
+    const own = byId[leaf.routeId]?.options.staticData?.crumb;
+    return withExtras(own && trail.length > 0 ? [...trail.slice(0, -1), { ...trail[trail.length - 1]!, label: own }] : trail, extras);
   }, [router, leaf, extras]);
 }
 

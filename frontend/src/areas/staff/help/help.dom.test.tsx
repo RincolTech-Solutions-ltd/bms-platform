@@ -10,6 +10,7 @@ import type { Me } from '../../../api/client';
 import { mockMe } from '../../../api/retail-mock';
 import { router as appRouter } from '../../../app/router';
 import { SEARCH_DELAY_MS } from '../../../app/ui/useLiveSearch';
+import { articlesFor, exampleQuestion, searchArticles } from '../../../help/corpus';
 import { StaffContext } from '../context';
 import { FeedbackForm } from '../feedback/page';
 import { HowDoILink } from './how-do-i';
@@ -53,6 +54,18 @@ function type(text: string) {
     vi.advanceTimersByTime(SEARCH_DELAY_MS + 10);
   });
 }
+
+describe('the example under the empty box (issue #1412)', () => {
+  it('is a question the person\'s own articles answer, and inviting only for someone who may invite', () => {
+    const mine = (permissions: string[]) => articlesFor({ ...(mockMe('cashier') as Me), permissions } as Me);
+    expect(exampleQuestion(mine(['core.users.manage']))).toBe('For example: how do I invite a cashier?');
+    expect(exampleQuestion(mine(['retail.sale.create']))).toBe('For example: how do I record a sale?');
+    for (const held of [['core.users.manage'], ['retail.sale.create'], ['lending.loans.read'], []]) {
+      const example = exampleQuestion(mine(held))?.replace('For example: ', '');
+      if (example) expect(searchArticles(mine(held), example).length, example).toBeGreaterThan(0);
+    }
+  });
+});
 
 describe('How do I...?', () => {
   it('puts the common questions first, then groups the rest by job, in the order of the jobs', () => {

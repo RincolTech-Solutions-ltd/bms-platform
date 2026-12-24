@@ -179,7 +179,7 @@ export function DeleteItem({ product, onDone }: { product: Product; onDone: (tex
 /** The plain warning shown while an item that still has stock in a branch you can see is marked inactive (issue #342). */
 export function inactiveWarning(stockOnHand: string | undefined, branches: number | undefined): string {
   if (!branches) return '';
-  return `This item still has stock in the branches you can see (${stockOnHand} in all). Deleted items cannot be sold, bought or moved, so that stock stays put until you correct it on the Stock page or bring the item back.`;
+  return `This item still has stock in the branches you can see (${stockOnHand} in all). Deleted items cannot be sold, bought or moved, so that stock stays put until you correct it in My stock or bring the item back.`;
 }
 
 /** Issue #1055: Items needs the internet to add an item where the phone has no offline support (no outbox mounted). */

@@ -40,7 +40,6 @@ const heldAny = (me: Me, permissions: readonly string[]) => permissions.some((p)
 export const savingsPage: Tour = {
   id: 'page-lending-savings',
   version: 1,
-  title: 'This page: savings accounts',
   audience: (me) => lendingTenant(me) && held(me, SAVINGS_READ),
   autoStart: false,
   page: '/staff/lending/savings',
@@ -74,7 +73,6 @@ export const savingsPage: Tour = {
 export const savingsProductsPage: Tour = {
   id: 'page-savings-products',
   version: 1,
-  title: 'This page: savings products',
   audience: (me) => lendingTenant(me) && held(me, SAVINGS_READ),
   autoStart: false,
   page: '/staff/lending/savings/products',
@@ -101,7 +99,6 @@ export const savingsProductsPage: Tour = {
 export const savingsAccountPage: Tour = {
   id: 'page-savings-account',
   version: 1,
-  title: 'This page: one savings account',
   audience: (me) => lendingTenant(me) && held(me, SAVINGS_READ),
   autoStart: false,
   page: '/staff/lending/savings/accounts/$accountId',
@@ -142,7 +139,6 @@ export const savingsAccountPage: Tour = {
 export const savingsStatementPage: Tour = {
   id: 'page-savings-statement',
   version: 1,
-  title: 'This page: account statement',
   audience: (me) => lendingTenant(me) && held(me, SAVINGS_READ),
   autoStart: false,
   page: '/staff/lending/savings/accounts/$accountId/statement',
@@ -167,7 +163,6 @@ export const savingsStatementPage: Tour = {
 export const memberSavingsPage: Tour = {
   id: 'page-member-savings',
   version: 1,
-  title: 'This page: a member\'s savings',
   audience: (me) => lendingTenant(me) && held(me, SAVINGS_READ),
   autoStart: false,
   page: '/staff/lending/members/$memberId/savings',
@@ -201,7 +196,6 @@ export const memberSavingsPage: Tour = {
 export const memberEditPage: Tour = {
   id: 'page-member-edit',
   version: 1,
-  title: 'This page: change a member',
   audience: (me) => lendingTenant(me) && held(me, MEMBERS_UPDATE),
   autoStart: false,
   page: '/staff/lending/members/$memberId/edit',
@@ -233,7 +227,6 @@ export const memberEditPage: Tour = {
 export const collateralEditPage: Tour = {
   id: 'page-collateral-edit',
   version: 1,
-  title: 'This page: change collateral',
   audience: (me) => lendingTenant(me) && held(me, COLLATERAL_MANAGE),
   autoStart: false,
   page: '/staff/lending/collateral/$collateralId/edit',
@@ -265,7 +258,6 @@ export const collateralEditPage: Tour = {
 export const investmentsPage: Tour = {
   id: 'page-investments',
   version: 1,
-  title: 'This page: investments',
   audience: (me) => lendingTenant(me) && held(me, INVESTMENTS_READ),
   autoStart: false,
   page: '/staff/lending/investments',
@@ -297,7 +289,6 @@ export const investmentsPage: Tour = {
 export const investmentNewPage: Tour = {
   id: 'page-investment-new',
   version: 1,
-  title: 'This page: new investment',
   audience: (me) => lendingTenant(me) && held(me, INVESTMENTS_OPEN),
   autoStart: false,
   page: '/staff/lending/investments/new',
@@ -321,7 +312,6 @@ export const investmentNewPage: Tour = {
 export const investmentNewForMemberPage: Tour = {
   id: 'page-investment-new-member',
   version: 1,
-  title: 'This page: new investment for a member',
   audience: (me) => lendingTenant(me) && held(me, INVESTMENTS_OPEN),
   autoStart: false,
   page: '/staff/lending/investments/member/$memberId/new',
@@ -356,7 +346,6 @@ export const investmentNewForMemberPage: Tour = {
 export const maturitiesPage: Tour = {
   id: 'page-investment-maturities',
   version: 1,
-  title: 'This page: maturities',
   audience: (me) => lendingTenant(me) && held(me, INVESTMENTS_READ),
   autoStart: false,
   page: '/staff/lending/investments/maturities',
@@ -381,7 +370,6 @@ export const maturitiesPage: Tour = {
 export const investmentProductsPage: Tour = {
   id: 'page-investment-products',
   version: 1,
-  title: 'This page: investment products',
   audience: (me) => lendingTenant(me) && held(me, INVESTMENTS_READ),
   autoStart: false,
   page: '/staff/lending/investments/products',
@@ -408,7 +396,6 @@ export const investmentProductsPage: Tour = {
 export const memberInvestmentsPage: Tour = {
   id: 'page-member-investments',
   version: 1,
-  title: 'This page: a member\'s investments',
   audience: (me) => lendingTenant(me) && held(me, INVESTMENTS_READ),
   autoStart: false,
   page: '/staff/lending/investments/member/$memberId',
@@ -435,7 +422,6 @@ export const memberInvestmentsPage: Tour = {
 export const investmentPage: Tour = {
   id: 'page-investment',
   version: 1,
-  title: 'This page: one investment',
   audience: (me) => lendingTenant(me) && held(me, INVESTMENTS_READ),
   autoStart: false,
   page: '/staff/lending/investments/$investmentId',
@@ -484,7 +470,6 @@ export const investmentPage: Tour = {
 export const certificatePage: Tour = {
   id: 'page-investment-certificate',
   version: 1,
-  title: 'This page: certificate',
   audience: (me) => lendingTenant(me) && held(me, INVESTMENTS_READ),
   autoStart: false,
   page: '/staff/lending/investments/$investmentId/certificate',
@@ -523,7 +508,6 @@ export const staffHomePage: Tour = {
   // Version 7 adds Ask your business, on top (issue #1393).
   // Version 8 says what Home starts with, under the one-row bar of a phone.
   version: 8,
-  title: 'This page: staff home',
   audience: () => true,
   autoStart: false,
   page: '/staff',
@@ -595,7 +579,6 @@ export const staffHomePage: Tour = {
 export const approvalsPage: Tour = {
   id: 'page-approvals',
   version: 1,
-  title: 'This page: approvals',
   audience: (me) => held(me, APPROVALS_READ),
   autoStart: false,
   page: '/staff/approvals',
@@ -627,7 +610,6 @@ export const insightsPage: Tour = {
   id: 'page-insights',
   // Version 2 adds Ask your business (issue #1393).
   version: 2,
-  title: 'This page: insights',
   audience: (me) => lendingTenant(me) && held(me, INSIGHTS_READ),
   autoStart: false,
   page: '/staff/insights',
@@ -676,7 +658,6 @@ export const insightsPage: Tour = {
 export const paymentsPage: Tour = {
   id: 'page-payments',
   version: 1,
-  title: 'This page: receive payments',
   audience: (me) => heldAny(me, [SETTINGS_READ, PAYMENT_ACCOUNT]),
   autoStart: false,
   page: '/staff/payments',
@@ -716,7 +697,6 @@ export const paymentsPage: Tour = {
 export const reconciliationPage: Tour = {
   id: 'page-reconciliation',
   version: 2,
-  title: 'This page: payment reconciliation',
   audience: (me) => held(me, PAYMENTS_READ),
   autoStart: false,
   page: '/staff/payments/reconciliation',
@@ -756,7 +736,6 @@ export const reconciliationPage: Tour = {
 export const unallocatedPage: Tour = {
   id: 'page-unallocated',
   version: 2,
-  title: 'This page: unallocated payments',
   audience: (me) => held(me, PAYMENTS_READ),
   autoStart: false,
   page: '/staff/payments/unallocated',
@@ -785,7 +764,6 @@ export const unallocatedPage: Tour = {
 export const inviteUserPage: Tour = {
   id: 'page-invite-user',
   version: 3,
-  title: 'This page: invite someone',
   audience: (me) => held(me, USERS_MANAGE),
   autoStart: false,
   page: '/staff/users/new',
@@ -820,7 +798,6 @@ export const inviteUserPage: Tour = {
 export const reportsPage: Tour = {
   id: 'page-reports',
   version: 3,
-  title: 'This page: reports',
   audience: (me) => me.reports_enabled === true && heldAny(me, REPORT_PERMISSIONS),
   autoStart: false,
   page: '/staff/reports',
@@ -863,7 +840,6 @@ export const reportsPage: Tour = {
 export const smsSettingsPage: Tour = {
   id: 'page-sms-settings',
   version: 1,
-  title: 'This page: text message settings',
   audience: (me) => held(me, SETTINGS_READ),
   autoStart: false,
   page: '/staff/sms',
@@ -898,7 +874,6 @@ export const smsSettingsPage: Tour = {
 export const smsWordingPage: Tour = {
   id: 'page-sms-wording',
   version: 1,
-  title: 'This page: text message wording',
   audience: (me) => held(me, NOTIFICATIONS_READ),
   autoStart: false,
   page: '/staff/sms/wording',
@@ -931,7 +906,6 @@ export const smsWordingPage: Tour = {
 export const smsOptOutsPage: Tour = {
   id: 'page-sms-opt-outs',
   version: 1,
-  title: 'This page: people who get no texts',
   audience: (me) => held(me, NOTIFICATIONS_READ),
   autoStart: false,
   page: '/staff/sms/opt-outs',
@@ -965,7 +939,6 @@ export const smsOptOutsPage: Tour = {
 export const ownTwoStepPage: Tour = {
   id: 'page-own-two-step',
   version: 1,
-  title: 'This page: your two-step sign-in',
   audience: () => true,
   autoStart: false,
   page: '/staff/two-step',
@@ -990,7 +963,6 @@ export const existingLoansPage: Tour = {
   id: 'page-existing-loans',
   // Version 2 follows the page of a phone from top to bottom (issue #1407).
   version: 2,
-  title: 'This page: existing loans',
   audience: (me) => lendingTenant(me) && held(me, BRING_IN),
   autoStart: false,
   page: '/staff/lending/existing-loans',
@@ -1037,7 +1009,6 @@ export const existingLoansImportPage: Tour = {
   id: 'page-existing-loans-import',
   // Version 2 shows the setup helper's box (issue #626).
   version: 2,
-  title: 'This page: import existing loans',
   audience: (me) => lendingTenant(me) && held(me, BRING_IN),
   autoStart: false,
   page: '/staff/lending/existing-loans/import',
@@ -1080,7 +1051,6 @@ const PERFORMANCE_READ = 'lending.reports.portfolio';
 export const lendingPerformancePage: Tour = {
   id: 'page-lending-performance',
   version: 1,
-  title: 'This page: how my lending is doing',
   audience: (me) => lendingTenant(me) && held(me, PERFORMANCE_READ),
   autoStart: false,
   page: '/staff/lending/performance',
@@ -1127,7 +1097,6 @@ export const lendingPerformancePage: Tour = {
 export const lendingMomoMatchPage: Tour = {
   id: 'page-lending-momo-match',
   version: 1,
-  title: 'This page: check mobile money',
   audience: (me) => lendingTenant(me) && held(me, 'lending.loans.read'),
   autoStart: false,
   page: '/staff/lending/momo',

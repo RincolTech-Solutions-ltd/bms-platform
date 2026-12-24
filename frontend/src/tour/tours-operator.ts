@@ -13,7 +13,7 @@ const forOperator = (me: Me) => me === OPERATOR;
 export const businessesPage: Tour = {
   id: 'page-operator-businesses',
   version: 1,
-  title: 'This page: businesses',
+  title: 'This page: Businesses',
   audience: forOperator,
   autoStart: false,
   page: '/platform/businesses',
@@ -51,7 +51,7 @@ export const businessPage: Tour = {
   id: 'page-operator-business',
   // Version 3 adds the AI assistant add-on (issue #423).
   version: 3,
-  title: 'This page: one business',
+  title: 'This page: Business',
   audience: forOperator,
   autoStart: false,
   page: '/platform/businesses/$tenantId',
@@ -123,7 +123,7 @@ export const plansPage: Tour = {
   id: 'page-operator-plans',
   // Version 2 adds the AI assistant add-on price (issue #423).
   version: 2,
-  title: 'This page: plans and prices',
+  title: 'This page: Plans and prices',
   audience: forOperator,
   autoStart: false,
   page: '/platform/plans',
@@ -161,7 +161,7 @@ export const plansPage: Tour = {
 export const dueForSuspensionPage: Tour = {
   id: 'page-operator-billing',
   version: 1,
-  title: 'This page: due for suspension',
+  title: 'This page: Due for suspension',
   audience: forOperator,
   autoStart: false,
   page: '/platform/billing',
@@ -192,7 +192,7 @@ export const dueForSuspensionPage: Tour = {
 export const closuresPage: Tour = {
   id: 'page-operator-closures',
   version: 1,
-  title: 'This page: businesses closing',
+  title: 'This page: Businesses closing',
   audience: forOperator,
   autoStart: false,
   page: '/platform/closures',
@@ -224,7 +224,7 @@ export const closuresPage: Tour = {
 export const noOwnerPage: Tour = {
   id: 'page-operator-no-owner',
   version: 1,
-  title: 'This page: businesses with no owner',
+  title: 'This page: Businesses with no owner',
   audience: forOperator,
   autoStart: false,
   page: '/platform/no-owner',
@@ -256,7 +256,7 @@ export const noOwnerPage: Tour = {
 export const feedbackInboxPage: Tour = {
   id: 'page-operator-feedback',
   version: 1,
-  title: 'This page: feedback',
+  title: 'This page: Feedback',
   audience: forOperator,
   autoStart: false,
   page: '/platform/feedback',
@@ -295,7 +295,7 @@ export const feedbackInboxPage: Tour = {
 export const importQueuePage: Tour = {
   id: 'page-operator-imports',
   version: 1,
-  title: 'This page: imports',
+  title: 'This page: Imports',
   audience: forOperator,
   autoStart: false,
   page: '/platform/imports',
@@ -324,7 +324,7 @@ export const importQueuePage: Tour = {
 export const importRunPage: Tour = {
   id: 'page-operator-import-run',
   version: 1,
-  title: 'This page: one import',
+  title: 'This page: Import',
   audience: forOperator,
   autoStart: false,
   page: '/platform/imports/$slug/$runId',

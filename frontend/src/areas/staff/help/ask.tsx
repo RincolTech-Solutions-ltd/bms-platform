@@ -5,7 +5,8 @@ import { askBms, type AskAnswer, type AskScreen } from '../../../api/help';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { Field } from '../../../app/ui/Field';
 import { Card, ListRow, RowList } from '../../../app/ui/ListRow';
-import { relatedArticles } from '../../../help/corpus';
+import { articlesFor, exampleQuestion, relatedArticles } from '../../../help/corpus';
+import { useStaff } from '../context';
 
 // Ask BMS (issue #20, ADR-096): a question in the person's own words, answered from the How do I...? articles only, with the
 // article it comes from linked. Shown only while the server says it is on for the business; offline or off, the page is as
@@ -134,6 +135,7 @@ export const tooShortToAsk = (question: string): string | null => (question.trim
  * after that is not passed on, so the page never hides its own Ask us for a box that is gone (issue #611).
  */
 export function AskBms({ onNotFound }: { onNotFound?: (shown: boolean) => void }) {
+  const { me } = useStaff();
   const [question, setQuestion] = useState('');
   const [tried, setTried] = useState(false);
   // toast-exempt: saves nothing: asking a question saves nothing, the answer shows in the box
@@ -162,7 +164,7 @@ export function AskBms({ onNotFound }: { onNotFound?: (shown: boolean) => void }
       >
         <Field
           label="Your question"
-          hint="For example: how do I invite a cashier?"
+          hint={exampleQuestion(articlesFor(me))}
           value={question}
           maxLength={300}
           autoComplete="off"

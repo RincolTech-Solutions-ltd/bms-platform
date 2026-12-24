@@ -153,6 +153,13 @@ export function commonArticles(mine: readonly Article[], most = 5): Article[] {
   return COMMON.flatMap((id) => mine.find((a) => a.id === id) ?? []).slice(0, most);
 }
 
+/** A question to show as an example, one of the person's own articles: a cashier is not told to ask how to invite one (issue #1412). */
+export function exampleQuestion(mine: readonly Article[]): string | undefined {
+  if (mine.some((a) => a.id === 'invite-someone')) return 'For example: how do I invite a cashier?';
+  const [first] = commonArticles(mine);
+  return first && `For example: ${first.title[0]!.toLowerCase()}${first.title.slice(1)}`;
+}
+
 /**
  * The articles that match what was typed, best first: each word typed scores 3 in the title, 2 in the article's search words and
  * 1 in its text, a word of three letters or more also matching the start of a longer one. An article must match every word that
