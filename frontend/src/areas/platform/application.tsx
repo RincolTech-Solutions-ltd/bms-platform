@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute, Link, useParams } from '@tanstack/react-router';
 import { type FormEvent, useEffect, useState } from 'react';
+import { PageTitle } from '../../app/ui/PageFrame';
 import { BusyButton } from '../../app/ui/BusyButton';
 import {
   activateApplication,
@@ -467,7 +468,7 @@ function ApplicationScreen() {
       <p>
         <Link to="/platform">Back to applications</Link>
       </p>
-      <h1>Application {query.data?.application?.reference}</h1>
+      <PageTitle title={`Application ${query.data?.application?.reference}`} />
       {query.isPending && <p role="status" className="loading">Loading</p>}
       {query.isError && (
         <p role="alert" className="alert alert-danger">

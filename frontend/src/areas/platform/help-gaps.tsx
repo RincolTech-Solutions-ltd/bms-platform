@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
 import { type HelpGap, helpGaps } from '../../api/help';
 import { Breadcrumbs } from '../../components/breadcrumbs';
+import { PageTitle } from '../../app/ui/PageFrame';
 import { Segmented } from '../../app/ui/Segmented';
 import { useState } from 'react';
 
@@ -29,9 +30,7 @@ export function HelpGapsPage() {
   return (
     <main>
       <Breadcrumbs items={[{ label: 'Operator portal', to: '/platform' }, { label: 'Questions with no answer' }]} />
-      <div className="page-header">
-        <h1>Questions with no answer</h1>
-      </div>
+      <PageTitle title="Questions with no answer" />
       <p className="lead">What people asked Ask BMS that no help article answered, most asked first. Write the articles at the top.</p>
       <Segmented label="Period" options={PERIODS} value={days} onChange={setDays} />
       {list.isPending && (

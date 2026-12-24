@@ -102,7 +102,7 @@ export function CustomerAgeingPage() {
   });
   const rows = report.data ? matchingBuyers(report.data.customers ?? [], search.term) : [];
   return (
-    <Gate screen="customerAgeing" title="Customer ageing" wide>
+    <Gate screen="customerAgeing" title="Customer ageing">
       <p className="hint" data-tour="ageing-help">What each customer who owes has to pay, as of today, by how late it is.</p>
       <p><ScreenLink screen="creditSales" to="/staff/retail/credit-sales">Credit sales</ScreenLink></p>
       <div className="rt-row" data-tour="ageing-top">

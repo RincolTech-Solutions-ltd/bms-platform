@@ -716,3 +716,14 @@ back to what opened it.
     or the saved item, never from a sum made in the browser. A price that is not known is said in words with a way to ask again, never
     drawn as another price, and the total with it is left out. A choice from a list the shop makes itself is a `PickOne`: up to three in
     sight, more in a sheet. The total of a form with a stuck save button is on that button, once; a live line says it to a screen reader.
+
+## One page frame (issue #1505)
+
+67. Every signed in page stands in one frame, on a phone and on a laptop (ADR-227). `PageTitle` or `PageFrame`
+    (`frontend/src/app/ui/PageFrame.tsx`) draws the title: one size, one row, in the same place under the top bar, always in sight. A page
+    never draws an `h1` or sets the size, the place or the width of its title or of itself; `page-frame.css` does. Content starts at the
+    title's left edge and is not centred. A page to fill in is a `form`, which stays narrow at the same edge. What a person reads beside the
+    work (how it was paid, who sold) goes in `PageColumns`' `facts`: beside the work from 1200px, under it on a smaller screen.
+    A laptop has **one shop picker**, at the top of the side menu, and **one help button**, at the top right; a phone has the shop in its bar
+    and the help in its account menu. A page brings neither. The menu always lights one row, on a detail page too (`page-home.ts`): a page
+    whose address does not say which page it belongs to is listed there. `page-frame-guard.test.ts` and `shop-here-layout.dom.test.tsx` hold it.

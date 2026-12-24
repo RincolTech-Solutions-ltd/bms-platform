@@ -7,12 +7,11 @@ import type { Me } from '../../api/client';
 import { mockMe } from '../../api/retail-mock';
 import { router as appRouter } from '../../app/router';
 import { ListHeader } from '../../app/ui/ListHeader';
+import { PageTitle } from '../../app/ui/PageFrame';
 import { OfflineProvider, type Offline } from '../../offline/offline-context';
 import { TourProvider, query } from '../../tour/host';
 import { StaffContext } from './context';
 import { ASK_STATUS_KEY } from './help/ask';
-import { HomeTitle } from './home-title';
-import { PageTop } from './page-menu';
 import { StaffBar } from './route';
 
 // Issue #1395 (ADR-216): on a phone a page has one row on top, the menu, the shop and the account; first My stock, every staff page
@@ -54,7 +53,6 @@ function show(path: string, { offline = syncing(true), onBranch = vi.fn(), who =
           <OfflineProvider value={offline}>
             <TourProvider me={who} saveProgress={false}>
               <StaffBar me={who} branch={at} onBranch={onBranch} onSignOut={() => undefined} onSignOutEverywhere={() => undefined} onMyDetails={() => undefined} />
-              <PageTop me={who} branch={at} onChoose={onBranch} />
               {header && <ListHeader search={<input aria-label="Search" />} chips={<button type="button">Low stock</button>} where="Test Shop" heads={null} />}
             </TourProvider>
           </OfflineProvider>
@@ -66,7 +64,7 @@ function show(path: string, { offline = syncing(true), onBranch = vi.fn(), who =
 }
 
 const STOCK = '/staff/retail/stock';
-const inBar = () => [...document.querySelectorAll('.staff-bar-top > *')].filter((el) => el.matches('button, a') || el.querySelector(':scope > :is(button, select)')).map((el) => el.className.split(' ').find((c) => /^(menu-button|top-title|sync-status|top-menu|back-arrow|refresh|find-open|ask-open)$/.test(c)));
+const inBar = () => [...document.querySelectorAll('.staff-bar-top > *')].filter((el) => el.matches('button, a') || el.querySelector(':scope > :is(button, select)')).map((el) => el.className.split(' ').find((c) => /^(menu-button|top-title|sync-status|top-menu|back-arrow|refresh|find-open|help-open)$/.test(c)));
 
 describe('the one-row bar of a phone list', () => {
   // JUSTIFICATION-A3: review of #1419, a list that is no tab had no way back in its bar.
@@ -89,19 +87,16 @@ describe('the one-row bar of a phone list', () => {
     for (const path of ['loans/l1', 'loans/l1/appraise', 'loans/l1/decide', 'loans/l1/edit', 'members/m1', 'members/new', 'members/m1/edit', 'members/m1/savings']) {
       show(`/staff/lending/${path}`, { who });
       expect(inBar(), path).toEqual(['back-arrow', 'menu-button', 'top-title', 'top-menu']);
-      expect(screen.queryByTestId('shop-here'), path).toBeNull();
-      expect(document.querySelector('.crumb-row'), path).toBeNull();
+      expect(document.querySelector('.staff-bar .breadcrumbs'), path).toBeNull();
       cleanup();
     }
   });
 
-  it('is on Home and the shop\'s start page, joined to nothing, and a tour finds Refresh behind the account button (issue #1442)', () => {
+  it('is on Home and the shop\'s start page, and a tour finds Refresh behind the account button (issue #1442)', () => {
     const lender = { ...me, modules: ['lending'], permissions: ['lending.loans.read'] } as unknown as Me;
     show('/staff', { who: lender });
     expect(inBar()).toEqual(['menu-button', 'top-title', 'top-menu']);
-    expect(document.querySelector('.staff-bar-alone')).not.toBeNull();
-    expect(screen.queryByTestId('shop-here')).toBeNull();
-    expect(document.querySelector('.crumb-row')).toBeNull();
+    expect(document.querySelector('.staff-bar .breadcrumbs')).toBeNull();
     const account = screen.getByRole('button', { name: /^Menu for/ });
     vi.stubGlobal('CSS', { escape: (value: string) => value });
     expect(['refresh', 'feature-search'].map(query)).toEqual([account, account]);
@@ -110,26 +105,18 @@ describe('the one-row bar of a phone list', () => {
     cleanup();
     show('/staff/retail');
     expect(inBar()).toEqual(expect.arrayContaining(['menu-button', 'top-title', 'top-menu']));
-    expect(screen.queryByTestId('shop-here')).toBeNull();
-    cleanup();
-    show(STOCK);
-    expect(document.querySelector('.staff-bar-alone')).toBeNull();
   });
 
-  it('draws no title on a start page on a phone and keeps it for a screen reader', () => {
-    const { rerender } = render(<HomeTitle title="Home" tour="staff-home-header" />);
-    expect(screen.getByRole('heading', { level: 1, name: 'Home' }).className).toBe('visually-hidden');
-    phone = false;
-    rerender(<HomeTitle key="wide" title="Home" tour="staff-home-header" />);
+  it('draws the title of a start page on a phone too, the same as on every other page (issue #1505)', () => {
+    render(<PageTitle title="Home" tour="staff-home-header" />);
     expect(screen.getByRole('heading', { level: 1, name: 'Home' }).className).toBe('');
-    expect(document.querySelector('[data-tour="staff-home-header"]')).not.toBeNull();
+    expect(document.querySelector('.page-title')?.getAttribute('data-tour')).toBe('staff-home-header');
   });
 
   it('holds the menu, the shop and the account, and the shop is there once', () => {
     const { onBranch } = show(STOCK);
     expect(inBar()).toEqual(['menu-button', 'top-title', 'top-menu']);
-    expect(screen.queryByTestId('shop-here')).toBeNull();
-    expect(document.querySelector('.crumb-row')).toBeNull();
+    expect(document.querySelector('.staff-bar .breadcrumbs')).toBeNull();
     const picker = screen.getByRole('combobox', { name: 'Branch' });
     fireEvent.change(picker, { target: { value: me.branches?.[1]?.id } });
     expect(onBranch).toHaveBeenCalledWith(me.branches?.[1]?.id);
@@ -191,9 +178,7 @@ describe('the one-row bar of a phone list', () => {
       phone = true;
       const { onBranch } = show(path);
       expect(inBar(), path).toEqual(['back-arrow', 'menu-button', 'top-title', 'top-menu']);
-      expect(document.querySelector('.staff-bar-alone'), path).not.toBeNull();
-      expect(screen.queryByTestId('shop-here'), path).toBeNull();
-      expect(document.querySelector('.crumb-row'), path).toBeNull();
+      expect(document.querySelector('.staff-bar .breadcrumbs'), path).toBeNull();
       fireEvent.change(screen.getByRole('combobox', { name: 'Branch' }), { target: { value: me.branches?.[1]?.id } });
       expect(onBranch, path).toHaveBeenCalledWith(me.branches?.[1]?.id);
       fireEvent.click(screen.getByRole('button', { name: /^Menu for/ }));
@@ -205,7 +190,9 @@ describe('the one-row bar of a phone list', () => {
       phone = false;
       show(path);
       expect(document.querySelector('.staff-bar-list'), path).toBeNull();
-      expect(screen.getByTestId('shop-here'), path).toBeTruthy();
+      // The one picker of a laptop is in the side menu, never in the bar or over the page (issue #1505).
+      expect(screen.queryByRole('combobox'), path).toBeNull();
+      expect(document.querySelectorAll('.staff-bar .help-open'), path).toHaveLength(1);
       cleanup();
     }
   });
@@ -216,8 +203,7 @@ describe('the one-row bar of a phone list', () => {
       phone = true;
       show(path, { who: lender });
       expect(inBar()[0], path).toBe('back-arrow');
-      expect(document.querySelector('.staff-bar-alone'), path).not.toBeNull();
-      expect(document.querySelector('.crumb-row'), path).toBeNull();
+      expect(document.querySelector('.staff-bar .breadcrumbs'), path).toBeNull();
       cleanup();
       phone = false;
       show(path, { who: lender });
@@ -231,9 +217,7 @@ describe('the one-row bar of a phone list', () => {
       show(path);
       expect(inBar()[0], path).toBe('back-arrow');
       expect(document.querySelector('.staff-bar-list'), path).not.toBeNull();
-      expect(document.querySelector('.staff-bar-alone'), path).not.toBeNull();
-      expect(screen.queryByTestId('shop-here'), path).toBeNull();
-      expect(document.querySelector('.crumb-row'), path).toBeNull();
+      expect(document.querySelector('.staff-bar .breadcrumbs'), path).toBeNull();
       cleanup();
     }
   });
@@ -246,7 +230,8 @@ describe('the one-row bar of a phone list', () => {
     show(STOCK);
     expect(document.querySelector('.staff-bar-list')).toBeNull();
     expect(screen.getByRole('button', { name: 'Refresh' })).toBeTruthy();
-    expect(screen.getByTestId('shop-here')).toBeTruthy();
+    expect(screen.queryByRole('combobox')).toBeNull();
+    expect(document.querySelectorAll('.staff-bar .help-open')).toHaveLength(1);
   });
 });
 

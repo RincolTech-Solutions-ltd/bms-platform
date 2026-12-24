@@ -38,7 +38,7 @@ describe.each(SIZES)('My stock at $width by $height', ({ width, height, least })
     const page = await open(browser, { width, height }, params);
     await shot(page, `${who.replaceAll(' ', '-')}-${width}`);
     // A notice stands over the search in one 48px row, so it costs the first screen one item at most.
-    await checkScroll(page, `My stock, ${who} at ${width} by ${height}`, params === 'waiting=1' && width === 360 ? { ...least, open: least.open - 1 } : least);
+    await checkScroll(page, `My stock, ${who} at ${width} by ${height}`, params === 'waiting=1' && width < 412 ? { ...least, open: least.open - 1 } : least);
     await scrollTo(page, 3000);
     await shot(page, `${who.replaceAll(' ', '-')}-scrolled-${width}`);
     const m = await measure(page);
@@ -221,6 +221,6 @@ it('keeps the laptop as it was: the whole bar, the find bar and a table, in the 
   await openLayout(page, 'layout/stock-list.html?theme=dark&count=20', page.locator('.stock-matrix'));
   await shot(page, 'laptop-dark-1280');
   expect(await page.locator('.lh-search, .staff-bar-list, .ps-line').count()).toBe(0);
-  for (const kept of ['.staff-bar .refresh-button', '.staff-bar .find-open', '.shop-here', '.find-entries', '.find-bar .find-chips']) expect(await page.locator(kept).count(), kept).toBe(1);
+  for (const kept of ['.staff-bar .refresh-button', '.staff-bar .find-open', '.staff-bar .help-open', 'main h1', '.find-entries', '.find-bar .find-chips']) expect(await page.locator(kept).count(), kept).toBe(1);
   await page.close();
 });

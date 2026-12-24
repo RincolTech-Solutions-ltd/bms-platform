@@ -143,15 +143,15 @@ describe.each([720, 1000, 1150])('the bar of a laptop at %ipx wide', (width) => 
     ['off', '0', 'How do I...?, New', 'online', 0],
     ['on', '1', 'How do I...?, New', 'syncing', 3],
     ['off', '0', 'How do I...?, New', 'offline', 3],
-  ] as const)('has Refresh, Search and Ask, with Ask BMS %s (%s), named %s, %s with %i waiting', async (_state, ask, name, sync, waiting) => {
+  ] as const)('has Refresh, Search and the one help button, with Ask BMS %s (%s), named %s, %s with %i waiting', async (_state, ask, name, sync, waiting) => {
     const page = await browser.newPage({ viewport: { width, height: 800 } });
-    const button = page.locator('.staff-bar-top .ask-open');
+    const button = page.locator('.staff-bar-top .help-open');
     await openLayout(page, `layout/header.html?ask=${ask}&sync=${sync}&waiting=${waiting}`, button);
     await settle(page.locator('.staff-bar-top'));
     expect(await button.getAttribute('aria-label')).toBe(name);
     expect(await button.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     const names = (await checkTargets(page, width)).join(' ');
-    for (const part of ['back-arrow', 'sync-button', 'refresh-button', 'find-open', 'ask-open', 'top-menu-button']) expect(names).toContain(part);
+    for (const part of ['back-arrow', 'sync-button', 'refresh-button', 'find-open', 'help-open', 'top-menu-button']) expect(names).toContain(part);
     expect(await page.getByRole('button', { name: 'Search' }).count()).toBe(1);
     await page.close();
   });

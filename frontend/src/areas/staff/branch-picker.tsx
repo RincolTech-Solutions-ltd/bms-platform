@@ -178,38 +178,10 @@ export function BranchOptions({ me }: { me: Me }) {
   );
 }
 
-/**
- * The shop the page works in (issue #680): "Test Shop One (HQ)", or "All branches". The staff layout draws it once above every
- * page's content, phone and laptop. With more than one to choose, a native select laid over it opens the phone's own picker in
- * one tap, as the top bar's title does. On a page that always counts every shop it says so and offers nothing to choose, since a
- * choice would not change the page (issue #1401). JUSTIFICATION-A3: the component the issue asks for, moved to the layout.
- */
-export function ShopHere({ me, branch, onChoose }: { me: Me; branch: string | null; onChoose: (selection: string) => void }) {
-  const active = (me.branches ?? []).find((b) => b.id === branch);
-  const path = usePath();
-  const always = alwaysCovers(me, path, useSaid(path));
-  const choices = always ? 0 : (me.branches ?? []).length + (me.all_branches ? 1 : 0);
-  const name = always ?? (active ? branchLabel(active) : branch === ALL_BRANCHES ? allOf(placesWord(me)) : choices > 1 ? 'Choose a shop' : '');
-  if (!name) return null;
-  return (
-    <p className="shop-here" data-testid="shop-here">
-      <span className="shop-here-icon" aria-hidden="true">{icons.shop}</span>
-      <span className="shop-here-name">{name}</span>
-      {choices > 1 && <span className="shop-here-chevron" aria-hidden="true">{icons.chevron}</span>}
-      {choices > 1 && (
-        <select className="shop-here-select" aria-label={`Shop: ${name}. Switch shop`} value={branch ?? ''} onChange={(e) => onChoose(e.target.value)}>
-          {!active && branch !== ALL_BRANCHES && <option value="">Choose a shop</option>}
-          <BranchOptions me={me} />
-        </select>
-      )}
-    </p>
-  );
-}
-
-// JUSTIFICATION-A3: one component for Quick add and Add an item, as the issue asks, beside ShopHere whose picker it reuses.
+// JUSTIFICATION-A3: one component for Quick add and Add an item, as the issue asks.
 /**
  * The shop a form adds stock to (issue #728), beside its quantity: "Adds to Test Store", and with more than one place to choose
- * a Change button that opens the phone's own picker in one tap, a native select laid over it as in ShopHere. The select is named
+ * a Change button that opens the phone's own picker in one tap, a native select laid over it. The select is named
  * Where, the field it stands for.
  */
 export function AddsTo({ id, lead = 'Adds to', value, places, onChoose }: {

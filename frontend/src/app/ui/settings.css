@@ -141,14 +141,6 @@
   font-size: var(--text-lg);
 }
 
-@media (max-width: 719px) {
-  /* The page's name in one small row, as every phone page under the one-row bar has it. */
-  :is(.settings-page, .small-title) > h1 {
-    margin-bottom: var(--space-2);
-    font-size: var(--text-lg);
-  }
-}
-
 /* A list of cards (Branches, Approval rules) has no frame round it. */
 .set-cards > li {
   list-style: none;

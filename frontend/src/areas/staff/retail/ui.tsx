@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { PageTitle } from '../../../app/ui/PageFrame';
 import { ReportToolsPlace } from '../../../app/ui/PeriodPicker';
-import { ReportHead } from '../../../app/ui/ReportHead';
 import { Link, useRouter } from '@tanstack/react-router';
 import { useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { TOAST_MS, useToast as useToastOf } from './toast';
@@ -144,18 +144,24 @@ export function Problem({ error }: { error: unknown }) {
   return <p role="alert" className="alert alert-danger">{errorWords(error)}</p>;
 }
 
-/** Shows its children only when the session may use the screen; otherwise nothing of the screen. */
-export function Gate({ screen, title, children, wide, quietTitle = false, head, settings = false }: { screen: RetailScreen; title: string; children: ReactNode; wide?: boolean; /** The title for a screen reader only, where the tab under the list names the screen (issue #1395). */ quietTitle?: boolean; /** A report on a phone: what stands beside its title, the days and Filter (issue #1410). */ head?: ReactNode; /** A settings page: plain rows, and no box inside a card (issue #1412). */ settings?: boolean }) {
+// The screens that are one form to fill in: they keep the readable width of a form, at the same left edge as every page (issue #1505).
+const FORM_SCREENS: ReadonlySet<RetailScreen> = new Set<RetailScreen>([
+  'quickAdd', 'restock', 'usage', 'transfer', 'recordSavings', 'recordBanking', 'recordExpense', 'recordWithdrawal', 'recordAdvance', 'repayAdvance', 'shopSetup',
+]);
+
+/**
+ * Shows its children only when the session may use the screen; otherwise nothing of the screen. The page and its title are the one
+ * frame of every page (PageFrame.tsx, issue #1505): the title is in sight at the same place on a phone and a laptop.
+ */
+export function Gate({ screen, title, children, head, settings = false }: { screen: RetailScreen; title: string; children: ReactNode; /** What stands beside the title on a phone, the days and Filter (issue #1410). */ head?: ReactNode; /** A settings page: plain rows, and no box inside a card (issue #1412). */ settings?: boolean }) {
   const { me } = useStaff();
-  const phone = useIsPhone();
   const off = retailOff(me, screen);
   if (off || !canUse(me, screen)) return <RefusedPage title={title} off={off} />;
   return (
-    <main className={wide ? 'rt rt-wide' : settings ? 'rt settings-page' : 'rt'}>
+    <main className={settings ? 'rt settings-page' : FORM_SCREENS.has(screen) ? 'rt page-form' : 'rt'}>
       {/* Issue #1159: a report's small icon buttons (Group by) go to the period picker's days line, wherever they are drawn. */}
       <ReportToolsPlace>
-        {/* On a phone every title is the one small row of a report's (issues #1407, #1412). */}
-        {head || (phone && !quietTitle) ? <ReportHead title={title}>{head}</ReportHead> : <h1 className={quietTitle ? 'visually-hidden' : undefined}>{title}</h1>}
+        <PageTitle title={title}>{head}</PageTitle>
         {children}
       </ReportToolsPlace>
     </main>

@@ -405,7 +405,7 @@ export function OrdersPage() {
   useBackCloses(phone && making, () => setMaking(false));
   const help = 'Orders that come by WhatsApp, Instagram, Facebook, a phone call or at the counter. Saving an order keeps its items aside. The money is taken when it is delivered, and then it is a normal sale.';
   const store = atStore && <p className="hint">{single.branchName} is a store, and a store does not sell. Choose a shop to take an order.</p>;
-  const chooseOne = <p className="hint">Choose one shop at the top of the page to take an order.</p>;
+  const chooseOne = <p className="hint">Choose one shop at the top to take an order.</p>;
   const form = single.branchId !== null && (
     <section aria-label="New order">
       <h2>New order for {single.branchName}</h2>
@@ -460,7 +460,7 @@ export function OrdersPage() {
       ...chipsFor<View>(tiles.map((t) => ({ value: t.view, label: t.label, count: t.count })), view, 'open', setView),
     ];
     return (
-      <Gate screen="orders" title="Orders" quietTitle={!making}>
+      <Gate screen="orders" title="Orders">
         {making && !atStore && form ? form : (
           <>
             {store}
@@ -496,7 +496,7 @@ export function OrdersPage() {
     );
   }
   const page = (
-    <Gate screen="orders" title="Orders" wide>
+    <Gate screen="orders" title="Orders">
       <Hint tour="orders-help">{help}</Hint>
       <div className="rt-row" data-tour="orders-board" aria-label="Orders at each step">
         {tiles.map((t) => (

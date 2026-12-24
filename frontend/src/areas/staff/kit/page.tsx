@@ -1,6 +1,7 @@
 import { Covers } from '../covers';
 import { createLazyRoute } from '@tanstack/react-router';
 import { useEffect, useState, type ReactNode } from 'react';
+import { PageTitle } from '../../../app/ui/PageFrame';
 import { Card, ListRow, RowList } from '../../../app/ui/ListRow';
 import { ActionBar } from '../../../app/ui/ActionBar';
 import { CountChips } from '../../../app/ui/CountChips';
@@ -101,14 +102,14 @@ export function KitPage() {
   if (!(me.roles ?? []).some((r) => r.role_key === 'tenant_admin')) {
     return (
       <main>
-        <h1>Component kit</h1>
+        <PageTitle title="Component kit" />
         <p className="lead">This page is for administrators.</p>
       </main>
     );
   }
   return (
     <main className="kit-page">
-      <h1>Component kit</h1>
+      <PageTitle title="Component kit" />
       <p className="lead">The shared controls every screen will use. The figures are made up.</p>
 
       <Example title="Segmented" about="Pick one of 2 to 5. Replaces rows of separate buttons.">

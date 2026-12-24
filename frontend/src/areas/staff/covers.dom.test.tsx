@@ -9,7 +9,7 @@ import { businessToday, daysBefore } from '../../api/retail';
 import { mockMe } from '../../api/retail-mock';
 import { router as appRouter } from '../../app/router';
 import { showDate } from '../../app/ui/DateField';
-import { MenuShop, ShopHere } from './branch-picker';
+import { MenuShop } from './branch-picker';
 import { StaffContext } from './context';
 import { Covers, useSaysCovers } from './covers';
 import { asOf } from './covers-words';
@@ -33,33 +33,32 @@ function at(path: string, ui: ReactElement, branch: string = first?.id ?? '') {
   );
 }
 const lender = { ...me, modules: ['lending'] } as unknown as Me;
-const three = (me_: Me = me, branch: string = first?.id ?? '') => (
+const both = (me_: Me = me, branch: string = first?.id ?? '') => (
   <>
-    <ShopHere me={me_} branch={branch} onChoose={() => undefined} />
     <BranchTitle me={me_} branch={branch} onChoose={() => undefined} />
     <MenuShop me={me_} branch={branch} role="Owner" onChoose={() => undefined} />
   </>
 );
-const names = () => ['.shop-here-name', '.top-title-branch', '.menu-shop-branch-name'].map((c) => document.querySelector(c)?.textContent);
+const names = () => ['.top-title-branch', '.menu-shop-branch-name'].map((c) => document.querySelector(c)?.textContent);
 
 afterEach(cleanup);
 
 describe('the picker of a page that always counts every shop', () => {
   it.each(['credit-collector', 'evaluation', 'supplier-payables', 'returns'])('says All shops on %s, with nothing to choose', (page) => {
-    at(`/staff/retail/${page}`, three());
-    expect(names()).toEqual(['All shops', 'All shops', 'All shops']);
+    at(`/staff/retail/${page}`, both());
+    expect(names()).toEqual(['All shops', 'All shops']);
     expect(screen.queryAllByRole('combobox')).toHaveLength(0);
   });
 
   it('says All branches to a business that only lends', () => {
-    at('/staff/lending/performance', three(lender));
-    expect(names()).toEqual(['All branches', 'All branches', 'All branches']);
+    at('/staff/lending/performance', both(lender));
+    expect(names()).toEqual(['All branches', 'All branches']);
   });
 
   it('still names and switches the shop everywhere else', () => {
-    at('/staff/retail/credit-control', three());
+    at('/staff/retail/credit-control', both());
     expect(names().every((n) => n?.startsWith(SHOP))).toBe(true);
-    expect(screen.getAllByRole('combobox')).toHaveLength(3);
+    expect(screen.getAllByRole('combobox')).toHaveLength(2);
   });
 });
 
@@ -97,11 +96,11 @@ describe('the picker and the answer of the page', () => {
   }
 
   it('says the shops ticked for the Evening report once they are known, never All shops before', () => {
-    const page = (of: Parameters<typeof useSaysCovers>[0]) => at('/staff/retail/evening-report', <>{three()}<Page of={of} /></>);
+    const page = (of: Parameters<typeof useSaysCovers>[0]) => at('/staff/retail/evening-report', <>{both()}<Page of={of} /></>);
     page(undefined);
-    expect(names()).toEqual(['The shops of this report', 'The shops of this report', 'The shops of this report']);
+    expect(names()).toEqual(['The shops of this report', 'The shops of this report']);
     cleanup();
     page({ count: 2, of: 3, every: false });
-    expect(names()).toEqual(['2 of 3 shops', '2 of 3 shops', '2 of 3 shops']);
+    expect(names()).toEqual(['2 of 3 shops', '2 of 3 shops']);
   });
 });

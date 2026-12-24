@@ -13,7 +13,6 @@ import { retailOrders } from '../src/api/retail-orders';
 import { StaffContext } from '../src/areas/staff/context';
 import { ASK_STATUS_KEY } from '../src/areas/staff/help/ask';
 import { Insights } from '../src/areas/staff/insights/page';
-import { PageTop } from '../src/areas/staff/page-menu';
 import { CashSummary } from '../src/areas/staff/retail/cash-summary';
 import { ControlsPage } from '../src/areas/staff/retail/controls';
 import { CreditControlPage } from '../src/areas/staff/retail/credit-control';
@@ -130,7 +129,6 @@ function Screen() {
         <div className="app-shell"><div className="app-content"><div className="nav-layout">
           <div className="nav-layout-main">
             <StaffBar me={me} branch={branch} onBranch={setBranch} onSignOut={ignore} onSignOutEverywhere={ignore} onMyDetails={ignore} />
-            <PageTop me={me} branch={branch} onChoose={setBranch} />
             {page}
           </div>
           <StaffTabBar me={me} />

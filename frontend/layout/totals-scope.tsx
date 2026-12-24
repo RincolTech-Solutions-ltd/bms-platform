@@ -5,7 +5,7 @@ import { createRoot } from 'react-dom/client';
 import type { Me } from '../src/api/client';
 import { mockMe } from '../src/api/retail-mock';
 import { homeSummaryKey, HomeCards } from '../src/areas/staff/home-cards';
-import { ShopHere } from '../src/areas/staff/branch-picker';
+import { BranchTitle } from '../src/areas/staff/top-bar';
 import { StaffContext } from '../src/areas/staff/context';
 import { ProductCard } from '../src/areas/staff/lending/investment-products';
 import { PortfolioCardView, StatementView } from '../src/areas/staff/lending/performance';
@@ -79,7 +79,7 @@ createRoot(document.getElementById('root') as HTMLElement).render(
     <QueryClientProvider client={client}>
       <StaffContext.Provider value={{ me, branch }}>
         <div className="app-shell"><div className="app-content">
-          <ShopHere me={me} branch={branch} onChoose={() => undefined} />
+          <header className="staff-bar staff-bar-list"><div className="staff-bar-top"><BranchTitle me={me} branch={branch} onChoose={() => undefined} /></div></header>
           <main className="rt" data-testid="page">{screen}</main>
         </div></div>
       </StaffContext.Provider>

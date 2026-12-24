@@ -12,11 +12,11 @@ import { NewBadge, restartBlinkClock } from '../../../app/ui/NewBadge';
 import { TourProvider } from '../../../tour/host';
 import { StaffContext } from '../context';
 
-// The help page's entry (issue #603): How do I...?, whether or not the business has Ask BMS on (issue #1412), just after Home on the More page, in the
-// side menu and in feature search, with a New pill on the entry and a dot on the More tab. Both blink until the person opens
+// The help page's entry (issue #603): How do I...?, whether or not the business has Ask BMS on (issue #1412), just after Home on the More page and in
+// feature search, with a New pill on the entry and a dot on the More tab. Both blink until the person opens
 // /staff/help once, then stay gone on this device; under reduced motion they stand still, and blocked storage breaks nothing.
-// Round 2: an Ask button in the top bar of every staff screen opens /staff/help with the cursor in the question box, and each
-// article carries the Ask BMS box at its top.
+// Round 2, since issue #1505: the one help button of a laptop's top bar opens a sheet with every way to help, whose first row opens
+// /staff/help with the cursor in the question box, and each article carries the Ask BMS box at its top.
 // The server is a mock and every person is fabricated.
 
 const ask = vi.hoisted(() => ({ status: vi.fn(), ask: vi.fn() }));
@@ -103,7 +103,7 @@ describe('the help entry (issue #603)', () => {
     expect(screen.getByRole('link', { name: 'More, New' })).toBeTruthy();
   });
 
-  it('keeps its one name where the business has Ask BMS on, on More and in the side menu', async () => {
+  it('keeps its one name where the business has Ask BMS on, on More, and is no row of a laptop\'s side menu', async () => {
     ask.status.mockResolvedValue({ enabled: true, revision: 'r' });
     screenIs(1280);
     show(
@@ -114,9 +114,8 @@ describe('the help entry (issue #603)', () => {
     );
     await waitFor(() => expect(rowNames().slice(0, 2)).toEqual(['Home', 'How do I...?']));
     const menu = screen.getByRole('navigation', { name: 'Staff areas' });
-    const entry = within(menu).getByRole('link', { name: 'How do I...?, New' });
-    expect(entry.getAttribute('href')).toBe('/staff/help');
-    expect(within(menu).getAllByRole('link').indexOf(entry)).toBe(1);
+    // The one help button of a laptop is in the top bar (issue #1505).
+    expect(within(menu).queryByRole('link', { name: askOrHowDoI })).toBeNull();
   });
 
   it.each([
@@ -134,17 +133,18 @@ describe('the help entry (issue #603)', () => {
     await waitFor(() => expect(screen.getAllByRole('option').map((o) => o.querySelector('.cb-text')?.firstChild?.textContent)).toContain(label));
   });
 
-  it('goes for good once the person opens /staff/help, on More, the side menu and the More tab at once', async () => {
+  it('goes for good once the person opens /staff/help, on More, the top bar and the More tab at once', async () => {
     screenIs(1280);
     const more = show(
       <>
         <MorePage />
-        <StaffSideNav me={admin} />
+        {bar()}
         <TabBar me={admin} />
       </>,
     );
-    await waitFor(() => expect(document.querySelectorAll('.new-badge')).toHaveLength(2));
-    expect(dot()).not.toBeNull();
+    await waitFor(() => expect(document.querySelectorAll('.new-badge')).toHaveLength(1));
+    expect(screen.getByRole('button', { name: 'How do I...?, New' })).toBeTruthy();
+    expect(screen.getAllByTestId('new-dot').length).toBeGreaterThan(1);
     show(<HowDoIPage />);
     await waitFor(() => expect(document.querySelectorAll('.new-badge')).toHaveLength(0));
     expect(dot()).toBeNull();
@@ -192,7 +192,15 @@ describe('the help entry (issue #603)', () => {
   });
 });
 
-describe('the Ask button of the top bar (issue #603, round 2)', () => {
+/** Opens the sheet of the help button; jsdom has no showModal of its own. */
+async function openHelp() {
+  HTMLDialogElement.prototype.showModal = function open() { this.setAttribute('open', ''); };
+  HTMLDialogElement.prototype.close = function close() { this.removeAttribute('open'); };
+  fireEvent.click(await screen.findByRole('button', { name: 'How do I...?, New' }));
+  return screen.getByRole('dialog', { name: 'How do I...?' });
+}
+
+describe('the one help button of a laptop (issues #603, #1505)', () => {
   // On a phone the bar is one row on every page (issue #1412) and Ask is in the account menu (list-bar.dom.test.tsx).
   beforeEach(() => screenIs(1280));
 
@@ -200,39 +208,49 @@ describe('the Ask button of the top bar (issue #603, round 2)', () => {
     ['Approvals', '/staff/approvals'],
     ['Prices and stock', '/staff/retail/prices-and-stock'],
     ['one pledge', '/staff/lending/collateral/c1'],
-  ])('shows on %s next to Search, opening /staff/help at the question box, with the New dot', async (_screen, path) => {
+  ])('shows on %s next to Search, with the New dot, and its first row opens /staff/help at the question box', async (_screen, path) => {
     ask.status.mockResolvedValue({ enabled: true, revision: 'r' });
     show(bar(), path);
-    const button = await screen.findByRole('link', { name: 'How do I...?, New' });
-    expect(button.getAttribute('href')).toBe('/staff/help#ask');
+    const button = await screen.findByRole('button', { name: 'How do I...?, New' });
     expect(button.textContent).toBe('How do I...?');
     expect(button.previousElementSibling?.textContent).toBe('Search');
     expect(within(button).getByTestId('new-dot').className).toBe('new-dot new-blink');
+    const first = within(await openHelp()).getAllByRole('link')[0];
+    expect(first?.getAttribute('href')).toBe('/staff/help#ask');
+    expect(first?.textContent).toBe('Ask a question or find an answer');
   });
 
-  it('says How do I...? while Ask BMS is off too, never Help, which names the top menu tours sheet', async () => {
+  it('holds every way to help in one sheet, two taps away: ask, this page, this screen, the tours and feedback', async () => {
+    ask.status.mockResolvedValue({ enabled: true, revision: 'r' });
+    show(bar(), '/staff/retail/stock');
+    await waitFor(() => expect(document.querySelector('[data-testid="screen-ask"]')).not.toBeNull());
+    const sheet = within(await openHelp());
+    expect(sheet.getAllByRole('link').map((a) => a.textContent)).toEqual(['Ask a question or find an answer', 'How this page works', 'Ask about My stock', 'Send feedback']);
+    expect(sheet.getAllByRole('button').map((b) => b.textContent)).toEqual(['Show me this page', 'Take the tour', 'Close']);
+    expect(sheet.getByRole('link', { name: 'Send feedback' }).getAttribute('href')).toBe('/staff/feedback');
+  });
+
+  it('says How do I...? while Ask BMS is off too, and offers no question then', async () => {
     show(bar(), '/staff/approvals');
-    const button = await screen.findByRole('link', { name: 'How do I...?, New' });
-    expect(button.textContent).toBe('How do I...?');
-    expect(screen.queryByRole('link', { name: /Ask BMS/ })).toBeNull();
-    expect(screen.queryByRole('link', { name: /^Help/ })).toBeNull();
+    const sheet = within(await openHelp());
+    expect(sheet.getAllByRole('link')[0]?.textContent).toBe('Find an answer');
+    expect(sheet.queryByRole('link', { name: /Ask/ })).toBeNull();
   });
 
-  it('is not drawn on /staff/help itself, nor while two-step set-up keeps the header minimal', async () => {
+  it('is lit on /staff/help itself, and is not drawn while two-step set-up keeps the header minimal', async () => {
     show(bar(), '/staff/help');
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Search' })).toBeTruthy());
-    expect(screen.queryByRole('link', { name: askOrHowDoI })).toBeNull();
+    expect((await screen.findByRole('button', { name: askOrHowDoI })).getAttribute('aria-current')).toBe('page');
     cleanup();
     // The layout hands StaffBar the profile; a person whose two-step set-up blocks the page gets the minimal header.
     show(bar({ ...admin, mfa_required: true, mfa_enabled: false } as Me), '/staff/retail/sale');
     await waitFor(() => expect(screen.getByRole('button', { name: 'Search' })).toBeTruthy());
-    expect(screen.queryByRole('link', { name: askOrHowDoI })).toBeNull();
+    expect(screen.queryByRole('button', { name: askOrHowDoI })).toBeNull();
   });
 
   it('opens /staff/help#ask, where the cursor lands in the question box', async () => {
     ask.status.mockResolvedValue({ enabled: true, revision: 'r' });
     const { router } = show(bar(), '/staff/approvals');
-    fireEvent.click(await screen.findByRole('link', { name: 'How do I...?, New' }));
+    fireEvent.click(within(await openHelp()).getAllByRole('link')[0]!);
     await waitFor(() => expect(router.history.location.pathname).toBe('/staff/help'));
     expect(router.history.location.hash).toBe('#ask');
     cleanup();
@@ -260,7 +278,7 @@ describe('the Ask button of the top bar (issue #603, round 2)', () => {
 
   it('loses its dot and the New in its name once the person has opened /staff/help', async () => {
     show(bar(), '/staff/retail/prices-and-stock');
-    const button = await screen.findByRole('link', { name: 'How do I...?, New' });
+    const button = await screen.findByRole('button', { name: 'How do I...?, New' });
     expect(within(button).queryByTestId('new-dot')).not.toBeNull();
     show(<HowDoIPage />, '/staff/help');
     await waitFor(() => expect(within(button).queryByTestId('new-dot')).toBeNull());
@@ -270,7 +288,7 @@ describe('the Ask button of the top bar (issue #603, round 2)', () => {
   it('loses its dot when the person reads an article, which is part of /staff/help', async () => {
     const [article] = articlesFor(admin);
     show(bar(), '/staff/retail/prices-and-stock');
-    const button = await screen.findByRole('link', { name: 'How do I...?, New' });
+    const button = await screen.findByRole('button', { name: 'How do I...?, New' });
     show(<ArticleView articleId={article!.id} />, `/staff/help/${article!.id}`);
     await waitFor(() => expect(within(button).queryByTestId('new-dot')).toBeNull());
   });

@@ -168,7 +168,7 @@ export function StockByLocationPage() {
   });
   const finding = report.isPlaceholderData || report.isFetching;
   return (
-    <Gate screen="stockByLocation" title="Stores and shops" wide>
+    <Gate screen="stockByLocation" title="Stores and shops">
       <Hint>Every store and shop you can read, the stores first. Stock on its way is in neither count; it has its own column.</Hint>
       <div data-tour="location-search">
         <SearchBox id="location-search" label="Search by name, code or category" search={search} fetching={finding} count={report.data?.items?.length} />

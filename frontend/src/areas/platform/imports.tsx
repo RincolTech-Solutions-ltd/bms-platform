@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute } from '@tanstack/react-router';
 import { useState } from 'react';
+import { PageTitle } from '../../app/ui/PageFrame';
 import { killSwitch, platformRuns, setKillSwitch, type PlatformRun } from '../../api/imports';
 import { platformMe } from '../../api/onboarding';
 import { Breadcrumbs } from '../../components/breadcrumbs';
@@ -38,7 +39,7 @@ export function ImportQueue() {
     <>
       <Breadcrumbs items={[{ label: 'Operator portal', to: '/platform' }, { label: 'Imports' }]} />
       <div className="cluster">
-        <h1>Imports</h1>
+        <PageTitle title="Imports" />
         <TourButton />
       </div>
     </>

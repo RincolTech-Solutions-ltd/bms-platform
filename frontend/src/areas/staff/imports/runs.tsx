@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute, useNavigate } from '@tanstack/react-router';
 import { importRuns, startImport } from '../../../api/imports';
+import { PageTitle } from '../../../app/ui/PageFrame';
 import { ActionBar } from '../../../app/ui/ActionBar';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { EmptyState, NoAccess } from '../../../app/ui/EmptyState';
@@ -34,14 +35,14 @@ export function ImportRuns() {
   if (!allowed) {
     return (
       <main className="stack">
-        <h1>Bring in your data</h1>
+        <PageTitle title="Bring in your data" />
         <NoAccess what="the imports" />
       </main>
     );
   }
   return (
     <main className="stack">
-      <h1>Bring in your data</h1>
+      <PageTitle title="Bring in your data" />
       <Hint tour="import-runs-intro">Your sheets are checked here before anything enters your books. Nothing changes until a second person approves.</Hint>
       {runs.isError && (
         <p role="alert" className="alert alert-danger">

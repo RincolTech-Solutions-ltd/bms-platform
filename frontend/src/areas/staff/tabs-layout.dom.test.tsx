@@ -70,11 +70,11 @@ afterEach(() => {
 });
 
 describe('the staff layout wires the tabs', () => {
-  it('draws the top bar Ask button for a person at work, and none while two-step set-up blocks the page (issue #603)', async () => {
+  it('draws the one help button of the top bar for a person at work, and none while two-step set-up blocks the page (issue #603)', async () => {
     // A laptop: on a phone it is in the account menu, under the one-row bar (issue #1412).
     phone(1280);
     start(seller, '/staff/more');
-    await waitFor(() => expect(document.querySelector('.staff-bar .ask-open')?.getAttribute('aria-label')).toBe('How do I...?, New'), { timeout: 10000 });
+    await waitFor(() => expect(document.querySelector('.staff-bar .help-open')?.getAttribute('aria-label')).toBe('How do I...?, New'), { timeout: 10000 });
     cleanup();
     phone();
     start({ ...seller, mfa_required: true, mfa_enabled: false } as Me, '/staff');

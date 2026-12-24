@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute, getRouteApi } from '@tanstack/react-router';
 import { useState } from 'react';
+import { PageTitle } from '../../../app/ui/PageFrame';
 import { NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { retail, type LandedCost, type LandedCostLine } from '../../../api/retail';
@@ -210,8 +211,8 @@ export function LandedCostPage() {
   if (!allowed) return <RetailRefused title="Landed cost" screen="landedCosts" />;
   const c = cost.data;
   return (
-    <main className="rt rt-wide">
-      <h1>{c?.landed_no ?? 'Landed cost'}</h1>
+    <main className="rt">
+      <PageTitle title={c?.landed_no ?? 'Landed cost'} />
       {cost.isPending && <SkeletonList label="Loading the landed cost" />}
       <Problem error={cost.error} />
       {c && <LandedCostView cost={c} nameOf={nameOf} payable={canUse(me, 'supplierPayments')} />}

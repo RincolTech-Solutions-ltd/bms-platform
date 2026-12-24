@@ -752,7 +752,7 @@ export function AllSales() {
   const cashOrProfit = offerProfit && <ReportViewSwitch view={view} onChange={(next) => setView(next)} />;
   const sorting = view === 'profit' && <MarginSortSwitch sort={marginSort} onChange={setMarginSort} />;
   return (
-    <Gate screen="salesHistory" title="All sales" wide={all} head={phone && !(open && !router) && <PeriodButton from={from} to={to} openStart tour="sales-range" onChange={setRange} />}>
+    <Gate screen="salesHistory" title="All sales" head={phone && !(open && !router) && <PeriodButton from={from} to={to} openStart tour="sales-range" onChange={setRange} />}>
       {open && !router ? (
         <OpenSale id={open} onClose={() => setOpen(null)} />
       ) : (

@@ -385,7 +385,7 @@ function NewApplication() {
   const { me } = useStaff();
   const { memberId } = newRoute.useSearch();
   return (
-    <LendingGate title="New loan application" small>
+    <LendingGate title="New loan application" form>
       {mayApply(me) ? <ApplicationForm memberId={memberId} /> : <NoAccess what="start a loan application" />}
     </LendingGate>
   );
@@ -405,7 +405,7 @@ export function EditApplicationBody({ loanId }: { loanId: string }) {
   const loan = useQuery({ queryKey: ['lending', 'loan', loanId], queryFn: () => api.get(loanId) });
   const l = loan.data;
   return (
-    <LendingGate title={borrowerOf(l, 'Change the application')}>
+    <LendingGate title={borrowerOf(l, 'Change the application')} form>
       {loan.isPending && <p className="loading">Loading the application</p>}
       <Problem error={loan.error} />
       {l && (applicationSteps(me, l).includes('edit') ? <ApplicationForm loan={l} /> : <StepRefused loan={l} step="edit" what="change this application" />)}

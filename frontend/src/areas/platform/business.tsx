@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { PageTitle } from '../../app/ui/PageFrame';
 import { createLazyRoute, Link, useParams } from '@tanstack/react-router';
 import { type FormEvent, useMemo, useRef, useState } from 'react';
 import { BusyButton } from '../../app/ui/BusyButton';
@@ -490,12 +491,7 @@ export function BusinessScreen({ tenantId }: { tenantId: string }) {
       <Breadcrumbs
         items={[{ label: 'Operator portal', to: '/platform' }, { label: 'Businesses', to: '/platform/businesses' }, { label: b.name ?? 'Business' }]}
       />
-      <div className="page-header">
-        <h1>
-          {b.name ?? 'Business'} {status && <span className={statusBadge(status)}>{statusLabel(status)}</span>}
-        </h1>
-        <TourButton />
-      </div>
+      <PageTitle title={<>{b.name ?? 'Business'} {status && <span className={statusBadge(status)}>{statusLabel(status)}</span>}</>}><TourButton /></PageTitle>
       {query.isPending && (
         <p role="status" className="loading">
           Loading

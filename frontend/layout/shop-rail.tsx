@@ -42,7 +42,7 @@ function Page() {
   const [view, setView] = useState<ReportView>(query.get('view') === 'profit' ? 'profit' : 'cash');
   const [shop, setShop] = useState<string | null>(null);
   return (
-    <Gate screen="salesAnalysis" title="Sales analysis" wide>
+    <Gate screen="salesAnalysis" title="Sales analysis">
       <ReportViewSwitch view={view} onChange={setView} />
       <ShopRail shops={shops} view={view} chosen={shop} onChoose={setShop}>
         <SalesAnalysisView data={data} view={view} />

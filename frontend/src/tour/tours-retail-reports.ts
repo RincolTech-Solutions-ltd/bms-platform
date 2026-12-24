@@ -90,7 +90,7 @@ export const usageHistoryPage: Tour = {
   autoStart: false,
   page: '/staff/retail/usage-history',
   steps: [
-    retail({ id: 'filters', target: 'usage-history-filters', title: 'Find the record', body: 'Tap Today, Week, Month or Custom to choose the days. Type part of an item name to see only that item. The branch at the top of the page picks the shop.' }),
+    retail({ id: 'filters', target: 'usage-history-filters', title: 'Find the record', body: 'Tap Today, Week, Month or Custom to choose the days. Type part of an item name to see only that item. The branch at the top picks the shop.' }),
     retail({ id: 'list', target: 'usage-history-list', title: 'What was taken out', body: 'Tap a year, a month and a day, then the category and the item. Each line says the item, how many, the day and the reason. Choose Flat list to see every line, newest first.' }),
   ],
 };
@@ -150,7 +150,7 @@ export const transferPage: Tour = {
   autoStart: false,
   page: '/staff/retail/transfer',
   steps: [
-    retail({ id: 'to', target: 'transfer-to', title: 'Where it goes', body: 'The branch chosen at the top of the page is where the stock leaves from. Pick the branch it goes to.' }),
+    retail({ id: 'to', target: 'transfer-to', title: 'Where it goes', body: 'The branch chosen at the top is where the stock leaves from. Pick the branch it goes to.' }),
     retail({ id: 'search', target: 'transfer-search', title: 'Add the items', body: 'Type part of the name or code, and tap each item to move in the list under the box.' }),
     retail({ id: 'scan', target: 'scan-bar', title: 'Scan here', body: 'Or scan each item: with the barcode button in the search on a phone, or in the Scan box. It is added, and a second scan adds one more.' }),
     retail({ id: 'items', target: 'transfer-items', title: 'How many', body: 'Type the quantity for each item. You cannot move more than the branch holds.' }),
@@ -179,7 +179,7 @@ export const valuationPage: Tour = {
   autoStart: false,
   page: '/staff/retail/valuation',
   steps: [
-    retail({ id: 'total', target: 'valuation-total', title: 'What your stock is worth', body: 'The large figure is your stock at the price you sell it, for the branch at the top of the page.' }),
+    retail({ id: 'total', target: 'valuation-total', title: 'What your stock is worth', body: 'The large figure is your stock at the price you sell it, for the branch at the top.' }),
     retail({ id: 'figures', target: 'valuation-figures', title: 'By category and item', body: 'See the value at selling price, by category and by item. If you may see buying prices, you also see the value at buying price and the profit you expect. Tap an item to open it in Stock.' }),
   ],
 };

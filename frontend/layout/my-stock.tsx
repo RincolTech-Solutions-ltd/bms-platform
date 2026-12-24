@@ -5,7 +5,8 @@ import { createRoot } from 'react-dom/client';
 import type { Me } from '../src/api/client';
 import type { StockRow } from '../src/api/retail';
 import { mockMe } from '../src/api/retail-mock';
-import { ShopHere, useBranchSwitch } from '../src/areas/staff/branch-picker';
+import { useBranchSwitch } from '../src/areas/staff/branch-picker';
+import { BranchTitle } from '../src/areas/staff/top-bar';
 import { StaffContext } from '../src/areas/staff/context';
 import { StockLines } from '../src/areas/staff/retail/stock';
 import { useToast } from '../src/areas/staff/retail/toast';
@@ -59,7 +60,7 @@ function Page() {
     <StaffContext.Provider value={{ me, branch, chooseBranch: choose }}>
       <div className="app-shell"><div className="app-content"><div className="nav-layout">
         <div className="nav-layout-main">
-          <ShopHere me={me} branch={branch} onChoose={choose} />
+          <header className="staff-bar staff-bar-list"><div className="staff-bar-top"><BranchTitle me={me} branch={branch} onChoose={choose} /></div></header>
           <Gate screen="stock" title="My stock">
             <StockLines data={rows} showCost correctable={{ branchId: branch }} />
             {query.get('screenToast') === '1' && <CorrectedToast />}
