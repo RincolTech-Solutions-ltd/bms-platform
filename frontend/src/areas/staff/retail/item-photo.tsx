@@ -56,7 +56,7 @@ export function usePhotoUrl(photoId: string | null | undefined, small: boolean, 
 function LoadedPhoto({ photoId, label, size, small }: { photoId: string; label: string; size: number; small: boolean }) {
   const url = usePhotoUrl(photoId, small);
   if (!url) return null;
-  return <img className="rt-photo" src={url} alt={`Photo of ${label}`} width={size} height={size} style={{ objectFit: 'cover', borderRadius: 6 }} loading="lazy" />;
+  return <img className="rt-photo" src={url} alt={`Photo of ${label}`} width={size} height={size} style={{ objectFit: 'cover', borderRadius: 'var(--radius-plain)' }} loading="lazy" />;
 }
 
 /**

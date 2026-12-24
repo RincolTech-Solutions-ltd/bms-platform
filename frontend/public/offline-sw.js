@@ -253,7 +253,7 @@ main { max-width: 32rem; margin: 0 auto; }
 h1 { font-size: 1.5rem; margin: 0 0 8px; }
 h2 { font-size: 1.1rem; margin: 24px 0 8px; }
 ul { padding-left: 1.2rem; }
-a.button { display: inline-block; margin-top: 16px; padding: 12px 20px; border-radius: 8px; background: #0077b6; color: #ffffff; text-decoration: none; font-weight: 600; }
+a.button { display: inline-block; margin-top: 16px; padding: 12px 20px; border-radius: 28px; background: #0077b6; color: #ffffff; text-decoration: none; font-weight: 600; }
 @media (prefers-color-scheme: dark) { body { background: #111418; color: #e8eaed; } }
 </style></head>
 <body><main>

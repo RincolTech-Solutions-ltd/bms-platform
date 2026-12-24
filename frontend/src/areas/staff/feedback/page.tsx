@@ -153,7 +153,7 @@ function Screenshot({ id }: { id: string }) {
     );
   }
   if (blob.isError) return <p className="hint">Could not load the picture.</p>;
-  return url ? <img src={url} alt="The picture you sent" style={{ maxWidth: '100%', borderRadius: 6 }} /> : <p className="hint">Loading</p>;
+  return url ? <img src={url} alt="The picture you sent" style={{ maxWidth: '100%', borderRadius: 'var(--radius-plain)' }} /> : <p className="hint">Loading</p>;
 }
 
 /** What you sent opens on the last ten, and Show more adds ten at a time (issue #933, rule 1 of docs/ui/ux-rules.md). */

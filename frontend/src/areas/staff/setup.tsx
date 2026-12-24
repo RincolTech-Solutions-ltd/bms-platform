@@ -463,7 +463,7 @@ export function Setup() {
           {colourProblem && <p id="colour-problem" role="alert">{colourProblem}</p>}
           {check.ok && (
             <p>
-              <span style={{ background: colour, color: check.text, padding: '6px 12px', borderRadius: 4 }}>Preview of text on your colour</span>{' '}
+              <span style={{ background: colour, color: check.text, padding: '6px 16px', borderRadius: 'var(--radius-control)' }}>Preview of text on your colour</span>{' '}
               (contrast {check.ratio.toFixed(1)} to 1)
             </p>
           )}

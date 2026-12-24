@@ -20,6 +20,63 @@ const figures = (page: Page) => page.getByText(SAVED_SALES).first().waitFor({ ti
 const build = (page: Page) => page.evaluate(() => document.querySelector('meta[name="bms-build"]')?.getAttribute('content'));
 const countLoads = (page: Page, seen: string[]) => page.on('domcontentloaded', () => void seen.push(page.url()));
 
+/** What the page saw, kept across its reloads: the browser's own events, and at each what the app had to go by. Printed when a wait fails. */
+const DIARY = 'test-1519-diary';
+const keepDiary = (context: BrowserContext) =>
+  context.addInitScript((key) => {
+    const note = (what: string) => {
+      try {
+        const cover = document.querySelector('.update-cover-on') ? ' cover' : '';
+        const line = `${new Date(performance.timeOrigin + performance.now()).toISOString().slice(14, 23)} ${what}${cover}${document.querySelector('.toast') ? ' notice' : ''} claim=${sessionStorage.getItem('bms.staleReloadAt') ?? 'none'}`;
+        sessionStorage.setItem(key, `${sessionStorage.getItem(key) ?? ''}${line}\n`);
+      } catch {
+        // No storage: no diary.
+      }
+    };
+    note('page starts');
+    for (const type of ['pageshow', 'pagehide', 'focus']) window.addEventListener(type, () => note(type));
+    document.addEventListener('visibilitychange', () => note(`visibilitychange ${document.visibilityState}`));
+    document.addEventListener('pointerdown', () => note('touch'));
+    const workers = navigator.serviceWorker;
+    workers?.addEventListener('controllerchange', () => note('controllerchange'));
+    workers?.addEventListener('message', (e) => note(`message ${JSON.stringify(e.data)}`));
+    void workers?.ready.then((reg) => {
+      note('worker ready');
+      reg.addEventListener('updatefound', () => {
+        const next = reg.installing;
+        note('updatefound');
+        next?.addEventListener('statechange', () => note(`new worker ${next.state}`));
+      });
+    });
+  }, DIARY);
+
+/** The state the app decides by, each part asked for with a limit: a browser that hangs must still leave a report. */
+async function report(page: Page, shop: Shop, since: number): Promise<string> {
+  const within = <T,>(asked: Promise<T>) =>
+    Promise.race([asked, new Promise<string>((done) => setTimeout(() => done('no answer in 5 s'), 5_000))]).catch((e: unknown) => String(e));
+  const parts = {
+    build: await within(build(page).then((b) => (b === builds.old ? 'old' : 'next'))),
+    diary: await within(page.evaluate((key) => sessionStorage.getItem(key), DIARY)),
+    workers: await within(page.evaluate(async () => {
+      const reg = await navigator.serviceWorker.getRegistration();
+      return `installing ${reg?.installing?.state} waiting ${reg?.waiting?.state} active ${reg?.active?.state} controller ${navigator.serviceWorker.controller?.state}`;
+    })),
+    saved: await within(page.evaluate(async () => JSON.stringify([await caches.keys(), await (await caches.match('/__bms-offline-ready'))?.json()]))),
+    focus: await within(page.evaluate(() => `${document.activeElement?.tagName} ${(document.activeElement as HTMLInputElement | null)?.value ?? ''}`)),
+    served: shop.served.slice(since).filter((path) => !path.startsWith('/assets/')).join(' '),
+  };
+  return Object.entries(parts).map(([part, said]) => `${part}: ${said}`).join('\n');
+}
+
+/** Runs one step; a failure says what the page saw. */
+async function step<T>(what: string, page: Page, shop: Shop, since: number, run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (e) {
+    throw new Error(`${what}: ${e instanceof Error ? e.message.split('\n')[0] : String(e)}\n${await report(page, shop, since)}`);
+  }
+}
+
 async function open(context: BrowserContext, shop: Shop): Promise<{ page: Page; loads: string[]; ms: number }> {
   const page = await context.newPage();
   const loads: string[] = [];
@@ -99,15 +156,17 @@ describe.each([
   it('come back to: the same; touched first: nothing reloads, and the next return brings it with no tap', async () => {
     const shop = await openShop();
     const { context, page: first } = await newPhone(browser);
+    await keepDiary(context);
     await firstOnlineVisit(first, shop);
     await first.close();
     const { page, loads } = await open(context, shop);
     await page.mouse.click(5, 300);
 
+    let since = shop.served.length;
     shop.root = DIST_NEXT;
     await see(page, 'hidden');
     await see(page, 'visible', 9);
-    await running(page, builds.next);
+    await step('the first return', page, shop, since, () => running(page, builds.next));
     await figures(page);
     expect(loads).toHaveLength(2);
 
@@ -117,19 +176,20 @@ describe.each([
     await see(page, 'hidden');
     await see(page, 'visible', 9);
     await page.mouse.click(5, 300);
+    since = shop.served.length;
     shop.root = DIST;
-    // The minute between two reloads is over by then.
-    await page.evaluate(async () => {
+    // The minute between two reloads is over by then. The browser is asked and not waited for: what counts is what the person sees.
+    await page.evaluate(() => {
       sessionStorage.removeItem('bms.staleReloadAt');
-      await (await navigator.serviceWorker.getRegistration())?.update();
+      void navigator.serviceWorker.getRegistration().then((reg) => reg?.update()).catch(() => undefined);
     });
-    await page.getByText(NOTICE).waitFor({ timeout: SWITCH_MS });
+    await step('the release at work', page, shop, since, () => page.getByText(NOTICE).waitFor({ timeout: SWITCH_MS }));
     await page.waitForTimeout(4_000);
     expect(loads).toHaveLength(2);
     expect(await build(page)).toBe(builds.next);
     await see(page, 'hidden');
     await see(page, 'visible');
-    await running(page, builds.old, 10_000);
+    await step('the return after it', page, shop, since, () => running(page, builds.old, 10_000));
     await figures(page);
     expect(loads).toHaveLength(3);
     await context.close();
