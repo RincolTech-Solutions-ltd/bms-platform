@@ -376,6 +376,8 @@ export interface SalesQuery {
   sellerId?: string;
   /** Sales with a line in this product category. */
   categoryId?: string;
+  /** Sales to this customer (a buyer opened on Credit sales, issue #1509). */
+  customerId?: string;
   status?: 'completed' | 'voided';
   /** Credit sales only: still owing, overdue, or fully paid. Filtered on the server, across every page. */
   owing?: 'owing' | 'overdue' | 'paid';
@@ -383,12 +385,24 @@ export interface SalesQuery {
 }
 
 /** The query string of a sales list: newest first, 50 a page, empty filters left out. */
-export function salesParams({ branchId, from, to, buyer, paymentMethod, productId, sellerId, categoryId, status, owing, cursor }: SalesQuery) {
+export function salesParams({ branchId, from, to, buyer, paymentMethod, productId, sellerId, categoryId, customerId, status, owing, cursor }: SalesQuery) {
   return {
     branch_id: branchId ? [branchId] : undefined, from: from || undefined, to: to || undefined, buyer: buyer || undefined,
     payment_method: paymentMethod, product_id: productId || undefined, seller_id: sellerId || undefined, category_id: categoryId || undefined,
-    status, owing, newest_first: true, limit: 50, cursor,
+    customer_id: customerId || undefined, status, owing, newest_first: true, limit: 50, cursor,
   };
+}
+
+/** How near a buyer's earliest due date is (issue #1509): past it, within a week, or after that (and with no date). */
+export type CreditDue = 'late' | 'soon' | 'later';
+export type CreditBuyers = S['RetailCreditBuyers'];
+export type CreditDebtor = S['RetailCreditDebtor'];
+export interface CreditBuyersQuery {
+  branchId?: string;
+  buyer?: string;
+  due?: CreditDue;
+  offset?: number;
+  signal?: AbortSignal;
 }
 
 /** The levels a sales summary can group by (issue #341). */
@@ -597,6 +611,8 @@ export interface RetailApi {
   listSales(q: SalesQuery): Promise<SalePage>;
   /** Groups of sales at one level of a chain (shop, year, month, salesperson, day, category, item) with the totals of each; `next_to` (time levels) or `next_offset` (the rest) continues (#328, #341). */
   salesSummary(q: SalesSummaryQuery): Promise<SalesSummary>;
+  /** What customers owe, one row a buyer, the latest first (issue #1509). */
+  creditBuyers(q: CreditBuyersQuery): Promise<CreditBuyers>;
   getSale(id: string): Promise<Sale>;
   /** A payment, partial allowed, against a credit sale (retail.sale.create at the branch); takes the Idempotency-Key of its form. */
   paySale(saleId: string, body: SalePaymentRequest, idempotencyKey: string): Promise<SalePaymentResult>;
@@ -1261,6 +1277,10 @@ const realRetail: RetailApi = {
 
   async listSales(q) {
     return unwrap(await api.GET('/api/v1/retail/sales', { params: { query: salesParams(q) }, signal: q.signal }));
+  },
+
+  async creditBuyers({ branchId, buyer, due, offset, signal }) {
+    return unwrap(await api.GET('/api/v1/retail/sales/credit-buyers', { params: { query: { branch_id: branchId ? [branchId] : undefined, buyer: buyer || undefined, due, offset: offset || undefined } }, signal }));
   },
 
   async salesSummary(q) {

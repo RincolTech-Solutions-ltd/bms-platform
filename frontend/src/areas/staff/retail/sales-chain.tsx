@@ -182,7 +182,7 @@ export function SalesChain({ range, rootLabel, empty, exporting, ...shared }: Sh
 
 /** The words under a row's name (issue #1060): the count of sales in small grey text, nothing else but what a level
  * cannot do without (a Paid by group's share and the credit payments it took in, what Credit still owes). No second amount. */
-function rowMeta(group: SalesSummaryGroup, lines: boolean, levelTotal?: number): string {
+export function rowMeta(group: SalesSummaryGroup, lines: boolean, levelTotal?: number): string {
   let words = `${lines ? 'in ' : ''}${salesWord(group.sales_count ?? 0)}`;
   if (levelTotal !== undefined) words += `, ${shareOf(group.total_minor ?? 0, levelTotal)} of the total`;
   if (group.unpaid_minor !== undefined && group.unpaid_minor > 0) words += `, ${money(group.unpaid_minor)} still unpaid`;

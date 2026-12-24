@@ -306,3 +306,88 @@
   width: 20px;
   height: 20px;
 }
+
+/* The one amount of a list with the choices that change it (issue #1509): under the amount on a phone, level with it on a laptop. */
+.figure-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-4);
+  margin-bottom: var(--space-3);
+}
+
+.figure-line > .key-figure {
+  flex: 1 1 16rem;
+  min-width: 0;
+  margin: 0;
+}
+
+.figure-choices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tap-gap);
+  max-width: 100%;
+}
+
+.figure-choices:empty {
+  display: none;
+}
+
+.figure-choices > .segmented {
+  flex: 1 1 14rem;
+  margin: 0;
+}
+
+.figure-choices > .pick-menu {
+  flex: 0 1 auto;
+  margin: 0 0 0 auto;
+}
+
+/* The way a list is grouped stands beside the days, in the same frame. */
+.page-title .pick-menu,
+.figure-choices .pick-menu {
+  min-height: var(--tap);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
+
+/* Above a list with no one amount (All sales by year). */
+.rt > .figure-choices {
+  margin-bottom: var(--space-3);
+}
+
+@media (min-width: 720px) {
+  .figure-choices > .segmented {
+    flex: 0 1 20rem;
+  }
+}
+
+@media (max-width: 719px) {
+  .figure-line > .figure-choices {
+    flex: 1 1 100%;
+  }
+
+  .figure-choices > .segmented {
+    flex: 1 1 11rem;
+  }
+}
+
+/* What is done with a sale now and then stands apart from the sale. */
+.sale-detail + .ui-card {
+  margin-top: var(--space-4);
+}
+
+/* A search right above the chips of its list. */
+.sb + .count-chips {
+  margin-top: var(--space-3);
+}
+
+/* The part of a figure's note, or of a row, that somebody has to act on. */
+.words-late {
+  color: var(--color-warning);
+  font-weight: var(--weight-bold);
+}

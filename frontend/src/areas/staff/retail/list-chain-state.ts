@@ -151,14 +151,15 @@ export function writeChainOf(user: string, list: ListName, chain: readonly strin
   }
 }
 
-/** Whether the list is drawn flat (the way it always was) or grouped by the chain; flat until the person chooses, except Past purchases and Past usage (grouped, issue #1139). */
+/** Whether the list is drawn flat (the way it always was) or grouped by the chain; flat until the person chooses, except Past usage (grouped, issue #1139). */
 export type ListView = 'flat' | 'grouped';
 
 /**
- * Issue #1139: Past purchases and Past usage open grouped (year, month, day, as All sales) unless the person chose the flat list
- * since; a flat choice stored before this change is read once as grouped, then any later choice stands.
+ * Issue #1139: Past usage opens grouped (year, month, day) unless the person chose the flat list since; a flat choice stored before
+ * that change is read once as grouped, then any later choice stands. Past purchases did too, until it opened on the purchases of the
+ * days chosen (issue #1509); a person who chose Grouped there keeps it.
  */
-const OPENS_GROUPED: readonly ListName[] = ['restocks', 'usage'];
+const OPENS_GROUPED: readonly ListName[] = ['usage'];
 const viewMovedKey = (user: string, list: ListName) => `bms.listView1139.${list}.${user}`;
 
 export function readView(user: string, list: ListName): ListView {

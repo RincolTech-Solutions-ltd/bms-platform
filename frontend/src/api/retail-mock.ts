@@ -6,6 +6,7 @@ import type {
 } from './retail';
 import type { ItemPhotoList, PhotoOwner, SalesQuery, SavingsSettingsRead } from './retail';
 import { NO_SUPPLIER, RetailError, businessToday, daysBefore } from './retail';
+import { creditBuyersOf } from './retail-credit-buyers-mock';
 import { summariseChain } from './retail-chain-mock';
 import { summarisePurchases, summariseStock, summariseUsage } from './retail-grouping-mock';
 import { retailMessage } from './retail-errors';
@@ -1344,6 +1345,9 @@ export function createMockRetail(): RetailApi {
       return delay({ items, ...(start + 50 < wanted.length ? { next_cursor: String(start + 50) } : {}) });
     },
 
+    creditBuyers: ({ branchId, buyer, due, offset = 0 }) =>
+      delay(creditBuyersOf(sales.filter((x) => saleMatches(x, { branchId, buyer, paymentMethod: 'credit', owing: 'owing' }, categoryOf)), { due, offset, today: businessToday() })),
+
     // The category and the item of a chain choose lines, not sales: summariseChain applies them, so the sales are matched without.
     salesSummary: (q) => delay(summariseChain(sales.filter((x) => saleMatches(x, { ...q, categoryId: undefined }, categoryOf)), q, {
       profit: profitAccess,
@@ -2179,8 +2183,8 @@ export function createMockRetail(): RetailApi {
 }
 
 /** The list's filters (branch, dates, buyer, method, item, status, owing) applied to one stored sale. */
-function saleMatches(x: Sale, { branchId, from, to, buyer, paymentMethod, productId, sellerId, categoryId, status, owing }: Omit<SalesQuery, 'cursor' | 'signal'>, categoryOf: (productId?: string) => string | undefined): boolean {
-  return (!branchId || x.branch_id === branchId) && (!sellerId || x.created_by === sellerId)
+function saleMatches(x: Sale, { branchId, from, to, buyer, paymentMethod, productId, sellerId, categoryId, customerId, status, owing }: Omit<SalesQuery, 'cursor' | 'signal'>, categoryOf: (productId?: string) => string | undefined): boolean {
+  return (!branchId || x.branch_id === branchId) && (!sellerId || x.created_by === sellerId) && (!customerId || x.customer_id === customerId)
     && (!categoryId || (x.lines ?? []).some((l) => categoryOf(l.product_id) === categoryId)) && (!from || (x.sale_date ?? '') >= from) && (!to || (x.sale_date ?? '') <= to)
     && (!buyer || (x.buyer_name ?? '').toLowerCase().includes(buyer.trim().toLowerCase()))
     && (!paymentMethod || x.payment_method === paymentMethod) && (!productId || (x.lines ?? []).some((l) => l.product_id === productId))
@@ -2191,7 +2195,8 @@ function saleMatches(x: Sale, { branchId, from, to, buyer, paymentMethod, produc
 
 /** A sale as the session may see it: cost and profit only with retail.profit.read. */
 function visibleSale(x: Sale & { costTotal: number }): Sale {
-  const { costTotal: _hidden, ...sale } = x;
+  const { costTotal: _hidden, ...own } = x;
+  const sale = { seller_name: MOCK_SELLER.name, ...own };
   if (profitAccess) return sale;
   const { cost_total_minor: _cost, profit_minor: _profit, lines, ...rest } = sale;
   return { ...rest, lines: (lines ?? []).map(({ unit_cost_minor: _unit, line_cost_minor: _line, ...l }) => l) };
