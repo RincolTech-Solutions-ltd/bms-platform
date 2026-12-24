@@ -4,6 +4,7 @@ import { type ChangeEvent, useEffect, useRef, useState } from 'react';
 import { type AdminBranch, BranchesError, branches } from '../../../api/branches';
 import { branchLabel } from '../../../auth/branch';
 import { ShopLogo } from '../branch-picker';
+import { PageTitle } from '../../../app/ui/PageFrame';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { SettingRow } from '../../../app/ui/SettingRow';
 import { useStaff } from '../context';
@@ -65,7 +66,7 @@ export function BranchesScreen() {
   if (!allowed) {
     return (
       <main className="rt ln settings-page">
-        <h1>Branches</h1>
+        <PageTitle title="Branches" />
         <NoAccess />
       </main>
     );
@@ -162,7 +163,7 @@ export function BranchesScreen() {
 
   return (
     <main className="rt ln stack settings-page" data-tour="branches-list">
-      <h1>Branches</h1>
+      <PageTitle title="Branches" />
       <p data-tour="branches-intro">
         Your shops, stores and head office. Close a branch you no longer use: its sales and stock records stay for your reports,
         and it leaves the branch lists and the sale, buy stock and move stock screens.

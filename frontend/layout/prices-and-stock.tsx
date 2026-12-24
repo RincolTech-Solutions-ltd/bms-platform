@@ -5,10 +5,8 @@ import type { Me } from '../src/api/client';
 import type { AllBranchesStock, StockRow } from '../src/api/retail';
 import { mockMe } from '../src/api/retail-mock';
 import { ALL_BRANCHES } from '../src/auth/branch';
-import { ShopHere } from '../src/areas/staff/branch-picker';
 import { StaffContext } from '../src/areas/staff/context';
 import { ASK_STATUS_KEY } from '../src/areas/staff/help/ask';
-import { HowDoILink } from '../src/areas/staff/help/how-do-i';
 import { PricesAndStockPage } from '../src/areas/staff/retail/prices-and-stock';
 import { allBranchesKey } from '../src/areas/staff/retail/stock-elsewhere';
 import { StaffBar } from '../src/areas/staff/route';
@@ -20,7 +18,7 @@ import '../src/app/ui/index.css';
 import { layoutRouter } from './router';
 
 // The page prices-and-stock.layout.test.ts lays out in a real browser (issue #1384): Prices and stock as the staff layout draws it,
-// under the top bar, How do I? and the shop label and over the bottom tabs, with ?count= items in the query cache. ?role=sales is a
+// under the top bar and over the bottom tabs, with ?count= items in the query cache. ?role=sales is a
 // seller, whose answer carries no buying price; ?all=1 chooses every shop. ?font= scales the root font size as a phone's large text
 // setting does, ?theme=dark draws the dark theme. The network is off, so a search is the phone's own. Every name is invented.
 
@@ -89,8 +87,6 @@ createRoot(document.getElementById('root') as HTMLElement).render(
             <div className="app-shell"><div className="app-content"><div className="nav-layout">
               <div className="nav-layout-main">
                 <StaffBar me={me} branch={branch} onBranch={ignore} onSignOut={ignore} />
-                <div className="crumb-row"><HowDoILink pathname={path} me={me} /></div>
-                <ShopHere me={me} branch={branch} onChoose={() => true} />
                 <PricesAndStockPage />
               </div>
               <StaffTabBar me={me} />

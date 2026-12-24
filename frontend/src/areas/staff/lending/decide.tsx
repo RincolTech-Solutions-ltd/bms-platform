@@ -134,7 +134,7 @@ export function DecideBody({ loanId }: { loanId: string }) {
   const l = loan.data;
   useCrumbLabel(l?.loan_no ? `Decide ${l.loan_no}` : undefined);
   return (
-    <LendingGate title={borrowerOf(l, 'Decision')}>
+    <LendingGate title={borrowerOf(l, 'Decision')} form>
       {(loan.isPending || appraisals.isPending) && <p className="loading">Loading the application</p>}
       <Problem error={loan.error ?? appraisals.error} />
       {l && appraisals.data && (applicationSteps(me, l).includes('decide') ? <DecisionForm loan={l} appraisal={appraisals.data[0]} /> : <StepRefused loan={l} step="decide" what="decide on this application" />)}

@@ -133,7 +133,7 @@ business with lending) and Business, each under a small muted heading, every row
 line icon, 48px high, the current one marked `aria-current="page"` with a tinted background and
 brand-colour text, and counts (open orders, items low on stock) as muted figures at the right. Its top
 shows the shop's logo or initials, the business name, the person's role and the branch picker; its
-footer holds Notifications, Help and feedback, the person and Sign out. From 720px the menu is a fixed
+footer holds Notifications, on a phone Help and feedback, the person and Sign out. From 720px the menu is a fixed
 sidebar at the left of the page (264px) and the content takes the remaining width. Below 720px the
 menu button at the top left of the top bar opens the same list in a drawer from the left (85% of the
 width, at most 320px, over a dimmed backdrop), and the bottom tabs (issue #539, FR-UXN-08) stay: Sell,

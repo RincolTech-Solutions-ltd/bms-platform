@@ -12,7 +12,7 @@ import { StaffContext } from '../context';
 import { SCREENS } from '../retail/permissions';
 
 // Ask BMS answers from the app itself (issue #1242, ADR-189): when no article answers, the screens to open, with the assistant's
-// one line when there is one, and no Ask us; and the ? of a screen's header (FR-HLP-26), which opens Ask with that screen's name
+// one line when there is one, and no Ask us; and Ask about this screen in the help sheet (FR-HLP-26), which opens Ask with that screen's name
 // filled in and sends the screen with the question. The server is a mock. Every person is fabricated.
 
 const ask = vi.hoisted(() => ({ status: vi.fn(), ask: vi.fn() }));
@@ -23,7 +23,7 @@ vi.mock('../../../api/help', async (original) => {
 });
 
 const { HowDoIPage, aboutFromUrl } = await import('./page');
-const { ScreenAsk, screenNameOf } = await import('./how-do-i');
+const { HelpItems, screenNameOf } = await import('./how-do-i');
 const { ASK_STATUS_KEY, linkOf } = await import('./ask');
 
 afterEach(() => {
@@ -102,12 +102,11 @@ describe('an answer from the app map (FR-HLP-24)', () => {
   });
 });
 
-describe('the ? of a screen (FR-HLP-26)', () => {
-  it('opens Ask about the screen, by its name, with its address, 48px and named for the screen', async () => {
-    show(<ScreenAsk pathname="/staff/retail/stock" me={owner} />);
+describe('Ask about a screen (FR-HLP-26)', () => {
+  it('opens Ask about the screen, by its name, with its address', async () => {
+    show(<HelpItems pathname="/staff/retail/stock" me={owner} />);
     const link = await screen.findByTestId('screen-ask');
-    expect(link.getAttribute('aria-label')).toBe('Ask about My stock');
-    expect(link.textContent).toBe('?');
+    expect(link.textContent).toBe('Ask about My stock');
     const href = new URL(link.getAttribute('href') ?? '', 'http://x');
     expect(href.pathname).toBe('/staff/help');
     expect(href.hash).toBe('#ask');
@@ -117,13 +116,13 @@ describe('the ? of a screen (FR-HLP-26)', () => {
   });
 
   it('is not drawn while Ask BMS is off, on the help page, or on a screen the person may not open', async () => {
-    show(<ScreenAsk pathname="/staff/retail/stock" me={owner} />, owner, false);
+    show(<HelpItems pathname="/staff/retail/stock" me={owner} />, owner, false);
     await waitFor(() => expect(screen.queryByTestId('screen-ask')).toBeNull());
     cleanup();
-    show(<ScreenAsk pathname="/staff/help" me={owner} />);
+    show(<HelpItems pathname="/staff/help" me={owner} />);
     expect(screen.queryByTestId('screen-ask')).toBeNull();
     cleanup();
-    show(<ScreenAsk pathname="/staff/retail/margins" me={seller} />, seller);
+    show(<HelpItems pathname="/staff/retail/margins" me={seller} />, seller);
     expect(screen.queryByTestId('screen-ask')).toBeNull();
     expect(screenNameOf('/staff/retail/margins', seller, true)).toBeNull();
     expect(screenNameOf('/staff/retail/margins/', owner, true)).toBe('Margins');

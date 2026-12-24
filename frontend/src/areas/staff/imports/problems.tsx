@@ -11,6 +11,7 @@ import {
   runMetrics,
   type ImportIssue,
 } from '../../../api/imports';
+import { PageTitle } from '../../../app/ui/PageFrame';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { EmptyState, NoAccess } from '../../../app/ui/EmptyState';
 import { Field, FieldsNeededNote } from '../../../app/ui/Field';
@@ -45,7 +46,7 @@ export function ImportProblems({ runId }: { runId: string }) {
   if (!allowed) {
     return (
       <main className="stack">
-        <h1>Problems</h1>
+        <PageTitle title="Problems" />
         <NoAccess what="the problems of this import" />
       </main>
     );
@@ -56,7 +57,7 @@ export function ImportProblems({ runId }: { runId: string }) {
   const asked = metrics.data?.questions?.open ?? (issues.data?.items ?? []).filter((i) => i.ask_customer).length;
   return (
     <main className="stack">
-      <h1>Problems</h1>
+      <PageTitle title="Problems" />
       <Hint tour="import-problems-intro">Problems of the same kind are together. Fix one line at a time, or all of one kind the same way.</Hint>
       {issues.isError && (
         <p role="alert" className="alert alert-danger">

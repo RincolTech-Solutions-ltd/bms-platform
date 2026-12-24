@@ -3,6 +3,7 @@ import { createLazyRoute } from '@tanstack/react-router';
 import { useState } from 'react';
 import { FormError, type PaymentStatementDetail, type ReconciliationFinding, reconciliation, statements } from '../../../api/payments';
 import { businessZone } from '../../../api/retail';
+import { PageTitle } from '../../../app/ui/PageFrame';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { DateRangeFields } from '../../../app/ui/DateField';
 import { NoAccess } from '../../../app/ui/EmptyState';
@@ -262,7 +263,7 @@ export function ReconciliationPage() {
   if (!allowed) {
     return (
       <main className="rt ln">
-        <h1>Payment reconciliation</h1>
+        <PageTitle title="Payment reconciliation" />
         <NoAccess />
       </main>
     );
@@ -272,7 +273,7 @@ export function ReconciliationPage() {
   const findings = data?.findings ?? [];
   return (
     <main className="rt ln stack">
-      <h1>Payment reconciliation</h1>
+      <PageTitle title="Payment reconciliation" />
       <p data-tour="reconciliation-intro">
         Every night the system compares what your payment provider says with what is recorded here and what was entered by hand, and lists what differs. It changes nothing by
         itself. A difference goes away on the next run once its cause is put right.

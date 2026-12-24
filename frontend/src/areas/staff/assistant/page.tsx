@@ -3,6 +3,7 @@ import { createLazyRoute } from '@tanstack/react-router';
 import { useState } from 'react';
 import { businessZone } from '../../../api/retail';
 import { advisor, type AdvisorSettings, type AdvisorSettingsChange } from '../../../api/advisor';
+import { PageTitle } from '../../../app/ui/PageFrame';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { useStaff } from '../context';
 import { ASK_STATUS_KEY, useAskStatus } from '../insights/ask-business';
@@ -176,7 +177,7 @@ export function AssistantSettingsPage() {
   if (side === null) {
     return (
       <main className="rt ln settings-page">
-        <h1>AI assistant</h1>
+        <PageTitle title="AI assistant" />
         <NoAccess />
       </main>
     );
@@ -184,7 +185,7 @@ export function AssistantSettingsPage() {
   const saved = query.data;
   return (
     <main className="rt ln stack settings-page">
-      <h1>AI assistant</h1>
+      <PageTitle title="AI assistant" />
       {query.error && <p role="alert" className="alert alert-danger">{messageOf(query.error)}</p>}
       {!saved && !query.error && <p className="loading">Loading</p>}
       <div data-tour="assistant-switch">

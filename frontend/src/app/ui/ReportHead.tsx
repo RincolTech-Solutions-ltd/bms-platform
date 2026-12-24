@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { businessToday, daysBefore, lastDays } from '../../api/retail';
 import { icons } from '../../components/icons';
 import { DateField, showDate } from './DateField';
@@ -7,7 +7,7 @@ import { customProblem, presetRange, showRange } from './PeriodPicker';
 import { PickRows } from './PickMenu';
 import { Sheet } from './Sheet';
 
-// The head of a report on a phone (issue #1410, docs/ui-rules.md rule 59), under the staff area's one-row top bar: the report's name,
+// What stands beside a report's title on a phone (issue #1410, docs/ui-rules.md rule 59; the title itself is PageTitle, PageFrame.tsx):
 // the days as one button that says them in words, and the Filter button of ListHeader for every other choice. The main figure stands
 // right under it. A laptop keeps the period picker and the choices as they are.
 
@@ -39,16 +39,6 @@ function shortRange(from: string, to: string, today: string): string {
 export function periodName(from: string, to: string, today: string): string {
   if (from === '' && (to === '' || to === today)) return 'Every day';
   return reportChoices(today).find((c) => c.from === from && c.to === to)?.label ?? shortRange(from, to, today);
-}
-
-/** The title and what is chosen, in one row; a long title or long days take a second line, never a cut word. */
-export function ReportHead({ title, children }: { title: string; children?: ReactNode }) {
-  return (
-    <div className="rh">
-      <h1>{title}</h1>
-      <div className="rh-controls">{children}</div>
-    </div>
-  );
 }
 
 function Chosen({ words, label, tour, onClick }: { words: string; label: string; tour?: string; onClick: () => void }) {

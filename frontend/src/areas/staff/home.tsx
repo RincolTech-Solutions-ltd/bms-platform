@@ -9,7 +9,7 @@ import { EmptyState, SkeletonList } from '../../components/states';
 import { useStaff } from './context';
 import { NewNoticeLine } from './assistant/notice';
 import { HomeCards } from './home-cards';
-import { HomeTitle } from './home-title';
+import { PageTitle } from '../../app/ui/PageFrame';
 import { FirstItemsCard } from './retail/first-items';
 
 // Staff home: a shop with no items yet starts from the card that leads to adding them (issue #615), then a card per module
@@ -32,7 +32,7 @@ export function StaffHome() {
 
   return (
     <main>
-      <HomeTitle title="Home" tour="staff-home-header" />
+      <PageTitle title="Home" tour="staff-home-header" />
       <NewNoticeLine me={me} />
       <FirstItemsCard sale />
       <HomeCards />

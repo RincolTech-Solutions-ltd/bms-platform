@@ -15,6 +15,8 @@ import { ALL_BRANCHES, branchLabel } from '../../auth/branch';
 import { icons } from '../../components/icons';
 import { useHelpSheet, useTour } from '../../tour/host';
 import { useBackCloses } from '../../app/back';
+import { useIsPhone } from '../../components/side-menu';
+import { mustSetUp } from './two-step/state';
 import { BranchOptions, ShopLogo } from './branch-picker';
 import { usePath, useSaid } from './covers';
 import { allOf, placesWord } from './covers-words';
@@ -81,6 +83,8 @@ export function TopMenu({ me, onSignOut, onSignOutEverywhere, onMyDetails, busy,
   const wrap = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const help = useHelpSheet(true);
+  // A laptop has one help button, in the bar (issue #1505); it has none while two-step set-up blocks the page.
+  const helpHere = useIsPhone() || mustSetUp(me);
   // A tour step on a control that is in the menu opens it, as the side menu opens for its links.
   const { target } = useTour();
   const shown = open || (page !== undefined && target !== undefined && PAGE_TOURS.includes(target));
@@ -152,18 +156,20 @@ export function TopMenu({ me, onSignOut, onSignOutEverywhere, onMyDetails, busy,
             My details
           </button>
         )}
-        <button
-          type="button"
-          className="btn-ghost top-menu-item"
-          aria-haspopup="dialog"
-          onClick={() => {
-            setOpen(false);
-            help.open();
-          }}
-        >
-          {icons.info}
-          Help
-        </button>
+        {helpHere && (
+          <button
+            type="button"
+            className="btn-ghost top-menu-item"
+            aria-haspopup="dialog"
+            onClick={() => {
+              setOpen(false);
+              help.open();
+            }}
+          >
+            {icons.info}
+            Help
+          </button>
+        )}
         <ThemeChoices />
         {children}
         {signOut && (
@@ -189,7 +195,7 @@ export function TopMenu({ me, onSignOut, onSignOutEverywhere, onMyDetails, busy,
           </button>
         )}
       </div>
-      {help.sheet}
+      {helpHere && help.sheet}
     </div>
   );
 }

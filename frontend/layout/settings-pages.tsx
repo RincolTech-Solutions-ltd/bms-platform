@@ -9,7 +9,6 @@ import { BranchesScreen } from '../src/areas/staff/branches/page';
 import { StaffContext } from '../src/areas/staff/context';
 import { DATA_EXPORT_QUERY } from '../src/areas/staff/export-notice';
 import { BusinessNotificationsScreen } from '../src/areas/staff/notifications/business';
-import { PageTop } from '../src/areas/staff/page-menu';
 import { BranchRoles } from '../src/areas/staff/retail/branch-roles';
 import { RetailSettings } from '../src/areas/staff/retail/settings';
 import { StaffBar } from '../src/areas/staff/route';
@@ -126,7 +125,6 @@ createRoot(document.getElementById('root') as HTMLElement).render(
           <div className="app-shell"><div className="app-content"><div className="nav-layout">
             <div className="nav-layout-main">
               <StaffBar me={me} branch={branch} onBranch={ignore} onSignOut={ignore} onSignOutEverywhere={ignore} onMyDetails={ignore} />
-              <PageTop me={me} branch={branch} onChoose={ignore} />
               {page}
             </div>
             <StaffTabBar me={me} />

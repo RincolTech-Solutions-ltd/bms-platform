@@ -13,7 +13,7 @@ import { SEARCH_DELAY_MS } from '../../../app/ui/useLiveSearch';
 import { articlesFor, exampleQuestion, searchArticles } from '../../../help/corpus';
 import { StaffContext } from '../context';
 import { FeedbackForm } from '../feedback/page';
-import { HowDoILink } from './how-do-i';
+import { HelpItems } from './how-do-i';
 import { ArticleView, HowDoIPage } from './page';
 
 // How do I...? (issue #598, ADR-095): the page groups the articles by job and shows only what the person may do, the search box
@@ -135,25 +135,25 @@ describe('an answer', () => {
 
 describe('the link of a screen to its article', () => {
   it('opens the article of the screen', () => {
-    show(owner, <HowDoILink pathname="/staff/retail/transfer" me={owner} />, '/staff/retail/transfer');
+    show(owner, <HelpItems pathname="/staff/retail/transfer" me={owner} />, '/staff/retail/transfer');
     expect(screen.getByRole('link', { name: /^How this page works: How do I/ }).getAttribute('href')).toBe('/staff/help/move-stock-store-to-shop');
     cleanup();
-    show(owner, <HowDoILink pathname="/staff/setup/branches" me={owner} />, '/staff/setup/branches');
+    show(owner, <HelpItems pathname="/staff/setup/branches" me={owner} />, '/staff/setup/branches');
     expect(screen.getByRole('link', { name: /^How this page works: How do I/ }).getAttribute('href')).toBe('/staff/help/add-a-branch');
   });
 
   it('opens the install article from Notifications and app, for a seller too (issue #609)', () => {
-    show(seller, <HowDoILink pathname="/staff/notifications" me={seller} />, '/staff/notifications');
+    show(seller, <HelpItems pathname="/staff/notifications" me={seller} />, '/staff/notifications');
     expect(screen.getByRole('link', { name: /^How this page works: How do I/ }).getAttribute('href')).toBe('/staff/help/install-bms');
   });
 
   it('is not drawn on a screen with no article, on the help itself, or for someone the article is not for', () => {
-    const { container } = show(owner, <HowDoILink pathname="/staff/reports" me={owner} />, '/staff/reports');
-    expect(container.textContent).toBe('');
+    const { container } = show(owner, <HelpItems pathname="/staff/reports" me={owner} />, '/staff/reports');
+    expect(container.textContent).not.toContain('How this page works');
     cleanup();
-    expect(show(owner, <HowDoILink pathname="/staff/help/switch-branch" me={owner} />).container.textContent).toBe('');
+    expect(show(owner, <HelpItems pathname="/staff/help/switch-branch" me={owner} />).container.textContent).not.toContain('How this page works');
     cleanup();
-    expect(show(seller, <HowDoILink pathname="/staff/retail/transfer" me={seller} />).container.textContent).toBe('');
+    expect(show(seller, <HelpItems pathname="/staff/retail/transfer" me={seller} />).container.textContent).not.toContain('How this page works');
   });
 });
 

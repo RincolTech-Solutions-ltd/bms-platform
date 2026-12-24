@@ -127,7 +127,8 @@ it.each(['documents', 'purchases', 'bills', 'return', 'receive'])('says a switch
     const gap = (title?.y ?? 0) - ((bar?.y ?? 0) + (bar?.height ?? 0));
     expect(gap).toBeGreaterThanOrEqual(8);
     expect(gap).toBeLessThanOrEqual(24);
-    expect(title?.height ?? 0, 'one small row').toBeLessThanOrEqual(48);
+    // One row, and a second line for the longest name on the smallest phone (issue #1505): a title is one size, and never cut.
+    expect(title?.height ?? 0, 'the title row').toBeLessThanOrEqual(list === 'receive' && width === 360 ? 66 : 48);
     const button = await page.getByRole('link', { name: 'Switch them on in Retail settings' }).boundingBox();
     expect(button?.height ?? 0).toBeGreaterThanOrEqual(47.5);
     expect((button?.x ?? 0) + (button?.width ?? 0)).toBeLessThanOrEqual(width);
@@ -196,7 +197,7 @@ it.each([[412, 915], [360, 760]])('has the one-row bar and a small title on a fo
   await openLayout(page, 'layout/shop-lists.html?page=supplier-credit', page.getByRole('heading', { level: 1, name: 'New supplier credit note' }));
   await settle(page.locator('main'));
   expect((await page.locator('.staff-bar').boundingBox())?.height ?? 0).toBeLessThanOrEqual(64);
-  expect(await page.locator('.crumb-row, .shop-here').count()).toBe(0);
+  expect(await page.locator('.staff-bar .breadcrumbs').count()).toBe(0);
   expect((await page.locator('main input').first().boundingBox())?.y ?? Infinity, 'the first box').toBeLessThanOrEqual(300);
   await page.close();
 });

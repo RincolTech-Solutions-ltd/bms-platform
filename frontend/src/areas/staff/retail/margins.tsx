@@ -236,7 +236,7 @@ export function MarginsPage() {
     </>
   );
   return (
-    <Gate screen="margins" title="Margins" wide head={head}>
+    <Gate screen="margins" title="Margins" head={head}>
       {!phone && <div data-tour="margins-range"><DateRange from={from} to={to} onChange={days.set} named={days.name} /></div>}
       {!phone && <div className="rt-row" data-tour="margins-target">{choices}</div>}
       {/* Issue #1243 slice 2 (ADR-196): Export takes the days, shop and target on screen, every item, not only the top ones. */}

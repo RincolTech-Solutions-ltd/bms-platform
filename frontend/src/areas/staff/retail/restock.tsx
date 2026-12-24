@@ -429,7 +429,7 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
     const unit = unitsOn && buyingPacks(p).some((k) => k.unit_id === unitId) ? unitId : undefined;
     if (unitId && !unit) return PACK_UNUSABLE;
     // Without a stocking branch chosen at the top, the scanned quantity would go nowhere.
-    if (!here) return 'Choose the branch at the top of the page first, so the scanned item is counted there.';
+    if (!here) return 'Choose the branch at the top first, so the scanned item is counted there.';
     const fresh = lineOf(p, '1');
     land(p, scanInto(current.current, p, unit, (l) => ({ ...l, qtyByBranch: { ...l.qtyByBranch, [here]: plusOne(l.qtyByBranch[here]) } }), () => (unit ? withUnit(fresh, unit) : fresh)));
     return undefined;

@@ -1,0 +1,127 @@
+/*
+ * The one frame of a signed in page (issue #1505, PageFrame.tsx, docs/ui-rules.md rule 67). The title is one size and one row on every
+ * page and starts at the left edge of the content, which is the same on every page: nothing here is centred. No other stylesheet sets
+ * the size or place of a page's title, or the width of a page (page-frame-guard.test.ts).
+ */
+.page-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0 var(--tap-gap);
+  min-height: var(--tap);
+  margin: 0 0 var(--tap-gap);
+}
+
+.page-title > h1 {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  /* One line stands in the middle of the row, level with the controls beside it; more lines grow down from there. */
+  padding-block: max(0px, calc((var(--tap) - var(--page-title-line)) / 2));
+  font-size: var(--page-title);
+  line-height: var(--page-title-line);
+  overflow-wrap: anywhere;
+}
+
+.page-title-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tap-gap);
+  margin-left: auto;
+}
+
+/* Two short choices beside the title (Search or Pictures on Sell): small words, so both stand on the title's row on a phone. */
+.page-title-controls > .segmented {
+  margin: 0;
+}
+
+.page-title-controls > .segmented > button {
+  padding-inline: var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.page-title-note {
+  margin: 0 0 var(--space-3);
+  color: var(--color-text-muted);
+}
+
+/* A list's search (ListHeader) has its own room over the field, and the rows start as high as they can. */
+.page-title:has(+ .lh-search) {
+  margin-bottom: 0;
+}
+
+/* On a phone the title's row is lower, so a list keeps its rows in sight. Controls beside it keep their 48px target and reach over the
+   row's edges, which leaves the title where it is on every other page. */
+@media (max-width: 719px) {
+  .page-title {
+    --page-title-row: calc(var(--tap) - var(--space-3));
+
+    min-height: var(--page-title-row);
+  }
+
+  .page-title > h1 {
+    padding-block: max(0px, calc((var(--page-title-row) - var(--page-title-line)) / 2));
+  }
+
+  .page-title-controls {
+    margin-block: calc((var(--page-title-row) - var(--tap)) / 2);
+  }
+
+  .page-title:has(> .page-title-controls) {
+    margin-bottom: calc(var(--tap-gap) + (var(--tap) - var(--page-title-row)) / 2);
+  }
+}
+
+/* A page drawn as a stack has its own gap under the title. */
+.stack > .page-title {
+  margin-bottom: calc(var(--tap-gap) - var(--space-4));
+}
+
+/* The widths: a page is as wide as its work reads well, a form narrower, a page with facts beside its work wider. */
+.nav-layout-main > main {
+  width: 100%;
+  max-width: var(--page-work);
+}
+
+.nav-layout-main > main:is(.page-form, .settings-page) {
+  max-width: var(--page-form);
+}
+
+.nav-layout-main > main:has(> .page-columns) {
+  max-width: var(--page-wide);
+}
+
+/* The parts of a page are named a step smaller than the page itself; a class of their own still decides. */
+:where(.nav-layout-main > main) h2 {
+  font-size: var(--text-lg);
+}
+
+/* No line of words runs on past what the eye can follow back, however wide the page. */
+.nav-layout-main > main :is(p, .hint, .alert) {
+  max-width: var(--page-line);
+}
+
+/* A choice of a few words is as wide as a form at most, so its buttons stay buttons on a wide page. */
+.nav-layout-main > main .segmented {
+  max-width: var(--page-form);
+}
+
+.page-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.page-work,
+.page-facts {
+  min-width: 0;
+}
+
+@media (min-width: 1200px) {
+  .page-columns {
+    grid-template-columns: minmax(0, 1fr) clamp(20rem, 34%, 27rem);
+  }
+}

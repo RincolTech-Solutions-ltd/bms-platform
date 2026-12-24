@@ -13,6 +13,7 @@ import { showDate } from './transfers';
 import type { ToastTone } from './toast';
 import { Problem, Success, money, useBranchName, useToast } from './ui';
 import { BranchLink, ItemLink } from './screen-link';
+import { PageTitle } from '../../../app/ui/PageFrame';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { Hint } from '../../../app/ui/Hint';
 import { reorder } from '../../../api/reorder';
@@ -126,8 +127,8 @@ export function PurchaseOrderPage() {
   const o = order.data;
   const mayAct = o !== undefined && holdsAt(me, PURCHASE_CREATE, o.branch_id);
   return (
-    <main className="rt rt-wide">
-      <h1>{o?.order_no ?? 'Purchase order'}</h1>
+    <main className="rt">
+      <PageTitle title={o?.order_no ?? 'Purchase order'} />
       {order.isPending && <SkeletonList label="Loading the order" />}
       <Problem error={order.error} />
       {message && <Success>{message}</Success>}

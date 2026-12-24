@@ -27,7 +27,7 @@ describe.each([[412, 915], [360, 760]])('totals at %s by %s', (width, height) =>
       // The figure a person reads first in each group; the figures under it in the same group are of the same shops and days.
       const totals = [...document.querySelectorAll('main .key-figure-value, main .rc-total, main .rt-total, main .ev-hero, main .an-stats:not([data-testid="range-detail"]) > :first-child .an-stat-value, main .home-figures > :first-child dd')];
       return {
-        picker: document.querySelector('.shop-here-name')?.textContent ?? '',
+        picker: document.querySelector('.top-title-name')?.textContent ?? '',
         page: document.documentElement.scrollWidth,
         labels: labels.map((e) => e.textContent ?? ''),
         totals: totals.map((t) => {
@@ -46,4 +46,18 @@ describe.each([[412, 915], [360, 760]])('totals at %s by %s', (width, height) =>
     expect(seen.page, 'page width').toBeLessThanOrEqual(width);
     await page.close();
   });
+});
+
+it.each([1024, 1366, 1920])('keeps every figure of What my stock is worth inside its card, with large amounts, at %ipx (issue #1505)', async (width) => {
+  const page = await browser.newPage({ viewport: { width, height: 850 } });
+  await openLayout(page, 'layout/totals-scope.html?page=evaluation', page.locator('.ev-figure').first());
+  const past = await page.evaluate(() =>
+    [...document.querySelectorAll('.ev-card')].flatMap((card) => {
+      const edge = card.getBoundingClientRect().right;
+      return [...card.querySelectorAll('dt, dd')].filter((e) => e.getBoundingClientRect().right > edge).map((e) => e.textContent);
+    }),
+  );
+  expect(await page.locator('.ev-card').count()).toBeGreaterThan(1);
+  expect(past).toEqual([]);
+  await page.close();
 });

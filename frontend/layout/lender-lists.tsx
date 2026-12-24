@@ -22,7 +22,6 @@ import { LendingPerformancePage } from '../src/areas/staff/lending/performance';
 import { StaffHome } from '../src/areas/staff/home';
 import { RetailHome } from '../src/areas/staff/retail/home';
 import { Accounts } from '../src/areas/staff/lending/savings';
-import { PageTop } from '../src/areas/staff/page-menu';
 import { StaffBar } from '../src/areas/staff/route';
 import { StaffTabBar } from '../src/areas/staff/tabs';
 import { TourProvider } from '../src/tour/host';
@@ -105,7 +104,6 @@ function Page() {
       <TourProvider me={me} saveProgress={false}>
         <div className="app-shell"><div className="app-content"><div className="nav-layout"><div className="nav-layout-main">
           <StaffBar me={me} branch={ALL_BRANCHES} onBranch={ignore} onSignOut={ignore} />
-          <PageTop me={me} branch={ALL_BRANCHES} onChoose={ignore} />
           {shown.draw()}
         </div></div></div></div>
         <StaffTabBar me={me} />

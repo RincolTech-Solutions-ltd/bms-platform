@@ -44,7 +44,7 @@
     gap: var(--tap-gap);
   }
 
-  .staff-bar-top .ask-open,
+  .staff-bar-top .help-open,
   .staff-bar-top .sync-button {
     padding-inline: 0;
   }
@@ -76,8 +76,48 @@
   }
 }
 
-.staff-bar-spacer {
+/* A laptop's bar starts with the way back and the trail to this page, on one line that gives way to the controls (issue #1505). */
+.staff-bar-trail {
   flex: 1 1 0;
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.staff-bar-trail > .breadcrumbs {
+  margin: 0;
+}
+
+.staff-bar-trail > .breadcrumbs ol {
+  flex-wrap: nowrap;
+}
+
+/* With no room for the whole trail, only the page above and this page: names that can be read, not four that cannot. */
+@container (max-width: 21rem) {
+  .staff-bar-trail > .breadcrumbs li:not(.crumb-parent, :last-child) {
+    display: none;
+  }
+
+  .staff-bar-trail > .breadcrumbs li.crumb-parent::before {
+    content: none;
+  }
+}
+
+/* The narrowest window beside the sidebar has room for one name: the page above, since the title under the bar names this page. */
+@container (max-width: 8rem) {
+  .staff-bar-trail > .breadcrumbs li:last-child {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+}
+
+@media (min-width: 720px) {
+  /* Its icon stands on the page's left edge, the room round it is the target's. */
+  .staff-bar-top > .back-arrow {
+    margin-left: calc(-1 * var(--space-3));
+  }
 }
 
 .top-logo {
@@ -173,20 +213,31 @@
   flex: none;
 }
 
-/* The Ask button (issue #603): the ask icon and its word next to Search, a 48px target, the New dot at its top right. Below
-   430px only the icon shows (issue #605), so the branch name beside it stays readable; its name is unchanged. */
-.ask-open {
+/* The one help button (issue #1505): the ask icon and its words at the end of the bar, a 48px target, the New dot at its top right,
+   lit on the help and feedback pages as a row of the menu is. */
+.help-open {
   position: relative;
   flex: none;
   min-width: var(--tap);
   min-height: var(--tap);
   gap: var(--space-1);
+  padding-inline: var(--space-2);
 }
 
-@media (max-width: 429px) {
-  .ask-open-word {
-    display: none;
-  }
+.help-open[aria-current='page'] {
+  background: var(--color-accent-tint);
+}
+
+/* The rows of its sheet, as the account menu has them. */
+.help-ways {
+  display: grid;
+  gap: var(--space-1);
+  margin-top: var(--space-3);
+}
+
+.help-ways .top-menu-item {
+  position: relative;
+  text-align: left;
 }
 
 /* The one menu: a panel under its button, the items full width and left aligned, closed with the hidden attribute. */
@@ -355,21 +406,21 @@
 
 @media (min-width: 720px) {
   .staff-bar {
-    margin: calc(-1 * var(--space-6)) 0 var(--space-5);
+    margin: calc(-1 * var(--space-6)) 0 var(--space-4);
   }
 }
 
 /* Beside the 264px sidebar the bar of a small window or a tablet has no room for every word, and the page clips what runs over (review
-   of #1495): below 1150px it leaves out how old the figures are, below 1000px each control is its icon, the sync sign its dot and the
-   number waiting. The names stay. */
-@media (min-width: 720px) and (max-width: 1149px) {
+   of #1495): below 1250px it leaves out how old the figures are, below 1100px each control is its icon, the sync sign its dot and the
+   number waiting. The names stay, and the breadcrumbs get the room (issue #1505). */
+@media (min-width: 720px) and (max-width: 1249px) {
   .staff-bar-top .refresh-status {
     display: none;
   }
 }
 
-@media (min-width: 720px) and (max-width: 999px) {
-  .staff-bar-top :is(.refresh-label, .ask-open-word, .sync-word, .sync-short, .sync-long) {
+@media (min-width: 720px) and (max-width: 1099px) {
+  .staff-bar-top :is(.refresh-label, .help-open-word, .sync-word, .sync-short, .sync-long) {
     display: none;
   }
 
@@ -388,8 +439,8 @@
 
 /*
  * The sidebar from 720px (SideNav in components/side-menu.tsx, issues #455 and #564): the page becomes two columns, the sidebar and
- * the rest. The sidebar is 264px and stays in view while the page scrolls; the content takes the remaining width with its text
- * centred up to --content-width, and clips its full-bleed staff bar so nothing scrolls sideways.
+ * the rest. The sidebar is 264px and stays in view while the page scrolls; the content starts at the same left edge on every page and
+ * every window (issue #1505), as wide as page-frame.css says, and clips its full-bleed staff bar so nothing scrolls sideways.
  */
 .app-content:has(> .nav-layout > .side-nav) {
   max-width: none;
@@ -405,8 +456,7 @@
 .nav-layout:has(> .side-nav) > .nav-layout-main {
   flex: 1 1 0;
   min-width: 0;
-  padding: var(--space-6) max(var(--space-5), calc((100vw - var(--side-nav-width) - var(--content-width)) / 2 + var(--space-5)))
-    var(--space-8);
+  padding: var(--space-6) var(--space-5) var(--space-8);
   overflow-x: clip;
 }
 
@@ -655,10 +705,28 @@ img.menu-shop-logo {
   outline-offset: 2px;
 }
 
+/* A long name takes a second line and its code never gives way: two shops may differ only at the end (issue #1505). */
 .menu-shop-branch-name {
+  display: flex;
+  align-items: flex-end;
+  min-width: 0;
+  line-height: var(--leading-tight);
+}
+
+.menu-shop-branch-words {
+  display: -webkit-box;
+  min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.menu-shop-branch-code {
+  flex: none;
+  max-width: 50%;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 .menu-shop-chevron {
@@ -689,6 +757,23 @@ img.menu-shop-logo {
   padding: var(--space-2) var(--space-2) var(--space-1);
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+
+/* A sidebar longer than the window shows that it scrolls: its scroll bar is always drawn, not only while it moves (issue #1505). */
+.side-nav .side-menu-links::-webkit-scrollbar {
+  width: 10px;
+}
+
+.side-nav .side-menu-links::-webkit-scrollbar-thumb {
+  border: 2px solid var(--color-surface);
+  border-radius: var(--radius-pill);
+  background: var(--color-border-strong);
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .side-nav .side-menu-links {
+    scrollbar-width: thin;
+  }
 }
 
 .side-menu-panel:has(> .side-menu-head) .side-menu-links {
@@ -874,6 +959,20 @@ img.menu-shop-logo {
   height: 22px;
 }
 
+/* On a laptop the person and Sign out share one row, so the list above has the room (issue #1505). */
+.side-nav .side-menu-me {
+  flex-wrap: nowrap;
+}
+
+.side-nav .side-menu-sign-out {
+  flex: none;
+  padding: 0 var(--space-2);
+}
+
+.side-nav .side-menu-sign-out svg {
+  display: none;
+}
+
 /*
  * Breadcrumbs (components/breadcrumbs.tsx): one trail under the staff bar. Long labels cut off with an
  * ellipsis (the full text is the link's title). On a phone only the parent stays, as a back chevron and
@@ -917,6 +1016,14 @@ img.menu-shop-logo {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+/* A link is a flex box, where a cut needs its own box to show the ellipsis (issue #1505). */
+.breadcrumbs .crumb-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .breadcrumbs a,
@@ -1330,6 +1437,14 @@ img.menu-shop-logo {
   height: var(--space-2);
   border-radius: var(--radius-pill);
   background: var(--color-primary);
+}
+
+/* Right after the words of a full width row, not off at its far end. */
+.top-menu-item .new-dot {
+  position: static;
+  flex: none;
+  align-self: flex-start;
+  margin-left: calc(-1 * var(--space-1));
 }
 
 .new-blink {

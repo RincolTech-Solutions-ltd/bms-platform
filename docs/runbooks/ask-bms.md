@@ -62,7 +62,7 @@ pass them to the API container only. After a change, restart the API (`docs/runb
 2. Put at least the Gemini key in `/opt/bms/.env`, and the Groq key as the second.
 3. Add the business's tenant id to `BMS_HELP_ASK_TENANTS` and restart the API. The start log says
    `Ask BMS providers: [gemini, groq, ...]`.
-4. Sign in to the business as an administrator, open Help and feedback, How do I...?, and ask "How do I invite a cashier?".
+4. Sign in to the business as an administrator, tap How do I...? at the top right (on a phone, the round button first), then the first row, and ask "How do I invite a cashier?".
    The answer names "How do I invite someone to use BMS?" and links it. Ask again: the same text comes back from the cache.
 
 ## 4. Watch it

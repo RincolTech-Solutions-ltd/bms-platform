@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute, Link } from '@tanstack/react-router';
 import { useState } from 'react';
+import { PageTitle } from '../../app/ui/PageFrame';
 import { type OwnerCandidate, type TenantWithoutOwner, tenantsWithoutOwner } from '../../api/closure';
 import { makeOwner } from '../../api/operator';
 import { Breadcrumbs } from '../../components/breadcrumbs';
@@ -110,10 +111,7 @@ export function NoOwnerPage() {
   return (
     <main>
       <Breadcrumbs items={[{ label: 'Operator portal', to: '/platform' }, { label: 'Businesses with no owner' }]} />
-      <div className="page-header">
-        <h1>Businesses with no owner</h1>
-        <TourButton />
-      </div>
+      <PageTitle title="Businesses with no owner"><TourButton /></PageTitle>
       <p className="lead" data-tour="no-owner-intro">
         Until a business has an owner, nobody in it can change the plan, close it or manage its administrators safely. Set one of its
         administrators as the owner.

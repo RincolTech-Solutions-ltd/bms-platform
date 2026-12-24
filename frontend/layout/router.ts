@@ -13,3 +13,12 @@ export function matchedRouter(path: string, component: RouteComponent, at = path
   const root = createRootRoute();
   return createRouter({ routeTree: root.addChildren([createRoute({ getParentRoute: () => root, path, component })]), history: createMemoryHistory({ initialEntries: [at] }) });
 }
+
+/** A router that stands on the last of `pages`, each [address, its crumb], so the breadcrumbs have a trail to draw (issue #1505). */
+export async function trailRouter(pages: [string, string][]) {
+  const root = createRootRoute();
+  const routes = pages.map(([path, crumb]) => createRoute({ getParentRoute: () => root, path, staticData: { crumb } }));
+  const router = createRouter({ routeTree: root.addChildren(routes), history: createMemoryHistory({ initialEntries: [pages[pages.length - 1]![0]] }) });
+  await router.load();
+  return router;
+}

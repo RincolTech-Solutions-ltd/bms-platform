@@ -11,7 +11,6 @@ import { StaffContext } from '../src/areas/staff/context';
 import { ArticleView, HowDoIPage } from '../src/areas/staff/help/page';
 import { ASK_STATUS_KEY } from '../src/areas/staff/help/ask';
 import { FIGURES_STATUS_KEY } from '../src/areas/staff/help/ask-figures';
-import { PageTop } from '../src/areas/staff/page-menu';
 import { BuyersPage } from '../src/areas/staff/retail/catalogue-people';
 import { ProductsPage } from '../src/areas/staff/retail/catalogue-products';
 import { DocumentsPage } from '../src/areas/staff/retail/documents';
@@ -195,7 +194,6 @@ function Screen() {
           <div className="app-shell"><div className="app-content"><div className="nav-layout">
             <div className="nav-layout-main">
               <StaffBar me={me} branch={branch} onBranch={setBranch} onSignOut={ignore} onSignOutEverywhere={ignore} onMyDetails={ignore} />
-              <PageTop me={me} branch={branch} onChoose={setBranch} />
               {page}
             </div>
             <StaffTabBar me={me} />

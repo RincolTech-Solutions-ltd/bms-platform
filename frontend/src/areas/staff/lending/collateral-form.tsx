@@ -208,7 +208,7 @@ function NewCollateral() {
   const { me } = useStaff();
   const { memberId } = newRoute.useSearch();
   return (
-    <CollateralGate title="Register collateral" tourId="collateral-new" small>
+    <CollateralGate title="Register collateral" tourId="collateral-new" form>
       {mayManageCollateral(me) ? <CollateralForm memberId={memberId} /> : <NoAccess what="register collateral" />}
     </CollateralGate>
   );
