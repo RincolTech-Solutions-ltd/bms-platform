@@ -166,12 +166,12 @@ describe('what is sent', () => {
     await fill();
     await screen.findByLabelText('Why an earlier date');
     await settle();
-    fireEvent.click(screen.getByRole('button', { name: save }));
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${save}`) }));
     await settle();
     expect(sent).not.toHaveBeenCalled();
     type(`${id}-reason`, 'Slip found in the drawer');
     await settle();
-    fireEvent.click(screen.getByRole('button', { name: save }));
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${save}`) }));
     await waitFor(() => expect(sent).toHaveBeenCalledTimes(1));
     expect(sent.mock.calls[0]?.[arg]).toMatchObject({ [field]: earlier, date_reason: 'Slip found in the drawer' });
   });
@@ -340,7 +340,7 @@ describe('an amount is wrong only once the person has left the box (issue #1407)
       // Far above anything the day can hold for savings; no amount at all for the others.
       type(id, id === 'savings-amount' ? '999999999999' : '0');
       if (leftFirst) fireEvent.blur(box(id) as HTMLElement);
-      const button = screen.getByRole('button', { name: save });
+      const button = screen.getByRole('button', { name: new RegExp(`^${save}`) });
       // The press as a browser sends it: the pointer goes down, the box is left, the button is pressed.
       box(id)?.focus();
       fireEvent.pointerDown(button);

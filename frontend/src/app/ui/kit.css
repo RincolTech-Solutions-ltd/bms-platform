@@ -872,19 +872,18 @@ button.list-row:focus-visible {
 }
 
 /* Beside the side menu the page's one bar is held to the bottom of the window, in the same place on every page however long it is
-   (issue #1506). It is as wide as the page (--page-width, page-frame.css) and its ground runs from the side menu to the edge of the
-   window. */
+   (issue #1506). Its ground runs from the side menu to the edge of the window, and the room at its right ends its row of buttons where
+   the page ends (--page-width, page-frame.css). */
 @media (min-width: 720px) {
   :root[data-one-bar] .nav-layout-main > main .action-bar {
     position: fixed;
-    right: var(--space-5);
+    right: 0;
     bottom: 0;
-    left: calc(var(--side-nav-width, 0px) + var(--space-5));
+    left: var(--side-nav-width, 0px);
     z-index: var(--z-dropdown);
-    max-width: var(--page-width);
     margin: 0;
-    padding: var(--space-2) 0 calc(var(--space-2) + env(safe-area-inset-bottom));
-    border-image: linear-gradient(var(--color-border) 1px, var(--color-surface) 1px) fill 0 / 0 / 0 100vmax 0 var(--space-5);
+    padding: var(--space-2) max(var(--space-5), 100% - var(--side-nav-width, 0px) - var(--page-width) - var(--space-5)) calc(var(--space-2) + env(safe-area-inset-bottom)) var(--space-5);
+    border-top: 1px solid var(--color-border);
   }
 }
 

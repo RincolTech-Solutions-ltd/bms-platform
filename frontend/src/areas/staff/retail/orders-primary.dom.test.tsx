@@ -60,7 +60,7 @@ function show(ui: ReactElement) {
   );
 }
 
-const primaries = () => Array.from(document.querySelectorAll('.rt-primary')).map((b) => b.textContent?.trim());
+const primaries = () => Array.from(document.querySelectorAll('.rt-primary')).map((b) => b.textContent?.replace(/ UGX .*/, '').trim());
 const card = (n: number) => screen.getByTestId(`order-${order(n).id ?? ''}`);
 const deliveredOn = (n: number) => within(card(n)).getByRole('button', { name: 'Delivered' });
 

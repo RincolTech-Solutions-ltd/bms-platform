@@ -32,7 +32,9 @@ afterEach(cleanup);
 const suppliers = [{ id: 's1', name: 'Test Supplier 01', active: true }, { id: 's2', name: 'Test Supplier 02', active: true }];
 const branches = [{ id: 'b1', name: 'Test Branch A', code: 'BR1' }, { id: 'b2', name: 'Test Store B', code: 'ST2' }];
 const type = (label: RegExp | string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
-const button = (name: string | RegExp) => screen.getByRole('button', { name }) as HTMLButtonElement;
+/** A button by its words; the main one may carry the amount after them (issue #1506). */
+const said = (name: string | RegExp) => (typeof name === 'string' ? new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( UGX .*)?$`) : name);
+const button = (name: string | RegExp) => screen.getByRole('button', { name: said(name) }) as HTMLButtonElement;
 const bulb = { id: 'p1', code: 'P003', description: 'Test bulb', unit: 'piece', cost_minor: 3500, sell_minor: 6000, packs: [{ id: 'k1', unit_id: 'u-box', unit: 'box', factor: '12.000', active: true }] };
 
 describe('the purchase order form', () => {

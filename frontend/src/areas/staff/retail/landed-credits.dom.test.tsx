@@ -70,7 +70,9 @@ function mount(path: string, Page: () => JSX.Element, url: string, me: Me = ADMI
 }
 
 const type = (label: RegExp | string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
-const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
+/** A button by its words; the main one may carry the amount after them (issue #1506). */
+const said = (name: string | RegExp) => (typeof name === 'string' ? new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( UGX .*)?$`) : name);
+const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name: said(name) }));
 const wait = { timeout: 4000 };
 const key = () => `k-${Math.random()}`;
 

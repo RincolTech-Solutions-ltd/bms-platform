@@ -233,8 +233,9 @@ describe('the member page', () => {
     expect(screen.getByRole('link', { name: 'Change details' }).className).not.toContain('rt-primary');
     cleanup();
     mount(<MemberView member={{ ...holder, kyc_status: 'pending_verification' }} />);
-    // Someone who may not check keeps Change details as the one brand button.
-    expect(screen.getByRole('link', { name: 'Change details' }).className).toContain('rt-primary');
+    // Someone who may not check has no main button here: Change details stays plain (issue #1506).
+    expect(document.querySelectorAll('.rt-primary')).toHaveLength(0);
+    expect(screen.getByRole('link', { name: 'Change details' })).toBeTruthy();
     cleanup();
     mount(<MemberView member={{ ...holder, kyc_status: 'verified' }} />, { me: officer(['lending.members.verify_kyc']) });
     expect(screen.queryByRole('button', { name: 'Details are correct' })).toBeNull();

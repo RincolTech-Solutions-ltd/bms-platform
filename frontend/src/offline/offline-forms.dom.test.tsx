@@ -106,7 +106,7 @@ const today = businessToday();
 
 const FORMS = [
   {
-    kind: 'expense', save: 'Save expense', path: '/api/v1/retail/expenses',
+    kind: 'expense', save: /^Save expense/, path: '/api/v1/retail/expenses',
     seed: () => seed(`expense:${uid}:${branch}`, 'k-expense', { date: today, categoryId: 'c1', itemId: 'i1', partyId: '', amount: '20000', explanation: '' }),
     form: () => <ExpenseForm branchId={branch} />,
     dateField: 'business_date',
@@ -119,7 +119,7 @@ const FORMS = [
     dateField: 'business_date',
   },
   {
-    kind: 'banking', save: 'Save banking', path: '/api/v1/retail/bankings',
+    kind: 'banking', save: /^Save banking/, path: '/api/v1/retail/bankings',
     seed: () => seed(`banking:${uid}:${branch}`, 'k-banking', { date: today, amount: '30000', reference: 'Test slip 1' }),
     form: () => <BankingForm branchId={branch} />,
     // Online the form waits for the cash expected before it saves.
@@ -127,7 +127,7 @@ const FORMS = [
     dateField: 'business_date',
   },
   {
-    kind: 'withdrawal', save: 'Save withdrawal', path: '/api/v1/retail/withdrawals',
+    kind: 'withdrawal', save: /^Save withdrawal/, path: '/api/v1/retail/withdrawals',
     seed: () => seed(`withdrawal:${uid}:${branch}`, 'k-withdrawal', { date: today, amount: '10000', purpose: 'Test float' }),
     form: () => <WithdrawalForm branchId={branch} />,
     dateField: 'business_date',

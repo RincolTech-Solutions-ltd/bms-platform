@@ -209,12 +209,12 @@ describe('recording a repayment by hand', () => {
       </QueryClientProvider>,
     );
     fireEvent.change(screen.getByLabelText(/Amount/), { target: { value: '52000' } });
-    const button = screen.getByRole('button', { name: 'Record repayment' }) as HTMLButtonElement;
+    const button = screen.getByRole('button', { name: 'Record repayment UGX 52,000' }) as HTMLButtonElement;
     fireEvent.click(button);
     fireEvent.click(button);
     await waitFor(() => expect(button.getAttribute('aria-busy')).toBe('true'));
     expect(button.getAttribute('aria-disabled')).toBe('true');
-    expect(button.textContent).toBe('Record repayment');
+    expect(button.textContent).toBe('Record repayment UGX 52,000');
     expect(button.querySelector('.busy-spinner')).not.toBeNull();
     fireEvent.click(button);
     expect(lend.repay).toHaveBeenCalledTimes(1);

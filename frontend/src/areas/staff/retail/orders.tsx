@@ -511,7 +511,10 @@ export function OrdersPage() {
         {b && <span className="hint">Delivered today: {b.delivered_today}</span>}
       </div>
       {store}
-      {!making && !atStore && deliveringId === null && <AddHere label="New order" onClick={() => setMaking(true)} tour="order-new" disabled={single.branchId === null} />}
+      {/* While a delivery is recorded its Save has the bar, and New order stands here as a plain button. */}
+      {!making && !atStore && (deliveringId === null
+        ? <AddHere label="New order" onClick={() => setMaking(true)} tour="order-new" disabled={single.branchId === null} />
+        : <p><button type="button" disabled={single.branchId === null} data-tour="order-new" onClick={() => setMaking(true)}>New order</button></p>)}
       {!making && !atStore && single.branchId === null && chooseOne}
       {making && !atStore && form}
       <div data-tour="orders-list">
