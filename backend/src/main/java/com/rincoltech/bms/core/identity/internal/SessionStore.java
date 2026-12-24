@@ -12,8 +12,15 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * Server-side sessions (FR-IAM-07, FR-IAM-08; chapter 6 tables {@code auth_sessions} and
  * {@code platform_sessions}). One row per refresh token; a rotation marks the row rotated and
  * inserts the next one in the same family. Only hashes of refresh tokens are stored.
+ *
+ * <p>{@code first_used_at} is set by the first request made with the row's access token ({@link #markUsed}), and
+ * {@code replaced_by} names the row a rotation gave out in its place. Together they tell a rotation whose reply was lost from
+ * a stolen token (issue #1489, ADR-014): a successor nobody has used can be given out again.
  */
 final class SessionStore {
+
+    /** The {@code revoked_reason} of a successor given out in a reply that was lost, and replaced by another (issue #1489). */
+    static final String REPLY_LOST = "reply_lost";
 
     record Row(
             UUID id,
@@ -22,7 +29,9 @@ final class SessionStore {
             Instant expiresAt,
             Instant idleExpiresAt,
             Instant rotatedAt,
-            Instant revokedAt) {}
+            UUID replacedBy,
+            Instant revokedAt,
+            String revokedReason) {}
 
     private final JdbcClient jdbc;
     private final String table;
@@ -88,10 +97,44 @@ final class SessionStore {
         return jdbc.sql(select() + " WHERE id = ?").param(id).query(this::map).optional();
     }
 
-    void markRotated(UUID id, Instant at) {
-        jdbc.sql("UPDATE " + table + " SET rotated_at = ? WHERE id = ?")
-                .params(Timestamp.from(at), id)
+    /** The row was exchanged for {@code successor}. */
+    void markRotated(UUID id, UUID successor, Instant at) {
+        jdbc.sql("UPDATE " + table + " SET rotated_at = ?, replaced_by = ? WHERE id = ?")
+                .params(Timestamp.from(at), successor, id)
                 .update();
+    }
+
+    /** The row's successor was lost with its reply and {@code successor} stands in its place; {@code rotated_at} stays. */
+    void replaceSuccessor(UUID id, UUID successor) {
+        jdbc.sql("UPDATE " + table + " SET replaced_by = ? WHERE id = ?")
+                .params(successor, id)
+                .update();
+    }
+
+    /**
+     * Records the first use of a session's access token. False when the session has been revoked. One statement against
+     * {@link #retireUnused}: whichever commits first, the other finds the row changed, so a successor is never both used and
+     * replaced.
+     */
+    boolean markUsed(UUID id, Instant at) {
+        return jdbc.sql("UPDATE " + table
+                                + " SET first_used_at = COALESCE(first_used_at, ?) WHERE id = ? AND revoked_at IS NULL")
+                        .params(Timestamp.from(at), id)
+                        .update()
+                > 0;
+    }
+
+    /**
+     * Revokes a successor nobody has used, neither its refresh token nor its access token, and returns its idle expiry for the
+     * one that takes its place. Empty, with nothing changed, when it was used or revoked.
+     */
+    Optional<Instant> retireUnused(UUID id, Instant at) {
+        return jdbc.sql("UPDATE " + table + " SET revoked_at = ?, revoked_reason = ? WHERE id = ?"
+                        + " AND first_used_at IS NULL AND rotated_at IS NULL AND revoked_at IS NULL"
+                        + " RETURNING idle_expires_at")
+                .params(Timestamp.from(at), REPLY_LOST, id)
+                .query((rs, n) -> instant(rs.getTimestamp("idle_expires_at")))
+                .optional();
     }
 
     int revokeFamily(UUID familyId, String reason, Instant at) {
@@ -110,7 +153,7 @@ final class SessionStore {
 
     private String select() {
         return "SELECT id, " + userColumn + " AS user_id, family_id, expires_at, idle_expires_at, rotated_at,"
-                + " revoked_at FROM " + table;
+                + " replaced_by, revoked_at, revoked_reason FROM " + table;
     }
 
     private Row map(ResultSet rs, int n) throws SQLException {
@@ -121,7 +164,9 @@ final class SessionStore {
                 instant(rs.getTimestamp("expires_at")),
                 instant(rs.getTimestamp("idle_expires_at")),
                 instant(rs.getTimestamp("rotated_at")),
-                instant(rs.getTimestamp("revoked_at")));
+                rs.getObject("replaced_by", UUID.class),
+                instant(rs.getTimestamp("revoked_at")),
+                rs.getString("revoked_reason"));
     }
 
     static Instant instant(Timestamp ts) {

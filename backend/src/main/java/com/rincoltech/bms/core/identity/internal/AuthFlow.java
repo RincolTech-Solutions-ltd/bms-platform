@@ -45,6 +45,12 @@ class AuthFlow {
     static final int MAX_FAILURES = 5;
     static final Duration LOCK = Duration.ofMinutes(15);
 
+    /**
+     * How long after a rotation its refresh token may still be sent again, while nobody has used what the rotation gave out
+     * (issue #1489, ADR-014). Counted from the first rotation, so sending it again never makes it longer.
+     */
+    static final Duration LOST_REPLY = Duration.ofHours(1);
+
     private final Passwords passwords;
     private final AccessTokens tokens;
     private final SecretBox box;
@@ -483,6 +489,13 @@ class AuthFlow {
     /**
      * Rotates a refresh token (FR-IAM-07). A token that was already rotated is a reuse: the whole
      * family is revoked, audited, and the caller signs in again.
+     *
+     * <p>One exception (issue #1489, ADR-014): the browser never got the reply (the page was reloaded, the signal dropped) and
+     * sends the token it still holds. For {@link #LOST_REPLY} after the rotation, and only while its successor was never used,
+     * neither refreshed nor its access token seen, the successor is revoked and another takes its place, with the same idle
+     * and absolute expiry. So one successor lives at a time, and the first use of it settles who holds the session: after
+     * that the old token is a reuse. A successor revoked this way that is presented after all is a reuse too, since its
+     * reply did reach somebody.
      */
     @Transactional(noRollbackFor = ApiException.class)
     Outcome refresh(Accounts accounts, String refreshToken, String issuer, String userAgent) {
@@ -500,12 +513,19 @@ class AuthFlow {
         Account account = accounts.byIdForUpdate(seen.userId()).orElseThrow(AuthFlow::revoked);
         SessionStore.Row row = accounts.sessions().byRefreshHashForUpdate(hash).orElseThrow(AuthFlow::unauthenticated);
         if (row.revokedAt() != null) {
+            if (SessionStore.REPLY_LOST.equals(row.revokedReason())) {
+                endReused(accounts, row, now);
+            }
             throw revoked();
         }
+        // The idle expiry of the successor this token gets back, or null for an ordinary rotation.
+        Instant lostIdleExpiry = null;
         if (row.rotatedAt() != null) {
-            accounts.sessions().revokeFamily(row.familyId(), "rotation_reuse", now);
-            accounts.audit("core.auth.refresh_token_reused", row.userId(), Map.of("family_id", row.familyId()));
-            throw revoked();
+            lostIdleExpiry = retireLostSuccessor(accounts, row, now);
+            if (lostIdleExpiry == null) {
+                endReused(accounts, row, now);
+                throw revoked();
+            }
         }
         if (!now.isBefore(row.idleExpiresAt()) || !now.isBefore(row.expiresAt())) {
             throw new ApiException(
@@ -524,8 +544,38 @@ class AuthFlow {
             accounts.audit("core.auth.session_ended_two_step_required", account.id(), Map.of());
             return new Outcome(Step.SIGN_IN_REQUIRED, null, null, null, List.of());
         }
-        accounts.sessions().markRotated(row.id(), now);
-        return issue(accounts, row.userId(), row.familyId(), row.expiresAt(), now, issuer, userAgent, List.of());
+        Instant idleExpiry = lostIdleExpiry == null ? now.plus(accounts.idleTtl()) : lostIdleExpiry;
+        Issued next =
+                issue(accounts, row.userId(), row.familyId(), row.expiresAt(), idleExpiry, now, issuer, userAgent);
+        if (lostIdleExpiry == null) {
+            accounts.sessions().markRotated(row.id(), next.sessionId(), now);
+        } else {
+            accounts.sessions().replaceSuccessor(row.id(), next.sessionId());
+            accounts.audit("core.auth.refresh_reply_lost", row.userId(), Map.of("family_id", row.familyId()));
+        }
+        return next.outcome(List.of());
+    }
+
+    /**
+     * Revokes the unused successor of a token rotated within {@link #LOST_REPLY} and returns its idle expiry; {@code null}, with
+     * nothing changed, when the token is a reuse. A row rotated by a release before issue #1489 names no successor and is
+     * always a reuse: whether its successor was used is not known.
+     */
+    private static Instant retireLostSuccessor(Accounts accounts, SessionStore.Row row, Instant now) {
+        boolean inTime = now.isBefore(row.rotatedAt().plus(LOST_REPLY))
+                && now.isBefore(row.idleExpiresAt())
+                && now.isBefore(row.expiresAt());
+        if (!inTime || row.replacedBy() == null) {
+            return null;
+        }
+        return accounts.sessions().retireUnused(row.replacedBy(), now).orElse(null);
+    }
+
+    /** Ends the family of a reused refresh token; audited when it still had a live session. */
+    private static void endReused(Accounts accounts, SessionStore.Row row, Instant now) {
+        if (accounts.sessions().revokeFamily(row.familyId(), "rotation_reuse", now) > 0) {
+            accounts.audit("core.auth.refresh_token_reused", row.userId(), Map.of("family_id", row.familyId()));
+        }
     }
 
     /** Sign-out revokes the session's whole family (FR-IAM-07). */
@@ -533,6 +583,9 @@ class AuthFlow {
     void logout(Accounts accounts, UUID sessionId) {
         Instant now = clock.now();
         accounts.sessions().byId(sessionId).ifPresent(row -> {
+            // The user's row first, as a refresh takes it: a refresh running now cannot add a session this does not
+            // see.
+            accounts.byIdForUpdate(row.userId());
             accounts.sessions().revokeFamily(row.familyId(), "sign_out", now);
             accounts.audit("core.auth.signed_out", row.userId(), Map.of());
         });
@@ -567,28 +620,36 @@ class AuthFlow {
         data.put("ip", RequestContext.clientIp());
         accounts.audit("core.auth.signed_in", userId, data);
         return issue(
-                accounts,
-                userId,
-                UUID.randomUUID(),
-                now.plus(accounts.absoluteTtl()),
-                now,
-                issuer,
-                userAgent,
-                recoveryCodes);
+                        accounts,
+                        userId,
+                        UUID.randomUUID(),
+                        now.plus(accounts.absoluteTtl()),
+                        now.plus(accounts.idleTtl()),
+                        now,
+                        issuer,
+                        userAgent)
+                .outcome(recoveryCodes);
     }
 
-    private Outcome issue(
+    /** A session row just written, with its two tokens. */
+    private record Issued(UUID sessionId, String accessToken, String refreshToken) {
+
+        Outcome outcome(List<String> recoveryCodes) {
+            return new Outcome(Step.SIGNED_IN, accessToken, refreshToken, null, recoveryCodes);
+        }
+    }
+
+    private Issued issue(
             Accounts accounts,
             UUID userId,
             UUID familyId,
             Instant absoluteExpiry,
+            Instant idle,
             Instant now,
             String issuer,
-            String userAgent,
-            List<String> recoveryCodes) {
+            String userAgent) {
         UUID sessionId = UUID.randomUUID();
         String refresh = Secrets.token();
-        Instant idle = now.plus(accounts.idleTtl());
         accounts.sessions()
                 .insert(
                         sessionId,
@@ -600,7 +661,7 @@ class AuthFlow {
                         RequestContext.clientIp(),
                         userAgent);
         String access = tokens.access(userId, accounts.tenantId(), accounts.kind(), sessionId, issuer, now);
-        return new Outcome(Step.SIGNED_IN, access, refresh, null, recoveryCodes);
+        return new Issued(sessionId, access, refresh);
     }
 
     private List<String> issueRecoveryCodes(Accounts accounts, UUID userId) {

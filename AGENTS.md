@@ -2357,6 +2357,11 @@ and delete it later: a commit is permanent.
   now stores the appraisal of every application it makes appraised. Tests: `application.dom.test.tsx`, `loan-top.dom.test.tsx`,
   `layout/loan-pages.layout.test.ts`, `InsightsGoldenIT`, `LoanDecisionIT`, `LendingSeedIT`.
 
+- **Built (a refresh whose reply was lost no longer signs the person out, issue #1489, ADR-014 amendment):** migration `V198`
+  (`first_used_at`, `replaced_by` and the reason `reply_lost` on `auth_sessions` and `platform_sessions`), no API change. `AuthFlow.refresh`
+  accepts the direct predecessor for one hour while its successor was never used, and replaces the successor; anything else stays a
+  reuse. `AuthenticationFilter` records the first request of each session. Tests: `LostRefreshReplyIT`, `AuthConcurrencyIT`.
+
 - **Built (back to the screen after a sign-in, the typed supplier name kept, one refresh at a time across tabs, issue
   #1348, ADR-014 amendment):** PWA only, no migration, no API change. A session that ends mid-work keeps the screen for the
   same person in this tab (`auth/return-to.ts`, `sentToSignIn`), and the sign-in opens it again; `AddByName` keeps its typed
@@ -2409,7 +2414,8 @@ Accepted (this list is the ADR index):
 - ADR-010 Backend language and framework: Java 25, Spring Boot 4.1, Spring Modulith 2.1, Flyway
 - ADR-014 Staff authentication: argon2id, TOTP with recovery codes, signed access tokens and
   server-side sessions (amended by #1347: an expired access token is refreshed and the request sent once more, writes
-  included; by #1348: back to the screen after a sign-in, one refresh at a time across tabs)
+  included; by #1348: back to the screen after a sign-in, one refresh at a time across tabs; by #1489: a refresh whose reply was lost can
+  be sent again within an hour, until the session it gave out is used)
 - ADR-015 Maker-checker actions are registered by the modules that own them
 - ADR-016 Platform operations run through SECURITY DEFINER functions until the platform role exists
 - ADR-017 The principal types live in the shared kernel
