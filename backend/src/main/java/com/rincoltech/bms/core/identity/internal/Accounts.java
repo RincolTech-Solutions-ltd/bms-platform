@@ -29,6 +29,12 @@ interface Accounts {
 
     Duration absoluteTtl();
 
+    /**
+     * How long after a rotation its refresh token may still be sent again, while nobody has used what the rotation gave out
+     * (issue #1489, ADR-014). Counted from the first rotation, so sending it again never makes it longer.
+     */
+    Duration lostReplyLimit();
+
     Optional<Account> byLogin(String login);
 
     /**

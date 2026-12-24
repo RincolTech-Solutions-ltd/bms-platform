@@ -151,7 +151,10 @@ controls.
   the password and the second factor is signed with the same key and cannot be used as an access
   token.
 - Refresh token rotation with reuse detection: presenting a rotated token revokes every
-  session in its family (FR-IAM-07).
+  session in its family (FR-IAM-07). One exception (issue #1489, ADR-014): when the reply of the rotation was lost, the direct
+  predecessor is accepted for one hour (platform operators: five minutes) and at most three times, only while its successor was never used, neither its refresh token nor its access token
+  (`first_used_at`, set by the authentication filter). The successor is revoked (`reply_lost`) and replaced, no expiry moves, and
+  presenting the revoked one is a reuse. ADR-014 has the table of what a thief with the old cookie gets.
 - Sign-in errors never reveal whether an account exists; a sign-in for an unknown account costs
   the same password hash as a real one.
 - **Concurrency guarantees.** The factor and lockout rules hold when the same request is sent
@@ -168,8 +171,11 @@ controls.
     and a code whose update changes no row is refused, so one code signs in or replaces the
     recovery codes once. A recovery code is consumed with `UPDATE ... WHERE used_at IS NULL` and
     works only when that update changed a row.
-  - A refresh locks its session row, so of N parallel refreshes with one token exactly one
-    rotates; the others find it rotated and revoke the family as a reuse.
+  - A refresh locks the user's row and its session row, so N parallel refreshes with one token run one after another: the first
+    rotates, up to three later ones each replace the unused successor of the one before, and one successor is left; a fifth ends the family. Once a successor is used
+    the token is a reuse.
+  - The first use of a successor and its replacement are each one conditional `UPDATE` of its row, so a session is never both
+    used and replaced. Sign-out locks the user's row first, so no refresh adds a session behind it (`LostRefreshReplyIT`).
   - Approving locks the approval request row and executes only while it is pending, so parallel
     approvals execute the action once (`ApprovalsIT`).
 
@@ -1191,7 +1197,7 @@ the lending module is switched on (runbook `docs/runbooks/`, onboarding a tenant
 - Platform operator actions go to `platform_audit_log`, which tenants cannot read and
   which survives tenant deletion.
 - Security events (sign-in outcomes, lockouts, MFA enrolment, failed codes, recovery code use
-  and replacement, MFA resets, invitation links shown, password reset requests, refusals, links shown and uses, refresh token reuse, permission denials
+  and replacement, MFA resets, invitation links shown, password reset requests, refusals, links shown and uses, refresh token reuse, refreshes sent again after a lost reply, permission denials
   on money-moving endpoints, role changes, deactivations) are audited (FR-AUD-03). Platform
   operators' sign-in events and tenant operations go to `platform_audit_log`.
 - The auditor role has read access to the audit log and every report but no write

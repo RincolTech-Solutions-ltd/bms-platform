@@ -279,7 +279,7 @@ key; MFA is mandatory and enrolled at first sign-in), `totp_last_step bigint`,
 
 `platform_sessions` has the columns of `auth_sessions` with `platform_user_id` in place of
 `tenant_id` and `user_id`. Its `revoked_reason` takes `sign_out`, `rotation_reuse`, `user_deactivated`, `admin`, `mfa_reset`
-and, since `V106` (issue #377), `two_step_required`: an operator always needs a second factor, and the refresh of one who has
+and, since `V198` (issue #1489), `reply_lost`; and, since `V106` (issue #377), `two_step_required`: an operator always needs a second factor, and the refresh of one who has
 none ends the session with that reason. It never takes `password_reset`: an operator has no password reset link. `platform_user_recovery_codes`: `id uuid PK`,
 `platform_user_id uuid NOT NULL` FK, `code_hash char(64) NOT NULL`, `used_at timestamptz`,
 `created_at`.
@@ -972,7 +972,11 @@ bound business only, by `tenant_referrals_mine()`.
 `idle_expires_at timestamptz NOT NULL`, `rotated_at timestamptz`,
 `revoked_at timestamptz`, `revoked_reason text` [`sign_out`, `rotation_reuse`,
 `user_deactivated`, `admin`, `mfa_reset`, `password_reset` (added by the migration of #320), `two_step_required` (added by
-`V67`: a session not renewed because its holder must have two-step sign-in and has none, ADR-046)], `ip inet`, `user_agent text`.
+`V67`: a session not renewed because its holder must have two-step sign-in and has none, ADR-046), `reply_lost` (`V198`)], `ip inet`, `user_agent text`,
+and since `V198` (issue #1489, ADR-014) `first_used_at timestamptz`, the first request made with the session's access token, `replaced_by uuid`,
+the session a rotation gave out in its place (no foreign key: both rows are written in one transaction), and `lost_replies integer NOT NULL
+DEFAULT 0`, how often its token was sent again after a lost reply (three at most). A successor never used can be
+replaced when its reply was lost; it is then revoked as `reply_lost`.
 Sign out everywhere writes `sign_out` on every session of the user and an administrator's sign-out of one staff member's
 devices writes `admin` (issue #647, no migration); the audit row tells them apart.
 One row per refresh token: a rotation marks the row `rotated_at` and inserts the next row of the

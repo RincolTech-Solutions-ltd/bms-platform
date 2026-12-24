@@ -16,6 +16,7 @@ class SessionLimitsTest {
         StaffAccounts staff = new StaffAccounts(null, null, null, null, null, null);
         assertThat(staff.idleTtl()).isEqualTo(Duration.ofDays(30));
         assertThat(staff.absoluteTtl()).isEqualTo(Duration.ofDays(90));
+        assertThat(staff.lostReplyLimit()).isEqualTo(Duration.ofHours(1));
     }
 
     @Test
@@ -23,5 +24,6 @@ class SessionLimitsTest {
         PlatformAccounts platform = new PlatformAccounts(null, null);
         assertThat(platform.idleTtl()).isEqualTo(Duration.ofHours(2));
         assertThat(platform.absoluteTtl()).isEqualTo(Duration.ofHours(12));
+        assertThat(platform.lostReplyLimit()).isEqualTo(Duration.ofMinutes(5));
     }
 }

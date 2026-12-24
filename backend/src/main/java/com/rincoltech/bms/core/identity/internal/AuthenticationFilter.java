@@ -29,7 +29,9 @@ import tools.jackson.databind.ObjectMapper;
  * order of chapter 7 section 7.4.2: signature and expiry; the token's tenant equals the host's
  * ({@code tenant_mismatch}); the session is not revoked ({@code session_revoked}, a primary key
  * lookup on every request, FR-IAM-08); the user is active. Permissions and branch scope are then
- * loaded from the role assignments, never from the token.
+ * loaded from the role assignments, never from the token. The first request of a session is recorded on its row
+ * ({@code first_used_at}, written once), which is how a refresh knows that the reply that carried this token
+ * arrived (issue #1489, ADR-014).
  *
  * <p>Platform paths ({@code /api/v1/platform}) are served only on a host that names no tenant and
  * accept only platform tokens. Without a bearer token the request stays anonymous, unless the
@@ -43,6 +45,9 @@ class AuthenticationFilter extends OncePerRequestFilter {
     private final AccessTokens tokens;
     private final JdbcClient jdbc;
     private final TransactionTemplate readOnly;
+    private final TransactionTemplate write;
+    private final SessionStore staffSessions;
+    private final SessionStore platformSessions;
     private final Grants grants;
     private final PlatformHost hosts;
     private final ObjectMapper mapper;
@@ -53,6 +58,7 @@ class AuthenticationFilter extends OncePerRequestFilter {
             AccessTokens tokens,
             JdbcClient jdbc,
             TransactionTemplate readOnly,
+            TransactionTemplate write,
             Grants grants,
             PlatformHost hosts,
             ObjectMapper mapper,
@@ -61,6 +67,9 @@ class AuthenticationFilter extends OncePerRequestFilter {
         this.tokens = tokens;
         this.jdbc = jdbc;
         this.readOnly = readOnly;
+        this.write = write;
+        this.staffSessions = SessionStore.staff(jdbc);
+        this.platformSessions = SessionStore.platform(jdbc);
         this.grants = grants;
         this.hosts = hosts;
         this.mapper = mapper;
@@ -116,7 +125,7 @@ class AuthenticationFilter extends OncePerRequestFilter {
             if (!"platform".equals(claims.kind())) {
                 throw unauthorized("unauthenticated");
             }
-            return readOnly.execute(status -> platformPrincipal(claims));
+            return used(platformSessions, readOnly.execute(status -> platformPrincipal(claims)));
         }
         if (!"staff".equals(claims.kind())) {
             throw unauthorized("unauthenticated");
@@ -125,40 +134,51 @@ class AuthenticationFilter extends OncePerRequestFilter {
         if (hostTenant.isEmpty() || !hostTenant.get().equals(claims.tenantId())) {
             throw unauthorized("tenant_mismatch");
         }
-        return readOnly.execute(status -> staffPrincipal(claims));
+        return used(staffSessions, readOnly.execute(status -> staffPrincipal(claims)));
     }
 
-    private Principal staffPrincipal(AccessTokens.Claims claims) {
-        boolean live = jdbc.sql("""
-                                SELECT count(*) FROM auth_sessions s JOIN users u ON u.id = s.user_id
-                                 WHERE s.id = ? AND s.user_id = ? AND s.revoked_at IS NULL AND u.status = 'active'
-                                """)
-                        .params(claims.sessionId(), claims.userId())
-                        .query(Long.class)
-                        .single()
-                > 0;
-        if (!live) {
+    /** A live session's principal, and whether a request was made with the session before this one. */
+    private record Live(Principal principal, boolean usedBefore) {}
+
+    /** Records the session's first request before it is served; a session replaced or ended since it was read is refused. */
+    private Principal used(SessionStore sessions, Live live) {
+        Principal principal = live.principal();
+        if (!live.usedBefore()
+                && !Boolean.TRUE.equals(
+                        write.execute(status -> sessions.markUsed(principal.sessionId(), clock.now())))) {
             throw unauthorized("session_revoked");
         }
-        return new Principal(claims.userId(), "staff", claims.sessionId(), grants.scopes(claims.userId()));
+        return principal;
     }
 
-    private Principal platformPrincipal(AccessTokens.Claims claims) {
-        boolean live = jdbc.sql("""
-                                SELECT count(*) FROM platform_sessions s JOIN platform_users u ON u.id = s.platform_user_id
-                                 WHERE s.id = ? AND s.platform_user_id = ? AND s.revoked_at IS NULL AND u.is_active
-                                """)
-                        .params(claims.sessionId(), claims.userId())
-                        .query(Long.class)
-                        .single()
-                > 0;
-        if (!live) {
-            throw unauthorized("session_revoked");
-        }
+    private Live staffPrincipal(AccessTokens.Claims claims) {
+        boolean usedBefore = jdbc.sql("""
+                        SELECT s.first_used_at IS NOT NULL FROM auth_sessions s JOIN users u ON u.id = s.user_id
+                         WHERE s.id = ? AND s.user_id = ? AND s.revoked_at IS NULL AND u.status = 'active'
+                        """)
+                .params(claims.sessionId(), claims.userId())
+                .query(Boolean.class)
+                .optional()
+                .orElseThrow(() -> unauthorized("session_revoked"));
+        return new Live(
+                new Principal(claims.userId(), "staff", claims.sessionId(), grants.scopes(claims.userId())),
+                usedBefore);
+    }
+
+    private Live platformPrincipal(AccessTokens.Claims claims) {
+        boolean usedBefore = jdbc.sql("""
+                        SELECT s.first_used_at IS NOT NULL
+                          FROM platform_sessions s JOIN platform_users u ON u.id = s.platform_user_id
+                         WHERE s.id = ? AND s.platform_user_id = ? AND s.revoked_at IS NULL AND u.is_active
+                        """)
+                .params(claims.sessionId(), claims.userId())
+                .query(Boolean.class)
+                .optional()
+                .orElseThrow(() -> unauthorized("session_revoked"));
         BranchScope none = new BranchScope(true, Set.of());
         Map<String, BranchScope> scopes = new java.util.LinkedHashMap<>();
         PLATFORM_PERMISSIONS.stream().sorted().forEach(p -> scopes.put(p, none));
-        return new Principal(claims.userId(), "platform", claims.sessionId(), scopes);
+        return new Live(new Principal(claims.userId(), "platform", claims.sessionId(), scopes), usedBefore);
     }
 
     private static ApiException unauthorized(String code) {

@@ -54,6 +54,7 @@ class IdentityConfiguration {
                 tokens,
                 jdbc,
                 readOnly,
+                new TransactionTemplate(transactionManager),
                 grants,
                 hosts,
                 mapper,

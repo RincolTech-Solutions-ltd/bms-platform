@@ -10,7 +10,9 @@ import com.rincoltech.bms.testsupport.Api.Session;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Queue;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -204,17 +206,52 @@ class AuthConcurrencyIT extends IntegrationTest {
                 .isEqualTo(1);
     }
 
-    /** FR-IAM-07: one refresh token presented N times at once rotates once; the rest are reuse. */
+    /**
+     * FR-IAM-07, issue #1489: one refresh token presented four times at once, before any answer was used, leaves one session:
+     * each refresh waits for the one before it and takes the place of its unused successor. Only the last answer works, and
+     * once it is used the token is a reuse.
+     */
     @Test
-    void oneRefreshTokenRotatesOnceUnderConcurrentRefreshes() throws Exception {
+    void oneRefreshTokenLeavesOneSessionUnderConcurrentRefreshes() throws Exception {
+        String refreshToken = adminSession.refreshToken();
+        Queue<String> given = new ConcurrentLinkedQueue<>();
+
+        List<HttpStatusCode> statuses = Api.race(4, () -> {
+            ResponseEntity<JsonNode> answer = api.refresh(refreshToken);
+            if (answer.getStatusCode().value() == 200) {
+                given.add(answer.getBody().get("access_token").asString());
+            }
+            return answer;
+        });
+
+        assertThat(Api.count(statuses, HttpStatus.OK))
+                .as("statuses %s", statuses)
+                .isEqualTo(4);
+        assertThat(TestDatabase.owner()
+                        .sql("SELECT count(*) FROM auth_sessions"
+                                + " WHERE user_id = ? AND revoked_at IS NULL AND rotated_at IS NULL")
+                        .param(admin)
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(1);
+        assertThat(given.stream()
+                        .filter(token ->
+                                api.get("/api/v1/me", token).getStatusCode().value() == 200))
+                .hasSize(1);
+        assertThat(api.refresh(refreshToken).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
+    /** Sent more often than the cap allows, all at once: the rotation and three more are answered, then the family ends. */
+    @Test
+    void concurrentRefreshesCannotPassTheCapOnLostReplies() throws Exception {
         String refreshToken = adminSession.refreshToken();
 
         List<HttpStatusCode> statuses = Api.race(PARALLEL, () -> api.refresh(refreshToken));
 
         assertThat(Api.count(statuses, HttpStatus.OK))
                 .as("statuses %s", statuses)
-                .isEqualTo(1);
-        assertThat(Api.count(statuses, HttpStatus.UNAUTHORIZED)).isEqualTo(PARALLEL - 1);
+                .isEqualTo(4);
+        assertThat(Api.count(statuses, HttpStatus.UNAUTHORIZED)).isEqualTo(PARALLEL - 4);
         assertThat(TestDatabase.owner()
                         .sql("SELECT count(*) FROM auth_sessions WHERE user_id = ? AND revoked_at IS NULL")
                         .param(admin)

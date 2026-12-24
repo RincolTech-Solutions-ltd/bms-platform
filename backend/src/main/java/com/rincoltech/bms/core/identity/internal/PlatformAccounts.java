@@ -63,6 +63,12 @@ class PlatformAccounts implements Accounts {
         return Duration.ofHours(12);
     }
 
+    /** Five minutes: enough for a page loaded again, and no operator is known to have needed longer (issue #1489). */
+    @Override
+    public Duration lostReplyLimit() {
+        return Duration.ofMinutes(5);
+    }
+
     @Override
     public Optional<Account> byLogin(String login) {
         if (login == null || !login.contains("@")) {
