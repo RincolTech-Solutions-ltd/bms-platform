@@ -91,6 +91,35 @@ class ClientNameGuardTest(unittest.TestCase):
         self.assertIn("::error file=***.md,line=2::***.md:2 ", result.stdout)
         self.assert_silent(result)
 
+    def test_every_name_in_a_path_is_masked_whatever_stands_beside_it(self) -> None:
+        # Two glued names, a name known only by its neighbour, names that overlap, and a name at each end.
+        patterns = "\n".join([
+            r"(?-i:Plumtree(?![a-z]))", r"(?-i:(?<=[a-z])Vexley)", r"(?<=vexley-)zorblat", r"umtreevex", r"quibble(?=/zorblat)", r"(?<=quibble/)zorblat",
+        ])
+        for path, shown in (
+            ("PlumtreeVexley.md", "***.md"),
+            ("docs/PlumtreeVexley-zorblat.md", "docs/***-***.md"),
+            ("quibble/zorblat/a.md", "***/***/a.md"),
+            ("a/b-PlumtreeVexley", "a/b-***"),
+        ):
+            for lines in (patterns, "\n".join(reversed(patterns.split("\n")))):
+                compiled, bad = client_name_guard.compiled(lines)
+                self.assertEqual(bad, [])
+                self.assertEqual(client_name_guard.masked(path, compiled), shown)
+            self.write(path, "hello\n")
+        result = self.run_guard(patterns)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout.count("::error"), 4)
+        self.assertNotIn("vexley", result.stdout.lower())
+        self.assert_silent(result)
+
+    def test_a_pattern_of_look_arounds_only_hides_the_whole_path(self) -> None:
+        self.write("notes/zorblat.md", "hello\n")
+        result = self.run_guard("(?=zorblat)")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("::error::***: the path", result.stdout)
+        self.assert_silent(result)
+
     def test_a_binary_file_and_an_untracked_file_are_not_read(self) -> None:
         self.write("a.bin", b"zorblat\0")
         self.write("scratch.md", "zorblat\n", add=False)

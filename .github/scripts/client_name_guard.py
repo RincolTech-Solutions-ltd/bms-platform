@@ -82,9 +82,17 @@ def lines_with_a_name(path: str, patterns: list[re.Pattern]) -> "list[int] | Non
 
 
 def masked(path: str, patterns: list[re.Pattern]) -> str:
-    for pattern in patterns:
-        path = pattern.sub("***", path)
-    return path
+    """The path with each name as ***. Every pattern reads the path as it is: one that ran on a path already masked would miss a name
+    that stood beside another, or that it knows by its neighbours, and print it."""
+    spans = sorted(m.span() for p in patterns for m in p.finditer(path))
+    if any(start == end for start, end in spans):
+        return "***"  # a pattern of look-arounds only does not say where the name ends
+    shown, done = "", 0
+    for start, end in spans:
+        if start > done or not done:
+            shown += path[done:start] + "***"
+        done = max(done, end)
+    return shown + path[done:]
 
 
 def escaped(text: str) -> str:

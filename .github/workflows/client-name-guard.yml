@@ -4,8 +4,8 @@ name: Client name guard
 # names cannot be listed here, so they are the Actions secret CLIENT_NAME_PATTERNS, one regular expression per line. The log is
 # public too: a finding is a file and a line, never the text or the pattern. A pull request from a fork or by Dependabot gets
 # no secret, so the guard says it checked nothing and passes, and the run on main after the merge checks; any other run with no
-# list fails. `pull_request`, never `pull_request_target`. A GitHub-hosted runner always, because it holds a secret and the shared self-hosted runner never does
-# (ADR-018 finding H1). See .github/scripts/client_name_guard.py.
+# list fails. `pull_request`, never `pull_request_target`. A GitHub-hosted runner always, because it holds a secret and the
+# shared self-hosted runner never does (ADR-018 finding H1). See .github/scripts/client_name_guard.py.
 
 on:
   push:

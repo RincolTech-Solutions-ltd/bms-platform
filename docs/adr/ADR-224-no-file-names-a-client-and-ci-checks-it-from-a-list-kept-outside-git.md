@@ -51,4 +51,5 @@ screen notes, comments and a few tests. One test held a readable list of the nam
   told in a warning, since its text was not read.
 - Accepted risk: a pull request of this repository runs its own copy of the workflow and the script with the secret, so a person who
   can push a branch could make a run print the list. Running the script from the base commit would not close that, because the
-  workflow file comes from the pull request too. Only the team can push a branch, and a fork never gets the secret.
+  workflow file comes from the pull request too. Only the team can push a branch, and the `claude-build` builder, which a member of
+  the team starts; a fork never gets the secret.
