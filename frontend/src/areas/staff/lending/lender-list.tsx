@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
+import { PageTitle } from '../../../app/ui/PageFrame';
 import { ListChips, ListFilter, ListHeader, type ListChip } from '../../../app/ui/ListHeader';
 import { ReportToolsPlace, ReportToolsSlot } from '../../../app/ui/PeriodPicker';
 import { SearchBox } from '../../../app/ui/SearchBox';
@@ -89,7 +90,7 @@ export function LenderList({ id, title, label, placeholder, search, fetching, sh
   if (!phone) {
     return (
       <main className="rt ln">
-        <h1>{title}</h1>
+        <PageTitle title={title} />
         {nav}
         {add && <p><Link to={add.to as never} className="btn rt-primary" data-tour={add.tour}>{add.label}</Link></p>}
         <form role="search" className="ln-search" data-tour={tour} onSubmit={(e) => { e.preventDefault(); search.flush(); }}>
@@ -106,7 +107,7 @@ export function LenderList({ id, title, label, placeholder, search, fetching, sh
   const tapped = chips.map((c) => ({ ...c, onTap: () => { c.onTap(); toTop(); } }));
   return (
     <main className="rt ln ll">
-      <h1 className="visually-hidden">{title}</h1>
+      <PageTitle title={title} />
       <ReportToolsPlace>
         <ListHeader
           tour={tour}

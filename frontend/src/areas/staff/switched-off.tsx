@@ -1,8 +1,7 @@
 import { Link, useRouter } from '@tanstack/react-router';
 import type { Me } from '../../api/client';
+import { PageTitle } from '../../app/ui/PageFrame';
 import { NoAccess } from '../../app/ui/EmptyState';
-import { ReportHead } from '../../app/ui/ReportHead';
-import { useIsPhone } from '../../components/side-menu';
 import { useStaff } from './context';
 import { labelOf, type CapabilityKey } from './retail/capabilities-state';
 import { OPENED_BY_OPERATOR, SCREEN_CAPABILITY, SETTINGS_MANAGE, canUse, hasAnyRetailPermission, permissionsOf, type RetailScreen } from './retail/permissions';
@@ -100,16 +99,11 @@ export function Refused({ off, what }: { off: Off | null; what?: string }) {
   return off ? <SwitchedOff off={off} /> : <NoAccess what={what} />;
 }
 
-/** The title of a page that does not open: in one small row on a phone, whatever top the open page has. */
-export function RefusedTitle({ title }: { title: string }) {
-  return useIsPhone() ? <ReportHead title={title} /> : <h1>{title}</h1>;
-}
-
 /** A whole page that does not open. */
 export function RefusedPage({ title, off, className = 'rt' }: { title: string; off: Off | null; className?: string }) {
   return (
     <main className={className}>
-      <RefusedTitle title={title} />
+      <PageTitle title={title} />
       <Refused off={off} />
     </main>
   );

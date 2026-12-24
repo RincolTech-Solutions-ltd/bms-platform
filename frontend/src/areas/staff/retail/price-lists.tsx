@@ -388,7 +388,7 @@ export function PriceLists() {
     <ListCard key={l.id} list={l} selected={open === l.id} busy={change.isPending} hint={singleItemHint(l, all)} takeFocus={moved !== null && moved.id === l.id && (l.active !== false) === moved.active} onFocused={clearMoved} onOpen={() => { setStart(null); if (open === l.id) closeList(); else if (l.id) setOpen(l.id); }} onChange={(body) => change.mutate({ list: l, body })} />
   );
   return (
-    <Gate screen="priceLists" title="Price lists" wide>
+    <Gate screen="priceLists" title="Price lists">
       <p data-tour="price-list-help">A price list gives some customers their own prices, with a lower price for larger quantities. An item that is not in a list is sold at its retail price.</p>
       <Problem error={failure && new Error(failure)} />
       {lists.isPending && <p className="loading">Loading</p>}

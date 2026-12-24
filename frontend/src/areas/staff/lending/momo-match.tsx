@@ -2,6 +2,7 @@ import { useMutation } from '@tanstack/react-query';
 import { Link, createLazyRoute } from '@tanstack/react-router';
 import { useRef, useState } from 'react';
 import { lending, type LendingMomoLine, type LendingMomoMatch, type LendingMomoRecord } from '../../../api/lending';
+import { PageTitle } from '../../../app/ui/PageFrame';
 import { ActionBar } from '../../../app/ui/ActionBar';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { branchFilter } from '../../../auth/branch';
@@ -177,7 +178,7 @@ export function LendingMomoMatchScreen() {
   if (!showLending(me)) return <RefusedPage title="Check mobile money" off={lendingOff(me, showLending)} className="rt ln" />;
   return (
     <main className="rt ln">
-      <h1>Check mobile money</h1>
+      <PageTitle title="Check mobile money" />
       <p className="hint" data-tour="lending-momo-branch">
         {noLoansHere
           ? `You do not see loans at ${branchName(chosen)}, so the statement is checked against the ${what} of every branch where you see them.`

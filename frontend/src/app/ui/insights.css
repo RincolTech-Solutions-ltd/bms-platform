@@ -28,18 +28,6 @@
   white-space: nowrap;
 }
 
-.iv-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-2) var(--space-4);
-}
-
-.iv-head h1 {
-  margin-right: auto;
-}
-
 .iv h2 {
   margin: var(--space-6) 0 var(--space-3);
   font-size: var(--text-lg);

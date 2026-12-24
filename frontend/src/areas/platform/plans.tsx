@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute, Link } from '@tanstack/react-router';
 import { type FormEvent, useState } from 'react';
+import { PageTitle } from '../../app/ui/PageFrame';
 import { addPlanPrice, listPricePlans, OperatorError, type Plan, savePlan } from '../../api/operator';
 import { Breadcrumbs } from '../../components/breadcrumbs';
 import { parseMinor } from '../../components/money';
@@ -309,10 +310,7 @@ export function PlansScreen() {
   return (
     <main>
       <Breadcrumbs items={[{ label: 'Operator portal', to: '/platform' }, { label: 'Plans and prices' }]} />
-      <div className="page-header">
-        <h1>Plans and prices</h1>
-        <TourButton />
-      </div>
+      <PageTitle title="Plans and prices"><TourButton /></PageTitle>
       <p className="lead">
         The plans a business can be on, with their limits and prices. You type every plan and price here; nothing is preset. A new
         price starts on the day you choose and never changes what was charged before. Move a business to a plan from its page in{' '}

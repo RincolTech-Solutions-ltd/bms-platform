@@ -550,7 +550,7 @@ export function StockPage() {
     toTop();
   };
   return (
-    <Gate screen="stock" title="My stock" quietTitle={phone}>
+    <Gate screen="stock" title="My stock">
       {phone ? (
         <>
           {notices}

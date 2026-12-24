@@ -47,23 +47,23 @@ describe.each([1, 2])('My stock at 412px, font scale %i', (font) => {
     await page.close();
   });
 
-  it('names the shop above the page content as a 48px target the switcher covers, and a switch shows the toast', async () => {
+  it('names the shop once, in the bar over the page, as a 48px target the switcher covers, and a switch shows the toast', async () => {
     const page = await open(font);
-    const label = page.getByTestId('shop-here');
+    const label = page.locator('.top-title-name');
     expect(await label.textContent()).toContain('Test Branch A (BR1)');
     const boxes = await page.evaluate(() => {
-      const shop = document.querySelector<HTMLElement>('.shop-here')?.getBoundingClientRect();
-      const select = document.querySelector<HTMLElement>('.shop-here-select')?.getBoundingClientRect();
+      const shop = document.querySelector<HTMLElement>('.top-title')?.getBoundingClientRect();
+      const select = document.querySelector<HTMLElement>('.top-title-select')?.getBoundingClientRect();
       const title = document.querySelector<HTMLElement>('main h1')?.getBoundingClientRect();
       return { shop: shop && { bottom: shop.bottom, height: shop.height, right: shop.right, width: shop.width }, select: select && { height: select.height, width: select.width }, titleTop: title?.top ?? 0 };
     });
     expect(boxes.shop?.height ?? 0).toBeGreaterThanOrEqual(48);
     expect(boxes.shop?.right ?? Infinity).toBeLessThanOrEqual(WIDTH);
-    // The select covers the label inside its 1px edge, so a tap anywhere on it opens the picker.
+    // The select covers the shop's name, so a tap anywhere on it opens the picker.
     expect(boxes.select?.height ?? 0).toBeGreaterThanOrEqual((boxes.shop?.height ?? 0) - 2);
     expect(boxes.select?.width ?? 0).toBeGreaterThanOrEqual((boxes.shop?.width ?? 0) - 2);
     expect(boxes.shop?.bottom ?? Infinity).toBeLessThanOrEqual(boxes.titleTop);
-    await page.getByRole('combobox', { name: 'Shop: Test Branch A (BR1). Switch shop' }).selectOption({ label: 'Test Branch B (BR2)' });
+    await page.getByRole('combobox', { name: 'Branch' }).selectOption({ label: 'Test Branch B (BR2)' });
     const toast = page.getByRole('status').filter({ hasText: 'You are now in Test Branch B (BR2).' });
     await toast.waitFor();
     expect(await label.textContent()).toContain('Test Branch B (BR2)');
@@ -90,8 +90,8 @@ it('shows one toast at a time: the switch replaces a toast of the screen', async
   const page = await browser.newPage({ viewport: { width: WIDTH, height: 915 }, hasTouch: true, isMobile: true });
   await openLayout(page, 'layout/my-stock.html?screenToast=1', page.locator('.ps-line'));
   expect(await page.locator('.toast:visible').allTextContents()).toEqual(['Stock corrected.']);
-  await page.getByRole('combobox', { name: /Switch shop/ }).selectOption({ label: 'Test Branch B (BR2)' });
-  await page.locator('.shop-here-name', { hasText: 'Test Branch B (BR2)' }).waitFor();
+  await page.getByRole('combobox', { name: 'Branch' }).selectOption({ label: 'Test Branch B (BR2)' });
+  await page.locator('.top-title-name', { hasText: 'Test Branch B (BR2)' }).waitFor();
   expect(await page.locator('.toast:visible').allTextContents()).toEqual(['You are now in Test Branch B (BR2).']);
   await page.close();
 });

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
+import { PageTitle } from '../../app/ui/PageFrame';
 import { BusyButton } from '../../app/ui/BusyButton';
 import { type OutboxStatus, outboxStatus, retryOutbox } from '../../api/onboarding';
 
@@ -112,7 +113,7 @@ function Outbox() {
   });
   return (
     <main>
-      <h1>Messages not sent</h1>
+      <PageTitle title="Messages not sent" />
       {query.isPending && <p role="status" className="loading">Loading</p>}
       {(query.isError || retry.isError) && (
         <p role="alert" className="alert alert-danger">

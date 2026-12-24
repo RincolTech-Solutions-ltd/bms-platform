@@ -11,6 +11,7 @@ import {
   type Reconciliation,
   type ReconciliationSection,
 } from '../../../api/imports';
+import { PageTitle } from '../../../app/ui/PageFrame';
 import { ActionBar } from '../../../app/ui/ActionBar';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { EmptyState, NoAccess } from '../../../app/ui/EmptyState';
@@ -55,7 +56,7 @@ export function ImportsSignOff() {
   if (!allowed) {
     return (
       <main className="stack">
-        <h1>Imports to sign off</h1>
+        <PageTitle title="Imports to sign off" />
         <NoAccess what="the imports to sign off" />
       </main>
     );
@@ -65,7 +66,7 @@ export function ImportsSignOff() {
   }
   return (
     <main className="stack">
-      <h1>Imports to sign off</h1>
+      <PageTitle title="Imports to sign off" />
       <Hint tour="imports-intro">Check what was imported against your own figures, then sign it for the business.</Hint>
       {runs.isError && <p role="alert">Could not load the imports to sign off.</p>}
       <Skeleton loading={runs.isPending} of="imports-sign-off" rows={2}>
@@ -168,7 +169,7 @@ function ReconciliationScreen({ runId, onBack }: { runId: string; onBack: () => 
   if (reconciliation.isError) {
     return (
       <main className="stack">
-        <h1>Sign off the import</h1>
+        <PageTitle title="Sign off the import" />
         <p role="alert">This import has no reconciliation to show yet.</p>
         {remakeButton}
         {back}
@@ -179,7 +180,7 @@ function ReconciliationScreen({ runId, onBack }: { runId: string; onBack: () => 
   if (!r) {
     return (
       <main className="stack">
-        <h1>Sign off the import</h1>
+        <PageTitle title="Sign off the import" />
         <Skeleton loading rows={4} />
       </main>
     );
@@ -212,7 +213,7 @@ function ReconciliationScreen({ runId, onBack }: { runId: string; onBack: () => 
 
   return (
     <main className="stack">
-      <h1>Sign off the import</h1>
+      <PageTitle title="Sign off the import" />
       <p data-tour="imports-about">
         Version {r.version}, as at {showDate(r.as_at)}. This reconciliation compares your sheet with what BMS now holds, check by check.{' '}
         <HelpTip tip="reconciliation" />

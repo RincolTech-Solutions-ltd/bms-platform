@@ -10,6 +10,7 @@ import { homeParts, homeSummaryQuery } from './home-cards';
 import { lenderOnly, lenderTabs, type LenderTabId } from './lender';
 import { HELP_FEATURE, staffAreas } from './menu';
 import { showReceivePayments } from './payments/state';
+import { pathIn, withHomes } from './page-home';
 import { useSells } from './retail/nav';
 import { MONEY_SCREENS, SCREENS, canUse, screensFor, showRetail, type RetailScreen } from './retail/permissions';
 
@@ -135,20 +136,20 @@ export function staffTabs(me: Me, { sells }: { sells: boolean }): Tab[] {
   return tabs.filter((t): t is Tab => t !== false);
 }
 
-const under = (pathname: string, path: string) => pathname === path || pathname.startsWith(`${path}/`);
-
 /**
  * The tab current on `pathname`, if any: Home and the pages only More lists have none. The longest matching path wins, so
- * the Retail tab's broad '/staff/retail' never steals a page Sell, My stock or Money names more specifically.
+ * the Retail tab's broad '/staff/retail' never steals a page Sell, My stock or Money names more specifically. A page lights the tab of
+ * the page it belongs to (page-home.ts, issue #1505): the expenses report the same Money as Expenses.
  */
 export function currentTab(tabs: Tab[], pathname: string): TabId | undefined {
   const here = pathname.replace(/(.)\/+$/, '$1');
-  const exact = tabs.find((t) => t.at?.includes(here));
+  const homes = withHomes(here);
+  const exact = tabs.find((t) => homes.some((p) => t.at?.includes(p)));
   if (exact) return exact.id;
   let best: { id: TabId; path: string } | undefined;
   for (const t of tabs) {
     for (const p of t.paths) {
-      if (under(pathname, p) && (!best || p.length > best.path.length)) best = { id: t.id, path: p };
+      if (homes.some((h) => pathIn(h, p)) && (!best || p.length > best.path.length)) best = { id: t.id, path: p };
     }
   }
   return best?.id;

@@ -355,7 +355,7 @@ export function ProfitPage() {
   const phone = useIsPhone();
   const show = (range: { from: string; to: string }) => { setFrom(range.from); setTo(range.to); };
   return (
-    <Gate screen="profit" title="Daily profit" wide head={phone && (all || branchId !== null) && <PeriodButton from={from} to={to} onChange={show} named="Last 7 days" tour="profit-range" />}>
+    <Gate screen="profit" title="Daily profit" head={phone && (all || branchId !== null) && <PeriodButton from={from} to={to} onChange={show} named="Last 7 days" tour="profit-range" />}>
       <SavedReportNotice report="profit" />
       {!all && branchId === null ? <BranchRequired permissions={needsOf('profit')} /> : (
         <>

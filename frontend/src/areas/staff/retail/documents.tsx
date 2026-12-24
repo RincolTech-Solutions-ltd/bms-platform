@@ -68,7 +68,7 @@ export function DocumentsPage() {
     const heads: [string, string, string] = ['What it is', 'Made on', 'Total'];
     const shown = items.find((d) => d.id === opened);
     return (
-      <Gate screen="documents" title="Invoices and delivery notes" quietTitle>
+      <Gate screen="documents" title="Invoices and delivery notes">
         <RecordHeader
           id="search-documents" label="Number or buyer" nouns={['document', 'documents']} search={search} fetching={fetching} count={list.data ? items.length : undefined} more={list.hasNextPage}
           chips={chipsFor<DocumentType | ''>(TYPES.map((t) => ({ value: t, label: `${TYPE_LABEL[t]}s` })), type, '', setType)} where={all ? undefined : branchName} heads={heads} tour="documents-list"
@@ -95,7 +95,7 @@ export function DocumentsPage() {
     );
   }
   return (
-    <Gate screen="documents" title="Invoices and delivery notes" wide>
+    <Gate screen="documents" title="Invoices and delivery notes">
       {help}
       <div data-tour="documents-list">
         <SearchBox id="search-documents" label="Number or buyer" search={search} fetching={fetching} count={list.data ? items.length : undefined} more={list.hasNextPage} />

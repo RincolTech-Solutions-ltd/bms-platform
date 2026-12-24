@@ -4,6 +4,7 @@ import { type ChangeEvent, useState } from 'react';
 import { api, fetchSettings, problemOf, type Me, type TenantSettings } from '../../api/client';
 import { BRANDING_QUERY, appTitle, brandOf, useShellBrand } from '../../app/branding';
 import { checkColour, colourMessage, suggestColour } from '../../app/contrast';
+import { PageFrame, PageTitle } from '../../app/ui/PageFrame';
 import { BusyButton } from '../../app/ui/BusyButton';
 import { ChangedByOther, ChangedMeanwhile, inWords, useEditForm } from '../../app/ui/edit-form';
 import { AboutApp } from '../../app/about';
@@ -134,13 +135,18 @@ export function Setup() {
   if (!readsSettings) {
     return (
       <main className="settings-page">
-        <h1>Business set-up</h1>
+        <PageTitle title="Business set-up" />
         <YourData me={me} />
       </main>
     );
   }
-  if (settings.isError) return <p>Could not load the settings.</p>;
-  if (!loaded) return <p>Loading</p>;
+  if (settings.isError || !loaded) {
+    return (
+      <PageFrame title="Business set-up" className="settings-page">
+        {settings.isError ? <p>Could not load the settings.</p> : <p>Loading</p>}
+      </PageFrame>
+    );
+  }
   const current: TenantSettings = loaded;
   const check = checkColour(colour);
   const colourProblem = colour === '' ? null : colourMessage(check);
@@ -354,7 +360,7 @@ export function Setup() {
 
   return (
     <main className="settings-page">
-      <h1>Business set-up</h1>
+      <PageTitle title="Business set-up" />
       {!current.setup_dismissed && (
         <section aria-labelledby="checklist" data-tour="setup-checklist">
           <h2 id="checklist">Checklist</h2>

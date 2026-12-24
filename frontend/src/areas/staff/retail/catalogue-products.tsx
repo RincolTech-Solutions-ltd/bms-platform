@@ -1041,7 +1041,7 @@ export function ProductsPage() {
   const open = (id: string) => { setAdded(undefined); setView({ mode: 'edit', id }); };
   const saved = (text: string, item?: Product) => { setAdded(item); show(text, 'success'); back(); };
   return (
-    <Gate screen="products" title={title} quietTitle={phone && view.mode === 'list'}>
+    <Gate screen="products" title={title}>
       {/* Issue #700: once Add an item saves, its next steps lead the list until another item is saved or opened. */}
       {view.mode === 'list' && added && <ItemAddedNext item={added} onAnother={() => setView({ mode: 'new' })} />}
       {view.mode === 'list' && fromPacks && <div data-testid="packs-hint"><Hint full>{PACKS_HINT}</Hint></div>}

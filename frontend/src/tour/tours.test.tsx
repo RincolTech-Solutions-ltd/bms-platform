@@ -441,9 +441,9 @@ describe('every tour target exists on its screen', () => {
         for (const step of steps) {
           if (!step.target) continue;
           const html = render(user, step.route ?? tour.page);
-          expect(html, `${tour.id}/${step.id}: data-tour="${step.target}" on ${step.route ?? tour.page ?? 'the staff bar'}`).toContain(
-            `data-tour="${step.target}"`,
-          );
+          // The help button of a laptop also answers for Help and feedback (issue #1505), as `query` in host.tsx finds it.
+          const found = html.includes(`data-tour="${step.target}"`) || [...html.matchAll(/data-tour-also="([^"]*)"/g)].some(([, also]) => also!.split(' ').includes(step.target!));
+          expect(found, `${tour.id}/${step.id}: data-tour="${step.target}" on ${step.route ?? tour.page ?? 'the staff bar'}`).toBe(true);
         }
       }
     });

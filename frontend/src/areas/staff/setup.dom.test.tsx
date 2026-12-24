@@ -96,8 +96,8 @@ async function uploadLogo() {
 describe('the About row (#1097, FR-TEN-13)', () => {
   it('is the last thing on Business set-up, with the version line', async () => {
     show();
-    await screen.findByRole('heading', { name: 'Business set-up' });
-    const about = screen.getByRole('region', { name: 'About this app' });
+    // The title is there while the settings load (issue #1505), so the row says when they are in.
+    const about = await screen.findByRole('region', { name: 'About this app' });
     expect(within(about).getByText('Version 0.1.0 (dev build)')).toBeTruthy();
     const main = screen.getByRole('main');
     expect(main.lastElementChild).toBe(about);
@@ -107,7 +107,7 @@ describe('the About row (#1097, FR-TEN-13)', () => {
 describe('the set-up note on the new icon', () => {
   it('is not there before a logo is saved', async () => {
     show();
-    await screen.findByRole('heading', { name: 'Business set-up' });
+    await screen.findByRole('region', { name: 'About this app' });
     expect(screen.queryByTestId('new-icon-note')).toBeNull();
   });
 
@@ -189,7 +189,7 @@ describe('the go-live date', () => {
 
   it('is not offered to a business without lending', async () => {
     show({ modules: ['retail'] });
-    await screen.findByRole('heading', { name: 'Business set-up' });
+    await screen.findByRole('region', { name: 'About this app' });
     expect(screen.queryByLabelText(/The day the app became your register/)).toBeNull();
   });
 });
@@ -469,7 +469,7 @@ describe('Your data (issue #1241, ADR-188)', () => {
 
   it('is not there without core.data_export.run', async () => {
     show();
-    await screen.findByRole('heading', { name: 'Business set-up' });
+    await screen.findByRole('region', { name: 'About this app' });
     expect(screen.queryByRole('heading', { name: 'Your data' })).toBeNull();
   });
 });

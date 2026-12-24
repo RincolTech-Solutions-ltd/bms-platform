@@ -8,7 +8,6 @@ import { mockMe } from '../src/api/retail-mock';
 import { ALL_BRANCHES } from '../src/auth/branch';
 import { StaffContext } from '../src/areas/staff/context';
 import { ASK_STATUS_KEY } from '../src/areas/staff/help/ask';
-import { PageTop } from '../src/areas/staff/page-menu';
 import { StockPage } from '../src/areas/staff/retail/stock';
 import { allBranchesKey } from '../src/areas/staff/retail/stock-elsewhere';
 import { waitingKey } from '../src/areas/staff/retail/stocktake-waiting';
@@ -114,7 +113,6 @@ function Page() {
           <div className="app-shell"><div className="app-content"><div className="nav-layout">
             <div className="nav-layout-main">
               <StaffBar me={me} branch={branch} onBranch={setBranch} onSignOut={ignore} onSignOutEverywhere={ignore} onMyDetails={ignore} />
-              <PageTop me={me} branch={branch} onChoose={setBranch} />
               <StockPage />
             </div>
             <StaffTabBar me={me} />

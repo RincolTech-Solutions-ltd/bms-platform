@@ -81,7 +81,7 @@ function mainTitles(code: string): string[] {
     if (words) said.push(words.trim());
     else worked(expression!);
   }
-  for (const [, words, expression] of code.matchAll(/<(?:ReportHead|RefusedPage|StepHeader|\w*Gate)\b(?:[^>]|=>)*?\btitle=(?:"([^"]+)"|\{([^\n]*?)\}(?=[ >\n]))/g)) {
+  for (const [, words, expression] of code.matchAll(/<(?:PageTitle|PageFrame|RefusedPage|StepHeader|\w*Gate)\b(?:[^>]|=>)*?\btitle=(?:"([^"]+)"|\{([^\n]*?)\}(?=[ >\n]))/g)) {
     if (words) said.push(words);
     else worked(expression!);
   }

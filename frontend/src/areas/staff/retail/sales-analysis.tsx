@@ -284,7 +284,7 @@ export function SalesAnalysisPage() {
     </>
   );
   return (
-    <Gate screen="salesAnalysis" title="Sales analysis" wide head={head}>
+    <Gate screen="salesAnalysis" title="Sales analysis" head={head}>
       <SavedReportNotice report="analysis" />
       {!phone && <div data-tour="analysis-range"><DateRange from={from} to={to} onChange={days.set} named={days.name} /></div>}
       {!phone && <div className="rt-row" data-tour="analysis-options">{choices}</div>}

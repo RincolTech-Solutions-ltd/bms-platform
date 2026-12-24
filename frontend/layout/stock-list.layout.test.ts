@@ -6,7 +6,7 @@ import { openLayout, settle } from './open';
 import { checkScroll, measure, open, scrollTo } from './stock-list-checks';
 
 // My stock on a phone (issue #1395, ADR-216): the list on the first screen under one row on top, and the measures the issue sets at
-// 412 by 915 and 393 by 760: at least 7 whole items when it opens, at least 9 after scrolling, at most 100px fixed then, headings
+// 412 by 915 and 393 by 760: at least 7 whole items when it opens (6 at 393 by 760 with a notice over them, issue #1505), at least 9 after scrolling, at most 100px fixed then, headings
 // included. 360 by 640 is measured too. The shop on screen is still named after a scroll, no gap opens and no line moves in the page,
 // a person who asks for reduced motion sees nothing slide, and the keyboard never lands under a bar. With LAYOUT_SHOTS=1 it saves the
 // pictures of the pull request in docs/ui/phone-list-1395.
@@ -38,7 +38,7 @@ describe.each(SIZES)('My stock at $width by $height', ({ width, height, least })
     const page = await open(browser, { width, height }, params);
     await shot(page, `${who.replaceAll(' ', '-')}-${width}`);
     // A notice stands over the search in one 48px row, so it costs the first screen one item at most.
-    await checkScroll(page, `My stock, ${who} at ${width} by ${height}`, params === 'waiting=1' && width === 360 ? { ...least, open: least.open - 1 } : least);
+    await checkScroll(page, `My stock, ${who} at ${width} by ${height}`, params === 'waiting=1' && width < 412 ? { ...least, open: least.open - 1 } : least);
     await scrollTo(page, 3000);
     await shot(page, `${who.replaceAll(' ', '-')}-scrolled-${width}`);
     const m = await measure(page);
@@ -221,6 +221,6 @@ it('keeps the laptop as it was: the whole bar, the find bar and a table, in the 
   await openLayout(page, 'layout/stock-list.html?theme=dark&count=20', page.locator('.stock-matrix'));
   await shot(page, 'laptop-dark-1280');
   expect(await page.locator('.lh-search, .staff-bar-list, .ps-line').count()).toBe(0);
-  for (const kept of ['.staff-bar .refresh-button', '.staff-bar .find-open', '.shop-here', '.find-entries', '.find-bar .find-chips']) expect(await page.locator(kept).count(), kept).toBe(1);
+  for (const kept of ['.staff-bar .refresh-button', '.staff-bar .find-open', '.staff-bar .help-open', 'main h1', '.find-entries', '.find-bar .find-chips']) expect(await page.locator(kept).count(), kept).toBe(1);
   await page.close();
 });

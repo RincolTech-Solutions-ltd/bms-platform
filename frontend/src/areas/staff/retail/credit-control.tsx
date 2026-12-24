@@ -193,7 +193,7 @@ export function CreditControlPage() {
   // What is owed is always as of today: the days choose only the payments, so on a phone their button stands beside them.
   const head = phone && <ListFilter tour="credit-sort" on={Number(sort !== 'amount') + Number(top !== 20)} done="Show who owes" onClear={() => { setSort('amount'); setTop(20); }}>{choices}</ListFilter>;
   return (
-    <Gate screen="creditControl" title="Credit control" wide head={head}>
+    <Gate screen="creditControl" title="Credit control" head={head}>
       {!phone && (
         <>
           <Hint>The dates choose which payments are listed. What is owed is always as of today.</Hint>

@@ -1,9 +1,9 @@
 import { onlineManager } from '@tanstack/react-query';
 import { Link, createLazyRoute, useRouterState } from '@tanstack/react-router';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { PageTitle } from '../../../app/ui/PageFrame';
 import { Card, ListRow, RowList } from '../../../app/ui/ListRow';
 import { markFeatureSeen } from '../../../app/ui/NewBadge';
-import { ReportHead } from '../../../app/ui/ReportHead';
 import { SearchResults } from '../../../app/ui/SearchBox';
 import { termFromUrl, useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
@@ -38,11 +38,6 @@ export function AskUs({ text }: { text: string }) {
       </Link>
     </p>
   );
-}
-
-/** The title of a help page: one small row on a phone, under its one-row bar (issue #1407). */
-function Title({ children }: { children: string }) {
-  return useIsPhone() ? <ReportHead title={children} /> : <h1>{children}</h1>;
 }
 
 const isOnline = () => onlineManager.isOnline();
@@ -120,7 +115,7 @@ export function HowDoIPage() {
   const text = search.text.trim();
   return (
     <main className="rt ln stack help-page">
-      <Title>How do I...?</Title>
+      <PageTitle title="How do I...?" />
       {!phone && what}
       <QuestionBox
         search={searching ? search : { ...search, term: '' }} count={searching ? found.length : undefined} example={exampleQuestion(mine)}
@@ -184,7 +179,7 @@ export function ArticleView({ articleId }: { articleId: string }) {
   if (!article || !allowed) {
     return (
       <main className="rt ln stack help-page">
-        <Title>How do I...?</Title>
+        <PageTitle title="How do I...?" />
         <p className="empty-state">{article ? 'This article is for another role. Ask your administrator if you need to do this.' : 'This article could not be found.'}</p>
         <p>
           <Link to="/staff/help" className="btn">All the answers</Link>
@@ -196,7 +191,7 @@ export function ArticleView({ articleId }: { articleId: string }) {
   const ask = askShown && <AskBms onNotFound={setAskNotFound} />;
   return (
     <main className="rt ln stack help-page">
-      <Title>{article.title}</Title>
+      <PageTitle title={article.title} />
       {/* Issue #1098 (ADR-162): an article with a how-to video shows it first, a poster to tap; it loads nothing until played. */}
       <HelpVideo articleId={article.id} />
       {!phone && ask}

@@ -6,6 +6,7 @@ import { useRef, useState } from 'react';
 import { type AdminCredential, SignInResetError, resetUserSignIn } from '../../../api/sign-in-reset';
 import { type RoleAssignmentRequest, type StaffUser, users } from '../../../api/users';
 import { useShellBrand } from '../../../app/branding';
+import { PageTitle } from '../../../app/ui/PageFrame';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { Highlight, NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
@@ -57,7 +58,7 @@ export function UsersScreen() {
   if (!allowed) {
     return (
       <main className="rt ln">
-        <h1>Staff</h1>
+        <PageTitle title="Staff" />
         <NoAccess />
       </main>
     );
@@ -170,7 +171,7 @@ export function UsersScreen() {
 
   return (
     <main className="rt ln stack">
-      <h1>Staff</h1>
+      <PageTitle title="Staff" />
       {/* Issue #1055 (ADR-154): a user or role change stays online, said before anything is typed. */}
       <NeedsInternet what="Inviting someone or changing a person's roles" />
       <p>The people who work in your business, and what each may do. A person still marked Invited has not opened their link yet.</p>

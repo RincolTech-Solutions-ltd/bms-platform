@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute, getRouteApi } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
+import { PageTitle } from '../../../app/ui/PageFrame';
 import { ExportButton } from '../../../app/ui/ExportButton';
 import { NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
@@ -55,7 +56,7 @@ export function SupplierBillsPage() {
   if (phone) {
     const heads: [string, string, string] = ['Owed, UGX', 'Due on', 'Total'];
     return (
-      <Gate screen="supplierBills" title="Supplier invoices" quietTitle>
+      <Gate screen="supplierBills" title="Supplier invoices">
         <RecordHeader
           id="search-bills" label="Search by our number, the supplier's invoice number or the supplier" nouns={['invoice', 'invoices']} search={search} fetching={list.finding} count={list.query.data ? list.rows.length : undefined} more={list.query.hasNextPage}
           chips={chipsFor([{ value: 'open', label: 'Still owed' }], openOnly ? 'open' : '', '', (v) => setOpenOnly(v === 'open'))} heads={heads} tour="bills-search"
@@ -212,8 +213,8 @@ export function SupplierBillPage() {
   if (!allowed) return <RetailRefused title="Supplier invoice" screen="supplierBills" />;
   const b = bill.data;
   return (
-    <main className="rt rt-wide">
-      <h1>{b?.bill_no ?? 'Supplier invoice'}</h1>
+    <main className="rt">
+      <PageTitle title={b?.bill_no ?? 'Supplier invoice'} />
       {bill.isPending && <SkeletonList label="Loading the invoice" />}
       <Problem error={bill.error} />
       {b && <SupplierBillView bill={b} nameOf={nameOf} landedCostId={landed.data?.id} payable={canUse(me, 'supplierPayments')} />}

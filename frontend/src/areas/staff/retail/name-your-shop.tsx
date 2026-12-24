@@ -3,6 +3,7 @@ import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { type AdminBranch, BranchesError, branches } from '../../../api/branches';
 import type { Me } from '../../../api/client';
 import { useBusinessName } from '../../../app/branding';
+import { PageTitle } from '../../../app/ui/PageFrame';
 import { ActionBar } from '../../../app/ui/ActionBar';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { Field, FieldsNeededNote, focusFirstMissing } from '../../../app/ui/Field';
@@ -43,6 +44,7 @@ export function shopGuarded(pathname: string): boolean {
 export function ShopAskOwner() {
   return (
     <main className="rt">
+      <PageTitle title="Your shop has no name yet" />
       <p role="status" data-testid="shop-ask-owner">{ASK_OWNER_SHOP}</p>
     </main>
   );
@@ -197,7 +199,7 @@ export function NameYourShop({ me, onNamed }: { me: Me; onNamed: (branchId: stri
   const open = rows.filter((r) => !r.added);
   return (
     <main className="rt">
-      <h1>{SHOP_SETUP_TITLE}</h1>
+      <PageTitle title={SHOP_SETUP_TITLE} />
       <form ref={form} className="stack" aria-label={SHOP_SETUP_TITLE} data-testid="shop-setup" noValidate onSubmit={(e) => void submit(e)}>
         <p>{SHOP_SETUP_TEXT}</p>
         {!full && open.length > 0 && <FieldsNeededNote />}

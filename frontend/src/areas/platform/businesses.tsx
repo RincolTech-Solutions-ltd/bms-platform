@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { createLazyRoute, Link } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
+import { PageTitle } from '../../app/ui/PageFrame';
 import { type Business, listBusinesses, type SubscriptionStatus } from '../../api/operator';
 import { Breadcrumbs } from '../../components/breadcrumbs';
 import { TourButton } from './operator-parts';
@@ -122,10 +123,7 @@ export function Businesses() {
   return (
     <main>
       <Breadcrumbs items={[{ label: 'Operator portal', to: '/platform' }, { label: 'Businesses' }]} />
-      <div className="page-header">
-        <h1>Businesses</h1>
-        <TourButton />
-      </div>
+      <PageTitle title="Businesses"><TourButton /></PageTitle>
       <p className="lead">
         Every business on the platform. Open one to change its plan, record a payment, suspend or resume it, or help its owner sign
         in. Prices are on <Link to="/platform/plans">Plans and prices</Link>; new businesses come from{' '}

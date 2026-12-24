@@ -4,6 +4,7 @@ import { Fragment, useRef, useState } from 'react';
 import { GroupedCards, useCategoryGroups } from './category-groups';
 import { monthLabel } from './cash-state';
 import { BranchLink, SaleLink } from './screen-link';
+import { PageTitle } from '../../../app/ui/PageFrame';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { HeldNote, useClash } from '../../../app/ui/clash';
 import { ChangedByOther, ChangedMeanwhile, alreadyIn, inWords, isStale, useEditForm } from '../../../app/ui/edit-form';
@@ -445,8 +446,8 @@ export function AccountScreen({ customerId, me, branch }: { customerId: string; 
   const nameOf = (id: string | undefined) => branchLabel((me.branches ?? []).find((b) => b.id === id));
   if (!allowed) return <RetailRefused title="Customer account" screen="customerAccounts" may={canOpenAccount} />;
   return (
-    <main className="rt rt-wide">
-      <h1>{account.data?.name ?? 'Customer account'}</h1>
+    <main className="rt">
+      <PageTitle title={account.data?.name ?? 'Customer account'} />
       {buyer.data && <p className="hint">{buyer.data}</p>}
       <ContactLinks contact={buyer.data} name={account.data?.name} />
       {account.isPending && <SkeletonList label="Loading the account" />}

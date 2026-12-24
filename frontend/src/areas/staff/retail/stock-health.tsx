@@ -236,7 +236,7 @@ export function StockHealthPage() {
   // The days choose only what was used, damaged and found missing, so on a phone their button stands there, not over the list.
   const head = phone && <ListFilter tour="health-buy" on={Number(lead !== 14) + Number(cover !== 30) + Number(top !== 10)} done="Show the stock" onClear={() => { setLead(14); setCover(30); setTop(10); }}>{choices}</ListFilter>;
   return (
-    <Gate screen="stockHealth" title="Stock health" wide head={head}>
+    <Gate screen="stockHealth" title="Stock health" head={head}>
       {!phone && <div data-tour="health-range"><DateRange from={from} to={to} onChange={days.set} named={days.name} /></div>}
       {!phone && <div className="rt-row" data-tour="health-buy">{choices}</div>}
       {!problem && <ExportButton exportKey="retail.export.stock_health" what="the stock health on screen, every row" params={{ branch_id: !all && branchId ? [branchId] : undefined, from, to, lead_days: lead, cover_days: Math.max(cover, lead) }} />}
