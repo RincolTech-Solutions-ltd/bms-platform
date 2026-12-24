@@ -59,11 +59,14 @@ export function PaymentFormView({ form, suppliers, branches, items, owed, loadin
   const phone = useIsPhone();
   const today = businessToday();
   const leftBox = useLeftBox(form.amount.trim() !== '');
+  // No amount, or more than the supplier is owed: the first press of Save goes to it.
+  const paid = paymentAmount(form);
+  const bad = form.amount.trim() !== '' && (paid === null || (form.allocation === 'oldest_first' && owed !== undefined && paid > owed));
   // Issue #1407: on a phone the amount comes right after the supplier, so it is on the first screen.
   const amount = (
     <>
       <label htmlFor="pay-amount">Amount paid<Star /></label>
-      <MoneyAmountInput id="pay-amount" aria-required value={form.amount} onChange={(v) => onChange({ ...form, amount: v })} {...leftBox.box} data-needed={(form.amount.trim() !== '' && paymentAmount(form) === null) || undefined} />
+      <MoneyAmountInput id="pay-amount" aria-required value={form.amount} onChange={(v) => onChange({ ...form, amount: v })} {...leftBox.box} aria-invalid={leftBox.left && bad} data-needed={bad || undefined} />
     </>
   );
   return (

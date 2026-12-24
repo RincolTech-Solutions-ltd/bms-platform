@@ -311,6 +311,18 @@ describe('an amount is wrong only once the person has left the box (issue #1407)
     expect(screen.getByRole('alert').textContent).toBe('Enter the amount in whole shillings.');
   });
 
+  it.each([['slides off Save', 'pointerUp'], ['turns into a scroll', 'pointerCancel']] as const)('says it when the press %s, as the box was left', (_how, end) => {
+    open(owner, <WithdrawalForm branchId={branch} />);
+    type('withdrawal-amount', '0');
+    box('withdrawal-amount')?.focus();
+    const save = screen.getByRole('button', { name: 'Save withdrawal' });
+    fireEvent.pointerDown(save);
+    save.focus();
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent[end](document.body);
+    expect(screen.getByRole('alert').textContent).toBe('Enter the amount in whole shillings.');
+  });
+
   // Review of #1486: the mark on a wrong amount waited for a second render, so the first press of Save found nothing to go to.
   const forms: [string, string, string, () => ReactElement][] = [
     ['Add banking', 'banking-amount', 'Save banking', () => <BankingForm branchId={branch} />],

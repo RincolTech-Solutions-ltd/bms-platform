@@ -188,12 +188,13 @@ describe('Pay a supplier', () => {
     expect(buildPaymentRequest(sent.mock.calls[0]?.[0] as PaymentForm, items)).toMatchObject({ paid_on: businessToday(), amount_minor: 40000, method: 'cash' });
   });
 
-  it('goes to a wrong amount on the first press of Save (review of #1486)', () => {
+  it.each([['no amount', '0'], ['more than is owed', '50000']])('goes to a wrong amount on the first press of Save: %s (review of #1486)', (_what, wrong) => {
     render(<Form onSubmit={() => undefined} />);
     const amount = screen.getByLabelText(/Amount paid/);
-    fireEvent.change(amount, { target: { value: '0' } });
+    fireEvent.change(amount, { target: { value: wrong } });
     fireEvent.click(screen.getByRole('button', { name: 'Save payment' }));
     expect(document.activeElement).toBe(amount);
+    expect(amount.getAttribute('aria-invalid')).toBe('true');
   });
 
   it('draws every amount on the form in tabular figures: what is owed, what is left to give out and the warnings', () => {

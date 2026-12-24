@@ -45,14 +45,29 @@ export function useLeftBox(started = false) {
   // A press of Save leaves the box first. Said at that moment, the words would move the button from under the finger and the press
   // would be lost, so they wait for the press itself.
   const pressing = useRef(false);
-  const onSave = (e: { target: EventTarget }) => e.target instanceof Element && e.target.closest('button[type="submit"]') !== null;
-  const leave = () => { pressing.current = false; setLeft(true); };
+  const onSave = (e: { target: EventTarget }) => (e.target instanceof Element ? e.target.closest('button[type="submit"]') : null);
+  const waiting = useRef(false);
+  const leave = () => { pressing.current = false; waiting.current = false; setLeft(true); };
+  // A press that slides off Save, or that a scroll takes over, never becomes one: the box was left after all, so the words show.
+  const watch = (save: Element) => {
+    const stop = new AbortController();
+    const end = (e: PointerEvent) => {
+      stop.abort();
+      // A finger's events all go to where it went down, so what is under it now is asked of the page.
+      const at = document.elementFromPoint?.(e.clientX, e.clientY) ?? e.target;
+      if (e.type === 'pointerup' && at instanceof Node && save.contains(at)) return;
+      pressing.current = false;
+      if (waiting.current) leave();
+    };
+    window.addEventListener('pointerup', end, { capture: true, signal: stop.signal });
+    window.addEventListener('pointercancel', end, { capture: true, signal: stop.signal });
+  };
   return {
     left,
     setLeft,
-    box: { onBlur: () => { if (!pressing.current) leave(); } },
+    box: { onBlur: () => { if (pressing.current) waiting.current = true; else leave(); } },
     form: {
-      onPointerDownCapture: (e: { target: EventTarget }) => { pressing.current = onSave(e); },
+      onPointerDownCapture: (e: { target: EventTarget }) => { const save = onSave(e); pressing.current = save !== null; waiting.current = false; if (save) watch(save); },
       onSubmitCapture: leave,
       onClickCapture: (e: { target: EventTarget }) => { if (onSave(e)) leave(); },
     },
