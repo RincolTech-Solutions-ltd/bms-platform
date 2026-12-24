@@ -50,9 +50,6 @@ rather than an icon that has to be learned.
     Sales, Expenses, Loans and Members follow (issue #1399), each in its own pull request. A laptop keeps its layout.
 11. **The pages of one loan and one member have the same row** (issue #1432, `RECORD_SCREENS`): the loan, Appraise, Decision, Change
     application and the member page start with the person's name right under it. They always have the back arrow, being no tab.
-    The last of them, the same day: Take goods back, goods received without an order, New loan application, Register collateral and
-    Existing loans, and the help with its answers (`HELP_SCREEN`). A phone's one save bar is fixed above the tabs instead of sticky, so
-    a short form has it at the bottom too; two bars on one page each stick in their own place.
 12. **So do the start pages** (issue #1442, `START_SCREENS`): Home and the shop's own start page. Their title is only for a screen reader,
     and what needs the person today starts right under the bar. A tour that points into the closed account menu lights its button.
 
@@ -62,6 +59,9 @@ rather than an icon that has to be learned.
     decision 6 on these pages; a laptop keeps both.
 13. **Amended 2026-12-24 (issue #1407): entry forms get the bar too** (`FORM_SCREENS`), Buy stock and Count stock first, then every
     daily shop form (ui-rules rule 62 names them). The title stays in view, small, since several forms start with the same search. They always have the back arrow, being no tab.
+    The last of them, the same day: Take goods back, goods received without an order, New loan application, Register collateral and
+    Existing loans, and the help with its answers (`HELP_SCREEN`). A phone's one save bar is fixed above the tabs instead of sticky, so
+    a short form has it at the bottom too; two bars on one page each stick in their own place.
 
 ## Consequences
 

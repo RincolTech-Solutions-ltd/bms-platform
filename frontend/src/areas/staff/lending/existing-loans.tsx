@@ -7,7 +7,7 @@ import { DateField } from '../../../app/ui/DateField';
 import { FieldsNeededNote } from '../../../app/ui/Field';
 import { ReportHead } from '../../../app/ui/ReportHead';
 import { useIsPhone } from '../../../components/side-menu';
-import { ExistingLoanError, existingLoans, type ExistingLoan, type ExistingLoansApi, type ExistingLoanSummary } from '../../../api/existing-loans';
+import { ExistingLoanError, existingLoans, type ExistingLoan, type ExistingLoansApi, type ExistingLoanSummary, type RecordExistingLoanRequest } from '../../../api/existing-loans';
 import { PAYMENT_METHODS } from '../../../api/lending';
 import { useStaff } from '../context';
 import { newIdempotencyKey } from '../retail/idempotency';
@@ -24,8 +24,15 @@ import { Amounts } from '../../../components/Amounts';
 // Record an existing loan (issue #466, FR-EXL-01 to FR-EXL-04, ADR-071), for a business moving off a paper register: the
 // member, the product, the amount lent, the real date it was given out, the term, the product's rate or the amount the
 // borrower agreed to repay, and the repayments already received. "Check" shows the schedule from the real date, the
-// repayments applied and the true balance, next due date and days overdue, saving nothing. "Record" keeps it waiting for a
-// second person's approval; until then it counts nowhere. Below, the loans still waiting, to withdraw or ask again.
+// repayments applied and the true balance, next due date and days overdue, saving nothing. "Record", under that answer, keeps
+// the figures it was given for waiting for a second person's approval; until then they count nowhere. Below, the loans still
+// waiting, to withdraw or ask again.
+
+/** How long Record does nothing after an answer is drawn, so a tap meant for Check never records a loan nobody has read. */
+const READ_FIRST_MS = 1000;
+
+/** What a check or a record is sent: the request, and the rows it was made from, to put the server's words back on them. */
+interface Sent { body: RecordExistingLoanRequest; rows: readonly RepaymentDraft[] }
 
 export function ExistingLoanView({ loan }: { loan: ExistingLoan }) {
   const p = loan.position;
@@ -82,7 +89,7 @@ function RepaymentRow({ r, i, form, onChange, onRemove }: {
   onChange: (r: RepaymentDraft) => void;
   onRemove: () => void;
 }) {
-  const name = (f: string) => `repayments[${i}].${f}`;
+  const name = (f: string) => `repayments[${r.id}].${f}`;
   return (
     <fieldset className="rt-card">
       <legend>Repayment {i + 1}</legend>
@@ -113,36 +120,43 @@ export function ExistingLoanForm({ api = existingLoans, note }: { api?: Existing
   const [tried, setTried] = useState(false);
   // What failed that no box on the form can say.
   const [failure, setFailure] = useState<unknown>(null);
-  const [checked, setChecked] = useState<{ body: string; loan: ExistingLoan } | null>(null);
+  // An answer is kept with the figures it was given for: Record is offered for those alone, and sends those.
+  const [checked, setChecked] = useState<{ sent: Sent; loan: ExistingLoan } | null>(null);
+  const [readable, setReadable] = useState<ExistingLoan | null>(null);
+  const rowsMade = useRef(0);
   const [recorded, setRecorded] = useState<ExistingLoan | null>(null);
   const products = useQuery({ queryKey: ['lending', 'loan-products', 'active'], queryFn: () => api.products() });
   const product = (products.data ?? []).find((p) => p.id === draft.productId);
   const currency = product?.current_version?.currency;
   const request = toRequest(draft, currency);
-  const bodyText = request.body ? JSON.stringify(request.body) : '';
-  const current = checked && checked.body === bodyText ? checked.loan : null;
+  const current = checked && request.body && JSON.stringify(checked.sent.body) === JSON.stringify(request.body) ? checked : null;
   const order = fieldOrder(draft);
   const form = useFormErrors(onScreenRows(request.problems, draft.repayments), 'el');
   const set = <K extends keyof LoanDraft>(key: K, value: LoanDraft[K]) => {
     setDraft((d) => ({ ...d, [key]: value }));
     setRecorded(null);
   };
-  const refused = (e: unknown) => {
-    const fields = onScreenRows(e instanceof ExistingLoanError ? e.fields : {}, draft.repayments);
+  // What was said of the last try goes when a new one starts: the server may have refused one box and another was the one to correct.
+  const asked = () => {
+    setFailure(null);
+    form.accept();
+  };
+  const refused = (e: unknown, { rows }: Sent) => {
+    const fields = onScreenRows(e instanceof ExistingLoanError ? e.fields : {}, rows);
     form.refuse(fields, order);
     setFailure(Object.keys(fields).some((name) => order.includes(name)) ? null : e);
   };
   // toast-exempt: saves nothing: the check saves nothing; the loan it would record shows below the form
   const check = useMutation({
-    mutationFn: () => api.check(request.body!),
-    onMutate: () => setFailure(null),
-    onSuccess: (loan) => setChecked({ body: bodyText, loan }),
+    mutationFn: ({ body }: Sent) => api.check(body),
+    onMutate: asked,
+    onSuccess: (loan, sent) => setChecked({ sent, loan }),
     onError: refused,
   });
   // toast-exempt: waits for approval: the loan waits for a second person's approval, and the Success note on this form says so
   const record = useMutation({
-    mutationFn: () => api.record(request.body!, idempotencyKey),
-    onMutate: () => setFailure(null),
+    mutationFn: ({ body }: Sent) => api.record(body, idempotencyKey),
+    onMutate: asked,
     onSuccess: (loan) => {
       setRecorded(loan);
       setChecked(null);
@@ -155,19 +169,22 @@ export function ExistingLoanForm({ api = existingLoans, note }: { api?: Existing
     },
     onError: refused,
   });
-  // The answer takes the place Check had, so the person is taken to it: they read it before the button under it records the loan.
+  // The person is taken to the answer: they read it on the way to the button under it, which does nothing for the first second.
   const result = useRef<HTMLDivElement>(null);
   const answer = checked?.loan;
   useEffect(() => {
     if (!answer) return;
     result.current?.scrollIntoView?.({ block: 'start' });
     result.current?.focus({ preventScroll: true });
+    const timer = setTimeout(() => setReadable(answer), READ_FIRST_MS);
+    return () => clearTimeout(timer);
   }, [answer]);
+  const unread = readable !== answer;
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setTried(true);
     if (!form.attempt(order) || !request.body) return;
-    check.mutate();
+    check.mutate({ body: request.body, rows: draft.repayments });
   };
   const setRepayment = (i: number, r: RepaymentDraft) =>
     set('repayments', draft.repayments.map((x, k) => (k === i ? r : x)));
@@ -195,28 +212,26 @@ export function ExistingLoanForm({ api = existingLoans, note }: { api?: Existing
       <h2>Repayments already received</h2>
       {draft.repayments.length === 0 && <Hint full>None yet. Add each repayment the register shows, in any order.</Hint>}
       {draft.repayments.map((r, i) => (
-        <RepaymentRow key={i} r={r} i={i} form={form} onChange={(x) => setRepayment(i, x)}
+        <RepaymentRow key={r.id} r={r} i={i} form={form} onChange={(x) => setRepayment(i, x)}
           onRemove={() => set('repayments', draft.repayments.filter((_, k) => k !== i))} />
       ))}
-      <button type="button" className="btn-sm" onClick={() => set('repayments', [...draft.repayments, emptyRepayment()])}>Add a repayment</button>
-      {/* One brand button at a time (rule 3, issue #798): once the loan is checked, Record is the primary and Check a plain button. */}
-      {current && <BusyButton busy={check.isPending} type="submit" data-tour="existing-check">Check</BusyButton>}
-      {current && <div ref={result} tabIndex={-1} className="mf-answer"><ExistingLoanView loan={current} /></div>}
+      <button type="button" className="btn-sm" onClick={() => set('repayments', [...draft.repayments, emptyRepayment(rowsMade.current++)])}>Add a repayment</button>
+      {current && <div ref={result} tabIndex={-1} className="mf-answer"><ExistingLoanView loan={current.loan} /></div>}
       <Problem error={failure} />
+      {/* Under the answer, never where Check is: a second tap on Check checks again. One brand button at a time (rule 3, issue #798):
+          once the loan is checked, Record is the primary and Check a plain button. */}
+      {current && (
+        <BusyButton busy={record.isPending} aria-disabled={unread} type="button" className="rt-primary" onClick={() => { if (!unread) record.mutate(current.sent); }}>
+          Record and send for approval
+        </BusyButton>
+      )}
       {recorded && (
         <Success>
           Recorded {recorded.loan_no}. It counts once a second person approves it in the approvals inbox.
         </Success>
       )}
       <ActionBar className="mf-actionbar">
-        {/* Record stands where Check stood, so the second tap of a double tap on Check never records the loan unread. */}
-        {current ? (
-          <BusyButton key="record" busy={record.isPending} type="button" className="rt-primary" onClick={(e) => { if (e.detail < 2) record.mutate(); }}>
-            Record and send for approval
-          </BusyButton>
-        ) : (
-          <BusyButton key="check" busy={check.isPending} type="submit" className="rt-primary" data-tour="existing-check">Check</BusyButton>
-        )}
+        <BusyButton busy={check.isPending} type="submit" className={current ? undefined : 'rt-primary'} data-tour="existing-check">Check</BusyButton>
       </ActionBar>
     </form>
   );

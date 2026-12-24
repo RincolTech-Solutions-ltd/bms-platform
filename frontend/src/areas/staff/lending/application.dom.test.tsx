@@ -913,4 +913,25 @@ describe('on a phone (issue #1407)', () => {
     expect(screen.queryByRole('link', { name: 'Cancel' })).toBeNull();
     expect(screen.getByLabelText(/^Amount asked for/).compareDocumentPosition(screen.getByLabelText('What the product allows')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
+
+  it('keeps the one bar and the pressed button through sending and after a send that failed', async () => {
+    const api = mount(<ApplicationForm memberId={borrower.id} />);
+    await fill('');
+    let fail: (e: unknown) => void = () => undefined;
+    const submit = vi.spyOn(api.api, 'submit').mockImplementation(() => new Promise((_, no) => { fail = no; }));
+    const pressed = button();
+    const same = () => {
+      expect(button()).toBe(pressed);
+      expect(document.activeElement).toBe(pressed);
+      expect(pressed.closest('.action-bar')).toBeTruthy();
+      expect(screen.queryByRole('link', { name: 'Cancel' })).toBeNull();
+    };
+    pressSave(pressed);
+    // The draft exists now, and the send is still out.
+    await waitFor(() => expect(submit).toHaveBeenCalled());
+    same();
+    fail(new Error('Test refusal'));
+    await screen.findByText(/is saved as draft/);
+    same();
+  });
 });

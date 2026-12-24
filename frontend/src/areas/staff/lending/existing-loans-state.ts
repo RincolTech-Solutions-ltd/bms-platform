@@ -15,6 +15,8 @@ export function canBringIn(me: Pick<Me, 'permissions'> & { modules?: string[] })
 }
 
 export interface RepaymentDraft {
+  /** The row's own number while the form is open, never used again: what is said about a row goes with it when it is removed. */
+  id: number;
   date: string;
   amount: string;
   method: string;
@@ -32,7 +34,7 @@ export interface LoanDraft {
   repayments: RepaymentDraft[];
 }
 
-export const emptyRepayment = (): RepaymentDraft => ({ date: '', amount: '', method: 'cash', note: '' });
+export const emptyRepayment = (id: number): RepaymentDraft => ({ id, date: '', amount: '', method: 'cash', note: '' });
 
 export const emptyDraft = (): LoanDraft => ({
   memberId: null,
@@ -94,18 +96,19 @@ export function toRequest(d: LoanDraft, currency: string | undefined): { body?: 
 const blankRepayment = (r: RepaymentDraft): boolean => r.date.trim() === '' && r.amount.trim() === '' && r.note.trim() === '';
 
 /**
- * Problems named by the request's own rows, as `toRequest` and the server name them, by the rows on the screen instead: a blank row is
- * not sent, so the second row on the screen may be `repayments[0]` of the request (issue #1407: Check goes to the box that is wrong).
+ * Problems named by the request's own rows, as `toRequest` and the server name them, by the `id` of the rows on the screen instead: a
+ * blank row is not sent, so the second row on the screen may be `repayments[0]` of the request (issue #1407: Check goes to the box that
+ * is wrong). `rows` are the rows the request was made from.
  */
 export function onScreenRows(problems: Record<string, string>, rows: readonly RepaymentDraft[]): Record<string, string> {
-  const sent = rows.flatMap((r, i) => (blankRepayment(r) ? [] : [i]));
+  const sent = rows.flatMap((r) => (blankRepayment(r) ? [] : [r.id]));
   return Object.fromEntries(Object.entries(problems).map(([key, words]) => [key.replace(/^repayments\[(\d+)\]/, (all, i) => (sent[Number(i)] === undefined ? all : `repayments[${sent[Number(i)]}]`)), words]));
 }
 
 /** The boxes of the form from top to bottom, by the server's field names. */
 export const fieldOrder = (d: LoanDraft): string[] => [
   'member_id', 'product_id', 'principal_minor', 'disbursement_date', 'term_count', 'agreed_total_minor', 'register_ref',
-  ...d.repayments.flatMap((_, i) => [`repayments[${i}].value_date`, `repayments[${i}].amount_minor`, `repayments[${i}].payment_method_key`, `repayments[${i}].note`]),
+  ...d.repayments.flatMap(({ id }) => [`repayments[${id}].value_date`, `repayments[${id}].amount_minor`, `repayments[${id}].payment_method_key`, `repayments[${id}].note`]),
 ];
 
 /** The go-live date and where it comes from, in plain words. */

@@ -988,25 +988,26 @@ export const ownTwoStepPage: Tour = {
 // Existing loans from a paper register (issue #466, ADR-071): the form with its check, and the CSV import.
 export const existingLoansPage: Tour = {
   id: 'page-existing-loans',
-  version: 1,
+  // Version 2 follows the page of a phone from top to bottom (issue #1407).
+  version: 2,
   title: 'This page: existing loans',
   audience: (me) => lendingTenant(me) && held(me, BRING_IN),
   autoStart: false,
   page: '/staff/lending/existing-loans',
   steps: [
     {
-      id: 'go-live',
-      target: 'existing-go-live',
-      module: 'lending',
-      title: 'Only loans from before go-live',
-      body: 'A loan given out before your go-live date comes in here with its real date. No penalty is charged for the time before.',
-    },
-    {
       id: 'form',
       target: 'existing-form',
       module: 'lending',
       title: 'The loan as the register shows it',
       body: 'Find the member and pick the product. Type the amount lent and the date it was given out. Then add each repayment received.',
+    },
+    {
+      id: 'go-live',
+      target: 'existing-go-live',
+      module: 'lending',
+      title: 'Only loans from before go-live',
+      body: 'A loan given out before your go-live date comes in here with its real date. No penalty is charged for the time before.',
     },
     {
       id: 'check',
@@ -1016,18 +1017,18 @@ export const existingLoansPage: Tour = {
       body: 'Check shows the schedule, what is still owed, the next due date and the days overdue. Nothing is saved until you record it.',
     },
     {
-      id: 'waiting',
-      target: 'existing-waiting',
-      module: 'lending',
-      title: 'A second person approves',
-      body: 'A recorded loan waits here until someone else approves it in the approvals inbox. Until then it counts nowhere.',
-    },
-    {
       id: 'import',
       target: 'existing-import-link',
       module: 'lending',
       title: 'Many loans at once',
       body: 'Tap here to bring in a whole register from a CSV file.',
+    },
+    {
+      id: 'waiting',
+      target: 'existing-waiting',
+      module: 'lending',
+      title: 'A second person approves',
+      body: 'A recorded loan waits here until someone else approves it in the approvals inbox. Until then it counts nowhere.',
     },
   ],
 };

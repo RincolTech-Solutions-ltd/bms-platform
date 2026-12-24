@@ -118,6 +118,19 @@ describe('where the bar stands (issue #1407)', () => {
     first.unmount();
     expect(one()).toBe(false);
   });
+
+  it('keeps its height on the page when the other of two goes', () => {
+    const style = window.getComputedStyle;
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((el) => (el.classList.contains('action-bar') ? ({ position: 'sticky' } as CSSStyleDeclaration) : style(el)));
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) { return { height: this.dataset.testid === 'tall' ? 120 : 72 } as DOMRect; });
+    const height = () => document.documentElement.style.getPropertyValue('--bottom-bar');
+    const first = render(<ActionBar><button type="button">Test save 1</button></ActionBar>);
+    const second = render(<ActionBar testId="tall"><button type="button">Test save 2</button></ActionBar>);
+    second.unmount();
+    expect(height()).toBe('72px');
+    first.unmount();
+    expect(height()).toBe('');
+  });
 });
 
 describe('adding an item', () => {

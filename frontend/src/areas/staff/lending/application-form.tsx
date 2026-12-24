@@ -356,9 +356,10 @@ export function ApplicationForm({ loan: loaded, memberId }: Props) {
             if (theirs) setDraft((d) => ({ ...d, [key]: moved.now[key] }));
           }} />
       )}
+      {/* By how the form was opened, not `editing`: the draft is made in the middle of sending, and the pressed button must stay. */}
       <SaveBar label="Send for appraisal" busy={busy} blocked={held} tourId="application-send"
         unblock={clashes.length > 0 && <button type="button" className="btn-sm" onClick={() => showChoice('af')}>Show the choice</button>}
-        cancel={phone && !editing ? undefined : editing ? <Link to="/staff/lending/loans/$loanId" params={{ loanId: base?.id ?? '' }} className="btn btn-ghost">Cancel</Link> : <Link to="/staff/lending" className="btn btn-ghost">Cancel</Link>} />
+        cancel={phone && !loaded ? undefined : editing ? <Link to="/staff/lending/loans/$loanId" params={{ loanId: base?.id ?? '' }} className="btn btn-ghost">Cancel</Link> : <Link to="/staff/lending" className="btn btn-ghost">Cancel</Link>} />
     </form>
   );
 }

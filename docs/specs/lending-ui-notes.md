@@ -226,8 +226,11 @@ report "Loan portfolio outstanding" beside "Portfolio at risk and ageing".
 
 ## Existing loans on a phone (issue #1407)
 
-- The member comes first; the go-live note stands under the date it is about, and Import many loans after the form. The save bar has **Check**, and
-  once a check has answered, **Record and send for approval**, with a plain Check above the answer. The second tap of a double tap records nothing.
+- The member comes first; the go-live note stands under the date it is about, and Import many loans after the form. The save bar has **Check**,
+  also after it has answered, plain then. **Record and send for approval** stands under the answer, so a second tap on Check only checks again, and
+  it does nothing for the first second after the answer is drawn (`aria-disabled`, so it keeps the focus).
+- An answer is kept with the request it was given for: figures changed since, also while the check was out, take Record away, and Record sends
+  the request that was checked. What the server said of an earlier try goes when the next one starts.
 - The day of an old loan is never folded to Today: it is always an earlier one.
 - What is wrong shows under its own box, a server's refusal too. A repayment row left blank is not sent, so the server's row number is mapped back
-  to the row on the screen (`onScreenRows`).
+  to the row on the screen (`onScreenRows`), by the row's own `id`, so removing a repayment takes its words with it.

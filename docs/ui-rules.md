@@ -673,6 +673,7 @@ back to what opened it.
     and 6px to its box, on the page's own background; a form built of stacks takes `form-flow`. **An amount is said to be wrong** once the person leaves the box or presses Save (`useLeftBox`), never as the
     form opens; a wrong box carries `data-needed` from the start, so the first press of Save takes the person to it. **A note reads top to bottom**, its words in one flow and its buttons under them (`.alert` in `feedback.css`, issue #1129).
     **Leaving a box by pressing Save says nothing until the press
-    has ended** (`useSavePress`, `app/ui/save-press.ts`), or the words would move the button from under the finger; the loan forms do the same through `useFormErrors`.
+    has ended** (`useSavePress`, `app/ui/save-press.ts`), or the words would move the button from under the finger; New loan application, Register collateral and
+    Existing loans do the same through `useFormErrors` (`form.press` on the form); the other loan forms do not yet (issue #1488).
     The help has the same bar (`HELP_SCREEN`): an answer starts with its words, and asking stands under them. The way to other pages (Past usage and damage, Adding many, What I owe suppliers) stands after the form.
     `layout/shop-lists.layout.test.ts` measures them all.

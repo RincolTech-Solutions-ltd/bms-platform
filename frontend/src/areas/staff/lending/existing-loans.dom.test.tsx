@@ -76,6 +76,13 @@ function mount(node: ReactElement, me: Me = manager) {
 
 const type = (label: RegExp | string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
+/** Record, once the answer has stood long enough to be read. */
+async function recordReady() {
+  const button = await screen.findByRole('button', { name: 'Record and send for approval' });
+  await waitFor(() => expect(button.getAttribute('aria-disabled')).toBeNull(), { timeout: 3000 });
+  return button;
+}
+
 async function fillTheLoan() {
   type(/^Find the member/, 'Borrower 21');
   fireEvent.click(await screen.findByRole('button', { name: /Test Borrower 21/ }, { timeout: 3000 }));
@@ -127,7 +134,7 @@ describe('recording an existing loan', () => {
     expect(screen.queryByRole('button', { name: /Record and send/ })).toBeNull();
     type(/^Amount paid/, '520,000');
     fireEvent.click(screen.getByRole('button', { name: 'Check' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Record and send for approval' }));
+    fireEvent.click(await recordReady());
     await screen.findByText(/Recorded LN000101/);
     expect(api.record).toHaveBeenCalledTimes(1);
     expect(vi.mocked(api.record).mock.calls[0]?.[1]).toMatch(/^[0-9a-f-]{36}$/);
@@ -147,6 +154,63 @@ describe('recording an existing loan', () => {
     await screen.findByText(/Record a new loan the usual way/);
     expect(screen.getByLabelText(/^Date the money was given out/).getAttribute('aria-invalid')).toBe('true');
     expect(screen.queryByRole('button', { name: /Record and send/ })).toBeNull();
+  });
+
+  it('clears what the server said when a check passes, also when another box was the one to correct', async () => {
+    const check = vi.fn(async () => preview).mockRejectedValueOnce(new ExistingLoanError('Refused.', 422, 'validation', { agreed_total_minor: 'Less than was repaid.' }));
+    mount(<ExistingLoanForm api={fakeApi({ check })} />);
+    await fillTheLoan();
+    type(/^Amount the borrower agreed/, '1,300,000');
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }));
+    await screen.findByText('Less than was repaid.');
+    expect(screen.getByText(/^Some entries need a look/)).toBeTruthy();
+    type(/^Amount paid/, '500,000');
+    await new Promise((r) => setTimeout(r, 20));
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }));
+    await screen.findByText('What it would be');
+    expect(screen.queryByText('Less than was repaid.')).toBeNull();
+    expect(screen.queryByText(/^Some entries need a look/)).toBeNull();
+    expect(screen.getByLabelText(/^Amount the borrower agreed/).getAttribute('aria-invalid')).toBeNull();
+  });
+
+  it('offers Record only for the figures the answer was given for, and records those', async () => {
+    let answer: (loan: ExistingLoan) => void = () => undefined;
+    const api = fakeApi({ check: vi.fn(() => new Promise<ExistingLoan>((done) => { answer = done; })) });
+    mount(<ExistingLoanForm api={api} />);
+    await fillTheLoan();
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }));
+    await waitFor(() => expect(api.check).toHaveBeenCalledTimes(1));
+    // The amount is changed while the check is still out.
+    type(/^Amount lent/, '9,000,000');
+    answer(preview);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Check' }).getAttribute('aria-busy')).toBeNull());
+    expect(screen.queryByText('What it would be')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Record and send/ })).toBeNull();
+    // Put back, they are the figures that were checked.
+    type(/^Amount lent/, '1,200,000');
+    fireEvent.click(await recordReady());
+    await screen.findByText(/Recorded LN000101/);
+    expect(vi.mocked(api.record).mock.calls[0]?.[0]).toEqual(vi.mocked(api.check).mock.calls[0]?.[0]);
+  });
+
+  it('takes what the server said of a repayment away with it, and leaves the words of the others where they were', async () => {
+    const check = vi.fn(async () => { throw new ExistingLoanError('Refused.', 422, 'validation', { 'repayments[0].value_date': 'After go-live.', 'repayments[1].amount_minor': 'More than was owed.' }); });
+    mount(<ExistingLoanForm api={fakeApi({ check })} />);
+    await fillTheLoan();
+    fireEvent.click(screen.getByRole('button', { name: 'Add a repayment' }));
+    fireEvent.change(screen.getAllByLabelText(/^Date paid/)[1] as HTMLElement, { target: { value: '2026-03-15' } });
+    fireEvent.change(screen.getAllByLabelText(/^Amount paid/)[1] as HTMLElement, { target: { value: '9,000,000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }));
+    await screen.findByText('After go-live.');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Remove this repayment' })[0] as HTMLElement);
+    expect(screen.queryByText('After go-live.')).toBeNull();
+    expect(screen.getByLabelText(/^Date paid/).getAttribute('aria-invalid')).toBeNull();
+    expect(screen.getByLabelText(/^Amount paid/).getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByText('More than was owed.')).toBeTruthy();
+    // A new row starts clean.
+    fireEvent.click(screen.getByRole('button', { name: 'Remove this repayment' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add a repayment' }));
+    expect(screen.getByLabelText(/^Amount paid/).getAttribute('aria-invalid')).toBeNull();
   });
 
   it('sends nothing while an entry cannot be right', async () => {
@@ -266,12 +330,7 @@ describe('recording an existing loan on a phone (issue #1407)', () => {
       pressSave(check());
       const answer = await screen.findByText('What it would be');
       expect(document.activeElement?.contains(answer)).toBe(true);
-      const record = screen.getByRole('button', { name: 'Record and send for approval' });
-      // The second tap of a double tap on Check lands where Record now stands: it records nothing.
-      fireEvent.click(record, { detail: 2 });
-      expect(api.record).not.toHaveBeenCalled();
-      await new Promise((r) => setTimeout(r, 20));
-      fireEvent.click(record, { detail: 1 });
+      fireEvent.click(await recordReady());
       await screen.findByText(/Recorded LN000101/);
       // The next loan starts on a clean form, with nothing said to be wrong.
       expect(screen.queryByRole('alert')).toBeNull();
@@ -284,6 +343,36 @@ describe('recording an existing loan on a phone (issue #1407)', () => {
     expect(phone.record).toEqual(phone.check);
     vi.unstubAllGlobals();
     expect(phone).toEqual(await run());
+  });
+
+  it('records nothing by a tap right after the answer, and keeps Check where it was pressed', async () => {
+    const api = fakeApi();
+    mount(<ExistingLoanForm api={api} />);
+    await fillTheLoan();
+    const pressed = check();
+    pressSave(pressed);
+    const answer = await screen.findByText('What it would be');
+    // What stands under the finger is still Check, in the bar; Record comes after the answer, outside the bar.
+    expect(check()).toBe(pressed);
+    expect(pressed.closest('.action-bar')).toBeTruthy();
+    const record = screen.getByRole('button', { name: 'Record and send for approval' });
+    expect(record.closest('.action-bar')).toBeNull();
+    expect(answer.compareDocumentPosition(record) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // An ordinary single tap, as a phone may report the second one, and a press from the keyboard.
+    fireEvent.click(record, { detail: 1 });
+    await new Promise((r) => setTimeout(r, 300));
+    fireEvent.click(record, { detail: 1 });
+    fireEvent.click(record, { detail: 0 });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(api.record).not.toHaveBeenCalled();
+    // It can be reached all the while, and a moment later a keyboard or a screen reader (a click with no pointer) records.
+    expect((record as HTMLButtonElement).disabled).toBe(false);
+    record.focus();
+    await recordReady();
+    expect(document.activeElement).toBe(record);
+    fireEvent.click(record, { detail: 0 });
+    await screen.findByText(/Recorded LN000101/);
+    expect(api.record).toHaveBeenCalledTimes(1);
   });
 
   it('says a dropped check may be tried again, since it saves nothing', async () => {

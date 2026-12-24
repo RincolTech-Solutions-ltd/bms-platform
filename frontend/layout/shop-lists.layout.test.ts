@@ -225,6 +225,23 @@ const FORMS = [
   { name: 'Register collateral', page: 'new-collateral', file: 'loan-pages' },
   { name: 'Existing loans', page: 'existing', amount: '#el-principal-minor', file: 'loan-pages' },
 ];
+// The one bar is held to the bottom of the screen on pages that are no form too: their last words can be read over it.
+it.each([
+  ['Orders', 'shop-lists.html?page=orders'],
+  ['an import', 'import-screens.html?screen=run'],
+])('leaves nothing under the bar at the end of a page that is no form: %s', async (_name, path) => {
+  for (const [width, height, font] of [[412, 915, 1], [360, 760, 2]] as const) {
+    const page = await browser.newPage({ viewport: { width, height }, hasTouch: true, isMobile: true });
+    await openLayout(page, `layout/${path}&font=${font}`, page.locator('.action-bar').first());
+    await settle(page.locator('main'));
+    expect(await page.locator('.action-bar').evaluate((b) => getComputedStyle(b).position)).toBe('fixed');
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const last = await page.evaluate(() => Math.max(...[...document.querySelectorAll('main *')].filter((e) => !e.closest('.action-bar, .visually-hidden') && e.checkVisibility()).map((e) => e.getBoundingClientRect().bottom)));
+    expect(last, `the end of the page over the bar at ${width}`).toBeLessThanOrEqual((await page.locator('.action-bar').boundingBox())?.y ?? 0);
+    await page.close();
+  }
+});
+
 const FIRST_BOX = 'main :is(input, select, textarea, .ip-open)';
 
 describe.each(FORMS)('$name', ({ name, page: form, amount, file = 'shop-lists' }: { name: string; page: string; amount?: string; file?: string }) => {

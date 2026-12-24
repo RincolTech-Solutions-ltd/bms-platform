@@ -24,6 +24,8 @@ export interface FormErrors {
   attempt(order: readonly string[]): boolean;
   /** The server refused: shows its field messages and moves focus to the first (in `order`). */
   refuse(fields: FieldMessages, order: readonly string[]): void;
+  /** What was sent is being asked again, or was right: what the server said before goes, on every box. */
+  accept(): void;
   /** How many entries are marked wrong right now. */
   count(order: readonly string[]): number;
   idOf(name: string): string;
@@ -78,6 +80,7 @@ export function useFormErrors(problems: FieldMessages, prefix: string): FormErro
       const name = first(fields, order);
       if (name !== undefined) setFocus((f) => ({ id: idOf(name), n: (f?.n ?? 0) + 1 }));
     },
+    accept: () => setServer({}),
     // Only the entries marked on the screen: an empty new form, not yet tried, says nothing is wrong (walkthrough slice 3, #1197).
     count: (order) => order.filter((n) => server[n] || ((attempted || touched.has(n)) && problems[n])).length,
   };
