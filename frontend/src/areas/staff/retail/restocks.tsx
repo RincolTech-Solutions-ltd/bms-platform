@@ -1,8 +1,9 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { OnlineOnly } from '../../../offline/keep-entry';
-import { Link, createLazyRoute, getRouteApi, useNavigate } from '@tanstack/react-router';
-import { Card, ListRow, RowChevron, RowList } from '../../../app/ui/ListRow';
+import { createLazyRoute, getRouteApi, useNavigate } from '@tanstack/react-router';
+import { Card, ListRow, RowList } from '../../../app/ui/ListRow';
 import { EmptyState } from '../../../app/ui/EmptyState';
+import { FoldedRow, FoldedRows } from '../../../app/ui/FoldedRow';
 import { KeyFigure } from '../../../app/ui/KeyFigure';
 import { PageColumns } from '../../../app/ui/PageFrame';
 import { PeriodButton, shortRange } from '../../../app/ui/ReportHead';
@@ -17,9 +18,8 @@ import { showDate } from './maths';
 import { holdsAt, PURCHASE_CREATE } from './permissions';
 import { ReceiptPhoto } from './receipt-photo';
 import { alreadyVoided, listIsStale, quantityWords, stateOf, voidReasonOf, MIN_VOID_REASON } from './restock-correct-state';
-import { Gate, Problem, Success, money, useBranchView, useProfitAccess } from './ui';
+import { Gate, Problem, Success, money, useBranchView, useIsPhone, useProfitAccess } from './ui';
 import { ItemLink } from './screen-link';
-import { DeliveryWorth } from './restock';
 import { ListGroupBy, ViewSwitch, useListView } from './list-chain';
 import { PURCHASE_ALL, PURCHASE_NAMES, PURCHASE_ORDER, listUser, restocksWord, withoutShop } from './list-chain-state';
 import { useRestockVariantLevel } from './catalogue-variants';
@@ -29,7 +29,6 @@ import { WORDS } from '../../../app/glossary';
 import { ReportToolsSlot } from '../../../app/ui/PeriodPicker';
 import { ExportButton } from '../../../app/ui/ExportButton';
 import { Hint } from '../../../app/ui/Hint';
-import { Amounts } from '../../../components/Amounts';
 
 // Past restocks (issue #351, ADR-044): every restock, newest first, a voided one marked and never deleted. A restock entered with a
 // wrong quantity, price, unit or supplier is corrected here: "Correct this restock" voids it (the stock, the books and the prices go
@@ -92,53 +91,72 @@ export function CorrectPanel({ purchase, onDone, onCancel }: { purchase: Purchas
   );
 }
 
+/** One purchase, in the shape of one sale (issue #1509): what it came to, from whom, when and how it was paid, the items, then the rest. */
 export function RestockCard({ purchase, supplier, onDone }: { purchase: Purchase; supplier?: string; onDone: (message: string | null) => void }) {
   const { me } = useStaff();
   const navigate = useNavigate();
-  const [open, setOpen] = useState(false);
+  const phone = useIsPhone();
+  const today = businessToday();
   const voided = purchase.status === 'voided';
+  const lines = purchase.lines ?? [];
   // Issue #821: the server sends the worth only to someone who may read profit; nothing is worked out here for anyone else.
   // A voided delivery will never sell, so it shows its total alone, as the server sends it (review of #850).
   // A null worth: an item has no selling price yet, which the server says with has_unpriced_items.
   const worth = !useProfitAccess() || voided ? undefined : purchase.has_unpriced_items ? null : purchase.sell_worth_minor;
+  const profit = typeof worth === 'number' ? worth - (purchase.total_minor ?? 0) : 0;
   // A scoped caller's copy hides the other branches the restock touched (`partial`): the server would refuse the void with 403.
   const mayVoid = purchase.partial !== true && branchesOf(purchase).every((b) => holdsAt(me, PURCHASE_CREATE, b));
+  const paidBy = PAYMENT[purchase.payment_method ?? ''] ?? purchase.payment_method ?? '';
+  const day = purchase.purchased_on ?? '';
+  const from = [supplier ? `From ${supplier}` : 'No supplier', day && shortRange(day, day, today), paidBy].filter(Boolean).join(', ');
+  // The amount of each item, when the server sent it for all of them.
+  const sums = lines.length > 0 && lines.every((l) => l.line_total_minor !== undefined);
   return (
-    <li className="rt-card" data-testid="restock-card">
-      <p>
-        <strong>{purchase.purchase_no}</strong> <span className={voided ? 'badge badge-warning' : 'badge badge-info'}>{stateOf(purchase)}</span>
-      </p>
-      <p className="hint">
-        Bought {showDate(purchase.purchased_on)} from {supplier || 'no supplier'}, {PAYMENT[purchase.payment_method ?? ''] ?? purchase.payment_method}.<Amounts>{worth === undefined ? ` Total ${money(purchase.total_minor ?? 0)}.` : ''}</Amounts>
-      </p>
-      <ul>
-        {(purchase.lines ?? []).map((l) => (
-          <li key={l.id}>
-            <ItemLink productId={l.product_id}>{l.description}</ItemLink>: {quantityWords(l)}
-          </li>
-        ))}
-      </ul>
-      {worth !== undefined && <DeliveryWorth paid={purchase.total_minor ?? 0} worth={worth} label={`Purchase ${purchase.purchase_no ?? ''}`} />}
+    <section aria-label="Purchase" className="sale-detail" data-testid="restock-card">
+      {/* The amount is sent only to a person who may see buying prices. */}
+      {purchase.total_minor === undefined ? <p className="hint">{from}</p> : <KeyFigure label="Total" covers="one record" value={money(purchase.total_minor)} note={from} />}
       {/* Issue #830: an edited delivery names the one it replaces, which stays in this list marked Voided. */}
       {purchase.note && <p className="hint" data-testid="purchase-note">{purchase.note}</p>}
-      <ReceiptPhoto kind="delivery" recordId={purchase.id} has={purchase.has_receipt_photo} canAdd={!voided && holdsAt(me, PURCHASE_CREATE, undefined)} />
       {voided && (
         <p className="hint" data-testid="void-note">
           Voided {showDate(purchase.voided_on)}. Reason: {purchase.void_reason}
         </p>
       )}
-      {!voided && !open && mayVoid && (
+      <div className="table-wrap" tabIndex={0}><table>
+        <thead><tr><th>Item</th>{!phone && <th className="num">Qty</th>}{sums && <th className="num">Total</th>}</tr></thead>
+        <tbody>
+          {lines.map((l) => (
+            <tr key={l.id}>
+              <td><ItemLink productId={l.product_id}>{l.description}</ItemLink>{phone && <><br /><span className="hint">{quantityWords(l)}</span></>}</td>
+              {!phone && <td className="num">{quantityWords(l)}</td>}
+              {sums && <td className="num">{money(l.line_total_minor ?? 0)}</td>}
+            </tr>
+          ))}
+        </tbody>
+      </table></div>
+      {typeof worth === 'number' && (
+        <div className="table-wrap facts-table" data-testid="delivery-worth"><table aria-label={`What purchase ${purchase.purchase_no ?? ''} is worth`}>
+          <tbody>
+            <tr><td>Should sell for</td><td className="num">{money(worth)}</td></tr>
+            <tr><td>{profit < 0 ? 'Expected loss' : 'Expected profit'}</td><td className="num">{money(Math.abs(profit))}</td></tr>
+          </tbody>
+        </table></div>
+      )}
+      {worth === null && <p className="hint" data-testid="unpriced-note">Some items have no selling price yet.</p>}
+      <ReceiptPhoto kind="delivery" recordId={purchase.id} has={purchase.has_receipt_photo} canAdd={!voided && holdsAt(me, PURCHASE_CREATE, undefined)} />
+      {!voided && mayVoid && (
         <OnlineOnly what="Changing or correcting a saved delivery">
-        <p className="cluster">
-          {/* Issue #830: the old app's Edit opens the Buy stock form filled in; saving goes through the same void and enters it again. */}
-          <button type="button" className="btn-sm" onClick={() => void navigate({ to: '/staff/retail/restock', search: { edit: purchase.id } as never })} aria-label={`Edit delivery ${purchase.purchase_no}`}>Edit</button>
-          <button type="button" className="btn-sm" onClick={() => setOpen(true)} aria-label={`Correct purchase ${purchase.purchase_no}`}>Correct this purchase</button>
-        </p>
+          <FoldedRows label="Change this purchase">
+            {/* Issue #830: the old app's Edit opens the Buy stock form filled in; saving goes through the same void and enters it again. */}
+            <ListRow title="Edit this purchase" meta="Opens Buy stock with it filled in" onClick={() => void navigate({ to: '/staff/retail/restock', search: { edit: purchase.id } as never })} />
+            <FoldedRow label="Correct this purchase">
+              {(close) => <CorrectPanel purchase={purchase} onDone={(m) => { close(); onDone(m); }} onCancel={close} />}
+            </FoldedRow>
+          </FoldedRows>
         </OnlineOnly>
       )}
       {!voided && !mayVoid && <p className="hint">Only someone who manages every branch this purchase touched can correct it.</p>}
-      {!voided && open && <CorrectPanel purchase={purchase} onDone={(m) => { setOpen(false); onDone(m); }} onCancel={() => setOpen(false)} />}
-    </li>
+    </section>
   );
 }
 
@@ -282,8 +300,8 @@ export function RestocksPage() {
 
 export const Route = createLazyRoute('/staff/retail/restocks')({ component: RestocksPage });
 
-// JUSTIFICATION-A3: a supplier's deliveries open one purchase (issue #820); the page is the list's own card, read by id.
-/** One purchase on its own page, the card of the list with its Edit and Correct this purchase. */
+// JUSTIFICATION-A3: a supplier's deliveries open one purchase (issue #820), read by id.
+/** One purchase on its own page: its number is the title, with Voided or Recorded beside it. */
 export function PurchasePage({ purchaseId }: { purchaseId: string }) {
   const [message, setMessage] = useState<string | null>(null);
   const purchase = useQuery({ queryKey: ['retail', 'restocks', 'one', purchaseId], queryFn: () => retail.getPurchase(purchaseId) });
@@ -292,21 +310,21 @@ export function PurchasePage({ purchaseId }: { purchaseId: string }) {
   useCrumbLabel(p?.purchase_no ? `Purchase ${p.purchase_no}` : undefined);
   const supplier = (suppliers.data ?? []).find((s) => s.id === p?.supplier_id);
   return (
-    <Gate screen="restock" title={p?.purchase_no ? `Purchase ${p.purchase_no}` : 'Purchase'}>
+    <Gate screen="restock" title={p?.purchase_no ? `Purchase ${p.purchase_no}` : 'Purchase'} tag={p && <span className={p.status === 'voided' ? 'badge badge-warning' : 'badge badge-info'}>{stateOf(p)}</span>}>
       {message && <Success>{message}</Success>}
       {purchase.isPending && <p className="loading">Loading</p>}
       <Problem error={purchase.error} />
-      <ul style={{ listStyle: 'none', padding: 0 }} data-tour="purchase-card">
+      <div data-tour="purchase-card">
         {p && <RestockCard purchase={p} supplier={supplier?.name} onDone={setMessage} />}
-      </ul>
-      <p data-tour="purchase-links">
-        {supplier?.id && (
-          <Link className="link-row" to="/staff/retail/catalogue/suppliers/$supplierId" params={{ supplierId: supplier.id }}>
-            {`More from ${supplier.name}`}<RowChevron />
-          </Link>
-        )}
-        <Link className="link-row" to="/staff/retail/restocks">{WORDS.pastPurchases}<RowChevron /></Link>
-      </p>
+      </div>
+      <div data-tour="purchase-links">
+        <Card>
+          <RowList label="More purchases">
+            {supplier?.id && <ListRow title={`More from ${supplier.name}`} to={`/staff/retail/catalogue/suppliers/${supplier.id}`} />}
+            <ListRow title={WORDS.pastPurchases} to="/staff/retail/restocks" />
+          </RowList>
+        </Card>
+      </div>
     </Gate>
   );
 }

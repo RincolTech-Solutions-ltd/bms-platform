@@ -84,11 +84,31 @@ describe('what customers owe (issue #1509)', () => {
     expect(late.textContent).toContain('UGX 60,000');
     expect(late.textContent).toContain('UGX 40,000 of it is late');
     expect((await row(/^Test Buyer Soon /)).textContent).toContain('In 4 days');
-    // The late ones stand first, under their own heading and the server's total for all of them.
+    // The late ones stand first, under their own heading.
     const names = [...document.querySelectorAll('.sales-list .list-row-title')].map((t) => t.textContent);
     expect(names).toEqual(['Test Buyer Late', 'Test Buyer Soon', 'Test Buyer Later']);
-    expect(document.querySelector('.sales-list')?.textContent).toContain('UGX 1,400,000');
+    // Each heading counts its customers. It says no sum: a row can owe more than the part of it that is late.
+    const list = document.querySelector('.sales-list')?.textContent ?? '';
+    expect(list).toContain('Late, 21 customers');
+    expect(list).toContain('Not due yet, 59 customers');
+    expect(list).not.toContain('UGX 1,400,000');
     expect(buyers.mock.calls[0]?.[0]).toMatchObject({ branchId: me.branches?.[0]?.id });
+  });
+
+  it('exports the customers the chip on screen shows', async () => {
+    const { exportsClient } = await import('../../../app/ui/ExportButton');
+    const run = { id: 'run-1', export_key: 'retail.export.credit_sales', format: 'xlsx', status: 'queued', file_name: 'Credit sales.xlsx' };
+    const create = vi.spyOn(exportsClient, 'create').mockResolvedValue(run);
+    vi.spyOn(exportsClient, 'get').mockResolvedValue(run);
+    show();
+    await row(/^Test Buyer Late /);
+    fireEvent.click(screen.getByRole('radio', { name: /^Due soon/ }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Test Buyer Late / })).toBeNull());
+    fireEvent.click(await screen.findByRole('button', { name: 'Export' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Excel/ }));
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    expect(JSON.stringify(create.mock.calls[0])).toContain('"due":"soon"');
+    vi.restoreAllMocks();
   });
 
   it('has a chip for when it is due with how many customers, asks the server for that part and goes on from its offset', async () => {

@@ -81,7 +81,9 @@ async function openFromTheList(router: ReturnType<typeof app>) {
   const before = await trail();
   fireEvent.click(await screen.findByRole('button', { name: /^Open the sale of .* to Test Buyer Two$/ }));
   await at(router, `/staff/retail/sales/${SALE}`);
-  await screen.findByRole('button', { name: 'See all sales' });
+  await screen.findByRole('heading', { name: /^Sale S-/ });
+  // All sales opened it: Back goes to the list, so no button says so.
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'See all sales' })).toBeNull());
   return before;
 }
 
@@ -101,7 +103,9 @@ describe('See all sales on the sale page, through the real routes', () => {
     await at(router, `/staff/retail/items/${ITEM}`);
     router.history.back();
     await at(router, `/staff/retail/sales/${SALE}`);
-    fireEvent.click(await screen.findByRole('button', { name: 'See all sales' }));
+    await screen.findByRole('heading', { name: /^Sale S-/ });
+    expect(screen.queryByRole('button', { name: 'See all sales' })).toBeNull();
+    router.history.back();
     await at(router, '/staff/retail/sales');
     expect(await trail()).toEqual(before);
   });

@@ -43,7 +43,7 @@ createRoot(document.getElementById('root') as HTMLElement).render(
       <StaffContext.Provider value={{ me, branch }}>
         <div className="app-shell"><div className="app-content">
           <main className="rt" data-testid="form"><RestockForm initial={draft} draftName="layout-delivery-worth" /></main>
-          <main className="rt" data-testid="list"><ul style={{ listStyle: 'none', padding: 0 }}><RestockCard purchase={purchase} supplier="Test Supplier 01 with a long name" onDone={() => undefined} /></ul></main>
+          <main className="rt" data-testid="list"><RestockCard purchase={purchase} supplier="Test Supplier 01 with a long name" onDone={() => undefined} /></main>
         </div></div>
       </StaffContext.Provider>
     </QueryClientProvider>

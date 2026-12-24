@@ -88,31 +88,30 @@ const only = () => screen.getByRole('button', { name: 'Void only' }) as HTMLButt
 describe('the restock card', () => {
   it('offers Correct this restock to someone who manages every branch it touched, and to nobody else', () => {
     screenOf(admin, <ul><RestockCard purchase={restock} supplier="Test Supplier 01" onDone={() => undefined} /></ul>);
-    expect(screen.getByRole('button', { name: 'Correct purchase RP00000001' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Correct this purchase' })).toBeTruthy();
     expect(screen.getByText(/Test Supplier 01/)).toBeTruthy();
     cleanup();
     const twoBranches: Purchase = { ...restock, lines: [{ ...(restock.lines?.[0] ?? {}), qty_by_branch: [{ branch_id: branch, qty: '10.000' }, { branch_id: other, qty: '10.000' }] }] };
     const oneBranch = { ...admin, permission_scopes: { ...admin.permission_scopes, 'retail.purchase.create': { all_branches: false, branch_ids: [branch] } } };
     screenOf(oneBranch, <ul><RestockCard purchase={twoBranches} onDone={() => undefined} /></ul>);
-    expect(screen.queryByRole('button', { name: 'Correct purchase RP00000001' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Correct this purchase' })).toBeNull();
     expect(screen.getByText(/Only someone who manages every branch/)).toBeTruthy();
     cleanup();
     screenOf(seller, <ul><RestockCard purchase={restock} onDone={() => undefined} /></ul>);
-    expect(screen.queryByRole('button', { name: /Correct restock/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Correct this purchase' })).toBeNull();
   });
 
   it('offers no button on a copy that hides other branches, since the server would refuse the void', () => {
     screenOf(admin, <ul><RestockCard purchase={{ ...restock, partial: true }} onDone={() => undefined} /></ul>);
-    expect(screen.queryByRole('button', { name: /Correct restock/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Correct this purchase' })).toBeNull();
     expect(screen.getByText(/Only someone who manages every branch/)).toBeTruthy();
   });
 
   it('shows a voided restock as voided with its reason and offers nothing', () => {
     const voided: Purchase = { ...restock, status: 'voided', voided_on: '2026-10-06', void_reason: 'Entered twenty, there were ten' };
     screenOf(admin, <ul><RestockCard purchase={voided} onDone={() => undefined} /></ul>);
-    expect(screen.getByText('Voided', { selector: 'span' })).toBeTruthy();
     expect(screen.getByTestId('void-note').textContent).toContain('Entered twenty, there were ten');
-    expect(screen.queryByRole('button', { name: /Correct restock/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Correct this purchase' })).toBeNull();
   });
 
   // Issue #1083 (review of #1082): the server names a saved line's unit only with the pack it was bought by (unit_id), an active

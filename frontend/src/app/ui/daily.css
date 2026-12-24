@@ -391,8 +391,9 @@
   }
 }
 
-/* What is done with a sale now and then stands apart from the sale. */
-.sale-detail + .ui-card {
+/* What is done with a sale or a purchase now and then stands apart from it. */
+.sale-detail + .ui-card,
+.sale-detail > .ui-card {
   margin-top: var(--space-4);
 }
 

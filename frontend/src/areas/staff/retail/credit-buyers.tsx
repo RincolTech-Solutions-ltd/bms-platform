@@ -143,12 +143,15 @@ export function CreditBuyers({ branchId, enabled, search, due, onDue, who, onWho
   const rows = query.isPlaceholderData ? [] : items;
   const late = rows.filter((b) => (b.days_left ?? 0) < 0);
   const rest = rows.filter((b) => (b.days_left ?? 0) >= 0);
-  const part = (label: string, minor: number, list: CreditDebtor[]) => list.length > 0 && (
-    <Card title={label} action={<span className="list-row-amount">{money(minor)}</span>}>
+  // The heading counts the customers and gives no sum: a late customer may owe money that is not late yet, so their sum is not the
+  // late amount above, and two late amounts read as a mistake. Each row says what they owe and how much of it is late.
+  const part = (label: string, count: number, list: CreditDebtor[]) => list.length > 0 && (
+    <Card title={`${label}, ${customersWord(count)}`}>
       <RowList label={label}>{list.map((b) => <BuyerRow key={b.key} buyer={b} onOpen={onWho} />)}</RowList>
     </Card>
   );
-  const restMinor = due === 'soon' ? answer?.soon?.owed_minor : due === 'later' ? answer?.later?.owed_minor : (answer?.soon?.owed_minor ?? 0) + (answer?.later?.owed_minor ?? 0);
+  const [soonBuyers, laterBuyers] = [answer?.soon?.buyers ?? 0, answer?.later?.buyers ?? 0];
+  const restBuyers = due === 'soon' ? soonBuyers : due === 'later' ? laterBuyers : soonBuyers + laterBuyers;
   const facts = (all?.buyers ?? 0) > 0 && (
     <Card title="When it is due">
       <RowList label="When it is due">
@@ -158,7 +161,7 @@ export function CreditBuyers({ branchId, enabled, search, due, onDue, who, onWho
   );
   return (
     <>
-      <ExportButton exportKey="retail.export.credit_sales" what="the credit sales on screen" params={{ branch_id: branchId ? [branchId] : undefined, buyer: search.term || undefined, owing: due === 'late' ? 'overdue' : 'owing' }} />
+      <ExportButton exportKey="retail.export.credit_sales" what="the credit sales on screen" params={{ branch_id: branchId ? [branchId] : undefined, buyer: search.term || undefined, due }} />
       <KeyFigure
         tour="credit-total"
         label="Customers owe you"
@@ -175,8 +178,8 @@ export function CreditBuyers({ branchId, enabled, search, due, onDue, who, onWho
               : <EmptyState text={due === 'all' ? 'No customer owes you now. A sale paid by Credit shows here until it is paid.' : due === 'late' ? 'Nothing is late.' : 'Nothing is due then.'} />
           ) : (
             <>
-              {part('Late', answer?.late?.owed_minor ?? 0, late)}
-              {part(due === 'soon' ? 'Due soon' : due === 'later' ? 'Later' : 'Not due yet', restMinor ?? 0, rest)}
+              {part('Late', lateBuyers, late)}
+              {part(due === 'soon' ? 'Due soon' : due === 'later' ? 'Later' : 'Not due yet', restBuyers, rest)}
             </>
           )}
           {query.hasNextPage && !query.isPlaceholderData && !offline && (

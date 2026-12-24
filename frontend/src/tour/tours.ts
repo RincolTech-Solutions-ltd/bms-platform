@@ -776,12 +776,12 @@ export const restocksPage: Tour = {
 // JUSTIFICATION-A3: a page tour for one purchase, opened from a supplier's deliveries (issue #820); no existing tour covers it.
 export const purchasePage: Tour = {
   id: 'page-purchase',
-  version: 1,
+  version: 2,
   audience: (me) => held(me, RESTOCK),
   autoStart: false,
   page: '/staff/retail/restocks/$purchaseId',
   steps: [
-    { id: 'purchase-card', target: 'purchase-card', module: 'retail', title: 'The purchase', body: 'When it was bought, from whom, how it was paid and the items. Tap Edit or Correct this purchase if it was entered wrongly.' },
+    { id: 'purchase-card', target: 'purchase-card', module: 'retail', title: 'The purchase', body: 'What it came to, from whom, when and how it was paid, then the items. If it was entered wrongly, tap Edit this purchase or Correct this purchase.' },
     { id: 'purchase-links', target: 'purchase-links', module: 'retail', title: 'More purchases', body: 'Tap the supplier to see everything bought from them, or Past purchases for all of them.' },
   ],
 };

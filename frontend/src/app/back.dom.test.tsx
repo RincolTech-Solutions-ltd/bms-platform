@@ -263,9 +263,9 @@ describe('a view parameter of a screen left behind (review of 01ace95)', () => {
     await screen.findByRole('heading', { name: 'Controls' });
     await router.navigate({ to: '/staff/retail/credit-sales', search: { sale: sale.id } as never });
     await at(router, '/staff/retail/credit-sales');
-    fireEvent.click(await screen.findByRole('button', { name: 'Back to the list' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'See all credit sales' }));
     await waitFor(() => expect(new URLSearchParams(window.location.search).get('sale')).toBeNull());
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Back to the list' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'See all credit sales' })).toBeNull());
   });
 });
 

@@ -16,7 +16,7 @@ import { StaffContext, useStaff } from '../context';
 import { CREDIT_WRITE_OFF, DOCUMENT_ISSUE, ENTRY_LOCATION, SALE_CREATE, SALE_RETURN, SALE_VOID, canIssueDocuments, canRankSellers, canUse, holdsAt } from './permissions';
 import { FoldedRow, FoldedRows } from '../../../app/ui/FoldedRow';
 import { KeyFigure } from '../../../app/ui/KeyFigure';
-import { ListRow } from '../../../app/ui/ListRow';
+import { Card, ListRow, RowList } from '../../../app/ui/ListRow';
 import { canWriteOff } from './sale-actions-state';
 import { ReceiptPhoto } from './receipt-photo';
 import { useEntryDistances, whereWords } from './entry-location';
@@ -189,7 +189,7 @@ export function SaleLinesTable({ rows, phone, extra }: {
 }
 
 /** A sale with its lines, what was paid and what is owed; profit only when the server sent it. */
-export function SaleDetail({ sale, today, branchName, children }: { sale: Sale; today: string; branchName?: string; /** What is done with the sale most, right under its amount (issue #1509): Record payment and Share receipt. */ children?: ReactNode }) {
+export function SaleDetail({ sale, today, branchName, titled = false, children }: { sale: Sale; today: string; branchName?: string; /** The page's own title is the sale's number and state (useSaleTitle). */ titled?: boolean; /** What is done with the sale most, right under its amount (issue #1509): Record payment and Share receipt. */ children?: ReactNode }) {
   const state = saleState(sale, today);
   const canProfit = useProfitAccess();
   const phone = useIsPhone();
@@ -217,9 +217,7 @@ export function SaleDetail({ sale, today, branchName, children }: { sale: Sale; 
   const due = sale.due_date ? `due ${shortRange(sale.due_date, sale.due_date, today)}` : 'no due date';
   return (
     <section aria-label="Sale" className="sale-detail">
-      <h2>
-        Sale {sale.sale_no} <span className={`badge badge-${state.tone}`}>{state.label}</span>
-      </h2>
+      {!titled && <h2>Sale {sale.sale_no} <span className={`badge badge-${state.tone}`}>{state.label}</span></h2>}
       {/* Issue #1509: a debt says what is left of it, any other sale its total. */}
       <KeyFigure
         label={owes ? 'Still owed' : 'Total'} covers="one record" value={money(owes ? owed : (sale.total_minor ?? 0))}
@@ -274,7 +272,24 @@ function MoreForSale({ sale, branchName }: { sale: Sale; branchName?: string }) 
   );
 }
 
-export function OpenSale({ id, onClose, page = false }: { id: string; onClose: () => void; /** The sale's own page (issue #336): it names its crumb, not adds one. */ page?: boolean }) {
+/** The title of a page that shows one sale (issue #1509): its number, with its state beside it. It reads the sale OpenSale loads. */
+export function useSaleTitle(id: string | null): { title: string; tag?: ReactNode } {
+  const sale = useQuery({ queryKey: ['retail', 'sale', id], queryFn: () => retail.getSale(id ?? ''), enabled: false }).data;
+  if (!id || !sale?.sale_no) return { title: 'Sale' };
+  const state = saleState(sale, businessToday());
+  return { title: `Sale ${sale.sale_no}`, tag: <span className={`badge badge-${state.tone}`}>{state.label}</span> };
+}
+
+export function OpenSale({ id, onClose, page = false, titled = page, leave }: {
+  id: string;
+  onClose: () => void;
+  /** The sale's own page (issue #336): it names its crumb, not adds one. */
+  page?: boolean;
+  /** The page's title is the sale (useSaleTitle), and Back closes it: no heading and no button for that here. */
+  titled?: boolean;
+  /** The words of the way to the list, for a person who came by a link and has no list to go back to. */
+  leave?: string;
+}) {
   const nameOf = useBranchName();
   const { me } = useStaff();
   const saleKey = ['retail', 'sale', id];
@@ -295,7 +310,7 @@ export function OpenSale({ id, onClose, page = false }: { id: string; onClose: (
   const noCopy = nothingSaved(sale, offline);
   return (
     <>
-      <button type="button" onClick={onClose} data-tour={page ? 'sale-page-back' : undefined}>{page ? 'See all sales' : 'Back to the list'}</button>
+      {!titled && <button type="button" onClick={onClose}>Back to the list</button>}
       <SavedReportNotice report="sales" />
       {noCopy ? <NothingSaved what="sale" /> : sale.isPending && <p className="loading">Loading</p>}
       {/* The server answers 404 for an unknown sale and for one at a branch this person may not read (SalesService.get). */}
@@ -305,7 +320,7 @@ export function OpenSale({ id, onClose, page = false }: { id: string; onClose: (
         !noCopy && <Problem error={shownError(sale)} />
       )}
       {sale.data && (
-        <SaleDetail sale={sale.data} today={businessToday()} branchName={nameOf(sale.data.branch_id)}>
+        <SaleDetail sale={sale.data} today={businessToday()} branchName={nameOf(sale.data.branch_id)} titled={titled}>
           {live && <PaySaleAction sale={sale.data} today={businessToday()} />}
           {live && <ShareReceipt sale={sale.data} folded second={sale.data.status === 'completed' && (sale.data.balance_minor ?? 0) > 0} />}
         </SaleDetail>
@@ -323,6 +338,7 @@ export function OpenSale({ id, onClose, page = false }: { id: string; onClose: (
           </ul>
         </section>
       )}
+      {leave && <Card><RowList><ListRow title={leave} onClick={onClose} tour={page ? 'sale-page-back' : undefined} /></RowList></Card>}
     </>
   );
 }
@@ -515,6 +531,10 @@ export function CreditSales() {
   const [due, setDue] = useAddressText<DueChoice>('due', 'all', (raw) => ['late', 'soon', 'later'].includes(raw));
   const [who, setWho] = useAddressText<string>('who', '');
   const [open, setOpen] = useOpenSale(all ? 'all' : (branchId ?? ''), '/staff/retail/credit-sales');
+  // A sale tapped here is closed by Back. One reached by a link has no list behind it, so it keeps a row to the list.
+  const tapped = useRef<string | null>(null);
+  const openHere = (id: string) => { tapped.current = id; setOpen(id); };
+  const saleTitle = useSaleTitle(open);
   const today = businessToday();
   const { me } = useStaff();
   // Only the levels remember where they stood: the list of buyers opens nothing by itself.
@@ -537,15 +557,15 @@ export function CreditSales() {
   const phone = useIsPhone();
   const figures = useRootFigures(filter, {}, (all || branchId !== null) && !flat && owing !== 'buyers');
   return (
-    <Gate screen="creditSales" title="Credit sales" head={!open && <><PickMenu title="Show" tour="credit-owing" picks={OWING} value={owing} onPick={setOwing} />{!phone && <ReportToolsSlot />}</>}>
+    <Gate screen="creditSales" title={open ? saleTitle.title : 'Credit sales'} tag={open ? saleTitle.tag : undefined} head={!open && <><PickMenu title="Show" tour="credit-owing" picks={OWING} value={owing} onPick={setOwing} />{!phone && <ReportToolsSlot />}</>}>
       {open ? (
-        <OpenSale id={open} onClose={() => setOpen(null)} />
+        <OpenSale id={open} onClose={() => setOpen(null)} titled leave={tapped.current === open ? undefined : 'See all credit sales'} />
       ) : owing === 'buyers' ? (
         <>
           <SavedReportNotice report="sales" />
           <CreditBuyers
             branchId={filter.branchId} enabled={all || branchId !== null} search={search} due={due} onDue={setDue} who={who} onWho={setWho}
-            onOpen={setOpen} onEverySale={() => setOwing('owing')} branchOf={all ? nameOf : undefined}
+            onOpen={openHere} onEverySale={() => setOwing('owing')} branchOf={all ? nameOf : undefined}
           />
         </>
       ) : (
@@ -554,7 +574,7 @@ export function CreditSales() {
           {/* Issue #1319 (ADR-196): the debts on screen, every one, the search masked in the file. */}
           {flat && <ExportButton exportKey="retail.export.credit_sales" what="the credit sales on screen" params={creditExport(undefined, {})} />}
           {flat ? (
-            <DaySales filter={{ ...filter, status: SUMMARY_STATUS }} today={today} credit onOpen={setOpen} branchOf={all ? nameOf : undefined} term={search.term} action={(s) => <PaySaleAction compact sale={s} today={today} />} />
+            <DaySales filter={{ ...filter, status: SUMMARY_STATUS }} today={today} credit onOpen={openHere} branchOf={all ? nameOf : undefined} term={search.term} action={(s) => <PaySaleAction compact sale={s} today={today} />} />
           ) : (
           <>
             <GroupBy chain={shown} levels={levels} onChange={view.setChain} />
@@ -562,8 +582,8 @@ export function CreditSales() {
               rootLabel="Credit sales" credit filter={filter} range={{}} chain={chain} view={view} enabled={all || branchId !== null}
               exporting={{ key: 'retail.export.credit_sales', what: 'the credit sales on screen', params: creditExport }}
               empty={search.term ? <NoResults term={search.term} onClear={search.clear} noun="credit sales" /> : undefined}
-              renderSales={(sel) => <DaySales range={sel} filter={salesFor({ ...filter, status: SUMMARY_STATUS }, sel)} today={today} credit onOpen={setOpen} branchOf={all ? nameOf : undefined} term={search.term} action={(s) => <PaySaleAction compact sale={s} today={today} />} />}
-              renderLines={(sel, group, only) => <SaleLines sel={sel} filter={salesFor({ ...filter, status: SUMMARY_STATUS }, sel)} group={group} products={only} onOpen={setOpen} />}
+              renderSales={(sel) => <DaySales range={sel} filter={salesFor({ ...filter, status: SUMMARY_STATUS }, sel)} today={today} credit onOpen={openHere} branchOf={all ? nameOf : undefined} term={search.term} action={(s) => <PaySaleAction compact sale={s} today={today} />} />}
+              renderLines={(sel, group, only) => <SaleLines sel={sel} filter={salesFor({ ...filter, status: SUMMARY_STATUS }, sel)} group={group} products={only} onOpen={openHere} />}
             />
           </>
           )}
