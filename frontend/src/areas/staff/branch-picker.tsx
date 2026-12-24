@@ -4,7 +4,7 @@ import type { Me } from '../../api/client';
 import { PLATFORM_BRAND, useBusinessName, useLogo, useLogoSrc, useShellBrand } from '../../app/branding';
 import { icons } from '../../components/icons';
 import { retail } from '../../api/retail';
-import { ALL_BRANCHES, branchLabel, initialBranch, loadBranch, saveBranch } from '../../auth/branch';
+import { ALL_BRANCHES, branchLabel, branchLabelParts, initialBranch, loadBranch, middleCut, saveBranch } from '../../auth/branch';
 import { usePath, useSaid } from './covers';
 import { allOf, placesWord } from './covers-words';
 import { alwaysCovers } from './page-scope';
@@ -218,6 +218,9 @@ export function initials(name: string): string {
     .join('') || ([...name.trim()][0]?.toUpperCase() ?? '');
 }
 
+/** About how many characters two lines of the side menu hold, the name and its code together. */
+const MENU_NAME_ROOM = 48;
+
 /**
  * The top of the staff menu (issue #564): the shop's logo, else the business's own logo (ADR-068), else the business's initials;
  * never the platform's logo or name, which the shell shows only off a business's host or before its branding loads: then a plain
@@ -236,10 +239,8 @@ export function MenuShop({ me, branch, role, onChoose, tour }: { me: Me; branch:
   const always = alwaysCovers(me, path, useSaid(path));
   const choices = always ? 0 : branches.length + (me.all_branches ? 1 : 0);
   const name = always ?? (active ? branchLabel(active) : branch === ALL_BRANCHES ? allOf(placesWord(me)) : choices > 1 ? 'Choose a branch' : '');
-  // Two shops often differ only at the end, so the code has a place of its own and is never what a long name loses (issue #1505).
-  const ending = ` (${(active?.code ?? '').trim()})`;
-  const code = !always && active && name.endsWith(ending) ? ending : '';
-  const words = code ? name.slice(0, -code.length) : name;
+  // The code follows the last word and always shows; a name too long for two lines is cut in its middle (issues #1505, #1526).
+  const [words, code] = !always && active ? branchLabelParts(active) : [name, ''];
   return (
     <div className="menu-shop" data-tour={name ? undefined : tour}>
       {loading ? (
@@ -258,7 +259,7 @@ export function MenuShop({ me, branch, role, onChoose, tour }: { me: Me; branch:
       {name && (
         <span className="menu-shop-branch" data-tour={tour}>
           <span className="menu-shop-branch-name" title={name}>
-            <span className="menu-shop-branch-words">{words}</span>
+            {middleCut(words, MENU_NAME_ROOM - code.length)}
             {code && <span className="menu-shop-branch-code">{code}</span>}
           </span>
           {choices > 1 && <span className="menu-shop-chevron" aria-hidden="true">{icons.chevron}</span>}

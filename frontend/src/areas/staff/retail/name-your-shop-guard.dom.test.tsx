@@ -112,6 +112,7 @@ describe('a new business names its shop before any retail page', () => {
     me = seller;
     start('/staff/retail/sale');
     expect((await screen.findByTestId('shop-ask-owner', {}, { timeout: 5000 })).textContent).toBe('Ask the owner to set up the shop first.');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Your shop has no name yet');
     expect(screen.queryByRole('heading', { name: 'Name your shop' })).toBeNull();
     expect(screen.queryByRole('textbox')).toBeNull();
   }, 20_000);
