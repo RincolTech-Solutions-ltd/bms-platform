@@ -59,7 +59,7 @@ describe('paid from while offline', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Shop savings' }));
     expect(screen.getByRole('alert').textContent).toBe('Paying from savings or the bank needs the network.');
     expect(screen.getByRole('radio', { name: 'Shop savings' }).getAttribute('aria-checked')).toBe('true');
-    fireEvent.click(screen.getByRole('button', { name: 'Save expense' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Save expense/ }));
     expect(save).not.toHaveBeenCalled();
     expect(createExpense).not.toHaveBeenCalled();
   });
@@ -68,7 +68,7 @@ describe('paid from while offline', () => {
     save.mockResolvedValueOnce({ id: 'k1', kept: true });
     await form();
     expect(screen.queryByText('Paying from savings or the bank needs the network.')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Save expense' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Save expense/ }));
     await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(1));
     expect('paid_from' in (save.mock.calls[0]?.[0] as { body: object }).body).toBe(false);
   });

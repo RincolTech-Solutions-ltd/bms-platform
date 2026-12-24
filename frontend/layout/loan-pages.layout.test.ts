@@ -102,7 +102,7 @@ describe.each([
     await p.getByRole('radio', { name: 'Approve' }).check();
     const note = p.getByRole('note', { name: 'Before you approve' });
     await settle(note);
-    const seen = await note.evaluate((n) => ({ top: n.getBoundingClientRect().top, bottom: n.getBoundingClientRect().bottom, save: (document.querySelector('.mf-savebar') as HTMLElement).getBoundingClientRect().top }));
+    const seen = await note.evaluate((n) => ({ top: n.getBoundingClientRect().top, bottom: n.getBoundingClientRect().bottom, save: (document.querySelector('.action-bar') as HTMLElement).getBoundingClientRect().top }));
     // 120px is the tallest top bar that stays; 64px the bottom tabs the save bar would stand on.
     expect(seen.top).toBeGreaterThanOrEqual(120);
     expect(seen.bottom).toBeLessThanOrEqual(seen.save - 64);

@@ -31,7 +31,7 @@ function Form({ s, onSubmit, back = backOf([]) }: { s: Sale; onSubmit: (form: Re
 }
 
 const type = (label: RegExp | string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
-const save = () => screen.getByRole('button', { name: 'Record the return' }) as HTMLButtonElement;
+const save = () => screen.getByRole('button', { name: /^Record the return/ }) as HTMLButtonElement;
 
 describe('a sale made at a store (ADR-048)', () => {
   const shops = [{ id: 'b1', name: 'Test Branch A', code: 'BR1' }, { id: 'b2', name: 'Test Store B', code: 'ST2', sells_goods: false }];

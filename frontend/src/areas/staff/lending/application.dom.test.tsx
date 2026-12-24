@@ -412,7 +412,7 @@ describe('the application on the loan page', () => {
     mount(<LoanView loan={loan('draft')} />);
     const primary = screen.getByRole('button', { name: 'Send for appraisal' });
     expect(primary.className).toMatch(/rt-primary/);
-    expect(primary.closest('.mf-savebar')).toBeTruthy();
+    expect(primary.closest('.action-bar')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Change the application' })).toBeTruthy();
     cleanup();
     mount(<LoanView loan={loan('draft')} />, { me: READER });

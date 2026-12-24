@@ -59,7 +59,7 @@ describe('the saved summary of a cash record opens its branch (#336)', () => {
     vi.spyOn(retail, 'createBanking').mockResolvedValue({ id: 'b1', branch_id: BRANCH, business_date: today, amount_minor: 30000 });
     show(<AddBankingScreen />);
     fireEvent.change(await screen.findByLabelText('Amount banked'), { target: { value: '30000' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save banking' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Save banking/ }));
     expect(await branchLinkIn('Banking recorded')).toEqual([BRANCH_PAGE]);
   });
 
@@ -67,7 +67,7 @@ describe('the saved summary of a cash record opens its branch (#336)', () => {
     vi.spyOn(retail, 'createWithdrawal').mockResolvedValue({ id: 'w1', branch_id: BRANCH, business_date: today, amount_minor: 20000 });
     show(<AddWithdrawalScreen />);
     fireEvent.change(await screen.findByLabelText('Amount withdrawn'), { target: { value: '20000' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save withdrawal' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Save withdrawal/ }));
     expect(await branchLinkIn('Withdrawal recorded')).toEqual([BRANCH_PAGE]);
   });
 
@@ -76,7 +76,7 @@ describe('the saved summary of a cash record opens its branch (#336)', () => {
     show(<AddAdvanceScreen />, (c) => c.setQueryData(['retail', 'cash-parties'], [{ id: 'cp1', name: 'Test Staff 07', kind: 'staff', active: true }]));
     await pickData('Who is the advance for?', 'Test Staff 07');
     fireEvent.change(screen.getByLabelText('Amount advanced'), { target: { value: '15000' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save advance' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Save advance/ }));
     expect(await branchLinkIn('Advance recorded')).toEqual([BRANCH_PAGE]);
   });
 
@@ -89,7 +89,7 @@ describe('the saved summary of a cash record opens its branch (#336)', () => {
     await pickChoice('Category', 'Transport');
     await pickChoice('Item', 'Fuel');
     fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '5000' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save expense' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Save expense/ }));
     expect(await branchLinkIn('Expense recorded')).toEqual([BRANCH_PAGE]);
   });
 });

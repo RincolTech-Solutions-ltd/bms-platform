@@ -102,12 +102,12 @@ describe('Orders keeps one primary while a delivery is recorded (ticket 4)', () 
     await screen.findByTestId(`order-${order(2).id ?? ''}`);
     fireEvent.click(deliveredOn(1));
     fireEvent.click(deliveredOn(2));
-    expect(within(card(1)).queryByRole('button', { name: 'Save: delivered and paid' })).toBeNull();
-    expect(within(card(2)).getByRole('button', { name: 'Save: delivered and paid' })).toBeTruthy();
+    expect(within(card(1)).queryByRole('button', { name: /^Save: delivered and paid/ })).toBeNull();
+    expect(within(card(2)).getByRole('button', { name: /^Save: delivered and paid/ })).toBeTruthy();
     expect(primaries()).toEqual(['Save: delivered and paid']);
     // Closing the second leaves the first closed too: it was closed, not only hidden.
     fireEvent.click(deliveredOn(2));
-    expect(screen.queryByRole('button', { name: 'Save: delivered and paid' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Save: delivered and paid/ })).toBeNull();
     expect(primaries()).toEqual(['New order']);
   });
 
@@ -118,7 +118,7 @@ describe('Orders keeps one primary while a delivery is recorded (ticket 4)', () 
     expect(primaries()).toEqual(['Save the order']);
     fireEvent.click(deliveredOn(1));
     expect(primaries()).toEqual(['Save: delivered and paid']);
-    expect(screen.getByRole('button', { name: 'Save the order' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Save the order/ })).toBeTruthy();
   });
 });
 

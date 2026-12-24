@@ -371,7 +371,7 @@ export function SavingsByShop() {
 /** The savings form's own page (issue #1142, ADR-169). */
 export const ADD_SAVINGS = '/staff/retail/savings/new';
 
-/** Savings: the records alone, and the round + (Add savings) that opens the form's page (issue #1142, ADR-169). */
+/** Savings: the records alone, and the main button (Add savings) that opens the form's page (issue #1142, ADR-169). */
 export function SavingsScreen() {
   const { me } = useStaff();
   const salesStaff = savesAsSalesStaff(me);

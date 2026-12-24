@@ -181,7 +181,7 @@ describe('a member', () => {
     press(/^Save changes/);
     const box = (await screen.findByText(/^Not saved: someone else changed this member/)).parentElement as HTMLElement;
     expect(document.activeElement).toBe(box);
-    expect(box.nextElementSibling?.className).toContain('mf-savebar');
+    expect(box.nextElementSibling?.className).toContain('action-bar');
     press(MINE);
     expect(await screen.findByText(/^They had put in Left the business for status\./)).toBeTruthy();
   });
@@ -285,7 +285,7 @@ describe('a loan application', () => {
     expect(screen.getByText('You: 9 months. Saved by someone else: 3 months.')).toBeTruthy();
     const box = words.closest('[role="alert"]') as HTMLElement;
     expect(document.activeElement).toBe(box);
-    expect(box.nextElementSibling?.className).toContain('mf-savebar');
+    expect(box.nextElementSibling?.className).toContain('action-bar');
     expect(valueOf(/^Amount asked for/)).toBe('1,500,000');
     expect(sendButton().disabled).toBe(true);
     fireEvent.submit(screen.getByRole('form', { name: 'Change the application' }));

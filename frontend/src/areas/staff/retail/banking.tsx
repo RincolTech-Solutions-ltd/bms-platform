@@ -187,7 +187,7 @@ export function BankingRecords({ onVoided }: { onVoided?: (message: string) => v
 /** The banking form's own page (issue #1142, ADR-169). */
 export const ADD_BANKING = '/staff/retail/banking/new';
 
-/** Banking: the records, the report's row under them, and the round + (Add banking) that opens the form's page (issue #1142, ADR-169). */
+/** Banking: the records, the report's row under them, and the main button (Add banking) that opens the form's page (issue #1142, ADR-169). */
 export function BankingScreen() {
   const { me } = useStaff();
   const { show, toast } = useToast();

@@ -89,7 +89,7 @@ describe('what is sent', () => {
     sessionStorage.setItem(`retail-draft:withdrawal:${notOwner.user_id ?? ''}:${branch}`, JSON.stringify({ key: 'k1', draft: { date: earlier, amount: '', purpose: '' } }));
     open(notOwner, <WithdrawalForm branchId={branch} />);
     type('withdrawal-amount', '5000');
-    fireEvent.click(screen.getByRole('button', { name: 'Save withdrawal' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Save withdrawal/ }));
     await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
     const body = create.mock.calls[0]?.[0] as Record<string, unknown>;
     expect(body).not.toHaveProperty('business_date');
@@ -105,12 +105,12 @@ describe('what is sent', () => {
     expect(offendingWords(why.closest('form')?.textContent ?? '')).toEqual([]);
     const dashes = [0x2013, 0x2014].map((c) => String.fromCharCode(c));
     expect(dashes.some((d) => (why.closest('form')?.textContent ?? '').includes(d))).toBe(false);
-    fireEvent.click(screen.getByRole('button', { name: 'Save withdrawal' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Save withdrawal/ }));
     await settle();
     expect(create).not.toHaveBeenCalled();
     type('withdrawal-date-reason', 'Slip found in the drawer');
     await settle();
-    fireEvent.click(screen.getByRole('button', { name: 'Save withdrawal' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Save withdrawal/ }));
     await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
     expect(create.mock.calls[0]?.[0]).toMatchObject({ business_date: earlier, date_reason: 'Slip found in the drawer' });
   });
@@ -181,7 +181,7 @@ describe('what is sent', () => {
     open(owner, <WithdrawalForm branchId={branch} />);
     type('withdrawal-amount', '5000');
     expect(screen.queryByLabelText('Why an earlier date')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Save withdrawal' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Save withdrawal/ }));
     await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
     expect(create.mock.calls[0]?.[0]).not.toHaveProperty('business_date');
   });
@@ -224,7 +224,7 @@ describe('recent days for expenses and savings (ADR-137)', () => {
     await pickChoice('Category', 'Transport');
     await pickChoice('Item', 'Fuel');
     type('expense-amount', '5000');
-    fireEvent.click(screen.getByRole('button', { name: 'Save expense' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Save expense/ }));
     await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
     const body = create.mock.calls[0]?.[0] as Record<string, unknown>;
     expect(body).toMatchObject({ business_date: yesterday });
@@ -239,7 +239,7 @@ describe('recent days for expenses and savings (ADR-137)', () => {
     await pickChoice('Category', 'Transport');
     await pickChoice('Item', 'Fuel');
     type('expense-amount', '5000');
-    fireEvent.click(screen.getByRole('button', { name: 'Save expense' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Save expense/ }));
     await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
     expect(create.mock.calls[0]?.[0]).not.toHaveProperty('business_date');
   });
@@ -252,7 +252,7 @@ describe('recent days for expenses and savings (ADR-137)', () => {
     type('savings-date', yesterday);
     await screen.findByText(new RegExp(`Sold on ${Number(yesterday.slice(8))} `));
     expect(suggestion).toHaveBeenCalledWith(expect.objectContaining({ date: yesterday }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save savings' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Save savings/ }));
     await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
     const body = create.mock.calls[0]?.[0] as Record<string, unknown>;
     expect(body).toMatchObject({ business_date: yesterday });
@@ -280,7 +280,7 @@ describe('on a phone (issue #1407)', () => {
     type('withdrawal-date', today);
     expect(words()).toBe('Today');
     type('withdrawal-amount', '5000');
-    fireEvent.click(screen.getByRole('button', { name: 'Save withdrawal' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Save withdrawal/ }));
     await waitFor(() => expect(create).toHaveBeenCalled());
     expect(create.mock.calls[0]?.[0]).not.toHaveProperty('business_date');
   });
@@ -307,7 +307,7 @@ describe('an amount is wrong only once the person has left the box (issue #1407)
     open(owner, <WithdrawalForm branchId={branch} />);
     type('withdrawal-amount', '0');
     expect(screen.queryByRole('alert')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Save withdrawal' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Save withdrawal/ }));
     expect(screen.getByRole('alert').textContent).toBe('Enter the amount in whole shillings.');
   });
 
@@ -315,7 +315,7 @@ describe('an amount is wrong only once the person has left the box (issue #1407)
     open(owner, <WithdrawalForm branchId={branch} />);
     type('withdrawal-amount', '0');
     box('withdrawal-amount')?.focus();
-    const save = screen.getByRole('button', { name: 'Save withdrawal' });
+    const save = screen.getByRole('button', { name: /^Save withdrawal/ });
     fireEvent.pointerDown(save);
     save.focus();
     expect(screen.queryByRole('alert')).toBeNull();

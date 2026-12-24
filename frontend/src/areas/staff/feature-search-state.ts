@@ -129,7 +129,7 @@ export const ACTIONS: { to: string; label: string; hint: string; may: (me: Me) =
     may: (me) => showRetail(me) && canUse(me, 'categories'),
     synonyms: ['new item', 'add product', 'new product', 'create item'],
   },
-  // Issue #1142 (review of #1143): each money form is a page of its own behind its list's round +, so search finds it by name.
+  // Issue #1142 (review of #1143): each money form is a page of its own behind its list's main button, so search finds it by name.
   { to: '/staff/retail/expenses/new', label: 'Add expense', hint: 'Record money spent', may: (me) => showRetail(me) && canUse(me, 'recordExpense'), synonyms: ['add expense', 'record expense', 'new expense', 'spend'] },
   { to: '/staff/retail/banking/new', label: 'Add banking', hint: 'Record cash taken to the bank', may: (me) => showRetail(me) && canUse(me, 'recordBanking'), synonyms: ['add banking', 'record banking', 'bank cash', 'deposit'] },
   { to: '/staff/retail/savings/new', label: 'Add savings', hint: 'Set money aside for a day', may: (me) => showRetail(me) && canUse(me, 'recordSavings'), synonyms: ['add savings', 'record savings', 'save', 'set aside'] },

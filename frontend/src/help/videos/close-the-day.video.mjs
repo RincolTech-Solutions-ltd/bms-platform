@@ -3,7 +3,7 @@
 // voice and the captions file) and `run`, which really taps and types in the app while they are said; `after` runs between steps
 // and is cut out of the video. The shop, its items and the day's cash sales are the fabricated Demo Shop seed
 // (src/api/retail-mock-demo-shop.ts, and `setup`). Issue #1142 (ADR-169): Savings and Banking are lists; each form opens from the
-// round + at the bottom right, and its done screen's Done goes back to the list, as the article says.
+// button at the bottom, and its done screen's Done goes back to the list, as the article says.
 
 export default {
   article: 'close-the-day',

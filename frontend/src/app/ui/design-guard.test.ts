@@ -1589,7 +1589,7 @@ describe('design guard, an item name in a search list is never cut (issue #1068)
 });
 
 // Issue #1142 (ADR-169, docs/ui-rules.md rule 49): a report or list page is only the report or the list. Its entry form lives on
-// its own page, opened by the one round + (`AddButton`) at the bottom right, so nothing about entering stands above the period.
+// its own page, opened by the one main button (`AddButton`) in the bar at the bottom (issue #1506, ADR-229), so nothing about entering stands above the period.
 const LIST_PAGES: Record<string, string[]> = {
   'areas/staff/retail/expenses.tsx': ['ExpensesScreen', 'ExpensesReportScreen'],
   'areas/staff/retail/savings.tsx': ['SavingsScreen'],
@@ -1618,7 +1618,7 @@ describe('design guard, a report page is only a report (issue #1142)', () => {
   for (const [file, screens] of Object.entries(LIST_PAGES)) {
     const source = readFileSync(join(SRC, file), 'utf8');
     for (const name of screens) {
-      it(`${name} draws no entry form and offers the round + instead`, () => {
+      it(`${name} draws no entry form and offers the button that opens it instead`, () => {
         const body = bodyOf(source, name);
         expect(body, `${name} is in ${file}`).not.toBe('');
         expect(body).not.toMatch(/<form\b|<\w+Form\b/);
@@ -1627,16 +1627,13 @@ describe('design guard, a report page is only a report (issue #1142)', () => {
     }
   }
 
-  it('keeps the round + one shared component, at least a tap wide, from the theme tokens only', () => {
-    const css = readFileSync(join(SRC, 'app/ui/retail.css'), 'utf8');
-    const rule = css.slice(css.indexOf('.add-fab {'), css.indexOf('}', css.indexOf('.add-fab {')));
-    expect(rule).toMatch(/min-width:\s*var\(--tap\)/);
-    expect(rule).toMatch(/min-height:\s*var\(--tap\)/);
-    expect(rule).not.toMatch(HEX);
-    expect(css).toMatch(/main:has\(\.add-fab\)\s*\{\s*padding-bottom:/);
-    // Only screen-link.tsx draws it: every page uses AddButton, none its own floating button.
-    const drawers = components.filter((f) => readFileSync(f, 'utf8').includes('"add-fab"')).map((f) => relative(SRC, f));
-    expect(drawers).toEqual(['areas/staff/retail/screen-link.tsx']);
+  // Issue #1506 (ADR-229): one main button, one place. The add button is drawn in the ActionBar by screen-link.tsx alone, and no page
+  // brings back a floating round button or a bar of its own.
+  it('draws every add button in the one bar, and has no round button and no second bar', () => {
+    const link = readFileSync(join(SRC, 'areas/staff/retail/screen-link.tsx'), 'utf8');
+    for (const name of ['AddLink', 'AddHere']) expect(bodyOf(link, name)).toMatch(/return <ActionBar><(?:Link|button)[^>]*rt-primary/);
+    const own = /add-fab|sale-bar-action|mf-savebar(?!-note)/;
+    expect([...components, ...allStylesheets].filter((f) => own.test(code(relative(SRC, f)))).map((f) => relative(SRC, f))).toEqual([]);
   });
 });
 

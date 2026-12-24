@@ -293,24 +293,19 @@ describe('phone width layout', () => {
   const css = readFileSync(join(process.cwd(), 'src/app/ui/lending.css'), 'utf8');
   const block = (selector: string) => new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? '';
 
-  it('keeps the form to one column, with the save bar stuck to the bottom and room under it', () => {
+  it('keeps the form to one column, with room under it', () => {
     expect(block('.mf')).toMatch(/flex-direction:\s*column/);
     expect(block('.mf')).toMatch(/padding-bottom:\s*calc\(96px/);
-    expect(block('.mf-savebar')).toMatch(/position:\s*sticky/);
-    expect(block('.mf-savebar')).toMatch(/bottom:\s*0/);
-    expect(block('.mf-savebar-row > *')).toMatch(/min-height:\s*var\(--tap\)/);
   });
 
-  it('limits the form width only from 720px up, so a phone uses the whole width', () => {
-    const wide = /@media \(min-width: 720px\)\s*\{\s*\.mf\s*\{[^}]*max-width:\s*640px/.exec(css);
-    expect(wide).not.toBeNull();
-    expect(block('.mf')).not.toMatch(/max-width/);
+  it('takes the width of its page, as the bar with its button does (issue #1506)', () => {
+    expect(css).not.toMatch(/\.mf\s*\{[^}]*max-width/);
   });
 
   it('builds the form as labelled groups with the save bar as its last child', () => {
     mount(<CollateralForm memberId={holder.id} />);
     const form = screen.getByRole('form', { name: 'Register collateral' });
-    expect(form.lastElementChild?.className).toBe('mf-savebar');
+    expect(form.lastElementChild?.className).toContain('action-bar');
     expect(form.querySelectorAll('fieldset > legend').length).toBeGreaterThanOrEqual(3);
     for (const input of Array.from(form.querySelectorAll('input:not([type=file]), select, textarea'))) {
       expect(input.id, 'every input has an id for its label').not.toBe('');

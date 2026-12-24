@@ -159,7 +159,7 @@ describe('the saved summary of a cash record names its branch as a link (#336, r
     vi.spyOn(retail, 'createSavings').mockResolvedValue({ id: 'sv-1', branch_id: BRANCH_A, business_date: today, currency: 'UGX', amount_minor: 4000, suggested_minor: 4000, overwritten: false, voided: false });
     show(<AddSavingsScreen />, '/staff/retail/savings/new');
     await screen.findByText('UGX 4,000', { selector: '.key-figure-value' });
-    fireEvent.click(screen.getByRole('button', { name: 'Save savings' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Save savings/ }));
     const saved = await screen.findByRole('region', { name: 'Savings recorded' });
     expect(saved.querySelector(`a[href="/staff/retail/branches/${BRANCH_A}"]`)).toBeTruthy();
   });

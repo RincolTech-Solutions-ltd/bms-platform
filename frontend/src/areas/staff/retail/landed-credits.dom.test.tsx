@@ -177,7 +177,7 @@ describe('the new landed cost page', () => {
     await landedFor(receipt, { supplier_ref: 'FWD-79' });
     click('Review');
     await screen.findByTestId('landed-review', undefined, wait);
-    await waitFor(() => expect(ready(screen.getByRole('button', { name: 'Save landed cost' }))).toBe(true), wait);
+    await waitFor(() => expect(ready(screen.getByRole('button', { name: /^Save landed cost/ }))).toBe(true), wait);
     click('Save landed cost');
     expect((await screen.findByRole('alert', undefined, wait)).textContent).toMatch(/already has an invoice with this number/i);
   });
@@ -293,7 +293,7 @@ describe('the new credit note page', () => {
     // A total that is not the sum of the lines stops the save.
     type('Credit total, as printed', '6000');
     expect(screen.getByTestId('credit-problem').textContent).toMatch(/UGX 6,000 but the lines come to UGX 7,000/);
-    expect((screen.getByRole('button', { name: 'Save credit note' }) as HTMLButtonElement).getAttribute('data-not-ready')).toBe('true');
+    expect((screen.getByRole('button', { name: /^Save credit note/ }) as HTMLButtonElement).getAttribute('data-not-ready')).toBe('true');
     type('Credit total, as printed', '7000');
     click('Save credit note');
     await waitFor(() => expect(router.state.location.pathname).toMatch(/\/supplier-credits\/[^/]+$/), wait);

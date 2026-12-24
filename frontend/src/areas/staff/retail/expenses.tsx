@@ -378,7 +378,7 @@ export function ExpenseRecords({ onVoided }: { onVoided?: (message: string) => v
 }
 
 /**
- * Expenses (issue #1142, ADR-169): the records, with no form on it. The round + (Add expense) opens the form on its own page, so
+ * Expenses (issue #1142, ADR-169): the records, with no form on it. The main button (Add expense) opens the form on its own page, so
  * the records are never under a form the owner has to scroll past; Expenses report and Expense lists are rows under the list.
  */
 export function ExpensesScreen() {
@@ -528,7 +528,7 @@ export function ExpensesReportScreen() {
   });
   return (
     <Gate screen="expensesReport" title="Expenses report">
-      {/* Issue #1142 (ADR-169): only the report, the period first. The form is on its own page behind the round + . Issue #1159:
+      {/* Issue #1142 (ADR-169): only the report, the period first. The form is on its own page behind Add expense. Issue #1159:
           Totals, the rarely used second view, is one small icon button at the right end of the days line, beside Group by. */}
       <div data-tour="expenses-report-window">
         <WindowFields

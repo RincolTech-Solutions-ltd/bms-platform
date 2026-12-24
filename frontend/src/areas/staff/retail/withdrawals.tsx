@@ -118,7 +118,7 @@ export function WithdrawalRecords({ onVoided }: { onVoided?: (message: string) =
 /** The withdrawal form's own page (issue #1142, ADR-169). */
 export const ADD_WITHDRAWAL = '/staff/retail/withdrawals/new';
 
-/** Cash withdrawals: the records alone, and the round + (Add withdrawal) that opens the form's page (issue #1142, ADR-169). */
+/** Cash withdrawals: the records alone, and the main button (Add withdrawal) that opens the form's page (issue #1142, ADR-169). */
 export function WithdrawalsScreen() {
   const { me } = useStaff();
   const { show, toast } = useToast();

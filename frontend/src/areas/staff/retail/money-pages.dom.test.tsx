@@ -17,7 +17,7 @@ import { WithdrawalsScreen } from './withdrawals';
 
 // Issue #1142 (ADR-169, docs/ui-rules.md rule 49; review of #1143): a money list or report page is only the list. Each page is
 // drawn with records, as it first opens, and holds no form and nothing a form's tour points at; the form is a page of its own
-// behind the round +. The design guard's source scan stays too; this catches a form a child component draws. Invented records.
+// behind the main button. The design guard's source scan stays too; this catches a form a child component draws. Invented records.
 
 const me = { ...mockMe('admin'), tours: { 'tours-off': { status: 'dismissed', version: 1 } } } as unknown as Me;
 const branch = me.branches?.[0]?.id ?? '';
@@ -89,13 +89,13 @@ const noForm = (container: HTMLElement) => {
 const withOnly = (perms: string[]) => ({ ...me, permissions: perms }) as Me;
 
 describe('a money list or report page draws no form (issue #1142)', () => {
-  it.each(PAGES)('%s holds its records and the round +, and no form', async (_name, path, screen) => {
+  it.each(PAGES)('%s holds its records and the main button in the bar, and no form', async (_name, path, screen) => {
     const { container } = draw(path, screen());
-    // The page has drawn its list (the period picker and the +), so the check is of the page as it opens, not a loading line.
+    // The page has drawn its list (the period picker and the button), so the check is of the page as it opens, not a loading line.
     await waitFor(() => expect(container.querySelector('.period-picker')).not.toBeNull());
     // A record is drawn: a group row of the drill-down, or a report card.
     expect(container.querySelector('.list-row, .rt-card')).not.toBeNull();
-    expect(container.querySelector('.add-fab')).not.toBeNull();
+    expect(container.querySelector('.action-bar a.rt-primary')).not.toBeNull();
     noForm(container);
   });
 
@@ -128,10 +128,10 @@ describe('a money list or report page draws no form (issue #1142)', () => {
     expect((router.state.location.search as Record<string, string>).advance).toBe('a1');
   });
 
-  it('Advances without the cash book: no list, no form, the + and Repay an advance for one who records and repays (ADR-154)', async () => {
+  it('Advances without the cash book: no list, no form, the main button and Repay an advance for one who records and repays (ADR-154)', async () => {
     const { container } = draw('/staff/retail/advances', <AdvancesScreen />, withOnly(['retail.advance.create', 'retail.advance.repay']));
     expect(await find.findByRole('link', { name: 'Repay an advance' })).toBeTruthy();
-    expect(container.querySelector('.add-fab')).not.toBeNull();
+    expect(container.querySelector('.action-bar a.rt-primary')).not.toBeNull();
     expect(container.querySelector('.period-picker')).toBeNull();
     noForm(container);
   });

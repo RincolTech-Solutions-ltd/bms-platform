@@ -72,7 +72,7 @@ function screenOf(me: ReturnType<typeof mockMe>, node: ReactElement) {
 
 const toastText = () => document.querySelector('.toast-success')?.textContent ?? null;
 const open = () => fireEvent.click(screen.getByRole('button', { name: 'Edit this sale' }));
-const save = () => screen.getByRole('button', { name: 'Save the corrected sale' }) as HTMLButtonElement;
+const save = () => screen.getByRole('button', { name: /^Save the corrected sale/ }) as HTMLButtonElement;
 const price = () => screen.getByLabelText('Selling price') as HTMLInputElement;
 const why = () => screen.getByLabelText('Why is it being changed?') as HTMLInputElement;
 
