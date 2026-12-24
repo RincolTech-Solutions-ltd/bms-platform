@@ -165,6 +165,9 @@ describe('menus and screens follow the capabilities (ADR-033)', () => {
   });
 });
 
+/** The box of the row with this name in the page's HTML: a row has its name first and its box at the end (ui-rules rule 64). */
+const boxOf = (html: string, name: string) => html.split(`<strong>${name}</strong>`)[1]?.match(/<input[^>]*>/)?.[0] ?? 'no box';
+
 describe('the administrator screen', () => {
   const settings = (me: Me, saved: Record<string, unknown> = { profile: 'shops' }) => {
     const client = new QueryClient();
@@ -184,17 +187,17 @@ describe('the administrator screen', () => {
     for (const name of ['Shops only', 'Stores and shops', 'Wholesale', 'Wholesale and shops']) expect(html).toContain(`<strong>${name}</strong>`);
     expect(html).toContain('One or more shops that sell over the counter.');
     expect(html).toContain('Any number of each.');
-    expect(html).toContain('price lists and customer prices, quotations, invoices and delivery notes, credit to shops, packs and purchase orders');
+    expect(html).toContain('You sell in bulk to other shops: price lists, invoices, credit and purchase orders.');
     expect(html).not.toContain('Trade');
     expect(html).toMatch(/checked="" value="shops"/);
     for (const c of CAPABILITIES) expect(html).toContain(c.label);
-    expect(html).not.toContain('checked=""><span><strong>Branch roles');
+    for (const c of CAPABILITIES) expect(boxOf(html, c.label), c.label).toMatch(/^<input(?!.*checked)/);
     expect(html).toContain('Review changes');
   });
 
   it('shows what is saved', () => {
     const html = settings(admin(['branch_roles']), { profile: 'wholesale_and_shops', branch_roles: true });
-    expect(html).toMatch(/checked=""[^>]*\/?><span><strong>Branch roles/);
+    expect(boxOf(html, 'Branch roles')).toContain('checked=""');
     expect(html).toMatch(/checked="" value="wholesale_and_shops"/);
     expect(html).not.toMatch(/checked="" value="shops"/);
   });

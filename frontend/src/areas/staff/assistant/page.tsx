@@ -10,6 +10,7 @@ import { SETTINGS_MANAGE } from '../insights/permissions';
 import { NoticeText, acceptedAnother, firstNotice, modulesChanged, noticeChanged, settingsClientFor } from './notice';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { HelpTip } from '../../../app/ui/HelpTip';
+import { SettingRow } from '../../../app/ui/SettingRow';
 
 // The AI assistant's settings (extras slice C3, issue #226; ADR-037; spec 5.2): the switch with the acknowledgement of what is
 // sent and where, the two daily caps (a cap of 0 stops every call), and what was used today. Off until a business administrator
@@ -71,9 +72,7 @@ export function AssistantSwitch({ saved, canManage, busy, error, onChange }: {
           <NoticeText notice={saved.acknowledgement} />
           {canManage && (
             <>
-              <label>
-                <input type="checkbox" checked={ticked} onChange={(e) => setTicked(e.target.checked)} /> I have read this and accept it for my business
-              </label>
+              <SettingRow title="I have read this and accept it for my business" checked={ticked} onChange={(e) => setTicked(e.target.checked)} />
               <p>
                 <BusyButton type="submit" className="rt-primary" busy={busy} disabled={!ticked}>Accept the new notice</BusyButton>
               </p>
@@ -100,9 +99,7 @@ export function AssistantSwitch({ saved, canManage, busy, error, onChange }: {
           }}
         >
           <NoticeText notice={saved.acknowledgement} />
-          <label>
-            <input type="checkbox" checked={ticked} onChange={(e) => setTicked(e.target.checked)} /> I have read this and accept it for my business
-          </label>
+          <SettingRow title="I have read this and accept it for my business" checked={ticked} onChange={(e) => setTicked(e.target.checked)} />
           <p className="cluster">
             <BusyButton type="submit" className="rt-primary" busy={busy} disabled={!ticked}>Switch the assistant on</BusyButton>
             <button type="button" /* busy-exempt: not now waits for the request */ className="btn-ghost" disabled={busy} onClick={() => { setOpening(false); setTicked(false); }}>Not now</button>
@@ -178,7 +175,7 @@ export function AssistantSettingsPage() {
   });
   if (side === null) {
     return (
-      <main className="rt ln">
+      <main className="rt ln settings-page">
         <h1>AI assistant</h1>
         <NoAccess />
       </main>
@@ -186,7 +183,7 @@ export function AssistantSettingsPage() {
   }
   const saved = query.data;
   return (
-    <main className="rt ln stack">
+    <main className="rt ln stack settings-page">
       <h1>AI assistant</h1>
       {query.error && <p role="alert" className="alert alert-danger">{messageOf(query.error)}</p>}
       {!saved && !query.error && <p className="loading">Loading</p>}

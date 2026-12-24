@@ -396,7 +396,7 @@ export function AddSavingsScreen() {
   const [round, setRound] = useState(0);
   const leave = useLeave('/staff/retail/savings');
   return (
-    <Gate screen="recordSavings" title="Add savings" small>
+    <Gate screen="recordSavings" title="Add savings">
       <div data-tour="savings-form">
       {branchId === null ? (
         <BranchRequired permissions={[salesStaff ? SALE_CREATE : SAVINGS_RECORD]} />

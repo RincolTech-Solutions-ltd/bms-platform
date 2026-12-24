@@ -24,12 +24,12 @@ vi.mock('../../api/retail', async (original) => ({
 const TOURS_OFF = { 'tours-off': { status: 'dismissed', version: 1 } };
 const seller = { ...mockMe('sales'), tours: TOURS_OFF } as unknown as Me;
 
-// A phone 360 wide with a mouse or a scanner's keyboard (pointer: fine), so the sale screen puts the cursor in its Scan box.
-function phone() {
+// A phone 360 wide (or a window `px` wide) with a mouse or a scanner's keyboard (pointer: fine), so the sale screen puts the cursor in its Scan box.
+function phone(px = 360) {
   vi.stubGlobal(
     'matchMedia',
     vi.fn((query: string) => ({
-      matches: 360 <= Number(/max-width: (\d+)px/.exec(query)?.[1] ?? Infinity),
+      matches: px <= Number(/max-width: (\d+)px/.exec(query)?.[1] ?? Infinity),
       media: query,
       addEventListener: () => undefined,
       removeEventListener: () => undefined,
@@ -71,9 +71,12 @@ afterEach(() => {
 
 describe('the staff layout wires the tabs', () => {
   it('draws the top bar Ask button for a person at work, and none while two-step set-up blocks the page (issue #603)', async () => {
+    // A laptop: on a phone it is in the account menu, under the one-row bar (issue #1412).
+    phone(1280);
     start(seller, '/staff/more');
     await waitFor(() => expect(document.querySelector('.staff-bar .ask-open')?.getAttribute('aria-label')).toBe('How do I?, New'), { timeout: 10000 });
     cleanup();
+    phone();
     start({ ...seller, mfa_required: true, mfa_enabled: false } as Me, '/staff');
     await screen.findByRole('button', { name: /^Menu for / }, { timeout: 10000 });
     expect(screen.queryByRole('link', { name: /^(Ask BMS|How do I\?)(, New)?$/ })).toBeNull();

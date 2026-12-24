@@ -152,9 +152,9 @@ export function ShopLocationsCard() {
         it was made. Only you and the business administrators see it.
       </Hint>
       {shops.isPending && <p className="loading">Loading</p>}
-      <ul style={{ listStyle: 'none', padding: 0 }}>
+      <ul className="set-list">
         {(shops.data ?? []).map((s) => (
-          <li key={s.branch_id} className="rt-card">
+          <li key={s.branch_id} className="set-line">
             <p>
               <strong>{s.name}</strong>{' '}
               {s.has_location ? <span className="hint">Location saved{s.set_at ? ` on ${showDate(s.set_at.slice(0, 10))}` : ''}</span> : <span className="hint">No location yet</span>}

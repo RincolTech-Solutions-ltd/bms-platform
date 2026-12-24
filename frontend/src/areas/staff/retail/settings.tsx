@@ -16,6 +16,7 @@ import { SlowMoverSetting } from './slow-movers';
 import { Gate, Problem, changeFailureText, reloadIfStale, useToast } from './ui';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { Hint } from '../../../app/ui/Hint';
+import { SettingBox, SettingRow } from '../../../app/ui/SettingRow';
 import { useHashSection } from '../../../app/ui/useHashSection';
 import { AboutApp } from '../../../app/about';
 
@@ -30,7 +31,7 @@ const PROFILES: { value: Profile; hint: string }[] = [
   { value: 'stores_and_shops', hint: 'Stores that receive stock and send it to your shops. Any number of each.' },
   {
     value: 'wholesale',
-    hint: 'You sell in bulk to other shops: price lists and customer prices, quotations, invoices and delivery notes, credit to shops, packs and purchase orders.',
+    hint: 'You sell in bulk to other shops: price lists, invoices, credit and purchase orders.',
   },
   { value: 'wholesale_and_shops', hint: 'You sell in bulk to other shops, and over the counter in your own shops.' },
 ];
@@ -40,13 +41,7 @@ export function ProfileChoice({ draft, disabled, onChoose }: { draft: Draft; dis
     <fieldset data-tour="retail-profile">
       <legend>What kind of business is this?</legend>
       {PROFILES.map((p) => (
-        <label key={p.value} className="rt-choice">
-          <input type="radio" name="retail-profile" value={p.value} checked={draft.profile === p.value} disabled={disabled} onChange={() => onChoose(p.value)} />
-          <span>
-            <strong>{PROFILE_NAMES[p.value]}</strong>
-            <span className="hint"> {p.hint}</span>
-          </span>
-        </label>
+        <SettingRow key={p.value} type="radio" group="retail-profile" value={p.value} title={PROFILE_NAMES[p.value]} hint={p.hint} checked={draft.profile === p.value} disabled={disabled} onChange={() => onChoose(p.value)} />
       ))}
       <p data-tour="retail-profile-branches">
         Each branch is set as a store or a shop under <Link to="/staff/setup/branches">Branches</Link>. A store keeps stock and does not sell.
@@ -58,21 +53,18 @@ export function ProfileChoice({ draft, disabled, onChoose }: { draft: Draft; dis
 
 export function FlagList({ draft, saved, disabled, onToggle }: { draft: Draft; saved: Draft; disabled?: boolean; onToggle: (key: CapabilityKey, on: boolean) => void }) {
   return (
-    <ul className="stack" aria-label="Features" data-tour="retail-capabilities">
-      {CAPABILITIES.map((c) => (
-        <li key={c.key} id={`cap-${c.key}`} className="rt-card" data-tour={`retail-cap-${c.key}`}>
-          <label>
-            <input type="checkbox" checked={draft.flags[c.key]} disabled={disabled} onChange={(e) => onToggle(c.key, e.target.checked)} />
-            <span>
-              <strong>{c.label}</strong>
-              <span className="hint"> {c.hint}</span>
-            </span>
-          </label>
-          {!c.ready && <Hint full>The pages for this feature are not released yet. Switching it on changes nothing you can see today.</Hint>}
-          {draft.flags[c.key] !== saved.flags[c.key] && <p className="badge badge-warning">{draft.flags[c.key] ? 'Will be switched on' : 'Will be switched off'}</p>}
-        </li>
-      ))}
-    </ul>
+    <section className="rt-card" aria-labelledby="retail-features">
+      <h2 id="retail-features">Features</h2>
+      <ul className="set-list" aria-label="Features" data-tour="retail-capabilities">
+        {CAPABILITIES.map((c) => (
+          <li key={c.key} id={`cap-${c.key}`} data-tour={`retail-cap-${c.key}`}>
+            <SettingRow title={c.label} hint={c.hint} checked={draft.flags[c.key]} disabled={disabled} onChange={(e) => onToggle(c.key, e.target.checked)} />
+            {!c.ready && <Hint full>The pages for this feature are not released yet. Switching it on changes nothing you can see today.</Hint>}
+            {draft.flags[c.key] !== saved.flags[c.key] && <p className="badge badge-warning">{draft.flags[c.key] ? 'Will be switched on' : 'Will be switched off'}</p>}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -187,13 +179,7 @@ export function OtherShopsSetting({ read, onSaved }: { read: CapabilitiesRead; o
   return (
     <fieldset className="stack">
       <legend>Stock in other shops</legend>
-      <label>
-        <input type="checkbox" checked={on} onChange={(e) => setOn(e.target.checked)} />
-        <span>
-          <strong>Show other shops' stock to everyone</strong>
-          <span className="hint"> On My stock, everyone who may see stock sees how many of each item every shop has. Only the numbers, never the buying price.</span>
-        </span>
-      </label>
+      <SettingRow title="Show other shops' stock to everyone" hint="On My stock. Only how many, never the buying price." checked={on} onChange={(e) => setOn(e.target.checked)} />
       <Problem error={save.error && new Error(changeFailureText(save.error))} />
       <p className="cluster">
         <BusyButton type="button" className="rt-primary" busy={save.isPending} disabled={on === saved} onClick={() => save.mutate()}>
@@ -238,18 +224,8 @@ export function LowStockLevelSetting({ read, onSaved }: { read: CapabilitiesRead
   return (
     <fieldset className="stack" data-tour="retail-low-stock-level">
       <legend>Low stock</legend>
-      <label htmlFor="low-stock-level">Count an item as low at</label>
-      <input id="low-stock-level" inputMode="numeric" pattern="[0-9]*" value={typed} onChange={(e) => setTyped(e.target.value)} aria-invalid={problem !== null} aria-describedby="low-stock-level-hint" autoComplete="off" />
-      <p className="hint" id="low-stock-level-hint">
-        Count an item as low when this many or fewer are left. An item&apos;s own level comes first.
-      </p>
-      {problem && <p className="hint" role="alert">{problem}</p>}
-      <label htmlFor="low-stock-selling-days">Only if it sold in the last (days)</label>
-      <input id="low-stock-selling-days" inputMode="numeric" pattern="[0-9]*" value={typedDays} onChange={(e) => setTypedDays(e.target.value)} aria-invalid={daysProblem !== null} aria-describedby="low-stock-selling-days-hint" autoComplete="off" />
-      <p className="hint" id="low-stock-selling-days-hint">
-        Items that did not sell in these days are under Not selling on My stock, not in Low stock. 0 counts every item.
-      </p>
-      {daysProblem && <p className="hint" role="alert">{daysProblem}</p>}
+      <SettingBox id="low-stock-level" title="Count an item as low at" hint="Count an item as low when this many or fewer are left. An item's own level comes first." problem={problem} inputMode="numeric" pattern="[0-9]*" value={typed} onChange={(e) => setTyped(e.target.value)} />
+      <SettingBox id="low-stock-selling-days" title="Only if it sold in the last (days)" hint="The rest are under Not selling on My stock. 0 counts every item." problem={daysProblem} inputMode="numeric" pattern="[0-9]*" value={typedDays} onChange={(e) => setTypedDays(e.target.value)} />
       <Problem error={save.error && new Error(changeFailureText(save.error))} />
       <p className="cluster">
         <BusyButton type="button" className="rt-primary" busy={save.isPending} disabled={problem !== null || daysProblem !== null || (level === saved && days === savedDays)} onClick={() => save.mutate()}>
@@ -266,7 +242,7 @@ export function RetailSettings() {
   // A page that is switched off links to its own switch here (issue #1412): #cap-returns.
   useHashSection(read.data !== undefined);
   return (
-    <Gate screen="settings" title="Retail settings">
+    <Gate screen="settings" title="Retail settings" settings>
       {toast}
       <p>Say what kind of business this is, and which features to use. Every feature starts off.</p>
       {read.isPending && <SkeletonList label="Loading settings" />}

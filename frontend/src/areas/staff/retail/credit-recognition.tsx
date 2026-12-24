@@ -4,6 +4,7 @@ import { BusyButton } from '../../../app/ui/BusyButton';
 import { businessToday, daysBefore, retail, type CapabilitiesRead } from '../../../api/retail';
 import { Problem, changeFailureText, reloadIfStale } from './ui';
 import { Hint } from '../../../app/ui/Hint';
+import { SettingRow } from '../../../app/ui/SettingRow';
 
 // How credit sales count (ADR-043, issue #340): when the sale is made (today's way, the default) or when the buyer pays.
 // A money setting, so a choice is read back in plain words and confirmed before it is saved. The server audits the old and
@@ -95,19 +96,16 @@ export function CreditRecognitionSetting({ read, onSaved }: { read: Capabilities
       )}
       {started && <p className="hint" data-testid="credit-one-way">{CANNOT_SWITCH_OFF}</p>}
       {RECOGNITION_CHOICES.map((c) => (
-        <label key={c.value}>
-          <input
-            type="radio"
-            name="credit-recognition"
-            checked={choice === c.value}
-            disabled={save.isPending || (started && c.value === 'on_sale')}
-            onChange={() => { setChoice(c.value); setReviewing(false); }}
-          />
-          <span>
-            <strong>{c.label}</strong>
-            <span className="hint"> {c.hint}</span>
-          </span>
-        </label>
+        <SettingRow
+          key={c.value}
+          type="radio"
+          group="credit-recognition"
+          title={c.label}
+          hint={c.hint}
+          checked={choice === c.value}
+          disabled={save.isPending || (started && c.value === 'on_sale')}
+          onChange={() => { setChoice(c.value); setReviewing(false); }}
+        />
       ))}
       <Problem error={save.error && new Error(changeFailureText(save.error))} />
       {reviewing ? (

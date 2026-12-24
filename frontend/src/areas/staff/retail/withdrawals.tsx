@@ -140,7 +140,7 @@ export function AddWithdrawalScreen() {
   const [round, setRound] = useState(0);
   const leave = useLeave('/staff/retail/withdrawals');
   return (
-    <Gate screen="recordWithdrawal" title="Add withdrawal" small>
+    <Gate screen="recordWithdrawal" title="Add withdrawal">
       <div data-tour="withdrawal-form">
       {branchId === null ? (
         <BranchRequired permissions={needsOf('recordWithdrawal')} />

@@ -88,3 +88,36 @@ it('keeps holding when the browser itself kept the section in place, or the page
   above(1400);
   expect(holds).toHaveBeenCalledTimes(2);
 });
+
+it.each<[string, () => void]>([
+  ['the page closes', () => release()],
+  ['the person touches the page', () => window.dispatchEvent(new Event('touchstart'))],
+  ['the focus goes to another control', () => document.getElementById('other')?.focus()],
+  ['the person scrolls', () => { page.y = 0; scrolled(); }],
+  ['its time is over', () => vi.advanceTimersByTime(10_000)],
+])('leaves no listener behind when %s', (_when, letGo) => {
+  release();
+  vi.useFakeTimers();
+  // What is listening on the window now: a listener is the same one only with the same event, function and capture.
+  const listening: string[] = [];
+  const names = new Map<unknown, number>();
+  const key = (type: string, told: unknown, options: unknown) => {
+    if (!names.has(told)) names.set(told, names.size);
+    return `${type} ${names.get(told)} ${typeof options === 'object' && options !== null ? (options as AddEventListenerOptions).capture === true : options === true}`;
+  };
+  const { addEventListener: add, removeEventListener: remove } = window;
+  vi.spyOn(window, 'addEventListener').mockImplementation((...args: Parameters<typeof add>) => {
+    listening.push(key(args[0], args[1], args[2]));
+    add.apply(window, args);
+  });
+  vi.spyOn(window, 'removeEventListener').mockImplementation((...args: Parameters<typeof remove>) => {
+    const at = listening.indexOf(key(args[0], args[1], args[2]));
+    if (at >= 0) listening.splice(at, 1);
+    remove.apply(window, args);
+  });
+  release = holdPlace(section);
+  expect(listening.map((l) => l.split(' ')[0]).sort()).toEqual(['focusin', 'keydown', 'pointerdown', 'scroll', 'touchstart', 'wheel']);
+  letGo();
+  expect(listening).toEqual([]);
+  vi.useRealTimers();
+});

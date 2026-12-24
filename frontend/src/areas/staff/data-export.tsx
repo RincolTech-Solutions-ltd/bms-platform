@@ -13,6 +13,7 @@ import {
   type ExportPeriod,
   type ReportRun,
 } from '../../api/reports';
+import { SettingRow } from '../../app/ui/SettingRow';
 import { BusyButton } from '../../app/ui/BusyButton';
 import { clearExportPending, DATA_EXPORT_QUERY, markExportPending, takeSaveOnOpen } from './export-notice';
 
@@ -258,16 +259,13 @@ export function DataExportCard({ modules, zone }: { modules?: string[] | null; z
             Last weekly copy: <strong>{weeklyResultText(data.last_weekly, zone)}</strong>
             {data.last_weekly && data.last_weekly.status !== 'emailed' ? '. Use Get my data in Excel above to get a copy.' : '.'}
           </p>
-          <label style={{ display: 'block' }}>
-            <input
-              type="checkbox"
-              checked={data.weekly_email}
-              disabled={weekly.isPending || !data.owner}
-              onChange={(e) => weekly.mutate(e.target.checked)}
-            />{' '}
-            Email the Owner a copy every week (attached without contact details and ID numbers, or a link when it is too large for
-            email)
-          </label>
+          <SettingRow
+            title="Email the Owner a copy every week"
+            hint="With no contact details or ID numbers; a link when it is too large."
+            checked={data.weekly_email}
+            disabled={weekly.isPending || !data.owner}
+            onChange={(e) => weekly.mutate(e.target.checked)}
+          />
           {!data.owner && <p>Only the Owner of the business can switch the weekly email on or off.</p>}
         </>
       )}

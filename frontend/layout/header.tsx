@@ -13,10 +13,9 @@ import '../src/app/ui/index.css';
 import { layoutRouter } from './router';
 
 // The page header.layout.test.ts lays out in a real browser (issue #603): the staff top bar of an owner on Prices and stock, with
-// a long branch name, the Ask button (?ask=1: Ask BMS on, else How do I?) and its New dot, under the app's own stylesheets.
+// a long branch name, on a laptop the Ask button (?ask=1: Ask BMS on, else How do I?) and its New dot, under the app's own stylesheets.
 // ?font= scales the root font size as a phone's large text setting does. Since issue #605 the bar also holds the sync
-// indicator of a person who sells offline (?sync= online, offline or syncing; ?waiting= the sales queued) and the business name
-// over the branch (?branch=, ?business=).
+// indicator of a person who sells offline (?sync= online, offline or syncing; ?waiting= the sales queued) and the branch (?branch=).
 // Every name is invented.
 
 const query = new URLSearchParams(window.location.search);
@@ -31,9 +30,6 @@ const me = {
 const branch = me.branches?.[0]?.id ?? null;
 const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
 client.setQueryData(ASK_STATUS_KEY, { enabled: query.get('ask') === '1', revision: 'layout' });
-// This page's host, 127.0.0.1, read as a business's own address, so the title shows the business name from its branding.
-client.setQueryData(['app-config'], { tenantHostPattern: '{slug}.0.0.1', platformHost: 'localhost' });
-client.setQueryData(['branding'], { display_name: query.get('business') ?? 'Kabalagala Hardware Traders', logo_url: null });
 // A manager who sells offline always has the sync indicator: ?sync= is online (the default), offline or syncing, and ?waiting=
 // the number of sales queued on the phone.
 const sync = query.get('sync') ?? 'online';
@@ -58,7 +54,6 @@ const offline = {
   connectivity: { online: () => sync !== 'offline', subscribe: () => () => undefined },
   engine: { subscribe: () => () => undefined, snapshot: () => snapshot },
 } as unknown as Offline;
-// A page that is no list, form or start page, so it has the full bar (Sell has the one-row bar on a phone since issue #1407).
 const router = layoutRouter('/staff/retail/prices-and-stock');
 // A page figure loaded two days ago, so the offline banner (?sync=offline) says its longest time, "Figures are from 31 Oct at 09:30" (issue #763).
 client.setQueryData(['retail', 'home', 'layout'], { sales: 1 }, { updatedAt: Date.now() - 2 * 86_400_000 });
@@ -73,10 +68,14 @@ createRoot(document.getElementById('root') as HTMLElement).render(
       <StaffContext.Provider value={{ me, branch }}>
         <OfflineProvider value={offline}>
           <TourProvider me={me} saveProgress={false}>
-            <div className="app-shell">
-              <StaffBar me={me} branch={branch} onBranch={() => undefined} onSignOut={() => undefined} />
-              <PageFigures />
-            </div>
+            <div className="app-shell"><div className="app-content"><div className="nav-layout">
+              {/* On a laptop the sidebar takes its room beside the bar. */}
+              {window.innerWidth >= 720 && <div className="side-nav" />}
+              <div className="nav-layout-main">
+                <StaffBar me={me} branch={branch} onBranch={() => undefined} onSignOut={() => undefined} />
+                <PageFigures />
+              </div>
+            </div></div></div>
           </TourProvider>
         </OfflineProvider>
       </StaffContext.Provider>

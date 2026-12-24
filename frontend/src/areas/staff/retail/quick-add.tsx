@@ -798,7 +798,7 @@ function QuickAddScreen() {
   // Issue #870: the owner adding stock for a whole shop is sent to the list.
   const many = <ScreenLink screen="importer" to="/staff/retail/catalogue/import">Adding many? Add them as a list</ScreenLink>;
   return (
-    <Gate screen="quickAdd" title={QUICK_ADD} small>
+    <Gate screen="quickAdd" title={QUICK_ADD}>
       {!phone && many}
       <QuickAddForm
         firstItem={firstItem}

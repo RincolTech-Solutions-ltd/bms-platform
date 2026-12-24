@@ -17,7 +17,7 @@ import { StaffBar } from './route';
 import { BranchTitle, OfflineBanner, TopMenu } from './top-bar';
 
 // The staff area's one top bar (issue #526): the business and branch as the title, which switches branch, and one menu with
-// who is signed in, Help, the theme and Sign out; Refresh is a button in the bar beside Search again (issue #631). The shop in use shows its own logo in the title (issue #461,
+// who is signed in, Help, the theme and Sign out; Refresh is a button in the bar beside Search again (issue #631), on a phone the first line of the account menu (issue #1412, list-bar.dom.test.tsx). The shop in use shows its own logo in the title (issue #461,
 // ADR-068), and a shop without one, or All branches, shows none. Every name below is invented.
 
 const LOGO = '/api/v1/branches/b-two/logo?v=doc-1';
@@ -157,8 +157,8 @@ describe('Refresh in the top bar (issue #631)', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it.each([
-    ['Prices and stock', '/staff/retail/prices-and-stock', 390],
-    ['one pledge', '/staff/lending/collateral/c1', 390],
+    ['Prices and stock on a laptop', '/staff/retail/prices-and-stock', 1280],
+    ['one pledge on a laptop', '/staff/lending/collateral/c1', 1280],
     ['Sell on a laptop', '/staff/retail/sale', 1280],
   ])('is a visible button named Refresh beside Search on %s, and not in the menu', (_screen, path, width) => {
     widthIs(width);

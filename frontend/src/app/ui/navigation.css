@@ -359,6 +359,33 @@
   }
 }
 
+/* Beside the 264px sidebar the bar of a small window or a tablet has no room for every word, and the page clips what runs over (review
+   of #1495): below 1150px it leaves out how old the figures are, below 1000px each control is its icon, the sync sign its dot and the
+   number waiting. The names stay. */
+@media (min-width: 720px) and (max-width: 1149px) {
+  .staff-bar-top .refresh-status {
+    display: none;
+  }
+}
+
+@media (min-width: 720px) and (max-width: 999px) {
+  .staff-bar-top :is(.refresh-label, .ask-open-word, .sync-word, .sync-short, .sync-long) {
+    display: none;
+  }
+
+  .staff-bar-top .sync-number {
+    display: inline;
+  }
+
+  .staff-bar-top > .find-open > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+}
+
 /*
  * The sidebar from 720px (SideNav in components/side-menu.tsx, issues #455 and #564): the page becomes two columns, the sidebar and
  * the rest. The sidebar is 264px and stays in view while the page scrolls; the content takes the remaining width with its text

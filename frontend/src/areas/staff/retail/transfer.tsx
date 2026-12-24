@@ -300,7 +300,7 @@ export function MoveStock() {
   const [done, setDone] = useState<Transfer | null>(null);
   const [round, setRound] = useState(0);
   return (
-    <Gate screen="transfer" title="Move stock" small>
+    <Gate screen="transfer" title="Move stock">
       {branchId === null ? (
         <BranchRequired permissions={needsOf('transfer')} stocking />
       ) : done ? (

@@ -191,6 +191,16 @@ it.each([[412, 915, 'a wheel'], [360, 760, 'a wheel'], [360, 760, 'focus elsewhe
   await page.close();
 });
 
+it.each([[412, 915], [360, 760]])('has the one-row bar and a small title on a form no list names too, New supplier credit note, at %i by %i (issue #1412)', async (width, height) => {
+  const page = await browser.newPage({ viewport: { width, height }, hasTouch: true, isMobile: true });
+  await openLayout(page, 'layout/shop-lists.html?page=supplier-credit', page.getByRole('heading', { level: 1, name: 'New supplier credit note' }));
+  await settle(page.locator('main'));
+  expect((await page.locator('.staff-bar').boundingBox())?.height ?? 0).toBeLessThanOrEqual(64);
+  expect(await page.locator('.crumb-row, .shop-here').count()).toBe(0);
+  expect((await page.locator('main input').first().boundingBox())?.y ?? Infinity, 'the first box').toBeLessThanOrEqual(300);
+  await page.close();
+});
+
 it.each([412, 360])('keeps New order in the bar at the foot of Orders, full width over the tabs, at %ipx', async (width) => {
   const page = await open(browser, { width, height: 760 }, 'page=orders', {}, 'shop-lists');
   const bar = await page.locator('.action-bar button').boundingBox();

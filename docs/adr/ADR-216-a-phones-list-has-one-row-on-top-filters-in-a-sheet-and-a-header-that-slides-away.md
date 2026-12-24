@@ -63,14 +63,19 @@ rather than an icon that has to be learned.
     Existing loans, and the help with its answers (`HELP_SCREEN`). A phone's one save bar is fixed above the tabs instead of sticky, so
     a short form has it at the bottom too; two bars on one page each stick in their own place.
 
+14. **Amended 2026-12-24 (issue #1412): every page of the staff area has the bar on a phone.** The lists of screens in decisions 11 to 13
+    are gone; only `LIST_SCREENS` is left, for the lists whose search is joined to the bar. The one exception is a page that two-step
+    set-up blocks, which keeps the short header with the way out. The title is one small row under the bar on every page of the shop and
+    every settings page. A laptop keeps its bar.
+
 ## Consequences
 
 **Better:** the list is on the first screen; `layout/stock-list.layout.test.ts` holds at least 7 whole items when it opens and 9
 after a scroll at 412 by 915 and 393 by 760. A new list gets the header from one component.
 
-**Worse:** Refresh and help are two taps on My stock and one elsewhere until the other lists follow. Correct, the category and
+**Worse:** Refresh and help are two taps on a phone, on every page since decision 14. Correct, the category and
 each shop's quantity are one tap further than on the card. Prices and stock, Items and Categories are reached from the menu on a
-phone, no longer from the top of My stock. Two bars live side by side for a while.
+phone, no longer from the top of My stock.
 
 **Watch for:** My stock with no filter and Prices and stock now show a phone the same lines. They should become one screen; that is
 the product owner's choice and is not made here. The search's label is for a screen reader and the words in the field name it on

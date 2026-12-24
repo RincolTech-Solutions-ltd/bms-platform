@@ -967,12 +967,25 @@ describe('design guard, every button class keeps the 48px target (issue #825)', 
     expect([...Object.keys(BUTTON_CLASSES), ...Object.keys(NOT_TARGETS)].filter((c) => !named.has(c)), 'a listed class no stylesheet names any more').toEqual([]);
   });
 
+  // One float moves nothing: the heading of a settings card, a legend at full width, which only a float takes off the card's top edge
+  // (issue #1412). That one rule of settings.css and no other: not a longer selector, a list of them, or another width or float in it.
+  const withoutLegendFloat = (css: string) =>
+    css.replace(/((?:^|[{}])\s*\.settings-page fieldset > legend\s*\{)\s*float: left;\s*width: 100%;(?![^}]*(?<![\w-])(?:float|width)\s*:)/g, '$1');
+  it('lets the legend of a settings card float, and no rule near it', () => {
+    const body = '{ float: left; width: 100%; margin: 0; }';
+    expect(withoutLegendFloat(`a {}\n.settings-page fieldset > legend ${body}`)).not.toContain('float');
+    for (const rule of [`.x .rc-legend ${body}`, `.action-bar legend ${body}`, `.b, .settings-page fieldset > legend ${body}`, `.settings-page fieldset > legend, .b ${body}`, `.x .settings-page fieldset > legend ${body}`,
+      '.settings-page fieldset > legend { float: left; width: 100%; width: 30%; }', '.settings-page fieldset > legend { float: left; width: 30%; }']) {
+      expect(withoutLegendFloat(rule), rule).toContain('float');
+    }
+  });
+
   // Review of #833: the ActionBar and the sheet's buttons are seen in the order of the page, so the Tab order matches (WCAG 2.4.3).
   // What is seen matches the Tab order (WCAG 2.4.3): no stylesheet moves a box away from its place in the page, and no component
   // does so in an inline style. A grid placement is allowed in general layout, but never on the ActionBar, a sheet's foot or a
   // button in them.
   it.each(allStylesheets.map((f) => relative(SRC, f)))('%s never reorders what it draws', (file) => {
-    const css = code(file);
+    const css = withoutLegendFloat(code(file));
     expect(css.match(/row-reverse|column-reverse|(?<![\w-])order\s*:|direction\s*:\s*rtl|grid-auto-flow\s*:[^;]*dense|(?<![\w-])float\s*:\s*(?:left|right|inline-start|inline-end)/)?.[0] ?? null).toBeNull();
     const bars = rulesOf(css).filter(({ selectors }) => selectors.some((s) => /\.(?:action-bar|sheet-actions)(?![\w-])/.test(s)));
     expect(bars.filter(({ body }) => /grid-(?:column|row|area)\s*:/.test(body)).map(({ selectors }) => selectors.join(', '))).toEqual([]);

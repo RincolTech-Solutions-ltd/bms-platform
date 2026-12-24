@@ -20,6 +20,12 @@
   box-shadow: var(--shadow-sm);
 }
 
+/* A heading only for a screen reader stays inside the table's own scroll, or it makes the whole page wider than a phone (issue #1412).
+   No weight of its own, so a heading that sticks still does. */
+:where(.table-wrap th:has(> .visually-hidden)) {
+  position: relative;
+}
+
 table {
   width: 100%;
   border-collapse: separate;

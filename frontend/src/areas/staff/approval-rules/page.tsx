@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute } from '@tanstack/react-router';
 import { useRef, useState } from 'react';
 import { type ApprovalRule, type ApprovalRules, approvalRules } from '../../../api/approval-rules';
+import { SettingRow } from '../../../app/ui/SettingRow';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { HeldNote, useClash } from '../../../app/ui/clash';
 import { ChangedByOther, ChangedMeanwhile, alreadyIn, useEditForm } from '../../../app/ui/edit-form';
@@ -34,11 +35,7 @@ function RuleCard({ rule, draft, busy, onChange }: {
   return (
     <li className="rt-card stack" data-testid={`rule-${type}`} id={`rule-${type}`}>
       {rule.switchable ? (
-        <label>
-          <input type="checkbox" checked={entry.on} disabled={busy} onChange={(e) => onChange(e.target.checked, entry.amount)} />{' '}
-          <strong>{rule.label}</strong>
-          <span className="hint"> Ask an administrator first</span>
-        </label>
+        <SettingRow title={rule.label} hint="Ask an administrator first" checked={entry.on} disabled={busy} onChange={(e) => onChange(e.target.checked, entry.amount)} />
       ) : (
         <p>
           <strong>{rule.label}</strong> <span className="badge">Always on</span>
@@ -91,7 +88,7 @@ export function ApprovalRulesScreen() {
 
   if (!allowed) {
     return (
-      <main className="rt ln" data-tour="approval-rules-page">
+      <main className="rt ln settings-page" data-tour="approval-rules-page">
         <h1>Approval rules</h1>
         <NoAccess />
       </main>
@@ -150,7 +147,7 @@ export function ApprovalRulesScreen() {
   }
 
   return (
-    <main className="rt ln stack" data-tour="approval-rules-page">
+    <main className="rt ln stack settings-page" data-tour="approval-rules-page">
       <h1>Approval rules</h1>
       <p data-tour="approval-rules-intro">Choose which actions need an administrator to approve them first, and from what amount.</p>
       <Hint>
@@ -168,7 +165,7 @@ export function ApprovalRulesScreen() {
           <section key={module} className="stack" aria-label={MODULE_TITLES[module] ?? module} data-tour={`approval-rules-${module}`}>
             <h2>{MODULE_TITLES[module] ?? module}</h2>
             {module === 'lending' && <p className="hint">A licensed lender keeps a second person on these.</p>}
-            <ul className="stack">
+            <ul className="set-cards">
               {rules
                 .filter((r) => r.module === module)
                 .map((r) => (

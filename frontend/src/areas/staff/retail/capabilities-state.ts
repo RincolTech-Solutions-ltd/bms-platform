@@ -13,7 +13,7 @@ export type Profile = 'shops' | 'stores_and_shops' | 'wholesale' | 'wholesale_an
 export interface CapabilityInfo {
   key: CapabilityKey;
   label: string;
-  /** One plain sentence for the administrator: what the switch adds. */
+  /** One short line for the administrator, on one line of a phone: what the switch adds. */
   hint: string;
   /**
    * True once the screens of the capability exist. Each later slice of the trade build plan (section 17)
@@ -24,14 +24,14 @@ export interface CapabilityInfo {
 }
 
 export const CAPABILITIES: readonly CapabilityInfo[] = [
-  { key: 'branch_roles', label: 'Branch roles', hint: 'Mark each branch as a store, a shop or both. Only shops sell to customers.', ready: true },
-  { key: 'units', label: WORDS.packs, hint: 'Sell and buy in packs, like a box or a roll, as well as single pieces.', ready: true },
-  { key: 'price_lists', label: 'Price lists', hint: 'Different prices for different customers, with discounts for larger quantities.', ready: true },
-  { key: 'customer_accounts', label: 'Customer accounts', hint: 'Credit limits, payment terms, ageing and a statement for each customer.', ready: true },
-  { key: 'documents', label: 'Invoices and quotations', hint: 'Quotations, invoices and delivery notes, numbered for each branch. The till receipt stays the default.', ready: true },
-  { key: 'purchasing', label: 'Purchase orders', hint: 'Purchase orders, goods received, supplier invoices, payments, landed costs such as freight and duty, and supplier credit notes. Buy stock stays as it is.', ready: true },
-  { key: 'transfer_receipt', label: 'Receive transfers', hint: 'A stock move is sent first and received after, so stock can be on the way.', ready: true },
-  { key: 'returns', label: 'Customer returns', hint: 'Take goods back from a customer and give a credit note.', ready: true },
+  { key: 'branch_roles', label: 'Branch roles', hint: 'Mark each branch a store, a shop or both.', ready: true },
+  { key: 'units', label: WORDS.packs, hint: 'Sell and buy by the box or roll too.', ready: true },
+  { key: 'price_lists', label: 'Price lists', hint: 'Different prices for different customers.', ready: true },
+  { key: 'customer_accounts', label: 'Customer accounts', hint: 'Credit limits, statements and who owes you.', ready: true },
+  { key: 'documents', label: 'Invoices and quotations', hint: 'Delivery notes too. Receipts stay as they are.', ready: true },
+  { key: 'purchasing', label: 'Purchase orders', hint: 'Deliveries, supplier invoices and payments too.', ready: true },
+  { key: 'transfer_receipt', label: 'Receive transfers', hint: 'Stock is sent first, then received.', ready: true },
+  { key: 'returns', label: 'Customer returns', hint: 'Take goods back and give a credit note.', ready: true },
 ];
 
 export const KEYS: readonly CapabilityKey[] = CAPABILITIES.map((c) => c.key);

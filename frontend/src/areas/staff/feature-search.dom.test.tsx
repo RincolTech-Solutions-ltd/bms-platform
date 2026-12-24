@@ -194,7 +194,7 @@ describe('feature search (issue #551)', () => {
     expect(SYNONYMS['/staff/retail/restock']?.filter((w) => w.length > 6 && shown.toLowerCase().includes(w))).toEqual([]);
   });
 
-  it('shows the icon alone on a phone, still named Search, and a full width Search on the More page', async () => {
+  it('is in the account menu on a phone, by its full name, and a full width Search on the More page', async () => {
     widthIs(400);
     show(admin, (
       <>
@@ -202,11 +202,12 @@ describe('feature search (issue #551)', () => {
         <MorePage />
       </>
     ), '/staff/more');
-    const [inBar, onMore] = screen.getAllByRole('button', { name: /^Search/ });
-    expect(inBar?.querySelector('.visually-hidden')?.textContent).toBe('Search');
+    expect(document.querySelector('.staff-bar-top > .find-open')).toBeNull();
+    expect(document.querySelector('.top-menu-panel')?.textContent).toContain('Find a screen');
+    const onMore = screen.getByRole('button', { name: /^Search/ });
     expect(onMore?.textContent).toBe('Search for what you want to do');
     expect(onMore?.getAttribute('data-tour')).toBe('more-search');
-    fireEvent.click(onMore as HTMLElement);
+    fireEvent.click(onMore);
     await screen.findByRole('dialog', { name: 'Find a screen' });
     await typeIn('buy');
     expect(options()).toContain('Buy stock');

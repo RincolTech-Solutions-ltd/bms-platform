@@ -210,7 +210,7 @@ export function AddBankingScreen() {
   const [round, setRound] = useState(0);
   const leave = useLeave('/staff/retail/banking');
   return (
-    <Gate screen="recordBanking" title="Add banking" small>
+    <Gate screen="recordBanking" title="Add banking">
       <div data-tour="banking-form">
       {branchId === null ? (
         <BranchRequired permissions={needsOf('recordBanking')} />

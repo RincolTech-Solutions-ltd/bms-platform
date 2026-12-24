@@ -33,6 +33,7 @@ import { RestockPage } from '../src/areas/staff/retail/restock';
 import { RecordSale } from '../src/areas/staff/retail/sale';
 import { ReturnNewPage } from '../src/areas/staff/retail/return-new';
 import { AddSavingsScreen } from '../src/areas/staff/retail/savings';
+import { SupplierCreditNewPage } from '../src/areas/staff/retail/supplier-credit-new';
 import { SupplierPaymentNewPage } from '../src/areas/staff/retail/supplier-payment-new';
 import { MoveStock } from '../src/areas/staff/retail/transfer';
 import { UsagePage } from '../src/areas/staff/retail/usage';
@@ -151,6 +152,7 @@ const PAGES: Record<string, { path: string; page: ReactElement }> = {
   repay: { path: '/staff/retail/advances/repay', page: <RepayAdvanceScreen /> },
   receive: { path: '/staff/retail/goods-received/new', page: <ReceiveBlind /> },
   pay: { path: '/staff/retail/supplier-payments/new', page: <SupplierPaymentNewPage /> },
+  'supplier-credit': { path: '/staff/retail/supplier-credits/new', page: <SupplierCreditNewPage /> },
   return: { path: '/staff/retail/returns/new/$saleId', page: <ReturnNewPage /> },
   help: { path: '/staff/help', page: <HowDoIPage /> },
   answer: { path: '/staff/help/record-a-sale', page: <ArticleView articleId="record-a-sale" /> },
@@ -173,7 +175,7 @@ if (query.get('page') === 'setup') {
 const { path, page } = PAGES[query.get('page') ?? 'items'] as { path: string; page: ReactElement };
 
 // These read what the address asks for (useSearch), which needs a route that is matched.
-const READS_SEARCH = ['quick', 'pay'];
+const READS_SEARCH = ['quick', 'pay', 'supplier-credit'];
 
 function Screen() {
   const [branch, setBranch] = useState(query.get('shop') === 'all' ? ALL_BRANCHES : shop);

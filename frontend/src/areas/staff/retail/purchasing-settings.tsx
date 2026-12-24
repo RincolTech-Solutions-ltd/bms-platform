@@ -7,12 +7,16 @@ import { PURCHASING, SETTINGS_MANAGE, capabilityOn, holds } from './permissions'
 import { bpToPercentText, percentTextToBp } from './purchasing-state';
 import { Problem, changeFailureText, money, reloadIfStale } from './ui';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { Hint } from '../../../app/ui/Hint';
+import { SettingBox, SettingRow } from '../../../app/ui/SettingRow';
 import { Amounts } from '../../../components/Amounts';
 
 // The purchasing settings block of the Retail settings screen (the purchasing capability, ADR-033, issue #198): the two tolerances,
 // in percent with two decimals and kept as basis points (100 is 1 per cent), saved under If-Match with the settings version. The
 // order approval limit is read only here: it is set in the business settings, and the server sends it only when one is set. The
 // block shows only while purchasing is on and the person may change settings.
+
+const PERCENT = 'Enter a percent from 0 to 100, with at most two decimals, for example 1.5.';
 
 /** The two boxes and the save button for the settings as read. Keyed by the version, so a fresh read starts from what is saved. */
 export function PurchasingSettingsForm({ settings, busy, error, onSave }: {
@@ -38,18 +42,10 @@ export function PurchasingSettingsForm({ settings, busy, error, onSave }: {
       }}
     >
       <h2>Purchasing</h2>
-      <label htmlFor="tolerance-bill">How far a supplier invoice may differ from the goods received, in percent</label>
-      <input id="tolerance-bill" inputMode="decimal" value={bill} onChange={(e) => setBill(e.target.value)} aria-invalid={billBp === null} aria-describedby="tolerance-bill-hint" />
-      <p id="tolerance-bill-hint" className="hint">Above this, the person recording the invoice must say why it differs. 0 means any difference needs a reason.</p>
-      <label htmlFor="tolerance-over">How much more than the order may be received, in percent</label>
-      <input id="tolerance-over" inputMode="decimal" value={over} onChange={(e) => setOver(e.target.value)} aria-invalid={overBp === null} aria-describedby="tolerance-over-hint" />
-      <p id="tolerance-over-hint" className="hint">0 means a delivery can never be more than was ordered.</p>
-      <label>
-        <input type="checkbox" checked={costing} onChange={(e) => setCosting(e.target.checked)} aria-describedby="require-costing-hint" />
-        <span>Do not move goods out until their landed cost is in</span>
-      </label>
-      <p id="require-costing-hint" className="hint">While this is on, the quantity of a delivery that is held, not costed, cannot be moved out of its branch, though other stock of the same item can go. Add the landed cost, or release the hold, to free it.</p>
-      {bad && <p role="alert" className="rt-flag">Enter each as a percent from 0 to 100, with at most two decimals, for example 1.5.</p>}
+      <SettingBox id="tolerance-bill" title="How far a supplier invoice may differ from the goods received, in percent" hint="Above this a reason is asked for. 0 asks about any difference." problem={billBp === null ? PERCENT : null} inputMode="decimal" value={bill} onChange={(e) => setBill(e.target.value)} />
+      <SettingBox id="tolerance-over" title="How much more than the order may be received, in percent" hint="0 means never more than was ordered." problem={overBp === null ? PERCENT : null} inputMode="decimal" value={over} onChange={(e) => setOver(e.target.value)} />
+      <SettingRow title="Do not move goods out until their landed cost is in" checked={costing} onChange={(e) => setCosting(e.target.checked)} aria-describedby="require-costing-hint" />
+      <div id="require-costing-hint"><Hint>A delivery not costed yet stays in its branch. While this is on, the quantity of a delivery that is held, not costed, cannot be moved out of its branch, though other stock of the same item can go. Add the landed cost, or release the hold, to free it.</Hint></div>
       {settings.order_approval_threshold_minor != null ? (
         <p data-testid="order-threshold">
           <Amounts>{settings.order_approval_threshold_minor === 0

@@ -137,7 +137,7 @@ export function UsagePage() {
   const phone = useIsPhone();
   const past = canUse(me, 'stock') && <Link className="link-row" data-tour="usage-past" to="/staff/retail/usage-history">Past usage and damage<RowChevron /></Link>;
   return (
-    <Gate screen="usage" title="Usage and damage" small>
+    <Gate screen="usage" title="Usage and damage">
       {!phone && past}
       {branchId === null ? (
         <BranchRequired permissions={needsOf('usage')} stocking />
