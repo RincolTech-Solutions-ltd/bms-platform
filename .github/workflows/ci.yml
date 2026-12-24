@@ -289,10 +289,18 @@ jobs:
         run: docker run --rm --user 0:0 -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12 -color
       - name: shellcheck
         if: steps.scope.outputs.run == 'true'
-        run: docker run --rm --user 0:0 -v "$PWD:/repo" -w /repo koalaman/shellcheck:v0.10.0 -x deploy/*.sh deploy/tests/*.sh deploy/postgres/initdb/*.sh
+        run: docker run --rm --user 0:0 -v "$PWD:/repo" -w /repo koalaman/shellcheck:v0.10.0 -x deploy/*.sh deploy/pi-watchdog/*.sh deploy/tests/*.sh deploy/postgres/initdb/*.sh
       - name: Host script tests
         if: steps.scope.outputs.run == 'true'
         run: bash deploy/tests/monitor-test.sh
+      - name: The staging Pi restarts itself only when it should (ADR-225)
+        if: steps.scope.outputs.run == 'true'
+        # Stubs only: no restart command, no network.
+        run: bash deploy/tests/pi-net-watchdog-test.sh
+      - name: The owner is told once when the staging Pi is offline and once when it is back (ADR-225)
+        if: steps.scope.outputs.run == 'true'
+        # The site and the message bridge are a web server inside the test; nobody is messaged.
+        run: python3 deploy/tests/pi-online-alert-test.py
       - name: deploy.sh refuses the demo shop link in a production .env (issue #1107, ADR-164)
         if: steps.scope.outputs.run == 'true'
         run: bash deploy/tests/demo-link-guard-test.sh
@@ -378,7 +386,13 @@ jobs:
       - name: systemd units parse
         if: steps.scope.outputs.run == 'true'
         run: |
-          for unit in deploy/systemd/*; do
+          for unit in deploy/systemd/* deploy/pi-watchdog/*.service deploy/pi-watchdog/*.timer; do
             grep -Eq '^\[(Unit|Service|Timer|Slice)\]' "$unit" || { echo "::error::$unit has no unit section"; exit 1; }
           done
           systemd-analyze verify deploy/systemd/bms.slice deploy/systemd/bms-pull.timer deploy/systemd/bms-monitor.timer deploy/systemd/bms-restore-drill.timer
+          # The two services of ADR-225 name programs that exist only on their servers, so a copy names one that is here.
+          mkdir -p "$RUNNER_TEMP/pi-watchdog"
+          for unit in deploy/pi-watchdog/*.service deploy/pi-watchdog/*.timer; do
+            sed 's|^ExecStart=.*|ExecStart=/bin/true|' "$unit" > "$RUNNER_TEMP/pi-watchdog/$(basename "$unit")"
+          done
+          systemd-analyze verify "$RUNNER_TEMP"/pi-watchdog/*

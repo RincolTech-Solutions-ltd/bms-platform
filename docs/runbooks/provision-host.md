@@ -317,3 +317,7 @@ run the drill from the same crontab instead of its timer (section 8.4 says why b
 ```bash
 30 3 * * 0 /opt/bms/restore-drill.sh >> /opt/bms/state/restore-drill.log 2>&1
 ```
+
+### 8.6 The restart by itself and the offline alert
+
+Install `pi-net-watchdog` on this host and `pi-online-alert` on another server: `docs/runbooks/staging-pi-watchdog.md` (ADR-225).
