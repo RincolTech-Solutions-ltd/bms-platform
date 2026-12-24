@@ -22,6 +22,8 @@ ADR-058 run on the Pi itself, so with no internet they cannot send their alert e
    - It writes a mark on the disk before a restart, with the id of the boot. The boot that follows takes the mark as its own, so the
      hour counts for that whole boot, however often the service is stopped and started in it.
    - If the mark cannot be written, for example on a disk that went read-only, no boot restarts the host before an hour of uptime.
+     One case is left: if the disk can be written again in the boot after such a restart, that boot has no mark and may restart after
+     10 minutes. That is one early restart and not a loop, because it leaves a mark.
    - If the restart command fails, the service ends with an error, systemd starts it again and it tries again.
 4. **A running release goes first.** While `state/deploy.lock` is held it waits, for 15 minutes at most.
 5. **Another server tells the owner.** `pi-online-alert` runs each minute on a cloud server away from the home site. It sends one

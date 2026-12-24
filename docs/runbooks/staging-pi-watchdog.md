@@ -95,7 +95,7 @@ rm -r /tmp/pi-online-alert-try
 
 | Question | Where |
 |---|---|
-| When did the Pi restart itself, and did the router answer? | `cat /var/lib/pi-net-watchdog/history.log` on the Pi. One line for each restart of its own; the file is not there before the first one |
+| When did the Pi restart itself, and did the router answer? | `cat /var/lib/pi-net-watchdog/history.log` on the Pi. One line for each restart it asked for, so a try whose restart command failed has a line too ("the restart command failed" is in the journal); the file is not there before the first one |
 | What has the watchdog seen? | `journalctl -u pi-net-watchdog --no-pager` on the Pi: "no answer", "answers again after", "a release is running", "cannot write", "the restart command failed" |
 | Is the Pi online now, seen from outside? | `cat /var/lib/pi-online-alert/state.json` on the alert server. `since` is there while it is offline, `told` is true when the bridge said the message was sent, `tries` counts the tries, and `back` is there while the "back online" message still has to go out |
 | Did a message fail? | `journalctl -u pi-online-alert.service` on the alert server: "send failed", or "the state cannot be saved" |

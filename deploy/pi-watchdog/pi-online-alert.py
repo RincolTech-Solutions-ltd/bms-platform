@@ -100,8 +100,8 @@ def main():
     elif ok:
         s = {}
     else:
-        for key in ("back", "back_tries", "back_tried"):
-            s.pop(key, None)
+        # The tries of "back online" stay, so a site that goes up and down does not start the wait again.
+        s.pop("back", None)
         s.setdefault("since", now)
         if not s.get("told") and now - s["since"] >= AFTER:
             s["told"] = send_when_due(

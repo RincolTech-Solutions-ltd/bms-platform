@@ -70,8 +70,16 @@ class PiOnlineAlertTest(unittest.TestCase):
 
     def run_at(self, minute, env=None):
         """One run. A run that ends with an error is what systemd would see as a failed unit, so it returns that."""
+        # Linux keeps the zone Python started with until tzset, so it is read again now and once the environment is back.
+        try:
+            return self.run_with(minute, env)
+        finally:
+            time.tzset()
+
+    def run_with(self, minute, env):
         with mock.patch("time.time", return_value=START + minute * MINUTE), mock.patch("time.sleep"), \
                 mock.patch.dict(os.environ, env or {}, clear=True), contextlib.redirect_stdout(io.StringIO()):
+            time.tzset()
             try:
                 self.script.main()
             except (Exception, SystemExit) as e:
@@ -165,6 +173,16 @@ class PiOnlineAlertTest(unittest.TestCase):
         self.assertEqual("Your Pi is back online. It was off for 30 minutes.", self.texts()[2])
         self.assertEqual(3, len(Fake.sent))
 
+    def test_a_site_that_goes_up_and_down_does_not_start_the_wait_again(self):
+        Fake.site = 530
+        self.run_at(0)
+        self.run_at(10)
+        Fake.bridge, Fake.sent = None, []
+        for minute in range(11, 71):
+            Fake.site = 200 if minute % 2 else 530
+            self.run_at(minute)
+        self.assertEqual(4, len(Fake.sent), "back online: the first, then after at least 5, 10 and 20 minutes")
+
     def test_no_message_when_the_state_cannot_be_saved(self):
         Fake.site = 530
         self.run_at(0)
@@ -182,7 +200,6 @@ class PiOnlineAlertTest(unittest.TestCase):
         self.assertEqual(1, len(Fake.sent), "the same for the back online message")
 
     def test_the_clock_in_the_message_is_in_the_time_zone_of_the_settings(self):
-        self.addCleanup(time.tzset)
         Fake.site = 530
         self.run_at(0, {"TZ": "EAT-3"})
         self.run_at(10, {"TZ": "EAT-3"})
