@@ -773,7 +773,7 @@ describe('one item at a time on a phone', () => {
     phone();
     const row = await screen.findByRole('button', { name: /Test Lamp Three/ });
     const help = screen.getByText(/^Find or scan each item you count/);
-    const rule = screen.getByText('Tap an item to count it. Leave an item empty if you did not count it. 0 means it is gone.');
+    const rule = screen.getByText('Tap an item to count it, and leave an item empty if you did not count it.');
     expect(row.compareDocumentPosition(help) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(rule.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });

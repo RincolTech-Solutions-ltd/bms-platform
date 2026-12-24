@@ -1011,7 +1011,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
           {/* Issue #1048: count the next item from here; the pick puts the cursor in its count itself, as from the search. */}
           <AddItemBelow picker="count-search" lines={counted.map((r) => r.product_id ?? '')} />
           <h2>Not counted yet ({notCounted.length})</h2>
-          {notCounted.length === 0 ? <p className="empty-state">Every item on the sheet is counted.</p> : phone ? <p className="hint">Tap an item to count it. Leave an item empty if you did not count it. 0 means it is gone.</p> : <p className="hint">Type how many are on the shelf, or tap Finished (0) for an item that is gone.</p>}
+          {notCounted.length === 0 ? <p className="empty-state">Every item on the sheet is counted.</p> : phone ? <p className="hint">Tap an item to count it, and leave an item empty if you did not count it.</p> : <p className="hint">Type how many are on the shelf, or tap Finished (0) for an item that is gone.</p>}
           {phone ? notCounted.length > 0 && <ul className="row-list">{notCounted.map(row)}</ul> : notCounted.map((r) => line(r, true))}
         </div>
       )}
