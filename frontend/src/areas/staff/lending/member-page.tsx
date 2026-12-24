@@ -181,8 +181,8 @@ export function MemberView({ member }: { member: MemberRecord }) {
           <Line label="Branch" value={branch} />
         </dl>
         <p className="cluster" data-tour="member-actions">
-          {/* A checker's one brand button is Details are correct (rule 3, issue #798), so Change details is plain for them. */}
-          {edit && <Link to="/staff/lending/members/$memberId/edit" params={{ memberId: id }} className={mayVerifyKyc(me, member.branch_id) && member.kyc_status === 'pending_verification' ? 'btn' : 'btn rt-primary'}>Change details</Link>}
+          {/* Plain, not blue: the page's one main button is in the bar (issue #1506). */}
+          {edit && <Link to="/staff/lending/members/$memberId/edit" params={{ memberId: id }} className="btn">Change details</Link>}
           {showSavings(me) && <Link to="/staff/lending/members/$memberId/savings" params={{ memberId: id }} className="btn btn-ghost">Savings</Link>}
           {showInvestments(me) && <Link to="/staff/lending/investments/member/$memberId" params={{ memberId: id }} className="btn btn-ghost">Investments</Link>}
         </p>
