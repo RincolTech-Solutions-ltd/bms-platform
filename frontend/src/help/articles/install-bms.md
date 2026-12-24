@@ -7,12 +7,16 @@ words: install, app, home screen, phone, android, iphone, ipad, download, shortc
 ---
 BMS works in your phone's browser. Installed, it opens like any other app from its icon, starts faster and can tell you when something needs you.
 
-1. On the sign-in page, the card **Install the app** shows when this phone can install BMS. Tap **Install** and confirm.
-2. Or, once signed in, open **Notifications** in the menu. Under **Install the app**, tap **Install the app** and confirm.
-3. No Install button on an Android phone or a computer? Open the browser's menu and choose **Install app** or **Add to Home screen**.
-4. On an iPhone or iPad, use **Safari** in a normal tab, not a Private one. Tap Install as above and BMS shows the taps: **Share**, then **Add to Home Screen**, then **Add**.
-5. Open BMS from its new icon on your home screen.
+1. On a phone or tablet, BMS asks you to install it after you sign in, once a day. On an Android phone, tap **Install the app** and confirm.
+2. On an iPhone or iPad the page shows the taps for the browser you use: **Share**, then **Add to Home Screen**, then **Add**. If you see **Open as Web App**, turn it on first.
+3. If your browser cannot install BMS, the page says which one to open. Tap **Copy the link** and paste it there.
+4. Open BMS from its new icon on your home screen. On an iPhone or iPad, sign in there once more.
+5. To install later, open **Notifications** in the menu. The same button is there under **Install the app**.
 
-> If you do not see Share, tap the address bar once so the buttons show. On an iPad, Share is at the top right.
+> The new app on an iPhone or iPad does not have what waits in the browser. If entries are not sent yet, or a form is not finished, finish them in the browser first.
 
-> **Not now** hides the card on this phone. The Notifications page still has it.
+> If you do not see Share on an iPhone, tap the address once, or tap **⋯** beside it. On an iPad, Share is at the top right.
+
+> **Carry on in the browser** closes the page until the next day. BMS works in the browser too.
+
+> On an Android phone or a computer with no install button, open the browser's menu and choose **Install app** or **Add to Home screen**.

@@ -51,15 +51,15 @@ export function IosSteps({ browser = 'safari', here = false }: { browser?: 'safa
         </Step>
       ) : (
         <Step picture={shareButton}>
-          Tap <strong>Share</strong>: the square with an arrow. If you do not see it, tap <strong>⋯</strong> beside the address and
-          Share is there. If the buttons are hidden, tap the address once so they show. On an iPad, Share is at the top right.
+          Tap <strong>Share</strong>: the square with an arrow. Not there? Tap the address once, or tap <strong>⋯</strong> beside it
+          and Share is there.{handheld() !== 'phone' && ' On an iPad, Share is at the top right.'}
         </Step>
       )}
       <Step picture={addToHomeScreen}>
-        Tap <strong>Add to Home Screen</strong>. If it is not in the list, scroll down, or tap <strong>View More</strong>.
+        Tap <strong>Add to Home Screen</strong>. Not in the list? Scroll down, or tap <strong>View More</strong>.
         {browser === 'safari' && (
           <>
-            {' '}Still not there? Tap <strong>Edit Actions</strong> at the bottom and add it.
+            {' '}Still missing? Tap <strong>Edit Actions</strong> and add it.
           </>
         )}
       </Step>

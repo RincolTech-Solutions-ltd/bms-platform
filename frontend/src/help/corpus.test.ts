@@ -256,7 +256,7 @@ describe('the getting-started articles (issue #609)', () => {
     'start-using-bms': ['app/landing.tsx', 'areas/onboarding/sign-up.tsx', 'areas/onboarding/forms.ts', 'areas/onboarding/applicant.tsx'],
     'open-my-invitation': ['areas/auth/accept-invitation.tsx', 'areas/auth/steps.tsx'],
     'sign-in': ['app/landing.tsx', 'areas/auth/sign-in.tsx', 'areas/auth/forgot-password.tsx', 'areas/auth/reset-password.tsx', 'areas/onboarding/find-sign-in.tsx'],
-    'install-bms': ['install/InstallPrompt.tsx', 'areas/auth/sign-in.tsx', 'areas/staff/menu.tsx', 'areas/staff/notifications/page.tsx'],
+    'install-bms': ['install/InstallPrompt.tsx', 'install/InstallPage.tsx', 'install/open-elsewhere.tsx', 'areas/auth/sign-in.tsx', 'areas/staff/menu.tsx', 'areas/staff/notifications/page.tsx'],
   };
   const source = (files: string[]) => files.map((f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')).join('\n');
   const text = (id: string) => articleText(articleById(id)!);

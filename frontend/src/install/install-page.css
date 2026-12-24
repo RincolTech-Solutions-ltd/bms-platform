@@ -47,6 +47,11 @@
   max-width: none;
 }
 
+/* Room for the numbers at any text size. */
+.install-page ol {
+  padding-inline-start: 1.5em;
+}
+
 /* The way on without installing stands at the foot, where a thumb finds it. */
 .install-page .install-later {
   margin-top: auto;

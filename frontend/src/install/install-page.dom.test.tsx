@@ -169,7 +169,7 @@ describe('what each browser is told', () => {
   it('Safari and Chrome on an iPhone get their own steps, with the one more sign-in', async () => {
     await open(SAFARI);
     const safari = shown().textContent ?? '';
-    for (const words of ['tap ⋯ beside the address', 'Add to Home Screen', 'Open as Web App', 'sign in there once more']) expect(safari).toContain(words);
+    for (const words of ['tap ⋯ beside it', 'Add to Home Screen', 'Open as Web App', 'sign in there once more']) expect(safari).toContain(words);
     cleanup();
     localStorage.clear();
     await open(`${IOS} CriOS/143.0.0.0 Mobile/15E148 Safari/604.1`);

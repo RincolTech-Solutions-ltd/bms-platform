@@ -24,8 +24,8 @@ function wordsOfSteps() {
 
 const STEP_WORDS = [
   ['Safari', 'normal tab', 'Private'],
-  ['Share', 'square with an arrow', 'tap ⋯ beside the address', 'tap the address once', 'On an iPad, Share is at the top right.'],
-  ['Add to Home Screen', 'scroll down, or tap View More', 'Edit Actions'],
+  ['Share', 'square with an arrow', 'Tap the address once, or tap ⋯ beside it', 'On an iPad, Share is at the top right.'],
+  ['Add to Home Screen', 'Scroll down, or tap View More', 'Edit Actions'],
   ['Turn on Open as Web App', 'Tap Add', 'Then open BMS', 'sign in there once more'],
 ];
 

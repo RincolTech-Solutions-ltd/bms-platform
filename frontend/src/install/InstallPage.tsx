@@ -130,7 +130,7 @@ export function InstallPageView({ way, onClose }: { way: InstallWay; onClose: ()
             title.current?.focus();
           }}
         >
-          <div className="install-page-in stack">
+          <div className="install-page-in">
             {icon && (
               // The icon that will stand on the home screen, the business's own.
               <img className="install-icon" src="/api/v1/branding/app/icon-192.png" width="64" height="64" alt="" onError={() => setIcon(false)} />
