@@ -12,11 +12,11 @@ import { CASHBOOK_READ, SALE_CREATE, SAVINGS_OVERWRITE, SAVINGS_RECORD, canSeePr
 import { SAVINGS_REASONS, afterSavingsConflict, explainSuggestion, nowAboveWords, planSavings, reasonText, seesAmounts } from './savings-state';
 import { AddButton, BranchLink, ScreenLink } from './screen-link';
 import { useToast } from './toast';
-import { BranchRequired, Gate, Note, Problem, money, useBranchName, useIsPhone, useSingleBranch } from './ui';
+import { BranchRequired, Gate, Note, Problem, money, useBranchName, useIsPhone, useSingleBranch, buttonAmount } from './ui';
 import { showDate } from './transfers';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { ChoicePicker } from '../../../app/ui/ChoicePicker';
-import { ActionBar } from '../../../app/ui/ActionBar';
+import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
 import { KeyFigure } from '../../../app/ui/KeyFigure';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
@@ -232,7 +232,7 @@ export function SavingsForm({ branchId, onSaved, onDone }: { branchId: string; o
       <Problem error={save.error} />
       <ActionBar>
         <BusyButton type="submit" className="rt-primary" busy={save.isPending} notReady={blocked}>
-          Save savings
+          <ActionWords amount={buttonAmount(blocked ? 0 : plan?.request?.amount_minor)}>Save savings</ActionWords>
         </BusyButton>
       </ActionBar>
 

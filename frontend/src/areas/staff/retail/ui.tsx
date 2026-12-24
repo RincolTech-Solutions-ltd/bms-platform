@@ -34,6 +34,8 @@ import { RefusedPage, retailOff } from '../switched-off';
 // input, a visible focus ring, and state shown in words as well as colour.
 
 export const money = (minor: number): string => formatMinor(minor, RETAIL_CURRENCY);
+/** The amount a main button carries (ActionWords, issue #1506): none while there is no amount yet. */
+export const buttonAmount = (minor: number | null | undefined): string | undefined => (minor ? money(minor) : undefined);
 
 /**
  * An amount on the screen, always in tabular figures (docs/ui-rules.md rule 8), so amounts in a list or a statement line up digit

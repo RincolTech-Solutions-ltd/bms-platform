@@ -9,10 +9,10 @@ import { usePersistedDraft } from './idempotency';
 import { CASHBOOK_READ, holds, needsOf } from './permissions';
 import { AddButton, BranchLink, ScreenLink } from './screen-link';
 import { useToast } from './toast';
-import { BranchRequired, Gate, Problem, money, useSingleBranch } from './ui';
+import { BranchRequired, Gate, Problem, money, useSingleBranch, buttonAmount } from './ui';
 import { showDate } from './transfers';
 import { BusyButton } from '../../../app/ui/BusyButton';
-import { ActionBar } from '../../../app/ui/ActionBar';
+import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
 import { Amounts } from '../../../components/Amounts';
@@ -71,7 +71,7 @@ export function WithdrawalForm({ branchId, onSaved, onDone }: { branchId: string
       <Problem error={save.error} />
       <ActionBar>
         <BusyButton type="submit" className="rt-primary" busy={save.isPending} notReady={blocked}>
-          Save withdrawal
+          <ActionWords amount={buttonAmount(minor)}>Save withdrawal</ActionWords>
         </BusyButton>
       </ActionBar>
 

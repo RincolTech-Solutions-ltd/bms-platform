@@ -1,12 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { BigAmount } from '../../components/Amounts';
 
-// The one primary action of a screen (#508, issue #526, docs/ui-rules.md rule 6), the sale's bar made shared: on a phone a bar
-// at the bottom of the screen, full width, over the bottom tabs, however short the page is (issue #1407), its button full width and carrying the live amount where
-// there is one; from 720px it sits in the form under the last field. While it sticks its measured height is --bottom-bar on the
+// The one primary action of a screen (#508, issue #526, docs/ui-rules.md rule 6, ADR-229), the sale's bar made shared: a bar at the bottom
+// of the screen, however short or long the page is (issues #1407, #1506), carrying the live amount where there is one (ActionWords). On a
+// phone it is full width over the bottom tabs, its button too; beside the side menu it is as wide as the page and its button stands at the
+// page's right edge. While it sticks its measured height is --bottom-bar on the
 // page, so the toast rises above it and a field scrolled into view stops above it, without :has() and at any font size; it is
 // cleared when the last bar goes. The look is .action-bar in src/app/ui/kit.css.
 
-/** The bars on the page now. One alone is held to the bottom of a phone's screen (data-one-bar); two would lie on each other, so each then sticks in its place. */
+/** The bars on the page now. One alone is held to the bottom of the screen (data-one-bar); two would lie on each other, so each then sticks in its place. */
 let bars = 0;
 /** How each of them says its height, so the one that stays says it again when another goes. */
 const heights = new Set<() => void>();
@@ -44,5 +46,15 @@ export function ActionBar({ children, className, testId, tour }: { children: Rea
     <div ref={ref} className={className ? `action-bar ${className}` : 'action-bar'} data-testid={testId} data-tour={tour}>
       {children}
     </div>
+  );
+}
+
+/** What the main button says: what it does and, once there is one, the amount of money it records (issue #1506). */
+export function ActionWords({ children, amount }: { children: ReactNode; amount?: string }) {
+  return (
+    <>
+      <span>{children}</span>
+      {amount && <> <span className="action-amount"><BigAmount>{amount}</BigAmount></span></>}
+    </>
   );
 }

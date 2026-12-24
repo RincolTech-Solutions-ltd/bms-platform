@@ -12,9 +12,9 @@ import { CASHBOOK_READ, holds, needsOf } from './permissions';
 import { AddButton, BranchLink, ScreenLink } from './screen-link';
 import { useToast } from './toast';
 import { WhyLink } from './cash-why';
-import { BranchRequired, Gate, Problem, money, useBranchName, useIsPhone, useSingleBranch } from './ui';
+import { BranchRequired, Gate, Problem, money, useBranchName, useIsPhone, useSingleBranch, buttonAmount } from './ui';
 import { showDate } from './transfers';
-import { ActionBar } from '../../../app/ui/ActionBar';
+import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
 import { Hint } from '../../../app/ui/Hint';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
@@ -113,7 +113,7 @@ export function BankingForm({ branchId, onSaved, onDone }: { branchId: string; o
       <Problem error={save.error} />
       <ActionBar>
         <BusyButton busy={save.isPending} type="submit" className="rt-primary" notReady={blocked}>
-          Save banking
+          <ActionWords amount={buttonAmount(minor)}>Save banking</ActionWords>
         </BusyButton>
       </ActionBar>
     </form>

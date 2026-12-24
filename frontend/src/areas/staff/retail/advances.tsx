@@ -16,8 +16,8 @@ import { CASHBOOK_READ, canUse, holds } from './permissions';
 import { ContactLinks } from './contact-links';
 import { AddButton, BranchLink, ScreenLink, useAddress } from './screen-link';
 import { useToast } from './toast';
-import { ActionBar } from '../../../app/ui/ActionBar';
-import { BranchRequired, Gate, Money, Problem, money, useBranchName, useIsPhone, useSingleBranch } from './ui';
+import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
+import { BranchRequired, Gate, Money, Problem, money, useBranchName, useIsPhone, useSingleBranch, buttonAmount } from './ui';
 import { showDate } from './transfers';
 import { Hint } from '../../../app/ui/Hint';
 import { EmptyChoice, showsEmptyChoice } from '../../../app/ui/EmptyChoice';
@@ -162,7 +162,7 @@ export function AdvanceForm({ branchId, onSaved, onDone }: { branchId: string; o
       <Problem error={save.error} />
       <ActionBar>
         <BusyButton busy={save.isPending} type="submit" className="rt-primary" notReady={blocked}>
-          Save advance
+          <ActionWords amount={buttonAmount(minor)}>Save advance</ActionWords>
         </BusyButton>
       </ActionBar>
     </form>
@@ -279,7 +279,7 @@ export function RepaymentForm({ branchId, onSaved, onDone, advanceId }: { branch
       <Problem error={save.error} />
       <ActionBar>
         <BusyButton busy={save.isPending} type="submit" className="rt-primary" notReady={blocked}>
-          Save repayment
+          <ActionWords amount={buttonAmount(problem === null ? amountOrNull(draft.amount) : 0)}>Save repayment</ActionWords>
         </BusyButton>
       </ActionBar>
     </form>

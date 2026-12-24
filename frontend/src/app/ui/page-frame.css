@@ -81,16 +81,19 @@
 
 /* The widths: a page is as wide as its work reads well, a form narrower, a page with facts beside its work wider. */
 .nav-layout-main > main {
+  /* Said once, for the page and for the bar under it (kit.css). */
+  --page-width: var(--page-work);
+
   width: 100%;
-  max-width: var(--page-work);
+  max-width: var(--page-width);
 }
 
 .nav-layout-main > main:is(.page-form, .settings-page) {
-  max-width: var(--page-form);
+  --page-width: var(--page-form);
 }
 
 .nav-layout-main > main:has(> .page-columns) {
-  max-width: var(--page-wide);
+  --page-width: var(--page-wide);
 }
 
 /* The parts of a page are named a step smaller than the page itself; a class of their own still decides. */

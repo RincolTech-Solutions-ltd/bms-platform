@@ -9,7 +9,7 @@ import { ALL_BRANCHES, branchLabel } from '../../../auth/branch';
 import { useIsPhone } from '../../../components/side-menu';
 import { useStaff } from '../context';
 import { allOf, placesWord } from '../covers-words';
-import { RoundAdd } from '../retail/screen-link';
+import { AddLink } from '../retail/screen-link';
 import { money } from './loan-state';
 
 // The lender's lists (issue #1404): Loans, Members, Savings, Investments and Collateral drawn alike. On a phone the shared list
@@ -133,7 +133,7 @@ export function LenderList({ id, title, label, placeholder, search, fetching, sh
         {children}
       </ReportToolsPlace>
       {nav && <div className="ll-nav">{nav}</div>}
-      {add && <RoundAdd to={add.to} label={add.label} tour={add.tour} />}
+      {add && <AddLink to={add.to} label={add.label} tour={add.tour} />}
     </main>
   );
 }

@@ -37,7 +37,7 @@ describe.each([360, 412])('the Sell screen at %ipx (#1021)', (width) => {
     expect(priceBox!.height, 'Selling price').toBeGreaterThanOrEqual(48);
 
     const action = page.getByRole('button', { name: 'Record sale UGX 123,456,700' });
-    const actionBox = await inside(page, '.sale-bar-action', width);
+    const actionBox = await inside(page, '.action-bar .rt-primary', width);
     expect(actionBox!.height, 'Record sale').toBeGreaterThanOrEqual(48);
     expect(await action.textContent()).toContain('123,456,700');
 

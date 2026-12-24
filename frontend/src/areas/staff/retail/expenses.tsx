@@ -24,9 +24,9 @@ import { AddButton, ScreenLink } from './screen-link';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { useAddressText } from '../../../app/back';
 import { sayDone, useToast } from './toast';
-import { BranchRequired, Gate, Problem, WaitingForApproval, money, useBranchName, useSingleBranch } from './ui';
+import { BranchRequired, Gate, Problem, WaitingForApproval, money, useBranchName, useSingleBranch, buttonAmount } from './ui';
 import { showDate } from './transfers';
-import { ActionBar } from '../../../app/ui/ActionBar';
+import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
 import { AddByName, EmptyChoice, showsEmptyChoice, type AddInline, type ChoiceAdd } from '../../../app/ui/EmptyChoice';
 import { BranchLink, addOn } from './screen-link';
 import type { Kept } from '../../../offline/entries';
@@ -221,7 +221,7 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel, 
       <Problem error={save.error} />
       <ActionBar>
         <BusyButton busy={save.isPending} type="submit" className="rt-primary" notReady={blocked}>
-          {replaces ? 'Save changes' : 'Save expense'}
+          <ActionWords amount={buttonAmount(plan.request?.amount_minor)}>{replaces ? 'Save changes' : 'Save expense'}</ActionWords>
         </BusyButton>
         {onCancel && <button type="button" /* busy-exempt: cancel waits for the save */ className="btn-ghost" disabled={save.isPending} onClick={onCancel}>Cancel</button>}
       </ActionBar>

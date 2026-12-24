@@ -27,7 +27,7 @@ import { hasNoPrice, pricedLines, receiptNote } from './price-state';
 import { ReasonField, useChangeReasons } from './change-reasons';
 import { chosenPack, enteredPriceMinor, enteredQty, sellingPacks } from './units-state';
 import { EmptyState } from '../../../components/states';
-import { BranchRequired, Gate, NoStockHere, Note, ProductPicker, Problem, money, useBranchRoles, useProfitAccess, useStockingBranch } from './ui';
+import { BranchRequired, Gate, NoStockHere, Note, ProductPicker, Problem, money, useBranchRoles, useProfitAccess, useStockingBranch, buttonAmount } from './ui';
 import { branchLabel } from '../../../auth/branch';
 import type { BranchRole } from '../../../api/retail';
 import { BRANCH_ROLES, CREDIT_OVERRIDE, CUSTOMER_ACCOUNTS, PRICELIST_MANAGE, PRICELIST_USE, PRICE_BELOW_COST, PRICE_LISTS, PRICE_OVERRIDE, UNITS, branchesWhere, canUse, capabilityOn, holds, holdsAt, needsOf, sellingBranches } from './permissions';
@@ -41,7 +41,7 @@ import { ScanBar } from './scan';
 import { PACK_UNUSABLE, plusOne, scanInto, touchedLine } from './barcode-state';
 import { ScreenToast, addedMessage, useToast } from './toast';
 import { NewItemHere, type AddedItem } from './new-item-here';
-import { ActionBar } from '../../../app/ui/ActionBar';
+import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
 import { showDate } from './maths';
 import { Hint } from '../../../app/ui/Hint';
 import { WORDS } from '../../../app/glossary';
@@ -63,7 +63,7 @@ import { SELL_COUNT_NOTE, savingCount, unfinishedKey } from './unfinished-counts
 import { icons } from '../../../components/icons';
 import { LocationAskAfterSale, useWhereNow } from './entry-location';
 import { ReceiptPhotoChoice, sendReceiptPhotoAfter } from './receipt-photo';
-import { Amounts, BigAmount } from '../../../components/Amounts';
+import { Amounts } from '../../../components/Amounts';
 
 // Record a sale (FR-RET-04, FR-RET-05). One idempotency key per draft, kept with the draft in this
 // tab until the sale is saved or the draft is cleared: a double tap, a retry after a lost answer or a
@@ -137,7 +137,7 @@ export function tapFeedback() {
 /** The sale's one primary action (#508): the kit's ActionBar, its button carrying the live total. */
 export function SaleBar({ children }: { children: ReactNode }) {
   return (
-    <ActionBar className="sale-bar" testId="sale-bar">
+    <ActionBar testId="sale-bar">
       {children}
     </ActionBar>
   );
@@ -1079,9 +1079,8 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
       )}
       {!confirmBelowFloor && (
       <SaleBar>
-        <BusyButton type="submit" className="rt-primary sale-bar-action" busy={save.isPending || keep.isPending} notReady={problem !== null && !locked} data-tour="sale-save">
-          <span>{offlineMode && mayKeepOnPhone(draft.sent) ? 'Save on this phone' : lost ? 'Try again' : 'Record sale'}</span>
-          {total > 0 && <> <span className="sale-bar-amount"><BigAmount>{money(total)}</BigAmount></span></>}
+        <BusyButton type="submit" className="rt-primary" busy={save.isPending || keep.isPending} notReady={problem !== null && !locked} data-tour="sale-save">
+          <ActionWords amount={buttonAmount(total)}>{offlineMode && mayKeepOnPhone(draft.sent) ? 'Save on this phone' : lost ? 'Try again' : 'Record sale'}</ActionWords>
         </BusyButton>
       </SaleBar>
       )}

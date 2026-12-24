@@ -40,7 +40,7 @@ const PRIMARY = '.rt-primary, .btn-primary, .btn-brand, .btn-danger';
  * buttons that must be found and measured by name (`sized`): an opened stock line's Open the item and Correct.
  */
 const SCREENS: { screen: string; ready: string; main?: string; secondary?: string; sized?: string }[] = [
-  { screen: 'sell', ready: '.sale-bar-action', main: '.sale-bar-action' },
+  { screen: 'sell', ready: '.action-bar .rt-primary', main: '.action-bar .rt-primary' },
   { screen: 'stock', ready: '.ps-line, .cat-head', sized: '.ps-detail > :is(a, button)' },
   { screen: 'buy', ready: 'main .rt-primary', main: 'main .rt-primary', secondary: 'main .action-bar + button' },
   { screen: 'money', ready: '.list-row' },
