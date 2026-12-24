@@ -184,6 +184,7 @@ describe.each([
       void navigator.serviceWorker.getRegistration().then((reg) => reg?.update()).catch(() => undefined);
     });
     await step('the release at work', page, shop, since, () => page.getByText(NOTICE).waitFor({ timeout: SWITCH_MS }));
+    console.log(`${name}, the release at work:\n${await report(page, shop, since)}`);
     await page.waitForTimeout(4_000);
     expect(loads).toHaveLength(2);
     expect(await build(page)).toBe(builds.next);
