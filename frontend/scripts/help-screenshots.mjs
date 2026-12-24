@@ -246,6 +246,9 @@ const SHOTS = {
       await page.waitForTimeout(4000);
       await tour(page, 'restock-past').click();
       await page.waitForLoadState('networkidle');
+      // The list is one row a purchase; Correct this purchase is on the purchase it opens (issue #1509).
+      await page.getByRole('link', { name: /Double socket/ }).first().click();
+      await page.waitForLoadState('networkidle');
       await shoot(page, 'fix-a-purchase-2.webp', page.getByRole('button', { name: /^Correct purchase/ }).first());
       await spa(page, '/staff/retail/restock');
       await page.getByLabel('Find an item by name, code or category').first().fill('socket');

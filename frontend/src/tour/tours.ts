@@ -761,14 +761,15 @@ export const restocksPage: Tour = {
   // Version 5: the compact header (issue #1159): Flat list or Grouped, Show and the Group by order in the sheet of the small
   // Show and group icon on the days line; a choice that is not the usual one shows under the dates (review of #1162).
   // Version 6: on a phone Group by is one tap, with More choices for the rest (issue #1444).
-  version: 6,
+  // Version 7: the page opens on the purchases of the days, one row each; the days are beside the title (issue #1509).
+  version: 7,
   audience: (me) => held(me, RESTOCK),
   autoStart: false,
   page: '/staff/retail/restocks',
   steps: [
-    { id: 'restocks-filters', target: 'restocks-filters', module: 'retail', title: 'Find the purchase', body: 'Tap Today, Week, Month or Custom to choose the days. Every purchase is kept, even a voided one.' },
-    { id: 'restocks-list', target: 'restocks-list', module: 'retail', optional: true, title: 'Correct this purchase', body: 'Tap a year, a month and a day to find the purchase. Tap Correct this purchase, give the reason, then enter it again with the right quantity or unit. If less than its quantity is left, use Correct on My stock instead.' },
-    { id: 'grouped-view', target: 'list-group-by', module: 'retail', title: 'Show and group', body: 'Tap the Show and group icon at the right of the dates. Choose Flat list or Grouped, or show only the voided ones. What you chose shows under the dates. Choose the order of shop, year, month, day, supplier, category and item. On a phone tap what comes first; More choices has the rest. On a laptop move a line up or down, or take it out. We remember your choice.' },
+    { id: 'restocks-filters', target: 'restocks-filters', module: 'retail', title: 'Choose the days', body: 'Tap here to choose the days. The big amount is what you bought in them. Every purchase is kept, even a voided one.' },
+    { id: 'restocks-list', target: 'restocks-list', module: 'retail', optional: true, title: 'Open a purchase', body: 'Tap a purchase to see its items. There you can tap Edit, or Correct this purchase if it was entered wrongly.' },
+    { id: 'grouped-view', target: 'list-group-by', module: 'retail', title: 'Show and group', body: 'Tap the Show and group icon. Choose Flat list or Grouped, or show only the voided ones.  Choose the order of shop, year, month, day, supplier, category and item. On a phone tap what comes first; More choices has the rest. On a laptop move a line up or down, or take it out. We remember your choice.' },
   ],
 };
 
@@ -787,22 +788,6 @@ export const purchasePage: Tour = {
 
 // JUSTIFICATION-A3: two page tours of the same shape as stockPage, one per grouped list (issue #328); no existing tour covers these pages.
 // The All sales and Credit sales lists grouped by a chain of levels (issues #328, #341).
-const salesGroupsStep: TourStep = {
-  id: 'groups',
-  target: 'sales-groups',
-  module: 'retail',
-  title: 'Open a line',
-  body: 'Tap a line to go one level down: shop, year, month, salesperson, day, category and item. All, at the top of every level, goes on down with all of them. Each line shows its amount, and how many sales in small grey text. The way you came shows in one line above the list. Tap a place in it to go back, or All for the top. A sale number on another page, such as a credit note, opens that sale here.',
-};
-
-const groupByStep: TourStep = {
-  id: 'group-by',
-  target: 'sales-group-by',
-  module: 'retail',
-  title: 'Group by',
-  body: 'Choose how the sales are grouped: shop, year, month, salesperson, day, category and item. On a phone tap what comes first; More choices has the rest. On a laptop move a line up or down, or take it out. We remember your choice.',
-};
-
 export const salesPage: Tour = {
   id: 'page-sales',
   // Version 2 adds the Group by step (issue #341); version 3 says a sale number elsewhere opens the sale here (issue #336).
@@ -810,13 +795,17 @@ export const salesPage: Tour = {
   // buyer, Paid by, the item and Group by sit behind one Filters button, so the first step points at it. Version 6: the way
   // you came is one line starting with All, which goes back to the top, with no Start again (issue #1159, review of #1162).
   // Version 7: on a phone Group by is one tap, with More choices for the rest (issue #1444).
-  version: 7,
+  // Version 8: it opens day by day on this week; the days, the way of paying and the way it is grouped are in sight (issue #1509).
+  version: 8,
   audience: (me) => held(me, 'retail.sale.read'),
   autoStart: false,
   page: '/staff/retail/sales',
   steps: [
-    { id: 'filters', target: 'sales-filters', module: 'retail', title: 'Filters', body: 'Tap Filters (Filter on a phone) to pick a buyer, how it was paid, an item, or how the list is grouped. The days are there too; on a phone they are beside the title.' },
-    salesGroupsStep,
+    { id: 'days', target: 'sales-range', module: 'retail', title: 'Choose the days', body: 'All sales opens on this week. Tap here for today, this month or any other days. We remember your choice.' },
+    { id: 'paid', target: 'sales-paid', module: 'retail', optional: true, title: 'How it was paid', body: 'Tap Cash, MoMo, Bank or Credit to see only those sales. The big amount follows.' },
+    { id: 'group-by', target: 'sales-group-by', module: 'retail', title: 'Day by day, or another way', body: 'Tap here to go by shop, year, month, salesperson, category or item instead. More choices has the full order. Choose Day by day to come back.' },
+    { id: 'filters', target: 'sales-filters', module: 'retail', title: 'Filter', body: 'Tap Filter to find the sales of one buyer or with one item, or to group them by amount.' },
+    { id: 'groups', target: 'sales-groups', module: 'retail', title: 'Open a sale or a day', body: 'Tap a sale to open it: what was sold, what is still owed, the receipt. Tap a day, or a line of any other level, to see what is in it. A sale number on another page, such as a credit note, opens that sale too.' },
   ],
 };
 
@@ -826,14 +815,15 @@ export const creditSalesPage: Tour = {
   // Version 4: the list step says All goes on down the levels (issue #1060). Version 5: the way you came is one line starting
   // with All, which goes back to the top (issue #1159, review of #1162).
   // Version 6: on a phone Group by is one tap, with More choices for the rest (issue #1444).
-  version: 6,
+  // Version 7: it opens on who owes, customer by customer, the late ones first (issue #1509).
+  version: 7,
   audience: (me) => held(me, 'retail.sale.read'),
   autoStart: false,
   page: '/staff/retail/credit-sales',
   steps: [
-    { id: 'owing', target: 'credit-owing', module: 'retail', title: 'Who still owes', body: 'Choose Still owing, Overdue or Paid to narrow the list.' },
-    groupByStep,
-    salesGroupsStep,
+    { id: 'due', target: 'credit-due', module: 'retail', optional: true, title: 'Who is late', body: 'Tap Late, Due soon or Later to see only those customers. Due soon is within a week.' },
+    { id: 'buyers', target: 'credit-buyers', module: 'retail', optional: true, title: 'Open a customer', body: 'Tap a customer to see each sale still owed and to call them. Tap the sale, then Record payment.' },
+    { id: 'owing', target: 'credit-owing', module: 'retail', title: 'Other lists', body: 'Tap here to list the debts sale by sale, or to see the sales already paid. All credit sales goes by shop, year and month.' },
   ],
 };
 
