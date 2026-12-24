@@ -76,7 +76,7 @@ back to what opened it.
 12. Touch targets are at least 48 by 48px. On a phone two targets stand at least 8px apart (`--tap-gap`) and the screen's main
     action is in the `ActionBar` at the bottom, full width when alone, taking the width that is left beside another button; these rules hold in the app's phone layout, under 720px, which holds the
     phone of issue #825 (up to 600px). On a laptop (from 1024px) a button is as wide as its label, never wider than
-    `--button-max` (320px), the main action at least `--button-min-wide` (160px) and at the right edge of the page in its bar, a secondary
+    `--button-max` (320px; a main button with an amount on it 30rem), the main action at least `--button-min-wide` (160px) and at the right edge of the page in its bar, a secondary
     action right under it (Clear this purchase) under it at the right, any other block button at its start, still 48px tall
     for a touch laptop (issue #825). The gap rules hold under 720px and the width rules from 1024px; at every width a button
     is at least 48px wide, the shop chart ranges and a search's Clear are 48px, and the buttons of a bar or sheet keep the

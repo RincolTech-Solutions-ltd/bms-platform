@@ -27,9 +27,20 @@ export function ActionBar({ children, className, testId, tour }: { children: Rea
     const el = ref.current;
     const root = document.documentElement;
     if (!el) return;
+    let was = 0;
     const measure = () => {
-      if (['sticky', 'fixed'].includes(getComputedStyle(el).position)) root.style.setProperty('--bottom-bar', `${Math.ceil(el.getBoundingClientRect().height)}px`);
-      else root.style.removeProperty('--bottom-bar');
+      const { height, top } = el.getBoundingClientRect();
+      const grew = height - was;
+      was = height;
+      if (!['sticky', 'fixed'].includes(getComputedStyle(el).position)) {
+        root.style.removeProperty('--bottom-bar');
+        return;
+      }
+      root.style.setProperty('--bottom-bar', `${Math.ceil(height)}px`);
+      // The amount comes onto the button as it is typed; with large text that is a line more, which must not lie on the box being typed in.
+      const typing = document.activeElement;
+      const over = typing?.matches('input, textarea') && !el.contains(typing) ? typing.getBoundingClientRect().bottom - top : 0;
+      if (over > 0 && over <= grew) window.scrollBy({ top: over + 8 });
     };
     heights.add(measure);
     measure();

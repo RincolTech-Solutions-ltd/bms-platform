@@ -799,6 +799,11 @@ button.list-row:focus-visible {
   min-height: 56px;
 }
 
+/* Wider than another button on a laptop, so its words and a large amount stay on one line. */
+.action-bar > :is(.rt-primary, .btn-primary):has(> .action-amount) {
+  max-width: min(100%, 30rem);
+}
+
 .action-amount {
   font-size: var(--text-xl);
   font-weight: var(--weight-semibold);

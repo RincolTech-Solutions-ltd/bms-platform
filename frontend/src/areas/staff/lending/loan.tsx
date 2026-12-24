@@ -317,18 +317,21 @@ function LoanActions({ actions, open, onChoose, toForm }: { actions: LoanAction[
   const menu = phone && others.length > 1;
   // Issue #1506: the main one stands in the bar at the bottom until its form is open, whose own button takes the bar.
   const bar = !open && <ActionBar tour={others.length === 0 ? 'loan-actions' : undefined}>{button(main, 'rt-primary', () => requestAnimationFrame(toForm))}</ActionBar>;
-  if (bar && others.length === 0) return <div role="group" aria-label="Actions">{bar}</div>;
   return (
-    <div className={menu ? 'ln-actions ln-actions-more' : 'ln-actions'} role="group" aria-label="Actions" data-tour="loan-actions">
-      {open && button(main)}
-      {menu ? (
-        <>
-          <button type="button" aria-haspopup="dialog" onFocus={goOn} onClick={() => setMore(true)}>More</button>
-          <Sheet open={more} onClose={() => setMore(false)} title="More for this loan">
-            <div className="stack">{others.map((a) => button(a, 'btn-block', () => { chosen.current = true; setMore(false); }))}</div>
-          </Sheet>
-        </>
-      ) : others.map((a) => button(a))}
+    <div role="group" aria-label="Actions">
+      {(open || others.length > 0) && (
+        <div className={menu ? 'ln-actions ln-actions-more' : 'ln-actions'} data-tour="loan-actions">
+          {open && button(main)}
+          {menu ? (
+            <>
+              <button type="button" aria-haspopup="dialog" onFocus={goOn} onClick={() => setMore(true)}>More</button>
+              <Sheet open={more} onClose={() => setMore(false)} title="More for this loan">
+                <div className="stack">{others.map((a) => button(a, 'btn-block', () => { chosen.current = true; setMore(false); }))}</div>
+              </Sheet>
+            </>
+          ) : others.map((a) => button(a))}
+        </div>
+      )}
       {bar}
     </div>
   );
