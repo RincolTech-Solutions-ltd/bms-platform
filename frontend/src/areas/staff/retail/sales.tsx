@@ -733,7 +733,7 @@ export function AllSales() {
   const shown = usableChain(groups.chain, canRankSellers(me, scope), variants, true);
   const chain = effectiveChain(shown, !all || shop !== null);
   const filter = { branchId: all ? (shop ?? undefined) : (branchId ?? undefined), buyer: search.term, paymentMethod: method || undefined, productId };
-  const figures = useRootFigures(filter, daily ? { from, to: opened || to } : { from, to }, (all || branchId !== null) && from <= to);
+  const figures = useRootFigures(filter, daily && opened ? { from: opened, to: opened } : { from, to }, (all || branchId !== null) && from <= to);
   // Each shop's total under the same filters, from the summary's own shop level (issue #975): only with All branches at the top.
   const { shops, profitSent, state: shopsState } = useShopFigures({ ...filter, branchId: undefined }, { from, to }, all && from <= to);
   // The switch shows only where profit can show: with All branches, once the server sent a shop's profit (it says nothing of a
@@ -766,13 +766,13 @@ export function AllSales() {
     setDays(!range.from && range.to === today ? EVERY_DAY : range);
     // The days opened alone close with a step of their own only when there was one: the new days are the step.
     setOpened('', { push: false });
-    if (name) keep(user, 'sales.days', name === 'This week' ? null : name);
+    if (name) keep(user, 'sales.days', name);
   };
   const setLevels = (next: ChainLevel[]) => {
     // Every year shows where the levels start, as before, unless this person chose other days.
     if (daily) {
       setBy('levels');
-      if (days.from === usualDays(today).from && days.to === '') setDays(EVERY_DAY, { push: false });
+      if (readKept(user, 'sales.days') === null && days.from === usualDays(today).from && days.to === '') setDays(EVERY_DAY, { push: false });
       setOpened('', { push: false });
       keep(user, 'sales.by', 'levels');
     }

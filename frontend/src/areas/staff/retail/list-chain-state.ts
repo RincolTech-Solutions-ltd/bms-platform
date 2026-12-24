@@ -157,16 +157,25 @@ export type ListView = 'flat' | 'grouped';
 /**
  * Issue #1139: Past usage opens grouped (year, month, day) unless the person chose the flat list since; a flat choice stored before
  * that change is read once as grouped, then any later choice stands. Past purchases did too, until it opened on the purchases of the
- * days chosen (issue #1509); a person who chose Grouped there keeps it.
+ * days chosen (issue #1509); a person who chose Grouped there keeps it, and so does one who only set their own order of levels, which was
+ * a choice made in the groups when they were what the page opened on.
  */
 const OPENS_GROUPED: readonly ListName[] = ['usage'];
 const viewMovedKey = (user: string, list: ListName) => `bms.listView1139.${list}.${user}`;
+
+/** Whether the person set an order of Past purchases' levels of their own, not a usual one the app wrote. */
+function ownOrder(user: string, list: ListName): boolean {
+  if (list !== 'restocks') return false;
+  const stored = parseOf(localStorage.getItem(chainKey(user, list)), PURCHASE_ALL);
+  const moved = stored && migrateChain(list, stored);
+  return moved !== undefined && moved !== null && ![PURCHASE_ORDER, PURCHASE_ALL].some((usual) => usual.join() === moved.join());
+}
 
 export function readView(user: string, list: ListName): ListView {
   const opensGrouped = OPENS_GROUPED.includes(list);
   try {
     const stored = localStorage.getItem(viewKey(user, list));
-    if (!opensGrouped) return stored === 'grouped' ? 'grouped' : 'flat';
+    if (!opensGrouped) return stored === 'grouped' || (stored === null && ownOrder(user, list)) ? 'grouped' : 'flat';
     if (localStorage.getItem(viewMovedKey(user, list)) === null) {
       localStorage.setItem(viewMovedKey(user, list), '1');
       if (stored === 'flat') localStorage.setItem(viewKey(user, list), 'grouped');

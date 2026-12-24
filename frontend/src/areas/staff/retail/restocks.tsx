@@ -8,7 +8,8 @@ import { KeyFigure } from '../../../app/ui/KeyFigure';
 import { PageColumns } from '../../../app/ui/PageFrame';
 import { PeriodButton, shortRange } from '../../../app/ui/ReportHead';
 import { Covers } from '../covers';
-import { useReportDays } from './remembered';
+import { useAddressText } from '../../../app/back';
+import { useAddressReportDays } from './remembered';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { useEffect, useRef, useState } from 'react';
 import { businessToday, retail, type Purchase, type PurchasesSummary } from '../../../api/retail';
@@ -209,8 +210,9 @@ function usePurchaseFigures(range: { from: string; to: string; branchId?: string
 
 export function RestocksPage() {
   const today = businessToday();
-  const { from, to, name, set } = useReportDays('restocks', 'Last 30 days');
-  const [status, setStatus] = useState<'all' | 'posted' | 'voided'>('all');
+  const { from, to, name, set } = useAddressReportDays('restocks', 'Last 30 days');
+  // In the address, as the days picked by hand are, so Back from a purchase finds the list as it was.
+  const [status, setStatus] = useAddressText<'all' | 'posted' | 'voided'>('show', 'all', (raw) => raw === 'posted' || raw === 'voided');
   const { me } = useStaff();
   const list = useListView(listUser(me), 'restocks', PURCHASE_ORDER, PURCHASE_ALL);
   // Issue #384: the Size and colour level is offered once the business has an item with sizes and colours.

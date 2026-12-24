@@ -122,7 +122,11 @@ describe('the restock card', () => {
     screenOf(admin, <ul><RestockCard purchase={boxes} onDone={() => undefined} /></ul>);
     expect(screen.queryByTestId('unit-hint')).toBeNull();
     expect(screen.queryByText(/but this item is kept in/)).toBeNull();
-    expect(screen.getByText(/2 box/)).toBeTruthy();
+    expect(screen.getByText('2 boxes')).toBeTruthy();
+    // One bought by its own unit says that one, never a bare number.
+    cleanup();
+    screenOf(admin, <RestockCard purchase={{ ...restock, lines: [{ ...line, base_unit: 'pc' }] }} onDone={() => undefined} />);
+    expect(screen.getByText('20 pieces')).toBeTruthy();
     expect(unitHint({ unit: 'roll', base_unit: 'roll' })).toBeNull();
     expect(unitHint({ base_unit: 'roll' })).toBeNull();
     // Review of #687: a short code a shop typed reads as its full word.

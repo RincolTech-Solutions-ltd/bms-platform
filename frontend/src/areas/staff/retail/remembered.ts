@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { businessToday } from '../../../api/retail';
+import { useAddressValue } from '../../../app/back';
 import { reportChoices } from '../../../app/ui/ReportHead';
 import { useStaff } from '../context';
 import { chainUser } from './sales-chain-state';
@@ -61,6 +62,29 @@ export function useReportDays(name: string, usual: string): ReportDays {
       const label = named(taken ?? null)?.label;
       setChosen(label ? { label } : { from: next.from, to: next.to });
       if (label) keep(user, `${name}.days`, label === usual ? null : label);
+    },
+  };
+}
+
+const DAYS = /^(\d{4}-\d{2}-\d{2})~(\d{4}-\d{2}-\d{2})$/;
+
+/**
+ * As {@link useReportDays}, with days picked by hand kept in the address (issue #1509): a list whose rows open a page of their own finds
+ * the same days on Back.
+ */
+export function useAddressReportDays(name: string, usual: string): ReportDays {
+  const kept = useReportDays(name, usual);
+  const [picked, setPicked] = useAddressValue<{ from: string; to: string } | null>('days', null, (d) => d && `${d.from}~${d.to}`, (raw) => {
+    const [, from, to] = DAYS.exec(raw) ?? [];
+    return from && to ? { from, to } : undefined;
+  });
+  return {
+    ...(picked ?? kept),
+    name: picked ? undefined : kept.name,
+    set: (next, taken) => {
+      const named = reportChoices(businessToday()).some((c) => c.label === taken);
+      if (named) kept.set(next, taken);
+      setPicked(named ? null : { from: next.from, to: next.to });
     },
   };
 }

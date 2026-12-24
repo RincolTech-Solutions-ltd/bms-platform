@@ -204,6 +204,29 @@ describe('what All sales opens on (issue #1509)', () => {
     expect(asked('method')[0]).toMatchObject({ from: presetRange('month', today).from, to: today });
   });
 
+  it('remembers This week for a person who lists by the levels, where nothing chosen means every day (review of #1524)', async () => {
+    keep(user, 'sales.by', 'levels');
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: 'Days: Every day' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^This week/ }));
+    await waitFor(() => expect(readKept(user, 'sales.days')).toBe('This week'));
+    cleanup();
+    window.history.replaceState(null, '', '/');
+    summary.mockClear();
+    show();
+    await waitFor(() => expect(summary).toHaveBeenCalled());
+    expect(summary.mock.calls[0]?.[0]).toMatchObject({ from: presetRange('week', today).from, to: today });
+  });
+
+  it('counts a search in the opened day alone, as its list does (review of #1524)', async () => {
+    window.history.replaceState(null, '', `/?day=${yesterday}&buyer=test`);
+    show();
+    await figure();
+    const searched = () => summary.mock.calls.map(([q]) => q).filter((q) => q.buyer === 'test' && q.level !== 'branch');
+    await waitFor(() => expect(searched().length).toBeGreaterThan(1));
+    expect(searched().filter((q) => q.from !== yesterday || q.to !== yesterday)).toEqual([]);
+  });
+
   it('opens a link into the levels on the level it names, and a link to a day on that day', async () => {
     window.history.replaceState(null, '', `/?drill=${encodeURIComponent(JSON.stringify([['year:2026', '2026']]))}`);
     show();

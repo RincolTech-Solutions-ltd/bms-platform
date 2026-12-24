@@ -3,13 +3,13 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { stepBack } from '../../../app/back';
+import { stepBack, writeParams } from '../../../app/back';
 import type { AllBranchesStock, Purchase, PurchasesSummary, PurchasesSummaryGroup, PurchasesSummaryQuery, StockRow, StockSummary, StockSummaryGroup, StockSummaryQuery } from '../../../api/retail';
 import { businessToday, daysBefore } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
 import { ALL_BRANCHES } from '../../../auth/branch';
 import { StaffContext } from '../context';
-import { writeChainOf, writeView } from './list-chain-state';
+import { PURCHASE_ORDER, readView, writeChainOf, writeView } from './list-chain-state';
 
 // The stock list and the restocks list grouped by a chain (issue #350): flat until the person chooses Grouped, one request per level with
 // what was opened above it, the figures the server summed (cost only when it sent it), and the screens' own rows under the last level, so
@@ -402,6 +402,32 @@ describe('the purchases of the days chosen (issue #1509)', () => {
     expect(await figure()).toContain('2 purchases');
     expect((await purchase()).textContent).not.toContain('UGX');
     expect(await figure()).not.toContain('UGX');
+  });
+
+  it('finds the days picked by hand and Voided again after a purchase was opened (review of #1524)', async () => {
+    const first = show(<RestocksPage />, hq);
+    await figure();
+    await openGroupBy();
+    fireEvent.change(await screen.findByLabelText('Show'), { target: { value: 'voided' } });
+    await waitFor(() => expect(new URLSearchParams(window.location.search).get('show')).toBe('voided'));
+    writeParams({ days: '2026-09-01~2026-09-05' }, true);
+    await waitFor(() => expect(listPurchases).toHaveBeenLastCalledWith(expect.objectContaining({ from: '2026-09-01', to: '2026-09-05', status: 'voided' })));
+    // The purchase has a page of its own, so the list is gone while it is open; Back draws it anew from its address.
+    first.unmount();
+    listPurchases.mockClear();
+    show(<RestocksPage />, hq);
+    await waitFor(() => expect(listPurchases).toHaveBeenLastCalledWith(expect.objectContaining({ from: '2026-09-01', to: '2026-09-05', status: 'voided' })));
+    expect(screen.getByText('Only: Voided')).toBeTruthy();
+  });
+
+  it('opens grouped for a person who set their own order of levels, and on the purchases for the rest (review of #1524)', () => {
+    expect(readView(user, 'restocks')).toBe('flat');
+    writeChainOf(user, 'restocks', PURCHASE_ORDER);
+    expect(readView(user, 'restocks')).toBe('flat');
+    writeChainOf(user, 'restocks', ['year', 'supplier']);
+    expect(readView(user, 'restocks')).toBe('grouped');
+    writeView(user, 'restocks', 'flat');
+    expect(readView(user, 'restocks')).toBe('flat');
   });
 
   it('says so in plain words when nothing was bought', async () => {

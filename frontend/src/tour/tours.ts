@@ -769,7 +769,7 @@ export const restocksPage: Tour = {
   steps: [
     { id: 'restocks-filters', target: 'restocks-filters', module: 'retail', title: 'Choose the days', body: 'Tap here to choose the days. The big amount is what you bought in them. Every purchase is kept, even a voided one.' },
     { id: 'restocks-list', target: 'restocks-list', module: 'retail', optional: true, title: 'Open a purchase', body: 'Tap a purchase to see its items. There you can tap Edit, or Correct this purchase if it was entered wrongly.' },
-    { id: 'grouped-view', target: 'list-group-by', module: 'retail', title: 'Show and group', body: 'Tap the Show and group icon. Choose Flat list or Grouped, or show only the voided ones.  Choose the order of shop, year, month, day, supplier, category and item. On a phone tap what comes first; More choices has the rest. On a laptop move a line up or down, or take it out. We remember your choice.' },
+    { id: 'grouped-view', target: 'list-group-by', module: 'retail', title: 'Show and group', body: 'Tap the Show and group icon. Choose Flat list or Grouped, or show only the voided ones. Choose the order of shop, year, month, day, supplier, category and item. On a phone tap what comes first; More choices has the rest. On a laptop move a line up or down, or take it out. We remember your choice.' },
   ],
 };
 
