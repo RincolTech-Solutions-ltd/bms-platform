@@ -140,6 +140,18 @@ describe('when the install page asks', () => {
     expect(localStorage.getItem('bms.install.askedOn')).toBeNull();
   });
 
+  it('never over an open sheet or dialog; the side menu of the phone, kept in the page while closed, is none', async () => {
+    const menu = document.body.appendChild(document.createElement('div'));
+    menu.innerHTML = '<div role="dialog">Menu</div>';
+    await open(SAFARI);
+    expect(screen.queryByTestId('install-page')).toBeNull();
+    cleanup();
+    menu.hidden = true;
+    await open(SAFARI);
+    expect(screen.queryByTestId('install-page')).not.toBeNull();
+    menu.remove();
+  });
+
   it('never once the person has started to use Home', async () => {
     at.pending = true;
     const { again } = await open(SAFARI);

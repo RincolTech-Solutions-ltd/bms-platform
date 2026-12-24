@@ -40,8 +40,12 @@ function draftInTab(): boolean {
   }
 }
 
+/** A sheet or dialog open over the page. The phone's side menu stays in the page as a dialog while it is closed, inside a hidden part. */
+const dialogOpen = (): boolean =>
+  [...document.querySelectorAll('[role="dialog"], [role="alertdialog"], dialog[open]')].some((dialog) => dialog.closest('[hidden]') === null);
+
 /** Work in hand: typed changes, a half made sale, or a sheet or dialog open over the page. */
-export const busyNow = (): boolean => hasUnsavedWork() || draftInTab() || document.querySelector('[role="dialog"], [role="alertdialog"], dialog[open]') !== null;
+export const busyNow = (): boolean => hasUnsavedWork() || draftInTab() || dialogOpen();
 
 /** Something of this person's is on the phone and not sent. Read from the device itself, since the outbox in memory is empty until it has loaded. */
 export async function unsentHere(userId: string | undefined, store: OfflineStore = deviceStore(), host: string = window.location.host): Promise<boolean> {
