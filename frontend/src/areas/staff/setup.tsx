@@ -477,10 +477,10 @@ export function Setup() {
             <SettingRow title="Salespeople can see and change the savings amount" checked={current.salespeople_see_savings_amount === true} disabled={busy}
               aria-describedby="salespeople-savings-hint" onChange={(e) => setSalespeopleSavings(e.target.checked)} />
             <div id="salespeople-savings-hint">
+              <Hint full>A salesperson who sees the savings amount can work out the day&apos;s profit from it.</Hint>
               <Hint>
-                A salesperson who sees the savings amount can work out the day&apos;s profit from it. Anyone who sells at a shop can then open its Savings, change the amount, save it
-                and see the savings of every month with their amounts, including days saved before you turned this on. Only you, the owner,
-                can change this.
+                Anyone who sells at a shop can then open its Savings, change the amount, save it and see the savings of every month with their
+                amounts, including days saved before you turned this on. Only you, the owner, can change this.
               </Hint>
             </div>
           </fieldset>

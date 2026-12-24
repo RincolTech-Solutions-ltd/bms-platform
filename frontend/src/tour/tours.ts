@@ -48,12 +48,12 @@ const help: TourStep = {
   body: 'Tap the round button at the top right. Help takes this tour again or shows a tour of the page you are on. Theme sets Light, Dark or Same as my phone, kept on this device.',
 };
 
-// Refresh is a button in the top bar beside Search on every staff screen (issue #631), no longer in the menu.
+// Refresh is beside Search in a laptop's top bar (issue #631), and the first line of the account menu on a phone (issue #1412).
 const refresh: TourStep = {
   id: 'refresh',
   target: 'refresh',
   title: 'Get the latest figures',
-  body: 'Tap the round arrow at the top, just before Search, to load the latest figures on this page. On a phone some pages, such as Home, have it in your menu at the top right. The installed app has no reload button.',
+  body: 'On a phone, tap the round button at the top right, then Refresh, to load the latest figures on this page. On a laptop it is the round arrow at the top, just before Search. The installed app has no reload button.',
 };
 
 // The Notifications and app page (ADR-050): install BMS as an app and turn on notifications on this device. Everyone signed in has it.
@@ -112,12 +112,12 @@ const loanApplications: TourStep = {
   body: 'Late, Applications and Ended are one tap here. Filter shows one status alone, such as Appraised for those waiting for a decision, or Approved for those ready to pay out.',
 };
 
-// Feature search (issue #551): the Search button in the staff bar finds any screen by what you want to do. Everyone signed in has it.
+// Feature search (issue #551): Search in the staff bar, Find a screen in a phone's account menu, finds any screen by what you want to do. Everyone signed in has it.
 const search: TourStep = {
   id: 'search',
   target: 'feature-search',
   title: 'Find any screen',
-  body: 'Tap Search at the top and type what you want to do, like sell, buy stock, expenses or owe. Tap the screen to open it. On a laptop, press / or Ctrl and K (Cmd and K on a Mac). On a phone it is also at the top of More. Phone pages such as Home have it in the menu at the top right.',
+  body: 'On a phone, tap the round button at the top right, then Find a screen, or Search at the top of More. Type what you want to do, like sell, buy stock, expenses or owe, and tap the screen to open it. On a laptop, tap Search at the top, or press / or Ctrl and K (Cmd and K on a Mac).',
 };
 
 /**
