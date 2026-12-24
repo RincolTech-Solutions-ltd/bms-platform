@@ -20,7 +20,7 @@
   max-width: 300px;
   height: auto;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-plain);
 }
 
 /* The how-to video at the top of an article (issue #1098, ADR-162): as wide as a phone picture, its poster until played. */
@@ -37,7 +37,7 @@
   height: auto;
   background: var(--color-surface-muted);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-plain);
 }
 
 .help-video-caption {
@@ -144,7 +144,7 @@
   width: 22px;
   height: 22px;
   border: 1.5px solid currentColor;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
   line-height: 1;
@@ -169,9 +169,9 @@
   z-index: calc(var(--z-nav) + 1);
   width: max-content;
   max-width: min(18rem, calc(100vw - 32px));
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-container);
   background: var(--color-surface);
   box-shadow: var(--shadow-lg);
   color: var(--color-text);

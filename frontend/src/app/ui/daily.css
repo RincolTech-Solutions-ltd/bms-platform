@@ -88,7 +88,7 @@
   gap: var(--space-1);
   min-height: var(--tap);
   padding: 0 var(--space-3);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   box-shadow: none;
   font-size: var(--text-sm);
   white-space: nowrap;
@@ -173,7 +173,7 @@
   margin: 0 0 var(--space-3);
   padding: 0 var(--space-4);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-container);
   background: var(--color-surface);
 }
 
@@ -184,6 +184,17 @@
   border-radius: 0;
   background: transparent;
   box-shadow: none;
+}
+
+/* The flash of an added line (.line-added) takes its corners from its line, so at the ends of the card it follows the card. */
+.line-cards > .line-card:first-child {
+  border-start-start-radius: var(--radius-container);
+  border-start-end-radius: var(--radius-container);
+}
+
+.line-cards > .line-card:last-child {
+  border-end-start-radius: var(--radius-container);
+  border-end-end-radius: var(--radius-container);
 }
 
 .line-cards > .line-card + .line-card {

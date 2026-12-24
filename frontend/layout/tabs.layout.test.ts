@@ -91,11 +91,11 @@ describe.each([360, 412])('the bottom tabs at %ipx wide', (width) => {
       const [color, image, edge, background, radius] = await style();
       expect([color, image, edge]).toEqual(['rgb(255, 255, 255)', 'none', '0px']);
       // A dark neutral pill (the cool near black --rt-grey-900): every channel low and close together, no colour, and the
-      // corners rounded to at least half its height.
+      // corners round: a pill up to 56px tall, and no taller pill where the words take more lines (docs/ui-rules.md rule 4).
       const rgb = (background ?? '').match(/\d+/g)?.slice(0, 3).map(Number) ?? [];
       expect(Math.max(...rgb)).toBeLessThan(80);
       expect(Math.max(...rgb) - Math.min(...rgb)).toBeLessThan(40);
-      expect(Number.parseFloat(radius ?? '0')).toBeGreaterThanOrEqual(toast.height / 2 - 0.5);
+      expect(Number.parseFloat(radius ?? '0')).toBeGreaterThanOrEqual(Math.min(28, toast.height / 2) - 0.5);
       // Reduced motion: the rise-in ends at once.
       await page.emulateMedia({ reducedMotion: 'reduce' });
       expect(Number.parseFloat((await style())[5] ?? '1') * 1000).toBeLessThanOrEqual(1);
