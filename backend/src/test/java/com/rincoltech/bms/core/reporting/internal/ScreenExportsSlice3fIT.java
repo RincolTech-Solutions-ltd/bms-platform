@@ -83,12 +83,16 @@ class ScreenExportsSlice3fIT extends ScreenExportsItSupport {
     }
 
     static UUID credit(RetailTestSupport api, UUID shop, UUID item, String buyer, String phone) {
+        return credit(api, shop, item, buyer, phone, "2026-10-15");
+    }
+
+    static UUID credit(RetailTestSupport api, UUID shop, UUID item, String buyer, String phone, String due) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("branch_id", shop);
         body.put("payment_method", "credit");
         body.put("buyer_name", buyer);
         body.put("buyer_contact", phone);
-        body.put("due_date", "2026-10-15");
+        body.put("due_date", due);
         body.put("lines", List.of(Map.of("product_id", item, "qty", "1")));
         ResponseEntity<JsonNode> r =
                 api.postKeyed("/sales", body, ADMIN, "*", UUID.randomUUID().toString());
@@ -220,5 +224,70 @@ class ScreenExportsSlice3fIT extends ScreenExportsItSupport {
         UUID manager = UUID.randomUUID();
         JsonNode every = made(b.t(), manager, perms(SALE_READ, ALL_SELLERS), KEY, Map.of());
         assertThat(downloadUrl(b.t(), manager, seller, every).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    /**
+     * Issue #1509: the file of the customers who owe holds what the screen shows for its chip. Buyer 01 owes a late sale and one due
+     * later, and both are in the late file; Buyer 02 is due within 7 days, Buyer 05 after that, Buyer 03 has paid.
+     */
+    @Test
+    void theCustomersWhoOweAreExportedAsTheChipOnScreenShowsThem() throws Exception {
+        Biz b = biz();
+        String full = perms(SALE_READ, ALL_SELLERS, PROFIT);
+        UUID owner = UUID.randomUUID();
+        UUID item = TestDatabase.owner()
+                .sql("SELECT id FROM retail_products WHERE tenant_id = ? AND code = 'SX3F-01'")
+                .param(b.t().tenantId())
+                .query(UUID.class)
+                .single();
+        credit(b.api(), b.t().secondBranch(), item, "Test Buyer 01", "+256700000101", "2026-10-30");
+        credit(b.api(), b.t().headOffice(), item, "Test Buyer 05", "+256700000505", "2026-10-16");
+
+        assertThat(buyers(workbook(b.t(), owner, full, KEY, params("due", "all"))))
+                .containsExactly("Test Buyer 01", "Test Buyer 01", "Test Buyer 02", "Test Buyer 05");
+        XlsxReader late = workbook(b.t(), owner, full, KEY, params("due", "late"));
+        assertThat(buyers(late)).containsExactly("Test Buyer 01", "Test Buyer 01");
+        assertThat(figure(
+                        ScreenExportsSlice2IT.sheet(late, "Credit sales"),
+                        "Total of completed sales",
+                        "Still owed (UGX)"))
+                .isEqualByComparingTo("2000");
+        assertThat(buyers(workbook(b.t(), owner, full, KEY, params("due", "soon"))))
+                .containsExactly("Test Buyer 02");
+        assertThat(buyers(workbook(b.t(), owner, full, KEY, params("due", "later"))))
+                .containsExactly("Test Buyer 05");
+        // The search on screen goes with the chip.
+        assertThat(buyers(workbook(b.t(), owner, full, KEY, params("due", "soon", "buyer", SEARCHED))))
+                .containsExactly("Test Buyer 02");
+        assertThat(buyers(workbook(b.t(), owner, full, KEY, params("due", "late", "buyer", SEARCHED))))
+                .isEmpty();
+
+        // At one shop a customer is late only for what they owe there, as on the screen.
+        assertThat(buyers(workbook(
+                        b.t(),
+                        owner,
+                        full,
+                        KEY,
+                        params(
+                                "due",
+                                "late",
+                                "branch_id",
+                                List.of(b.t().secondBranch().toString())))))
+                .isEmpty();
+
+        // Someone who sees only their own sales gets the customers of those, as on the screen.
+        assertThat(buyers(workbook(b.t(), UUID.randomUUID(), perms(SALE_READ), KEY, params("due", "all"))))
+                .isEmpty();
+        assertThat(buyers(workbook(b.t(), b.api().userId(), perms(SALE_READ), KEY, params("due", "late"))))
+                .containsExactly("Test Buyer 01", "Test Buyer 01");
+
+        for (Map<String, Object> wrong : List.of(
+                params("due", "never"),
+                params("due", "late", "owing", "owing"),
+                params("due", "late", "level", "month"))) {
+            assertThat(ask(b.t(), owner, full, KEY, wrong).getStatusCode().value())
+                    .as("%s", wrong)
+                    .isEqualTo(422);
+        }
     }
 }

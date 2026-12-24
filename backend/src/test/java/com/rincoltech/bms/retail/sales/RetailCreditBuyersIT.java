@@ -170,8 +170,10 @@ class RetailCreditBuyersIT extends IntegrationTest {
     @Test
     void theSearchNarrowsTheRowsAndTheTotals() {
         arrange();
-        JsonNode found = owing("buyer=Buyer 02", ADMIN, "*");
-        assertThat(names(found)).containsExactly("Test Buyer 02");
+        // A name whose words are in no sale number: the search reads those too.
+        owe(api, t.headOffice(), "Test Zebra Traders", "3", today.plusDays(9));
+        JsonNode found = owing("buyer=zebra", ADMIN, "*");
+        assertThat(names(found)).containsExactly("Test Zebra Traders");
         part(found, "all", 1, 1, 6_000);
         part(found, "late", 0, 0, 0);
     }

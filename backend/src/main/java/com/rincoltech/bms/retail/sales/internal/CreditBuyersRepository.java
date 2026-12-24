@@ -24,6 +24,9 @@ class CreditBuyersRepository {
 
     private static final String SALE = "retail_sales";
 
+    /** An {@code owing} filter that starts so keeps the sales of the customers list: {@code buyers_all}, {@code buyers_late} and on. */
+    static final String BUYERS = "buyers_";
+
     private final JdbcClient jdbc;
 
     CreditBuyersRepository(JdbcClient jdbc) {
@@ -35,6 +38,42 @@ class CreditBuyersRepository {
 
     /** One part of the buyers, and what of it is past its due date. */
     record PartRow(Part part, long lateMinor) {}
+
+    /**
+     * Keeps the open sales of the buyers in one part (issue #1509), so a file of the sales holds what the list of buyers shows: a late
+     * buyer with every sale they still owe, not only the late ones. {@code same} is the caller's own filters, over which the earliest
+     * due date of each buyer is read.
+     */
+    static void appendPart(
+            StringBuilder sql, Map<String, Object> params, String owing, CharSequence same, LocalDate today) {
+        sql.append(" AND ").append(OpenCredit.open(SALE));
+        String when = switch (owing.substring(BUYERS.length())) {
+            case "all" -> null;
+            case "late" -> "min(retail_sales.due_date) < :partToday";
+            case "soon" -> "min(retail_sales.due_date) >= :partToday AND min(retail_sales.due_date) <= :partSoon";
+            case "later" -> "coalesce(min(retail_sales.due_date) > :partSoon, true)";
+            default -> throw new IllegalArgumentException("No such part of the buyers.");
+        };
+        if (when == null) {
+            return;
+        }
+        sql.append(" AND ")
+                .append(OpenCredit.buyer(SALE))
+                .append(" IN (SELECT ")
+                .append(OpenCredit.buyer(SALE))
+                .append(" FROM retail_sales WHERE ")
+                .append(OpenCredit.open(SALE))
+                .append(same)
+                .append(" GROUP BY 1 HAVING ")
+                .append(when)
+                .append(")");
+        if (when.contains(":partToday")) {
+            params.put("partToday", Date.valueOf(today));
+        }
+        if (when.contains(":partSoon")) {
+            params.put("partSoon", Date.valueOf(today.plusDays(CreditBuyersService.SOON_DAYS)));
+        }
+    }
 
     /** One row a buyer, {@code part} saying how near the earliest due date is. */
     private static String buyers(Spec spec, Map<String, Object> params) {

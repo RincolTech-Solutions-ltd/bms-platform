@@ -326,7 +326,28 @@ class SalesRepository {
             sql.append(" AND retail_sales.status = :status");
             params.put("status", status);
         }
-        if (owing != null) {
+        if (owing != null && owing.startsWith(CreditBuyersRepository.BUYERS)) {
+            // Issue #1509: the customers list of Credit sales, whose part is told over a buyer's sales under these very
+            // filters.
+            StringBuilder same = new StringBuilder();
+            appendFilters(
+                    same,
+                    params,
+                    branchIds,
+                    from,
+                    to,
+                    customerId,
+                    paymentMethod,
+                    productId,
+                    buyer,
+                    status,
+                    null,
+                    today,
+                    sellerId,
+                    categoryId,
+                    saleIds);
+            CreditBuyersRepository.appendPart(sql, params, owing, same, today);
+        } else if (owing != null) {
             sql.append(" AND retail_sales.payment_method = 'credit' AND retail_sales.status = 'completed'");
             switch (owing) {
                 case "owing" -> sql.append(" AND retail_sales.total_minor > retail_sales.paid_minor");

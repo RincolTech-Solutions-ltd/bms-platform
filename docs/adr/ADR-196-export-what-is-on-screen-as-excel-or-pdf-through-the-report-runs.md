@@ -457,3 +457,12 @@ a pre-change row and a retired key still match), the Retail and Lending idempote
 the real data key), `ScreenExportsTest` (the singular), `ScreenExportsSlice3IT` (Credit control's cut Total is every buyer's,
 not the rows kept) and the register search ITs.
 
+## Addendum: the customers who owe, as the chip on screen shows them (issue #1509, 25 Dec 2026)
+
+**Status:** Accepted. **Context:** Credit sales now opens on the customers who owe, with chips for All, Late, Due soon and Later
+(ADR-228). `owing` knows only owing and overdue, sale by sale, so a file asked for with Due soon chosen held every sale owing.
+**Decision:** `retail.export.credit_sales` takes `due` (`all`, `late`, `soon` or `later`). The file holds the sales owing of the customers
+that chip shows: a customer stands in one part, by their oldest debt, as on the screen (`SalesRepository.appendFilters`, shared with
+`GET /retail/sales/credit-buyers`). It has one more column, the delivery fee owed, because the amount on screen counts it. As on that
+screen, a person who sees only their own sales gets only their own debts (ADR-055). `due` with `owing` or with a level is refused with 422.
+No migration, no new permission, no new route. **Verified:** `ScreenExportsSlice3fIT` compares the file with the screen for each chip.
