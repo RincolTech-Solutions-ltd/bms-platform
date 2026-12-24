@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
 import { useState } from 'react';
+import { PageFrame, PageTitle } from '../../../app/ui/PageFrame';
 import { billingView, downloadReceipt } from '../../../api/billing';
 import { formatMinor } from '../../../components/money';
 import { formatDay } from '../../platform/operator-state';
@@ -16,9 +17,14 @@ export function BillingScreen() {
   const view = useQuery({ queryKey: ['billing'], queryFn: billingView });
   const [problem, setProblem] = useState<string | null>(null);
 
-  if (view.isError) return <p role="alert">Could not load the plan and billing.</p>;
   const v = view.data;
-  if (!v) return <p className="loading">Loading</p>;
+  if (view.isError || !v) {
+    return (
+      <PageFrame title="Plan and billing" className="rt ln">
+        {view.isError ? <p role="alert">Could not load the plan and billing.</p> : <p className="loading">Loading</p>}
+      </PageFrame>
+    );
+  }
   const price = priceSentence(v);
   const state = v.state ?? '';
   const payments = v.payments ?? [];
@@ -34,7 +40,7 @@ export function BillingScreen() {
 
   return (
     <main className="rt ln">
-      <h1>Plan and billing</h1>
+      <PageTitle title="Plan and billing" />
       <section className="rt-card stack" aria-labelledby="billing-plan" data-tour="billing-plan">
         <h2 id="billing-plan">Your plan</h2>
         <p>

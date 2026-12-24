@@ -26,6 +26,7 @@ import {
   type RunMetrics,
 } from '../../../api/imports';
 import { formatMinor } from '../../../components/money';
+import { PageTitle } from '../../../app/ui/PageFrame';
 import { ActionBar } from '../../../app/ui/ActionBar';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { NoAccess } from '../../../app/ui/EmptyState';
@@ -110,7 +111,7 @@ export function ImportRunScreen({ runId }: { runId: string }) {
   if (!allowed) {
     return (
       <main className="stack">
-        <h1>Import</h1>
+        <PageTitle title="Import" />
         <NoAccess what="this import" />
       </main>
     );
@@ -118,7 +119,7 @@ export function ImportRunScreen({ runId }: { runId: string }) {
   if (run.isError) {
     return (
       <main className="stack">
-        <h1>Import</h1>
+        <PageTitle title="Import" />
         <p role="alert" className="alert alert-danger">
           Could not load this import.
         </p>
@@ -129,7 +130,7 @@ export function ImportRunScreen({ runId }: { runId: string }) {
   if (!r) {
     return (
       <main className="stack">
-        <h1>Import</h1>
+        <PageTitle title="Import" />
         <Skeleton loading rows={4} />
       </main>
     );
@@ -144,7 +145,7 @@ export function ImportRunScreen({ runId }: { runId: string }) {
 
   return (
     <main className="stack">
-      <h1>{stateWords(r.status)}</h1>
+      <PageTitle title={stateWords(r.status)} />
       <Hint tour="import-run-intro">Each step must be finished before the next. Nothing enters your books until a second person approves.</Hint>
       <StageProgress status={r.status} />
       {job && (

@@ -24,6 +24,7 @@ import {
 import { TourBackdrop, TourCard } from './spotlight';
 import { leaveOverlayStep, useBackCloses } from '../app/back';
 import { TOURS } from './tours';
+import { icons } from '../components/icons';
 
 // The tour runtime (issue #19, ADR-025): starts the user's first-run tour once, goes to each
 // step's page, waits for its data-tour target, lights it up, keeps focus inside the card, and
@@ -70,6 +71,8 @@ export function useTour(): TourApi {
 export function query(target: string): HTMLElement | null {
   const id = CSS.escape(target);
   const found = document.querySelector<HTMLElement>(`[data-tour="${id}"]`) ?? document.querySelector<HTMLElement>(`[data-tour-also~="${id}"]`);
+  // What is in the closed help sheet is answered for by the button that opens it (issue #1505).
+  if (found?.closest('.help-sheet:not([open])')) return document.querySelector<HTMLElement>('[data-tour="help-open"]') ?? found;
   return found?.closest('.top-menu-panel[hidden]') ? document.querySelector<HTMLElement>('[data-tour="top-menu"]') : found;
 }
 
@@ -316,13 +319,20 @@ export function TourProvider({ me, saveProgress = true, hold = false, children }
   );
 }
 
+/** The name of a help sheet and the ways to help it lists before the tours. */
+interface HelpWays {
+  title: string;
+  ways: ReactNode;
+}
+
 /**
  * Help: replay the first-run tour, or a tour of this page, at any time, and in the staff area open How do I...? (issue #598). A native dialog (a bottom sheet on a phone) sits in
  * the top layer, so no clipping can hide it, and the browser keeps focus inside it and closes it on Escape. useHelpSheet hands
  * back the sheet and a way to open it, so the staff top bar's menu (issue #526) can offer Help as one of its items while the
- * sheet itself stays mounted outside the menu, which hides its items when it closes.
+ * sheet itself stays mounted outside the menu, which hides its items when it closes. `own` makes it the one sheet of a laptop's help
+ * button (issue #1505): under that button's name, with the ways to help of the page first, all as plain rows.
  */
-export function useHelpSheet(feedback: boolean): { open: () => void; sheet: ReactNode } {
+export function useHelpSheet(feedback: boolean, own?: HelpWays): { open: () => void; sheet: ReactNode } {
   const { mainTour, pageTour, start } = useTour();
   const dialog = useRef<HTMLDialogElement>(null);
   // The top bar's menu and the side menu's footer each hold a sheet (issue #564), so each names its own heading.
@@ -331,6 +341,35 @@ export function useHelpSheet(feedback: boolean): { open: () => void; sheet: Reac
   function pick(tour: Tour) {
     dialog.current?.close();
     start(tour);
+  }
+
+  if (own) {
+    const row = 'btn-ghost top-menu-item';
+    return {
+      open: () => dialog.current?.showModal(),
+      sheet: (
+        <dialog
+          ref={dialog}
+          className="sheet help-sheet"
+          aria-labelledby={title}
+          onClick={(event) => {
+            // A link opens its page; the sheet does not stay over it.
+            if (event.target instanceof Element && event.target.closest('a')) dialog.current?.close();
+          }}
+        >
+          <h2 id={title}>{own.title}</h2>
+          <div className="help-ways">
+            {own.ways}
+            {pageTour && <button type="button" className={row} onClick={() => pick(pageTour)}>{icons.info}Show me this page</button>}
+            {mainTour && <button type="button" className={row} onClick={() => pick(mainTour)}>{icons.arrow}Take the tour</button>}
+            {feedback && <Link to="/staff/feedback" className={`btn ${row}`}>{icons.chat}Send feedback</Link>}
+          </div>
+          <div className="form-actions">
+            <button type="button" className="btn-ghost" onClick={() => dialog.current?.close()}>Close</button>
+          </div>
+        </dialog>
+      ),
+    };
   }
 
   const sheet = (

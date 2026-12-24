@@ -183,7 +183,7 @@ const memberRoute = getRouteApi('/staff/lending/investments/member/$memberId/new
 
 export const Route = createLazyRoute('/staff/lending/investments/new')({
   component: () => (
-    <InvestmentsGate title="New investment">
+    <InvestmentsGate title="New investment" form>
       <NewInvestment />
     </InvestmentsGate>
   ),
@@ -192,7 +192,7 @@ export const Route = createLazyRoute('/staff/lending/investments/new')({
 function ForMember() {
   const { memberId } = memberRoute.useParams();
   return (
-    <InvestmentsGate title="New investment">
+    <InvestmentsGate title="New investment" form>
       <NewInvestment memberId={memberId} />
     </InvestmentsGate>
   );

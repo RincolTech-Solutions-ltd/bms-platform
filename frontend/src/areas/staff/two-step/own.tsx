@@ -4,6 +4,7 @@ import { type FormEvent, useState } from 'react';
 import type { MfaEnrolment } from '../../../api/client';
 import { twoStep } from '../../../api/two-step';
 import { ErrorLine, RecoveryCodes, TwoStepSetup } from '../../auth/steps';
+import { PageTitle } from '../../../app/ui/PageFrame';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { useStaff } from '../context';
 import { sayDone } from '../retail/toast';
@@ -64,7 +65,7 @@ export function OwnTwoStep({ blocking = false }: { blocking?: boolean }) {
 
   return (
     <main className="rt ln stack" data-tour="twostep-own">
-      <h1>Your two-step sign-in</h1>
+      <PageTitle title="Your two-step sign-in" />
       {step.kind === 'start' && me.mfa_enabled && (
         <p role="status" className="alert alert-success">
           Two-step sign-in is on for your account. You give a code from your phone each time you sign in.

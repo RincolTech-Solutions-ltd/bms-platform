@@ -169,20 +169,24 @@ back to what opened it.
 
 ## Shell and navigation (issue #526)
 
-19. The staff area has one 56px top bar: the business and the branch in use as its title, which switches branch; Search;
-    Refresh beside it, named Refresh, its icon alone on a phone (issue #631); and one menu for who is signed in, Help, the theme,
+19. The staff area has one 56px top bar. On a laptop it holds the way back and the breadcrumbs, Search, Refresh, the one help button
+    (How do I...?) and one menu for who is signed in, the theme and signing out; the business and the shop in use, which switches shop,
+    are at the top of the side menu, the name on two lines when it is long and its code always whole (issue #1505, rule 67). On a phone
+    the business and the shop are the bar's title, which switches shop, and Help is in the one menu. Refresh is
+    named Refresh, its icon alone on a phone (issue #631). The menu holds
     Sign out and Sign out everywhere (issue #647, on every screen size, after a question in the kit's Sheet). The Online dot shows only when it has news (offline,
     sending, sales waiting), and always for a manager, whose sheet settles other phones' sales; below 430px wide the controls
     sit closer, the Online dot is the dot and the number waiting alone in every state (its name keeps the words, "Offline, 3
     waiting to sync") and Ask is its icon alone; with Refresh in the bar the controls touch, each exactly a 48px target (issue #631), so the business and the branch keep their first word and the start of the
     second (issue #605; at a phone's double text size, their first two letters). An offline banner sits under the bar while the device has no network. The Powered-by footer
-    shows only on More and the settings pages, and the page colour fills the viewport. Beside the sidebar a small window has less room: below 1150px
-    the bar leaves out how old the figures are, and below 1000px its controls are icons with their names kept. On a phone, every page has the one-row bar of rule 52
+    shows only on More and the settings pages, and the page colour fills the viewport. Beside the sidebar a small window has less room: below 1250px
+    the bar leaves out how old the figures are, and below 1100px its controls are icons with their names kept. The breadcrumbs get what is
+    left: the whole trail, or the page above and this page, or in the narrowest window the page above alone, each name whole or cut with an ellipsis. On a phone, every page has the one-row bar of rule 52
     instead (issue #1412), except while two-step set-up blocks the page.
 20. A phone shows one crumb, a back chevron and "Back to" the parent, with no slash, only where the header has no back arrow
     (Home; issue #1075: the arrow is the one Back elsewhere, rule 45); a screen never adds a second Back to
-    link under its title, nor a "Branch: X" line, since the top bar and the shop label the staff layout draws above every page
-    (`ShopHere`, issue #680) name the branch: a write screen records at exactly that
+    link under its title, nor a "Branch: X" line or a shop label of its own, since the top of the side menu (`MenuShop`) names the
+    branch on a laptop and the bar (`BranchTitle`) on a phone (issue #1505, rule 67): a write screen records at exactly that
     branch or asks for one (`useSingleBranch`, `useStockingBranch`, held by `branch-scope.test.tsx`).
 21. An empty list, a "nothing in this range" and a no-access state are one plain line with at most one action, with no
     border or box. The no-access line (`NoAccess`) says who can give access and links Home.
@@ -632,7 +636,7 @@ back to what opened it.
 ## A report opens on its figures (issue #1410)
 
 59. On a phone a report starts with its figure, under the one-row bar of rule 52. Its
-    head is one row, `Gate`'s `head` (`app/ui/ReportHead.tsx`): the title, the days as one button that says them in words
+    head is one row, the page's `PageTitle` (rule 67) with `Gate`'s `head` (`app/ui/ReportHead.tsx`) as its controls: the title, the days as one button that says them in words
     (`PeriodButton`, "Last 7 days"; `DayButton` for a report of one day), and every other choice behind the Filter button (`ListFilter`).
     The days open as the one-tap choices of rule 52, with More choices for any other days. Then the main figure with what it covers
     (rule 54), at most 260px down with at most two controls over it; Export is in the bar, one icon however
@@ -724,3 +728,14 @@ back to what opened it.
     or the saved item, never from a sum made in the browser. A price that is not known is said in words with a way to ask again, never
     drawn as another price, and the total with it is left out. A choice from a list the shop makes itself is a `PickOne`: up to three in
     sight, more in a sheet. The total of a form with a stuck save button is on that button, once; a live line says it to a screen reader.
+
+## One page frame (issue #1505)
+
+67. Every signed in page stands in one frame, on a phone and on a laptop (ADR-227). `PageTitle` or `PageFrame`
+    (`frontend/src/app/ui/PageFrame.tsx`) draws the title: one size, one row, in the same place under the top bar, always in sight. A page
+    never draws an `h1` or sets the size, the place or the width of its title or of itself; `page-frame.css` does. Content starts at the
+    title's left edge and is not centred. A page to fill in is a `form`, which stays narrow at the same edge. What a person reads beside the
+    work (how it was paid, who sold) goes in `PageColumns`' `facts`: beside the work from 1200px, under it on a smaller screen.
+    A laptop has **one shop picker**, at the top of the side menu, and **one help button**, at the top right; a phone has the shop in its bar
+    and the help in its account menu. A page brings neither. The menu always lights one row, on a detail page too (`page-home.ts`): a page
+    whose address does not say which page it belongs to is listed there. `page-frame-guard.test.ts` and `shop-here-layout.dom.test.tsx` hold it.

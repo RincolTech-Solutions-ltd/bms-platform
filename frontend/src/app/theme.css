@@ -337,6 +337,13 @@ body {
   --tab-badge: calc(var(--tab-badge-text) * 1.5); /* 18px at the default size */
   --focus-ring: 0 0 0 4px color-mix(in srgb, var(--color-accent) 30%, transparent);
   --content-width: 1120px;
+  /* The one frame of a signed in page (issue #1505, ui/page-frame.css). */
+  --page-title: var(--text-xl); /* 22px, on a phone and on a laptop */
+  --page-title-line: calc(var(--page-title) * 1.3);
+  --page-form: 45rem; /* 720px: a page to fill in */
+  --page-work: 70rem; /* 1120px: a list, a report, a record */
+  --page-wide: 100rem; /* 1600px: work with facts beside it */
+  --page-line: 46rem; /* about 90 characters of help text */
   --transition: var(--motion-fast) var(--ease-out);
 
   /* Motion (#106, docs/ui-rules.md rule 13): 120 ms for a press, 200 ms for something arriving, 250 ms at most, always easing

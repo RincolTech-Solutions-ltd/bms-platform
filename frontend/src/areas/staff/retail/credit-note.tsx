@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { OnlineOnly } from '../../../offline/keep-entry';
 import { Link, createLazyRoute, getRouteApi } from '@tanstack/react-router';
 import { useRef, useState, type ReactNode } from 'react';
+import { PageTitle } from '../../../app/ui/PageFrame';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { retail, type SaleReturn } from '../../../api/retail';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
@@ -138,8 +139,8 @@ export function CreditNotePage() {
   });
   if (!allowed) return <RetailRefused title="Credit note" screen="returns" />;
   return (
-    <main className="rt rt-wide">
-      <h1>{note.data?.credit_note_no ?? 'Credit note'}</h1>
+    <main className="rt">
+      <PageTitle title={note.data?.credit_note_no ?? 'Credit note'} />
       {note.isPending && <SkeletonList label="Loading the credit note" />}
       <Problem error={note.error} />
       {voided.data && !voided.data.executed && <Note>{VOID_WAITS}</Note>}

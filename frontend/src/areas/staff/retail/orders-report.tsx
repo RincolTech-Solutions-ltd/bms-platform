@@ -54,7 +54,7 @@ export function OrdersReportPage() {
   // On a phone the orders cancelled are a row of the main figure, and their part shows only when there are some (issue #1410).
   const nothingCancelled = phone && cancelled.data !== undefined && !cancelled.isPlaceholderData && (cancelled.data.items ?? []).length === 0;
   return (
-    <Gate screen="ordersReport" title="Delivery fees and cancellations" wide head={head}>
+    <Gate screen="ordersReport" title="Delivery fees and cancellations" head={head}>
       {!phone && links}
       {!phone && <PeriodPicker from={from} to={to} label="Which days?" tour="orders-report-range" onChange={days.set} named={days.name} />}
 

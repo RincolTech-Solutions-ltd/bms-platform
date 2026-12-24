@@ -81,7 +81,7 @@ describe('the empty shop (issue #1153)', () => {
     expect(screen.queryByTestId('dashboard-marker')).toBeNull();
     expect(container.querySelector('form')).toBeNull();
     // No paragraph explains the page under its title.
-    expect(container.querySelector('.page-header p')).toBeNull();
+    expect(container.querySelector('.page-title + p')).toBeNull();
     expect(listSales).not.toHaveBeenCalled();
   });
 

@@ -7,7 +7,7 @@ import { ALL_SELLERS, HOME_GROUPS, PRICES_AND_PACKS, WHOLESALE_SCREENS, canUse, 
 import { useCanSellAnywhere } from './ui';
 import { FirstItemsCard, useFirstStep } from './first-items';
 import { YOUR_DATA } from '../export-notice';
-import { HomeTitle } from '../home-title';
+import { PageTitle } from '../../../app/ui/PageFrame';
 import { useElsewhere } from '../tabs';
 import { Refused, RefusedPage, retailHomeOff } from '../switched-off';
 
@@ -43,8 +43,8 @@ export function RetailHome() {
   const off = retailHomeOff(me);
   if (off) return <RefusedPage title="Retail" off={off} />;
   return (
-    <main className={dashboard ? 'rt rt-wide' : 'rt'}>
-      <HomeTitle title="Retail" tour="retail-tiles" />
+    <main className="rt">
+      <PageTitle title="Retail" tour="retail-tiles" />
       <FirstItemsCard sale />
       {all.length === 0 && <Refused off={null} what="any retail pages" />}
       {screens.length > 0 && (

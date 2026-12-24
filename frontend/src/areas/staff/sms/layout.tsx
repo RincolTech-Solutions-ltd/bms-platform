@@ -2,6 +2,7 @@ import { Link, Outlet, createLazyRoute } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { useStaff } from '../context';
 import { showSms } from './state';
+import { PageTitle } from '../../../app/ui/PageFrame';
 import { NoAccess } from '../../../app/ui/EmptyState';
 
 // The SMS pages (extras slice B3, issue #218): settings, the opt-out list and the wording, under one heading with a small
@@ -13,15 +14,15 @@ export function SmsShell({ children }: { children: ReactNode }) {
   const { me } = useStaff();
   if (!showSms(me)) {
     return (
-      <main className="rt ln small-title">
-        <h1>Text messages</h1>
+      <main className="rt ln">
+        <PageTitle title="Text messages" />
         <NoAccess />
       </main>
     );
   }
   return (
-    <main className="rt ln small-title">
-      <h1>Text messages</h1>
+    <main className="rt ln">
+      <PageTitle title="Text messages" />
       <nav className="sv-nav" aria-label="Text message pages">
         <Link to="/staff/sms" activeOptions={{ exact: true }}>Settings</Link>
         <Link to="/staff/sms/wording">Wording</Link>

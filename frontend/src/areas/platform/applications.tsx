@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { createLazyRoute, Link } from '@tanstack/react-router';
 import { useState } from 'react';
+import { PageTitle } from '../../app/ui/PageFrame';
 import { Segmented } from '../../app/ui/Segmented';
 import { type Application, APPLICATION_STATUSES, type ApplicationStatus, listApplications, statusLabel } from '../../api/onboarding';
 
@@ -76,7 +77,7 @@ function Applications() {
   const query = useQuery({ queryKey: ['applications', filter], queryFn: () => listApplications(statuses) });
   return (
     <main>
-      <h1>Applications</h1>
+      <PageTitle title="Applications" />
       {query.isPending && <p role="status" className="loading">Loading</p>}
       {query.isError && (
         <p role="alert" className="alert alert-danger">

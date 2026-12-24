@@ -5,70 +5,7 @@
  * would have refused.
  */
 
-.rt {
-  max-width: 720px;
-  margin: 0 auto;
-}
-
-/* A report with many columns (Daily profit) gets a wider column on a wide screen (#121). */
-.rt.rt-wide {
-  max-width: 960px;
-}
-
-.rt > h1 {
-  margin-bottom: var(--space-4);
-}
-
-/* Issue #680: the shop the page works in, drawn by the staff layout above every page's content, a 48px target that opens the
-   branch picker in one tap. */
-.shop-here {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  max-width: 100%;
-  /* As the top bar's title: a long name in the select never widens the page in Safari. */
-  overflow: hidden;
-  min-height: var(--tap);
-  margin: 0 0 var(--space-4);
-  padding: 0 var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-control);
-  background: var(--color-surface);
-  color: var(--color-text);
-  font-weight: var(--weight-semibold);
-}
-
-.shop-here:has(.shop-here-select:focus-visible) {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 2px;
-}
-
-.shop-here-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.shop-here-icon,
-.shop-here-chevron {
-  display: inline-flex;
-  flex: none;
-  color: var(--color-text-muted);
-}
-
-.shop-here-icon svg {
-  width: 20px;
-  height: 20px;
-}
-
-.shop-here-chevron svg {
-  width: 16px;
-  height: 16px;
-  transform: rotate(90deg);
-}
-
+/* A phone's own picker laid over the words that open it, as the top bar's title does (AddsTo). */
 .shop-here-select {
   position: absolute;
   inset: 0;
@@ -482,10 +419,6 @@ li.item-shop {
    bar; one hairline between lines, no card. Off screen lines are not laid out, so 1,000 items scroll smoothly. */
 .ps {
   --ps-inset: var(--space-1);
-}
-
-.rt > h1:has(+ .ps) {
-  margin-bottom: var(--space-2);
 }
 
 .ps .find-bar {
@@ -3461,7 +3394,8 @@ main:has(.add-fab) {
   gap: var(--space-1);
 }
 
-/* On a phone each stock figure is one row, the label left and the amount right, so a card fits about one screen. */
+/* Each stock figure is one row, the label left and the amount right, on a phone and a laptop alike: three across did not hold large
+   amounts in a card, and the percent stood past its edge (issue #1505). */
 .ev-figure {
   display: flex;
   flex-wrap: wrap;
@@ -3494,26 +3428,6 @@ main:has(.add-fab) {
 @media (min-width: 720px) {
   .ev-cards {
     grid-template-columns: repeat(auto-fill, minmax(20rem, 1fr));
-  }
-
-  .ev-figures {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: var(--space-3);
-  }
-
-  .ev-figure {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .ev-figure dt {
-    color: var(--color-text-muted);
-    font-size: var(--text-sm);
-  }
-
-  .ev-figure dd.num,
-  .ev-figure dd.hint {
-    text-align: left;
   }
 }
 

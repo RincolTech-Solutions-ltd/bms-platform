@@ -12,6 +12,7 @@ import {
   type PlatformRunState,
   type RunAction,
 } from '../../api/imports';
+import { PageTitle } from '../../app/ui/PageFrame';
 import { BusyButton } from '../../app/ui/BusyButton';
 import { Field, FieldsNeededNote } from '../../app/ui/Field';
 import { Breadcrumbs } from '../../components/breadcrumbs';
@@ -137,10 +138,7 @@ export function OperatorImportRun({ slug, runId }: { slug: string; runId: string
   const head = (
     <>
       <Breadcrumbs items={[{ label: 'Operator portal', to: '/platform' }, { label: 'Imports', to: '/platform/imports' }, { label: slug }]} />
-      <div className="page-header">
-        <h1>Import for {slug}</h1>
-        <TourButton />
-      </div>
+      <PageTitle title={`Import for ${slug}`}><TourButton /></PageTitle>
     </>
   );
   if (!me.data || !allowed) {

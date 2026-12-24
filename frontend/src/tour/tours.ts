@@ -39,12 +39,13 @@ const isSeller = (me: Me) => held(me, SELL) && !isTenantAdmin(me);
 /** A retail capability the tenant switched on (ADR-033); /me lists them per module. */
 const capable = (me: Me, capability: string) => (me.module_capabilities?.['retail'] ?? []).includes(capability);
 
-// The one menu at the top right of the staff top bar (issue #526): Help, Light or dark and Sign out live in it.
+// The one menu at the top right of the staff top bar (issue #526). Its Help is a phone's; a laptop has the How do I...? button beside it
+// (issue #1505), which the next step shows.
 const help: TourStep = {
   id: 'help',
   target: 'top-menu',
   title: 'Your menu',
-  body: 'Tap the round button at the top right. Help takes this tour again or shows a tour of the page you are on. Theme sets Light, Dark or Same as my phone, kept on this device.',
+  body: 'Tap the round button at the top right. Theme sets Light, Dark or Same as my phone, kept on this device. On a phone, Help is here too: it takes this tour again or shows a tour of the page you are on.',
 };
 
 // Refresh is beside Search in a laptop's top bar (issue #631), and the first line of the account menu on a phone (issue #1412).
@@ -63,12 +64,12 @@ const notifications: TourStep = {
   body: 'Tap Notifications at the bottom of the menu to install BMS on your phone. On a phone the menu is the button at the top left. There you can also turn on a notice for when something needs you, such as an approval.',
 };
 
-// Help and feedback (issues #447 and #598): How do I...? and telling the BMS team an idea, a problem or a question.
+// Help and feedback (issues #447, #598 and #1505): the one help button of a laptop, the menu's Help and feedback on a phone, and telling the BMS team an idea, a problem or a question.
 const feedback: TourStep = {
   id: 'feedback',
   target: 'nav-feedback',
   title: 'Help and feedback',
-  body: 'Tap Help and feedback at the bottom of the menu. How do I...? answers common questions with pictures, even offline. Send feedback tells the BMS team an idea, a problem or a question, and you see our reply there too.',
+  body: 'On a laptop tap How do I...? at the top right. On a phone tap Help and feedback at the bottom of the menu. It answers common questions with pictures, even offline, and shows the tours. Send feedback tells the BMS team an idea, a problem or a question, and you see our reply there too.',
 };
 
 const insights: TourStep = {
@@ -205,7 +206,8 @@ export const adminWelcome: Tour = {
   // Version 34 names the data step Download all my data, the Your data section's one button Get my data in Excel (issue #1241).
   // Version 35 says to pick a period first on the Download all my data step (issue #1272).
   // Version 36: Change holds the quantity, the name and the price (issue #1472).
-  version: 36,
+  // Version 37 words the help steps for the one How do I...? button of a laptop (issue #1505).
+  version: 37,
   title: 'Welcome tour',
   audience: isTenantAdmin,
   autoStart: true,
@@ -483,7 +485,8 @@ export const retailSales: Tour = {
   // Version 28 says Retail instead of Buy on the menu step and the bottom tabs step (issue #1026).
   // Version 29: Change holds the quantity, the name and the price (issue #1472).
   // Version 30: the change opens from its own row on Sell (issue #1502).
-  version: 30,
+  // Version 31 words the help steps for the one How do I...? button of a laptop (issue #1505).
+  version: 31,
   title: 'Selling tour',
   audience: isSeller,
   autoStart: true,
@@ -669,7 +672,8 @@ export const staffWelcome: Tour = {
   // Version 15 adds the Refresh step: the button beside Search in the top bar again, taken out of the menu (issue #631).
   // Version 16 says on the Members step that a member is checked only once the ID photo is added too (issue #155).
   // Version 17 says Retail instead of Buy on the bottom tabs step (issue #1026).
-  version: 17,
+  // Version 18 words the help steps for the one How do I...? button of a laptop (issue #1505).
+  version: 18,
   title: 'Welcome tour',
   audience: (me) => !isTenantAdmin(me) && !isSeller(me),
   autoStart: true,

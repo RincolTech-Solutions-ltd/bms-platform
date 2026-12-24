@@ -11,6 +11,7 @@ import {
   myScreenshot,
   sendFeedback,
 } from '../../../api/feedback';
+import { PageTitle } from '../../../app/ui/PageFrame';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { KIND_WORDS, KINDS, MESSAGE_MAX, SCREENSHOT_TYPES, STATUS_WORDS, messageProblem, pageBeforeFeedback, screenshotProblem } from './feedback-state';
 import { Hint } from '../../../app/ui/Hint';
@@ -219,7 +220,7 @@ export function FeedbackPage() {
   const ask = asked === undefined || asked === '' ? undefined : typeof asked === 'string' ? asked : JSON.stringify(asked);
   return (
     <main className="rt ln">
-      <h1>Feedback</h1>
+      <PageTitle title="Feedback" />
       <p>Tell the BMS team what would help, what went wrong or what you want to ask. Everyone who uses BMS can send it.</p>
       {/* Keyed on the question, so a second Ask us while Feedback is open fills the form again. */}
       <FeedbackForm key={ask ?? ''} ask={ask?.slice(0, MESSAGE_MAX)} />

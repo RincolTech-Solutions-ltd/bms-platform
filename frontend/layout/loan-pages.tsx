@@ -15,7 +15,6 @@ import { businessToday, daysBefore, type SaleReturn, type SupplierStatement } fr
 import type { SavingsStatement } from '../src/api/savings';
 import { StaffContext } from '../src/areas/staff/context';
 import { ASK_STATUS_KEY } from '../src/areas/staff/help/ask';
-import { PageTop } from '../src/areas/staff/page-menu';
 import { StaffBar } from '../src/areas/staff/route';
 import { StaffTabBar } from '../src/areas/staff/tabs';
 import { MemberView } from '../src/areas/staff/lending/member-page';
@@ -160,7 +159,6 @@ function Page() {
     <TourProvider me={me} saveProgress={false}>
       <div className="app-shell"><div className="app-content"><div className="nav-layout"><div className="nav-layout-main">
         <StaffBar me={me} branch="b1" onBranch={ignore} onSignOut={ignore} />
-        <PageTop me={me} branch="b1" onChoose={ignore} />
         {body}
       </div></div></div></div>
       <StaffTabBar me={me} />

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute, Link } from '@tanstack/react-router';
 import { type FormEvent, useState } from 'react';
 import { type Closure, cancelClosure, closureView, requestClosure } from '../../../api/closure';
+import { PageTitle } from '../../../app/ui/PageFrame';
 import { ActionBar } from '../../../app/ui/ActionBar';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { Field } from '../../../app/ui/Field';
@@ -66,7 +67,7 @@ export function CloseScreen() {
   if (closure.isError) {
     return (
       <main>
-        <h1>Close the business</h1>
+        <PageTitle title="Close the business" />
         <p role="alert">Could not load the closing of the business.</p>
       </main>
     );
@@ -75,7 +76,7 @@ export function CloseScreen() {
   if (!c) {
     return (
       <main>
-        <h1>Close the business</h1>
+        <PageTitle title="Close the business" />
         <Skeleton loading rows={4} />
       </main>
     );
@@ -92,7 +93,7 @@ export function CloseScreen() {
   if (c.status === 'requested') {
     return (
       <main className="stack">
-        <h1>Close the business</h1>
+        <PageTitle title="Close the business" />
         <section className="rt-card stack" aria-labelledby="close-state" data-tour="close-state">
           <h2 id="close-state">Closing asked for</h2>
           <p>{requestedSentence(c)}</p>
@@ -121,7 +122,7 @@ export function CloseScreen() {
   if (!c.can_change) {
     return (
       <main className="stack">
-        <h1>Close the business</h1>
+        <PageTitle title="Close the business" />
         <p data-tour="close-about">Only the owner of the business can close it. Nothing is closed now.</p>
       </main>
     );
@@ -130,7 +131,7 @@ export function CloseScreen() {
   if (step === 'about') {
     return (
       <main className="stack">
-        <h1>Close the business</h1>
+        <PageTitle title="Close the business" />
         <section className="rt-card stack" aria-labelledby="close-about" data-tour="close-about">
           <h2 id="close-about">Stop using BMS for good</h2>
           <p>
@@ -149,7 +150,7 @@ export function CloseScreen() {
 
   return (
     <main className="stack">
-      <h1>Close the business</h1>
+      <PageTitle title="Close the business" />
       <form className="stack" onSubmit={onConfirm} autoComplete="off" aria-labelledby="close-review">
         <section className="rt-card stack" data-tour="close-review">
           <h2 id="close-review">Check before you close</h2>

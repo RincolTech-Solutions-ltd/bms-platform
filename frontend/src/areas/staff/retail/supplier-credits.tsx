@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute, getRouteApi } from '@tanstack/react-router';
 import { useState } from 'react';
+import { PageTitle } from '../../../app/ui/PageFrame';
 import { NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { retail, type SupplierCredit } from '../../../api/retail';
@@ -156,8 +157,8 @@ export function SupplierCreditPage() {
   if (!allowed) return <RetailRefused title="Supplier credit note" screen="supplierCredits" />;
   const c = credit.data;
   return (
-    <main className="rt rt-wide">
-      <h1>{c?.credit_no ?? 'Supplier credit note'}</h1>
+    <main className="rt">
+      <PageTitle title={c?.credit_no ?? 'Supplier credit note'} />
       {credit.isPending && <SkeletonList label="Loading the credit note" />}
       <Problem error={credit.error} />
       {c && <SupplierCreditView credit={c} nameOf={nameOf} payable={canUse(me, 'supplierPayments')} />}

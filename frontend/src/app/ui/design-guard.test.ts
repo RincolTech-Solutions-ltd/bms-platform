@@ -857,7 +857,7 @@ const TOKENS = new Map<string, string>();
 for (const [, name, value] of code('app/theme.css').matchAll(/(--[\w-]+):\s*([^;]+);/g)) if (!TOKENS.has(name as string)) TOKENS.set(name as string, (value as string).trim());
 // The classes of targets that are not named as buttons: the staff top bar's Search and Ask, the Hint's info button, the rows
 // and headers that open something, the category picker, the theme menu. A rule ending on one is held to --tap as well.
-const TARGET_CLASSES = ['find-open', 'ask-open', 'hint-more', 'list-row', 'link-row', 'cat-head', 'cp-trigger', 'theme-menu-item', 'lh-filter'];
+const TARGET_CLASSES = ['find-open', 'help-open', 'hint-more', 'list-row', 'link-row', 'cat-head', 'cp-trigger', 'theme-menu-item', 'lh-filter'];
 
 /** The px a size stands for (px, rem or em at 16px, zero, a token), 'part' for a percentage, or null when the guard cannot tell. */
 function pxOf(value: string, depth = 0): number | 'part' | null {
@@ -993,7 +993,7 @@ describe('design guard, every button class keeps the 48px target (issue #825)', 
     expect(shrinkingButtons('.btn-sm { min-height: var(--text-xl); }')).toEqual(['.btn-sm']);
     expect(shrinkingButtons('.btn-sm { min-height: min(100%, 20px); }')).toEqual(['.btn-sm']);
     expect(shrinkingButtons('.foo button { height: 32px; }')).toEqual(['.foo button']);
-    expect(shrinkingButtons('.staff-bar-top .find-open, .ask-open:hover { min-width: 40px; }')).toEqual(['.staff-bar-top .find-open', '.ask-open:hover']);
+    expect(shrinkingButtons('.staff-bar-top .find-open, .help-open:hover { min-width: 40px; }')).toEqual(['.staff-bar-top .find-open', '.help-open:hover']);
     expect(shrinkingButtons('.btn-sm { min-width: min(100%, var(--button-min-wide)); } .foo button svg { width: 20px; }')).toEqual([]);
     expect([...buttonClassesIn('.chip, .x-pill, .y-clear, .z-close, .w-toggle { color: red; }')].sort()).toEqual(['chip', 'w-toggle', 'x-pill', 'y-clear', 'z-close']);
   });
@@ -1109,7 +1109,6 @@ export const PICKER_ALLOWLIST: Record<string, string> = {
   // Area 2, branches and shops.
   'areas/staff/branch-picker.tsx select places': 'branches',
   'areas/staff/branch-picker.tsx select BranchOptions': 'branches',
-  'areas/staff/branch-picker.tsx select BranchOptions #2': 'branches',
   'areas/staff/top-bar.tsx select BranchOptions': 'branches',
   'areas/staff/retail/account.tsx select branches': 'branches',
   'areas/staff/retail/purchasing-ui.tsx select branches': 'branches',
@@ -1231,7 +1230,7 @@ export const unlisted = (found: string[], ...lists: Record<string, string>[]) =>
 export const stale = (found: string[], ...lists: Record<string, string>[]) => lists.flatMap((list) => Object.keys(list)).filter((key) => !found.includes(key));
 
 /** The lines the allowlist holds, exactly: each conversion pull request lowers it, so a builder cannot add a line to pass. */
-export const PICKER_ALLOWLIST_CEILING = 44;
+export const PICKER_ALLOWLIST_CEILING = 43;
 /** The lines of FIXED_RUN_TIME: a new fixed list is a reviewed change to this number. */
 export const FIXED_RUN_TIME_SIZE = 7;
 

@@ -358,7 +358,7 @@ export function QuotationsPage() {
   useShutWhenGone(opened, items.some((q) => q.id === opened), list.data !== undefined && !fetching, () => setOpened(''));
   const help = 'A quotation offers prices until a date. It reserves no stock and posts nothing. When the buyer says yes, make it a sale here.';
   const store = atStore && <p className="hint">{single.branchName} is a store, and a store does not sell or quote. Choose a shop to make a quotation.</p>;
-  const chooseOne = <p className="hint">Choose one branch at the top of the page to make a quotation.</p>;
+  const chooseOne = <p className="hint">Choose one branch at the top to make a quotation.</p>;
   const card = (q: Quotation, bare = false) => (
     <QuotationCard key={q.id} q={q} bare={bare} branchName={all ? nameOf(q.branch_id) : undefined} made={madeOf(q.id)}
       onConverted={(made, r) => setMadeHere((m) => [...m.filter((x) => x.q.id !== made.id), { q: made, r, at: Math.max(0, items.findIndex((x) => x.id === made.id)) }])} />
@@ -388,7 +388,7 @@ export function QuotationsPage() {
     const heads: [string, string, string] = ['Status', 'Valid until', 'Total'];
     const shown = items.find((q) => q.id === opened);
     return (
-      <Gate screen="quotations" title="Quotations" quietTitle={!making}>
+      <Gate screen="quotations" title="Quotations">
         {making && !atStore && form ? form : (
           <>
             {store}
@@ -420,7 +420,7 @@ export function QuotationsPage() {
     );
   }
   return (
-    <Gate screen="quotations" title="Quotations" wide>
+    <Gate screen="quotations" title="Quotations">
       <Hint tour="quotations-help">{help}</Hint>
       {store}
       {!making && !atStore && (

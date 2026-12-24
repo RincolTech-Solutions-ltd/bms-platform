@@ -331,9 +331,8 @@ function PeopleList({ noun, plural, queryKey, list, create, update, canAdd, canS
 // Suppliers have their own list and page with their details and deliveries (issue #820): suppliers.tsx.
 
 export function BuyersPage() {
-  const phone = useIsPhone();
   return (
-    <Gate screen="buyers" title={WORDS.customersWhoOwe} quietTitle={phone}>
+    <Gate screen="buyers" title={WORDS.customersWhoOwe}>
       <PeopleList
         note="What each buyer owes is counted over all the branches you may read, whichever branch is chosen."
         noun="customer" plural="customers who owe" queryKey="buyers"

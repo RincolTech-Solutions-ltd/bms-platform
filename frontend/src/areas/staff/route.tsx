@@ -16,9 +16,9 @@ import { NewLogoCard } from '../../install/NewIcon';
 import { createPush } from '../../push/push';
 import { TurnOnCard } from '../../push/TurnOnCard';
 import { TourProvider } from '../../tour/host';
-import { CrumbProvider } from '../../components/breadcrumbs';
+import { CrumbProvider, StaffBreadcrumbs } from '../../components/breadcrumbs';
 import { icons } from '../../components/icons';
-import { MenuItemLink, SideMenu, SideNav, useCloseMenu, useIsPhone } from '../../components/side-menu';
+import { MenuItemLink, SideMenu, SideNav, useCloseMenu, useIsPhone, type MenuGroup } from '../../components/side-menu';
 import { ExportPlaces } from '../../app/ui/ExportButton';
 import { placesOfExport } from './page-scope';
 import { BarToolsSlot } from '../../app/ui/bar-tools';
@@ -32,16 +32,17 @@ import { MenuShop, initials, storedOrDefaultBranch, useActiveBranch, useBranchSw
 import { BranchTitle, DemoBanner, OfflineBanner, SignOutEverywhere, TopMenu } from './top-bar';
 import { StaffContext, useOptionalStaff } from './context';
 import { FeatureSearch } from './feature-search';
-import { ListBack, PageMenu, PageTop, useListBar, useListUnderBar } from './page-menu';
+import { ListBack, PageMenu, useListBar } from './page-menu';
 import { PlanNotice } from './plan';
-import { FOOT_LINKS, roleOf, staffMenu, useMenuCounts } from './menu';
+import { FOOT_LINKS, helpLink, roleOf, staffMenu, useMenuCounts } from './menu';
+import { litRow } from './page-home';
 import { useSells } from './retail/nav';
 import { StaffTabBar } from './tabs';
 import { canSeeProfit, showRetail } from './retail/permissions';
 import { LAYOUT_HOME, currentLayout, layoutOfPath, saveLayout, useMainEntry, type Layout } from './layout-choice';
 import { rememberPage } from './feedback/feedback-state';
 import { useAskEnabled } from './help/ask';
-import { AskButton } from './help/how-do-i';
+import { HelpButton } from './help/how-do-i';
 import { TwoStepNotices } from './two-step/notices';
 import { ExportReadyNotice } from './export-notice';
 import { OwnTwoStep } from './two-step/own';
@@ -409,7 +410,6 @@ function StaffLayout() {
               <ExportReadyNotice me={profile} pathname={pathname} />
               {!mock && <BillingBanner canOpenBilling={(profile.permissions ?? []).includes('core.billing.read')} />}
               {!mock && <PlanNotice />}
-              <PageTop me={profile} branch={branch} onChoose={choose} guarded={guarded} />
               {mustSetUp(profile) ? (
                 <OwnTwoStep blocking />
               ) : guarded ? (
@@ -439,6 +439,7 @@ function StaffLayout() {
 }
 
 const [NOTIFICATIONS] = FOOT_LINKS;
+const HELP_PAGE = helpLink(false).to;
 // The anchors of the menu's head and foot, which the drawer opens for as it does for its links.
 const FOOT_TOURS = ['nav-notifications', 'nav-feedback'];
 
@@ -450,11 +451,18 @@ function useStaffGroups(me: Me) {
   return staffMenu(me, { sells, counts, ask });
 }
 
+/** The one row that is lit on the page on screen (page-home.ts, issue #1505): detail pages light the row they belong to. */
+function useLitRow(groups: MenuGroup[]): string {
+  const place = useRouterState({ select: (state) => state.location });
+  return litRow(groups.flatMap((g) => g.links), { pathname: place.pathname, search: place.search as Record<string, unknown>, hash: place.hash });
+}
+
 /**
- * The foot of the staff menu (issue #564): Notifications, Help and feedback, which opens the Help sheet with its tours and Send
- * feedback, then the person's initials, name and role, and Sign out. In the drawer Help closes the drawer before the sheet opens.
+ * The foot of the staff menu (issue #564): Notifications, then the person's initials, name and role, and Sign out. In the drawer also
+ * Help and feedback (`onHelp`), which closes the drawer and opens the Help sheet with its tours and Send feedback; a laptop has all of
+ * that behind the one help button of its top bar (issue #1505), and its foot is short, so the list above it has the room.
  */
-function StaffMenuFoot({ me, busy, onSignOut, onHelp }: { me: Me; busy: boolean; onSignOut: () => void; onHelp: () => void }) {
+function StaffMenuFoot({ me, busy, onSignOut, onHelp }: { me: Me; busy: boolean; onSignOut: () => void; onHelp?: () => void }) {
   const close = useCloseMenu();
   const role = roleOf(me);
   return (
@@ -464,21 +472,23 @@ function StaffMenuFoot({ me, busy, onSignOut, onHelp }: { me: Me; busy: boolean;
           <MenuItemLink to={NOTIFICATIONS?.to ?? '/staff/notifications'} label="Notifications" icon={icons.bell} tour="nav-notifications" />
         </li>
         <LayoutSwitch me={me} />
-        <li>
-          <button
-            type="button"
-            className="side-menu-help"
-            aria-haspopup="dialog"
-            data-tour="nav-feedback"
-            onClick={() => {
-              close();
-              window.setTimeout(onHelp, 0);
-            }}
-          >
-            {icons.help}
-            <span className="side-menu-label">Help and feedback</span>
-          </button>
-        </li>
+        {onHelp && (
+          <li>
+            <button
+              type="button"
+              className="side-menu-help"
+              aria-haspopup="dialog"
+              data-tour="nav-feedback"
+              onClick={() => {
+                close();
+                window.setTimeout(onHelp, 0);
+              }}
+            >
+              {icons.help}
+              <span className="side-menu-label">Help and feedback</span>
+            </button>
+          </li>
+        )}
       </ul>
       <div className="side-menu-me">
         <span className="side-menu-avatar" aria-hidden="true">
@@ -537,20 +547,19 @@ export function StaffSideNav(props: { me: Me; onBranch?: (selection: string) => 
 }
 
 function StaffSidebar({ me, onBranch = () => undefined, busy = false, onSignOut = () => undefined }: { me: Me; onBranch?: (selection: string) => void; busy?: boolean; onSignOut?: () => void }) {
-  const groups = useStaffGroups(me);
+  // How do I...? is the button of the top bar, on every page (issue #1505), so the list does not repeat it. While two-step set-up
+  // blocks the page the bar has no such button, and no page opens either.
+  const groups = useStaffGroups(me).map((g) => ({ ...g, links: g.links.filter((l) => l.to !== HELP_PAGE) }));
   const branch = useOptionalStaff()?.branch ?? null;
-  const help = useHelpSheet(true);
   return (
-    <>
-      <SideNav
-        label="Staff areas"
-        tour="nav-areas"
-        groups={groups}
-        head={<MenuShop me={me} branch={branch} role={roleOf(me)} onChoose={onBranch} tour="branch-picker" />}
-        foot={<StaffMenuFoot me={me} busy={busy} onSignOut={onSignOut} onHelp={help.open} />}
-      />
-      {help.sheet}
-    </>
+    <SideNav
+      label="Staff areas"
+      tour="nav-areas"
+      groups={groups}
+      lit={useLitRow(groups)}
+      head={<MenuShop me={me} branch={branch} role={roleOf(me)} onChoose={onBranch} tour="branch-picker" />}
+      foot={<StaffMenuFoot me={me} busy={busy} onSignOut={onSignOut} />}
+    />
   );
 }
 
@@ -564,6 +573,7 @@ function StaffDrawer({ me, branch, onBranch, busy, onSignOut }: { me: Me; branch
         label="Staff areas"
         tour="nav-areas"
         groups={groups}
+        lit={useLitRow(groups)}
         tours={FOOT_TOURS}
         onSignOut={onSignOut}
         busy={busy}
@@ -578,8 +588,9 @@ function StaffDrawer({ me, branch, onBranch, busy, onSignOut }: { me: Me; branch
 /**
  * The one top bar of the staff area (issue #526, replacing the brand bar and the staff bar of two rows). On a phone it is one row on
  * every page (ADR-216, issue #1412): the shop in use as the title, which switches shop (from 720px it is at the top of the sidebar only,
- * #564), and Search, Refresh and Ask are in the account menu (PageMenu). On a laptop Search (issue #551), Refresh (issue #631) and Ask
- * are in the bar. On both, the Online dot only while it has something to say, and one menu holding who is signed in, Help, Light or dark and Sign out. Below 720px the menu button at its left opens
+ * #564), and Search, Refresh and the ways to help are in the account menu (PageMenu). On a laptop the bar holds the way back and the
+ * trail to this page, then Refresh (issue #631), Search (issue #551) and the one help button (issue #1505), which opens every way to
+ * help. On both, the Online dot only while it has something to say, and one menu holding who is signed in, Light or dark and Sign out (Help too on a phone). Below 720px the menu button at its left opens
  * the staff menu's drawer (issue #564), the back arrow before it on every screen but Home (issue #1075), Sign out moves to the drawer and the More tab's page (it stays in the top menu while
  * two-step set-up blocks the page, which has no tabs) and Sell is the first bottom tab (issue #539). With StaffSideNav and the tab
  * bar it carries the data-tour anchors the first-run tours light up (tour/tours.ts).
@@ -609,13 +620,12 @@ export function StaffBar({
 }) {
   const phone = useIsPhone();
   const list = useListBar(me);
-  const joined = useListUnderBar();
   const openSync = useRef<(() => void) | null>(null);
   // Issue #1395 (ADR-216): on a phone's list one row, the menu, the shop and the account, with the sync sign only when it has news.
   if (list) {
     return (
       <>
-        <header className={`staff-bar staff-bar-list${joined ? '' : ' staff-bar-alone'}`} data-tour-also="staff-home-header">
+        <header className="staff-bar staff-bar-list" data-tour-also="staff-home-header">
           <div className="staff-bar-top">
             <ListBack me={me} />
             <StaffDrawer me={me} branch={branch} onBranch={onBranch} busy={busy} onSignOut={onSignOut} />
@@ -638,14 +648,13 @@ export function StaffBar({
           <BackArrow home={LAYOUT_HOME[currentLayout(me)]} />
           {phone && <StaffDrawer me={me} branch={branch} onBranch={onBranch} busy={busy} onSignOut={onSignOut} />}
           {/* From 720px the sidebar's top holds the logo, the business and the branch picker, so the bar does not repeat them (#564). */}
-          {phone ? <BranchTitle me={me} branch={branch} onChoose={onBranch} /> : <span className="staff-bar-spacer" />}
+          {phone ? <BranchTitle me={me} branch={branch} onChoose={onBranch} /> : <div className="staff-bar-trail"><StaffBreadcrumbs besideArrow /></div>}
           <SyncStatus />
-          {/* Refresh beside Search on every staff screen (issue #631): its icon alone below 720px, a 48px target named Refresh. Ask
-              keeps its place on Search's other side (issue #603). */}
+          {/* Refresh beside Search on every staff screen (issue #631): its icon alone below 720px, a 48px target named Refresh. */}
           <RefreshButton />
           <FeatureSearch me={me} />
-          {/* The Ask button (issue #603); none while two-step set-up blocks the page, whose header is kept minimal. */}
-          {!mustSetUp(me) && <AskButton />}
+          {/* The one help button; none while two-step set-up blocks the page, whose header is kept minimal: Help is then in the menu. */}
+          {!mustSetUp(me) && <HelpButton me={me} />}
           <TopMenu me={me} busy={busy} onSignOut={onSignOut} onSignOutEverywhere={onSignOutEverywhere} onMyDetails={onMyDetails} signOut={!phone || signOutInBar} />
         </div>
       </header>

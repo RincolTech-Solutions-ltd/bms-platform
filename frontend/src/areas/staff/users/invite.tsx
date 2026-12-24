@@ -3,6 +3,7 @@ import { Link, createLazyRoute } from '@tanstack/react-router';
 import { useRef, useState } from 'react';
 import { UsersError, users } from '../../../api/users';
 import { useShellBrand } from '../../../app/branding';
+import { PageTitle } from '../../../app/ui/PageFrame';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { useStaff } from '../context';
 import { sayDone } from '../retail/toast';
@@ -38,7 +39,7 @@ export function InviteScreen() {
   if (!allowed) {
     return (
       <main className="rt ln">
-        <h1>Invite someone</h1>
+        <PageTitle title="Invite someone" />
         <p className="empty-state">Only an administrator can invite staff. <Link to="/staff/users">Back to the staff list</Link></p>
       </main>
     );
@@ -88,7 +89,7 @@ export function InviteScreen() {
   if (link) {
     return (
       <main className="rt ln stack">
-        <h1>Invite someone</h1>
+        <PageTitle title="Invite someone" />
         <LinkBox link={link} business={brand.name} onDone={() => setLink(null)} doneLabel="I have sent it, invite another person" />
         <p><Link to="/staff/users">Back to the staff list</Link></p>
       </main>
@@ -98,7 +99,7 @@ export function InviteScreen() {
   const shown = (key: keyof InviteProblems) => (touched ? problems[key] : undefined);
   return (
     <main className="rt ln stack">
-      <h1>Invite someone</h1>
+      <PageTitle title="Invite someone" />
       <p>Add a person to your staff. They get a link to choose their own password; what they can see and do follows the role you give.</p>
       {roles.isError && <p role="alert" className="alert alert-danger">{messageOf(roles.error)}</p>}
       {branches.isError && <p role="alert" className="alert alert-warning">The branches could not be loaded, so you can only choose every branch.</p>}

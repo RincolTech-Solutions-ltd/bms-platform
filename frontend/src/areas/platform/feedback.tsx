@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
+import { PageTitle } from '../../app/ui/PageFrame';
 import { BusyButton } from '../../app/ui/BusyButton';
 import {
   type FeedbackStatus,
@@ -193,7 +194,7 @@ export function FeedbackInbox({
   return (
     <main>
       <div className="cluster">
-        <h1>Feedback</h1>
+        <PageTitle title="Feedback" />
         <TourButton />
       </div>
       <p>What the staff of every business sent from inside the app, newest first.</p>

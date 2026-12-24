@@ -1,4 +1,5 @@
 import { createLazyRoute } from '@tanstack/react-router';
+import { PageTitle } from '../../app/ui/PageFrame';
 import { BusyButton } from '../../app/ui/BusyButton';
 import { Card, ListRow, RowList } from '../../app/ui/ListRow';
 import type { MenuLink } from '../../components/side-menu';
@@ -26,12 +27,7 @@ export function MoneyPage() {
   const shortcuts = moneyShortcuts(me);
   return (
     <main className="tab-page">
-      <div className="page-header">
-        <div>
-          <h1>Money</h1>
-          <p>{lenderOnly(me) ? 'Payments into the business.' : 'Cash, savings, spending and who owes you.'}</p>
-        </div>
-      </div>
+      <PageTitle title="Money" note={lenderOnly(me) ? 'Payments into the business.' : 'Cash, savings, spending and who owes you.'} />
       {links.length === 0 && shortcuts.length === 0 && <NoAccess what="any money pages" />}
       {/* Issue #1276 (ADR-200): Add banking, Add savings, Add expense and New advance one tap from the tab, each only for who may record it,
           also when the person may list no money page (review of #1278). */}
@@ -81,12 +77,7 @@ export function MorePage() {
   const groups = menu.map((g) => ({ ...g, links: g.links.filter((l) => !(shopOnTabs && l.section === 'shop') && !onTabs.has(l.to)) }));
   return (
     <main className="tab-page">
-      <div className="page-header">
-        <div>
-          <h1>More</h1>
-          <p>Everything else you can open.</p>
-        </div>
-      </div>
+      <PageTitle title="More" note="Everything else you can open." />
       <FeatureSearch me={me} place="more" />
       <div data-tour="more-list">
         {groups.map((g) => <AreaCard key={g.id} title={g.label} links={g.links} />)}

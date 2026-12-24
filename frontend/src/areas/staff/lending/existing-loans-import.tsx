@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute } from '@tanstack/react-router';
 import { useState } from 'react';
+import { PageTitle } from '../../../app/ui/PageFrame';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { existingLoans, type ExistingLoanImportResult, type ExistingLoansApi } from '../../../api/existing-loans';
 import { setupHelper, type SetupHelperApi } from '../../../api/setup-helper';
@@ -119,7 +120,7 @@ export function ExistingLoansImport({ api = existingLoans, helperApi = setupHelp
   if (!canBringIn(me)) return <RefusedPage title="Import existing loans" off={lendingOff(me, canBringIn)} className="rt ln" />;
   return (
     <main className="rt ln">
-      <h1>Import existing loans</h1>
+      <PageTitle title="Import existing loans" />
       <p><Link to="/staff/lending/existing-loans">Back to existing loans</Link></p>
       <Note>
         The first row names the columns: {IMPORT_COLUMNS.join(', ')}. Each loan has one row of kind loan, and each repayment a row of

@@ -1,60 +1,8 @@
 /*
- * How do I...? (issue #598, ADR-095): the help articles and the small How do I? link of a screen. The steps are a plain numbered
+ * How do I...? (issue #598, ADR-095): the help articles. The steps are a plain numbered
  * list; each picture is a phone screenshot with its caption drawn on it, shown no wider than a phone so the step and its picture
- * read together. No stripe, no gradient, no shadow: a hairline edge like every card. The link and Ask us are 48px targets.
+ * read together. No stripe, no gradient, no shadow: a hairline edge like every card. Ask us is a 48px target.
  */
-/* The breadcrumbs and the How do I? link share one row under the staff bar; the link keeps to the right. */
-.crumb-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 var(--space-3);
-  margin: calc(-1 * var(--space-2)) 0 var(--space-3);
-}
-
-.crumb-row:empty {
-  display: none;
-}
-
-.crumb-row .breadcrumbs {
-  flex: 1 1 auto;
-  min-width: 0;
-  margin: 0;
-}
-
-.how-do-i {
-  margin: 0 0 0 auto;
-  font-size: var(--text-sm);
-}
-
-.how-do-i a {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: var(--tap);
-  padding: 0 var(--space-2);
-  color: var(--color-link);
-}
-
-.how-do-i svg {
-  width: 20px;
-  height: 20px;
-}
-
-/* The ? of a screen's header (issue #1242, ADR-189): a quiet 48px tap target after the How do I? link, the link colour, no glow. */
-.screen-ask {
-  flex: 0 0 auto;
-  min-width: var(--tap);
-  min-height: var(--tap);
-  margin-left: auto;
-  font-weight: var(--weight-semibold);
-  color: var(--color-link);
-}
-
-.how-do-i + .screen-ask {
-  margin-left: 0;
-}
-
 .help-steps {
   display: grid;
   gap: var(--space-5);

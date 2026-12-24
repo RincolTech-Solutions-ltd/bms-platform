@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute } from '@tanstack/react-router';
 import { useRef, useState } from 'react';
 import { type NotificationSettings, type NotificationSettingsChange, notificationSettingsApi } from '../../../api/notification-settings';
+import { PageFrame, PageTitle } from '../../../app/ui/PageFrame';
 import { SettingRow } from '../../../app/ui/SettingRow';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { useStaff } from '../context';
@@ -39,9 +40,14 @@ export function BusinessNotificationsScreen() {
   // One save at a time: a second tap before the first answer must not send a second request.
   const working = useRef(false);
 
-  if (settings.isError) return <p role="alert">Could not load the notification settings.</p>;
   const current: NotificationSettings | undefined = settings.data;
-  if (!current) return <p className="loading">Loading</p>;
+  if (settings.isError || !current) {
+    return (
+      <PageFrame title="Notifications for the business" className="rt ln settings-page">
+        {settings.isError ? <p role="alert">Could not load the notification settings.</p> : <p className="loading">Loading</p>}
+      </PageFrame>
+    );
+  }
   const shownTime = time ?? current.daily_summary_time ?? '20:00';
 
   async function save(change: NotificationSettingsChange, words: string) {
@@ -64,7 +70,7 @@ export function BusinessNotificationsScreen() {
 
   return (
     <main className="rt ln settings-page">
-      <h1>Notifications for the business</h1>
+      <PageTitle title="Notifications for the business" />
       <p data-tour="business-notify-intro">
         What BMS tells your staff on their phones. Each person turns notifications on for their own device in{' '}
         <Link to="/staff/notifications">Notifications</Link>. A notification never shows a customer's name, a phone number or an

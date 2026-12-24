@@ -2,36 +2,24 @@ import { useRouterState } from '@tanstack/react-router';
 import type { MutableRefObject, ReactNode } from 'react';
 import type { Me } from '../../api/client';
 import { RefreshButton } from '../../app/refresh-button';
-import { StaffBreadcrumbs } from '../../components/breadcrumbs';
 import { icons } from '../../components/icons';
 import { useIsPhone } from '../../components/side-menu';
 import { useOffline } from '../../offline/offline-context';
-import { BackArrow, isHome } from '../../app/back';
-import { ShopHere } from './branch-picker';
+import { BackArrow } from '../../app/back';
 import { FeatureSearch } from './feature-search';
-import { HelpItems, HowDoILink, ScreenAsk } from './help/how-do-i';
+import { HelpItems } from './help/how-do-i';
 import { LAYOUT_HOME, currentLayout } from './layout-choice';
 import { staffTabs } from './tabs';
 import { mustSetUp } from './two-step/state';
 
 // The one-row top bar of a phone (issue #1395, ADR-216): the menu, the shop and the account, so the page starts high. It began with
-// the lists and every staff page has it since issue #1412; a laptop keeps the bar of issues #526 and #1075. What that bar and the
-// line under it hold for every page (Refresh, Find a screen, How do I?, Ask) is the first part of the account menu on a phone.
-
-/** The lists drawn under ListHeader (app/ui/ListHeader.tsx), whose search is joined to the bar. */
-const LIST_SCREENS = new Set([
-  '/staff/retail/stock', '/staff/retail/catalogue/products', '/staff/retail/catalogue/buyers', '/staff/retail/orders', '/staff/retail/supplier-payments',
-  '/staff/retail/documents', '/staff/retail/quotations', '/staff/retail/purchase-orders', '/staff/retail/goods-received', '/staff/retail/supplier-bills',
-  '/staff/lending', '/staff/lending/members', '/staff/lending/savings', '/staff/lending/investments', '/staff/lending/collateral',
-]);
+// the lists and every staff page has it since issue #1412; a laptop keeps the bar of issues #526 and #1075. What that
+// bar holds for every page (Refresh, Find a screen and the ways to help) is the first part of the account menu on a phone.
 
 /** True on a phone, where every staff page has the one-row top bar; never while two-step set-up blocks the page. */
 export function useListBar(me: Me): boolean {
   return useIsPhone() && !mustSetUp(me);
 }
-
-/** True where a list's search follows the bar, with no room of its own between them; every other page stands clear of it. */
-export const useListUnderBar = (): boolean => useRouterState({ select: (state) => LIST_SCREENS.has(state.location.pathname.replace(/\/+$/, '')) });
 
 /**
  * Back on the one-row bar, where a link opened the list for one item, and on a list that is no tab of this person's (Investments
@@ -60,26 +48,6 @@ export function PageMenu({ me, openSync }: { me: Me; openSync: MutableRefObject<
           Sales waiting on phones
         </button>
       )}
-    </>
-  );
-}
-
-/**
- * What stands between the top bar and a page's own content: the breadcrumbs, How do I? and Ask, and the shop. Under the
- * one-row bar of a phone there is none of it: the bar is the shop picker and its account menu holds the help.
- */
-export function PageTop({ me, branch, onChoose, guarded = false }: { me: Me; branch: string | null; onChoose: (selection: string) => void; guarded?: boolean }) {
-  const pathname = useRouterState({ select: (state) => state.location.pathname });
-  const list = useListBar(me);
-  if (list) return null;
-  return (
-    <>
-      <div className="crumb-row">
-        <StaffBreadcrumbs besideArrow={!isHome(pathname, LAYOUT_HOME[currentLayout(me)])} />
-        {!mustSetUp(me) && <HowDoILink pathname={pathname} me={me} />}
-        {!mustSetUp(me) && <ScreenAsk pathname={pathname} me={me} />}
-      </div>
-      {!mustSetUp(me) && !guarded && <ShopHere me={me} branch={branch} onChoose={onChoose} />}
     </>
   );
 }

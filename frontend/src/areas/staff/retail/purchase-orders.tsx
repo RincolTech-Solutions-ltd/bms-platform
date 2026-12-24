@@ -67,7 +67,7 @@ export function PurchaseOrdersPage() {
   if (phone) {
     const heads: [string, string, string] = ['Status', 'Ordered on', 'Total'];
     return (
-      <Gate screen="purchaseOrders" title="Purchase orders" quietTitle>
+      <Gate screen="purchaseOrders" title="Purchase orders">
         <RecordHeader
           id="search-orders" label="Search by order number or supplier" nouns={['order', 'orders']} search={search} fetching={list.finding} count={list.query.data ? list.rows.length : undefined} more={list.query.hasNextPage}
           chips={chipsFor(STATUSES.filter((o) => o.value !== ''), status, '', setStatus)} heads={heads}

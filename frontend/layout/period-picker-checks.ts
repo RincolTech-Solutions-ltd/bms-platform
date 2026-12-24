@@ -122,11 +122,11 @@ export async function checkPeriodButton(page: Page, width: number, what: string)
     }
   };
   const clipped = (selector: string) => page.locator(selector).evaluateAll((els) => els.filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.textContent));
-  const head = await boxes(page, '.rh button');
+  const head = await boxes(page, '.page-title button');
   expect(head.length, `${what}: the head's buttons`).toBeGreaterThan(0);
   inside(head, 'button');
   for (const [i, b] of head.entries()) for (const other of head.slice(i + 1)) expect(apart(b, other), `${what}: button ${i} gap`).toBeGreaterThanOrEqual(GAP);
-  expect(await clipped('.rh button'), `${what}: cut off`).toEqual([]);
+  expect(await clipped('.page-title button'), `${what}: cut off`).toEqual([]);
 
   await page.locator('.rh-days').click();
   await page.locator('.sheet-body .pick-row').last().waitFor();
