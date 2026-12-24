@@ -218,6 +218,33 @@ describe('what All sales opens on (issue #1509)', () => {
     expect(summary.mock.calls[0]?.[0]).toMatchObject({ from: presetRange('week', today).from, to: today });
   });
 
+  it('goes on to the new day in This week, tapped or remembered, when the page is left open overnight (second review of #1524)', async () => {
+    const tomorrow = daysBefore(today, -1);
+    const overnight = async () => {
+      vi.setSystemTime(new Date('2026-10-23T09:00:00Z'));
+      summary.mockClear();
+      // Any choice draws the page again: the new day's sales are in it.
+      fireEvent.click(await screen.findByRole('radio', { name: /^Cash/ }));
+      await waitFor(() => expect(asked('day').at(-1) ?? asked('method').at(-1)).toMatchObject({ from: presetRange('week', today).from, to: tomorrow }));
+      vi.setSystemTime(new Date('2026-10-22T09:00:00Z'));
+    };
+    try {
+      keep(user, 'sales.days', 'This month');
+      show();
+      fireEvent.click(await screen.findByRole('button', { name: 'Days: This month' }));
+      fireEvent.click(await screen.findByRole('button', { name: /^This week/ }));
+      await screen.findByRole('button', { name: 'Days: This week' });
+      await overnight();
+      cleanup();
+      window.history.replaceState(null, '', '/');
+      show();
+      await figure();
+      await overnight();
+    } finally {
+      vi.setSystemTime(new Date('2026-10-22T09:00:00Z'));
+    }
+  });
+
   it('counts a search in the opened day alone, as its list does (review of #1524)', async () => {
     window.history.replaceState(null, '', `/?day=${yesterday}&buyer=test`);
     show();

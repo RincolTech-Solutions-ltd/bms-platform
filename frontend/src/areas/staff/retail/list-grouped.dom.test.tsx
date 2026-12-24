@@ -420,6 +420,13 @@ describe('the purchases of the days chosen (issue #1509)', () => {
     expect(screen.getByText('Only: Voided')).toBeTruthy();
   });
 
+  it.each(['2026-10-05~2026-10-01', '2026-13-45~2026-13-46'])('opens on the usual days when the address names %s (second review of #1524)', async (days) => {
+    window.history.replaceState(null, '', `/?days=${days}`);
+    show(<RestocksPage />, hq);
+    expect(await figure()).toContain('UGX 20,000');
+    expect(listPurchases).toHaveBeenLastCalledWith(expect.objectContaining({ from: daysBefore(businessToday(), 29), to: businessToday() }));
+  });
+
   it('opens grouped for a person who set their own order of levels, and on the purchases for the rest (review of #1524)', () => {
     expect(readView(user, 'restocks')).toBe('flat');
     writeChainOf(user, 'restocks', PURCHASE_ORDER);

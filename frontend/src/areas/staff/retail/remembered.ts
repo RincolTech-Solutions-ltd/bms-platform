@@ -76,7 +76,8 @@ export function useAddressReportDays(name: string, usual: string): ReportDays {
   const kept = useReportDays(name, usual);
   const [picked, setPicked] = useAddressValue<{ from: string; to: string } | null>('days', null, (d) => d && `${d.from}~${d.to}`, (raw) => {
     const [, from, to] = DAYS.exec(raw) ?? [];
-    return from && to ? { from, to } : undefined;
+    // A typed address may name no real day, or the days the wrong way round: the usual days then.
+    return from && to && from <= to && !Number.isNaN(Date.parse(from)) && !Number.isNaN(Date.parse(to)) ? { from, to } : undefined;
   });
   return {
     ...(picked ?? kept),

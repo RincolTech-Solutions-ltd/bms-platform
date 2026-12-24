@@ -606,7 +606,8 @@ function openingOn(user: string, today: string, linked: boolean): { by: SalesBy;
   const by: SalesBy = readKept(user, 'sales.by') === 'levels' ? 'levels' : 'days';
   const name = readKept(user, 'sales.days');
   const named = name === 'Every day' ? EVERY_DAY : reportChoices(today).find((c) => c.label === name);
-  return { by, days: named ? { from: named.from, to: named.to } : by === 'levels' ? EVERY_DAY : usualDays(today) };
+  // This week goes on to the new day in a page left open overnight, as it does where nobody chose it.
+  return { by, days: name === 'This week' ? usualDays(today) : named ? { from: named.from, to: named.to } : by === 'levels' ? EVERY_DAY : usualDays(today) };
 }
 
 /**
@@ -765,7 +766,7 @@ export function AllSales() {
   );
   const phone = useIsPhone();
   const setRange = (range: { from: string; to: string }, name?: string) => {
-    setDays(!range.from && range.to === today ? EVERY_DAY : range);
+    setDays(!range.from && range.to === today ? EVERY_DAY : name === 'This week' ? usualDays(today) : range);
     // The days opened alone close with a step of their own only when there was one: the new days are the step.
     setOpened('', { push: false });
     if (name) keep(user, 'sales.days', name);
