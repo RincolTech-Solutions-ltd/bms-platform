@@ -3,6 +3,7 @@ import { createLazyRoute } from '@tanstack/react-router';
 import { useRef, useState } from 'react';
 import { type ReceiptStatusFilter, type UnallocatedReceipt, receipts } from '../../../api/payments';
 import { businessToday, businessZone } from '../../../api/retail';
+import { PageTitle } from '../../../app/ui/PageFrame';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { Hint } from '../../../app/ui/Hint';
@@ -203,14 +204,14 @@ export function UnallocatedPage() {
   if (!allowed) {
     return (
       <main className="rt ln">
-        <h1>Unallocated payments</h1>
+        <PageTitle title="Unallocated payments" />
         <NoAccess />
       </main>
     );
   }
   return (
     <main className="rt ln stack">
-      <h1>Unallocated payments</h1>
+      <PageTitle title="Unallocated payments" />
       <p data-tour="unallocated-intro">
         Money your members paid by mobile money or card that the loan or account would not take. It is safe in your own payment account. Put it where it belongs, or record that it
         was sent back. Either way a second person approves it before anything changes.

@@ -141,7 +141,7 @@ export function SupplierPayablesPage() {
   const report = useQuery({ queryKey: ['retail', 'supplier-payables'], queryFn: () => retail.supplierPayables(), enabled: canUse(me, 'supplierPayables') });
   useSaysCovers(report.data?.covers);
   return (
-    <Gate screen="supplierPayables" title={WORDS.whatIOweSuppliers} wide={purchasing}>
+    <Gate screen="supplierPayables" title={WORDS.whatIOweSuppliers}>
       <Hint tour="payables-help">
         {purchasing
           ? `Everything you owe suppliers, by how late it is. It counts supplier invoices and stock bought ${WORDS.onCredit.toLowerCase()} in ${WORDS.buyStock}.`

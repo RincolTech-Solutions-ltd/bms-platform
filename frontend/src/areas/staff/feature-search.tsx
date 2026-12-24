@@ -71,7 +71,7 @@ function FindScreen({ me, onGo, onClose }: { me: Me; onGo: (feature: Feature) =>
 
 /**
  * The Search button and its sheet. In a laptop's bar (`place` bar) it also listens for the keyboard shortcut and shows
- * its word from 1000px; on a phone it is Find a screen in the account menu (`menu`, issue #1412); on the More page it is a full width
+ * its word from 1100px; on a phone it is Find a screen in the account menu (`menu`, issue #1412); on the More page it is a full width
  * button with its word.
  */
 export function FeatureSearch({ me, place = 'bar' }: { me: Me; place?: 'bar' | 'more' | 'menu' }) {

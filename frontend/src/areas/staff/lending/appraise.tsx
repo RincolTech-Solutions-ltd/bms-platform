@@ -106,7 +106,7 @@ export function AppraiseBody({ loanId }: { loanId: string }) {
   const l = loan.data;
   useCrumbLabel(l?.loan_no ? `Appraise ${l.loan_no}` : undefined);
   return (
-    <LendingGate title={borrowerOf(l, 'Appraise')}>
+    <LendingGate title={borrowerOf(l, 'Appraise')} form>
       {loan.isPending && <p className="loading">Loading the application</p>}
       <Problem error={loan.error} />
       {l && (applicationSteps(me, l).includes('appraise') ? <AppraiseForm loan={l} /> : <StepRefused loan={l} step="appraise" what="appraise this application" />)}

@@ -5,9 +5,10 @@
  * place, by transform alone: nothing is laid out again, so the list never jumps. Phone only; a laptop keeps its own layout.
  */
 
-/* The one-row top bar: the menu, the shop and the account, 60px, with no edge of its own over the search. */
+/* The one-row top bar: the menu, the shop and the account, 60px, with no edge of its own. Every page's title stands the same 12px
+   under it (issue #1505), a list's too: its search comes after the title and sticks under the bar once the title has gone up. */
 .staff-bar-list {
-  margin-bottom: 0;
+  margin-bottom: var(--space-2);
 }
 
 .staff-bar-list::before {
@@ -24,16 +25,6 @@
 
 .staff-bar-list > .staff-bar-top > .top-title.top-title {
   flex: 1 1 0;
-}
-
-/* A start page, or the page of one loan or one member (issue #1432), has no search joined to the bar: it stands clear of it. */
-.staff-bar-list.staff-bar-alone {
-  margin-bottom: var(--space-3);
-}
-
-/* A list's page that shows a title instead of its list (no access, a form) has no search joined to the bar either: the same gap. */
-body:has(.staff-bar-list:not(.staff-bar-alone)) main:not(:has(.lh-search)) > h1:not(.visually-hidden) {
-  margin-top: var(--space-3);
 }
 
 /* The menu's own head names the business and shows the logo; the bar keeps the room for the shop. */
@@ -212,7 +203,7 @@ body:has(.staff-bar-list:not(.staff-bar-alone)) main:not(:has(.lh-search)) > h1:
 /* Nothing slides: the top bar and the chips leave with the page, and the search and the headings stay. */
 @media (max-width: 719px) and (prefers-reduced-motion: reduce) {
   /* Only where a search stays in its place: a bar that stands alone never leaves, or the menu and the shop would be out of reach. */
-  .staff-bar-list:not(.staff-bar-alone),
+  body:has(.lh-search) .staff-bar-list,
   .lh-chips {
     position: relative;
     top: auto;
@@ -518,51 +509,12 @@ body:has(.staff-bar-list:not(.staff-bar-alone)) main:not(:has(.lh-search)) > h1:
   color: var(--color-primary);
 }
 
-/* The head of a report on a phone (issue #1410, ReportHead.tsx), under the one-row top bar: the name, the days, Filter. */
-.rh {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 var(--tap-gap);
-  min-height: var(--tap);
-  margin: var(--space-1) 0 var(--tap-gap);
-}
-
-.rh > h1 {
-  flex: 1 1 auto;
-  margin: 0;
-  /* Clear of the bar when a long title has a line to itself. */
-  padding-block: var(--space-2);
-  font-size: var(--text-lg);
-}
-
-/* A title with a choice beside it is larger; alone, such as on a page that is switched off, it keeps to one small row. */
-.rh:has(> .rh-controls:not(:empty)) > h1 {
-  font-size: var(--text-xl);
-}
-
-.rh-controls,
+/* Beside a page's title (issue #1410, ReportHead.tsx; the title's own row is page-frame.css's): the days and Filter; or a row under it. */
 .rh-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--tap-gap);
-}
-
-.rh-controls {
-  margin-left: auto;
-}
-
-.rh-controls > .segmented {
-  margin: 0;
-}
-
-.rh-controls > .segmented > button {
-  padding-inline: var(--space-2);
-  font-size: var(--text-sm);
-}
-
-.rh-row {
   margin: 0 0 var(--space-2);
 }
 
@@ -572,7 +524,7 @@ body:has(.staff-bar-list:not(.staff-bar-alone)) main:not(:has(.lh-search)) > h1:
 }
 
 .rh-days,
-.rh .lh-filter,
+.page-title .lh-filter,
 .rh-row .lh-filter {
   gap: var(--space-1);
   min-height: var(--tap);
@@ -593,7 +545,7 @@ body:has(.staff-bar-list:not(.staff-bar-alone)) main:not(:has(.lh-search)) > h1:
 }
 
 /* Beside the days only the sign and how many are on; its name is said to a screen reader. */
-.rh .lh-filter-word {
+.page-title .lh-filter-word {
   display: none;
 }
 

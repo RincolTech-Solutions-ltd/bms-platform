@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute } from '@tanstack/react-router';
 import { useRef, useState } from 'react';
 import { type ApprovalRule, type ApprovalRules, approvalRules } from '../../../api/approval-rules';
+import { PageTitle } from '../../../app/ui/PageFrame';
 import { SettingRow } from '../../../app/ui/SettingRow';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { HeldNote, useClash } from '../../../app/ui/clash';
@@ -89,7 +90,7 @@ export function ApprovalRulesScreen() {
   if (!allowed) {
     return (
       <main className="rt ln settings-page" data-tour="approval-rules-page">
-        <h1>Approval rules</h1>
+        <PageTitle title="Approval rules" />
         <NoAccess />
       </main>
     );
@@ -148,7 +149,7 @@ export function ApprovalRulesScreen() {
 
   return (
     <main className="rt ln stack settings-page" data-tour="approval-rules-page">
-      <h1>Approval rules</h1>
+      <PageTitle title="Approval rules" />
       <p data-tour="approval-rules-intro">Choose which actions need an administrator to approve them first, and from what amount.</p>
       <Hint>
         While an action waits, nothing changes. The person who asked sees it on Approvals and can cancel it. The administrators are told on

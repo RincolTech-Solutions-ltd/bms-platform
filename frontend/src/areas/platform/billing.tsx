@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute, Link } from '@tanstack/react-router';
 import { type FormEvent, useState } from 'react';
 import { type BillingSettings, billingSettings, dueForSuspension, type DueItem, saveBillingSettings } from '../../api/billing';
+import { PageTitle } from '../../app/ui/PageFrame';
 import { BusyButton } from '../../app/ui/BusyButton';
 import { Breadcrumbs } from '../../components/breadcrumbs';
 import { formatMinor } from '../../components/money';
@@ -102,10 +103,7 @@ export function DueForSuspensionPage() {
   return (
     <main>
       <Breadcrumbs items={[{ label: 'Operator portal', to: '/platform' }, { label: 'Due for suspension' }]} />
-      <div className="page-header">
-        <h1>Due for suspension</h1>
-        <TourButton />
-      </div>
+      <PageTitle title="Due for suspension"><TourButton /></PageTitle>
       <p className="lead" data-tour="due-intro">
         Businesses whose subscription is overdue past the grace period. Nothing is suspended automatically: open the business, check, and
         suspend it there with a reason. A business that pays comes off this list when the payment is recorded.

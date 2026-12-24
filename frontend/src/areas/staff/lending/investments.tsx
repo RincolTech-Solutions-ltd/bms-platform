@@ -1,6 +1,7 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { Link, createLazyRoute, getRouteApi } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
+import { PageTitle } from '../../../app/ui/PageFrame';
 import { ExportButton } from '../../../app/ui/ExportButton';
 import { Highlight, NoResults, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
@@ -37,13 +38,13 @@ function InvestmentsNav() {
 }
 
 /** Shows its children only to a session that may read investments, with the investments sub-menu. */
-export function InvestmentsGate({ title, children }: { title: string; children: ReactNode }) {
+export function InvestmentsGate({ title, children, form = false }: { title: string; children: ReactNode; /** A page to fill in, as LendingGate's. */ form?: boolean }) {
   const { me } = useStaff();
   if (!showInvestments(me)) return <RefusedPage title={title} off={lendingOff(me, showInvestments)} className="rt ln" />;
   return (
-    <main className="rt ln">
+    <main className={form ? 'rt ln page-form' : 'rt ln'}>
+      <PageTitle title={title} />
       <InvestmentsNav />
-      <h1>{title}</h1>
       {children}
     </main>
   );

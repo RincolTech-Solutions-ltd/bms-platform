@@ -88,15 +88,26 @@ export function useCloseMenu(): () => void {
   return useContext(CloseMenu);
 }
 
+// Which row is lit, by its key (page-home.ts), for the rows drawn inside; undefined where nothing says so and the router's own match does.
+const LitRow = createContext<string | undefined>(undefined);
+
+/** Two rows may open one page (Business set-up and Download all my data, #your-data; Items with packs=yes): the key tells them apart. */
+export const keyOf = (l: Pick<MenuLink, 'to' | 'search' | 'hash'>) => `${l.to}?${new URLSearchParams(l.search ?? {}).toString()}#${l.hash ?? ''}`;
+
 /** One link of the side menu: its icon, its label and its count, read out together as "Orders, 3". */
-export function MenuItemLink({ to, label, icon, tour, exact, count, badge, hint, search, hash, sharesPath = false }: Omit<MenuLink, 'section'> & { sharesPath?: boolean }) {
+export function MenuItemLink({ to, label, icon, tour, exact, count, badge, hint, search, hash }: Omit<MenuLink, 'section'>) {
   const replace = useContext(InDrawer);
+  const lit = useContext(LitRow);
   const hintId = useId();
-  // A link to a section (#your-data) is current on that section only; the plain link to the same page (Business set-up), told
-  // by `sharesPath`, then matches on the hash too, so the section never marks two rows current (issue #1241).
-  const activeOptions = hash !== undefined ? { exact: true, includeHash: true } : sharesPath ? { exact: exact === true, includeHash: true } : exact ? { exact: true } : undefined;
+  // The router marks a link current on its own address only, search and section included; every other page is lit by `lit` (issue #1505).
+  // Without it (the operator portal, the foot) a row is current on the pages under it too.
+  const activeOptions = lit !== undefined || exact ? { exact: true, includeHash: lit !== undefined } : undefined;
   return (
-    <Link to={to as never} search={search as never} hash={hash} replace={replace} activeOptions={activeOptions} data-tour={tour} aria-describedby={hint ? hintId : undefined}>
+    <Link
+      to={to as never} search={search as never} hash={hash} replace={replace} activeOptions={activeOptions}
+      aria-current={lit !== undefined && lit === keyOf({ to, search, hash }) ? 'page' : undefined}
+      data-tour={tour} aria-describedby={hint ? hintId : undefined}
+    >
       {icon}
       {hint ? (
         // The label stays the link's name ("Price lists"); the line under it is its description, so a screen reader says both.
@@ -118,38 +129,32 @@ export function MenuItemLink({ to, label, icon, tour, exact, count, badge, hint,
   );
 }
 
-function MenuItems({ links }: { links: MenuLink[] }) {
-  // Two rows may open one page (Business set-up and Download all my data, #your-data): the key and the current row follow the hash.
-  const withHash = new Set(links.filter((l) => l.hash !== undefined).map((l) => l.to));
-  return (
-    <ul>
-      {links.map((l) => (
-        <li key={`${l.to}#${l.hash ?? ''}`}>
-          <MenuItemLink to={l.to} label={l.label} icon={l.icon} tour={l.tour} exact={l.exact} count={l.count} badge={l.badge} hint={l.hint} search={l.search} hash={l.hash} sharesPath={l.hash === undefined && withHash.has(l.to)} />
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 /** The groups both the sidebar and the drawer draw, each heading naming its list; a group with no links is left out. */
-function MenuLinks({ label, tour, groups }: { label: string; tour?: string; groups: MenuGroup[] }) {
+function MenuLinks({ label, tour, groups, lit }: { label: string; tour?: string; groups: MenuGroup[]; lit?: string }) {
   const prefix = useId();
   return (
-    <nav className="side-menu-links" aria-label={label} data-tour={tour}>
-      {groups
-        .filter((g) => g.links.length > 0)
-        .map((g) => (
-          <div key={g.id} className="side-menu-group" role={g.label ? 'group' : undefined} aria-labelledby={g.label ? `${prefix}${g.id}` : undefined} data-tour={g.tour}>
-            {g.label && (
-              <p id={`${prefix}${g.id}`} className="side-menu-heading">
-                {g.label}
-              </p>
-            )}
-            <MenuItems links={g.links} />
-          </div>
-        ))}
-    </nav>
+    <LitRow.Provider value={lit}>
+      <nav className="side-menu-links" aria-label={label} data-tour={tour}>
+        {groups
+          .filter((g) => g.links.length > 0)
+          .map((g) => (
+            <div key={g.id} className="side-menu-group" role={g.label ? 'group' : undefined} aria-labelledby={g.label ? `${prefix}${g.id}` : undefined} data-tour={g.tour}>
+              {g.label && (
+                <p id={`${prefix}${g.id}`} className="side-menu-heading">
+                  {g.label}
+                </p>
+              )}
+              <ul>
+                {g.links.map((l) => (
+                  <li key={keyOf(l)}>
+                    <MenuItemLink to={l.to} label={l.label} icon={l.icon} tour={l.tour} exact={l.exact} count={l.count} badge={l.badge} hint={l.hint} search={l.search} hash={l.hash} />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+      </nav>
+    </LitRow.Provider>
   );
 }
 
@@ -159,8 +164,13 @@ const groupsOf = (links: MenuLink[] = [], groups?: MenuGroup[]): MenuGroup[] => 
  * The sidebar from 720px: the same list as the drawer, about 264px wide, fixed at the left while the page scrolls. `head` is shown
  * above the links and `foot` below them, as in the drawer.
  */
-export function SideNav({ label, tour, links, groups, head, foot }: { label: string; tour?: string; links?: MenuLink[]; groups?: MenuGroup[]; head?: ReactNode; foot?: ReactNode }) {
+export function SideNav({ label, tour, links, groups, head, foot, lit }: { label: string; tour?: string; links?: MenuLink[]; groups?: MenuGroup[]; head?: ReactNode; foot?: ReactNode; /** The key of the row to light (page-home.ts). */ lit?: string }) {
   const root = useRef<HTMLDivElement>(null);
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  // The lit row is in sight in a menu longer than the window (issue #1505): opened from a link in the page, it may be far down the list.
+  useEffect(() => {
+    root.current?.querySelector('.side-menu-links [aria-current="page"]')?.scrollIntoView?.({ block: 'nearest' });
+  }, [pathname, lit]);
 
   // Narrowed to a phone while the focus is in the sidebar: it goes to the menu button that now holds the list. A layout effect, so
   // the sidebar is still in the page when its clean-up looks for the focus.
@@ -174,7 +184,7 @@ export function SideNav({ label, tour, links, groups, head, foot }: { label: str
   return (
     <div ref={root} className="side-nav">
       {head}
-      <MenuLinks label={label} tour={tour} groups={groupsOf(links, groups)} />
+      <MenuLinks label={label} tour={tour} groups={groupsOf(links, groups)} lit={lit} />
       {foot && <div className="side-menu-foot">{foot}</div>}
     </div>
   );
@@ -196,6 +206,7 @@ export function SideMenu({
   tours = [],
   head,
   foot,
+  lit,
 }: {
   label: string;
   tour?: string;
@@ -207,6 +218,8 @@ export function SideMenu({
   tours?: string[];
   head?: ReactNode;
   foot?: ReactNode;
+  /** The key of the row to light (page-home.ts). */
+  lit?: string;
 }) {
   const [open, setOpen] = useState(false);
   const heading = useId();
@@ -337,7 +350,7 @@ export function SideMenu({
           </div>
         )}
         <InDrawer.Provider value={open}>
-          <MenuLinks label={label} tour={tour} groups={list} />
+          <MenuLinks label={label} tour={tour} groups={list} lit={lit} />
         </InDrawer.Provider>
         <div className="side-menu-foot">
           {foot ? (

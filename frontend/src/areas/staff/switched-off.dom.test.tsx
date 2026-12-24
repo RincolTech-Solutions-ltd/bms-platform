@@ -121,9 +121,9 @@ describe('a retail page of a feature that is switched off', () => {
   it('has its title in the one small row on a phone', () => {
     phone(true);
     show(owner([]), <RetailRefused title="Take goods back" screen="returns" />);
-    expect(screen.getByRole('heading', { level: 1, name: 'Take goods back' }).closest('.rh')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'Take goods back' }).closest('.page-title')).toBeTruthy();
     show(owner([]), <Gate screen="goodsReceived" title="Receive goods without an order">inside</Gate>);
-    expect(screen.getByRole('heading', { level: 1 }).closest('.rh')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1 }).closest('.page-title')).toBeTruthy();
   });
 });
 

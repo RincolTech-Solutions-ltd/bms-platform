@@ -16,9 +16,9 @@ import {
 } from './returns-state';
 import { showDate } from './transfers';
 import { Problem, Success, money } from './ui';
+import { PageTitle } from '../../../app/ui/PageFrame';
 import { ActionBar } from '../../../app/ui/ActionBar';
 import { BusyButton } from '../../../app/ui/BusyButton';
-import { ReportHead } from '../../../app/ui/ReportHead';
 import { useSavePress } from '../../../app/ui/save-press';
 import { useIsPhone } from '../../../components/side-menu';
 import { Hint } from '../../../app/ui/Hint';
@@ -257,8 +257,8 @@ export function ReturnNewPage() {
   // Issue #1407: on a phone the sale's number stands beside the title and the rest about the sale under the form, so the first box comes first.
   const about = s && <p className="hint">Sale {s.sale_no}, {showDate(s.sale_date)}{s.buyer_name ? <>, {canOpenAccount(me) && s.customer_id ? <Link to="/staff/retail/accounts/$customerId" params={{ customerId: s.customer_id }} aria-label={`Open the account of ${s.buyer_name}`}>{s.buyer_name}</Link> : s.buyer_name}</> : ''}, <Amounts>{money(s.total_minor ?? 0)}</Amounts>. Branch {branchLabel((me.branches ?? []).find((b) => b.id === s.branch_id)) || (branch ?? '')}.</p>;
   return (
-    <main className="rt rt-wide">
-      {phone ? <ReportHead title="Take goods back">{s?.sale_no && <span className="hint">{s.sale_no}</span>}</ReportHead> : <h1>Take goods back</h1>}
+    <main className="rt">
+      <PageTitle title="Take goods back">{phone && s?.sale_no && <span className="hint">{s.sale_no}</span>}</PageTitle>
       <NeedsInternet what="Taking goods back on a sale" />
       {(sale.isPending || earlier.isPending) && <SkeletonList label="Loading the sale" />}
       <Problem error={sale.error ?? earlier.error} />

@@ -5,6 +5,7 @@ import { businessZone } from '../../../api/retail';
 import { type PushDevice, pushApi } from '../../../api/push';
 import { THEME_LABELS } from '../../../app/shell';
 import { THEME_CHOICES, useThemeChoice } from '../../../app/theme-mode';
+import { PageTitle } from '../../../app/ui/PageFrame';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { InstallPanel } from '../../../install/InstallPrompt';
 import { isIosDevice } from '../../../install/install';
@@ -165,7 +166,7 @@ export function Appearance() {
 export function NotificationsPage({ push = defaultPush }: { push?: ReturnType<typeof createPush> }) {
   return (
     <main className="rt ln">
-      <h1>Notifications</h1>
+      <PageTitle title="Notifications" />
       <section className="rt-card stack" aria-labelledby="install-title" data-tour="install-app">
         <h2 id="install-title">Install the app</h2>
         <InstallPanel />

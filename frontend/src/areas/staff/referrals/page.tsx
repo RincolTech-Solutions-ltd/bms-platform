@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
 import { useRef, useState } from 'react';
+import { PageTitle } from '../../../app/ui/PageFrame';
 import { type MyReferrals, fetchMyReferrals } from '../../../api/referrals';
 import { businessZone } from '../../../api/retail';
 import { useShellBrand } from '../../../app/branding';
@@ -114,7 +115,7 @@ export function ReferralsPage({ load = fetchMyReferrals }: { load?: () => Promis
   if (!allowed) {
     return (
       <main className="rt ln">
-        <h1>Referrals</h1>
+        <PageTitle title="Referrals" />
         <p className="empty-state">Only the owner and the administrators of the business see its referrals.</p>
       </main>
     );
@@ -123,7 +124,7 @@ export function ReferralsPage({ load = fetchMyReferrals }: { load?: () => Promis
   const business = brand.name || 'Our business';
   return (
     <main className="rt ln stack">
-      <h1>Referrals</h1>
+      <PageTitle title="Referrals" />
       <p data-tour="referrals-intro">
         Bring another business to BMS and earn a commission when it pays. BMS keeps the record; the BMS team pays you and marks it paid here.
       </p>

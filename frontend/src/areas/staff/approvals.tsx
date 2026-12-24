@@ -9,6 +9,7 @@ import { branchFilter } from '../../auth/branch';
 import { formatMinor } from '../../components/money';
 import { EmptyState, SkeletonList } from '../../components/states';
 import { useOptionalStaff, useStaff } from './context';
+import { PageTitle } from '../../app/ui/PageFrame';
 import { BusyButton } from '../../app/ui/BusyButton';
 import { useCollateralApi, useMembersApi } from '../../api/lending-context';
 import { showCollateral } from './lending/member-permissions';
@@ -180,7 +181,7 @@ export function Approvals() {
 
   return (
     <main>
-      <h1>Approvals</h1>
+      <PageTitle title="Approvals" />
       {/* Issue #1055 (ADR-154): an approval stays online, said before anything is decided. */}
       <NeedsInternet what="Approving or rejecting a request" />
       <div data-tour="approvals-list">

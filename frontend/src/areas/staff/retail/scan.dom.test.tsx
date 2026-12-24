@@ -526,7 +526,7 @@ describe('FR-RET-68 scanning on the restock form', () => {
     await retail.addBarcode(LAMP, { code: EAN });
     const first = screenOf(<RestockForm />, 'admin', '');
     scan(EAN);
-    await waitFor(() => expect(screen.getByTestId('scan-refused').textContent).toContain('Choose the branch at the top of the page first'));
+    await waitFor(() => expect(screen.getByTestId('scan-refused').textContent).toContain('Choose the branch at the top first'));
     first.unmount();
     screenOf(<RestockForm />);
     scan(EAN);

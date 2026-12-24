@@ -16,6 +16,7 @@ import { homeSummaryKey } from './home-cards';
 import { PortalFrame } from '../platform/route';
 import { staffAreas, staffMenu } from './menu';
 import { SCREENS, SCREEN_CAPABILITY, needsOf } from './retail/permissions';
+import { MenuShop } from './branch-picker';
 import { StaffBar, StaffSideNav } from './route';
 
 // The staff menu (issue #564, owner decisions D38 and D44, ADR-086): one grouped list, the same on a phone and a laptop. Home, then
@@ -151,14 +152,18 @@ const RETAIL_ONLY: [string, string[]][] = [
   ['Business', ['Retail', 'Controls', 'Business set-up']],
 ];
 
+/** A laptop has the help in the one button of its top bar (issue #1505), so its menu leaves that one row out and keeps every other. */
+const HELP_ROW = 'How do I...?';
+const onLaptop = (groups: [string, string[]][]) => groups.map(([heading, links]): [string, string[]] => [heading, links.filter((l) => l !== HELP_ROW)]);
+
 describe('the groups and their order (issue #564)', () => {
-  it('lists a shop business as drawn: Home, Today, Stock, Money and Business, on a phone and from 720px alike', () => {
+  it('lists a shop business as drawn: Home, Today, Stock, Money and Business, on a phone and, but for the help row, from 720px', () => {
     show(admin);
     expect(groupsOf(openMenu())).toEqual(RETAIL_ONLY);
     cleanup();
     widthIs(false);
     show(admin);
-    expect(groupsOf(sidebar())).toEqual(RETAIL_ONLY);
+    expect(groupsOf(sidebar())).toEqual(onLaptop(RETAIL_ONLY));
   });
 
   it('lists a lending business with its Lending group and no shop rows', () => {
@@ -166,7 +171,7 @@ describe('the groups and their order (issue #564)', () => {
     widthIs(false);
     show(lender);
     expect(groupsOf(sidebar())).toEqual([
-      ['', ['Home', 'How do I...?']],
+      ['', ['Home']],
       ['Today', ['Approvals']],
       ['Lending', ['Loans', 'Members', 'Check mobile money', 'Insights']],
       ['Business', ['Staff', 'Business set-up']],
@@ -176,7 +181,7 @@ describe('the groups and their order (issue #564)', () => {
   it('puts the Lending group after Money for a business with both, in the same look', () => {
     widthIs(false);
     show(both);
-    expect(groupsOf(sidebar())).toEqual([...RETAIL_ONLY.slice(0, 4), ['Lending', ['Loans', 'Members', 'Check mobile money']], RETAIL_ONLY[4]]);
+    expect(groupsOf(sidebar())).toEqual([...onLaptop(RETAIL_ONLY).slice(0, 4), ['Lending', ['Loans', 'Members', 'Check mobile money']], RETAIL_ONLY[4]]);
     const headings = Array.from(sidebar().querySelectorAll('.side-menu-heading'));
     expect(new Set(headings.map((h) => h.tagName + h.className)).size).toBe(1);
     // No headed Shop or Lending section that folds: the nested Retail group of #471 is gone (the flat Business row of
@@ -258,6 +263,19 @@ describe('the groups and their order (issue #564)', () => {
     expect(signOut).toHaveBeenCalledTimes(1);
   });
 
+  // Issue #1505: with no valid branch the picker must not show the first shop as chosen, since choosing it would then change nothing.
+  it('asks for a branch when none is in use, and takes the first one', () => {
+    const onChoose = vi.fn();
+    const { container } = render(<QueryClientProvider client={new QueryClient()}><RouterContextProvider router={createRouter({ routeTree: appRouter.routeTree, history: createMemoryHistory({ initialEntries: ['/staff'] }) })}><MenuShop me={admin} branch="gone" role="Owner" onChoose={onChoose} /></RouterContextProvider></QueryClientProvider>);
+    const select = container.querySelector('select') as HTMLSelectElement;
+    expect(container.querySelector('.menu-shop-branch-name')?.textContent).toBe('Choose a branch');
+    expect(select.value).toBe('');
+    expect(select.selectedOptions[0]?.textContent).toBe('Choose a branch');
+    const first = (admin.branches ?? [])[0]!.id!;
+    fireEvent.change(select, { target: { value: first } });
+    expect(onChoose).toHaveBeenCalledWith(first);
+  });
+
   it('heads the menu with the business, the role and the branch in use, which switches branch', () => {
     widthIs(false);
     const { onBranch } = show(admin);
@@ -320,11 +338,11 @@ describe('the menu follows the permissions', () => {
     widthIs(1280);
     show(me);
     const wide = labels(sidebar());
-    expect(wide).toEqual(list.filter((l) => l !== 'Notifications' && l !== 'Feedback'));
+    expect(wide).toEqual(list.filter((l) => l !== 'Notifications' && l !== 'Feedback' && l !== HELP_ROW));
     cleanup();
     widthIs(360);
     show(me);
-    expect(labels(openMenu())).toEqual(wide);
+    expect(labels(openMenu()).filter((l) => l !== HELP_ROW)).toEqual(wide);
   });
 
   it('opens Download all my data at the Your data section of Business set-up, for the data export holder only (issue #1241)', () => {
@@ -709,14 +727,14 @@ describe('the fixed sidebar from 720px (issues #455, #564)', () => {
     expect(sidebar().compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('lists the same items as the phone drawer for the same permissions', () => {
+  it('lists the same items as the phone drawer for the same permissions, but for the help row', () => {
     for (const me of [officer, admin, both]) {
       show(me);
       const wide = groupsOf(sidebar());
       cleanup();
       widthIs(true);
       show(me);
-      expect(groupsOf(openMenu()), me.full_name).toEqual(wide);
+      expect(onLaptop(groupsOf(openMenu())), me.full_name).toEqual(wide);
       cleanup();
       widthIs(false);
     }

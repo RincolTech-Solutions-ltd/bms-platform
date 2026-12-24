@@ -356,7 +356,7 @@ export function MemberForm({ member: loaded, onSaved }: { member?: MemberRecord;
 function NewMember() {
   const { me } = useStaff();
   return (
-    <MembersGate title="Add a member" tourId="member-new">
+    <MembersGate title="Add a member" tourId="member-new" form>
       {mayCreateMember(me) ? <MemberForm /> : <NoAccess what="add members" />}
     </MembersGate>
   );
@@ -370,7 +370,7 @@ function EditMember() {
   const api = useMembersApi();
   const member = useQuery({ queryKey: ['members', 'one', memberId], queryFn: () => api.get(memberId) });
   return (
-    <MembersGate title="Change member details" tourId="member-edit">
+    <MembersGate title="Change member details" tourId="member-edit" form>
       {member.isPending && <p className="loading">Loading the member</p>}
       <Problem error={member.error} />
       {member.data && (mayEditMember(me, member.data.branch_id) ? <MemberForm member={member.data} /> : <NoAccess what="change this member" />)}

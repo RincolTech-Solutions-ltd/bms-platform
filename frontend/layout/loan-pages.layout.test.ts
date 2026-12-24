@@ -77,8 +77,7 @@ describe.each([
     // Clear of the bar, and still at the top.
     expect((box?.y ?? 0) - ((bar?.y ?? 0) + (bar?.height ?? 0))).toBeGreaterThanOrEqual(8);
     expect(box?.y ?? 9999).toBeLessThanOrEqual(100);
-    expect(await p.getByTestId('shop-here').count()).toBe(0);
-    expect(await p.locator('.crumb-row').count()).toBe(0);
+    expect(await p.locator('.staff-bar .breadcrumbs').count()).toBe(0);
     await p.close();
   });
 

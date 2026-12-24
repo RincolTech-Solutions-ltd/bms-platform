@@ -1,13 +1,17 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
 import type { Me } from '../../../api/client';
+import { router as appRouter } from '../../../app/router';
 import { ALL_BRANCHES } from '../../../auth/branch';
-import { ShopHere, switchedTo, useBranchSwitch } from '../branch-picker';
+import { MenuShop, switchedTo, useBranchSwitch } from '../branch-picker';
 import { TOAST_MS, type ToastTone, useToast } from './toast';
 
-// Issue #680: every staff page names the shop it works in above its content, drawn once by the staff layout, and one tap there
-// switches shop; every switch says "You are now in <shop>." in the house toast. Every name below is invented.
+// Issue #680: every staff page names the shop it works in, and one tap there switches shop. Since issue #1505 a laptop says it once, at
+// the top of the side menu, and no longer again over the page; every switch says "You are now in <shop>." in the house toast. Every name below is invented.
 
 const me = {
   user_id: 'u-self',
@@ -22,28 +26,32 @@ const one = { ...me, all_branches: false, branches: [me.branches?.[0]] } as unkn
 
 function Harness({ who = me, branch = 'b-one', choose }: { who?: Me; branch?: string; choose: (selection: string) => boolean }) {
   const { choose: switchTo, toast } = useBranchSwitch(who, branch, choose);
+  const [router] = useState(() => createRouter({ routeTree: appRouter.routeTree, history: createMemoryHistory({ initialEntries: ['/staff/retail/stock'] }) }));
+  const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
   return (
-    <>
-      <ShopHere me={who} branch={branch} onChoose={switchTo} />
-      {toast}
-    </>
+    <RouterContextProvider router={router}>
+      <QueryClientProvider client={client}>
+        <MenuShop me={who} branch={branch} role="Owner" onChoose={switchTo} />
+        {toast}
+      </QueryClientProvider>
+    </RouterContextProvider>
   );
 }
 
 /** The name the label shows, without the options of its select. */
-const shown = () => screen.getByTestId('shop-here').querySelector('.shop-here-name')?.textContent;
+const shown = () => document.querySelector('.menu-shop-branch-name')?.textContent;
 
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
 });
 
-describe('the shop under the page title (issue #680)', () => {
+describe('the shop of a laptop (issues #680, #1505)', () => {
   it('names the shop in use and switches shop in one tap', () => {
     const choose = vi.fn(() => true);
     render(<Harness choose={choose} />);
     expect(shown()).toBe('Test Shop One (HQ)');
-    const select = screen.getByRole('combobox', { name: 'Shop: Test Shop One (HQ). Switch shop' });
+    const select = screen.getByRole('combobox', { name: 'Switch branch' });
     expect([...select.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['All shops', 'Test Shop One (HQ)', 'Test Shop Two (SHOP2)']);
     fireEvent.change(select, { target: { value: 'b-two' } });
     expect(choose).toHaveBeenCalledWith('b-two');
@@ -51,7 +59,7 @@ describe('the shop under the page title (issue #680)', () => {
 
   it('shows a lone shop as plain words with nothing to switch, and All branches by name', () => {
     render(<Harness who={one} choose={() => true} />);
-    expect(screen.getByTestId('shop-here').textContent).toBe('Test Shop One (HQ)');
+    expect(shown()).toBe('Test Shop One (HQ)');
     expect(screen.queryByRole('combobox')).toBeNull();
     cleanup();
     render(<Harness branch={ALL_BRANCHES} choose={() => true} />);

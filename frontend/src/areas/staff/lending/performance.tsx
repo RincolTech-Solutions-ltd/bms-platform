@@ -8,6 +8,7 @@ import {
   type LendingStatement,
   type PortfolioCard,
 } from '../../../api/lending-performance';
+import { PageTitle } from '../../../app/ui/PageFrame';
 import { ExportButton } from '../../../app/ui/ExportButton';
 import { HelpTip } from '../../../app/ui/HelpTip';
 import { ListRow, RowList } from '../../../app/ui/ListRow';
@@ -336,9 +337,7 @@ export function LendingPerformancePage() {
   if (!showPerformance(me)) return <RefusedPage title="How my lending is doing" off={lendingOff(me, showPerformance)} className="rt ln" />;
   return (
     <main className="rt ln lp">
-      <div className="page-header">
-        <h1>How my lending is doing</h1>
-      </div>
+      <PageTitle title="How my lending is doing" />
       <Cards me={me} focus={focus} onFocus={setFocus} />
       <MadeSoFar key={focus ?? 'all'} focus={focus} />
     </main>

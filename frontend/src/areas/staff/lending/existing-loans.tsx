@@ -1,11 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute } from '@tanstack/react-router';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { PageTitle } from '../../../app/ui/PageFrame';
 import { ActionBar } from '../../../app/ui/ActionBar';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { DateField } from '../../../app/ui/DateField';
 import { FieldsNeededNote } from '../../../app/ui/Field';
-import { ReportHead } from '../../../app/ui/ReportHead';
 import { useIsPhone } from '../../../components/side-menu';
 import { ExistingLoanError, existingLoans, type ExistingLoan, type ExistingLoansApi, type ExistingLoanSummary, type RecordExistingLoanRequest } from '../../../api/existing-loans';
 import { PAYMENT_METHODS } from '../../../api/lending';
@@ -295,7 +295,7 @@ export function ExistingLoansPage({ api = existingLoans }: { api?: ExistingLoans
   const many = <p data-tour="existing-import-link"><Link to="/staff/lending/existing-loans/import">Import many loans from a CSV file</Link></p>;
   return (
     <main className="rt ln">
-      {phone ? <ReportHead title="Existing loans" /> : <h1>Existing loans</h1>}
+      <PageTitle title="Existing loans" />
       {!canBringIn(me) ? (
         <Refused off={lendingOff(me, canBringIn)} />
       ) : (

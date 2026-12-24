@@ -207,7 +207,7 @@ export function UsageHistoryPage() {
   const where = useEntryDistances('usage', items.map(usage), holds(me, ENTRY_LOCATION));
   return (
     <Gate screen="stock" title="Past usage and damage">
-      <Hint>Every item taken out of stock as used in the shop or damaged. Choose the days, the branch at the top of the page, or one item. An entry undone stays here marked Undone and counts in no total.</Hint>
+      <Hint>Every item taken out of stock as used in the shop or damaged. Choose the days, the branch at the top, or one item. An entry undone stays here marked Undone and counts in no total.</Hint>
       <div data-tour="usage-history-filters">
         <PeriodPicker from={from} to={to} onChange={(range) => {
           setFrom(range.from);

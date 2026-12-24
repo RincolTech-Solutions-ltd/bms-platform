@@ -13,6 +13,7 @@ import {
   type ReportRunFile,
 } from '../../../api/reports';
 import { branchFilter } from '../../../auth/branch';
+import { PageTitle } from '../../../app/ui/PageFrame';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { EmptyState } from '../../../app/ui/EmptyState';
 import { Segmented } from '../../../app/ui/Segmented';
@@ -147,7 +148,7 @@ export function ReportsOff({ canSwitch, me }: { canSwitch: boolean; me?: Me & { 
   const label = 'Switch them on in Business set-up';
   return (
     <main className="rt ln">
-      <h1>Reports</h1>
+      <PageTitle title="Reports" />
       {me && <PerformanceTile me={me} />}
       <p className="alert alert-info" role="status">Reports are switched off for this business.</p>
       {canSwitch ? (
@@ -198,7 +199,7 @@ function ReportsPage() {
   if (catalogue.isLoading) {
     return (
       <main className="rt ln">
-        <h1>Reports</h1>
+        <PageTitle title="Reports" />
         <p className="loading">Loading the reports</p>
       </main>
     );
@@ -207,7 +208,7 @@ function ReportsPage() {
   if (catalogue.isError || !catalogue.data) {
     return (
       <main className="rt ln">
-        <h1>Reports</h1>
+        <PageTitle title="Reports" />
         <Problem error={catalogue.error} />
       </main>
     );
@@ -216,10 +217,10 @@ function ReportsPage() {
   const runnable = new Set(entries.map((e) => e.key));
   return (
     <main className="rt ln rp">
-      <h1>Reports</h1>
+      <PageTitle title="Reports" />
       <p className="ln-muted">
         Each report is prepared in the background from one consistent reading of your books, then kept for 30 days.
-        Branch: the one chosen at the top of the page.
+        Branch: the one chosen at the top.
       </p>
       <p role="status" aria-live="polite" className={notice ? 'alert alert-success' : 'sr-only'}>{notice}</p>
       <PerformanceTile me={me} />

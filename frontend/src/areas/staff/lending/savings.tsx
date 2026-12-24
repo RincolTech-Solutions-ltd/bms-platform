@@ -1,6 +1,7 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { Link, createLazyRoute } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
+import { PageTitle } from '../../../app/ui/PageFrame';
 import { ExportButton } from '../../../app/ui/ExportButton';
 import { Highlight, NoResults, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
@@ -50,7 +51,7 @@ export function SavingsGate({ title, children }: { title: string; children: Reac
   if (!showSavings(me)) return <RefusedPage title={title} off={lendingOff(me, showSavings)} className="rt ln" />;
   return (
     <main className="rt ln">
-      <h1>{title}</h1>
+      <PageTitle title={title} />
       <SavingsNav me={me} />
       {children}
     </main>

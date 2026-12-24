@@ -3,37 +3,44 @@ import type { Me } from '../../../api/client';
 import { NewDot, useIsNew } from '../../../app/ui/NewBadge';
 import { icons } from '../../../components/icons';
 import { articleForScreen } from '../../../help/corpus';
+import { useHelpSheet } from '../../../tour/host';
 import { HELP_FEATURE, HELP_NAME } from '../menu';
 import { useAskEnabled } from './ask';
 import { useSells } from '../retail/nav';
 import { featuresFor } from '../feature-search-state';
 
-// The small "How this page works" link of a screen (issue #598; it was How do I?, one mark away from the page of all the answers, until
-// issue #1412): drawn by the staff layout under the breadcrumbs when an article this person
-// may read names the page among its screens, and opening that article. Nothing shows on a page with no article.
+// The ways to help of the staff area (issues #598, #603, #1242). A laptop has one help button, in the top bar (HelpButton, issue #1505):
+// it opens one sheet with all of them, where there used to be four places that each opened one or two. A phone has the same rows in
+// its account menu (issue #1412).
 
-export function HowDoILink({ pathname, me }: { pathname: string; me: Me }) {
-  const article = pathname.startsWith('/staff/help') ? undefined : articleForScreen(pathname, me);
-  if (!article) return null;
-  return (
-    <p className="how-do-i">
-      <Link to="/staff/help/$articleId" params={{ articleId: article.id }} aria-label={`How this page works: ${article.title}`} data-tour="how-do-i">
-        {icons.help}
-        How this page works
-      </Link>
-    </p>
-  );
-}
-
-/** The same three ways to help as rows of the account menu, on a phone's list with the one-row bar (issue #1395, ADR-216). */
-export function HelpItems({ pathname, me }: { pathname: string; me: Me }) {
+/**
+ * The help rows that depend on the page: the help page itself, the article of this page when this person may read one (issue #598),
+ * and while Ask BMS is on a question about this screen, "How do I use <screen>?", with the screen sent along so the answer is about it
+ * (issue #1242, ADR-189). `sheet`: in the laptop's sheet, which has the help page's own name over it, so its row says what it is for.
+ */
+export function HelpItems({ pathname, me, sheet = false }: { pathname: string; me: Me; sheet?: boolean }) {
   const ask = useAskEnabled();
   const sells = useSells(me);
   const fresh = useIsNew(HELP_FEATURE);
-  const article = articleForScreen(pathname, me);
-  const name = ask ? screenNameOf(pathname, me, sells) : null;
+  const inHelp = pathname.startsWith('/staff/help');
+  const article = inHelp ? undefined : articleForScreen(pathname, me);
+  const name = ask && !inHelp ? screenNameOf(pathname, me, sells) : null;
+  const words = !sheet ? HELP_NAME : ask ? 'Ask a question or find an answer' : 'Find an answer';
+  // On the help page already, the address does not change, so the page would not hear it: the cursor goes to the question box from here,
+  // once the sheet or the menu has closed and given the focus back (issue #1505).
+  const askAgain = () => {
+    if (pathname.replace(/\/$/, '') === '/staff/help') requestAnimationFrame(() => document.getElementById('help-q')?.focus());
+  };
+  const page = (
+    <Link to="/staff/help" hash="ask" onClick={askAgain} className="btn btn-ghost top-menu-item" aria-label={fresh ? `${words}, New` : words} data-tour={sheet ? 'help-how-do-i' : undefined}>
+      {icons.ask}
+      {words}
+      <NewDot feature={HELP_FEATURE} />
+    </Link>
+  );
   return (
     <>
+      {sheet && page}
       {article && (
         <Link to="/staff/help/$articleId" params={{ articleId: article.id }} className="btn btn-ghost top-menu-item" aria-label={`How this page works: ${article.title}`} data-tour="how-do-i">
           {icons.help}
@@ -46,32 +53,43 @@ export function HelpItems({ pathname, me }: { pathname: string; me: Me }) {
           {`Ask about ${name}`}
         </Link>
       )}
-      <Link to="/staff/help" hash="ask" className="btn btn-ghost top-menu-item" aria-label={fresh ? `${HELP_NAME}, New` : HELP_NAME}>
-        {icons.ask}
-        {HELP_NAME}
-        <NewDot feature={HELP_FEATURE} />
-      </Link>
+      {!sheet && page}
     </>
   );
 }
 
+const HELP_PAGES = ['/staff/help', '/staff/feedback'];
+
 /**
- * The Ask button of a laptop's top bar (issue #603, round 2), next to Search on every staff screen but /staff/help itself; on a phone
- * asking is in the account menu (HelpItems, issue #1412). It says the name of the page it opens, How do I...?, whether Ask BMS is on
- * or off (never Help, which names the top menu's tours sheet, WCAG 3.2.4). It opens /staff/help#ask, where the cursor lands in the question box,
- * and carries the help page's New dot, said as ", New" in its name, until the person has opened it once. Below 1000px only the
- * icon shows, beside the sidebar; its name stays.
+ * The one help button of a laptop (issue #1505), at the top right on every staff page. It says How do I...?, the one name of help
+ * (issue #1412), and opens a sheet under that name with every way to help: ask a question or find an answer, how this page works, ask
+ * about this screen, show me this page, take the tour, and send feedback. It carries the help page's New dot, said as ", New" in its
+ * name, until the person has opened that page once, and is lit on the help and feedback pages, which no row of the menu opens. Below
+ * 1100px only its icon shows, beside the sidebar; its name stays.
  */
-export function AskButton() {
+export function HelpButton({ me }: { me: Me }) {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const fresh = useIsNew(HELP_FEATURE);
-  if (pathname.replace(/\/$/, '') === '/staff/help') return null;
+  const help = useHelpSheet(true, { title: HELP_NAME, ways: <HelpItems pathname={pathname} me={me} sheet /> });
+  const here = HELP_PAGES.some((page) => pathname === page || pathname.startsWith(`${page}/`));
   return (
-    <Link to="/staff/help" hash="ask" className="btn btn-ghost btn-icon ask-open" aria-label={fresh ? `${HELP_NAME}, New` : HELP_NAME}>
-      {icons.ask}
-      <span className="ask-open-word">{HELP_NAME}</span>
-      <NewDot feature={HELP_FEATURE} />
-    </Link>
+    <>
+      <button
+        type="button"
+        className="btn-ghost help-open"
+        aria-haspopup="dialog"
+        aria-current={here ? 'page' : undefined}
+        aria-label={fresh ? `${HELP_NAME}, New` : HELP_NAME}
+        data-tour="help-open"
+        data-tour-also="nav-feedback how-do-i"
+        onClick={help.open}
+      >
+        {icons.ask}
+        <span className="help-open-word">{HELP_NAME}</span>
+        <NewDot feature={HELP_FEATURE} />
+      </button>
+      {help.sheet}
+    </>
   );
 }
 
@@ -83,31 +101,3 @@ export function screenNameOf(pathname: string, me: Me, sells: boolean): string |
   const path = pathname.replace(/\/$/, '') || '/staff';
   return featuresFor(me, { sells, ask: true }).find((f) => f.to === path && !f.search)?.label ?? null;
 }
-
-/**
- * The ? of a staff screen's header (issue #1242, ADR-189, FR-HLP-26): while Ask BMS is on, a small question mark beside the
- * link to the screen's article opens Ask with "How do I use <screen>?" in the box and the screen sent with the question, so the answer is about
- * that screen (its article first, else the screen itself). 48px, quiet, no glow; named "Ask about <screen>". Not drawn on the
- * help page itself, nor on a page that is not a screen of feature search.
- */
-export function ScreenAsk({ pathname, me }: { pathname: string; me: Me }) {
-  const ask = useAskEnabled();
-  const sells = useSells(me);
-  if (!ask || pathname.startsWith('/staff/help')) return null;
-  const name = screenNameOf(pathname, me, sells);
-  if (!name) return null;
-  const path = pathname.replace(/\/$/, '') || '/staff';
-  return (
-    <Link
-      to="/staff/help"
-      search={{ about: name, screen: path } as never}
-      hash="ask"
-      className="btn btn-ghost btn-icon screen-ask"
-      aria-label={`Ask about ${name}`}
-      data-testid="screen-ask"
-    >
-      <span aria-hidden="true">?</span>
-    </Link>
-  );
-}
-

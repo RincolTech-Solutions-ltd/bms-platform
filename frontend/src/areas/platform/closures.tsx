@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute, Link } from '@tanstack/react-router';
 import { useState } from 'react';
+import { PageTitle } from '../../app/ui/PageFrame';
 import { type PlatformClosure, platformClosures, removeClosedBusiness } from '../../api/closure';
 import { Breadcrumbs } from '../../components/breadcrumbs';
 import { ConfirmPanel, TourButton } from './operator-parts';
@@ -113,10 +114,7 @@ export function ClosuresPage() {
   return (
     <main>
       <Breadcrumbs items={[{ label: 'Operator portal', to: '/platform' }, { label: 'Businesses closing' }]} />
-      <div className="page-header">
-        <h1>Businesses closing</h1>
-        <TourButton />
-      </div>
+      <PageTitle title="Businesses closing"><TourButton /></PageTitle>
       <p className="lead" data-tour="closures-intro">
         An owner who closes their business asks here. The business is read only at once. After the waiting period you remove it; until then
         the owner can cancel.

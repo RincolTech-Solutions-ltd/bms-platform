@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute, getRouteApi } from '@tanstack/react-router';
 import { useState } from 'react';
+import { PageTitle } from '../../../app/ui/PageFrame';
 import { ExportButton } from '../../../app/ui/ExportButton';
 import { NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
@@ -55,7 +56,7 @@ export function SupplierPaymentsPage() {
   if (phone) {
     const heads: [string, string, string] = [WORDS.paidHow, 'Paid on', 'Amount'];
     return (
-      <Gate screen="supplierPayments" title="Supplier payments" quietTitle>
+      <Gate screen="supplierPayments" title="Supplier payments">
         <RecordHeader
           id="search-payments" label="Search by payment number, reference or supplier" nouns={['payment', 'payments']} search={search} fetching={list.finding} count={list.query.data ? list.rows.length : undefined} more={list.query.hasNextPage}
           chips={chipsFor([{ value: 'posted', label: 'Paid' }, { value: 'reversed', label: 'Reversed' }], status, '', setStatus)} heads={heads} tour="payments-search"
@@ -187,8 +188,8 @@ export function SupplierPaymentPage() {
   if (!allowed) return <RetailRefused title="Supplier payment" screen="supplierPayments" />;
   const p = payment.data;
   return (
-    <main className="rt rt-wide">
-      <h1>{p?.payment_no ?? 'Supplier payment'}</h1>
+    <main className="rt">
+      <PageTitle title={p?.payment_no ?? 'Supplier payment'} />
       {payment.isPending && <SkeletonList label="Loading the payment" />}
       <Problem error={payment.error} />
       {p && <SupplierPaymentView payment={p} nameOf={nameOf} payable />}

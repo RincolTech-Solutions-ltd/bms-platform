@@ -1,6 +1,7 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { Link, createLazyRoute } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
+import { PageTitle } from '../../../app/ui/PageFrame';
 import { Highlight, NoResults, SearchResults } from '../../../app/ui/SearchBox';
 import { showDate } from '../../../app/ui/DateField';
 import type { ListChip } from '../../../app/ui/ListHeader';
@@ -17,8 +18,6 @@ import { mayApply, showLending } from './permissions';
 import { ExportButton } from '../../../app/ui/ExportButton';
 import { Amount, LenderList, ListLoading, RowBody, Rows, joined, sameBranch, type LenderRow } from './lender-list';
 import { Amounts } from '../../../components/Amounts';
-import { ReportHead } from '../../../app/ui/ReportHead';
-import { useIsPhone } from '../../../components/side-menu';
 import { Refused, lendingOff } from '../switched-off';
 
 // Loans (FR-DIS, FR-REP): find a loan by its number, the member's number, name or phone, filter by
@@ -45,13 +44,12 @@ export const SHOWS: { value: string; label: string; statuses?: string[]; late?: 
 const showOf = (value: string) => SHOWS.find((s) => s.value === value) ?? { value: 'live', label: '', statuses: ['active', ...APPLICATIONS] };
 
 /** Shows its children only to a session that may read loans. */
-export function LendingGate({ title, children, small = false }: { title: string; children: ReactNode; /** A form on a phone: its title in one small row, so its first box is on the first screen (issue #1407). */ small?: boolean }) {
+export function LendingGate({ title, children, form = false }: { title: string; children: ReactNode; /** A page to fill in: the readable width of a form (issue #1505). */ form?: boolean }) {
   const { me } = useStaff();
-  const phone = useIsPhone();
   const open = showLending(me);
   return (
-    <main className="rt ln">
-      {(small || !open) && phone ? <ReportHead title={title} /> : <h1>{title}</h1>}
+    <main className={form ? 'rt ln page-form' : 'rt ln'}>
+      <PageTitle title={title} />
       {open ? children : <Refused off={lendingOff(me, showLending)} />}
     </main>
   );

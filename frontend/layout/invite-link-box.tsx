@@ -19,8 +19,8 @@ const link: ShownLink = {
 
 createRoot(document.getElementById('root') as HTMLElement).render(
   <div className="app-shell"><div className="app-content"><div className="nav-layout">
-    <div className="nav-layout-main rt">
-      <LinkBox link={link} business="Test Shop" onDone={() => undefined} />
+    <div className="nav-layout-main">
+      <main className="rt"><LinkBox link={link} business="Test Shop" onDone={() => undefined} /></main>
     </div>
   </div></div></div>,
 );

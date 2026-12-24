@@ -338,7 +338,7 @@ export function ControlsPage() {
   // With nothing to look at and no check asked for, there is no list to open.
   const nothing = summary.data !== undefined && found.length === 0 && picked === null;
   return (
-    <Gate screen="controls" title="Controls" wide head={head}>
+    <Gate screen="controls" title="Controls" head={head}>
       {openSale ? (
         <OpenSale id={openSale} onClose={closeSale} />
       ) : (

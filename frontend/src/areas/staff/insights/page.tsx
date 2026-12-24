@@ -12,10 +12,10 @@ import { type InsightsDigestSettings,
 } from '../../../api/insights';
 import { businessToday } from '../../../api/retail';
 import { branchFilter } from '../../../auth/branch';
+import { PageTitle } from '../../../app/ui/PageFrame';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { DateRangeFields, showDate } from '../../../app/ui/DateField';
 import { ListFilter } from '../../../app/ui/ListHeader';
-import { ReportHead } from '../../../app/ui/ReportHead';
 import { showRange } from '../../../app/ui/PeriodPicker';
 import { Sheet } from '../../../app/ui/Sheet';
 import { icons } from '../../../components/icons';
@@ -241,28 +241,26 @@ function InsightsPage() {
 
   return (
     <main className={phone ? 'rt ln iv iv-phone' : 'rt ln iv'}>
-      {phone ? (
-        <ReportHead title="Insights">
-          <RangeButton words={preset === 'custom' ? showRange(from, to) : (PRESETS.find((p) => p.value === preset)?.label ?? '')}>{rangeFields}</RangeButton>
-          <ListFilter
-            tour="insights-filters" on={Number(grain !== '') + Number(productId !== '') + Number(!own && officerId !== '')} done="Show the figures"
-            onClear={() => { setGrain(''); setProductId(''); setOfficerId(''); }}
-          >
-            <div className="iv-filters">{others}</div>
-          </ListFilter>
-        </ReportHead>
-      ) : (
+      <PageTitle title="Insights">
+        {phone ? (
+          <>
+            <RangeButton words={preset === 'custom' ? showRange(from, to) : (PRESETS.find((p) => p.value === preset)?.label ?? '')}>{rangeFields}</RangeButton>
+            <ListFilter
+              tour="insights-filters" on={Number(grain !== '') + Number(productId !== '') + Number(!own && officerId !== '')} done="Show the figures"
+              onClear={() => { setGrain(''); setProductId(''); setOfficerId(''); }}
+            >
+              <div className="iv-filters">{others}</div>
+            </ListFilter>
+          </>
+        ) : <>{refreshed}{print}</>}
+      </PageTitle>
+      {!phone && (
         <>
-          <div className="iv-head">
-            <h1>Insights</h1>
-            {refreshed}
-            {print}
-          </div>
           {ownNote}
           <form className="iv-filters iv-noprint" onSubmit={(e: FormEvent) => e.preventDefault()} aria-label="Filters" data-tour="insights-filters">
             {rangeFields}
             {others}
-            <p className="ln-muted iv-filters-note">Branch: the one chosen at the top of the page.</p>
+            <p className="ln-muted iv-filters-note">Branch: the one chosen at the top.</p>
           </form>
 
           {links}

@@ -54,8 +54,8 @@ describe.each([[412, 915], [360, 760]])('the reports at %i by %i', (width, heigh
     console.info(`${name} at ${width}: the first figure ${m.top}px down, under ${m.over.length} controls`);
     expect(m.top, 'how far down the first figure is').toBeLessThanOrEqual(260);
     expect(m.over.length, m.over.join(' | ')).toBeLessThanOrEqual(controls);
-    expect(await page.locator('.shop-here').count(), 'the shop is named by the bar alone').toBe(0);
-    const small = await page.locator('.rh button, .rh-row button').evaluateAll((all) => all.map((e) => ({ name: e.getAttribute('aria-label') ?? e.textContent, box: e.getBoundingClientRect() })).filter((e) => e.box.height < 47.5 || e.box.width < 47.5).map((e) => e.name));
+    expect(await page.locator('.staff-bar .breadcrumbs').count(), 'the bar is one row').toBe(0);
+    const small = await page.locator('.page-title button, .rh-row button').evaluateAll((all) => all.map((e) => ({ name: e.getAttribute('aria-label') ?? e.textContent, box: e.getBoundingClientRect() })).filter((e) => e.box.height < 47.5 || e.box.width < 47.5).map((e) => e.name));
     expect(small, 'targets under 48px').toEqual([]);
     expect([...(await offenders(page)).bad, ...(width === 360 ? await largeTextOffenders(page) : [])]).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth), 'page width').toBeLessThanOrEqual(width);

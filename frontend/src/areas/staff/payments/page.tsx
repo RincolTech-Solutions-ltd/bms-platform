@@ -3,6 +3,7 @@ import { createLazyRoute } from '@tanstack/react-router';
 import { useState } from 'react';
 import { businessZone } from '../../../api/retail';
 import { type MerchantAccount, payments } from '../../../api/payments';
+import { PageTitle } from '../../../app/ui/PageFrame';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { useStaff } from '../context';
 import { STATUS_WORDS, canChangePaymentAccount, codeProblem, credentialProblem, failureWords, nextStep, showReceivePayments } from './state';
@@ -205,7 +206,7 @@ export function ReceivePaymentsPage() {
   if (!showReceivePayments(me)) {
     return (
       <main className="rt ln">
-        <h1>Receive payments</h1>
+        <PageTitle title="Receive payments" />
         <NoAccess />
       </main>
     );
@@ -215,7 +216,7 @@ export function ReceivePaymentsPage() {
   const busy = saving || test.isPending || removing;
   return (
     <main className="rt ln stack">
-      <h1>Receive payments</h1>
+      <PageTitle title="Receive payments" />
       <p data-tour="payments-intro">
         Members pay by mobile money or card into <strong>your own</strong> Pesapal account. This system never holds your money.
       </p>

@@ -84,13 +84,13 @@ export const usagePage: Tour = {
 export const usageHistoryPage: Tour = {
   id: 'page-usage-history',
   // Version 2: opens grouped by year, month and day (issue #1139). Version 3: the days are Today, Week, Month or Custom
-  // (issue #1159, review of #1162).
-  version: 3,
+  // (issue #1159, review of #1162). Version 4: the branch is chosen in the one place every page has it (issue #1505).
+  version: 4,
   audience: (me) => held(me, STOCK_READ),
   autoStart: false,
   page: '/staff/retail/usage-history',
   steps: [
-    retail({ id: 'filters', target: 'usage-history-filters', title: 'Find the record', body: 'Tap Today, Week, Month or Custom to choose the days. Type part of an item name to see only that item. The branch at the top of the page picks the shop.' }),
+    retail({ id: 'filters', target: 'usage-history-filters', title: 'Find the record', body: 'Tap Today, Week, Month or Custom to choose the days. Type part of an item name to see only that item. The branch at the top picks the shop.' }),
     retail({ id: 'list', target: 'usage-history-list', title: 'What was taken out', body: 'Tap a year, a month and a day, then the category and the item. Each line says the item, how many, the day and the reason. Choose Flat list to see every line, newest first.' }),
   ],
 };
@@ -145,12 +145,13 @@ export const transferPage: Tour = {
   // Version 2 adds the Scan here step (issue #345, ADR-070).
   // Version 3 words the Add the items step for the picker that lists items only while you type (issue #534).
   // Version 4 says a quantity unusual for the item is asked about before saving (issue #353, ADR-093).
-  version: 4,
+  // Version 5 says the branch is chosen at the top, in the one place every page has it (issue #1505).
+  version: 5,
   audience: (me) => held(me, TRANSFER) && held(me, STOCK_READ),
   autoStart: false,
   page: '/staff/retail/transfer',
   steps: [
-    retail({ id: 'to', target: 'transfer-to', title: 'Where it goes', body: 'The branch chosen at the top of the page is where the stock leaves from. Pick the branch it goes to.' }),
+    retail({ id: 'to', target: 'transfer-to', title: 'Where it goes', body: 'The branch chosen at the top is where the stock leaves from. Pick the branch it goes to.' }),
     retail({ id: 'search', target: 'transfer-search', title: 'Add the items', body: 'Type part of the name or code, and tap each item to move in the list under the box.' }),
     retail({ id: 'scan', target: 'scan-bar', title: 'Scan here', body: 'Or scan each item: with the barcode button in the search on a phone, or in the Scan box. It is added, and a second scan adds one more.' }),
     retail({ id: 'items', target: 'transfer-items', title: 'How many', body: 'Type the quantity for each item. You cannot move more than the branch holds.' }),
@@ -174,12 +175,13 @@ export const valuationPage: Tour = {
   id: 'page-valuation',
   // Version 2 trades the Which branch step, now the title of the top bar, for the stock at price in large figures (issue #526).
   // Version 3 says buying price and selling price (issue #680).
-  version: 3,
+  // Version 4 says the branch is chosen at the top, in the one place every page has it (issue #1505).
+  version: 4,
   audience: (me) => held(me, STOCK_READ),
   autoStart: false,
   page: '/staff/retail/valuation',
   steps: [
-    retail({ id: 'total', target: 'valuation-total', title: 'What your stock is worth', body: 'The large figure is your stock at the price you sell it, for the branch at the top of the page.' }),
+    retail({ id: 'total', target: 'valuation-total', title: 'What your stock is worth', body: 'The large figure is your stock at the price you sell it, for the branch at the top.' }),
     retail({ id: 'figures', target: 'valuation-figures', title: 'By category and item', body: 'See the value at selling price, by category and by item. If you may see buying prices, you also see the value at buying price and the profit you expect. Tap an item to open it in Stock.' }),
   ],
 };

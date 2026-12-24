@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute, Link, useParams } from '@tanstack/react-router';
 import { type FormEvent, useEffect, useState } from 'react';
+import { PageTitle } from '../../app/ui/PageFrame';
 import { BusyButton } from '../../app/ui/BusyButton';
 import {
   activateApplication,
@@ -422,6 +423,7 @@ function ApplicationScreen() {
   const [form, setForm] = useState<ActivateForm | null>(null);
   const [problems, setProblems] = useState<Problems>({});
   const [result, setResult] = useState<ActivationResult | null>(null);
+  const reference = query.data?.application?.reference;
 
   useEffect(() => {
     if (query.data && form === null) setForm(activateFormFrom(query.data));
@@ -467,7 +469,7 @@ function ApplicationScreen() {
       <p>
         <Link to="/platform">Back to applications</Link>
       </p>
-      <h1>Application {query.data?.application?.reference}</h1>
+      <PageTitle title={reference ? `Application ${reference}` : 'Application'} />
       {query.isPending && <p role="status" className="loading">Loading</p>}
       {query.isError && (
         <p role="alert" className="alert alert-danger">

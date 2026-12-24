@@ -1061,6 +1061,12 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   page (`MoneyPage` in `areas/staff/tab-pages.tsx`) opens with Bank cash, Save, Expense and Advance as `Tile`s, from
   `moneyShortcuts` in `areas/staff/tabs.tsx`, each shown by its entry page's `canUse` (`recordBanking`, `recordSavings`,
   `recordExpense`, `recordAdvance`) and opening that page; tour `page-money` v4 (step `shortcuts`). Tests: `tabs.dom.test.tsx`.
+- **Built (one page frame on laptop and phone, issue #1505, part of #1501, ADR-227, FR-UXN-31, ui-rules rule 67):** PWA only, no
+  migration, no API change, no permission added. `app/ui/PageFrame.tsx` (`PageTitle`, `PageFrame`, `PageColumns`) with
+  `app/ui/page-frame.css` draws the title and sets the width of every signed in page; `Gate` and the lending gates use it. A laptop has one
+  shop picker (`MenuShop`) and one help button (`HelpButton` in `areas/staff/help/how-do-i.tsx`, a sheet with every way to help), and the
+  breadcrumbs in the bar. `areas/staff/page-home.ts` says which row and tab a page lights. Tests: `page-frame-guard.test.ts`,
+  `shop-here-layout.dom.test.tsx`, `page-home.test.ts`.
 - **Built (Orders and the wholesale lists on the phone header, issue #1402, ADR-216, FR-UXN-19):** PWA only, no migration, no API
   change, no permission. Orders, Supplier payments, Documents, Quotations, Purchase orders, Goods received and Supplier invoices are in
   `LIST_SCREENS` and draw `RecordHeader`, `RecordLines` and `ListFoot` (`retail/phone-list.tsx`) below 720px; `chipsFor` makes their
@@ -3053,6 +3059,8 @@ Accepted (this list is the ADR index):
   ADR-018 and ADR-058): `deploy/pi-watchdog/`, installed by hand, the recipient in a settings file on that server
 - ADR-226 One saved Maven repository for the tests and the image build, and longer retries (Accepted, #1499; amends ADR-040 for the
   api build's Maven files): saved by shard 1 only, read by all shards and `deploy.yml`, never required
+- ADR-227 Every signed in page stands in one frame (Accepted, #1505; amends ADR-086 and ADR-216): one title, one left edge, one shop
+  picker, one help button on a laptop, one lit row of the menu
 - ADR-178 Replies on WhatsApp: an inbound relay route and finding the business from the sender's number (#1148; the
   numbers 175 and 177 went to #1147 and #1150, 179 to #1151)
 

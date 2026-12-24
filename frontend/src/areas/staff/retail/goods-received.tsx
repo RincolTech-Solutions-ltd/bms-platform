@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute, getRouteApi } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
+import { PageTitle } from '../../../app/ui/PageFrame';
 import { NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { ExportButton } from '../../../app/ui/ExportButton';
@@ -56,7 +57,7 @@ export function GoodsReceivedPage() {
   if (phone) {
     const heads: [string, string, string] = ['Order', 'Received on', 'Total'];
     return (
-      <Gate screen="goodsReceived" title="Goods received" quietTitle>
+      <Gate screen="goodsReceived" title="Goods received">
         <RecordHeader
           id="search-receipts" label="Search by receipt, order, delivery note or supplier" nouns={['delivery', 'deliveries']} search={search} fetching={list.finding} count={list.query.data ? list.rows.length : undefined} more={list.query.hasNextPage}
           chips={chipsFor([{ value: 'posted', label: 'Standing' }, { value: 'voided', label: 'Voided' }], status, '', setStatus)} heads={heads} tour="receipts-search"
@@ -211,8 +212,8 @@ export function GoodsReceiptPage() {
   if (!allowed) return <RetailRefused title="Goods received" screen="goodsReceived" />;
   const r = receipt.data;
   return (
-    <main className="rt rt-wide">
-      <h1>{r?.receipt_no ?? 'Delivery'}</h1>
+    <main className="rt">
+      <PageTitle title={r?.receipt_no ?? 'Delivery'} />
       {receipt.isPending && <SkeletonList label="Loading the delivery" />}
       <Problem error={receipt.error} />
       {/* Issue #1145 (ADR-171): the page a saved delivery opens on says how many items it made too cheap to sell. */}
