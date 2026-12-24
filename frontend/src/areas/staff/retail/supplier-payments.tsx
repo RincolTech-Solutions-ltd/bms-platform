@@ -65,7 +65,7 @@ export function SupplierPaymentsPage() {
         {exporting}
         {list.query.isPending && <ListPending paused={list.query.fetchStatus === 'paused'} />}
         <Problem error={list.query.error} />
-        {list.query.data && list.rows.length === 0 && (query ? <NoResults term={query} onClear={search.clear} noun="payments" /> : <p className="empty-state">{status ? 'No payments like that. Tap the chip to see every payment.' : 'No payments to suppliers yet. Tap + to pay a supplier.'}</p>)}
+        {list.query.data && list.rows.length === 0 && (query ? <NoResults term={query} onClear={search.clear} noun="payments" /> : <p className="empty-state">{status ? 'No payments like that. Tap the chip to see every payment.' : 'No payments to suppliers yet. Add the first one with Pay a supplier.'}</p>)}
         <div data-tour="payments-list">
           <SearchResults fetching={list.finding}>
             <RecordLines

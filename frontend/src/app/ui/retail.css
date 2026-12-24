@@ -1190,12 +1190,12 @@ button.ps-line[aria-expanded='true'] .list-row-chevron > svg {
   padding-bottom: var(--bottom-bar, 0px);
 }
 
-@media (max-width: 719px) {
-  /* The page makes room for its one bar itself (kit.css). */
-  :root[data-one-bar] .sale-form {
-    padding-bottom: 0;
-  }
+/* The page makes room for its one bar itself (kit.css). */
+:root[data-one-bar] .sale-form {
+  padding-bottom: 0;
+}
 
+@media (max-width: 719px) {
   /* No white behind the fields of a form that only locks them: the page shows, as on the other forms. */
   .sale-lock {
     background: none;

@@ -99,8 +99,9 @@
   grid-template-columns: minmax(0, 1fr) auto;
 }
 
-/* More alone, while the main action is in the bar. */
-.ln-actions-more > :only-child {
+/* More alone, while the main action is in the bar at the bottom of the screen; the bar takes no cell. */
+.ln-actions > .action-bar,
+.ln-actions-more > button:only-of-type {
   grid-column: 1 / -1;
 }
 

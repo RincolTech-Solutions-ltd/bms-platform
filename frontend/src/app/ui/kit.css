@@ -875,7 +875,7 @@ button.list-row:focus-visible {
    (issue #1506). Its ground runs from the side menu to the edge of the window, and the room at its right ends its row of buttons where
    the page ends (--page-width, page-frame.css). */
 @media (min-width: 720px) {
-  :root[data-one-bar] .nav-layout-main > main .action-bar {
+  :root[data-one-bar] .nav-layout:has(> .side-nav) > .nav-layout-main > main .action-bar {
     position: fixed;
     right: 0;
     bottom: 0;
@@ -883,6 +883,7 @@ button.list-row:focus-visible {
     z-index: var(--z-dropdown);
     margin: 0;
     padding: var(--space-2) max(var(--space-5), 100% - var(--side-nav-width, 0px) - var(--page-width) - var(--space-5)) calc(var(--space-2) + env(safe-area-inset-bottom)) var(--space-5);
+    background: var(--color-surface);
     border-top: 1px solid var(--color-border);
   }
 }

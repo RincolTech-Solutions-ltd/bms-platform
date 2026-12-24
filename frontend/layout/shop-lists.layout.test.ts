@@ -18,16 +18,16 @@ afterAll(async () => {
 });
 
 const LISTS = [
-  { name: 'Items', params: 'page=items', empty: 'No items found. Tap + to add one, or choose another category.' },
-  { name: 'Items, every shop chosen', params: 'page=items&shop=all', empty: 'No items found. Tap + to add one, or choose another category.' },
-  { name: 'Customers who owe', params: 'page=buyers', empty: 'No customers who owe yet. Tap + to add the first one.' },
+  { name: 'Items', params: 'page=items', empty: 'No items found. Add one with Quick add, or choose another category.' },
+  { name: 'Items, every shop chosen', params: 'page=items&shop=all', empty: 'No items found. Add one with Quick add, or choose another category.' },
+  { name: 'Customers who owe', params: 'page=buyers', empty: 'No customers who owe yet. Add the first one with Add a customer.' },
   { name: 'Orders', params: 'page=orders', empty: 'No orders here. Take one with New order.' },
-  { name: 'Supplier payments', params: 'page=payments', empty: 'No payments to suppliers yet. Tap + to pay a supplier.' },
+  { name: 'Supplier payments', params: 'page=payments', empty: 'No payments to suppliers yet. Add the first one with Pay a supplier.' },
   { name: 'Invoices and delivery notes', params: 'page=documents', empty: 'No documents found.' },
-  { name: 'Quotations', params: 'page=quotations', empty: 'No quotations here. Tap + to make one.' },
-  { name: 'Purchase orders', params: 'page=purchases', empty: 'No purchase orders yet. Tap + to make one.' },
-  { name: 'Goods received', params: 'page=receipts', empty: 'No goods have been received yet. Receive them against a purchase order, or tap + for goods without an order.' },
-  { name: 'Supplier invoices', params: 'page=bills', empty: 'No supplier invoices yet. Tap + to add one.' },
+  { name: 'Quotations', params: 'page=quotations', empty: 'No quotations here. Make one with New quotation.' },
+  { name: 'Purchase orders', params: 'page=purchases', empty: 'No purchase orders yet. Make the first one with New purchase order.' },
+  { name: 'Goods received', params: 'page=receipts', empty: 'No goods have been received yet. Receive them against a purchase order, or with Receive goods without an order.' },
+  { name: 'Supplier invoices', params: 'page=bills', empty: 'No supplier invoices yet. Add the first one with New supplier invoice.' },
 ];
 
 describe.each(LISTS)('$name', ({ name, params, empty }) => {
@@ -53,9 +53,9 @@ describe.each(LISTS)('$name', ({ name, params, empty }) => {
       await page.close();
     });
 
-    it('gives every control of the header and the + a 48px target, 8px from the next, clear of the last row', async () => {
+    it('gives every control of the header and the main button a 48px target, 8px from the next, clear of the last row', async () => {
       const page = await open(browser, { width, height }, params, {}, 'shop-lists');
-      const targets = await page.locator('.staff-bar-top > button, .staff-bar-top .top-menu-button, .staff-bar-top .top-title, .lh-search input, .lh-search button, .lh-chips button, .add-fab, .action-bar button').evaluateAll((all) =>
+      const targets = await page.locator('.staff-bar-top > button, .staff-bar-top .top-menu-button, .staff-bar-top .top-title, .lh-search input, .lh-search button, .lh-chips button, .action-bar :is(button, a)').evaluateAll((all) =>
         all.map((el) => {
           const box = el.getBoundingClientRect().toJSON() as DOMRect & { seen: number };
           // A chip that runs past the end of its row is there only as far as the row shows it.
@@ -73,8 +73,8 @@ describe.each(LISTS)('$name', ({ name, params, empty }) => {
       }
       await scrollToEnd(page);
       const last = await page.locator(LINES).last().boundingBox();
-      const add = await page.locator('.add-fab, .action-bar').first().boundingBox({ timeout: 2000 }).catch(() => null);
-      if (add) expect((last?.y ?? 0) + (last?.height ?? 0), 'the last row is clear of the +').toBeLessThanOrEqual((add?.y ?? 0) + 0.5);
+      const add = await page.locator('.action-bar').first().boundingBox({ timeout: 2000 }).catch(() => null);
+      if (add) expect((last?.y ?? 0) + (last?.height ?? 0), 'the last row is clear of the bar').toBeLessThanOrEqual((add?.y ?? 0) + 0.5);
       await page.close();
     });
   });

@@ -66,7 +66,7 @@ export function GoodsReceivedPage() {
         {exporting}
         {list.query.isPending && <ListPending paused={list.query.fetchStatus === 'paused'} />}
         <Problem error={list.query.error} />
-        {list.query.data && list.rows.length === 0 && (query ? <NoResults term={query} onClear={search.clear} noun="deliveries" /> : <p className="empty-state">{status ? 'No deliveries like that. Tap the chip to see every delivery.' : 'No goods have been received yet. Receive them against a purchase order, or tap + for goods without an order.'}</p>)}
+        {list.query.data && list.rows.length === 0 && (query ? <NoResults term={query} onClear={search.clear} noun="deliveries" /> : <p className="empty-state">{status ? 'No deliveries like that. Tap the chip to see every delivery.' : 'No goods have been received yet. Receive them against a purchase order, or with Receive goods without an order.'}</p>)}
         <div data-tour="receipts-list">
           <SearchResults fetching={list.finding}>
             <RecordLines

@@ -402,7 +402,7 @@ export function QuotationsPage() {
             />
             {list.isPending && list.fetchStatus !== 'idle' && <ListPending paused={list.fetchStatus === 'paused'} />}
             <Problem error={list.error} />
-            {list.data && items.length === 0 && (search.term ? <NoResults term={search.term} onClear={search.clear} noun="quotations" /> : <p className="empty-state">{atStore ? 'No quotations here.' : 'No quotations here. Tap + to make one.'}</p>)}
+            {list.data && items.length === 0 && (search.term ? <NoResults term={search.term} onClear={search.clear} noun="quotations" /> : <p className="empty-state">{atStore ? 'No quotations here.' : 'No quotations here. Make one with New quotation.'}</p>)}
             <SearchResults fetching={fetching}>
               <RecordLines
                 label="Quotations" heads={heads} onOpen={setOpened}

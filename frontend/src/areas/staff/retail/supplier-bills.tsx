@@ -65,7 +65,7 @@ export function SupplierBillsPage() {
         {exporting}
         {list.query.isPending && <ListPending paused={list.query.fetchStatus === 'paused'} />}
         <Problem error={list.query.error} />
-        {list.query.data && list.rows.length === 0 && (query ? <NoResults term={query} onClear={search.clear} noun="invoices" /> : <p className="empty-state">{openOnly ? 'Nothing is owed on any invoice.' : 'No supplier invoices yet. Tap + to add one.'}</p>)}
+        {list.query.data && list.rows.length === 0 && (query ? <NoResults term={query} onClear={search.clear} noun="invoices" /> : <p className="empty-state">{openOnly ? 'Nothing is owed on any invoice.' : 'No supplier invoices yet. Add the first one with New supplier invoice.'}</p>)}
         <div data-tour="bills-list">
           <SearchResults fetching={list.finding}>
             <RecordLines

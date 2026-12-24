@@ -186,7 +186,7 @@ describe('the lists of money and goods on a phone', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('opens a quotation in a sheet that makes it a sale, and makes one from the +', async () => {
+  it('opens a quotation in a sheet that makes it a sale, and makes one from the bar', async () => {
     asked.listQuotations?.mockResolvedValue({ items: [{ id: 'q1', number: 'QT-000001', status: 'open', expired: false, buyer_name: 'Test Buyer 01', branch_id: hq, quote_date: '2026-12-01', valid_until: '2026-12-31', total_minor: 5000, lines: [] }] });
     show(<QuotationsPage />, '/staff/retail/quotations');
     expect(chips()).toEqual(['+Open', 'Made into a sale', 'Cancelled']);

@@ -76,7 +76,7 @@ export function PurchaseOrdersPage() {
         {exporting}
         {list.query.isPending && <ListPending paused={list.query.fetchStatus === 'paused'} />}
         <Problem error={list.query.error} />
-        {list.query.data && list.rows.length === 0 && (query ? <NoResults term={query} onClear={search.clear} noun="orders" /> : <p className="empty-state">{status ? 'No orders like that. Tap the chip to see every order.' : 'No purchase orders yet. Tap + to make one.'}</p>)}
+        {list.query.data && list.rows.length === 0 && (query ? <NoResults term={query} onClear={search.clear} noun="orders" /> : <p className="empty-state">{status ? 'No orders like that. Tap the chip to see every order.' : 'No purchase orders yet. Make the first one with New purchase order.'}</p>)}
         <div data-tour="purchase-orders-list">
           <SearchResults fetching={list.finding}>
             <RecordLines

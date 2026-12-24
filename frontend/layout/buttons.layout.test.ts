@@ -7,7 +7,7 @@ import { openLayout, settle } from './open';
 // Buttons sized for a phone and a laptop (issue #825), on the daily screens of an owner (layout/buttons.html): Sell, My stock,
 // Buy, Money, Expenses, Savings and Set up your shop, with the catalogue Items, Barcode labels (a bar of two buttons) and an open
 // Sheet, each under the staff top bar and over the bottom tabs. On a phone 412 by 900 every target is at least 48 by 48px and 8px
-// clear of every other, and the screen's main action is full width in the bar stuck above the bottom tabs. On a laptop 1366 by
+// clear of every other, and the screen's main action is in the bar held above the bottom tabs. On a laptop 1366 by
 // 800 no button is wider than --button-max (320px), the main action is as wide as its label (at least 160px), stands at the right
 // of its form and is still 48px tall. A bar or sheet shows its buttons in the order of the page, the primary last. Nothing scrolls
 // sideways at either size. With LAYOUT_SHOTS=1 it saves the pictures of the pull request in docs/ui/button-sizes-825.
@@ -47,7 +47,8 @@ const SCREENS: { screen: string; ready: string; main?: string; secondary?: strin
   { screen: 'expenses', ready: '.action-bar .rt-primary', main: '.action-bar .rt-primary' },
   { screen: 'savings', ready: '.action-bar .rt-primary', main: '.action-bar .rt-primary' },
   { screen: 'setup', ready: 'main fieldset label', main: '.action-bar .rt-primary' },
-  { screen: 'items', ready: 'main [data-tour="product-list"] :is(.ps-line, li)' },
+  // Quick add in the bar, a button with its words, never a round + (issue #1506).
+  { screen: 'items', ready: 'main [data-tour="product-list"] :is(.ps-line, li)', main: '.action-bar .rt-primary' },
   // Issue #863: one unit's items, with Show every unit in its status line, a chip on a phone (#1402).
   { screen: 'items-unit', ready: 'main [data-testid="one-unit"] button, .lh-chip[aria-pressed="true"]' },
   { screen: 'labels', ready: '.action-bar .rt-primary', main: '.action-bar .rt-primary' },
@@ -179,8 +180,7 @@ const apart = (a: Box, b: Box) => Math.max(b.left - a.right, a.left - b.right, b
 function pinnedInset(all: Target[], screen: { width: number; height: number }): string[] {
   return all.flatMap((t) => {
     const bar = t.cover;
-    // The round + is a target that floats by itself, with no bar around it.
-    if (!bar || t.name.startsWith('button.add-fab') || t.name.startsWith('a.add-fab')) return [];
+    if (!bar) return [];
     const edges = [
       bar.left > 0.5 ? t.left - bar.left : Infinity,
       bar.top > 0.5 ? t.top - bar.top : Infinity,
@@ -280,7 +280,7 @@ describe.each([320, 412])('the item search at %ipx wide', (width) => {
 });
 
 describe.each(SCREENS)('the buttons of $screen (#825)', ({ screen, ready, main, secondary, sized }) => {
-  it('on a phone 412 by 900: every target 48 by 48px and 8px apart, the main action full width in the stuck bar', async () => {
+  it('on a phone 412 by 900: every target 48 by 48px and 8px apart, the main action in the bar held above the tabs', async () => {
     const page = await open(screen, ready, PHONE, true);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/${screen}-after-412.png`, fullPage: false });
     expect(await page.evaluate(() => document.documentElement.scrollWidth), 'page width').toBeLessThanOrEqual(PHONE.width);
@@ -329,11 +329,24 @@ describe.each(SCREENS)('the buttons of $screen (#825)', ({ screen, ready, main, 
           expect(Math.min(b.left - bar.edge.left, b.top - bar.edge.top, bar.edge.right - b.right, bar.edge.bottom - b.bottom), 'inside the bar').toBeGreaterThanOrEqual(GAP - 0.5);
         }
       }
-      // What is seen matches the Tab order: one under the other in the order of the page, each the full width of the bar, the
-      // primary last, nearest the thumb.
-      const tops = bar.boxes.map((b) => b.top);
-      expect(tops).toEqual([...tops].sort((a, b) => a - b));
-      expect(bar.boxes.filter((b) => b.width < bar.inner.right - bar.inner.left - 1)).toEqual([]);
+      // What is seen matches the Tab order: side by side while the words have room, else one under the other (issue #1506), the
+      // primary last, nearest the thumb. Every row fills the bar, and in a row of its own the primary is the widest.
+      const rows: Box[][] = [];
+      for (const b of bar.boxes) {
+        const row = rows.at(-1);
+        if (row && b.top < (row[0] as Box).bottom && b.bottom > (row[0] as Box).top) {
+          expect(b.left, 'side by side in the order of the page').toBeGreaterThanOrEqual((row.at(-1) as Box).right + GAP - 0.5);
+          row.push(b);
+        } else {
+          if (row) expect(b.top, 'one under the other in the order of the page').toBeGreaterThan((row[0] as Box).top);
+          rows.push([b]);
+        }
+      }
+      for (const row of rows) {
+        expect((row.at(-1) as Box).right - (row[0] as Box).left, 'the row fills the bar').toBeGreaterThanOrEqual(bar.inner.right - bar.inner.left - 1);
+      }
+      const widest = Math.max(...bar.boxes.map((b) => b.width));
+      if (bar.boxes.length > 1) expect(bar.boxes.at(-1)?.width, 'the primary is the widest').toBeGreaterThanOrEqual(widest - 0.5);
       // A bar or sheet of more than one button names its one primary by its class, and it is the last.
       if (bar.boxes.length > 1 || bar.primaries.length > 0) expect(bar.primaries, 'one primary, the last').toEqual([bar.boxes.length - 1]);
     }
@@ -342,7 +355,9 @@ describe.each(SCREENS)('the buttons of $screen (#825)', ({ screen, ready, main, 
       const action = page.locator(main).first();
       const box = await action.boundingBox();
       expect(box, 'main action').not.toBeNull();
-      expect(box?.width ?? 0).toBeGreaterThanOrEqual(PHONE.width - 2 * GUTTER - 1);
+      // Alone in its bar it is as wide as the page; beside another button it takes the width that one leaves.
+      const alone = await action.evaluate((el) => el.parentElement?.querySelectorAll(':scope > :is(button, a)').length === 1);
+      expect(box?.width ?? 0).toBeGreaterThanOrEqual(alone ? PHONE.width - 2 * GUTTER - 1 : PHONE.width / 2);
       expect(box?.height ?? 0).toBeGreaterThanOrEqual(TAP);
       const stuck = await action.evaluate((el) => {
         const bar = el.closest<HTMLElement>('.action-bar');

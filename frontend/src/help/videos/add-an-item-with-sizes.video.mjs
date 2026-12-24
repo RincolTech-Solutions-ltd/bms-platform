@@ -15,8 +15,8 @@ export default {
   staging: 'retaildemo',
   steps: [
     {
-      caption: 'On Items, tap +, then Add an item',
-      say: 'One romper comes in three sizes and two colours. Add it once, with all of them. On Items, tap the plus, then Add an item with more details.',
+      caption: 'Tap Quick add, then Add an item',
+      say: 'One romper comes in three sizes and two colours. Add it once, with all of them. On Items, tap Quick add, then Add an item with more details.',
       async run(d) {
         await d.pause(900);
         await d.tap(d.page.locator('main').getByRole('link', { name: 'Quick add', exact: true }));
