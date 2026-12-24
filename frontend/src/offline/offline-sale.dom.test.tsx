@@ -177,7 +177,7 @@ describe('Record a sale offline', () => {
     fireEvent.click(await screen.findByRole('option', { name: /^Test Bulb 9W/ }));
     const price = screen.getByLabelText('Selling price') as HTMLInputElement;
     expect(price.readOnly).toBe(true);
-    expect(screen.getByText('Offline, the price saved on this phone is used. You do not have permission to change it.')).toBeTruthy();
+    expect(screen.getByText('The sale is kept on this phone, so the price saved here is used. You do not have permission to change it.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /^Save on this phone/ }));
     expect(await screen.findByText('Sale saved on this phone')).toBeTruthy();
     expect(offline.engine.snapshot().items[0]?.request?.lines).toEqual([{ product_id: 'p2', qty: '1.000', unit_price_minor: 5000 }]);

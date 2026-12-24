@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { droppedConnection } from '../../../api/client';
 import { RetailError, retail, type Customer, type CustomerGroup, type PriceList, type PriceResolution } from '../../../api/retail';
 import { EmptyChoice } from '../../../app/ui/EmptyChoice';
 import { PickOne } from '../../../app/ui/PickOne';
@@ -82,8 +83,8 @@ export function PricesNotRead({ error, onAgain }: { /** Why the lines have no pr
   return (
     <div data-testid="prices-not-read">
       {/* Nothing was sent to be saved, so a lost connection never says here that something may have been. */}
-      {error instanceof RetailError && error.status < 500 ? <Problem error={error} />
-        : <p role="alert" className="rt-flag">{error ? 'The prices could not be read. Check the connection.' : 'The prices of some units could not be read. Check the connection.'}</p>}
+      {error instanceof RetailError && !droppedConnection(error) ? <Problem error={error} />
+        : <p role="alert" className="rt-flag">{error ? 'The prices could not be read. Check the connection.' : 'The prices of some units could not be read.'}</p>}
       <p><button type="button" className="btn-sm" onClick={onAgain}>Check the prices again</button></p>
     </div>
   );

@@ -151,7 +151,7 @@ export function SaleLineCard({ line, index, unitsOn, unitPrice, price, offlinePr
       {!unpriced && (
         <div ref={more} id={`price-more-${i}`} className="line-more" hidden={!open} onFocus={() => setChosen(true)}>
           <label htmlFor={`price-${i}`}>{pack ? `${WORDS.sellingPrice} per ${unitWord(pack.unit)}` : WORDS.sellingPrice}</label>
-          <MoneyAmountInput id={`price-${i}`} value={unknown ? '' : line.price} onChange={onPrice} aria-invalid={priceBad || floorBelow || hint === PRICE_ABOVE_COST} readOnly={readOnly} />
+          <MoneyAmountInput id={`price-${i}`} value={unknown && !line.typed ? '' : line.price} onChange={onPrice} aria-invalid={priceBad || floorBelow || hint === PRICE_ABOVE_COST} readOnly={readOnly || noPrice} />
           {floorBelow && <p role="alert" className="rt-flag" data-testid={`price-floor-${i}`}>{floorWords ?? PRICE_FLOOR_MESSAGE}</p>}
           {price?.resolved && (
             <p className="hint" data-testid={`price-source-${i}`}>
@@ -160,7 +160,7 @@ export function SaleLineCard({ line, index, unitsOn, unitPrice, price, offlinePr
             </p>
           )}
           {price && !price.canOverride && <Hint full>The price comes from the price list. You do not have permission to change it.</Hint>}
-          {offlinePrice && !offlinePrice.canType && <Hint full>Offline, the price saved on this phone is used. You do not have permission to change it.</Hint>}
+          {offlinePrice && !offlinePrice.canType && <Hint full>The sale is kept on this phone, so the price saved here is used. You do not have permission to change it.</Hint>}
           {changedOffline && !offlinePrice?.canType && onReset && <p><button type="button" className="btn-sm" onClick={onReset}>Use the price saved on this phone</button></p>}
           {needsReason && onReason && (
             <ReasonField id={`reason-${i}`} label={`Why is the price changed? (at least ${MIN_REASON} characters)`} value={line.reason ?? ''} onChange={onReason} asked={asked} invalid={!reasonOk(line.reason)} />

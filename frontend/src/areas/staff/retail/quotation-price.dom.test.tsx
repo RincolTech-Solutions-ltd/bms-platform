@@ -135,6 +135,23 @@ describe('a new quotation for a customer on a wholesale list (#1216)', () => {
     ]);
   });
 
+  it('shows no figure and saves nothing while the prices could not be read, and asks again on a tap (#1502)', async () => {
+    const real = resolvePrices.getMockImplementation();
+    resolvePrices.mockImplementation(() => Promise.reject(new TypeError('Failed to fetch')));
+    draw(wholesaler(), 'c-shop');
+    await screen.findByText('The prices could not be read. Check the connection.');
+    expect(screen.getByTestId('quote-total').textContent).toBe('The total is not known yet');
+    expect(lineTotals()).toEqual(['Price not known', 'Price not known']);
+    expect(document.querySelector('.line-cards')?.textContent).not.toMatch(/UGX/);
+    fireEvent.click(screen.getByRole('button', { name: 'Save quotation' }));
+    expect(createQuotation).not.toHaveBeenCalled();
+    if (real) resolvePrices.mockImplementation(real);
+    fireEvent.click(screen.getByRole('button', { name: 'Check the prices again' }));
+    await waitFor(() => expect(screen.getByTestId('quote-total').textContent).toBe(`Total ${money(5 * 86_000 + 4 * 3_500)}`));
+    const q = await saved();
+    expect(q.total_minor).toBe(5 * 86_000 + 4 * 3_500);
+  });
+
   it('reprices the lines when the customer changes, and saves the new prices', async () => {
     draw(wholesaler(), 'c-shop');
     await screen.findByText(/Priced from the list Test Wholesale/);

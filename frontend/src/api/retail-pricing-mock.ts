@@ -14,7 +14,7 @@ export interface PricingEnv {
   nextId: (prefix: string) => string;
   delay: <T>(value: T) => Promise<T>;
   run: <T>(fn: () => T) => Promise<T>;
-  refuse: (status: number, code: string, detail: string) => never;
+  refuse: (status: number, code: string, detail: string, extra?: Record<string, unknown>) => never;
   customer: (id: string) => Customer | undefined;
   /** The buyers in a group. */
   customerCount: (groupId: string) => number;
@@ -36,6 +36,8 @@ export type PricingMock = Pick<
 > & {
   /** The list and break a line takes, for the mock's sale: undefined when no list applies or none has a price. */
   resolveFor: (customerId: string | undefined, listId: string | undefined, productId: string, unitId: string | undefined, qty: string, date: string) => { price: number; list: PriceList; minQty: string } | undefined;
+  /** Refuses a chosen list that is switched off or not there. */
+  listChosen: (listId: string | undefined) => void;
 };
 
 const milli = (text: string): number => Math.round(Number(text) * 1000);
@@ -97,8 +99,13 @@ export function createPricingMock(env: PricingEnv): PricingMock {
     return hit ? { price: hit.price_minor ?? 0, list, minQty: three(hit.min_qty) } : undefined;
   };
 
+  const listChosen: PricingMock['listChosen'] = (listId) => {
+    if (listId && !active(listId)) env.refuse(422, 'validation_failed', 'No such price list, or it is switched off.', { errors: [{ field: 'price_list_id', code: 'unknown_price_list', message: 'No such price list, or it is switched off.' }] });
+  };
+
   return {
     resolveFor,
+    listChosen,
     listPriceLists: () => gate(() => lists.map(counted)),
 
     createPriceList: (body) =>
@@ -187,6 +194,8 @@ export function createPricingMock(env: PricingEnv): PricingMock {
 
     resolvePrices: (body) =>
       gate((): PriceResolution => {
+        // A chosen list that is switched off or not there is refused, as the server does, never passed over.
+        listChosen(body.price_list_id);
         const customer = body.customer_id ? env.customer(body.customer_id) : undefined;
         const group = groups.find((g) => g.id === customer?.customer_group_id && g.active);
         const list = active(body.price_list_id) ?? active(customer?.price_list_id) ?? active(group?.price_list_id);

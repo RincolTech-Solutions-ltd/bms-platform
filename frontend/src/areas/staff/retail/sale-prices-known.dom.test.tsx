@@ -2,17 +2,19 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { RetailError, retail, type Customer, type PriceList, type PriceResolution, type Product, type ResolveRequest } from '../../../api/retail';
+import { RetailError, retail, type Customer, type PriceList, type PriceResolution, type Product, type ResolveRequest, type Sale, type SaleRequest } from '../../../api/retail';
 import { createMockRetail, mockMe } from '../../../api/retail-mock';
 import { focusFirstMissing } from '../../../app/ui/Field';
 import { OfflineProvider } from '../../../offline/offline-context';
+import { offlineEntry } from '../../../offline/entries';
+import type { EntryKind } from '../../../offline/outbox';
 import { testOffline } from '../../../offline/test-kit';
 import { StaffContext } from '../context';
 import { saveDraft } from './idempotency';
 import { SaleForm } from './sale';
 import { SaleLineCard } from './sale-line';
 import { PRICE_ABOVE_COST, newLine, type Draft } from './sale-state';
-import { MOST, askPrices } from './unit-prices';
+import { MOST, askPrices, otherUnitsOf } from './unit-prices';
 
 // Sell says only a price the sale would take, and only a customer and a list that are really on it (issue #1502, review of #1503).
 // The form is opened on a sale kept in this tab, as after a reload. Every name and figure is invented.
@@ -149,6 +151,133 @@ describe('the list of the sale', () => {
   });
 });
 
+describe('a unit that does not come to exact items at this quantity', () => {
+  it('is not asked for, so the server never refuses the other units with it', async () => {
+    const half = { ...SODA, packs: [...(SODA.packs ?? []), { unit_id: 'odd', unit: 'bundle', factor: '0.333', active: true }] } as Product;
+    const line = { ...newLine(half), qty: '0.5' };
+    expect(otherUnitsOf({ branchId: BRANCH, customerId: '', priceListId: 'w', lines: [line] })?.keys).toEqual(['0:u']);
+    sell({ priceListId: 'w', lines: [line] });
+    expect(await unit(/^By the bundle .* Not sold like this$/)).toBeTruthy();
+    expect(await unit(/^By the carton .* UGX 21,000$/)).toBeTruthy();
+    expect(screen.queryByTestId('prices-not-read')).toBeNull();
+  });
+});
+
+// Review of #1503: whatever becomes of the prices, the amount on the button is the amount recorded or kept, or nothing is saved.
+describe('the amount on the button is the amount kept, in every state', () => {
+  const TEMP_BUYER = '00000000-0000-4000-8000-000000000701';
+  const TEMP_ITEM = '00000000-0000-4000-8000-000000000702';
+  const NEW_ITEM = { ...SODA, id: TEMP_ITEM, description: 'Test new soda', packs: [] } as unknown as Product;
+  const known = new Set(['', 'a', 'b']);
+  const listOf = (r: { price_list_id?: string; customer_id?: string }) => r.price_list_id ?? (r.customer_id === 'a' ? 'w' : undefined);
+  const refusal = (field: string) => new RetailError('Refused.', 422, 'validation_failed', { errors: [{ field }] });
+
+  /** Prices and records as the server does: the list of the sale or of the customer, and no temporary id. */
+  function server({ off = false } = {}) {
+    const priced = (r: { price_list_id?: string; customer_id?: string; lines: { product_id: string; unit_id?: string }[] }) => {
+      if (off && r.price_list_id) throw refusal('price_list_id');
+      if (!known.has(r.customer_id ?? '')) throw refusal('customer_id');
+      if (r.lines.some((l) => l.product_id === TEMP_ITEM)) throw refusal('lines[0].product_id');
+      return r.lines.map((l) => (listOf(r) ? (l.unit_id ? 21_000 : 900) : l.unit_id ? 24_000 : 1_000));
+    };
+    vi.mocked(retail.resolvePrices).mockImplementation(async (r) => {
+      const prices = priced(r);
+      return { ...(listOf(r) ? { price_list_id: 'w', price_list: 'Wholesale', origin: r.price_list_id ? 'request' : 'customer' } : {}), lines: r.lines.map((l, i) => ({ ...l, price_source: listOf(r) ? 'list' : 'retail', unit_price_minor: prices[i] })) } as PriceResolution;
+    });
+    return vi.spyOn(retail, 'createSale').mockImplementation(async (r: SaleRequest) => {
+      const prices = priced(r);
+      return { id: 's1', total_minor: r.lines.reduce((sum, l, i) => sum + (l.unit_price_minor ?? prices[i] ?? 0) * Number(l.qty), 0), lines: [] } as unknown as Sale;
+    });
+  }
+  const phone = (online: boolean) => {
+    const o = testOffline(me, { online, catalogue: { pricesAsOf: new Date().toISOString(), products: { [BRANCH]: [SODA] }, customers: [{ id: 'a', name: 'Test Buyer 01' }] } });
+    if (!o) throw new Error('an admin sells offline');
+    return o;
+  };
+  const addedHere = (o: ReturnType<typeof phone>, kind: EntryKind, ref: string, name: string) =>
+    o.engine.queue(offlineEntry({ kind, key: ref, scope: o.scope, branchId: BRANCH, branchName: 'Test Shop A', detail: name, body: { name, client_ref: ref }, now: new Date() } as Parameters<typeof offlineEntry>[0]));
+  const button = () => screen.getByRole('button', { name: /^(Record sale|Save on this phone|Try again)/ });
+  const amount = () => Number(/UGX ([\d,]+)/.exec(button().textContent ?? '')?.[1]?.replace(/,/g, '') ?? NaN);
+  const settled = async (text: RegExp) => { await waitFor(() => expect(document.querySelector('.sale-form')?.textContent).toMatch(text), { timeout: 3000 }); };
+  const two = [{ ...newLine(SODA), qty: '2' }];
+
+  type Outcome = number | 'not saved';
+  const states: { name: string; outcome: Outcome; arrange: () => Promise<ReturnType<typeof phone>> }[] = [
+    { name: 'no list, the prices known', outcome: 2_000, arrange: async () => { server(); const o = phone(true); sell({ lines: two }, o); await waitFor(() => expect(button().getAttribute('data-not-ready')).not.toBe('true')); return o; } },
+    { name: 'a customer with a list', outcome: 1_800, arrange: async () => { server(); const o = phone(true); sell({ customerId: 'a', lines: two }, o); await settled(/1,800/); return o; } },
+    { name: 'loading', outcome: 'not saved', arrange: async () => { server(); vi.mocked(retail.resolvePrices).mockImplementation(() => new Promise(() => undefined)); const o = phone(true); sell({ customerId: 'a', lines: two }, o); await settled(/Checking the prices/); return o; } },
+    { name: 'failed', outcome: 'not saved', arrange: async () => { server(); vi.mocked(retail.resolvePrices).mockRejectedValue(new TypeError('Failed to fetch')); const o = phone(true); sell({ customerId: 'a', lines: two }, o); await settled(/Price not known/); return o; } },
+    { name: 'refused by a strict list', outcome: 'not saved', arrange: async () => { server(); vi.mocked(retail.resolvePrices).mockImplementation((r) => Promise.resolve(answer(r, () => ({ price_source: 'retail', unit_price_minor: 1_000, problem: 'no_price_in_list' })))); const o = phone(true); sell({ priceListId: 'w', lines: two }, o); await settled(/No price in the list/); return o; } },
+    { name: 'a list switched off', outcome: 'not saved', arrange: async () => { server({ off: true }); vi.mocked(retail.listPriceLists).mockResolvedValue([{ ...WHOLESALE, active: false }]); const o = phone(true); sell({ priceListId: 'w', lines: two }, o); await settled(/is switched off/); await settled(/Price not known/); return o; } },
+    { name: 'a customer not sent yet', outcome: 2_000, arrange: async () => { server(); const o = phone(true); await addedHere(o, 'customer', TEMP_BUYER, 'Test Buyer 09'); sell({ customerId: TEMP_BUYER, lines: two }, o); await settled(/kept on this phone at the prices shown here/); return o; } },
+    { name: 'an item not sent yet, for a customer with a list', outcome: 3_000, arrange: async () => { server(); const o = phone(true); await addedHere(o, 'item', TEMP_ITEM, 'Test new soda'); sell({ customerId: 'a', lines: [...two, newLine(NEW_ITEM)] }, o); await settled(/kept on this phone at the prices shown here/); return o; } },
+    { name: 'an item not sent yet, at a chosen list', outcome: 3_000, arrange: async () => { server(); const o = phone(true); await addedHere(o, 'item', TEMP_ITEM, 'Test new soda'); sell({ priceListId: 'w', lines: [...two, newLine(NEW_ITEM)] }, o); await settled(/kept on this phone at the prices shown here/); return o; } },
+    { name: 'offline', outcome: 2_000, arrange: async () => { server(); const o = phone(false); sell({ customerId: 'a', lines: two }, o); await settled(/You are offline/); return o; } },
+    { name: 'back online', outcome: 1_800, arrange: async () => { server(); const o = phone(false); sell({ customerId: 'a', lines: two }, o); await settled(/You are offline/); act(() => o.connectivity.set(true)); await settled(/1,800/); return o; } },
+    { name: 'gone offline after the list priced it', outcome: 2_000, arrange: async () => { server(); const o = phone(true); sell({ customerId: 'a', lines: two }, o); await settled(/1,800/); act(() => o.connectivity.set(false)); await settled(/You are offline/); return o; } },
+  ];
+
+  it.each(states)('$name', async ({ outcome, arrange }) => {
+    const o = await arrange();
+    const recorded = vi.mocked(retail.createSale);
+    const shown = amount();
+    fireEvent.submit(document.querySelector('form.sale-form') as HTMLFormElement);
+    if (outcome === 'not saved') {
+      await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+      expect(shown, 'no amount is shown').toBeNaN();
+      expect(recorded).not.toHaveBeenCalled();
+      expect(o.engine.snapshot().items.filter((i) => i.request)).toEqual([]);
+      return;
+    }
+    expect(shown).toBe(outcome);
+    let kept: number | undefined;
+    await waitFor(async () => {
+      const sent = recorded.mock.results[0];
+      kept = sent ? (await (sent.value as Promise<Sale>)).total_minor : o.engine.snapshot().items.find((i) => i.request && !i.entry)?.totalMinor;
+      expect(kept).toBeDefined();
+    });
+    expect(kept, 'what is saved is what was shown').toBe(shown);
+  });
+
+  it('catches cash that is too little for a customer not sent yet', async () => {
+    server();
+    const o = phone(true);
+    await addedHere(o, 'customer', TEMP_BUYER, 'Test Buyer 09');
+    sell({ customerId: TEMP_BUYER, lines: two }, o);
+    // The customer is named as typed on this phone.
+    expect(row(/^Customer /).textContent).toContain('Test Buyer 09');
+    fireEvent.change(document.getElementById('amount-received') as HTMLElement, { target: { value: '500' } });
+    fireEvent.submit(document.querySelector('form.sale-form') as HTMLFormElement);
+    expect(await screen.findByText('Enter at least the total, UGX 2,000.')).toBeTruthy();
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    expect(o.engine.snapshot().items.filter((i) => i.request && !i.entry)).toEqual([]);
+  });
+
+  it('stays the amount sent when the answer was lost, on Try again and when it is kept, whatever is asked after', async () => {
+    const recorded = server();
+    const o = phone(true);
+    const { unmount } = sell({ customerId: 'a', lines: two }, o);
+    await settled(/1,800/);
+    // The form closes before the answer: the request is kept with the sale.
+    recorded.mockImplementation(() => new Promise(() => undefined));
+    fireEvent.submit(document.querySelector('form.sale-form') as HTMLFormElement);
+    await waitFor(() => expect(recorded).toHaveBeenCalled());
+    const stored = JSON.parse(sessionStorage.getItem(`retail-draft:sale:${me.user_id}:${BRANCH}`) ?? '{}') as { draft: Draft };
+    unmount();
+    vi.mocked(retail.resolvePrices).mockRejectedValue(new TypeError('Failed to fetch'));
+    const again = phone(false);
+    sell(stored.draft, again);
+    expect(amount()).toBe(1_800);
+    act(() => again.connectivity.set(true));
+    await waitFor(() => expect(button().textContent).toContain('Try again'));
+    await act(async () => { await new Promise((r) => setTimeout(r, 400)); });
+    expect(amount()).toBe(1_800);
+    act(() => again.connectivity.set(false));
+    fireEvent.submit(document.querySelector('form.sale-form') as HTMLFormElement);
+    await waitFor(() => expect(again.engine.snapshot().items.find((i) => i.request)?.totalMinor).toBe(1_800));
+  });
+});
+
 describe('the customer row', () => {
   it('names a customer whose name is not loaded in words, never None, and is open with a way to try again', async () => {
     vi.mocked(retail.listCustomers).mockRejectedValue(new TypeError('Failed to fetch'));
@@ -185,6 +314,16 @@ describe('the price of an item', () => {
     render(<SaleLineCard line={{ ...newLine(SODA), price: '950', typed: true }} index={0} unitsOn price={{ resolved, listName: 'Wholesale', canOverride: true }} onQty={noop} onPrice={noop} onUnit={noop} onReason={noop} onRemove={noop} />);
     expect(screen.getByTestId('normal-price-0').textContent).toBe('Wholesale has no price for the piece.');
     expect(card().textContent).toContain('Changed from UGX 1,000.');
+  });
+
+  it('cannot be typed where a strict list has none, and a price typed before is not hidden', () => {
+    const strict = { product_id: 'p1', price_source: 'retail', unit_price_minor: 1_000, problem: 'no_price_in_list' } as const;
+    const line = (typed: boolean) => <SaleLineCard line={{ ...newLine(SODA), ...(typed ? { price: '950', typed } : {}) }} index={0} unitsOn price={{ resolved: strict, listName: 'Wholesale', canOverride: true }} onQty={noop} onPrice={noop} onUnit={noop} onReason={noop} onRemove={noop} />;
+    const { rerender } = render(line(false));
+    const box = () => document.getElementById('price-0') as HTMLInputElement;
+    expect([box().readOnly, box().value]).toEqual([true, '']);
+    rerender(line(true));
+    expect([box().readOnly, box().value]).toEqual([true, '950']);
   });
 
   it('not above the cost is marked as the wrong field, so Record sale leads to it', () => {

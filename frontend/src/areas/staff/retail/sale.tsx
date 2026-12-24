@@ -186,7 +186,8 @@ export function CreditLimitRefusal({ overBy, customer, confirm, reasonNeeded, ca
 
 /** The sale form's draft: once sent with a client sale id, the request and when it was sent (ADR-067 decision 5). */
 /** `pricesAt` (issue #769): the oldest time the sale's items and prices were read from the server, for a copy kept on the phone. */
-type SaleDraft = Draft & { sent?: { body: SaleRequest; at: string; pricesAt?: string } };
+/** `lines` (issue #1502): the lines as they were priced when it was sent, so the amount shown stays the amount of that request. */
+type SaleDraft = Draft & { sent?: { body: SaleRequest; at: string; pricesAt?: string; lines?: Draft['lines'] } };
 
 export function SaleForm({ branchId, branchName = '', pickView = 'search', onSaved, onQueued, startItem, onStarted }: {
   branchId: string;
@@ -241,8 +242,19 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
   // Clearing a sale whose answer was lost is asked first: it may already be recorded (ADR-067 decision 5).
   const [confirmClear, setConfirmClear] = useState(false);
 
-  const pricesOn = capabilityOn(me, 'retail', PRICE_LISTS) && !offlineMode;
-  const customers = useQuery({ queryKey: ['retail', 'customers'], queryFn: () => retail.listCustomers(), enabled: !offlineMode && (draft.method === 'credit' || pricesOn) });
+  // Issue #1055, review of #1056: a line of a new item added on this phone that the server does not have yet. Online, such a
+  // sale is kept on the phone and goes after the item, never sent before it; a credit sale, which is never kept, waits.
+  // A sent one counts too until the next refresh brings the real item (review of #1056): its line still names the
+  // temporary id, which only the sale route resolves, and its stock and floor on this phone are not the server's.
+  const unsent = new Set(outbox.items.filter((i) => i.state !== 'discarded').map(newItemRef).filter((r): r is string => r !== undefined));
+  // A customer added on this phone and not sent yet counts the same (issue #1055, ADR-153).
+  const usesUnsent = !offlineMode && (draft.lines.some((l) => unsent.has(l.product.id ?? '')) || unsent.has(draft.customerId));
+  // The sale is kept on this phone, not sent: it is priced as it is kept, from the prices on the phone, and the server is not asked for
+  // prices, which it could not give for a temporary id (review of #1503). What is shown is always what is kept.
+  const keptHere = offlineMode || usesUnsent;
+  const listsOn = capabilityOn(me, 'retail', PRICE_LISTS) && !offlineMode;
+  const pricesOn = listsOn && !keptHere;
+  const customers = useQuery({ queryKey: ['retail', 'customers'], queryFn: () => retail.listCustomers(), enabled: !offlineMode && (draft.method === 'credit' || listsOn) });
   // Reading the lists needs retail.pricelist.manage too (a list is a customer's negotiated price); the checks are the server's, per branch.
   const canChooseList = pricesOn && holdsAt(me, PRICELIST_USE, branchId) && holds(me, PRICELIST_MANAGE);
   // Price lists on: the server prices every line (the customer's list, the group's, the quantity break) and the form shows it.
@@ -257,10 +269,12 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
   const checking = asked !== 'null' && (settled !== asked || resolution.isFetching);
   const resolved = pricesOn && asked !== 'null' && !checking ? resolution.data?.lines : undefined;
   const pricing: Pricing | undefined = pricesOn ? { resolved, checking } : undefined;
-  const shown: Draft = { ...draft, lines: pricedLines(draft.lines, resolved) };
+  // A request already sent is all that can go again, so its own prices are shown, whatever is answered since.
+  const sentLines = draft.sent?.lines;
+  const shown: Draft = { ...draft, lines: sentLines ?? pricedLines(draft.lines, resolved) };
   // The price the sale takes is not known while the server is asked, or when it did not answer: then no figure is shown for it (#1502).
   // It is known with no customer and no list (the item's own price), and for a price the seller typed.
-  const priceState = (i: number) => (!pricesOn || (!draft.customerId && !draft.priceListId) || draft.lines[i]?.typed || resolved?.[i] ? undefined : resolution.isError && !checking ? 'failed' as const : 'checking' as const);
+  const priceState = (i: number) => (!pricesOn || sentLines || (!draft.customerId && !draft.priceListId) || draft.lines[i]?.typed || resolved?.[i] ? undefined : resolution.isError && !checking ? 'failed' as const : 'checking' as const);
   const unitPrices = useUnitPrices(draft, pricesOn, capabilityOn(me, 'retail', UNITS));
   // Issue #1022: the live floor check, debounced, one question per line at the price the sale would actually charge
   // (after price lists). Disabled offline: spec step 3, no message, the existing offline clash is unchanged.
@@ -287,7 +301,9 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
   const accountsOn = capabilityOn(me, 'retail', CUSTOMER_ACCOUNTS);
   const buyerRow = (customers.data ?? []).find((c) => c.id === draft.customerId);
   // Issue #1502: a customer on the sale is always said, by name or, while it is not known here, in words; the row never says None then.
-  const buyerName = buyerRow?.name ?? offlineCustomers.find((c) => c.id === draft.customerId)?.name ?? 'Chosen, name not loaded';
+  const buyerName = buyerRow?.name ?? offlineCustomers.find((c) => c.id === draft.customerId)?.name
+    // Added on this phone and not sent yet: named as it was typed.
+    ?? outbox.items.find((i) => draft.customerId !== '' && newItemRef(i) === draft.customerId)?.entry?.body.name?.toString() ?? 'Chosen, name not loaded';
   // A customer the read list does not hold (kept on this phone, not sent yet) is still in the choice, so it shows and can be taken off.
   const buyerNotListed = customers.data !== undefined && draft.customerId !== '' && !buyerRow;
   const buyers = buyerNotListed && customers.data ? [...customers.data, { id: draft.customerId, name: buyerName }] : customers.data;
@@ -633,7 +649,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
   };
 
   // No total is shown while a price in it is not known; the sale is held meanwhile (draftProblem).
-  const unpriced = shown.lines.some((_, i) => priceState(i) !== undefined || hasNoPrice(resolved?.[i]));
+  const unpriced = shown.lines.some((_, i) => priceState(i) !== undefined || (!sentLines && hasNoPrice(resolved?.[i])));
   const total = unpriced ? 0 : draftTotal(shown.lines);
   // Issue #1022: without the permission, a line below the floor blocks the sale and the button's press goes to it
   // (the price field is marked aria-invalid above); with the permission, it does not block, but needs one more
@@ -648,19 +664,12 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
     : !mayBelowCost && floorBadCount > 0
       ? `Fix the price on ${floorBadCount} line${floorBadCount === 1 ? '' : 's'}.`
       : null;
-  // Issue #1055, review of #1056: a line of a new item added on this phone that the server does not have yet. Online, such a
-  // sale is kept on the phone and goes after the item, never sent before it; a credit sale, which is never kept, waits.
-  // A sent one counts too until the next refresh brings the real item (review of #1056): its line still names the
-  // temporary id, which only the sale route resolves, and its stock and floor on this phone are not the server's.
-  const unsent = new Set(outbox.items.filter((i) => i.state !== 'discarded').map(newItemRef).filter((r): r is string => r !== undefined));
-  // A customer added on this phone and not sent yet counts the same (issue #1055, ADR-153).
-  const usesUnsent = !offlineMode && (draft.lines.some((l) => unsent.has(l.product.id ?? '')) || unsent.has(draft.customerId));
   // Kept on the phone, it is judged by the offline rules (a short stock is the server's clash, not a refusal here).
   // The server cannot check the floor of an item it does not have yet, so no floor check holds such a sale either.
   // The amount received is said under its own field once it is left or Record sale is pressed (issue #1153), never in the
   // form's note, so it does not flash on each key; it still holds the sale.
   const formProblem = (usesUnsent && draft.method === 'credit' ? UNSENT_CREDIT : null) ?? (usesUnsent ? null : floorProblem)
-    ?? (offlineMode || usesUnsent ? offlineProblem(draft, holdsAt(me, PRICE_OVERRIDE, branchId), reasonsAsked) : draftProblem(shown, pricing, accounts, reasonsAsked));
+    ?? (keptHere ? offlineProblem(draft, holdsAt(me, PRICE_OVERRIDE, branchId), reasonsAsked) : draftProblem(shown, pricing, accounts, reasonsAsked));
   const changeProblem = receivedProblem(draft.method, total, received);
   const cashGiven = readReceived(received);
   const problem = formProblem ?? changeProblem;
@@ -698,7 +707,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
     const reads = draft.lines.map((l) => l.readAt);
     if (resolved) reads.push(resolution.dataUpdatedAt ? new Date(resolution.dataUpdatedAt).toISOString() : undefined);
     const pricesAt = draft.sent ? draft.sent.pricesAt : oldestRead(reads);
-    if (offline) setDraft((d) => ({ ...d, sent: d.sent ?? { body, at, ...(pricesAt ? { pricesAt } : {}) } }));
+    if (offline) setDraft((d) => ({ ...d, sent: d.sent ?? { body, at, ...(pricesAt ? { pricesAt } : {}), lines: shown.lines } }));
     save.mutate({ body, at, pricesAt });
   };
   const send = () => sendWith(false);
@@ -777,7 +786,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
           return;
         }
         // A credit sale whose answer was lost is never kept on the phone: it is only tried again (ADR-067 decision 1).
-        if ((offlineMode || usesUnsent) && mayKeepOnPhone(draft.sent)) {
+        if (keptHere && mayKeepOnPhone(draft.sent)) {
           keep.mutate();
           return;
         }
@@ -847,7 +856,10 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
           Priced from the list {resolution.data.price_list}{resolution.data.origin === 'customer_group' ? ' (the customer group)' : resolution.data.origin === 'customer' ? ' (the customer)' : ''}.
         </p>
       )}
-      {pricesOn && !checking && !(canChooseList && listRefused(resolution.error)) && (resolution.error || unitPrices.failed) && (
+      {listsOn && usesUnsent && (
+        <p className="hint" role="status" data-testid="kept-prices">Something on this sale was added on this phone and is not sent yet. The sale is kept on this phone at the prices shown here, not at a price list.</p>
+      )}
+      {pricesOn && !locked && !checking && !(canChooseList && listRefused(resolution.error)) && (resolution.error || unitPrices.failed) && (
         <PricesNotRead error={resolution.error} onAgain={() => { if (resolution.error) void resolution.refetch(); if (unitPrices.failed) unitPrices.again(); }} />
       )}
       {shown.lines.length > 0 && <div className="line-cards">
@@ -863,12 +875,12 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
           fresh={fresh !== null && fresh.index === i ? fresh.n : undefined}
           slide={fresh !== null && fresh.index === i && fresh.created}
           onFlashed={() => setFresh(null)}
-          price={pricesOn ? { resolved: resolved?.[i], listName: resolution.data?.price_list, canOverride: holdsAt(me, PRICE_OVERRIDE, branchId), state: priceState(i) } : undefined}
-          offlinePrice={offlineMode ? { canType: holdsAt(me, PRICE_OVERRIDE, branchId) } : undefined}
+          price={pricesOn ? { resolved: sentLines && hasNoPrice(resolved?.[i]) ? undefined : resolved?.[i], listName: resolution.data?.price_list, canOverride: holdsAt(me, PRICE_OVERRIDE, branchId), state: priceState(i) } : undefined}
+          offlinePrice={keptHere ? { canType: holdsAt(me, PRICE_OVERRIDE, branchId) } : undefined}
           onQty={(v) => setLine(i, { qty: v })}
           onPrice={(v) => setLine(i, { price: v, typed: true })}
           onReason={(v) => setLine(i, { reason: v })}
-          onReset={() => (offlineMode ? setLine(i, { price: String(defaultPrice(l.product, l.unitId)), typed: false, reason: '' }) : setLine(i, { typed: false, reason: '' }))}
+          onReset={() => (keptHere ? setLine(i, { price: String(defaultPrice(l.product, l.unitId)), typed: false, reason: '' }) : setLine(i, { typed: false, reason: '' }))}
           onUnit={(unitId) => setUnit(i, unitId)}
           onRemove={() => setDraft((d) => ({ ...d, lines: d.lines.filter((_, n) => n !== i) }))}
           notes={entry.notes(`${l.product.id}-${i}`)}
@@ -951,14 +963,14 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
             <ChangePanel method={draft.method} total={total} text={received} onText={setReceived} showError={tried} />
           </FoldedRow>
         )}
-        {pricesOn && draft.method !== 'credit' && (
+        {listsOn && draft.method !== 'credit' && (
           <FoldedRow label="Customer" tour="sale-customer" disabled={locked} forced={customers.isError} value={draft.customerId ? buyerName : 'None'}>
             <CustomerPicker id="price-customer" label="Customer (optional): sets the price list" placeholder="No customer"
               customers={{ data: buyers, isError: customers.isError, refetch: customers.refetch }} value={draft.customerId} onChange={(customerId) => update({ customerId })} />
           </FoldedRow>
         )}
         {/* Issue #760: a name for the receipt of a sale paid now. */}
-        {!offlineMode && draft.method !== 'credit' && !(pricesOn && draft.customerId) && (
+        {!offlineMode && draft.method !== 'credit' && !(listsOn && draft.customerId) && (
           <FoldedRow label="Name on the receipt" disabled={locked} value={(draft.cashName ?? '').trim() || (draft.cashPhone ?? '').trim() || 'None'}>
             {(close) => <CashCustomerName name={draft.cashName ?? ''} phone={draft.cashPhone ?? ''} onChange={update} onDone={close} />}
           </FoldedRow>

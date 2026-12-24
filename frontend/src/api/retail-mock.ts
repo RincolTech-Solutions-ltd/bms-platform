@@ -592,7 +592,7 @@ export function createMockRetail(): RetailApi {
   };
 
   // Price lists, items and customer groups (ADR-033, issue #195); they answer 404 while the capability is off.
-  const { resolveFor, ...pricingApi } = createPricingMock({
+  const { resolveFor, listChosen, ...pricingApi } = createPricingMock({
     on: () => caps.value['price_lists'] === true,
     today, nextId, delay, run, refuse,
     customer: (id) => customers.find((c) => c.id === id),
@@ -1542,6 +1542,7 @@ export function createMockRetail(): RetailApi {
         l.unit_id ? (packs.get(l.product_id) ?? []).find((k) => k.active && k.unit_id === l.unit_id && Number(k.factor) > 0) : undefined;
       body.lines.forEach((l) => guard(branchId, l.product_id, Math.round(toMilli(l.qty) * Number(packOf(l)?.factor ?? '1'))));
       const priced = caps.value['price_lists'] === true;
+      if (priced) listChosen(body.price_list_id);
       // Customer accounts on: a credit sale names a buyer from the list and stays within the buyer's limit, judged on the resolved
       // total as the server does: the typed price, else the price list's for the piece or the pack, else the retail price.
       const estimate = body.lines.reduce((sum, l) => {
