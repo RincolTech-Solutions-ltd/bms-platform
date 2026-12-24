@@ -190,6 +190,12 @@ input[type='color']::-webkit-color-swatch {
   border-radius: var(--radius-control);
 }
 
+/* Firefox. A rule of its own: a browser drops a whole rule for one name it does not know. */
+input[type='color']::-moz-color-swatch {
+  border: 0;
+  border-radius: var(--radius-control);
+}
+
 fieldset {
   min-width: 0;
   margin: var(--space-4) 0;

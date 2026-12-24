@@ -309,7 +309,7 @@ body {
   --radius-control: 28px; /* a button, a one-line field, a chip, a tag, a count, a segmented control */
   --radius-container: 20px; /* a card, a folded row's box, an alert, a box for many lines of text, a menu, a picker */
   --radius-sheet: 24px; /* a sheet or a dialog */
-  --radius-plain: 8px; /* what is no control and no card: a table, a picture, a logo, a printed receipt */
+  --radius-plain: 8px; /* what is no control and no card: a table, a picture, a logo, the receipt on screen */
   --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.06);
   --shadow: 0 1px 3px rgba(16, 24, 40, 0.08), 0 1px 2px rgba(16, 24, 40, 0.04);
   --shadow-lg: 0 12px 32px -8px rgba(16, 24, 40, 0.18), 0 4px 8px -4px rgba(16, 24, 40, 0.06);

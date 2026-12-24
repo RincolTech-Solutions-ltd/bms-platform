@@ -131,7 +131,7 @@ async function targets(page: Page): Promise<Target[]> {
       }
       return false;
     };
-    return [...new Set([...document.querySelectorAll<HTMLElement>(`:is(main, .staff-bar, .sheet-panel, .tab-bar) :is(${tappable})`), ...labels])]
+    return [...new Set([...document.querySelectorAll<HTMLElement>(`:is(main, .staff-bar, .sheet-panel, .ip-screen, .tab-bar) :is(${tappable})`), ...labels])]
       .filter((el) => {
         const r = el.getBoundingClientRect();
         const style = getComputedStyle(el);
@@ -155,6 +155,9 @@ async function targets(page: Page): Promise<Target[]> {
         const control = el.matches('.row-list > li > .list-row, .row-list > .list-row') ? el.closest('.row-list')
           : el.matches('.ps-list > li > .ps-line') ? el.closest('.ps-list')
           : el.matches('.segmented > button, .stepper > *') ? el.parentElement
+          // The rows of the item search, and the Clear button laid over the end of its box; Back before the box is a target of its own.
+          : el.matches('.cb-list > [role="option"]') ? el.parentElement
+          : el.matches('.ip-box .sb-field > :is(input, .sb-clear)') ? el.parentElement?.querySelector('input')
             // The Clear and Filter of the search field, and the scan button of an item search (#1407), are the end of the field.
             : el.closest('.sb-one-row') ?? el.closest('.ip-field') ?? el.closest('.tab-bar');
         if (control && !groups.has(control)) groups.set(control, groups.size);
@@ -255,6 +258,26 @@ async function bars(page: Page) {
     };
   }), PRIMARY);
 }
+
+// The item search of a phone covers the page (issue #1521): Back, the box with Clear in its end, and the rows are measured on their own.
+describe.each([320, 412])('the item search at %ipx wide', (width) => {
+  it('keeps Back, the box and the rows 48 by 48px and 8px apart', async () => {
+    const page = await browser.newPage({ viewport: { width, height: PHONE.height }, hasTouch: true, isMobile: true });
+    await openLayout(page, 'layout/item-screen.html', page.locator('.ip-open'));
+    await page.locator('.ip-open').click();
+    await page.locator('.ip-screen input').fill('test');
+    await page.locator('.ip-screen .sb-clear').waitFor();
+    await page.locator('.ip-screen [role="option"]').first().waitFor();
+    await settle(page.locator('.ip-screen'));
+    const all = await targets(page);
+    const own = new Set(await page.locator('.ip-screen [data-measured]').evaluateAll((els) => els.map((el) => Number((el as HTMLElement).dataset.measured))));
+    const shown = all.filter((t) => own.has(t.index));
+    for (const name of ['ip-back', 'input', 'sb-clear', 'cb-option']) expect(shown.some((t) => t.name.includes(name)), name).toBe(true);
+    expect(shown.filter((t) => t.width < TAP - 0.5 || t.height < TAP - 0.5).map((t) => t.name)).toEqual([]);
+    expect(tooClose(shown).close).toEqual([]);
+    await page.close();
+  });
+});
 
 describe.each(SCREENS)('the buttons of $screen (#825)', ({ screen, ready, main, secondary, sized }) => {
   it('on a phone 412 by 900: every target 48 by 48px and 8px apart, the main action full width in the stuck bar', async () => {

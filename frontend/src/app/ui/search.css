@@ -18,7 +18,7 @@
 
 .sb-field:has(> .ip-back) {
   grid-template-columns: auto minmax(0, 1fr) auto;
-  column-gap: var(--space-1);
+  column-gap: var(--tap-gap);
 }
 
 .sb-field > input[type='search'] {

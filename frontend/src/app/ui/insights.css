@@ -392,7 +392,7 @@ line.iv-grid {
   width: 12px;
   height: 12px;
   margin-right: var(--space-1);
-  border-radius: var(--radius-plain);
+  border-radius: 0;
   vertical-align: -1px;
 }
 
@@ -466,6 +466,12 @@ line.iv-grid {
   padding: var(--space-3) var(--space-4);
   cursor: pointer;
   overflow-wrap: anywhere;
+  /* It fills the card, so its keyboard ring takes the corners of the card. */
+  border-radius: var(--radius-container);
+}
+
+.rp-report[open] > summary {
+  border-radius: var(--radius-container) var(--radius-container) 0 0;
 }
 
 .rp-report-head {

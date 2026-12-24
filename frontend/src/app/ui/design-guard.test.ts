@@ -377,14 +377,14 @@ describe('design guard, the rules the kit holds every screen to', () => {
   // stylesheet or inline style. 0 is a full width row of a list, 50% a dot or a round picture, inherit the box round it.
   const RADII = ['var(--radius-control)', 'var(--radius-container)', 'var(--radius-sheet)', 'var(--radius-plain)'];
   it.each(allStylesheets.map((f) => relative(SRC, f)))('%s takes every corner from the four corner tokens', (file) => {
-    const radii = [...code(file).matchAll(/border(?:-[a-z]+)*-radius:\s*([^;}]+)/g)]
+    const radii = [...code(file).matchAll(/border(?:-[a-z]+)*-radius\s*:\s*([^;}]+)/g)]
       // A box a few steps inside another takes its curve less the steps between them.
       .flatMap(([, v]) => (v as string).trim().replace(/calc\((var\(--radius-[a-z]+\)) - var\(--space-\d\)\)/g, '$1').split(/\s+/));
     expect(radii.filter((v) => ![...RADII, '0', '50%', 'inherit'].includes(v)), file).toEqual([]);
   });
 
   it.each(components.map((f) => relative(SRC, f)))('%s rounds no corner by a length of its own', (file) => {
-    const inline = [...code(file).matchAll(/border\w*Radius:\s*([^,}]+)/g)].map(([, v]) => (v as string).trim().replace(/^'|'$/g, ''));
+    const inline = [...code(file).matchAll(/border\w*Radius\s*:\s*([^,}]+)/g)].map(([, v]) => (v as string).trim().replace(/^'|'$/g, ''));
     expect(inline.filter((v) => !RADII.includes(v)), file).toEqual([]);
   });
 
@@ -393,10 +393,17 @@ describe('design guard, the rules the kit holds every screen to', () => {
     expect(tokens).toEqual([['--radius-control', '28px'], ['--radius-container', '20px'], ['--radius-sheet', '24px'], ['--radius-plain', '8px']]);
   });
 
+  // The page shown with no internet is drawn by the worker, which has no stylesheet to take a token from: it writes the value of one.
+  it('rounds the button of the offline page as every control', () => {
+    const value = code('app/theme.css').match(/--radius-control:\s*([^;]+);/)?.[1];
+    const page = readFileSync(join(SRC, '../public/offline-sw.js'), 'utf8');
+    expect([...page.matchAll(/border(?:-[a-z]+)*-radius\s*:\s*([^;}]+)/g)].map(([, v]) => (v as string).trim())).toEqual([value]);
+  });
+
   it('draws controls as pills, boxes softly rounded, and a sheet by its own token', () => {
     const at = (file: string, selector: string) => [...code(file).matchAll(/([^{}]+)\{([^{}]*)\}/g)]
       .filter(([, s]) => (s as string).split(/,(?![^(]*\))/).some((one) => one.trim() === selector))
-      .map(([, , body]) => (body as string).match(/border-radius:\s*([^;]+);/)?.[1]).filter(Boolean).at(-1);
+      .map(([, , body]) => (body as string).match(/border-radius\s*:\s*([^;]+);/)?.[1]).filter(Boolean).at(-1);
     for (const [file, selector] of [['buttons', 'button'], ['forms', 'select'], ['kit', '.segmented'], ['search', '.ip-open'], ['search', '.ip-field-beside'], ['feedback', '.badge'], ['navigation', '.side-menu-links a']] as const) {
       expect(at(`app/ui/${file}.css`, selector), selector).toBe('var(--radius-control)');
     }

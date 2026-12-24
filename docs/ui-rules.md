@@ -25,7 +25,7 @@ back to what opened it.
    - `--radius-container` (20px): a card, a folded row's box, a choice row, an alert, a box for many lines of text, a menu, a picker.
    - `--radius-sheet` (24px): a sheet or a dialog.
    - `--radius-plain` (8px): what is no control and no card, such as a table, a picture, a logo or the receipt on screen.
-   A full width row of a list is square inside its rounded box. A button inside a box (Scan, the camera, Clear) shares the
+   A full width row of a list is square inside its rounded box; a list of figures with no box round it rounds its two ends. A button inside a box (Scan, the camera, Clear) shares the
    outline of the box, and the focus ring goes round the whole box. A list of cards has no frame of its own round them.
 5. Content is left aligned. Only empty states and success states are centred.
 

@@ -1584,6 +1584,15 @@ th[scope='rowgroup'] .cat-head {
   cursor: pointer;
 }
 
+/* The line that opens a folded box fills it, so its keyboard ring takes the corners of the box: all four closed, the top two open. */
+:is(.rt-filters, .rt-groupby) > summary {
+  border-radius: var(--radius-container);
+}
+
+:is(.rt-filters, .rt-groupby)[open] > summary {
+  border-radius: var(--radius-container) var(--radius-container) 0 0;
+}
+
 .rt-filters-now {
   display: block;
   color: var(--color-text-muted);
@@ -1687,6 +1696,19 @@ th[scope='rowgroup'] .cat-head {
 
 .rt-item-row {
   cursor: default;
+}
+
+/* The rows of a list standing alone are its box: its ends are rounded, and the rows between stay square. */
+.rt-drill-list > li:first-child,
+.rt-drill-list > li:first-child > .list-row {
+  border-start-start-radius: var(--radius-container);
+  border-start-end-radius: var(--radius-container);
+}
+
+.rt-drill-list > li:last-child,
+.rt-drill-list > li:last-child > .list-row {
+  border-end-start-radius: var(--radius-container);
+  border-end-end-radius: var(--radius-container);
 }
 
 .rt-day-sales {
