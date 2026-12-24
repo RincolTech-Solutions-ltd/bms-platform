@@ -144,7 +144,7 @@ describe('what is sent', () => {
       await pickData('Who is the advance for?', 'Test Owner 01');
       type('advance-principal', '5000');
     }],
-    ['Buy stock', () => <RestockForm />, 'bought-on', /^Save the purchase/, 'purchased_on', 'createPurchase', async () => {
+    ['Buy stock', () => <RestockForm />, 'bought-on', 'Save the purchase', 'purchased_on', 'createPurchase', async () => {
       await pickItem('LED bulb 9W screw');
       type(`q-0-${branch}`, '2');
       // Issue #1045: the supplier comes last and is needed to save; the mock's first one.
