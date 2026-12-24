@@ -13,7 +13,7 @@ import { Note, Problem, Success, useSingleBranch } from '../retail/ui';
 import { ListReader, LoanDraftList, useSetupHelper } from '../setup-helper/setup-helper';
 import { fromLoanDraft, loansCsv, needsConfirming, type LoanEdit } from '../setup-helper/setup-helper-state';
 import { IMPORT_COLUMNS, IMPORT_TEMPLATE, canBringIn } from './existing-loans-state';
-import { NoAccess } from '../../../app/ui/EmptyState';
+import { RefusedPage, lendingOff } from '../switched-off';
 
 // Import existing loans from a CSV file (issue #466, FR-EXL-06, ADR-071), on the pattern of the item import (#146): download
 // the template, choose or paste the file, check it (nothing is saved), read what would come in, what is skipped and what is
@@ -116,14 +116,7 @@ export function ExistingLoansImport({ api = existingLoans, helperApi = setupHelp
       setDone(null);
     });
   };
-  if (!canBringIn(me)) {
-    return (
-      <main className="rt ln">
-        <h1>Import existing loans</h1>
-        <NoAccess />
-      </main>
-    );
-  }
+  if (!canBringIn(me)) return <RefusedPage title="Import existing loans" off={lendingOff(me, canBringIn)} className="rt ln" />;
   return (
     <main className="rt ln">
       <h1>Import existing loans</h1>

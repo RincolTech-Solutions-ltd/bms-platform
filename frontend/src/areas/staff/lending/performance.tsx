@@ -8,7 +8,6 @@ import {
   type LendingStatement,
   type PortfolioCard,
 } from '../../../api/lending-performance';
-import { NoAccess } from '../../../app/ui/EmptyState';
 import { ExportButton } from '../../../app/ui/ExportButton';
 import { HelpTip } from '../../../app/ui/HelpTip';
 import { ListRow, RowList } from '../../../app/ui/ListRow';
@@ -40,6 +39,7 @@ import {
   type Level,
 } from './performance-state';
 import { Amounts } from '../../../components/Amounts';
+import { RefusedPage, lendingOff } from '../switched-off';
 
 // How my lending is doing (issue #1256, ADR-199, FR-INS-12 to FR-INS-15): the lending counterpart of the shop's Business
 // evaluation (#1248). At the top one card per branch and the branches together (Your branch for a person of one branch), each
@@ -333,14 +333,7 @@ function MadeSoFar({ focus }: { focus: string | null }) {
 export function LendingPerformancePage() {
   const { me } = useStaff();
   const [focus, setFocus] = useState<string | null>(null);
-  if (!showPerformance(me)) {
-    return (
-      <main className="rt ln">
-        <h1>How my lending is doing</h1>
-        <NoAccess />
-      </main>
-    );
-  }
+  if (!showPerformance(me)) return <RefusedPage title="How my lending is doing" off={lendingOff(me, showPerformance)} className="rt ln" />;
   return (
     <main className="rt ln lp">
       <div className="page-header">

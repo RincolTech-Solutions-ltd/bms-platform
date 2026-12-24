@@ -16,6 +16,7 @@ import { SlowMoverSetting } from './slow-movers';
 import { Gate, Problem, changeFailureText, reloadIfStale, useToast } from './ui';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { Hint } from '../../../app/ui/Hint';
+import { useHashSection } from '../../../app/ui/useHashSection';
 import { AboutApp } from '../../../app/about';
 
 // Retail settings (ADR-033, trade slice 2, issue #192; issue #424, ADR-092): the administrator says what kind of business this
@@ -59,7 +60,7 @@ export function FlagList({ draft, saved, disabled, onToggle }: { draft: Draft; s
   return (
     <ul className="stack" aria-label="Features" data-tour="retail-capabilities">
       {CAPABILITIES.map((c) => (
-        <li key={c.key} className="rt-card" data-tour={`retail-cap-${c.key}`}>
+        <li key={c.key} id={`cap-${c.key}`} className="rt-card" data-tour={`retail-cap-${c.key}`}>
           <label>
             <input type="checkbox" checked={draft.flags[c.key]} disabled={disabled} onChange={(e) => onToggle(c.key, e.target.checked)} />
             <span>
@@ -262,6 +263,8 @@ export function LowStockLevelSetting({ read, onSaved }: { read: CapabilitiesRead
 export function RetailSettings() {
   const read = useQuery({ queryKey: ['retail', 'capabilities'], queryFn: () => retail.capabilities() });
   const { show, toast } = useToast();
+  // A page that is switched off links to its own switch here (issue #1412): #cap-returns.
+  useHashSection(read.data !== undefined);
   return (
     <Gate screen="settings" title="Retail settings">
       {toast}

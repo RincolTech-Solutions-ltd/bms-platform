@@ -43,7 +43,9 @@ describe('capabilities off: the retail menu is today\'s', () => {
     expect(screens).not.toContain('inTransit');
     expect(canUse(admin, 'stockByLocation')).toBe(false);
     expect(canUse(admin, 'inTransit')).toBe(false);
-    expect(page(admin, <Gate screen="inTransit" title="On the way"><p>SECRET</p></Gate>)).toContain('You do not have access');
+    const html = page(admin, <Gate screen="inTransit" title="On the way"><p>SECRET</p></Gate>);
+    expect(html).toContain('switched off for this business');
+    expect(html).not.toContain('SECRET');
   });
 
   it('offers each screen with its own capability and the permission to move stock, and a seller sees neither', () => {

@@ -17,9 +17,9 @@ import { showDate } from './transfers';
 import { Gate, Problem, money, useBranchName, useIsPhone, useToast } from './ui';
 import { AddButton, BranchLink, ItemLink, ScreenLink } from './screen-link';
 import { ListFoot, ListPending, RecordHeader, RecordLines, chipsFor } from './phone-list';
-import { NoAccess } from '../../../app/ui/EmptyState';
 import { Hint } from '../../../app/ui/Hint';
 import { Amounts } from '../../../components/Amounts';
+import { RetailRefused } from '../switched-off';
 
 // Supplier invoices (the purchasing capability, ADR-033, issue #198), which the supplier's paper calls a bill: the list, found by
 // our number, the supplier's invoice number or the supplier's name, and one invoice with the goods it bills, what was paid and what
@@ -209,14 +209,7 @@ export function SupplierBillPage() {
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
     },
   });
-  if (!allowed) {
-    return (
-      <main className="rt">
-        <h1>Supplier invoice</h1>
-        <NoAccess />
-      </main>
-    );
-  }
+  if (!allowed) return <RetailRefused title="Supplier invoice" screen="supplierBills" />;
   const b = bill.data;
   return (
     <main className="rt rt-wide">

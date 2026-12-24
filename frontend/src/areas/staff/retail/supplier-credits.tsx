@@ -15,9 +15,9 @@ import { Facts, MoreButton, ReasonPanel, StatusBadge, SupplierOwed, useActionKey
 import { showDate } from './transfers';
 import { Gate, Problem, money, useBranchName, useToast } from './ui';
 import { BranchLink, ItemLink } from './screen-link';
-import { NoAccess } from '../../../app/ui/EmptyState';
 import { Hint } from '../../../app/ui/Hint';
 import { Amounts } from '../../../components/Amounts';
+import { RetailRefused } from '../switched-off';
 
 // Supplier credit notes (the purchasing capability, issue #199): goods sent back to a supplier, or money the supplier takes off an
 // invoice. The list, found by our number, the supplier's credit note number or the supplier, and one credit note with its lines. A
@@ -153,14 +153,7 @@ export function SupplierCreditPage() {
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
     },
   });
-  if (!allowed) {
-    return (
-      <main className="rt">
-        <h1>Supplier credit note</h1>
-        <NoAccess />
-      </main>
-    );
-  }
+  if (!allowed) return <RetailRefused title="Supplier credit note" screen="supplierCredits" />;
   const c = credit.data;
   return (
     <main className="rt rt-wide">

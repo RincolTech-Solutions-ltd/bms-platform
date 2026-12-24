@@ -16,10 +16,10 @@ import { canBringIn, emptyDraft, emptyRepayment, fieldOrder, goLiveWords, onScre
 import { SelectField, TextField, useFormErrors, type FormErrors } from './form-fields';
 import { money, words } from './loan-state';
 import { MemberPicker } from './member-picker';
-import { NoAccess } from '../../../app/ui/EmptyState';
 import { Hint } from '../../../app/ui/Hint';
 import { showsEmptyChoice } from '../../../app/ui/EmptyChoice';
 import { Amounts } from '../../../components/Amounts';
+import { Refused, lendingOff } from '../switched-off';
 
 // Record an existing loan (issue #466, FR-EXL-01 to FR-EXL-04, ADR-071), for a business moving off a paper register: the
 // member, the product, the amount lent, the real date it was given out, the term, the product's rate or the amount the
@@ -180,6 +180,8 @@ export function ExistingLoanForm({ api = existingLoans, note }: { api?: Existing
     return () => clearTimeout(timer);
   }, [answer]);
   const unread = readable !== answer;
+  // Figures changed after a check, or while it was out, take its answer away: said, so nobody wonders where Record went.
+  const changed = checked !== null && !current && !check.isPending && !check.isError;
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setTried(true);
@@ -231,6 +233,8 @@ export function ExistingLoanForm({ api = existingLoans, note }: { api?: Existing
         </Success>
       )}
       <ActionBar className="mf-actionbar">
+        {/* Issue #1412: beside Check, so it is on the screen wherever the changed box is. */}
+        <p role="status" className={changed ? 'mf-changed' : 'visually-hidden'}>{changed && 'The figures changed. Check again.'}</p>
         <BusyButton busy={check.isPending} type="submit" className={current ? undefined : 'rt-primary'} data-tour="existing-check">Check</BusyButton>
       </ActionBar>
     </form>
@@ -290,7 +294,7 @@ export function ExistingLoansPage({ api = existingLoans }: { api?: ExistingLoans
     <main className="rt ln">
       {phone ? <ReportHead title="Existing loans" /> : <h1>Existing loans</h1>}
       {!canBringIn(me) ? (
-        <NoAccess />
+        <Refused off={lendingOff(me, canBringIn)} />
       ) : (
         <>
           {!phone && note}

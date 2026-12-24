@@ -24,11 +24,11 @@ import { BRANCH_ROLES, branchesWhere, canSeeProfit, canUse, capabilityOn, sellin
 import { keptWords } from './orders-state';
 import { stockWarning } from './sale-state';
 import { icons } from '../../../components/icons';
-import { NoAccess } from '../../../app/ui/EmptyState';
 import { newItemsOf, searchSaved, withAdded } from '../../../offline/catalogue';
 import { useCatalogue, useOffline, useOnline, useOutbox } from '../../../offline/offline-context';
 import { useIsPhone } from '../../../components/side-menu';
 import { filterItems, otherNameMatched, warmItems } from '../../../app/ui/itemFilter';
+import { RefusedPage, retailOff } from '../switched-off';
 
 // Shared pieces of the retail screens. Phone first: one column, 44px tap targets, labels on every
 // input, a visible focus ring, and state shown in words as well as colour.
@@ -148,14 +148,8 @@ export function Problem({ error }: { error: unknown }) {
 export function Gate({ screen, title, children, wide, quietTitle = false, head, small = false }: { screen: RetailScreen; title: string; children: ReactNode; wide?: boolean; /** The title for a screen reader only, where the tab under the list names the screen (issue #1395). */ quietTitle?: boolean; /** A report on a phone: what stands beside its title, the days and Filter (issue #1410). */ head?: ReactNode; /** A form on a phone: its title in the one small row of a report's, so its first box is on the first screen (issue #1407). */ small?: boolean }) {
   const { me } = useStaff();
   const phone = useIsPhone();
-  if (!canUse(me, screen)) {
-    return (
-      <main className="rt">
-        <h1>{title}</h1>
-        <NoAccess />
-      </main>
-    );
-  }
+  const off = retailOff(me, screen);
+  if (off || !canUse(me, screen)) return <RefusedPage title={title} off={off} />;
   return (
     <main className={wide ? 'rt rt-wide' : 'rt'}>
       {/* Issue #1159: a report's small icon buttons (Group by) go to the period picker's days line, wherever they are drawn. */}

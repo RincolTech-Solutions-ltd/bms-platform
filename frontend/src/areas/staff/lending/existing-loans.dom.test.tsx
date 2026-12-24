@@ -186,11 +186,36 @@ describe('recording an existing loan', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Check' }).getAttribute('aria-busy')).toBeNull());
     expect(screen.queryByText('What it would be')).toBeNull();
     expect(screen.queryByRole('button', { name: /Record and send/ })).toBeNull();
+    // Issue #1412: and the form says why there is no answer.
+    const why = screen.getByText('The figures changed. Check again.');
+    expect(why.getAttribute('role')).toBe('status');
     // Put back, they are the figures that were checked.
     type(/^Amount lent/, '1,200,000');
+    expect(screen.queryByText('The figures changed. Check again.')).toBeNull();
     fireEvent.click(await recordReady());
     await screen.findByText(/Recorded LN000101/);
     expect(vi.mocked(api.record).mock.calls[0]?.[0]).toEqual(vi.mocked(api.check).mock.calls[0]?.[0]);
+  });
+
+  it('says the figures changed until they are checked again, never over a check that failed (issue #1412)', async () => {
+    const check = vi.fn(async () => preview);
+    mount(<ExistingLoanForm api={fakeApi({ check })} />);
+    await fillTheLoan();
+    const said = () => screen.queryByText('The figures changed. Check again.');
+    expect(said()).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }));
+    await screen.findByText('What it would be');
+    expect(said()).toBeNull();
+    type(/^Amount lent/, '9,000,000');
+    expect(said()).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }));
+    await screen.findByText('What it would be');
+    expect(said()).toBeNull();
+    check.mockRejectedValueOnce(new ExistingLoanError('Refused.', 422, 'validation', { principal_minor: 'Too much.' }));
+    type(/^Amount lent/, '8,000,000');
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }));
+    await screen.findByText('Too much.');
+    expect(said()).toBeNull();
   });
 
   it('takes what the server said of a repayment away with it, and leaves the words of the others where they were', async () => {

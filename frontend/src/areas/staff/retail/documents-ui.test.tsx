@@ -41,8 +41,8 @@ const noop = () => undefined;
 
 describe('the pages are closed unless the feature is on', () => {
   it('refuses the documents and quotations pages while the feature is off, and to a seller while it is on', () => {
-    expect(page(mockMe('admin'), <DocumentsPage />)).toContain('You do not have access');
-    expect(page(mockMe('admin'), <QuotationsPage />)).toContain('You do not have access');
+    expect(page(mockMe('admin'), <DocumentsPage />)).toContain('switched off for this business');
+    expect(page(mockMe('admin'), <QuotationsPage />)).toContain('switched off for this business');
     expect(page(seller, <DocumentsPage />)).toContain('You do not have access');
     expect(page(seller, <QuotationsPage />)).toContain('You do not have access');
   });

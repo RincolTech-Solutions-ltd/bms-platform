@@ -7,7 +7,7 @@ import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { retail, type SupplierPayment } from '../../../api/retail';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { SkeletonList } from '../../../components/states';
-import { useStaff } from '../context';
+import { useOptionalStaff, useStaff } from '../context';
 import { PAYABLE_MANAGE, canUse, holdsAt } from './permissions';
 import { methodWords } from './payables-state';
 import { Facts, MoreButton, ReasonPanel, StatusBadge, SupplierOwed, useActionKeys, useCursorList } from './purchasing-ui';
@@ -16,8 +16,8 @@ import { WORDS } from '../../../app/glossary';
 import { Gate, Problem, Money, useBranchName, useIsPhone, useToast } from './ui';
 import { AddButton, BranchLink, ScreenLink } from './screen-link';
 import { ListFoot, ListPending, RecordHeader, RecordLines, chipsFor } from './phone-list';
-import { NoAccess } from '../../../app/ui/EmptyState';
 import { Hint } from '../../../app/ui/Hint';
+import { RetailRefused } from '../switched-off';
 
 // Supplier payments (the purchasing capability, ADR-033, issue #198): the money paid to suppliers, newest first, and one payment with
 // what it cleared. A payment pays supplier invoices and credit restocks (stock bought on credit in Restock), oldest first or as
@@ -119,6 +119,9 @@ export function SupplierPaymentsPage() {
 
 /** One payment: facts and what it cleared, invoice by invoice. */
 export function SupplierPaymentView({ payment, nameOf, payable }: { payment: SupplierPayment; nameOf: (branchId: string | undefined) => string; payable?: boolean }) {
+  // What was paid while purchase orders were on keeps its number; its page is switched off with them (issue #1412).
+  const me = useOptionalStaff()?.me;
+  const openBills = !me || canUse(me, 'supplierBills');
   return (
     <section aria-label="Supplier payment" data-testid="supplier-payment" data-tour="payment-summary">
       <h2>{payment.payment_no} <StatusBadge words={PAYMENT_STATUS[payment.status ?? ''] ?? (payment.status ?? '')} warn={payment.status === 'reversed'} /></h2>
@@ -144,7 +147,7 @@ export function SupplierPaymentView({ payment, nameOf, payable }: { payment: Sup
             {(payment.allocations ?? []).map((a, i) => (
               <tr key={a.bill_id ?? a.purchase_id ?? i}>
                 <td>
-                  {a.bill_id ? (
+                  {a.bill_id && !openBills ? a.bill_no : a.bill_id ? (
                     <Link to="/staff/retail/supplier-bills/$billId" params={{ billId: a.bill_id }}>{a.bill_no}</Link>
                   ) : (
                     <>Stock bought on credit {a.purchase_no}</>
@@ -181,14 +184,7 @@ export function SupplierPaymentPage() {
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
     },
   });
-  if (!allowed) {
-    return (
-      <main className="rt">
-        <h1>Supplier payment</h1>
-        <NoAccess />
-      </main>
-    );
-  }
+  if (!allowed) return <RetailRefused title="Supplier payment" screen="supplierPayments" />;
   const p = payment.data;
   return (
     <main className="rt rt-wide">

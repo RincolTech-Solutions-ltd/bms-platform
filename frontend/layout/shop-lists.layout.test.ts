@@ -117,14 +117,32 @@ it.each([412, 360])('opens a customer in a sheet that fits %ipx, with the calls,
   await page.close();
 });
 
-it.each(['documents', 'purchases', 'bills'])('stands the title clear of the bar where a page may not be opened, still at the top: %s', async (list) => {
-  const page = await browser.newPage({ viewport: { width: 360, height: 760 }, hasTouch: true, isMobile: true });
-  await openLayout(page, `layout/shop-lists.html?page=${list}&access=none`, page.getByText('You do not have access to this page'));
-  const title = await page.getByRole('heading', { level: 1 }).boundingBox();
+it.each(['documents', 'purchases', 'bills', 'return', 'receive'])('says a switched off page is off, its title clear of the bar and still at the top, with the way to switch it on: %s (issue #1412)', async (list) => {
+  for (const [width, height] of [[412, 915], [360, 760]] as const) {
+    const page = await browser.newPage({ viewport: { width, height }, hasTouch: true, isMobile: true });
+    await openLayout(page, `layout/shop-lists.html?page=${list}&access=none`, page.getByText(/ switched off for this business\.$/));
+    expect(await page.getByText('You do not have access').count()).toBe(0);
+    const title = await page.getByRole('heading', { level: 1 }).boundingBox();
+    const bar = await page.locator('.staff-bar').boundingBox();
+    const gap = (title?.y ?? 0) - ((bar?.y ?? 0) + (bar?.height ?? 0));
+    expect(gap).toBeGreaterThanOrEqual(8);
+    expect(gap).toBeLessThanOrEqual(24);
+    expect(title?.height ?? 0, 'one small row').toBeLessThanOrEqual(48);
+    const button = await page.getByRole('link', { name: 'Switch them on in Retail settings' }).boundingBox();
+    expect(button?.height ?? 0).toBeGreaterThanOrEqual(47.5);
+    expect((button?.x ?? 0) + (button?.width ?? 0)).toBeLessThanOrEqual(width);
+    await page.close();
+  }
+});
+
+it.each([[412, 915], [360, 760]])('lands on the switch the button named, clear of the bar, in Retail settings at %i by %i (issue #1412)', async (width, height) => {
+  const page = await browser.newPage({ viewport: { width, height }, hasTouch: true, isMobile: true });
+  await openLayout(page, 'layout/shop-lists.html?page=settings&access=none#cap-returns', page.locator('#cap-returns'));
+  await expect.poll(() => page.evaluate(() => document.activeElement?.closest('li')?.id)).toBe('cap-returns');
+  const row = await page.locator('#cap-returns').boundingBox();
   const bar = await page.locator('.staff-bar').boundingBox();
-  const gap = (title?.y ?? 0) - ((bar?.y ?? 0) + (bar?.height ?? 0));
-  expect(gap).toBeGreaterThanOrEqual(8);
-  expect(gap).toBeLessThanOrEqual(24);
+  expect(row?.y ?? 0).toBeGreaterThanOrEqual((bar?.y ?? 0) + (bar?.height ?? 0));
+  expect((row?.y ?? 0) + (row?.height ?? 0)).toBeLessThanOrEqual((await page.locator('.tab-bar').boundingBox())?.y ?? 0);
   await page.close();
 });
 

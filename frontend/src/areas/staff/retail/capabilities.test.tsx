@@ -160,8 +160,8 @@ describe('menus and screens follow the capabilities (ADR-033)', () => {
           </StaffContext.Provider>
         </QueryClientProvider>,
       );
-    expect(page(admin([]))).toContain('You do not have access');
-    expect(page(admin(['branch_roles']))).not.toContain('You do not have access');
+    expect(page(admin([]))).toContain('switched off for this business');
+    expect(page(admin(['branch_roles']))).not.toContain('switched off');
   });
 });
 
@@ -321,8 +321,8 @@ describe('purchasing follows its capability', () => {
         </QueryClientProvider>,
       );
     for (const node of [<PurchaseOrdersPage key="o" />, <GoodsReceivedPage key="g" />, <SupplierBillsPage key="b" />, <LandedCostsPage key="l" />, <SupplierCreditsPage key="c" />]) {
-      expect(page(admin([]), node)).toContain('You do not have access');
-      expect(page(admin(undefined), node)).toContain('You do not have access');
+      expect(page(admin([]), node)).toContain('switched off for this business');
+      expect(page(admin(undefined), node)).toContain('switched off for this business');
     }
     // Issue #557: paying suppliers and what is owed open without the capability, and still need the payables permission.
     for (const screen of ['supplierPayments', 'supplierPayables'] as const) {

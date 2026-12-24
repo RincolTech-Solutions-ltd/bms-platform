@@ -41,8 +41,8 @@ const item: PriceListItem = {
 
 describe('the pages are closed unless the feature is on and the user may manage lists', () => {
   it('refuses the price lists and customer groups pages while the feature is off', () => {
-    expect(page(mockMe('admin'), <PriceLists />)).toContain('You do not have access');
-    expect(page(mockMe('admin'), <CustomerGroups />)).toContain('You do not have access');
+    expect(page(mockMe('admin'), <PriceLists />)).toContain('switched off for this business');
+    expect(page(mockMe('admin'), <CustomerGroups />)).toContain('switched off for this business');
   });
 
   it('refuses a seller who holds no list permission, even with the feature on', () => {

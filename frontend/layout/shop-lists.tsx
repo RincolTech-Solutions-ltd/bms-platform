@@ -15,6 +15,8 @@ import { BuyersPage } from '../src/areas/staff/retail/catalogue-people';
 import { ProductsPage } from '../src/areas/staff/retail/catalogue-products';
 import { DocumentsPage } from '../src/areas/staff/retail/documents';
 import { BlindRoute } from '../src/areas/staff/retail/goods-receive';
+import { MorePage } from '../src/areas/staff/tab-pages';
+import { RetailSettings } from '../src/areas/staff/retail/settings';
 import { GoodsReceivedPage } from '../src/areas/staff/retail/goods-received';
 import { OrdersPage } from '../src/areas/staff/retail/orders';
 import { PurchaseOrdersPage } from '../src/areas/staff/retail/purchase-orders';
@@ -107,6 +109,7 @@ client.setQueryData(['retail', 'suppliers'], ['pay', 'receive'].includes(query.g
 client.setQueryData(['retail', 'stock', shop, '', false], products(count).map(({ id, ...p }) => ({ ...p, product_id: id })));
 client.setQueryData(['retail', 'stocktakes', 'unfinished', shop], []);
 client.setQueryData(['retail', 'price-lists'], []);
+client.setQueryData(['retail', 'capabilities'], { capabilities: { profile: 'shops' }, version: 1 });
 client.setQueryData(ASK_STATUS_KEY, { enabled: true, revision: 'layout' });
 client.setQueryData(['app-config'], { tenantHostPattern: '{slug}.0.0.1', platformHost: 'localhost' });
 client.setQueryData(['branding'], { display_name: 'Test Traders', logo_url: null });
@@ -150,6 +153,8 @@ const PAGES: Record<string, { path: string; page: ReactElement }> = {
   help: { path: '/staff/help', page: <HowDoIPage /> },
   answer: { path: '/staff/help/record-a-sale', page: <ArticleView articleId="record-a-sale" /> },
   bills: { path: '/staff/retail/supplier-bills', page: <SupplierBillsPage /> },
+  more: { path: '/staff/more', page: <MorePage /> },
+  settings: { path: '/staff/retail/settings', page: <RetailSettings /> },
 };
 const { path, page } = PAGES[query.get('page') ?? 'items'] as { path: string; page: ReactElement };
 

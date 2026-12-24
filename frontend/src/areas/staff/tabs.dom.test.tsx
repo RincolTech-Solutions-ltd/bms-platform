@@ -19,6 +19,7 @@ import { SCREENS, needsOf } from './retail/permissions';
 import { StaffBar, StaffSideNav } from './route';
 import { MoneyPage, MorePage } from './tab-pages';
 import { StaffTabBar, currentTab, moneyLinks, moneyShortcuts, staffTabs } from './tabs';
+import { staffMenu } from './menu';
 
 // The bottom tabs on a phone (issue #539): Sell, My stock, Retail, Money and More, the ones the session may use, with the current one
 // marked for the eye and for a screen reader, a badge only for items low on stock, no tabs from 720px, no menu button below it, and
@@ -536,19 +537,19 @@ describe('the tabs and their pages, read from /me (issue #539)', () => {
     expect(savings.map((l) => l.hint)).toEqual(["The shop's money set aside each day", 'Deposits and withdrawals of lending members']);
   });
 
-  it('More lists the areas the session may open, under Shop and Lending for a business with both, and signs out', () => {
+  it('More lists the areas the session may open, under the headings of the menu, and signs out (issue #1412)', () => {
     const signOut = vi.fn();
     const both = { ...admin, permissions: [...(admin.permissions ?? []), 'lending.loans.read', 'core.approvals.read'], modules: ['retail', 'lending'] } as Me;
+    const groups = staffMenu(both, { sells: true }).filter((g) => g.label && g.links.length > 0).map((g) => g.label);
+    expect(groups).toEqual(expect.arrayContaining(['Today', 'Stock', 'Money', 'Lending', 'Business']));
     page(both, <MorePage />, signOut);
-    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['Shop', 'Lending', 'Business', 'You', 'About']);
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([...groups, 'Messages', 'You', 'About']);
     // The About row is the last thing on More (#1097, FR-TEN-13): the version line, "(dev build)" in a test build.
     expect(within(screen.getByRole('region', { name: 'About this app' })).getByText('Version 0.1.0 (dev build)')).toBeTruthy();
-    // The menu's order (FR-UXN-04, #544, #564): Home first, then Shop and Lending, then the other shared areas, Approvals among them
-    // since it sits in Today after the shop's rows.
     const lists = screen.getAllByRole('list').map((l) => l.getAttribute('aria-label'));
-    expect(lists.slice(0, 4)).toEqual(['Start', 'Shop', 'Lending', 'Business']);
+    expect(lists.slice(0, groups.length + 2)).toEqual(['Start', ...groups, 'Messages']);
     expect(within(screen.getByRole('list', { name: 'Start' })).getAllByRole('link').map((a) => a.querySelector('.list-row-title')?.firstChild?.textContent)).toEqual(['Home', 'How do I?']);
-    expect(within(screen.getByRole('list', { name: 'Business' })).getByRole('link', { name: 'Approvals' })).toBeTruthy();
+    expect(within(screen.getByRole('list', { name: 'Today' })).getByRole('link', { name: 'Approvals' })).toBeTruthy();
     expect(within(screen.getByRole('list', { name: 'Business' })).queryByRole('link', { name: 'Home' })).toBeNull();
     expect(within(screen.getByRole('list', { name: 'Lending' })).getByRole('link', { name: 'Loans' })).toBeTruthy();
     expect(within(screen.getByRole('list', { name: 'Business' })).getByRole('link', { name: 'Business set-up' })).toBeTruthy();
@@ -556,7 +557,7 @@ describe('the tabs and their pages, read from /me (issue #539)', () => {
     expect(signOut).toHaveBeenCalledTimes(1);
     cleanup();
     page(seller, <MorePage />, signOut);
-    const links = within(screen.getByRole('list', { name: 'Areas' })).getAllByRole('link').map((a) => a.querySelector('.list-row-title')?.textContent);
+    const links = screen.getAllByRole('list').flatMap((l) => within(l).queryAllByRole('link')).map((a) => a.querySelector('.list-row-title')?.textContent);
     expect(links).toContain('Retail');
     expect(links).not.toContain('Business set-up');
     expect(links).not.toContain('Staff');

@@ -6,7 +6,8 @@ import { SmsError, sms, type SmsImportResult, type SmsOptOut } from '../../../ap
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { Highlight, NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
-import { useStaff } from '../context';
+import { useOptionalStaff, useStaff } from '../context';
+import { showSavings } from '../lending/savings-permissions';
 import { LiftConfirm } from './lift';
 import { mayManageSettings, mayReadNotifications } from './state';
 import { NoAccess } from '../../../app/ui/EmptyState';
@@ -47,6 +48,9 @@ export function OptOutRows({ items, term, canManage, busy, onRemove }: {
   busy: boolean;
   onRemove: (item: SmsOptOut) => void;
 }) {
+  // No link to a page that would not open (issue #1412): the member's savings need lending on and the right to read them.
+  const me = useOptionalStaff()?.me;
+  const openMembers = !me || showSavings(me);
   if (items.length === 0) return <p className="empty-state">Nobody is on the list.</p>;
   return (
     <div className="table-wrap">
@@ -66,7 +70,7 @@ export function OptOutRows({ items, term, canManage, busy, onRemove }: {
             <tr key={i.id}>
               <td>
                 {KIND_WORDS[i.kind] ?? i.kind}
-                {i.member_id && (
+                {i.member_id && openMembers && (
                   <>
                     {' '}
                     <Link to="/staff/lending/members/$memberId/savings" params={{ memberId: i.member_id }}>Open the member</Link>

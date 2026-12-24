@@ -5,7 +5,6 @@ import type { Loan } from '../../../api/lending';
 import { asFormError } from '../../../api/lending-forms';
 import { useApplicationsApi, useMembersApi } from '../../../api/lending-context';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
-import { NoAccess } from '../../../app/ui/EmptyState';
 import { exponentOf } from '../../../components/money';
 import { useStaff } from '../context';
 import { Problem } from '../retail/ui';
@@ -19,6 +18,7 @@ import { currencyOf, money } from './loan-state';
 import { holds, MEMBERS_READ } from './member-permissions';
 import { applicationSteps } from './permissions';
 import { Amounts } from '../../../components/Amounts';
+import { StepRefused } from './step-refused';
 
 // Appraise an application (issue #280 slice 4, FR-ORG-04, FR-ORG-05): the member's income and what they already pay each month,
 // and notes from the visit. The server scores the loan with the business's weights, looks at the member's other loans, the loans
@@ -109,7 +109,7 @@ export function AppraiseBody({ loanId }: { loanId: string }) {
     <LendingGate title={borrowerOf(l, 'Appraise')}>
       {loan.isPending && <p className="loading">Loading the application</p>}
       <Problem error={loan.error} />
-      {l && (applicationSteps(me, l).includes('appraise') ? <AppraiseForm loan={l} /> : <NoAccess what="appraise this application" />)}
+      {l && (applicationSteps(me, l).includes('appraise') ? <AppraiseForm loan={l} /> : <StepRefused loan={l} step="appraise" what="appraise this application" />)}
     </LendingGate>
   );
 }

@@ -11,6 +11,8 @@ import { EmptyState, SkeletonList } from '../../components/states';
 import { useOptionalStaff, useStaff } from './context';
 import { BusyButton } from '../../app/ui/BusyButton';
 import { useCollateralApi, useMembersApi } from '../../api/lending-context';
+import { showCollateral } from './lending/member-permissions';
+import { showLending } from './lending/permissions';
 import { custodyWords, typeWords } from './lending/collateral-state';
 import { money as lendingMoney } from './lending/loan-state';
 import { Hint } from '../../app/ui/Hint';
@@ -78,8 +80,10 @@ export function What({ item }: { item: Approval }) {
   );
 }
 
-function Row({ item, id }: { item: Approval; id: string }) {
+export function Row({ item, id }: { item: Approval; id: string }) {
   const online = useOnline();
+  // No link to a page that would not open: the loan and the item need lending on and the right to read them (issue #1412).
+  const me = useOptionalStaff()?.me;
   const queryClient = useQueryClient();
   const [note, setNote] = useState('');
   const [message, setMessage] = useState<string | null>(null);
@@ -112,7 +116,7 @@ function Row({ item, id }: { item: Approval; id: string }) {
       <td data-label="Action">
         <What item={item} />
         {item.checker_notice && <p className="hint" role="note"><strong>{item.checker_notice}</strong></p>}
-        {['loan_bring_in', 'loan_bring_in_reversal', 'charge_waiver', 'loan_renewal'].includes(item.action_type ?? '') && item.subject_id && (
+        {['loan_bring_in', 'loan_bring_in_reversal', 'charge_waiver', 'loan_renewal'].includes(item.action_type ?? '') && item.subject_id && (!me || showLending(me)) && (
           <>
             {' '}
             <Link to="/staff/lending/loans/$loanId" params={{ loanId: item.subject_id }}>Open the loan</Link>
@@ -128,7 +132,7 @@ function Row({ item, id }: { item: Approval; id: string }) {
             Approving moves the amount shown, what the borrower still owes on the loan, to a new loan for a new period. No money is paid out.
           </Hint>
         )}
-        {item.action_type === 'collateral_release' && item.subject_id && (
+        {item.action_type === 'collateral_release' && item.subject_id && (!me || showCollateral(me)) && (
           <>
             {' '}
             <Link to="/staff/lending/collateral/$collateralId" params={{ collateralId: item.subject_id }}>Open the item</Link>

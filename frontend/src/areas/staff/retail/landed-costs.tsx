@@ -13,9 +13,9 @@ import { Facts, MoreButton, ReasonPanel, StatusBadge, SupplierOwed, useActionKey
 import { showDate } from './transfers';
 import { Gate, Problem, money, useBranchName, useToast } from './ui';
 import { BranchLink, ItemLink } from './screen-link';
-import { NoAccess } from '../../../app/ui/EmptyState';
 import { Hint } from '../../../app/ui/Hint';
 import { Amounts } from '../../../components/Amounts';
+import { RetailRefused } from '../switched-off';
 
 // Landed costs (the purchasing capability, issue #199): the freight, duty, clearing and insurance of a delivery, owed to someone
 // other than the supplier and spread over the goods received so each item's cost includes them. The list, found by our number, the
@@ -207,14 +207,7 @@ export function LandedCostPage() {
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
     },
   });
-  if (!allowed) {
-    return (
-      <main className="rt">
-        <h1>Landed cost</h1>
-        <NoAccess />
-      </main>
-    );
-  }
+  if (!allowed) return <RetailRefused title="Landed cost" screen="landedCosts" />;
   const c = cost.data;
   return (
     <main className="rt rt-wide">

@@ -811,3 +811,9 @@
 .mf-answer:focus {
   outline: 0;
 }
+
+/* Beside Check: why the answer went (issue #1412). */
+.mf-changed {
+  margin: 0 0 var(--space-2);
+  font-weight: var(--weight-semibold);
+}

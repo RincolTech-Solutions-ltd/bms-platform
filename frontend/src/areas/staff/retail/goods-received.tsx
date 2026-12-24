@@ -17,9 +17,9 @@ import { Gate, Problem, money, useBranchName, useIsPhone, useToast } from './ui'
 import { PricesToCheckNote } from './prices-to-check';
 import { AddButton, BranchLink, ItemLink, ScreenLink } from './screen-link';
 import { ListFoot, ListPending, RecordHeader, RecordLines, chipsFor } from './phone-list';
-import { NoAccess } from '../../../app/ui/EmptyState';
 import { Hint } from '../../../app/ui/Hint';
 import { Amounts } from '../../../components/Amounts';
+import { RetailRefused } from '../switched-off';
 
 // Goods received (the purchasing capability, ADR-033, issue #198): the list of deliveries and one delivery. A delivery can be voided
 // with a reason, which takes the goods out of stock again. It is refused once the delivery is on a supplier invoice (void the
@@ -208,14 +208,7 @@ export function GoodsReceiptPage() {
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
     },
   });
-  if (!allowed) {
-    return (
-      <main className="rt">
-        <h1>Goods received</h1>
-        <NoAccess />
-      </main>
-    );
-  }
+  if (!allowed) return <RetailRefused title="Goods received" screen="goodsReceived" />;
   const r = receipt.data;
   return (
     <main className="rt rt-wide">
