@@ -419,6 +419,13 @@
   }
 }
 
+/* Where the controls show their words, a button's wider side padding (issue #1521) would come out of the breadcrumbs' room. */
+@media (min-width: 1100px) {
+  .staff-bar-top :is(.refresh-button, .find-open, .sync-button) {
+    padding-inline: var(--space-3);
+  }
+}
+
 @media (min-width: 720px) and (max-width: 1099px) {
   .staff-bar-top :is(.refresh-label, .help-open-word, .sync-word, .sync-short, .sync-long) {
     display: none;
@@ -766,7 +773,7 @@ img.menu-shop-logo {
 
 .side-nav .side-menu-links::-webkit-scrollbar-thumb {
   border: 2px solid var(--color-surface);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   background: var(--color-border-strong);
 }
 
