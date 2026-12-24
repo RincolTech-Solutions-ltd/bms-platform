@@ -20,7 +20,15 @@ export interface InstallState {
   dismissed: boolean;
   /** The person accepted the install in this page (issue #412: the moment to offer notifications). */
   accepted: boolean;
+  /**
+   * The app was installed from this browser, now or on an earlier visit (issue #1520): the browser said so (`appinstalled`, Android
+   * and laptops only) and has not offered the install again since, as it does once the app is removed. An iPhone never says.
+   */
+  installedHere: boolean;
 }
+
+/** Set when the browser says the app was installed from it; taken away when it offers the install again. */
+export const INSTALLED_KEY = 'bms.install.installedHere';
 
 /** After "Not now" the banner stays away for this long on this device; the Notifications and app page always has the control. */
 export const DISMISS_DAYS = 30;
@@ -58,8 +66,31 @@ function readDismissed(): boolean {
   }
 }
 
+function readInstalledHere(): boolean {
+  try {
+    return localStorage.getItem(INSTALLED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function rememberInstalledHere(installed: boolean): void {
+  try {
+    if (installed) localStorage.setItem(INSTALLED_KEY, '1');
+    else localStorage.removeItem(INSTALLED_KEY);
+  } catch {
+    // Blocked storage: the next visit does not know, and claims nothing.
+  }
+}
+
+/** The person says the icon is gone: the install is offered again. */
+export function forgetInstalledHere(): void {
+  rememberInstalledHere(false);
+  update({ installedHere: false, accepted: false });
+}
+
 let prompt: BeforeInstallPromptEvent | null = null;
-let state: InstallState = { installed: standalone(), canPrompt: false, dismissed: readDismissed(), accepted: false };
+let state: InstallState = { installed: standalone(), canPrompt: false, dismissed: readDismissed(), accepted: false, installedHere: readInstalledHere() };
 
 const listeners = new Set<() => void>();
 
@@ -69,7 +100,8 @@ function update(next: Partial<InstallState>) {
     merged.installed === state.installed &&
     merged.canPrompt === state.canPrompt &&
     merged.dismissed === state.dismissed &&
-    merged.accepted === state.accepted
+    merged.accepted === state.accepted &&
+    merged.installedHere === state.installedHere
   )
     return;
   state = merged;
@@ -81,11 +113,14 @@ if (typeof window !== 'undefined') {
     // Without this the browser shows its own bar and the event cannot be replayed on our button.
     event.preventDefault();
     prompt = event as BeforeInstallPromptEvent;
-    update({ canPrompt: true });
+    // Offered again: the app is not on this device any more, whatever was remembered.
+    rememberInstalledHere(false);
+    update({ canPrompt: true, installedHere: false });
   });
   window.addEventListener('appinstalled', () => {
     prompt = null;
-    update({ installed: true, canPrompt: false });
+    rememberInstalledHere(true);
+    update({ installed: true, canPrompt: false, installedHere: true });
   });
   displayModeQuery()?.addEventListener?.('change', (event) => update({ installed: event.matches }));
 }
@@ -100,7 +135,7 @@ export const subscribe = (listener: () => void) => {
 export const getState = () => state;
 
 /** Server snapshot: nothing is installable while there is no browser to install into. */
-export const getServerState = (): InstallState => ({ installed: false, canPrompt: false, dismissed: false, accepted: false });
+export const getServerState = (): InstallState => ({ installed: false, canPrompt: false, dismissed: false, accepted: false, installedHere: false });
 
 /** "Not now": remembered on this device for {@link DISMISS_DAYS} days. */
 export function dismiss() {

@@ -1,0 +1,60 @@
+/* The install page (issue #1520): one full page over the app on a phone or tablet, in the page's own colours. One column that
+   scrolls as a whole, so large text pushes nothing off the screen. */
+.install-page {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.install-page:focus,
+.install-page h2:focus {
+  outline: none;
+}
+
+.install-page-in {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-4);
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 30rem;
+  min-height: 100%;
+  margin: 0 auto;
+  padding: calc(var(--space-5) + env(safe-area-inset-top)) var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom));
+}
+
+.install-page-in > * {
+  margin: 0;
+}
+
+.install-page h2 {
+  font-size: var(--text-xl);
+  line-height: var(--leading-tight);
+}
+
+.install-icon {
+  align-self: flex-start;
+  border-radius: var(--radius-lg);
+}
+
+.install-page button {
+  width: 100%;
+  max-width: none;
+}
+
+/* The way on without installing stands at the foot, where a thumb finds it. */
+.install-page .install-later {
+  margin-top: auto;
+}
+
+.install-address {
+  overflow-wrap: anywhere;
+  font-weight: var(--weight-semibold);
+  -webkit-user-select: all;
+  user-select: all;
+}

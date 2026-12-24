@@ -1,0 +1,235 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Me } from '../api/client';
+
+// The install page of signed-in staff on a phone (issue #1520): when it asks, when it must not, and what each browser is told. The
+// page is drawn as the staff layout draws it, through InstallPrompt; the address, the tour and the shop's first step are given.
+
+const at = vi.hoisted(() => ({ path: '/staff/retail', running: false, step: null as string | null, pending: false, tour: undefined as unknown, outbox: [] as unknown[] }));
+vi.mock('@tanstack/react-router', async (load) => ({
+  ...(await load<object>()),
+  useRouterState: ({ select }: { select: (s: unknown) => unknown }) => select({ location: { pathname: at.path } }),
+}));
+vi.mock('../tour/host', () => ({ useTour: () => ({ running: at.running }) }));
+vi.mock('../tour/model', async (load) => ({ ...(await load<object>()), autoTourFor: () => at.tour, stepsFor: () => [{}] }));
+vi.mock('../areas/staff/retail/first-items', () => ({ useFirstStep: () => ({ step: at.step, pending: at.pending }) }));
+vi.mock('../offline/store', async (load) => ({ ...(await load<object>()), deviceStore: () => ({ outbox: () => Promise.resolve(at.outbox) }) }));
+
+const REAL_AGENT = navigator.userAgent;
+const IOS = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko)';
+const SAFARI = `${IOS} Version/26.0 Mobile/15E148 Safari/604.1`;
+const ANDROID = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36';
+const LAPTOP = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36';
+const me = { user_id: 'u1', permissions: [], roles: [], modules: ['retail'] } as unknown as Me;
+
+async function open(userAgent: string, { standalone = false, person = me as Me | null } = {}) {
+  vi.resetModules();
+  vi.stubGlobal('matchMedia', () => ({ matches: standalone, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  Object.defineProperty(navigator, 'userAgent', { value: userAgent, configurable: true });
+  const { InstallPrompt } = await import('./InstallPrompt');
+  const { StaffContext } = await import('../areas/staff/context');
+  const work = await import('../app/unsaved-work');
+  await import('./InstallPage');
+  const ui = () => <StaffContext.Provider value={person && { me: person, branch: null }}><InstallPrompt /></StaffContext.Provider>;
+  const view = render(ui());
+  await act(() => new Promise((done) => setTimeout(done, 30)));
+  return { again: async () => { view.rerender(ui()); await act(() => new Promise((done) => setTimeout(done, 30))); }, work };
+}
+
+function firePrompt(outcome: 'accepted' | 'dismissed' = 'accepted') {
+  const prompt = vi.fn(() => Promise.resolve());
+  act(() => {
+    window.dispatchEvent(Object.assign(new Event('beforeinstallprompt', { cancelable: true }), { prompt, userChoice: Promise.resolve({ outcome }) }));
+  });
+  return prompt;
+}
+
+const page = () => screen.queryByRole('dialog');
+const shown = () => { const p = page(); if (!p) throw new Error('the install page is not shown'); return p; };
+
+beforeEach(() => {
+  localStorage.clear();
+  sessionStorage.clear();
+  Object.assign(at, { path: '/staff/retail', running: false, step: null, pending: false, tour: undefined, outbox: [] });
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+  Object.defineProperty(navigator, 'userAgent', { value: REAL_AGENT, configurable: true });
+});
+
+describe('when the install page asks', () => {
+  it('as Home opens, once a day: not at the next opening, and again the next day', async () => {
+    await open(SAFARI);
+    expect(shown().textContent).toContain('Install BMS on this phone');
+    fireEvent.click(screen.getByRole('button', { name: 'Carry on in the browser' }));
+    expect(page()).toBeNull();
+    cleanup();
+    await open(SAFARI);
+    expect(page()).toBeNull();
+    cleanup();
+    localStorage.setItem('bms.install.askedOn', '2020-01-01');
+    await open(SAFARI);
+    expect(page()).not.toBeNull();
+  });
+
+  it.each(['/staff/retail/sale', '/staff/lending/loans/123', '/staff/setup', '/staff/retail/catalogue'])('never on %s', async (path) => {
+    at.path = path;
+    await open(SAFARI);
+    expect(page()).toBeNull();
+    expect(localStorage.getItem('bms.install.askedOn')).toBeNull();
+  });
+
+  it('when Home is opened later from another screen', async () => {
+    at.path = '/staff/retail/sale';
+    const { again } = await open(SAFARI);
+    at.path = '/staff';
+    await again();
+    expect(page()).not.toBeNull();
+  });
+
+  it('never in the installed app, on a laptop, or to a person with no staff session', async () => {
+    await open(SAFARI, { standalone: true });
+    expect(page()).toBeNull();
+    cleanup();
+    await open(LAPTOP);
+    firePrompt();
+    expect(page()).toBeNull();
+    // A laptop keeps the small card.
+    expect(screen.getByRole('complementary', { name: 'Install the app' })).toBeTruthy();
+    cleanup();
+    await open(SAFARI, { person: null });
+    expect(page()).toBeNull();
+  });
+
+  it('replaces the small card on a phone', async () => {
+    at.path = '/staff/retail/sale';
+    await open(ANDROID);
+    firePrompt();
+    expect(screen.queryByRole('complementary')).toBeNull();
+  });
+
+  it('never while something is unsent, a sale is half made, or the shop has its first steps to do', async () => {
+    at.outbox = [{ id: 's1', state: 'queued', createdAt: '2026-01-01T00:00:00Z', occurredAt: '2026-01-01T00:00:00Z' }];
+    await open(SAFARI);
+    expect(page()).toBeNull();
+    cleanup();
+    at.outbox = [];
+    sessionStorage.setItem('retail-draft-busy:sale', '1');
+    await open(SAFARI);
+    expect(page()).toBeNull();
+    cleanup();
+    sessionStorage.clear();
+    at.step = 'item';
+    await open(SAFARI);
+    expect(page()).toBeNull();
+    // Nothing was asked, so the day is still free.
+    expect(localStorage.getItem('bms.install.askedOn')).toBeNull();
+  });
+
+  it('never once the person has started to use Home', async () => {
+    at.pending = true;
+    const { again } = await open(SAFARI);
+    fireEvent.pointerDown(document.body);
+    at.pending = false;
+    await again();
+    expect(page()).toBeNull();
+  });
+
+  it('never over a tour, nor before the one about to start by itself; Home asks after it', async () => {
+    at.tour = { id: 'welcome' };
+    const { again } = await open(SAFARI);
+    expect(page()).toBeNull();
+    at.running = true;
+    await again();
+    expect(page()).toBeNull();
+    at.running = false;
+    await again();
+    expect(page()).not.toBeNull();
+  });
+
+  it('is not shown where the day cannot be remembered, or it would ask at every opening', async () => {
+    const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked'); });
+    await open(SAFARI);
+    expect(page()).toBeNull();
+    set.mockRestore();
+  });
+
+  it('holds back the app\'s own update while it is read', async () => {
+    const { work } = await open(SAFARI);
+    expect(work.hasUnsavedWork()).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Carry on in the browser' }));
+    expect(work.hasUnsavedWork()).toBe(false);
+  });
+});
+
+describe('what each browser is told', () => {
+  it('Safari and Chrome on an iPhone get their own steps, with the one more sign-in', async () => {
+    await open(SAFARI);
+    const safari = shown().textContent ?? '';
+    for (const words of ['tap ⋯ beside the address', 'Add to Home Screen', 'Open as Web App', 'sign in there once more']) expect(safari).toContain(words);
+    cleanup();
+    localStorage.clear();
+    await open(`${IOS} CriOS/143.0.0.0 Mobile/15E148 Safari/604.1`);
+    const chrome = shown().textContent ?? '';
+    expect(chrome).toContain('at the right end of the address bar');
+    expect(chrome).not.toContain('⋯');
+    expect(chrome).not.toContain('Edit Actions');
+  });
+
+  it('an Android phone with a prompt installs in one tap, then is told to open the icon, today and later', async () => {
+    await open(ANDROID);
+    const prompt = firePrompt();
+    fireEvent.click(screen.getByRole('button', { name: 'Install the app' }));
+    await vi.waitFor(() => expect(shown().textContent).toContain('BMS is being installed'));
+    expect(prompt).toHaveBeenCalledTimes(1);
+    act(() => { window.dispatchEvent(new Event('appinstalled')); });
+    expect(shown().textContent).toContain('BMS was installed on this phone');
+    cleanup();
+
+    localStorage.setItem('bms.install.askedOn', '2020-01-01');
+    await open(ANDROID);
+    expect(shown().textContent).toContain('Open BMS from its icon');
+    expect(screen.queryByTestId('android-install-steps')).toBeNull();
+    // The icon was removed: the steps come back.
+    fireEvent.click(screen.getByRole('button', { name: 'I cannot find the icon' }));
+    expect(screen.getByTestId('android-install-steps')).toBeTruthy();
+  });
+
+  it('claims no install it cannot know of, and says so when the prompt was refused', async () => {
+    await open(ANDROID);
+    expect(shown().textContent).toContain('Do you have the BMS icon already?');
+    firePrompt('dismissed');
+    fireEvent.click(screen.getByRole('button', { name: 'Install the app' }));
+    await vi.waitFor(() => expect(shown().textContent).toContain('BMS was not installed.'));
+    expect(screen.getByTestId('android-install-steps')).toBeTruthy();
+  });
+
+  it('a page inside another app is sent to Safari with the link copied, or told to type it', async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    await open(`${IOS} Mobile/15E148 Instagram 390.0.0.0`);
+    expect(shown().textContent).toContain('open this address in Safari');
+    fireEvent.click(screen.getByRole('button', { name: 'Copy the link' }));
+    await vi.waitFor(() => expect(shown().textContent).toContain('Copied. Open Safari and paste it'));
+    expect(writeText).toHaveBeenCalledWith(window.location.origin);
+    writeText.mockImplementation(() => Promise.reject(new Error('no')));
+    fireEvent.click(screen.getByRole('button', { name: 'Copy the link' }));
+    await vi.waitFor(() => expect(shown().textContent).toContain('type the address above'));
+  });
+
+  it('says that an unfinished form stays behind on an iPhone, and nothing of it on Android, whose app shares it', async () => {
+    const form = JSON.stringify({ at: Date.now(), draft: { name: 'x' } });
+    localStorage.setItem(`bms-kept-form:${window.location.host}|u1:member`, form);
+    await open(SAFARI);
+    expect(screen.getByTestId('kept-here').textContent).toContain('Finish it here.');
+    cleanup();
+    localStorage.clear();
+    localStorage.setItem(`bms-kept-form:${window.location.host}|u1:member`, form);
+    await open(ANDROID);
+    expect(shown()).toBeTruthy();
+    expect(screen.queryByTestId('kept-here')).toBeNull();
+  });
+});
