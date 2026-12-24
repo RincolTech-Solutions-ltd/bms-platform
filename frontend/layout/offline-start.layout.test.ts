@@ -56,7 +56,7 @@ async function recordACashSale(page: Page): Promise<void> {
   await page.getByRole('button', { name: /by name, code or category/ }).click({ timeout: left() });
   await page.getByRole('combobox', { name: /Find an item/ }).fill('test');
   await page.getByRole('option', { name: /Test item 1032/ }).first().click({ timeout: left() });
-  await page.getByRole('button', { name: 'Save on this phone' }).click({ timeout: left() });
+  await page.getByRole('button', { name: /^Save on this phone/ }).click({ timeout: left() });
   await page.getByTestId('receipt-number').waitFor({ timeout: left() });
   expect(await page.getByTestId('receipt-number').innerText()).toContain('provisional');
   await page.getByRole('button', { name: /1 waiting to sync/ }).waitFor({ timeout: left() });

@@ -98,7 +98,7 @@ async function addAndSell(page: Page) {
   await page.locator('#sale-new-sell').fill('1500');
   await form.getByRole('button', { name: 'Save the item' }).click();
   await form.waitFor({ state: 'detached' });
-  await page.getByRole('button', { name: 'Save on this phone' }).click();
+  await page.getByRole('button', { name: /^Save on this phone/ }).click();
   // The form hands the kept sale to its screen (onQueued), which this page does not draw: the outbox holds it.
   await page.waitForFunction(() => (window as unknown as { outbox: () => string[] }).outbox().some((s) => s.startsWith('sale:')));
 }

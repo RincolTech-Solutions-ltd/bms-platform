@@ -171,8 +171,14 @@ async function spa(page, path) {
   await page.waitForTimeout(1500);
 }
 
+/** Opens the full screen picker of a phone and types in its search. */
+async function findItem(page, typed) {
+  await page.getByRole('button', { name: /by name, code or category/ }).first().click();
+  await page.locator('.ip-box input').fill(typed);
+}
+
 async function addToSale(page, typed, name) {
-  await page.getByLabel('Find an item by name, code or category').fill(typed);
+  await findItem(page, typed);
   await page.getByRole('option', { name: new RegExp(name) }).first().click();
   await page.waitForTimeout(300);
 }
@@ -187,12 +193,13 @@ const SHOTS = {
       await shoot(page, 'record-a-sale-1.webp', menuLink(page, 'Sell'));
       await menuLink(page, 'Sell').click();
       await page.waitForLoadState('networkidle');
-      await page.getByLabel('Find an item by name, code or category').fill('bulb');
+      await findItem(page, 'bulb');
       await page.waitForTimeout(500);
       await shoot(page, 'record-a-sale-2.webp', page.getByRole('listbox').first());
       await page.getByRole('option', { name: /LED bulb 9W/ }).first().click();
       await page.waitForTimeout(3500);
       await shoot(page, 'record-a-sale-3.webp', tour(page, 'sale-payment'));
+      await page.getByRole('button', { name: /^Work out the change/ }).click();
       await button(page, '10,000').click();
       await shoot(page, 'record-a-sale-4.webp', tour(page, 'sale-save'));
     },
@@ -509,6 +516,7 @@ const SHOTS = {
       // A sale first, in the same page load, so the day has takings; then the pages by in-app moves, which keep the mock's data.
       await go(page, MOCK, '/staff/retail/sale');
       await addToSale(page, 'socket', 'Double socket');
+      await page.getByRole('button', { name: /^Work out the change/ }).click();
       await button(page, 'Exact').click();
       await tour(page, 'sale-save').click();
       await page.waitForTimeout(2500);

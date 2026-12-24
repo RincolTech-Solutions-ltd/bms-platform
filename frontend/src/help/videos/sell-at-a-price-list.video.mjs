@@ -4,9 +4,10 @@
 // The business, its soda in cartons of 24, its price lists and the shop on the wholesale list are the fabricated wholesaler
 // (src/api/retail-mock-wholesaler.ts): soda is 20,000 a carton and 900 a piece on Wholesale, 23,000 and 1,000 on Retail.
 
-import { TRADEDEMO_SKIP, itemPicker, pick } from './trade.mjs';
+import { TRADEDEMO_SKIP, itemPicker, pick, saleCustomer, sellBy } from './trade.mjs';
 
 const save = (page) => page.locator('[data-tour="sale-save"]');
+const list = (page, name) => page.getByRole('radiogroup', { name: 'Prices for this sale' }).getByRole('radio', { name, exact: true });
 
 export default {
   article: 'sell-at-a-price-list',
@@ -17,29 +18,33 @@ export default {
   steps: [
     {
       caption: 'Tap Sell, choose the customer',
-      say: 'Tap Sell. Choose the customer first: the customer sets the prices. Here, Kato General Store, a shop that buys at wholesale prices.',
+      say: 'Tap Sell. Tap Customer and choose who is buying: the customer sets the prices. Here, Kato General Store, a shop that buys at wholesale prices.',
       async run(d) {
         await d.pause(900);
         await d.tap(d.page.locator('nav').getByRole('link', { name: 'Sell', exact: true }).last(), { scroll: false });
-        await d.choose(d.page.getByLabel('Customer (optional): sets the price list'), 'Kato General Store');
+        await saleCustomer(d, 'Kato General Store');
+        await d.see(d.page.locator('[data-tour="sale-price-list"] [aria-checked="true"]').getByText('Wholesale'), 'the wholesale list of the customer is chosen');
+        await d.show(list(d.page, 'Wholesale'));
       },
     },
     {
       caption: 'Find the item',
-      say: 'Tap Find an item, type its name, and tap it. Here, soda. Its price comes from the wholesale list.',
+      say: 'Tap the search box, type the name of the item, and tap it. Here, soda. Under each unit is its price on the wholesale list.',
       async run(d) {
         await pick(d, itemPicker(d.page), 'soda', 'Soda 300ml');
-        await d.see(d.page.getByText('Priced from the list Wholesale').first(), 'the sale is priced from the wholesale list');
+        await d.see(d.page.locator('#unit-0').getByRole('radio', { name: /^By the piece UGX 900$/ }), 'a piece is 900 on the wholesale list');
+        await d.show(d.page.locator('#unit-0'));
       },
     },
     {
       caption: 'Sell by the carton',
-      say: 'Under Sell by, choose carton. Type how many cartons, 5. One carton is 20,000 on this list.',
+      say: 'Tap By the carton. Type how many cartons, 5. One carton is 20,000 on this list.',
       async run(d) {
-        await d.choose(d.page.locator('#unit-0'), 'carton (24 pieces)');
+        await d.see(d.page.locator('#unit-0').getByRole('radio', { name: /^By the carton \(24 pieces\) UGX 20,000$/ }), 'a carton is 20,000 on the wholesale list');
+        await sellBy(d, 0, /^By the carton/);
         await d.type(d.page.locator('#qty-0'), '5');
-        await d.see(d.page.locator('#price-0').and(d.page.locator('[value="20,000"], [value="20000"]')), 'a carton is 20,000 on the wholesale list');
-        await d.show(d.page.locator('#price-0'));
+        await d.see(d.page.getByTestId('line-total-0').getByText('100,000'), '5 cartons are 100,000');
+        await d.show(d.page.getByTestId('line-total-0'));
       },
     },
     {
@@ -48,24 +53,24 @@ export default {
       async run(d) {
         await pick(d, itemPicker(d.page), 'soda', 'Soda 300ml');
         await d.type(d.page.locator('#qty-1'), '6');
-        await d.see(d.page.locator('#price-1').and(d.page.locator('[value="900"]')), 'a piece is 900 on the wholesale list');
-        await d.show(d.page.locator('#price-1'));
+        await d.see(d.page.getByTestId('line-total-1').getByText('5,400'), '6 pieces are 5,400');
+        await d.show(d.page.getByTestId('line-total-1'));
       },
     },
     {
       caption: 'Another list for this sale',
-      say: 'To sell at another list for this one sale, choose it under Price list for this sale. On Retail, the carton is 23,000.',
+      say: 'To sell at another list for this one sale, tap it under Prices for this sale. On Retail, the carton is 23,000.',
       async run(d) {
-        await d.choose(d.page.getByLabel('Price list for this sale'), 'Retail');
+        await d.tap(list(d.page, 'Retail'));
         await d.see(save(d.page).getByText('121,000'), 'the total is at retail prices');
         await d.show(save(d.page));
       },
     },
     {
       caption: 'Back to the customer\'s list',
-      say: 'This customer pays wholesale, so choose The customer\'s own list again. The total is 105,400.',
+      say: 'This customer pays wholesale, so tap Wholesale again. The total is 105,400.',
       async run(d) {
-        await d.choose(d.page.getByLabel('Price list for this sale'), 'The customer\'s own list');
+        await d.tap(list(d.page, 'Wholesale'));
         await d.see(save(d.page).getByText('105,400'), 'the total is at wholesale prices');
         await d.show(save(d.page));
       },

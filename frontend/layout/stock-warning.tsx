@@ -5,7 +5,7 @@ import type { Me } from '../src/api/client';
 import type { Product } from '../src/api/retail';
 import { mockMe } from '../src/api/retail-mock';
 import { StaffContext } from '../src/areas/staff/context';
-import { SaleLineCard } from '../src/areas/staff/retail/sale';
+import { SaleLineCard } from '../src/areas/staff/retail/sale-line';
 import { ProductPicker } from '../src/areas/staff/retail/ui';
 import '../src/app/theme.css';
 import '../src/app/ui/index.css';

@@ -368,7 +368,8 @@ back to what opened it.
     found wherever the screen puts it) and the id of a line's quantity box. Nothing in a line that is read after the line is drawn
     (a stock hint) may grow or shrink it under the button: its space is held from the first draw, two lines for Buy stock's
     "In stock now" hint whether it arrives on one line, wraps, or never comes. This covers what arrives on its own; a hint that
-    grows because the person typed a quantity (after this, Amount) is their own change.
+    grows because the person typed a quantity (after this, Amount) is their own change. The one exception is the line that says the chosen
+    price list has no price for the unit (issue #1502): it is rare, it is said once the server has priced the item, and it must be read.
 
 ## The app opens with the data off, and says whether it can (issue #1053)
 
@@ -704,3 +705,13 @@ back to what opened it.
     customer returns. A button that starts a job may be a verb ("Add your first item"). On a phone, Retail and More leave out what another
     tab holds (`useElsewhere` in `tabs.tsx`); a new page goes on one list. `one-name.dom.test.tsx` holds both.
     The help has **one question box** (`help/question-box.tsx`): a new thing to ask is a button on it, never a second box.
+
+## One compact page, and what a form does not need every time (issue #1502)
+
+66. A daily screen puts what is needed every time in sight and folds the rest. Sell is the first: the search, the prices of the sale, the
+    items, how it is paid; then one row each for the change, the customer, the name on the receipt and the receipt photo (`FoldedRow`).
+    A row opens in place in one tap and shows what is set, or "None". Folding keeps what was typed. A field with an error is never folded
+    (`forced`), and what a sale needs (the customer and the day of a credit sale) is never in a folded row.
+    A choice between things that have a price shows the price on each (`Segmented` with a `note`), and that price comes from the server
+    or the saved item, never from a sum made in the browser. A choice from a list the shop makes itself is a `PickOne`: up to three in
+    sight, more in a sheet. The total of a form with a stuck save button is on that button, once; a live line says it to a screen reader.

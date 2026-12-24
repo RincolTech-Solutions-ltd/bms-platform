@@ -533,7 +533,7 @@ body:has(.staff-bar-list:not(.staff-bar-alone)) main:not(:has(.lh-search)) > h1:
   margin: 0;
   /* Clear of the bar when a long title has a line to itself. */
   padding-block: var(--space-2);
-  font-size: var(--text-lg);
+  font-size: var(--text-xl);
 }
 
 .rh-controls,
@@ -546,6 +546,15 @@ body:has(.staff-bar-list:not(.staff-bar-alone)) main:not(:has(.lh-search)) > h1:
 
 .rh-controls {
   margin-left: auto;
+}
+
+.rh-controls > .segmented {
+  margin: 0;
+}
+
+.rh-controls > .segmented > button {
+  padding-inline: var(--space-2);
+  font-size: var(--text-sm);
 }
 
 .rh-row {

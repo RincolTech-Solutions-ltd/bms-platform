@@ -28,7 +28,7 @@ describe('the component kit page', () => {
   it('shows an administrator one example of every kit control', () => {
     show(person('tenant_admin'));
     const sections = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
-    expect(sections).toEqual(expect.arrayContaining(['Segmented', 'Stepper', 'Field', 'MoneyInput', 'ListRow and Card', 'Sheet', 'EmptyState', 'Skeleton', 'SuccessScreen']));
+    expect(sections).toEqual(expect.arrayContaining(['Segmented', 'Segmented with a second line', 'PickOne', 'CountChips', 'FoldedRow', 'Stepper', 'Field', 'MoneyInput', 'ListRow and Card', 'Sheet', 'EmptyState', 'Skeleton', 'SuccessScreen']));
     expect(screen.getByRole('radiogroup', { name: 'Show' })).toBeTruthy();
     expect(screen.getByLabelText('Quantity (piece)')).toBeTruthy();
     expect(screen.getByLabelText('Amount paid in UGX').getAttribute('inputmode')).toBe('numeric');

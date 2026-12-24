@@ -51,6 +51,15 @@ export function sourceNote(resolved: ResolvedLine | undefined, listName: string 
   return 'Retail price';
 }
 
+/**
+ * Issue #1502: said on the item while a list is in use and has no price for this unit, so the normal price is the one taken. Null when
+ * the list priced it, when no list is in use, and for a strict list, whose refusal says it (hasNoPrice).
+ */
+export function normalPriceNote(resolved: ResolvedLine | undefined, listName: string | undefined, unit: string): string | null {
+  if (!resolved || !listName || resolved.price_source !== 'retail' || hasNoPrice(resolved)) return null;
+  return `${listName} has no price for ${unit ? `the ${unit.toLowerCase()}` : 'this item'}. The normal price is used.`;
+}
+
 /** What a saved sale line says about its price (receipt and history); empty for a line made without price lists. */
 export function receiptNote(line: SaleLine, money: (minor: number) => string): string {
   const p = line.price;

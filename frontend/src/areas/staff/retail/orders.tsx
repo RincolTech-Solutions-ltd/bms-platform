@@ -19,7 +19,7 @@ import {
 } from './orders-state';
 import { UNITS, capabilityOn, holdsAt } from './permissions';
 import { newLine, withUnit } from './sale-state';
-import { SaleLineCard } from './sale';
+import { SaleLineCard } from './sale-line';
 import { CustomerPicker } from './customer-picker';
 import { BranchLink, BuyerLink, ItemLink, SaleLink, ScreenLink, useBuyerOpens } from './screen-link';
 import { Gate, Note, Problem, ProductPicker, money, useBranchName, useBranchView, useIsPhone, useSingleBranch } from './ui';
@@ -307,7 +307,7 @@ export function OrderForm({ branchId, onSaved }: { branchId: string; onSaved: (o
       </div>
       <h2>Items</h2>
       {draft.lines.length === 0 && <EmptyState title="No items yet.">Type an item above and tap it in the list.</EmptyState>}
-      {draft.lines.map((l, i) => (
+      {draft.lines.length > 0 && <div className="line-cards">{draft.lines.map((l, i) => (
         <SaleLineCard
           key={`${l.product.id}-${i}`}
           line={l}
@@ -318,7 +318,7 @@ export function OrderForm({ branchId, onSaved }: { branchId: string; onSaved: (o
           onUnit={(unitId) => setDraft((d) => ({ ...d, lines: d.lines.map((x, n) => (n === i ? withUnit(x, unitId) : x)) }))}
           onRemove={() => setDraft((d) => ({ ...d, lines: d.lines.filter((_, n) => n !== i) }))}
         />
-      ))}
+      ))}</div>}
       {/* Issue #1048: the next item is added right here. */}
       <AddItemBelow picker="order-search" lines={draft.lines.map((l) => l.product.id ?? '')} focus={(i) => `qty-${i}`} />
 

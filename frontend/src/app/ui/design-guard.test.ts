@@ -654,7 +654,6 @@ const ADD_IN_PLACE_EXEMPT: Record<string, string> = {
   'areas/staff/retail/goods-receive.tsx line.packs': ITEM_PACK,
   'areas/staff/retail/purchase-order-form.tsx line.packs': ITEM_PACK,
   'areas/staff/retail/restock.tsx packs': ITEM_PACK,
-  'areas/staff/retail/sale.tsx packs': ITEM_PACK,
   'areas/staff/retail/unit-usual-pack.tsx choices': 'It holds sits in the Usual pack sheet of the Units page, so a second sheet is not opened over it; with no unit to hold it adds one in place',
   'areas/staff/retail/new-item-packs.tsx choices': 'the levels of the ladder being typed on this form (issue #699), whose packages are added right above it',
   'areas/staff/retail/price-lists.tsx units': "the item's own unit and its packs, not the list of units; a pack is added on the item's page",
@@ -782,6 +781,7 @@ const NOT_TARGETS: Record<string, string> = {
   'swatch-chip': 'a colour sample on the style page',
 };
 const BUTTON_CLASSES: Record<string, string> = {
+  'count-chip': 'a part of a list with its count (#1502), --tap tall',
   'find-chip': 'a category filter of My stock and Items, --tap tall',
   'lh-chip': 'a filter of a phone list header (#1395), --tap tall; the chip drawn in it is lower',
   'rc-chip': 'a range of the shop charts, --tap tall since #825',
@@ -1082,7 +1082,6 @@ export const PICKER_ALLOWLIST: Record<string, string> = {
   'areas/staff/retail/transfer.tsx select destinations': 'branches',
   'areas/staff/lending/member-form.tsx SelectField allowed.map((b) => ({ value: b.id ?? \'\', label: branchLabel(': 'branches',
   // Area 3, packs and units of an item.
-  'areas/staff/retail/sale.tsx select packs': 'packs',
   'areas/staff/retail/restock.tsx select packs': 'packs',
   'areas/staff/retail/goods-receive.tsx select line.packs': 'packs',
   'areas/staff/retail/purchase-order-form.tsx select line.packs': 'packs',
@@ -1094,7 +1093,6 @@ export const PICKER_ALLOWLIST: Record<string, string> = {
   'areas/staff/retail/package-ladder.tsx select rungs': 'packs',
   'areas/staff/retail/catalogue-lists.tsx select singles': 'packs',
   // Area 4, sales, buyers, price lists and the item filters of the retail reports.
-  'areas/staff/retail/sale.tsx select (lists.data ?? []).filter((l) => l.active)': 'sales',
   'areas/staff/retail/sale.tsx select offlineCustomers': 'sales',
   'areas/staff/retail/sale.tsx select (customers.data ?? [])': 'sales',
   'areas/staff/retail/sales.tsx select (products.data ?? [])': 'sales',
@@ -1195,7 +1193,7 @@ export const unlisted = (found: string[], ...lists: Record<string, string>[]) =>
 export const stale = (found: string[], ...lists: Record<string, string>[]) => lists.flatMap((list) => Object.keys(list)).filter((key) => !found.includes(key));
 
 /** The lines the allowlist holds, exactly: each conversion pull request lowers it, so a builder cannot add a line to pass. */
-export const PICKER_ALLOWLIST_CEILING = 46;
+export const PICKER_ALLOWLIST_CEILING = 44;
 /** The lines of FIXED_RUN_TIME: a new fixed list is a reviewed change to this number. */
 export const FIXED_RUN_TIME_SIZE = 7;
 

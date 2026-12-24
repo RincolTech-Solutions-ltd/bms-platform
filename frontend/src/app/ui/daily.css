@@ -1,0 +1,289 @@
+/*
+ * What the daily screens share beyond the kit (issue #1502): the rows of a form that open in place (FoldedRow.tsx), the chips that
+ * count (CountChips.tsx), one choice from a longer list (PickOne.tsx) and the lines of a sale in one card (SaleLineCard). Sell is
+ * the first screen on them. The shade of every second row is in rows.css.
+ */
+
+/* A row of a form: its name at the left, what is set at the right, the fields under it once it is open. */
+.fold-rows > li > .list-row {
+  min-height: 3.25rem;
+  padding-block: var(--space-1);
+}
+
+.fold-row-value {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: auto;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+/* At a large text size what is set goes under the name of the row, whole; a word never parts. */
+.fold-row > .list-row {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+
+.fold-row > .list-row > .list-row-text {
+  flex: 1 1 0;
+  min-width: min-content;
+}
+
+.fold-row > .list-row .list-row-title {
+  overflow-wrap: break-word;
+}
+
+/* A row's words start at its left edge, whatever else it holds. */
+.row-list .list-row {
+  justify-content: flex-start;
+}
+
+.fold-row > .list-row[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+
+.fold-row-body {
+  margin: 0;
+  padding: var(--space-2) var(--space-4) var(--space-4);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.fold-row-body > :last-child {
+  margin-bottom: 0;
+}
+
+.fold-row-body > :first-child,
+.fold-row-body > :first-child > label:first-child {
+  margin-top: 0;
+}
+
+/* One choice among the parts of a list, each with its count. */
+.count-chips {
+  display: flex;
+  gap: var(--tap-gap);
+  margin: 0 0 var(--space-3);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.count-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.count-chip {
+  flex: none;
+  gap: var(--space-1);
+  min-height: var(--tap);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-pill);
+  box-shadow: none;
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.count-chip > .num {
+  font-weight: var(--weight-bold);
+}
+
+.count-chip[data-state='on'],
+.count-chip[data-state='on']:hover:not(:disabled) {
+  border-color: var(--color-link);
+  background: var(--color-accent-tint);
+  color: var(--color-link);
+}
+
+/* Its ring stays inside the row, which cuts what stands out of it. */
+.count-chip:focus-visible {
+  outline-offset: -3px;
+  box-shadow: none;
+}
+
+/* What is chosen from a longer list; the list opens in a sheet. */
+.pick-one {
+  justify-content: space-between;
+  width: 100%;
+  margin-top: 6px;
+  box-shadow: none;
+}
+
+.pick-one > svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  transform: rotate(90deg);
+}
+
+/* Sell's own parts between the shared ones: small headings in the size of a field's label, and the box of the search alone. */
+.sale-form .sale-label {
+  margin: var(--space-3) 0 var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.sale-form > .sale-lock > .field {
+  margin-block: var(--space-3) 0;
+}
+
+/* The page shows between the parts, on a laptop as on a phone. */
+.sale-form > .sale-lock {
+  background: none;
+}
+
+.sale-form .price-list-own {
+  margin: var(--space-2) 0 0;
+}
+
+.sale-form .ui-card {
+  margin-top: var(--space-3);
+}
+
+/* The box says itself what it finds; the label is for a screen reader, and for a laptop, where the box is drawn with it. */
+@media (max-width: 719px) {
+  .sale-form [data-tour='sale-search'] .sb > label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .sale-form [data-tour='sale-search'] .ip-open {
+    margin: 0;
+  }
+}
+
+.sale-form .add-item-below {
+  margin: 0;
+}
+
+/* The lines of a sale or a quotation: one card, a hairline between two lines. */
+.line-cards {
+  margin: 0 0 var(--space-3);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.line-cards > .line-card {
+  margin: 0;
+  padding: var(--space-3) 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.line-cards > .line-card + .line-card {
+  border-top: 1px solid var(--color-border);
+}
+
+/* The flash of a line just added runs to the edges of the card. */
+.line-cards > .line-card > .line-added {
+  inset-inline: calc(-1 * var(--space-4));
+}
+
+.line-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-height: calc(var(--tap) - var(--space-2));
+  margin-bottom: var(--space-2);
+}
+
+.line-head > div {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.line-head strong {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.line-left {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+/* The cross stands at the line's top right corner, its target 48px. */
+.line-remove {
+  flex: none;
+  width: var(--tap);
+  margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-3)) calc(-1 * var(--space-2)) 0;
+  padding: 0;
+  color: var(--color-text-muted);
+}
+
+.line-remove svg {
+  width: 20px;
+  height: 20px;
+}
+
+.line-cards .segmented {
+  margin-bottom: var(--space-3);
+}
+
+/* The quantity at the left and the amount at the right; a long amount takes a line of its own rather than part. */
+.line-figures {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.line-price {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-text);
+  text-align: right;
+}
+
+.line-price:hover:not(:disabled) {
+  background: transparent;
+}
+
+.line-price > .line-amount {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  line-height: 1.3;
+}
+
+.line-price > .line-edit {
+  color: var(--color-link);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+}
+
+.line-more {
+  margin-top: var(--space-2);
+}
+
+.line-more > p:has(> button) {
+  margin: var(--space-3) 0 0;
+}
+
+/* Why the price is not the one the person expects, in the words of the page and not the grey of a hint. */
+.line-note {
+  display: flex;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-sm);
+}
+
+.line-note > svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}

@@ -58,9 +58,9 @@ describe('selling and buying at every level (issue #699)', () => {
   it('offers every level on Sell', async () => {
     open(<SaleForm branchId={BRANCH} />);
     await pickItem(NAME);
-    const unit = (await waitFor(() => document.getElementById('unit-0'))) as HTMLSelectElement;
-    const options = within(unit).getAllByRole('option').map((o) => o.textContent);
-    expect(options).toEqual(expect.arrayContaining(['Test Carton (120 pieces)', 'Test Box (10 pieces)']));
+    const units = await screen.findByRole('radiogroup', { name: `Sell by, ${NAME}` });
+    const options = within(units).getAllByRole('radio').map((o) => o.textContent);
+    for (const level of [/^By the test carton \(120 pieces\) UGX/i, /^By the test box \(10 pieces\) UGX/i]) expect(options.some((o) => level.test(o ?? '')), String(level)).toBe(true);
   });
 
   it('opens Buy stock on the usual buying level', async () => {

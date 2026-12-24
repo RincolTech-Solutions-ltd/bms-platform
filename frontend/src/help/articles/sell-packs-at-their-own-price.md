@@ -13,6 +13,6 @@ An item can come in packs, like a carton of 24 or a dozen. Each pack you sell ca
 2. Under **Used for**, choose **Selling** for a pack you only sell, like a half carton, **Buying** for one you only buy, or **Both**.
 3. Type the selling price of one pack. The app suggests the piece price times the size; leave it empty to use that. Then tap **Add it**.
 4. The table shows each pack with its size and selling price. To change one, tap **Change** on its row, then **Save**.
-5. When you sell, choose the pack in **Sell by**. The sale takes the price of that pack, and so does scanning the barcode on the pack.
+5. When you sell on **Sell**, tap the pack under the item. Its price shows on it. The sale takes the price of that pack, and so does scanning the barcode on the pack.
 
 > A customer on a price list still gets the price of the list. **Below buying price** next to a pack means its selling price is not above the average buying price of its pieces, so a sale at it needs permission to sell below the buying price.

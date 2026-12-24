@@ -6,7 +6,8 @@ import type { Product, Sale } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
 import { StaffContext } from '../context';
 import { PackEditor, factorForUnit, purposeForUnit } from './catalogue-packs';
-import { Receipt, SaleForm, SaleLineCard } from './sale';
+import { Receipt, SaleForm } from './sale';
+import { SaleLineCard } from './sale-line';
 import { newLine } from './sale-state';
 
 // Units of measure on the screens (ADR-033, issue #194). With the capability off nothing is drawn:
@@ -127,7 +128,7 @@ describe('a sale line', () => {
   it('says a short code unit and pack in full words', () => {
     const short: Product = { ...pen, unit: 'pc', packs: [{ id: 'k2', product_id: 'p1', unit_id: 'u2', unit: 'ctn', factor: '24.000', active: true, version: 1 }] };
     const html = card(short, true, 'u2');
-    expect(html).toContain('>piece</option>');
+    expect(html).toContain('>By the piece<');
     expect(html).toContain('carton (24 pieces)');
     expect(html).toContain('Quantity (cartons)');
     expect(html).toContain('Selling price per carton');

@@ -3,10 +3,13 @@ import { createLazyRoute } from '@tanstack/react-router';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Card, ListRow, RowList } from '../../../app/ui/ListRow';
 import { ActionBar } from '../../../app/ui/ActionBar';
+import { CountChips } from '../../../app/ui/CountChips';
 import { EmptyState, NoAccess } from '../../../app/ui/EmptyState';
+import { FoldedRow, FoldedRows } from '../../../app/ui/FoldedRow';
 import { Hint } from '../../../app/ui/Hint';
 import { KeyFigure, KeyFigureRow } from '../../../app/ui/KeyFigure';
 import { PeriodPicker } from '../../../app/ui/PeriodPicker';
+import { PickOne } from '../../../app/ui/PickOne';
 import { Field, FieldsNeededNote, focusFirstMissing } from '../../../app/ui/Field';
 import { MoneyInput } from '../../../app/ui/MoneyInput';
 import { Segmented } from '../../../app/ui/Segmented';
@@ -92,6 +95,9 @@ export function KitPage() {
   const [picking, setPicking] = useState(false);
   const [method, setMethod] = useState('Cash');
   const [done, setDone] = useState(0);
+  const [unit, setUnit] = useState('piece');
+  const [list, setList] = useState('normal');
+  const [part, setPart] = useState('all');
   if (!(me.roles ?? []).some((r) => r.role_key === 'tenant_admin')) {
     return (
       <main>
@@ -107,6 +113,35 @@ export function KitPage() {
 
       <Example title="Segmented" about="Pick one of 2 to 5. Replaces rows of separate buttons.">
         <Segmented label="Show" options={SHOW} value={show} onChange={setShow} />
+      </Example>
+
+      <Example title="Segmented with a second line" about="A choice between things that have a price: the unit, then what it costs in this sale.">
+        <Segmented label="Sell by" value={unit} onChange={setUnit} options={[
+          { value: 'piece', label: 'By the piece', note: ugx(1000) },
+          { value: 'carton', label: 'By the carton (24 pieces)', note: ugx(22000) },
+        ]} />
+      </Example>
+
+      <Example title="PickOne" about="One of a list the shop makes itself. Up to three are in sight; more open a sheet.">
+        <PickOne label="Prices for this sale" value={list} onChange={setList} options={[
+          { value: 'normal', label: 'Retail' }, { value: 'a', label: 'Sample list A' }, { value: 'b', label: 'Sample list B' }, { value: 'c', label: 'Sample list C' },
+        ]} />
+      </Example>
+
+      <Example title="CountChips" about="The parts of a list, each with how many it holds.">
+        <CountChips label="How it was paid" value={part} onChange={setPart} chips={[
+          { value: 'all', label: 'All', count: 20 }, { value: 'cash', label: 'Cash', count: 13 }, { value: 'credit', label: 'Credit', count: 7 },
+        ]} />
+      </Example>
+
+      <Example title="FoldedRow" about="What a form does not need every time. A tap opens it in place; folded, the row shows what is set.">
+        <FoldedRows label="More about this order">
+          <FoldedRow label="Buyer" value={buyer.trim() || 'None'}>
+            <Field label="Name of the buyer" value={buyer} onChange={(e) => setBuyer(e.target.value)} error={null} />
+          </FoldedRow>
+          <FoldedRow label="Note" value="None"><p>The fields of this row stand here.</p></FoldedRow>
+          <ListRow title="Clear this order" tone="danger" chevron={false} onClick={() => setBuyer('')} />
+        </FoldedRows>
       </Example>
 
       <Example title="Stepper" about="A quantity, from 1 to 99. Tap minus or plus, type a number, or use the arrow keys.">
@@ -149,7 +184,8 @@ export function KitPage() {
         <Card title="Today's sales">
           <RowList label="Today's sales">
             <ListRow title="Sale S-000101" meta="10:42, walk-in buyer" amount={ugx(12500)} to="/staff/kit" />
-            <ListRow title="Sale S-000102" meta="11:05, Sample Buyer, on credit" amount={ugx(184000)} to="/staff/kit" />
+            <ListRow title="Sale S-000102" meta="11:05, Sample Buyer" amount={ugx(184000)} tag="Credit" to="/staff/kit" />
+            <ListRow title="Sale S-000100" meta="Sample Buyer, due 1 Oct" amount={ugx(96000)} tag="12 days late" tone="warning" to="/staff/kit" />
             <ListRow title="Sample soap" meta="12 left in Main shop" amount={ugx(3000)} />
             <ListRow title="Sample Person" meta="Seller, Main shop" onClick={() => undefined} />
           </RowList>
@@ -194,7 +230,7 @@ export function KitPage() {
       </Example>
 
       <Example title="KeyFigure" about="The one key amount of a screen, large, with its label above and its parts under it.">
-        <KeyFigure label="Takings today" covers={<Covers place="Test Shop One" days="today" />} value={ugx(232500)}>
+        <KeyFigure label="Takings today" covers={<Covers place="Test Shop One" days="today" />} value={ugx(232500)} note="14 sales">
           <KeyFigureRow label="Cash" value={ugx(150000)} />
           <KeyFigureRow label="Mobile money" value={ugx(82500)} />
         </KeyFigure>

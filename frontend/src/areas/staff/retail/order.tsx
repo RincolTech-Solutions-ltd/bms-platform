@@ -12,7 +12,7 @@ import { OrderActions, OrderSummary } from './orders';
 import { addItem, buildItemsRequest, feeOf, isOpen, itemsDraft, itemsMayChange, itemsProblem, itemsTotal, withItemsQty } from './orders-state';
 import { newIdempotencyKey } from './idempotency';
 import { UNITS, canUse, capabilityOn, holdsAt } from './permissions';
-import { SaleLineCard } from './sale';
+import { SaleLineCard } from './sale-line';
 import { withUnit, type DraftLine } from './sale-state';
 import { OpenSale } from './sales';
 import { Gate, Note, Problem, ProductPicker, money, useBranchName } from './ui';
@@ -137,7 +137,7 @@ function ChangeItems({ order }: { order: Order }) {
       {shown && (
         <>
           <ProductPicker id="order-items-search" branchId={order.branch_id ?? ''} showPrice onAdd={add} />
-          {shown.map((l, i) => (
+          {shown.length > 0 && <div className="line-cards">{shown.map((l, i) => (
             <SaleLineCard
               key={`${l.product.id}-${l.unitId ?? 'base'}-${i}`}
               line={l}
@@ -148,7 +148,7 @@ function ChangeItems({ order }: { order: Order }) {
               onUnit={(unitId) => edit((ls) => ls.map((x, n) => (n === i ? withUnit(x, unitId) : x)))}
               onRemove={() => edit((ls) => ls.filter((_, n) => n !== i))}
             />
-          ))}
+          ))}</div>}
           {/* Issue #1048: the next item is added right here. */}
           <AddItemBelow picker="order-items-search" lines={shown.map((l) => l.product.id ?? '')} focus={(i) => `qty-${i}`} />
           <div className="rt-total rt-total-figures" aria-live="polite">

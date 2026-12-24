@@ -82,7 +82,7 @@ function useBlobUrl(blob: Blob | null | undefined): string | null {
  * The form's Add receipt photo button: one button, the label of a file input, so a phone offers the camera or a saved picture.
  * Nothing is sent here; the form sends the file once the entry is saved. Offline the button gives way to the words.
  */
-export function ReceiptPhotoChoice({ id, file, onChange }: { id: string; file: File | null; onChange: (file: File | null) => void }) {
+export function ReceiptPhotoChoice({ id, file, onChange, onRefused }: { id: string; file: File | null; onChange: (file: File | null) => void; /** Told whether the last photo chosen was refused, so a row that holds this stays open (issue #1502). */ onRefused?: (refused: boolean) => void }) {
   const offlineMode = !useOnline();
   const [problem, setProblem] = useState<string | null>(null);
   const preview = useBlobUrl(file);
@@ -99,6 +99,7 @@ export function ReceiptPhotoChoice({ id, file, onChange }: { id: string; file: F
     if (!chosen) return;
     const why = photoProblem(chosen);
     setProblem(why);
+    onRefused?.(why !== null);
     onChange(why === null ? chosen : null);
   };
   return (
@@ -109,7 +110,7 @@ export function ReceiptPhotoChoice({ id, file, onChange }: { id: string; file: F
           <input id={`${id}-file`} type="file" accept={PHOTO_TYPES} className="visually-hidden" onChange={pick} />
           {file ? 'Change receipt photo' : 'Add receipt photo'}
         </label>
-        {file && <button type="button" className="btn-ghost" onClick={() => { setProblem(null); onChange(null); }}>Take the photo off</button>}
+        {file && <button type="button" className="btn-ghost" onClick={() => { setProblem(null); onRefused?.(false); onChange(null); }}>Take the photo off</button>}
       </p>
       <Hint full>Optional. A photo of the paper receipt, PNG, JPEG or WebP up to 5 MB.</Hint>
       {problem && <p role="alert" className="rt-flag">{problem}</p>}

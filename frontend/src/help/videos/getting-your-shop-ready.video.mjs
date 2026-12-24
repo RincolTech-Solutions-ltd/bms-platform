@@ -58,9 +58,10 @@ export default {
     },
     {
       caption: 'Cash: type what you got',
-      say: 'Tap Cash, and type the money the customer gave you. The change shows in large figures.',
+      say: 'Tap Cash, then Work out the change, and type the money the customer gave you. The change shows in large figures.',
       async run(d) {
         await d.tap(d.page.getByLabel('Cash', { exact: true }));
+        await d.tap(d.page.getByRole('button', { name: /^Work out the change/ }));
         await d.type(d.page.getByLabel('Amount received (UGX)'), '5000');
         await d.show(d.page.getByText('Change to give').first());
       },

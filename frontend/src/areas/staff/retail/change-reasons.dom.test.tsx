@@ -16,7 +16,7 @@ import { ReasonPanel } from './purchasing-ui';
 import { UndoFormView } from './usage-undo';
 import { ReasonField, reasonToSend, refusedForReason, useChangeReasons } from './change-reasons';
 import { editProblem } from './edit-sale-state';
-import { SaleLineCard } from './sale';
+import { SaleLineCard } from './sale-line';
 import { draftProblem, newLine, type Draft } from './sale-state';
 
 // FR-RET-106, ADR-148 (issue #1042): with the Owner's require_change_reasons on, every reason box is shown and required as
@@ -110,6 +110,9 @@ describe('a sale line sold at another price (the screen of issue #1042)', () => 
   it('shows no required box when the Owner turned it off, and the sale can be saved', () => {
     card(notAsking);
     expect(screen.queryByLabelText('Why is the price changed? (at least 5 characters)')).toBeNull();
+    // Nothing in the price stops the sale, so it is folded until the amount is tapped (issue #1502).
+    expect(screen.queryByRole('button', { name: 'Add a note' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /edit price$/ }));
     expect(screen.getByRole('button', { name: 'Add a note' })).toBeTruthy();
     expect(screen.getByText('Use the list price')).toBeTruthy();
     expect(draftProblem(saleDraft(), { resolved: [resolved], checking: false }, undefined, false)).toBeNull();

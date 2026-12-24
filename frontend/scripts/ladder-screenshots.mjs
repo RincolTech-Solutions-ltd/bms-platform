@@ -175,7 +175,7 @@ for (const width of [412, 1366]) {
   await page.getByLabel('Find an item by name, code or category').first().fill('Test 13A');
   await page.getByRole('option', { name: /^Test 13A Socket/ }).first().click();
   await page.waitForTimeout(800);
-  await page.locator('#unit-0').selectOption({ label: 'Carton (120 pieces)' });
+  await page.locator('#unit-0').getByRole('radio', { name: /^By the carton \(120 pieces\)/i }).click();
   await toastGone(page);
   await at('#unit-0', page, 0, 'center');
   await shot(page, '10-sell-a-carton', width);

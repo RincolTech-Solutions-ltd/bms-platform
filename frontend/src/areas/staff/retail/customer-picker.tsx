@@ -16,7 +16,7 @@ const CUSTOMERS = ['retail', 'customers'];
 export function CustomerPicker({ id, label, placeholder, customers, value, onChange, hint, quietWhenEmpty = false }: {
   id: string;
   label: ReactNode;
-  /** The empty first choice, such as "No customer: retail prices". */
+  /** The empty first choice, such as "No customer". */
   placeholder: string;
   /** The read of the customers. */
   customers: { data?: Customer[]; isError: boolean; refetch: () => unknown };

@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openLayout } from './open';
 
 // The customer's name on a cash receipt and the receipt link (issue #760) on a phone 412 wide, at the default and a large font
-// size, light and dark: Add customer name is one full 48px target, the name and phone fields and their buttons are 48px and
+// size, light and dark: the row Name on the receipt is one full 48px target, the name and phone fields and their buttons are 48px and
 // inside the screen, no card has a coloured stripe or a gradient, nothing scrolls sideways, and Open WhatsApp chat opens a
 // message that carries the link to the receipt PDF.
 
@@ -55,10 +55,10 @@ describe.each([
   [2, 'light'],
   [1, 'dark'],
 ])('Receipt name and link at 412px, font scale %i, %s', (font, theme) => {
-  it('shows Add customer name as one 48px target and the name fields only after it is tapped', async () => {
+  it('shows Name on the receipt as one 48px target and the name fields only after it is tapped', async () => {
     const page = await open(font, theme);
-    expect(await page.getByLabel('Customer name (optional)').count()).toBe(0);
-    const add = page.getByRole('button', { name: 'Add customer name' });
+    expect(await page.getByLabel('Customer name (optional)').isVisible()).toBe(false);
+    const add = page.getByRole('button', { name: 'Name on the receipt' });
     expect((await add.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(48);
     await add.click();
     expect(await page.getByLabel('Customer name (optional)').isVisible()).toBe(true);
@@ -68,6 +68,7 @@ describe.each([
 
   it('keeps every target 48px and inside the screen, with no stripe, no gradient and no sideways scroll', async () => {
     const page = await open(font, theme, '&open=1');
+    await page.getByRole('button', { name: 'Name on the receipt' }).click();
     expect(await page.getByLabel('Customer name (optional)').inputValue()).toBe('Test Customer 71');
     expect(await page.evaluate(() => document.documentElement.scrollWidth), 'page width').toBeLessThanOrEqual(WIDTH);
     await page.getByLabel("Customer's WhatsApp number").fill('0700 000 074');

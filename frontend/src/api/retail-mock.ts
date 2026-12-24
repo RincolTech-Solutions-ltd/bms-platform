@@ -605,7 +605,7 @@ export function createMockRetail(): RetailApi {
     category: (id) => categoryOf(id),
     pack: (productId, unitId) => {
       const k = (packs.get(productId) ?? []).find((x) => x.unit_id === unitId);
-      return k && { unit: k.unit ?? '', factor: k.factor ?? '1.000' };
+      return k && { unit: k.unit ?? '', factor: k.factor ?? '1.000', sellMinor: k.sell_minor };
     },
   });
 

@@ -589,7 +589,7 @@ so they group too.
 
 ## Units of measure (#194, ADR-033)
 
-While `/me` lists the `units` capability for retail, an item that has pack sizes shows a "Sell by" choice on the sale screen and "Bought by" on the
+While `/me` lists the `units` capability for retail, an item that has pack sizes shows its units as a choice on the sale screen ("By the piece", "By the carton (24 pieces)", each with its price in this sale, issue #1502) and "Bought by" on the
 restock screen (an item without packs, and every screen while the capability is off, is exactly as before). Choosing a pack changes the labels to the
 pack's unit (an item with packs may be added to the sale a second time, for cartons and loose pieces in one sale), sets the price or cost to the pack equivalent (`sell x factor`, rounded half up), and checks the stock and the price floor in base units, as
 the server does (`units-state.ts`). The receipt and All sales show a pack line as "2 carton" at the pack price; an older line shows as it always did. The
@@ -619,7 +619,7 @@ buyers screen shows each buyer's group and own list and, for `retail.pricelist.m
 
 On the sale screen, while the feature is on, a customer can be named on any sale ("Customer (optional): sets the price list"); the form asks `POST /retail/prices/resolve`
 for the lines (debounced) and shows the resolved price with its note ("Price list Wholesale, from 10", "Retail price") under each line (`data-tour="sale-price-source"`), the list
-in force for the sale (`sale-price-list`) and, for a user holding `retail.pricelist.use`, a choice of another list. A user without `retail.price.override` sees the price
+in force for the sale (`sale-price-list`) and, for a user holding `retail.pricelist.use`, the choice Prices for this sale above the items (issue #1502: the item's own price or an active list, up to three in sight, more in a sheet; not drawn when the shop has no active list). The list of the customer or of its group shows as chosen; a list the seller chose stays when the customer changes. While the customer has a list, the item's own price cannot be asked for, because the server then takes the customer's list; the choice says so. A line whose list has no price for its unit says that the normal price is used. The prices of the units not chosen are asked by the same call, as lines of their own (`unit-prices.ts`). A user without `retail.price.override` sees the price
 read only and a sentence saying so; with it, typing another price shows the old one, asks for a reason of at least five characters and offers "Use the list price". Save waits
 for the resolution and is refused for a line a strict list has no price for. The receipt and All sales show each line's note and, for a changed price, the old price and the
 reason (`units-state.ts` and `price-state.ts` hold the pure rules). With the feature off none of this is drawn and the form is exactly what it was. `price_lists` is marked
@@ -1216,7 +1216,7 @@ restock opened for correction and closed finds the same groups open. Nothing is 
 For a cash sale the seller types what the customer handed over and the form shows the change to give back, as at a supermarket
 till. Barcode scanning is a separate ticket (#345) and is not part of this. PWA only: no migration, no API change.
 
-- **Where it shows.** Under the Total, in a box called Cash from the customer, only while How is it paid is Cash. Mobile money, bank and
+- **Where it shows.** In the row Work out the change under How is it paid (issue #1502; before, a box under the Total), only while Cash is chosen. Folded, the row says the change, and it stays open while the amount is wrong. Mobile money, bank and
   credit hide it. The form has no reference field for mobile money or bank today, so none was added; credit is unchanged.
 - **The field.** Amount received (UGX), numeric keyboard, whole shillings. Commas and spaces are allowed ("20,000"). The quick buttons
   are 1,000, 2,000, 5,000, 10,000, 20,000 and 50,000 (each sets the amount to that note) and Exact (sets it to the total, disabled while

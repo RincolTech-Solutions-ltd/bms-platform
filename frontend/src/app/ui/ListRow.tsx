@@ -31,12 +31,16 @@ export function RowList({ label, children }: { label?: string; children: ReactNo
   );
 }
 
-export function ListRow({ title, meta, amount, to, search, hash, onClick, chevron = to !== undefined || onClick !== undefined, tour }: {
+export function ListRow({ title, meta, amount, tag, tone, to, search, hash, onClick, chevron = to !== undefined || onClick !== undefined, tour }: {
   title: ReactNode;
   /** The one muted line: a date and a buyer, a stock count, a role. */
   meta?: ReactNode;
   /** Already formatted with money(), so the one formatter draws it. */
   amount?: ReactNode;
+  /** Issue #1502: the small line under the amount (Cash, 12 days late). */
+  tag?: ReactNode;
+  /** `warning` draws the tag as a badge, where the person must act; `danger` draws the title in red, a row that takes something away. */
+  tone?: 'warning' | 'danger';
   to?: string;
   /** Issue #1080: the search of the page `to` opens (Items with packs=yes). */
   search?: Record<string, string>;
@@ -53,10 +57,15 @@ export function ListRow({ title, meta, amount, to, search, hash, onClick, chevro
   const body = (
     <>
       <span className="list-row-text">
-        <span className="list-row-title"><Amounts>{title}</Amounts></span>
+        <span className={tone === 'danger' ? 'list-row-title list-row-danger' : 'list-row-title'}><Amounts>{title}</Amounts></span>
         {meta && <>{' '}<span className="list-row-meta"><Amounts>{meta}</Amounts></span></>}
       </span>
-      {amount !== undefined && <>{' '}<span className="list-row-amount">{amount}</span></>}
+      {tag !== undefined ? (
+        <>{' '}<span className="list-row-end">
+          {amount !== undefined && <span className="list-row-amount">{amount}</span>}{' '}
+          <span className={tone === 'warning' ? 'badge badge-warning' : 'list-row-tag'}>{tag}</span>
+        </span></>
+      ) : amount !== undefined && <>{' '}<span className="list-row-amount">{amount}</span></>}
       {chevron && <span className="list-row-chevron">{icons.chevron}</span>}
     </>
   );

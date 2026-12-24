@@ -20,6 +20,17 @@ export async function pick(d, button, search, name) {
 /** The item picker of a form: "Find an item by name, code or category". */
 export const itemPicker = (page) => page.getByRole('button', { name: /by name, code or category/ }).first();
 
+/** Taps a unit of line `i` of a sale or a quotation, such as /^By the carton/ (issue #1502). */
+export const sellBy = (d, i, unit) => d.tap(d.page.locator(`#unit-${i}`).getByRole('radio', { name: unit }));
+
+/** Opens the Customer row of Sell and chooses `name`; the row then shows who it is. */
+export async function saleCustomer(d, name) {
+  const row = d.page.locator('[data-tour="sale-customer"]');
+  await d.tap(row.getByRole('button', { name: /^Customer/ }));
+  await d.choose(d.page.getByLabel('Customer (optional): sets the price list'), name);
+  await d.see(row.getByRole('button', { name: `Customer ${name}` }), `the row says ${name}`);
+}
+
 /** The sale's line of an item: its card on Record a sale. */
 export const saleLine = (page, name) => page.locator('main li, main .sale-line, main article').filter({ has: page.getByText(name, { exact: true }) }).first();
 

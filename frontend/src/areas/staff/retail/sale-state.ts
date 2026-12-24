@@ -111,6 +111,9 @@ export function lineFigures(line: DraftLine): { qtyMilli: number; priceMinor: nu
   return { qtyMilli, priceMinor, totalMinor: lineTotalMinor(priceMinor, qtyMilli) };
 }
 
+/** The early refusal that is about the price, which is folded on the line until it needs attention (issue #1502). */
+export const PRICE_ABOVE_COST = 'The price must be above what the item cost.';
+
 /**
  * An early refusal for one line, in plain words, or null: more than the branch holds, a quantity that does not
  * convert to the item's own unit, or (for a user holding retail.profit.read, who the form was given the cost for) a
@@ -131,8 +134,8 @@ export function lineHint(line: DraftLine): string | null {
     // Issue #1340: a pack line is told its limit in that pack and its pieces, not in pieces alone.
     return stockLimitHint(qty, unit, pack);
   }
-  if (cost !== undefined && pack && f.totalMinor <= lineCostMinor(baseMilli, cost)) return 'The price must be above what the item cost.';
-  if (cost !== undefined && !pack && f.priceMinor <= cost) return 'The price must be above what the item cost.';
+  if (cost !== undefined && pack && f.totalMinor <= lineCostMinor(baseMilli, cost)) return PRICE_ABOVE_COST;
+  if (cost !== undefined && !pack && f.priceMinor <= cost) return PRICE_ABOVE_COST;
   return null;
 }
 

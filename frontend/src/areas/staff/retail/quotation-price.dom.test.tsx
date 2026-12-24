@@ -204,7 +204,7 @@ describe('a price typed on a new quotation (review of #1225)', () => {
     draw(wholesaler([], { require_change_reasons: false } as Partial<Me>), 'c-shop');
     await screen.findByText(/Priced from the list Test Wholesale/);
     fireEvent.change(screen.getAllByLabelText(/^Selling price/)[1] as HTMLInputElement, { target: { value: '3,300' } });
-    await screen.findByText(/Changed from/);
+    await screen.findByText(/Changed from/, { selector: '.line-note *' });
     expect(screen.queryByText('Give a reason for each changed price.')).toBeNull();
     const q = await saved();
     expect(createQuotation.mock.calls[0]?.[0].lines[1]).toEqual({ product_id: 'p-sugar', qty: '4.000', unit_price_minor: 3_300 });

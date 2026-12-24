@@ -14,7 +14,9 @@ import { DOCUMENTS, DOCUMENT_ISSUE, PRICE_LISTS, PRICE_OVERRIDE, SALE_CREATE, UN
 import { pricedLines } from './price-state';
 import { defaultPrice, draftTotal, lineFigures, newLine, resolveRequestOf, withUnit, type Pricing } from './sale-state';
 import { qtyWords } from './units-state';
-import { SaleLineCard, useSettled } from './sale';
+import { SaleLineCard } from './sale-line';
+import { useUnitPrices } from './unit-prices';
+import { SEARCH_DELAY_MS, useSettledValue } from '../../../app/ui/useLiveSearch';
 import { CustomerPicker } from './customer-picker';
 import { Gate, Note, Problem, ProductPicker, money, useBranchName, useBranchView, useIsPhone, useSingleBranch } from './ui';
 import { BusyButton } from '../../../app/ui/BusyButton';
@@ -213,7 +215,7 @@ export function QuotationForm({ branchId, onSaved }: { branchId: string; onSaved
   const pricesOn = listCustomer && canCheck;
   const unpriced = listCustomer && !canCheck;
   const asked = pricesOn ? JSON.stringify(resolveRequestOf(draft)) : 'null';
-  const settled = useSettled(asked);
+  const settled = useSettledValue(asked, SEARCH_DELAY_MS);
   const resolution = useQuery({
     queryKey: ['retail', 'prices', settled],
     queryFn: () => retail.resolvePrices(JSON.parse(settled)),
@@ -223,6 +225,7 @@ export function QuotationForm({ branchId, onSaved }: { branchId: string; onSaved
   const checking = asked !== 'null' && (settled !== asked || resolution.isFetching);
   const resolved = pricesOn && asked !== 'null' && !checking ? resolution.data?.lines : undefined;
   const pricing: Pricing | undefined = pricesOn ? { resolved, checking } : undefined;
+  const unitPrices = useUnitPrices(draft, pricesOn, unitsOn);
   const shown: QuotationDraft = { ...draft, lines: pricedLines(draft.lines, resolved) };
   // The server's own line totals while it has priced the lines, so the total shown is the one it saves to the shilling.
   const total = resolved
@@ -284,7 +287,7 @@ export function QuotationForm({ branchId, onSaved }: { branchId: string; onSaved
           <button type="button" className="btn-sm" onClick={() => void resolution.refetch()}>Check the prices again</button>
         </>
       )}
-      {shown.lines.map((l, i) => (
+      {shown.lines.length > 0 && <div className="line-cards">{shown.lines.map((l, i) => (
         <SaleLineCard
           key={`${l.product.id}-${i}`}
           line={l}
@@ -292,6 +295,7 @@ export function QuotationForm({ branchId, onSaved }: { branchId: string; onSaved
           unitsOn={unitsOn}
           price={pricesOn ? { resolved: resolved?.[i], listName: resolution.data?.price_list, canOverride: holdsAt(me, PRICE_OVERRIDE, branchId) } : unpriced ? { canOverride: false } : undefined}
           unpriced={unpriced}
+          unitPrice={(unitId) => unitPrices(i, unitId)}
           onQty={(v) => setLine(i, { qty: v })}
           onPrice={(v) => setLine(i, { price: v, typed: true })}
           onReason={pricesOn ? (v) => setLine(i, { reason: v }) : undefined}
@@ -299,7 +303,7 @@ export function QuotationForm({ branchId, onSaved }: { branchId: string; onSaved
           onUnit={(unitId) => setDraft((d) => ({ ...d, lines: d.lines.map((x, n) => (n === i ? withUnit(x, unitId) : x)) }))}
           onRemove={() => setDraft((d) => ({ ...d, lines: d.lines.filter((_, n) => n !== i) }))}
         />
-      ))}
+      ))}</div>}
       {/* Issue #1048: the next item is added right here. */}
       <AddItemBelow picker="quote-search" lines={draft.lines.map((l) => l.product.id ?? '')} focus={(i) => `qty-${i}`} />
       <p className="rt-total" aria-live="polite" data-testid="quote-total"><Amounts>{unpriced ? "Priced from the customer's list when saved" : pricing?.checking ? 'Checking the prices' : `Total ${money(total)}`}</Amounts></p>

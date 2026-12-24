@@ -25,7 +25,7 @@ export interface PricingEnv {
   /** The item's category id (issue #1064: a category may use a named band set). */
   category?: (id: string) => string | undefined;
   /** A pack of the item, its unit name and how many base units it holds (issue #1022). */
-  pack: (productId: string, unitId: string) => { unit: string; factor: string } | undefined;
+  pack: (productId: string, unitId: string) => { unit: string; factor: string; sellMinor?: number } | undefined;
 }
 
 export type PricingMock = Pick<
@@ -197,7 +197,9 @@ export function createPricingMock(env: PricingEnv): PricingMock {
           if (!p) return env.refuse(422, 'validation_failed', 'No such product.');
           const unit = l.unit_id && l.unit_id !== p.unitId ? l.unit_id : undefined;
           const hit = resolveFor(body.customer_id, body.price_list_id, l.product_id, unit, l.qty, date);
-          const price = hit?.price ?? p.sellMinor;
+          // A pack no list prices takes its own price, else the piece price times its size, as the server does (ADR-099).
+          const pack = unit ? env.pack(l.product_id, unit) : undefined;
+          const price = hit?.price ?? (pack ? (pack.sellMinor ?? Math.round(p.sellMinor * Number(pack.factor))) : p.sellMinor);
           const refused = !hit && list?.strict === true;
           return {
             product_id: l.product_id, ...(unit ? { unit_id: unit } : {}), qty: three(l.qty), unit_price_minor: price, line_total_minor: lineTotal(price, milli(l.qty)),

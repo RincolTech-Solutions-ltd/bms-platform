@@ -72,18 +72,19 @@ export default {
     },
     {
       caption: 'Sell by the carton',
-      say: 'Now sell it. On Sell, find the item, and choose carton in Sell by. The sale takes the carton price.',
+      say: 'Now sell it. On Sell, find the item, and tap By the carton. The sale takes the carton price.',
       async run(d) {
         await d.tap(d.page.getByRole('button', { name: /by name, code or category/ }).first());
         await d.type(d.page.locator('.ip-box input'), 'soap', { clear: false });
         await d.tap(d.page.locator('.ip-screen [role=option]').filter({ hasText: 'Bar soap 800g' }).first(), { scroll: false });
-        await d.choose(d.page.getByLabel(/^Sell by/).first(), 'carton (25 pieces)');
+        await d.tap(d.page.locator('#unit-0').getByRole('radio', { name: /^By the carton \(25 pieces\)/ }));
       },
     },
     {
       caption: 'Too low: refused',
-      say: 'A common mistake is a carton price that is too low. If you type 90,000, the app says no. It is below the minimum profit set by the owner.',
+      say: 'A common mistake is a carton price that is too low. Tap the amount to open the price. If you type 90,000, the app says no. It is below the minimum profit set by the owner.',
       async run(d) {
+        await d.tap(d.page.getByRole('button', { name: /edit price$/ }).first());
         await d.type(d.page.getByLabel(/^Selling price/).first(), '90000');
         await d.page.keyboard.press('Tab');
         await d.pause(500);

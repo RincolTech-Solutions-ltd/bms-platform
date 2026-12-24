@@ -7,11 +7,13 @@ needs: retail.sale.create
 capability: price_lists
 words: carton, cartons, piece, pieces, wholesale price, retail price, price list, sell by the carton, trade customer, shop customer, loose pieces
 ---
-The customer you choose on the sale sets the prices: its group's price list or its own. An item can be on the sale twice, in cartons and in loose pieces.
+The customer you choose on the sale sets the prices: its own price list, or the list of its group. An item can be on the sale twice, in cartons and in loose pieces.
 
-1. Tap **Sell** and choose the customer first.
-2. Find the item and tap it. The line says which price list priced it.
-3. Under **Sell by**, choose carton, and type how many cartons.
+1. Tap **Sell**, then **Customer**, and choose who is buying. Under **Prices for this sale** the customer's list is chosen for you.
+2. Find the item and tap it. Each unit it is sold in shows its price in this sale.
+3. Tap the carton, and type how many cartons.
 4. To add loose pieces too, find the item again. It comes on its own line, in pieces.
-5. To sell at another list for this one sale, choose it under **Price list for this sale**.
+5. To sell at another list for this one sale, tap it under **Prices for this sale**. A list you choose stays, whoever the customer is. Only someone allowed to choose a list sees this.
 6. Choose how the customer pays, and tap **Record sale**.
+
+> When the list has no price for a unit, the item says so in words, and the normal price is used. To see or change the price of an item, tap its amount.
