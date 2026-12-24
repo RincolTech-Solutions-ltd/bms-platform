@@ -531,9 +531,11 @@ export function CreditSales() {
   const [due, setDue] = useAddressText<DueChoice>('due', 'all', (raw) => ['late', 'soon', 'later'].includes(raw));
   const [who, setWho] = useAddressText<string>('who', '');
   const [open, setOpen] = useOpenSale(all ? 'all' : (branchId ?? ''), '/staff/retail/credit-sales');
-  // A sale tapped here is closed by Back. One reached by a link has no list behind it, so it keeps a row to the list.
+  // A sale tapped here is a step of its own, closed by Back. One reached by a link has no list behind it, so it keeps a row to the
+  // list, as does one opened in place outside a router (a test drawing the list alone).
+  const router = useRouter({ warn: false });
   const tapped = useRef<string | null>(null);
-  const openHere = (id: string) => { tapped.current = id; setOpen(id); };
+  const openHere = (id: string) => { tapped.current = router ? id : null; setOpen(id); };
   const saleTitle = useSaleTitle(open);
   const today = businessToday();
   const { me } = useStaff();

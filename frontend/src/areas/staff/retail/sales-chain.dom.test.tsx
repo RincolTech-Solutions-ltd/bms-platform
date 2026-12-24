@@ -432,9 +432,7 @@ describe('the default chain, one level at a time', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Open the sale/ }));
     await screen.findByRole('heading', { level: 1, name: /^Sale / });
     expect(screen.queryByRole('button', { name: /^2026 / })).toBeNull();
-    // Opened from the list, so Back closes it and no button says so (issue #1509).
-    expect(screen.queryByRole('button', { name: 'See all credit sales' })).toBeNull();
-    window.history.back();
+    fireEvent.click(screen.getByRole('button', { name: 'See all credit sales' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Credit sales' })).toBeTruthy();
     expect(await screen.findByText('Test Buyer One')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Record payment' })).toBeTruthy();

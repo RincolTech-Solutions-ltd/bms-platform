@@ -267,6 +267,16 @@ describe('a view parameter of a screen left behind (review of 01ace95)', () => {
     await waitFor(() => expect(new URLSearchParams(window.location.search).get('sale')).toBeNull());
     await waitFor(() => expect(screen.queryByRole('button', { name: 'See all credit sales' })).toBeNull());
   });
+
+  it('has no button to the list on a credit sale tapped there, since Back finds the list as it was (issue #1509)', async () => {
+    const router = app('/staff/retail/credit-sales?show=owing');
+    fireEvent.click(await screen.findByRole('button', { name: /^Open the sale/ }));
+    await screen.findByRole('heading', { level: 1, name: /^Sale S-901075/ });
+    expect(screen.queryByRole('button', { name: 'See all credit sales' })).toBeNull();
+    router.history.back();
+    await screen.findByRole('heading', { level: 1, name: 'Credit sales' });
+    expect(await screen.findByRole('button', { name: 'Show: Still owing' })).toBeTruthy();
+  });
 });
 
 describe('an open sheet closes first on Back (issue #1075)', () => {
