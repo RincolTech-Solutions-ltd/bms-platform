@@ -13,6 +13,9 @@ Two layers, both posting to the Telegram operator chat the API already uses (`BM
 | `deploy/restore-drill.sh` weekly (`bms-restore-drill.timer`) | On the host | Produces the weekly result that `monitor.sh` reports: a full restore of an old-format backup, or a check of an age backup the host cannot decrypt (ADR-129) |
 | `deploy/restore-drill-offline.sh` monthly, by hand | On the operator's Mac, with the backup private key; the throwaway database runs on the host over ssh (`--remote`) | The full restore of an age backup; its result in R2 (`drill/last_offline_drill.txt`) is what `monitor.sh` reads (`restore-from-backup.md` section 8.5). Each `monitor.sh` run removes a `bms-offline-drill-*` container whose `bms.offline-drill.expires` time has passed (a Mac that died mid-drill) |
 
+On staging, a third pair looks after the Pi's own connection: it restarts itself after 5 minutes without an answer, and another
+server tells the owner on WhatsApp after 10 (ADR-225, `docs/runbooks/staging-pi-watchdog.md`).
+
 Who reads the chat and who is paged out of hours is in `docs/runbooks/support-and-on-call.md`.
 
 ## 1. The external uptime monitor (Hillary sets it up once per environment)
@@ -31,7 +34,8 @@ The provider is Hillary's choice; any free tier that does all of the following i
 
 It sees only public URLs; it needs no credential of ours. Record the provider, the account owner and the check names in the
 support runbook's contacts table. Test it: stop the proxy on staging for four minutes
-(`docker compose --project-name bms -f /opt/bms/compose.yml stop proxy`, then `start proxy`) and confirm the problem and the
+(`docker compose --project-name bms -f /opt/bms/compose.yml stop proxy`, then `start proxy`; on the Pi stop `pi-net-watchdog`
+first and start it after, or it restarts the host at 5 minutes) and confirm the problem and the
 recovery arrive.
 
 ## 2. Install the host checks and the drill timer
@@ -104,7 +108,8 @@ through the provider's console.
 ## 4. Pausing an alert
 
 For planned work, stop the timer and say so in the operator chat: `sudo systemctl stop bms-monitor.timer`, and pause the external
-checks in the provider. Start both again when done (`sudo systemctl start bms-monitor.timer`). Never leave a timer stopped
+checks in the provider. On staging, stop `pi-net-watchdog` too when the site will be down for 5 minutes or more
+(`staging-pi-watchdog.md` section 5). Start them again when done (`sudo systemctl start bms-monitor.timer`). Never leave a timer stopped
 overnight.
 
 ## 5. What is not covered yet

@@ -535,6 +535,9 @@ Two layers, one channel: the Telegram operator chat the API already uses (`BMS_T
   hours and cleared with one message; an unsent message is retried on the next run. Messages carry
   check names, hosts and numbers only.
 
+On staging only, one more pair watches the host's own connection (ADR-225, section 9.13): the host restarts itself after 5 minutes
+without an answer, and a different server tells the owner on WhatsApp after 10.
+
 Not built yet: the worker queue age, the subledger reconciliation difference, and, for the client
 extras (spec section 9.2), notifications per hour, unknown references and reconciliation differences
 for payments, failed and unknown SMS and the daily cap at 80 percent, outbox failures and the SMS
@@ -639,6 +642,13 @@ Staging runs on an ARM64 host that already exists at a Rincol home site: a Raspb
   minutes. The nightly backup to R2 (section 9.10) is the recovery path if the card fails.
 - **Deploy.** Pull-based (chapter 10 section 10.5): `bms-pull.timer` runs `pull-staging.sh` every
   two minutes as the `bms` user (a member of the `docker` group, no password or SSH key).
+- **It restarts itself when its site does not answer** (ADR-225, issue #1483). `pi-net-watchdog.service` runs on the host as root,
+  outside Docker and `bms.slice`. Every 30 seconds it opens the public `/version` page; after 5 minutes without a 200 it restarts the
+  host. Not in the first 10 minutes of uptime, not before an hour of uptime after its own restart, and it waits up to 15 minutes
+  while `state/deploy.lock` is held. Its restarts are in `/var/lib/pi-net-watchdog/history.log`. A restart stops the other workloads
+  of the host too. `pi-online-alert.timer` runs on a separate cloud server each minute and sends the owner one WhatsApp message after
+  10 minutes offline and one when the site is back; the recipient and the bridge are in a settings file there, not in git. Both come
+  from `deploy/pi-watchdog/`, are installed by hand and are not part of a release: `docs/runbooks/staging-pi-watchdog.md`.
 - **Sizing is for fabricated data** and a handful of testers. Response times on staging do not
   predict production.
 

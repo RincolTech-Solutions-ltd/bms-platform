@@ -908,6 +908,12 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   `BACKUP_RETENTION_ON_HOST=false` once the R2 lock and lifecycle rules are on (provider steps left for Hillary). Tests:
   `bash deploy/tests/monitor-test.sh` (CI, with shellcheck). Runbooks `docs/runbooks/monitoring-and-alerts.md`,
   `restore-from-backup.md` sections 5 to 7, `security-incident.md` and `support-and-on-call.md` (owner placeholders to fill).
+- **Built (the staging Pi restarts itself, issue #1483, ADR-225):** host side only, staging only. `deploy/pi-watchdog/`:
+  `pi-net-watchdog.sh` (a service on the Pi) restarts the host after 5 minutes without a 200 from the public `/version` page, not in
+  the first 10 minutes of uptime, not before an hour of uptime after its own restart, and waits up to 15 minutes for
+  `state/deploy.lock`; `pi-online-alert.py` (a timer on another server) sends the owner a WhatsApp message after 10 minutes offline
+  and when it is back, its recipient and bridge read from `/etc/pi-online-alert.env`, never from git. Installed by hand, not part of a
+  release. Tests: `deploy/tests/pi-net-watchdog-test.sh`, `pi-online-alert-test.py` (CI). Runbook `docs/runbooks/staging-pi-watchdog.md`.
 - **Built (backups to a public key, issue #46 item 3, owner decision D121, ADR-129):** host side and the operator's Mac only, no
   migration and no application change. `backup.sh` pipes `pg_dump` into `age` to `BACKUP_AGE_RECIPIENT` and fails before it dumps,
   uploading nothing, when the recipient is missing or malformed or `age` is not installed; it never reads `BACKUP_ENCRYPTION_KEY`.
@@ -3026,6 +3032,8 @@ Accepted (this list is the ADR index):
 - ADR-221 A form saves over the record it opened on; a person's roles need the version they were read with
 - ADR-224 No file names a client, and CI checks it from a list kept outside git (Accepted, #1479): `client-name-guard`, the secret
   `CLIENT_NAME_PATTERNS`, a log with file and line only, four applied migrations as the only exceptions
+- ADR-225 The staging Pi restarts itself when its site does not answer, and another server tells the owner (Accepted, #1483; builds on
+  ADR-018 and ADR-058): `deploy/pi-watchdog/`, installed by hand, the recipient in a settings file on that server
 - ADR-178 Replies on WhatsApp: an inbound relay route and finding the business from the sender's number (#1148; the
   numbers 175 and 177 went to #1147 and #1150, 179 to #1151)
 

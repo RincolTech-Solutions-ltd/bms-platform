@@ -254,7 +254,7 @@ before it is verified). `cosign.pub` is left out on purpose: the host keeps the 
 T=sha-<7>                                         # the tag live on staging
 git fetch origin && git archive "${T#sha-}" deploy \
   | ssh ops@<ipv4> 'sudo -u bms tar -x --strip-components=1 -C /opt/bms \
-      --exclude=deploy/cosign.pub --exclude=cosign.pub --exclude=deploy/runner --exclude=deploy/signer --exclude=deploy/tests'
+      --exclude=deploy/cosign.pub --exclude=cosign.pub --exclude=deploy/runner --exclude=deploy/signer --exclude=deploy/pi-watchdog --exclude=deploy/tests'
 ssh ops@<ipv4> "cd /opt/bms && sudo -u bms ./deploy.sh $T"
 ```
 

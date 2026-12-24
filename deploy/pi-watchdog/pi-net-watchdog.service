@@ -1,0 +1,14 @@
+# Restarts the staging host when its site has not answered for 5 minutes (pi-net-watchdog.sh).
+# Install: docs/runbooks/provision-host.md. Pause: systemctl stop pi-net-watchdog.
+[Unit]
+Description=Restart this host when the staging site has not answered for 5 minutes
+After=docker.service
+
+[Service]
+ExecStart=/usr/local/sbin/pi-net-watchdog
+Restart=on-failure
+RestartSec=60
+StateDirectory=pi-net-watchdog
+
+[Install]
+WantedBy=multi-user.target

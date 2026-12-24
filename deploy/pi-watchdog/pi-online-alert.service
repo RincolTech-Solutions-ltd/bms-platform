@@ -1,0 +1,9 @@
+# One check of the staging Pi from another server (pi-online-alert.py). Started by pi-online-alert.timer.
+# Install: docs/runbooks/staging-pi-watchdog.md. Without the settings file the run fails and says so.
+[Unit]
+Description=Tell the owner on WhatsApp when the BMS staging Pi is offline or back
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/pi-online-alert.env
+ExecStart=/usr/bin/python3 /opt/scripts/pi-online-alert.py
+StateDirectory=pi-online-alert
