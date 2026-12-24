@@ -130,7 +130,7 @@ describe('Record a sale offline', () => {
     fireEvent.change(qty, { target: { value: '2' } });
     // The customer's name typed offline goes with the sale (one word on Sell, #1215).
     fireEvent.change(screen.getByLabelText("Or the customer's name"), { target: { value: 'Test Buyer 21' } });
-    const save = screen.getByRole('button', { name: 'Save on this phone' }) as HTMLButtonElement;
+    const save = screen.getByRole('button', { name: /^Save on this phone/ }) as HTMLButtonElement;
     await waitFor(() => expect(ready(save)).toBe(true));
     fireEvent.click(save);
 
@@ -177,8 +177,8 @@ describe('Record a sale offline', () => {
     fireEvent.click(await screen.findByRole('option', { name: /^Test Bulb 9W/ }));
     const price = screen.getByLabelText('Selling price') as HTMLInputElement;
     expect(price.readOnly).toBe(true);
-    expect(screen.getByText('Offline, the price saved on this phone is used. You do not have permission to change it.')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Save on this phone' }));
+    expect(screen.getByText('The sale is kept on this phone, so the price saved here is used. You do not have permission to change it.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^Save on this phone/ }));
     expect(await screen.findByText('Sale saved on this phone')).toBeTruthy();
     expect(offline.engine.snapshot().items[0]?.request?.lines).toEqual([{ product_id: 'p2', qty: '1.000', unit_price_minor: 5000 }]);
   });
@@ -706,7 +706,7 @@ describe('Record a sale offline', () => {
 
     expect((await screen.findByTestId('lost-answer')).textContent).toContain('A credit sale needs the internet');
     expect(screen.queryByRole('button', { name: 'Keep it on this phone' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Try again/ }));
     await waitFor(() => expect(createSale).toHaveBeenCalledTimes(1));
     expect(createSale.mock.calls[0]?.[0]).toEqual(body);
     await screen.findByTestId('lost-answer');

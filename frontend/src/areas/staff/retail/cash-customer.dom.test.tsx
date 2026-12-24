@@ -7,7 +7,7 @@ import { mockMe } from '../../../api/retail-mock';
 import { pickItem } from '../../../test-utils/item-picker';
 import { StaffContext } from '../context';
 
-// The customer's name on a sale paid now (issue #760) as a seller uses it: hidden behind Add customer name so the fast sale
+// The customer's name on a sale paid now (issue #760) as a seller uses it: folded behind the row Name on the receipt so the fast sale
 // is unchanged, sent with the sale when typed, nothing sent when left blank or taken off, and never offered on a credit sale.
 // Fabricated items, names and numbers.
 
@@ -45,7 +45,8 @@ function open() {
   );
 }
 
-const addName = () => screen.getByRole('button', { name: 'Add customer name' });
+const addName = (set = 'None') => screen.getByRole('button', { name: `Name on the receipt ${set}` });
+const nameField = () => screen.queryByRole('textbox', { name: 'Customer name (optional)' });
 const save = () => fireEvent.click(screen.getByRole('button', { name: /^Record sale/ }));
 
 afterEach(() => {
@@ -54,13 +55,13 @@ afterEach(() => {
   sessionStorage.clear();
 });
 
-describe('Add customer name', () => {
-  it('keeps the fast sale as it was: no name field until the button is tapped, and no name sent', async () => {
+describe('Name on the receipt', () => {
+  it('keeps the fast sale as it was: no name field in sight until the row is tapped, and no name sent', async () => {
     createSale.mockResolvedValue(answer());
     open();
     await pickItem('Test Bulb 9W');
     expect(addName()).toBeTruthy();
-    expect(screen.queryByLabelText('Customer name (optional)')).toBeNull();
+    expect(nameField()).toBeNull();
     save();
     expect(await screen.findByLabelText('Sale receipt')).toBeTruthy();
     expect(createSale.mock.calls[0]?.[0]).not.toHaveProperty('buyer_name');
@@ -73,8 +74,11 @@ describe('Add customer name', () => {
     await pickItem('Test Bulb 9W');
     fireEvent.click(addName());
     expect(screen.getByText(CASH_NAME_HINT)).toBeTruthy();
+    expect(nameField()).not.toBeNull();
     fireEvent.change(screen.getByLabelText('Customer name (optional)'), { target: { value: ' Test Customer 21 ' } });
     fireEvent.change(screen.getByLabelText('Phone (optional)'), { target: { value: '0700 000 051' } });
+    // The row says what is set, open or folded.
+    expect(addName('Test Customer 21')).toBeTruthy();
     save();
     expect(await screen.findByLabelText('Sale receipt')).toBeTruthy();
     expect(createSale.mock.calls[0]?.[0]).toMatchObject({ payment_method: 'cash', buyer_name: 'Test Customer 21', buyer_contact: '0700 000 051' });
@@ -88,7 +92,8 @@ describe('Add customer name', () => {
     fireEvent.click(addName());
     fireEvent.change(screen.getByLabelText('Customer name (optional)'), { target: { value: 'Test Customer 22' } });
     fireEvent.click(screen.getByRole('button', { name: 'No name on the receipt' }));
-    expect(screen.queryByLabelText('Customer name (optional)')).toBeNull();
+    expect(nameField()).toBeNull();
+    expect(addName()).toBeTruthy();
     save();
     expect(await screen.findByLabelText('Sale receipt')).toBeTruthy();
     expect(createSale.mock.calls[0]?.[0]).not.toHaveProperty('buyer_name');
@@ -98,7 +103,7 @@ describe('Add customer name', () => {
     open();
     await pickItem('Test Bulb 9W');
     fireEvent.click(screen.getByLabelText('Credit (pay later)'));
-    expect(screen.queryByRole('button', { name: 'Add customer name' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Name on the receipt/ })).toBeNull();
     fireEvent.click(screen.getByLabelText('Mobile money'));
     expect(addName()).toBeTruthy();
   });

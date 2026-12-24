@@ -6,7 +6,7 @@ import type { Pack, Product } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
 import { StaffContext } from '../context';
 import { PackEditor, packBelowCostHint, packChange, shownPackPrice, suggestedHint } from './catalogue-packs';
-import { SaleLineCard } from './sale';
+import { SaleLineCard } from './sale-line';
 import { newLine } from './sale-state';
 import { defaultPrice } from './sale-state';
 import { buyingPacks, mayKeepSize, packWalkInPrice, sellingPacks } from './units-state';
@@ -71,9 +71,9 @@ describe('the sale line, which quotations and orders draw too', () => {
         <SaleLineCard line={{ ...newLine(bulb), unitId: 'u-carton', price: String(defaultPrice(bulb, 'u-carton')) }} index={0} unitsOn onQty={() => undefined} onPrice={() => undefined} onUnit={() => undefined} onRemove={() => undefined} />
       </StaffContext.Provider>,
     ).replaceAll('<!-- -->', '');
-    expect(html).toContain('>carton (24 pieces)<');
-    expect(html).toContain('>dozen (12 pieces)<');
-    expect(html).not.toContain('>box (10 piece)<');
+    expect(html).toContain('>By the carton (24 pieces)<');
+    expect(html).toContain('>By the dozen (12 pieces)<');
+    expect(html).not.toContain('By the box');
     expect(html).toContain('value="20,000"');
   });
 });

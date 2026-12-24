@@ -4,7 +4,7 @@
 // show. The business and Sunrise Kiosk, with its limit of 300,000 of which it owes 240,000, are the fabricated wholesaler
 // (src/api/retail-mock-wholesaler.ts); its soda is 20,000 a carton on the wholesale list.
 
-import { TRADEDEMO_SKIP, itemPicker, pick } from './trade.mjs';
+import { TRADEDEMO_SKIP, itemPicker, pick, saleCustomer, sellBy } from './trade.mjs';
 
 const save = (page) => page.locator('[data-tour="sale-save"]');
 
@@ -17,26 +17,26 @@ export default {
   steps: [
     {
       caption: 'Tap Sell, choose the customer',
-      say: 'A shop with an account can buy now and pay later, up to its credit limit. Tap Sell, and choose the customer. Here, Sunrise Kiosk.',
+      say: 'A shop with an account can buy now and pay later, up to its credit limit. Tap Sell, tap Customer, and choose who is buying. Here, Sunrise Kiosk.',
       async run(d) {
         await d.pause(900);
         await d.tap(d.page.locator('nav').getByRole('link', { name: 'Sell', exact: true }).last(), { scroll: false });
-        await d.choose(d.page.getByLabel('Customer (optional): sets the price list'), 'Sunrise Kiosk');
+        await saleCustomer(d, 'Sunrise Kiosk');
       },
     },
     {
       caption: 'Add the cartons',
-      say: 'Find the item, here soda. Sell by the carton, and type 4 cartons. That is 80,000.',
+      say: 'Find the item, here soda. Tap By the carton, and type 4 cartons. That is 80,000.',
       async run(d) {
         await pick(d, itemPicker(d.page), 'soda', 'Soda 300ml');
-        await d.choose(d.page.locator('#unit-0'), 'carton (24 pieces)');
+        await sellBy(d, 0, /^By the carton/);
         await d.type(d.page.locator('#qty-0'), '4');
         await d.see(save(d.page).getByText('80,000'), 'the total is 80,000');
       },
     },
     {
       caption: 'Paid how: Credit',
-      say: 'Under How is it paid, tap Credit, pay later. The customer\'s credit limit and payment terms show under the name.',
+      say: 'Under How is it paid, tap Credit. The customer\'s credit limit and payment terms show under the name.',
       async run(d) {
         await d.tap(d.page.getByLabel('Credit (pay later)', { exact: true }));
         await d.show(d.page.locator('main').getByText(/^Credit limit UGX 300,000/).last());

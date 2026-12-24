@@ -12,6 +12,15 @@ function whole(text: string): ReactNode {
   return parts.length === 1 ? text : parts.map((part, i) => (i % 2 === 1 ? <span key={i} className="amount">{part}</span> : part));
 }
 
+/**
+ * One amount with its currency small beside the figure (issue #1502): the big figure of a line, a row or a button. Its text is still
+ * the amount as money() wrote it, so a screen reader, a search and a copy read "UGX 210,000".
+ */
+export function BigAmount({ children }: { children: string }) {
+  const [, currency, figure] = /^([A-Z]{3}) (.+)$/.exec(children) ?? [];
+  return <span className="amount">{currency ? <><small className="amount-currency">{currency}</small> {figure}</> : children}</span>;
+}
+
 /** Its text with every amount kept on one line. A part that is an element already is drawn as it is. */
 export function Amounts({ children }: { children?: ReactNode }) {
   if (typeof children === 'string') return <>{whole(children)}</>;

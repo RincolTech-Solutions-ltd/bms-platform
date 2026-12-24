@@ -4,7 +4,7 @@
 // The business, Kato General Store on the wholesale list and its account are the fabricated wholesaler
 // (src/api/retail-mock-wholesaler.ts): cooking oil is 86,000 a carton of 12 and sugar 88,000 a carton of 20 on that list.
 
-import { TRADEDEMO_SKIP, itemPicker, menu, pick, tradeRoutes } from './trade.mjs';
+import { TRADEDEMO_SKIP, itemPicker, menu, pick, sellBy, tradeRoutes } from './trade.mjs';
 
 export default {
   article: 'make-a-quotation',
@@ -33,10 +33,10 @@ export default {
     },
     {
       caption: 'Add the items in cartons',
-      say: 'Find each item and choose carton. Here, 5 cartons of cooking oil.',
+      say: 'Find each item and tap By the carton. Here, 5 cartons of cooking oil.',
       async run(d) {
         await pick(d, itemPicker(d.page), 'oil', 'Cooking oil 1 litre');
-        await d.choose(d.page.locator('#unit-0'), 'carton (12 pieces)');
+        await sellBy(d, 0, /^By the carton \(12 pieces\)/);
         await d.type(d.page.locator('#qty-0'), '5');
       },
     },
@@ -45,7 +45,7 @@ export default {
       say: 'Add 4 cartons of sugar the same way.',
       async run(d) {
         await pick(d, itemPicker(d.page), 'sugar', 'Sugar 1kg packet');
-        await d.choose(d.page.locator('#unit-1'), 'carton (20 pieces)');
+        await sellBy(d, 1, /^By the carton \(20 pieces\)/);
         await d.type(d.page.locator('#qty-1'), '4');
         await d.pause(600);
       },

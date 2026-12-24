@@ -270,6 +270,23 @@ describe('a toast clear of the field being typed in', () => {
     rects.mockRestore();
   });
 
+  it('stays at the top when the focus goes to a button, so it never drops onto the button being pressed (#1502)', () => {
+    const rects = layout();
+    render(
+      <>
+        <label>Quantity <input data-top="826" /></label>
+        <button type="button" data-top="820">Add an item</button>
+      </>,
+    );
+    (screen.getByLabelText('Quantity') as HTMLInputElement).focus();
+    render(<Toast message="Added LED bulb 9W screw, now 1" tone="success" />);
+    const toast = screen.getByRole('status');
+    expect(toast.classList.contains('toast-top')).toBe(true);
+    act(() => screen.getByRole('button', { name: 'Add an item' }).focus());
+    expect(toast.classList.contains('toast-top')).toBe(true);
+    rects.mockRestore();
+  });
+
   it('moves when the focus lands on the new line a moment after the toast is raised', async () => {
     const rects = layout();
     render(<label>Quantity <input data-top="826" /></label>);

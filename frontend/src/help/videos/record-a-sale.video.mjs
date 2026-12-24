@@ -23,7 +23,7 @@ export default {
     },
     {
       caption: 'Find the item',
-      say: 'Tap Find an item. Type part of the item name, then tap the item.',
+      say: 'Tap the search box. Type part of the item name, then tap the item.',
       async run(d) {
         await d.tap(picker(d.page));
         await d.type(search(d.page), 'soda', { clear: false });
@@ -48,9 +48,10 @@ export default {
     },
     {
       caption: 'Cash: type what you got',
-      say: 'Choose how the customer pays. For cash, type the money the customer gave you. The change shows in large figures.',
+      say: 'Choose how the customer pays. For cash, tap Work out the change, and type the money the customer gave you. The change shows in large figures.',
       async run(d) {
         await d.tap(d.page.getByLabel('Cash', { exact: true }));
+        await d.tap(d.page.getByRole('button', { name: /^Work out the change/ }));
         await d.type(d.page.getByLabel('Amount received (UGX)'), '10000');
         await d.show(d.page.getByText('Change to give').first());
       },

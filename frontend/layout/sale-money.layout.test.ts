@@ -25,7 +25,11 @@ async function inside(page: Page, selector: string, width: number) {
 describe.each([360, 412])('the Sell screen at %ipx (#1021)', (width) => {
   it('fits a nine-figure grouped price and the sale bar total inside the phone, with 48px targets', async () => {
     const page = await browser.newPage({ viewport: { width, height: 915 }, hasTouch: true, isMobile: true });
-    await openLayout(page, 'layout/sale-money.html', page.getByLabel('Selling price'));
+    await openLayout(page, 'layout/sale-money.html', page.getByRole('button', { name: /edit price$/ }));
+    // The amount and the quantity are on one line; the price opens from the amount (issue #1502).
+    const amount = await inside(page, '.line-price', width);
+    expect(amount!.height, 'the amount').toBeGreaterThanOrEqual(48);
+    await page.getByRole('button', { name: /edit price$/ }).click();
     await settle(page.locator('.line-card'));
 
     expect(await page.getByLabel('Selling price').inputValue()).toBe('123,456,700');

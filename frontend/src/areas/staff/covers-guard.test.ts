@@ -32,7 +32,7 @@ const OF_ONE_RECORD: Record<string, number> = {
   'retail/quotations.tsx': 1,
   'retail/restock.tsx': 2,
   'retail/sale-change.tsx': 1,
-  'retail/sale.tsx': 2,
+  'retail/sale.tsx': 1,
 };
 
 // A second group of figures under the same heading, shops and days as the labelled one above it: said once, at the head.

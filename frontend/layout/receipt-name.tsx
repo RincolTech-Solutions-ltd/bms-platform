@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client';
 import type { Me } from '../src/api/client';
 import type { ReceiptLink, Sale, SaleReceipt } from '../src/api/retail';
 import { mockMe } from '../src/api/retail-mock';
+import { FoldedRow, FoldedRows } from '../src/app/ui/FoldedRow';
 import { StaffContext } from '../src/areas/staff/context';
 import { CashCustomerName } from '../src/areas/staff/retail/cash-customer';
 import { receiptKey, ShareReceipt } from '../src/areas/staff/retail/receipt-share';
@@ -12,7 +13,7 @@ import '../src/app/theme.css';
 import '../src/app/ui/index.css';
 import { layoutRouter } from './router';
 
-// The page receipt-name.layout.test.ts lays out in a real browser (issue #760): on the sale form, Add customer name and, once
+// The page receipt-name.layout.test.ts lays out in a real browser (issue #760): on the sale form, the row Name on the receipt and, once
 // tapped, the name and phone for the receipt; then Send the receipt with a typed number, whose WhatsApp message carries the
 // link to the receipt PDF. The facts and the link are put in the query cache, so nothing is asked of a server. ?open=1 opens
 // the name, ?font= scales the root font size as a phone's large text setting does, ?theme=dark draws the dark theme. Every
@@ -49,7 +50,11 @@ function Page() {
       <div className="app-shell"><div className="app-content"><div className="nav-layout">
         <div className="nav-layout-main">
           <section className="rt-card stack" aria-label="Sale form part">
-            <CashCustomerName name={names.cashName ?? ''} phone={names.cashPhone ?? ''} onChange={(patch) => setNames((n) => ({ ...n, ...patch }))} />
+            <FoldedRows label="More about this sale">
+              <FoldedRow label="Name on the receipt" value={names.cashName || 'None'}>
+                {(close) => <CashCustomerName name={names.cashName ?? ''} phone={names.cashPhone ?? ''} onChange={(patch) => setNames((n) => ({ ...n, ...patch }))} onDone={close} />}
+              </FoldedRow>
+            </FoldedRows>
           </section>
           <ShareReceipt sale={sale} madeHere />
         </div>

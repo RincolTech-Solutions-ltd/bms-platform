@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client';
 import type { Product } from '../src/api/retail';
-import { SaleBar, SaleLineCard } from '../src/areas/staff/retail/sale';
+import { SaleBar } from '../src/areas/staff/retail/sale';
+import { SaleLineCard } from '../src/areas/staff/retail/sale-line';
 import type { DraftLine } from '../src/areas/staff/retail/sale-state';
 import { BusyButton } from '../src/app/ui/BusyButton';
 import '../src/app/theme.css';

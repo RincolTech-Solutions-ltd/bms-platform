@@ -153,7 +153,7 @@ describe('an item added with no network (#1055)', () => {
     expect(kept?.entry?.newItem).toMatchObject({ id: ref, description: 'Test Offline Soap', sell_minor: 1500 });
 
     // On the sale at once, at its own price, and saved on the phone naming the temporary id.
-    const save = screen.getByRole('button', { name: 'Save on this phone' }) as HTMLButtonElement;
+    const save = screen.getByRole('button', { name: /^Save on this phone/ }) as HTMLButtonElement;
     await waitFor(() => expect(ready(save)).toBe(true));
     fireEvent.click(save);
     expect(await screen.findByText('Sale saved on this phone')).toBeTruthy();

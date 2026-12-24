@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-import { says } from '../../../components/amounts-test-kit';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
@@ -11,8 +10,8 @@ import { ActionBar } from '../../../app/ui/ActionBar';
 import { StaffContext } from '../context';
 import { pickItem } from '../../../test-utils/item-picker';
 
-// Money first on the sale screen (#508, docs/ui-rules.md rules 6, 8 and 13): the total at the display size, one primary action
-// in a bar that sticks to the bottom of a phone and carries the live total, and feedback when an item goes on. Fabricated items.
+// Money first on the sale screen (#508, docs/ui-rules.md rules 6, 8 and 13): one primary action in a bar that
+// sticks to the bottom of a phone and carries the live total, and feedback when an item goes on. Fabricated items.
 
 vi.setConfig({ testTimeout: 20000 });
 
@@ -65,11 +64,14 @@ describe('the sale bar', () => {
     expect(document.querySelectorAll('.rt-primary[type="submit"]')).toHaveLength(1);
   });
 
-  it('shows the total as the hero, in the one money format', async () => {
+  it('says the total as it changes, and shows it once: on the button (issue #1502)', async () => {
     open();
     await addItem('Test Lamp 15W');
-    expect(document.querySelector('.rt-total-hero')?.textContent).toBe('Total UGX 39,000');
-    expect(document.querySelector('.rt-total-amount')?.textContent).toBe('UGX 39,000');
+    const said = screen.getByTestId('sale-total');
+    expect(said.textContent).toBe('Total UGX 39,000');
+    expect(said.getAttribute('aria-live')).toBe('polite');
+    expect(said.className).toBe('visually-hidden');
+    expect(screen.getByRole('button', { name: 'Record sale UGX 39,000' })).toBeTruthy();
   });
 });
 
@@ -217,9 +219,8 @@ describe('the sale screen stylesheet', () => {
     expect(css('feedback.css')).toMatch(/\.toast \{[^}]*bottom: calc\([^;]*var\(--bottom-bar, 0px\)/);
   });
 
-  it('draws the total at the display size, every amount in tabular figures, and animates only transform and opacity', () => {
+  it('draws every amount in tabular figures, and animates only transform and opacity', () => {
     const retail = css('retail.css');
-    expect(retail).toMatch(/\.rt-total-amount \{[^}]*font-size: var\(--text-display\)/);
     const amounts = css('base.css').match(/((?:[.\w -]+,\s*)+[.\w -]+) \{\s*font-variant-numeric: tabular-nums;/)?.[1] ?? '';
     for (const cls of ['.num', '.rt-total', '.sale-bar-amount', '.an-stat-value', '.line-foot']) expect(amounts).toContain(cls);
     for (const name of ['rt-line-in', 'rt-count-pop']) {
@@ -238,7 +239,10 @@ describe('the selling price field (issue #1021)', () => {
   it('groups the price as it is typed, key by key, in the one money format, and keeps the plain integer for the line total', async () => {
     open();
     await addItem('Test Bulb 9W');
-    const price = document.getElementById('price-0') as HTMLInputElement;
+    // The price is one tap away, on the amount (issue #1502).
+    expect(screen.queryByRole('textbox', { name: 'Selling price' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /edit price$/ }));
+    const price = screen.getByRole('textbox', { name: 'Selling price' }) as HTMLInputElement;
     expect(price.value).toBe('6,000');
     // Stepped one keystroke at a time rather than the whole value in one change (review round 7, should-fix 5), the
     // same as MoneyAmountInput's own unit tests and sale-change.dom.test.tsx's key-by-key case: 3 -> 30 -> 300 -> 3,000
@@ -251,8 +255,8 @@ describe('the selling price field (issue #1021)', () => {
       fireEvent.change(price, { target: { value: price.value + key } });
       expect(price.value).toBe(expected);
     }
-    expect(screen.getByText(says('Line total UGX 30,000'))).toBeTruthy();
-    expect(document.querySelector('.rt-total-amount')?.textContent).toBe('UGX 30,000');
+    expect(screen.getByTestId('line-total-0').textContent).toBe('Line total UGX 30,000');
+    expect(screen.getByTestId('sale-total').textContent).toBe('Total UGX 30,000');
   });
 
   // Review round 8, must-fix 5: the line total is read from the same stored value the request sends, but that is an
@@ -283,6 +287,6 @@ describe('the selling price field (issue #1021)', () => {
     expect(price.value).toBe('30,000');
     fireEvent.change(price, { target: { value: 'UGX 45,000' } });
     expect(price.value).toBe('45,000');
-    expect(document.querySelector('.rt-total-amount')?.textContent).toBe('UGX 45,000');
+    expect(screen.getByTestId('sale-total').textContent).toBe('Total UGX 45,000');
   });
 });

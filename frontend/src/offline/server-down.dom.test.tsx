@@ -127,7 +127,7 @@ describe('the server is off and the phone has internet', () => {
     // A sale, as on any day.
     await screen.findByTestId('offline-note', {}, SLOW);
     expect(router.state.location.pathname).toBe('/staff/retail/sale');
-    await sellBulb('Save on this phone');
+    await sellBulb(/^Save on this phone/);
     await screen.findByTestId('receipt-number', {}, SLOW);
 
     // Stock bought: the form left half filled in this tab, then saved.

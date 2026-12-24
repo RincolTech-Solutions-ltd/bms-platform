@@ -6,11 +6,16 @@
 .key-figure-value,
 .key-figure-row dd,
 .rc-total,
-.rt-total-amount,
 .success-amount,
 .an-stat-value {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+/* The currency small beside the figure (issue #1502, BigAmount). */
+.amount-currency {
+  font-size: 0.7em;
+  font-weight: var(--weight-semibold);
 }
 
 /* The main figure gives way in size, not in shape: UGX 999,999,999 fits a phone 360 wide, and a longer one still does. */
@@ -22,10 +27,9 @@
   font-size: min(var(--text-display), 8cqi);
 }
 
-/* So do the other big figures: the total on Record a sale, the sales on Home and My sales. Ten digits and a minus fit the box,
+/* So do the other big figures: the sales on Home and My sales. Ten digits and a minus fit the box,
    whatever the size of the text. */
 .rc-headline,
-.rt-total-hero,
 .ev-card,
 .success-screen {
   container-type: inline-size;
@@ -54,14 +58,6 @@ div.iv-grid:not(.iv-grid-brief) > * {
 
 .ev-hero,
 .success-amount {
-  font-size: min(var(--text-display), 10cqi);
-}
-
-.rt-total-amount {
-  font-size: min(var(--text-display), 13cqi);
-}
-
-.rt-total-amount-long {
   font-size: min(var(--text-display), 10cqi);
 }
 

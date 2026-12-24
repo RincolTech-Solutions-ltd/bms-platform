@@ -11,7 +11,8 @@ import { PersonRow } from './catalogue-people';
 import { CustomerGroups, GroupCard } from './customer-groups';
 import { AddPriceForm, ItemRow, ListCard, PriceCard, PriceLists } from './price-lists';
 import { priceFlag, singleItemHint } from './price-list-state';
-import { Receipt, SaleForm, SaleLineCard } from './sale';
+import { Receipt, SaleForm } from './sale';
+import { SaleLineCard } from './sale-line';
 import { newLine } from './sale-state';
 
 // Price lists on the screens (ADR-033, issue #195). With the capability off nothing is drawn: "all off equals
@@ -321,8 +322,16 @@ describe('the sale form', () => {
 
   it('offers the customer on any sale once the feature is on, and the list only to someone who may choose one', () => {
     expect(page(seller, <SaleForm branchId={branch} />, client)).toContain('sets the price list');
-    expect(page(seller, <SaleForm branchId={branch} />, client)).not.toContain('Price list for this sale');
-    expect(page(admin, <SaleForm branchId={branch} />, client)).toContain('Price list for this sale');
+    const lists = new QueryClient();
+    lists.setQueryData(['retail', 'price-lists'], [{ id: 'l1', name: 'Test Wholesale', active: true }]);
+    expect(page(seller, <SaleForm branchId={branch} />, lists)).not.toContain('Prices for this sale');
+    expect(page(admin, <SaleForm branchId={branch} />, lists)).toContain('Prices for this sale');
+  });
+
+  it('asks for no list where the shop has none in use', () => {
+    const none = new QueryClient();
+    none.setQueryData(['retail', 'price-lists'], [{ id: 'off', name: 'Old list', active: false }]);
+    expect(page(admin, <SaleForm branchId={branch} />, none)).not.toContain('Prices for this sale');
   });
 
   it('keeps the way to change a price from a seller who lost the override permission', () => {

@@ -70,7 +70,7 @@ describe('sale screen', () => {
     expect(html).not.toContain('Group by category');
     expect(html).toContain('for="sale-search"');
     expect(html).toMatch(/id="sale-search"[^>]*role="combobox"[^>]*aria-expanded="false"/);
-    expect(html).toContain('<span>Total</span> <span class="rt-total-amount">UGX 0</span>');
+    expect(html).toContain('<span>Total</span> UGX 0');
     expect(html).not.toMatch(/cost|profit/i);
   });
 

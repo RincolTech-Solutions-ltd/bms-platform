@@ -58,7 +58,7 @@ const useLayout = typeof window === 'undefined' ? useEffect : useLayoutEffect;
  * Issue #1203: a toast never sits over the field the person is typing in, such as "Added Baby bodysuit. Type how many." over that
  * very Counted box, or over a box just above a phone's keyboard. Where the toast at the bottom would cover the focused field, it
  * moves to the top of the screen for that field, unless the top would cover it too (a tall text area), where it stays at the
- * bottom. The bottom place is measured once, before any move, so it never flips back and forth; it is measured again when the
+ * bottom. When the focus leaves for something that is not a field, it stays where it is (#1502). The bottom place is measured once, before any move, so it never flips back and forth; it is measured again when the
  * visible screen changes size (a phone's keyboard opening). Checked when the toast shows, a frame later (the focus often lands on
  * the new line after the toast is raised), on every focus change, on any scroll (inner scrolling boxes too) while it shows.
  */
@@ -75,7 +75,9 @@ function useClearOfField(pill: RefObject<HTMLElement>): boolean {
       if (topPlace.current === null && el.classList.contains('toast-top')) topPlace.current = grown(el.getBoundingClientRect(), 8);
       const field = focusedField();
       const below = bottom.current;
-      if (below === null || field === null) return setTop(false);
+      if (below === null) return setTop(false);
+      // No field now, often because a button is being pressed: moving would drop the toast onto that button before the finger lifts.
+      if (field === null) return;
       const box = field.getBoundingClientRect();
       // The top place: as high as the bottom one, from the top of the screen (24px and the safe area), with the same spare.
       const above = topPlace.current ?? grown({ top: 24, bottom: 24 + below.height - 16, left: below.left, right: below.right, width: below.width, height: below.height - 16, x: below.x, y: 24, toJSON: () => ({}) } as DOMRect, 8);

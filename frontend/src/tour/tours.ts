@@ -334,7 +334,7 @@ export const adminWelcome: Tour = {
       needs: [SELL],
       optional: true,
       title: 'Cash and change',
-      body: 'For a cash sale, type the amount the customer gave, or tap a note. The change to give back shows in large figures. It is only a guide, and the sale is still saved at its total.',
+      body: 'For a cash sale, tap Work out the change and type the amount the customer gave, or tap a note. The change to give back shows in large figures. It is only a guide, and the sale is still saved at its total.',
     },
     {
       id: 'credit-payments',
@@ -482,7 +482,8 @@ export const retailSales: Tour = {
   // Version 27 words the Save step for Open WhatsApp chat and Save PDF (issue #993).
   // Version 28 says Retail instead of Buy on the menu step and the bottom tabs step (issue #1026).
   // Version 29: Change holds the quantity, the name and the price (issue #1472).
-  version: 29,
+  // Version 30: the change opens from its own row on Sell (issue #1502).
+  version: 30,
   title: 'Selling tour',
   audience: isSeller,
   autoStart: true,
@@ -536,7 +537,7 @@ export const retailSales: Tour = {
       module: 'retail',
       optional: true,
       title: 'Cash and change',
-      body: 'For a cash sale, type the amount the customer gave, or tap a note. The change to give back shows in large figures. It is only a guide, and the sale is still saved at its total.',
+      body: 'For a cash sale, tap Work out the change and type the amount the customer gave, or tap a note. The change to give back shows in large figures. It is only a guide, and the sale is still saved at its total.',
     },
     {
       id: 'sale-save',

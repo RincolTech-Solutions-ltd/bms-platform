@@ -42,6 +42,16 @@ describe('price lists in the mock', () => {
     expect(resolved.lines?.[1]?.break_min_qty).toBe('10.000');
   });
 
+  it('refuses a chosen list that is switched off, for the prices and for the sale, as the server does (#1502)', async () => {
+    const { api, productId } = await trade();
+    const l = await api.createPriceList({ name: 'Wholesale' });
+    await api.updatePriceList(l.id ?? '', l.version ?? 1, { active: false });
+    const lines = [{ product_id: productId, qty: '1' }];
+    const off = { status: 422, problem: { errors: [{ field: 'price_list_id' }] } };
+    await expect(api.resolvePrices({ branch_id: branch, price_list_id: l.id, lines })).rejects.toMatchObject(off);
+    await expect(api.createSale({ branch_id: branch, payment_method: 'cash', price_list_id: l.id, lines }, 'k-off')).rejects.toMatchObject(off);
+  });
+
   it('refuses an overlap, lets an open ended price take over, and refuses a start in the past', async () => {
     const { api, productId, unitId } = await trade();
     const l = await api.createPriceList({ name: 'Wholesale' });

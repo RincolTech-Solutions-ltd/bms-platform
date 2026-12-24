@@ -589,7 +589,7 @@ so they group too.
 
 ## Units of measure (#194, ADR-033)
 
-While `/me` lists the `units` capability for retail, an item that has pack sizes shows a "Sell by" choice on the sale screen and "Bought by" on the
+While `/me` lists the `units` capability for retail, an item that has pack sizes shows its units as a choice on the sale screen ("By the piece", "By the carton (24 pieces)", each with its price in this sale, issue #1502) and "Bought by" on the
 restock screen (an item without packs, and every screen while the capability is off, is exactly as before). Choosing a pack changes the labels to the
 pack's unit (an item with packs may be added to the sale a second time, for cartons and loose pieces in one sale), sets the price or cost to the pack equivalent (`sell x factor`, rounded half up), and checks the stock and the price floor in base units, as
 the server does (`units-state.ts`). The receipt and All sales show a pack line as "2 carton" at the pack price; an older line shows as it always did. The
@@ -619,7 +619,7 @@ buyers screen shows each buyer's group and own list and, for `retail.pricelist.m
 
 On the sale screen, while the feature is on, a customer can be named on any sale ("Customer (optional): sets the price list"); the form asks `POST /retail/prices/resolve`
 for the lines (debounced) and shows the resolved price with its note ("Price list Wholesale, from 10", "Retail price") under each line (`data-tour="sale-price-source"`), the list
-in force for the sale (`sale-price-list`) and, for a user holding `retail.pricelist.use`, a choice of another list. A user without `retail.price.override` sees the price
+in force for the sale (`sale-price-list`) and, for a user holding `retail.pricelist.use`, the choice Prices for this sale above the items (issue #1502: the item's own price or an active list, up to three in sight, more in a sheet; not drawn when the shop has no active list). The list of the customer or of its group shows as chosen; a list the seller chose stays when the customer changes. While the customer has a list, the item's own price cannot be asked for, because the server then takes the customer's list; the choice says so, also while another list is chosen; a tap on the customer's own list undoes the seller's choice, so it does not stay for the next customer. A kept sale whose list was switched off since says so, with Use the normal prices (or the customer's list). A line whose list has no price for its unit says that the normal price is used. The prices of the units not chosen are asked by the same call, as lines of their own (`unit-prices.ts`), at most 200 in one question and the rest in more; a unit the server refuses is left out and said on that unit alone, and a question that failed can be asked again. A sale kept on the phone (offline, or with an item or a customer added on the phone and not sent yet) asks for no prices: it shows, and is kept at, the prices on the phone, and says so. A sale already sent whose answer was lost shows the prices it was sent with. A user without `retail.price.override` sees the price
 read only and a sentence saying so; with it, typing another price shows the old one, asks for a reason of at least five characters and offers "Use the list price". Save waits
 for the resolution and is refused for a line a strict list has no price for. The receipt and All sales show each line's note and, for a changed price, the old price and the
 reason (`units-state.ts` and `price-state.ts` hold the pure rules). With the feature off none of this is drawn and the form is exactly what it was. `price_lists` is marked
@@ -1216,7 +1216,7 @@ restock opened for correction and closed finds the same groups open. Nothing is 
 For a cash sale the seller types what the customer handed over and the form shows the change to give back, as at a supermarket
 till. Barcode scanning is a separate ticket (#345) and is not part of this. PWA only: no migration, no API change.
 
-- **Where it shows.** Under the Total, in a box called Cash from the customer, only while How is it paid is Cash. Mobile money, bank and
+- **Where it shows.** In the row Work out the change under How is it paid (issue #1502; before, a box under the Total), only while Cash is chosen. Folded, the row says the change, and it stays open while the amount is wrong. Mobile money, bank and
   credit hide it. The form has no reference field for mobile money or bank today, so none was added; credit is unchanged.
 - **The field.** Amount received (UGX), numeric keyboard, whole shillings. Commas and spaces are allowed ("20,000"). The quick buttons
   are 1,000, 2,000, 5,000, 10,000, 20,000 and 50,000 (each sets the amount to that note) and Exact (sets it to the total, disabled while
@@ -1880,7 +1880,7 @@ profile, refreshed when the app comes online, at sign-in and every 15 minutes (`
   "Prices as of 22 Oct, 09:14". The item search reads the copy ("in stock when saved"); Credit (pay later) is greyed with "A credit
   sale needs the internet."; price lists are not applied, so a line is priced at the item's price or its pack price saved on the phone; only a holder of
   `retail.price.override` may type another, with a reason (at least 5 characters), as online; for anyone else the price field is
-  read only with "Offline, the price saved on this phone is used. You do not have permission to change it." and a **Use the price
+  read only with "The sale is kept on this phone, so the price saved here is used. You do not have permission to change it." and a **Use the price
   saved on this phone** button on a line typed before the phone went offline;
   too little stock on the copy does not stop the sale. **Buyer (optional)** offers the customers saved on the phone or a typed
   name. The button reads **Save on this phone**.

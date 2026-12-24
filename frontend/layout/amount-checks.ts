@@ -24,7 +24,6 @@ export function checkAmounts(amount: string): Offenders {
   }
   // A screen gives a long figure its smaller size when it draws it; these were drawn with a shorter one.
   for (const el of main.querySelectorAll('.key-figure')) if (el.querySelector('.key-figure-value')?.textContent?.includes(amount)) el.classList.toggle('key-figure-long', amount.length > 15);
-  for (const el of main.querySelectorAll('.rt-total-amount')) el.classList.toggle('rt-total-amount-long', amount.length > 13);
   const bad: string[] = [];
   const drawn: { box: DOMRect; row: Element | null; where: string }[] = [];
   let seen = 0;
@@ -45,7 +44,7 @@ export function checkAmounts(amount: string): Offenders {
       for (let e: HTMLElement | null = at; e && e !== main; e = e.parentElement) if (/auto|scroll/.test(getComputedStyle(e).overflowX)) scrolls = true;
       if (!scrolls && right > window.innerWidth + 0.5) bad.push(`past the edge, ${where}`);
       // A figure is never smaller than the text beside it, whatever its box: base size at the person's own text size.
-      const figure = at.closest('.iv-card-value, .an-stat-value, .key-figure-value, .rc-total, .rt-total-amount, .ev-hero, .success-amount');
+      const figure = at.closest('.iv-card-value, .an-stat-value, .key-figure-value, .rc-total, .ev-hero, .success-amount');
       if (figure && parseFloat(getComputedStyle(figure).fontSize) < parseFloat(getComputedStyle(document.documentElement).fontSize) - 0.5) bad.push(`smaller than the text beside it, ${where}`);
       const box = at.closest(BOX);
       if (box) {

@@ -4,8 +4,8 @@
  * drew them. A row under the pointer or a finger takes one colour that is seen on both shades, and a chosen row its own. On a screen only: paper keeps the lines. Forms, menus, cards and lists of choices have none.
  */
 @media screen {
-  /* My stock's lines and those drawn like them, the rows a table becomes on a phone, and rows of the kit that end in an amount. */
-  :where(.ps-list, .phone-rows, .row-list:has(> li .list-row-amount)) > :where(li) {
+  /* My stock's lines and those drawn like them, the rows a table becomes on a phone, rows of the kit that end in an amount, and the rows of a form that open in place. */
+  :where(.ps-list, .phone-rows, .row-list:has(> li .list-row-amount), .fold-rows) > :where(li) {
     background-color: var(--color-surface);
   }
 
@@ -15,7 +15,7 @@
     border: 0;
   }
 
-  :where(.ps-list, .phone-rows, .row-list:has(> li .list-row-amount)) > :where(li:nth-child(even)) {
+  :where(.ps-list, .phone-rows, .row-list:has(> li .list-row-amount), .fold-rows) > :where(li:nth-child(even)) {
     background-color: var(--color-row-alt);
   }
 

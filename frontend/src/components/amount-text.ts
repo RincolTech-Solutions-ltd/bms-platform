@@ -126,7 +126,7 @@ export class AmountText {
         const open = ts.isJsxElement(node.parent) ? node.parent.openingElement : undefined;
         const tag = open?.tagName.getText(file) ?? '';
         // A cell of figures never wraps (tables.css); an option, a title and a drawing's text cannot. Hint wraps what it is given.
-        const whole = /^(?:Amounts|Hint|option|title|text|textarea)$/.test(tag) || (tag === 'td' && /className="num"/.test(open?.attributes.getText(file) ?? '')) || /className="[^"]*\bamount\b/.test(open?.attributes.getText(file) ?? '');
+        const whole = /^(?:Amounts|BigAmount|Hint|option|title|text|textarea)$/.test(tag) || (tag === 'td' && /className="num"/.test(open?.attributes.getText(file) ?? '')) || /className="[^"]*\bamount\b/.test(open?.attributes.getText(file) ?? '');
         if (!whole) found.push({ text: node.getText(file), node });
       }
       ts.forEachChild(node, visit);

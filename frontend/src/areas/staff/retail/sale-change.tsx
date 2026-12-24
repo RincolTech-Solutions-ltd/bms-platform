@@ -46,8 +46,7 @@ export function ChangePanel({ method, total, text, onText, showError = false }: 
     });
   };
   return (
-    <fieldset data-tour="sale-change" data-testid="sale-change">
-      <legend>Cash from the customer</legend>
+    <div role="group" aria-label="Cash from the customer" data-testid="sale-change">
       <Field
         id="amount-received"
         label="Amount received (UGX)"
@@ -68,7 +67,7 @@ export function ChangePanel({ method, total, text, onText, showError = false }: 
           <span><Amounts>{formatMinor(changeDue(total, r.amount), RETAIL_CURRENCY)}</Amounts></span>
         </p>
       )}
-    </fieldset>
+    </div>
   );
 }
 

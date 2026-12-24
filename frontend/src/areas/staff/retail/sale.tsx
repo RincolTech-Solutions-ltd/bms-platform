@@ -2,11 +2,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute, useNavigate, useSearch } from '@tanstack/react-router';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { BusyButton } from '../../../app/ui/BusyButton';
-import { SEARCH_DELAY_MS, createDebouncer } from '../../../app/ui/useLiveSearch';
-import { Stepper } from '../../../app/ui/Stepper';
+import { SEARCH_DELAY_MS, useSettledValue } from '../../../app/ui/useLiveSearch';
+import { FoldedRow, FoldedRows } from '../../../app/ui/FoldedRow';
+import { ListRow } from '../../../app/ui/ListRow';
+import { Segmented } from '../../../app/ui/Segmented';
 import { AddItemBelow } from '../../../app/ui/ItemCombobox';
-import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
-import { RetailError, retail, type Product, type ResolvedLine, type Sale, type SalePayment, type SaleRequest } from '../../../api/retail';
+import { RetailError, retail, type Product, type Sale, type SalePayment, type SaleRequest } from '../../../api/retail';
 import { droppedConnection } from '../../../api/client';
 import { retailMessage } from '../../../api/retail-errors';
 import { getAccessToken, refreshFailedOffline } from '../../../auth/session';
@@ -21,12 +22,12 @@ import { newIdempotencyKey } from './idempotency';
 import { useStaff } from '../context';
 import { usePersistedDraft } from './idempotency';
 import { bigDrop, parseQty, qtyString, showQty } from './maths';
-import { buildSaleRequest, defaultPrice, draftProblem, draftTotal, lineFigures, lineHint, newLine, oldestRead, resolveRequestOf, withUnit, type Accounts, type Draft, type DraftLine, type Pricing } from './sale-state';
-import { MIN_REASON, hasNoPrice, isOverride, pricedLines, receiptNote, reasonOk, sourceNote } from './price-state';
+import { askable, buildSaleRequest, defaultPrice, draftProblem, draftTotal, lineFigures, newLine, oldestRead, resolveRequestOf, withUnit, type Accounts, type Draft, type Pricing } from './sale-state';
+import { hasNoPrice, pricedLines, receiptNote } from './price-state';
 import { ReasonField, useChangeReasons } from './change-reasons';
-import { chosenPack, enteredPriceMinor, enteredQty, quantityIn, sellingPacks, unitWord, unitWords } from './units-state';
+import { chosenPack, enteredPriceMinor, enteredQty, sellingPacks } from './units-state';
 import { EmptyState } from '../../../components/states';
-import { BranchRequired, Gate, NoStockHere, Note, ProductPicker, Problem, StockWarning, money, useBranchRoles, useProfitAccess, useStockingBranch } from './ui';
+import { BranchRequired, Gate, NoStockHere, Note, ProductPicker, Problem, money, useBranchRoles, useProfitAccess, useStockingBranch } from './ui';
 import { branchLabel } from '../../../auth/branch';
 import type { BranchRole } from '../../../api/retail';
 import { BRANCH_ROLES, CREDIT_OVERRIDE, CUSTOMER_ACCOUNTS, PRICELIST_MANAGE, PRICELIST_USE, PRICE_BELOW_COST, PRICE_LISTS, PRICE_OVERRIDE, UNITS, branchesWhere, canUse, capabilityOn, holds, holdsAt, needsOf, sellingBranches } from './permissions';
@@ -35,7 +36,7 @@ import { exceededBy, isConfirmRefusal, isLimitRefusal, limitWords, termsWords } 
 import { SaleDocuments } from './documents-ui';
 import { ShareReceipt, useShareReady } from './receipt-share';
 import { ChangePanel, ReceiptChange } from './sale-change';
-import { receivedFor, receivedProblem } from './sale-change-state';
+import { changeDue, readReceived, receivedFor, receivedProblem, takesCash } from './sale-change-state';
 import { ScanBar } from './scan';
 import { PACK_UNUSABLE, plusOne, scanInto, touchedLine } from './barcode-state';
 import { ScreenToast, addedMessage, useToast } from './toast';
@@ -49,44 +50,37 @@ import { entryWarnings, type EntryWarning } from './entry-checks-state';
 import { useEntryChecks, useEntryNorms } from './entry-checks';
 import { FirstItemsCard, useNoItemsYet } from './first-items';
 import { EmptyChoice, showsEmptyChoice } from '../../../app/ui/EmptyChoice';
-import { BuyerLink, ScreenLink, addOn, useBuyerOpens } from './screen-link';
+import { BuyerLink, ScreenLink, useBuyerOpens } from './screen-link';
 import { CustomerPicker } from './customer-picker';
-import { PickViewSwitch, PictureGrid, usePickView } from './sale-pictures';
+import { PickViewSwitch, PictureGrid, usePickView, type PickView } from './sale-pictures';
 import { CashCustomerName } from './cash-customer';
+import { SaleLineCard } from './sale-line';
+import { PriceListChoice, PricesNotRead, listRefused } from './sale-price-list';
+import { useUnitPrices } from './unit-prices';
 import { dropWords } from './stocktake';
 import { useBranchHold } from '../branch-picker';
 import { SELL_COUNT_NOTE, savingCount, unfinishedKey } from './unfinished-counts';
 import { icons } from '../../../components/icons';
 import { LocationAskAfterSale, useWhereNow } from './entry-location';
 import { ReceiptPhotoChoice, sendReceiptPhotoAfter } from './receipt-photo';
-import { Amounts } from '../../../components/Amounts';
+import { Amounts, BigAmount } from '../../../components/Amounts';
 
 // Record a sale (FR-RET-04, FR-RET-05). One idempotency key per draft, kept with the draft in this
 // tab until the sale is saved or the draft is cleared: a double tap, a retry after a lost answer or a
 // reload posts once (#77). After saving, the receipt summary replaces the form.
 
-const METHODS: { value: SalePayment; label: string }[] = [
+/** `short` is what the row of four shows; `label` is the full name, on the receipt and for a screen reader. */
+const METHODS: { value: SalePayment; label: string; short?: string }[] = [
   { value: 'cash', label: 'Cash' },
   { value: 'mobile_money', label: 'Mobile money' },
   { value: 'bank', label: 'Bank' },
-  { value: 'credit', label: 'Credit (pay later)' },
+  { value: 'credit', label: 'Credit (pay later)', short: 'Credit' },
 ];
 
 /** What someone who may not add items reads under a search that found nothing (issue #615). */
 export const ASK_OWNER_ITEM = 'Ask the owner to add it.';
 /** Issue #1055: a credit sale is never kept on the phone, so one of a new item not sent yet waits for the item. */
 export const UNSENT_CREDIT = 'This sale has a new item added on this phone. Sell it on credit once the items are refreshed, in a few minutes; for now choose cash, mobile money or bank.';
-
-/** The value once it has stopped changing for the search delay, with the shared debouncer of the live search. */
-export function useSettled<T>(value: T): T {
-  const [settled, setSettled] = useState(value);
-  useEffect(() => {
-    const debouncer = createDebouncer(SEARCH_DELAY_MS, setSettled);
-    debouncer.push(value);
-    return debouncer.cancel;
-  }, [value]);
-  return settled;
-}
 
 export function Receipt({ sale, received }: { sale: Sale; /** Cash the customer gave, for the change line; display only. */ received?: number }) {
   const canProfit = useProfitAccess();
@@ -190,112 +184,15 @@ export function CreditLimitRefusal({ overBy, customer, confirm, reasonNeeded, ca
   );
 }
 
-/**
- * One line of the sale being made. The unit choice is drawn only while the tenant has the units capability
- * (`unitsOn`) and the item has active pack sizes; otherwise the line is exactly what it was before packs.
- */
-export function SaleLineCard({ line, index, unitsOn, price, offlinePrice, unpriced = false, fresh, slide = false, warnStock = false, notes, floorBelow = false, floorWords, onFlashed, onQty, onPrice, onUnit, onReason, onReset, onRemove }: {
-  /** Issue #1216 review: the server prices this line from a list when it is saved and no check was possible: no figure is shown. */
-  unpriced?: boolean;
-  /** Issue #815, Record sale: Out of stock or Only N left under the item's name, from the stock read when it was picked. */
-  warnStock?: boolean;
-  /** Set on the line just added or topped up, a new number each time: it flashes once (Hillary, 23 Oct 2026). */
-  fresh?: number;
-  /** Set while the line just went on the sale as a new line: it slides in (#508). */
-  slide?: boolean;
-  /** Called when the flash has run, so it never stays on or moves to another line. */
-  onFlashed?: () => void;
-  line: DraftLine;
-  index: number;
-  unitsOn: boolean;
-  /** Present while price lists are on: how the line was priced, and what the seller may do about it. */
-  price?: { resolved?: ResolvedLine; listName?: string; canOverride: boolean };
-  /**
-   * Present while selling offline (ADR-067 decision 11): the price is the one saved on this phone, and only a holder of
-   * retail.price.override may type another, with a reason, as online.
-   */
-  offlinePrice?: { canType: boolean };
-  /** Issue #353: the entry warnings of this line, shown under its quantity and price. */
-  notes?: ReactNode;
-  /** Issue #1022: the live check says this line is below the minimum profit floor; never carries the cost. */
-  floorBelow?: boolean;
-  /** Issue #1064: the words under that price, by the rule the server applied; the old words when absent. */
-  floorWords?: string | null;
-  onQty: (v: string) => void;
-  onPrice: (v: string) => void;
-  onUnit: (unitId: string) => void;
-  onReason?: (v: string) => void;
-  onReset?: () => void;
-  onRemove: () => void;
-}) {
-  const i = index;
-  const asked = useChangeReasons();
-  const f = lineFigures(line);
-  const hint = lineHint(line);
-  const packs = unitsOn ? sellingPacks(line.product) : [];
-  const pack = unitsOn ? chosenPack(line.product, line.unitId) : undefined;
-  const override = price ? isOverride(line, price.resolved) : false;
-  const noPrice = price ? hasNoPrice(price.resolved) : false;
-  const changedOffline = offlinePrice !== undefined && f !== null && f.priceMinor !== defaultPrice(line.product, line.unitId);
-  return (
-    <div className={`rt-card line-card${slide ? ' line-new' : ''}`}>
-      {fresh !== undefined && <span key={fresh} className="line-added" aria-hidden="true" onAnimationEnd={onFlashed} />}
-      <strong>{line.product.description}</strong>
-      {warnStock && <> <StockWarning product={line.product} /></>}
-      {packs.length > 0 && (
-        <div>
-          <label htmlFor={`unit-${i}`}>Sell by</label>
-          {/* empty: drawn only when the item has packs; its own unit is always there. */}
-          <select id={`unit-${i}`} data-tour="sale-unit" value={pack?.unit_id ?? ''} onChange={(e) => onUnit(e.target.value)}>
-            <option value="">{unitWord(line.product.unit)}</option>
-            {packs.map((k) => <option key={k.unit_id} value={k.unit_id}>{unitWord(k.unit)} ({quantityIn(k.factor ?? '', line.product.unit ?? '')})</option>)}
-          </select>
-        </div>
-      )}
-      <div className="rt-row">
-        <Stepper id={`qty-${i}`} label={`Quantity (${unitWords(pack?.unit ?? line.product.unit ?? '')})`} name={line.product.description} value={line.qty} onChange={onQty} min={1} inputMode="decimal" invalid={f === null || hint !== null} />
-        {!unpriced && (
-        <div>
-          <label htmlFor={`price-${i}`}>{pack ? `${WORDS.sellingPrice} per ${unitWord(pack.unit)}` : WORDS.sellingPrice}</label>
-          <MoneyAmountInput id={`price-${i}`} value={line.price} onChange={onPrice} aria-invalid={f === null || floorBelow} readOnly={price ? !price.canOverride : offlinePrice ? !offlinePrice.canType : false} />
-          {floorBelow && <p role="alert" className="rt-flag" data-testid={`price-floor-${i}`}>{floorWords ?? PRICE_FLOOR_MESSAGE}</p>}
-        </div>
-        )}
-      </div>
-      {notes}
-      {price && price.resolved && (
-        <p className="hint" data-tour="sale-price-source" data-testid={`price-source-${i}`}>
-          {sourceNote(price.resolved, price.listName)}
-          <Amounts>{override && ` Changed from ${money(price.resolved.unit_price_minor ?? 0)}.`}</Amounts>
-        </p>
-      )}
-      {noPrice && <p role="alert" className="rt-flag">This item has no price in the list.</p>}
-      {price && !price.canOverride && !unpriced && <Hint full>The price comes from the price list. You do not have permission to change it.</Hint>}
-      {offlinePrice && !offlinePrice.canType && <Hint full>Offline, the price saved on this phone is used. You do not have permission to change it.</Hint>}
-      {changedOffline && !offlinePrice?.canType && onReset && <p><button type="button" className="btn-sm" onClick={onReset}>Use the price saved on this phone</button></p>}
-      {(override || (changedOffline && offlinePrice?.canType)) && onReason && (
-        <div>
-          <ReasonField id={`reason-${i}`} label={`Why is the price changed? (at least ${MIN_REASON} characters)`} value={line.reason ?? ''} onChange={onReason} asked={asked} invalid={!reasonOk(line.reason)} />
-        </div>
-      )}
-      {line.typed && onReset && <p><button type="button" className="btn-sm" onClick={onReset}>Use the list price</button></p>}
-      {hint && <p role="alert" className="rt-flag">{hint}</p>}
-      <p className="line-foot">
-        <span data-testid={`line-total-${i}`}>{unpriced ? "Priced from the customer's list when saved" : f ? <Amounts>{`Line total ${money(f.totalMinor)}`}</Amounts> : <span className="rt-flag">Check quantity and price</span>}</span>{' '}
-        <button type="button" className="btn-ghost" onClick={onRemove} aria-label={`Remove ${line.product.description}`}>
-          Remove
-        </button>
-      </p>
-    </div>
-  );
-}
-
 /** The sale form's draft: once sent with a client sale id, the request and when it was sent (ADR-067 decision 5). */
 /** `pricesAt` (issue #769): the oldest time the sale's items and prices were read from the server, for a copy kept on the phone. */
-type SaleDraft = Draft & { sent?: { body: SaleRequest; at: string; pricesAt?: string } };
+/** `lines` (issue #1502): the lines as they were priced when it was sent, so the amount shown stays the amount of that request. */
+type SaleDraft = Draft & { sent?: { body: SaleRequest; at: string; pricesAt?: string; lines?: Draft['lines'] } };
 
-export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startItem, onStarted }: {
+export function SaleForm({ branchId, branchName = '', pickView = 'search', onSaved, onQueued, startItem, onStarted }: {
   branchId: string;
+  /** Search or Pictures, chosen beside the screen's title (issue #1502). */
+  pickView?: PickView;
   branchName?: string;
   /** Issue #632, Sell it: the item Quick add just made, put on the sale once the form opens. */
   startItem?: string;
@@ -311,7 +208,6 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
   const offline = useOffline();
   const online = useOnline();
   const offlineMode = offline !== null && !online;
-  const [pickView, setPickView] = usePickView();
   const outbox = useOutbox();
   const where = useWhereNow();
   const { key, draft, setDraft, finish, discard } = usePersistedDraft<SaleDraft>(`sale:${me.user_id ?? ''}:${branchId}`, {
@@ -346,14 +242,24 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
   // Clearing a sale whose answer was lost is asked first: it may already be recorded (ADR-067 decision 5).
   const [confirmClear, setConfirmClear] = useState(false);
 
-  const pricesOn = capabilityOn(me, 'retail', PRICE_LISTS) && !offlineMode;
-  const customers = useQuery({ queryKey: ['retail', 'customers'], queryFn: () => retail.listCustomers(), enabled: !offlineMode && (draft.method === 'credit' || pricesOn) });
+  // Issue #1055, review of #1056: a line of a new item added on this phone that the server does not have yet. Online, such a
+  // sale is kept on the phone and goes after the item, never sent before it; a credit sale, which is never kept, waits.
+  // A sent one counts too until the next refresh brings the real item (review of #1056): its line still names the
+  // temporary id, which only the sale route resolves, and its stock and floor on this phone are not the server's.
+  const unsent = new Set(outbox.items.filter((i) => i.state !== 'discarded').map(newItemRef).filter((r): r is string => r !== undefined));
+  // A customer added on this phone and not sent yet counts the same (issue #1055, ADR-153).
+  const usesUnsent = !offlineMode && (draft.lines.some((l) => unsent.has(l.product.id ?? '')) || unsent.has(draft.customerId));
+  // The sale is kept on this phone, not sent: it is priced as it is kept, from the prices on the phone, and the server is not asked for
+  // prices, which it could not give for a temporary id (review of #1503). What is shown is always what is kept.
+  const keptHere = offlineMode || usesUnsent;
+  const listsOn = capabilityOn(me, 'retail', PRICE_LISTS) && !offlineMode;
+  const pricesOn = listsOn && !keptHere;
+  const customers = useQuery({ queryKey: ['retail', 'customers'], queryFn: () => retail.listCustomers(), enabled: !offlineMode && (draft.method === 'credit' || listsOn) });
   // Reading the lists needs retail.pricelist.manage too (a list is a customer's negotiated price); the checks are the server's, per branch.
   const canChooseList = pricesOn && holdsAt(me, PRICELIST_USE, branchId) && holds(me, PRICELIST_MANAGE);
-  const lists = useQuery({ queryKey: ['retail', 'price-lists'], queryFn: () => retail.listPriceLists(), enabled: canChooseList });
   // Price lists on: the server prices every line (the customer's list, the group's, the quantity break) and the form shows it.
-  const asked = pricesOn ? JSON.stringify(resolveRequestOf(draft)) : 'null';
-  const settled = useSettled(asked);
+  const asked = pricesOn ? JSON.stringify(resolveRequestOf({ ...draft, lines: askable(draft.lines) })) : 'null';
+  const settled = useSettledValue(asked, SEARCH_DELAY_MS);
   const resolution = useQuery({
     queryKey: ['retail', 'prices', settled],
     queryFn: () => retail.resolvePrices(JSON.parse(settled)),
@@ -363,7 +269,13 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
   const checking = asked !== 'null' && (settled !== asked || resolution.isFetching);
   const resolved = pricesOn && asked !== 'null' && !checking ? resolution.data?.lines : undefined;
   const pricing: Pricing | undefined = pricesOn ? { resolved, checking } : undefined;
-  const shown: Draft = { ...draft, lines: pricedLines(draft.lines, resolved) };
+  // A request already sent is all that can go again, so its own prices are shown, whatever is answered since.
+  const sentLines = draft.sent?.lines;
+  const shown: Draft = { ...draft, lines: sentLines ?? pricedLines(draft.lines, resolved) };
+  // The price the sale takes is not known while the server is asked, or when it did not answer: then no figure is shown for it (#1502).
+  // It is known with no customer and no list (the item's own price), and for a price the seller typed.
+  const priceState = (i: number) => (!pricesOn || sentLines || (!draft.customerId && !draft.priceListId) || draft.lines[i]?.typed || resolved?.[i] ? undefined : resolution.isError && !checking ? 'failed' as const : 'checking' as const);
+  const unitPrices = useUnitPrices(draft, pricesOn, capabilityOn(me, 'retail', UNITS));
   // Issue #1022: the live floor check, debounced, one question per line at the price the sale would actually charge
   // (after price lists). Disabled offline: spec step 3, no message, the existing offline clash is unchanged.
   const floorChecks = useFloorChecks(
@@ -374,7 +286,7 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
       // Issue #1064: a list's band set applies only to a line priced from that list, so each line sends its own list,
       // and none when it fell back to the item's own selling price (the decision of 12 Dec 2026 on #1067).
       // Issue #1073: the buyer too, so a seller without retail.pricelist.use is checked against the buyer's own list as the sale is.
-      return floorCheckLine(l.product.id, pack?.unit_id, f ? qtyString(f.qtyMilli) : null, f?.priceMinor ?? null, pricesOn ? resolved?.[i]?.price_list_id : undefined, { customer_id: draft.customerId || undefined });
+      return floorCheckLine(l.product.id, pack?.unit_id, f ? qtyString(f.qtyMilli) : null, priceState(i) ? null : f?.priceMinor ?? null, pricesOn ? resolved?.[i]?.price_list_id : undefined, { customer_id: draft.customerId || undefined });
     }),
     !offlineMode,
     // Issue #1073: while a re-price is in flight the lines have no list yet; asking then would check the wrong band set.
@@ -388,6 +300,13 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
   // Customer accounts on: a credit sale names a buyer from the list; the buyer's terms date it when no date is typed.
   const accountsOn = capabilityOn(me, 'retail', CUSTOMER_ACCOUNTS);
   const buyerRow = (customers.data ?? []).find((c) => c.id === draft.customerId);
+  // Issue #1502: a customer on the sale is always said, by name or, while it is not known here, in words; the row never says None then.
+  const buyerName = buyerRow?.name ?? offlineCustomers.find((c) => c.id === draft.customerId)?.name
+    // Added on this phone and not sent yet: named as it was typed.
+    ?? outbox.items.find((i) => draft.customerId !== '' && newItemRef(i) === draft.customerId)?.entry?.body.name?.toString() ?? 'Chosen, name not loaded';
+  // A customer the read list does not hold (kept on this phone, not sent yet) is still in the choice, so it shows and can be taken off.
+  const buyerNotListed = customers.data !== undefined && draft.customerId !== '' && !buyerRow;
+  const buyers = buyerNotListed && customers.data ? [...customers.data, { id: draft.customerId, name: buyerName }] : customers.data;
   const accounts: Accounts | undefined = accountsOn ? { termsDays: buyerRow?.terms_days } : undefined;
 
   // The client sale id is the draft's key, so a sale whose answer was lost and that is kept to send later is never twice.
@@ -400,6 +319,7 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
   // Issue #819: the optional receipt photo goes after the sale is recorded and said, never holding the form, and never with a
   // sale kept on the phone; it is cleared on every save, kept or sent, so it never goes with the next sale.
   const [receipt, setReceipt] = useState<File | null>(null);
+  const [photoRefused, setPhotoRefused] = useState(false);
   const save = useMutation({
     meta: { success: (r: { sale: Sale } | { kept: OutboxItem }) => (r && 'kept' in r ? 'Sale saved on this phone' : r?.sale?.total_minor !== undefined ? `Sale of ${money(r.sale.total_minor)} saved` : 'Sale saved') },
     mutationFn: async ({ body, at, pricesAt }: { body: SaleRequest; at: string; pricesAt?: string }): Promise<{ sale: Sale } | { kept: OutboxItem }> => {
@@ -728,7 +648,9 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
     show(addedMessage(p.description, next[index]?.qty), 'success');
   };
 
-  const total = draftTotal(shown.lines);
+  // No total is shown while a price in it is not known; the sale is held meanwhile (draftProblem).
+  const unpriced = shown.lines.some((_, i) => priceState(i) !== undefined || (!sentLines && hasNoPrice(resolved?.[i])));
+  const total = unpriced ? 0 : draftTotal(shown.lines);
   // Issue #1022: without the permission, a line below the floor blocks the sale and the button's press goes to it
   // (the price field is marked aria-invalid above); with the permission, it does not block, but needs one more
   // confirm first (below), reset whenever which lines fail changes. A holder is also blocked while the debounced
@@ -742,20 +664,15 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
     : !mayBelowCost && floorBadCount > 0
       ? `Fix the price on ${floorBadCount} line${floorBadCount === 1 ? '' : 's'}.`
       : null;
-  // Issue #1055, review of #1056: a line of a new item added on this phone that the server does not have yet. Online, such a
-  // sale is kept on the phone and goes after the item, never sent before it; a credit sale, which is never kept, waits.
-  // A sent one counts too until the next refresh brings the real item (review of #1056): its line still names the
-  // temporary id, which only the sale route resolves, and its stock and floor on this phone are not the server's.
-  const unsent = new Set(outbox.items.filter((i) => i.state !== 'discarded').map(newItemRef).filter((r): r is string => r !== undefined));
-  // A customer added on this phone and not sent yet counts the same (issue #1055, ADR-153).
-  const usesUnsent = !offlineMode && (draft.lines.some((l) => unsent.has(l.product.id ?? '')) || unsent.has(draft.customerId));
   // Kept on the phone, it is judged by the offline rules (a short stock is the server's clash, not a refusal here).
   // The server cannot check the floor of an item it does not have yet, so no floor check holds such a sale either.
   // The amount received is said under its own field once it is left or Record sale is pressed (issue #1153), never in the
   // form's note, so it does not flash on each key; it still holds the sale.
   const formProblem = (usesUnsent && draft.method === 'credit' ? UNSENT_CREDIT : null) ?? (usesUnsent ? null : floorProblem)
-    ?? (offlineMode || usesUnsent ? offlineProblem(draft, holdsAt(me, PRICE_OVERRIDE, branchId), reasonsAsked) : draftProblem(shown, pricing, accounts, reasonsAsked));
-  const problem = formProblem ?? receivedProblem(draft.method, total, received);
+    ?? (keptHere ? offlineProblem(draft, holdsAt(me, PRICE_OVERRIDE, branchId), reasonsAsked) : draftProblem(shown, pricing, accounts, reasonsAsked));
+  const changeProblem = receivedProblem(draft.method, total, received);
+  const cashGiven = readReceived(received);
+  const problem = formProblem ?? changeProblem;
   // Record sale was pressed (or the form sent with Enter), so a wrong amount received shows under its field.
   const [tried, setTried] = useState(false);
   const [confirmBelowFloor, setConfirmBelowFloor] = useState(false);
@@ -790,7 +707,7 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
     const reads = draft.lines.map((l) => l.readAt);
     if (resolved) reads.push(resolution.dataUpdatedAt ? new Date(resolution.dataUpdatedAt).toISOString() : undefined);
     const pricesAt = draft.sent ? draft.sent.pricesAt : oldestRead(reads);
-    if (offline) setDraft((d) => ({ ...d, sent: d.sent ?? { body, at, ...(pricesAt ? { pricesAt } : {}) } }));
+    if (offline) setDraft((d) => ({ ...d, sent: d.sent ?? { body, at, ...(pricesAt ? { pricesAt } : {}), lines: shown.lines } }));
     save.mutate({ body, at, pricesAt });
   };
   const send = () => sendWith(false);
@@ -844,6 +761,7 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
     setReceived('');
     setTried(false);
     setReceipt(null);
+    setPhotoRefused(false);
     setConfirmClear(false);
     save.reset();
   };
@@ -868,7 +786,7 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
           return;
         }
         // A credit sale whose answer was lost is never kept on the phone: it is only tried again (ADR-067 decision 1).
-        if ((offlineMode || usesUnsent) && mayKeepOnPhone(draft.sent)) {
+        if (keptHere && mayKeepOnPhone(draft.sent)) {
           keep.mutate();
           return;
         }
@@ -876,11 +794,9 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
       }}
     >
       {offlineMode && <OfflineNote branchId={branchId} />}
-      {/* Issue #1153 (ADR-181): nothing above the search; the location question waits for a saved sale. */}
+      {/* Issue #1153 (ADR-181): the search comes first; the location question waits for a saved sale. */}
       <fieldset disabled={locked} className="sale-lock" style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
       <div data-tour="sale-search">
-        {/* Issue #1196 (ADR-184): Search or Pictures, part of the search itself, kept per phone and in the address. */}
-        <PickViewSwitch view={pickView} onChange={setPickView} />
         {pickView === 'pictures' ? (
           <PictureGrid branchId={branchId} onAdd={(p, readAt) => add(p, offlineMode ? offline?.catalogue?.pricesAsOf : readAt)} />
         ) : offlineMode ? (
@@ -923,7 +839,9 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
         </p>
       )}
 
-      <h2>
+      {canChooseList && <PriceListChoice value={draft.priceListId} onChange={(priceListId) => update({ priceListId })} customer={buyerRow} answer={checking ? undefined : resolution.data} refused={!checking && listRefused(resolution.error)} />}
+
+      <h2 className="sale-label">
         Items{' '}
         {shown.lines.length > 0 && (
           <span key={pops} className={pops > 0 ? 'badge count-badge count-pop' : 'badge count-badge'}>
@@ -933,12 +851,18 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
         )}
       </h2>
       {draft.lines.length === 0 && <EmptyState title="No items yet.">Search or scan to add.</EmptyState>}
-      {pricesOn && resolution.data?.price_list && !checking && (
+      {pricesOn && !canChooseList && resolution.data?.price_list && !checking && (
         <p className="hint" data-tour="sale-price-list" data-testid="price-list-in-force">
           Priced from the list {resolution.data.price_list}{resolution.data.origin === 'customer_group' ? ' (the customer group)' : resolution.data.origin === 'customer' ? ' (the customer)' : ''}.
         </p>
       )}
-      {pricesOn && <Problem error={resolution.error} />}
+      {listsOn && usesUnsent && (
+        <p className="hint" role="status" data-testid="kept-prices">Something on this sale was added on this phone and is not sent yet. The sale is kept on this phone at the prices shown here, not at a price list.</p>
+      )}
+      {pricesOn && !locked && !checking && !(canChooseList && listRefused(resolution.error)) && (resolution.error || unitPrices.failed) && (
+        <PricesNotRead error={resolution.error} onAgain={() => { if (resolution.error) void resolution.refetch(); if (unitPrices.failed) unitPrices.again(); }} />
+      )}
+      {shown.lines.length > 0 && <div className="line-cards">
       {shown.lines.map((l, i) => (
         <SaleLineCard
           key={`${l.product.id}-${i}`}
@@ -946,15 +870,17 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
           index={i}
           unitsOn={unitsOn}
           warnStock
+          unitPrice={(unitId) => unitPrices.of(i, unitId)}
+          priceAsked={warnings.some((w) => w.fieldId === `price-${i}`)}
           fresh={fresh !== null && fresh.index === i ? fresh.n : undefined}
           slide={fresh !== null && fresh.index === i && fresh.created}
           onFlashed={() => setFresh(null)}
-          price={pricesOn ? { resolved: resolved?.[i], listName: resolution.data?.price_list, canOverride: holdsAt(me, PRICE_OVERRIDE, branchId) } : undefined}
-          offlinePrice={offlineMode ? { canType: holdsAt(me, PRICE_OVERRIDE, branchId) } : undefined}
+          price={pricesOn ? { resolved: sentLines && hasNoPrice(resolved?.[i]) ? undefined : resolved?.[i], listName: resolution.data?.price_list, canOverride: holdsAt(me, PRICE_OVERRIDE, branchId), state: priceState(i) } : undefined}
+          offlinePrice={keptHere ? { canType: holdsAt(me, PRICE_OVERRIDE, branchId) } : undefined}
           onQty={(v) => setLine(i, { qty: v })}
           onPrice={(v) => setLine(i, { price: v, typed: true })}
           onReason={(v) => setLine(i, { reason: v })}
-          onReset={() => (offlineMode ? setLine(i, { price: String(defaultPrice(l.product, l.unitId)), typed: false, reason: '' }) : setLine(i, { typed: false, reason: '' }))}
+          onReset={() => (keptHere ? setLine(i, { price: String(defaultPrice(l.product, l.unitId)), typed: false, reason: '' }) : setLine(i, { typed: false, reason: '' }))}
           onUnit={(unitId) => setUnit(i, unitId)}
           onRemove={() => setDraft((d) => ({ ...d, lines: d.lines.filter((_, n) => n !== i) }))}
           notes={entry.notes(`${l.product.id}-${i}`)}
@@ -962,80 +888,20 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
           floorWords={floorChecks.words[i]}
         />
       ))}
+      </div>}
       {/* Issue #1048: add the next item right here, without scrolling back up to the search. */}
       <AddItemBelow picker="sale-search" lines={shown.lines.map((l) => l.product.id ?? '')} focus={(i) => `qty-${i}`} />
 
-      {pricesOn && draft.method !== 'credit' && (
-        <fieldset data-tour="sale-customer">
-          <legend>Customer</legend>
-          <CustomerPicker id="price-customer" label="Customer (optional): sets the price list" placeholder="No customer: retail prices"
-            customers={customers} value={draft.customerId} onChange={(customerId) => update({ customerId })} />
-        </fieldset>
-      )}
-      {canChooseList && (
-        <div>
-          {showsEmptyChoice(lists, lists.data?.filter((l) => l.active)) ? (
-            <EmptyChoice id="price-list" label="Price list for this sale" load={lists} text="No price lists yet." ask="Ask the owner to add a price list first."
-              add={addOn(me, 'priceLists', 'Add a price list', '/staff/retail/price-lists')} />
-          ) : (
-          <>
-          <label htmlFor="price-list">Price list for this sale</label>
-          <select id="price-list" value={draft.priceListId ?? ''} onChange={(e) => update({ priceListId: e.target.value || undefined })}>
-            <option value="">The customer's own list</option>
-            {(lists.data ?? []).filter((l) => l.active).map((l) => (
-              <option key={l.id} value={l.id}>{l.name}</option>
-            ))}
-          </select>
-          </>
-          )}
-        </div>
-      )}
-
-      <fieldset data-tour="sale-payment">
-        <legend>How is it paid?</legend>
-        {METHODS.map((m) => (
-          <label key={m.value} style={{ fontWeight: 400 }}>
-            <input type="radio" name="method" style={{ width: 'auto', minHeight: 24, marginRight: 8 }} checked={draft.method === m.value} disabled={offlineMode && m.value === 'credit'} onChange={() => update({ method: m.value })} />
-            {m.label}
-          </label>
-        ))}
-        {offlineMode && <p className="hint">A credit sale needs the internet.</p>}
-      </fieldset>
-
-      {/* Issue #760: a name for the receipt of a sale paid now, behind one button so the fast sale is unchanged. */}
-      {!offlineMode && draft.method !== 'credit' && !(pricesOn && draft.customerId) && (
-        <CashCustomerName name={draft.cashName ?? ''} phone={draft.cashPhone ?? ''} onChange={update} />
-      )}
-
-      {offlineMode && (
-        <fieldset>
-          <legend>Customer (optional)</legend>
-          {offlineCustomers.length > 0 && (
-          <>
-          <label htmlFor="offline-customer">Customer saved on this phone</label>
-          {/* empty: drawn only when this phone holds customers; otherwise the buyer's name is typed below. */}
-          <select id="offline-customer" value={draft.customerId} onChange={(e) => update({ customerId: e.target.value })}>
-            <option value="">No customer</option>
-            {offlineCustomers.map((c) => (
-              <option key={c.id} value={c.id}>{c.name}</option>
-            ))}
-          </select>
-          </>
-          )}
-          {!draft.customerId && (
-            <>
-              <label htmlFor="offline-buyer-name">Or the customer's name</label>
-              <input id="offline-buyer-name" value={draft.newBuyerName} maxLength={120} onChange={(e) => update({ newBuyerName: e.target.value })} />
-              {canUse(me, 'buyers') && draft.newBuyerName.trim() !== '' && (
-                <button type="button" className="btn-ghost" data-testid="keep-buyer" onClick={() => void keepBuyer()}>
-                  Keep {draft.newBuyerName.trim()} as a new customer
-                </button>
-              )}
-            </>
-          )}
-          {keptBuyer && <p role="status" className="hint" data-testid="kept-buyer">{keptBuyer}</p>}
-        </fieldset>
-      )}
+      <Segmented<SalePayment>
+        label="How is it paid?"
+        heading
+        equal
+        tour="sale-payment"
+        value={draft.method}
+        onChange={(method) => update({ method })}
+        options={METHODS.map((m) => ({ value: m.value, label: m.short ?? m.label, ariaLabel: m.label, disabled: offlineMode && m.value === 'credit' }))}
+      />
+      {offlineMode && <p className="hint">A credit sale needs the internet.</p>}
 
       {draft.method === 'credit' && (
         <fieldset>
@@ -1048,6 +914,7 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
               <label htmlFor="buyer">Customer</label>
               <select id="buyer" value={draft.customerId} onChange={(e) => update({ customerId: e.target.value })}>
                 <option value="">Choose a customer</option>
+                {buyerNotListed && <option value={draft.customerId}>{buyerName}</option>}
                 {(customers.data ?? []).map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
@@ -1088,10 +955,77 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
 
       </fieldset>
 
-      <p className="rt-total rt-total-hero" aria-live="polite">
-        <span>Total</span> <span className={money(total).length > 13 ? 'rt-total-amount rt-total-amount-long' : 'rt-total-amount'}><Amounts>{money(total)}</Amounts></span>
-      </p>
-      <ChangePanel method={draft.method} total={total} text={received} onText={setReceived} showError={tried} />
+      {/* Issue #1502: what a sale may need is one row each, open in one tap, showing what is set; nothing typed in one is lost folded. */}
+      <FoldedRows label="More about this sale">
+        {takesCash(draft.method) && (
+          <FoldedRow label="Work out the change" tour="sale-change" forced={changeProblem !== null}
+            value={changeProblem !== null ? 'Check the amount' : cashGiven.kind === 'ok' && total > 0 ? `Change ${money(changeDue(total, cashGiven.amount))}` : undefined}>
+            <ChangePanel method={draft.method} total={total} text={received} onText={setReceived} showError={tried} />
+          </FoldedRow>
+        )}
+        {listsOn && draft.method !== 'credit' && (
+          <FoldedRow label="Customer" tour="sale-customer" disabled={locked} forced={customers.isError} value={draft.customerId ? buyerName : 'None'}>
+            <CustomerPicker id="price-customer" label="Customer (optional): sets the price list" placeholder="No customer"
+              customers={{ data: buyers, isError: customers.isError, refetch: customers.refetch }} value={draft.customerId} onChange={(customerId) => update({ customerId })} />
+          </FoldedRow>
+        )}
+        {/* Issue #760: a name for the receipt of a sale paid now. */}
+        {!offlineMode && draft.method !== 'credit' && !(listsOn && draft.customerId) && (
+          <FoldedRow label="Name on the receipt" disabled={locked} value={(draft.cashName ?? '').trim() || (draft.cashPhone ?? '').trim() || 'None'}>
+            {(close) => <CashCustomerName name={draft.cashName ?? ''} phone={draft.cashPhone ?? ''} onChange={update} onDone={close} />}
+          </FoldedRow>
+        )}
+        {offlineMode && (
+          <FoldedRow label="Customer" disabled={locked} value={draft.customerId ? buyerName : draft.newBuyerName.trim() || (draft.cashName ?? '').trim() || 'None'}>
+            {(offlineCustomers.length > 0 || draft.customerId !== '') && (
+            <>
+            <label htmlFor="offline-customer">Customer saved on this phone</label>
+            {/* empty: drawn only when this phone holds customers; otherwise the buyer's name is typed below. */}
+            <select id="offline-customer" value={draft.customerId} onChange={(e) => update({ customerId: e.target.value })}>
+              <option value="">No customer</option>
+              {draft.customerId !== '' && !offlineCustomers.some((c) => c.id === draft.customerId) && <option value={draft.customerId}>{buyerName}</option>}
+              {offlineCustomers.map((c) => (
+                <option key={c.id} value={c.id}>{c.name}</option>
+              ))}
+            </select>
+            </>
+            )}
+            {!draft.customerId && (
+              <>
+                <label htmlFor="offline-buyer-name">Or the customer's name</label>
+                <input id="offline-buyer-name" value={draft.newBuyerName || (draft.cashName ?? '')} maxLength={120}
+                  // A name typed for the receipt while online is the one sent, so it is the one shown and changed here.
+                  onChange={(e) => update(draft.newBuyerName === '' && draft.cashName ? { cashName: e.target.value } : { newBuyerName: e.target.value })} />
+                {canUse(me, 'buyers') && draft.newBuyerName.trim() !== '' && (
+                  <button type="button" className="btn-ghost" data-testid="keep-buyer" onClick={() => void keepBuyer()}>
+                    Keep {draft.newBuyerName.trim()} as a new customer
+                  </button>
+                )}
+              </>
+            )}
+            {keptBuyer && <p role="status" className="hint" data-testid="kept-buyer">{keptBuyer}</p>}
+          </FoldedRow>
+        )}
+        <FoldedRow label="Receipt photo" forced={photoRefused} value={offlineMode ? 'Needs the internet' : receipt ? 'Added' : 'None'}>
+          <ReceiptPhotoChoice id="sale-receipt" file={receipt} onChange={setReceipt} onRefused={setPhotoRefused} />
+        </FoldedRow>
+        {draft.lines.length > 0 && !save.isPending && !confirmClear && (
+          <ListRow title="Clear this sale" tone="danger" chevron={false} onClick={() => (draft.sent ? setConfirmClear(true) : clear())} />
+        )}
+      </FoldedRows>
+      {confirmClear && (
+        <div role="alert" className="alert alert-warning" data-testid="confirm-clear">
+          <p>This sale may already be saved on the server. If you clear it and sell again, the customer may be charged twice. Clear it?</p>
+          <div className="cluster">
+            <button type="button" className="btn-danger" onClick={clear}>
+              Clear it
+            </button>
+            <button type="button" onClick={() => setConfirmClear(false)}>
+              Keep it
+            </button>
+          </div>
+        </div>
+      )}
       {formProblem && draft.lines.length > 0 && <Note>{formProblem}</Note>}
       {overBy !== null && (
         <CreditLimitRefusal
@@ -1130,7 +1064,10 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
         </div>
       )}
       {keep.error && <p role="alert" className="alert alert-danger">This phone could not keep the sale: {keep.error.message}</p>}
-      <ReceiptPhotoChoice id="sale-receipt" file={receipt} onChange={setReceipt} />
+      {/* The total is on the button of the bar; it is said here as it changes, and shown while the bar gives way to a question. */}
+      <p className={confirmBelowFloor ? 'rt-total' : 'visually-hidden'} aria-live="polite" data-testid="sale-total">
+        {unpriced ? (resolution.isFetching || checking ? 'Checking the prices' : 'The total is not known yet') : <><span>Total</span> <Amounts>{money(total)}</Amounts></>}
+      </p>
       {confirmBelowFloor && (
         <div role="alert" className="alert alert-warning" data-testid="confirm-below-floor">
           <p>{floorBadCount > 0 ? (floorChecks.words.find((w) => w !== null) ?? PRICE_FLOOR_MESSAGE) : PRICE_FLOOR_UNKNOWN_MESSAGE}</p>
@@ -1143,32 +1080,10 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
       {!confirmBelowFloor && (
       <SaleBar>
         <BusyButton type="submit" className="rt-primary sale-bar-action" busy={save.isPending || keep.isPending} notReady={problem !== null && !locked} data-tour="sale-save">
-          {offlineMode && mayKeepOnPhone(draft.sent) ? 'Save on this phone' : lost ? 'Try again' : (
-            <>
-              <span>Record sale</span>
-              {total > 0 && <> <span className="sale-bar-amount"><Amounts>{money(total)}</Amounts></span></>}
-            </>
-          )}
+          <span>{offlineMode && mayKeepOnPhone(draft.sent) ? 'Save on this phone' : lost ? 'Try again' : 'Record sale'}</span>
+          {total > 0 && <> <span className="sale-bar-amount"><BigAmount>{money(total)}</BigAmount></span></>}
         </BusyButton>
       </SaleBar>
-      )}
-      {draft.lines.length > 0 && !save.isPending && !confirmClear && (
-        <button type="button" onClick={() => (draft.sent ? setConfirmClear(true) : clear())}>
-          Clear this sale
-        </button>
-      )}
-      {confirmClear && (
-        <div role="alert" className="alert alert-warning" data-testid="confirm-clear">
-          <p>This sale may already be saved on the server. If you clear it and sell again, the customer may be charged twice. Clear it?</p>
-          <div className="cluster">
-            <button type="button" className="btn-danger" onClick={clear}>
-              Clear it
-            </button>
-            <button type="button" onClick={() => setConfirmClear(false)}>
-              Keep it
-            </button>
-          </div>
-        </div>
       )}
       {toast}
     </form>
@@ -1346,10 +1261,14 @@ export function RecordSale({ startItem, startBranch, onStarted }: { startItem?: 
   const [dropped, setDropped] = useState(false);
   const elsewhere = !dropped && round === 0 && !!startItem && !!startBranch && startBranch !== branchId;
   const noItems = useNoItemsYet();
+  const [pickView, setPickView] = usePickView();
+  const selling = branchId !== null && !waiting && !store && !queued && !sale;
   // The receipt of the sale just made, with its number, stays until the cashier starts the next sale or leaves (#576, ADR-088).
   useUnsavedWork(sale !== null || queued !== null);
   return (
-    <Gate screen="sale" title="Sell">
+    <Gate screen="sale" title="Sell"
+      // Issue #1196 (ADR-184): Search or Pictures, kept per phone and in the address; beside the title since issue #1502.
+      head={selling ? <PickViewSwitch view={pickView} onChange={setPickView} /> : undefined}>
       {branchId === null ? (
         <BranchRequired permissions={needsOf('sale')} stocking />
       ) : waiting ? (
@@ -1378,7 +1297,7 @@ export function RecordSale({ startItem, startBranch, onStarted }: { startItem?: 
           <FirstItemsCard />
           {!noItems && <NoStockHere branchId={branchId} />}
           {elsewhere && startBranch && <StartElsewhere branchId={startBranch} onDrop={() => { setDropped(true); onStarted?.(); }} />}
-          <SaleForm key={`${branchId}-${round}`} branchId={branchId} branchName={branchName} onSaved={(s, r) => { setSale(s); setReceived(r); }} onQueued={setQueued}
+          <SaleForm key={`${branchId}-${round}`} branchId={branchId} branchName={branchName} pickView={pickView} onSaved={(s, r) => { setSale(s); setReceived(r); }} onQueued={setQueued}
             // Sell it names the branch its stock was added at: the item waits until that branch is the one in use, so it is never looked
             // up (and the address cleared) at the branch the sale opened with before the switch landed.
             startItem={!dropped && round === 0 && (!startBranch || startBranch === branchId) ? startItem : undefined} onStarted={onStarted} />

@@ -1,17 +1,26 @@
 import * as ToggleGroup from '@radix-ui/react-toggle-group';
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
+import { Amounts } from '../../components/Amounts';
 
 // The one "pick one" control (#520, docs/ui-rules.md rule 11): a choice of 2 to 5 options drawn as one tray with the chosen
 // option raised, replacing the rows of separate pressed buttons (.cluster.filters). It is a Radix ToggleGroup of one choice,
 // styled by our own tokens: a named group that is one Tab stop, the arrow keys moving between the options. A press of the
 // chosen option asks for nothing unless the screen lets the choice be cleared (`clearable`), when it hands back null. The look
 // is .segmented in src/app/ui/kit.css.
+//
+// Issue #1502 made it the choice of the daily screens: an option may carry a second line (`note`, a price under a unit), be out of
+// reach (`disabled`), and the options may share the row in equal parts (`equal`, the four ways to pay). `heading` draws the
+// group's name above it.
 
 export interface SegmentedOption<T extends string> {
   value: T;
   label: ReactNode;
   /** The option's full name for a screen reader when the label shown is a short form of it ("Week" for "This week"). */
   ariaLabel?: string;
+  /** The second line under the label: the price of this unit. */
+  note?: ReactNode;
+  /** Cannot be chosen now; the screen says why beside the control. */
+  disabled?: boolean;
 }
 
 type SegmentedProps<T extends string> = {
@@ -21,6 +30,10 @@ type SegmentedProps<T extends string> = {
   /** The chosen option, or null while none is. */
   value: T | null;
   tour?: string;
+  /** Draws `label` above the options too. */
+  heading?: boolean;
+  /** The options share the width in equal parts, on one row while there is room. An option with a `note` always does. */
+  equal?: boolean;
 } & (
   | { clearable?: false; onChange: (value: T) => void }
   /** A press of the chosen option clears the choice. */
@@ -28,15 +41,16 @@ type SegmentedProps<T extends string> = {
 );
 
 export function Segmented<T extends string>(props: SegmentedProps<T>) {
-  const { label, options, value, tour } = props;
+  const { label, options, value, tour, heading = false } = props;
+  const id = useId();
+  const noted = options.some((o) => o.note !== undefined);
   // Radix names "no choice" by the empty string; an option whose value is '' (All items) is told apart by a prefix.
   const key = (v: T) => `o:${v}`;
-  return (
+  const group = (
     <ToggleGroup.Root
       type="single"
-      className="segmented"
-      aria-label={label}
-      data-tour={tour}
+      className={`segmented${noted || props.equal ? ' segmented-equal' : ''}${noted ? ' segmented-noted' : ''}`}
+      {...(heading ? { 'aria-labelledby': id } : { 'aria-label': label, 'data-tour': tour })}
       loop
       value={value === null ? '' : key(value)}
       onValueChange={(next) => {
@@ -45,10 +59,22 @@ export function Segmented<T extends string>(props: SegmentedProps<T>) {
       }}
     >
       {options.map((o) => (
-        <ToggleGroup.Item key={o.value} type="button" value={key(o.value)} aria-label={o.ariaLabel}>
-          {o.label}
+        <ToggleGroup.Item key={o.value} type="button" value={key(o.value)} aria-label={o.ariaLabel} disabled={o.disabled}>
+          {noted ? (
+            <>
+              <span>{o.label}</span>
+              {o.note !== undefined && <>{' '}<span className="segmented-note"><Amounts>{o.note}</Amounts></span></>}
+            </>
+          ) : o.label}
         </ToggleGroup.Item>
       ))}
     </ToggleGroup.Root>
+  );
+  if (!heading) return group;
+  return (
+    <div className="field" data-tour={tour}>
+      <span className="field-label" id={id}>{label}</span>
+      {group}
+    </div>
   );
 }

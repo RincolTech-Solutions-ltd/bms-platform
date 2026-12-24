@@ -16,7 +16,7 @@ export function stepped(value: string, delta: number, min: number, max?: number)
   return String(Math.min(max ?? Infinity, Math.max(min, next)));
 }
 
-export function Stepper({ id, label, value, onChange, min = 0, max, step = 1, name, inputMode = 'numeric', invalid = false, needed = false, describedBy, tour }: {
+export function Stepper({ id, label, value, onChange, min = 0, max, step = 1, name, inputMode = 'numeric', invalid = false, needed = false, describedBy, tour, plain = false }: {
   id: string;
   label: string;
   value: string;
@@ -37,6 +37,8 @@ export function Stepper({ id, label, value, onChange, min = 0, max, step = 1, na
   /** The id of the hint or error under the field. */
   describedBy?: string;
   tour?: string;
+  /** Issue #1502, on a line that already says what is counted: the label is for a screen reader and the number has no box until it is used. */
+  plain?: boolean;
 }) {
   const now = Number(value);
   const known = value.trim() !== '' && Number.isFinite(now);
@@ -55,8 +57,8 @@ export function Stepper({ id, label, value, onChange, min = 0, max, step = 1, na
   };
   const suffix = name ? ` ${name}` : '';
   return (
-    <div className="stepper-field" data-tour={tour}>
-      <label htmlFor={id}>{label}</label>
+    <div className={plain ? 'stepper-field stepper-plain' : 'stepper-field'} data-tour={tour}>
+      <label htmlFor={id} className={plain ? 'visually-hidden' : undefined}>{label}</label>
       <div className="stepper">
         <button type="button" aria-label={`One less${suffix}`} aria-controls={id} aria-disabled={atMin} onClick={() => atMin || onChange(stepped(value, -step, min, max))}>
           {icons.minus}

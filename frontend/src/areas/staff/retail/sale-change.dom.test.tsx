@@ -50,9 +50,14 @@ function open() {
   );
 }
 
+const changeRow = () => screen.queryByRole('button', { name: /^Work out the change/ });
+/** Both items, and the change opened by its row (issue #1502). */
 async function addBoth() {
   await pickItem('LED bulb 9W screw');
   await pickItem('LED bulb 15W screw');
+  expect(screen.queryByRole('textbox', { name: 'Amount received (UGX)' })).toBeNull();
+  fireEvent.click(changeRow() as HTMLElement);
+  expect(screen.getByRole('textbox', { name: 'Amount received (UGX)' })).toBeTruthy();
 }
 
 const field = () => screen.getByLabelText('Amount received (UGX)') as HTMLInputElement;
@@ -66,8 +71,8 @@ const saidOnLeave = () => {
   fireEvent.blur(field());
   return document.getElementById('amount-received-error')?.textContent ?? '';
 };
-const totalLine = () => document.querySelector('.rt-total-hero')?.textContent;
-const pay = (name: string) => fireEvent.click(screen.getByLabelText(name));
+const totalLine = () => screen.getByTestId('sale-total').textContent;
+const pay = (name: string) => fireEvent.click(screen.getByRole('radio', { name }));
 
 afterEach(() => {
   cleanup();
@@ -87,6 +92,7 @@ describe('amount received on the sale form', () => {
       pay(method);
       expect(screen.queryByLabelText('Amount received (UGX)')).toBeNull();
       expect(screen.queryByTestId('change-due')).toBeNull();
+      expect(changeRow()).toBeNull();
     }
     pay('Cash');
     expect(field().value).toBe('');
@@ -107,6 +113,20 @@ describe('amount received on the sale form', () => {
     fireEvent.click(screen.getByRole('button', { name: '20,000' }));
     expect(screen.getByTestId('change-due').textContent).toBe('Change to giveUGX 4,500');
     expect(saveButton().getAttribute('data-not-ready')).toBeNull();
+  });
+
+  it('shows the change on its row, and holds the row open while the amount is wrong', async () => {
+    open();
+    await addBoth();
+    type('20000');
+    fireEvent.click(changeRow() as HTMLElement);
+    expect(screen.queryByRole('textbox', { name: 'Amount received (UGX)' })).toBeNull();
+    expect(changeRow()?.textContent).toBe('Work out the change Change UGX 4,500');
+    fireEvent.click(changeRow() as HTMLElement);
+    type('10000');
+    fireEvent.click(changeRow() as HTMLElement);
+    expect(screen.getByRole('textbox', { name: 'Amount received (UGX)' })).toBeTruthy();
+    expect(changeRow()?.textContent).toBe('Work out the change Check the amount');
   });
 
   // Issue #1153: "Enter at least the total, UGX 2,000" flashed red under 5, 50 and 500 while 5,000 was typed.

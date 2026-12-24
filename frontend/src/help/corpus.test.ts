@@ -530,7 +530,7 @@ describe('an empty list (issue #619)', () => {
   const PARTS = [
     ['areas/staff/retail/unit-picker.tsx'],
     ['areas/staff/retail/unit-picker.tsx'],
-    ['areas/staff/retail/sale.tsx'],
+    ['areas/staff/retail/buyer-pricing.tsx'],
     ['areas/staff/retail/unit-picker.tsx'],
     ['app/glossary.ts', 'areas/staff/retail/unit-picker.tsx'],
   ];
