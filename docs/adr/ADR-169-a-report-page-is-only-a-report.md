@@ -10,7 +10,8 @@ has its own page) and ADR-167 (Paid from is on the expense form's own page, unch
 ADR-155 (bare lists), ADR-159 (Back one step at a time) and ADR-049 (every route has a tour). Amended on the review of PR #1143
 (Advances split too, Fix of an entry kept before the move, the remembered place with one shop chosen), and by issue #1159
 (decision 6, the compact report header, 16 Dec 2026: the first screen of every level was all controls on the owner's phone).
-No migration, no API
+Decision 3 is
+amended by ADR-229 (issue #1506, 25 Dec 2026): the round + is now a button with its words, in the bar at the bottom. No migration, no API
 change, no permission added: each new page needs exactly what its list's page, or its tab, needed for the form.
 
 ## Context

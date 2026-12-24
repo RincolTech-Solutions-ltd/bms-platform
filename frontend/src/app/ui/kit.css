@@ -846,7 +846,7 @@ button.list-row:focus-visible {
   }
 
   /* What follows the bar's form on the page keeps the room the bar gave it. */
-  :root[data-one-bar] :is(form:has(.action-bar) + *, .action-bar + *) {
+  :root[data-one-bar] :is(form:has(.action-bar) + *, form .action-bar + *) {
     margin-top: var(--space-4);
   }
 

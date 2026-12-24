@@ -1613,7 +1613,7 @@ and showed the sheet of their old AppSheet app: Search, New, the list and Done. 
 ## Find items on a phone (issue #690, FR-UXN-13)
 
 On a phone My stock (issue #1395, above) and Items (issue #1402) have moved on from what this section says of them: Items has the
-categories as chips, Show in the Filter sheet, a line an item (category, stock here, selling price) and the round + for Quick add,
+categories as chips, Show in the Filter sheet, a line an item (category, stock here, selling price) and Quick add in the bar at the bottom,
 whose page leads to Add an item, with the other ways to add in one row over that form. The stock of an item just added says Not known yet until it is read. Export is at the end of the chips. Count stock and Buy stock are in the menu.
 
 The owner, 29 Oct 2026: "On mobile I can't easily find items and categories. It doesn't feel natural."
@@ -2887,12 +2887,12 @@ lead widened it the same day: no page cluttered, a report is a report. Now:
   pressed while the totals are open). Related pages (Expenses report,
   Expense lists, Banking report) are link rows under the list. The headings "Expense records", "Savings records" and the like are
   gone from above the picker (each list keeps them as its region's name for a screen reader).
-- **The round +.** A circle at the bottom right, above the bottom tabs, opens the form's own page: Add expense
-  (`/staff/retail/expenses/new`), Add savings, Add banking, Add withdrawal (`.../new`). Its screen reader name is the page's.
-  The page keeps room under its last row so the + never covers it.
+- **The button that adds.** In the bar at the bottom, on a phone and a laptop (issue #1506, ADR-229; it was a round + before), it says
+  its name and opens the form's own page: Add expense (`/staff/retail/expenses/new`), Add savings, Add banking, Add withdrawal
+  (`.../new`). The page keeps room under its last row so the bar never covers it.
 - **Advances (review of #1143).** The list alone: the period, then Show (All, Owing, Who owes and, since #1277, Repaid: one line on a 412px phone,
-  said in full to a screen reader) as its one small control, then the advances, the line about older advances that still owe kept. No Cash book link above the period. The +
-  opens New advance (`/staff/retail/advances/new`); Repay is on an advance's own page and opens Repay an advance
+  said in full to a screen reader) as its one small control, then the advances, the line about older advances that still owe kept. No Cash book link above the period. New advance
+  is the button at the bottom (`/staff/retail/advances/new`); Repay is on an advance's own page and opens Repay an advance
   (`/staff/retail/advances/repay?advance=<id>`, which starts fresh when the tab kept a draft for another advance); a person who
   may take repayments but has no cash book access, or pays out no advances, has "Repay an advance" as one link row under the
   list, and Cash book is a link row under the list too. Old `?tab=new`, `?tab=repay` and `?tab=outstanding` links go to New

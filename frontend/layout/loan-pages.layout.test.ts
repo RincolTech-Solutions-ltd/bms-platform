@@ -117,11 +117,13 @@ describe.each([
     await p.close();
   });
 
-  it('has one main action and More on a loan, side by side on the first screen, and the rest one tap further', async () => {
+  it('has one main action in the bar at the bottom of a loan and More on the first screen, and the rest one tap further', async () => {
     const p = await open('loan', width, height);
     const buttons = await p.getByRole('group', { name: 'Actions' }).getByRole('button').evaluateAll((all) => all.map((b) => { const r = b.getBoundingClientRect(); return { text: b.textContent, y: r.y, bottom: r.bottom, height: r.height, width: r.width }; }));
-    expect(buttons.map((b) => b.text)).toEqual(['Record repayment', 'More']);
-    expect(buttons[0]?.y).toBe(buttons[1]?.y);
+    expect(buttons.map((b) => b.text)).toEqual(['More', 'Record repayment']);
+    // Issue #1506: the main one in the bar over the tabs, as wide as the page, More in the page over it.
+    expect(buttons[0]?.bottom ?? Infinity).toBeLessThan(buttons[1]?.y ?? 0);
+    expect(buttons[1]?.width ?? 0).toBeGreaterThanOrEqual(width - 33);
     for (const b of buttons) {
       expect(Math.min(b.height, b.width)).toBeGreaterThanOrEqual(48);
       expect(b.bottom).toBeLessThanOrEqual(height - 64);
