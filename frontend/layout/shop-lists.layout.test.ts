@@ -135,14 +135,31 @@ it.each(['documents', 'purchases', 'bills', 'return', 'receive'])('says a switch
   }
 });
 
-it.each([[412, 915], [360, 760]])('lands on the switch the button named, clear of the bar, in Retail settings at %i by %i (issue #1412)', async (width, height) => {
+it.each([[412, 915], [360, 760]])('lands on the switch the button named, clear of the bar, and stays there when our letters replace the phone\'s own, in Retail settings at %i by %i (issue #1412)', async (width, height) => {
   const page = await browser.newPage({ viewport: { width, height }, hasTouch: true, isMobile: true });
+  // Wider letters at first, as before the web font is there: the words above take more lines, then fewer. No scroll anchoring, as in Safari.
+  await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => {
+    document.documentElement.style.overflowAnchor = 'none';
+    const wide = document.createElement('style');
+    wide.id = 'wide';
+    wide.textContent = '* { letter-spacing: 0.08em !important; }';
+    document.head.append(wide);
+  }));
   await openLayout(page, 'layout/shop-lists.html?page=settings&access=none#cap-returns', page.locator('#cap-returns'));
   await expect.poll(() => page.evaluate(() => document.activeElement?.closest('li')?.id)).toBe('cap-returns');
-  const row = await page.locator('#cap-returns').boundingBox();
-  const bar = await page.locator('.staff-bar').boundingBox();
-  expect(row?.y ?? 0).toBeGreaterThanOrEqual((bar?.y ?? 0) + (bar?.height ?? 0));
-  expect((row?.y ?? 0) + (row?.height ?? 0)).toBeLessThanOrEqual((await page.locator('.tab-bar').boundingBox())?.y ?? 0);
+  await page.evaluate(() => document.fonts.ready);
+  const clear = async (when: string) => {
+    await settle(page.locator('#cap-returns'));
+    const row = await page.locator('#cap-returns').boundingBox();
+    const bar = await page.locator('.staff-bar').boundingBox();
+    expect(row?.y ?? 0, when).toBeGreaterThanOrEqual((bar?.y ?? 0) + (bar?.height ?? 0));
+    expect((row?.y ?? 0) + (row?.height ?? 0), when).toBeLessThanOrEqual((await page.locator('.tab-bar').boundingBox())?.y ?? 0);
+  };
+  await clear('with wide letters');
+  const tall = await page.evaluate(() => document.documentElement.scrollHeight);
+  await page.evaluate(() => document.getElementById('wide')?.remove());
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThan(tall - 40);
+  await clear('with our letters');
   await page.close();
 });
 
