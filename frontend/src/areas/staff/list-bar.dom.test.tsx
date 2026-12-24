@@ -15,8 +15,9 @@ import { HomeTitle } from './home-title';
 import { PageTop } from './page-menu';
 import { StaffBar } from './route';
 
-// Issue #1395 (ADR-216): on a phone, My stock has one row on top, the menu, the shop and the account. What the bar and the line under
-// it held is in the account menu there; a sync problem still shows in the bar. Every other screen, and a laptop, keep their bar.
+// Issue #1395 (ADR-216): on a phone a page has one row on top, the menu, the shop and the account; first My stock, every staff page
+// since issue #1412. What the bar and the line under it held is in the account menu there; a sync problem still shows in the bar. A
+// laptop keeps its bar.
 
 const me = { ...mockMe('admin'), tours: { 'tours-off': { status: 'dismissed', version: 1 } } } as unknown as Me;
 const branch = me.branches?.[0]?.id ?? '';
@@ -83,18 +84,13 @@ describe('the one-row bar of a phone list', () => {
     expect(arrow('/staff/lending', lender(['retail', 'lending']))).toBe(true);
   });
 
-  it('is on the pages of one loan and one member too, with the way back, and not on the forms beside them (issue #1432)', () => {
+  it('is on the pages of one loan and one member and on the forms beside them, with the way back (issue #1432)', () => {
     const who = { ...me, modules: ['lending'], permissions: ['lending.loans.read', 'lending.members.read'] } as unknown as Me;
-    for (const path of ['loans/l1', 'loans/l1/appraise', 'loans/l1/decide', 'loans/l1/edit', 'members/m1']) {
+    for (const path of ['loans/l1', 'loans/l1/appraise', 'loans/l1/decide', 'loans/l1/edit', 'members/m1', 'members/new', 'members/m1/edit', 'members/m1/savings']) {
       show(`/staff/lending/${path}`, { who });
       expect(inBar(), path).toEqual(['back-arrow', 'menu-button', 'top-title', 'top-menu']);
       expect(screen.queryByTestId('shop-here'), path).toBeNull();
       expect(document.querySelector('.crumb-row'), path).toBeNull();
-      cleanup();
-    }
-    for (const path of ['members/new', 'members/m1/edit', 'members/m1/savings']) {
-      show(`/staff/lending/${path}`, { who });
-      expect(document.querySelector('.staff-bar-list'), path).toBeNull();
       cleanup();
     }
   });
@@ -230,10 +226,21 @@ describe('the one-row bar of a phone list', () => {
     }
   });
 
-  it('leaves every other screen, and a laptop, their own bar', () => {
-    show('/staff/retail/prices-and-stock');
-    expect(inBar()).toEqual(expect.arrayContaining(['back-arrow', 'sync-status', 'refresh', 'find-open', 'ask-open']));
-    expect(screen.getByTestId('shop-here')).toBeTruthy();
+  it('is on every other page of the staff area too (issue #1412), with the way back', () => {
+    for (const path of ['/staff/retail/supplier-credits/new', '/staff/retail/prices-and-stock', '/staff/retail/settings', '/staff/setup', '/staff/setup/plan', '/staff/sms', '/staff/users', '/staff/approvals']) {
+      show(path);
+      expect(inBar()[0], path).toBe('back-arrow');
+      expect(document.querySelector('.staff-bar-list'), path).not.toBeNull();
+      expect(document.querySelector('.staff-bar-alone'), path).not.toBeNull();
+      expect(screen.queryByTestId('shop-here'), path).toBeNull();
+      expect(document.querySelector('.crumb-row'), path).toBeNull();
+      cleanup();
+    }
+  });
+
+  it('leaves a laptop its own bar, and a page that two-step set-up blocks', () => {
+    show('/staff/approvals', { who: { ...me, mfa_required: true, mfa_enabled: false } as Me });
+    expect(document.querySelector('.staff-bar-list')).toBeNull();
     cleanup();
     phone = false;
     show(STOCK);

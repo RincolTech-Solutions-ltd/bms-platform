@@ -294,7 +294,8 @@ function and a small hook in `areas/staff/retail/category-groups.tsx`; both are 
 **A list on a phone (FR-UXN-19, ADR-216, issue #1395).** `app/ui/ListHeader.tsx` is the header of a phone's list: the search with
 its Filter sheet, the chips and the column headings, sticky under the staff area's one-row top bar. It listens to the scroll once a
 frame, keeps no React state for it and sets `data-list-header` on the root, on which `list-header.css` moves the rows by
-`transform`. The screens that have it are listed in `areas/staff/page-menu.tsx` (`LIST_SCREENS`), My stock first; the item lines are
+`transform`. The top bar is one row on every staff page of a phone (`useListBar`, issue #1412); the lists whose search
+is joined to it are in `areas/staff/page-menu.tsx` (`LIST_SCREENS`); the item lines are
 shared with Prices and stock in `areas/staff/retail/item-lines.tsx`. Frontend only.
 
 Guided tours (FR-IAM-14, ADR-025) live in `frontend/src/tour/`: `model.ts` (the step type, who sees

@@ -168,8 +168,8 @@ back to what opened it.
     sit closer, the Online dot is the dot and the number waiting alone in every state (its name keeps the words, "Offline, 3
     waiting to sync") and Ask is its icon alone; with Refresh in the bar the controls touch, each exactly a 48px target (issue #631), so the business and the branch keep their first word and the start of the
     second (issue #605; at a phone's double text size, their first two letters). An offline banner sits under the bar while the device has no network. The Powered-by footer
-    shows only on More and the settings pages, and the page colour fills the viewport. On a phone, a list drawn under `ListHeader`
-    has the one-row bar of rule 52 instead.
+    shows only on More and the settings pages, and the page colour fills the viewport. On a phone, every page has the one-row bar of rule 52
+    instead (issue #1412), except while two-step set-up blocks the page.
 20. A phone shows one crumb, a back chevron and "Back to" the parent, with no slash, only where the header has no back arrow
     (Home; issue #1075: the arrow is the one Back elsewhere, rule 45); a screen never adds a second Back to
     link under its title, nor a "Branch: X" line, since the top bar and the shop label the staff layout draws above every page
@@ -621,7 +621,7 @@ back to what opened it.
 
 ## A report opens on its figures (issue #1410)
 
-59. On a phone a report starts with its figure, under the one-row bar of rule 52 (`REPORT_SCREENS` in `areas/staff/page-menu.tsx`). Its
+59. On a phone a report starts with its figure, under the one-row bar of rule 52. Its
     head is one row, `Gate`'s `head` (`app/ui/ReportHead.tsx`): the title, the days as one button that says them in words
     (`PeriodButton`, "Last 7 days"; `DayButton` for a report of one day), and every other choice behind the Filter button (`ListFilter`).
     The days open as the one-tap choices of rule 52, with More choices for any other days. Then the main figure with what it covers
@@ -653,10 +653,9 @@ back to what opened it.
     A barcode a hand scanner types into an open count is a scan too (`scanner-typing.ts`): it opens that item, and the count stays as it was.
     Every way out keeps the count as counted, and so does a reload. A laptop keeps the whole sheet.
 
-62. On a phone an entry form starts with the first box a person fills (issue #1407), under the one-row bar of rule 52 (`FORM_SCREENS` in
-    `areas/staff/page-menu.tsx`; the daily shop forms: Sell, Buy stock, Count stock, Move stock, Usage and damage, Quick add, Add banking,
+62. On a phone an entry form starts with the first box a person fills (issue #1407), under the one-row bar of rule 52 (the daily shop forms: Sell, Buy stock, Count stock, Move stock, Usage and damage, Quick add, Add banking,
     Add savings, Add expense, Add withdrawal, New advance, Repay an advance, Pay a supplier, Take goods back and goods received without an order;
-    and New loan application, Register collateral and Existing loans) and its title in one small row (`Gate`'s `small`). With no notice to show,
+    and New loan application, Register collateral and Existing loans) and its title in one small row (`Gate` draws it so on every page of the shop on a phone). With no notice to show,
     the box is at most 300px down at 390 by 800, 412 by 900 and 360 by 760, and with no internet it is still on the first screen. What the form
     does not need first stands lower: the day, today already, beside how it was paid (a purchase edited or entered again, or a draft of an
     earlier day, keeps its day at the top), what saving changes right over the save bar and never cut, the help and the pages beside the
@@ -675,7 +674,7 @@ back to what opened it.
     **Leaving a box by pressing Save says nothing until the press
     has ended** (`useSavePress`, `app/ui/save-press.ts`), or the words would move the button from under the finger; New loan application, Register collateral and
     Existing loans do the same through `useFormErrors` (`form.press` on the form); the other loan forms do not yet (issue #1488).
-    The help has the same bar (`HELP_SCREEN`): an answer starts with its words, and asking stands under them. The way to other pages (Past usage and damage, Adding many, What I owe suppliers) stands after the form.
+    The help has the same bar: an answer starts with its words, and asking stands under them. The way to other pages (Past usage and damage, Adding many, What I owe suppliers) stands after the form.
     `layout/shop-lists.layout.test.ts` measures them all.
 
 63. A page that does not open says which of two things stops it (issue #1412, `areas/staff/switched-off.tsx`). **Switched off for the
@@ -686,3 +685,12 @@ back to what opened it.
     (`StepRefused`). `Gate`, `RetailRefused` and `lendingOff` choose the words from the page's own check; what opens does not change. On a phone the title of
     such a page is one small row. No link leads to a page that is off: its name stays as plain words. The **More** page has the menu's
     groups under the menu's names.
+
+64. A settings page is plain rows (issue #1412). Each switch is one `SettingRow` (`frontend/src/app/ui/SettingRow.tsx`): its name on the
+    first line, one short line about it under the name, the switch at the end, and the whole row is its label, at least 48px high. A
+    choice of one is the same row with a round mark, and a number or a time stands in a small box at the end (`SettingBox`). What needs
+    more words than one line keeps them behind the info button (`Hint`). Related rows are one card (`rt-card`) under one heading, a
+    hairline between them: **no bullet, no box in a box**, and no name run together with its explanation. The page carries `settings-page`
+    (`Gate`'s `settings`), which gives any older field on it the same look (`app/ui/settings.css`). What a switch does, the review step before it is
+    saved, and landing on a switch a link named (rule 63) are the page's own and stay.
+    `layout/settings-pages.layout.test.ts` measures every settings page at 412 by 915 and 360 by 760, and with larger text.

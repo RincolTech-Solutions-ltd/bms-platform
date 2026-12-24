@@ -193,6 +193,9 @@ describe('the help entry (issue #603)', () => {
 });
 
 describe('the Ask button of the top bar (issue #603, round 2)', () => {
+  // On a phone the bar is one row on every page (issue #1412) and Ask is in the account menu (list-bar.dom.test.tsx).
+  beforeEach(() => screenIs(1280));
+
   it.each([
     ['Approvals', '/staff/approvals'],
     ['Prices and stock', '/staff/retail/prices-and-stock'],

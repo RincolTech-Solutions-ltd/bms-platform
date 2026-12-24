@@ -37,7 +37,7 @@ const me = {
   is_owner: true,
   modules: ['retail', 'lending'],
   permission_scopes: undefined,
-  permissions: [...(base.permissions ?? []), 'core.settings.manage', 'core.branches.read', 'core.branches.manage', 'core.users.read', 'core.billing.read', 'core.data_export.run'],
+  permissions: [...(base.permissions ?? []), 'core.settings.read', 'core.settings.manage', 'core.branches.read', 'core.branches.manage', 'core.users.read', 'core.billing.read', 'core.data_export.run'],
   module_capabilities: { retail: ['branch_roles', 'units', 'price_lists', 'customer_accounts', 'documents', 'purchasing', 'returns'] },
   tours: { 'tours-off': { status: 'dismissed', version: 1 } },
 } as unknown as Me;
@@ -85,7 +85,7 @@ const PAGES: Record<string, { path: string; page: ReactElement }> = {
   approvals: { path: '/staff/setup/approvals', page: <ApprovalRulesScreen /> },
   'two-step': { path: '/staff/setup/two-step', page: <TwoStepPolicyScreen /> },
   notifications: { path: '/staff/setup/notifications', page: <BusinessNotificationsScreen /> },
-  sms: { path: '/staff/sms', page: <main className="rt ln settings-page"><SmsSettingsScreen /></main> },
+  sms: { path: '/staff/sms', page: <main className="rt ln settings-page"><h1>Text messages (SMS)</h1><SmsSettingsScreen /></main> },
 };
 const { path, page } = PAGES[query.get('page') ?? 'retail'] as { path: string; page: ReactElement };
 const ignore = () => undefined;
