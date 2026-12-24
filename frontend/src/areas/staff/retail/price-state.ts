@@ -40,6 +40,18 @@ export const reasonOk = (reason: string | undefined): boolean => (reason ?? '').
 /** A line that is refused because the strict list has no price for it. */
 export const hasNoPrice = (resolved: ResolvedLine | undefined): boolean => resolved?.problem === 'no_price_in_list';
 
+/**
+ * Issue #1502: why a unit shows no price. `checking`: the server is being asked; `none`: a strict list has no price for it, so the sale
+ * refuses it; `refused`: the server does not sell the item in that unit or at that quantity; `failed`: the server did not answer.
+ */
+export type PriceState = 'checking' | 'none' | 'refused' | 'failed';
+
+/** What is said in the place of the price. */
+export const PRICE_WORDS: Record<PriceState, string> = { checking: '...', none: 'No price in the list', refused: 'Not sold like this', failed: 'Price not known' };
+
+/** What the server says of a line's price: the figure, or that the sale would refuse it. */
+export const answeredPrice = (resolved: ResolvedLine | undefined): number | PriceState => (hasNoPrice(resolved) ? 'none' : resolved?.unit_price_minor ?? 'failed');
+
 /** The note under a line: which price applied, in plain words. */
 export function sourceNote(resolved: ResolvedLine | undefined, listName: string | undefined): string {
   if (!resolved) return '';
@@ -53,11 +65,12 @@ export function sourceNote(resolved: ResolvedLine | undefined, listName: string 
 
 /**
  * Issue #1502: said on the item while a list is in use and has no price for this unit, so the normal price is the one taken. Null when
- * the list priced it, when no list is in use, and for a strict list, whose refusal says it (hasNoPrice).
+ * the list priced it, when no list is in use, and for a strict list, whose refusal says it (hasNoPrice). With a price the seller
+ * changed (`changed`) the normal price is not the one taken, so only the first half is said.
  */
-export function normalPriceNote(resolved: ResolvedLine | undefined, listName: string | undefined, unit: string): string | null {
+export function normalPriceNote(resolved: ResolvedLine | undefined, listName: string | undefined, unit: string, changed = false): string | null {
   if (!resolved || !listName || resolved.price_source !== 'retail' || hasNoPrice(resolved)) return null;
-  return `${listName} has no price for ${unit ? `the ${unit.toLowerCase()}` : 'this item'}. The normal price is used.`;
+  return `${listName} has no price for ${unit ? `the ${unit.toLowerCase()}` : 'this item'}.${changed ? '' : ' The normal price is used.'}`;
 }
 
 /** What a saved sale line says about its price (receipt and history); empty for a line made without price lists. */

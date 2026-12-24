@@ -11,10 +11,11 @@ import { blankConvert, blankQuotation, buildConvertRequest, buildQuotationReques
 import { newIdempotencyKey, usePersistedDraft } from './idempotency';
 import { showDate } from './maths';
 import { DOCUMENTS, DOCUMENT_ISSUE, PRICE_LISTS, PRICE_OVERRIDE, SALE_CREATE, UNITS, capabilityOn, holdsAt } from './permissions';
-import { pricedLines } from './price-state';
-import { defaultPrice, draftTotal, lineFigures, newLine, resolveRequestOf, withUnit, type Pricing } from './sale-state';
+import { hasNoPrice, pricedLines } from './price-state';
+import { askable, defaultPrice, draftTotal, lineFigures, newLine, resolveRequestOf, withUnit, type Pricing } from './sale-state';
 import { qtyWords } from './units-state';
 import { SaleLineCard } from './sale-line';
+import { PricesNotRead } from './sale-price-list';
 import { useUnitPrices } from './unit-prices';
 import { SEARCH_DELAY_MS, useSettledValue } from '../../../app/ui/useLiveSearch';
 import { CustomerPicker } from './customer-picker';
@@ -214,7 +215,7 @@ export function QuotationForm({ branchId, onSaved }: { branchId: string; onSaved
   const canCheck = holdsAt(me, SALE_CREATE, branchId) || holdsAt(me, DOCUMENT_ISSUE, branchId);
   const pricesOn = listCustomer && canCheck;
   const unpriced = listCustomer && !canCheck;
-  const asked = pricesOn ? JSON.stringify(resolveRequestOf(draft)) : 'null';
+  const asked = pricesOn ? JSON.stringify(resolveRequestOf({ ...draft, lines: askable(draft.lines) })) : 'null';
   const settled = useSettledValue(asked, SEARCH_DELAY_MS);
   const resolution = useQuery({
     queryKey: ['retail', 'prices', settled],
@@ -227,9 +228,12 @@ export function QuotationForm({ branchId, onSaved }: { branchId: string; onSaved
   const pricing: Pricing | undefined = pricesOn ? { resolved, checking } : undefined;
   const unitPrices = useUnitPrices(draft, pricesOn, unitsOn);
   const shown: QuotationDraft = { ...draft, lines: pricedLines(draft.lines, resolved) };
+  const priceState = (i: number) => (!pricesOn || draft.lines[i]?.typed || resolved?.[i] ? undefined : resolution.isError && !checking ? 'failed' as const : 'checking' as const);
+  // No total while a price in it is not known (issue #1502): the item's normal price is never shown as the customer's.
+  const unknown = shown.lines.some((_, i) => priceState(i) !== undefined || hasNoPrice(resolved?.[i]));
   // The server's own line totals while it has priced the lines, so the total shown is the one it saves to the shilling.
   const total = resolved
-    ? shown.lines.reduce((sum, l, i) => sum + (l.typed ? (lineFigures(l)?.totalMinor ?? 0) : (resolved[i]?.line_total_minor ?? 0)), 0)
+    ? shown.lines.reduce((sum, l, i) => sum + (l.typed ? (lineFigures(l)?.totalMinor ?? 0) : (lineFigures(l) === null ? 0 : resolved[i]?.line_total_minor ?? 0)), 0)
     : draftTotal(shown.lines);
   const save = useMutation({
     mutationFn: () => retail.createQuotation(buildQuotationRequest(shown, pricing), key),
@@ -281,11 +285,8 @@ export function QuotationForm({ branchId, onSaved }: { branchId: string; onSaved
           Priced from the list {resolution.data.price_list}{resolution.data.origin === 'customer_group' ? ' (the customer group)' : resolution.data.origin === 'customer' ? ' (the customer)' : ''}.
         </p>
       )}
-      {pricesOn && resolution.error && !checking && (
-        <>
-          <Problem error={resolution.error} />
-          <button type="button" className="btn-sm" onClick={() => void resolution.refetch()}>Check the prices again</button>
-        </>
+      {pricesOn && !checking && (resolution.error || unitPrices.failed) && (
+        <PricesNotRead error={resolution.error} onAgain={() => { if (resolution.error) void resolution.refetch(); if (unitPrices.failed) unitPrices.again(); }} />
       )}
       {shown.lines.length > 0 && <div className="line-cards">{shown.lines.map((l, i) => (
         <SaleLineCard
@@ -293,9 +294,9 @@ export function QuotationForm({ branchId, onSaved }: { branchId: string; onSaved
           line={l}
           index={i}
           unitsOn={unitsOn}
-          price={pricesOn ? { resolved: resolved?.[i], listName: resolution.data?.price_list, canOverride: holdsAt(me, PRICE_OVERRIDE, branchId) } : unpriced ? { canOverride: false } : undefined}
+          price={pricesOn ? { resolved: resolved?.[i], listName: resolution.data?.price_list, canOverride: holdsAt(me, PRICE_OVERRIDE, branchId), state: priceState(i) } : unpriced ? { canOverride: false } : undefined}
           unpriced={unpriced}
-          unitPrice={(unitId) => unitPrices(i, unitId)}
+          unitPrice={(unitId) => unitPrices.of(i, unitId)}
           onQty={(v) => setLine(i, { qty: v })}
           onPrice={(v) => setLine(i, { price: v, typed: true })}
           onReason={pricesOn ? (v) => setLine(i, { reason: v }) : undefined}
@@ -306,7 +307,7 @@ export function QuotationForm({ branchId, onSaved }: { branchId: string; onSaved
       ))}</div>}
       {/* Issue #1048: the next item is added right here. */}
       <AddItemBelow picker="quote-search" lines={draft.lines.map((l) => l.product.id ?? '')} focus={(i) => `qty-${i}`} />
-      <p className="rt-total" aria-live="polite" data-testid="quote-total"><Amounts>{unpriced ? "Priced from the customer's list when saved" : pricing?.checking ? 'Checking the prices' : `Total ${money(total)}`}</Amounts></p>
+      <p className="rt-total" aria-live="polite" data-testid="quote-total"><Amounts>{unpriced ? "Priced from the customer's list when saved" : pricing?.checking ? 'Checking the prices' : unknown ? 'The total is not known yet' : `Total ${money(total)}`}</Amounts></p>
       <Hint full>Stock is not reserved. A price list, if the buyer has one, prices the items as it would on a sale.</Hint>
       {problem && draft.lines.length > 0 && <Note>{problem}</Note>}
       <Problem error={save.error} />

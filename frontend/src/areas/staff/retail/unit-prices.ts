@@ -1,46 +1,94 @@
 import { useQuery } from '@tanstack/react-query';
-import { retail, type ResolveRequest } from '../../../api/retail';
+import { RetailError, retail, type ResolveRequest } from '../../../api/retail';
 import { SEARCH_DELAY_MS, useSettledValue } from '../../../app/ui/useLiveSearch';
-import { defaultPrice, resolveRequestOf, type Draft } from './sale-state';
+import { answeredPrice, type PriceState } from './price-state';
+import { askable, defaultPrice, resolveRequestOf, type Draft } from './sale-state';
 import { chosenPack, sellingPacks } from './units-state';
 
 // The price of every unit an item is sold in, for the sale being made (issue #1502): what the line would cost in that unit at the same
 // quantity, for the same customer and list. With price lists on the server answers, by the call that prices the lines themselves, so
 // the choice never shows a price the sale would not take; without them it is the item's or the pack's own price, as on the line.
 
-/** The most lines the server prices in one question. */
-const MOST = 200;
+type Priced = Pick<Draft, 'branchId' | 'customerId' | 'priceListId' | 'lines'>;
 
-/** The units not chosen of each line, asked as lines of their own; null when there is nothing to ask. */
-export function otherUnitsOf(draft: Pick<Draft, 'branchId' | 'customerId' | 'priceListId' | 'lines'>): { request: ResolveRequest; keys: string[] } | null {
-  const others = draft.lines.flatMap((line, i) => {
+/** The most lines the server prices in one question; more are asked in parts. */
+export const MOST = 200;
+
+/** The units not chosen of each line, as lines of their own; null when there is nothing to ask. */
+export function otherUnitsOf(draft: Priced): { request: ResolveRequest; keys: string[] } | null {
+  const others = askable(draft.lines).flatMap((line, i) => {
     const packs = sellingPacks(line.product);
     if (packs.length === 0) return [];
     const now = chosenPack(line.product, line.unitId)?.unit_id ?? '';
     return ['', ...packs.map((k) => k.unit_id ?? '')].filter((u) => u !== now).map((u) => ({ key: `${i}:${u}`, line: { ...line, unitId: u || undefined } }));
-  }).slice(0, MOST);
+  });
   const request = resolveRequestOf({ ...draft, lines: others.map((o) => o.line) });
   return request && { request, keys: others.map((o) => o.key) };
 }
 
-/** The price of a unit on a line, or undefined while the server has not said it. `on`: price lists are in use. */
-export function useUnitPrices(draft: Pick<Draft, 'branchId' | 'customerId' | 'priceListId' | 'lines'>, on: boolean, unitsOn: boolean): (index: number, unitId: string) => number | undefined {
+/** The places of the lines a refusal names (`lines[3].qty`), or null when it is about anything else. */
+function refusedLines(e: unknown): Set<number> | null {
+  const errors = e instanceof RetailError && e.status === 422 ? e.problem?.errors : undefined;
+  if (!Array.isArray(errors) || errors.length === 0) return null;
+  const places = errors.map((x: { field?: string }) => /^lines\[(\d+)\]/.exec(x.field ?? '')?.[1]);
+  return places.every((p) => p !== undefined) ? new Set(places.map(Number)) : null;
+}
+
+/**
+ * The price of each line asked for, in parts the server takes. A unit the server refuses (a pack switched off since the item was picked, a
+ * quantity it cannot be sold in) is said on that unit alone, and the rest is asked once more without it. It never throws.
+ */
+export async function askPrices(request: ResolveRequest): Promise<(number | PriceState)[]> {
+  const part = async (lines: ResolveRequest['lines'], again: boolean): Promise<(number | PriceState)[]> => {
+    try {
+      const answer = await retail.resolvePrices({ ...request, lines });
+      return lines.map((_, i) => answeredPrice(answer.lines?.[i]));
+    } catch (e) {
+      const bad = again ? refusedLines(e) : null;
+      if (bad === null) return lines.map(() => 'failed');
+      const good = lines.filter((_, i) => !bad.has(i));
+      const rest = good.length > 0 ? await part(good, false) : [];
+      return lines.map((_, i) => (bad.has(i) ? 'refused' : rest.shift() ?? 'failed'));
+    }
+  };
+  const parts: Promise<(number | PriceState)[]>[] = [];
+  for (let at = 0; at < request.lines.length; at += MOST) parts.push(part(request.lines.slice(at, at + MOST), true));
+  return (await Promise.all(parts)).flat();
+}
+
+export interface UnitPrices {
+  /** The price of a unit on a line, or why there is none. */
+  of: (index: number, unitId: string) => number | PriceState;
+  /** Some prices could not be read: the screen offers `again`. */
+  failed: boolean;
+  again: () => void;
+}
+
+/** `on`: price lists are in use. */
+export function useUnitPrices(draft: Priced, on: boolean, unitsOn: boolean): UnitPrices {
   const others = on && unitsOn ? otherUnitsOf(draft) : null;
   const asked = others ? JSON.stringify(others.request) : 'null';
   const settled = useSettledValue(asked, SEARCH_DELAY_MS);
   const answer = useQuery({
-    queryKey: ['retail', 'prices', settled],
-    queryFn: () => retail.resolvePrices(JSON.parse(settled)),
+    queryKey: ['retail', 'prices', 'units', settled],
+    queryFn: () => askPrices(JSON.parse(settled) as ResolveRequest),
     enabled: settled !== 'null',
     retry: false,
   });
-  return (index, unitId) => {
-    if (!on) {
-      const line = draft.lines[index];
-      return line && defaultPrice(line.product, unitId || undefined);
-    }
-    if (settled !== asked || answer.isFetching) return undefined;
-    const at = others?.keys.indexOf(`${index}:${unitId}`) ?? -1;
-    return at < 0 ? undefined : answer.data?.lines?.[at]?.unit_price_minor;
+  const own = (index: number, unitId: string) => {
+    const line = draft.lines[index];
+    return line ? defaultPrice(line.product, unitId || undefined) : 'checking';
+  };
+  const checking = settled !== asked || answer.isFetching;
+  return {
+    of: (index, unitId) => {
+      if (!on) return own(index, unitId);
+      // With no customer and no list the item's own price is the one the sale takes, so it shows while the server is asked.
+      if (checking) return draft.customerId || draft.priceListId ? 'checking' : own(index, unitId);
+      const at = others?.keys.indexOf(`${index}:${unitId}`) ?? -1;
+      return at < 0 ? 'checking' : answer.data?.[at] ?? 'failed';
+    },
+    failed: others !== null && !checking && (answer.isError || answer.data?.includes('failed') === true),
+    again: () => void answer.refetch(),
   };
 }

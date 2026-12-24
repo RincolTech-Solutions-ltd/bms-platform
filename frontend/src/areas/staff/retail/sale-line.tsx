@@ -9,7 +9,7 @@ import { Amounts, BigAmount } from '../../../components/Amounts';
 import { icons } from '../../../components/icons';
 import { ReasonField, useChangeReasons } from './change-reasons';
 import { PRICE_FLOOR_MESSAGE } from './price-floor-state';
-import { MIN_REASON, hasNoPrice, isOverride, normalPriceNote, reasonOk, sourceNote } from './price-state';
+import { MIN_REASON, PRICE_WORDS, hasNoPrice, isOverride, normalPriceNote, reasonOk, sourceNote, type PriceState } from './price-state';
 import { PRICE_ABOVE_COST, defaultPrice, lineFigures, lineHint, stockWarning, type DraftLine } from './sale-state';
 import { StockWarning, money } from './ui';
 import { chosenPack, packsAndPiecesParts, quantityIn, sellingPacks, standardPack, unitWord, unitWords } from './units-state';
@@ -42,10 +42,13 @@ export function SaleLineCard({ line, index, unitsOn, unitPrice, price, offlinePr
   line: DraftLine;
   index: number;
   unitsOn: boolean;
-  /** Issue #1502: the price of a unit not chosen, as this sale would take it (useUnitPrices); undefined while it is not known. */
-  unitPrice?: (unitId: string) => number | undefined;
-  /** Present while price lists are on: how the line was priced, and what the seller may do about it. */
-  price?: { resolved?: ResolvedLine; listName?: string; canOverride: boolean };
+  /** Issue #1502: the price of a unit not chosen, as this sale would take it, or why there is none (useUnitPrices). */
+  unitPrice?: (unitId: string) => number | PriceState;
+  /**
+   * Present while price lists are on: how the line was priced, and what the seller may do about it. `state` is set while the price the
+   * sale takes is not known: its words stand in the place of every figure, never the item's normal price (issue #1502).
+   */
+  price?: { resolved?: ResolvedLine; listName?: string; canOverride: boolean; state?: 'checking' | 'failed' };
   /**
    * Present while selling offline (ADR-067 decision 11): the price is the one saved on this phone, and only a holder of
    * retail.price.override may type another, with a reason, as online.
@@ -69,11 +72,14 @@ export function SaleLineCard({ line, index, unitsOn, unitPrice, price, offlinePr
   const i = index;
   const asked = useChangeReasons();
   const f = lineFigures(line);
-  const hint = lineHint(line);
+  const noPrice = price ? hasNoPrice(price.resolved) : false;
+  const unknown: PriceState | undefined = noPrice ? 'none' : price?.state;
+  const early = lineHint(line);
+  // A price not known yet is not judged against the cost.
+  const hint = unknown && early === PRICE_ABOVE_COST ? null : early;
   const packs = unitsOn ? sellingPacks(line.product) : [];
   const pack = unitsOn ? chosenPack(line.product, line.unitId) : undefined;
   const override = price ? isOverride(line, price.resolved) : false;
-  const noPrice = price ? hasNoPrice(price.resolved) : false;
   const changedOffline = offlinePrice !== undefined && f !== null && f.priceMinor !== defaultPrice(line.product, line.unitId);
   const readOnly = price ? !price.canOverride : offlinePrice ? !offlinePrice.canType : false;
   const needsReason = (override || (changedOffline && offlinePrice?.canType === true)) && onReason !== undefined;
@@ -92,10 +98,11 @@ export function SaleLineCard({ line, index, unitsOn, unitPrice, price, offlinePr
   // The unit on the sale shows the price on the sale, a changed one included, so the choice and the amount never differ.
   const noteOf = (unitId: string): string => {
     if (unpriced) return '';
-    const minor = unitId === (pack?.unit_id ?? '') ? f?.priceMinor : unitPrice ? unitPrice(unitId) : defaultPrice(line.product, unitId || undefined);
-    return minor === undefined ? '...' : money(minor);
+    const minor = unitId === (pack?.unit_id ?? '') ? unknown ?? f?.priceMinor : unitPrice ? unitPrice(unitId) : defaultPrice(line.product, unitId || undefined);
+    // The line whose own price or quantity is not readable says so under it (Check quantity and price).
+    return typeof minor === 'number' ? money(minor) : PRICE_WORDS[minor ?? 'checking'];
   };
-  const normal = price && normalPriceNote(price.resolved, price.listName, unitWord(unit));
+  const normal = price && normalPriceNote(price.resolved, price.listName, unitWord(unit), override);
   return (
     <div className={`rt-card line-card${slide ? ' line-new' : ''}`}>
       {fresh !== undefined && <span key={fresh} className="line-added" aria-hidden="true" onAnimationEnd={onFlashed} />}
@@ -129,10 +136,10 @@ export function SaleLineCard({ line, index, unitsOn, unitPrice, price, offlinePr
         {unpriced ? <span data-testid={`line-total-${i}`}>Priced from the customer's list when saved</span> : (
           <button type="button" className="line-price" aria-expanded={open} aria-controls={`price-more-${i}`} data-tour={price ? 'sale-price-source' : undefined} onClick={() => setChosen(!open)}>
             <span className="line-amount" data-testid={`line-total-${i}`}>
-              {f ? <><span className="visually-hidden">Line total </span><BigAmount>{money(f.totalMinor)}</BigAmount></> : <span className="rt-flag">Check quantity and price</span>}
+              {f && unknown ? PRICE_WORDS[unknown] : f ? <><span className="visually-hidden">Line total </span><BigAmount>{money(f.totalMinor)}</BigAmount></> : <span className="rt-flag">Check quantity and price</span>}
             </span>{' '}
             <span className="line-edit">
-              <Amounts>{f === null ? '' : `${f.qtyMilli === 1000 ? (unit ? quantityIn('1', unit) : '1 item') : `${money(f.priceMinor)} each`}, `}</Amounts>
+              <Amounts>{f === null || unknown ? '' : `${f.qtyMilli === 1000 ? (unit ? quantityIn('1', unit) : '1 item') : `${money(f.priceMinor)} each`}, `}</Amounts>
               {readOnly ? 'see price' : 'edit price'}
             </span>
           </button>
@@ -144,7 +151,7 @@ export function SaleLineCard({ line, index, unitsOn, unitPrice, price, offlinePr
       {!unpriced && (
         <div ref={more} id={`price-more-${i}`} className="line-more" hidden={!open} onFocus={() => setChosen(true)}>
           <label htmlFor={`price-${i}`}>{pack ? `${WORDS.sellingPrice} per ${unitWord(pack.unit)}` : WORDS.sellingPrice}</label>
-          <MoneyAmountInput id={`price-${i}`} value={line.price} onChange={onPrice} aria-invalid={priceBad || floorBelow} readOnly={readOnly} />
+          <MoneyAmountInput id={`price-${i}`} value={unknown ? '' : line.price} onChange={onPrice} aria-invalid={priceBad || floorBelow || hint === PRICE_ABOVE_COST} readOnly={readOnly} />
           {floorBelow && <p role="alert" className="rt-flag" data-testid={`price-floor-${i}`}>{floorWords ?? PRICE_FLOOR_MESSAGE}</p>}
           {price?.resolved && (
             <p className="hint" data-testid={`price-source-${i}`}>

@@ -137,3 +137,18 @@ describe.each([
     await page.close();
   });
 });
+
+it('keeps the arrow of a row beside what is set, at 320px with a phone\'s largest text (issue #1502)', async () => {
+  const page = await browser.newPage({ viewport: { width: 320, height: 800 }, hasTouch: true, isMobile: true });
+  await openLayout(page, 'layout/receipt-name.html?font=2&open=1', page.getByRole('button', { name: 'Share receipt' }));
+  const row = page.getByRole('button', { name: /^Name on the receipt/ });
+  const value = await row.locator('.fold-row-value').boundingBox();
+  const arrow = await row.locator('.list-row-chevron').boundingBox();
+  if (!value || !arrow) throw new Error('the row shows what is set and its arrow');
+  const middle = arrow.y + arrow.height / 2;
+  expect(middle, 'on the lines of what is set').toBeGreaterThanOrEqual(value.y);
+  expect(middle, 'on the lines of what is set').toBeLessThanOrEqual(value.y + value.height);
+  expect(arrow.x, 'after it').toBeGreaterThanOrEqual(value.x + value.width);
+  expect(arrow.x + arrow.width).toBeLessThanOrEqual(320);
+  await page.close();
+});

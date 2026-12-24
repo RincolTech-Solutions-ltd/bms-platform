@@ -22,8 +22,8 @@ import { newIdempotencyKey } from './idempotency';
 import { useStaff } from '../context';
 import { usePersistedDraft } from './idempotency';
 import { bigDrop, parseQty, qtyString, showQty } from './maths';
-import { buildSaleRequest, defaultPrice, draftProblem, draftTotal, lineFigures, newLine, oldestRead, resolveRequestOf, withUnit, type Accounts, type Draft, type Pricing } from './sale-state';
-import { pricedLines, receiptNote } from './price-state';
+import { askable, buildSaleRequest, defaultPrice, draftProblem, draftTotal, lineFigures, newLine, oldestRead, resolveRequestOf, withUnit, type Accounts, type Draft, type Pricing } from './sale-state';
+import { hasNoPrice, pricedLines, receiptNote } from './price-state';
 import { ReasonField, useChangeReasons } from './change-reasons';
 import { chosenPack, enteredPriceMinor, enteredQty, sellingPacks } from './units-state';
 import { EmptyState } from '../../../components/states';
@@ -55,7 +55,7 @@ import { CustomerPicker } from './customer-picker';
 import { PickViewSwitch, PictureGrid, usePickView, type PickView } from './sale-pictures';
 import { CashCustomerName } from './cash-customer';
 import { SaleLineCard } from './sale-line';
-import { PriceListChoice } from './sale-price-list';
+import { PriceListChoice, PricesNotRead, listRefused } from './sale-price-list';
 import { useUnitPrices } from './unit-prices';
 import { dropWords } from './stocktake';
 import { useBranchHold } from '../branch-picker';
@@ -246,7 +246,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
   // Reading the lists needs retail.pricelist.manage too (a list is a customer's negotiated price); the checks are the server's, per branch.
   const canChooseList = pricesOn && holdsAt(me, PRICELIST_USE, branchId) && holds(me, PRICELIST_MANAGE);
   // Price lists on: the server prices every line (the customer's list, the group's, the quantity break) and the form shows it.
-  const asked = pricesOn ? JSON.stringify(resolveRequestOf(draft)) : 'null';
+  const asked = pricesOn ? JSON.stringify(resolveRequestOf({ ...draft, lines: askable(draft.lines) })) : 'null';
   const settled = useSettledValue(asked, SEARCH_DELAY_MS);
   const resolution = useQuery({
     queryKey: ['retail', 'prices', settled],
@@ -258,6 +258,9 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
   const resolved = pricesOn && asked !== 'null' && !checking ? resolution.data?.lines : undefined;
   const pricing: Pricing | undefined = pricesOn ? { resolved, checking } : undefined;
   const shown: Draft = { ...draft, lines: pricedLines(draft.lines, resolved) };
+  // The price the sale takes is not known while the server is asked, or when it did not answer: then no figure is shown for it (#1502).
+  // It is known with no customer and no list (the item's own price), and for a price the seller typed.
+  const priceState = (i: number) => (!pricesOn || (!draft.customerId && !draft.priceListId) || draft.lines[i]?.typed || resolved?.[i] ? undefined : resolution.isError && !checking ? 'failed' as const : 'checking' as const);
   const unitPrices = useUnitPrices(draft, pricesOn, capabilityOn(me, 'retail', UNITS));
   // Issue #1022: the live floor check, debounced, one question per line at the price the sale would actually charge
   // (after price lists). Disabled offline: spec step 3, no message, the existing offline clash is unchanged.
@@ -269,7 +272,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
       // Issue #1064: a list's band set applies only to a line priced from that list, so each line sends its own list,
       // and none when it fell back to the item's own selling price (the decision of 12 Dec 2026 on #1067).
       // Issue #1073: the buyer too, so a seller without retail.pricelist.use is checked against the buyer's own list as the sale is.
-      return floorCheckLine(l.product.id, pack?.unit_id, f ? qtyString(f.qtyMilli) : null, f?.priceMinor ?? null, pricesOn ? resolved?.[i]?.price_list_id : undefined, { customer_id: draft.customerId || undefined });
+      return floorCheckLine(l.product.id, pack?.unit_id, f ? qtyString(f.qtyMilli) : null, priceState(i) ? null : f?.priceMinor ?? null, pricesOn ? resolved?.[i]?.price_list_id : undefined, { customer_id: draft.customerId || undefined });
     }),
     !offlineMode,
     // Issue #1073: while a re-price is in flight the lines have no list yet; asking then would check the wrong band set.
@@ -283,6 +286,11 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
   // Customer accounts on: a credit sale names a buyer from the list; the buyer's terms date it when no date is typed.
   const accountsOn = capabilityOn(me, 'retail', CUSTOMER_ACCOUNTS);
   const buyerRow = (customers.data ?? []).find((c) => c.id === draft.customerId);
+  // Issue #1502: a customer on the sale is always said, by name or, while it is not known here, in words; the row never says None then.
+  const buyerName = buyerRow?.name ?? offlineCustomers.find((c) => c.id === draft.customerId)?.name ?? 'Chosen, name not loaded';
+  // A customer the read list does not hold (kept on this phone, not sent yet) is still in the choice, so it shows and can be taken off.
+  const buyerNotListed = customers.data !== undefined && draft.customerId !== '' && !buyerRow;
+  const buyers = buyerNotListed && customers.data ? [...customers.data, { id: draft.customerId, name: buyerName }] : customers.data;
   const accounts: Accounts | undefined = accountsOn ? { termsDays: buyerRow?.terms_days } : undefined;
 
   // The client sale id is the draft's key, so a sale whose answer was lost and that is kept to send later is never twice.
@@ -624,7 +632,9 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
     show(addedMessage(p.description, next[index]?.qty), 'success');
   };
 
-  const total = draftTotal(shown.lines);
+  // No total is shown while a price in it is not known; the sale is held meanwhile (draftProblem).
+  const unpriced = shown.lines.some((_, i) => priceState(i) !== undefined || hasNoPrice(resolved?.[i]));
+  const total = unpriced ? 0 : draftTotal(shown.lines);
   // Issue #1022: without the permission, a line below the floor blocks the sale and the button's press goes to it
   // (the price field is marked aria-invalid above); with the permission, it does not block, but needs one more
   // confirm first (below), reset whenever which lines fail changes. A holder is also blocked while the debounced
@@ -820,7 +830,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
         </p>
       )}
 
-      {canChooseList && <PriceListChoice value={draft.priceListId} onChange={(priceListId) => update({ priceListId })} customer={buyerRow} answer={checking ? undefined : resolution.data} />}
+      {canChooseList && <PriceListChoice value={draft.priceListId} onChange={(priceListId) => update({ priceListId })} customer={buyerRow} answer={checking ? undefined : resolution.data} refused={!checking && listRefused(resolution.error)} />}
 
       <h2 className="sale-label">
         Items{' '}
@@ -837,7 +847,9 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
           Priced from the list {resolution.data.price_list}{resolution.data.origin === 'customer_group' ? ' (the customer group)' : resolution.data.origin === 'customer' ? ' (the customer)' : ''}.
         </p>
       )}
-      {pricesOn && <Problem error={resolution.error} />}
+      {pricesOn && !checking && !(canChooseList && listRefused(resolution.error)) && (resolution.error || unitPrices.failed) && (
+        <PricesNotRead error={resolution.error} onAgain={() => { if (resolution.error) void resolution.refetch(); if (unitPrices.failed) unitPrices.again(); }} />
+      )}
       {shown.lines.length > 0 && <div className="line-cards">
       {shown.lines.map((l, i) => (
         <SaleLineCard
@@ -846,12 +858,12 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
           index={i}
           unitsOn={unitsOn}
           warnStock
-          unitPrice={(unitId) => unitPrices(i, unitId)}
+          unitPrice={(unitId) => unitPrices.of(i, unitId)}
           priceAsked={warnings.some((w) => w.fieldId === `price-${i}`)}
           fresh={fresh !== null && fresh.index === i ? fresh.n : undefined}
           slide={fresh !== null && fresh.index === i && fresh.created}
           onFlashed={() => setFresh(null)}
-          price={pricesOn ? { resolved: resolved?.[i], listName: resolution.data?.price_list, canOverride: holdsAt(me, PRICE_OVERRIDE, branchId) } : undefined}
+          price={pricesOn ? { resolved: resolved?.[i], listName: resolution.data?.price_list, canOverride: holdsAt(me, PRICE_OVERRIDE, branchId), state: priceState(i) } : undefined}
           offlinePrice={offlineMode ? { canType: holdsAt(me, PRICE_OVERRIDE, branchId) } : undefined}
           onQty={(v) => setLine(i, { qty: v })}
           onPrice={(v) => setLine(i, { price: v, typed: true })}
@@ -890,6 +902,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
               <label htmlFor="buyer">Customer</label>
               <select id="buyer" value={draft.customerId} onChange={(e) => update({ customerId: e.target.value })}>
                 <option value="">Choose a customer</option>
+                {buyerNotListed && <option value={draft.customerId}>{buyerName}</option>}
                 {(customers.data ?? []).map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
@@ -939,9 +952,9 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
           </FoldedRow>
         )}
         {pricesOn && draft.method !== 'credit' && (
-          <FoldedRow label="Customer" tour="sale-customer" disabled={locked} value={buyerRow?.name ?? 'None'}>
+          <FoldedRow label="Customer" tour="sale-customer" disabled={locked} forced={customers.isError} value={draft.customerId ? buyerName : 'None'}>
             <CustomerPicker id="price-customer" label="Customer (optional): sets the price list" placeholder="No customer"
-              customers={customers} value={draft.customerId} onChange={(customerId) => update({ customerId })} />
+              customers={{ data: buyers, isError: customers.isError, refetch: customers.refetch }} value={draft.customerId} onChange={(customerId) => update({ customerId })} />
           </FoldedRow>
         )}
         {/* Issue #760: a name for the receipt of a sale paid now. */}
@@ -951,13 +964,14 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
           </FoldedRow>
         )}
         {offlineMode && (
-          <FoldedRow label="Customer" disabled={locked} value={offlineCustomers.find((c) => c.id === draft.customerId)?.name ?? (draft.newBuyerName.trim() || 'None')}>
-            {offlineCustomers.length > 0 && (
+          <FoldedRow label="Customer" disabled={locked} value={draft.customerId ? buyerName : draft.newBuyerName.trim() || (draft.cashName ?? '').trim() || 'None'}>
+            {(offlineCustomers.length > 0 || draft.customerId !== '') && (
             <>
             <label htmlFor="offline-customer">Customer saved on this phone</label>
             {/* empty: drawn only when this phone holds customers; otherwise the buyer's name is typed below. */}
             <select id="offline-customer" value={draft.customerId} onChange={(e) => update({ customerId: e.target.value })}>
               <option value="">No customer</option>
+              {draft.customerId !== '' && !offlineCustomers.some((c) => c.id === draft.customerId) && <option value={draft.customerId}>{buyerName}</option>}
               {offlineCustomers.map((c) => (
                 <option key={c.id} value={c.id}>{c.name}</option>
               ))}
@@ -967,7 +981,9 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
             {!draft.customerId && (
               <>
                 <label htmlFor="offline-buyer-name">Or the customer's name</label>
-                <input id="offline-buyer-name" value={draft.newBuyerName} maxLength={120} onChange={(e) => update({ newBuyerName: e.target.value })} />
+                <input id="offline-buyer-name" value={draft.newBuyerName || (draft.cashName ?? '')} maxLength={120}
+                  // A name typed for the receipt while online is the one sent, so it is the one shown and changed here.
+                  onChange={(e) => update(draft.newBuyerName === '' && draft.cashName ? { cashName: e.target.value } : { newBuyerName: e.target.value })} />
                 {canUse(me, 'buyers') && draft.newBuyerName.trim() !== '' && (
                   <button type="button" className="btn-ghost" data-testid="keep-buyer" onClick={() => void keepBuyer()}>
                     Keep {draft.newBuyerName.trim()} as a new customer
@@ -1038,7 +1054,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
       {keep.error && <p role="alert" className="alert alert-danger">This phone could not keep the sale: {keep.error.message}</p>}
       {/* The total is on the button of the bar; it is said here as it changes, and shown while the bar gives way to a question. */}
       <p className={confirmBelowFloor ? 'rt-total' : 'visually-hidden'} aria-live="polite" data-testid="sale-total">
-        <span>Total</span> <Amounts>{money(total)}</Amounts>
+        {unpriced ? (resolution.isFetching || checking ? 'Checking the prices' : 'The total is not known yet') : <><span>Total</span> <Amounts>{money(total)}</Amounts></>}
       </p>
       {confirmBelowFloor && (
         <div role="alert" className="alert alert-warning" data-testid="confirm-below-floor">

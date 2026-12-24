@@ -186,6 +186,12 @@ export function resolveRequestOf(draft: Pick<Draft, 'branchId' | 'customerId' | 
   return { branch_id: draft.branchId, ...(draft.customerId ? { customer_id: draft.customerId } : {}), ...(draft.priceListId ? { price_list_id: draft.priceListId } : {}), lines };
 }
 
+/**
+ * The lines as prices are asked for (issue #1502): one whose quantity is still being typed is asked for as one, so the prices of the other
+ * lines stay in sight. Such a line has no total and holds the sale by itself (draftProblem).
+ */
+export const askable = (lines: DraftLine[]): DraftLine[] => lines.map((l) => (parseQty(l.qty) === null ? { ...l, qty: '1' } : l));
+
 export function buildSaleRequest(draft: Draft, pricing?: Pricing, accounts?: Accounts): SaleRequest {
   const credit = draft.method === 'credit';
   return {

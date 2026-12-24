@@ -713,5 +713,6 @@ back to what opened it.
     A row opens in place in one tap and shows what is set, or "None". Folding keeps what was typed. A field with an error is never folded
     (`forced`), and what a sale needs (the customer and the day of a credit sale) is never in a folded row.
     A choice between things that have a price shows the price on each (`Segmented` with a `note`), and that price comes from the server
-    or the saved item, never from a sum made in the browser. A choice from a list the shop makes itself is a `PickOne`: up to three in
+    or the saved item, never from a sum made in the browser. A price that is not known is said in words with a way to ask again, never
+    drawn as another price, and the total with it is left out. A choice from a list the shop makes itself is a `PickOne`: up to three in
     sight, more in a sheet. The total of a form with a stuck save button is on that button, once; a live line says it to a screen reader.
