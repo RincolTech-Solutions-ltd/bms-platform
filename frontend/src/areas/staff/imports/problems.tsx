@@ -45,7 +45,7 @@ export function ImportProblems({ runId }: { runId: string }) {
   if (!allowed) {
     return (
       <main className="stack">
-        <h1>Problems to fix</h1>
+        <h1>Problems</h1>
         <NoAccess what="the problems of this import" />
       </main>
     );
@@ -56,7 +56,7 @@ export function ImportProblems({ runId }: { runId: string }) {
   const asked = metrics.data?.questions?.open ?? (issues.data?.items ?? []).filter((i) => i.ask_customer).length;
   return (
     <main className="stack">
-      <h1>Problems to fix</h1>
+      <h1>Problems</h1>
       <Hint tour="import-problems-intro">Problems of the same kind are together. Fix one line at a time, or all of one kind the same way.</Hint>
       {issues.isError && (
         <p role="alert" className="alert alert-danger">

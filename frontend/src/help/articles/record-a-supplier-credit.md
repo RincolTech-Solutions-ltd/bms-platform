@@ -10,7 +10,7 @@ words: supplier credit, credit note, send back, return to supplier, damaged, cru
 ---
 A supplier credit note takes money off a supplier invoice: for goods sent back, or for a wrong price.
 
-1. Tap **Retail** at the bottom, then **Supplier credit notes**, then **New credit note**.
+1. Tap **Retail** at the bottom, then **Supplier credit notes**, then **New supplier credit note**.
 2. Find the supplier invoice it is against, and tap **Credit this invoice**.
 3. Choose what it is for. For goods sent back, type how many go back of each item.
 4. Type the **Supplier's credit note number**, why it is given and the **Credit total, as printed**.

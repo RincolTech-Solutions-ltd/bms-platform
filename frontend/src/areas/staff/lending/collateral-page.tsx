@@ -307,7 +307,7 @@ function CollateralPage() {
   const c = detail.data?.item;
   useCrumbLabel(c ? typeWords(c.collateral_type) : undefined);
   return (
-    <CollateralGate title={c?.description ?? 'Collateral'} tourId="collateral-page">
+    <CollateralGate title={c?.description ?? 'Item'} tourId="collateral-page">
       <Link to="/staff/lending/collateral" className="btn btn-ghost">Back to collateral</Link>
       {detail.isPending && <p className="loading">Loading the item</p>}
       <Problem error={detail.error} />

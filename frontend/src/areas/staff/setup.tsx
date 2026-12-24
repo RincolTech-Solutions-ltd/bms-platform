@@ -558,14 +558,14 @@ export function Setup() {
           <Tile to="/staff/setup/branches" icon={icons.building} label="Branches" hint="Add a shop or a store, close or reopen one, or say a branch keeps no goods" />
         )}
         {permissions.includes('core.users.read') && (
-          <Tile to="/staff/users" icon={icons.people} label="Users" hint="Invite your staff, give each a role, see who has not joined" />
+          <Tile to="/staff/users" icon={icons.people} label="Staff" hint="Invite your staff, give each a role, see who has not joined" />
         )}
         {permissions.includes('core.billing.read') && (
           <Tile to="/staff/setup/billing" icon={icons.creditSales} label="Plan and billing" hint="Your plan, what is paid and until when, and every receipt" />
         )}
         <Tile to="/staff/setup/approvals" icon={icons.approve} label="Approval rules" hint="Which actions need an administrator first, and from what amount" />
         <Tile to="/staff/setup/two-step" icon={icons.shield} label="Two-step sign-in" hint="Ask your staff for a code from their phone as well" />
-        <Tile to="/staff/two-step" icon={icons.lock} label="Two-step for yourself" hint="Turn on a code from your phone for your own sign-in" />
+        <Tile to="/staff/two-step" icon={icons.lock} label="Your two-step sign-in" hint="Turn on a code from your phone for your own sign-in" />
         {hasRetail(me.modules) && (
           <Tile to="/staff/setup/notifications" icon={icons.bell} label="Notifications for the business" hint="Notices for new orders, low stock, credit to collect, and the daily summary" />
         )}

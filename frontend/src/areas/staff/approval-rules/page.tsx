@@ -174,7 +174,7 @@ export function ApprovalRulesScreen() {
             </ul>
             {module === 'retail' && (
               <p className="hint" data-testid="below-cost-note">
-                Selling below cost is not an approval. Who may do it is set in <Link to="/staff/users">Staff users</Link>.
+                Selling below cost is not an approval. Who may do it is set in <Link to="/staff/users">Staff</Link>.
               </p>
             )}
           </section>

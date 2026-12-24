@@ -14,7 +14,7 @@ import { PHOTO_NOT_KEPT } from './quick-add';
 import { KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { formatMinor, parseMinor } from '../../../components/money';
-import { useCrumbTail } from '../../../components/breadcrumbs';
+import { useCrumbLabel, useCrumbTail } from '../../../components/breadcrumbs';
 import { useOptionalStaff, useStaff } from '../context';
 import { draftInProgress, loadDraft, newIdempotencyKey } from './idempotency';
 import { ChangeItem } from './change-item';
@@ -33,7 +33,7 @@ import { PhotoGallery } from './item-gallery';
 import { ItemAddedNext, NextSteps } from './next-steps';
 import { AddButton, ScreenLink, useAddress } from './screen-link';
 import { Star } from './purchasing-ui';
-import { ADD_NEEDS_COST, UNITS, canUse, capabilityOn, holds, holdsAt, mayAddItems, mayAddPacks } from './permissions';
+import { ADD_NEEDS_COST, PRICES_AND_PACKS, UNITS, canUse, capabilityOn, holds, holdsAt, mayAddItems, mayAddPacks } from './permissions';
 import { NewItemPackages, UsualLevel, answeredPieces, forSmallest, newPackageRow, packErrorOf, packageAsUnit, oneOf, packsToSend, piecePriceOf, rowPieces, rowProblem, withPackages, type PackageRow, type UsualAnswer } from './new-item-packs';
 import { StockMinimumEditor } from './stock-minimum';
 import { ItemElsewhere } from './stock-elsewhere';
@@ -179,7 +179,7 @@ export function DeleteItem({ product, onDone }: { product: Product; onDone: (tex
 /** The plain warning shown while an item that still has stock in a branch you can see is marked inactive (issue #342). */
 export function inactiveWarning(stockOnHand: string | undefined, branches: number | undefined): string {
   if (!branches) return '';
-  return `This item still has stock in the branches you can see (${stockOnHand} in all). Deleted items cannot be sold, bought or moved, so that stock stays put until you correct it on the Stock page or bring the item back.`;
+  return `This item still has stock in the branches you can see (${stockOnHand} in all). Deleted items cannot be sold, bought or moved, so that stock stays put until you correct it in My stock or bring the item back.`;
 }
 
 /** Issue #1055: Items needs the internet to add an item where the phone has no offline support (no outbox mounted). */
@@ -1032,13 +1032,16 @@ export function ProductsPage() {
   }, [priceOf, go]);
   // Issue #1080: opened from the menu's Cartons and boxes, the list says in one line that a pack is set up inside its item.
   const fromPacks = asked.packs === 'yes' && mayAddPacks(me);
+  // The menu's Cartons and boxes says so on the page it opens too (issue #1412).
+  const title = fromPacks ? PRICES_AND_PACKS.packs.label : 'Items';
+  useCrumbLabel(title);
   const [added, setAdded] = useState<Product | undefined>(undefined);
   const { show, toast } = useToast();
   const back = () => setView({ mode: 'list' });
   const open = (id: string) => { setAdded(undefined); setView({ mode: 'edit', id }); };
   const saved = (text: string, item?: Product) => { setAdded(item); show(text, 'success'); back(); };
   return (
-    <Gate screen="products" title="Items" quietTitle={phone && view.mode === 'list'}>
+    <Gate screen="products" title={title} quietTitle={phone && view.mode === 'list'}>
       {/* Issue #700: once Add an item saves, its next steps lead the list until another item is saved or opened. */}
       {view.mode === 'list' && added && <ItemAddedNext item={added} onAnother={() => setView({ mode: 'new' })} />}
       {view.mode === 'list' && fromPacks && <div data-testid="packs-hint"><Hint full>{PACKS_HINT}</Hint></div>}

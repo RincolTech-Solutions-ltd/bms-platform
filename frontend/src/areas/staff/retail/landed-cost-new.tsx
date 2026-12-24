@@ -128,7 +128,7 @@ export function LandedFormView({ form, suppliers, picker, onChange, onReview }: 
       <div className="stack" data-tour="landed-who">
         <h2>Who is owed</h2>
         <SupplierField id="landed-supplier" label="Who is owed (the forwarder, carrier or agent)" value={form.supplierId} suppliers={suppliers} onChange={(supplierId) => onChange({ ...form, supplierId })} />
-        <Hint full>They must be in your list of suppliers. Add them in the Catalogue first if they are not.</Hint>
+        <Hint full>They must be in your list of suppliers. Add them on Suppliers first if they are not.</Hint>
         <label htmlFor="landed-ref">Their invoice number</label>
         <input id="landed-ref" value={form.supplierRef} maxLength={60} onChange={(e) => onChange({ ...form, supplierRef: e.target.value })} />
         <DateField id="landed-date" label="Date of the charges" value={form.costDate} onChange={(v) => onChange({ ...form, costDate: v })} />

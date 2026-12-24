@@ -28,14 +28,26 @@ vi.mock('../../../api/ask-business', async (original) => {
   return { ...real, askBusiness: { ...real.askBusiness, status: business.status } };
 });
 
-const { AskFigures, figuresArea } = await import('./ask-figures');
+const help = vi.hoisted(() => ({ status: vi.fn(), ask: vi.fn() }));
+
+vi.mock('../../../api/help', async (original) => {
+  const real = await original<typeof import('../../../api/help')>();
+  return { ...real, askBms: help };
+});
+
+const { figuresArea } = await import('./ask-figures');
+const { HowDoIPage } = await import('./page');
 
 // Ask your business (issue #1393) is offered to nobody here unless a test says so.
-beforeEach(() => void business.status.mockResolvedValue({ on: false, reason: 'off', text: '', left: 0, examples: [] }));
+beforeEach(() => {
+  business.status.mockResolvedValue({ on: false, reason: 'off', text: '', left: 0, examples: [] });
+  help.status.mockResolvedValue({ enabled: false, revision: 'r' });
+});
 
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  window.history.replaceState({}, '', '/');
 });
 
 const shopOwner = { ...(mockMe('admin') as Me), permissions: ['retail.sale.read', 'retail.profit.read'] } as Me;
@@ -48,7 +60,7 @@ function show(me: Me) {
     <RouterContextProvider router={router}>
       <QueryClientProvider client={client}>
         <StaffContext.Provider value={{ me, branch: me.branches?.[0]?.id ?? null }}>
-          <AskFigures />
+          <HowDoIPage />
         </StaffContext.Provider>
       </QueryClientProvider>
     </RouterContextProvider>,
@@ -58,22 +70,24 @@ function show(me: Me) {
 const reply = (over: Partial<FigureAnswer>): FigureAnswer => ({ source: 'figure', reason: null, answer: '', link: null, ...over });
 
 async function askQuestion(text: string) {
-  const box = await screen.findByLabelText(/Your question about the figures/);
-  fireEvent.change(box, { target: { value: text } });
-  fireEvent.click(screen.getByRole('button', { name: 'Get the figure' }));
+  const get = await screen.findByRole('button', { name: 'Get the figure' });
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: text } });
+  fireEvent.click(get);
 }
 
 describe('Ask about your figures', () => {
-  it('gives a lender who is offered it Ask your business, and leaves a shop its own box', async () => {
+  it('links Ask your business for a lender who is offered it, and lets a shop ask for a figure in the one box', async () => {
     business.status.mockResolvedValue({ on: true, left: 40, examples: [] });
     figures.status.mockResolvedValue({ enabled: true, reason: null });
     show(lender);
-    expect(await screen.findByRole('heading', { name: 'Ask your business' })).toBeTruthy();
-    expect(screen.queryByLabelText(/Your question about the figures/)).toBeNull();
+    expect((await screen.findByRole('link', { name: /Ask about your loans and members/ })).getAttribute('href')).toBe('/staff');
+    expect(screen.queryByRole('button', { name: 'Get the figure' })).toBeNull();
+    expect(screen.getAllByRole('searchbox')).toHaveLength(1);
     cleanup();
     business.status.mockClear();
     show(shopOwner);
-    expect(await screen.findByLabelText(/Your question about the figures/)).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Get the figure' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /Ask about your loans/ })).toBeNull();
     expect(business.status).not.toHaveBeenCalled();
   });
 
@@ -92,7 +106,7 @@ describe('Ask about your figures', () => {
     figures.status.mockResolvedValue({ enabled: false, reason: 'ai_off' });
     show(shopOwner);
     await waitFor(() => expect(figures.status).toHaveBeenCalled());
-    expect(screen.queryByRole('heading', { name: 'Ask about your figures' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Get the figure' })).toBeNull();
   });
 
   it('is not drawn and asks nothing for someone with no figures to ask about', async () => {
@@ -100,7 +114,7 @@ describe('Ask about your figures', () => {
     show({ ...shopOwner, permissions: ['core.users.read'] } as Me);
     await new Promise((r) => setTimeout(r, 0));
     expect(figures.status).not.toHaveBeenCalled();
-    expect(screen.queryByRole('heading', { name: 'Ask about your figures' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Get the figure' })).toBeNull();
   });
 
   it("shows the shop's figure with the report it comes from", async () => {
@@ -141,7 +155,7 @@ describe('Ask about your figures', () => {
     show({ ...shopOwner, permissions: ['retail.sale.read'] } as Me);
     await new Promise((r) => setTimeout(r, 0));
     expect(figures.status).not.toHaveBeenCalled();
-    expect(screen.queryByRole('heading', { name: 'Ask about your figures' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Get the figure' })).toBeNull();
   });
 
   it('says why a question with a word that may be a name was not sent', async () => {
@@ -159,6 +173,22 @@ describe('Ask about your figures', () => {
     const none = await screen.findByTestId('figures-unanswered');
     expect(within(none).getByRole('note').textContent).toMatch(/was not sent.*then ask again/);
     expect(screen.queryByTestId('figures-answer')).toBeNull();
+  });
+
+  it('sends the same words to Ask BMS or to the figures, one answer at a time (issue #1412)', async () => {
+    figures.status.mockResolvedValue({ enabled: true, reason: null });
+    help.status.mockResolvedValue({ enabled: true, revision: 'r' });
+    help.ask.mockResolvedValue({ source: 'model', answer: 'Open All sales.', cited: { id: 'read-all-sales', title: 'How do I see my sales?' }, articles: [], revision: 'r' });
+    figures.ask.mockResolvedValue(reply({ answer: 'Test Shop One sold UGX 1,250,000 this week.', link: { to: '/staff/retail/sales-analysis', label: 'Sales analysis' } }));
+    show(shopOwner);
+    await askQuestion('how much did we sell this week');
+    expect(await screen.findByTestId('figures-answer')).toBeTruthy();
+    expect(help.ask).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Ask' }));
+    expect(await screen.findByTestId('ask-answer')).toBeTruthy();
+    expect(help.ask).toHaveBeenCalledWith('how much did we sell this week');
+    expect(screen.queryByTestId('figures-answer')).toBeNull();
+    expect(screen.getAllByRole('searchbox')).toHaveLength(1);
   });
 
   it('asks for a question before sending one', async () => {

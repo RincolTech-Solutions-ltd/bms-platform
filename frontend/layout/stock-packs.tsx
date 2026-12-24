@@ -52,8 +52,8 @@ createRoot(document.getElementById('root') as HTMLElement).render(
       <StaffContext.Provider value={{ me, branch }}>
         <div className="app-shell"><div className="app-content"><div className="nav-layout">
           <div className="nav-layout-main">
-            {screen === 'stock' && <Gate screen="stock" title="Stock"><StockLines data={rows} showCost={false} /></Gate>}
-            {screen === 'all' && <Gate screen="stock" title="Stock"><StockLines data={all} showCost={false} /></Gate>}
+            {screen === 'stock' && <Gate screen="stock" title="My stock"><StockLines data={rows} showCost={false} /></Gate>}
+            {screen === 'all' && <Gate screen="stock" title="My stock"><StockLines data={all} showCost={false} /></Gate>}
             {screen === 'count' && <StocktakePage />}
             {screen === 'move' && <Gate screen="transfer" title="Move stock"><TransferForm fromBranchId={branch} /></Gate>}
           </div>

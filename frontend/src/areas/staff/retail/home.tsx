@@ -3,15 +3,16 @@ import { Card, ListRow, RowList } from '../../../app/ui/ListRow';
 import { useStaff } from '../context';
 import { RetailDashboard } from './dashboard';
 import { OwnSales } from './own-sales';
-import { ALL_SELLERS, HOME_GROUPS, PRICES_AND_PACKS, STOCK_WORTH, WHOLESALE_SCREENS, canUse, holds, homeGroupOf, mayAddPacks, screensFor, showRetail } from './permissions';
+import { ALL_SELLERS, HOME_GROUPS, PRICES_AND_PACKS, WHOLESALE_SCREENS, canUse, holds, homeGroupOf, mayAddPacks, screensFor, showRetail } from './permissions';
 import { useCanSellAnywhere } from './ui';
 import { FirstItemsCard, useFirstStep } from './first-items';
 import { YOUR_DATA } from '../export-notice';
 import { HomeTitle } from '../home-title';
+import { useElsewhere } from '../tabs';
 import { Refused, RefusedPage, retailHomeOff } from '../switched-off';
 
 // The Retail landing page (issue #1026): a plain list of every shop screen the session may use, grouped like the shop's own
-// menu (Sell and sales, Stock, Buying, Money, Reports, Controls; HOME_GROUPS), comes first; the owner's dashboard (or a
+// menu (Sell and sales, Stock, Buying, Money, Reports, Controls; HOME_GROUPS; on a phone without what the other tabs hold, issue #1412), comes first; the owner's dashboard (or a
 // seller's own sales) follows it, so the list is what a tap on the Retail tab shows without scrolling, the owner's figures
 // included. The wholesale tools' pages keep their own Wholesale heading after the groups (issue #424), the same words as
 // the menu's Wholesale group. Issue #1080 (ADR-160): before it, Prices and packs holds Price lists and Cartons and boxes, each with
@@ -23,7 +24,11 @@ export function RetailHome() {
   const { me } = useStaff();
   const sells = useCanSellAnywhere(me);
   const all = showRetail(me) ? screensFor(me, { sells }) : [];
-  const screens = all.filter((s) => !WHOLESALE_SCREENS.includes(s.screen));
+  // One home for each page (issue #1412): on a phone Sell, My stock and the money pages are on their own tabs, and not here again.
+  // Someone with nothing else keeps them here, so the tab never opens on an empty page.
+  const { onTabs, shopOnTabs } = useElsewhere(me);
+  const rest = all.filter((s) => !onTabs.has(s.path));
+  const screens = (rest.length > 0 ? rest : all).filter((s) => !WHOLESALE_SCREENS.includes(s.screen));
   const priceLists = all.filter((s) => s.screen === 'priceLists');
   const wholesale = all.filter((s) => WHOLESALE_SCREENS.includes(s.screen) && s.screen !== 'priceLists');
   const packs = showRetail(me) && mayAddPacks(me) && canUse(me, 'products');
@@ -33,8 +38,8 @@ export function RetailHome() {
   const ownSales = showRetail(me) && canUse(me, 'salesHistory') && !holds(me, ALL_SELLERS);
   const firstStep = useFirstStep(me).step;
   const noItems = firstStep === 'shop' || firstStep === 'shop-ask' || firstStep === 'item';
-  // Issue #1241: the full copy of the business, also from the Reports group, for whoever may make it.
-  const yourData = (me.permissions ?? []).includes('core.data_export.run');
+  // Issue #1241: the full copy of the business, also from the Reports group, for whoever may make it; on a phone it is on More.
+  const yourData = !shopOnTabs && (me.permissions ?? []).includes('core.data_export.run');
   const off = retailHomeOff(me);
   if (off) return <RefusedPage title="Retail" off={off} />;
   return (
@@ -51,10 +56,6 @@ export function RetailHome() {
             return (
               <Card title={group.label} key={group.id}>
                 <RowList label={group.label}>
-                  {/* Issue #1248: the owner's question first under Reports, opening Business evaluation's cards. */}
-                  {group.id === 'reports' && rows.some((s) => s.screen === 'evaluation') && (
-                    <ListRow to={STOCK_WORTH.path} title={STOCK_WORTH.label} meta={STOCK_WORTH.hint} tour="retail-stock-worth" />
-                  )}
                   {rows.map((s) => (
                     <ListRow key={s.screen} to={s.path} title={s.label} meta={s.hint} tour={`retail-${s.screen}`} />
                   ))}

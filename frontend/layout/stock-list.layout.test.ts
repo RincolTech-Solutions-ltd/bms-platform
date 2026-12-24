@@ -196,7 +196,7 @@ it('holds what the bar no longer shows in the account menu, inside the screen', 
   const tabs = (await measure(page)).tabs;
   expect((box?.y ?? 0) + (box?.height ?? Infinity)).toBeLessThanOrEqual(tabs);
   expect((box?.x ?? -1)).toBeGreaterThanOrEqual(0);
-  for (const name of ['Refresh', 'Find a screen', 'Ask about Stock', 'Sales waiting on phones', 'Help', 'Sign out everywhere']) {
+  for (const name of ['Refresh', 'Find a screen', 'Ask about My stock', 'Sales waiting on phones', 'Help', 'Sign out everywhere']) {
     const item = panel.getByRole('button', { name, exact: true }).or(panel.getByRole('link', { name, exact: true }));
     await item.scrollIntoViewIfNeeded();
     const b = await item.boundingBox();

@@ -62,7 +62,8 @@ export interface Tour {
   id: string;
   /** Bump when steps change in a way a user who finished it should see; a dismissal stays. */
   version: number;
-  title: string;
+  /** Left out by the tour of a staff page, which is named after its page (tourTitle, issue #1412). */
+  title?: string;
   /** Who the tour is for. */
   audience: (me: Me) => boolean;
   /** Starts by itself on first sign-in; false for page tours, which only start from Help. */
@@ -75,6 +76,14 @@ export interface Tour {
    */
   capability?: { module: Module; key: string };
   steps: readonly TourStep[];
+}
+
+/** What the card says above every step: the tour's own title, or the name its page has in the route table, so a page has one name. */
+export function tourTitle(tour: Pick<Tour, 'title' | 'page'>, routesByPath: object): string {
+  if (tour.title !== undefined) return tour.title;
+  const route = (routesByPath as Record<string, { options?: { staticData?: { crumb?: string } } } | undefined>)[tour.page ?? ''];
+  const name = route?.options?.staticData?.crumb;
+  return name === undefined ? 'This page' : `This page: ${name}`;
 }
 
 export type TourStatus = 'completed' | 'dismissed';

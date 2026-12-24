@@ -33,7 +33,7 @@ interface Screen {
 }
 
 const SCREENS: Screen[] = [
-  { name: 'Record a sale', query: 'sale', picker: 'sale-search', payment: '[data-tour="sale-payment"]', qty: (i) => `qty-${i}` },
+  { name: 'Sell', query: 'sale', picker: 'sale-search', payment: '[data-tour="sale-payment"]', qty: (i) => `qty-${i}` },
   { name: 'Buy stock', query: 'restock', picker: 'restock-search', payment: '[data-tour="restock-paid"]', qty: (i, branch) => `q-${i}-${branch}` },
 ];
 

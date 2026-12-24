@@ -57,11 +57,11 @@ export function CashBookCards({ from, to, branchIds }: { from: string; to: strin
   });
   const links = (
     <p className="rc-links">
-      <ScreenLink screen="cashSummary" to="/staff/retail/cash-summary">Cash summary</ScreenLink>
+      <ScreenLink screen="cashSummary" to="/staff/retail/cash-summary">Cash book</ScreenLink>
       <ScreenLink screen="bankingReport" to="/staff/retail/banking-report">Banking report</ScreenLink>
     </p>
   );
-  if (!short) return <><p className="hint">The cash book shows up to {CASH_CARD_DAYS} days here. Open the cash summary for longer.</p>{links}</>;
+  if (!short) return <><p className="hint">The cash book shows up to {CASH_CARD_DAYS} days here. Open the Cash book for longer.</p>{links}</>;
   if (daily.isPending) return <p className="loading">Adding up the cash book</p>;
   if (daily.isError) return <><p className="hint">The cash book could not be loaded.</p>{links}</>;
   const rows = daily.data.items ?? [];

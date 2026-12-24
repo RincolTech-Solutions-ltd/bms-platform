@@ -445,7 +445,7 @@ export function OrdersPage() {
   const links = (
     <>
       <ScreenLink screen="ordersReport" to="/staff/retail/orders-report">Delivery fees and cancellations</ScreenLink>
-      <ScreenLink screen="stock" to="/staff/retail/stock">Stock</ScreenLink>
+      <ScreenLink screen="stock" to="/staff/retail/stock">My stock</ScreenLink>
       <ScreenLink screen="creditSales" to="/staff/retail/credit-sales">Credit sales</ScreenLink>
     </>
   );

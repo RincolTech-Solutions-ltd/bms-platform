@@ -188,7 +188,7 @@ export async function workerSettled(page: Page, ms: number): Promise<string> {
  * a worker, then More until it says ready for offline. */
 export async function firstOnlineVisit(page: Page, shop: Shop, withWorker = true): Promise<string> {
   await page.goto(`${shop.origin}/staff/retail/sale`);
-  await page.getByRole('heading', { name: 'Record a sale', level: 1 }).waitFor({ timeout: 30_000 });
+  await page.getByRole('heading', { name: 'Sell', level: 1 }).waitFor({ timeout: 30_000 });
   await page.goto(`${shop.origin}/staff/retail/sales`);
   await page.getByText(SAVED_SALES).first().waitFor({ timeout: 30_000 });
   // The kept reads write to the device SAVE_AFTER_MS (2 s) after the read lands.

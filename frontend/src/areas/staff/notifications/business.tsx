@@ -9,7 +9,7 @@ import { Hint } from '../../../app/ui/Hint';
 import { sayDone } from '../retail/toast';
 
 // Business set-up > Notifications (issue #412, ADR-057): what the business sends by push, each everyday notice on or off, and when
-// the daily closing summary goes. Everyone still turns notifications on for their own device in Notifications and app; this page only
+// the daily closing summary goes. Everyone still turns notifications on for their own device in Notifications; this page only
 // says what the business sends. The safeguard notices (a sale voided, a write-off alone, an approval limit raised, two-step sign-in
 // relaxed, an approval waiting, stock on its way) are always sent and are not listed here.
 
@@ -67,7 +67,7 @@ export function BusinessNotificationsScreen() {
       <h1>Notifications for the business</h1>
       <p data-tour="business-notify-intro">
         What BMS tells your staff on their phones. Each person turns notifications on for their own device in{' '}
-        <Link to="/staff/notifications">Notifications and app</Link>. A notification never shows a customer's name, a phone number or an
+        <Link to="/staff/notifications">Notifications</Link>. A notification never shows a customer's name, a phone number or an
         amount.
       </p>
       {!current.push_available && (

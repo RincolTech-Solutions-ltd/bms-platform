@@ -48,7 +48,6 @@ const applicationSteps = (first: string): TourStep[] => [
 export const newApplicationPage: Tour = {
   id: 'page-application-new',
   version: 1,
-  title: 'This page: new loan application',
   audience: (me) => lendingTenant(me) && held(me, LOANS_CREATE) && held(me, MEMBERS_READ),
   autoStart: false,
   page: '/staff/lending/applications/new',
@@ -58,7 +57,6 @@ export const newApplicationPage: Tour = {
 export const editApplicationPage: Tour = {
   id: 'page-application-edit',
   version: 1,
-  title: 'This page: change the application',
   audience: (me) => lendingTenant(me) && held(me, LOANS_CREATE),
   autoStart: false,
   page: '/staff/lending/loans/$loanId/edit',
@@ -68,7 +66,6 @@ export const editApplicationPage: Tour = {
 export const appraisePage: Tour = {
   id: 'page-loan-appraise',
   version: 1,
-  title: 'This page: appraise',
   audience: (me) => lendingTenant(me) && held(me, LOANS_APPRAISE),
   autoStart: false,
   page: '/staff/lending/loans/$loanId/appraise',
@@ -101,7 +98,6 @@ export const decidePage: Tour = {
   id: 'page-loan-decide',
   // Version 2: what the member already owes comes before the decision, and the appraisal after it (issue #1405).
   version: 2,
-  title: 'This page: decide',
   audience: (me) => lendingTenant(me) && held(me, LOANS_APPROVE),
   autoStart: false,
   page: '/staff/lending/loans/$loanId/decide',

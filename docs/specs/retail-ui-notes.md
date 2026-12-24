@@ -11,7 +11,7 @@ draft: names are snake_case and the client is typed by the generated `src/api/sc
 | Route | Screen | Permissions needed |
 |---|---|---|
 | `/staff/retail` | Landing: one tile per screen the user may use | any `retail.*` permission |
-| `/staff/retail/sale` | Record a sale, then the receipt summary; a shop with no items starts with the card Get your shop ready (Quick add an item, the one primary action, then Set up your shop, Add your first items and Import a list, or Ask the owner to add the items first), and a search that finds nothing offers Not in the list? Add it here with what was typed and How many you have here (more than 0), the new item counted and going on the sale; an existing item chosen with Use this item is never counted (issue #615) | `retail.sale.create` (Add it here: `retail.catalogue.manage`, others read Ask the owner to add it; the count: `retail.stocktake.commit` at the branch) |
+| `/staff/retail/sale` | Sell, then the receipt summary; a shop with no items starts with the card Get your shop ready (Quick add an item, the one primary action, then Set up your shop, Add your first items and Import a list, or Ask the owner to add the items first), and a search that finds nothing offers Not in the list? Add it here with what was typed and How many you have here (more than 0), the new item counted and going on the sale; an existing item chosen with Use this item is never counted (issue #615) | `retail.sale.create` (Add it here: `retail.catalogue.manage`, others read Ask the owner to add it; the count: `retail.stocktake.commit` at the branch) |
 | `/staff/retail/restock` | Buy stock: (on a phone the item search first, the date before Paid how, what saving does to the prices over Save and Past purchases after the form, issue #1407) the lines and their per-branch quantities first, then Paid how and the total, then the Supplier last (the shared data picker since issue #1049, FR-RET-119, ADR-138 as amended: a tap opens every supplier A to Z, full screen on a phone in 48px rows, typing filters, + Add a supplier last in the same add sheet, nothing chosen at open; offline it lists the copy the phone kept; `supplier-picker.dom.test.tsx`), right before Save the purchase, which carries the live total like the Sell button, for example "Save the purchase UGX 540,000" (issue #1045, ADR-084 decisions 6 to 8, FR-RET-107: one supplier for the whole purchase, needed on every purchase whatever the payment, never filled in from the last purchase; a press of Save or Enter with none chosen sends nothing, says "Choose the supplier." under the field and scrolls to and focuses it; kept in the draft and in a delivery kept on the phone; `layout/supplier-last.layout.test.ts` at 360 and 412px); under the item search, Not in the list? Add it here (issue #505): Item code shown as text, made by the app from the category (never typed, issue #562), Category, Description, Counted in, Buying price, Selling price and the quantity at this branch, one Save that makes the item and puts it on the purchase; a line bought in a pack asks How many pieces in each carton? (issue #554, ADR-082: required, filled with the usual size or by a scanned carton barcode, and Use 30 from now on for a different size, offered with `retail.catalogue.manage`); under the lines, in the total's box, Total cost, Should sell for and Expected profit (Expected loss when below the cost), updated as the lines change, for someone who reads profit at every branch on the form, and the same three under each row's lines on Past purchases, from the server's `sell_worth_minor` (issue #821, ADR-126); anyone else sees Total cost alone, as before; under each branch quantity (with minus and plus, issue #967, FR-RET-94) In stock now and after this, live, for a branch whose stock the person reads, and the Amount for that branch and the expected profit on cost in the total's box for a profit reader | `retail.purchase.create` (the three figures, the amount per branch and the profit on cost: `retail.profit.read`; the stock now and after: `retail.stock.read` at that branch; Add it here: `retail.catalogue.manage`, others read Ask your manager to add this item) |
 | `/staff/retail/usage` | Usage and damage | `retail.usage.report` |
 | `/staff/retail/credit-sales` | Credit sales, grouped by a chain of levels the user chooses (issues #328, #341): buyer, date, amount, due date, state; open a sale | `retail.sale.read` |
@@ -30,8 +30,8 @@ draft: names are snake_case and the client is typed by the generated `src/api/sc
 | `/staff/retail/margins` | Margins: profit and margin by item and category, items under a margin target, price change impact (#149) | `retail.profit.read` |
 | `/staff/retail/stock-health` | Stock health: days of cover, reorder suggestions, slow movers (#414), dead stock, used, damaged and found missing (#149); Damage and use as a share of stock (#822, ADR-127): its own period picker on This month, the hint "Out of the stock that passed through: the stock at the start plus what came in.", per shop a Shop total and each item damaged or used, the highest first, each share in words with the quantities ("Damaged 10%, 5 of 50 piece", "under 1%", "no stock came in to compare with"), kept for offline | `retail.stock.read` (cost: `retail.profit.read`; the damage and use section only with `retail.profit.read`) |
 | `/staff/retail/credit-control` | Credit control: what credit buyers owe by age, the overdue list, payments received (#149) | `retail.sale.read` |
-| `/staff/retail/evaluation` | Business evaluation: summary first (#1248, ADR-198), a card per shop and one together, Made so far (period, today, a day over 30 days) over If you sell today's stock (You paid, You can sell it for, expected profit and % over cost); categories and items closed below, read per shop when opened (#149); under the cards the profit drill (#1255, ADR-194): All, year, month, week, day with the trail and `?drill=`, bars like Home's (tap to open, best and worst in words), Gross \| Net (`?profit=`), the statement with a "?" on each line and Customers still owe apart, What these mean closed; each card opens it on its shop (`?shop=`) | `retail.profit.read` |
-| `/staff/retail/catalogue` | Catalogue home: links to the screens below the session may use | any one of the catalogue screens' permissions |
+| `/staff/retail/evaluation` | What my stock is worth: summary first (#1248, ADR-198), a card per shop and one together, Made so far (period, today, a day over 30 days) over If you sell today's stock (You paid, You can sell it for, expected profit and % over cost); categories and items closed below, read per shop when opened (#149); under the cards the profit drill (#1255, ADR-194): All, year, month, week, day with the trail and `?drill=`, bars like Home's (tap to open, best and worst in words), Gross \| Net (`?profit=`), the statement with a "?" on each line and Customers still owe apart, What these mean closed; each card opens it on its shop (`?shop=`) | `retail.profit.read` |
+| `/staff/retail/catalogue` | Items and categories: links to the screens below the session may use | any one of the catalogue screens' permissions |
 | `/staff/retail/catalogue/products` | Items: list with search, category and on sale filters; add, edit, change price, price history (#146); the Item code is shown as text on add (the category's next code, made by the app) and on edit (it never changes), never an input (issue #562); Add an item ends with an optional Photo (Take a picture or Choose a photo, sent right after the item is made, issue #617), and Edit shows the photo first, under the name | `retail.catalogue.manage` and `retail.stock.read` (Change price: `retail.price.edit`; cost: `retail.profit.read`) |
 | `/staff/retail/catalogue/categories`, `/units` | Add, rename, switch off or on, with the number of items using each; a category shows its code start and next code and opens the category page (issue #493); the add form does not ask for a code start, it shows the one the app makes from the name (issue #562) | `retail.catalogue.manage` and `retail.stock.read` |
 | `/staff/retail/catalogue/categories/$categoryId` | One category (issue #493, ADR-081): how its item codes are made, its items, Add an item with the category fixed (no dropdown; the Item code is shown as text, the next code such as BLB-0001, made by the app and never typed, issue #562), Change the code start (items made before keep their codes) | `retail.catalogue.manage` and `retail.stock.read` |
@@ -77,7 +77,7 @@ totals shown while typing are a preview; the server's response is the receipt.
   (`GET /retail/reports/valuation` without a branch), read once for a session with `retail.stock.read`; a
   session without it starts on the default branch as before. The staff area waits for that read (one retry)
   before showing a screen, so a screen never opens on the wrong branch.
-- **No stock here (#103).** Stock, Record a sale and Move stock say "This branch holds no stock. Switch
+- **No stock here (#103).** Stock, Sell and Move stock say "This branch holds no stock. Switch
   branch?" when the chosen branch holds nothing, with a button for each of the user's branches that does.
 - **Branch names (#105).** Every branch name the retail screens and the picker print goes through
   `branchLabel` (`auth/branch.ts`): the name alone when the code equals the name ignoring case (an imported
@@ -155,13 +155,13 @@ a no-op export.
 - The staff menu lists the shop's pages in groups (issue #564, ADR-086): Today (Sell, Orders with the open count),
   Stock (My stock with "N low", Prices and stock since issue #1384, Buy stock, Count stock, Move stock, Items and
   categories) and Money (Cash book, Expenses,
-  Customers who owe, What I owe suppliers, Savings and advances), then Retail under Business (named Reports before issue
+  Customers who owe, What I owe suppliers, Shop savings, Advances), then Retail under Business (named Reports before issue
   #1026), which opens this retail home with the figures and every shop page. Each row shows only when the session may use
   its page, with no cap (the five retail shortcuts of issue #455 and the Retail item they hung under are gone). On a phone
   the bottom tabs hold the daily jobs (issue #539): Sell, My stock (with the count of items low on stock), Retail (in
   Buy's old place since issue #1026, shown for anyone who may use any retail screen; Buy stock is its Buying group's first
   row), Money and More, each shown only when the session may use it, and the sale's sticky total sits on top of them. Money
-  opens with four big tiles, Bank cash, Save, Expense and Advance, each straight to its entry page and shown only to who may
+  opens with four big tiles, Add banking, Add savings, Add expense and New advance, each straight to its entry page and shown only to who may
   record it (issue #1276, ADR-200), then the list of money pages; the
   menu button at the top left opens the same menu as the laptop's sidebar.
 - Tables sit in a `.table-wrap` that scrolls sideways inside its card on a phone, with a shadow on the
@@ -413,12 +413,12 @@ Each screen is a date range (the last 30 days, at most 366, checked on the scree
   `retail.css`). No chart library.
 - **Profit is only what the server sent.** Every profit, margin and cost column is drawn when its field is in the body
   and not otherwise. The component tests strip those keys the way the server does and check that no word of cost, profit or
-  margin is left on the page. Margins and Business evaluation need `retail.profit.read` as a whole and the other screens show
+  margin is left on the page. Margins and What my stock is worth need `retail.profit.read` as a whole and the other screens show
   their profit parts only for it.
 - **The retail home is the owner dashboard (#149 step 6).** Today (sales, cash and mobile money, credit, profit), the 7
   and 30 day sparklines, stock at price and at cost with the out of stock and low stock counts, and a table by shop; the
   tiles of the screens follow, each only with its permission. For an owner (a profit reader) the dashboard comes first. For a
-  seller the tiles come first (Record a sale is one tap away) and the sales and stock parts follow. Two dashed slots,
+  seller the tiles come first (Sell is one tap away) and the sales and stock parts follow. Two dashed slots,
   "Banked against expected" and "Savings", were placeholders for the cash book until the range of #428 filled them.
 - **The home follows one range (#428, ADR-060).** A row of buttons under the heading: Today, 7 days, 30 days, This year,
   1 year, All and Choose days (the one days sheet of the PeriodPicker, From above To and Show these days, issue #988; at most
@@ -432,9 +432,9 @@ Each screen is a date range (the last 30 days, at most 366, checked on the scree
   readers), money collected and on credit now (`on_payment`), busiest day, best shop, best seller and top salesperson (profit
   readers), each with its change; links to Sales analysis and All sales; the shops in the range with the period before; the stock
   now (it does not follow the range, and says so); and, for a person who closes the till, the cash book of the range (banked,
-  expected to bank, savings set aside, expenses) up to 31 days, with links to the Cash summary and the Banking report. A seller's
+  expected to bank, savings set aside, expenses) up to 31 days, with links to the Cash book and the Banking report. A seller's
   Your sales card has the same row and chart from their own sales only. The home tour (version 3) has the step on the row.
-- **Business evaluation says what it is.** The page opens with "an estimate from today's prices and the last 30 days
+- **What my stock is worth says what it is.** The page opens with "an estimate from today's prices and the last 30 days
   of sales; not a forecast or a promise" (the server sends the same sentence as `note`), and repeats it at the end.
 - **Credit control** counts days from the due date; a sale with no due date counts as not yet due, as the line under the
   title says.
@@ -684,7 +684,7 @@ series (the return numbers it). **Quotations** (`/staff/retail/quotations`, crum
 New quotation (one branch chosen at the top; a store is refused by the server) takes the buyer (a credit buyer from the list or a typed name and phone), the last day (thirty
 days ahead by default, never before today), notes and items added with the same picker and line cards as the sale (pack units, a typed price, no stock check because a quotation
 reserves nothing), with one idempotency key per draft kept in the tab like a sale. With `price_lists` on and a customer from the list, the lines are priced while drafting by
-`POST /retail/prices/resolve`, the call Record a sale makes, for that customer, item, pack and quantity, and the form says which list priced them; the saved quotation is priced
+`POST /retail/prices/resolve`, the call Sell makes, for that customer, item, pack and quantity, and the form says which list priced them; the saved quotation is priced
 by the same server rules, so the price shown is the price saved (issue #1216). Choosing another customer reprices every line, a typed price included; a typed price that differs
 is a changed price with its reason, as on a sale. Without a customer no list applies and the item's own price for the unit is shown. The check answers whoever may sell or issue documents at the branch;
 with neither, the form shows no figure and says "Priced from the customer's list when saved". A changed price needs `retail.price.override`, as the server refuses
@@ -848,9 +848,9 @@ again under the sale's lock; the screens only save a round trip and say each ref
   The schema gives this route no `Idempotency-Key`; a second void is refused by the server as `sale_voided`, and the button also waits while the request is on its way.
   A sale that has returns against it is refused by the server (`sale_has_returns`: "Void the returns first."). The sale then reads **Voided** with "Voided because" and
   its reason, and offers neither Return goods nor Record payment.
-- **Wording (#330).** "Selling price" is now **Price** and cost comes first: the Stock page and its All branches table list Cost then Price (Cost only with
+- **Wording (#330).** "Selling price" is now **Price** and cost comes first: My stock and its All branches table list Cost then Price (Cost only with
   `retail.profit.read`), the phone cards read "Cost UGX 3,500, price UGX 6,000 each", the home cards read Stock at cost, then Stock at price, and Stock value and the
-  business evaluation say "At price" and "Stock at price". The catalogue's edit forms still say "Selling price" where a person types it; that is a field name, not a
+  What my stock is worth say "At price" and "Stock at price". The catalogue's edit forms still say "Selling price" where a person types it; that is a field name, not a
   column, and is left for the catalogue pass.
 - **Tours.** The administrator's welcome tour (version 5) and the selling tour (version 3) each gain a step on the Credit sales tile ("When a buyer pays what they owe"),
   and the administrator's tour a step on the All sales tile for voiding ("Fix a sale made by mistake"). A step is shown only to someone who holds the permissions it
@@ -877,7 +877,7 @@ again under the sale's lock; the screens only save a round trip and say each ref
 - **Everywhere else.** The staff bar picker lists the open branches from `/me` and tags a branch that keeps no goods "(no stock)"; the staff area does not start on
   it unless it is all the user has or the user chose it last (cash book). The sale, move-stock, stock-take and usage screens use `useStockingBranch` and
   `BranchRequired stocking`: on a branch that keeps no goods they say so and offer the branches that do. The restock, purchase order and goods receipt forms, the move-stock
-  destination and the restock branch of a return list only branches that keep goods. The Stock page in All branches leaves closed branches out, says "N closed shops
+  destination and the restock branch of a return list only branches that keep goods. My stock in All branches leaves closed branches out, says "N closed shops
   with stock hidden. Show them" when some are, and marks a closed column "(closed)"; the stock-by-location report keeps them with a Closed badge.
 - **Tours.** The welcome tour is version 8 (a "Your branches" step for whoever may read branches); `page-branches` is the page tour.
 - **Tests.** `branches/state.test.ts` (the rules), `branches/branches.dom.test.tsx` (hidden then shown closed branches, the badge and reason, confirm once, the warning
@@ -985,7 +985,7 @@ An item that is no longer sold is switched off, never deleted.
   is never deleted and that its history and reports stay. While it is ticked and any branch you can see still holds a quantity (`stock_branches`, `stock_on_hand` of `GET /retail/products/{id}`), a plain warning
   says "This item still has stock in the branches you can see ..." (`inactiveWarning`). The stock-take count sheet keeps an inactive item that holds stock (`countableStock`). The list badge and the
   filter say Inactive.
-- **Pickers and lists.** The sale, restock, usage and transfer pickers already ask for active items only. The Stock page has a Show inactive items tick
+- **Pickers and lists.** The sale, restock, usage and transfer pickers already ask for active items only. My stock has a Show inactive items tick
   (`include_inactive`, off by default) on the one branch and the All branches view; with it off an inactive item is not listed even while it holds stock.
 - **Refusals.** Through the API a sale, restock, purchase order line or transfer of an inactive item is 422 `product_inactive` in plain words.
 - **Tour.** `page-catalogue` is version 2 with an Items you stopped selling step.
@@ -1183,7 +1183,7 @@ Amended by issue #1019 ("One level at a time for every dated record list" below)
 one level drawn at a time, an All row first, with a breadcrumb back to the others; the chain, its levels and what each line shows
 are unchanged.
 
-The Group by chain of the sales lists (issue #341) is offered on the Stock page and on Past restocks. Both stay as they were until
+The Group by chain of the sales lists (issue #341) is offered on My stock and on Past restocks. Both stay as they were until
 the person chooses **Grouped** (a switch of two buttons, Flat list and Grouped, remembered per person and list in `localStorage`
 under `bms.listView.<list>.<user id>`). Then the Group by control and the groups appear; what is open is kept in the screen, so a
 restock opened for correction and closed finds the same groups open. Nothing is open to start with.
@@ -1229,7 +1229,7 @@ till. Barcode scanning is a separate ticket (#345) and is not part of this. PWA 
   the customer paid the exact amount and no change was asked for, so the quick sale is as fast as before.
 - **Display only.** The sale is saved at its total. The amount received is not sent to the server, not stored in the saved draft
   (`usePersistedDraft`), and not in any storage; it lives in the form's own state, so a new sale starts empty, Clear this sale empties it and
-  a reload loses it. The daily cash summary keeps counting the sale total, not the cash handed over.
+  a reload loses it. The daily Cash book keeps counting the sale total, not the cash handed over.
 - **Receipt.** After saving a cash sale where an amount was typed, the receipt adds "Received UGX 20,000. Change given: UGX 4,500". No
   amount typed, no line. Mobile money, bank and credit receipts are unchanged.
 - **Several items.** The total is the sum of all lines, so the change follows every item added or removed.
@@ -1289,7 +1289,7 @@ works there, then drops it from the address, and says so otherwise; both togethe
 row of one branch links to (Stock value, Stock health, slow movers, damage and use). `SaleLink` (`retail/screen-link.tsx`) now makes the sale number on a credit note, a return,
 an overdue row of Credit control, a delivered order and a converted quotation open the sale; `ToStock` takes `item` or
 `branch`, so the item and branch names on Sales analysis, Margins, Daily profit, Stock value, Stock health (its damage and use
-section too), slow movers, Business evaluation and a saved stock move open that item or branch. Tested in `retail/record-links.dom.test.tsx` and
+section too), slow movers, What my stock is worth and a saved stock move open that item or branch. Tested in `retail/record-links.dom.test.tsx` and
 `retail/links-retail-reports.dom.test.tsx`. Still plain: category and unit rows, Insights drill-down rows, the used, damaged
 and found-missing counts on Stock health, and the allocations on an account's payments (listed in the follow-up issue #798).
 
@@ -1468,7 +1468,7 @@ stock list shows it on its own row.
   every size and colour together, per shop or store the person may see and in all; each size and colour with its code, price, cost
   (with cost read) and stock, with **Change price** and **Change** (its size, colour, on sale; the code never changes); **Add more sizes or colours** (a
   new print is made in every size the item has, at the price of its first size); **Change the name or category** (every size and
-  colour follows). Links to Items, Record a sale, Restock, Move stock, Stock and Sales.
+  colour follows). Links to Items, Sell, Restock, Move stock, Stock and Sales.
 - **Add an item asks too** (issue #697, ADR-111, FR-RET-83): after the smallest unit, "Does it come in different sizes, colours or
   types?" No or Yes. Yes shows "What kind of size?" (Clothes, Shoes, Bulbs (watts), Cable (mm), Other) as chips, that kind's
   ready sizes as chips, the sizes the shop typed before (Your sizes), the ready colours and the shop's own as chips, and beside
@@ -1597,7 +1597,7 @@ and showed the sheet of their old AppSheet app: Search, New, the list and Done. 
 
 ## My stock on a phone starts with the list (issue #1395, FR-UXN-19, ADR-216)
 
-- **Where each control went.** The shop picker is the title of the top bar, once. Refresh, Find a screen, How do I?, Ask about Stock,
+- **Where each control went.** The shop picker is the title of the top bar, once. Refresh, Find a screen, How do I...?, Ask about My stock,
   Ask BMS and Sales waiting on phones (a manager) are the first rows of the account menu. The categories, the stock level, Flat list
   or Grouped, negative, inactive, Show value, closed shops and the two price tips are in the Filter sheet. Group by and Export stand
   at the right end of the chips. Prices and stock, Items and Categories are in the menu under Stock. The back arrow shows only on
@@ -1718,9 +1718,9 @@ The pilot shop's owner found the always-open list of items under the search box 
 the items show only while you search, and go away once one is picked. Every item picker is now the one shared component
 `ItemCombobox` (`frontend/src/app/ui/ItemCombobox.tsx`); `ProductPicker` (`retail/ui.tsx`) wraps it with the catalogue search.
 
-- **Where.** Record a sale (and the offline picker, which searches the copy on the phone), restock, usage and damage, Move
+- **Where.** Sell (and the offline picker, which searches the copy on the phone), restock, usage and damage, Move
   stock, count stock, price lists, orders and their items, quotations, labels, purchase orders, goods received without an
-  order, joining sizes, and the item chosen for an unknown barcode. Correct stock opens from a line of the Stock page, which
+  order, joining sizes, and the item chosen for an unknown barcode. Correct stock opens from a line of My stock, which
   keeps its full list with Group by category, Expand all and Collapse all. No picker has the grouped browse list any more.
 - **Empty box.** Only the label "Find an item by name, code or category" and the box: no list, and no request to the server.
 - **Typing.** The term follows 250 ms after the last key (`useLiveSearch`). The matches open under the box, over the page, in
@@ -1872,7 +1872,7 @@ changes, so after a payment on the same screen the next share sends the new rece
 
 ## Sell offline (issue #458, ADR-067, FR-RET-67)
 
-Record a sale works with no network for a cash, mobile money or bank sale. The phone keeps a copy of the active items of each
+Sell works with no network for a cash, mobile money or bank sale. The phone keeps a copy of the active items of each
 branch the person may sell at (with their pack sizes, prices and the stock when saved), the buyers list and the person's
 profile, refreshed when the app comes online, at sign-in and every 15 minutes (`frontend/src/offline/`).
 
@@ -1902,7 +1902,7 @@ profile, refreshed when the app comes online, at sign-in and every 15 minutes (`
   tells the server in short, and a manager's sheet lists them under **Waiting on a phone**.
 - **Sign out** with sales waiting asks first: "3 sales are waiting to sync." with Sync now, Keep them and sign out, and Cancel.
   Kept sales go when the same person signs in on that phone again.
-- **Opened with no network**, the app shows the last person signed in on this phone, with Record a sale and the outbox working;
+- **Opened with no network**, the app shows the last person signed in on this phone, with Sell and the outbox working;
   the screens a shop reads every day show the figures last loaded (below). Back online, the session is restored or the sign-in
   page shows. Since issue #1032 (ADR-146) start-up never waits more than 6 seconds on the network, whether the connection fails
   at once or simply never answers (the phone's own "connected" dot can be wrong): past that it opens on the last person and the
@@ -1934,7 +1934,7 @@ profile, refreshed when the app comes online, at sign-in and every 15 minutes (`
   error under it for a read the network dropped, and the Refresh button says only **Offline**. The copy is per business and
   person, only as the server answered, capped, never lending, thrown away when the person's rights or branches change, and goes
   at sign-out.
-- **Reports offline** (issue #976, ADR-133): All sales, Sales analysis, Daily profit and Cash summary show the copy last loaded
+- **Reports offline** (issue #976, ADR-133): All sales, Sales analysis, Daily profit and Cash book show the copy last loaded
   on this phone for the same period and shop, under one tinted line with the info icon at the top of the report: "Saved at
   28 Nov 2026 14:05, you are offline. You can read this but not change anything." Online, while the copy is still on
   screen, it reads "Saved at 28 Nov 2026 14:05. Getting the latest figures." until the new figures arrive, or "... The latest
@@ -2069,10 +2069,10 @@ ADR-070, FR-RET-68, migration `V87`. Generic for every business; no capability s
 - **Where.** The staff Home (`/staff`), after the Shop card and before the Lending card. Every shop figure on Home, the Shop card's
   included, comes from one read, `GET /retail/reports/home`, under the branch chosen in the header (All branches sends none).
 - **Takings today.** A line each for Cash and Mobile money, then Bank or any other way only when it moved money today (a way the
-  PWA does not name yet reads Other, never its key; #489), and the Total. Read as the cash book reads a day, so it agrees with the cash summary: sales paid at the sale, payments on credit sales and
+  PWA does not name yet reads Other, never its key; #489), and the Total. Read as the cash book reads a day, so it agrees with the Cash book: sales paid at the sale, payments on credit sales and
   delivery fees in; cancelled sales, reversed payments on account and refunds on goods taken back (yesterday's sale refunded today
-  included) out. Nothing taken: "No money taken yet today." Link: Open the cash summary. The card is drawn
-  only for a session that may read the cash summary (`retail.cashbook.read` in the branches covered and `retail.till.close`,
+  included) out. Nothing taken: "No money taken yet today." Link: Open the Cash book. The card is drawn
+  only for a session that may read the Cash book (`retail.cashbook.read` in the branches covered and `retail.till.close`,
   ADR-076 decision 3), so it never waits on a figure the server will leave out.
 - **Credit owed.** What customers owe, with "3 customers" as a hint, and Oldest due with the earliest due date of a sale still owing
   ("2 Oct 2026"). Nobody owes: "No customer owes you money." Link: Open credit control.
@@ -2083,7 +2083,7 @@ ADR-070, FR-RET-68, migration `V87`. Generic for every business; no capability s
   sold nothing. Only with All branches chosen, for a session that sees every seller's sales in more than one branch; the server
   leaves the lines out over fewer than two shops. Link: Open the shop dashboard.
 - **Who sees what.** The four cards and Sales today are money: they need `retail.sale.all_sellers` in the branches covered
-  (ADR-055); Takings today needs besides what the cash summary needs (`retail.cashbook.read` in every branch the money covers, as the server checks, and `retail.till.close`; #489), so a
+  (ADR-055); Takings today needs besides what the Cash book needs (`retail.cashbook.read` in every branch the money covers, as the server checks, and `retail.till.close`; #489), so a
   Supervisor without the till sees no Takings card; a seller sees no money card, and now sees Low on stock (with `retail.stock.read`) and the open orders (with
   `retail.order.manage`) on the Shop card. A session with the orders permission and no sales read still reads the orders board.
 - **States.** "Loading" while the read is on its way, "Could not load" in each card when it fails, the other cards unchanged. A
@@ -2128,7 +2128,7 @@ ADR-070, FR-RET-68, migration `V87`. Generic for every business; no capability s
 - **Approval rules** (Business set-up, `/staff/setup/approvals`, administrators): the business's actions grouped as Shop and
   Lending, one card each. A retail action has a checkbox "Ask an administrator first" and, while on, "<action> from this amount"
   (the one money field; 0 means every one, or for credit write-offs "a second administrator when the business has two or more", ADR-043's rule). A lending action reads "Always on" and shows only its amount. One Hint line per card says
-  what happens while it waits. Below the shop list: "Selling below cost is not an approval", with a link to Staff users. Review and
+  what happens while it waits. Below the shop list: "Selling below cost is not an approval", with a link to Staff. Review and
   save reads each change back as "Sale voids: a second person from UGX 50,000 (was no second person).", says when the other
   administrators will be told, and asks for the administrator's own password, or the authenticator code when they have one.
 - **While an action waits** (void a sale, correct a quantity, record an expense): a neutral note, not a success: "Sent for
@@ -2252,7 +2252,7 @@ route: My details is a sheet, and the Users page gains one action. The server ke
   the old one, which names neither address (`identity.email_changed_new`, `identity.email_changed_old`).
 - **Tests.** `users/contact-editor.dom.test.tsx`, against the real typed client with a stand-in server.
 
-- **Item picker full screen on a phone (issue #996, ADR-135).** Under 720px a tap on the item search (Record a sale, Buy stock,
+- **Item picker full screen on a phone (issue #996, ADR-135).** Under 720px a tap on the item search (Sell, Buy stock,
   Record damaged or used items, Move stock, Count stock, orders, quotations and the other places an item is picked) opens a full
   screen: Back and the search box at the very top, the matches loading as you type in short rows (name and code, price, stock,
   Out or Low), the list over the header, title and form until an item is picked or Back is pressed. A pick adds the item with the
@@ -2310,7 +2310,7 @@ route: My details is a sheet, and the Users page gains one action. The server ke
 On Expenses and Savings the Date is a 48px box (the shared date field) for everyone, limited to today and the 7 days before it for
 anyone but the owner. Under it: "Entry for 3 Dec 2026 (yesterday)", and the rule in plain words: "You can enter today or any of the
 last 7 days. A day whose cash was banked, or a day before this shop's first day in the app, is refused." Choosing another day reads
-that day's suggestion and totals, clears the typed amount, and offers "Cash summary for 3 Dec 2026", which opens the summary on
+that day's suggestion and totals, clears the typed amount, and offers "Cash book for 3 Dec 2026", which opens the summary on
 that one day. A refusal is said in the server's words under the form. Offline the box stays (issue #1041): the chosen day is
 kept with the entry on the phone and judged when it is sent, and a refusal then shows on the entry with Fix. The Category, the Item and the savings Reason are buttons that
 open the full screen picker on a phone (a box at the top, the names below, the first letters narrow the list at once), and a box
@@ -2669,7 +2669,7 @@ older than that delivery. Tests: `buy-stock-quantity.dom.test.tsx`, `saved-stock
 Tests: `add-item-below.dom.test.tsx` (each screen: hidden with no lines, under the last line and below the search, opens the
 same picker, adds the line and focuses its quantity box, Back; Count stock; an order's Change the items; hidden again once every
 line is removed; offline Sell; a scan after an add; a Buy stock draft kept and restored; on Buy stock the line, the button, Paid how and then the
-supplier last; a laptop's card), `layout/add-item-below.layout.test.ts` (the real Record a sale and Buy stock with 20 lines at 360
+supplier last; a laptop's card), `layout/add-item-below.layout.test.ts` (the real Sell and Buy stock with 20 lines at 360
 and 412px: under the last line both as the 20th line lands and once still, never moving, before the payment, 48px, no sideways scroll, the 21st line in view with its quantity focused
 and still in view with the keyboard up, Back leaves the page where it was; on Buy stock a failed stock read, no stock rows and a
 wrapped hint keep every line the height it landed with).
@@ -2814,7 +2814,7 @@ wrapped hint keep every line the height it landed with).
 - **What stays online, offline:** the button that starts it is not shown; one line takes its place, as "Deleting a sale needs the
   internet. It is not kept on this phone. Connect, then do it here." (Delete this sale, Write off, Edit this sale, Undo this
   entry, Undo this move, Check what arrived, Take this back, Edit and Correct this purchase, Void this credit note, Void on cash
-  book rows, "To void this delivery needs the internet ..." on purchasing). Approvals, Staff users, Branch roles, Take goods back and
+  book rows, "To void this delivery needs the internet ..." on purchasing). Approvals, Staff, Branch roles, Take goods back and
   Correct an item say it at the top in the amber note "You are offline. ... needs the internet. ..." and show none of their
   buttons offline (Approve, Reject, Cancel my request, Invite someone, Change roles and the other person actions, Transfer
   ownership, Save the right quantity, Move to this category).
@@ -2891,11 +2891,11 @@ lead widened it the same day: no page cluttered, a report is a report. Now:
   (`/staff/retail/expenses/new`), Add savings, Add banking, Add withdrawal (`.../new`). Its screen reader name is the page's.
   The page keeps room under its last row so the + never covers it.
 - **Advances (review of #1143).** The list alone: the period, then Show (All, Owing, Who owes and, since #1277, Repaid: one line on a 412px phone,
-  said in full to a screen reader) as its one small control, then the advances, the line about older advances that still owe kept. No Cash summary link above the period. The +
+  said in full to a screen reader) as its one small control, then the advances, the line about older advances that still owe kept. No Cash book link above the period. The +
   opens New advance (`/staff/retail/advances/new`); Repay is on an advance's own page and opens Repay an advance
   (`/staff/retail/advances/repay?advance=<id>`, which starts fresh when the tab kept a draft for another advance); a person who
   may take repayments but has no cash book access, or pays out no advances, has "Repay an advance" as one link row under the
-  list, and Cash summary is a link row under the list too. Old `?tab=new`, `?tab=repay` and `?tab=outstanding` links go to New
+  list, and Cash book is a link row under the list too. Old `?tab=new`, `?tab=repay` and `?tab=outstanding` links go to New
   advance, Repay and Who owes. Each page is guarded exactly as its old tab was.
 - **AppSheet parity gaps 6, 8 and 9 (issue #1277).** Show on Advances adds Repayments: every repayment of the period
   (`GET /retail/repayments`, dated by the day it was paid) grouped by the person who repaid, then year and month

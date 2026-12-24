@@ -1,6 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
 import type { Me } from '../../api/client';
-import { WORDS } from '../../app/glossary';
 import { NewBadge } from '../../app/ui/NewBadge';
 import { icons } from '../../components/icons';
 import type { MenuGroup, MenuLink, MenuSection } from '../../components/side-menu';
@@ -15,7 +14,7 @@ import { showLending } from './lending/permissions';
 import { showSavings } from './lending/savings-permissions';
 import { showReceivePayments, showReconciliation, showUnallocated } from './payments/state';
 import { holdsReports, showReports } from './reports/permissions';
-import { CATALOGUE_LINKS, PRICES_AND_PACKS, PRICES_AND_STOCK, SCREENS, canUse, mayAddPacks, showRetail, type RetailScreen } from './retail/permissions';
+import { CATALOGUE_LINKS, PRICES_AND_PACKS, SCREENS, canUse, mayAddPacks, showRetail, type RetailScreen } from './retail/permissions';
 import { showSms } from './sms/state';
 import { showUsers } from './users/state';
 
@@ -40,24 +39,26 @@ export interface MenuCounts {
   low?: number;
 }
 
-const pathOf = (screen: RetailScreen) => [...SCREENS, ...CATALOGUE_LINKS].find((s) => s.screen === screen)?.path ?? '';
-
-/** A retail row: the first of `screens` the session may use, under its menu name; none when it may use none of them. */
-function shopRow(me: Me, label: string, icon: keyof typeof icons, screens: RetailScreen[], extra: Partial<MenuLink> = {}): MenuLink | false {
+/** A retail row: the first of `screens` the session may use, under that page's one name (issue #1412); none when it may use none of them. */
+function shopRow(me: Me, icon: keyof typeof icons, screens: RetailScreen[], extra: Partial<MenuLink> = {}): MenuLink | false {
   const screen = showRetail(me) && screens.find((s) => canUse(me, s));
-  return !!screen && { to: pathOf(screen), label, icon: icons[icon], section: 'shop', ...extra };
+  const page = [...SCREENS, ...CATALOGUE_LINKS].find((s) => s.screen === screen);
+  return !!page && { to: page.path, label: page.label, icon: icons[icon], section: 'shop', ...extra };
 }
+
+/** The one name of the help page, on every way to it (issue #1412). */
+export const HELP_NAME = 'How do I...?';
 
 /** The id of the help page's New badge (issue #603): shown until this person opens /staff/help once on this device. */
 export const HELP_FEATURE = 'ask-bms';
 
 /**
- * The help page's entry, just after Home (issue #603): Ask BMS while the business has it on (useAskEnabled, as the page decides
- * whether to draw the Ask box), else How do I?, never Help, which names the tours sheet of the top menu and the menu's foot
- * (WCAG 3.2.4). Every person may open it; the page lists only the articles their permissions allow.
+ * The help page's entry, just after Home (issue #603), under the page's one name whether Ask BMS is on or not (issue #1412), never
+ * Help, which names the tours sheet of the top menu and the menu's foot (WCAG 3.2.4). Every person may open it; the page lists only
+ * the articles their permissions allow.
  */
 export function helpLink(ask: boolean): MenuLink {
-  return { to: '/staff/help', label: ask ? 'Ask BMS' : 'How do I?', icon: icons.ask, badge: <NewBadge feature={HELP_FEATURE} /> };
+  return { to: '/staff/help', label: HELP_NAME, ...(ask ? { hint: 'Ask BMS a question, or find an answer' } : {}), icon: icons.ask, badge: <NewBadge feature={HELP_FEATURE} /> };
 }
 
 const count = (n: number | undefined, words = '') => (n && n > 0 ? `${n > 99 ? '99+' : n}${words}` : undefined);
@@ -82,8 +83,8 @@ export function staffMenu(me: Me, { sells, counts = {}, ask = false }: { sells: 
       label: 'Today',
 
       links: [
-        sells && shopRow(me, 'Sell', 'sale', ['sale']),
-        shopRow(me, 'Orders', 'orders', ['orders'], { count: count(counts.orders) }),
+        sells && shopRow(me, 'sale', ['sale']),
+        shopRow(me, 'orders', ['orders'], { count: count(counts.orders) }),
         permissions.includes('core.approvals.read') && { to: '/staff/approvals', label: 'Approvals', icon: icons.approve, tour: 'nav-approvals' },
       ],
     },
@@ -91,24 +92,27 @@ export function staffMenu(me: Me, { sells, counts = {}, ask = false }: { sells: 
       id: 'stock',
       label: 'Stock',
       links: [
-        shopRow(me, 'My stock', 'stock', ['stock'], { count: count(counts.low, ' low') }),
-        shopRow(me, PRICES_AND_STOCK, 'pricesAndStock', ['pricesAndStock']),
-        shopRow(me, WORDS.buyStock, 'restock', ['restock']),
-        shopRow(me, WORDS.countStock, 'stocktake', ['stocktake']),
-        shopRow(me, 'Quick add', 'quickAdd', ['quickAdd']),
-        shopRow(me, WORDS.moveStock, 'transfer', ['transfer']),
-        shopRow(me, 'Items and categories', 'catalogue', ['catalogue']),
+        shopRow(me, 'stock', ['stock'], { count: count(counts.low, ' low') }),
+        shopRow(me, 'pricesAndStock', ['pricesAndStock']),
+        shopRow(me, 'restock', ['restock']),
+        shopRow(me, 'stocktake', ['stocktake']),
+        shopRow(me, 'quickAdd', ['quickAdd']),
+        shopRow(me, 'transfer', ['transfer']),
+        shopRow(me, 'catalogue', ['catalogue']),
       ],
     },
     {
       id: 'money',
       label: 'Money',
       links: [
-        shopRow(me, 'Cash book', 'cashSummary', ['cashSummary', 'banking', 'withdrawals']),
-        shopRow(me, 'Expenses', 'expenses', ['expenses', 'expensesReport']),
-        shopRow(me, WORDS.customersWhoOwe, 'creditSales', ['creditSales', 'customerAccounts']),
-        shopRow(me, WORDS.whatIOweSuppliers, 'supplierPayables', ['supplierPayables']),
-        shopRow(me, 'Savings and advances', 'savings', ['savings', 'advances']),
+        shopRow(me, 'cashSummary', ['cashSummary', 'banking', 'withdrawals']),
+        shopRow(me, 'expenses', ['expenses', 'expensesReport']),
+        // Issue #1412: the people who owe and the sales made on credit are two pages, so they are two rows.
+        shopRow(me, 'customerAccounts', ['buyers']),
+        shopRow(me, 'creditSales', ['creditSales']),
+        shopRow(me, 'supplierPayables', ['supplierPayables']),
+        shopRow(me, 'savings', ['savings']),
+        shopRow(me, 'advances', ['advances']),
       ],
     },
     {
@@ -118,8 +122,8 @@ export function staffMenu(me: Me, { sells, counts = {}, ask = false }: { sells: 
       label: PRICES_AND_PACKS.label,
       tour: 'nav-prices-packs',
       links: [
-        shopRow(me, PRICES_AND_PACKS.priceLists.label, 'priceLists', ['priceLists', 'customerGroups'], { hint: PRICES_AND_PACKS.priceLists.hint }),
-        mayAddPacks(me) && shopRow(me, PRICES_AND_PACKS.packs.label, 'units', ['products'], { hint: PRICES_AND_PACKS.packs.hint, search: PRICES_AND_PACKS.packs.search }),
+        shopRow(me, 'priceLists', ['priceLists', 'customerGroups'], canUse(me, 'priceLists') ? { hint: PRICES_AND_PACKS.priceLists.hint } : {}),
+        mayAddPacks(me) && shopRow(me, 'units', ['products'], { label: PRICES_AND_PACKS.packs.label, hint: PRICES_AND_PACKS.packs.hint, search: PRICES_AND_PACKS.packs.search }),
       ],
     },
     {
@@ -129,10 +133,10 @@ export function staffMenu(me: Me, { sells, counts = {}, ask = false }: { sells: 
       label: 'Wholesale',
       tour: 'nav-wholesale',
       links: [
-        shopRow(me, 'Credit to shops', 'customerAccounts', ['customerAccounts', 'customerAgeing']),
-        shopRow(me, 'Quotations', 'quotations', ['quotations']),
-        shopRow(me, 'Invoices and delivery notes', 'documents', ['documents']),
-        shopRow(me, 'Purchase orders', 'purchaseOrders', ['purchaseOrders', 'goodsReceived', 'supplierBills']),
+        shopRow(me, 'customerAccounts', ['customerAccounts', 'customerAgeing']),
+        shopRow(me, 'quotations', ['quotations']),
+        shopRow(me, 'documents', ['documents']),
+        shopRow(me, 'purchaseOrders', ['purchaseOrders', 'goodsReceived', 'supplierBills']),
       ],
     },
     {
@@ -147,7 +151,7 @@ export function staffMenu(me: Me, { sells, counts = {}, ask = false }: { sells: 
         // Issue #1355 (ADR-175): the lender's statement check, under the API's own permission (lending.loans.read).
         showLending(me) && { to: '/staff/lending/momo', label: 'Check mobile money', icon: icons.mobileMoney, hint: 'Match the MoMo or Airtel statement to repayments and deposits', section: 'lending' },
         showInsights(me) && { to: '/staff/insights', label: 'Insights', icon: icons.insights, tour: 'nav-insights', section: 'lending' },
-        retail && lendingReports && { to: '/staff/reports', label: 'Loan reports', icon: icons.documents, section: 'lending', count: reportsOff },
+        retail && lendingReports && { to: '/staff/reports', label: 'Reports', icon: icons.documents, section: 'lending', count: reportsOff },
       ],
     },
     {
@@ -159,12 +163,12 @@ export function staffMenu(me: Me, { sells, counts = {}, ask = false }: { sells: 
           ? { to: '/staff/retail', label: 'Retail', icon: icons.retail, exact: true, tour: 'nav-retail', section: 'shop' }
           : lendingReports && { to: '/staff/reports', label: 'Reports', icon: icons.reports, count: reportsOff },
         // The Controls page (issue #357, ADR-047, ADR-087): what deserves a second look, for holders of retail.controls.read.
-        shopRow(me, 'Controls', 'controls', ['controls']),
+        shopRow(me, 'controls', ['controls']),
         showUsers(me) && { to: '/staff/users', label: 'Staff', icon: icons.user, tour: 'nav-users' },
         showReceivePayments(me) && { to: '/staff/payments', label: 'Receive payments', icon: icons.receivePayments, exact: true },
         showUnallocated(me) && { to: '/staff/payments/unallocated', label: 'Unallocated payments', icon: icons.unallocatedPayments },
         showReconciliation(me) && { to: '/staff/payments/reconciliation', label: 'Payment reconciliation', icon: icons.paymentReconciliation },
-        showSms(me) && { to: '/staff/sms', label: 'SMS', icon: icons.phone },
+        showSms(me) && { to: '/staff/sms', label: 'Text messages', icon: icons.phone },
         (canConfigureAdvisor(me) || canConfigureRetailAdvisor(me)) && { to: '/staff/assistant', label: 'AI assistant', icon: icons.assistant },
         permissions.includes('core.settings.manage') && { to: '/staff/setup', label: 'Business set-up', icon: icons.settings },
         // Issue #1241 (ADR-188): the full copy of the business, easy to find, for whoever may make it (the Owner is always an

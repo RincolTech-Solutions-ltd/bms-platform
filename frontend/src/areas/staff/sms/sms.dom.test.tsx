@@ -127,7 +127,7 @@ describe('switching SMS on', () => {
 
   it('offers no switch to someone who may only look', async () => {
     shell(<SmsSettingsScreen />, ['core.settings.read']);
-    await screen.findByText('Text messages (SMS)');
+    await screen.findByText('Send text messages (SMS)');
     expect(screen.queryByRole('button', { name: 'Switch SMS on' })).toBeNull();
     expect(screen.getByText(/Only a business administrator can switch SMS on or off/)).toBeTruthy();
     expect((screen.getByLabelText('Most messages a day') as HTMLInputElement).disabled).toBe(true);

@@ -427,7 +427,7 @@ back to what opened it.
     draws an item): the name in full on its own line, wrapping when long and never cut, the one muted line under it, the
     amount at the right, a chevron, at least 56px, a hairline between rows (`.row-list.rt-drill-list`).
     No sentence of figures and no second amount on a row; a level adds only what it cannot do without (a Paid by group's
-    share and the credit payments it took in, what Credit still owes; on the Cash summary, issue #1164, the closing cash at the
+    share and the credit payments it took in, what Credit still owes; on the Cash book, issue #1164, the closing cash at the
     right with its word over it and, under the name, the days, cash in, cash out and the cash expected, each with its word and
     wrapping inside the phone, and on a day its shortfall or surplus in words, `layout/cash-summary.layout.test.ts`). Only the current level is on screen: the chosen
     group is named in the breadcrumb and its figure is on the All row, never left as a card above the next level. A level's
@@ -520,7 +520,7 @@ back to what opened it.
 
 ## Why the cash looks wrong (issue #1146)
 
-51. A screen that shows a day's cash (the Cash summary day card, the banking done screen) adds at most one small Why? link
+51. A screen that shows a day's cash (the Cash book day card, the banking done screen) adds at most one small Why? link
     beside the day's name, and only when the server's `checks` for that day are not empty and the person may open the why page
     (ADR-172). It is a 48 by 48px target (`.why-link`): the word Why? in the link colour, semibold at the small text size, with a 1px
     neutral border (`--color-border`) on the surface colour, never a banner or a coloured card. It opens its own page, titled as its
@@ -696,3 +696,11 @@ back to what opened it.
     saved, and landing on a switch a link named (rule 63) are the page's own and stay.
     `layout/settings-pages.layout.test.ts` measures every settings page at 412 by 915 and 360 by 760, and with larger text. What is no setting on
     such a page keeps its own shape: the message a member will get (SMS, Wording) stands in a frame.
+
+65. A page has one name and, on a phone, one home (issue #1412). The name is the `label` in `retail/permissions.ts` (`SCREENS`,
+    `CATALOGUE_LINKS`) or in `menu.tsx`; the crumb in `app/router.tsx`, the page's own title, the search, Money and every link to the page
+    say the same words, the plainest there are ("Sell", not "Record a sale"). Two pages that differ keep two names: **Customers who
+    owe** is the people, **Credit sales** the sales; **New supplier credit note** is what a supplier owes the shop, **Take goods back** what a
+    customer returns. A button that starts a job may be a verb ("Add your first item"). On a phone, Retail and More leave out what another
+    tab holds (`useElsewhere` in `tabs.tsx`); a new page goes on one list. `one-name.dom.test.tsx` holds both.
+    The help has **one question box** (`help/question-box.tsx`): a new thing to ask is a button on it, never a second box.

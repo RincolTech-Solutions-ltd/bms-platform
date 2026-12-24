@@ -83,7 +83,7 @@ describe('the why page (issue #1146)', () => {
   it('asks nothing without a shop in the address', () => {
     const asked = vi.spyOn(retail, 'cashGaps');
     draw(<CashWhyScreen />);
-    expect(screen.getByText('Open it from a day of the Cash summary.')).toBeTruthy();
+    expect(screen.getByText('Open it from a day of the Cash book.')).toBeTruthy();
     expect(asked).not.toHaveBeenCalled();
   });
 });

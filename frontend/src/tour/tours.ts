@@ -1,6 +1,5 @@
 import type { Me } from '../api/client';
 import { lenderOnly, lenderTabs } from '../areas/staff/lender';
-import { showSavings } from '../areas/staff/lending/savings-permissions';
 import { showReceivePayments } from '../areas/staff/payments/state';
 import { MONEY_SCREENS, canUse, screensFor, showRetail } from '../areas/staff/retail/permissions';
 import type { Tour, TourStep } from './model';
@@ -130,7 +129,7 @@ export function tabNamesFor(me: Me): string[] {
   // A business that only lends has its own (issue #1404), from the one list the bar draws.
   if (lenderOnly(me)) return lenderTabs(me).map((t) => t.label);
   const retail = showRetail(me);
-  const money = (retail && MONEY_SCREENS.some((screen) => canUse(me, screen))) || showSavings(me) || showReceivePayments(me);
+  const money = (retail && MONEY_SCREENS.some((screen) => canUse(me, screen))) || showReceivePayments(me);
   const names: (string | false)[] = [
     retail && canUse(me, 'sale') && 'Sell',
     retail && canUse(me, 'stock') && 'My stock',
@@ -500,7 +499,7 @@ export const retailSales: Tour = {
       route: '/staff/retail',
       target: 'retail-sale',
       module: 'retail',
-      title: 'Record a sale',
+      title: 'Sell',
       body: 'Tap here each time you sell. Add the items, choose how the customer pays, and save.',
     },
     {
@@ -722,7 +721,6 @@ export const salePage: Tour = {
   // Version 2 adds the Online or offline step (issue #458, ADR-067); version 3 the Scan here step (issue #345, ADR-070).
   // Version 4 words the Online or offline step for the dot that shows only when there is news (issue #526).
   version: 4,
-  title: 'This page: record a sale',
   audience: (me) => held(me, SELL),
   autoStart: false,
   page: '/staff/retail/sale',
@@ -738,7 +736,6 @@ export const stockPage: Tour = {
   // Version 8: on a phone Item by item, By category and By shop are a menu of their own (issue #1444).
   // Version 9: Change holds the quantity, the name and the price (issue #1472).
   version: 9,
-  title: 'This page: stock',
   audience: (me) => held(me, 'retail.stock.read'),
   autoStart: false,
   page: '/staff/retail/stock',
@@ -760,13 +757,12 @@ export const restocksPage: Tour = {
   // Show and group icon on the days line; a choice that is not the usual one shows under the dates (review of #1162).
   // Version 6: on a phone Group by is one tap, with More choices for the rest (issue #1444).
   version: 6,
-  title: 'This page: past purchases',
   audience: (me) => held(me, RESTOCK),
   autoStart: false,
   page: '/staff/retail/restocks',
   steps: [
     { id: 'restocks-filters', target: 'restocks-filters', module: 'retail', title: 'Find the purchase', body: 'Tap Today, Week, Month or Custom to choose the days. Every purchase is kept, even a voided one.' },
-    { id: 'restocks-list', target: 'restocks-list', module: 'retail', optional: true, title: 'Correct this purchase', body: 'Tap a year, a month and a day to find the purchase. Tap Correct this purchase, give the reason, then enter it again with the right quantity or unit. If less than its quantity is left, use Correct on the Stock page instead.' },
+    { id: 'restocks-list', target: 'restocks-list', module: 'retail', optional: true, title: 'Correct this purchase', body: 'Tap a year, a month and a day to find the purchase. Tap Correct this purchase, give the reason, then enter it again with the right quantity or unit. If less than its quantity is left, use Correct on My stock instead.' },
     { id: 'grouped-view', target: 'list-group-by', module: 'retail', title: 'Show and group', body: 'Tap the Show and group icon at the right of the dates. Choose Flat list or Grouped, or show only the voided ones. What you chose shows under the dates. Choose the order of shop, year, month, day, supplier, category and item. On a phone tap what comes first; More choices has the rest. On a laptop move a line up or down, or take it out. We remember your choice.' },
   ],
 };
@@ -775,7 +771,6 @@ export const restocksPage: Tour = {
 export const purchasePage: Tour = {
   id: 'page-purchase',
   version: 1,
-  title: 'This page: one purchase',
   audience: (me) => held(me, RESTOCK),
   autoStart: false,
   page: '/staff/retail/restocks/$purchaseId',
@@ -811,7 +806,6 @@ export const salesPage: Tour = {
   // you came is one line starting with All, which goes back to the top, with no Start again (issue #1159, review of #1162).
   // Version 7: on a phone Group by is one tap, with More choices for the rest (issue #1444).
   version: 7,
-  title: 'This page: all sales',
   audience: (me) => held(me, 'retail.sale.read'),
   autoStart: false,
   page: '/staff/retail/sales',
@@ -828,7 +822,6 @@ export const creditSalesPage: Tour = {
   // with All, which goes back to the top (issue #1159, review of #1162).
   // Version 6: on a phone Group by is one tap, with More choices for the rest (issue #1444).
   version: 6,
-  title: 'This page: credit sales',
   audience: (me) => held(me, 'retail.sale.read'),
   autoStart: false,
   page: '/staff/retail/credit-sales',
@@ -842,7 +835,6 @@ export const creditSalesPage: Tour = {
 export const setupPage: Tour = {
   id: 'page-setup',
   version: 2,
-  title: 'This page: business set-up',
   audience: isTenantAdmin,
   autoStart: false,
   page: '/staff/setup',
@@ -868,7 +860,6 @@ export const setupPage: Tour = {
 export const loansPage: Tour = {
   id: 'page-loans',
   version: 3,
-  title: 'This page: loans',
   audience: (me) => held(me, LOANS),
   autoStart: false,
   page: '/staff/lending',
@@ -892,7 +883,6 @@ export const loansPage: Tour = {
 export const loanPage: Tour = {
   id: 'page-loan',
   version: 4,
-  title: 'This page: one loan',
   audience: (me) => held(me, LOANS),
   autoStart: false,
   page: '/staff/lending/loans/$loanId',
@@ -970,7 +960,6 @@ export const cataloguePage: Tour = {
   // Version 3 follows the glossary: Buy stock, Count stock, Customers who owe and the other plain words (issue #547).
   // Version 4 says Delete this item and Show deleted, the old app's words (issue #830).
   version: 4,
-  title: 'This page: catalogue',
   audience: (me) => CATALOGUE.some((p) => held(me, p)),
   autoStart: false,
   page: '/staff/retail/catalogue',
@@ -1021,7 +1010,6 @@ export const stocktakePage: Tour = {
   // Version 11 names the button in the bar at the bottom Review the count (review of #1071).
   // Version 12 says a phone shows only the item being counted (issue #1476).
   version: 12,
-  title: 'This page: count stock',
   // Issue #1069: whoever may count, with or without the right to save the count to stock.
   audience: (me) => held(me, 'retail.stock.read') && (held(me, 'retail.stocktake.commit') || held(me, 'retail.stocktake.count')),
   autoStart: false,
@@ -1055,7 +1043,6 @@ export const retailSettingsPage: Tour = {
   // Version 4 adds the slow movers step (issue #414).
   // Version 5 names the kinds of business by what the owner has, and says where each branch is set as a store or a shop (issue #424).
   version: 5,
-  title: 'This page: retail settings',
   audience: isTenantAdmin,
   autoStart: false,
   page: '/staff/retail/settings',
@@ -1107,7 +1094,6 @@ export const assistantPage: Tour = {
   // Version 2 opens the page to a shop's administrator too (issue #422) and words the limit for any brief. Version 3 names the
   // new notice to accept (issue #1364).
   version: 3,
-  title: 'This page: AI assistant',
   audience: (me) => held(me, 'lending.advisor.configure') || (showRetail(me) && held(me, 'retail.advisor.configure')),
   autoStart: false,
   page: '/staff/assistant',
@@ -1131,7 +1117,6 @@ export const assistantPage: Tour = {
 export const usersPage: Tour = {
   id: 'page-users',
   version: 5,
-  title: 'This page: staff users',
   audience: (me) => held(me, 'core.users.read'),
   autoStart: false,
   page: '/staff/users',
@@ -1179,7 +1164,6 @@ export const notificationsPage: Tour = {
   id: 'page-notifications',
   // Version 3 adds the Appearance step (issue #452), so whoever finished version 2 sees it once.
   version: 3,
-  title: 'This page: notifications and the app',
   audience: () => true,
   autoStart: false,
   page: '/staff/notifications',
@@ -1223,9 +1207,8 @@ export const moneyPage: Tour = {
   id: 'page-money',
   // Version 2 names only the tabs the person has (issue #544).
   // Version 3 says Retail instead of Buy among the tabs to go back to (issue #1026).
-  // Version 4 adds the shortcuts step (issue #1276, ADR-200): Bank cash, Save, Expense and Advance in one tap.
+  // Version 4 adds the shortcuts step (issue #1276, ADR-200): banking, savings, an expense or an advance in one tap.
   version: 4,
-  title: 'This page: money',
   audience: () => true,
   autoStart: false,
   page: '/staff/money',
@@ -1237,7 +1220,7 @@ export const moneyPage: Tour = {
       module: 'retail',
       needsAny: ['retail.banking.record', 'retail.savings.record', 'retail.expense.record', 'retail.advance.create'],
       title: 'The evening jobs in one tap',
-      body: 'Bank cash, Save, Expense and Advance open their form at once. You see only the ones your role may record.',
+      body: 'Add banking, Add savings, Add expense and New advance open their form at once. You see only the ones your role may record.',
     },
     {
       id: 'list',
@@ -1265,7 +1248,6 @@ export const morePage: Tour = {
   id: 'page-more',
   // Version 2 adds the Search step (issue #551): find any screen by what you want to do.
   version: 2,
-  title: 'This page: more',
   audience: () => true,
   autoStart: false,
   page: '/staff/more',
@@ -1296,13 +1278,12 @@ export const morePage: Tour = {
 export const helpPage: Tour = {
   id: 'page-help',
   version: 1,
-  title: 'This page: how do I...?',
   audience: () => true,
   autoStart: false,
   page: '/staff/help',
   steps: [
-    { id: 'search', target: 'help-search', title: 'Say what you want to do', body: 'Type a few words, such as move stock or invite. The answers that match show under the box.' },
-    { id: 'groups', target: 'help-groups', optional: true, title: 'Answers by job', body: 'Or open a job, such as Sell or Count stock, and tap a question. You see only the answers for what your role can do.' },
+    { id: 'search', target: 'help-search', title: 'Say what you want to do', body: 'Type a few words, such as move stock or invite. The answers that match show under the box. If you see Ask, tap it for an answer in words.' },
+    { id: 'groups', target: 'help-groups', optional: true, title: 'Common questions', body: 'Or tap a question. The common ones come first, then the rest by job. You see only the answers for what your role can do.' },
     { id: 'ask', target: 'help-ask', title: 'Not answered?', body: 'Tap Ask us. Feedback opens as a question, with what you typed already in it.' },
   ],
 };
@@ -1310,7 +1291,6 @@ export const helpPage: Tour = {
 export const helpArticlePage: Tour = {
   id: 'page-help-article',
   version: 1,
-  title: 'This page: an answer',
   audience: () => true,
   autoStart: false,
   page: '/staff/help/$articleId',
@@ -1324,7 +1304,6 @@ export const helpArticlePage: Tour = {
 export const feedbackPage: Tour = {
   id: 'page-feedback',
   version: 2,
-  title: 'This page: feedback',
   audience: () => true,
   autoStart: false,
   page: '/staff/feedback',
@@ -1369,7 +1348,6 @@ export const branchesPage: Tour = {
   // Version 3 follows the glossary: Buy stock, Count stock, Customers who owe and the other plain words (issue #547).
   // Version 4 adds the Add a branch step (issue #581).
   version: 4,
-  title: 'This page: branches',
   audience: (me) => held(me, 'core.branches.read'),
   autoStart: false,
   page: '/staff/setup/branches',
@@ -1407,7 +1385,6 @@ export const branchesPage: Tour = {
 export const twoStepPage: Tour = {
   id: 'page-two-step',
   version: 1,
-  title: 'This page: two-step sign-in',
   audience: isTenantAdmin,
   autoStart: false,
   page: '/staff/setup/two-step',
@@ -1431,7 +1408,6 @@ export const twoStepPage: Tour = {
 export const approvalRulesPage: Tour = {
   id: 'page-approval-rules',
   version: 1,
-  title: 'This page: approval rules',
   audience: isTenantAdmin,
   autoStart: false,
   page: '/staff/setup/approvals',
@@ -1455,7 +1431,6 @@ export const approvalRulesPage: Tour = {
 export const businessNotificationsPage: Tour = {
   id: 'page-business-notifications',
   version: 1,
-  title: 'This page: notifications for the business',
   audience: isTenantAdmin,
   autoStart: false,
   page: '/staff/setup/notifications',
@@ -1485,7 +1460,6 @@ export const businessNotificationsPage: Tour = {
 export const billingPage: Tour = {
   id: 'page-billing',
   version: 2,
-  title: 'This page: plan and billing',
   audience: (me) => held(me, 'core.billing.read'),
   autoStart: false,
   page: '/staff/setup/billing',
@@ -1523,7 +1497,6 @@ export const billingPage: Tour = {
 export const importsSignOffPage: Tour = {
   id: 'page-imports-sign-off',
   version: 1,
-  title: 'This page: imports to sign off',
   audience: (me) => held(me, 'core.imports.sign_off'),
   autoStart: false,
   page: '/staff/setup/imports',
@@ -1555,7 +1528,6 @@ export const importsSignOffPage: Tour = {
 export const importRunsPage: Tour = {
   id: 'page-import-runs',
   version: 1,
-  title: 'This page: bring in your data',
   audience: (me) => held(me, 'core.imports.manage'),
   autoStart: false,
   page: '/staff/setup/imports/runs',
@@ -1584,7 +1556,6 @@ export const importRunsPage: Tour = {
 export const importRunPage: Tour = {
   id: 'page-import-run',
   version: 1,
-  title: 'This page: one import',
   audience: (me) => held(me, 'core.imports.manage'),
   autoStart: false,
   page: '/staff/setup/imports/runs/$runId',
@@ -1613,7 +1584,6 @@ export const importRunPage: Tour = {
 export const importProblemsPage: Tour = {
   id: 'page-import-problems',
   version: 1,
-  title: 'This page: problems to fix',
   audience: (me) => held(me, 'core.imports.manage'),
   autoStart: false,
   page: '/staff/setup/imports/runs/$runId/problems',
@@ -1637,7 +1607,6 @@ export const importProblemsPage: Tour = {
 export const closePage: Tour = {
   id: 'page-close',
   version: 1,
-  title: 'This page: close the business',
   audience: (me) => held(me, 'core.settings.manage'),
   autoStart: false,
   page: '/staff/setup/close',
@@ -1705,7 +1674,7 @@ export const wholesaleGroup: Tour = {
     {
       id: 'intro',
       title: 'Prices and packs is in the menu',
-      body: 'Price lists and cartons and boxes are now together under Prices and packs. Credit to shops, quotations, invoices and purchase orders stay under Wholesale.',
+      body: 'Price lists and cartons and boxes are now together under Prices and packs. Customer accounts, quotations, invoices and purchase orders stay under Wholesale.',
     },
     {
       id: 'menu',
@@ -1732,7 +1701,6 @@ export const wholesaleGroup: Tour = {
 export const stockByLocationPage: Tour = {
   id: 'page-stock-by-location',
   version: 1,
-  title: 'This page: stores and shops',
   audience: (me) => held(me, 'retail.stock.read') && capable(me, 'branch_roles'),
   autoStart: false,
   page: '/staff/retail/stock-by-location',
@@ -1757,7 +1725,6 @@ export const stockByLocationPage: Tour = {
 export const inTransitPage: Tour = {
   id: 'page-in-transit',
   version: 2,
-  title: 'This page: stock on the way',
   audience: (me) => held(me, 'retail.stock.read') && capable(me, 'transfer_receipt'),
   autoStart: false,
   page: '/staff/retail/in-transit',
@@ -1884,7 +1851,6 @@ export const priceListsCapability: Tour = {
 export const priceListsPage: Tour = {
   id: 'page-price-lists',
   version: 1,
-  title: 'This page: price lists',
   audience: (me) => held(me, 'retail.pricelist.manage') && capable(me, 'price_lists'),
   autoStart: false,
   page: '/staff/retail/price-lists',
@@ -1945,7 +1911,6 @@ export const customerAccountsCapability: Tour = {
 export const accountsPage: Tour = {
   id: 'page-accounts',
   version: 1,
-  title: 'This page: customer accounts',
   audience: (me) => held(me, 'retail.credit.manage') && capable(me, 'customer_accounts'),
   autoStart: false,
   page: '/staff/retail/accounts',
@@ -2004,7 +1969,6 @@ export const returnsCapability: Tour = {
 export const returnsPage: Tour = {
   id: 'page-returns',
   version: 1,
-  title: 'This page: customer returns',
   audience: (me) => held(me, 'retail.sale.return') && capable(me, 'returns'),
   autoStart: false,
   page: '/staff/retail/returns',
@@ -2038,7 +2002,7 @@ export const documentsCapability: Tour = {
   steps: [
     {
       id: 'intro',
-      title: 'Documents are on',
+      title: 'Invoices and quotations are on',
       body: 'You can now make an invoice or a delivery note from a sale, and a quotation before it. The till receipt is still the default: a sale never needs a document.',
     },
     {
@@ -2048,7 +2012,7 @@ export const documentsCapability: Tour = {
       module: 'retail',
       optional: true,
       title: 'Find your documents',
-      body: 'Open Documents to see every invoice, delivery note and quotation, and to open its PDF. Each has a number for its branch.',
+      body: 'Open Invoices and delivery notes to see every invoice, delivery note and quotation, and to open its PDF. Each has a number for its branch.',
     },
     {
       id: 'help',
@@ -2065,7 +2029,6 @@ export const documentsPage: Tour = {
   id: 'page-documents',
   // Version 2: on a phone a tap on a document opens it (issue #1402).
   version: 2,
-  title: 'This page: documents',
   audience: (me) => held(me, 'retail.document.issue') && capable(me, 'documents'),
   autoStart: false,
   page: '/staff/retail/documents',
@@ -2091,7 +2054,6 @@ export const quotationsPage: Tour = {
   id: 'page-quotations',
   // Version 2: on a phone the + makes one and a tap opens one (issue #1402).
   version: 2,
-  title: 'This page: quotations',
   audience: (me) => held(me, 'retail.document.issue') && capable(me, 'documents'),
   autoStart: false,
   page: '/staff/retail/quotations',
@@ -2174,7 +2136,6 @@ export const purchasingPage: Tour = {
   id: 'page-purchase-orders',
   // Version 2: on a phone the statuses are chips (issue #1402).
   version: 2,
-  title: 'This page: purchase orders',
   audience: (me) => held(me, 'retail.purchase.create') && capable(me, 'purchasing'),
   autoStart: false,
   page: '/staff/retail/purchase-orders',
@@ -2200,7 +2161,6 @@ export const purchasingPage: Tour = {
 export const reorderPage: Tour = {
   id: 'page-reorder',
   version: 2,
-  title: 'This page: running out',
   audience: (me) => held(me, 'retail.purchase.create') && capable(me, 'purchasing'),
   autoStart: false,
   page: '/staff/retail/reorder',
@@ -2215,7 +2175,6 @@ export const reorderPage: Tour = {
 export const leadDaysListPage: Tour = {
   id: 'page-reorder-suppliers',
   version: 1,
-  title: 'This page: delivery days of your suppliers',
   audience: (me) => held(me, 'retail.purchase.create') && capable(me, 'purchasing'),
   autoStart: false,
   page: '/staff/retail/reorder/suppliers',
@@ -2229,7 +2188,6 @@ export const leadDaysListPage: Tour = {
 export const leadDaysPage: Tour = {
   id: 'page-reorder-lead-days',
   version: 1,
-  title: 'This page: delivery days',
   audience: (me) => held(me, 'retail.purchase.create') && capable(me, 'purchasing'),
   autoStart: false,
   page: '/staff/retail/reorder/suppliers/$supplierId',
@@ -2244,7 +2202,6 @@ export const leadDaysPage: Tour = {
 export const landedCostsPage: Tour = {
   id: 'page-landed-costs',
   version: 1,
-  title: 'This page: landed costs',
   audience: (me) => held(me, 'retail.payable.manage') && capable(me, 'purchasing'),
   autoStart: false,
   page: '/staff/retail/landed-costs',
@@ -2280,7 +2237,6 @@ export const controlsPage: Tour = {
   // Version 2: the periods read Today, Week, Month and Custom (issue #1159, review of #1162).
   // Version 3: on a phone Group by is one tap, with More choices for the rest (issue #1444).
   version: 3,
-  title: 'This page: controls',
   audience: (me) => held(me, 'retail.controls.read'),
   autoStart: false,
   page: '/staff/retail/controls',
@@ -2297,7 +2253,6 @@ export const controlsPage: Tour = {
 export const referralsPage: Tour = {
   id: 'page-referrals',
   version: 1,
-  title: 'This page: referrals',
   audience: (me) => held(me, 'core.referrals.read'),
   autoStart: false,
   page: '/staff/setup/referrals',

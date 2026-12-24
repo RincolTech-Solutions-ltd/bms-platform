@@ -10,6 +10,7 @@ import type { Me } from '../../../api/client';
 import { mockMe } from '../../../api/retail-mock';
 import { router as appRouter } from '../../../app/router';
 import { SEARCH_DELAY_MS } from '../../../app/ui/useLiveSearch';
+import { articlesFor, exampleQuestion, searchArticles } from '../../../help/corpus';
 import { StaffContext } from '../context';
 import { FeedbackForm } from '../feedback/page';
 import { HowDoILink } from './how-do-i';
@@ -17,14 +18,14 @@ import { ArticleView, HowDoIPage } from './page';
 
 // How do I...? (issue #598, ADR-095): the page groups the articles by job and shows only what the person may do, the search box
 // narrows them as the person types, Ask us carries the search to Feedback, which starts as a question with it typed, a screen's
-// How do I? link opens its article, an article shows its steps with their captioned pictures, and all of it works with no network.
+// own link opens its article, an article shows its steps with their captioned pictures, and all of it works with no network.
 // Every person is fabricated.
 
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.unstubAllGlobals();
-  // The search keeps its words in the address (?q=), which jsdom keeps from one test to the next.
+  // The page keeps its words in the history step, which jsdom keeps from one test to the next.
   window.history.replaceState({}, '', '/');
 });
 
@@ -54,11 +55,27 @@ function type(text: string) {
   });
 }
 
+describe('the example under the empty box (issue #1412)', () => {
+  it('is a question the person\'s own articles answer, and inviting only for someone who may invite', () => {
+    const mine = (permissions: string[]) => articlesFor({ ...(mockMe('cashier') as Me), permissions } as Me);
+    expect(exampleQuestion(mine(['core.users.manage']))).toBe('For example: how do I invite a cashier?');
+    expect(exampleQuestion(mine(['retail.sale.create']))).toBe('For example: how do I record a sale?');
+    for (const held of [['core.users.manage'], ['retail.sale.create'], ['lending.loans.read'], []]) {
+      const example = exampleQuestion(mine(held))?.replace('For example: ', '');
+      if (example) expect(searchArticles(mine(held), example).length, example).toBeGreaterThan(0);
+    }
+  });
+});
+
 describe('How do I...?', () => {
-  it('groups the answers by job, in the order of the jobs', () => {
+  it('puts the common questions first, then groups the rest by job, in the order of the jobs', () => {
     show(owner, <HowDoIPage />);
-    expect(headings()).toEqual(['Getting started', 'Sell', 'Buy stock', 'Move stock', 'Count stock', 'Items and categories', 'Branches and stores', 'Users and invitations', 'Money']);
+    expect(headings()).toEqual(['Common questions', 'Getting started', 'Sell', 'Buy stock', 'Move stock', 'Count stock', 'Items and categories', 'Branches and stores', 'Users and invitations', 'Money']);
     expect(titles()).toContain('How do I add a shop or a store?');
+    const common = within(screen.getByRole('list', { name: 'Common questions' })).getAllByRole('link').map((l) => l.textContent);
+    expect(common).toEqual(['How do I record a sale?', 'How do I add an item quickly?', 'How do I record stock I bought?', 'How do I count stock?', 'How do I close the day?']);
+    // Each question is on the page once.
+    expect(new Set(titles()).size).toBe(titles().length);
   });
 
   it('shows a seller only the answers for what a seller does', () => {
@@ -116,18 +133,18 @@ describe('an answer', () => {
   });
 });
 
-describe('the How do I? link of a screen', () => {
+describe('the link of a screen to its article', () => {
   it('opens the article of the screen', () => {
     show(owner, <HowDoILink pathname="/staff/retail/transfer" me={owner} />, '/staff/retail/transfer');
-    expect(screen.getByRole('link', { name: /^How do I\?/ }).getAttribute('href')).toBe('/staff/help/move-stock-store-to-shop');
+    expect(screen.getByRole('link', { name: /^How this page works: How do I/ }).getAttribute('href')).toBe('/staff/help/move-stock-store-to-shop');
     cleanup();
     show(owner, <HowDoILink pathname="/staff/setup/branches" me={owner} />, '/staff/setup/branches');
-    expect(screen.getByRole('link', { name: /^How do I\?/ }).getAttribute('href')).toBe('/staff/help/add-a-branch');
+    expect(screen.getByRole('link', { name: /^How this page works: How do I/ }).getAttribute('href')).toBe('/staff/help/add-a-branch');
   });
 
   it('opens the install article from Notifications and app, for a seller too (issue #609)', () => {
     show(seller, <HowDoILink pathname="/staff/notifications" me={seller} />, '/staff/notifications');
-    expect(screen.getByRole('link', { name: /^How do I\?/ }).getAttribute('href')).toBe('/staff/help/install-bms');
+    expect(screen.getByRole('link', { name: /^How this page works: How do I/ }).getAttribute('href')).toBe('/staff/help/install-bms');
   });
 
   it('is not drawn on a screen with no article, on the help itself, or for someone the article is not for', () => {

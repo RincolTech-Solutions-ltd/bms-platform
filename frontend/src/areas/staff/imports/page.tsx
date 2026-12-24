@@ -20,6 +20,7 @@ import { HelpTip } from '../../../app/ui/HelpTip';
 import { ListRow, RowList } from '../../../app/ui/ListRow';
 import { showDate } from '../../../app/ui/PeriodPicker';
 import { Skeleton } from '../../../app/ui/Skeleton';
+import { useCrumbTail } from '../../../components/breadcrumbs';
 import { useStaff } from '../context';
 import {
   figure,
@@ -84,6 +85,7 @@ export function ImportsSignOff() {
 }
 
 function ReconciliationScreen({ runId, onBack }: { runId: string; onBack: () => void }) {
+  useCrumbTail('Sign off the import', onBack);
   const { me } = useStaff();
   const currency = me.tenant_currency ?? 'UGX';
   const today = businessToday(new Date(), me.tenant_timezone ?? 'Africa/Kampala');

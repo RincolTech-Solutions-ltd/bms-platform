@@ -27,13 +27,12 @@ export const retailHomePage: Tour = {
   // Version 5 says buying price for cost (issue #680).
   // Version 6 words the first step for the grouped list, not a grid of buttons (issue #1026).
   version: 6,
-  title: 'This page: Retail',
   audience: (me) => (me.permissions ?? []).some((p) => p.startsWith('retail.')),
   autoStart: false,
   page: '/staff/retail',
   steps: [
     retail({ id: 'tiles', target: 'retail-tiles', title: 'Every page in one list', body: 'Tap a row to open that page. You only see the pages you may use, grouped the way your shop works.' }),
-    retail({ id: 'sale', target: 'retail-sale', needs: [SELL], optional: true, title: 'Record a sale', body: 'Tap here when a customer pays. Pick the items, then save the sale.' }),
+    retail({ id: 'sale', target: 'retail-sale', needs: [SELL], optional: true, title: 'Sell', body: 'Tap here when a customer pays. Pick the items, then save the sale.' }),
     retail({ id: 'restock', target: 'retail-restock', needs: [RESTOCK], optional: true, title: 'Buy stock', body: 'Tap here when new goods arrive. Stock goes up and the buying price is saved.' }),
     retail({ id: 'stock', target: 'retail-stock', needs: [STOCK_READ], optional: true, title: 'Check your stock', body: 'Tap here to see how much of each item you hold, shop by shop.' }),
     // ADR-055: a seller sees their own figures; everybody's sales, profit and the value of the stock are the owner's.
@@ -53,7 +52,6 @@ export const restockPage: Tour = {
   // Version 7 asks for the supplier last, after the items and before Save, and needed on every purchase, and names Mobile money
   // in How you paid (issue #1045).
   version: 7,
-  title: 'This page: buy stock',
   audience: (me) => held(me, RESTOCK),
   autoStart: false,
   page: '/staff/retail/restock',
@@ -71,7 +69,6 @@ export const usagePage: Tour = {
   // Version 2 words the Add the items step for the picker that lists items only while you type (issue #534).
   // Version 3 adds the link to Past usage and damage (issue #145).
   version: 3,
-  title: 'This page: usage and damage',
   audience: (me) => held(me, USAGE),
   autoStart: false,
   page: '/staff/retail/usage',
@@ -89,7 +86,6 @@ export const usageHistoryPage: Tour = {
   // Version 2: opens grouped by year, month and day (issue #1139). Version 3: the days are Today, Week, Month or Custom
   // (issue #1159, review of #1162).
   version: 3,
-  title: 'This page: past usage and damage',
   audience: (me) => held(me, STOCK_READ),
   autoStart: false,
   page: '/staff/retail/usage-history',
@@ -102,7 +98,6 @@ export const usageHistoryPage: Tour = {
 export const pricesAndStockPage: Tour = {
   id: 'page-prices-and-stock',
   version: 1,
-  title: 'This page: prices and stock',
   audience: (me) => canUse(me, 'pricesAndStock'),
   autoStart: false,
   page: '/staff/retail/prices-and-stock',
@@ -116,7 +111,6 @@ export const itemPage: Tour = {
   id: 'page-item',
   // Version 2: Change, and the shop in use first (issue #1472).
   version: 2,
-  title: 'This page: one item',
   audience: (me) => held(me, STOCK_READ),
   autoStart: false,
   page: '/staff/retail/items/$productId',
@@ -130,7 +124,7 @@ export const itemPage: Tour = {
 
 // One sale and one branch at their own address (issue #336).
 export const salePage: Tour = {
-  id: 'page-sale-record', version: 1, title: 'This page: one sale', audience: (me) => held(me, SALES_READ), autoStart: false, page: '/staff/retail/sales/$saleId',
+  id: 'page-sale-record', version: 1, audience: (me) => held(me, SALES_READ), autoStart: false, page: '/staff/retail/sales/$saleId',
   steps: [
     retail({ id: 'record', target: 'sale-page-record', title: 'The sale', body: 'See what was sold, what was paid and what is still owed. Record a payment, share the receipt or take goods back here.' }),
     retail({ id: 'back', target: 'sale-page-back', title: 'Every sale', body: 'Tap See all sales to go back to the list of sales.' }),
@@ -138,7 +132,7 @@ export const salePage: Tour = {
 };
 
 export const branchPage: Tour = {
-  id: 'page-branch', version: 1, title: 'This page: one branch', audience: (me) => held(me, STOCK_READ), autoStart: false, page: '/staff/retail/branches/$branchId',
+  id: 'page-branch', version: 1, audience: (me) => held(me, STOCK_READ), autoStart: false, page: '/staff/retail/branches/$branchId',
   steps: [
     retail({ id: 'kind', target: 'branch-page-kind', title: 'What it is', body: 'Says if the branch is a shop that sells, a store that only holds stock, or keeps no goods.' }),
     retail({ id: 'stock', target: 'branch-page-stock', title: 'Its stock', body: 'Tap See its stock to see what this branch holds now.' }),
@@ -152,7 +146,6 @@ export const transferPage: Tour = {
   // Version 3 words the Add the items step for the picker that lists items only while you type (issue #534).
   // Version 4 says a quantity unusual for the item is asked about before saving (issue #353, ADR-093).
   version: 4,
-  title: 'This page: move stock',
   audience: (me) => held(me, TRANSFER) && held(me, STOCK_READ),
   autoStart: false,
   page: '/staff/retail/transfer',
@@ -168,7 +161,6 @@ export const transferPage: Tour = {
 export const transfersPage: Tour = {
   id: 'page-transfers',
   version: 1,
-  title: 'This page: stock moves',
   audience: (me) => held(me, STOCK_READ),
   autoStart: false,
   page: '/staff/retail/transfers',
@@ -183,7 +175,6 @@ export const valuationPage: Tour = {
   // Version 2 trades the Which branch step, now the title of the top bar, for the stock at price in large figures (issue #526).
   // Version 3 says buying price and selling price (issue #680).
   version: 3,
-  title: 'This page: stock value',
   audience: (me) => held(me, STOCK_READ),
   autoStart: false,
   page: '/staff/retail/valuation',
@@ -197,7 +188,6 @@ export const profitPage: Tour = {
   id: 'page-profit',
   // Version 2 follows the glossary: Buy stock, Count stock, Customers who owe and the other plain words (issue #547).
   version: 2,
-  title: 'This page: daily profit',
   audience: (me) => held(me, PROFIT),
   autoStart: false,
   page: '/staff/retail/profit',
@@ -210,7 +200,6 @@ export const profitPage: Tour = {
 export const eveningReportPage: Tour = {
   id: 'page-evening-report',
   version: 1,
-  title: 'This page: evening report',
   // Only where the page opens: a business the operator opened it for, and profit read over every shop (issue #1144).
   audience: (me) => held(me, PROFIT) && capabilityEnabled(me, { module: 'retail', key: 'evening_report' }) && profitInEveryShop(me),
   autoStart: false,
@@ -226,7 +215,6 @@ export const eveningReportPage: Tour = {
 export const salesAnalysisPage: Tour = {
   id: 'page-sales-analysis',
   version: 1,
-  title: 'This page: sales analysis',
   audience: (me) => held(me, SALES_READ),
   autoStart: false,
   page: '/staff/retail/sales-analysis',
@@ -240,7 +228,6 @@ export const salesAnalysisPage: Tour = {
 export const marginsPage: Tour = {
   id: 'page-margins',
   version: 1,
-  title: 'This page: margins',
   audience: (me) => held(me, PROFIT),
   autoStart: false,
   page: '/staff/retail/margins',
@@ -256,7 +243,6 @@ export const stockHealthPage: Tour = {
   // Version 2 added the slow movers step (issue #414), version 3 the why-low step (issue #412), version 4 the damage and use
   // share for owners (issue #822).
   version: 4,
-  title: 'This page: stock health',
   audience: (me) => held(me, STOCK_READ),
   autoStart: false,
   page: '/staff/retail/stock-health',
@@ -276,7 +262,6 @@ export const creditControlPage: Tour = {
   id: 'page-credit-control',
   // Version 2 follows the glossary: Buy stock, Count stock, Customers who owe and the other plain words (issue #547).
   version: 2,
-  title: 'This page: credit control',
   audience: (me) => held(me, SALES_READ),
   autoStart: false,
   page: '/staff/retail/credit-control',
@@ -292,7 +277,6 @@ export const evaluationPage: Tour = {
   // Version 2: the cards first, the detail closed under them (issue #1248). Version 3: the profit drill under the cards (issue #1255).
   // Version 4: Explain this and Where money is leaking (issue #1152, ADR-195).
   version: 4,
-  title: 'This page: business evaluation',
   audience: (me) => held(me, PROFIT),
   autoStart: false,
   page: '/staff/retail/evaluation',
@@ -314,7 +298,6 @@ export const evaluationPage: Tour = {
 export const pricesToCheckPage: Tour = {
   id: 'page-prices-to-check',
   version: 1,
-  title: 'This page: prices to check',
   audience: (me) => held(me, PRICE_EDIT) && held(me, PROFIT),
   autoStart: false,
   page: '/staff/retail/prices-to-check',
@@ -328,7 +311,6 @@ export const pricesToCheckPage: Tour = {
 export const creditCollectorPage: Tour = {
   id: 'page-credit-collector',
   version: 1,
-  title: 'This page: collect credit',
   audience: (me) => held(me, 'retail.credit.manage'),
   autoStart: false,
   page: '/staff/retail/credit-collector',

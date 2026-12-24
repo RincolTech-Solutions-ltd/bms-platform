@@ -189,7 +189,7 @@ describe('the bottom tabs on a phone (issue #539)', () => {
   it('follows the permissions: a seller still gets Retail (every shop screen they may use), and Money only for who owes them', () => {
     show(seller);
     expect(tabNames()).toEqual(['Sell', 'My stock', 'Retail', 'Money', 'More']);
-    expect(moneyLinks(seller).map((l) => l.label)).toEqual(['Customers who owe', 'Credit control']);
+    expect(moneyLinks(seller).map((l) => l.label)).toEqual(['Customers who owe', 'Credit sales', 'Credit control']);
   });
 
   it('shows Sell only once the branch roles are read, and never when every branch is a store', async () => {
@@ -444,8 +444,12 @@ describe('the tabs and their pages, read from /me (issue #539)', () => {
 
   it('lists only the money pages the session may use, the capability ones only while switched on', () => {
     expect(moneyLinks(admin).map((l) => l.to)).not.toContain('/staff/retail/accounts');
+    // Customer accounts has its one home under Wholesale (issue #1412), also while it is switched on.
     const accounts = { ...admin, module_capabilities: { retail: ['customer_accounts'] } } as Me;
-    expect(moneyLinks(accounts).map((l) => l.to)).toContain('/staff/retail/accounts');
+    expect(moneyLinks(accounts).map((l) => l.to)).not.toContain('/staff/retail/accounts');
+    const evening = { ...admin, module_capabilities: { retail: ['evening_report'] } } as Me;
+    expect(moneyLinks(admin).map((l) => l.to)).not.toContain('/staff/retail/evening-report');
+    expect(moneyLinks(evening).map((l) => l.to)).toContain('/staff/retail/evening-report');
     expect(moneyLinks(officer)).toEqual([]);
   });
 
@@ -463,33 +467,33 @@ describe('the tabs and their pages, read from /me (issue #539)', () => {
   it('Money lists its pages as rows', () => {
     page(admin, <MoneyPage />);
     const rows = within(screen.getByRole('list', { name: 'Money pages' })).getAllByRole('link').map((a) => a.querySelector('.list-row-title')?.textContent);
-    expect(rows.slice(0, 3)).toEqual(['Cash summary', 'Banking', 'Shop savings']);
+    expect(rows.slice(0, 3)).toEqual(['Cash book', 'Banking', 'Shop savings']);
     expect(rows).toContain('Customers who owe');
   });
 
-  // Issue #1276 (ADR-200, FR-UXN-18): Bank cash, Save, Expense and Advance one tap from the Money tab, each only for who may record it.
+  // Issue #1276 (ADR-200, FR-UXN-18): Add banking, Add savings, Add expense and New advance one tap from the Money tab, each only for who may record it.
   // JUSTIFICATION-A3: new tests for the new shortcuts, beside the Money page's own tests and using their page() helper.
   describe('the money shortcuts (issue #1276)', () => {
     const cashier = { ...mockMe('cashier'), tours: TOURS_OFF } as unknown as Me;
     const names = (me: Me) => moneyShortcuts(me).map((s) => s.label);
 
     it('FR-UXN-18: offers the four in a fixed order to an owner, each opening its own entry page', () => {
-      expect(names(admin)).toEqual(['Bank cash', 'Save', 'Expense', 'Advance']);
+      expect(names(admin)).toEqual(['Add banking', 'Add savings', 'Add expense', 'New advance']);
       expect(moneyShortcuts(admin).map((s) => s.to)).toEqual(['/staff/retail/banking/new', '/staff/retail/savings/new', '/staff/retail/expenses/new', '/staff/retail/advances/new']);
     });
 
     it('FR-UXN-18: follows the permissions of each entry page: a cashier has no Advance, a seller none, lending alone none', () => {
-      expect(names(cashier)).toEqual(['Bank cash', 'Save', 'Expense']);
+      expect(names(cashier)).toEqual(['Add banking', 'Add savings', 'Add expense']);
       expect(names(seller)).toEqual([]);
-      expect(names({ ...admin, permissions: ['retail.advance.create'] } as Me)).toEqual(['Advance']);
+      expect(names({ ...admin, permissions: ['retail.advance.create'] } as Me)).toEqual(['New advance']);
       // The till's own check (ADR-055): banking and savings need it, an expense does not.
-      expect(names({ ...admin, permissions: ['retail.banking.record', 'retail.savings.record', 'retail.expense.record'] } as Me)).toEqual(['Expense']);
+      expect(names({ ...admin, permissions: ['retail.banking.record', 'retail.savings.record', 'retail.expense.record'] } as Me)).toEqual(['Add expense']);
       expect(names(officer)).toEqual([]);
       expect(names({ ...admin, modules: ['lending'] } as Me)).toEqual([]);
     });
 
-    it('FR-UXN-18: offers Save to a seller while the owner lets salespeople record the savings (ADR-115)', () => {
-      expect(names({ ...seller, salespeople_see_savings_amount: true } as Me)).toEqual(['Save']);
+    it('FR-UXN-18: offers Add savings to a seller while the owner lets salespeople record the savings (ADR-115)', () => {
+      expect(names({ ...seller, salespeople_see_savings_amount: true } as Me)).toEqual(['Add savings']);
     });
 
     it('FR-UXN-18: keeps the Money tab current on each entry page a shortcut opens', () => {
@@ -501,10 +505,10 @@ describe('the tabs and their pages, read from /me (issue #539)', () => {
       page(admin, <MoneyPage />);
       const grid = screen.getByRole('list', { name: 'Money shortcuts' });
       const links = within(grid).getAllByRole('link');
-      expect(links.map((a) => a.querySelector('.tile-label')?.textContent)).toEqual(['Bank cash', 'Save', 'Expense', 'Advance']);
+      expect(links.map((a) => a.querySelector('.tile-label')?.textContent)).toEqual(['Add banking', 'Add savings', 'Add expense', 'New advance']);
       expect(links.map((a) => a.getAttribute('href'))).toEqual(moneyShortcuts(admin).map((s) => s.to));
       expect(links.every((a) => a.classList.contains('tile'))).toBe(true);
-      expect(within(grid).getByRole('link', { name: 'Bank cash' }).getAttribute('aria-describedby')).toBeTruthy();
+      expect(within(grid).getByRole('link', { name: 'Add banking' }).getAttribute('aria-describedby')).toBeTruthy();
       expect(grid.getAttribute('data-tour')).toBe('money-shortcuts');
       // The shortcuts come first, the list of money pages after them.
       expect(grid.compareDocumentPosition(screen.getByRole('list', { name: 'Money pages' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -518,7 +522,7 @@ describe('the tabs and their pages, read from /me (issue #539)', () => {
       expect(staffTabs(createOnly, { sells: false }).map((t) => t.id)).toContain('money');
       page(createOnly, <MoneyPage />);
       const grid = screen.getByRole('list', { name: 'Money shortcuts' });
-      expect(within(grid).getAllByRole('link').map((a) => a.querySelector('.tile-label')?.textContent)).toEqual(['Expense']);
+      expect(within(grid).getAllByRole('link').map((a) => a.querySelector('.tile-label')?.textContent)).toEqual(['Add expense']);
       expect(screen.queryByText(/No access/i)).toBeNull();
     });
 
@@ -529,26 +533,28 @@ describe('the tabs and their pages, read from /me (issue #539)', () => {
     });
   });
 
-  // Issue #544: the shop's savings and the lending members' savings sat side by side as "Savings" and "Member savings".
-  it('tells the shop savings from the member savings by name and by hint', () => {
+  // Issue #544: the shop's savings and the lending members' savings sat side by side; the members' have their one home in Lending (#1412).
+  it('tells the shop savings from the savings of members by name, by hint and by place', () => {
     const both = { ...admin, permissions: [...(admin.permissions ?? []), 'lending.savings.read'], modules: ['retail', 'lending'] } as Me;
     const savings = moneyLinks(both).filter((l) => /savings/i.test(l.label));
-    expect(savings.map((l) => l.label)).toEqual(['Shop savings', 'Member savings']);
-    expect(savings.map((l) => l.hint)).toEqual(["The shop's money set aside each day", 'Deposits and withdrawals of lending members']);
+    expect(savings.map((l) => l.label)).toEqual(['Shop savings']);
+    expect(savings.map((l) => l.hint)).toEqual(["The shop's money set aside each day"]);
+    const lending = staffMenu(both, { sells: true }).find((g) => g.id === 'lending')?.links ?? [];
+    expect(lending.find((l) => l.to === '/staff/lending/savings')?.label).toBe('Savings');
   });
 
   it('More lists the areas the session may open, under the headings of the menu, and signs out (issue #1412)', () => {
     const signOut = vi.fn();
     const both = { ...admin, permissions: [...(admin.permissions ?? []), 'lending.loans.read', 'core.approvals.read'], modules: ['retail', 'lending'] } as Me;
-    const groups = staffMenu(both, { sells: true }).filter((g) => g.label && g.links.length > 0).map((g) => g.label);
-    expect(groups).toEqual(expect.arrayContaining(['Today', 'Stock', 'Money', 'Lending', 'Business']));
+    // The shop's own pages are on their tabs and on Retail (issue #1412), so Stock and Money have no heading here.
+    const groups = ['Today', 'Lending', 'Business'];
     page(both, <MorePage />, signOut);
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([...groups, 'Messages', 'You', 'About']);
     // The About row is the last thing on More (#1097, FR-TEN-13): the version line, "(dev build)" in a test build.
     expect(within(screen.getByRole('region', { name: 'About this app' })).getByText('Version 0.1.0 (dev build)')).toBeTruthy();
     const lists = screen.getAllByRole('list').map((l) => l.getAttribute('aria-label'));
     expect(lists.slice(0, groups.length + 2)).toEqual(['Start', ...groups, 'Messages']);
-    expect(within(screen.getByRole('list', { name: 'Start' })).getAllByRole('link').map((a) => a.querySelector('.list-row-title')?.firstChild?.textContent)).toEqual(['Home', 'How do I?']);
+    expect(within(screen.getByRole('list', { name: 'Start' })).getAllByRole('link').map((a) => a.querySelector('.list-row-title')?.firstChild?.textContent)).toEqual(['Home', 'How do I...?']);
     expect(within(screen.getByRole('list', { name: 'Today' })).getByRole('link', { name: 'Approvals' })).toBeTruthy();
     expect(within(screen.getByRole('list', { name: 'Business' })).queryByRole('link', { name: 'Home' })).toBeNull();
     expect(within(screen.getByRole('list', { name: 'Lending' })).getByRole('link', { name: 'Loans' })).toBeTruthy();
@@ -558,7 +564,7 @@ describe('the tabs and their pages, read from /me (issue #539)', () => {
     cleanup();
     page(seller, <MorePage />, signOut);
     const links = screen.getAllByRole('list').flatMap((l) => within(l).queryAllByRole('link')).map((a) => a.querySelector('.list-row-title')?.textContent);
-    expect(links).toContain('Retail');
+    expect(links).not.toContain('Retail');
     expect(links).not.toContain('Business set-up');
     expect(links).not.toContain('Staff');
   });

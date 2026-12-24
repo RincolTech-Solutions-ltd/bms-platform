@@ -10,7 +10,7 @@ import { InstallPanel } from '../../../install/InstallPrompt';
 import { isIosDevice } from '../../../install/install';
 import { type PushState, createPush } from '../../../push/push';
 
-// Notifications and app (ADR-050). For the person using this device: install BMS as an app, choose how it looks (issue #452), and turn on notifications
+// Notifications (ADR-050). For the person using this device: install BMS as an app, choose how it looks (issue #452), and turn on notifications
 // for the things that need them (a sale voided, a write-off made alone, an approval limit raised, stock sent to their branch, an
 // approval waiting for them). The permission question is asked only when the switch is tapped, never when the page opens. The
 // list below shows the person's own devices and lets them remove one; the server never shows an address or a key.
@@ -165,7 +165,7 @@ export function Appearance() {
 export function NotificationsPage({ push = defaultPush }: { push?: ReturnType<typeof createPush> }) {
   return (
     <main className="rt ln">
-      <h1>Notifications and app</h1>
+      <h1>Notifications</h1>
       <section className="rt-card stack" aria-labelledby="install-title" data-tour="install-app">
         <h2 id="install-title">Install the app</h2>
         <InstallPanel />

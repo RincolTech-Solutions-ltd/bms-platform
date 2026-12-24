@@ -45,14 +45,14 @@ export const SYNONYMS: Record<string, readonly string[]> = {
   '/staff/retail': ['retail', 'shop', 'dduuka'],
   '/staff/sms': ['sms', 'text message', 'message', 'wording'],
   '/staff/payments': ['mobile money', 'momo', 'airtel', 'mtn', 'card', 'payment', 'ssente'],
-  '/staff/users': ['staff', 'users', 'user', 'people', 'employee', 'worker', 'team', 'role', 'abakozi'],
+  '/staff/users': ['staff', 'users', 'staff users', 'user', 'people', 'employee', 'worker', 'team', 'role', 'abakozi'],
   '/staff/notifications': ['notification', 'alert', 'install', 'app'],
   '/staff/feedback': ['feedback', 'idea', 'problem', 'question', 'complain', 'support'],
   '/staff/help': ['help', 'ask', 'ask bms', 'question', 'how do i', 'how to', 'guide', 'instructions', 'answers'],
   '/staff/setup': ['setup', 'set up', 'settings', 'business name', 'logo', 'colour', 'color'],
   // Issue #1241: Download all my data, the Your data section of Business set-up.
   '/staff/setup#your-data': ['export', 'excel', 'backup', 'back up', 'download data', 'download my data', 'sheets', 'spreadsheet', 'copy of my data', 'workbook'],
-  '/staff/retail/sale': ['sell', 'sale', 'till', 'checkout', 'receipt', 'tunda', 'okutunda'],
+  '/staff/retail/sale': ['sell', 'sale', 'record a sale', 'till', 'checkout', 'receipt', 'tunda', 'okutunda'],
   '/staff/retail/credit-sales': ['credit', 'owe', 'debt', 'debtor', 'unpaid', 'pay later', 'bbanja', 'ebbanja'],
   '/staff/retail/sales': ['sales', 'history', 'sold', 'receipts', 'void', 'cancel a sale'],
   '/staff/retail/orders': ['order', 'whatsapp', 'instagram', 'facebook', 'delivery', 'deliver', 'phone order'],
@@ -77,7 +77,7 @@ export const SYNONYMS: Record<string, readonly string[]> = {
   '/staff/retail/margins': ['margin', 'markup', 'price change', 'profit'],
   '/staff/retail/stock-health': ['reorder', 'dead stock', 'slow', 'running out', 'low stock'],
   '/staff/retail/credit-control': ['credit', 'owe', 'late', 'overdue', 'debt', 'collect', 'bbanja'],
-  '/staff/retail/evaluation': ['evaluation', 'worth', 'net worth'],
+  '/staff/retail/evaluation': ['evaluation', 'business evaluation', 'worth', 'profit', 'net worth'],
   '/staff/retail/controls': ['controls', 'void', 'fraud', 'theft', 'cancelled', 'price changed', 'written off'],
   '/staff/retail/catalogue': ['catalogue', 'catalog', 'item', 'product', 'list'],
   '/staff/retail/banking': ['bank', 'deposit', 'banked'],
@@ -85,7 +85,7 @@ export const SYNONYMS: Record<string, readonly string[]> = {
   '/staff/retail/expenses': ['expense', 'spend', 'spent', 'spending', 'costs', 'bills', 'rent', 'transport'],
   '/staff/retail/withdrawals': ['withdraw', 'withdrawal', 'cash out', 'take out'],
   '/staff/retail/advances': ['advance', 'salary advance', 'repay'],
-  '/staff/retail/cash-summary': ['cash', 'till', 'close the day', 'end of day', 'takings', 'ssente', 'sente'],
+  '/staff/retail/cash-summary': ['cash', 'cash summary', 'till', 'close the day', 'end of day', 'takings', 'ssente', 'sente'],
   // Issue #1147: Check mobile money.
   '/staff/retail/cash-summary/momo': ['momo', 'mobile money', 'airtel money', 'mtn', 'momo statement', 'sms', 'payments received'],
   '/staff/retail/banking-report': ['bank', 'unbanked', 'expected'],
@@ -95,7 +95,7 @@ export const SYNONYMS: Record<string, readonly string[]> = {
   '/staff/retail/customer-groups': ['group', 'wholesale', 'customer type'],
   '/staff/retail/accounts': ['account', 'credit limit', 'statement', 'terms', 'owe', 'credit to shops', 'wholesale'],
   '/staff/retail/customer-ageing': ['ageing', 'aging', 'late', 'overdue', 'owe', 'debt'],
-  '/staff/retail/documents': ['invoice', 'delivery note', 'print', 'pdf'],
+  '/staff/retail/documents': ['document', 'invoice', 'delivery note', 'print', 'pdf'],
   '/staff/retail/quotations': ['quote', 'quotation', 'estimate', 'proforma'],
   '/staff/retail/returns': ['return', 'refund', 'take back', 'credit note', 'exchange'],
   '/staff/retail/purchase-orders': ['order from supplier', 'purchase order', 'buy'],
@@ -154,7 +154,7 @@ export const ACTIONS: { to: string; label: string; hint: string; may: (me: Me) =
 /**
  * Every screen and main action the session may open, each once. `sells` is useSells, as for the menu. The retail screens come
  * first with their menu names (Buy stock, Count stock, Customers who owe), then the Money page's links, then the menu's areas,
- * Help among them (named Ask BMS while `ask`, useAskEnabled, says the business has it on; issue #603).
+ * How do I...? among them (its line speaks of Ask BMS while `ask`, useAskEnabled, says the business has it on; issue #603).
  */
 export function featuresFor(me: Me, { sells, ask = false }: { sells: boolean; ask?: boolean }): Feature[] {
   const retail = showRetail(me);
@@ -208,7 +208,9 @@ export function findFeatures(features: Feature[], term: string): Feature[] {
     const label = wordsOf(feature.label);
     const synonyms = [...label, ...feature.synonyms.flatMap(wordsOf)];
     const all = [...synonyms, ...wordsOf(feature.hint ?? '')];
-    const rank = label.join(' ').startsWith(whole) ? 0 : covers(label, typed) ? 1 : covers(synonyms, typed) ? 2 : covers(all, typed) ? 3 : -1;
+    // "stock" is My stock before Stock moves.
+    const name = label[0] === 'my' && label.length > 1 ? label.slice(1) : label;
+    const rank = label.join(' ').startsWith(whole) || name.join(' ').startsWith(whole) ? 0 : covers(label, typed) ? 1 : covers(synonyms, typed) ? 2 : covers(all, typed) ? 3 : -1;
     if (rank >= 0) ranked.push({ feature, rank, at });
   });
   return ranked.sort((a, b) => a.rank - b.rank || a.at - b.at).map((r) => r.feature);

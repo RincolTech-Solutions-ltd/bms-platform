@@ -1349,7 +1349,7 @@ export function RecordSale({ startItem, startBranch, onStarted }: { startItem?: 
   // The receipt of the sale just made, with its number, stays until the cashier starts the next sale or leaves (#576, ADR-088).
   useUnsavedWork(sale !== null || queued !== null);
   return (
-    <Gate screen="sale" title="Record a sale">
+    <Gate screen="sale" title="Sell">
       {branchId === null ? (
         <BranchRequired permissions={needsOf('sale')} stocking />
       ) : waiting ? (

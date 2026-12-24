@@ -33,7 +33,7 @@ export function NoAccess({ what = 'this page' }: { what?: string }) {
   return (
     <div className="empty-line" role="status">
       <p>
-        You do not have access to {what}. The owner or an administrator of the business can give it to you in Staff users.
+        You do not have access to {what}. The owner or an administrator of the business can give it to you under Staff.
       </p>
       {router ? (
         <Link className="btn" to="/staff">

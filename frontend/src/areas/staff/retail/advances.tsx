@@ -567,7 +567,7 @@ export function AdvancesScreen() {
       {/* Repay is on an advance's page; whoever cannot get there that way (no list without the cash book, ADR-154's offline
           repayment, or no + to start from) has it as one link row under the list. */}
       {!open && canUse(me, 'repayAdvance') && (!canRead || !holds(me, ADVANCE_CREATE)) && <ScreenLink screen="repayAdvance" to={REPAY_ADVANCE} tour="advance-repay-row">Repay an advance</ScreenLink>}
-      {!open && <ScreenLink screen="cashSummary" to="/staff/retail/cash-summary">Cash summary</ScreenLink>}
+      {!open && <ScreenLink screen="cashSummary" to="/staff/retail/cash-summary">Cash book</ScreenLink>}
       {toast}
       <AddButton screen="recordAdvance" to={ADD_ADVANCE} label="New advance" tour="advance-add-link" />
     </Gate>

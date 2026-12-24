@@ -161,7 +161,7 @@ describe('glossary (issue #547)', () => {
 
   it('finds no banned or retired word in any tour', () => {
     expect(TOURS.length).toBeGreaterThan(20);
-    const offences = TOURS.flatMap((t) => [t.title, ...t.steps.flatMap((s) => [s.title, s.body])].filter((text) => offendingWords(text).length > 0).map((text) => `${t.id}: ${text}`));
+    const offences = TOURS.flatMap((t) => [t.title ?? '', ...t.steps.flatMap((s) => [s.title, s.body])].filter((text) => offendingWords(text).length > 0).map((text) => `${t.id}: ${text}`));
     expect(offences).toEqual([]);
   });
 

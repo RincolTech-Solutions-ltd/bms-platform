@@ -10,12 +10,15 @@ import { ALL_BRANCHES } from '../src/auth/branch';
 import { StaffContext } from '../src/areas/staff/context';
 import { ArticleView, HowDoIPage } from '../src/areas/staff/help/page';
 import { ASK_STATUS_KEY } from '../src/areas/staff/help/ask';
+import { FIGURES_STATUS_KEY } from '../src/areas/staff/help/ask-figures';
 import { PageTop } from '../src/areas/staff/page-menu';
 import { BuyersPage } from '../src/areas/staff/retail/catalogue-people';
 import { ProductsPage } from '../src/areas/staff/retail/catalogue-products';
 import { DocumentsPage } from '../src/areas/staff/retail/documents';
 import { BlindRoute } from '../src/areas/staff/retail/goods-receive';
-import { MorePage } from '../src/areas/staff/tab-pages';
+import { MoneyPage, MorePage } from '../src/areas/staff/tab-pages';
+import { RetailHome } from '../src/areas/staff/retail/home';
+import { CataloguePage } from '../src/areas/staff/retail/catalogue';
 import { Setup } from '../src/areas/staff/setup';
 import { SHORT_LINK_QUERY } from '../src/areas/staff/short-link';
 import { RetailSettings } from '../src/areas/staff/retail/settings';
@@ -56,7 +59,8 @@ const query = new URLSearchParams(window.location.search);
 document.documentElement.style.fontSize = `${16 * Number(query.get('font') ?? '1')}px`;
 try { localStorage.clear(); } catch { /* a blocked storage starts on the usual list anyway */ }
 onlineManager.setEventListener(() => undefined);
-onlineManager.setOnline(false);
+// ?net=1: the phone has internet, so the question box of Help may ask (issue #1412).
+onlineManager.setOnline(query.get('net') === '1');
 
 const base = mockMe(query.get('role') === 'sales' ? 'sales' : 'admin');
 const me = {
@@ -113,7 +117,9 @@ client.setQueryData(['retail', 'stock', shop, '', false], products(count).map(({
 client.setQueryData(['retail', 'stocktakes', 'unfinished', shop], []);
 client.setQueryData(['retail', 'price-lists'], []);
 client.setQueryData(['retail', 'capabilities'], { capabilities: { profile: 'shops' }, version: 1 });
-client.setQueryData(ASK_STATUS_KEY, { enabled: true, revision: 'layout' });
+// ?ask=off: the business has no Ask BMS; ?figures=1: it may ask about its own figures too (issue #1412).
+client.setQueryData(ASK_STATUS_KEY, { enabled: query.get('ask') !== 'off', revision: 'layout' });
+client.setQueryData(FIGURES_STATUS_KEY, { enabled: query.get('figures') === '1' });
 client.setQueryData(['app-config'], { tenantHostPattern: '{slug}.0.0.1', platformHost: 'localhost' });
 client.setQueryData(['branding'], { display_name: 'Test Traders', logo_url: null });
 client.setQueryData(['retail', 'banking-expected', shop, businessToday()], { branch_id: shop, business_date: businessToday(), cash_expected_minor: 0, expected_minor: 0, savings_minor: 0, banked_so_far_minor: 0 });
@@ -158,6 +164,9 @@ const PAGES: Record<string, { path: string; page: ReactElement }> = {
   answer: { path: '/staff/help/record-a-sale', page: <ArticleView articleId="record-a-sale" /> },
   bills: { path: '/staff/retail/supplier-bills', page: <SupplierBillsPage /> },
   more: { path: '/staff/more', page: <MorePage /> },
+  money: { path: '/staff/money', page: <MoneyPage /> },
+  retail: { path: '/staff/retail', page: <RetailHome /> },
+  catalogue: { path: '/staff/retail/catalogue', page: <CataloguePage /> },
   settings: { path: '/staff/retail/settings', page: <RetailSettings /> },
   setup: { path: '/staff/setup', page: <Setup /> },
 };

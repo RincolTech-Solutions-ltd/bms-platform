@@ -57,7 +57,7 @@ export function UsersScreen() {
   if (!allowed) {
     return (
       <main className="rt ln">
-        <h1>Staff users</h1>
+        <h1>Staff</h1>
         <NoAccess />
       </main>
     );
@@ -170,7 +170,7 @@ export function UsersScreen() {
 
   return (
     <main className="rt ln stack">
-      <h1>Staff users</h1>
+      <h1>Staff</h1>
       {/* Issue #1055 (ADR-154): a user or role change stays online, said before anything is typed. */}
       <NeedsInternet what="Inviting someone or changing a person's roles" />
       <p>The people who work in your business, and what each may do. A person still marked Invited has not opened their link yet.</p>

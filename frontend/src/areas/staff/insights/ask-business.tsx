@@ -76,7 +76,7 @@ export function targetOf(link: AskLink | null | undefined): Target | null {
     case 'reports':
       return { to: '/staff/reports', label: 'Open Reports' };
     case 'help':
-      return { to: '/staff/help', label: 'Open Help' };
+      return { to: '/staff/help', label: 'Open How do I...?' };
     default:
       return { to: '/staff/insights', label: 'Open Insights' };
   }
@@ -365,7 +365,7 @@ const START: AskWorkDone = { now: 'Sending your question', done: [] };
  *
  * @param place home stands as one line until the person goes to it; insights shows the questions to begin with at once
  */
-export function AskBusiness({ place = 'insights' }: { place?: 'home' | 'insights' | 'help' }) {
+export function AskBusiness({ place = 'insights' }: { place?: 'home' | 'insights' }) {
   const box = <AskBox place={place} />;
   return place === 'home' ? <HomePlace>{box}</HomePlace> : box;
 }
@@ -375,7 +375,7 @@ function HomePlace({ children }: { children: ReactNode }) {
   return <div className="home-advisor ask-home-place">{children}</div>;
 }
 
-function AskBox({ place }: { place: 'home' | 'insights' | 'help' }) {
+function AskBox({ place }: { place: 'home' | 'insights' }) {
   const client = useQueryClient();
   const { status, branchId } = useAskStatus();
   // An answer stops under the top bar, however tall the bar is on this phone.

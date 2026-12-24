@@ -83,7 +83,7 @@ export const SCREEN_CAPABILITY: Partial<Record<RetailScreen, string>> = {
 export const OPENED_BY_OPERATOR: readonly string[] = ['evening_report'];
 
 /** The catalogue management screens (#146); the Catalogue tile opens when any of them may be used. */
-export const CATALOGUE_SCREENS: RetailScreen[] = ['products', 'categories', 'units', 'suppliers', 'buyers', 'labels'];
+export const CATALOGUE_SCREENS: RetailScreen[] = ['products', 'categories', 'units', 'suppliers', 'labels'];
 
 export const TRANSFER = 'retail.stock.transfer';
 /** Take, pack, send, deliver and cancel customer orders, and read their reports (issue #385). */
@@ -421,8 +421,8 @@ export function sellingBranches<B extends { id?: string; stocks_goods?: boolean;
 
 /** The money pages under the phone's Money tab (areas/staff/tabs.tsx): the cash book, then who owes and what is owed. */
 export const MONEY_SCREENS: RetailScreen[] = [
-  'cashSummary', 'banking', 'savings', 'expenses', 'withdrawals', 'advances', 'creditSales', 'creditControl', 'customerAccounts', 'customerAgeing', 'supplierPayables',
-  // Issue #1147: Check mobile money sits under Money with the Cash summary it checks.
+  'cashSummary', 'banking', 'savings', 'expenses', 'withdrawals', 'advances', 'buyers', 'creditSales', 'creditControl', 'supplierPayables',
+  // Issue #1147: Check mobile money sits under Money with the Cash book it checks.
   'momoMatch',
   // Issue #1144: the evening report is the close of the day's money, under Money as the issue asks.
   'eveningReport',
@@ -448,25 +448,16 @@ export function mayAddPacks(me: Pick<Me, 'permissions' | 'module_capabilities'>)
   return capabilityOn(me, 'retail', UNITS) && holds(me, 'retail.catalogue.manage');
 }
 
-/**
- * Issue #1248 (ADR-198): the owner's question in his own words, first under Reports on the Retail page. It opens Business
- * evaluation, whose cards answer it; offered with the screen itself (retail.profit.read).
- */
-export const STOCK_WORTH = {
-  label: 'What my stock is worth',
-  hint: 'What each shop paid for its stock, what it can sell it for, and the profit made so far',
-  path: '/staff/retail/evaluation',
-} as const;
-
 export const SCREENS: { screen: RetailScreen; path: string; label: string; hint: string }[] = [
-  { screen: 'sale', path: '/staff/retail/sale', label: 'Record a sale', hint: 'Sell items and take payment' },
-  { screen: 'creditSales', path: '/staff/retail/credit-sales', label: 'Credit sales', hint: 'Who owes, how much, and by when' },
+  { screen: 'sale', path: '/staff/retail/sale', label: 'Sell', hint: 'Sell items and take payment' },
+  { screen: 'buyers', path: '/staff/retail/catalogue/buyers', label: WORDS.customersWhoOwe, hint: 'Each customer who buys on credit, and what they owe' },
+  { screen: 'creditSales', path: '/staff/retail/credit-sales', label: 'Credit sales', hint: 'Every sale on credit: still owing, overdue or paid' },
   { screen: 'salesHistory', path: '/staff/retail/sales', label: 'All sales', hint: 'Every sale, with filters' },
   { screen: 'orders', path: '/staff/retail/orders', label: 'Orders', hint: 'Orders by WhatsApp, Instagram, Facebook or phone, packed, delivered and paid' },
   { screen: 'ordersReport', path: '/staff/retail/orders-report', label: 'Delivery fees and cancellations', hint: 'Delivery fees taken, and orders cancelled and why' },
   { screen: 'restock', path: '/staff/retail/restock', label: WORDS.buyStock, hint: 'Record stock bought from a supplier' },
   { screen: 'usage', path: '/staff/retail/usage', label: 'Usage and damage', hint: 'Items used or damaged' },
-  { screen: 'stock', path: '/staff/retail/stock', label: 'Stock', hint: 'What is on the shelf' },
+  { screen: 'stock', path: '/staff/retail/stock', label: 'My stock', hint: 'What is on the shelf' },
   { screen: 'pricesAndStock', path: '/staff/retail/prices-and-stock', label: PRICES_AND_STOCK, hint: 'How many you have of each item, and its prices' },
   { screen: 'stocktake', path: '/staff/retail/stocktake', label: WORDS.countStock, hint: 'Count and correct stock' },
   { screen: 'quickAdd', path: '/staff/retail/quick-add', label: 'Quick add', hint: 'An item, its prices and how many you have, in one tap' },
@@ -475,21 +466,22 @@ export const SCREENS: { screen: RetailScreen; path: string; label: string; hint:
   { screen: 'transfers', path: '/staff/retail/transfers', label: 'Stock moves', hint: 'Stock sent between branches' },
   { screen: 'inTransit', path: '/staff/retail/in-transit', label: 'On the way', hint: 'Stock sent and not yet received' },
   { screen: 'valuation', path: '/staff/retail/valuation', label: 'Stock value', hint: 'Stock at buying price and at selling price' },
+  // Issue #1248 (ADR-198): the owner's question in his own words, first under Reports, and since issue #1412 the page's only name.
+  { screen: 'evaluation', path: '/staff/retail/evaluation', label: 'What my stock is worth', hint: 'What each shop paid for its stock, what it can sell it for, and the profit made so far' },
   { screen: 'profit', path: '/staff/retail/profit', label: 'Daily profit', hint: 'Profit per day' },
   { screen: 'eveningReport', path: '/staff/retail/evening-report', label: 'Evening report', hint: 'Every shop\'s day in one look, as sent to WhatsApp' },
   { screen: 'salesAnalysis', path: '/staff/retail/sales-analysis', label: 'Sales analysis', hint: 'Sales by day, shop, item and seller' },
   { screen: 'margins', path: '/staff/retail/margins', label: 'Margins', hint: 'Profit by item, low margins, price changes' },
   { screen: 'stockHealth', path: '/staff/retail/stock-health', label: 'Stock health', hint: 'Days of cover, reorder, dead stock, lost or damaged stock' },
   { screen: 'creditControl', path: '/staff/retail/credit-control', label: 'Credit control', hint: 'Who owes, how late, payments received' },
-  { screen: 'evaluation', path: '/staff/retail/evaluation', label: 'Business evaluation', hint: 'Profit to date and what the stock is worth' },
   { screen: 'controls', path: '/staff/retail/controls', label: 'Controls', hint: 'Sales cancelled, goods taken back, credit written off and prices changed, by shop and person' },
-  { screen: 'catalogue', path: '/staff/retail/catalogue', label: 'Catalogue', hint: 'Items, categories, units, suppliers and customers who owe' },
+  { screen: 'catalogue', path: '/staff/retail/catalogue', label: 'Items and categories', hint: 'Items, categories, units, suppliers and barcode labels' },
   { screen: 'banking', path: '/staff/retail/banking', label: 'Banking', hint: 'Cash banked, and what to expect' },
-  { screen: 'savings', path: '/staff/retail/savings', label: 'Savings', hint: 'Set money aside for the day' },
+  { screen: 'savings', path: '/staff/retail/savings', label: 'Shop savings', hint: "The shop's money set aside each day" },
   { screen: 'expenses', path: '/staff/retail/expenses', label: 'Expenses', hint: 'Money spent, by category' },
   { screen: 'withdrawals', path: '/staff/retail/withdrawals', label: 'Cash withdrawals', hint: 'Cash taken out of the bank' },
   { screen: 'advances', path: '/staff/retail/advances', label: 'Advances', hint: 'Money advanced, and repaid' },
-  { screen: 'cashSummary', path: '/staff/retail/cash-summary', label: 'Cash summary', hint: 'Each shop, each day' },
+  { screen: 'cashSummary', path: '/staff/retail/cash-summary', label: 'Cash book', hint: 'Each shop, each day' },
   { screen: 'momoMatch', path: '/staff/retail/cash-summary/momo', label: 'Check mobile money', hint: 'Match the MoMo or Airtel statement to sales' },
   { screen: 'bankingReport', path: '/staff/retail/banking-report', label: 'Banking report', hint: 'Expected, banked and unbanked' },
   { screen: 'expensesReport', path: '/staff/retail/expenses-report', label: 'Expenses report', hint: 'Spending by category and item' },
@@ -499,7 +491,7 @@ export const SCREENS: { screen: RetailScreen; path: string; label: string; hint:
   { screen: 'customerGroups', path: '/staff/retail/customer-groups', label: 'Customer groups', hint: 'Group customers that share a price list' },
   { screen: 'customerAccounts', path: '/staff/retail/accounts', label: 'Customer accounts', hint: 'Credit limits, statements and payments from customers' },
   { screen: 'customerAgeing', path: '/staff/retail/customer-ageing', label: 'Customer ageing', hint: 'What each customer who owes has to pay, by how late it is' },
-  { screen: 'documents', path: '/staff/retail/documents', label: 'Documents', hint: 'Invoices, delivery notes and quotations, with their numbers' },
+  { screen: 'documents', path: '/staff/retail/documents', label: 'Invoices and delivery notes', hint: 'Invoices, delivery notes and quotations, with their numbers' },
   { screen: 'quotations', path: '/staff/retail/quotations', label: 'Quotations', hint: 'Prices offered to a buyer until a date' },
   { screen: 'returns', path: '/staff/retail/returns', label: 'Customer returns', hint: 'Goods taken back from customers, and their credit notes' },
   { screen: 'purchaseOrders', path: '/staff/retail/purchase-orders', label: 'Purchase orders', hint: 'Order from a supplier, then receive what arrives' },
@@ -530,7 +522,6 @@ export const CATALOGUE_LINKS: { screen: RetailScreen; path: string; label: strin
   { screen: 'categories', path: '/staff/retail/catalogue/categories', label: 'Categories', hint: 'Group your items and add new ones inside a category' },
   { screen: 'units', path: '/staff/retail/catalogue/units', label: 'Units', hint: 'Piece, roll, kilogram and so on' },
   { screen: 'suppliers', path: '/staff/retail/catalogue/suppliers', label: 'Suppliers', hint: 'Who you buy from' },
-  { screen: 'buyers', path: '/staff/retail/catalogue/buyers', label: WORDS.customersWhoOwe, hint: 'Who buys on credit' },
   { screen: 'labels', path: '/staff/retail/catalogue/labels', label: 'Barcode labels', hint: 'Print labels with a barcode for your items' },
 ];
 
@@ -565,7 +556,7 @@ const HOME_GROUP: Record<RetailScreen, RetailHomeGroupId | 'wholesale'> = {
   sale: 'sell', salesHistory: 'sell', orders: 'sell', ordersReport: 'sell', returns: 'sell',
   stock: 'stock', pricesAndStock: 'stock', stocktake: 'stock', usage: 'stock', transfer: 'stock', transfers: 'stock', stockByLocation: 'stock', inTransit: 'stock',
   valuation: 'stock', stockHealth: 'stock', quickAdd: 'stock', catalogue: 'stock',
-  products: 'stock', categories: 'stock', units: 'stock', buyers: 'stock', importer: 'stock', labels: 'stock', shopSetup: 'stock',
+  products: 'stock', categories: 'stock', units: 'stock', buyers: 'money', importer: 'stock', labels: 'stock', shopSetup: 'stock',
   restock: 'buying', supplierPayments: 'buying', suppliers: 'buying',
   savings: 'money', banking: 'money', expenses: 'money', withdrawals: 'money', advances: 'money', cashSummary: 'money', supplierPayables: 'money', creditSales: 'money', creditControl: 'money',
   profit: 'reports', salesAnalysis: 'reports', margins: 'reports', evaluation: 'reports', bankingReport: 'reports', expensesReport: 'reports', eveningReport: 'money',

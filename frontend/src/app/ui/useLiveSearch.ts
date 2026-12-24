@@ -72,6 +72,8 @@ export interface LiveSearchOptions {
    * Referer header); none of the lending screens sets it.
    */
   urlParam?: string;
+  /** The most characters the box takes, when it is not only a search (the question box of Help, issue #1412). */
+  maxLength?: number;
   /** The text the box starts with when there is no `urlParam` (All sales coming back from a sale it opened, issue #933). */
   initialText?: string;
 }
@@ -93,11 +95,11 @@ export interface LiveSearchState {
  * The search state machine, free of React so its timing can be tested with fake timers. Listeners
  * added with `subscribe` are called after every change; `state()` is the same object until then.
  */
-export function createLiveSearch(options: { delayMs?: number; minLength?: number }, initialText: string) {
+export function createLiveSearch(options: { delayMs?: number; minLength?: number; maxLength?: number }, initialText: string) {
   const listeners = new Set<() => void>();
   const delayMs = options.delayMs ?? SEARCH_DELAY_MS;
   const minLength = options.minLength ?? 1;
-  const bounded = (text: string) => text.slice(0, SEARCH_MAX_LENGTH);
+  const bounded = (text: string) => text.slice(0, options.maxLength ?? SEARCH_MAX_LENGTH);
   const derive = (text: string, term: string, page: number): LiveSearchState => {
     const wanted = searchTerm(text, minLength);
     return {
@@ -199,11 +201,11 @@ export interface LiveSearch extends LiveSearchState {
 
 /** The hook every search box uses. See the notes at the top of this file. */
 export function useLiveSearch(options: LiveSearchOptions = {}): LiveSearch {
-  const { delayMs, minLength, urlParam, initialText = '' } = options;
+  const { delayMs, minLength, urlParam, initialText = '', maxLength } = options;
   useViewParam(urlParam);
   const [live] = useState(() =>
     createLiveSearch(
-      { delayMs, minLength },
+      { delayMs, minLength, maxLength },
       (urlParam && typeof window !== 'undefined' ? termFromUrl(window.location.search, urlParam) : '') || initialText,
     ),
   );
@@ -226,7 +228,7 @@ export function useLiveSearch(options: LiveSearchOptions = {}): LiveSearch {
       value: state.text,
       autoComplete: 'off',
       enterKeyHint: 'search',
-      maxLength: SEARCH_MAX_LENGTH,
+      maxLength: maxLength ?? SEARCH_MAX_LENGTH,
       onChange: (e) => live.setText(e.target.value),
       onKeyDown: (e) => {
         if (e.key === 'Escape') {

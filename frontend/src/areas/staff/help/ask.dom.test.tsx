@@ -50,8 +50,10 @@ function show(node: ReactNode, client = new QueryClient({ defaultOptions: { quer
 
 const reply = (over: Partial<AskAnswer>): AskAnswer => ({ source: 'articles', answer: null, cited: null, articles: [], revision: '0123456789abcdef', ...over });
 
+/** Asks in the one box of the page (issue #1412), or in the Ask BMS box of an article. */
 async function askQuestion(text: string) {
-  const box = await screen.findByLabelText(/Your question/);
+  await screen.findByRole('button', { name: 'Ask' });
+  const box = screen.queryByRole('searchbox') ?? screen.getByLabelText(/Your question/);
   fireEvent.change(box, { target: { value: text } });
   fireEvent.click(screen.getByRole('button', { name: 'Ask' }));
 }
@@ -61,7 +63,7 @@ describe('Ask BMS', () => {
     ask.status.mockResolvedValue({ enabled: false, revision: 'r' });
     show(<HowDoIPage />);
     await waitFor(() => expect(ask.status).toHaveBeenCalled());
-    expect(screen.queryByRole('heading', { name: 'Ask BMS' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Ask' })).toBeNull();
     expect(screen.getByLabelText('What do you want to do?')).toBeTruthy();
   });
 
@@ -69,7 +71,7 @@ describe('Ask BMS', () => {
     ask.status.mockRejectedValue(new Error('offline'));
     show(<HowDoIPage />);
     await waitFor(() => expect(ask.status).toHaveBeenCalled());
-    expect(screen.queryByRole('heading', { name: 'Ask BMS' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Ask' })).toBeNull();
   });
 
   it('shows the answer with a link to the article it comes from, and Ask us carries the question', async () => {
@@ -77,7 +79,7 @@ describe('Ask BMS', () => {
     const cited = { id: 'invite-someone', title: 'How do I invite someone to use BMS?' };
     ask.ask.mockResolvedValue(reply({ source: 'model', answer: 'Open Staff, then tap Invite someone.', cited, articles: [cited] }));
     show(<HowDoIPage />);
-    expect(await screen.findByRole('heading', { name: 'Ask BMS' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Ask' })).toBeTruthy();
     await askQuestion('How do I invite a cashier?');
     expect(ask.ask).toHaveBeenCalledWith('How do I invite a cashier?');
     expect((await screen.findByTestId('ask-answer')).textContent).toBe('Open Staff, then tap Invite someone.');
@@ -91,6 +93,28 @@ describe('Ask BMS', () => {
     await waitFor(() =>
       expect(new URL(screen.getByRole('link', { name: 'Ask us' }).getAttribute('href') ?? '', 'http://localhost').searchParams.get('ask')).toBe('count stock'),
     );
+  });
+
+  it('drops an answer when other words are typed, and one that arrives late says which question it was for (issue #1412)', async () => {
+    ask.status.mockResolvedValue({ enabled: true, revision: 'r' });
+    const cited = { id: 'count-stock', title: 'How do I count stock?' };
+    ask.ask.mockResolvedValueOnce(reply({ source: 'model', answer: 'Open Count stock.', cited, articles: [cited] }));
+    show(<HowDoIPage />);
+    await askQuestion('how do I count');
+    expect((await screen.findByTestId('ask-answer')).textContent).toBe('Open Count stock.');
+    expect(screen.queryByText(/^You asked/)).toBeNull();
+    const box = screen.getByRole('searchbox');
+    fireEvent.change(box, { target: { value: 'move stock' } });
+    await waitFor(() => expect(screen.queryByTestId('ask-answer')).toBeNull());
+
+    let answer: (a: AskAnswer) => void = () => undefined;
+    ask.ask.mockReturnValueOnce(new Promise<AskAnswer>((resolve) => { answer = resolve; }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ask' }));
+    await waitFor(() => expect(ask.ask).toHaveBeenLastCalledWith('move stock'));
+    fireEvent.change(box, { target: { value: 'close the day' } });
+    await act(async () => answer(reply({ source: 'model', answer: 'Open Move stock.', cited, articles: [cited] })));
+    expect((await screen.findByTestId('ask-answer')).textContent).toBe('Open Move stock.');
+    expect(screen.getByText('You asked: move stock')).toBeTruthy();
   });
 
   it('says when the job is another role\'s, lists the articles when no answer was written, and says when none matches', async () => {
@@ -138,7 +162,8 @@ describe('Ask BMS', () => {
     // One Ask us: the page's own "Not answered? Ask us" steps aside while this one shows, and comes back for a search.
     expect(screen.getAllByRole('link', { name: 'Ask us' })).toEqual([askUs]);
     fireEvent.change(screen.getByLabelText('What do you want to do?'), { target: { value: 'count stock' } });
-    await waitFor(() => expect(screen.getAllByRole('link', { name: 'Ask us' })).toHaveLength(2));
+    await waitFor(() => expect(screen.getAllByRole('link', { name: 'Ask us' })).toHaveLength(1));
+    expect(await screen.findByText('Not answered?')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('What do you want to do?'), { target: { value: '' } });
     await waitFor(() => expect(screen.getAllByRole('link', { name: 'Ask us' })).toHaveLength(1));
 
@@ -159,6 +184,44 @@ describe('Ask BMS', () => {
     expect(within(list).getByRole('link').getAttribute('href')).toBe('/staff/help/count-stock');
     expect(screen.queryByText(NOT_FOUND)).toBeNull();
     expect(screen.getAllByRole('link', { name: 'Ask us' })).toHaveLength(1);
+  });
+
+  it('has one question box, lists what matches while a person types, and Enter asks with the same words (issue #1412)', async () => {
+    ask.status.mockResolvedValue({ enabled: true, revision: 'r' });
+    const cited = { id: 'count-stock', title: 'How do I count stock?' };
+    ask.ask.mockResolvedValue(reply({ source: 'model', answer: 'Open Count stock.', cited, articles: [cited] }));
+    show(<HowDoIPage />);
+    await screen.findByRole('button', { name: 'Ask' });
+    expect(screen.getAllByRole('searchbox')).toHaveLength(1);
+    expect(screen.queryByRole('textbox')).toBeNull();
+    const box = screen.getByRole('searchbox');
+    fireEvent.change(box, { target: { value: 'count stock' } });
+    expect(await screen.findByRole('list', { name: 'Answers' })).toBeTruthy();
+    expect(ask.ask).not.toHaveBeenCalled();
+    // The key is left to the form, which asks; without Ask BMS the box keeps it to itself, as every search box does.
+    expect(fireEvent.keyDown(box, { key: 'Enter' })).toBe(true);
+    fireEvent.submit(box.closest('form') as HTMLFormElement);
+    expect(await screen.findByTestId('ask-answer')).toBeTruthy();
+    expect(ask.ask).toHaveBeenCalledWith('count stock');
+    // The answer links its own article: the list of matches steps aside, and comes back for other words.
+    expect(screen.queryByRole('list', { name: 'Answers' })).toBeNull();
+    fireEvent.change(box, { target: { value: 'count stock by size' } });
+    expect(await screen.findByRole('list', { name: 'Answers' })).toBeTruthy();
+  });
+
+  it('keeps the words for coming back from an article, out of the address, and still opens an address with ?q=', async () => {
+    ask.status.mockResolvedValue({ enabled: false, revision: 'r' });
+    show(<HowDoIPage />);
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'count stock' } });
+    await screen.findByRole('list', { name: 'Answers' });
+    expect(window.location.href).not.toMatch(/count/);
+    cleanup();
+    show(<HowDoIPage />);
+    expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe('count stock');
+    cleanup();
+    window.history.replaceState({}, '', '/staff/help?q=move%20stock');
+    show(<HowDoIPage />);
+    expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe('move stock');
   });
 
   it('says so when the question cannot be sent, and asks for a question first', async () => {
@@ -189,7 +252,7 @@ describe('Ask us after a not-found answer', () => {
     try {
       act(() => onlineManager.setOnline(false));
       // Offline a question cannot be asked, so the box leaves the page and the page's own Ask us is back.
-      await waitFor(() => expect(screen.queryByRole('heading', { name: 'Ask BMS' })).toBeNull());
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Ask' })).toBeNull());
       expect(screen.getAllByRole('link', { name: 'Ask us' })).toHaveLength(1);
       expect(screen.getByText('Not answered?')).toBeTruthy();
     } finally {
@@ -206,15 +269,15 @@ describe('Ask us after a not-found answer', () => {
     await waitFor(() => expect(ask.ask).toHaveBeenCalled());
     try {
       act(() => onlineManager.setOnline(false));
-      await waitFor(() => expect(screen.queryByRole('heading', { name: 'Ask BMS' })).toBeNull());
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Ask' })).toBeNull());
       await act(async () => answer(reply({ source: 'no_match' })));
       expect(screen.getAllByRole('link', { name: 'Ask us' })).toHaveLength(1);
       expect(screen.getByText('Not answered?')).toBeTruthy();
     } finally {
       act(() => onlineManager.setOnline(true));
     }
-    // Back online, the box is empty and the page keeps its own Ask us.
-    expect(await screen.findByRole('heading', { name: 'Ask BMS' })).toBeTruthy();
+    // Back online, the late answer is not shown and the page keeps its own Ask us.
+    expect(await screen.findByRole('button', { name: 'Ask' })).toBeTruthy();
     expect(screen.queryByText(NOT_FOUND)).toBeNull();
     expect(screen.getAllByRole('link', { name: 'Ask us' })).toHaveLength(1);
     expect(screen.getByText('Not answered?')).toBeTruthy();
@@ -229,13 +292,13 @@ describe('Ask us after a not-found answer', () => {
     await askQuestion('zzqx wvvy');
     await waitFor(() => expect(ask.ask).toHaveBeenCalled());
     act(() => client.setQueryData(ASK_STATUS_KEY, { enabled: false, revision: 'r' }));
-    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Ask BMS' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Ask' })).toBeNull());
     await act(async () => answer(reply({ source: 'no_match' })));
     expect(screen.getAllByRole('link', { name: 'Ask us' })).toHaveLength(1);
     expect(screen.getByText('Not answered?')).toBeTruthy();
-    // Turned back on, the box is empty and the page keeps its own Ask us.
+    // Turned back on, the late answer is not shown and the page keeps its own Ask us.
     act(() => client.setQueryData(ASK_STATUS_KEY, { enabled: true, revision: 'r' }));
-    expect(await screen.findByRole('heading', { name: 'Ask BMS' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Ask' })).toBeTruthy();
     expect(screen.queryByText(NOT_FOUND)).toBeNull();
     expect(screen.getAllByRole('link', { name: 'Ask us' })).toHaveLength(1);
     expect(screen.getByText('Not answered?')).toBeTruthy();
@@ -251,21 +314,21 @@ describe('Ask us after a not-found answer', () => {
     expect(screen.getAllByRole('link', { name: 'Ask us' })).toHaveLength(1);
     expect(screen.queryByText('Not answered?')).toBeNull();
     act(() => client.setQueryData(ASK_STATUS_KEY, { enabled: false, revision: 'r' }));
-    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Ask BMS' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Ask' })).toBeNull());
     expect(screen.getAllByRole('link', { name: 'Ask us' })).toHaveLength(1);
     expect(screen.getByText('Not answered?')).toBeTruthy();
   });
 
   it('keeps the not-found line when only spaces are added to the same question', async () => {
     await notFoundShown();
-    fireEvent.change(screen.getByLabelText(/Your question/), { target: { value: 'zzqx wvvy ' } });
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'zzqx wvvy ' } });
     expect(screen.getByText(NOT_FOUND)).toBeTruthy();
     expect(screen.getAllByRole('link', { name: 'Ask us' })).toHaveLength(1);
   });
 
   it('clears the not-found line when a new question is typed', async () => {
     await notFoundShown();
-    fireEvent.change(screen.getByLabelText(/Your question/), { target: { value: 'zzqx wvvy count' } });
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'zzqx wvvy count' } });
     await waitFor(() => expect(screen.queryByText(NOT_FOUND)).toBeNull());
     expect(screen.getAllByRole('link', { name: 'Ask us' })).toHaveLength(1);
     expect(screen.getByText('Not answered?')).toBeTruthy();

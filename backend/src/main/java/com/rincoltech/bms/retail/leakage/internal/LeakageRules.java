@@ -764,8 +764,8 @@ final class LeakageRules {
             case "seller_discounts" -> "Next: agree how much may be taken off a price without asking you.";
             case "seller_late_voids" -> "Next: look at these cancelled sales and the reason given for each.";
             case "seller_returns" -> "Next: look at these returns and the reason given for each.";
-            case "cash_not_banked" -> "Next: count the cash in the shop against the Cash summary.";
-            case "cash_below_zero" -> "Next: open the Cash summary.";
+            case "cash_not_banked" -> "Next: count the cash in the shop against the Cash book.";
+            case "cash_below_zero" -> "Next: open the Cash book.";
             case NO_BANKINGS -> "Next: record each banking, so the cash book can show what is left.";
             case "stock_used_rising" -> "Next: write down who takes stock for own use, and what for.";
             case "stock_damaged_rising" -> "Next: check how this stock is stored and moved.";

@@ -104,7 +104,7 @@ export function InviteScreen() {
       {branches.isError && <p role="alert" className="alert alert-warning">The branches could not be loaded, so you can only choose every branch.</p>}
       <form
         className="rt-card form-stack"
-        aria-label="Invite a staff user"
+        aria-label="Invite someone"
         noValidate
         onSubmit={(e) => {
           e.preventDefault();

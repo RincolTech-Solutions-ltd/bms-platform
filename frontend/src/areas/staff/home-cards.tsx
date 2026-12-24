@@ -190,7 +190,7 @@ function TakingsCard({ home }: { home: Summary }) {
       title="Takings today"
       home={home}
       tour="home-shop-today"
-      link={<Link className="link-row" to="/staff/retail/cash-summary">Open the cash summary<RowChevron /></Link>}
+      link={<Link className="link-row" to="/staff/retail/cash-summary">Open the cash book<RowChevron /></Link>}
     >
       {() => (
         <>
@@ -363,12 +363,13 @@ export function HomeCards() {
   // Loans to watch (issue #1154): the owner's and the lending report readers', here until the lending performance page holds it.
   const watch = parts.loans && (me.permissions ?? []).includes('lending.reports.portfolio') && branch !== null;
   // A lender's morning brief comes first (issue #1377): the few things to do today, before the figures. It reads the Insights figures.
-  const morning = canUseAdvisor(me) && showInsights(me);
-  if (!shop && !lendingCard && !brief && !watch && !morning) return null;
+  const asks = canUseAdvisor(me);
+  const morning = asks && showInsights(me);
+  if (!shop && !lendingCard && !brief && !watch && !asks) return null;
   return (
     <section className="home-cards" aria-label="Your business today">
-      {/* Issue #1393: one line on top, what the owner wants to know now. Nothing is drawn where it is not offered. */}
-      {morning && <AskBusiness place="home" />}
+      {/* Issue #1393: one line on top, what the owner wants to know now. Nothing is drawn where it is not offered. This and Insights are its homes; Help links it (issue #1412). */}
+      {asks && <AskBusiness place="home" />}
       {morning && <div className="home-advisor"><MorningBriefCard branchIds={branchFilter(branch)} ready={branch !== null} /></div>}
       {brief && <RetailAdvisorCard />}
       {shop && <ShopCards parts={parts} />}

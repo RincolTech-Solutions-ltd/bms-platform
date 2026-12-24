@@ -20,7 +20,7 @@ export default {
       async run(d) {
         await d.pause(900);
         await menu(d, 'Supplier credit notes');
-        await d.tap(d.page.getByRole('link', { name: 'New credit note' }).or(d.page.getByRole('button', { name: 'New credit note' })).first());
+        await d.tap(d.page.getByRole('link', { name: 'New supplier credit note' }).or(d.page.getByRole('button', { name: 'New supplier credit note' })).first());
       },
     },
     {

@@ -704,7 +704,7 @@ describe('adding an item quickly (issue #632)', () => {
   const QUICK = 'add-an-item-quickly';
   // The code of the screens each part walks through (its steps in order, then its notes).
   const PARTS = [
-    ['areas/staff/menu.tsx', 'areas/staff/tabs.tsx', 'areas/staff/retail/first-items.tsx'],
+    ['areas/staff/menu.tsx', 'areas/staff/tabs.tsx', 'areas/staff/retail/permissions.ts', 'areas/staff/retail/first-items.tsx'],
     ['areas/staff/retail/quick-add.tsx', 'app/glossary.ts'],
     // Issue #1161: each shop's box and Paid with.
     ['areas/staff/retail/quick-add.tsx'],

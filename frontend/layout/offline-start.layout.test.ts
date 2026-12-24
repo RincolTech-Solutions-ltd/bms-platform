@@ -44,7 +44,7 @@ async function go(page: Page, to: string): Promise<void> {
   }, to);
 }
 
-const sellScreen = (page: Page) => page.getByRole('heading', { name: 'Record a sale', level: 1 });
+const sellScreen = (page: Page) => page.getByRole('heading', { name: 'Sell', level: 1 });
 const savedSales = (page: Page) => page.getByText(SAVED_SALES).first();
 
 /** Brief item 3: on the real Sell screen, builds a cash sale from the item the first online visit saved to this device

@@ -6,7 +6,7 @@ import type { Tour } from './model';
 export const findSignInPage: Tour = {
   id: 'page-find-sign-in',
   version: 1,
-  title: 'This page: find your sign-in page',
+  title: 'This page: Find your sign-in page',
   audience: () => true,
   autoStart: false,
   page: '/find-sign-in',

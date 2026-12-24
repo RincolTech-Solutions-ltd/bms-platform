@@ -15,7 +15,6 @@ export const ordersPage: Tour = {
   id: 'page-orders',
   // Version 2: on a phone the steps are chips under the search and a tap opens the order (issue #1402).
   version: 2,
-  title: 'This page: orders',
   audience: (me) => held(me, ORDERS),
   autoStart: false,
   page: '/staff/retail/orders',
@@ -31,7 +30,6 @@ export const ordersPage: Tour = {
 export const orderPage: Tour = {
   id: 'page-order',
   version: 2,
-  title: 'This page: one order',
   audience: (me) => held(me, ORDERS),
   autoStart: false,
   page: '/staff/retail/orders/$orderId',
@@ -46,7 +44,6 @@ export const orderPage: Tour = {
 export const ordersReportPage: Tour = {
   id: 'page-orders-report',
   version: 1,
-  title: 'This page: delivery fees and cancellations',
   audience: (me) => held(me, ORDERS),
   autoStart: false,
   page: '/staff/retail/orders-report',

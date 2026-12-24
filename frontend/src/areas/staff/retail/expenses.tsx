@@ -156,7 +156,7 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel, 
     <form {...form} onSubmit={(e) => { e.preventDefault(); if (!blocked) save.mutate(); }}>
       {editOffline ? <EditNeedsInternet /> : entries.offlineMode && <OfflineFormNote what="expense" />}
       <DateField id="expense-date" label="Date" entry={entry} value={entry.day} chosen={draft.date} reason={draft.dateReason} onChange={(date) => update({ date })} onReason={(dateReason) => update({ dateReason })} />
-      {!entries.offlineMode && entry.earlier && <p><ScreenLink screen="cashSummary" to="/staff/retail/cash-summary" search={{ day: entry.day }}>Cash summary for {showDate(entry.day)}</ScreenLink></p>}
+      {!entries.offlineMode && entry.earlier && <p><ScreenLink screen="cashSummary" to="/staff/retail/cash-summary" search={{ day: entry.day }}>Cash book for {showDate(entry.day)}</ScreenLink></p>}
 
       {showsEmptyChoice(categories, categories.data && activeCategories(list)) ? (
         <EmptyChoice id="expense-category" label="Category" load={categories} text="No expense categories yet." ask="Ask the owner to add expense categories first."
@@ -466,7 +466,7 @@ function NewExpense() {
             <BranchLink branchId={branchId}>{branchName}</BranchLink>, {showDate(saved.business_date)}: {saved.category_name} / {saved.item_name}, <strong><Amounts>{money(saved.amount_minor ?? 0)}</Amounts></strong>{paidFromWords(saved.paid_from) && ` ${paidFromWords(saved.paid_from)}`}
             {saved.party_name ? `, for ${saved.party_name}` : ''}.
           </p>
-          <p><ScreenLink screen="cashSummary" to="/staff/retail/cash-summary" search={{ day: saved.business_date ?? '' }}>Cash summary for {showDate(saved.business_date)}</ScreenLink></p>
+          <p><ScreenLink screen="cashSummary" to="/staff/retail/cash-summary" search={{ day: saved.business_date ?? '' }}>Cash book for {showDate(saved.business_date)}</ScreenLink></p>
         </Saved>
       ) : (
         <ExpenseForm key={`${branchId}-${round}`} branchId={branchId} onSaved={setSaved} onDone={leave} onWaiting={(amount) => { setWaiting(amount); show('Sent for approval.', 'info'); }} />

@@ -209,7 +209,7 @@ describe('the invite form', () => {
     const button = screen.getByRole('button', { name: 'Invite' });
     fireEvent.click(button);
     fireEvent.click(button);
-    fireEvent.submit(screen.getByRole('form', { name: 'Invite a staff user' }));
+    fireEvent.submit(screen.getByRole('form', { name: 'Invite someone' }));
     expect(api.invite).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('button', { name: 'Invite' }).getAttribute('aria-busy')).toBe('true');
     finish({ user: { full_name: 'Test Cashier 05' }, invitation: { url: LINK, expires_at: '2026-10-22T10:00:00Z' } });

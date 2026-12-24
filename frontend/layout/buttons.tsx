@@ -61,7 +61,7 @@ const listed = { pages: [{ items: [item, { ...item, id: 'p2', code: 'BL-1', desc
 for (const at of ['', branch]) for (const unit of ['', 'u1']) client.setQueryData(['retail', 'catalogue', 'products', '', '', unit, 'active', at], listed);
 
 const SCREENS: Record<string, { path: string; body: ReactNode }> = {
-  sell: { path: '/staff/retail/sale', body: <Gate screen="sale" title="Record a sale"><SaleForm branchId={branch} /></Gate> },
+  sell: { path: '/staff/retail/sale', body: <Gate screen="sale" title="Sell"><SaleForm branchId={branch} /></Gate> },
   stock: { path: '/staff/retail/stock', body: <Gate screen="stock" title="My stock">{window.matchMedia('(max-width: 719px)').matches ? <StockLines data={rows} showCost correctable={{ branchId: branch }} /> : <StockTable rows={rows} showCost correctable={{ branchId: branch }} />}</Gate> },
   buy: { path: '/staff/retail/restock', body: <Gate screen="restock" title="Buy stock"><RestockForm draftName="layout-buy" initial={purchase} /></Gate> },
   money: { path: '/staff/money', body: <MoneyPage /> },

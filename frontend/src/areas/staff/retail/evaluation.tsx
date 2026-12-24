@@ -226,10 +226,10 @@ export function EvaluationPage() {
     document.getElementById('profit-drill')?.scrollIntoView?.({ block: 'start' });
   };
   return (
-    <Gate screen="evaluation" title="Business evaluation" wide>
+    <Gate screen="evaluation" title="What my stock is worth" wide>
       <PeriodPicker from={range.from} to={range.to} maxDays={MAX_RANGE_DAYS} tour="evaluation-range" onChange={setRange} />
       <div data-tour="evaluation-results">
-        {summary.isPending && <SkeletonList label="Loading business evaluation" />}
+        {summary.isPending && <SkeletonList label="Loading what my stock is worth" />}
         <Problem error={summary.error} />
         {summary.data && <EvaluationCards data={summary.data} nameOf={nameOf} scoped={scoped} onDrill={openDrill} />}
         <ExplainProfit from={range.from} to={range.to} />

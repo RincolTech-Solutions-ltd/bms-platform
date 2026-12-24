@@ -34,17 +34,18 @@ const page = (role: 'sales' | 'admin', node: ReactElement, permissions?: string[
 const bulb: Product = { id: 'p1', code: 'P003', description: 'LED bulb 9W screw', category: 'Lighting', unit: 'piece', sell_minor: 6000, cost_minor: 3500, active: true, version: 3 };
 
 describe('catalogue permission gating', () => {
-  it('shows the Catalogue tile only to a session that holds a catalogue permission', () => {
+  it('shows the Items and categories tile only to a session that holds a catalogue permission', () => {
     expect(screensFor(mockMe('admin')).map((s) => s.screen)).toContain('catalogue');
     expect(screensFor({ permissions: ['retail.sale.create', 'retail.stock.read'] }).map((s) => s.screen)).not.toContain('catalogue');
   });
 
-  it('gives a sales user only Credit buyers, and an admin every screen', () => {
+  it('gives a sales user none of the item pages, only the customers who owe, and an admin every screen', () => {
     const sales = mockMe('sales');
     const open = CATALOGUE_LINKS.filter((l) => canUse(sales, l.screen)).map((l) => l.screen);
-    expect(open).toEqual(['buyers']);
+    expect(open).toEqual([]);
+    expect(canUse(sales, 'buyers')).toBe(true);
     expect(CATALOGUE_LINKS.every((l) => canUse(mockMe('admin'), l.screen))).toBe(true);
-    expect(catalogueLinksFor(sales).map((l) => l.label)).toEqual(['Customers who owe']);
+    expect(catalogueLinksFor(sales)).toEqual([]);
   });
 
   it('refuses the item screens to a user without retail.catalogue.manage', () => {

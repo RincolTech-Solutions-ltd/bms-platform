@@ -125,7 +125,7 @@ describe.each([360, 390, 412])('the one-row bar at %ipx wide', (width) => {
       }
       await page.locator('.top-menu-button').click();
       const panel = page.locator('.top-menu-panel');
-      for (const item of [panel.getByRole('button', { name: 'Refresh' }), panel.getByRole('button', { name: 'Find a screen' }), panel.getByRole('link', { name: /^Ask BMS/ })]) {
+      for (const item of [panel.getByRole('button', { name: 'Refresh' }), panel.getByRole('button', { name: 'Find a screen' }), panel.getByRole('link', { name: /^How do I\.\.\.\?/ })]) {
         const box = (await item.boundingBox()) as Box;
         expect(box.height).toBeGreaterThanOrEqual(48);
         expect(box.x).toBeGreaterThanOrEqual(0);
@@ -139,10 +139,10 @@ describe.each([360, 390, 412])('the one-row bar at %ipx wide', (width) => {
 // The sidebar takes 264px of a laptop, so 720px is the bar's tightest width: every control is inside it there too, as its icon.
 describe.each([720, 1000, 1150])('the bar of a laptop at %ipx wide', (width) => {
   it.each([
-    ['on', '1', 'Ask BMS, New', 'online', 0],
-    ['off', '0', 'How do I?, New', 'online', 0],
-    ['on', '1', 'Ask BMS, New', 'syncing', 3],
-    ['off', '0', 'How do I?, New', 'offline', 3],
+    ['on', '1', 'How do I...?, New', 'online', 0],
+    ['off', '0', 'How do I...?, New', 'online', 0],
+    ['on', '1', 'How do I...?, New', 'syncing', 3],
+    ['off', '0', 'How do I...?, New', 'offline', 3],
   ] as const)('has Refresh, Search and Ask, with Ask BMS %s (%s), named %s, %s with %i waiting', async (_state, ask, name, sync, waiting) => {
     const page = await browser.newPage({ viewport: { width, height: 800 } });
     const button = page.locator('.staff-bar-top .ask-open');

@@ -449,6 +449,16 @@
   white-space: nowrap;
 }
 
+/* On More the whole name stands, on as many lines as it needs, in line with the person's (issue #1412). */
+.more-account .current-shop {
+  padding: 0;
+}
+
+.more-account .current-shop-name {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
 /*
  * The phone side menu (components/side-menu.tsx, issue #455): below 720px a menu button at the top left of the staff bar opens a
  * drawer from the left, 85% of the width and at most 320px, over a dimmed backdrop. It keeps clear of the iPhone notch and home

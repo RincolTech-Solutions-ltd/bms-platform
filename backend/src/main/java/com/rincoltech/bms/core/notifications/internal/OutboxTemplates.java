@@ -855,7 +855,7 @@ class OutboxTemplates {
                     "retail.leakage_weekly",
                     new Template(
                             "Where money is leaking",
-                            "{count_words} to look at this week. Open Business evaluation to see the figures.")));
+                            "{count_words} to look at this week. Open What my stock is worth to see the figures.")));
 
     // WhatsApp (issue #1144, ADR-170): the caption the relay sends with a row's picture. The text is built by the
     // vertical

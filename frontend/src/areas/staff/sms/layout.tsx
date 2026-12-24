@@ -14,15 +14,15 @@ export function SmsShell({ children }: { children: ReactNode }) {
   if (!showSms(me)) {
     return (
       <main className="rt ln small-title">
-        <h1>Text messages (SMS)</h1>
+        <h1>Text messages</h1>
         <NoAccess />
       </main>
     );
   }
   return (
     <main className="rt ln small-title">
-      <h1>Text messages (SMS)</h1>
-      <nav className="sv-nav" aria-label="SMS pages">
+      <h1>Text messages</h1>
+      <nav className="sv-nav" aria-label="Text message pages">
         <Link to="/staff/sms" activeOptions={{ exact: true }}>Settings</Link>
         <Link to="/staff/sms/wording">Wording</Link>
         <Link to="/staff/sms/opt-outs">Opt-outs</Link>

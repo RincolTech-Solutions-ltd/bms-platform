@@ -177,7 +177,7 @@ describe('feature search (issue #551)', () => {
       expect(options(), term).toEqual([]);
     }
     await typeIn('sell');
-    expect(options()).toContain('Record a sale');
+    expect(options()).toContain('Sell');
   });
 
   it('never shows a synonym: a banned word typed finds the screen under its glossary name only', async () => {

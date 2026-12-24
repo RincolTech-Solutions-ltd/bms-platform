@@ -23,7 +23,6 @@ const held = (me: Me, permission: string) => (me.permissions ?? []).includes(per
 export const membersPage: Tour = {
   id: 'page-members',
   version: 1,
-  title: 'This page: members',
   audience: (me) => held(me, MEMBERS_READ),
   autoStart: false,
   page: '/staff/lending/members',
@@ -58,7 +57,6 @@ export const newMemberPage: Tour = {
   id: 'page-member-new',
   // Version 2 says a member is Waiting to be checked only once every detail, the ID photo too, is added (issue #155).
   version: 2,
-  title: 'This page: add a member',
   audience: (me) => held(me, MEMBERS_CREATE),
   autoStart: false,
   page: '/staff/lending/members/new',
@@ -98,7 +96,6 @@ export const memberPage: Tour = {
   id: 'page-member',
   // Version 2 says the details reach the check only once all of them, the photo of the ID too, are added (issue #155).
   version: 2,
-  title: 'This page: one member',
   audience: (me) => held(me, MEMBERS_READ),
   autoStart: false,
   page: '/staff/lending/members/$memberId',
@@ -157,7 +154,6 @@ export const memberPage: Tour = {
 export const collateralListPage: Tour = {
   id: 'page-collateral',
   version: 1,
-  title: 'This page: collateral',
   audience: (me) => held(me, COLLATERAL_READ),
   autoStart: false,
   page: '/staff/lending/collateral',
@@ -184,7 +180,6 @@ export const collateralListPage: Tour = {
 export const newCollateralPage: Tour = {
   id: 'page-collateral-new',
   version: 1,
-  title: 'This page: register collateral',
   audience: (me) => held(me, COLLATERAL_MANAGE),
   autoStart: false,
   page: '/staff/lending/collateral/new',
@@ -216,7 +211,6 @@ export const newCollateralPage: Tour = {
 export const collateralItemPage: Tour = {
   id: 'page-collateral-item',
   version: 1,
-  title: 'This page: one item',
   audience: (me) => held(me, COLLATERAL_READ),
   autoStart: false,
   page: '/staff/lending/collateral/$collateralId',

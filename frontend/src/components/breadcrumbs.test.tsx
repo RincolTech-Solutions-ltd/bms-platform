@@ -106,18 +106,16 @@ describe('the route table', () => {
   it('gives every staff screen a label, so every screen has a trail', () => {
     expect(routes.length).toBeGreaterThan(40);
     for (const [path, route] of routes) {
-      // The index routes (/staff/, /staff/retail/, /staff/lending/) are drawn under their parent's label.
-      if (path.endsWith('/') ) continue;
       expect(route.options.staticData?.crumb, path).toBeTruthy();
     }
   });
 
-  it('writes the trail of the stock screen as Home, Retail, Stock', async () => {
+  it('writes the trail of the stock screen as Home, Retail, My stock', async () => {
     const router = memory('/staff/retail/stock');
     await router.load();
     const out = renderToStaticMarkup(<RouterContextProvider router={router}><StaffBreadcrumbs /></RouterContextProvider>);
     const names = [...out.matchAll(/<span class="crumb-text">([^<]*)<\/span>|aria-current="page"[^>]*>([^<]*)</g)].map((m) => m[1] ?? m[2]);
-    expect(names).toEqual(['Home', 'Retail', 'Stock']);
+    expect(names).toEqual(['Home', 'Retail', 'My stock']);
   });
 
   it('writes a detail screen as its parent and the generic label until the entity is loaded', async () => {
@@ -126,6 +124,12 @@ describe('the route table', () => {
     const out = renderToStaticMarkup(<RouterContextProvider router={router}><StaffBreadcrumbs /></RouterContextProvider>);
     expect(out).toContain('aria-current="page" title="Loan">Loan<');
     expect(out).toContain('href="/staff/lending"');
+  });
+
+  it('ends the trail of a section\'s first page in the name of that page: Lending opens on Loans (issue #1412)', async () => {
+    const router = memory('/staff/lending');
+    await router.load();
+    expect(renderToStaticMarkup(<RouterContextProvider router={router}><StaffBreadcrumbs /></RouterContextProvider>)).toContain('aria-current="page" title="Loans">Loans<');
   });
 
   it('draws no trail on the staff home', async () => {
