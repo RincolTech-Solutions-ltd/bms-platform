@@ -6,7 +6,7 @@ import { openLayout, settle } from './open';
 import { checkScroll, measure, open, scrollTo } from './stock-list-checks';
 
 // My stock on a phone (issue #1395, ADR-216): the list on the first screen under one row on top, and the measures the issue sets at
-// 412 by 915 and 393 by 760: at least 7 whole items when it opens, at least 9 after scrolling, at most 100px fixed then, headings
+// 412 by 915 and 393 by 760: at least 7 whole items when it opens (6 at 393 by 760 with a notice over them, issue #1505), at least 9 after scrolling, at most 100px fixed then, headings
 // included. 360 by 640 is measured too. The shop on screen is still named after a scroll, no gap opens and no line moves in the page,
 // a person who asks for reduced motion sees nothing slide, and the keyboard never lands under a bar. With LAYOUT_SHOTS=1 it saves the
 // pictures of the pull request in docs/ui/phone-list-1395.

@@ -423,6 +423,7 @@ function ApplicationScreen() {
   const [form, setForm] = useState<ActivateForm | null>(null);
   const [problems, setProblems] = useState<Problems>({});
   const [result, setResult] = useState<ActivationResult | null>(null);
+  const reference = query.data?.application?.reference;
 
   useEffect(() => {
     if (query.data && form === null) setForm(activateFormFrom(query.data));
@@ -468,7 +469,7 @@ function ApplicationScreen() {
       <p>
         <Link to="/platform">Back to applications</Link>
       </p>
-      <PageTitle title={`Application ${query.data?.application?.reference}`} />
+      <PageTitle title={reference ? `Application ${reference}` : 'Application'} />
       {query.isPending && <p role="status" className="loading">Loading</p>}
       {query.isError && (
         <p role="alert" className="alert alert-danger">

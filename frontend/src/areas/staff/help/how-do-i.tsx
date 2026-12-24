@@ -26,8 +26,13 @@ export function HelpItems({ pathname, me, sheet = false }: { pathname: string; m
   const article = inHelp ? undefined : articleForScreen(pathname, me);
   const name = ask && !inHelp ? screenNameOf(pathname, me, sells) : null;
   const words = !sheet ? HELP_NAME : ask ? 'Ask a question or find an answer' : 'Find an answer';
+  // On the help page already, the address does not change, so the page would not hear it: the cursor goes to the question box from here,
+  // once the sheet or the menu has closed and given the focus back (issue #1505).
+  const askAgain = () => {
+    if (pathname.replace(/\/$/, '') === '/staff/help') requestAnimationFrame(() => document.getElementById('help-q')?.focus());
+  };
   const page = (
-    <Link to="/staff/help" hash="ask" className="btn btn-ghost top-menu-item" aria-label={fresh ? `${words}, New` : words} data-tour={sheet ? 'help-how-do-i' : undefined}>
+    <Link to="/staff/help" hash="ask" onClick={askAgain} className="btn btn-ghost top-menu-item" aria-label={fresh ? `${words}, New` : words} data-tour={sheet ? 'help-how-do-i' : undefined}>
       {icons.ask}
       {words}
       <NewDot feature={HELP_FEATURE} />
@@ -60,7 +65,7 @@ const HELP_PAGES = ['/staff/help', '/staff/feedback'];
  * (issue #1412), and opens a sheet under that name with every way to help: ask a question or find an answer, how this page works, ask
  * about this screen, show me this page, take the tour, and send feedback. It carries the help page's New dot, said as ", New" in its
  * name, until the person has opened that page once, and is lit on the help and feedback pages, which no row of the menu opens. Below
- * 1000px only its icon shows, beside the sidebar; its name stays.
+ * 1100px only its icon shows, beside the sidebar; its name stays.
  */
 export function HelpButton({ me }: { me: Me }) {
   const pathname = useRouterState({ select: (state) => state.location.pathname });

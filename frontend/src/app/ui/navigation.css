@@ -80,6 +80,7 @@
 .staff-bar-trail {
   flex: 1 1 0;
   min-width: 0;
+  container-type: inline-size;
 }
 
 .staff-bar-trail > .breadcrumbs {
@@ -90,8 +91,26 @@
   flex-wrap: nowrap;
 }
 
-.staff-bar-trail > .breadcrumbs li:not(:last-child) {
-  flex: 0 1 auto;
+/* With no room for the whole trail, only the page above and this page: names that can be read, not four that cannot. */
+@container (max-width: 21rem) {
+  .staff-bar-trail > .breadcrumbs li:not(.crumb-parent, :last-child) {
+    display: none;
+  }
+
+  .staff-bar-trail > .breadcrumbs li.crumb-parent::before {
+    content: none;
+  }
+}
+
+/* The narrowest window beside the sidebar has room for one name: the page above, since the title under the bar names this page. */
+@container (max-width: 8rem) {
+  .staff-bar-trail > .breadcrumbs li:last-child {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
 }
 
 @media (min-width: 720px) {
@@ -392,15 +411,15 @@
 }
 
 /* Beside the 264px sidebar the bar of a small window or a tablet has no room for every word, and the page clips what runs over (review
-   of #1495): below 1150px it leaves out how old the figures are, below 1000px each control is its icon, the sync sign its dot and the
-   number waiting. The names stay. */
-@media (min-width: 720px) and (max-width: 1149px) {
+   of #1495): below 1250px it leaves out how old the figures are, below 1100px each control is its icon, the sync sign its dot and the
+   number waiting. The names stay, and the breadcrumbs get the room (issue #1505). */
+@media (min-width: 720px) and (max-width: 1249px) {
   .staff-bar-top .refresh-status {
     display: none;
   }
 }
 
-@media (min-width: 720px) and (max-width: 999px) {
+@media (min-width: 720px) and (max-width: 1099px) {
   .staff-bar-top :is(.refresh-label, .help-open-word, .sync-word, .sync-short, .sync-long) {
     display: none;
   }
@@ -686,10 +705,28 @@ img.menu-shop-logo {
   outline-offset: 2px;
 }
 
+/* A long name takes a second line and its code never gives way: two shops may differ only at the end (issue #1505). */
 .menu-shop-branch-name {
+  display: flex;
+  align-items: flex-end;
+  min-width: 0;
+  line-height: var(--leading-tight);
+}
+
+.menu-shop-branch-words {
+  display: -webkit-box;
+  min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.menu-shop-branch-code {
+  flex: none;
+  max-width: 50%;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 .menu-shop-chevron {
@@ -979,6 +1016,14 @@ img.menu-shop-logo {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+/* A link is a flex box, where a cut needs its own box to show the ellipsis (issue #1505). */
+.breadcrumbs .crumb-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .breadcrumbs a,

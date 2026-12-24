@@ -224,7 +224,7 @@ export function initials(name: string): string {
  * tile holds the logo's place and no name shows until the business's own arrives. Then the business name and the person's role,
  * and under them, on a row of
  * its own so nothing is cut off, the branch in use, which switches branch when there is more than one to choose (a native select
- * laid over it, as in the top bar's title). From 720px the sidebar is the only place the business and the branch show; `tour` is
+ * laid over it, as in the top bar's title). A long name takes two lines and its code always shows. From 720px the sidebar is the only place the business and the branch show; `tour` is
  * then the branch step's anchor, on the branch row, or on the whole top for a session with no branch to show.
  */
 export function MenuShop({ me, branch, role, onChoose, tour }: { me: Me; branch: string | null; role: string; onChoose: (selection: string) => void; tour?: string }) {
@@ -236,6 +236,10 @@ export function MenuShop({ me, branch, role, onChoose, tour }: { me: Me; branch:
   const always = alwaysCovers(me, path, useSaid(path));
   const choices = always ? 0 : branches.length + (me.all_branches ? 1 : 0);
   const name = always ?? (active ? branchLabel(active) : branch === ALL_BRANCHES ? allOf(placesWord(me)) : choices > 1 ? 'Choose a branch' : '');
+  // Two shops often differ only at the end, so the code has a place of its own and is never what a long name loses (issue #1505).
+  const ending = ` (${(active?.code ?? '').trim()})`;
+  const code = !always && active && name.endsWith(ending) ? ending : '';
+  const words = code ? name.slice(0, -code.length) : name;
   return (
     <div className="menu-shop" data-tour={name ? undefined : tour}>
       {loading ? (
@@ -253,10 +257,15 @@ export function MenuShop({ me, branch, role, onChoose, tour }: { me: Me; branch:
       </span>
       {name && (
         <span className="menu-shop-branch" data-tour={tour}>
-          <span className="menu-shop-branch-name">{name}</span>
+          <span className="menu-shop-branch-name" title={name}>
+            <span className="menu-shop-branch-words">{words}</span>
+            {code && <span className="menu-shop-branch-code">{code}</span>}
+          </span>
           {choices > 1 && <span className="menu-shop-chevron" aria-hidden="true">{icons.chevron}</span>}
           {choices > 1 && (
-            <select className="menu-shop-select" aria-label="Switch branch" value={branch ?? ''} onChange={(e) => onChoose(e.target.value)}>
+            <select className="menu-shop-select" aria-label="Switch branch" value={active || branch === ALL_BRANCHES ? (branch ?? '') : ''} onChange={(e) => onChoose(e.target.value)}>
+              {/* With no valid branch the picker must not show the first one as chosen: choosing it would change nothing. */}
+              {!active && branch !== ALL_BRANCHES && <option value="">Choose a branch</option>}
               <BranchOptions me={me} />
             </select>
           )}
