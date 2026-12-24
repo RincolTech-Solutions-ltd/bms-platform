@@ -12,7 +12,8 @@ import { reloadOnce } from './app/stale-app';
 import { hasUnsavedWork } from './app/unsaved-work';
 import { startOfflineSaving } from './offline/ready';
 import { keepEveningLink } from './auth/evening-link';
-import { onPersonLeft } from './auth/session';
+import { onPersonLeft, refreshing } from './auth/session';
+import { liftCover } from './app/update-cover';
 import './app/theme.css';
 import './app/ui/index.css';
 
@@ -38,9 +39,12 @@ registerSW({
 });
 // Chrome on an iPhone has no service worker: there the server is asked for its build, and a plain reload gets the new one (#1425).
 startWithoutWorker();
-startAutoUpdate();
+startAutoUpdate(refreshing);
 // The app saves itself on the phone for a start with the data off, and asks to keep that storage once installed (#1053, ADR-150).
 startOfflineSaving();
+
+// Loaded again for a new version: the cover stays until this screen has its figures (#1519).
+liftCover(() => router.state.status === 'idle' && queryClient.isFetching() === 0);
 
 // Vite reports a screen file it could not preload (a deploy replaced it). With nothing unsaved, load the new app once, as
 // before. With a cart or a form in progress, never reload by itself (#1031): show the plain notice instead, and leave the

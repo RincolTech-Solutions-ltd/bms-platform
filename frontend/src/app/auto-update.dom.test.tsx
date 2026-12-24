@@ -107,7 +107,7 @@ describe('the notice that a new version is ready, and the three safe moments (#1
     vi.useFakeTimers();
     const { AutoUpdateLayer, updater } = await import('./auto-update');
     render(<AutoUpdateLayer />);
-    act(() => updater.workerChanged());
+    act(() => (updater.activity(), updater.workerChanged()));
     expect(screen.getByText('A new version is ready. It starts when you are not busy.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Update now' })).toBeTruthy();
     await act(async () => {
@@ -116,15 +116,15 @@ describe('the notice that a new version is ready, and the three safe moments (#1
     expect(screen.getByText('A new version is ready. It starts when you are not busy.')).toBeTruthy();
   });
 
-  it('the dark toast "Updating the app…" still shows right before it reloads, once a safe moment comes', async () => {
+  it('the cover "Updating the app…" shows right before it reloads, once a safe moment comes (#1519)', async () => {
     vi.useFakeTimers();
     const { AutoUpdateLayer, updater } = await import('./auto-update');
     render(<AutoUpdateLayer />);
-    act(() => updater.workerChanged());
+    act(() => (updater.activity(), updater.workerChanged()));
     act(() => updater.trySoon());
-    const toast = screen.getByRole('status');
-    expect(toast.textContent).toBe('Updating the app…');
-    expect(toast.className).toContain('toast');
+    const cover = screen.getByRole('status');
+    expect(cover.textContent).toBe('Updating the app…');
+    expect(cover.className).toContain('update-cover');
   });
 
   it('Update now applies it at once when nothing is unsaved, typed or on its way', async () => {
@@ -133,7 +133,7 @@ describe('the notice that a new version is ready, and the three safe moments (#1
     const reload = vi.fn();
     Object.defineProperty(window, 'location', { value: { ...window.location, reload }, configurable: true });
     render(<AutoUpdateLayer />);
-    act(() => updater.workerChanged());
+    act(() => (updater.activity(), updater.workerChanged()));
     act(() => screen.getByRole('button', { name: 'Update now' }).click());
     expect(screen.getByRole('status').textContent).toBe('Updating the app…');
     await act(async () => {
@@ -158,7 +158,7 @@ describe('the notice that a new version is ready, and the three safe moments (#1
       </>,
     );
     act(() => form?.setDraft({ lines: ['Test Item 01'] }));
-    act(() => updater.workerChanged());
+    act(() => (updater.activity(), updater.workerChanged()));
     act(() => screen.getByRole('button', { name: 'Update now' }).click());
     expect(screen.queryByText('Updating the app…')).toBeNull();
     expect(screen.queryByText(NOTICE_WORDS)).toBeNull();
@@ -180,7 +180,7 @@ describe('the notice that a new version is ready, and the three safe moments (#1
     const { claimReload } = await import('./stale-app');
     claimReload(); // takes the one-reload-a-minute slot, as a reload moments ago would have
     render(<AutoUpdateLayer />);
-    act(() => updater.workerChanged());
+    act(() => (updater.activity(), updater.workerChanged()));
     act(() => screen.getByRole('button', { name: 'Update now' }).click());
     expect(screen.getByText(NOTICE_LATER_HINT)).toBeTruthy();
     expect(screen.queryByText(NOTICE_BUSY_HINT)).toBeNull();
@@ -191,7 +191,7 @@ describe('the notice that a new version is ready, and the three safe moments (#1
     render(<AutoUpdateLayer />);
     act(() => reportPreloadError());
     expect(screen.getByText(PRELOAD_ERROR_WORDS)).toBeTruthy();
-    act(() => updater.workerChanged());
+    act(() => (updater.activity(), updater.workerChanged()));
     expect(screen.queryByText(PRELOAD_ERROR_WORDS)).toBeNull();
     expect(screen.getByText(NOTICE_WORDS)).toBeTruthy();
   });
@@ -214,7 +214,7 @@ describe('the notice that a new version is ready, and the three safe moments (#1
     Object.defineProperty(window, 'location', { value: { ...window.location, reload }, configurable: true });
     render(<mod.AutoUpdateLayer />);
     mod.startAutoUpdate();
-    act(() => mod.updater.workerChanged());
+    act(() => (mod.updater.activity(), mod.updater.workerChanged()));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(mod.IDLE_MS + 1_200);
     });
@@ -228,7 +228,7 @@ describe('the notice that a new version is ready, and the three safe moments (#1
     Object.defineProperty(window, 'location', { value: { ...window.location, reload }, configurable: true });
     render(<mod.AutoUpdateLayer />);
     mod.startAutoUpdate();
-    act(() => mod.updater.workerChanged());
+    act(() => (mod.updater.activity(), mod.updater.workerChanged()));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(mod.IDLE_MS - 10_000);
     });
@@ -250,7 +250,7 @@ describe('the notice that a new version is ready, and the three safe moments (#1
     Object.defineProperty(window, 'location', { value: { ...window.location, reload }, configurable: true });
     render(<mod.AutoUpdateLayer />);
     mod.startAutoUpdate();
-    act(() => mod.updater.workerChanged());
+    act(() => (mod.updater.activity(), mod.updater.workerChanged()));
     Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
     act(() => document.dispatchEvent(new Event('visibilitychange')));
     await act(async () => {
@@ -275,7 +275,7 @@ describe('the notice that a new version is ready, and the three safe moments (#1
     );
     act(() => screen.getByLabelText('Item search').focus());
     mod.startAutoUpdate();
-    act(() => mod.updater.workerChanged());
+    act(() => (mod.updater.activity(), mod.updater.workerChanged()));
     Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
     act(() => document.dispatchEvent(new Event('visibilitychange')));
     await act(async () => {
@@ -303,7 +303,7 @@ describe('the notice that a new version is ready, and the three safe moments (#1
       fireEvent.change(field, { target: { value: 'Test Supplier 01' } });
     });
     mod.startAutoUpdate();
-    act(() => mod.updater.workerChanged());
+    act(() => (mod.updater.activity(), mod.updater.workerChanged()));
     Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
     act(() => document.dispatchEvent(new Event('visibilitychange')));
     await act(async () => {
@@ -414,7 +414,7 @@ describe('a save that never ends (second review of #579, revised for #1031)', ()
     await vi.advanceTimersByTimeAsync(0);
     expect(updater.writing).toBe(1);
     // The new worker took over while the save hangs: the update waits for it.
-    act(() => updater.workerChanged());
+    act(() => (updater.activity(), updater.workerChanged()));
     expect(screen.queryByText('Updating the app…')).toBeNull();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(WRITE_DEADLINE_MS - 1);
@@ -609,5 +609,145 @@ describe('a screen file could not load, with something unsaved (#1031)', () => {
     } finally {
       setUnsavedWork('test-route-error-offline', false);
     }
+  });
+});
+
+// #1519: what an iPhone does that no visibilitychange tells, the worker that took over unannounced, and the cover over the change.
+describe('opened or come back to, with a service worker (#1519)', () => {
+  const OLD = '00000000000000a1';
+  const NEW = '00000000000000b2';
+  const reload = vi.fn();
+  const listeners: Record<string, ((e: unknown) => void)[]> = {};
+  let mark: { build: string; previous: string | null };
+  const answer = (body: unknown) => ({ json: async () => body, status: 200 });
+
+  async function start() {
+    vi.useFakeTimers();
+    Reflect.deleteProperty(document, 'visibilityState');
+    reload.mockReset();
+    document.head.innerHTML = `<meta name="bms-build" content="${OLD}">`;
+    Object.defineProperty(window, 'location', { value: { ...window.location, reload }, configurable: true });
+    listeners.message = [];
+    mark = { build: OLD, previous: null };
+    Object.defineProperty(window.navigator, 'serviceWorker', {
+      configurable: true,
+      value: { controller: {}, addEventListener: (type: string, fn: (e: unknown) => void) => void (listeners[type] ??= []).push(fn) },
+    });
+    const own = { match: async (path: string) => (path === '/offline-files.json' ? answer({ build: mark.build, shell: [], required: [] }) : answer({})) };
+    vi.stubGlobal('caches', { has: async () => true, open: async () => own, match: async () => answer(mark) });
+    const mod = await import('./auto-update');
+    render(<mod.AutoUpdateLayer />);
+    mod.startAutoUpdate();
+    return mod;
+  }
+  const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+
+  afterEach(() => {
+    Reflect.deleteProperty(window.navigator, 'serviceWorker');
+    document.head.innerHTML = '';
+  });
+
+  it('a version that arrives after the opening takes over by itself: the cover, then the reload, and no notice', async () => {
+    const mod = await start();
+    await pass(30_000);
+    act(() => mod.updater.workerChanged());
+    expect(screen.getByText('Updating the app…')).toBeTruthy();
+    expect(screen.queryByText(mod.NOTICE_WORDS)).toBeNull();
+    await pass(mod.COVER_LEAD_MS);
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(sessionStorage.getItem('bms.updateCover') ?? '{}')).toMatchObject({ y: 0 });
+  });
+
+  it.each(['click', 'input', 'change', 'wheel', 'scroll', 'keydown', 'pointerdown'])('a %s first: only the notice, and nothing reloads', async (type) => {
+    const mod = await start();
+    document.dispatchEvent(new Event(type));
+    act(() => mod.updater.workerChanged());
+    await pass(10_000);
+    expect(reload).not.toHaveBeenCalled();
+    expect(screen.getByText(mod.NOTICE_WORDS)).toBeTruthy();
+  });
+
+  it('a touch on the cover calls it off, and the notice says it is waiting', async () => {
+    const mod = await start();
+    act(() => mod.updater.workerChanged());
+    act(() => void document.dispatchEvent(new Event('pointerdown')));
+    await pass(mod.COVER_LEAD_MS);
+    expect(reload).not.toHaveBeenCalled();
+    expect(screen.getByText(mod.NOTICE_WORDS)).toBeTruthy();
+  });
+
+  it('a phone that slept and woke with no event of its own is a return: its clock stood still', async () => {
+    const mod = await start();
+    document.dispatchEvent(new Event('pointerdown'));
+    act(() => mod.updater.workerChanged());
+    await pass(20_000);
+    expect(reload).not.toHaveBeenCalled();
+    vi.setSystemTime(Date.now() + 9 * 3_600_000);
+    act(() => void window.dispatchEvent(new Event('focus')));
+    await pass(mod.COVER_LEAD_MS);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('the focus coming back to an app that never slept is no return, nor is the end of printing', async () => {
+    const mod = await start();
+    document.dispatchEvent(new Event('pointerdown'));
+    act(() => mod.updater.workerChanged());
+    await pass(20_000);
+    act(() => void window.dispatchEvent(new Event('focus')));
+    vi.setSystemTime(Date.now() + 120_000);
+    act(() => void window.dispatchEvent(new Event('afterprint')));
+    act(() => void window.dispatchEvent(new Event('focus')));
+    await pass(5_000);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('a page the Back button restored is a return', async () => {
+    const mod = await start();
+    document.dispatchEvent(new Event('pointerdown'));
+    act(() => mod.updater.workerChanged());
+    act(() => void window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true })));
+    await pass(mod.COVER_LEAD_MS);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('a worker that took over with nobody told is found when it says its build is saved', async () => {
+    const mod = await start();
+    mark = { build: NEW, previous: OLD };
+    listeners.message?.forEach((tell) => tell({ data: { type: 'BMS_OFFLINE_SAVED' } }));
+    await pass(mod.COVER_LEAD_MS + 50);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('a page newer than its worker (a forced reload) is never taken for the old one', async () => {
+    const mod = await start();
+    mark = { build: NEW, previous: '00000000000000c3' };
+    listeners.message?.forEach((tell) => tell({ data: { type: 'BMS_OFFLINE_SAVED' } }));
+    await pass(mod.COVER_LEAD_MS + 50);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('a new worker left waiting by a busy old one is asked again to take over, until it has', async () => {
+    const mod = await start();
+    const postMessage = vi.fn();
+    const reg = { active: { state: 'activated' }, waiting: { state: 'installed', postMessage } as unknown, update: async () => undefined, addEventListener: vi.fn() };
+    mod.setWorkerRegistration(reg as unknown as ServiceWorkerRegistration);
+    await pass(2_000);
+    expect(postMessage).toHaveBeenCalledTimes(2);
+    expect(postMessage).toHaveBeenCalledWith({ type: 'BMS_TAKE_OVER' });
+    reg.waiting = null;
+    await pass(20_000);
+    expect(postMessage).toHaveBeenCalledTimes(2);
+  });
+
+  it('a session being renewed holds it, and it follows as soon as that is done', async () => {
+    const mod = await start();
+    let renewing = true;
+    mod.startAutoUpdate(() => renewing);
+    act(() => mod.updater.workerChanged());
+    await pass(5_000);
+    expect(reload).not.toHaveBeenCalled();
+    renewing = false;
+    await pass(1_000 + mod.COVER_LEAD_MS);
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 });

@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { classify } from '../offline/outbox';
 import { memoryStore } from '../offline/store';
-import { clientBuildHeader, createUpdater, IDLE_MS, type UpdaterDeps } from './auto-update';
+import { ARRIVE_MS, clientBuildHeader, createUpdater, IDLE_MS, type UpdaterDeps } from './auto-update';
 import { claimReload, reloadClaimState } from './stale-app';
 import { setUnsavedWork } from './unsaved-work';
 
@@ -20,7 +20,8 @@ const memory = () => {
   return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) } as unknown as Storage;
 };
 
-function setUp(patch: Partial<UpdaterDeps> = {}, storage: Storage | null = memory()) {
+/** The app with somebody already using it, or `opened` just now with nothing touched yet (#1519). */
+function setUp(patch: Partial<UpdaterDeps> = {}, storage: Storage | null = memory(), opened = false) {
   let clock = 1_000_000;
   const reloads: undefined[] = [];
   const update = vi.fn(async () => undefined);
@@ -45,6 +46,8 @@ function setUp(patch: Partial<UpdaterDeps> = {}, storage: Storage | null = memor
     armIdleTimer: (fn, ms) => void ((idle = { fn, ms }), armed++),
     ...patch,
   });
+  if (!opened) updater.activity();
+  armed = 0;
   return {
     updater,
     update,
@@ -168,7 +171,7 @@ describe('the three safe moments apply it, never a screen change', () => {
   it('never subscribes to the router: a screen change can never become a reload', () => {
     const source = readFileSync(fileURLToPath(new URL('./auto-update.tsx', import.meta.url)), 'utf8');
     expect(source).not.toMatch(/onBeforeNavigate/);
-    expect(readFileSync(fileURLToPath(new URL('../main.tsx', import.meta.url)), 'utf8')).toMatch(/startAutoUpdate\(\)/);
+    expect(readFileSync(fileURLToPath(new URL('../main.tsx', import.meta.url)), 'utf8')).toMatch(/startAutoUpdate\(refreshing\)/);
   });
 
   it.each([
@@ -452,5 +455,136 @@ describe('the plugin leaves the reload to the app', () => {
     const register = readFileSync(fileURLToPath(new URL('../../node_modules/vite-plugin-pwa/dist/client/build/register.js', import.meta.url)), 'utf8');
     expect(register).toMatch(/addEventListener\("activated"[\s\S]*?if \(onNeedReload\)\s*onNeedReload\(\);\s*else\s*window\.location\.reload\(\)/);
     expect(readFileSync(fileURLToPath(new URL('../main.tsx', import.meta.url)), 'utf8')).toMatch(/onNeedReload: \(\) => updater\.workerChanged\(\)/);
+  });
+});
+
+describe('opening the app and coming back to it stay a safe moment until the first touch (#1519)', () => {
+  const opened = (patch: Partial<UpdaterDeps> = {}) => setUp(patch, memory(), true);
+
+  it('a version that arrives after the opening applies at once, with no notice', () => {
+    const { updater, reloads, notified, tick } = opened();
+    tick(ARRIVE_MS);
+    updater.workerChanged();
+    expect(reloads).toHaveLength(1);
+    expect(notified).toEqual([]);
+  });
+
+  it('later than that somebody may be reading: the notice, and three quiet minutes from there', () => {
+    const { updater, reloads, notified, tick, idleMs } = opened();
+    tick(ARRIVE_MS + 1);
+    updater.workerChanged();
+    expect(reloads).toEqual([]);
+    expect(notified).toHaveLength(1);
+    expect(idleMs()).toBe(IDLE_MS);
+  });
+
+  it('a touch since the opening: the notice only, then the next return applies it with no tap', () => {
+    const { updater, reloads, notified, tick } = opened();
+    updater.activity();
+    updater.workerChanged();
+    expect(reloads).toEqual([]);
+    expect(notified).toHaveLength(1);
+    tick(5_000);
+    updater.shownAgain(1_000);
+    expect(reloads).toHaveLength(1);
+  });
+
+  it('a version that arrives after coming back applies at once; a touch since the return stops it', () => {
+    for (const touched of [false, true]) {
+      const { updater, reloads, tick } = setUp();
+      tick(600_000);
+      updater.shownAgain(600_000);
+      if (touched) updater.activity();
+      tick(20_000);
+      updater.workerChanged();
+      expect(reloads).toHaveLength(touched ? 0 : 1);
+    }
+  });
+
+  it('a page nobody can see takes it at once', () => {
+    const { updater, reloads } = setUp({ hidden: () => true });
+    updater.workerChanged();
+    expect(reloads).toHaveLength(1);
+  });
+
+  it.each(['cart', 'form'])('a %s that came back with the opening is never reloaded away', (what) => {
+    setUnsavedWork(what, true);
+    const { updater, reloads, fireIdle } = opened();
+    updater.workerChanged();
+    fireIdle();
+    expect(reloads).toEqual([]);
+  });
+
+  it('a sale being sent at the start holds it, and it follows a second later while nobody touched', () => {
+    const { updater, reloads, idleMs, fireIdle } = opened();
+    updater.writeStarted();
+    updater.workerChanged();
+    expect(reloads).toEqual([]);
+    expect(idleMs()).toBe(1_000);
+    updater.writeEnded();
+    expect(reloads).toEqual([]);
+    fireIdle();
+    expect(reloads).toHaveLength(1);
+  });
+
+  it('a touch while that sale is being sent ends the moment', () => {
+    const { updater, reloads, idleMs } = opened();
+    updater.writeStarted();
+    updater.workerChanged();
+    updater.activity();
+    updater.writeEnded();
+    expect(idleMs()).toBe(IDLE_MS);
+    expect(reloads).toEqual([]);
+  });
+
+  it('a touch while the cover shows calls it off; after Update now it does not', () => {
+    let fire = () => {};
+    const { updater, reloads, hidden } = opened({ announce: (then) => void (fire = then) });
+    updater.workerChanged();
+    updater.activity();
+    fire();
+    expect(reloads).toEqual([]);
+    expect(hidden).toHaveLength(1);
+    updater.trySoon(true);
+    updater.activity();
+    fire();
+    expect(reloads).toHaveLength(1);
+  });
+
+  it('never offline', () => {
+    const { updater, reloads, state } = opened();
+    state.online = false;
+    updater.workerChanged();
+    expect(reloads).toEqual([]);
+  });
+
+  it('coming back asks for a new version again although a check ran half a minute ago, but not twice in ten seconds', () => {
+    const { updater, update, tick } = setUp();
+    updater.check();
+    tick(30_000);
+    updater.shownAgain(5_000);
+    expect(update).toHaveBeenCalledTimes(2);
+    tick(5_000);
+    updater.shownAgain(1_000);
+    expect(update).toHaveBeenCalledTimes(2);
+  });
+
+  it('a check that failed does not use up the minute', async () => {
+    const update = vi.fn(async () => Promise.reject(new TypeError('Load failed')));
+    const { updater } = setUp({ update });
+    updater.check();
+    await new Promise((done) => setTimeout(done, 0));
+    updater.serverBuild('sha-new0002');
+    expect(update).toHaveBeenCalledTimes(2);
+  });
+
+  it('a reload the phone slept through is tried again at the next return, once the minute is over', () => {
+    const { updater, reloads, tick } = setUp();
+    updater.workerChanged();
+    updater.trySoon();
+    expect(reloads).toHaveLength(1);
+    tick(61_000);
+    updater.shownAgain(61_000);
+    expect(reloads).toHaveLength(2);
   });
 });

@@ -1,8 +1,10 @@
+import { createHash } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
 import type { Browser, BrowserContext, Page } from 'playwright';
 import { expect } from 'vitest';
 import type { Me } from '../src/api/client';
@@ -78,6 +80,10 @@ export interface Shop {
   root: string;
   /** A server in the middle of a release: it names the new build and still answers with the old page (issue #1425). */
   oldPage: boolean;
+  /** Refreshes sent with a cookie that was already used: a real server ends the session on one (ADR-014). */
+  reused: number;
+  /** The link: how long each answer takes to start, and how fast all of them together come (their gzipped size). Null is no limit. */
+  link: { ms: number; kbps: number } | null;
 }
 
 /**
@@ -88,10 +94,23 @@ export async function openShop(dropOnce: (path: string) => boolean = () => false
   if (!existsSync(join(DIST, 'sw.js'))) throw new Error('dist/sw.js is missing: run npm run build before this test');
   const served: string[] = [];
   const dropped = new Set<string>();
-  const shop = { hang: (_path: string) => false, nextWorker: '', root: DIST, oldPage: false };
+  let session = 0;
+  const shop: Pick<Shop, 'hang' | 'nextWorker' | 'root' | 'oldPage' | 'reused' | 'link'> = { hang: (_path: string) => false, nextWorker: '', root: DIST, oldPage: false, reused: 0, link: null };
+  // One link for the whole phone: answers wait their turn for its speed, as page, worker and install do on a real one. Done here and
+  // not in the browser, whose own throttling leaves the service worker's requests out.
+  let free = 0;
+  const sizes = new Map<string, number>();
   const send = (res: ServerResponse, status: number, type: string, cache: string, body: string | Buffer) => {
-    res.writeHead(status, { 'Content-Type': type, 'Cache-Control': cache });
-    res.end(body);
+    const answer = () => {
+      res.writeHead(status, { 'Content-Type': type, 'Cache-Control': cache });
+      res.end(body);
+    };
+    if (!shop.link) return answer();
+    const key = createHash('sha1').update(body).digest('hex');
+    const bytes = sizes.get(key) ?? gzipSync(body).length;
+    sizes.set(key, bytes);
+    free = Math.max(free, Date.now() + shop.link.ms) + (bytes * 8) / shop.link.kbps;
+    setTimeout(answer, free - Date.now());
   };
   const server = createServer((req: IncomingMessage, res: ServerResponse) => {
     const url = new URL(req.url ?? '/', 'http://shop');
@@ -107,6 +126,15 @@ export async function openShop(dropOnce: (path: string) => boolean = () => false
     }
     if (path === '/app-config.json') {
       send(res, 200, 'application/json', 'no-cache', JSON.stringify({ tenantHostPattern: '{slug}.localhost', platformHost: 'localhost' }));
+      return;
+    }
+    if (path === '/api/v1/auth/refresh') {
+      // Each refresh gives a new cookie and takes only the last one it gave, as the server does; the first visit has none yet.
+      const sent = /(?:^|; )refresh=(\d+)/.exec(req.headers.cookie ?? '')?.[1];
+      if (sent !== undefined && Number(sent) !== session) shop.reused += 1;
+      const signedIn = shop.reused === 0;
+      if (signedIn) res.setHeader('Set-Cookie', `refresh=${++session}; Path=/api/v1/auth; HttpOnly`);
+      send(res, signedIn ? 200 : 401, 'application/json', 'no-store', JSON.stringify(signedIn ? { access_token: `test-token-${session}` } : {}));
       return;
     }
     if (path.startsWith('/api/') || path === '/healthz') {

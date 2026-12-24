@@ -138,6 +138,8 @@ let unreachable = false;
 export function refreshFailedOffline(): boolean {
   return unreachable;
 }
+/** Whether a refresh is on its way: a page left now could lose the new cookie (issue #1519). */
+export const refreshing = (): boolean => inFlight !== null;
 let refreshPath = '/api/v1/auth/refresh';
 
 /**

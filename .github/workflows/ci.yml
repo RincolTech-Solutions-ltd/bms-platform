@@ -269,7 +269,7 @@ jobs:
       - name: The service worker precaches the help articles and pictures (issue #598)
         if: steps.scope.outputs.run == 'true'
         run: node scripts/check-help-precache.mjs
-      - name: The installed app opens offline through its real service worker (issue #1053), and a tab without one gets the new build (issue #1425)
+      - name: The installed app opens offline through its real service worker (issue #1053), a tab without one gets the new build (issue #1425), and the app switches to a new one by itself (issue #1519)
         if: steps.scope.outputs.run == 'true'
         # dist-next is a second build with every file renamed, the deploy the test switches to.
         run: |

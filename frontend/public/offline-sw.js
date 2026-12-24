@@ -390,6 +390,8 @@ self.addEventListener('fetch', (event) => {
 
 self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'BMS_SAVE_FOR_OFFLINE') event.waitUntil(bmsSaveForOffline());
+  // Installed while the worker before it was busy, Chrome may leave this one waiting for minutes (issue #1519): the page asks again.
+  if (event.data && event.data.type === 'BMS_TAKE_OVER') event.waitUntil(self.skipWaiting());
 });
 
 // A newly active worker says which build is active and saves what is missing. Not inside the activate event's waitUntil: the

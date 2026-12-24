@@ -340,6 +340,11 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   moves the person's version. **Every new edit form uses it**; `edit-form-guard.test.ts` fails one that does not. Tests:
   `edit-form.test.ts`, `retail/edit-forms.dom.test.tsx`, `users/edit-forms.dom.test.tsx`, `lending/edit-forms.dom.test.tsx`,
   `staff/edit-forms-settings.dom.test.tsx`, `TenantOwnerIT`.
+- **Built (the app switches to a new version by itself when opened or come back to, issue #1519, ADR-088 decision 7):** PWA only.
+  A version that arrives within 90 seconds of an opening or a return, with nothing touched, applies at once under one cover
+  (`update-cover.ts`, `public/theme-init.js`); touched, it waits as #1031 says. A page that slept with no event counts as a return, a worker
+  Chrome left waiting is asked again (`BMS_TAKE_OVER`), and `replacedByWorker` finds one nobody announced. Tests: `auto-update.test.ts`,
+  `auto-update.dom.test.tsx`, `update-cover.dom.test.ts`, `layout/switch-by-itself.sw.test.ts` (Chromium and WebKit, two builds, a rollback, 4G).
 - **Built (Load the page again works offline, and a failed worker is no worker, issue #1433, ADR-088 decisions 5 and 6):** PWA only.
   Offline the button goes to the build saved whole on the phone when it is another than the page's (`otherBuildSaved`), else the
   notice says the phone is offline. A worker whose first install failed is registered again, once an hour at most, and the tab is told of new
