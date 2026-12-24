@@ -243,7 +243,8 @@ export function RestocksPage() {
   const row = (p: Purchase) => <RestockRow key={p.id} purchase={p} supplier={names.get(p.supplier_id)} />;
   // The server said there is nothing in these days: nothing to group, and the words that say so stand right under the amount.
   const none = figures.whole && figures.count === 0 && figures.voided === 0;
-  const when = from ? shortRange(from, to, today) : 'every day';
+  const everyDay = from === '' && to === today;
+  const when = everyDay ? 'every day' : shortRange(from, to, today).replace(/^E/, 'e');
   const note = [restocksWord(figures.count), when, figures.voided > 0 && `${figures.voided} voided, not counted`].filter(Boolean).join(', ');
   const facts = figures.from.length > 0 && (
     <Card title="Who you bought from">
@@ -287,8 +288,8 @@ export function RestocksPage() {
         <div data-tour="restocks-list" className="sales-list">
           {none ? (
             <EmptyState
-              text={status === 'all' ? 'No purchases in these days.' : status === 'voided' ? 'No voided purchases in these days.' : 'No purchases in these days, leaving out voided ones.'}
-              action={status !== 'all' ? { label: 'Show all purchases', onClick: () => setStatus('all') } : from ? { label: 'See every day', onClick: () => set({ from: '', to: today }, 'Every day') } : undefined}
+              text={status === 'all' ? (everyDay ? 'No purchases yet.' : 'No purchases in these days.') : status === 'voided' ? 'No voided purchases in these days.' : 'No purchases in these days, leaving out voided ones.'}
+              action={status !== 'all' ? { label: 'Show all purchases', onClick: () => setStatus('all') } : !everyDay ? { label: 'See every day', onClick: () => set({ from: '', to: today }, 'Every day') } : undefined}
             />
           ) : grouped ? <GroupedRestocks view={chained} range={range} status={status} render={row} /> : (
             <>

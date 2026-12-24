@@ -199,7 +199,7 @@ export function SalesDays({ from, to, day, onDay, method, onMethod, shops, onSho
       </div>
       {exporting}
       {/* Nothing to choose when the read failed, or when nothing was sold: a way of paying already chosen stays, to be taken off. */}
-      {!(wait && methods.query.isError) && (method !== '' || methods.query.data === undefined || methods.items.some(sold)) && <CountChips label="How it was paid" tour="sales-paid" chips={chips} value={method} onChange={onMethod} />}
+      {!(wait && methods.query.isError) && (method !== '' || wait || ways.length > 0) && <CountChips label="How it was paid" tour="sales-paid" chips={chips} value={method} onChange={onMethod} />}
       <PageColumns label="These sales in short" facts={facts || <></>}>
         <div data-tour="sales-groups" className="sales-list">{list}</div>
       </PageColumns>

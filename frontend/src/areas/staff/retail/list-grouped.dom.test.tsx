@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { stepBack, writeParams } from '../../../app/back';
 import type { AllBranchesStock, Purchase, PurchasesSummary, PurchasesSummaryGroup, PurchasesSummaryQuery, StockRow, StockSummary, StockSummaryGroup, StockSummaryQuery } from '../../../api/retail';
 import { businessToday, daysBefore } from '../../../api/retail';
+import { showDate } from '../../../app/ui/DateField';
 import { mockMe } from '../../../api/retail-mock';
 import { ALL_BRANCHES } from '../../../auth/branch';
 import { StaffContext } from '../context';
@@ -449,6 +450,33 @@ describe('the purchases of the days chosen (issue #1509)', () => {
     expect(screen.getByRole('button', { name: 'Days: Every day' })).toBeTruthy();
     expect(new URLSearchParams(window.location.search).get('days')).toBe('~');
     expect(screen.queryByRole('button', { name: 'See every day' })).toBeNull();
+    expect(await screen.findByText('No purchases yet.')).toBeTruthy();
+  });
+
+  it('shows every day up to an earlier day chosen in the sheet, says so, and keeps it on a reload (review of #1524)', async () => {
+    show(<RestocksPage />, hq);
+    expect(await purchase()).toBeTruthy();
+    const last = daysBefore(businessToday(), 60);
+    fireEvent.click(screen.getByRole('button', { name: 'Days: Last 30 days' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^More choices/ }));
+    fireEvent.change(await screen.findByLabelText('From'), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: last } });
+    fireEvent.click(screen.getByRole('button', { name: 'Show these days' }));
+    const asks = expect.objectContaining({ from: '', to: last });
+    await waitFor(() => expect(listPurchases).toHaveBeenLastCalledWith(asks));
+    expect(purchasesSummary).toHaveBeenCalledWith(asks);
+    expect(screen.getByRole('button', { name: `Days: Every day up to ${showDate(last)}` })).toBeTruthy();
+    expect(await figure()).toContain(`every day up to ${showDate(last)}`);
+    expect(new URLSearchParams(window.location.search).get('days')).toBe(`~${last}`);
+    cleanup();
+    listPurchases.mockClear();
+    listPurchases.mockResolvedValue({ items: [] });
+    purchasesSummary.mockImplementation(async (q) => ({ ...(await purchaseAnswer()(q)), items: [] }));
+    show(<RestocksPage />, hq);
+    // Later days may hold some: never "yet", and the way to them is there.
+    expect(await screen.findByText('No purchases in these days.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'See every day' })).toBeTruthy();
+    expect(listPurchases).toHaveBeenLastCalledWith(asks);
   });
 
   it('offers all the purchases when only the voided ones were asked for and there are none', async () => {

@@ -181,6 +181,14 @@ describe('All sales day by day (issue #1509)', () => {
     expect(await screen.findByRole('button', { name: /^Group by/ })).toBeTruthy();
   });
 
+  it('keeps what there is to choose while the other days load after days with nothing sold', async () => {
+    summary.mockImplementation(async (q) => (q.from ? { ...(await answer(q)), items: [] } : new Promise<never>(() => {})));
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: 'See every day' }));
+    expect(await screen.findByRole('button', { name: /^Group by/ })).toBeTruthy();
+    expect(screen.getByRole('radiogroup', { name: 'How it was paid' })).toBeTruthy();
+  });
+
   it('offers to take off the item or the search that found nothing', async () => {
     window.history.replaceState(null, '', '/?item=zzz&product=p9');
     summary.mockImplementation(async (q) => ({ ...(await answer(q)), items: q.productId || q.buyer ? [] : (LEVELS[q.level] ?? []) }));

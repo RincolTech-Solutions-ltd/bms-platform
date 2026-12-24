@@ -155,7 +155,8 @@ export function CreditBuyers({ branchId, enabled, search, due, onDue, who, onWho
     </Card>
   );
   // Nobody owes: nothing to search and nothing to choose. A search or a choice that is on stays, to be taken off.
-  const nobody = (all?.buyers ?? 0) === 0;
+  // An answer held while the next one loads (a search just emptied) is not one: the box, and the keyboard in it, stay.
+  const nobody = !query.isPlaceholderData && (all?.buyers ?? 0) === 0;
   const [soonBuyers, laterBuyers] = [answer?.soon?.buyers ?? 0, answer?.later?.buyers ?? 0];
   const restBuyers = due === 'soon' ? soonBuyers : due === 'later' ? laterBuyers : soonBuyers + laterBuyers;
   // The money by its own due date, never by customer: Late is the late amount above, and the three add up to the total.

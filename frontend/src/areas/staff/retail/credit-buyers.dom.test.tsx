@@ -214,6 +214,31 @@ describe('what customers owe (issue #1509)', () => {
   });
 });
 
+describe('a search that found nobody (review of #1524)', () => {
+  it('keeps its box, and the keyboard in it, while the full list loads after it is emptied', async () => {
+    window.history.replaceState(null, '', '/?buyer=nobody');
+    const zero = { buyers: 0, sales: 0, owed_minor: 0 };
+    let land = () => {};
+    const held = new Promise<void>((done) => { land = done; });
+    buyers.mockImplementation(async (q) => {
+      if (q.buyer) return { ...(await answer(q)), all: zero, late: zero, soon: zero, later: zero, late_minor: 0, items: [], has_more: false };
+      await held;
+      return answer(q);
+    });
+    show();
+    expect(await screen.findByText('No credit sales for "nobody".')).toBeTruthy();
+    const box = document.querySelector('#credit-buyer') as HTMLInputElement;
+    box.focus();
+    fireEvent.change(box, { target: { value: '' } });
+    await waitFor(() => expect(buyers.mock.calls.at(-1)?.[0].buyer).toBeUndefined());
+    expect(document.querySelector('#credit-buyer')).toBe(box);
+    expect(document.activeElement).toBe(box);
+    land();
+    expect(await row(/^Test Buyer Late /)).toBeTruthy();
+    expect(document.activeElement).toBe(box);
+  });
+});
+
 describe('the words of a debt', () => {
   it('says how late or how soon in days', () => {
     expect([-12, -1, 0, 1, 4, undefined].map((d) => dueWords(d).tag)).toEqual(['12 days late', '1 day late', 'Due today', 'Tomorrow', 'In 4 days', 'No due date']);
