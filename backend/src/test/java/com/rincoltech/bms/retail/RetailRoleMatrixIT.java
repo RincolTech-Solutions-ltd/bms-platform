@@ -259,6 +259,7 @@ class RetailRoleMatrixIT extends IntegrationTest {
                         // Sales, profit and the owner's reports.
                         get("/sales", Expect.FORBIDDEN),
                         get("/sales/summary?group_by=day", Expect.FORBIDDEN),
+                        get("/sales/credit-buyers", Expect.FORBIDDEN),
                         get("/reports/profit/daily", Expect.FORBIDDEN),
                         get("/reports/margins", Expect.FORBIDDEN),
                         get("/reports/business-evaluation", Expect.FORBIDDEN),

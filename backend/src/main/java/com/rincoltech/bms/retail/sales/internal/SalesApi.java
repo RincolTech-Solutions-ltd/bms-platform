@@ -334,7 +334,52 @@ final class SalesApi {
 
             @JsonInclude(JsonInclude.Include.NON_NULL)
             @Schema(description = "Issue #1010: present when the sale is an edit of another or was replaced by an edit")
-            Edit edit) {
+            Edit edit,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Schema(
+                    description =
+                            "Issue #1509: the name of who made the sale, or of an imported sale's old seller; present only where"
+                                    + " created_by is")
+            String sellerName) {
+
+        /** Issue #1509: the same sale, with the name of who made it. */
+        Sale withSellerName(String name) {
+            return new Sale(
+                    id,
+                    saleNo,
+                    branchId,
+                    saleDate,
+                    paymentMethod,
+                    customerId,
+                    buyerName,
+                    buyerContact,
+                    dueDate,
+                    status,
+                    currency,
+                    totalMinor,
+                    paidMinor,
+                    balanceMinor,
+                    costTotalMinor,
+                    profitMinor,
+                    priceListId,
+                    priceList,
+                    lines,
+                    historical,
+                    createdAt,
+                    createdBy,
+                    voidedAt,
+                    voidedBy,
+                    voidReason,
+                    version,
+                    writeOff,
+                    countedWhenPaid,
+                    deliveryFeeOwedMinor,
+                    device,
+                    hasReceiptPhoto,
+                    edit,
+                    name);
+        }
 
         // JUSTIFICATION-A3: the lead's decision on #846 reads the photo through a port; the sale is marked after.
         /** Issue #819: the same sale, marked as having a receipt photo or not. */
@@ -371,7 +416,8 @@ final class SalesApi {
                     deliveryFeeOwedMinor,
                     device,
                     has,
-                    edit);
+                    edit,
+                    sellerName);
         }
 
         Sale withDevice(Device d) {
@@ -407,7 +453,8 @@ final class SalesApi {
                     deliveryFeeOwedMinor,
                     d,
                     hasReceiptPhoto,
-                    edit);
+                    edit,
+                    sellerName);
         }
 
         // JUSTIFICATION-A3: the same positional copy the two methods above make; the edit link is set after the read.
@@ -445,7 +492,8 @@ final class SalesApi {
                     deliveryFeeOwedMinor,
                     device,
                     hasReceiptPhoto,
-                    e);
+                    e,
+                    sellerName);
         }
 
         // JUSTIFICATION-A3: the same positional copy the methods above make; issue #1277 marks the lines after the
@@ -484,7 +532,8 @@ final class SalesApi {
                     deliveryFeeOwedMinor,
                     device,
                     hasReceiptPhoto,
-                    edit);
+                    edit,
+                    sellerName);
         }
     }
 

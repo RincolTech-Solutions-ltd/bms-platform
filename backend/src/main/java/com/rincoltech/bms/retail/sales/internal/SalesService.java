@@ -579,7 +579,8 @@ class SalesService {
                 null,
                 r.clientSaleId() == null ? null : new Device(r.clientSaleId(), occurredAt, offline, List.of()),
                 false,
-                replaces == null ? null : new Edit(replaces.id(), null, null, null, today));
+                replaces == null ? null : new Edit(replaces.id(), null, null, null, today),
+                null);
         try {
             repo.insert(header, r.clientSaleId() == null ? null : requestHash(r));
         } catch (DuplicateKeyException e) {
@@ -1570,7 +1571,18 @@ class SalesService {
                 : null;
         CreditPeriods periods = capabilities.onPaymentPeriods();
         return new SalePage(
-                withReceiptPhotos(items.stream().map(x -> visible(x, periods)).toList()), next);
+                withSellers(withReceiptPhotos(
+                        items.stream().map(x -> visible(x, periods)).toList())),
+                next);
+    }
+
+    /** Issue #1509: names who made each sale, in one query, only where the caller may know it ({@link #visible}). */
+    private List<Sale> withSellers(List<Sale> sales) {
+        Map<UUID, String> names = repo.sellerNames(
+                sales.stream().filter(s -> s.createdBy() != null).map(Sale::id).toList());
+        return sales.stream()
+                .map(s -> names.containsKey(s.id()) ? s.withSellerName(names.get(s.id())) : s)
+                .toList();
     }
 
     /** Issue #819 (ADR-124): marks the sales that have a receipt photo, through the catalogue's port, in one query. */
@@ -1593,7 +1605,7 @@ class SalesService {
                         || java.util.Objects.equals(principal.userId(), s.createdBy())
                         || SalesSummaryService.stillOwed(s))
                 .map(this::visible)
-                .map(s -> withReceiptPhotos(List.of(s)).getFirst())
+                .map(s -> withSellers(withReceiptPhotos(List.of(s))).getFirst())
                 .map(s -> withLeftAfter(s, principal))
                 .orElseThrow(ApiException::notFound);
     }
@@ -2282,7 +2294,8 @@ class SalesService {
                 s.deliveryFeeOwedMinor(),
                 s.device(),
                 s.hasReceiptPhoto(),
-                s.edit());
+                s.edit(),
+                s.sellerName());
     }
 
     /** 409 {@code sale_written_off}: what a sale whose unpaid part was written off refuses (ADR-043). */

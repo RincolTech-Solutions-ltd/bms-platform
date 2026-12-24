@@ -622,7 +622,8 @@ class SalesRepository {
                 s.deliveryFeeOwedMinor(),
                 s.device(),
                 s.hasReceiptPhoto(),
-                s.edit());
+                s.edit(),
+                s.sellerName());
     }
 
     private static Sale header(ResultSet rs) throws SQLException {
@@ -686,7 +687,28 @@ class SalesRepository {
                                 rs.getString("replaced_by_sale_no"),
                                 rs.getDate("money_day") == null
                                         ? null
-                                        : rs.getDate("money_day").toLocalDate()));
+                                        : rs.getDate("money_day").toLocalDate()),
+                // Issue #1509: named by SalesService where the caller may know it.
+                null);
+    }
+
+    /** Who made each of these sales, by name (issue #1509): the user, or an imported sale's old seller (ADR-190). */
+    Map<UUID, String> sellerNames(List<UUID> saleIds) {
+        Map<UUID, String> names = new HashMap<>();
+        if (saleIds.isEmpty()) {
+            return names;
+        }
+        jdbc.sql("SELECT s.id, " + ImportedSellers.name("se") + " AS seller FROM retail_sales s"
+                        + ImportedSellers.join("se", "s.tenant_id", "s.id", "s.created_by") + " WHERE s.id IN (:ids)")
+                .param("ids", saleIds)
+                .query((rs, n) -> {
+                    if (rs.getString("seller") != null) {
+                        names.put(rs.getObject("id", UUID.class), rs.getString("seller"));
+                    }
+                    return null;
+                })
+                .list();
+        return names;
     }
 
     // ---- Payments --------------------------------------------------------------------------

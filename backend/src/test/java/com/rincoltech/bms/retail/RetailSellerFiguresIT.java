@@ -204,6 +204,15 @@ class RetailSellerFiguresIT extends IntegrationTest {
         assertThat(ids(ok("/sales?limit=100&owing=owing", tokenA).get("items"))).containsExactly(debt.toString());
         assertThat(ids(ok("/sales?limit=100", tokenA).get("items"))).doesNotContain(debt.toString());
         assertThat(get("/sales/" + debt, tokenA).getStatusCode()).isEqualTo(HttpStatus.OK);
+        // Issue #1509: who made a sale is named to the owner on every row, and never to a colleague (checked below).
+        for (JsonNode row : ok("/sales?limit=100", owner).get("items")) {
+            assertThat(row.get("seller_name").asString()).isNotBlank();
+        }
+        assertThat(ok("/sales/credit-buyers", tokenA)
+                        .get("all")
+                        .get("owed_minor")
+                        .asLong())
+                .isZero();
         // The colleague's debt is listed for the till, never summed: the grouped debts are the seller's own (none).
         JsonNode owingSummary = ok("/sales/summary?group_by=day&owing=owing", tokenA);
         assertThat(totalOf(owingSummary)).isZero();
@@ -219,7 +228,7 @@ class RetailSellerFiguresIT extends IntegrationTest {
                 .isEmpty();
         // On the debts list a colleague's row does not say who made it.
         for (JsonNode row : ok("/sales?limit=100&owing=owing", tokenA).get("items")) {
-            for (String who : List.of("created_by", "voided_by")) {
+            for (String who : List.of("created_by", "seller_name", "voided_by")) {
                 JsonNode v = row.get(who);
                 assertThat(v == null || v.isNull())
                         .as("%s of a colleague's debt", who)
