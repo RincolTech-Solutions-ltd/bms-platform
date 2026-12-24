@@ -3,7 +3,7 @@ title: What does "Is that right?" under a number mean?
 job: count-stock
 order: 20
 module: retail
-needs_any: retail.sale.create, retail.purchase.create, retail.stock.transfer, retail.stocktake.commit
+needs_any: retail.sale.create, retail.purchase.create, retail.stock.transfer, retail.stocktake.commit, retail.stocktake.count
 screens:
 words: warning, is that right, unusual, confirm, change, usually, mistake, typo, entry warning
 ---

@@ -12,4 +12,4 @@ Count each size and colour on its own, the way they sit on the shelf. Nothing ch
 1. Open **Count stock** from the menu. Tap **Find an item**, type the name and the size, and tap the colour.
 2. Type how many you counted. If the app shows its own number and yours differs, choose **Use my count** to correct the stock when you save.
 3. Count the next size and colour the same way. Sizes you do not count stay as they are.
-4. If your button says **Send to the owner**, tap it and you are done: stock changes when the owner approves the count. Otherwise tap **Review the count**, then **Save the count**. The screen says **Stock updated**, with what went up and what went down.
+4. If your button says **Send to the owner**, tap it. If the app says some items are not counted, tap "Send to the owner anyway". If it asks about a number, tap **Confirm** if it is right, or **Change** to fix it. You are done when the screen says "Sent to the owner". Stock changes when the owner approves the count. Otherwise tap **Review the count**, then **Save the count**. The screen says **Stock updated**, with what went up and what went down.
