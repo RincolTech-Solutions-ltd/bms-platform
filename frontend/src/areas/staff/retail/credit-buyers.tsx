@@ -154,6 +154,8 @@ export function CreditBuyers({ branchId, enabled, search, due, onDue, who, onWho
       <RowList label={label}>{list.map((b) => <BuyerRow key={b.key} buyer={b} onOpen={onWho} />)}</RowList>
     </Card>
   );
+  // Nobody owes: nothing to search and nothing to choose. A search or a choice that is on stays, to be taken off.
+  const nobody = (all?.buyers ?? 0) === 0;
   const [soonBuyers, laterBuyers] = [answer?.soon?.buyers ?? 0, answer?.later?.buyers ?? 0];
   const restBuyers = due === 'soon' ? soonBuyers : due === 'later' ? laterBuyers : soonBuyers + laterBuyers;
   // The money by its own due date, never by customer: Late is the late amount above, and the three add up to the total.
@@ -174,8 +176,8 @@ export function CreditBuyers({ branchId, enabled, search, due, onDue, who, onWho
         value={money(all?.owed_minor ?? 0)}
         note={lateMinor > 0 ? <><span className="words-late"><Amounts>{`${money(lateMinor)} is late`}</Amounts></span>, from {customersWord(lateBuyers)}</> : (all?.buyers ?? 0) > 0 ? `Nothing is late, ${customersWord(all?.buyers ?? 0)}` : undefined}
       />
-      {searchBox}
-      <CountChips label="When it is due" tour="credit-due" value={due} onChange={onDue} chips={[{ value: 'all', label: 'All', count: all?.buyers ?? 0 }, ...PARTS.map((p) => ({ value: p.value, label: p.label, count: answer?.[p.value]?.buyers ?? 0 }))]} />
+      {(!nobody || search.text !== '' || search.term !== '') && searchBox}
+      {(!nobody || due !== 'all') && <CountChips label="When it is due" tour="credit-due" value={due} onChange={onDue} chips={[{ value: 'all', label: 'All', count: all?.buyers ?? 0 }, ...PARTS.map((p) => ({ value: p.value, label: p.label, count: answer?.[p.value]?.buyers ?? 0 }))]} />}
       <PageColumns label="What is owed in short" facts={facts || <></>}>
         <div data-tour="credit-buyers" className="sales-list">
           {query.isPlaceholderData ? <p className="loading">Loading</p> : rows.length === 0 ? (

@@ -241,7 +241,10 @@ export function RestocksPage() {
   // Review of #1162: which purchases are shown stays in sight, so a list of voided purchases only is never read as purchases gone missing.
   const showing = { all: '', posted: 'Not voided', voided: 'Voided' }[status];
   const row = (p: Purchase) => <RestockRow key={p.id} purchase={p} supplier={names.get(p.supplier_id)} />;
-  const note = [restocksWord(figures.count), shortRange(from, to, today), figures.voided > 0 && `${figures.voided} voided, not counted`].filter(Boolean).join(', ');
+  // The server said there is nothing in these days: nothing to group, and the words that say so stand right under the amount.
+  const none = figures.whole && figures.count === 0 && figures.voided === 0;
+  const when = from ? shortRange(from, to, today) : 'every day';
+  const note = [restocksWord(figures.count), when, figures.voided > 0 && `${figures.voided} voided, not counted`].filter(Boolean).join(', ');
   const facts = figures.from.length > 0 && (
     <Card title="Who you bought from">
       <RowList label="Who you bought from">
@@ -251,11 +254,11 @@ export function RestocksPage() {
     </Card>
   );
   return (
-    <Gate screen="restock" title={WORDS.pastPurchases} head={<><PeriodButton from={from} to={to} named={name} tour="restocks-filters" onChange={set} /><ReportToolsSlot /></>}>
+    <Gate screen="restock" title={WORDS.pastPurchases} head={<><PeriodButton from={from} to={to} named={name} openStart tour="restocks-filters" onChange={set} /><ReportToolsSlot /></>}>
       {/* Issue #1321 (ADR-196): the days, shop and status on screen, every purchase and line. */}
       <ExportButton exportKey="retail.export.restocks" what="the purchases on screen" params={{ branch_id: branchId ? [branchId] : undefined, from, to, status: only }} />
       {/* The list or its groups, which purchases, and the Group by order are in the one sheet of the small Show and group icon. */}
-      <ListGroupBy
+      {!(none && status === 'all') && <ListGroupBy
         label="Show and group" chain={chosen} order={order} names={PURCHASE_NAMES} onChange={list.setChain} levels={grouped}
         before={(
           <>
@@ -268,13 +271,13 @@ export function RestocksPage() {
             </select>
           </>
         )}
-      />
+      />}
       {figures.whole && (
         <KeyFigure
           label={status === 'voided' ? 'Voided in these days' : 'Bought in these days'}
           covers={<Covers of={figures.covers} />}
           value={status === 'voided' ? `${figures.voided}` : figures.totalMinor === undefined ? restocksWord(figures.count) : money(figures.totalMinor)}
-          note={status === 'voided' ? shortRange(from, to, today) : note}
+          note={status === 'voided' ? when : note}
         />
       )}
       {!figures.whole && figures.years.isPending && <p className="loading">Loading</p>}
@@ -282,7 +285,12 @@ export function RestocksPage() {
       {showing && <p className="hint">Only: {showing}</p>}
       <PageColumns label="These purchases in short" facts={facts || <></>}>
         <div data-tour="restocks-list" className="sales-list">
-          {grouped ? <GroupedRestocks view={chained} range={range} status={status} render={row} /> : (
+          {none ? (
+            <EmptyState
+              text={status === 'all' ? 'No purchases in these days.' : status === 'voided' ? 'No voided purchases in these days.' : 'No purchases in these days, leaving out voided ones.'}
+              action={status !== 'all' ? { label: 'Show all purchases', onClick: () => setStatus('all') } : from ? { label: 'See every day', onClick: () => set({ from: '', to: today }, 'Every day') } : undefined}
+            />
+          ) : grouped ? <GroupedRestocks view={chained} range={range} status={status} render={row} /> : (
             <>
               {page.isPending && !figures.years.isPending && <p className="loading">Loading</p>}
               {!figures.years.error && <Problem error={page.error} />}
@@ -293,7 +301,7 @@ export function RestocksPage() {
             </>
           )}
           {/* Under the list, never above the figures (issue #1159, rule 49). */}
-          <Hint>Every purchase is kept. If you entered one wrongly, open it and tap Correct this purchase, then enter it again with the right quantity.</Hint>
+          {!none && <Hint>Every purchase is kept. If you entered one wrongly, open it and tap Correct this purchase, then enter it again with the right quantity.</Hint>}
         </div>
       </PageColumns>
     </Gate>

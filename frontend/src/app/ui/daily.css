@@ -391,6 +391,11 @@
   }
 }
 
+/* A list with nothing in it says so close under its amount, near the top of a phone (issue #1509). */
+.sales-list > .empty-line {
+  padding-top: var(--space-4);
+}
+
 /* What is done with a sale or a purchase now and then stands apart from it. */
 .sale-detail + .ui-card,
 .sale-detail > .ui-card {

@@ -190,6 +190,19 @@ describe('what customers owe (issue #1509)', () => {
     buyers.mockImplementation(async () => ({ as_of: today, currency: 'UGX', soon_days: 7, all: zero, late: zero, soon: zero, later: zero, late_minor: 0, items: [], has_more: false }));
     show();
     expect(await screen.findByText('No customer owes you now. A sale paid by Credit shows here until it is paid.')).toBeTruthy();
+    // Nobody to look for and nothing to choose (review of #1524); the other lists stay in Show.
+    expect(screen.queryByRole('radiogroup')).toBeNull();
+    expect(screen.queryByRole('searchbox')).toBeNull();
+    expect(document.querySelector('#credit-buyer')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Show: Who owes' })).toBeTruthy();
+    cleanup();
+    // A choice or a search that is on stays, to be taken off.
+    window.history.replaceState(null, '', '/?due=late&buyer=nobody');
+    show();
+    expect(await screen.findByText('No credit sales for "nobody".')).toBeTruthy();
+    expect(document.querySelector('#credit-buyer')).toBeTruthy();
+    expect(screen.getByRole('radiogroup', { name: 'When it is due' })).toBeTruthy();
+    window.history.replaceState(null, '', '/');
     cleanup();
     buyers.mockRejectedValue(new Error('The server is busy.'));
     show();

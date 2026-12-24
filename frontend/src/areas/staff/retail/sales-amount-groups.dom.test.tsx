@@ -35,6 +35,7 @@ const none = { count: 0, total_minor: 0 };
 const methods = { cash: none, mobile_money: none, bank: none, credit: none };
 const LEVELS: Record<string, SalesSummaryGroup[]> = {
   branch: [{ key: shop, label: 'Test Shop North', sales_count: 4, total_minor: 70_000, profit_minor: 14_000, voided_count: 0, by_method: methods }],
+  year: [{ key: '2026', label: '2026', from: '2026-01-01', to: '2026-12-31', sales_count: 4, total_minor: 70_000, profit_minor: 14_000, voided_count: 0, by_method: methods }],
   month: [{ key: '2026-10', label: '2026-10', period: '2026-10', from: '2026-10-01', to: '2026-10-31', sales_count: 4, total_minor: 70_000, profit_minor: 14_000, voided_count: 0, by_method: methods }],
 };
 const answer = async (q: SalesSummaryQuery): Promise<SalesSummary> => {

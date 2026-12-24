@@ -98,7 +98,7 @@ Object.assign(retail, {
     due_date: back(-4), total_minor: BIG, paid_minor: i % 2 ? BIG : 0, balance_minor: i % 2 ? 0 : BIG, lines: [{ id: `l${i}`, line_no: 1, product_id: `p${i}`, description: name(i), qty: '1', unit_price_minor: BIG, line_total_minor: BIG }],
   }))) }),
   creditBuyers: says({
-    covers: range.covers, as_of: today, currency: 'UGX', soon_days: 7, all: { buyers: quiet ? 0 : 60, sales: 80, owed_minor: BIG }, late: { buyers: quiet ? 0 : 21, sales: 30, owed_minor: BIG }, soon: { buyers: 9, sales: 10, owed_minor: BIG }, later: { buyers: 30, sales: 40, owed_minor: BIG },
+    covers: range.covers, as_of: today, currency: 'UGX', soon_days: 7, all: { buyers: quiet ? 0 : 60, sales: 80, owed_minor: BIG }, late: { buyers: quiet ? 0 : 21, sales: 30, owed_minor: BIG }, soon: { buyers: quiet ? 0 : 9, sales: 10, owed_minor: BIG }, later: { buyers: quiet ? 0 : 30, sales: 40, owed_minor: BIG },
     late_minor: BIG, has_more: false, items: some(rows.map((i) => ({ key: `c${i}`, customer_id: `c${i}`, name: `Test Buyer 0${i + 1} of the long main road by the market`, sales_count: 2, owed_minor: BIG, late_minor: i < 3 ? 1_250_000 : 0, days_left: (i - 3) * 4, due_date: back((3 - i) * 4) }))),
   }),
   purchasesSummary: ({ level }: { level: string }) => Promise.resolve({ covers: range.covers, has_more: false, items: some([{ key: level === 'year' ? today.slice(0, 4) : 'su1', label: level === 'year' ? today.slice(0, 4) : 'Test Supplier 01', from: back(29), to: today, purchases_count: 14, voided_count: 1, total_minor: BIG }]) }),

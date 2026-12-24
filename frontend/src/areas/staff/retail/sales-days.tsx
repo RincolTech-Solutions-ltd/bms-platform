@@ -100,7 +100,7 @@ export function SalesDays({ from, to, day, onDay, method, onMethod, shops, onSho
   /** Sales or Profit, and on a phone the way the page is grouped. */
   switches: ReactNode;
   exporting: ReactNode;
-  /** In place of the plain words, when a search found nothing. */
+  /** In place of the plain words, when a search or a filter found nothing. */
   empty?: ReactNode;
   onEveryDay: () => void;
 }) {
@@ -198,8 +198,8 @@ export function SalesDays({ from, to, day, onDay, method, onMethod, shops, onSho
         <div className="figure-choices">{switches}</div>
       </div>
       {exporting}
-      {/* Nothing to count, and nothing to choose, when the read failed. */}
-      {!(wait && methods.query.isError) && <CountChips label="How it was paid" tour="sales-paid" chips={chips} value={method} onChange={onMethod} />}
+      {/* Nothing to choose when the read failed, or when nothing was sold: a way of paying already chosen stays, to be taken off. */}
+      {!(wait && methods.query.isError) && (method !== '' || methods.query.data === undefined || methods.items.some(sold)) && <CountChips label="How it was paid" tour="sales-paid" chips={chips} value={method} onChange={onMethod} />}
       <PageColumns label="These sales in short" facts={facts || <></>}>
         <div data-tour="sales-groups" className="sales-list">{list}</div>
       </PageColumns>

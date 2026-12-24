@@ -67,6 +67,8 @@ export function useReportDays(name: string, usual: string): ReportDays {
 }
 
 const DAYS = /^(\d{4}-\d{2}-\d{2})~(\d{4}-\d{2}-\d{2})$/;
+/** Every day, up to whatever day it is: no first and no last day, as All sales keeps it. */
+const EVERY = { from: '', to: '' };
 
 /**
  * As {@link useReportDays}, with days picked by hand kept in the address (issue #1509): a list whose rows open a page of their own finds
@@ -75,17 +77,18 @@ const DAYS = /^(\d{4}-\d{2}-\d{2})~(\d{4}-\d{2}-\d{2})$/;
 export function useAddressReportDays(name: string, usual: string): ReportDays {
   const kept = useReportDays(name, usual);
   const [picked, setPicked] = useAddressValue<{ from: string; to: string } | null>('days', null, (d) => d && `${d.from}~${d.to}`, (raw) => {
+    if (raw === '~') return EVERY;
     const [, from, to] = DAYS.exec(raw) ?? [];
     // A typed address may name no real day, or the days the wrong way round: the usual days then.
     return from && to && from <= to && !Number.isNaN(Date.parse(from)) && !Number.isNaN(Date.parse(to)) ? { from, to } : undefined;
   });
   return {
-    ...(picked ?? kept),
+    ...(picked ? { from: picked.from, to: picked.to || businessToday() } : kept),
     name: picked ? undefined : kept.name,
     set: (next, taken) => {
       const named = reportChoices(businessToday()).some((c) => c.label === taken);
       if (named) kept.set(next, taken);
-      setPicked(named ? null : { from: next.from, to: next.to });
+      setPicked(named ? null : next.from === '' && next.to === businessToday() ? EVERY : { from: next.from, to: next.to });
     },
   };
 }

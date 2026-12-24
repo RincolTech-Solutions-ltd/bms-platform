@@ -442,6 +442,24 @@ describe('the purchases of the days chosen (issue #1509)', () => {
     listPurchases.mockResolvedValue({ items: [] });
     show(<RestocksPage />, hq);
     expect(await screen.findByText('No purchases in these days.')).toBeTruthy();
+    // Nothing to group or to leave out (review of #1524), and one tap to every day, kept in the address.
+    expect(screen.queryByRole('button', { name: /^Show and group/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'See every day' }));
+    await waitFor(() => expect(listPurchases).toHaveBeenLastCalledWith(expect.objectContaining({ from: '', to: businessToday() })));
+    expect(screen.getByRole('button', { name: 'Days: Every day' })).toBeTruthy();
+    expect(new URLSearchParams(window.location.search).get('days')).toBe('~');
+    expect(screen.queryByRole('button', { name: 'See every day' })).toBeNull();
+  });
+
+  it('offers all the purchases when only the voided ones were asked for and there are none', async () => {
+    window.history.replaceState(null, '', '/?show=voided');
+    purchasesSummary.mockImplementation(async (q) => ({ ...(await purchaseAnswer()(q)), ...(q.status === 'voided' ? { items: [] } : {}) }));
+    listPurchases.mockImplementation(async (q) => ({ items: q.status === 'voided' ? [] : [restock] }));
+    show(<RestocksPage />, hq);
+    expect(await screen.findByText('No voided purchases in these days.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Show and group/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Show all purchases' }));
+    expect(await purchase()).toBeTruthy();
   });
 });
 
@@ -727,7 +745,7 @@ describe('the past restocks, one level at a time', () => {
       const items =
         q.level === 'category' ? [{ key: 'c1', label: 'Test Category Cables', purchases_count: 2, voided_count: 0, total_minor: 20000 }] :
         q.level === 'day' ? [{ key: '2026-10-19', label: '2026-10-19', period: '2026-10-19', from: '2026-10-19', to: '2026-10-19', purchases_count: 2, voided_count: 0, total_minor: 20000 }] :
-        q.level === 'supplier' ? [supplier()] : [];
+        q.level === 'supplier' ? [supplier()] : q.level === 'year' ? [year()] : [];
       return { group_by: q.level, levels: q.chain, ...(next ? { next_level: next } : {}), currency: 'UGX', has_more: false, items };
     });
     // Issue #1060: All at a level that is not the last goes on down the chain with the category still chosen, so every
@@ -752,7 +770,7 @@ describe('the past restocks, one level at a time', () => {
       const next = q.chain[q.chain.indexOf(q.level) + 1];
       const items =
         q.level === 'category' ? [{ key: 'c1', label: 'Test Category Cables', purchases_count: 2, voided_count: 0, total_minor: 20000 }] :
-        q.level === 'supplier' ? [supplier()] : [];
+        q.level === 'supplier' ? [supplier()] : q.level === 'year' ? [year()] : [];
       return { group_by: q.level, levels: q.chain, ...(next ? { next_level: next } : {}), currency: 'UGX', has_more: false, items };
     });
     // The supplier level is the last one here: under Cables its total would be Cables' share while All would list

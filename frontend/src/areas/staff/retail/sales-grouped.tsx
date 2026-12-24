@@ -32,5 +32,7 @@ export function useRootFigures(filter: GroupedFilter, range: DayRange, enabled: 
     fetching: query.isPlaceholderData || (query.isFetching && !query.isFetchingNextPage && query.fetchStatus !== 'idle'),
     count: query.data ? items.reduce((n, g) => n + (g.sales_count ?? 0), 0) : undefined,
     more: query.hasNextPage,
+    /** The server said there is nothing here, not even a deleted sale: nothing to group and no profit to see. */
+    nothing: query.data !== undefined && items.every((g) => !g.sales_count && !g.voided_count),
   };
 }

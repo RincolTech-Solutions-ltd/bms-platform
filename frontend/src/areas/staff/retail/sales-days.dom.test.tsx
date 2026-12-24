@@ -162,8 +162,37 @@ describe('All sales day by day (issue #1509)', () => {
     show();
     expect(await screen.findByText('No sales in these days. A sale shows here once it is recorded with Sell.')).toBeTruthy();
     expect((await figure()).textContent).toContain('UGX 0');
+    // Nothing to choose, to group or to see the profit of (review of #1524): only the days and the filter stay.
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Group by/ })).toBeNull());
+    expect(screen.queryByRole('radiogroup')).toBeNull();
+    expect(screen.queryByRole('radio', { name: 'Profit' })).toBeNull();
+    expect(screen.getByRole('button', { name: /^Days: / })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'See every day' }));
     await waitFor(() => expect(asked('method').at(-1)?.from).toBeUndefined());
+  });
+
+  it('keeps the ways of paying when the one chosen is what found nothing', async () => {
+    window.history.replaceState(null, '', '/?paid=bank');
+    summary.mockImplementation(async (q) => ({ ...(await answer(q)), items: q.paymentMethod || q.level === 'day' ? [] : (LEVELS[q.level] ?? []) }));
+    show();
+    expect(await screen.findByText('No sales were paid this way in these days.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('radio', { name: /^All/ }));
+    await waitFor(() => expect(new URLSearchParams(window.location.search).get('paid')).toBeFalsy());
+    expect(await screen.findByRole('button', { name: /^Group by/ })).toBeTruthy();
+  });
+
+  it('offers to take off the item or the search that found nothing', async () => {
+    window.history.replaceState(null, '', '/?item=zzz&product=p9');
+    summary.mockImplementation(async (q) => ({ ...(await answer(q)), items: q.productId || q.buyer ? [] : (LEVELS[q.level] ?? []) }));
+    show();
+    expect(await screen.findByText('No sales with this filter in these days.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear the filter' }));
+    expect(await rowOf(/^Test Product 1 /)).toBeTruthy();
+    cleanup();
+    window.history.replaceState(null, '', '/?buyer=nobody');
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: 'Clear search' }));
+    expect(await rowOf(/^Test Product 1 /)).toBeTruthy();
   });
 
   it('says a failure and tries again, with no amount in the meantime', async () => {

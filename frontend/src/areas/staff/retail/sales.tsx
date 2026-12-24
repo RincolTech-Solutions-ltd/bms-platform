@@ -558,7 +558,7 @@ export function CreditSales() {
     seller_id: sel.sellerId, category_id: sel.categoryId, item_id: sel.itemId,
   });
   const phone = useIsPhone();
-  const figures = useRootFigures(filter, {}, (all || branchId !== null) && !flat && owing !== 'buyers');
+  const { nothing, ...figures } = useRootFigures(filter, {}, (all || branchId !== null) && !flat && owing !== 'buyers');
   return (
     <Gate screen="creditSales" title={title ?? 'Credit sales'} tag={open ? saleTitle.tag : undefined} head={!open && <><PickMenu title="Show" tour="credit-owing" picks={OWING} value={owing} onPick={setOwing} />{!phone && <ReportToolsSlot />}</>}>
       {open ? (
@@ -580,7 +580,7 @@ export function CreditSales() {
             <DaySales filter={{ ...filter, status: SUMMARY_STATUS }} today={today} credit onOpen={openHere} branchOf={all ? nameOf : undefined} term={search.term} action={(s) => <PaySaleAction compact sale={s} today={today} />} />
           ) : (
           <>
-            <GroupBy chain={shown} levels={levels} onChange={view.setChain} />
+            {!nothing && <GroupBy chain={shown} levels={levels} onChange={view.setChain} />}
             <SalesChain
               rootLabel="Credit sales" credit filter={filter} range={{}} chain={chain} view={view} enabled={all || branchId !== null}
               exporting={{ key: 'retail.export.credit_sales', what: 'the credit sales on screen', params: creditExport }}
@@ -737,7 +737,7 @@ export function AllSales() {
   const shown = usableChain(groups.chain, canRankSellers(me, scope), variants, true);
   const chain = effectiveChain(shown, !all || shop !== null);
   const filter = { branchId: all ? (shop ?? undefined) : (branchId ?? undefined), buyer: search.term, paymentMethod: method || undefined, productId };
-  const figures = useRootFigures(filter, daily && opened ? { from: opened, to: opened } : { from, to }, (all || branchId !== null) && from <= to);
+  const { nothing, ...figures } = useRootFigures(filter, daily && opened ? { from: opened, to: opened } : { from, to }, (all || branchId !== null) && from <= to);
   // Each shop's total under the same filters, from the summary's own shop level (issue #975): only with All branches at the top.
   const { shops, profitSent, state: shopsState } = useShopFigures({ ...filter, branchId: undefined }, { from, to }, all && from <= to);
   // The switch shows only where profit can show: with All branches, once the server sent a shop's profit (it says nothing of a
@@ -794,6 +794,10 @@ export function AllSales() {
   const filtersOn = [shopName, filterWords({ from: '', to: today, today, buyer: search.term, method: method && !daily ? methodLabel(method) : '', item: productId ? ((products.data ?? []).find((p) => p.id === productId)?.description ?? itemSearch) : itemSearch, byAmount })].filter(Boolean).join(', ');
   const groupBy = <GroupBy chain={shown} levels={levels} usual={usualLevels(levels)} onChange={setLevels} first={{ label: 'Day by day', on: daily, onPick: showDays }} />;
   const cashOrProfit = offerProfit && <ReportViewSwitch view={view} onChange={(next) => setView(next)} />;
+  // With nothing sold there is nothing to group and no profit to see, so the words that say so stand near the top. A way of paying keeps
+  // both, for the other ways may have sales, and the levels keep Group by: it is the way back to Day by day.
+  const bare = nothing && method === '';
+  const grouping = !(bare && daily) && groupBy;
   const sorting = view === 'profit' && !daily && <MarginSortSwitch sort={marginSort} onChange={setMarginSort} />;
   const filters = (
     <>
@@ -830,13 +834,15 @@ export function AllSales() {
   const head = !(open && !router) && (
     <>
       <PeriodButton from={from} to={to} openStart tour="sales-range" onChange={setRange} />
-      {!phone && groupBy}
+      {!phone && grouping}
       <ListFilter tour="sales-filters" on={on} done="Show the sales" onClear={clear}>{sorting}{filters}</ListFilter>
       {!phone && <ReportToolsSlot />}
     </>
   );
-  const switches = <>{cashOrProfit}{phone && groupBy}</>;
-  const none = search.term ? <NoResults term={search.term} onClear={search.clear} noun="sales" /> : undefined;
+  const switches = <>{!bare && cashOrProfit}{phone && grouping}</>;
+  // What emptied the list has its way out in the list's place: the search, else the item or the shop.
+  const none = search.term ? <NoResults term={search.term} onClear={search.clear} noun="sales" />
+    : productId || shopName ? <EmptyState text="No sales with this filter in these days." action={{ label: 'Clear the filter', onClick: clear }} /> : undefined;
   return (
     <Gate screen="salesHistory" title="All sales" head={head}>
       {open && !router ? (
