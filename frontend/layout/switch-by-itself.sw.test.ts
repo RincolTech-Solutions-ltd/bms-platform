@@ -112,12 +112,17 @@ describe.each([
     expect(loads).toHaveLength(2);
 
     // The next release finds somebody at work: a tap, then the version arrives.
-    shop.root = DIST;
-    // The minute between two reloads is over by then.
-    await page.evaluate(() => sessionStorage.removeItem('bms.staleReloadAt'));
+    // The release comes only after the tap: the files of this build are still saved, so it is ready within a second, and one put
+    // there before the tap could be applied before it.
     await see(page, 'hidden');
     await see(page, 'visible', 9);
     await page.mouse.click(5, 300);
+    shop.root = DIST;
+    // The minute between two reloads is over by then.
+    await page.evaluate(async () => {
+      sessionStorage.removeItem('bms.staleReloadAt');
+      await (await navigator.serviceWorker.getRegistration())?.update();
+    });
     await page.getByText(NOTICE).waitFor({ timeout: SWITCH_MS });
     await page.waitForTimeout(4_000);
     expect(loads).toHaveLength(2);
