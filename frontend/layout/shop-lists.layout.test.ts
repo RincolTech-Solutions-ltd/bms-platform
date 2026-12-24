@@ -276,6 +276,16 @@ it.each(['buy', 'count', 'sell', 'move', 'receive'])('stands a 48px scan button 
   await page.close();
 });
 
+it('asks how to scan over the whole screen, the bars above and below included (issue #1407)', async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true });
+  await openLayout(page, 'layout/shop-lists.html?page=sell', page.locator('.ip-scan'));
+  await page.locator('.ip-scan').click();
+  await page.locator('.camera-scan button').first().waitFor();
+  const covers = await page.evaluate(() => [4, window.innerHeight / 2, window.innerHeight - 100, window.innerHeight - 4].map((y) => !!document.elementFromPoint(window.innerWidth / 2, y)?.closest('.camera-scan')));
+  expect(covers).toEqual([true, true, true, true]);
+  await page.close();
+});
+
 it('reads a note on a phone top to bottom, its bold words and the rest in one flow (issue #1129)', async () => {
   const page = await browser.newPage({ viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true });
   await openLayout(page, 'layout/shop-lists.html?page=withdrawal&offline=1', page.getByTestId('offline-form-note'));
