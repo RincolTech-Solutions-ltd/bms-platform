@@ -218,6 +218,46 @@ describe('recording an existing loan', () => {
     expect(said()).toBeNull();
   });
 
+  it('asks for no new check while the loan is being recorded (issue #1412)', async () => {
+    let done: (loan: ExistingLoan) => void = () => undefined;
+    const api = fakeApi({ record: vi.fn(() => new Promise<ExistingLoan>((r) => { done = r; })) });
+    mount(<ExistingLoanForm api={api} />);
+    await fillTheLoan();
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }));
+    fireEvent.click(await recordReady());
+    await waitFor(() => expect(api.record).toHaveBeenCalledTimes(1));
+    type(/^Amount lent/, '9,000,000');
+    expect(screen.queryByText('The figures changed. Check again.')).toBeNull();
+    done({ ...preview, loan_id: 'l1', loan_no: 'LN000101' });
+    await screen.findByText(/Recorded LN000101/);
+    expect(screen.queryByText('The figures changed. Check again.')).toBeNull();
+  });
+
+  it.each(['an answer', 'a refusal'])('says nothing over the empty form when %s to a check comes after the loan was recorded (issue #1412)', async (late) => {
+    let recorded: (loan: ExistingLoan) => void = () => undefined;
+    let answer: (loan: ExistingLoan) => void = () => undefined;
+    let refuse: (e: Error) => void = () => undefined;
+    const check = vi.fn(async () => preview);
+    const api = fakeApi({ check, record: vi.fn(() => new Promise<ExistingLoan>((r) => { recorded = r; })) });
+    mount(<ExistingLoanForm api={api} />);
+    await fillTheLoan();
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }));
+    fireEvent.click(await recordReady());
+    await waitFor(() => expect(api.record).toHaveBeenCalledTimes(1));
+    check.mockImplementationOnce(() => new Promise<ExistingLoan>((r, e) => { answer = r; refuse = e; }));
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }));
+    await waitFor(() => expect(check).toHaveBeenCalledTimes(2));
+    recorded({ ...preview, loan_id: 'l1', loan_no: 'LN000101' });
+    await screen.findByText(/Recorded LN000101/);
+    if (late === 'an answer') answer(preview);
+    else refuse(new ExistingLoanError('Refused.', 422, 'validation', { principal_minor: 'Too much.' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Check' }).getAttribute('aria-busy')).toBeNull());
+    expect(screen.getByText(/Recorded LN000101/)).toBeTruthy();
+    expect(screen.queryByText('The figures changed. Check again.')).toBeNull();
+    expect(screen.queryByText('What it would be')).toBeNull();
+    expect(screen.queryByText('Too much.')).toBeNull();
+  });
+
   it('takes what the server said of a repayment away with it, and leaves the words of the others where they were', async () => {
     const check = vi.fn(async () => { throw new ExistingLoanError('Refused.', 422, 'validation', { 'repayments[0].value_date': 'After go-live.', 'repayments[1].amount_minor': 'More than was owed.' }); });
     mount(<ExistingLoanForm api={fakeApi({ check })} />);

@@ -121,6 +121,15 @@ describe('registering collateral', () => {
 });
 
 describe('valuing an item in its own currency (issue #289)', () => {
+  it('opens the member of an item only to whoever may read members (issue #1412)', () => {
+    const detail = { item: { id: 'c1', member_id: holder.id, collateral_type: 'other', custody_status: 'held' } as CollateralItem, valuations: [], events: [] };
+    mount(<CollateralView detail={detail} collateralId="c1" />);
+    expect(screen.getByRole('link', { name: 'Open the member' })).toBeTruthy();
+    cleanup();
+    mount(<CollateralView detail={detail} collateralId="c1" />, { me: { ...officer(), permissions: ['lending.collateral.read'] } });
+    expect(screen.queryByRole('link', { name: 'Open the member' })).toBeNull();
+  });
+
   it('labels the values in the item\'s currency and gives a KES item the decimal keypad', () => {
     const kes: CollateralItem = { id: 'c9', branch_id: BRANCH, member_id: holder.id, collateral_type: 'vehicle', description: 'Test van', reference_no: 'KXX 001X', custody_status: 'pledged', currency: 'KES', version: 1 };
     mount(<CollateralView detail={{ item: kes, valuations: [], events: [] }} collateralId="c9" />);

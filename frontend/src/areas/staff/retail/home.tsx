@@ -5,10 +5,10 @@ import { RetailDashboard } from './dashboard';
 import { OwnSales } from './own-sales';
 import { ALL_SELLERS, HOME_GROUPS, PRICES_AND_PACKS, STOCK_WORTH, WHOLESALE_SCREENS, canUse, holds, homeGroupOf, mayAddPacks, screensFor, showRetail } from './permissions';
 import { useCanSellAnywhere } from './ui';
-import { NoAccess } from '../../../app/ui/EmptyState';
 import { FirstItemsCard, useFirstStep } from './first-items';
 import { YOUR_DATA } from '../export-notice';
 import { HomeTitle } from '../home-title';
+import { Refused, RefusedPage, retailHomeOff } from '../switched-off';
 
 // The Retail landing page (issue #1026): a plain list of every shop screen the session may use, grouped like the shop's own
 // menu (Sell and sales, Stock, Buying, Money, Reports, Controls; HOME_GROUPS), comes first; the owner's dashboard (or a
@@ -35,11 +35,13 @@ export function RetailHome() {
   const noItems = firstStep === 'shop' || firstStep === 'shop-ask' || firstStep === 'item';
   // Issue #1241: the full copy of the business, also from the Reports group, for whoever may make it.
   const yourData = (me.permissions ?? []).includes('core.data_export.run');
+  const off = retailHomeOff(me);
+  if (off) return <RefusedPage title="Retail" off={off} />;
   return (
     <main className={dashboard ? 'rt rt-wide' : 'rt'}>
       <HomeTitle title="Retail" tour="retail-tiles" />
       <FirstItemsCard sale />
-      {all.length === 0 && <NoAccess what="any retail pages" />}
+      {all.length === 0 && <Refused off={null} what="any retail pages" />}
       {screens.length > 0 && (
         <div data-tour-also="retail-tiles">
           {HOME_GROUPS.map((group) => {

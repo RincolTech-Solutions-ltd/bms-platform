@@ -220,10 +220,10 @@ means tablets should have the tabs too waits for the owner's sign-off (#544), an
   cash, Save, Expense and Advance, `moneyShortcuts`, each only for who may record it, #1276, ADR-200) and **More**
   (`/staff/more`, always). A tab whose module is off or whose page the session may not use is not drawn, so the bar holds one
   to five tabs; a business with lending only has Money (when it has a money page) and More, or More alone. A bar holding only More
-  stays (#544): More lists the other areas and Sign out as well as the drawer does (#564). More lists `staffAreas` as rows; for a
-  business with both modules the areas before the first one of a module (Home) come first, then the Shop and Lending headings
-  with the rows of each module in menu order, then the other shared areas under Business; the Reports row stands for every shop
-  page; then the shop in
+  stays (#544): More lists the other areas and Sign out as well as the drawer does (#564). More lists the menu's groups
+  as cards of rows under the menu's own headings (`staffMenu`: Home and the help first with no heading, then Today, Stock, Money, Prices
+  and packs, Wholesale, Lending and Business, each only with a row in it, #1412), then Messages (Notifications and Feedback); the Retail
+  row stands for every shop page; then the shop in
   use (`CurrentShop`), the person's name and Sign out (the staff layout passes `signOut` and `signingOut` in `StaffContext`).
   Each tab is an icon above its label on a target 64px tall and at least 48px wide; the current one (`aria-current="page"`, on
   its page and the pages under it, such as Count under My stock) takes `--color-link`, a semibold label and a tinted pill

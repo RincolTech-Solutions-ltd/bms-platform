@@ -17,6 +17,28 @@ export function hashId(hash: string): string {
   }
 }
 
+/** How long a card above that loads by itself may still move the section, and what the person does that ends it at once. */
+const HOLD_MS = 10_000;
+const MOVES = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
+
+/**
+ * Keeps the section where the page landed on it while the cards above it load and grow (issue #1412): not every browser does this
+ * by itself (Safari has no scroll anchoring). It lets go as soon as the person touches, scrolls or types.
+ */
+function holdPlace(section: HTMLElement): () => void {
+  if (typeof ResizeObserver === 'undefined') return () => undefined;
+  const observer = new ResizeObserver(() => section.scrollIntoView({ block: 'start' }));
+  const stop = () => {
+    clearTimeout(timer);
+    observer.disconnect();
+    for (const move of MOVES) window.removeEventListener(move, stop, true);
+  };
+  const timer = setTimeout(stop, HOLD_MS);
+  observer.observe(document.body);
+  for (const move of MOVES) window.addEventListener(move, stop, { capture: true, passive: true });
+  return stop;
+}
+
 /**
  * Scrolls to the element named by the address's hash once `loaded` is true, and focuses it: its first control (`control`,
  * Set-up's switch) or the section itself (`section`, for a page where a field in focus would open a phone's keyboard over
@@ -24,6 +46,8 @@ export function hashId(hash: string): string {
  */
 export function useHashSection(loaded: boolean, focus: 'control' | 'section' = 'control'): void {
   const done = useRef<string | null>(null);
+  const release = useRef<() => void>(() => undefined);
+  useEffect(() => () => release.current(), []);
   const land = () => {
     const id = hashId(window.location.hash);
     if (!loaded || !id || done.current === id) return;
@@ -31,6 +55,8 @@ export function useHashSection(loaded: boolean, focus: 'control' | 'section' = '
     if (!section) return;
     done.current = id;
     section.scrollIntoView?.({ block: 'start' });
+    release.current();
+    release.current = holdPlace(section);
     const control = focus === 'section' ? null : section.matches(CONTROL) ? section : section.querySelector<HTMLElement>(CONTROL);
     if (control) control.focus({ preventScroll: true });
     else {

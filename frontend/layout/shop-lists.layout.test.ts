@@ -146,6 +146,31 @@ it.each([[412, 915], [360, 760]])('lands on the switch the button named, clear o
   await page.close();
 });
 
+it.each([[412, 915], [360, 760]])('lands on Plan and modules and stays on it while the cards above load, until the person moves the page, at %i by %i (issue #1412)', async (width, height) => {
+  const page = await browser.newPage({ viewport: { width, height }, hasTouch: true, isMobile: true });
+  // Safari has no scroll anchoring; without it here, only the page itself can hold the place.
+  await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.overflowAnchor = 'none'; }));
+  await openLayout(page, 'layout/shop-lists.html?page=setup#plan', page.locator('#plan'));
+  const before = await page.evaluate(() => document.documentElement.scrollHeight);
+  await page.locator('html[data-late]').waitFor();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight)).toBeGreaterThan(before + 100);
+  await settle(page.locator('#plan'));
+  const plan = await page.locator('#plan').boundingBox();
+  const bar = await page.locator('.staff-bar').boundingBox();
+  const under = (plan?.y ?? 0) - ((bar?.y ?? 0) + (bar?.height ?? 0));
+  expect(under, 'clear of the bar').toBeGreaterThanOrEqual(0);
+  expect(under, 'right under the bar').toBeLessThanOrEqual(80);
+  expect(await page.evaluate(() => document.activeElement?.id)).toBe('plan');
+  // The person takes over: what grows after that moves nothing back.
+  await page.mouse.wheel(0, -300);
+  await page.waitForTimeout(200);
+  const at = await page.evaluate(() => scrollY);
+  await page.evaluate(() => { const more = document.createElement('div'); more.style.height = '200px'; document.querySelector('main')?.append(more); });
+  await page.waitForTimeout(200);
+  expect(await page.evaluate(() => scrollY)).toBe(at);
+  await page.close();
+});
+
 it.each([412, 360])('keeps New order in the bar at the foot of Orders, full width over the tabs, at %ipx', async (width) => {
   const page = await open(browser, { width, height: 760 }, 'page=orders', {}, 'shop-lists');
   const bar = await page.locator('.action-bar button').boundingBox();

@@ -27,6 +27,7 @@ import { CAPABILITIES } from './retail/capabilities-state';
 import { OPENED_BY_OPERATOR, SCREEN_CAPABILITY, canOpenAccount, canUse, needsOf, type RetailScreen } from './retail/permissions';
 import { FlagList } from './retail/settings';
 import { draftOf } from './retail/capabilities-state';
+import { RetailHome } from './retail/home';
 import { SupplierPaymentView } from './retail/supplier-payments';
 import { Gate } from './retail/ui';
 import { OptOutRows } from './sms/opt-outs';
@@ -145,7 +146,7 @@ describe('a page of a module the business does not have', () => {
       show({ ...owner([]), permissions: ['core.settings.manage', ...permissions] }, node);
       expect(text()).toContain('Lending is switched off for this business.');
       expect(text()).not.toContain(NO_ACCESS);
-      expect(screen.getByRole('link', { name: 'Switch it on in Business set-up' }).getAttribute('href')).toBe('/staff/setup#plan');
+      expect(screen.getByRole('link', { name: 'See Plan and modules' }).getAttribute('href')).toBe('/staff/setup#plan');
     }
   });
 
@@ -163,6 +164,22 @@ describe('a page of a module the business does not have', () => {
     expect(text()).not.toContain('inside');
     show({ ...owner(ALL, ['lending']), is_owner: false }, <Gate screen="stock" title="My stock">inside</Gate>);
     expect(text()).toContain('Ask the owner to switch it on in Business set-up.');
+  });
+});
+
+describe('the Retail page of a business without Shop', () => {
+  it('says Shop is switched off to the owner and to whoever has a right in it, and no access to anyone else', () => {
+    show({ ...owner([], ['lending']), permissions: ['core.settings.manage', ...LENDING] }, <RetailHome />);
+    expect(text()).toContain('Shop is switched off for this business.');
+    expect(text()).not.toContain(NO_ACCESS);
+    expect(screen.getByRole('link', { name: 'See Plan and modules' }).getAttribute('href')).toBe('/staff/setup#plan');
+    show({ ...owner([], ['lending']), is_owner: false, permissions: ['retail.sale.create'] }, <RetailHome />);
+    expect(text()).toContain('Ask the owner to switch it on in Business set-up.');
+    for (const modules of [['lending'], ['retail', 'lending']]) {
+      show({ ...owner([], modules), is_owner: false, permissions: LENDING }, <RetailHome />);
+      expect(text()).toContain('You do not have access to any retail pages.');
+      expect(text()).not.toContain('switched off');
+    }
   });
 });
 
@@ -221,7 +238,7 @@ describe('a step of an application', () => {
 // The next page of a feature gets the same words: only a true question of rights says NoAccess by itself.
 describe('the pages of the shop and of lending', () => {
   it('leave NoAccess to switched-off.tsx, but for these', () => {
-    const allowed = ['retail/home.tsx', 'lending/application-form.tsx', 'lending/member-form.tsx', 'lending/collateral-form.tsx', 'lending/step-refused.tsx'];
+    const allowed = ['lending/application-form.tsx', 'lending/member-form.tsx', 'lending/collateral-form.tsx', 'lending/step-refused.tsx'];
     const found = ['retail', 'lending'].flatMap((dir) =>
       readdirSync(join(process.cwd(), 'src/areas/staff', dir))
         .filter((f) => f.endsWith('.tsx') && !f.includes('.test.'))

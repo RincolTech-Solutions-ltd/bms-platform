@@ -680,7 +680,7 @@ back to what opened it.
 
 63. A page that does not open says which of two things stops it (issue #1412, `areas/staff/switched-off.tsx`). **Switched off for the
     business**: "Customer returns are switched off for this business.", by the name the switch has, with one button to that very switch
-    (`/staff/retail/settings#cap-<feature>`, `/staff/setup#plan` for Shop and Lending) for whoever may use it; anyone else reads whom to ask.
+    (`/staff/retail/settings#cap-<feature>`; for Shop and Lending **See Plan and modules**, `/staff/setup#plan`, since adding one may need an answer first) for whoever may use it; anyone else reads whom to ask.
     **No right to the page**: `NoAccess`, whatever is switched on or off, so a person without the right is told nothing about the features of
     the business. An owner is never told they have no access to a page that is only off, nor to a step of a loan that its status has passed
     (`StepRefused`). `Gate`, `RetailRefused` and `lendingOff` choose the words from the page's own check; what opens does not change. On a phone the title of

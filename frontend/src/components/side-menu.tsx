@@ -47,7 +47,7 @@ export interface MenuLink {
   exact?: boolean;
   /** A muted figure at the right of the row, such as an open count or "5 low"; nothing when empty. */
   count?: string;
-  /** The id of the MenuSection (the module) it belongs to; none for the links every business shares. The More page reads it. */
+  /** The id of the MenuSection (the module) it belongs to; none for the links every business shares. */
   section?: string;
   /** Drawn after the label, such as the New pill of a new feature (issue #603). */
   badge?: ReactNode;
@@ -59,7 +59,7 @@ export interface MenuLink {
   hash?: string;
 }
 
-/** A module of the business (Shop, Lending): the Home cards and the More page head their parts with it (issue #471). */
+/** A module of the business (Shop, Lending): the Home cards head their parts with it (issue #471). */
 export interface MenuSection {
   id: string;
   label: string;

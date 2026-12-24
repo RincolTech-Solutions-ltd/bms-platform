@@ -32,7 +32,7 @@ import { Refused, lendingOff } from '../switched-off';
 const READ_FIRST_MS = 1000;
 
 /** What a check or a record is sent: the request, and the rows it was made from, to put the server's words back on them. */
-interface Sent { body: RecordExistingLoanRequest; rows: readonly RepaymentDraft[] }
+interface Sent { body: RecordExistingLoanRequest; rows: readonly RepaymentDraft[]; /** Which loan of this form it is: the next one starts once a loan is recorded. */ round: number }
 
 export function ExistingLoanView({ loan }: { loan: ExistingLoan }) {
   const p = loan.position;
@@ -124,6 +124,8 @@ export function ExistingLoanForm({ api = existingLoans, note }: { api?: Existing
   const [checked, setChecked] = useState<{ sent: Sent; loan: ExistingLoan } | null>(null);
   const [readable, setReadable] = useState<ExistingLoan | null>(null);
   const rowsMade = useRef(0);
+  // A check that answers after its loan was recorded says nothing over the empty form of the next one.
+  const round = useRef(0);
   const [recorded, setRecorded] = useState<ExistingLoan | null>(null);
   const products = useQuery({ queryKey: ['lending', 'loan-products', 'active'], queryFn: () => api.products() });
   const product = (products.data ?? []).find((p) => p.id === draft.productId);
@@ -150,14 +152,15 @@ export function ExistingLoanForm({ api = existingLoans, note }: { api?: Existing
   const check = useMutation({
     mutationFn: ({ body }: Sent) => api.check(body),
     onMutate: asked,
-    onSuccess: (loan, sent) => setChecked({ sent, loan }),
-    onError: refused,
+    onSuccess: (loan, sent) => { if (sent.round === round.current) setChecked({ sent, loan }); },
+    onError: (e, sent) => { if (sent.round === round.current) refused(e, sent); },
   });
   // toast-exempt: waits for approval: the loan waits for a second person's approval, and the Success note on this form says so
   const record = useMutation({
     mutationFn: ({ body }: Sent) => api.record(body, idempotencyKey),
     onMutate: asked,
     onSuccess: (loan) => {
+      round.current++;
       setRecorded(loan);
       setChecked(null);
       setDraft(emptyDraft());
@@ -181,12 +184,12 @@ export function ExistingLoanForm({ api = existingLoans, note }: { api?: Existing
   }, [answer]);
   const unread = readable !== answer;
   // Figures changed after a check, or while it was out, take its answer away: said, so nobody wonders where Record went.
-  const changed = checked !== null && !current && !check.isPending && !check.isError;
+  const changed = checked !== null && !current && !check.isPending && !check.isError && !record.isPending;
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setTried(true);
     if (!form.attempt(order) || !request.body) return;
-    check.mutate({ body: request.body, rows: draft.repayments });
+    check.mutate({ body: request.body, rows: draft.repayments, round: round.current });
   };
   const setRepayment = (i: number, r: RepaymentDraft) =>
     set('repayments', draft.repayments.map((x, k) => (k === i ? r : x)));
