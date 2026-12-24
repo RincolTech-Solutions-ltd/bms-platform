@@ -229,9 +229,9 @@ export function PlanCard({ mfaEnabled }: { mfaEnabled: boolean }) {
 
       {p.can_change && !ended && (
         <>
-          <ul className="stack">
+          <ul className="set-list">
             {(p.modules ?? []).map((m) => (
-              <li key={m}>
+              <li key={m} className="set-line">
                 {moduleName(m)}{' '}
                 {stopping.has(m) ? (
                   '(stopping)'
@@ -245,7 +245,7 @@ export function PlanCard({ mfaEnabled }: { mfaEnabled: boolean }) {
               </li>
             ))}
             {(p.modules_available ?? []).map((m) => (
-              <li key={m}>
+              <li key={m} className="set-line">
                 {moduleName(m)}{' '}
                 {pending.has(m) ? (
                   '(asked for)'

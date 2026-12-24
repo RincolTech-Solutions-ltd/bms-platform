@@ -10,14 +10,14 @@ export function SmsLayout() {
   const { me } = useStaff();
   if (!showSms(me)) {
     return (
-      <main className="rt ln">
+      <main className="rt ln settings-page">
         <h1>Text messages (SMS)</h1>
         <NoAccess />
       </main>
     );
   }
   return (
-    <main className="rt ln">
+    <main className="rt ln settings-page">
       <h1>Text messages (SMS)</h1>
       <nav className="sv-nav" aria-label="SMS pages">
         <Link to="/staff/sms" activeOptions={{ exact: true }}>Settings</Link>

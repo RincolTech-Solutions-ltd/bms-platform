@@ -178,7 +178,7 @@ export function AssistantSettingsPage() {
   });
   if (side === null) {
     return (
-      <main className="rt ln">
+      <main className="rt ln settings-page">
         <h1>AI assistant</h1>
         <NoAccess />
       </main>
@@ -186,7 +186,7 @@ export function AssistantSettingsPage() {
   }
   const saved = query.data;
   return (
-    <main className="rt ln stack">
+    <main className="rt ln stack settings-page">
       <h1>AI assistant</h1>
       {query.error && <p role="alert" className="alert alert-danger">{messageOf(query.error)}</p>}
       {!saved && !query.error && <p className="loading">Loading</p>}

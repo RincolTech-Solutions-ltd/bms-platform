@@ -3,6 +3,7 @@ import { createLazyRoute } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
 import { businessZone } from '../../../api/retail';
 import { SmsError, sms, type SmsSettings, type SmsSettingsChange } from '../../../api/sms';
+import { SettingRow } from '../../../app/ui/SettingRow';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { useStaff } from '../context';
 import {
@@ -248,9 +249,7 @@ function Editor({ saved, canManage, notice, setNotice }: { saved: SmsSettings; c
 
         <fieldset className="stack">
           <legend>Savings receipts</legend>
-          <label>
-            <input type="checkbox" checked={draft.includeBalance} disabled={!canManage} onChange={(e) => set('includeBalance', e.target.checked)} /> Show the account balance in a savings receipt
-          </label>
+          <SettingRow title="Show the account balance in a savings receipt" checked={draft.includeBalance} disabled={!canManage} onChange={(e) => set('includeBalance', e.target.checked)} />
           <p className="field-hint">
             Off by default. A phone is often shared in a household, so a balance tells everyone who sees the message what a member holds. The wording you write yourself never carries a balance.
           </p>

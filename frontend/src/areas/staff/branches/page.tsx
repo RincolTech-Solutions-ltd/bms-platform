@@ -5,6 +5,7 @@ import { type AdminBranch, BranchesError, branches } from '../../../api/branches
 import { branchLabel } from '../../../auth/branch';
 import { ShopLogo } from '../branch-picker';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { SettingRow } from '../../../app/ui/SettingRow';
 import { useStaff } from '../context';
 import { money, useBranchRoles } from '../retail/ui';
 import { useToast } from '../retail/toast';
@@ -63,7 +64,7 @@ export function BranchesScreen() {
 
   if (!allowed) {
     return (
-      <main className="rt ln">
+      <main className="rt ln settings-page">
         <h1>Branches</h1>
         <NoAccess />
       </main>
@@ -160,7 +161,7 @@ export function BranchesScreen() {
   const hidden = closedCount(all);
 
   return (
-    <main className="rt ln stack" data-tour="branches-list">
+    <main className="rt ln stack settings-page" data-tour="branches-list">
       <h1>Branches</h1>
       <p data-tour="branches-intro">
         Your shops, stores and head office. Close a branch you no longer use: its sales and stock records stay for your reports,
@@ -184,9 +185,7 @@ export function BranchesScreen() {
       {list.data && (
         <>
           {hidden > 0 && (
-            <label className="hint">
-              <input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} /> Show closed branches ({hidden})
-            </label>
+            <SettingRow title={`Show closed branches (${hidden})`} checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} />
           )}
           {shown.length === 0 ? (
             <p className="empty-state">No branches to show.</p>

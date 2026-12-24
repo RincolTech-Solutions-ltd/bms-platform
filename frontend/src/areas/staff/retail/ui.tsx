@@ -145,13 +145,13 @@ export function Problem({ error }: { error: unknown }) {
 }
 
 /** Shows its children only when the session may use the screen; otherwise nothing of the screen. */
-export function Gate({ screen, title, children, wide, quietTitle = false, head, small = false }: { screen: RetailScreen; title: string; children: ReactNode; wide?: boolean; /** The title for a screen reader only, where the tab under the list names the screen (issue #1395). */ quietTitle?: boolean; /** A report on a phone: what stands beside its title, the days and Filter (issue #1410). */ head?: ReactNode; /** A form on a phone: its title in the one small row of a report's, so its first box is on the first screen (issue #1407). */ small?: boolean }) {
+export function Gate({ screen, title, children, wide, quietTitle = false, head, small = false, settings = false }: { screen: RetailScreen; title: string; children: ReactNode; wide?: boolean; /** The title for a screen reader only, where the tab under the list names the screen (issue #1395). */ quietTitle?: boolean; /** A report on a phone: what stands beside its title, the days and Filter (issue #1410). */ head?: ReactNode; /** A form on a phone: its title in the one small row of a report's, so its first box is on the first screen (issue #1407). */ small?: boolean; /** A settings page: plain rows, and no box inside a card (issue #1412). */ settings?: boolean }) {
   const { me } = useStaff();
   const phone = useIsPhone();
   const off = retailOff(me, screen);
   if (off || !canUse(me, screen)) return <RefusedPage title={title} off={off} />;
   return (
-    <main className={wide ? 'rt rt-wide' : 'rt'}>
+    <main className={wide ? 'rt rt-wide' : settings ? 'rt settings-page' : 'rt'}>
       {/* Issue #1159: a report's small icon buttons (Group by) go to the period picker's days line, wherever they are drawn. */}
       <ReportToolsPlace>
         {head || (small && phone) ? <ReportHead title={title}>{head}</ReportHead> : <h1 className={quietTitle ? 'visually-hidden' : undefined}>{title}</h1>}

@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import type { TenantSettings } from '../../../api/client';
 import { users } from '../../../api/users';
 import { type Choice, type Policy, TwoStepError, twoStep } from '../../../api/two-step';
+import { SettingRow } from '../../../app/ui/SettingRow';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { HeldNote, useClash } from '../../../app/ui/clash';
 import { ChangedByOther, ChangedMeanwhile, alreadyIn, useEditForm } from '../../../app/ui/edit-form';
@@ -69,7 +70,7 @@ export function TwoStepPolicyScreen() {
 
   if (!allowed) {
     return (
-      <main className="rt ln" data-tour="twostep-page">
+      <main className="rt ln settings-page" data-tour="twostep-page">
         <h1>Two-step sign-in</h1>
         <NoAccess />
       </main>
@@ -152,7 +153,7 @@ export function TwoStepPolicyScreen() {
   }
 
   return (
-    <main className="rt ln stack" data-tour="twostep-page">
+    <main className="rt ln stack settings-page" data-tour="twostep-page">
       <h1>Two-step sign-in</h1>
       <p data-tour="twostep-intro">
         Two-step sign-in asks for a code from a person&apos;s phone as well as their password. Then nobody can sign in as them, even if they learn
@@ -167,18 +168,17 @@ export function TwoStepPolicyScreen() {
       <fieldset className="stack" data-tour="twostep-choice">
         <legend>Who must use it?</legend>
         {CHOICES.map((c) => (
-          <label key={c.policy} className="rt-card">
-            <input
-              type="radio"
-              name="two-step-policy"
-              value={c.policy}
-              checked={choice?.policy === c.policy}
-              disabled={choice === null || busy}
-              onChange={() => pick(c.policy)}
-            />{' '}
-            <strong>{c.title}</strong>
-            <span className="hint"> {c.words}</span>
-          </label>
+          <SettingRow
+            key={c.policy}
+            type="radio"
+            group="two-step-policy"
+            value={c.policy}
+            title={c.title}
+            hint={c.words}
+            checked={choice?.policy === c.policy}
+            disabled={choice === null || busy}
+            onChange={() => pick(c.policy)}
+          />
         ))}
         {choice?.policy === 'roles' && (
           <div className="stack" role="group" aria-label="Roles that must use it">
@@ -189,9 +189,7 @@ export function TwoStepPolicyScreen() {
               </p>
             )}
             {staffRoles.map((r) => (
-              <label key={r.key}>
-                <input type="checkbox" checked={choice.roles.includes(r.key as string)} disabled={busy} onChange={() => toggle(r.key as string)} /> {r.name ?? r.key}
-              </label>
+              <SettingRow key={r.key} title={r.name ?? r.key} checked={choice.roles.includes(r.key as string)} disabled={busy} onChange={() => toggle(r.key as string)} />
             ))}
             {!ready(choice) && <p className="hint">Tick at least one role.</p>}
           </div>

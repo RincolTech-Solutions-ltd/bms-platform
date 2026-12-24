@@ -6,6 +6,7 @@ import { ActionBar } from '../../../app/ui/ActionBar';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { Field } from '../../../app/ui/Field';
 import { Hint } from '../../../app/ui/Hint';
+import { SettingRow } from '../../../app/ui/SettingRow';
 import { Segmented } from '../../../app/ui/Segmented';
 import { SkeletonList } from '../../../components/states';
 import { useStaff } from '../context';
@@ -139,10 +140,7 @@ export function EveningSettingsForm({ settings, branches, mfa = false, busy, err
         <fieldset className="stack">
           <legend>Shops in the report</legend>
           {branches.filter((b) => b.id).map((b) => (
-            <label key={b.id}>
-              <input type="checkbox" checked={ticked(b.id ?? '')} onChange={(e) => tick(b.id ?? '', e.target.checked)} />
-              <span>{b.name}</span>
-            </label>
+            <SettingRow key={b.id} title={b.name} checked={ticked(b.id ?? '')} onChange={(e) => tick(b.id ?? '', e.target.checked)} />
           ))}
         </fieldset>
       )}

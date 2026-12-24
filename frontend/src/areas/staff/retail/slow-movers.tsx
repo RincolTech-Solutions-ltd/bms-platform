@@ -10,6 +10,7 @@ import { qtyWords } from './units-state';
 import { TRANSFER, canUse, holdsAt } from './permissions';
 import { Problem, changeFailureText, money, reloadIfStale, useIsPhone } from './ui';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { SettingBox } from '../../../app/ui/SettingRow';
 import { showDate } from './maths';
 import { Amounts } from '../../../components/Amounts';
 
@@ -126,10 +127,8 @@ export function SlowMoverSetting({ read, onSaved }: { read: CapabilitiesRead; on
   return (
     <fieldset className="stack" data-tour="retail-slow-movers">
       <legend>Slow movers on Stock health</legend>
-      <label htmlFor="slow-months">Slow when the stock lasts more than this many months</label>
-      <input id="slow-months" inputMode="numeric" value={months} onChange={(e) => setMonths(e.target.value)} />
-      <label htmlFor="slow-min-sold">Also slow when fewer than this many sold in 90 days (0 for none)</label>
-      <input id="slow-min-sold" inputMode="numeric" value={minSold} onChange={(e) => setMinSold(e.target.value)} />
+      <SettingBox id="slow-months" title="Slow when the stock lasts more than this many months" inputMode="numeric" value={months} onChange={(e) => setMonths(e.target.value)} />
+      <SettingBox id="slow-min-sold" title="Also slow when fewer than this many sold in 90 days" hint="0 for none." inputMode="numeric" value={minSold} onChange={(e) => setMinSold(e.target.value)} />
       {problem && <p className="hint" role="alert">{problem}</p>}
       <Problem error={save.error && new Error(changeFailureText(save.error))} />
       <p className="cluster">

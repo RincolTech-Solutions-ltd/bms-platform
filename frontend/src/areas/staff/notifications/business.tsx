@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute } from '@tanstack/react-router';
 import { useRef, useState } from 'react';
 import { type NotificationSettings, type NotificationSettingsChange, notificationSettingsApi } from '../../../api/notification-settings';
+import { SettingRow } from '../../../app/ui/SettingRow';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { useStaff } from '../context';
 import { Hint } from '../../../app/ui/Hint';
@@ -62,7 +63,7 @@ export function BusinessNotificationsScreen() {
   }
 
   return (
-    <main className="rt ln">
+    <main className="rt ln settings-page">
       <h1>Notifications for the business</h1>
       <p data-tour="business-notify-intro">
         What BMS tells your staff on their phones. Each person turns notifications on for their own device in{' '}
@@ -79,24 +80,20 @@ export function BusinessNotificationsScreen() {
           {error}
         </p>
       )}
-      <section className="rt-card stack" aria-labelledby="business-notify-what" data-tour="business-notify-switches">
+      <section className="rt-card" aria-labelledby="business-notify-what" data-tour="business-notify-switches">
         <h2 id="business-notify-what">What to send</h2>
         {SWITCHES.map((s) => {
           const on = current[s.key] !== false;
           return (
-            <div key={s.key} className="stack">
-              <label>
-                <input
-                  type="checkbox"
-                  role="switch"
-                  checked={on}
-                  disabled={!canChange || busy}
-                  onChange={(e) => void save({ [s.key]: e.target.checked }, `${s.title} ${e.target.checked ? 'on' : 'off'}`)}
-                />{' '}
-                {s.title}
-              </label>
-              <p className="hint">{s.words}</p>
-            </div>
+            <SettingRow
+              key={s.key}
+              role="switch"
+              title={s.title}
+              hint={s.words}
+              checked={on}
+              disabled={!canChange || busy}
+              onChange={(e) => void save({ [s.key]: e.target.checked }, `${s.title} ${e.target.checked ? 'on' : 'off'}`)}
+            />
           );
         })}
       </section>

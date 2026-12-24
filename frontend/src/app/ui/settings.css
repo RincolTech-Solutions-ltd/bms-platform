@@ -1,0 +1,133 @@
+/*
+ * Settings pages (issue #1412, docs/ui-rules.md rule 64). A setting is one plain row (SettingRow.tsx): its name, one short line
+ * under it, and the switch or the small box at the end. A card is the only box: nothing inside it has an edge of its own.
+ */
+
+/* Over forms.css and .rt label, which draw a choice as a box of its own. */
+.set-row.set-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  min-height: var(--tap);
+  margin: 0;
+  padding: var(--space-3) 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.set-words {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.set-words > strong,
+.set-words > .hint,
+.set-row-box label {
+  display: block;
+  margin: 0;
+}
+
+.set-words > strong,
+.set-row-box label {
+  font-size: var(--text-base);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text);
+}
+
+.set-row > input {
+  flex: none;
+}
+
+.set-row-box.set-row-box {
+  flex-wrap: wrap;
+}
+
+.set-row-box > input {
+  width: 6rem;
+  text-align: end;
+}
+
+.set-row-box > [role='alert'] {
+  flex: 1 0 100%;
+  margin: 0;
+}
+
+/* One quiet line between two rows of a card. */
+.set-row + .set-row,
+.set-list > li + li,
+.settings-page .set-line + .set-line {
+  border-top: 1px solid var(--color-border);
+}
+
+.set-list.set-list {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  list-style: none;
+}
+
+/* A line of a card that is no switch: what it is, then its state or its button. */
+.set-line.set-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  min-height: var(--tap);
+  margin: 0;
+  padding: var(--space-2) 0;
+  list-style: none;
+}
+
+/* What a row says in more than its one line keeps its own room under it. */
+.set-row + .set-more,
+.set-row + .hint-line,
+.set-row + .hint {
+  margin-top: calc(-1 * var(--space-2));
+}
+
+/* The card's name stands in the card, not on its edge, as the heading of a card does. */
+.settings-page :is(fieldset, .rt-card) {
+  margin: var(--space-4) 0;
+  padding: var(--space-4);
+}
+
+.settings-page fieldset > legend {
+  float: left;
+  width: 100%;
+  margin-bottom: var(--space-2);
+  padding: 0;
+  font-size: var(--text-lg);
+}
+
+.settings-page fieldset > legend + * {
+  clear: both;
+}
+
+.settings-page :is(fieldset, .rt-card) :is(fieldset, .rt-card, ul) {
+  margin-inline: 0;
+  padding-inline: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.settings-page :is(fieldset, .rt-card) :is(fieldset, .rt-card) {
+  margin-block: 0;
+  padding-block: var(--space-2);
+}
+
+.settings-page :is(fieldset, .rt-card) fieldset > legend {
+  font-size: var(--text-base);
+}
+
+/* A list of cards (Branches, Approval rules) has no frame round it. */
+.settings-page ul:has(> li.rt-card) {
+  padding: 0;
+  border: 0;
+  background: none;
+}

@@ -60,7 +60,7 @@ export function BranchRoles() {
     },
   });
   return (
-    <Gate screen="branchRoles" title="Branch roles">
+    <Gate screen="branchRoles" title="Branch roles" settings small>
       <NeedsInternet what="Changing a branch role" />
       <p data-tour="branch-roles-help">A store keeps stock and feeds the shop. Only a shop sells to customers. Mark a store on Branches.</p>
       {roles.isPending && <SkeletonList label="Loading branches" />}

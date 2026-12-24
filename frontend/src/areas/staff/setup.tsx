@@ -15,6 +15,7 @@ import { useStaff } from './context';
 import { PlanCard } from './plan';
 import { ShortLinkCard } from './short-link';
 import { Hint } from '../../app/ui/Hint';
+import { SettingRow } from '../../app/ui/SettingRow';
 import { useHashSection } from '../../app/ui/useHashSection';
 import { sayDone } from './retail/toast';
 import { ShopLocationsCard } from './retail/entry-location';
@@ -132,7 +133,7 @@ export function Setup() {
 
   if (!readsSettings) {
     return (
-      <main>
+      <main className="settings-page">
         <h1>Business set-up</h1>
         <YourData me={me} />
       </main>
@@ -352,16 +353,16 @@ export function Setup() {
   ];
 
   return (
-    <main>
+    <main className="settings-page">
       <h1>Business set-up</h1>
       {!current.setup_dismissed && (
         <section aria-labelledby="checklist" data-tour="setup-checklist">
           <h2 id="checklist">Checklist</h2>
-          <ul>
+          <ul className="set-list">
             {items
               .filter((item) => item.done !== null)
               .map((item) => (
-                <li key={item.label}>
+                <li key={item.label} className="set-line">
                   {item.label}: <strong>{item.done ? 'Done' : 'To do'}</strong>
                 </li>
               ))}
@@ -466,42 +467,38 @@ export function Setup() {
 
         <fieldset id="reports">
           <legend>Reports</legend>
-          <label>
-            <input type="checkbox" checked={current.reports_enabled === true} disabled={busy} onChange={(e) => setReports(e.target.checked)} />{' '}
-            Let staff run reports ({reportsWording(me.modules)}), prepared in the background and kept for 30 days
-          </label>
+          <SettingRow title="Let staff run reports" checked={current.reports_enabled === true} disabled={busy} aria-describedby="reports-hint" onChange={(e) => setReports(e.target.checked)} />
+          <div id="reports-hint"><Hint>Made in the background and kept for 30 days: {reportsWording(me.modules)}.</Hint></div>
         </fieldset>
 
         {hasRetail(me.modules) && me.is_owner === true && (
           <fieldset>
             <legend>Daily savings</legend>
-            <label>
-              <input type="checkbox" checked={current.salespeople_see_savings_amount === true} disabled={busy}
-                aria-describedby="salespeople-savings-hint" onChange={(e) => setSalespeopleSavings(e.target.checked)} />{' '}
-              Salespeople can see and change the savings amount
-            </label>
-            <p id="salespeople-savings-hint" className="hint">
-              Anyone who sells at a shop can then open its Savings, change the amount, save it and see the savings of every month with their
-              amounts, including days saved before you turned this on. A salesperson who sees the savings amount can work out the
-              day&apos;s profit from it. Only you, the owner, can change this.
-            </p>
+            <SettingRow title="Salespeople can see and change the savings amount" checked={current.salespeople_see_savings_amount === true} disabled={busy}
+              aria-describedby="salespeople-savings-hint" onChange={(e) => setSalespeopleSavings(e.target.checked)} />
+            <div id="salespeople-savings-hint">
+              <Hint>
+                They can work out the day&apos;s profit from it. Anyone who sells at a shop can then open its Savings, change the amount, save it
+                and see the savings of every month with their amounts, including days saved before you turned this on. Only you, the owner,
+                can change this.
+              </Hint>
+            </div>
           </fieldset>
         )}
 
         {hasRetail(me.modules) && me.is_owner === true && (
           <fieldset id="change-reasons">
             <legend>Reasons for changes</legend>
-            <label>
-              <input type="checkbox" checked={current.require_change_reasons === true} disabled={busy}
-                aria-describedby="change-reasons-hint" onChange={(e) => setChangeReasons(e.target.checked)} />{' '}
-              Ask for a reason when something changes
-            </label>
-            <p id="change-reasons-hint" className="hint">
-              On, staff type why when they sell at another price, change a price, edit or delete a sale, void a record or choose an
-              earlier date. Off, they are not asked: they can add a note if they like, and the app writes a short reason such as
-              &quot;Sold at another price&quot; itself. Who did it, when, and the old and new figures are always kept. Only you, the owner,
-              can change this.
-            </p>
+            <SettingRow title="Ask for a reason when something changes" checked={current.require_change_reasons === true} disabled={busy}
+              aria-describedby="change-reasons-hint" onChange={(e) => setChangeReasons(e.target.checked)} />
+            <div id="change-reasons-hint">
+              <Hint>
+                Who did it and when is always kept. On, staff type why when they sell at another price, change a price, edit or delete a
+                sale, void a record or choose an earlier date. Off, they are not asked: they can add a note if they like, and the app writes
+                a short reason such as &quot;Sold at another price&quot; itself. The old and new figures are always kept too. Only you, the
+                owner, can change this.
+              </Hint>
+            </div>
           </fieldset>
         )}
 
