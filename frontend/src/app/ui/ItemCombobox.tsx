@@ -89,6 +89,8 @@ export interface ItemComboboxProps<T> {
   invalid?: boolean;
   describedBy?: string;
   required?: boolean;
+  /** Drawn inside the right end of the phone's button-like box: the scan button of a form that scans (issue #1407). */
+  beside?: ReactNode;
 }
 
 /**
@@ -380,6 +382,7 @@ function ItemScreen<T>(props: ItemComboboxProps<T> & {
   return (
     <div className="sb cb">
       <label id={`${id}-label`} htmlFor={`${id}-open`}>{label}{props.required ? <span className="field-star" aria-hidden="true"> *</span> : null}</label>
+      <div className={props.beside ? 'ip-field ip-field-beside' : 'ip-field'}>
       <button ref={(el) => { opener.current = el; }} data-item-picker={id} id={`${id}-open`} type="button" className={props.chosen ? 'ip-open ip-chosen' : 'ip-open'} aria-haspopup="dialog" aria-labelledby={`${id}-label ${id}-open`}
         disabled={props.disabled} aria-invalid={props.invalid || undefined} aria-required={props.required || undefined} aria-describedby={props.describedBy} onClick={() => openScreen()}
         // Issue #1049: a value once chosen, so focusFirstMissing (Field.tsx) reads a required picker as filled, never as empty.
@@ -390,6 +393,8 @@ function ItemScreen<T>(props: ItemComboboxProps<T> & {
         <span aria-hidden="true">{icons.search}</span>
         {props.openText ?? 'Name or code'}
       </button>
+      {props.beside}
+      </div>
       {screenNode}
     </div>
   );

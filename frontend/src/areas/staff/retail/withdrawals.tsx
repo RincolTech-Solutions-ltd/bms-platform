@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { businessToday, retail, type Withdrawal } from '../../../api/retail';
 import { useStaff } from '../context';
 import { amountOrNull, dateFields, warningWords } from './cash-state';
-import { cashExport, DateField, RecordsByShop, Saved, Warnings, WindowFields, useEntryDate, useLeave, useReadScope, useSavedFor, useWindow } from './cash-ui';
+import { cashExport, DateField, RecordsByShop, Saved, Warnings, WindowFields, useEntryDate, useLeftBox, useLeave, useReadScope, useSavedFor, useWindow } from './cash-ui';
 import { usePersistedDraft } from './idempotency';
 import { CASHBOOK_READ, holds, needsOf } from './permissions';
 import { AddButton, BranchLink, ScreenLink } from './screen-link';
@@ -28,6 +28,9 @@ export function WithdrawalForm({ branchId, onSaved, onDone }: { branchId: string
   const { me } = useStaff();
   const { key, draft, setDraft, finish, discard, name } = usePersistedDraft<WithdrawalDraft>(`withdrawal:${me.user_id ?? ''}:${branchId}`, { date: businessToday(), amount: '', purpose: '' });
   const minor = amountOrNull(draft.amount);
+  const { left, box, form } = useLeftBox(draft.amount.trim() !== '');
+  const bad = draft.amount.trim() !== '' && minor === null;
+  const wrong = left && bad;
   const entry = useEntryDate(branchId, draft.date, draft.dateReason);
   // Issue #812: offline, or when the network drops, the withdrawal is kept on the phone.
   const entries = useEntrySave();
@@ -56,12 +59,12 @@ export function WithdrawalForm({ branchId, onSaved, onDone }: { branchId: string
   const blocked = minor === null || (entry.reasonMissing && !entries.offlineMode) || save.isPending;
   if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} onDone={onDone} />;
   return (
-    <form onSubmit={(e) => { e.preventDefault(); if (!blocked) save.mutate(); }}>
+    <form {...form} onSubmit={(e) => { e.preventDefault(); if (!blocked) save.mutate(); }}>
       {entries.offlineMode && <OfflineFormNote what="withdrawal" />}
       {!entries.offlineMode && <DateField id="withdrawal-date" label="Date" entry={entry} value={entry.day} reason={draft.dateReason} onChange={(date) => setDraft((d) => ({ ...d, date }))} onReason={(dateReason) => setDraft((d) => ({ ...d, dateReason }))} />}
       <label htmlFor="withdrawal-amount">Amount withdrawn</label>
-      <MoneyAmountInput id="withdrawal-amount" value={draft.amount} onChange={(v) => setDraft((d) => ({ ...d, amount: v }))} aria-invalid={draft.amount.trim() !== '' && minor === null} />
-      {draft.amount.trim() !== '' && minor === null && <p role="alert" className="rt-flag">Enter the amount in whole shillings.</p>}
+      <MoneyAmountInput id="withdrawal-amount" value={draft.amount} onChange={(v) => setDraft((d) => ({ ...d, amount: v }))} {...box} aria-invalid={wrong} data-needed={bad || undefined} />
+      {wrong && <p role="alert" className="rt-flag">Enter the amount in whole shillings.</p>}
       <label htmlFor="withdrawal-purpose">What is it for? (optional)</label>
       <input id="withdrawal-purpose" maxLength={200} value={draft.purpose} onChange={(e) => setDraft((d) => ({ ...d, purpose: e.target.value }))} />
       <p className="hint">The cash goes into this shop's till.</p>
@@ -137,7 +140,7 @@ export function AddWithdrawalScreen() {
   const [round, setRound] = useState(0);
   const leave = useLeave('/staff/retail/withdrawals');
   return (
-    <Gate screen="recordWithdrawal" title="Add withdrawal">
+    <Gate screen="recordWithdrawal" title="Add withdrawal" small>
       <div data-tour="withdrawal-form">
       {branchId === null ? (
         <BranchRequired permissions={needsOf('recordWithdrawal')} />

@@ -31,8 +31,12 @@ describe.each([360, 412])('The savings date at %ipx', (width) => {
       const field = await page.locator('#savings-date').boundingBox();
       inside(field, 'date field');
       expect(field!.height, 'date field').toBeGreaterThanOrEqual(48);
-      inside(await line.boundingBox(), 'entry for line');
-      expect(await line.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+      // Issue #1407: today is the one row "Today"; the line about the day shows once another is chosen.
+      expect(await page.locator('.date-field-row .date-face-text').textContent()).toBe(day === today ? 'Today' : 'Yesterday');
+      if (day !== today) {
+        inside(await line.boundingBox(), 'entry for line');
+        expect(await line.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+      }
       await page.getByText(new RegExp(`Sold on ${Number(day.slice(8))} `)).waitFor();
     }
     inside(await page.getByText(/You can enter today or any of the last 7 days/).boundingBox(), 'rules hint');

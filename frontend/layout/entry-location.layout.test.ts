@@ -22,7 +22,7 @@ describe('entry location at 412px (#826)', () => {
   it('fits the question, the shop locations and the distance inside the phone, with 48px buttons', async () => {
     const page = await browser.newPage({ viewport: { width: WIDTH, height: 915 }, hasTouch: true, isMobile: true });
     await openLayout(page, 'layout/entry-location.html', page.getByTestId('shop-locations'));
-    expect(await page.getByTestId('location-ask').isVisible()).toBe(true);
+    expect(await page.getByTestId('location-ask-after-sale').isVisible()).toBe(true);
     const buttons = [
       page.getByRole('button', { name: 'Allow' }),
       page.getByRole('button', { name: 'No thanks' }),

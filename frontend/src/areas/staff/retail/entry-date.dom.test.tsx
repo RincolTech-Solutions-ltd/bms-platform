@@ -259,3 +259,98 @@ describe('recent days for expenses and savings (ADR-137)', () => {
     expect(body).not.toHaveProperty('date_reason');
   });
 });
+
+describe('on a phone (issue #1407)', () => {
+  beforeEach(() => vi.stubGlobal('matchMedia', (media: string) => ({ matches: media === '(max-width: 719px)', media, addEventListener: () => undefined, removeEventListener: () => undefined })));
+  afterEach(() => vi.unstubAllGlobals());
+  const words = () => document.querySelector('.date-field-row .date-face-text')?.textContent;
+
+  it('folds the day to Today in one row over the same date box, and says the day once another is chosen', async () => {
+    const create = vi.spyOn(retail, 'createWithdrawal');
+    open(owner, <WithdrawalForm branchId={branch} />);
+    expect(words()).toBe('Today');
+    expect(screen.getByLabelText('Date')).toBe(box('withdrawal-date'));
+    expect((box('withdrawal-date') as HTMLInputElement).value).toBe(today);
+    expect(screen.getByTestId('withdrawal-date-for').className).toBe('visually-hidden');
+    type('withdrawal-date', daysBefore(today, 1));
+    expect(words()).toBe('Yesterday');
+    expect(screen.getByTestId('withdrawal-date-for').className).toBe('entry-for');
+    expect(box('withdrawal-date-reason')).not.toBeNull();
+    // Back to today: the entry goes with no date, as before, and the server dates it.
+    type('withdrawal-date', today);
+    expect(words()).toBe('Today');
+    type('withdrawal-amount', '5000');
+    fireEvent.click(screen.getByRole('button', { name: 'Save withdrawal' }));
+    await waitFor(() => expect(create).toHaveBeenCalled());
+    expect(create.mock.calls[0]?.[0]).not.toHaveProperty('business_date');
+  });
+
+  it('puts the amount banked before what was expected', async () => {
+    open(owner, <BankingForm branchId={branch} />);
+    const figures = await screen.findByLabelText('What to expect');
+    expect((box('banking-amount') as HTMLElement).compareDocumentPosition(figures) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
+describe('an amount is wrong only once the person has left the box (issue #1407)', () => {
+  it('says nothing as Add banking opens on 0 and while it is typed in, then says it on leaving', async () => {
+    const real = await retail.bankingExpected({ branchId: branch, date: today });
+    retail.bankingExpected = () => Promise.resolve({ ...real, expected_minor: 0, expected_after_savings_minor: undefined, banked_so_far_minor: 0 });
+    open(owner, <BankingForm branchId={branch} />);
+    await waitFor(() => expect((box('banking-amount') as HTMLInputElement).value).toBe('0'));
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.blur(box('banking-amount') as HTMLElement);
+    expect(screen.getByRole('alert').textContent).toBe('Enter the amount in whole shillings.');
+  });
+
+  it('says it on Save too', () => {
+    open(owner, <WithdrawalForm branchId={branch} />);
+    type('withdrawal-amount', '0');
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Save withdrawal' }));
+    expect(screen.getByRole('alert').textContent).toBe('Enter the amount in whole shillings.');
+  });
+
+  it.each([['slides off Save', 'pointerUp'], ['turns into a scroll', 'pointerCancel']] as const)('says it when the press %s, as the box was left', (_how, end) => {
+    open(owner, <WithdrawalForm branchId={branch} />);
+    type('withdrawal-amount', '0');
+    box('withdrawal-amount')?.focus();
+    const save = screen.getByRole('button', { name: 'Save withdrawal' });
+    fireEvent.pointerDown(save);
+    save.focus();
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent[end](document.body);
+    expect(screen.getByRole('alert').textContent).toBe('Enter the amount in whole shillings.');
+  });
+
+  // Review of #1486: the mark on a wrong amount waited for a second render, so the first press of Save found nothing to go to.
+  const forms: [string, string, string, () => ReactElement][] = [
+    ['Add banking', 'banking-amount', 'Save banking', () => <BankingForm branchId={branch} />],
+    ['Add withdrawal', 'withdrawal-amount', 'Save withdrawal', () => <WithdrawalForm branchId={branch} />],
+    ['New advance', 'advance-principal', 'Save advance', () => <AdvanceForm branchId={branch} />],
+    ['Repay an advance', 'repay-amount', 'Save repayment', () => <RepaymentForm branchId={branch} />],
+    ['Add savings', 'savings-amount', 'Save savings', () => <SavingsForm branchId={branch} />],
+  ];
+  describe.each([['with the box left first', true], ['with the cursor still in it', false]])('%s', (_how, leftFirst) => {
+    it.each(forms)('one press of Save goes to the wrong amount and says it: %s', async (name, id, save, form) => {
+      open(owner, form());
+      await waitFor(() => expect(box(id)).not.toBeNull());
+      if (name === 'New advance') await pickData('Who is the advance for?', 'Test Owner 01');
+      await settle();
+      // Far above anything the day can hold for savings; no amount at all for the others.
+      type(id, id === 'savings-amount' ? '999999999999' : '0');
+      if (leftFirst) fireEvent.blur(box(id) as HTMLElement);
+      const button = screen.getByRole('button', { name: save });
+      // The press as a browser sends it: the pointer goes down, the box is left, the button is pressed.
+      box(id)?.focus();
+      fireEvent.pointerDown(button);
+      button.focus();
+      // Nothing is drawn between the two, or the button would move from under the finger and the press be lost.
+      if (!leftFirst) expect(box(id)?.getAttribute('aria-invalid')).not.toBe('true');
+      fireEvent.click(button);
+      expect(document.activeElement).toBe(box(id));
+      expect(box(id)?.getAttribute('aria-invalid')).toBe('true');
+      expect(screen.getAllByRole('alert').length).toBeGreaterThan(0);
+    });
+  });
+});

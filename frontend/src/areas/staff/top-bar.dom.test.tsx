@@ -157,7 +157,6 @@ describe('Refresh in the top bar (issue #631)', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it.each([
-    ['Sell', '/staff/retail/sale', 390],
     ['Prices and stock', '/staff/retail/prices-and-stock', 390],
     ['one pledge', '/staff/lending/collateral/c1', 390],
     ['Sell on a laptop', '/staff/retail/sale', 1280],

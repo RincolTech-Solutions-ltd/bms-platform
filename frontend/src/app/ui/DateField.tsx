@@ -32,7 +32,7 @@ export function openPicker(input: HTMLInputElement) {
   }
 }
 
-export function DateField({ id, label, value, onChange, min, max, required = false, name, form, face = false, error, onBlur }: {
+export function DateField({ id, label, value, onChange, min, max, required = false, name, form, face: boxed = false, row, error, onBlur }: {
   id?: string;
   label: ReactNode;
   /** yyyy-mm-dd, or empty. */
@@ -46,12 +46,15 @@ export function DateField({ id, label, value, onChange, min, max, required = fal
   form?: string;
   /** The day in words on the box, the native input laid over it unseen (issue #1249). */
   face?: boolean;
+  /** A phone form's day folded to one row (issue #1407): the label, then these words ("Today"), the native input over the whole row. */
+  row?: string;
   /** Plain words under the field when the day cannot be used, set by the screen on leave or send. */
   error?: string | null;
   onBlur?: () => void;
 }) {
   const own = useId();
   const fieldId = id ?? own;
+  const face = boxed || row !== undefined;
   const input = (
     <input
       id={fieldId}
@@ -73,14 +76,15 @@ export function DateField({ id, label, value, onChange, min, max, required = fal
     />
   );
   return (
-    <div className={face ? 'date-field date-field-face' : 'date-field'}>
+    <div className={`date-field${face ? ' date-field-face' : ''}${row !== undefined ? ' date-field-row' : ''}`}>
       <div className="date-field-head">
         <label htmlFor={fieldId}>{label}</label>
         {value === '' && !face && <span className="date-field-empty" aria-hidden="true">No day chosen</span>}
       </div>
       {face ? (
         <div className="date-face">
-          <span className="date-face-text" aria-hidden="true">{value === '' ? 'No day chosen' : showDate(value)}</span>
+          <span className="date-face-text" aria-hidden="true">{row ?? (value === '' ? 'No day chosen' : showDate(value))}</span>
+          {row !== undefined && icons.chevron}
           {input}
         </div>
       ) : (

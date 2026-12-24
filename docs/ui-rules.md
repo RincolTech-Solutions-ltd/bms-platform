@@ -654,11 +654,20 @@ back to what opened it.
     Every way out keeps the count as counted, and so does a reload. A laptop keeps the whole sheet.
 
 62. On a phone an entry form starts with the first box a person fills (issue #1407), under the one-row bar of rule 52 (`FORM_SCREENS` in
-    `areas/staff/page-menu.tsx`; Buy stock and Count stock so far) and its title in one small row (`Gate`'s `small`). With no notice to show,
+    `areas/staff/page-menu.tsx`; the daily shop forms: Sell, Buy stock, Count stock, Move stock, Usage and damage, Quick add, Add banking,
+    Add savings, Add expense, Add withdrawal, New advance, Repay an advance and Pay a supplier) and its title in one small row (`Gate`'s `small`). With no notice to show,
     the box is at most 300px down at 390 by 800, 412 by 900 and 360 by 760, and with no internet it is still on the first screen. What the form
     does not need first stands lower: the day, today already, beside how it was paid (a purchase edited or entered again, or a draft of an
     earlier day, keeps its day at the top), what saving changes right over the save bar and never cut, the help and the pages beside the
     form after it. Offline words and refusals stay at the top, whole; a count not finished or waiting is one 48px row that opens (`Folded`),
     and one the owner sent back stays whole. The exception: with no internet and the phone's text at double size the offline words fill the
     first screen, and the box is a scroll below them. A laptop keeps its layout.
+    On a money form the amount is on the first screen too, over the save bar, and the figures it is judged by stand right under it.
+    **The day is one row**, its label and "Today" (`DateField` of `cash-ui.tsx`, the kit's `row`): one tap opens the calendar, the date saved is
+    the same, and the line, rules and reason about the day show once another day is chosen. **The scan button stands inside the item
+    search** (`scanBeside`), and the Scan box shows when asked for, before any question about the camera, or at once where there is no camera; it then stays on
+    that phone until Hide the Scan box. Where a mouse is used the box stays as it was. **The save bar** (`ActionBar`) is on every one of these
+    forms, at most 80px high. **An amount is said to be wrong** once the person leaves the box or presses Save (`useLeftBox`), never as the
+    form opens; a wrong box carries `data-needed` from the start, so the first press of Save takes the person to it. **A note reads top to bottom**, its words in one flow and its buttons under them (`.alert` in `feedback.css`, issue #1129).
+    The way to other pages (Past usage and damage, Adding many, What I owe suppliers) stands after the form.
     `layout/shop-lists.layout.test.ts` measures it.

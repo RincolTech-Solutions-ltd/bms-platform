@@ -640,7 +640,9 @@ describe('selling or buying in cartons (issue #630)', () => {
 describe('the count stock words (issue #629)', () => {
   // Issue #1069 (ADR-158): the owner's waiting list and the counter's notices are part of the count screen.
   const screen = readFileSync(new URL('../areas/staff/retail/stocktake.tsx', import.meta.url), 'utf8')
-    + readFileSync(new URL('../areas/staff/retail/stocktake-waiting.tsx', import.meta.url), 'utf8');
+    + readFileSync(new URL('../areas/staff/retail/stocktake-waiting.tsx', import.meta.url), 'utf8')
+    // Issue #1407: on a phone the count's Scan box is asked for in the camera view.
+    + readFileSync(new URL('../areas/staff/retail/camera-scan.tsx', import.meta.url), 'utf8');
   const escape = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const whole = (label: string) => new RegExp(`(^|[>'"\`])\\s*${escape(label)}\\s*($|[<'"\`(])`, 'm');
   // Issue #636: every article that mentions a stock count, not only the count's own, since Ask BMS reads them all.

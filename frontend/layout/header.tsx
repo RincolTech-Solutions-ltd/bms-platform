@@ -12,7 +12,7 @@ import '../src/app/theme.css';
 import '../src/app/ui/index.css';
 import { layoutRouter } from './router';
 
-// The page header.layout.test.ts lays out in a real browser (issue #603): the staff top bar of an owner on the sale page, with
+// The page header.layout.test.ts lays out in a real browser (issue #603): the staff top bar of an owner on Prices and stock, with
 // a long branch name, the Ask button (?ask=1: Ask BMS on, else How do I?) and its New dot, under the app's own stylesheets.
 // ?font= scales the root font size as a phone's large text setting does. Since issue #605 the bar also holds the sync
 // indicator of a person who sells offline (?sync= online, offline or syncing; ?waiting= the sales queued) and the business name
@@ -58,7 +58,8 @@ const offline = {
   connectivity: { online: () => sync !== 'offline', subscribe: () => () => undefined },
   engine: { subscribe: () => () => undefined, snapshot: () => snapshot },
 } as unknown as Offline;
-const router = layoutRouter('/staff/retail/sale');
+// A page that is no list, form or start page, so it has the full bar (Sell has the one-row bar on a phone since issue #1407).
+const router = layoutRouter('/staff/retail/prices-and-stock');
 // A page figure loaded two days ago, so the offline banner (?sync=offline) says its longest time, "Figures are from 31 Oct at 09:30" (issue #763).
 client.setQueryData(['retail', 'home', 'layout'], { sales: 1 }, { updatedAt: Date.now() - 2 * 86_400_000 });
 function PageFigures() {

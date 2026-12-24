@@ -120,7 +120,6 @@ const RAW_DATE_LEFT: Record<string, [count: number, why: string]> = {
   'areas/staff/retail/sale-actions.tsx': [1, 'the day a payment came in, a single date (#989)'],
   'areas/staff/retail/sale.tsx': [1, 'the pay-by day of a credit sale, a single date (#989)'],
   'areas/staff/retail/supplier-credit-new.tsx': [1, 'the credit note date, a single date (#989)'],
-  'areas/staff/retail/supplier-payment-new.tsx': [1, 'the day a supplier was paid, a single date (#989)'],
   'areas/staff/setup-helper/setup-helper.tsx': [2, 'Field dates with errors in the setup helper, needs a Field date mode (#989)'],
   'areas/staff/setup.tsx': [1, 'the go-live day, a single date (#989)'],
 };

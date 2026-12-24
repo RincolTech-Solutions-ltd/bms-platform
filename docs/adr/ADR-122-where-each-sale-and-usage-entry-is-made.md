@@ -48,8 +48,9 @@ never written down matters more than the feature itself.
    that has moved is the same sale) or kept in a refused offline sale's stored request, which a manager reads (the field is
    removed before it is stored, so a resent refused sale has no location). Setting or clearing a shop's location is audited
    as `has_location` true or false only.
-7. **The phone asks once, with a plain reason.** (On Sell, since ADR-181, after a sale is saved, as a small line under it.)
-   Before the first sale or usage entry the app explains "The owner asks the app
+7. **The phone asks once, with a plain reason.** (Since ADR-181 after a sale is saved, as a small line under it, and since issue #1407 there only: the usage and damage form
+   no longer asks, and sends the position once this phone has said yes.)
+   The app explains "The owner asks the app
    to note where each sale is made, so a sale can be checked later. Only the owner and the business administrators see it." and then asks the
    browser. The answer is remembered on the phone; a refusal is never asked again and never blocks anything. A fix is taken
    with a short time limit and a cached position of up to two minutes, so a sale never waits more than a few seconds.

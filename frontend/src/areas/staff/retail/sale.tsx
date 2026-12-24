@@ -896,6 +896,7 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
         ) : (
           <ProductPicker
             id="sale-search"
+            scanBar="sale-scan"
             newItems
             branchId={branchId}
             showPrice
@@ -912,7 +913,7 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
           />
         )}
       </div>
-      <ScanBar id="sale-scan" branchId={branchId} onFound={scanAdd} autoFocus toasts />
+      <ScanBar id="sale-scan" inSearch={pickView !== 'pictures'} branchId={branchId} onFound={scanAdd} autoFocus toasts />
       {held.map((h) => (
         <HeldCountTick key={h.product.id} held={h} commit={commitCount} onCommitted={countCommitted} onFailed={countFailed} onCancel={notNow} />
       ))}
@@ -1348,7 +1349,7 @@ export function RecordSale({ startItem, startBranch, onStarted }: { startItem?: 
   // The receipt of the sale just made, with its number, stays until the cashier starts the next sale or leaves (#576, ADR-088).
   useUnsavedWork(sale !== null || queued !== null);
   return (
-    <Gate screen="sale" title="Record a sale">
+    <Gate screen="sale" title="Record a sale" small>
       {branchId === null ? (
         <BranchRequired permissions={needsOf('sale')} stocking />
       ) : waiting ? (

@@ -151,7 +151,7 @@ describe.each([360, 390, 412])('the top bar at %ipx wide', (width) => {
       // What is seen matches the Tab order: line by line, left to right, in the order of the page.
       const seen = [...targets].sort((a, b) => (Math.abs(a.y - b.y) > 4 ? a.y - b.y : a.x - b.x));
       expect(seen.map((t) => t.name)).toEqual(targets.map((t) => t.name));
-      // The back arrow (issue #1075) stands before the menu button on this page, the sale page.
+      // The back arrow (issue #1075) stands before the menu button on this page.
       for (const target of ['.back-arrow', '.menu-button', '.sync-button', '.find-open', '.refresh-button', '.ask-open', '.top-menu-button']) {
         const box = (await page.locator(`.staff-bar-top ${target}`).first().boundingBox()) as Box;
         expect(box.width, `${target} width`).toBeGreaterThanOrEqual(48);

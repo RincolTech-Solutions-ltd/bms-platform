@@ -34,8 +34,12 @@ const LIST_SCREENS = new Set([
 /** The pages of one loan and one member (issue #1432) and of one item (issue #1472): headed by the name, right under the same bar. */
 const RECORD_SCREENS = /^\/staff\/(?:retail\/items\/[^/]+|lending\/(?:loans\/[^/]+(?:\/(?:edit|appraise|decide))?|members\/(?!new$)[^/]+))$/;
 
-/** The entry forms whose first box comes first (issue #1407, ui-rules rule 62), under a one-row title. The others follow one by one. */
-const FORM_SCREENS = new Set(['/staff/retail/restock', '/staff/retail/stocktake']);
+/** The entry forms whose first box comes first (issue #1407, ui-rules rule 62), under a one-row title. */
+const FORM_SCREENS = new Set([
+  '/staff/retail/restock', '/staff/retail/stocktake', '/staff/retail/sale', '/staff/retail/transfer', '/staff/retail/usage', '/staff/retail/quick-add',
+  '/staff/retail/banking/new', '/staff/retail/savings/new', '/staff/retail/expenses/new', '/staff/retail/withdrawals/new',
+  '/staff/retail/advances/new', '/staff/retail/advances/repay', '/staff/retail/supplier-payments/new',
+]);
 
 /** Where a person starts: Home, and the shop's own start page. What needs them today comes right under the same bar. */
 const START_SCREENS = new Set(['/staff', '/staff/retail']);

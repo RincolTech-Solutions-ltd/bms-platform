@@ -8,13 +8,14 @@ import { Highlight } from '../../../app/ui/SearchBox';
 import { ItemCombobox } from '../../../app/ui/ItemCombobox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { CountInput, countChangeHandler, countDigits, groupDigitRuns, groupedCount, nextCaretKept } from '../../../app/ui/MoneyInput';
-import type { Me } from '../../../api/client';
+import { repeatable, type Me } from '../../../api/client';
 import { RETAIL_CURRENCY, RetailError, retail, type BranchRole, type Product } from '../../../api/retail';
 import { ALL_BRANCHES, branchLabel } from '../../../auth/branch';
 import { Amounts } from '../../../components/Amounts';
 import { formatMinor } from '../../../components/money';
 import { useStockedBranches } from '../branch-picker';
 import { useOptionalStaff, useStaff } from '../context';
+import { scanBeside } from './scan-button';
 import { ItemPhoto, shownPhoto } from './item-photo';
 import { parseCount, qtyString } from './maths';
 import { ladderLevels, packsAndPieces, packsAndPiecesMilli, packsAndPiecesProblem, qtyWords, unitWords, type PackSize } from './units-state';
@@ -110,6 +111,23 @@ export function reloadIfStale(error: unknown, queryClient: QueryClient): void {
   if (error instanceof RetailError && error.code === 'version_conflict') void queryClient.invalidateQueries({ queryKey: ['retail'] });
 }
 
+/** A browser's own words for a connection that dropped: Chrome, Safari (three of them), Firefox and React Native's web view. */
+const BROWSER_WORDS = /failed to fetch|load failed|networkerror|network request failed|network connection was lost|internet connection appears to be offline/i;
+
+/**
+ * What an error says, in plain words: never the browser's own, such as "Failed to fetch" for a connection that dropped (issue #1407).
+ * "Try again" is said only where trying again cannot save twice (a read, or a write with an Idempotency-Key). The API client's own
+ * words, such as the app updating or a server that did not answer in time, are left as they are.
+ */
+export function errorWords(error: unknown): string {
+  if (error instanceof TypeError && BROWSER_WORDS.test(error.message)) {
+    return repeatable(error)
+      ? 'The connection dropped before an answer came back. Check the connection, then try again.'
+      : 'The connection dropped, so this may have been saved. Check before you try again.';
+  }
+  return error instanceof Error ? error.message : 'Something went wrong.';
+}
+
 /**
  * Words for a failed change, pure, so it is safe while rendering. A caller in an onError handler may pass the query
  * client to reload a stale list there too ({@link reloadIfStale}); a caller in a render passes none and calls
@@ -118,17 +136,18 @@ export function reloadIfStale(error: unknown, queryClient: QueryClient): void {
 export function changeFailureText(error: unknown, queryClient?: QueryClient): string {
   if (queryClient) reloadIfStale(error, queryClient);
   if (error instanceof RetailError && error.code === 'version_conflict') return STALE_TEXT;
-  return error instanceof Error ? error.message : 'Something went wrong.';
+  return errorWords(error);
 }
 
 export function Problem({ error }: { error: unknown }) {
   if (!error) return null;
-  return <p role="alert" className="alert alert-danger">{error instanceof Error ? error.message : 'Something went wrong.'}</p>;
+  return <p role="alert" className="alert alert-danger">{errorWords(error)}</p>;
 }
 
 /** Shows its children only when the session may use the screen; otherwise nothing of the screen. */
 export function Gate({ screen, title, children, wide, quietTitle = false, head, small = false }: { screen: RetailScreen; title: string; children: ReactNode; wide?: boolean; /** The title for a screen reader only, where the tab under the list names the screen (issue #1395). */ quietTitle?: boolean; /** A report on a phone: what stands beside its title, the days and Filter (issue #1410). */ head?: ReactNode; /** A form on a phone: its title in the one small row of a report's, so its first box is on the first screen (issue #1407). */ small?: boolean }) {
   const { me } = useStaff();
+  const phone = useIsPhone();
   if (!canUse(me, screen)) {
     return (
       <main className="rt">
@@ -141,7 +160,7 @@ export function Gate({ screen, title, children, wide, quietTitle = false, head, 
     <main className={wide ? 'rt rt-wide' : 'rt'}>
       {/* Issue #1159: a report's small icon buttons (Group by) go to the period picker's days line, wherever they are drawn. */}
       <ReportToolsPlace>
-        {head || small ? <ReportHead title={title}>{head}</ReportHead> : <h1 className={quietTitle ? 'visually-hidden' : undefined}>{title}</h1>}
+        {head || (small && phone) ? <ReportHead title={title}>{head}</ReportHead> : <h1 className={quietTitle ? 'visually-hidden' : undefined}>{title}</h1>}
         {children}
       </ReportToolsPlace>
     </main>
@@ -360,8 +379,10 @@ export const warmProducts = (items: Product[]): Product[] => warmItems(items, pr
  * show only while something is typed and close once one is picked (ItemCombobox, issue #534): there is
  * no browsable list here, the Stock page has the whole list.
  */
-export function ProductPicker({ id, branchId, onAdd, showPrice = false, showStock = true, warnStock = false, addLabel = 'Add', label = 'Find an item by name, code or category', notFound, newItems = false }: {
+export function ProductPicker({ id, branchId, onAdd, showPrice = false, showStock = true, warnStock = false, addLabel = 'Add', label = 'Find an item by name, code or category', notFound, newItems = false, scanBar }: {
   id: string;
+  /** The id of the form's ScanBar: its scan button stands in this box on a phone (issue #1407). */
+  scanBar?: string;
   /**
    * Issue #1055 (ADR-151): offer the new items added on this phone (offline all of them, online those the server has). Only a
    * screen whose route resolves a temporary id may: Sell and Buy stock (review of #1056), Move stock and usage (ADR-154).
@@ -489,6 +510,7 @@ export function ProductPicker({ id, branchId, onAdd, showPrice = false, showStoc
       // The time the answer was read from the server (a cached answer keeps its own), for a sale that may be kept on the phone (#769).
       onPick={(p) => onAdd(p, (confirmed ? confirm.dataUpdatedAt : local ? readAt : products.dataUpdatedAt) || undefined)}
       fullScreen
+      beside={scanBeside(scanBar)}
       renderOption={(p, compact) => {
         // The full screen picker (issue #996): a short plain row, the name and code, then the price, the stock and Out or Low.
         if (compact) return <PickerRow product={p} term={search.term} showPrice={showPrice} showStock={showStock} warnStock={warnStock} />;

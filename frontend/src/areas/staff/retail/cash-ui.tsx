@@ -17,7 +17,7 @@ import { CASH_NAMES, CASH_ORDER, CASH_PLURALS, cashLevelsFor, listUser, pathOf, 
 import { ALL_KEY } from './drill-ui';
 import { BACKDATE, CASHBOOK_VOID, branchesWhere, holds, holdsAt } from './permissions';
 import { periodTitle } from './sales-grouped-state';
-import { Money, Problem, useBranchName, useBranchView } from './ui';
+import { Money, Problem, useBranchName, useBranchView, useIsPhone } from './ui';
 import { PeriodPicker } from '../../../app/ui/PeriodPicker';
 
 // Pieces shared by the cash book screens (ADR-022): a date field that cannot be in the future, the
@@ -34,11 +34,56 @@ export function useEntryDate(branchId: string | null | undefined, chosen: string
   return entryDate(holdsAt(me, BACKDATE, branchId), chosen, reason, businessToday(), recent, reasonsRequired);
 }
 
+/**
+ * When a form says a box is wrong (issue #1407, ui-rules rule 10): once the person has left the box or pressed Save, never when the
+ * form opens. `started`: a draft came back with something typed, so its problem shows at once. The words wait, the mark does not:
+ * the form puts `data-needed` on a wrong box from the start, so the first press of Save finds it (focusFirstMissing runs inside that
+ * press, before React has drawn `aria-invalid`).
+ */
+export function useLeftBox(started = false) {
+  const [left, setLeft] = useState(started);
+  // A press of Save leaves the box first. Said at that moment, the words would move the button from under the finger and the press
+  // would be lost, so they wait for the press itself.
+  const pressing = useRef(false);
+  const onSave = (e: { target: EventTarget }) => (e.target instanceof Element ? e.target.closest('button[type="submit"]') : null);
+  const waiting = useRef(false);
+  const leave = () => { pressing.current = false; waiting.current = false; setLeft(true); };
+  // A press that slides off Save, or that a scroll takes over, never becomes one: the box was left after all, so the words show.
+  const watch = (save: Element) => {
+    const stop = new AbortController();
+    const end = (e: PointerEvent) => {
+      stop.abort();
+      // A finger's events all go to where it went down, so what is under it now is asked of the page.
+      const at = document.elementFromPoint?.(e.clientX, e.clientY) ?? e.target;
+      if (e.type === 'pointerup' && at instanceof Node && save.contains(at)) return;
+      pressing.current = false;
+      if (waiting.current) leave();
+    };
+    window.addEventListener('pointerup', end, { capture: true, signal: stop.signal });
+    window.addEventListener('pointercancel', end, { capture: true, signal: stop.signal });
+  };
+  return {
+    left,
+    setLeft,
+    box: { onBlur: () => { if (pressing.current) waiting.current = true; else leave(); } },
+    form: {
+      onPointerDownCapture: (e: { target: EventTarget }) => { const save = onSave(e); pressing.current = save !== null; waiting.current = false; if (save) watch(save); },
+      onSubmitCapture: leave,
+      onClickCapture: (e: { target: EventTarget }) => { if (onSave(e)) leave(); },
+    },
+  };
+}
+
 /** "today", "yesterday" or the weekday: how far back an entry's day is, for the line that says which day it is for. */
 function dayWord(day: string, today: string): string {
   if (day === today) return 'today';
   if (day === daysBefore(today, 1)) return 'yesterday';
   return new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' });
+}
+
+/** The day on a phone's one row: "Today", "Yesterday", else the date. */
+export function dayRow(day: string, today: string): string {
+  return day === today ? 'Today' : day === daysBefore(today, 1) ? 'Yesterday' : showDate(day);
 }
 
 /**
@@ -47,13 +92,16 @@ function dayWord(day: string, today: string): string {
  * which day the entry is for, and what is refused. The app dates the entry today for every other form.
  */
 export function DateField({ id, label, entry, value, reason, onChange, onReason, min, chosen }: { id: string; label: string; entry: EntryDate; value: string; reason: string | undefined; onChange: (value: string) => void; onReason: (value: string) => void; min?: string; chosen?: string }) {
+  const phone = useIsPhone();
   if (!entry.mayChoose) return null;
   const today = businessToday();
+  // Issue #1407: on a phone the day is one row, "Today", and the lines about it show once another day is chosen.
+  const folded = phone && !entry.earlier && (!chosen || chosen === entry.day);
   const lowest = [min, entry.oldest].filter((m): m is string => m !== undefined).sort().pop();
   return (
     <>
-      <DayField id={id} label={label} value={value} min={lowest} max={today} onChange={onChange} />
-      <p className="entry-for" role="status" aria-live="polite" data-testid={`${id}-for`}>
+      <DayField id={id} label={label} value={value} min={lowest} max={today} onChange={onChange} row={phone ? dayRow(entry.day, today) : undefined} />
+      <p className={folded ? 'visually-hidden' : 'entry-for'} role="status" aria-live="polite" data-testid={`${id}-for`}>
         <strong>Entry for {showDate(entry.day)}</strong> ({dayWord(entry.day, today)})
       </p>
       {entry.reasonAsked && entry.earlier && (
@@ -63,7 +111,7 @@ export function DateField({ id, label, entry, value, reason, onChange, onReason,
       {!entry.reasonAsked && chosen && chosen !== entry.day && (
         <p role="alert" className="rt-flag">{showDate(chosen)} is not one of the last {RECENT_DAYS} days (or is after today). Older days are the owner's, so this entry is for {showDate(entry.day)}.</p>
       )}
-      {!entry.reasonAsked && <Hint>You can enter today or any of the last {RECENT_DAYS} days. A day whose cash was banked, or a day before this shop's first day in the app, is refused.</Hint>}
+      {!entry.reasonAsked && !folded && <Hint>You can enter today or any of the last {RECENT_DAYS} days. A day whose cash was banked, or a day before this shop's first day in the app, is refused.</Hint>}
     </>
   );
 }

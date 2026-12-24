@@ -68,9 +68,30 @@ async function makeReader(): Promise<(frame: HTMLCanvasElement) => Promise<strin
     });
 }
 
-export default function CameraScanner({ onCode, onClose }: { onCode: (code: string) => void; onClose: () => void }) {
+// Once the camera has opened in this session, the person is not asked again how they want to scan.
+let openedBefore = false;
+/** The browser would open the camera without asking the person first. */
+async function cameraAllowed(): Promise<boolean> {
+  try {
+    return (await navigator.permissions.query({ name: 'camera' as PermissionName })).state === 'granted';
+  } catch {
+    return false; // a browser that cannot say
+  }
+}
+
+export default function CameraScanner({ onCode, onClose, onType }: { onCode: (code: string) => void; onClose: () => void; /** The way to the Scan box where the screen shows none (issue #1407). */ onType?: () => void }) {
   const video = useRef<HTMLVideoElement>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  // On a phone the way to the Scan box stands before the browser's question about the camera (review of #1486): a phone with a hand
+  // scanner never needs to answer it. Once the camera is allowed, it opens at once.
+  const [open, setOpen] = useState(!onType || openedBefore);
+  const [choose, setChoose] = useState(false);
+  useEffect(() => {
+    if (open) return;
+    let here = true;
+    void cameraAllowed().then((yes) => { if (here) (yes ? setOpen : setChoose)(true); });
+    return () => { here = false; };
+  }, [open]);
   // The parent's callback changes on every render; the camera opens once.
   const found = useRef(onCode);
   found.current = onCode;
@@ -78,6 +99,7 @@ export default function CameraScanner({ onCode, onClose }: { onCode: (code: stri
   useBackCloses(true, onClose);
 
   useEffect(() => {
+    if (!open) return;
     let stream: MediaStream | null = null;
     let timer: ReturnType<typeof setTimeout> | null = null;
     let stopped = false;
@@ -90,6 +112,7 @@ export default function CameraScanner({ onCode, onClose }: { onCode: (code: stri
     (async () => {
       try {
         stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+        openedBefore = true;
         if (stopped || !video.current) return stop();
         video.current.srcObject = stream;
         await video.current.play().catch(() => undefined);
@@ -118,8 +141,22 @@ export default function CameraScanner({ onCode, onClose }: { onCode: (code: stri
       }
     })();
     return stop;
-  }, []);
+  }, [open]);
 
+  if (!open) {
+    return (
+      <div role="dialog" aria-modal="true" aria-label="Scan a barcode" className="camera-scan">
+        {choose && (
+          <>
+            <h2>Scan a barcode</h2>
+            <button type="button" className="rt-primary" autoFocus onClick={() => setOpen(true)}>Use the camera</button>
+            <button type="button" onClick={onType}>Type the barcode or use a scanner</button>
+          </>
+        )}
+        <button type="button" onClick={onClose}>Close</button>
+      </div>
+    );
+  }
   return (
     <div role="dialog" aria-modal="true" aria-label="Scan with the camera" className="camera-scan">
       {problem ? (
@@ -130,6 +167,7 @@ export default function CameraScanner({ onCode, onClose }: { onCode: (code: stri
           <p className="hint">Hold the barcode inside the frame, about a hand away.</p>
         </>
       )}
+      {onType && <button type="button" onClick={onType}>Type the barcode or use a scanner</button>}
       <button type="button" onClick={onClose}>Close the camera</button>
     </div>
   );

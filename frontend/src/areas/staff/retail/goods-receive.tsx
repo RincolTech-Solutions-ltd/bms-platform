@@ -267,8 +267,8 @@ export function ReceiveBlindPage() {
   };
   const picker = (
     <>
-      <ProductPicker id={RECEIVE_PICKER} showStock={false} onAdd={(p: Product) => setDraft((d) => ({ ...d, lines: [...d.lines, blindLineFor(p, unitsOn, newIdempotencyKey())] }))} />
-      <ScanBar id="receive-scan" onFound={scanAdd} />
+      <ProductPicker id={RECEIVE_PICKER} scanBar="receive-scan" showStock={false} onAdd={(p: Product) => setDraft((d) => ({ ...d, lines: [...d.lines, blindLineFor(p, unitsOn, newIdempotencyKey())] }))} />
+      <ScanBar id="receive-scan" inSearch onFound={scanAdd} />
     </>
   );
   return (

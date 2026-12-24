@@ -203,3 +203,107 @@ describe.each([['Buy stock', 'page=buy'], ['Count stock', 'page=count']])('%s', 
     await page.close();
   });
 });
+
+// Issue #1407: the other daily forms. The first box is on top, the amount of a money form on the first screen over the save bar, the bar
+// at most 80px with its words on one line and nothing of the page showing under it, and no error before anything was typed.
+const FORMS = [
+  { name: 'Record a sale', page: 'sell' },
+  { name: 'Move stock', page: 'move' },
+  { name: 'Usage and damage', page: 'usage' },
+  { name: 'Quick add', page: 'quick' },
+  { name: 'Add banking', page: 'banking', amount: '#banking-amount' },
+  { name: 'Add savings', page: 'savings', amount: '#savings-amount' },
+  { name: 'Add expense', page: 'expense', amount: '#expense-amount' },
+  { name: 'Add withdrawal', page: 'withdrawal', amount: '#withdrawal-amount' },
+  { name: 'New advance', page: 'advance', amount: '#advance-principal' },
+  { name: 'Repay an advance', page: 'repay', amount: '#repay-amount' },
+  { name: 'Pay a supplier', page: 'pay', amount: '#pay-amount' },
+];
+const FIRST_BOX = 'main :is(input, select, textarea, .ip-open)';
+
+describe.each(FORMS)('$name', ({ name, page: form, amount }) => {
+  it.each([[412, 915], [360, 760]])('shows its first box, its amount and its save bar at %i by %i', async (width, height) => {
+    const page = await browser.newPage({ viewport: { width, height }, hasTouch: true, isMobile: true });
+    await openLayout(page, `layout/shop-lists.html?page=${form}`, page.locator(amount ?? FIRST_BOX).first());
+    await settle(page.locator('main'));
+    expect(await page.getByRole('heading', { level: 1, name }).isVisible()).toBe(true);
+    const first = await page.locator(FIRST_BOX).first().boundingBox();
+    expect(first?.y ?? Infinity, 'how far down the first box is').toBeLessThanOrEqual(300);
+    expect(first?.height ?? 0).toBeGreaterThanOrEqual(24);
+    const bar = await page.locator('.action-bar').boundingBox();
+    const tabs = await page.locator('.tab-bar').boundingBox();
+    expect(bar?.height ?? Infinity, 'the save bar').toBeLessThanOrEqual(80);
+    expect((bar?.y ?? Infinity) + (bar?.height ?? 0)).toBeLessThanOrEqual((tabs?.y ?? 0) + 0.5);
+    // The label on one line.
+    const label = await page.locator('.action-bar .rt-primary').evaluate((b) => { const r = document.createRange(); r.selectNodeContents(b); return r.getBoundingClientRect().height; });
+    expect(label).toBeLessThanOrEqual(36);
+    if (amount) {
+      const box = await page.locator(amount).boundingBox();
+      expect((box?.y ?? Infinity) + (box?.height ?? 0), 'the amount over the bar').toBeLessThanOrEqual(bar?.y ?? 0);
+    }
+    expect(await page.locator('main :is(.rt-flag, .alert-danger, .field-error, [aria-invalid="true"])').count(), 'errors as it opens').toBe(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+    await page.close();
+  });
+
+  it('fits text twice the size at 360px', async () => {
+    const page = await browser.newPage({ viewport: { width: 360, height: 760 }, hasTouch: true, isMobile: true });
+    await openLayout(page, `layout/shop-lists.html?page=${form}&font=2`, page.locator(FIRST_BOX).first());
+    await settle(page.locator('main'));
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+    // The first box and Save can both be reached as the form opens: the box starts over the bar, and the whole button is over the tabs.
+    const first = await page.locator(FIRST_BOX).first().boundingBox();
+    const bar = await page.locator('.action-bar').boundingBox();
+    const save = await page.locator('.action-bar .rt-primary').boundingBox();
+    const tabs = await page.locator('.tab-bar').boundingBox();
+    expect((first?.y ?? Infinity) + (first?.height ?? 0), 'the first box over the bar').toBeLessThanOrEqual(bar?.y ?? 0);
+    expect(save?.y ?? -1).toBeGreaterThanOrEqual(0);
+    expect((save?.y ?? Infinity) + (save?.height ?? 0), 'Save over the tabs').toBeLessThanOrEqual((tabs?.y ?? 0) + 0.5);
+    // Pressed where it stands, nothing else takes the tap.
+    expect(await page.evaluate(([x, y]) => !!document.elementFromPoint(x as number, y as number)?.closest('.action-bar .rt-primary'), [(save?.x ?? 0) + (save?.width ?? 0) / 2, (save?.y ?? 0) + (save?.height ?? 0) / 2])).toBe(true);
+    await page.close();
+  });
+});
+
+it.each(['buy', 'count', 'sell', 'move', 'receive'])('stands a 48px scan button inside the end of the item search: %s', async (form) => {
+  const page = await browser.newPage({ viewport: { width: 360, height: 760 }, hasTouch: true, isMobile: true });
+  await openLayout(page, `layout/shop-lists.html?page=${form}`, page.locator('.ip-scan'));
+  const scan = await page.locator('.ip-scan').boundingBox();
+  const field = await page.locator('.ip-field').boundingBox();
+  expect(Math.min(scan?.width ?? 0, scan?.height ?? 0)).toBeGreaterThanOrEqual(47.5);
+  expect((scan?.x ?? 0) + (scan?.width ?? 0)).toBeLessThanOrEqual((field?.x ?? 0) + (field?.width ?? 0) + 0.5);
+  expect(await page.locator('[data-scan-box]').count(), 'no Scan box until it is asked for').toBe(0);
+  await page.close();
+});
+
+it('asks how to scan over the whole screen, the bars above and below included (issue #1407)', async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true });
+  await openLayout(page, 'layout/shop-lists.html?page=sell', page.locator('.ip-scan'));
+  await page.locator('.ip-scan').click();
+  await page.locator('.camera-scan button').first().waitFor();
+  const covers = await page.evaluate(() => [4, window.innerHeight / 2, window.innerHeight - 100, window.innerHeight - 4].map((y) => !!document.elementFromPoint(window.innerWidth / 2, y)?.closest('.camera-scan')));
+  expect(covers).toEqual([true, true, true, true]);
+  await page.close();
+});
+
+it('reads a note on a phone top to bottom, its bold words and the rest in one flow (issue #1129)', async () => {
+  const page = await browser.newPage({ viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true });
+  await openLayout(page, 'layout/shop-lists.html?page=withdrawal&offline=1', page.getByTestId('offline-form-note'));
+  const flow = await page.getByTestId('offline-form-note').evaluate((note) => {
+    const lines = (n: Node) => { const r = document.createRange(); r.selectNodeContents(n); return r.getClientRects(); };
+    const box = note.getBoundingClientRect();
+    return { widest: Math.max(...[...lines(note)].map((r) => r.width)) / box.width, tall: box.height };
+  });
+  expect(flow.widest, 'a line of the note across it, never a thin column').toBeGreaterThan(0.6);
+  // The same rule for a box that is a column: a paragraph, then its buttons under it.
+  const below = await page.evaluate(() => {
+    const box = document.createElement('div');
+    box.className = 'alert alert-warning stack';
+    box.innerHTML = '<p>Test words of a question that takes more than one line on a phone.</p><p class="cluster"><button type="button">Test yes</button></p>';
+    document.querySelector('main')?.append(box);
+    const [words, buttons] = [...box.children].map((c) => c.getBoundingClientRect());
+    return (buttons?.top ?? 0) - (words?.bottom ?? 0);
+  });
+  expect(below).toBeGreaterThanOrEqual(0);
+  await page.close();
+});

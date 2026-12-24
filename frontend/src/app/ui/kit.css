@@ -713,7 +713,8 @@ button.list-row:focus-visible {
     bottom: 0;
     z-index: var(--z-nav);
     margin: var(--space-3) calc(-1 * var(--space-4)) 0;
-    padding: var(--space-3) var(--space-4) calc(var(--space-3) + env(safe-area-inset-bottom));
+    /* Issue #1407: at most 80px with its one button. */
+    padding: var(--space-2) var(--space-4) calc(var(--space-2) + env(safe-area-inset-bottom));
     background: var(--color-surface);
     border-top: 1px solid var(--color-border);
   }
@@ -742,7 +743,16 @@ button.list-row:focus-visible {
   /* Over the bottom tabs (issue #539): the bar stops on top of them, and they take the home indicator inset. */
   .has-tab-bar .action-bar {
     bottom: var(--tab-bar-offset);
-    padding-bottom: var(--space-3);
+    padding-bottom: var(--space-2);
+  }
+
+  /* The tabs' measured height is rounded up, so less than 1px of the page showed between the two bars (issue #1407). */
+  .has-tab-bar .action-bar::after {
+    content: '';
+    position: absolute;
+    inset: 100% 0 auto;
+    height: 1px;
+    background: var(--color-surface);
   }
 }
 
@@ -886,6 +896,62 @@ button.list-row:focus-visible {
   margin: 0;
   opacity: 0;
   cursor: pointer;
+}
+
+/* The day of a phone's entry form folded to one row (issue #1407, DateField `row`): "Date" at the left, "Today" at the right, the
+   date input unseen over the whole row, so one tap opens the calendar. */
+.date-field-row {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
+  min-height: var(--tap);
+  margin: var(--space-3) 0;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
+
+form > .date-field-row:first-child {
+  margin-top: 0;
+}
+
+.stack > .date-field-row {
+  margin: 0;
+}
+
+.date-field-row label {
+  margin: 0;
+}
+
+.date-field-row .date-face {
+  position: static;
+  gap: var(--space-2);
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: var(--weight-semibold);
+}
+
+.date-field-row .date-face:focus-within,
+.date-field-row .date-face:has(input:focus-visible) {
+  outline: 0;
+}
+
+.date-field-row:focus-within {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.date-field-row .date-face > svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
 }
 
 .date-field-error {

@@ -17,6 +17,7 @@
    .alert-stack is the same for any alert that holds more than one line of text, a field or a button: the credit limit refusal
    on Sell laid its message, the reason field and the hint side by side in four narrow columns on a 412px phone (issue #1215). */
 .alert.transfer-owner-form,
+.alert.stack,
 .alert.alert-stack {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -58,6 +59,43 @@
   background: currentColor;
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 11v5.5M12 7.5v.01'/%3E%3C/svg%3E") center / contain no-repeat;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 11v5.5M12 7.5v.01'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* Issue #1129: the information icon of a note that is a column, or of any note on a phone, stands at the start of the first line,
+   the words beside it, never as a row or a column of its own. */
+.alert-info.stack {
+  position: relative;
+  padding-inline-start: calc(var(--space-4) + 20px + var(--space-3));
+}
+
+.alert-info.stack::before {
+  position: absolute;
+  inset-block-start: var(--space-3);
+  inset-inline-start: var(--space-4);
+}
+
+/* On a phone a note reads top to bottom (issues #1129 and #1407): its words, bold and links in one flow, and each paragraph, list
+   or button under the one before. The flex row above laid them side by side in thin columns. A note with an icon of its own
+   (.entry-warning) keeps that icon beside its one column. */
+@media (max-width: 719px) {
+  .alert:not(.stack, .alert-stack, .transfer-owner-form, .entry-warning, .price-check-alert) {
+    display: block;
+  }
+
+  .alert:not(.stack, .alert-stack, .transfer-owner-form, .entry-warning, .price-check-alert) > * + :is(p, div, ul, dl, section, button, .btn) {
+    margin-top: var(--space-2);
+  }
+
+  .alert-info:not(.stack) {
+    position: relative;
+    padding-inline-start: calc(var(--space-4) + 20px + var(--space-3));
+  }
+
+  .alert-info:not(.stack)::before {
+    position: absolute;
+    inset-block-start: var(--space-3);
+    inset-inline-start: var(--space-4);
+  }
 }
 
 .badge {

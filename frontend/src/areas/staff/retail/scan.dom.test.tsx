@@ -41,10 +41,13 @@ vi.mock('@tanstack/react-router', async (original) => {
 
 // The camera view, stood in for by a button that reports one read, as the real one does after two frames agree.
 vi.mock('./camera-scan', () => ({
-  default: ({ onCode }: { onCode: (code: string) => void }) => (
-    <button type="button" onClick={() => onCode('4006381333931')}>
-      Fake camera read
-    </button>
+  default: ({ onCode, onType }: { onCode: (code: string) => void; onType?: () => void }) => (
+    <>
+      <button type="button" onClick={() => onCode('4006381333931')}>
+        Fake camera read
+      </button>
+      {onType && <button type="button" onClick={onType}>Type the barcode or use a scanner</button>}
+    </>
   ),
 }));
 
@@ -245,6 +248,9 @@ describe('FR-RET-68 scanning on the stock count', () => {
       await retail.addBarcode(LAMP, { code: EAN });
       screenOf(<StocktakePage />);
       await screen.findByText(EMPTY_COUNT);
+      // Issue #1407: the Scan box is asked for once from the scan button in the search.
+      expect(scanBox()).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Scan a barcode' }));
       scan(EAN);
       const count = () => document.getElementById(`count-${LAMP}`) as HTMLInputElement | null;
       await waitFor(() => expect(count()?.value).toBe('1'));
@@ -319,6 +325,49 @@ describe('FR-RET-68 scanning on the stock count', () => {
     scan('TEST-LAMP-BOX');
     await waitFor(() => expect(screen.getByTestId('scan-refused').textContent).toContain('pack that is switched off'));
     expect((document.getElementById(`count-${LAMP}`) as HTMLInputElement).value).toBe('');
+  });
+});
+
+describe('the scan button inside the item search of a phone (issue #1407)', () => {
+  const touch = () => vi.stubGlobal('matchMedia', (media: string) => ({ matches: media === '(max-width: 719px)', media, addEventListener: () => undefined, removeEventListener: () => undefined }));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('opens the camera, and what it reads goes on the sale', async () => {
+    touch();
+    Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia: vi.fn() }, configurable: true });
+    await retail.addBarcode(LAMP, { code: EAN });
+    screenOf(<SaleForm branchId={BRANCH} />);
+    expect(scanBox()).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: 'Scan a barcode' }));
+    fireEvent.click(await screen.findByText('Fake camera read'));
+    await waitFor(() => expect((document.getElementById('qty-0') as HTMLInputElement | null)?.value).toBe('1'));
+    expect(scanBox()).toBeNull();
+  });
+
+  it('keeps the way for a hand scanner: the camera view leads to the Scan box, which stays until it is hidden', async () => {
+    touch();
+    Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia: vi.fn() }, configurable: true });
+    await retail.addBarcode(LAMP, { code: EAN });
+    screenOf(<SaleForm branchId={BRANCH} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Scan a barcode' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Type the barcode or use a scanner' }));
+    expect(screen.queryByText('Fake camera read')).toBeNull();
+    expect(document.activeElement).toBe(scanBox());
+    scan(EAN);
+    await waitFor(() => expect((document.getElementById('qty-0') as HTMLInputElement | null)?.value).toBe('1'));
+    cleanup();
+    sessionStorage.clear();
+    screenOf(<SaleForm branchId={BRANCH} />);
+    expect(scanBox()).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Hide the Scan box' }));
+    expect(scanBox()).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Scan a barcode' }));
+  });
+
+  it('is not drawn where a mouse is used, also in a narrow window: the Scan box is there with the cursor in it', () => {
+    screenOf(<SaleForm branchId={BRANCH} />);
+    expect(document.querySelector('.ip-scan')).toBeNull();
+    expect(document.activeElement).toBe(scanBox());
   });
 });
 

@@ -188,11 +188,21 @@ describe('Pay a supplier', () => {
     expect(buildPaymentRequest(sent.mock.calls[0]?.[0] as PaymentForm, items)).toMatchObject({ paid_on: businessToday(), amount_minor: 40000, method: 'cash' });
   });
 
+  it.each([['no amount', '0'], ['more than is owed', '50000']])('goes to a wrong amount on the first press of Save: %s (review of #1486)', (_what, wrong) => {
+    render(<Form onSubmit={() => undefined} />);
+    const amount = screen.getByLabelText(/Amount paid/);
+    fireEvent.change(amount, { target: { value: wrong } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save payment' }));
+    expect(document.activeElement).toBe(amount);
+    expect(amount.getAttribute('aria-invalid')).toBe('true');
+  });
+
   it('draws every amount on the form in tabular figures: what is owed, what is left to give out and the warnings', () => {
     render(<Form onSubmit={() => undefined} />);
     expect(screen.getByTestId('owed-total').querySelector('.num')?.textContent).toBe('UGX 42,000');
     for (const li of screen.getByTestId('owed-list').querySelectorAll('li')) expect(li.querySelector('.num')).toBeTruthy();
     fireEvent.change(screen.getByLabelText(/Amount paid/), { target: { value: '50000' } });
+    fireEvent.blur(screen.getByLabelText(/Amount paid/));
     const alert = screen.getAllByRole('alert')[0]!;
     expect(alert.textContent).toMatch(/UGX 42,000/);
     expect(alert.className).toContain('num');

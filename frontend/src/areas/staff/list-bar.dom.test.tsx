@@ -190,8 +190,8 @@ describe('the one-row bar of a phone list', () => {
     expect(document.querySelector('.top-title-name')?.textContent).toBe('All shops');
   });
 
-  it('is on Buy stock and Count stock, with the way back, the shop picker and the help in the account menu (issue #1407)', () => {
-    for (const path of ['/staff/retail/restock', '/staff/retail/stocktake']) {
+  it('is on every daily entry form, with the way back, the shop picker and the help in the account menu (issue #1407)', () => {
+    for (const path of ['sale', 'restock', 'stocktake', 'transfer', 'usage', 'quick-add', 'banking/new', 'savings/new', 'expenses/new', 'withdrawals/new', 'advances/new', 'advances/repay', 'supplier-payments/new'].map((p) => `/staff/retail/${p}`)) {
       phone = true;
       const { onBranch } = show(path);
       expect(inBar(), path).toEqual(['back-arrow', 'menu-button', 'top-title', 'top-menu']);
@@ -203,7 +203,8 @@ describe('the one-row bar of a phone list', () => {
       fireEvent.click(screen.getByRole('button', { name: /^Menu for/ }));
       const panel = document.querySelector('.top-menu-panel') as HTMLElement;
       expect(within(panel).getByRole('button', { name: 'Refresh' }), path).toBeTruthy();
-      expect(within(panel).getByText('How do I?'), path).toBeTruthy();
+      // Where an article is about the page: these money forms have none yet.
+      if (!/expenses|withdrawals|advances|supplier-payments/.test(path)) expect(within(panel).getByText('How do I?'), path).toBeTruthy();
       cleanup();
       phone = false;
       show(path);

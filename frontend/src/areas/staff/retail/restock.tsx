@@ -513,12 +513,12 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
       )}
 
       <div data-tour="restock-search">
-      <ProductPicker id="restock-search" showStock={false} onAdd={add} newItems={replaces === undefined && !fromEdit} />
+      <ProductPicker id="restock-search" scanBar="restock-scan" showStock={false} onAdd={add} newItems={replaces === undefined && !fromEdit} />
       </div>
       <ScreenToast.Provider value={show}>
         <NewItemHere id="restock-new" askCost keepsOffline={replaces === undefined && !fromEdit} qtyLabel={hereBranch ? `Quantity bought (${branchLabel(hereBranch)})` : undefined} onAdded={addNew} />
       </ScreenToast.Provider>
-      <ScanBar id="restock-scan" onFound={scanAdd} autoFocus toasts />
+      <ScanBar id="restock-scan" inSearch onFound={scanAdd} autoFocus toasts />
 
       <h2>Items</h2>
       {lines.length === 0 && <p className="empty-state">No items yet. Type an item above and tap it in the list, or scan it.</p>}
@@ -864,7 +864,7 @@ export function RestockPage() {
   const phone = useIsPhone();
   const past = <Link className="link-row" data-tour="restock-past" to="/staff/retail/restocks">Past purchases, to correct a mistake<RowChevron /></Link>;
   return (
-    <Gate screen="restock" title={WORDS.buyStock} small={phone}>
+    <Gate screen="restock" title={WORDS.buyStock} small>
       {!phone && past}
       {done ? (
         <RestockSaved purchase={done.purchase} context={done.context} onNew={() => { setDone(null); setRound((n) => n + 1); }} />

@@ -155,8 +155,8 @@ async function targets(page: Page): Promise<Target[]> {
         const control = el.matches('.row-list > li > .list-row, .row-list > .list-row') ? el.closest('.row-list')
           : el.matches('.ps-list > li > .ps-line') ? el.closest('.ps-list')
           : el.matches('.segmented > button, .stepper > *') ? el.parentElement
-            // The Clear and Filter of the search field are the end of the field.
-            : el.closest('.sb-one-row') ?? el.closest('.tab-bar');
+            // The Clear and Filter of the search field, and the scan button of an item search (#1407), are the end of the field.
+            : el.closest('.sb-one-row') ?? el.closest('.ip-field') ?? el.closest('.tab-bar');
         if (control && !groups.has(control)) groups.set(control, groups.size);
         return {
           name, index, left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height,

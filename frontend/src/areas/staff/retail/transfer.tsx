@@ -12,7 +12,7 @@ import { milliOf } from './maths';
 import { BACKDATE, TRANSFER, TRANSFER_RECEIPT, UNITS, capabilityOn, holdsAt, needsOf } from './permissions';
 import { dateFields, entryDate } from './cash-state';
 import { DateField } from './cash-ui';
-import { BranchRequired, Gate, NoStockHere, PacksAndPiecesFields, ProductPicker, Problem, money, useProfitAccess, useStockingBranch } from './ui';
+import { BranchRequired, Gate, NoStockHere, PacksAndPiecesFields, ProductPicker, Problem, money, useIsPhone, useProfitAccess, useStockingBranch } from './ui';
 import { ScanBar } from './scan';
 import { NextSteps, mayCountAt } from './next-steps';
 import { PACK_UNUSABLE, plusOne, scanInto } from './barcode-state';
@@ -61,7 +61,8 @@ export function prefillOf(params: Record<string, unknown>): (TransferPrefill & {
 
 export function TransferForm({ fromBranchId, onSaved, prefill }: { fromBranchId: string; onSaved?: (t: Transfer) => void; prefill?: TransferPrefill | null }) {
   const queryClient = useQueryClient();
-  const { me } = useStaff();
+  const { me, branch } = useStaff();
+  const phone = useIsPhone();
   const label = useBranchLabel();
   const { key, draft, setDraft, finish, discard, name } = usePersistedDraft<TransferDraft>(
     `transfer:${me.user_id ?? ''}:${fromBranchId}`,
@@ -162,7 +163,8 @@ export function TransferForm({ fromBranchId, onSaved, prefill }: { fromBranchId:
   return (
     <form onSubmit={(e) => { e.preventDefault(); if (!problem && !save.isPending) entry.check(); }}>
       {entries.offlineMode && <OfflineFormNote what="stock move" />}
-      <p>From: {label(fromBranchId)}</p>
+      {/* Issue #1407: on a phone the branch stands in the bar above; a move linked from another branch still names it. */}
+      {(!phone || fromBranchId !== branch) && <p>From: {label(fromBranchId)}</p>}
       <NoStockHere branchId={fromBranchId} />
       <div data-tour="transfer-to">
       {destinations.length === 0 ? (
@@ -184,9 +186,9 @@ export function TransferForm({ fromBranchId, onSaved, prefill }: { fromBranchId:
 
       <div data-tour="transfer-search">
       {/* Issue #1055 (ADR-154): a new item added on this phone is moved too; the move route resolves its temporary id. */}
-      <ProductPicker id="transfer-search" branchId={fromBranchId} onAdd={add} newItems />
+      <ProductPicker id="transfer-search" scanBar="transfer-scan" branchId={fromBranchId} onAdd={add} newItems />
       </div>
-      <ScanBar id="transfer-scan" branchId={fromBranchId} onFound={scanAdd} autoFocus toasts />
+      <ScanBar id="transfer-scan" inSearch branchId={fromBranchId} onFound={scanAdd} autoFocus toasts />
 
       <h2 data-tour="transfer-items">Items to move</h2>
       {draft.lines.length === 0 && <p>No items yet. Type an item above and tap it in the list, or scan it.</p>}
@@ -298,7 +300,7 @@ export function MoveStock() {
   const [done, setDone] = useState<Transfer | null>(null);
   const [round, setRound] = useState(0);
   return (
-    <Gate screen="transfer" title="Move stock">
+    <Gate screen="transfer" title="Move stock" small>
       {branchId === null ? (
         <BranchRequired permissions={needsOf('transfer')} stocking />
       ) : done ? (

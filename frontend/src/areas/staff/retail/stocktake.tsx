@@ -17,6 +17,7 @@ import { ScanBar, type ScannedElsewhere } from './scan';
 import { scannerTyping } from './scanner-typing';
 import { PACK_UNUSABLE, plusOne } from './barcode-state';
 import { SkeletonList } from '../../../components/states';
+import { scanBeside } from './scan-button';
 import { BranchRequired, CategoryLabel, Gate, Note, PacksAndPiecesFields, Problem, useProfitAccess, useStockingBranch } from './ui';
 import { COMMIT_COUNT, COUNT_STOCK, SEE_EXPECTED, UNITS, canUse, capabilityOn, holdsAt, needsOf } from './permissions';
 import { OwnCounts, WaitingCounts, ownKey } from './stocktake-waiting';
@@ -956,6 +957,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
         <ItemCombobox
           id="count-search"
           fullScreen
+          beside={scanBeside('count-scan')}
           local={phone}
           label="Find an item by name, code or category"
           search={search}
@@ -979,7 +981,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
       </ScreenToast.Provider>
       </div>
       <div {...seen(!only || single?.scan === true || single?.bar === true)}>
-        <ScanBar id="count-scan" branchId={branchId} onFound={scanAdd} autoFocus toasts elsewhere={scannedHere} />
+        <ScanBar id="count-scan" inSearch={!only} branchId={branchId} onFound={scanAdd} autoFocus toasts elsewhere={scannedHere} />
       </div>
       {only && (
         <section className="count-alone" aria-label={`Count ${only.description ?? 'this item'}`} data-testid="count-alone"
@@ -1059,14 +1061,13 @@ export const COUNT_OFFLINE_BEFORE =
 export function StocktakePage() {
   const { branchId } = useStockingBranch();
   const online = useOnline();
-  const phone = useIsPhone();
   const { item, from, finish } = (useRouter({ warn: false })?.state.location.search ?? {}) as { item?: string; from?: string; finish?: string };
   // The item and where it came from belong to the branch the count first opened at: Count another branch starts a plain count.
   const [opened, setOpened] = useState<string | null>(branchId);
   if (opened === null && branchId !== null) setOpened(branchId);
   const fresh = branchId !== null && branchId === (opened ?? branchId);
   return (
-    <Gate screen="stocktake" title={WORDS.countStock} small={phone}>
+    <Gate screen="stocktake" title={WORDS.countStock} small>
       {!online && <p role="status" className="alert alert-warning" data-testid="count-offline-before">{COUNT_OFFLINE_BEFORE}</p>}
       {branchId === null ? (
         <BranchRequired permissions={needsOf('stocktake')} stocking />

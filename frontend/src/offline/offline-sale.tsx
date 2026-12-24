@@ -2,6 +2,7 @@ import { qtyWords } from '../areas/staff/retail/units-state';
 import { useMemo } from 'react';
 import type { Product } from '../api/retail';
 import { useIsPhone } from '../components/side-menu';
+import { scanBeside } from '../areas/staff/retail/scan-button';
 import { filterItems } from '../app/ui/itemFilter';
 import { ItemCombobox } from '../app/ui/ItemCombobox';
 import { Highlight } from '../app/ui/SearchBox';
@@ -52,6 +53,7 @@ export function OfflineProductPicker({ branchId, onAdd }: { branchId: string; on
   return (
     <ItemCombobox
       id="sale-search"
+      beside={scanBeside('sale-scan')}
       fullScreen
       local={phone}
       label="Find an item by name, code or category"

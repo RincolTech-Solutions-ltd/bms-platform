@@ -9,14 +9,15 @@ import { Covers } from '../covers';
 import { asOf } from '../covers-words';
 import { useStaff } from '../context';
 import { amountOrNull, dateFields, enteredBy, voidOffered } from './cash-state';
-import { cashExport, DateField, ImportedBadge, RecordsByShop, Saved, VoidAction, WindowFields, useEntryDate, useLeave, useMayVoid, useReadScope, useSavedFor, useWindow } from './cash-ui';
+import { cashExport, DateField, ImportedBadge, RecordsByShop, Saved, VoidAction, WindowFields, useEntryDate, useLeftBox, useLeave, useMayVoid, useReadScope, useSavedFor, useWindow } from './cash-ui';
 import { forgetDraft, restoredDraft, usePersistedDraft } from './idempotency';
 import { PartyPicker, useCashParties } from './party-picker';
 import { CASHBOOK_READ, canUse, holds } from './permissions';
 import { ContactLinks } from './contact-links';
 import { AddButton, BranchLink, ScreenLink, useAddress } from './screen-link';
 import { useToast } from './toast';
-import { BranchRequired, Gate, Money, Problem, money, useBranchName, useSingleBranch } from './ui';
+import { ActionBar } from '../../../app/ui/ActionBar';
+import { BranchRequired, Gate, Money, Problem, money, useBranchName, useIsPhone, useSingleBranch } from './ui';
 import { showDate } from './transfers';
 import { Hint } from '../../../app/ui/Hint';
 import { EmptyChoice, showsEmptyChoice } from '../../../app/ui/EmptyChoice';
@@ -89,6 +90,9 @@ export function AdvanceForm({ branchId, onSaved, onDone }: { branchId: string; o
   const { key, draft, setDraft, finish, discard, name } = usePersistedDraft<AdvanceDraft>(`advance:${me.user_id ?? ''}:${branchId}`, { date: businessToday(), partyId: '', takenById: '', principal: '', purpose: '' });
   const parties = useCashParties();
   const minor = amountOrNull(draft.principal);
+  const { left, box, form } = useLeftBox(draft.principal.trim() !== '');
+  const bad = draft.principal.trim() !== '' && minor === null;
+  const wrong = left && bad;
   const entry = useEntryDate(branchId, draft.date, draft.dateReason);
   // Issue #1055 (ADR-152): offline, or when the network drops, the advance is kept on the phone and dated the day it was made.
   const entries = useEntrySave();
@@ -138,7 +142,7 @@ export function AdvanceForm({ branchId, onSaved, onDone }: { branchId: string; o
   const update = (patch: Partial<AdvanceDraft>) => setDraft((d) => ({ ...d, ...patch }));
   if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} onDone={onDone} />;
   return (
-    <form onSubmit={(e) => { e.preventDefault(); if (!blocked) save.mutate(); }}>
+    <form {...form} onSubmit={(e) => { e.preventDefault(); if (!blocked) save.mutate(); }}>
       {entries.offlineMode && <OfflineFormNote what="advance" />}
       {!entries.offlineMode && <DateField id="advance-date" label="Date" entry={entry} value={entry.day} reason={draft.dateReason} onChange={(date) => update({ date })} onReason={(dateReason) => update({ dateReason })} />}
       <PartyPicker
@@ -150,15 +154,17 @@ export function AdvanceForm({ branchId, onSaved, onDone }: { branchId: string; o
         onChange={(takenById) => update({ takenById })} thing="person" things="people" noneLabel="Not recorded" optional
       />
       <label htmlFor="advance-principal">Amount advanced</label>
-      <MoneyAmountInput id="advance-principal" value={draft.principal} onChange={(v) => update({ principal: v })} aria-invalid={draft.principal.trim() !== '' && minor === null} />
-      {draft.principal.trim() !== '' && minor === null && <p role="alert" className="rt-flag">Enter the amount in whole shillings.</p>}
+      <MoneyAmountInput id="advance-principal" value={draft.principal} onChange={(v) => update({ principal: v })} {...box} aria-invalid={wrong} data-needed={bad || undefined} />
+      {wrong && <p role="alert" className="rt-flag">Enter the amount in whole shillings.</p>}
       <label htmlFor="advance-purpose">What is it for? (optional)</label>
       <input id="advance-purpose" maxLength={300} value={draft.purpose} onChange={(e) => update({ purpose: e.target.value })} />
       <p className="hint">The money is taken out of this shop's till.</p>
       <Problem error={save.error} />
-      <BusyButton busy={save.isPending} type="submit" className="rt-primary" notReady={blocked}>
-        Save advance
-      </BusyButton>
+      <ActionBar>
+        <BusyButton busy={save.isPending} type="submit" className="rt-primary" notReady={blocked}>
+          Save advance
+        </BusyButton>
+      </ActionBar>
     </form>
   );
 }
@@ -203,6 +209,9 @@ export function RepaymentForm({ branchId, onSaved, onDone, advanceId }: { branch
   const owing = [...(open.data ?? []), ...kept].map((a) => (keptOn(a.id) > 0 ? { ...a, balance_minor: Math.max(0, (a.balance_minor ?? 0) - keptOn(a.id)) } : a));
   const advance = owing.find((a) => a.id === draft.advanceId);
   const problem = repaymentProblem(advance, draft.amount);
+  const { left, box, form } = useLeftBox(draft.amount.trim() !== '');
+  const bad = draft.amount.trim() !== '' && problem !== null;
+  const wrong = left && bad;
   const entry = useEntryDate(branchId, draft.date, draft.dateReason);
   // success-screen: the Saved panel replaces the form
   const save = useMutation({
@@ -235,7 +244,7 @@ export function RepaymentForm({ branchId, onSaved, onDone, advanceId }: { branch
   const update = (patch: Partial<RepaymentDraft>) => setDraft((d) => ({ ...d, ...patch }));
   if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} onDone={onDone} />;
   return (
-    <form onSubmit={(e) => { e.preventDefault(); if (!blocked) save.mutate(); }}>
+    <form {...form} onSubmit={(e) => { e.preventDefault(); if (!blocked) save.mutate(); }}>
       {entries.offlineMode && <OfflineFormNote what="repayment" />}
       {entries.offlineMode && <p className="hint" data-testid="repay-offline-list">Offline you repay an advance this phone last loaded, or one saved on this phone: that repayment is sent after the advance.</p>}
       {!canList && <p role="note" className="alert alert-info">You need access to the advances list to choose an advance to repay.</p>}
@@ -262,15 +271,17 @@ export function RepaymentForm({ branchId, onSaved, onDone, advanceId }: { branch
         ))}
       </fieldset>
       <label htmlFor="repay-amount">Amount repaid</label>
-      <MoneyAmountInput id="repay-amount" value={draft.amount} onChange={(v) => update({ amount: v })} aria-invalid={draft.amount.trim() !== '' && problem !== null} />
+      <MoneyAmountInput id="repay-amount" value={draft.amount} onChange={(v) => update({ amount: v })} {...box} aria-invalid={wrong} data-needed={bad || undefined} />
       {advance && <p className="hint">Still owed on this advance: <Amounts>{money(advance.balance_minor ?? 0)}</Amounts>.</p>}
-      {draft.amount.trim() !== '' && problem && <p role="alert" className="rt-flag"><Amounts>{problem}</Amounts></p>}
+      {wrong && <p role="alert" className="rt-flag"><Amounts>{problem}</Amounts></p>}
       {!entries.offlineMode && <DateField id="repay-date" label="Date" entry={entry} value={entry.day} reason={draft.dateReason} onChange={(date) => update({ date })} onReason={(dateReason) => update({ dateReason })} />}
       <p className="hint">The money goes into this shop's till or account.</p>
       <Problem error={save.error} />
-      <BusyButton busy={save.isPending} type="submit" className="rt-primary" notReady={blocked}>
-        Save repayment
-      </BusyButton>
+      <ActionBar>
+        <BusyButton busy={save.isPending} type="submit" className="rt-primary" notReady={blocked}>
+          Save repayment
+        </BusyButton>
+      </ActionBar>
     </form>
   );
 }
@@ -572,7 +583,7 @@ export function AddAdvanceScreen() {
   const [round, setRound] = useState(0);
   const leave = useLeave(ADVANCES);
   return (
-    <Gate screen="recordAdvance" title="New advance">
+    <Gate screen="recordAdvance" title="New advance" small>
       <div data-tour="advance-form">
       {branchId === null ? <BranchRequired permissions={[ADVANCE_CREATE]} /> : saved ? (
         <Saved title="Advance recorded" again="Record another advance" onAgain={() => { setSaved(null); setRound((n) => n + 1); }} onDone={leave}>
@@ -596,8 +607,11 @@ export function RepayAdvanceScreen() {
   const leave = useLeave(ADVANCES);
   const { search } = useAddress();
   const advanceId = typeof search.advance === 'string' ? search.advance : undefined;
+  // Issue #1407: on a phone the bar above names the branch, so this line, with its link, stands after the form.
+  const phone = useIsPhone();
+  const receiving = branchId !== null && <p className="branch-line">Receiving branch: <strong><BranchLink branchId={branchId}>{branchName}</BranchLink></strong></p>;
   return (
-    <Gate screen="repayAdvance" title="Repay an advance">
+    <Gate screen="repayAdvance" title="Repay an advance" small>
       <div data-tour="repay-form">
       {branchId === null ? <BranchRequired permissions={[ADVANCE_REPAY]} /> : saved ? (
         <Saved title="Repayment recorded" again="Record another repayment" onAgain={() => { setSaved(null); setRound((n) => n + 1); }} onDone={leave}>
@@ -608,8 +622,9 @@ export function RepayAdvanceScreen() {
         </Saved>
       ) : (
         <>
-          <p className="branch-line">Receiving branch: <strong><BranchLink branchId={branchId}>{branchName}</BranchLink></strong></p>
+          {!phone && receiving}
           <RepaymentForm key={`${branchId}-${round}`} branchId={branchId} advanceId={round === 0 ? advanceId : undefined} onSaved={(repayment, advance) => setSaved({ repayment, advance })} onDone={leave} />
+          {phone && receiving}
         </>
       )}
       </div>
