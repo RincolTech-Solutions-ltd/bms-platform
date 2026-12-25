@@ -2259,12 +2259,19 @@ route: My details is a sheet, and the Users page gains one action. The server ke
   screen's own Add behaviour and closes the screen; Back, Escape and the phone's Back gesture add nothing. The screen is as tall as the visual viewport, so the list ends above the keyboard. A key typed on the button after a pick opens the screen with that key. The sizes join's tick box stays in the page. On a laptop the box and its list stay in the page. Tests:
   `item-screen.dom.test.tsx`, `layout/item-screen.layout.test.ts`.
 - **Item picker holds the whole list (issue #999, ADR-136).** On a phone the full screen picker lists every active item of the branch
-  before anything is typed, and each key filters it on the phone at once (words in any order, name, code and category, any case). Where
+  before anything is typed, and each key filters it on the phone at once (words in any order on the name and category, any case; a code only whole, issue #1544). Where
   the phone keeps the branch's offline copy (ADR-067) that copy is the list, online or off, refreshed through its own path on opening
   past 2 minutes and after a sale or a stock change; a screen with no copy (Buy stock, damaged or used items, Move stock) reads the whole
   list once when the picker first opens (200 a page) and keeps it in memory. The rows are windowed so 5,000 items stay smooth. A read is whole
   or fails (a dropped page, a repeated cursor): no partial list is held or treated as complete, and the server search of #996 carries on; Count stock filters its sheet the same way. A laptop is unchanged. Tests: `itemFilter.test.ts`,
   `item-screen-all.dom.test.tsx`, `item-screen.dom.test.tsx`, `layout/item-list.layout.test.ts`, `layout/item-screen.layout.test.ts`.
+- **Item search matches the start of words (issue #1544).** The phone's own item search (`itemFilter.ts`: every item picker,
+  Count stock, Prices and stock, the offline sale, DataPicker and ChoicePicker) matches each typed word only at the start of a word
+  of the name, the category or another name: at the start of the text or after a space or punctuation (- / ( ) . ,). Letters inside a
+  word never match, so "aa" finds "PLUTO AA" and "Cell (AAA)", not "Saachi" nor an item coded AA13. The code finds an item only when
+  the whole typed text, case and accents folded, equals it, and that item is first; then names that start with the first word, then
+  the rest, then items found only by another name (#1286, same rule, and the "Also called" line follows it). DataPicker's second line
+  is a description, matched by word start like the name. Tests: `itemFilter.test.ts`, `item-screen-all.dom.test.tsx`.
 - **Full item names in every search (issue #1068, ADR-156, FR-UXN-16).** An item search row never cuts the name: the name and code
   wrap onto as many lines as they need and the row grows to fit, so "... Sunbird Flex Coil - Black" and "... - Yellow Green" read
   apart. The phone's windowed list measures each drawn row and lays the window out from those heights, so a two line name never

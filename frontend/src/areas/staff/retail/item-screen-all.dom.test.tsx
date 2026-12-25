@@ -327,7 +327,8 @@ describe('the phone item picker with the whole list (issue #999)', () => {
     typeIn('gadget 49');
     const took = performance.now() - start;
     expect(rows().length).toBeLessThan(40);
-    const wanted = many(5000).filter((p) => p.description?.includes('Gadget') && `${p.description} ${p.code}`.includes('49')).length;
+    // Issue #1544: each word only at the start of a word of the name, never inside the code.
+    const wanted = many(5000).filter((p) => p.description?.includes('Gadget') && (p.description ?? '').split(' ').some((w) => w.startsWith('49'))).length;
     expect(rows()[0]?.getAttribute('aria-setsize')).toBe(String(wanted));
     expect(took).toBeLessThan(500);
   });

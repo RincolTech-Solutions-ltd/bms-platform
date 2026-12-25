@@ -64,7 +64,8 @@ export function DataPicker({ id, label, noun, options, value, onChange, placehol
   const typed = search.text.trim() !== '';
   const results = useMemo<Row[] | undefined>(() => {
     if (!rows) return undefined;
-    const found = filterItems(rows, search.text, (r) => [r.label, r.hint ?? '']);
+    // The hint is a description, not a code (issue #1544): it goes after an empty code, so its words are found by their start.
+    const found = filterItems(rows, search.text, (r) => [r.label, '', r.hint ?? '']);
     return [
       ...(blank !== undefined && !typed ? [{ value: BLANK, label: blank, kind: 'blank' as const }] : []),
       ...found,
