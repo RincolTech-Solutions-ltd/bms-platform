@@ -455,7 +455,7 @@ export function Setup() {
               aria-describedby="footer-hint"
               onChange={(e) => setFooter(e.target.value)}
               style={{ display: 'block', width: '100%' }}
-              />
+            />
           </label>
           <span id="footer-hint" style={HINT}>
             A short line printed at the bottom of every receipt, for example a thank-you, your phone or Instagram, or how returns work.
@@ -522,33 +522,33 @@ export function Setup() {
           <FoldedRows label="Dates">
             {lender && (
               <FoldedRow label="Go-live date" value={current.go_live_date ? showDate(current.go_live_date) : 'Not set'}>
-            <DateField id="go-live-date" label="The day the app became your register (only the Owner of the business changes it)" disabled={busy} value={goLive ?? current.go_live_date ?? ''} onChange={setGoLiveTyped}
-              onBlur={(e) => { if (e.target.value && e.target.value !== current.go_live_date) setGoLive(e.target.value); }} />
-            <Hint full>
-              Loans given out before this day can be brought in from your paper register with their real dates. Until it is set, the day an
-              administrator first signed in counts.
-            </Hint>
+                  <DateField id="go-live-date" label="The day the app became your register (only the Owner of the business changes it)" disabled={busy} value={goLive ?? current.go_live_date ?? ''} onChange={setGoLiveTyped}
+                    onBlur={(e) => { if (e.target.value && e.target.value !== current.go_live_date) setGoLive(e.target.value); }} />
+                  <Hint full>
+                    Loans given out before this day can be brought in from your paper register with their real dates. Until it is set, the day an
+                    administrator first signed in counts.
+                  </Hint>
               </FoldedRow>
             )}
             {permissions.includes('core.settings.manage') && (
               <FoldedRow label="End of the financial year" value={MONTHS[(current.financial_year_end_month ?? 6) - 1]}>
-            <label htmlFor="year-end">The month your financial year ends in</label>
-            <select
-              id="year-end"
-              disabled={busy || me.is_owner !== true}
-              value={String(current.financial_year_end_month ?? 6)}
-              onChange={(e) => setYearEnd(Number(e.target.value))}
-            >
-              {MONTHS.map((name, i) => (
-                <option key={name} value={String(i + 1)}>
-                  {name}
-                </option>
-              ))}
-            </select>
-            <Hint full>
-              June unless you change it, the end of the Uganda tax year. If the business is ever closed, its money records are kept for five
-              years after the end of that financial year. Only the owner of the business changes it.
-            </Hint>
+                  <label htmlFor="year-end">The month your financial year ends in</label>
+                  <select
+                    id="year-end"
+                    disabled={busy || me.is_owner !== true}
+                    value={String(current.financial_year_end_month ?? 6)}
+                    onChange={(e) => setYearEnd(Number(e.target.value))}
+                  >
+                    {MONTHS.map((name, i) => (
+                      <option key={name} value={String(i + 1)}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                  <Hint full>
+                    June unless you change it, the end of the Uganda tax year. If the business is ever closed, its money records are kept for five
+                    years after the end of that financial year. Only the owner of the business changes it.
+                  </Hint>
               </FoldedRow>
             )}
           </FoldedRows>
