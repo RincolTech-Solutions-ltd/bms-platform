@@ -261,7 +261,7 @@ export function BankingDayRow({ day, now = true }: { day: BankingDay; now?: bool
   return (
     <FoldedRow
       label={shortRange(date, date, today)}
-      meta={toBank === undefined ? `Cash expected ${money(day.cash_expected_minor ?? 0)}` : `To bank ${money(toBank)}, banked ${banked}${short}`}
+      meta={toBank === undefined ? `Cash expected ${money(day.cash_expected_minor ?? 0)}` : toBank > 0 && day.banked_minor === toBank ? `Banked ${banked}, as expected` : `To bank ${money(toBank)}, banked ${banked}${short}`}
       value={waits === undefined ? `Banked ${banked}` : waits > 0 ? `${now ? 'Still to bank' : 'Unbanked by then'} ${money(waits)}` : now ? 'All banked' : 'All banked by then'}
     >
       <Figures

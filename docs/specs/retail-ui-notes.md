@@ -2970,7 +2970,7 @@ lead widened it the same day: no page cluttered, a report is a report. Now:
   zero: "Below zero: something was entered wrongly." on the row, and on the day the way to the likely causes.
 - **Why the cash looks wrong.** The amount stands on top. A day with no cause found says so in one line.
 - **Banking report.** Still to bank first, with the shops counted and those with no record in the days, each shop at zero or more. Then one
-  row for each day: To bank, banked, a shortfall in words, and at the end, on the shop's last day, Still to bank with the amount or All
+  row for each day: To bank and banked, or Banked as expected, a shortfall in words, and at the end, on the shop's last day, Still to bank with the amount or All
   banked. An earlier day says Unbanked by then or All banked by then, since it may have been banked later; so does the figure when the
   days end before today. A row opens in place on its figures and records. A day with nothing banked shows no difference: it is only not banked yet.
 - **Close the day** (`close-day.tsx`, the steps in `close-day-state.ts`). One shop, today. Left to do today with the number, then To do, If
@@ -2984,6 +2984,6 @@ lead widened it the same day: no page cluttered, a report is a report. Now:
   days (`unbanked_growing`) is this row, never The cash looks wrong.
 - **Entries not sent.** The person's own, with how many did not go through, and other people's apart. Both open the bar's own waiting list
   (`openWaiting` in `sync-status.tsx`) and say that every shop's entries are counted.
-- **Shared part.** `SyncStatus` opens its sheet on `openWaiting()`. `FoldedRow` takes an optional `meta`, one muted line under its name, as `ListRow` has.
+- **Shared part.** `SyncStatus` opens its sheet on `openWaiting()`. `FoldedRow` takes an optional `meta`, one muted line over the whole width of the row, under its name and what is set.
 - **Tours.** `page-staff-home` v9, `page-cash-summary` v6, `page-banking-report` v6, new `page-close-day` v1. The article and the video
   script Close the day start from the new page.

@@ -41,13 +41,15 @@ export function FoldedRow({ label, meta, value, forced = false, disabled = false
   return (
     <li className="fold-row" data-tour={tour} data-testid={testId}>
       <button type="button" className="list-row" aria-expanded={open} aria-controls={id} onClick={() => setChosen(!open)}>
-        <span className="list-row-text"><span className="list-row-title">{label}</span>{meta !== undefined && <>{' '}<span className="list-row-meta"><Amounts>{meta}</Amounts></span></>}</span>
+        <span className="list-row-text"><span className="list-row-title">{label}</span></span>
         {' '}
         {/* What is set and the arrow stay together, on the row or, at a large text size, on the line under its name. */}
         <span className="fold-row-end">
           {value !== undefined && <span className="fold-row-value"><Amounts>{value}</Amounts></span>}
           <span className="list-row-chevron">{icons.chevron}</span>
         </span>
+        {/* The whole width of the row, so a day's amounts are one line on a phone too. */}
+        {meta !== undefined && <>{' '}<span className="list-row-meta fold-row-meta"><Amounts>{meta}</Amounts></span></>}
       </button>
       {/* Once a person is in a field the row is theirs: it does not fold under them when the error goes. */}
       <fieldset ref={body} id={id} className="fold-row-body" aria-label={label} hidden={!open} disabled={disabled} onFocus={() => setChosen(true)}>

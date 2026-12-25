@@ -122,6 +122,8 @@ describe('banking report', () => {
     expect(out).toContain('Unbanked by then UGX 70,000');
     expect(out).toContain('All banked');
     expect(out).not.toContain('Still to bank');
+    // A day banked in full says it once.
+    expect(page('admin', <BankingReportView days={[{ ...adminDay, banked_minor: 120000, difference_minor: 0, flag: 'ok', unbanked_running_minor: 0 }]} />)).toContain('Banked UGX 120,000, as expected');
     // Days chosen in the past say nothing of now.
     expect(page('admin', <BankingReportView days={[first]} current={false} />)).toContain('Unbanked by then UGX 70,000');
   });
