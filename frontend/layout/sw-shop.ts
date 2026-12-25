@@ -16,6 +16,7 @@ export const DIST = fileURLToPath(new URL('../dist/', import.meta.url));
 export const DIST_NEXT = fileURLToPath(new URL('../dist-next/', import.meta.url));
 export const OPEN_MS = 15_000;
 export const SAVED_SALES = '1053 sales';
+const TODAY = new Date().toISOString().slice(0, 10);
 
 export const me = { ...mockMe('sales'), tours: { 'tours-off': { status: 'dismissed', version: 1 } } } as unknown as Me;
 export const branch = me.default_branch_id ?? '';
@@ -49,8 +50,9 @@ export function backend(path: string): { status: number; body: unknown } {
     return {
       status: 200,
       body: {
-        group_by: 'year', levels: ['year'], has_more: false, currency: 'UGX', available_levels: ['year'],
-        items: [{ key: '2026', label: '2026', period: '2026', from: '2026-01-01', to: '2026-12-31', sales_count: 1053, total_minor: 7654321 }],
+        // One answer for every level (All sales asks for the days and the ways of paying, issue #1509): today, whose key is a day.
+        group_by: 'day', levels: ['day'], has_more: false, currency: 'UGX', available_levels: ['day'],
+        items: [{ key: TODAY, label: TODAY, period: TODAY, from: TODAY, to: TODAY, sales_count: 1053, total_minor: 7654321 }],
       },
     };
   }

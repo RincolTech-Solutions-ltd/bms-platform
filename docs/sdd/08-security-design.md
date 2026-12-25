@@ -626,6 +626,10 @@ Notes:
 - Tidy my names (issue #1207, ADR-186) is the owner's: its three `/retail/naming/tidy` routes declare `retail.catalogue.manage` and the service also requires `core.settings.manage` (403 `tidy_names_owner_only`); the suggestions while a name is typed (`POST /retail/naming/suggestions`) need `retail.catalogue.manage` only. The AI half sends only names and the kind of business through the ADR-037 gate; no new permission.
 - Where money is leaking and Explain this (issue #1152, ADR-195) are for the owner and the holders of `retail.profit.read`: both `/retail/leakage` routes declare it and read only the shops it covers; credit limits and item prices only for a caller over every shop. A seller is named only to them, by the records' figures, never with a word of blame, and only to a caller who also holds `retail.sale.all_sellers` in every shop covered (ADR-055); anyone else gets no seller finding. The weekly notice carries a count only; its WhatsApp text names shops, never a person. No AI is asked (ADR-212); no new permission.
 - The retail CSV product import (#146) is for administrators only: the route declares `retail.catalogue.manage` and the service also requires `core.settings.manage`, which only the tenant admin holds, so a custom role granted the catalogue permission alone cannot run it; its cost column needs `retail.profit.read`.
+- What customers owe (issue #1509, `GET /retail/sales/credit-buyers`) declares `retail.sale.read` and reads only the branches the caller
+  may read. Without `retail.sale.all_sellers` in every one of them it sums and lists only the caller's own debts and says so
+  (`covers.people` is `own`, ADR-055). `seller_name` on a sale is sent exactly where `created_by` is: never to a person who may not know
+  who made it. Both read the bound tenant's rows under row-level security.
 - Retail (ADR-020): the admin role is the tenant admin, who holds every `retail.*` permission
   except `retail.price.below_cost`; the sales role (`retail_sales`) holds sale create and read,
   stock read, usage report and customer manage, scoped to its assigned branches. Lending roles hold no retail permission. Cost, cost

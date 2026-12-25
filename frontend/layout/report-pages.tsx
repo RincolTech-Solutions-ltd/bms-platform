@@ -21,7 +21,8 @@ import { EVENING_SAMPLE } from '../src/areas/staff/retail/evening-test-data';
 import { MarginsPage } from '../src/areas/staff/retail/margins';
 import { OrdersReportPage } from '../src/areas/staff/retail/orders-report';
 import { ProfitPage } from '../src/areas/staff/retail/profit';
-import { AllSales } from '../src/areas/staff/retail/sales';
+import { RestocksPage } from '../src/areas/staff/retail/restocks';
+import { AllSales, CreditSales } from '../src/areas/staff/retail/sales';
 import { SalesAnalysisPage } from '../src/areas/staff/retail/sales-analysis';
 import { StockHealthPage } from '../src/areas/staff/retail/stock-health';
 import { StaffBar } from '../src/areas/staff/route';
@@ -86,7 +87,23 @@ Object.assign(evening, {
     : { ...EVENING_SAMPLE, covers: range.covers, business_date: today }),
 });
 Object.assign(retail, {
-  salesSummary: ({ level }: { level: string }) => Promise.resolve({ covers: range.covers, items: some(level === 'branch' ? [{ key: shop, label: 'Test Shop One', sales_count: 321, total_minor: BIG, profit_minor: BIG }] : [{ key: today.slice(0, 4), from: `${today.slice(0, 4)}-01-01`, to: today, sales_count: 321, total_minor: BIG, profit_minor: BIG }]) }),
+  // All sales, day by day (issue #1509): the ways of paying, the days, who sold and each shop.
+  salesSummary: ({ level }: { level: string }) => Promise.resolve({
+    covers: range.covers,
+    items: some(level === 'day' ? [back(0), back(1), back(2)].map((key) => ({ key, label: key, from: key, to: key })) : level === 'method' ? ['cash', 'mobile_money', 'bank', 'credit'].map((key) => ({ key, label: key })) : [{ key: shop, label: 'Test Shop One' }])
+      .map((g) => ({ ...g, sales_count: 321, total_minor: BIG, profit_minor: BIG })),
+  }),
+  listSales: () => Promise.resolve({ items: some(rows.map((i) => ({
+    id: `s${i}`, sale_no: `S-00000${i}`, branch_id: shop, sale_date: today, created_at: `${today}T08:0${i}:00Z`, payment_method: i % 2 ? 'cash' : 'credit', status: 'completed', buyer_name: `Test Buyer 0${i + 1}`, seller_name: 'Test Seller One',
+    due_date: back(-4), total_minor: BIG, paid_minor: i % 2 ? BIG : 0, balance_minor: i % 2 ? 0 : BIG, lines: [{ id: `l${i}`, line_no: 1, product_id: `p${i}`, description: name(i), qty: '1', unit_price_minor: BIG, line_total_minor: BIG }],
+  }))) }),
+  creditBuyers: says({
+    covers: range.covers, as_of: today, currency: 'UGX', soon_days: 7, all: { buyers: quiet ? 0 : 60, sales: 80, owed_minor: BIG }, late: { buyers: quiet ? 0 : 21, sales: 30, owed_minor: BIG }, soon: { buyers: quiet ? 0 : 9, sales: 10, owed_minor: BIG }, later: { buyers: quiet ? 0 : 30, sales: 40, owed_minor: BIG },
+    late_minor: BIG, has_more: false, items: some(rows.map((i) => ({ key: `c${i}`, customer_id: `c${i}`, name: `Test Buyer 0${i + 1} of the long main road by the market`, sales_count: 2, owed_minor: BIG, late_minor: i < 3 ? 1_250_000 : 0, days_left: (i - 3) * 4, due_date: back((3 - i) * 4) }))),
+  }),
+  purchasesSummary: ({ level }: { level: string }) => Promise.resolve({ covers: range.covers, has_more: false, items: some([{ key: level === 'year' ? today.slice(0, 4) : 'su1', label: level === 'year' ? today.slice(0, 4) : 'Test Supplier 01', from: back(29), to: today, purchases_count: 14, voided_count: 1, total_minor: BIG }]) }),
+  listPurchases: () => Promise.resolve({ items: some(rows.map((i) => ({ id: `pu${i}`, purchase_no: `RP0000000${i}`, purchased_on: back(i), status: i === 2 ? 'voided' : 'posted', payment_method: 'mobile_money', supplier_id: 'su1', total_minor: BIG, lines: [{ id: `l${i}`, product_id: `p${i}`, description: name(i), qty_total: '2' }] }))) }),
+  listSuppliers: says([{ id: 'su1', name: 'Test Supplier 01', active: true, version: 1 }]),
   listProducts: says([]),
   // The days asked for, as the server answers them.
   cashDaily: ({ from, to }: { from: string; to: string }) => Promise.resolve({ ...range, from, to, items: some(rows.map((i) => ({ branch_id: shop, business_date: back(i), ledger_basis: true, opening_minor: 1_000_000, closing_minor: 13_250_000, expense_voids_minor: 0, advance_voids_minor: 0, repayment_voids_minor: 0, savings_voids_minor: 0, banking_voids_minor: 0, withdrawal_voids_minor: 0, cash_takings_minor: 12_500_000, cash_sale_voids_minor: 0, expenses_minor: 250_000, banked_minor: 0, savings_minor: 0, other_movements_minor: 0, advances_out_minor: 0, repayments_in_minor: 0, withdrawals_in_minor: 0, cash_purchases_minor: 0, cash_expected_minor: 13_250_000, expected_to_bank_minor: 13_250_000, banking_flag: i % 2 ? 'ok' : 'not_banked' }))) }),
@@ -108,6 +125,8 @@ const ignore = () => undefined;
 
 const PAGES: Record<string, { path: string; page: ReactElement }> = {
   sales: { path: '/staff/retail/sales', page: <AllSales /> },
+  'credit-sales': { path: '/staff/retail/credit-sales', page: <CreditSales /> },
+  purchases: { path: '/staff/retail/restocks', page: <RestocksPage /> },
   cash: { path: '/staff/retail/cash-summary', page: <CashSummary /> },
   profit: { path: '/staff/retail/profit', page: <ProfitPage /> },
   evening: { path: '/staff/retail/evening-report', page: <EveningReportPage /> },

@@ -100,7 +100,7 @@ export function ReportViewSwitch({ view, onChange }: { view: ReportView; onChang
       label="Show"
       value={view}
       onChange={onChange}
-      options={[{ value: 'cash', label: 'Cash' }, { value: 'profit', label: 'Profit' }]}
+      options={[{ value: 'cash', label: 'Sales' }, { value: 'profit', label: 'Profit' }]}
     />
   );
 }

@@ -26,8 +26,8 @@ export function reportChoices(today: string): QuickChoice[] {
   ];
 }
 
-/** Days picked by hand, as short as they stay clear in the head: "2 to 5 Dec", "28 Nov to 23 Dec", with the year when it is not this one. */
-function shortRange(from: string, to: string, today: string): string {
+/** Days as short as they stay clear, in the head and in the line under a figure: "2 to 5 Dec", "28 Nov to 23 Dec", with the year when it is not this one. */
+export function shortRange(from: string, to: string, today: string): string {
   const year = today.slice(0, 4);
   if (from === '' || from.slice(0, 4) !== year || to.slice(0, 4) !== year) return showRange(from, to);
   const day = (d: string) => showDate(d).replace(/ \d{4}$/, '');

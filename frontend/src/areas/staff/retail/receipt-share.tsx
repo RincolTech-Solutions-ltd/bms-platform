@@ -5,6 +5,7 @@ import { useStaff } from '../context';
 import { ALL_SELLERS, holdsAt } from './permissions';
 import { normalisePhone, receiptCaption, shownPhone, whatsAppLink } from './receipt-share-state';
 import { Problem } from './ui';
+import { FoldedRow, FoldedRows } from '../../../app/ui/FoldedRow';
 import { BusyButton } from '../../../app/ui/BusyButton';
 
 // Share a sale's receipt from the seller's own phone (issue #439, ADR-061). The receipt goes out from the phone in the
@@ -169,7 +170,14 @@ export function useShareReady(sale: Sale, madeHere = false): boolean {
 }
 
 /** Share receipt and WhatsApp customer for one sale. `madeHere`: the sale was just made on this screen by this person. */
-export function ShareReceipt({ sale, madeHere = false }: { sale: Sale; madeHere?: boolean }) {
+export function ShareReceipt({ sale, madeHere = false, folded = false, second = false }: {
+  sale: Sale;
+  madeHere?: boolean;
+  /** On the sale's own view (issue #1509): Share receipt alone, the other ways one tap away. */
+  folded?: boolean;
+  /** Another button there is the main one: Record payment, while the sale still owes. */
+  second?: boolean;
+}) {
   const { me } = useStaff();
   const queryClient = useQueryClient();
   const { allowed, key, facts } = useReceiptFacts(sale, madeHere);
@@ -335,58 +343,65 @@ export function ShareReceipt({ sale, madeHere = false }: { sale: Sale; madeHere?
     });
   }
 
+  const rest = f && (
+    <>
+      <p className="cluster">
+        <button type="button" className="btn" aria-expanded={shown} aria-controls={previewId} onClick={() => setShownFor(shown ? null : key)}>
+          View receipt
+        </button>
+      </p>
+      <div id={previewId} className="receipt-preview" hidden={!shown}>
+        {shown && printed.isPending && <p className="loading">Loading</p>}
+        {shown && printed.data?.printed && <ReceiptPaper printed={printed.data.printed} />}
+        {shown && (printed.isError || (printed.data && !printed.data.printed)) && <p className="alert alert-info">{NOT_DRAWN}</p>}
+        {shown && !printed.isPending && (
+          <BusyButton type="button" className="receipt-download" busy={downloading} onClick={() => void downloadPdf()}>
+            Download the PDF
+          </BusyButton>
+        )}
+      </div>
+      <label htmlFor={`receipt-phone-${sale.id}`}>Customer&apos;s WhatsApp number</label>
+      <input
+        id={`receipt-phone-${sale.id}`}
+        type="tel"
+        inputMode="tel"
+        autoComplete="off"
+        value={phone}
+        placeholder="0700 000 000"
+        aria-invalid={phoneProblem !== null}
+        onChange={(e) => { setTyped(e.target.value); setPhoneProblem(null); }}
+      />
+      {phoneProblem && <p role="alert" className="field-error">{phoneProblem}</p>}
+      {mayKeep && (
+        <label className="check">
+          <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} /> Save this number for {f.buyer_name ?? 'the buyer'}
+        </label>
+      )}
+      {phone.trim() !== '' && (
+        <p className="cluster">
+          <BusyButton type="button" className="btn" busy={saving} onClick={() => void savePdf()}>Save PDF</BusyButton>
+          <BusyButton type="button" className="btn" busy={save.isPending || linking} onClick={whatsApp}>Open WhatsApp chat</BusyButton>
+        </p>
+      )}
+      {/* Always drawn, so a screen reader hears the hint when the two buttons appear. */}
+      <p className="field-hint" aria-live="polite" hidden={phone.trim() === ''}>{phone.trim() !== '' ? WHATSAPP_HINT : ''}</p>
+      <Problem error={save.error} />
+    </>
+  );
   return (
-    <section className="rt-card stack" aria-label="Share the receipt" data-tour="receipt-share">
-      <h2>Send the receipt</h2>
+    <section className={folded ? 'stack' : 'rt-card stack'} aria-label="Share the receipt" data-tour="receipt-share">
+      {!folded && <h2>Send the receipt</h2>}
       {facts.isPending && <p className="loading">Loading</p>}
       <Problem error={facts.error} />
       {f && (
         <>
           {/* Share receipt first, the main action of the sale-complete screen (issue #534); New sale sits below these. */}
-          <BusyButton type="button" className="rt-primary" busy={busy} onClick={() => void share()}>Share receipt</BusyButton>
-          <p className="cluster">
-            <button type="button" className="btn" aria-expanded={shown} aria-controls={previewId} onClick={() => setShownFor(shown ? null : key)}>
-              View receipt
-            </button>
-          </p>
-          <div id={previewId} className="receipt-preview" hidden={!shown}>
-            {shown && printed.isPending && <p className="loading">Loading</p>}
-            {shown && printed.data?.printed && <ReceiptPaper printed={printed.data.printed} />}
-            {shown && (printed.isError || (printed.data && !printed.data.printed)) && <p className="alert alert-info">{NOT_DRAWN}</p>}
-            {shown && !printed.isPending && (
-              <BusyButton type="button" className="receipt-download" busy={downloading} onClick={() => void downloadPdf()}>
-                Download the PDF
-              </BusyButton>
-            )}
-          </div>
+          {folded
+            ? <p className="cluster"><BusyButton type="button" className={second ? 'btn' : 'btn-primary'} busy={busy} onClick={() => void share()}>Share receipt</BusyButton></p>
+            : <BusyButton type="button" className="rt-primary" busy={busy} onClick={() => void share()}>Share receipt</BusyButton>}
           {note && <p role="status" className="alert alert-info">{note}</p>}
           <Problem error={error} />
-          <label htmlFor={`receipt-phone-${sale.id}`}>Customer&apos;s WhatsApp number</label>
-          <input
-            id={`receipt-phone-${sale.id}`}
-            type="tel"
-            inputMode="tel"
-            autoComplete="off"
-            value={phone}
-            placeholder="0700 000 000"
-            aria-invalid={phoneProblem !== null}
-            onChange={(e) => { setTyped(e.target.value); setPhoneProblem(null); }}
-          />
-          {phoneProblem && <p role="alert" className="field-error">{phoneProblem}</p>}
-          {mayKeep && (
-            <label className="check">
-              <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} /> Save this number for {f.buyer_name ?? 'the buyer'}
-            </label>
-          )}
-          {phone.trim() !== '' && (
-            <p className="cluster">
-              <BusyButton type="button" className="btn" busy={saving} onClick={() => void savePdf()}>Save PDF</BusyButton>
-              <BusyButton type="button" className="btn" busy={save.isPending || linking} onClick={whatsApp}>Open WhatsApp chat</BusyButton>
-            </p>
-          )}
-          {/* Always drawn, so a screen reader hears the hint when the two buttons appear. */}
-          <p className="field-hint" aria-live="polite" hidden={phone.trim() === ''}>{phone.trim() !== '' ? WHATSAPP_HINT : ''}</p>
-          <Problem error={save.error} />
+          {folded ? <FoldedRows label="More ways to send the receipt"><FoldedRow label="More ways to send" value="See it, PDF, WhatsApp" tour="receipt-more">{rest}</FoldedRow></FoldedRows> : rest}
         </>
       )}
     </section>

@@ -57,15 +57,22 @@ describe('the routes of one record (#336)', () => {
 });
 
 describe('the sale page (#336)', () => {
-  it('shows the sale, links its branch to the branch page, and See all sales goes back to the list', async () => {
+  it('shows the sale, links its branch to the branch page, and See all sales goes to the list for a person who came by a link', async () => {
     const onClose = vi.fn();
     show(<SalePageView saleId={SALE_2} onClose={onClose} />, `/staff/retail/sales/${SALE_2}`);
-    expect(await screen.findByRole('heading', { name: /Sale S-900002/ })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: /^Sale S-900002 \w+/ })).toBeTruthy();
+    expect(screen.getAllByRole('heading', { name: /Sale S-900002/ })).toHaveLength(1);
     const sale = await retail.getSale(SALE_2);
     const branches = screen.getAllByRole('link').map((a) => a.getAttribute('href')).filter((h) => h?.startsWith('/staff/retail/branches/'));
     expect(branches).toEqual([`/staff/retail/branches/${sale.branch_id}`]);
     fireEvent.click(screen.getByRole('button', { name: 'See all sales' }));
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it('has no button to the list when All sales opened it, since Back goes there (issue #1509)', async () => {
+    show(<SalePageView saleId={SALE_2} onClose={() => undefined} fromList />, `/staff/retail/sales/${SALE_2}`);
+    await screen.findByRole('heading', { name: /Sale S-900002/ });
+    expect(screen.queryByRole('button', { name: 'See all sales' })).toBeNull();
   });
 
   it('links each line of the sale to its item page, at the sale\'s branch', async () => {

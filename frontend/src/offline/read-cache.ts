@@ -123,6 +123,8 @@ function rowsKept(data: unknown, keep: (row: any) => boolean): unknown {
 interface SaleLike {
   sale_date?: string;
   balance_minor?: number;
+  /** A delivery fee left on the account, still owed when the goods are paid (issue #385). */
+  delivery_fee_owed_minor?: number;
 }
 
 /**
@@ -140,7 +142,7 @@ export function trimmed(key: QueryKey, data: unknown, now: number): unknown {
   const chosen = key[2] !== null && typeof key[2] === 'object' ? (key[2] as { from?: unknown }).from : undefined;
   if (part === 'sales' && typeof chosen === 'string' && chosen !== '') return chosen >= from ? data : undefined;
   // Only sales carry a sale date; the groups of the sales chain (their totals) are kept whole.
-  const recent = (s: SaleLike) => s.sale_date === undefined || s.sale_date >= from || (s.balance_minor ?? 0) > 0;
+  const recent = (s: SaleLike) => s.sale_date === undefined || s.sale_date >= from || (s.balance_minor ?? 0) > 0 || (s.delivery_fee_owed_minor ?? 0) > 0;
   if (part === 'sale') return data !== null && typeof data === 'object' && !recent(data as SaleLike) ? undefined : data;
   return rowsKept(data, recent);
 }

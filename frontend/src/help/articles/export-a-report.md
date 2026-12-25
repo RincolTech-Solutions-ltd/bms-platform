@@ -9,7 +9,7 @@ words: export, excel, pdf, download, print, send, sheet, spreadsheet, file, repo
 Most reports have a small **Export** button: All sales, the cash book, expenses, stock, banking, savings, withdrawals, advances, What my stock is worth, sales analysis, profit by item, credit control, stock health, customer ageing, what you owe suppliers, the evening report, daily profit, stock value, credit sales, past purchases, goods received, purchase orders, supplier invoices, supplier payments, suppliers, customers who owe and items. On My stock, the Not selling list has it too, and on stock health the damage and use part has its own, for its own days. In lending, the loans, members, savings accounts and investments lists and How my lending is doing have it too, and on Advances the Repaid list has its own. It makes a file of what is on the screen: the same shop, days, level, status and search.
 
 1. Open the report and go to what you want: a year, a month, a day, or one shop.
-2. Tap the **Export** icon at the right of the days line, or above the list on a screen without days.
+2. Tap the **Export** icon. On a phone it is at the top of the screen; on a computer it is beside the title or the days.
 3. Tap **Excel** for a sheet, or **PDF** for a page to print or send.
 4. A small file downloads by itself. A big one comes with a notice when it is ready; tap the notice and then **Download**.
 

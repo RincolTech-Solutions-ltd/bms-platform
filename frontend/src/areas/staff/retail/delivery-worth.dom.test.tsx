@@ -409,43 +409,54 @@ describe('Past purchases (issue #821)', () => {
     sell_worth_minor: 13_000, expected_profit_minor: 5_000,
   };
 
-  it('shows the owner the three figures the server sent on each row', () => {
-    screenOf(owner, <ul><RestockCard purchase={purchase} onDone={() => undefined} /></ul>);
+  const total = (card: HTMLElement) => card.querySelector('.key-figure')?.textContent;
+  const worthRows = (card: HTMLElement) => [...card.querySelectorAll('[data-testid="delivery-worth"] tr')].map((r) => [...r.children].map((c) => c.textContent).join(': '));
+
+  it('shows the owner the total, then what it should sell for and the profit the server sent', () => {
+    screenOf(owner, <RestockCard purchase={purchase} onDone={() => undefined} />);
     const card = screen.getByTestId('restock-card');
-    expect(figures(card)).toEqual(['Total cost: UGX 8,000', 'Should sell for: UGX 13,000', 'Expected profit: UGX 5,000']);
-    expect(card.querySelectorAll('dd .num')).toHaveLength(3);
-    expect(within(card).getByLabelText('Purchase RP00000001')).toBeTruthy();
-    // The total is said once, in the figures.
-    expect(card.textContent).not.toContain('Total UGX');
+    expect(total(card)).toContain('UGX 8,000');
+    expect(worthRows(card)).toEqual(['Should sell for: UGX 13,000', 'Expected profit: UGX 5,000']);
+    expect(within(card).getByRole('table', { name: 'What purchase RP00000001 is worth' })).toBeTruthy();
+    // The total is said once.
+    expect(card.textContent?.split('UGX 8,000')).toHaveLength(2);
   });
 
   it('shows a voided delivery with its total alone, since it will never sell', () => {
-    screenOf(owner, <ul><RestockCard purchase={{ ...purchase, status: 'voided', voided_on: '2026-10-31', void_reason: 'Test wrong delivery' }} onDone={() => undefined} /></ul>);
-    const card = screen.getByTestId('restock-card');
+    screenOf(owner, <RestockCard purchase={{ ...purchase, status: 'voided', voided_on: '2026-10-31', void_reason: 'Test wrong delivery' }} onDone={() => undefined} />);
     expect(screen.queryByTestId('delivery-worth')).toBeNull();
-    expect(card.textContent).toContain('Total UGX 8,000.');
+    expect(total(screen.getByTestId('restock-card'))).toContain('UGX 8,000');
   });
 
   it('says an item has no selling price yet when the server says so', () => {
     const { sell_worth_minor: _w, expected_profit_minor: _p, ...unknown } = purchase;
-    screenOf(owner, <ul><RestockCard purchase={{ ...unknown, has_unpriced_items: true }} onDone={() => undefined} /></ul>);
+    screenOf(owner, <RestockCard purchase={{ ...unknown, has_unpriced_items: true }} onDone={() => undefined} />);
     const card = screen.getByTestId('restock-card');
-    expect(figures(card)).toEqual(['Total cost: UGX 8,000']);
+    expect(worthRows(card)).toEqual([]);
     expect(within(card).getByTestId('unpriced-note').textContent).toBe('Some items have no selling price yet.');
   });
 
   it('says a loss as one', () => {
-    screenOf(owner, <ul><RestockCard purchase={{ ...purchase, sell_worth_minor: 7_500, expected_profit_minor: -500 }} onDone={() => undefined} /></ul>);
-    expect(figures(screen.getByTestId('restock-card'))).toContain('Expected loss: UGX 500');
+    screenOf(owner, <RestockCard purchase={{ ...purchase, sell_worth_minor: 7_500, expected_profit_minor: -500 }} onDone={() => undefined} />);
+    expect(worthRows(screen.getByTestId('restock-card'))).toContain('Expected loss: UGX 500');
   });
 
   it('shows a buyer without the profit permission the total as before and works nothing out', () => {
     const { sell_worth_minor: _w, expected_profit_minor: _p, ...asSent } = purchase;
-    screenOf(buyer, <ul><RestockCard purchase={asSent} onDone={() => undefined} /></ul>);
+    screenOf(buyer, <RestockCard purchase={asSent} onDone={() => undefined} />);
     const card = screen.getByTestId('restock-card');
-    expect(card.textContent).toContain('Total UGX 8,000.');
-    expect(screen.queryByTestId('delivery-worth')).toBeNull();
+    expect(total(card)).toContain('UGX 8,000');
     expect(card.textContent).not.toMatch(/Should sell for|Expected profit|Expected loss/);
+  });
+
+  it('has the supplier, the day and how it was paid under the total, each item with its amount, and no figure nobody sent (issue #1509)', () => {
+    const line = purchase.lines?.[0] ?? {};
+    screenOf(owner, <RestockCard purchase={{ ...purchase, lines: [{ ...line, line_total_minor: 7_900 }] }} supplier="Test Supplier 01" onDone={() => undefined} />);
+    expect(total(screen.getByTestId('restock-card'))).toMatch(/From Test Supplier 01, 30 Oct.*, Cash$/);
+    expect(screen.getByText('UGX 7,900')).toBeTruthy();
+    cleanup();
+    screenOf(buyer, <RestockCard purchase={{ ...purchase, total_minor: undefined, sell_worth_minor: undefined }} onDone={() => undefined} />);
+    expect(screen.getByTestId('restock-card').textContent).not.toContain('UGX');
   });
 });
 
