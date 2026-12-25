@@ -122,7 +122,7 @@ describe('a cash list', () => {
   it('shows the days a link names, and an expense opens with Edit and Delete at its end', () => {
     const expense: Expense = { id: 'e1', branch_id: branch, business_date: back(40), amount_minor: 4000, category_name: 'Transport', item_name: 'Fuel', party_name: 'Test Vendor 01', explanation: 'To the bank', paid_from: 'savings', voided: false };
     draw(<ExpenseRecords />, (c) => c.setQueryData(['retail', 'expenses', [branch], back(40), back(40)], [expense]), me, `/staff/retail/expenses?day=${back(40)}&branch=${branch}`);
-    const row = screen.getByRole('button', { name: /^Fuel Transport, for Test Vendor 01 UGX 4,000 Shop savings/ });
+    const row = screen.getByRole('button', { name: /^Fuel Transport, for Test Vendor 01 UGX 4,000 from savings/ });
     fireEvent.click(row);
     const record = screen.getByTestId('cash-record');
     expect(record.textContent).toContain('ExplanationTo the bank');

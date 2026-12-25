@@ -118,9 +118,10 @@ describe('spent from savings', () => {
     });
     const out = page('admin', <SavingsSpending scope={[branch]} from={from} to={today} />, client);
     expect(out).toContain('Spent from savings');
-    expect(out).toContain('Premises / Shop rent');
-    expect(out).toContain('Spent UGX 9,000');
-    expect(out).toContain(`Savings on ${showDate(today)}: <strong>UGX 1,000</strong>`);
+    // Issue #1513: a row for each, the sum in the head, and what the savings hold now as the last row.
+    expect(out).toMatch(/Shop rent<\/span> <span class="list-row-meta">[^<]*Premises/);
+    expect(out).toContain('UGX 9,000');
+    expect(out).toMatch(new RegExp(`Left in savings</span> <span class="list-row-meta">${showDate(today)}</span></span> <span class="list-row-amount">UGX 1,000<`));
   });
 
   it('shows nothing when nothing was spent from savings', () => {

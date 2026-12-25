@@ -349,7 +349,7 @@ function ExpenseTree({ days, scope, list, report, onVoided }: { days: ReportDays
       words={(row) => ({
         title: row.item_name ?? row.category_name ?? 'Expense',
         about: [row.item_name && row.category_name, row.party_name && `for ${row.party_name}`],
-        tag: row.paid_from && row.paid_from !== 'cash' ? PAID_FROM_LABELS[row.paid_from] : undefined,
+        tag: paidFromWords(row.paid_from) || undefined,
       })}
       facts={(row) => [
         row.category_name !== undefined && { label: 'Category', value: row.category_name },

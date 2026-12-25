@@ -5,6 +5,7 @@ import { businessToday, retail, type Savings } from '../../../api/retail';
 import { Figures } from '../../../app/ui/Figures';
 import { FoldedRow, FoldedRows } from '../../../app/ui/FoldedRow';
 import { Card, ListRow, RowList } from '../../../app/ui/ListRow';
+import { showRange } from '../../../app/ui/PeriodPicker';
 import { shortRange } from '../../../app/ui/ReportHead';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 import { Covers } from '../covers';
@@ -264,6 +265,7 @@ export function SavingsSpending({ scope, from, to }: { scope: string[] | undefin
   return (
     <section aria-label="Spent from savings">
       <Card title="Spent from savings" action={r.spent_minor !== undefined && <span className="list-row-amount">{money(r.spent_minor)}</span>}>
+        <Covers of={r.covers} days={showRange(r.from ?? from, r.to ?? to)} />
         <RowList label="Spent from savings">
           {r.spending?.map((e) => (
             <ListRow key={e.expense_id} title={e.item_name ?? e.category_name ?? 'Expense'} meta={[shortRange(e.business_date ?? '', e.business_date ?? '', today), e.item_name && e.category_name, shopName(e.branch_id)].filter(Boolean).join(', ')} amount={money(e.amount_minor ?? 0)} />
