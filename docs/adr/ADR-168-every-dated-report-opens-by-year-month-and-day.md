@@ -43,8 +43,8 @@ that every report open the same way as the sales: year, month, day, then that da
    drops it from the person's own order. A remembered place of the same business day (ADR-140 decision 4) or a path in the
    address (ADR-159) still reopens where the person was. A flat choice stored before this change is read once as grouped; a
    choice made after it stands. The cash book lists were already always grouped.
-3. **The period at the top limits the drill-down.** Every one of these lists and the Expenses report keeps its period picker
-   (Today, This week, This month, Custom) at the top, above the drill-down. Only the years, months and days inside the period
+3. **The period at the top limits the drill-down.** Every one of these lists and the Expenses report keeps its days
+   (since ADR-230 the days button beside the title) at the top, above the drill-down. Only the years, months and days inside the period
    appear, and every count and total is for the period alone. The cash book lists, which sum the rows they hold in the browser,
    also filter those rows to the period, so a row handed to the list from outside it never shows. Advances gains the picker its
    sibling lists have, above its Show control. Under "All advances", the advances dated outside the period that still owe are

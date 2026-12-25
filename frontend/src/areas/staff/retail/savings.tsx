@@ -279,7 +279,7 @@ export function SavingsRecords({ onVoided }: { onVoided?: (message: string) => v
   });
   return (
     <section aria-label="Savings records" data-tour="savings-records">
-      <WindowFields id="savings-list" window={window} />
+      <WindowFields window={window} />
       {rows.isError && <Problem error={rows.error} />}
       {rows.isPending && <p className="loading">Loading</p>}
       {rows.data && (

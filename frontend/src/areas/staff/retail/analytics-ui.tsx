@@ -6,7 +6,6 @@ import { showPercent } from './maths';
 import { canUse } from './permissions';
 import { BranchLink, ItemLink } from './screen-link';
 import { money } from './ui';
-import { PeriodPicker } from '../../../app/ui/PeriodPicker';
 import { Hint } from '../../../app/ui/Hint';
 import { Amounts } from '../../../components/Amounts';
 
@@ -66,19 +65,6 @@ export function rangeProblem(from: string, to: string): string | null {
   const days = (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000;
   if (days >= MAX_RANGE_DAYS) return 'Choose at most 366 days.';
   return null;
-}
-
-/** The days of a report: the one PeriodPicker (issue #526), within the server's 366 day limit. */
-export function DateRange({ from, to, onChange, named }: { from: string; to: string; onChange: (range: { from: string; to: string }, name?: string) => void; named?: string }) {
-  return (
-    <PeriodPicker
-      from={from}
-      to={to}
-      maxDays={MAX_RANGE_DAYS}
-      onChange={onChange}
-      named={named}
-    />
-  );
 }
 
 export function Choice<T extends string | number>({ id, label, value, options, onChange }: {

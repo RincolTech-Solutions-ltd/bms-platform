@@ -50,8 +50,8 @@ export const RETAIL_PURCHASING_TOURS: readonly Tour[] = [
     step('summary', 'account-summary', 'What they owe', 'This shows what the buyer owes, their credit limit and their payment terms. An administrator can change the limit and terms here.', { optional: true }),
     step('pay', 'account-pay', 'Take a payment', 'Type the amount and tap Save payment. The oldest sales are paid first, or tick the box to choose which sales it pays.', { optional: true, needs: ['retail.sale.create'] }),
     step('payments', 'account-payments', 'Payments taken', 'Every payment taken on this account is listed here. A wrong one can be reversed, with a reason.'),
-    step('statement', 'account-statement', 'The statement', 'Pick the dates to see everything that happened on the account, with the running balance.'),
-  ]),
+    step('statement', 'account-statement', 'The statement', 'Tap the days to choose others. You see everything that happened on the account in them, with the running balance.'),
+  ], 2),
   page('purchase-order-new', 'purchase-orders/new', purchaser, [
     step('supplier', 'order-supplier', 'Who and where', 'Choose the supplier and the branch the goods are going to.'),
     step('items', 'order-items', 'Add the items', 'Type part of an item name and tap it to add it. Then type how many you want and what one costs.'),
@@ -131,10 +131,10 @@ export const RETAIL_PURCHASING_TOURS: readonly Tour[] = [
   ], 2),
   page('supplier-statement', 'suppliers/$supplierId/statement', owner, [
     step('links', 'supplier-statement-links', 'Pay from here', 'Tap Pay this supplier to record a payment to them.'),
-    step('dates', 'supplier-statement-dates', 'Pick the dates', 'Choose the first and last day. The last 90 days show at first.'),
+    step('dates', 'supplier-statement-dates', 'Pick the days', 'It opens on the last 90 days. Tap here to choose other days.'),
     step('lines', 'supplier-statement-lines', 'What happened', 'Each purchase on credit and each payment, with what was owed after it.'),
     step('share', 'supplier-statement-share', 'Send it', 'Tap Share the statement to send it to the supplier, on WhatsApp or another app.'),
-  ]),
+  ], 2),
   page('landed-cost-new', 'landed-costs/new', payer, [
     step('who', 'landed-who', 'Who is owed', 'Choose the forwarder, carrier or agent, and type their invoice number and the dates.'),
     step('charges', 'landed-charges', 'The charges', 'Add each charge: freight, duty, clearing or insurance. Type the invoice total as printed.'),

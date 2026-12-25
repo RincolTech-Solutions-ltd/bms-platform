@@ -502,7 +502,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   item's whole history, taken before the days and the cursor narrow the rows, so a page is one query; `profit_minor` on a sale
   (the line's total less its cost) only with `retail.profit.read`. A branch outside the caller's scope and another business's
   item are 404. Screen `/staff/retail/items/$productId` (`item-page.tsx`, tour `page-item`): each shop's stock, then every
-  movement in plain words with In stock after, a shop choice and the PeriodPicker, Show older movements; opened by Open the item
+  movement in plain words with In stock after, a shop choice and the days button, Show older movements; opened by Open the item
   (`ItemPageLink` in `ui.tsx`) on My stock, Items and a sale's lines; kept offline (`item-stock`, `item-movements` on the
   ADR-116 allowlist). Tests: `RetailItemPageIT`, `item-page.dom.test.tsx`, `layout/item-page.layout.test.ts`,
   `read-cache.test.ts`, `tours-retail-reports.test.tsx`.
@@ -2314,7 +2314,7 @@ and delete it later: a commit is permanent.
 - **Never autofocus a native date input (issue #1249, `docs/ui-rules.md` rule 22).** iOS opens its own calendar over the
   screen the moment a date input takes focus, hiding the labels, so the person cannot tell From from To. No `autoFocus`
   on `DateField` or `DateRangeFields`, and no code `.focus()` into one; `Sheet` skips a date input when it picks its first
-  focus. The days sheet (`frontend/src/app/ui/DaysSheet.tsx`, opened by Custom on every `PeriodPicker` screen and by
+  focus. The days sheet (`frontend/src/app/ui/DaysSheet.tsx`, opened by More choices of the days button (`PeriodButton`, ADR-230) and by
   Choose days on the shop Home) opens on its quick choices (Today, Yesterday, Last 7 days, This month, Last month, This
   year), shows From and To in words under their labels (`DateField` `face`), and says From after To under From on leave
   or on Show these days. `design-guard.test.ts` fails the pull request.
@@ -3062,6 +3062,8 @@ Accepted (this list is the ADR index):
   api build's Maven files): saved by shard 1 only, read by all shards and `deploy.yml`, never required
 - ADR-227 Every signed in page stands in one frame (Accepted, #1505; amends ADR-086 and ADR-216): one title, one left edge, one shop
   picker, one help button on a laptop, one lit row of the menu
+- ADR-230 The days of a page are one button beside its title (Accepted, #1507; amends ADR-134, 168, 169 and 198): `PeriodButton` in the
+  page's head, or `PageDays` in a list further down; the bar of Today, Week, Month and Custom is gone and the design guard refuses it.
 - ADR-178 Replies on WhatsApp: an inbound relay route and finding the business from the sender's number (#1148; the
   numbers 175 and 177 went to #1147 and #1150, 179 to #1151)
 

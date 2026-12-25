@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { createMemoryHistory } from '@tanstack/react-router';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { followPages, pageHasWork, pageSaved, watchPageWork } from './page-work';
+import { PeriodButton } from './ui/ReportHead';
 import { setUnsavedWork } from './unsaved-work';
 
 // What holds the app's own reload back when no form registered it (issue #1519). The real pages are in page-work-pages.dom.test.tsx.
@@ -66,6 +67,20 @@ describe('work on the page', () => {
     typeIn('Buyer', 'Test');
     typeIn('Paid by', 'b');
     fireEvent.click(screen.getByText('Late'));
+    expect(pageHasWork()).toBe(false);
+  });
+
+  it('is never the days of a page, taken by one tap or as two dates, the button standing in a form or not (issue #1507)', async () => {
+    const took = vi.fn();
+    render(<form><PeriodButton from="2026-12-01" to="2026-12-25" onChange={took} /></form>);
+    fireEvent.click(screen.getByRole('button', { name: /^Days/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Last month' }));
+    expect(took).toHaveBeenCalledTimes(1);
+    expect(pageHasWork()).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: /^Days/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /More choices/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Yesterday' }));
+    typeIn('From', '2026-01-05');
     expect(pageHasWork()).toBe(false);
   });
 

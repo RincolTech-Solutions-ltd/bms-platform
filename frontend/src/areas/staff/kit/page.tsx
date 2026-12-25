@@ -9,7 +9,7 @@ import { EmptyState, NoAccess } from '../../../app/ui/EmptyState';
 import { FoldedRow, FoldedRows } from '../../../app/ui/FoldedRow';
 import { Hint } from '../../../app/ui/Hint';
 import { KeyFigure, KeyFigureRow } from '../../../app/ui/KeyFigure';
-import { PeriodPicker } from '../../../app/ui/PeriodPicker';
+import { PeriodButton } from '../../../app/ui/ReportHead';
 import { PickOne } from '../../../app/ui/PickOne';
 import { Field, FieldsNeededNote, focusFirstMissing } from '../../../app/ui/Field';
 import { MoneyInput } from '../../../app/ui/MoneyInput';
@@ -237,8 +237,8 @@ export function KitPage() {
         </KeyFigure>
       </Example>
 
-      <Example title="PeriodPicker" about="Today, Week, Month or Custom. Custom opens a sheet with the two days.">
-        <PeriodPicker from={days.from} to={days.to} onChange={setDays} />
+      <Example title="PeriodButton" about="The days, said in words. A tap opens the usual choices, and More choices has the two dates.">
+        <PeriodButton from={days.from} to={days.to} onChange={setDays} />
       </Example>
 
       <Example title="Hint" about="A help text on one line. The info button shows the rest when it does not fit.">

@@ -17,7 +17,7 @@ import { StockLines, StockTable } from '../src/areas/staff/retail/stock';
 import { Gate } from '../src/areas/staff/retail/ui';
 import { StaffBar } from '../src/areas/staff/route';
 import { SignOutEverywhere } from '../src/areas/staff/top-bar';
-import { PeriodPicker } from '../src/app/ui/PeriodPicker';
+import { PeriodButton } from '../src/app/ui/ReportHead';
 import { MoneyPage } from '../src/areas/staff/tab-pages';
 import { Sheet } from '../src/app/ui/Sheet';
 import { TourProvider } from '../src/tour/host';
@@ -79,10 +79,10 @@ const SCREENS: Record<string, { path: string; body: ReactNode }> = {
   },
   // Not a daily screen: the one ActionBar with two buttons, Print and Make the labels.
   labels: { path: '/staff/retail/catalogue/labels', body: <LabelsPage /> },
-  // Two real sheets of more than one button: the PeriodPicker's days (the test opens it from Custom) and Sign out everywhere.
+  // Two real sheets of more than one button: the days button's two dates (the test opens them from More choices) and Sign out everywhere.
   period: {
     path: '/staff/retail/sales',
-    body: <PeriodPicker from="" to={date} openStart onChange={() => undefined} />,
+    body: <PeriodButton from="" to={date} openStart onChange={() => undefined} />,
   },
   signout: {
     path: '/staff',

@@ -6,7 +6,8 @@ import { Problem } from '../retail/ui';
 import { businessToday } from '../../../api/retail';
 import { isIsoDate, money } from './loan-state';
 import { SavingsGate } from './savings';
-import { PeriodPicker, showDate } from '../../../app/ui/PeriodPicker';
+import { showDate } from '../../../app/ui/PeriodPicker';
+import { PageDays } from '../../../app/ui/ReportHead';
 import { PhoneRows } from '../../../app/ui/PhoneRows';
 
 // The account statement (FR-SAV-04): opening balance, every movement in the range by value date
@@ -117,7 +118,7 @@ export function StatementBody({ accountId }: { accountId: string }) {
       <Link to="/staff/lending/savings/accounts/$accountId" params={{ accountId }} className="btn btn-ghost" data-tour="statement-back">
         Back to the account
       </Link>
-      <PeriodPicker from={from} to={to} label="Days of the statement" tour="statement-range" onChange={(range) => { setFrom(range.from); setTo(range.to); }} />
+      <PageDays from={from} to={to} label="Days of the statement" tour="statement-range" onChange={(range) => { setFrom(range.from); setTo(range.to); }} />
       {!valid && <p className="alert alert-warning">Choose a start date on or before the end date.</p>}
       {statement.isFetching && <p className="loading">Loading the statement</p>}
       <Problem error={statement.error} />

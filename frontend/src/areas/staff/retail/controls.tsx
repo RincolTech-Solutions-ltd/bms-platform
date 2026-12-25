@@ -17,7 +17,7 @@ import { chainUser, effectiveChain, pathKey, shutGroup, toggleGroup, type OpenGr
 import { GroupBy } from './sales-group-by';
 import { OpenSale } from './sales';
 import { Gate, Problem, money, useBranchView, useIsPhone } from './ui';
-import { PeriodPicker, showRange } from '../../../app/ui/PeriodPicker';
+import { ReportToolsSlot, showRange } from '../../../app/ui/PeriodPicker';
 import { Hint } from '../../../app/ui/Hint';
 import { ListFilter } from '../../../app/ui/ListHeader';
 import { PeriodButton } from '../../../app/ui/ReportHead';
@@ -328,10 +328,10 @@ export function ControlsPage() {
     days.set(next, name);
     drill.reset();
   };
-  const head = phone && !openSale && (
+  const head = !openSale && (
     <>
       <PeriodButton from={range.from} to={range.to} label="Days to look at" maxDays={MAX_RANGE_DAYS} tour="controls-period" onChange={setDays} named={days.name} />
-      <ListFilter tour="controls-within" on={Number(within !== 10)} done="Show the checks" onClear={() => setWithin(10)}>{withinChoice}</ListFilter>
+      {!phone ? <ReportToolsSlot /> : <ListFilter tour="controls-within" on={Number(within !== 10)} done="Show the checks" onClear={() => setWithin(10)}>{withinChoice}</ListFilter>}
     </>
   );
   const about = <Hint>What deserves a second look: sales cancelled, goods taken back, credit written off and prices changed. Nothing here changes any record.</Hint>;
@@ -346,10 +346,7 @@ export function ControlsPage() {
           {!phone && (
             <>
               {about}
-              <div data-tour="controls-period">
-                <PeriodPicker from={range.from} to={range.to} label="Days to look at" maxDays={MAX_RANGE_DAYS} onChange={setDays} named={days.name} />
-                {withinChoice}
-              </div>
+              <div data-tour="controls-within">{withinChoice}</div>
             </>
           )}
 

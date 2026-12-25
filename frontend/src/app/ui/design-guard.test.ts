@@ -571,9 +571,11 @@ describe('design guard, the cross-cutting fixes of the 70-screen audit', () => {
     expect(busy).toMatch(/focusFirstMissing/);
   });
 
-  // Item 8: a date range is the one PeriodPicker (Today, This week, This month, Custom in a sheet), never two bare date fields,
+  // Item 8: a date range is the one days button (PeriodButton, ReportHead.tsx), never two bare date fields,
   // and dates read "23 Oct 2026" through the one formatter, showDate.
-  it('draws every date range with the PeriodPicker and formats dates in one place', () => {
+  it('draws every date range with the days button and formats dates in one place', () => {
+    // Issue #1507 (ADR-230): the bar of Today, Week, Month and Custom is gone, and no page makes one again.
+    for (const f of [...components, ...allStylesheets]) expect(readFileSync(f, 'utf8').match(/<PeriodPicker\b|\.period-picker|label: ['"]Custom/)?.[0] ?? null, relative(SRC, f)).toBeNull();
     for (const file of components.map((f) => relative(SRC, f)).filter((f) => f !== 'app/ui/PeriodPicker.tsx')) {
       expect(code(file).match(/>From<\/label>[^\n]{0,40}\n?[^\n]{0,200}type="date"|>From<\/label><input [^>]*type="date"/)?.[0] ?? null, file).toBeNull();
     }
@@ -594,7 +596,7 @@ describe('design guard, the cross-cutting fixes of the 70-screen audit', () => {
     for (const [file, [, why]] of Object.entries(RAW_DATE_LEFT)) expect(why, file).toMatch(/\(#989\)$/);
     // The second picker's own form and styles are gone.
     for (const f of [...components, ...allStylesheets]) expect(readFileSync(f, 'utf8').includes('rc-custom'), relative(SRC, f)).toBe(false);
-    expect(code('app/ui/PeriodPicker.tsx')).toMatch(/<DaysSheet/);
+    expect(code('app/ui/ReportHead.tsx')).toMatch(/<DaysSheet/);
     expect(code('areas/staff/retail/range-ui.tsx')).toMatch(/<DaysSheet/);
   });
 
@@ -1680,7 +1682,7 @@ describe('design guard, a report page is only a report (issue #1142)', () => {
 
 // Issue #1159 (ADR-169 decision 6, docs/ui-rules.md rule 50): one compact header on every drill-down list. The trail is one line
 // with All as its first crumb and no Start again; Group by is a small icon opening a sheet, never an inline <details> card; the
-// report's icons are 48px targets from the tokens; the periods are one row.
+// report's icons are 48px targets from the tokens.
 describe('design guard, the compact report header (issue #1159)', () => {
   it('keeps the breadcrumb on one line, All first, with no Start again and no inline Group by card', () => {
     const drill = readFileSync(join(SRC, 'areas/staff/retail/drill-ui.tsx'), 'utf8');
@@ -1698,14 +1700,12 @@ describe('design guard, the compact report header (issue #1159)', () => {
     expect(line).toMatch(/gap:\s*var\(--tap-gap\)/);
   });
 
-  it('draws the report icons as 48px targets and the four periods as one row', () => {
+  it('draws the report icons as 48px targets', () => {
     const kit = readFileSync(join(SRC, 'app/ui/kit.css'), 'utf8');
     const tool = kit.slice(kit.indexOf('.report-tool {'), kit.indexOf('}', kit.indexOf('.report-tool {')));
     expect(tool).toMatch(/min-width:\s*var\(--tap\)/);
     expect(tool).toMatch(/min-height:\s*var\(--tap\)/);
     expect(tool).not.toMatch(HEX);
-    const periods = kit.slice(kit.indexOf('.period-picker .segmented {'), kit.indexOf('}', kit.indexOf('.period-picker .segmented {')));
-    expect(periods).not.toMatch(/repeat\(2,/);
     // Every icon-only report control is named for a screen reader.
     for (const file of ['areas/staff/retail/drill-ui.tsx', 'areas/staff/retail/list-chain.tsx', 'areas/staff/retail/expenses.tsx']) {
       const src = readFileSync(join(SRC, file), 'utf8');

@@ -21,7 +21,7 @@ so the owner asked whether it showed the profit already made at all.
    order: **Made so far** (the profit of the chosen period at the display size, with the period in words such as "1 Dec to 18 Dec
    2026"; today's profit; the profit a day over the last 30 days), then **If you sell today's stock** (stock at cost, stock at
    price, and the expected profit with its % over cost). Profit already made comes first and is the bigger number. The period is
-   the shared PeriodPicker (Today, Week, Month, Custom), this month by default.
+   the shared days choice (since ADR-230 the days button beside the title), this month by default.
 2. **Who sees which shops.** The report follows the `retail.profit.read` scope (ADR-017), not the header's `all_branches`: a
    Supervisor may choose All branches for sales and stock yet read profit in one shop only. Someone whose `retail.profit.read`
    scope on `/me` (`permission_scopes`) covers every branch always sees every shop and All shops together, whatever branch the

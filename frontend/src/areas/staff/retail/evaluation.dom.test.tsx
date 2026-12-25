@@ -10,6 +10,7 @@ import { mockMe } from '../../../api/retail-mock';
 import { router as appRouter } from '../../../app/router';
 import { StaffContext } from '../context';
 import { EvaluationCards, EvaluationPage, ShopDetail } from './evaluation';
+import { otherDays } from '../../../app/ui/days-kit';
 
 // Business evaluation, summary first (issue #1248, ADR-198, FR-RET-131): a card per shop and one for the shops together, Made so
 // far before If you sell today's stock; Your shop for a person kept to one shop; the categories and items closed and read only
@@ -153,12 +154,11 @@ describe('the page (issue #1248)', () => {
     expect(screen.getByRole('button', { name: /Test Shop B/ }).getAttribute('aria-expanded')).toBe('false');
   });
 
-  it('stops a Custom range over 366 days in the sheet, before it is read', async () => {
+  it('stops days over 366 long in the sheet, before it is read', async () => {
     const read = vi.spyOn(retailAnalytics, 'evaluation').mockResolvedValue(twoShops);
     show(<EvaluationPage />);
     await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
-    fireEvent.click(screen.getByRole('radio', { name: 'Custom' }));
-    const sheet = screen.getByRole('dialog', { name: 'Choose the days' });
+    const sheet = otherDays();
     fireEvent.change(within(sheet).getByLabelText('From'), { target: { value: '2024-01-01' } });
     fireEvent.change(within(sheet).getByLabelText('To'), { target: { value: '2025-06-30' } });
     fireEvent.click(within(sheet).getByRole('button', { name: 'Show these days' }));

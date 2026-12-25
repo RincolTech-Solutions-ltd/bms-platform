@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider, createBrowserHistory, createRouter } from '@tanstack/react-router';
-import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openFilters, shutFilters } from '../test-utils/sales-levels';
-import type { Sale, SalesSummary, SalesSummaryGroup, SalesSummaryQuery } from '../api/retail';
+import { lastDays, type Sale, type SalesSummary, type SalesSummaryGroup, type SalesSummaryQuery } from '../api/retail';
+import { otherDays, takeDays } from './ui/days-kit';
 
 // Back goes back one step at a time (issue #1075, FR-UXN-17, ADR-159), through the real route tree, the staff layout and the
 // browser's own history: the header's back arrow walks the sales drill-down up one level per press (item, category, day,
@@ -198,12 +199,63 @@ describe('the drill-down level stays in the address (review of b292d9a)', () => 
     fireEvent.click(rows()[0] as HTMLButtonElement);
     await waitFor(() => expect(drillParam()).toHaveLength(1));
     const level = drillParam();
-    fireEvent.click(screen.getByRole('radio', { name: 'This week' }));
+    takeDays('This week');
     await waitFor(() => expect(new URLSearchParams(window.location.search).get('from')).not.toBe('2026-10-01'));
     expect(router.state.location.pathname).toBe('/staff/retail/usage-history');
     expect(drillParam()).toEqual(level);
   });
 
+  // Review of #1531: the days chosen in the sheet went into the sheet's own step, so one Back brought the old days into the address
+  // while the button said the new ones, and a reload showed the old ones.
+  const settled = () => act(async () => { await new Promise((r) => setTimeout(r, 600)); });
+  const days = () => screen.getByRole('button', { name: /^Days: / }).textContent;
+  const inAddress = (name: string) => new URLSearchParams(window.location.search).get(name);
+
+  it.each(['by one tap', 'as two dates'])('keeps the days chosen %s in the address of a link, with one Back to the screen before', async (how) => {
+    const router = app('/staff/retail/catalogue');
+    await arrow();
+    await router.navigate({ to: '/staff/retail/usage-history', search: { from: '2026-10-01', to: '2026-10-31', kind: 'used' } as never });
+    await screen.findByRole('button', { name: /^Days: / });
+    await settled();
+    const steps = window.history.length;
+    const from = how === 'by one tap' ? lastDays(7).from : '2026-10-05';
+    if (how === 'by one tap') takeDays('Last 7 days');
+    else {
+      const sheet = otherDays();
+      fireEvent.change(within(sheet).getByLabelText('From'), { target: { value: from } });
+      fireEvent.click(within(sheet).getByRole('button', { name: 'Show these days' }));
+    }
+    await settled();
+    expect(inAddress('from')).toBe(from);
+    expect(inAddress('kind')).toBe('used');
+    expect((window.history.state as { overlay?: number }).overlay ?? 0).toBe(0);
+    expect(router.state.location.search).toMatchObject({ from, kind: 'used' });
+    // The sheet's own step at most lies ahead of this one.
+    expect(window.history.length - steps).toBeLessThanOrEqual(1);
+    const said = days();
+    // A reload reads the address again.
+    cleanup();
+    await settled();
+    const again = createRouter({ routeTree: appRouter.routeTree, history: createBrowserHistory() });
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><RouterProvider router={again} /></QueryClientProvider>);
+    await waitFor(() => expect(days()).toBe(said));
+    window.history.back();
+    await at(again, '/staff/retail/catalogue');
+  });
+
+  it('leaves the address without days when the page was not opened from a link, with one Back to the screen before', async () => {
+    const router = app('/staff/retail/catalogue');
+    await arrow();
+    await router.navigate({ to: '/staff/retail/usage-history' });
+    await screen.findByRole('button', { name: 'Days: Last 30 days' });
+    await settled();
+    takeDays('Last 7 days');
+    await settled();
+    expect(days()).toBe('Last 7 days');
+    expect(inAddress('from')).toBeNull();
+    window.history.back();
+    await at(router, '/staff/retail/catalogue');
+  });
 });
 
 describe('views and records in the address (review of b292d9a)', () => {
@@ -590,6 +642,21 @@ describe('a change made under an open sheet (review of #1162)', () => {
     expect(JSON.parse(drill() ?? '[]')).toEqual([['year:2026', '2026']]);
     land({ __TSR_key: 'k1', __TSR_index: 3 }, deep);
     expect(JSON.parse(drill() ?? '[]')).toHaveLength(2);
+  });
+
+  it('keeps the change for the step under the sheet when a view opened there takes the sheet\'s place, however many Backs later', () => {
+    changedUnderSheet();
+    writeParams({ drill: JSON.stringify([['supplier:s1', 'Test Supplier 01']]) }, true);
+    const level = window.history.state as Record<string, unknown>;
+    const opened = window.location.href;
+    writeParams({ drill: JSON.stringify([['supplier:s1', 'Test Supplier 01'], ['year:2026', '2026']]) }, true);
+    land(level, opened);
+    expect(JSON.parse(drill() ?? '[]')).toHaveLength(1);
+    land({ __TSR_key: 'k1', __TSR_index: 3 }, deep);
+    expect(drill()).toBe('[]');
+    // Written once: a level opened from there and left again is not undone.
+    land({ __TSR_key: 'k1', __TSR_index: 3 }, year);
+    expect(JSON.parse(drill() ?? '[]')).toHaveLength(1);
   });
 
   it('drops the change once a new step is pushed', () => {

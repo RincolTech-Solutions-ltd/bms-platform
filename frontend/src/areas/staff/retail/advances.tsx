@@ -314,7 +314,7 @@ export function RepaymentList({ onOpen, window, show }: { onOpen: (id: string) =
   const rows = useQuery({ queryKey: ['retail', 'repayments', scope, window.from, window.to], queryFn: () => retail.listRepayments({ branchIds: scope, ...window.query }) });
   return (
     <section aria-label="Repayments">
-      <WindowFields id="repayment-list" window={window} />
+      <WindowFields window={window} />
       {show}
       {rows.isError && <Problem error={rows.error} />}
       {rows.isPending && <p className="loading">Loading</p>}
@@ -380,7 +380,7 @@ export function AdvanceList({ onOpen, start = 'all' }: { onOpen: (id: string) =>
   }
   return (
     <section aria-label="Advances">
-      {openOnly ? <p className="hint" data-testid="advances-any-day">Every advance with a balance, whatever its day.</p> : <WindowFields id="advance-list" window={window} />}
+      {openOnly ? <p className="hint" data-testid="advances-any-day">Every advance with a balance, whatever its day.</p> : <WindowFields window={window} />}
       <Segmented label="Show" tour="advance-show" options={SHOW} value={showing} onChange={setShowing} />
       {/* The line about older advances never just goes missing: it says it is checking, or that it could not. */}
       {!openOnly && owing.isPending && <p className="hint" data-testid="advances-owing-checking">Checking older advances…</p>}

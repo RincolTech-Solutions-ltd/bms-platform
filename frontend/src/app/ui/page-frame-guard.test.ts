@@ -55,7 +55,7 @@ const pageClasses = [...new Set(pages.filter((p) => !NOT_SIGNED_IN.includes(shor
  * constant and drawn as {head}. Two in one <main>, even one for each platform, are two titles to keep the same.
  */
 function titlesOfPages(code: string): [number, number][] {
-  const count = (part: string) => (part.match(/<PageTitle\b/g) ?? []).length;
+  const count = (part: string) => (part.match(/<(?:Page|Placed)Title\b/g) ?? []).length;
   const pieces = new Map([...code.matchAll(/const (\w+) = \(\n([\s\S]*?)\n {2}\);/g)].map(([, name, body]) => [name!, count(body!)]));
   return [...code.matchAll(/<main\b[\s\S]*?<\/main>/g)].map((m) => [
     code.slice(0, m.index).split('\n').length,
