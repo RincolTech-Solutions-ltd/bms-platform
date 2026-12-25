@@ -3,7 +3,7 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it } from 'vitest';
 import { IosSteps } from './InstallPrompt';
-import { addButton, addToHomeScreen, safariTab, shareButton } from './ios-pictures';
+import { addButton, addToHomeScreen, chromeMenu, chromeShare, safariTab, shareButton } from './ios-pictures';
 
 // The pictures beside the iPhone install steps (issue #448): one drawn image per step, labelled with a short description of the
 // drawing, small, and painted from the theme tokens only. The drawings have words of their own (Add to Home Screen, View More),
@@ -24,9 +24,9 @@ function wordsOfSteps() {
 
 const STEP_WORDS = [
   ['Safari', 'normal tab', 'Private'],
-  ['Share', 'square with an arrow', 'tap the address bar', '⋯', 'On an iPad, Share is at the top right.'],
-  ['Add to Home Screen', 'scroll down, or tap View More'],
-  ['Tap Add', 'Then open BMS'],
+  ['Share', 'square with an arrow', 'Tap the address once, or tap ⋯ beside it', 'On an iPad, Share is at the top right.'],
+  ['Add to Home Screen', 'Scroll down, or tap View More', 'Edit Actions'],
+  ['Turn on Open as Web App', 'Tap Add', 'Then open BMS', 'sign in there once more'],
 ];
 
 describe('the iPhone install steps with pictures', () => {
@@ -66,7 +66,7 @@ describe('the iPhone install steps with pictures', () => {
   });
 
   it('keeps each picture under 2 KB and free of fixed colours', () => {
-    for (const picture of [safariTab, shareButton, addToHomeScreen, addButton]) {
+    for (const picture of [safariTab, shareButton, chromeShare, chromeMenu, addToHomeScreen, addButton]) {
       const markup = renderToStaticMarkup(picture);
       expect(markup.length).toBeLessThan(2048);
       expect(markup).not.toMatch(/fill="#|stroke="#|style=|<image|href=/);
