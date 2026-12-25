@@ -1,93 +1,460 @@
+import { createHash, webcrypto } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 
-// The worker's own file (public/offline-sw.js) run as it is, with a cache storage and a server of the test's own (ADR-150, issue #1433).
-// A release taken back is an update like any other to a phone: the build before it installs, takes over and opens. Builds are invented.
+// The worker's own file (public/offline-sw.js) run as it is, with a cache storage and a server of the test's own (ADR-150, issues #1433
+// and #1541). A release taken back is an update like any other to a phone: the build before it installs, takes over and opens. An update
+// takes its files from the packs, goes on where a visit was cut short, and never takes over unless it is whole. Builds are invented.
 
 const FIRST = '0000000000000001';
-const WITHDRAWN = '0000000000000002';
+const NEXT = '0000000000000002';
+const LAST = '0000000000000003';
 const CONFIG = '/app-config.json';
+const SCRIPT = readFileSync(fileURLToPath(new URL('../../public/offline-sw.js', import.meta.url)), 'utf8');
+/** The worker's waits, this many times shorter. */
+const FASTER = 100;
+
 const page = (build: string) => `<meta name="bms-build" content="${build}" />`;
+const sum = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, 16);
+
+interface Release { build: string; shell: string[]; required: string[]; optional: string[]; texts: Record<string, string>; packs: [string, number, number, number][] }
+
+/** A build of one shell script and three screens, in two packs, with two help pictures of its own. Every file has another name than in any other build, but for `same`. */
+function release(build: string, same: Record<string, string> = {}): Release {
+  const texts: Record<string, string> = { [`assets/app-${build}.js`]: `app ${build}` };
+  for (const name of ['home', 'sell', 'stock']) texts[same[name] ?? `assets/${name}-${build}.js`] = same[name] ? `${name} unchanged` : `${name} ${build}`;
+  const [shell, ...required] = Object.keys(texts) as [string, ...string[]];
+  return { build, shell: [shell], required, optional: [1, 2].map((n) => `help/${build}-${n}.webp?v=1`), texts, packs: [[`assets/offline-pack-shell-${build}.js`, 10, 0, 1], [`assets/offline-pack-screens-${build}.js`, 900, 1, 3]] };
+}
+
+const basic = (x: Response): Response => {
+  const clone = x.clone.bind(x);
+  return Object.defineProperties(x, { type: { value: 'basic' }, clone: { value: () => basic(clone()) } });
+};
+const reply = (body: string, type: string, status = 200) => basic(new Response(body, { status, headers: { 'Content-Type': type } }));
+
+/** What a cache holds, as text: a Response kept for long and cloned again and again is not safe from Node's garbage collector. */
+interface Kept { text: string; type: string }
+const answerOf = (file: Kept | undefined) => file && basic(new Response(file.text, { headers: { 'Content-Type': file.type } }));
 
 function phone() {
-  const kept = new Map<string, Map<string, Response>>();
-  const pathOf = (r: string | { url: string }) => new URL(typeof r === 'string' ? r : r.url, 'http://shop').pathname;
+  const kept = new Map<string, Map<string, Kept>>();
+  const pathOf = (r: string | { url: string }) => {
+    const url = new URL(typeof r === 'string' ? r : r.url, 'http://shop');
+    return url.pathname + url.search;
+  };
+  /** How much the phone holds in all, notes too. A full one refuses every put, also of something it has: the new one is written first. */
+  const room = { size: Number.POSITIVE_INFINITY };
+  const used = () => [...kept.values()].reduce((n, files) => n + files.size, 0);
   const open = async (name: string) => {
-    const files = kept.get(name) ?? new Map<string, Response>();
+    const files = kept.get(name) ?? new Map<string, Kept>();
     kept.set(name, files);
-    return { match: async (r: string) => files.get(pathOf(r))?.clone(), put: async (r: string, v: Response) => void files.set(pathOf(r), v) };
+    return {
+      match: async (r: string) => answerOf(files.get(pathOf(r))),
+      keys: async () => [...files.keys()].map((path) => ({ url: `http://shop${path}` })),
+      put: async (r: string, v: Response) => {
+        const file = { type: v.headers.get('Content-Type') ?? '', text: await v.text() };
+        if (used() >= room.size) throw new DOMException('full', 'QuotaExceededError');
+        files.set(pathOf(r), file);
+      },
+    };
   };
   const caches = {
     open,
     keys: async () => [...kept.keys()],
     delete: async (name: string) => kept.delete(name),
-    match: async (r: string) => [...kept.values()].map((files) => files.get(pathOf(r))).find(Boolean)?.clone(),
+    match: async (r: string) => answerOf([...kept.values()].map((files) => files.get(pathOf(r))).find(Boolean)),
   };
-  let served = FIRST;
-  let off = false;
-  const basic = (x: Response): Response => {
-    const clone = x.clone.bind(x);
-    return Object.defineProperties(x, { type: { value: 'basic' }, clone: { value: () => basic(clone()) } });
+
+  const releases = new Map<string, Release>();
+  const server = {
+    served: FIRST,
+    off: false,
+    /** Every path asked for, in order. */
+    asked: [] as string[],
+    /** What the server does with a path instead of answering it as it should. */
+    fault: (_path: string, _signal?: AbortSignal): Response | Promise<Response> | undefined => undefined,
   };
-  const fetch = async (r: string | { url: string }) => {
+  const fetch = async (r: string | { url: string }, asked?: { signal?: AbortSignal }) => {
     const path = pathOf(r);
-    if (off) return basic(new Response('<title>Error 1033</title>', { status: 530, headers: { 'Content-Type': 'text/html' } }));
-    if (path === CONFIG) return basic(new Response('{"platformHost":"shop"}', { headers: { 'Content-Type': 'application/json' } }));
-    if (path === '/index.html') return basic(new Response(page(served), { headers: { 'Content-Type': 'text/html' } }));
-    if (path === '/offline-files.json') return basic(new Response(JSON.stringify({ build: served, shell: [`assets/a-${served}.js`], required: [], optional: [] }), { headers: { 'Content-Type': 'application/json' } }));
-    return basic(path.includes(served) ? new Response('file', { headers: { 'Content-Type': 'text/javascript' } }) : new Response('', { status: 404 }));
+    server.asked.push(path);
+    if (server.off) return reply('<title>Error 1033</title>', 'text/html', 530);
+    const fault = server.fault(path, asked?.signal);
+    // As a browser does: a question that was given up ends.
+    if (fault) return Promise.race([fault, new Promise<Response>((_, no) => asked?.signal?.addEventListener('abort', () => no(asked.signal?.reason)))]);
+    if (path === CONFIG) return reply('{"platformHost":"shop"}', 'application/json');
+    if (path === '/index.html') return reply(page(server.served), 'text/html');
+    if (path === '/app-build.json') return reply(JSON.stringify({ build: server.served }), 'application/json');
+    if (path === '/offline-files.json') {
+      const { build, shell, required, optional } = releases.get(server.served)!;
+      return reply(JSON.stringify({ build, shell, required, optional }), 'application/json');
+    }
+    // The files of every build stay servable (ADR-078).
+    for (const { texts, packs, shell, required, optional } of releases.values()) {
+      if (optional.includes(path.slice(1))) return reply('picture', 'image/webp');
+      const text = texts[path.slice(1)];
+      if (text !== undefined) return reply(text, 'text/javascript');
+      const pack = packs.find(([name]) => `/${name}` === path);
+      if (pack) return reply(JSON.stringify(Object.fromEntries([...shell, ...required].slice(pack[2], pack[2] + pack[3]).map((n) => [`/${n}`, texts[n]]))), 'text/javascript');
+    }
+    return reply('404', 'text/plain', 404);
   };
-  let active = false;
-  /** The server's build installs as a new worker and takes over, as the browser does on the next check. */
-  const update = async (build: string) => {
-    served = build;
+
+  /** The browser's registration, the same for every worker of the phone. A worker is what another one can send a message to. */
+  interface Worker { postMessage: (data: unknown, ports: MessagePort[]) => void }
+  const registration: { active: Worker | null; waiting: Worker | null; update: () => Promise<void> } = { active: null, waiting: null, update: async () => undefined };
+  /** A worker of this build installs and waits; `takeOver` puts it in charge. */
+  const install = async (build: string, made = releases.get(build) ?? release(build)) => {
+    releases.set(build, made);
     const on = new Map<string, (event: Record<string, unknown>) => void>();
+    const { shell, required, optional, texts, packs } = made;
+    const checks = [...shell, ...required].map((name) => [sum(texts[name]!), 100]);
     const self = {
-      BMS_BUILD: build, location: { origin: 'http://shop', host: 'shop' }, clients: { matchAll: async () => [] },
-      registration: { active: active ? {} : null, update: async () => undefined }, addEventListener: (t: string, h: (event: Record<string, unknown>) => void) => void on.set(t, h),
+      BMS_BUILD: build, BMS_FILES: { build, shell, required, optional, checks, packs }, crypto: webcrypto,
+      location: { origin: 'http://shop', host: 'shop' }, clients: { matchAll: async () => [] },
+      registration, addEventListener: (t: string, h: (event: Record<string, unknown>) => void) => void on.set(t, h),
     };
-    runInNewContext(readFileSync(fileURLToPath(new URL('../../public/offline-sw.js', import.meta.url)), 'utf8'), { self, caches, fetch, URL, Response, TypeError, setTimeout, clearTimeout, Date, console });
-    const waits: Promise<unknown>[] = [];
-    const waitUntil = (p: Promise<unknown>) => void waits.push(p);
-    on.get('install')?.({ waitUntil });
-    await Promise.all(waits);
-    active = true;
-    on.get('message')?.({ data: { type: 'BMS_SAVE_FOR_OFFLINE' }, waitUntil });
-    await Promise.all(waits);
-    return async (url: string, mode = 'navigate') => {
+    const soon = (fn: () => void, ms: number) => setTimeout(fn, ms / FASTER);
+    runInNewContext(SCRIPT, {
+      self, caches, fetch, URL, Response, TypeError, TextEncoder, TextDecoder, AbortController, MessageChannel, Uint8Array, setTimeout: soon, clearTimeout, Date, console,
+    });
+    const during = async (type: string, event: Record<string, unknown> = {}) => {
+      const waits: Promise<unknown>[] = [];
+      on.get(type)?.({ ...event, waitUntil: (p: Promise<unknown>) => void waits.push(p) });
+      await Promise.all(waits);
+    };
+    const save = () => during('message', { data: { type: 'BMS_SAVE_FOR_OFFLINE' } });
+    const worker: Worker = { postMessage: (data, ports) => void during('message', { data, ports }) };
+    await during('install');
+    if (registration.active) registration.waiting = worker;
+    else registration.active = worker;
+    const takeOver = async () => {
+      Object.assign(registration, { active: worker, waiting: null });
+      await save();
+    };
+    const get = async (url: string, mode = 'navigate') => {
       let answer: Promise<Response> | undefined;
+      const waitUntil = () => undefined;
       on.get('fetch')?.({ request: { method: 'GET', mode, url }, respondWith: (r: Promise<Response>) => (answer = r), stopImmediatePropagation: () => undefined, waitUntil });
       return (await (await answer)?.text()) ?? '';
     };
+    return Object.assign(get, { save, during, takeOver });
   };
-  return { update, kept, serverOff: () => (off = true) };
+  /** A worker of this build: it installs and, when that went well, takes over, as the browser does. */
+  const update = async (build: string, made?: Release) => {
+    const worker = await install(build, made);
+    await worker.takeOver();
+    return worker;
+  };
+  /** The server serves this build from now on, and the phone's next check finds it. */
+  const deploy = async (build: string, made?: Release) => {
+    server.served = build;
+    return update(build, made);
+  };
+  const files = (build: string) => [...(kept.get(`bms-assets-${build}`)?.keys() ?? [])].filter((path) => path.startsWith('/assets/'));
+  /** What was asked for under /assets/ since the last look. */
+  const assets = () => server.asked.splice(0).filter((path) => path.startsWith('/assets/'));
+  const ready = () => JSON.parse(kept.get('bms-offline-status')?.get('/__bms-offline-ready')?.text ?? '{}') as { build?: string };
+  return { deploy, install, update, registration, kept, room, used, server, files, assets, ready };
 }
 
 describe('a release that is taken back (issue #1433)', () => {
   it('the build before it installs again and is what every open gets, saved whole', async () => {
-    const { update, kept } = phone();
-    expect(await (await update(FIRST))('http://shop/staff')).toContain(FIRST);
-    expect(await (await update(WITHDRAWN))('http://shop/staff')).toContain(WITHDRAWN);
-    const open = await update(FIRST);
+    const { deploy, files, ready } = phone();
+    expect(await (await deploy(FIRST))('http://shop/staff')).toContain(FIRST);
+    expect(await (await deploy(NEXT))('http://shop/staff')).toContain(NEXT);
+    const open = await deploy(FIRST);
     for (const path of ['/staff', '/staff/retail/sale', '/']) expect(await open(`http://shop${path}`)).toContain(FIRST);
-    expect([...(kept.get(`bms-assets-${FIRST}`)?.keys() ?? [])]).toContain(`/assets/a-${FIRST}.js`);
-    expect(await kept.get('bms-offline-status')?.get('/__bms-offline-ready')?.clone().json()).toMatchObject({ build: FIRST });
+    expect(files(FIRST)).toContain(`/assets/app-${FIRST}.js`);
+    expect(ready()).toMatchObject({ build: FIRST });
+  });
+
+  it('the old web server in its last seconds beside the new one takes no phone back (issue #1541)', async () => {
+    const { deploy, update, server, ready } = phone();
+    await deploy(FIRST);
+    const open = await deploy(NEXT);
+    // The check for a new version was answered by the old server; every other question is answered by the one or the other.
+    let turn = 0;
+    server.fault = (path) => (path === '/app-build.json' ? reply(JSON.stringify({ build: turn++ % 2 ? NEXT : FIRST }), 'application/json') : undefined);
+    await expect(update(FIRST)).rejects.toThrow('earlier build');
+    await open.save();
+    expect(ready()).toMatchObject({ build: NEXT });
+    // Really taken back a moment later: it comes, also when a weak line loses some of the answers.
+    let lost = 0;
+    server.fault = (path) => (path === '/app-build.json' && lost++ % 2 ? (lost % 4 ? reply('502', 'text/plain', 502) : Promise.reject(new TypeError('Failed to fetch'))) : undefined);
+    expect(await (await deploy(FIRST))('http://shop/staff')).toContain(FIRST);
   });
 });
 
 describe('the server is off and Cloudflare answers for it (ADR-222)', () => {
   it('opens the saved app with its kept host configuration, and says so plainly once the files are gone', async () => {
-    const { update, kept, serverOff } = phone();
-    const open = await update(FIRST);
+    const { deploy, kept, server } = phone();
+    const open = await deploy(FIRST);
     expect(await open(`http://shop${CONFIG}`, 'cors')).toContain('platformHost');
-    serverOff();
+    server.off = true;
     expect(await open('http://shop/staff')).toContain(FIRST);
     expect(await open(`http://shop${CONFIG}`, 'cors')).toContain('platformHost');
     kept.delete(`bms-assets-${FIRST}`);
     const gone = await open('http://shop/staff');
     expect(gone).toContain('BMS cannot be reached right now');
     expect(gone).not.toContain('Error 1033');
+  });
+});
+
+describe('an update fetches little, and in few questions (issue #1541)', () => {
+  it('takes every file from the packs, each saved as the script it is', async () => {
+    const { deploy, kept, files, assets } = phone();
+    await deploy(FIRST);
+    // A first visit has the shell's files already, from opening the page: they are not sent twice.
+    expect(assets()).not.toContain(`/assets/offline-pack-shell-${FIRST}.js`);
+    const open = await deploy(NEXT);
+    expect(assets()).toEqual([`/assets/offline-pack-shell-${NEXT}.js`, `/assets/offline-pack-screens-${NEXT}.js`]);
+    expect(files(NEXT)).toHaveLength(4);
+    expect(kept.get(`bms-assets-${NEXT}`)?.get(`/assets/sell-${NEXT}.js`)?.type).toContain('text/javascript');
+    expect(await open(`http://shop/assets/sell-${NEXT}.js`, 'cors')).toBe(`sell ${NEXT}`);
+  });
+
+  it('a phone that has most of the files copies them and fetches only the others, not the pack', async () => {
+    const { deploy, files, assets } = phone();
+    const same = { home: 'assets/home-same.js', stock: 'assets/stock-same.js' };
+    await deploy(FIRST, release(FIRST, same));
+    assets();
+    await deploy(NEXT, release(NEXT, same));
+    expect(assets()).toEqual([`/assets/offline-pack-shell-${NEXT}.js`, `/assets/sell-${NEXT}.js`]);
+    expect(files(NEXT)).toHaveLength(4);
+  });
+});
+
+describe('an update that cannot be whole leaves the build on the phone in charge (issue #1541)', () => {
+  const down = () => Promise.reject(new TypeError('Failed to fetch'));
+
+  it('a visit cut short: the old build opens, its worker keeps what was saved, and the next visit fetches only the rest', async () => {
+    const { deploy, server, files, assets, ready } = phone();
+    const open = await deploy(FIRST);
+    server.fault = (path) => (path.startsWith('/assets/') && !/shell|app/.test(path) ? down() : undefined);
+    await expect(deploy(NEXT)).rejects.toThrow('could not be saved');
+    expect(files(NEXT)).toEqual([`/assets/app-${NEXT}.js`]);
+    // The next opening is still the old build's: its worker saves and tidies first.
+    await open.save();
+    expect(await open('http://shop/staff')).toContain(FIRST);
+    expect(ready()).toMatchObject({ build: FIRST });
+    expect(files(NEXT)).toEqual([`/assets/app-${NEXT}.js`]);
+    server.fault = () => undefined;
+    assets();
+    expect(await (await deploy(NEXT))('http://shop/staff')).toContain(NEXT);
+    expect(assets()).toEqual([`/assets/offline-pack-screens-${NEXT}.js`]);
+  });
+
+  it('and when another release came in between, that one takes over and the half saved one goes', async () => {
+    const { deploy, server, kept } = phone();
+    await deploy(FIRST);
+    server.fault = (path) => (path.includes('sell') || path.includes('screens') ? down() : undefined);
+    await expect(deploy(NEXT)).rejects.toThrow();
+    server.fault = () => undefined;
+    expect(await (await deploy(LAST))('http://shop/staff')).toContain(LAST);
+    expect([...kept.keys()].filter((name) => name.startsWith('bms-assets-')).sort()).toEqual([`bms-assets-${FIRST}`, `bms-assets-${LAST}`]);
+  });
+
+  it.each([
+    ['is not there', () => reply('404', 'text/plain', 404)],
+    ['is the page answered in its place', () => reply(page(NEXT), 'text/html')],
+    ['is cut off', () => reply('{"/assets/home', 'text/javascript')],
+    ['holds other text', () => reply(JSON.stringify({ [`/assets/home-${NEXT}.js`]: 'something else', [`/assets/sell-${NEXT}.js`]: 7 }), 'text/javascript')],
+    ['breaks', down],
+    ['never answers', () => new Promise<Response>(() => undefined)],
+    ['stops in the middle', (signal?: AbortSignal) => basic(new Response(new ReadableStream({
+      start(body) {
+        body.enqueue(new TextEncoder().encode('{"/assets/home'));
+        signal?.addEventListener('abort', () => body.error(signal.reason));
+      },
+    }), { headers: { 'Content-Type': 'text/javascript' } }))],
+  ])('a pack that %s: its files are fetched one by one, and the build is whole', async (_, answer) => {
+    const { deploy, server, files, kept } = phone();
+    await deploy(FIRST);
+    server.fault = (path, signal) => (path.includes('/offline-pack-') ? answer(signal) : undefined);
+    expect(await (await deploy(NEXT))('http://shop/staff')).toContain(NEXT);
+    expect(files(NEXT)).toHaveLength(4);
+    expect(kept.get(`bms-assets-${NEXT}`)?.get(`/assets/home-${NEXT}.js`)?.text).toBe(`home ${NEXT}`);
+  });
+
+  it.each([
+    ['another file', () => reply('sell, but not this build', 'text/javascript')],
+    ['half the file', () => reply('sell 0000', 'text/javascript')],
+    ['the page', () => reply(page(NEXT), 'text/html')],
+  ])('%s answered for a file, twice: the update waits, and the old build opens', async (_, answer) => {
+    const { deploy, server } = phone();
+    const open = await deploy(FIRST);
+    server.fault = (path) => (path.includes('/offline-pack-') ? reply('404', 'text/plain', 404) : path.includes('/sell-') ? answer() : undefined);
+    await expect(deploy(NEXT)).rejects.toThrow('could not be saved');
+    expect(await open('http://shop/staff')).toContain(FIRST);
+    expect(await open(`http://shop/assets/sell-${FIRST}.js`, 'cors')).toBe(`sell ${FIRST}`);
+  });
+
+  it('a full phone: the old build stays whole, and no more is fetched than could be kept', async () => {
+    const { deploy, room, used, files, assets } = phone();
+    const open = await deploy(FIRST);
+    assets();
+    room.size = used() + 2;
+    await expect(deploy(NEXT)).rejects.toThrow('could not be saved');
+    expect(assets().filter((path) => !path.includes('/offline-pack-'))).toEqual([]);
+    expect(files(FIRST)).toHaveLength(4);
+    expect(await open('http://shop/staff')).toContain(FIRST);
+  });
+
+  it('a phone full of a build older than the one in charge gives that one up for the new one', async () => {
+    const { deploy, room, used, kept } = phone();
+    await deploy(FIRST);
+    await deploy(NEXT);
+    room.size = used() + 2;
+    expect(await (await deploy(LAST))('http://shop/staff')).toContain(LAST);
+    expect(kept.has(`bms-assets-${FIRST}`)).toBe(false);
+    expect(kept.has(`bms-assets-${NEXT}`)).toBe(true);
+  });
+
+  const caches = (kept: Map<string, unknown>) => [...kept.keys()].filter((name) => name.startsWith('bms-assets-')).map((name) => name.slice('bms-assets-'.length)).sort();
+  const noPicture = (path: string) => (path.startsWith('/help/') ? reply('404', 'text/plain', 404) : undefined);
+
+  it('a full phone, and the worker in charge misses its pictures: it takes nothing from the update that is half saved', async () => {
+    const { deploy, room, used, server, files } = phone();
+    server.fault = noPicture;
+    const open = await deploy(FIRST);
+    server.fault = (path) => (path.includes('sell') || path.includes('screens') ? down() : noPicture(path));
+    await expect(deploy(NEXT)).rejects.toThrow('could not be saved');
+    const half = files(NEXT);
+    expect(half.length).toBeGreaterThan(1);
+    server.fault = () => undefined;
+    // Room for its notes and one of its two pictures.
+    room.size = used() + 1;
+    await open.save();
+    expect(files(NEXT)).toEqual(half);
+  });
+
+  it('nor from one that is installed and about to take over: that one opens with the data off', async () => {
+    const { deploy, install, room, used, server, files } = phone();
+    server.fault = noPicture;
+    const old = await deploy(FIRST);
+    server.served = NEXT;
+    const open = await install(NEXT);
+    server.fault = () => undefined;
+    room.size = used() + 1;
+    await old.save();
+    expect(files(NEXT)).toHaveLength(4);
+    // The line drops before it takes over: nothing can be fetched again.
+    server.off = true;
+    await open.takeOver();
+    expect(await open('http://shop/staff')).toContain(NEXT);
+    expect(await open(`http://shop/assets/sell-${NEXT}.js`, 'cors')).toBe(`sell ${NEXT}`);
+  });
+
+  it('a full phone that could not note which build is in charge: the next update leaves that build alone', async () => {
+    const { deploy, install, room, used, server, kept } = phone();
+    await deploy(FIRST);
+    server.served = NEXT;
+    const open = await install(NEXT);
+    room.size = used();
+    await open.takeOver();
+    expect(kept.get('bms-offline-status')?.get('/__bms-offline-active')?.text).toContain(FIRST);
+    room.size = used() + 1;
+    server.fault = (path) => (path.includes('sell') || path.includes('screens') ? down() : undefined);
+    await expect(deploy(LAST)).rejects.toThrow('could not be saved');
+    server.off = true;
+    expect(await open('http://shop/staff')).toContain(NEXT);
+    expect(await open(`http://shop/assets/sell-${NEXT}.js`, 'cors')).toBe(`sell ${NEXT}`);
+  });
+
+  it('a full phone and a worker that does not say its build: nothing goes, and the update fails', async () => {
+    const { deploy, registration, room, used, kept } = phone();
+    await deploy(FIRST);
+    await deploy(NEXT);
+    registration.active = { postMessage: () => undefined };
+    room.size = used() + 2;
+    await expect(deploy(LAST)).rejects.toThrow('could not be saved');
+    expect(caches(kept)).toEqual([FIRST, NEXT, LAST]);
+  });
+
+  it('a full phone with one update installed and waiting: the next one takes neither that nor the build in charge', async () => {
+    const { deploy, install, room, used, server, kept, files } = phone();
+    await deploy(FIRST);
+    server.served = NEXT;
+    await install(NEXT);
+    room.size = used() + 2;
+    await expect(deploy(LAST)).rejects.toThrow('could not be saved');
+    expect(caches(kept)).toEqual([FIRST, NEXT, LAST]);
+    expect([files(FIRST).length, files(NEXT).length]).toEqual([4, 4]);
+  });
+
+  it('a phone with no room even for a note makes room first', async () => {
+    const { deploy, room, used, kept } = phone();
+    await deploy(FIRST);
+    await deploy(NEXT);
+    room.size = used();
+    await deploy(LAST).then(async (open) => expect(await open('http://shop/staff')).toContain(LAST));
+    expect(caches(kept)).toEqual([NEXT, LAST]);
+  });
+
+  it('a request for the page lost on a weak line is made again', async () => {
+    const { deploy, server } = phone();
+    await deploy(FIRST);
+    let left = 2;
+    server.fault = (path) => (path === '/index.html' && left-- > 0 ? down() : undefined);
+    expect(await (await deploy(NEXT))('http://shop/staff')).toContain(NEXT);
+  });
+
+  it('a wrong file the page itself was given is not kept as a saved one', async () => {
+    const { deploy, server, kept, files } = phone();
+    const open = await deploy(FIRST);
+    const path = `/assets/sell-${FIRST}.js`;
+    kept.get(`bms-assets-${FIRST}`)?.delete(path);
+    server.fault = (asked) => (asked === path ? reply('something else', 'text/javascript') : undefined);
+    expect(await open(`http://shop${path}`, 'cors')).toBe('something else');
+    await new Promise((done) => setTimeout(done, 20));
+    expect(files(FIRST)).not.toContain(path);
+    server.fault = () => undefined;
+    expect(await open(`http://shop${path}`, 'cors')).toBe(`sell ${FIRST}`);
+    await expect.poll(() => files(FIRST)).toContain(path);
+  });
+
+  it('the old server answers for the page a few times during the release: the update asks again and is whole', async () => {
+    const { deploy, server } = phone();
+    await deploy(FIRST);
+    let left = 3;
+    server.fault = (path) => (path === '/index.html' && left-- > 0 ? reply(page(FIRST), 'text/html') : undefined);
+    expect(await (await deploy(NEXT))('http://shop/staff')).toContain(NEXT);
+  });
+
+  it('a newer release in the middle of an install: that install fails, and the build on the phone opens', async () => {
+    const { deploy, update, server } = phone();
+    const open = await deploy(FIRST);
+    server.served = LAST;
+    await expect(update(NEXT)).rejects.toThrow();
+    expect(await open('http://shop/staff')).toContain(FIRST);
+  });
+
+  it('its files taken away while it installs, as a worker from before #1541 does: it saves them again before it takes over', async () => {
+    const { deploy, kept, server, files } = phone();
+    await deploy(FIRST);
+    let taken = false;
+    server.fault = (path) => {
+      if (path === `/assets/offline-pack-screens-${NEXT}.js` && !taken) taken = kept.delete(`bms-assets-${NEXT}`);
+      return undefined;
+    };
+    expect(await (await deploy(NEXT))('http://shop/staff')).toContain(NEXT);
+    expect(taken).toBe(true);
+    expect(files(NEXT)).toHaveLength(4);
+  });
+});
+
+describe('one worker is one build (issue #1541)', () => {
+  it('the script alone, as the worker of an earlier release may import it during this one, installs nothing', () => {
+    expect(() => runInNewContext(SCRIPT, { self: { BMS_BUILD: FIRST, addEventListener: () => undefined }, setTimeout })).toThrow('does not know its build');
+  });
+
+  it('says its build when the page asks', async () => {
+    const { deploy } = phone();
+    const said: unknown[] = [];
+    await (await deploy(FIRST)).during('message', { data: { type: 'BMS_WHICH_BUILD' }, ports: [{ postMessage: (build: unknown) => void said.push(build) }] });
+    expect(said).toEqual([FIRST]);
   });
 });

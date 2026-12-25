@@ -132,10 +132,10 @@ describe('the videos stay out of the offline precache (FR-HLP-18, ADR-150)', () 
     expect(readdirSync(PICTURES).some((n) => /\.(mp4|vtt|jpg)$/.test(n))).toBe(false);
   });
 
-  it('precaches only scripts, styles, pages and offline-files.json, which no video file matches', () => {
+  it('precaches nothing but the script of the first paint and the icons, so no video file', () => {
     const patterns = /globPatterns:\s*\[([^\]]*)\]/.exec(CONFIG)?.[1] ?? '';
-    expect(patterns.replace(/\s/g, '')).toBe("'**/*.{js,css,html}','offline-files.json'");
-    for (const id of Object.keys(manifest)) for (const kind of ['mp4', 'jpg', 'vtt']) expect(`help-videos/${id}.${kind}`).not.toMatch(/\.(js|css|html)$|^offline-files\.json$/);
+    expect(patterns).toBe("'theme-init.js'");
+    expect(/includeAssets:\s*\[([\s\S]*?)\]/.exec(CONFIG)?.[1]).not.toMatch(/help-videos|\.(mp4|vtt|jpg)/);
   });
 
   it('leaves the videos out of the files the offline worker saves at run time', () => {
@@ -144,7 +144,7 @@ describe('the videos stay out of the offline precache (FR-HLP-18, ADR-150)', () 
     const screen = { type: 'chunk', fileName: 'assets/page-b2.js', isEntry: false, imports: [], moduleIds: ['/src/areas/staff/help/page.tsx'], viteMetadata: { importedCss: new Set<string>() } };
     const bundle = { 'index.html': { type: 'asset', fileName: 'index.html', source: '<head></head>' }, [entry.fileName]: entry, [screen.fileName]: screen } as unknown as Rollup.OutputBundle;
     const plugin = offlineFiles();
-    (plugin.generateBundle as unknown as (this: unknown, o: unknown, b: Rollup.OutputBundle) => void).call({ emitFile: (f: { fileName: string; source: string }) => emitted.push(f) }, {}, bundle);
+    (plugin.generateBundle as unknown as { handler: (this: unknown, o: unknown, b: Rollup.OutputBundle) => void }).handler.call({ emitFile: (f: { fileName: string; source: string }) => emitted.push(f) }, {}, bundle);
     const files = JSON.parse(emitted.find((f) => f.fileName === 'offline-files.json')?.source ?? '{}') as { shell: string[]; required: string[]; optional: string[] };
     const all = [...files.shell, ...files.required, ...files.optional];
     expect(all.some((n) => n.startsWith('help/'))).toBe(true);

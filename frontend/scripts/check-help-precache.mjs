@@ -1,8 +1,9 @@
-// After `npm run build` (issues #598 and #1053, ADR-095, ADR-150): the built service worker precaches only the small offline shell
-// and offline-files.json lists everything else it saves at run time, the help articles' script and every help picture included,
+// After `npm run build` (issues #598, #1053 and #1541, ADR-095, ADR-150): the worker is decided by sw.js alone (it imports one script,
+// named by its content, which knows its build), the packs and checksums in it are those of the files written, workbox's precache holds no
+// file of a build, and offline-files.json lists everything saved at run time, the help articles' script and every help picture included,
 // so How do I...? still works offline once the app has saved itself. The how-to videos (issue #1098, ADR-162) are in neither:
-// they load only when played. A change to the PWA's config that drops a picture, puts the
-// whole build back into the precache or brings back workbox's own navigation route fails here, not on a shop's phone.
+// they load only when played. A change to the PWA's config that breaks one of these fails here, not on a shop's phone.
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 
 const dist = new URL('../dist/', import.meta.url);
@@ -10,15 +11,41 @@ const sw = readFileSync(new URL('sw.js', dist), 'utf8');
 const files = JSON.parse(readFileSync(new URL('offline-files.json', dist), 'utf8'));
 const problems = [];
 
-// The precache: every shell file, offline-files.json and index.html, and no other file of assets/ nor any help picture.
+// The precache: what no build owns. Workbox fetches it one file after the other during an install, so it stays small.
 const precached = [...sw.matchAll(/url"?:\s*"([^"]+)"/g)].map((m) => m[1]);
-for (const need of ['index.html', 'offline-files.json', 'offline-build.js', 'offline-sw.js', ...files.shell]) {
-  if (!precached.includes(need)) problems.push(`the precache misses ${need}`);
+for (const need of ['theme-init.js', 'icon.svg']) if (!precached.includes(need)) problems.push(`the precache misses ${need}`);
+const extra = precached.filter((u) => /^(assets|help)\//.test(u) || /^(index\.html|offline-.*|push-sw\.js)$/.test(u));
+if (extra.length > 0) problems.push(`the precache holds ${extra.length} file(s) that belong to the build's own cache: ${extra.slice(0, 5).join(', ')}`);
+
+// The worker: one import besides workbox's own, named by its content, so two web servers answering in a release cannot mix two builds.
+const imported = [...sw.matchAll(/importScripts\(([^)]*)\)/g)].flatMap((m) => [...m[1].matchAll(/["']([^"']+)["']/g)].map((n) => n[1]));
+const own = imported.filter((n) => !/workbox-[^/]+$/.test(n));
+let worker = null;
+if (own.length !== 1 || !/^assets\/offline-worker-[0-9a-f]{16}\.js$/.test(own[0])) problems.push(`sw.js imports ${own.join(', ') || 'nothing'}, not the one assets/offline-worker-<hash>.js`);
+else if (!existsSync(new URL(own[0], dist))) problems.push(`sw.js imports ${own[0]}, which the build does not have`);
+else worker = JSON.parse(/^self\.BMS_FILES = (.*);$/m.exec(readFileSync(new URL(own[0], dist), 'utf8'))[1]);
+
+// Its list, checksums and packs are those of the files as written, every needed file is in exactly one pack, and the shell is the first.
+if (worker) {
+  const { checks, packs, ...list } = worker;
+  if (JSON.stringify(list) !== JSON.stringify(files)) problems.push('the worker and offline-files.json do not name the same build');
+  const needed = [...files.shell, ...files.required];
+  if (checks.length !== needed.length) problems.push('the worker has not one checksum for each needed file');
+  let next = 0;
+  for (const [name, , from, count] of packs) {
+    // The host deletes these after a day by this name (keep-assets in deploy/compose*.yml).
+    if (!/^assets\/offline-pack-[0-9a-f]{16}\.js$/.test(name)) problems.push(`${name} is not named assets/offline-pack-<hash>.js`);
+    const held = JSON.parse(readFileSync(new URL(name, dist), 'utf8'));
+    if (from !== next || Object.keys(held).length !== count) problems.push(`${name} does not hold the files the worker expects`);
+    for (let i = from; i < from + count; i++) {
+      const bytes = readFileSync(new URL(needed[i], dist));
+      if (!createHash('sha256').update(bytes).digest('hex').startsWith(checks[i]?.[0] ?? '?')) problems.push(`the checksum of ${needed[i]} is not that of the file`);
+      if (held[`/${needed[i]}`] !== bytes.toString('utf8')) problems.push(`${name} does not hold ${needed[i]} as it is`);
+    }
+    next = from + count;
+  }
+  if (next !== needed.length || packs[0]?.[3] !== files.shell.length) problems.push('the packs do not hold the shell first and then every needed file');
 }
-const extra = precached.filter((u) => (u.startsWith('assets/') && !files.shell.includes(u)) || u.startsWith('help/'));
-if (extra.length > 0) problems.push(`the precache holds ${extra.length} file(s) that belong to the run-time list: ${extra.slice(0, 5).join(', ')}`);
-if (!/importScripts\(["']offline-build\.js["'],\s*["']offline-sw\.js["']/.test(sw)) problems.push('sw.js does not import offline-build.js and offline-sw.js first');
-if (readFileSync(new URL('offline-build.js', dist), 'utf8') !== `self.BMS_BUILD = ${JSON.stringify(files.build)};\n`) problems.push('offline-build.js does not name the build of offline-files.json');
 if (!readFileSync(new URL('index.html', dist), 'utf8').includes(`<meta name="bms-build" content="${files.build}" />`)) problems.push('index.html does not carry the build mark the worker checks');
 // What a browser with no service worker asks the server (issue #1425) names this build and is never answered from the phone.
 if (JSON.parse(readFileSync(new URL('app-build.json', dist), 'utf8')).build !== files.build) problems.push('app-build.json does not name the build of offline-files.json');
@@ -39,7 +66,7 @@ const missing = pictures.filter((name) => !files.optional.some((n) => n.startsWi
 if (pictures.length === 0 || missing.length > 0) problems.push(`offline-files.json misses ${missing.length || 'every'} help picture(s): ${missing.join(', ')}`);
 const articles = new URL('../src/help/articles/', import.meta.url);
 const title = /^title: (.+)$/m.exec(readFileSync(new URL('count-stock.md', articles), 'utf8'))?.[1] ?? '';
-const scripts = readdirSync(new URL('assets/', dist)).filter((n) => n.endsWith('.js'));
+const scripts = readdirSync(new URL('assets/', dist)).filter((n) => n.endsWith('.js') && !/^offline-(pack|worker)-/.test(n));
 const holding = scripts.filter((n) => readFileSync(new URL(`assets/${n}`, dist), 'utf8').includes(title));
 const listed = [...files.shell, ...files.required];
 if (title === '' || holding.length === 0 || !holding.every((n) => listed.includes(`assets/${n}`))) {
@@ -50,8 +77,10 @@ if (problems.length > 0) {
   console.error(`The offline shell is wrong:\n- ${problems.join('\n- ')}`);
   process.exit(1);
 }
+const kb = (n) => `${Math.round(n / 1000)} kB`;
+const needs = [...files.shell, ...files.required].length;
 console.log(
-  `The precache holds the shell only (${precached.length} files, ${files.shell.length} of them scripts and styles of assets/); ` +
-    `offline-files.json saves ${files.required.length} scripts and styles and ${files.optional.length} fonts and pictures at run time, ` +
+  `The precache holds ${precached.length} files, none of them of a build. The worker saves ${needs} scripts and styles (${kb(worker.checks.reduce((sum, c) => sum + c[1], 0))} ` +
+    `gzipped one by one, ${kb(worker.packs.reduce((sum, p) => sum + p[1], 0))} in ${worker.packs.length} packs) and ${files.optional.length} fonts, pictures and other files, ` +
     `all ${pictures.length} help pictures and the articles (${holding.join(', ')}) among them, and no help video. Build ${files.build}.`,
 );

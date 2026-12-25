@@ -26,6 +26,8 @@ after the app was opened or come back to only showed the notice, so a person who
 first almost every time. Opening and coming back now stay a safe moment until the first touch. The toast of decision 2 is the cover
 of decision 7. Decision 2's rule that nothing reloads under a person's hands (#1031) is unchanged.
 
+**Amended by issue #1541 (25 Dec 2026):** decision 8 below is added: no notice for the build already on the page.
+
 ## Context
 
 The owner asked that "someone on an old version always gets forced to refresh and get new updates". Phones stayed on old builds
@@ -185,6 +187,11 @@ commit time as well.
      at most, at the same address and the same place on the page. An ordinary opening never shows it.
    - **A release taken back** is a new version like any other and comes the same way.
    - Opening straight on the new version (the parked #1431) was not taken up: it made the first figures wait on the network.
+
+8. **Only another build is a new version (added by #1541).** When a new worker has taken over, the page asks it which build it is
+   (`BMS_WHICH_BUILD`). Of the page's own build it says nothing and loads nothing, and a notice already showing goes. A worker that does not say
+   within 1.5 seconds, one from before this change, is a new version as before. Why a second worker of one build came at all, and why an
+   update now arrives in seconds, is in ADR-150 decisions 10 to 12. The 90 seconds of decision 7 stay, for a phone that has to fetch file by file.
 
 ## Consequences
 
