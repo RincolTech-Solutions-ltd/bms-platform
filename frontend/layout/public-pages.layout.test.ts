@@ -15,9 +15,9 @@ afterAll(async () => {
   await browser?.close();
 });
 
-/** Each page, and how many main buttons it has: a page that only waits for an email has none. */
+/** Each page, and how many main buttons it has. The application's is a brand button, and a page that offers only ways back has none. */
 const PAGES: [string, number][] = [
-  ['sign-in', 1], ['forgot', 1], ['forgot-sent', 0], ['reset', 1], ['reset-old', 1], ['invitation', 1], ['invitation-old', 0], ['find', 1], ['sign-up', 0],
+  ['sign-in', 1], ['forgot', 1], ['forgot-sent', 1], ['reset', 1], ['reset-old', 1], ['invitation', 1], ['invitation-old', 0], ['find', 1], ['sign-up', 0],
   ['welcome', 1], ['welcome-shop', 1], ['maker', 1], ['not-found', 1], ['link-not-found', 0], ['member', 0],
 ];
 
