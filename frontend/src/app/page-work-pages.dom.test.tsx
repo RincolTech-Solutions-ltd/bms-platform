@@ -23,6 +23,8 @@ beforeEach(() => {
   localStorage.clear();
   localStorage.setItem('bms.entry-location', 'no');
   sessionStorage.clear();
+  // Every day, so the mock's sales are there whatever day of the week the test runs on.
+  window.history.replaceState(null, '', `/?days=${encodeURIComponent('~')}`);
 });
 afterEach(() => {
   cleanup();
@@ -62,27 +64,28 @@ function app(path: string, px: number) {
   };
 }
 
-/** A filter's field, on a phone in the Filter sheet, which this test's history shuts after each choice. */
-async function filter(px: number, label: string) {
-  if (px < 720 && !document.querySelector('.lh-sheet')) fireEvent.click(await screen.findByRole('button', { name: /^Filter/ }));
+/** A filter's field, in the Filter sheet, which this test's history shuts after each choice. */
+async function filter(label: string) {
+  if (!screen.queryByLabelText(label)) fireEvent.click(await screen.findByRole('button', { name: /^Filter/ }));
   return screen.findByLabelText(label);
 }
 
-/** Chooses Mobile money under Paid by, and Group by amount. */
-async function filterByPayment(px: number) {
-  fireEvent.change(await filter(px, 'Paid by'), { target: { value: 'mobile_money' } });
-  await waitFor(async () => expect(((await filter(px, 'Paid by')) as HTMLSelectElement).value).toBe('mobile_money'));
+/** Chooses the Credit chip above the days (issue #1509), and Group by amount among the filters. */
+async function filterByPayment() {
+  const chip = () => screen.findByRole('radio', { name: /^Credit/ });
+  fireEvent.click(await chip());
+  await waitFor(async () => expect((await chip()).getAttribute('aria-checked')).toBe('true'));
   await waitFor(async () => {
-    const box = (await filter(px, 'Group by amount')) as HTMLInputElement;
+    const box = (await filter('Group by amount')) as HTMLInputElement;
     if (!box.checked) fireEvent.click(box);
-    expect(((await filter(px, 'Group by amount')) as HTMLInputElement).checked).toBe(true);
+    expect(((await filter('Group by amount')) as HTMLInputElement).checked).toBe(true);
   });
 }
 
 describe.each([['a phone', 390], ['a laptop', 1280]] as const)('All sales on %s', (_, px) => {
   it('filtered and left there: the new version comes at the return', async () => {
     const { awayAndBack, reload } = app('/staff/retail/sales', px);
-    await filterByPayment(px);
+    await filterByPayment();
     expect(pageHasWork()).toBe(false);
     awayAndBack();
     expect(reload).toHaveBeenCalledTimes(1);
@@ -90,7 +93,7 @@ describe.each([['a phone', 390], ['a laptop', 1280]] as const)('All sales on %s'
 
   it('filtered, then Home, then back on All sales: the same', async () => {
     const { awayAndBack, reload, router } = app('/staff/retail/sales', px);
-    await filterByPayment(px);
+    await filterByPayment();
     await router.navigate({ to: '/staff/retail' });
     await screen.findByRole('heading', { level: 1, name: 'Retail' });
     await router.navigate({ to: '/staff/retail/sales' });
@@ -110,7 +113,7 @@ it('a whole day on a phone: sell, filter All sales, open Home, leave, come back,
   fireEvent.click(await screen.findByRole('button', { name: 'New sale' }));
   await waitFor(() => expect(hasUnsavedWork() || pageHasWork()).toBe(false));
   await router.navigate({ to: '/staff/retail/sales' });
-  await filterByPayment(390);
+  await filterByPayment();
   await router.navigate({ to: '/staff/retail' });
   await screen.findByRole('heading', { level: 1, name: 'Retail' });
   awayAndBack();

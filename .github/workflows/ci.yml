@@ -203,7 +203,8 @@ jobs:
   frontend:
     name: Frontend (types, tests, build)
     runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '["self-hosted","jerome-laptop"]') }}
-    timeout-minutes: 30
+    # 27 minutes on a busy machine before the browser tests of #1519, 31 with them.
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: frontend
@@ -275,29 +276,6 @@ jobs:
         run: |
           BMS_BUILD_SALT=next npx vite build --outDir dist-next --emptyOutDir
           npx vitest run --config layout/sw.vitest.config.ts
-
-  # Temporary (#1519): repeats one WebKit case to find why it failed twice. Taken out before the merge.
-  webkit-loop:
-    name: WebKit loop (temporary)
-    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '["self-hosted","jerome-laptop"]') }}
-    timeout-minutes: 45
-    defaults:
-      run:
-        working-directory: frontend
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      - run: npm ci --no-audit --no-fund
-      - run: npx playwright install --with-deps webkit
-      - name: A question still open when the page leaves, bare worker and the app
-        run: |
-          npx vite build
-          BMS_BUILD_SALT=next npx vite build --outDir dist-next --emptyOutDir
-          npx vitest run --config layout/zz-loop.config.ts
 
   delivery:
     name: Workflows, scripts and compose files

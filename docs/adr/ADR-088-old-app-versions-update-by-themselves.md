@@ -210,6 +210,9 @@ commit time as well.
 - A page where something was typed and then left standing, a filter for example, keeps the notice until the person goes to another page
   or taps Update now (#1519). That is the price of never losing a form that registered nothing.
 - A choice made with a button in a form that is no `<form>` and holds no field is not seen as work.
+- A select, a date or a tick outside a `<form>` is not seen as work either: that one choice has to be made again.
+- A field that is gone from the page holds nothing, even when the form keeps its value for a later step. A form with steps must register
+  with `useUnsavedWork`. No form today loses work this way (checked in the review of #1519).
 - Two headers on every request and answer, and one more setting for operations to understand.
 - An update can now wait considerably longer than before (up to 3 minutes of real idle time, or until the person next leaves or
   returns to the tab) if nobody taps Update now; a release that must land everywhere at once still forces itself through

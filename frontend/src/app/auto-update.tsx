@@ -83,7 +83,7 @@ export const UNANSWERED_MS = 2_500;
  */
 export const COVER_MAX_MS = 5_000;
 /** The same with no service worker, where the new page comes over the network and not from the phone (#1425): a slow link needs longer. */
-export const COVER_NETWORK_MAX_MS = 30_000;
+export const COVER_NETWORK_MAX_MS = 15_000;
 
 export interface UpdaterDeps {
   /** With no service worker (#1425): asks the server for the new page before anything shows; null where a worker has it already. */
