@@ -8751,6 +8751,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/retail/sales/credit-buyers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who owes on credit sales, one row a buyer, the late first (issue #1509)
+         * @description ADR-055: without retail.sale.all_sellers in every branch covered, only what is owed on the caller's own sales
+         */
+        get: operations["listRetailCreditBuyers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/retail/sales/price-floor-check": {
         parameters: {
             query?: never;
@@ -17827,6 +17847,61 @@ export interface components {
             /** Format: int32 */
             sale_count?: number;
         };
+        RetailCreditBuyers: {
+            all?: components["schemas"]["RetailCreditBuyersPart"];
+            /**
+             * Format: date
+             * @description The business day the days are counted from
+             */
+            as_of?: string;
+            covers?: components["schemas"]["FiguresCover"];
+            currency?: string;
+            has_more?: boolean;
+            items?: components["schemas"]["RetailCreditDebtor"][];
+            late?: components["schemas"]["RetailCreditBuyersPart"];
+            /**
+             * Format: int64
+             * @description The debts past their due date alone
+             */
+            late_minor?: number;
+            later?: components["schemas"]["RetailCreditBuyersPart"];
+            /**
+             * Format: int64
+             * @description The debts due after that or with no due date; late_minor, soon_minor and later_minor add up to all.owed_minor
+             */
+            later_minor?: number;
+            /**
+             * Format: int32
+             * @description Ask again with offset = next_offset
+             */
+            next_offset?: number;
+            soon?: components["schemas"]["RetailCreditBuyersPart"];
+            /**
+             * Format: int32
+             * @description A debt due within this many days is due soon
+             */
+            soon_days?: number;
+            /**
+             * Format: int64
+             * @description The debts due within soon_days alone, whoever owes them
+             */
+            soon_minor?: number;
+        };
+        /** @description Every buyer of one part together, whatever page was asked for */
+        RetailCreditBuyersPart: {
+            /** Format: int64 */
+            buyers?: number;
+            /**
+             * Format: int64
+             * @description Everything these buyers owe, late or not
+             */
+            owed_minor?: number;
+            /**
+             * Format: int64
+             * @description Their credit sales that still owe
+             */
+            sales?: number;
+        };
         /** @description Owed on the sales of a shop that is closed */
         RetailCreditClosedShop: {
             /** Format: uuid */
@@ -17903,6 +17978,48 @@ export interface components {
             /** Format: int32 */
             top?: number;
             totals?: components["schemas"]["RetailAgeing"];
+        };
+        RetailCreditDebtor: {
+            /** @description The phone written on one of these sales */
+            contact?: string;
+            /**
+             * Format: uuid
+             * @description The buyer's record; absent for a name typed in with the sale
+             */
+            customer_id?: string;
+            /**
+             * Format: int32
+             * @description Days from as_of to due_date; below zero when it has passed
+             */
+            days_left?: number;
+            /**
+             * Format: int64
+             * @description The part of owed_minor that is a delivery fee, paid on its order (issue #385)
+             */
+            delivery_fee_minor?: number;
+            /**
+             * Format: date
+             * @description The earliest due date of what is owed; absent when no sale has one
+             */
+            due_date?: string;
+            /** @description Tells the buyers apart: the record's id, or the name typed in with the sale */
+            key?: string;
+            /**
+             * Format: int64
+             * @description The part of owed_minor past its due date
+             */
+            late_minor?: number;
+            name?: string;
+            /**
+             * Format: int64
+             * @description Everything this buyer owes, an unpaid delivery fee on the account included
+             */
+            owed_minor?: number;
+            /**
+             * Format: int64
+             * @description Credit sales that still owe
+             */
+            sales_count?: number;
         };
         RetailCreditNoteDocument: {
             /** @description True when this request stored the PDF */
@@ -22980,6 +23097,8 @@ export interface components {
             /** Format: date */
             sale_date?: string;
             sale_no?: string;
+            /** @description Issue #1509: the name of who made the sale, or of an imported sale's old seller; present only where created_by is */
+            seller_name?: string;
             status?: string;
             /** Format: int64 */
             total_minor?: number;
@@ -42117,6 +42236,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RetailSale"];
+                };
+            };
+        };
+    };
+    listRetailCreditBuyers: {
+        parameters: {
+            query?: {
+                branch_id?: string[];
+                buyer?: string;
+                due?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailCreditBuyers"];
                 };
             };
         };

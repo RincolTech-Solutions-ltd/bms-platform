@@ -15594,6 +15594,86 @@
           }
         }
       },
+      "RetailCreditBuyers" : {
+        "properties" : {
+          "all" : {
+            "$ref" : "#/components/schemas/RetailCreditBuyersPart"
+          },
+          "as_of" : {
+            "description" : "The business day the days are counted from",
+            "format" : "date",
+            "type" : "string"
+          },
+          "covers" : {
+            "$ref" : "#/components/schemas/FiguresCover"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "has_more" : {
+            "type" : "boolean"
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RetailCreditDebtor"
+            },
+            "type" : "array"
+          },
+          "late" : {
+            "$ref" : "#/components/schemas/RetailCreditBuyersPart"
+          },
+          "late_minor" : {
+            "description" : "The debts past their due date alone",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "later" : {
+            "$ref" : "#/components/schemas/RetailCreditBuyersPart"
+          },
+          "later_minor" : {
+            "description" : "The debts due after that or with no due date; late_minor, soon_minor and later_minor add up to all.owed_minor",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "next_offset" : {
+            "description" : "Ask again with offset = next_offset",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "soon" : {
+            "$ref" : "#/components/schemas/RetailCreditBuyersPart"
+          },
+          "soon_days" : {
+            "description" : "A debt due within this many days is due soon",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "soon_minor" : {
+            "description" : "The debts due within soon_days alone, whoever owes them",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }
+      },
+      "RetailCreditBuyersPart" : {
+        "description" : "Every buyer of one part together, whatever page was asked for",
+        "properties" : {
+          "buyers" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "owed_minor" : {
+            "description" : "Everything these buyers owe, late or not",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "sales" : {
+            "description" : "Their credit sales that still owe",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }
+      },
       "RetailCreditClosedShop" : {
         "description" : "Owed on the sales of a shop that is closed",
         "properties" : {
@@ -15743,6 +15823,56 @@
           },
           "totals" : {
             "$ref" : "#/components/schemas/RetailAgeing"
+          }
+        }
+      },
+      "RetailCreditDebtor" : {
+        "properties" : {
+          "contact" : {
+            "description" : "The phone written on one of these sales",
+            "type" : "string"
+          },
+          "customer_id" : {
+            "description" : "The buyer's record; absent for a name typed in with the sale",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "days_left" : {
+            "description" : "Days from as_of to due_date; below zero when it has passed",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "delivery_fee_minor" : {
+            "description" : "The part of owed_minor that is a delivery fee, paid on its order (issue #385)",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "due_date" : {
+            "description" : "The earliest due date of what is owed; absent when no sale has one",
+            "format" : "date",
+            "type" : "string"
+          },
+          "key" : {
+            "description" : "Tells the buyers apart: the record's id, or the name typed in with the sale",
+            "type" : "string"
+          },
+          "late_minor" : {
+            "description" : "The part of owed_minor past its due date",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "owed_minor" : {
+            "description" : "Everything this buyer owes, an unpaid delivery fee on the account included",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "sales_count" : {
+            "description" : "Credit sales that still owe",
+            "format" : "int64",
+            "type" : "integer"
           }
         }
       },
@@ -25119,6 +25249,10 @@
             "type" : "string"
           },
           "sale_no" : {
+            "type" : "string"
+          },
+          "seller_name" : {
+            "description" : "Issue #1509: the name of who made the sale, or of an imported sale's old seller; present only where created_by is",
             "type" : "string"
           },
           "status" : {
@@ -56006,6 +56140,68 @@
           }
         },
         "summary" : "Record a sale: snapshots, stock and journals in one transaction (FR-RET-04); M",
+        "tags" : [ "retail-sales" ]
+      }
+    },
+    "/api/v1/retail/sales/credit-buyers" : {
+      "get" : {
+        "description" : "ADR-055: without retail.sale.all_sellers in every branch covered, only what is owed on the caller's own sales",
+        "operationId" : "listRetailCreditBuyers",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "branch_id",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "buyer",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "due",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "offset",
+          "required" : false,
+          "schema" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetailCreditBuyers"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Who owes on credit sales, one row a buyer, the late first (issue #1509)",
         "tags" : [ "retail-sales" ]
       }
     },

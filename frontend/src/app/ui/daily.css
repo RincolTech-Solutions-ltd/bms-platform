@@ -43,6 +43,21 @@
   overflow-wrap: break-word;
 }
 
+/* Where a large text size leaves no room beside a row's words, or beside the name of a card, the amount goes under them at the right, whole. */
+.row-list .list-row:has(> :is(.list-row-amount, .list-row-end)),
+.ui-card-head:has(> .list-row-amount) {
+  flex-wrap: wrap;
+  row-gap: var(--space-1);
+}
+
+.row-list .list-row:has(> :is(.list-row-amount, .list-row-end)) > .list-row-text {
+  flex: 1 1 6.5rem;
+}
+
+:is(.list-row, .ui-card-head) > :is(.list-row-amount, .list-row-end) {
+  margin-left: auto;
+}
+
 /* A row's words start at its left edge, whatever else it holds. */
 .row-list .list-row {
   justify-content: flex-start;
@@ -305,4 +320,101 @@
   flex: none;
   width: 20px;
   height: 20px;
+}
+
+/* The one amount of a list with the choices that change it (issue #1509): under the amount on a phone, level with it on a laptop. */
+.figure-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-4);
+  margin-bottom: var(--space-3);
+}
+
+.figure-line > .key-figure {
+  flex: 1 1 16rem;
+  min-width: 0;
+  margin: 0;
+}
+
+.figure-choices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tap-gap);
+  max-width: 100%;
+}
+
+.figure-choices:empty {
+  display: none;
+}
+
+.figure-choices > .segmented {
+  flex: 1 1 14rem;
+  margin: 0;
+}
+
+.figure-choices > .pick-menu {
+  flex: 0 1 auto;
+  margin: 0 0 0 auto;
+}
+
+/* The way a list is grouped stands beside the days, in the same frame. */
+.page-title .pick-menu,
+.figure-choices .pick-menu {
+  min-height: var(--tap);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+}
+
+/* Above a list with no one amount (All sales by year). */
+.rt > .figure-choices {
+  margin-bottom: var(--space-3);
+}
+
+@media (min-width: 720px) {
+  .figure-choices > .segmented {
+    flex: 0 1 20rem;
+  }
+}
+
+@media (max-width: 719px) {
+  .figure-line > .figure-choices {
+    flex: 1 1 100%;
+  }
+
+  .figure-choices > .segmented {
+    flex: 1 1 11rem;
+  }
+}
+
+/* A list with nothing in it says so close under its amount, near the top of a phone (issue #1509). */
+.sales-list > .empty-line {
+  padding-top: var(--space-4);
+}
+
+/* What is done with a sale or a purchase now and then stands apart from it. */
+.sale-detail + .ui-card,
+.sale-detail > .ui-card {
+  margin-top: var(--space-4);
+}
+
+/* An item's name is a tap target, taller than its line: its amounts stand level with it. */
+.sale-detail td {
+  vertical-align: middle;
+}
+
+/* A search right above the chips of its list. */
+.sb + .count-chips,
+.sb + .alert {
+  margin-top: var(--space-3);
+}
+
+/* The part of a figure's note, or of a row, that somebody has to act on. */
+.words-late {
+  color: var(--color-warning);
+  font-weight: var(--weight-bold);
 }

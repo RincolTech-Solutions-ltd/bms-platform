@@ -84,7 +84,9 @@ const PICTURES_PENDING = ['take-goods-back', 'change-quantity-name-or-price', 's
   // Export on every report (issue #1243 slice 2, ADR-196) ships as text first; its walkthrough follows with slice 3.
   'export-a-report',
   // Ask your business (issue #1393, ADR-220) ships as text first; only a business that is offered it sees the article.
-  'ask-your-business'];
+  'ask-your-business',
+  // Who owes me (issue #1509) ships as text first; its pictures follow with the walkthrough of the redesigned lists.
+  'see-who-owes-me'];
 
 describe('the help corpus', () => {
   // The ceiling was 30; since 27 Oct 2026 every question a tester asks that the app did not answer gets an article, so it was 40.

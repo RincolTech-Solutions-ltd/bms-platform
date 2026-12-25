@@ -3,6 +3,7 @@ import { says } from '../../../components/amounts-test-kit';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { creditByLevels, openFilters, openGroupOrder, salesByLevels, shutFilters } from '../../../test-utils/sales-levels';
 import type { Me } from '../../../api/client';
 import { businessToday, type Sale, type SalesSummary, type SalesSummaryGroup, type SalesSummaryQuery } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
@@ -80,6 +81,13 @@ const head = (name: RegExp | string) => waitFor(() => {
   if (!found) throw new Error(`No group header ${String(name)}`);
   return found;
 });
+/** The sheet with the full order of the levels (issue #1509: one button and its sheet on every width). */
+async function groupOrder(): Promise<HTMLElement> {
+  await openGroupOrder();
+  return screen.findByRole('dialog', { name: 'Group by' });
+}
+/** The levels of the order, as the sheet lists them. */
+const orderOf = (control: HTMLElement) => [...control.querySelectorAll('.rt-groupby-name')].map((n) => n.textContent).join(', ');
 const trail = () => screen.findByRole('navigation', { name: 'Where you are' });
 // The row titles of the one level list holding the named row (never another list on the page, such as the shop rail).
 const levelTitlesOf = (ul: Element) => [...ul.querySelectorAll('.list-row-title')].map((t) => t.textContent ?? '');
@@ -87,6 +95,7 @@ const levelTitles = (holding: string) => levelTitlesOf([...document.querySelecto
 
 beforeEach(() => {
   localStorage.clear();
+  salesByLevels(me);
   // The open path lives in the address (issue #1075); jsdom keeps the address between tests, so each starts at the top.
   window.history.replaceState(null, '', '/');
   summary.mockImplementation(answer);
@@ -413,6 +422,7 @@ describe('the default chain, one level at a time', () => {
 
   it('keeps the place open after a sale is opened and closed, and the Credit sale rows keep Record payment', async () => {
     writeChain(chainUser(me), 'credit', ['year', 'day']);
+    creditByLevels();
     show(<CreditSales />);
     fireEvent.click(await head(/^2026 /));
     // Day is the last level of this chain: choosing it (not All) already opens its sales directly.
@@ -420,9 +430,10 @@ describe('the default chain, one level at a time', () => {
     await screen.findByText('Test Buyer One');
     expect(screen.getByRole('button', { name: 'Record payment' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /^Open the sale/ }));
-    await screen.findByRole('button', { name: /Back|Close/i });
+    await screen.findByRole('heading', { level: 1, name: /^Sale / });
     expect(screen.queryByRole('button', { name: /^2026 / })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /Back|Close/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'See all credit sales' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Credit sales' })).toBeTruthy();
     expect(await screen.findByText('Test Buyer One')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Record payment' })).toBeTruthy();
   });
@@ -608,6 +619,7 @@ describe('the default chain, one level at a time', () => {
       items: [sale('one', 'Test Buyer One', { lines: [{ id: 'l1', line_no: 1, product_id: 'p1', description: 'Test Product Cable 2m', qty: '2', unit_price_minor: 3000, line_total_minor: 6000 }] })],
     }));
     show(<AllSales />);
+    await openFilters();
     const itemSearch = screen.getByLabelText('Item (type part of its name or code)');
     fireEvent.change(itemSearch, { target: { value: 'Cable' } });
     fireEvent.keyDown(itemSearch, { key: 'Enter' });
@@ -690,6 +702,7 @@ describe('remembering the place per person (issue #1019)', () => {
 describe('Credit sales: the sale cards with Record payment where a chain ends on whole sales', () => {
   it('opens the sales from All at the last level', async () => {
     writeChain(chainUser(me), 'credit', ['year', 'month']);
+    creditByLevels();
     show(<CreditSales />);
     fireEvent.click(await head(/^2026 /));
     fireEvent.click(await head(/^All /));
@@ -701,6 +714,7 @@ describe('Credit sales: the sale cards with Record payment where a chain ends on
   // Rule 28: whole sales under a category add up to more than its share, so no All at the last level below it.
   it('offers no All at the last level below a chosen category, and a Day row opens its sales, saying they are whole sales', async () => {
     writeChain(chainUser(me), 'credit', ['year', 'category', 'day']);
+    creditByLevels();
     show(<CreditSales />);
     fireEvent.click(await head(/^2026 /));
     fireEvent.click(await head(/^Test Category Cables /));
@@ -725,6 +739,7 @@ describe('Credit sales: the sale cards with Record payment where a chain ends on
     listSales.mockImplementation(async () => ({
       items: [sale('one', 'Test Buyer One', { total_minor: 9000, lines: [line('l1', 'p1', 'Test Product Cable 2m', 8000), line('l2', 'p9', 'Test Product Other', 1000)] })],
     }));
+    creditByLevels();
     show(<CreditSales />);
     fireEvent.click(await head(/^2026 /));
     fireEvent.click(await head(/^[A-Z][a-z]+ 19 October 2026 /));
@@ -738,6 +753,7 @@ describe('Credit sales: the sale cards with Record payment where a chain ends on
 
   it('says whole sales under a category that is the last level', async () => {
     writeChain(chainUser(me), 'credit', ['category']);
+    creditByLevels();
     show(<CreditSales />);
     fireEvent.click(await head(/^Test Category Cables /));
     await screen.findByText('Test Buyer One');
@@ -769,9 +785,10 @@ describe('what a person sees and what is stored', () => {
   it('does not offer the salesperson level to someone who may not read profit, and never asks for it', async () => {
     const cashier = mockMe('sales');
     writeChain(chainUser(cashier), 'all', [...DEFAULT_CHAIN]);
+    salesByLevels(cashier);
     show(<AllSales />, ALL_BRANCHES, cashier);
     expect(await head(/^Test Branch Gayaza /)).toBeTruthy();
-    const control = screen.getByText('Group by').closest('details') as HTMLElement;
+    const control = await groupOrder();
     expect(control.textContent).not.toContain('Salesperson');
     expect(summary).toHaveBeenCalledWith(expect.objectContaining({ level: 'branch', chain: ['branch', 'year', 'month', 'day', 'category', 'item'] }));
     expect(summary.mock.calls.every(([q]) => !(q.chain ?? []).includes('seller'))).toBe(true);
@@ -786,19 +803,20 @@ describe('what a person sees and what is stored', () => {
     writeChain(chainUser(partial), 'all', [...DEFAULT_CHAIN]);
     show(<AllSales />, ALL_BRANCHES, partial);
     await head(/^Test Branch Gayaza /);
-    expect((screen.getByText('Group by').closest('details') as HTMLElement).textContent).not.toContain('Salesperson');
+    expect((await groupOrder()).textContent).not.toContain('Salesperson');
     expect(summary.mock.calls.every(([q]) => !(q.chain ?? []).includes('seller'))).toBe(true);
     cleanup();
     show(<AllSales />, first, partial);
     await head(/^2026 /);
-    expect((screen.getByText('Group by').closest('details') as HTMLElement).textContent).toContain('Salesperson');
+    expect((await groupOrder()).textContent).toContain('Salesperson');
   });
 
   it('keeps the Group by under the user id and stores no email or phone number', async () => {
     const ann: Me = { ...me, user_id: 'user-id-ann', email: 'ann@example.test', phone_e164: '+256700000001' };
+    salesByLevels(ann);
     show(<AllSales />, ALL_BRANCHES, ann);
     await head(/^Test Branch Gayaza /);
-    const control = screen.getByText('Group by').closest('details') as HTMLElement;
+    const control = await groupOrder();
     fireEvent.click(within(control).getByRole('button', { name: 'Remove Item' }));
     const stored = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i) ?? '');
     expect(stored.some((k) => k.includes('user-id-ann'))).toBe(true);
@@ -856,6 +874,7 @@ describe('a level that is slow, fails or is empty', () => {
 describe('Credit sales', () => {
   it('uses its own remembered chain and does not list the payment methods', async () => {
     writeChain(chainUser(me), 'credit', ['seller']);
+    creditByLevels();
     show(<CreditSales />);
     const seller = await head(/^Test Seller One /);
     expect(seller.textContent).not.toContain('Cash');
@@ -874,6 +893,7 @@ describe('Credit sales', () => {
       if (q.level === 'day') return { ...(await answer(q)), items: [group('2026-10-19', '2026-10-19', { period: '2026-10-19', from: '2026-10-19', to: '2026-10-19', unpaid_minor: 4500 })] };
       return answer(q);
     });
+    creditByLevels();
     show(<CreditSales />);
     fireEvent.click(await head(/^Test Seller One /));
     fireEvent.click(await head(/^[A-Z][a-z]+ 19 October 2026 /));
@@ -888,15 +908,15 @@ describe('the Group by control', () => {
   it('reorders, drops and restores levels, closes what was open, and remembers the choice', async () => {
     show(<AllSales />);
     fireEvent.click(await head(/^Test Branch Gayaza /));
-    const control = screen.getByText('Group by').closest('details') as HTMLElement;
-    expect(control.textContent).toContain('Shop, Year, Month, Salesperson, Day, Product category, Item');
+    const control = await groupOrder();
+    expect(orderOf(control)).toBe('Shop, Year, Month, Salesperson, Day, Product category, Item');
     fireEvent.click(within(control).getByRole('button', { name: 'Move Salesperson up' }));
     fireEvent.click(within(control).getByRole('button', { name: 'Remove Item' }));
-    expect(control.textContent).toContain('Shop, Year, Salesperson, Month, Day, Product category');
+    expect(orderOf(control)).toBe('Shop, Year, Salesperson, Month, Day, Product category');
     expect(readChain(chainUser(me), 'all')).toEqual(['branch', 'year', 'seller', 'month', 'day', 'category']);
     // Changing the chain closes what was open: back to the shops, not the months of Gayaza.
     expect(screen.queryByRole('navigation', { name: 'Where you are' })).toBeNull();
-    expect(await head(/^Test Branch Gayaza /)).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /^Test Branch Gayaza /, hidden: true })).toBeTruthy();
 
     fireEvent.click(within(control).getByRole('button', { name: 'Add Item' }));
     expect(readChain(chainUser(me), 'all')).toEqual(['branch', 'year', 'seller', 'month', 'day', 'category', 'item']);
@@ -914,19 +934,21 @@ describe('the Group by control', () => {
     summary.mockClear();
     vi.stubGlobal('localStorage', { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); } });
     try {
+      window.history.replaceState(null, '', '/?by=levels');
       show(<AllSales />);
       expect(await head(/^Test Branch Gayaza /)).toBeTruthy();
-      fireEvent.click(within(screen.getByText('Group by').closest('details') as HTMLElement).getByRole('button', { name: 'Remove Item' }));
-      expect((screen.getByText('Group by').closest('details') as HTMLElement).textContent).toContain('Shop, Year, Month, Salesperson, Day, Product category');
+      fireEvent.click(within(await groupOrder()).getByRole('button', { name: 'Remove Item' }));
+      expect(orderOf(await screen.findByRole('dialog', { name: 'Group by' }))).toBe('Shop, Year, Month, Salesperson, Day, Product category');
     } finally {
       vi.unstubAllGlobals();
+      window.history.replaceState(null, '', '/');
     }
   });
 
   it('cannot take the last level away', async () => {
     writeChain(chainUser(me), 'all', ['day']);
     show(<AllSales />);
-    const control = (await screen.findByText('Group by')).closest('details') as HTMLElement;
+    const control = await groupOrder();
     expect((within(control).getByRole('button', { name: 'Remove Day' }) as HTMLButtonElement).disabled).toBe(true);
   });
 });
@@ -935,24 +957,22 @@ describe('the Group by control', () => {
 // closed Filters button, and without ticking anything the chain runs all the way, shop to item, All first on every level,
 // one amount per row.
 describe('All sales as bare lists, the full chain, filters out of the way (issue #1060)', () => {
-  it('keeps the filters behind one Filters button, closed by default, with a short line once one is on', async () => {
+  it('keeps the filters behind one Filter button, closed by default, with a short line once one is on', async () => {
     show(<AllSales />);
     await head(/^Test Branch Gayaza /);
-    const filters = screen.getByText('Filters').closest('details') as HTMLDetailsElement;
-    expect(filters.open).toBe(false);
-    expect(filters.contains(screen.getByLabelText('Buyer, phone or sale number'))).toBe(true);
-    expect(filters.contains(screen.getByLabelText('Paid by'))).toBe(true);
-    expect(filters.contains(screen.getByLabelText('Item (type part of its name or code)'))).toBe(true);
-    expect(filters.contains(screen.getByText('Group by'))).toBe(true);
-    // The list comes after the Filters button only, never after a long form.
-    const list = document.querySelector('.rt-drill-list') as HTMLElement;
-    expect(filters.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(filters.querySelector('.rt-filters-now')).toBeNull();
-    // The Cash and Profit switch stays outside the Filters, on every level.
-    expect(filters.contains(screen.getByRole('radio', { name: 'Profit' }))).toBe(false);
+    expect(screen.queryByLabelText('Buyer, phone or sale number')).toBeNull();
+    // The Sales and Profit switch and Group by stay outside the filters, on every level.
+    expect(screen.getByRole('radio', { name: 'Profit' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Group by: By shop' })).toBeTruthy();
+    expect(screen.queryByText(/^Showing: /)).toBeNull();
 
-    fireEvent.change(screen.getByLabelText('Paid by'), { target: { value: 'cash' } });
-    expect((await screen.findByText('Paid by Cash')).className).toBe('rt-filters-now');
+    await openFilters();
+    const filters = screen.getByRole('dialog', { name: 'Filter' });
+    expect(within(filters).getByLabelText('Buyer, phone or sale number')).toBeTruthy();
+    expect(within(filters).getByLabelText('Item (type part of its name or code)')).toBeTruthy();
+    fireEvent.change(within(filters).getByLabelText('Paid by'), { target: { value: 'cash' } });
+    await shutFilters();
+    expect(await screen.findByText('Showing: Paid by Cash')).toBeTruthy();
   });
 
   it('runs the default chain all the way, shop to item, All first and only the current level on every screen', async () => {

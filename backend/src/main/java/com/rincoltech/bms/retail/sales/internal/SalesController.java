@@ -57,9 +57,12 @@ class SalesController {
 
     private final SalesSummaryService summaryService;
 
-    SalesController(SalesService service, SalesSummaryService summaryService) {
+    private final CreditBuyersService creditBuyers;
+
+    SalesController(SalesService service, SalesSummaryService summaryService, CreditBuyersService creditBuyers) {
         this.service = service;
         this.summaryService = summaryService;
+        this.creditBuyers = creditBuyers;
     }
 
     @PostMapping("/sales")
@@ -157,6 +160,22 @@ class SalesController {
                 categoryId,
                 itemId,
                 offset));
+    }
+
+    @GetMapping("/sales/credit-buyers")
+    @RequiresPermission("retail.sale.read")
+    @Operation(
+            summary = "Who owes on credit sales, one row a buyer, the late first (issue #1509)",
+            operationId = "listRetailCreditBuyers",
+            description =
+                    "ADR-055: without retail.sale.all_sellers in every branch covered, only what is owed on the caller's own sales")
+    CreditBuyersApi.Buyers creditBuyers(
+            @RequestParam(name = "branch_id", required = false) List<UUID> branchIds,
+            @RequestParam(name = "buyer", required = false) String buyer,
+            @RequestParam(name = "due", required = false) String due,
+            @RequestParam(name = "offset", required = false) Integer offset,
+            @RequestParam(name = "limit", required = false) Integer limit) {
+        return creditBuyers.buyers(branchIds, buyer, due, offset, limit);
     }
 
     @GetMapping("/sales/{sale_id}")

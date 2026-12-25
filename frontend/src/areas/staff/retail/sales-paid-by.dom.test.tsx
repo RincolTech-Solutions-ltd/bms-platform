@@ -2,6 +2,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, configure, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { creditByLevels, openGroupOrder, salesByLevels } from '../../../test-utils/sales-levels';
 import type { Sale, SalesSummary, SalesSummaryGroup, SalesSummaryQuery } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
 import { ALL_BRANCHES } from '../../../auth/branch';
@@ -67,6 +68,7 @@ const head = (name: RegExp) => screen.findByRole('button', { name });
 
 beforeEach(() => {
   localStorage.clear();
+  salesByLevels(me);
   summary.mockImplementation(answer);
   listSales.mockImplementation(async () => ({ items: [sale('one', 'Test Buyer Cash One')] }));
 });
@@ -79,11 +81,13 @@ afterEach(() => {
 describe('Paid by on All sales (issue #970)', () => {
   it('is offered in the Group by of All sales and added to the chain', async () => {
     show(<AllSales />);
+    await openGroupOrder();
     fireEvent.click(await screen.findByRole('button', { name: 'Add Paid by' }));
     expect(JSON.parse(localStorage.getItem(`bms.salesChain.all.${chainUser(me)}`) ?? '[]')).toContain('method');
   });
 
   it('is not offered on Credit sales, which are all paid one way', async () => {
+    creditByLevels();
     show(<CreditSales />);
     await screen.findByText('Group by');
     expect(screen.queryByRole('button', { name: 'Add Paid by' })).toBeNull();

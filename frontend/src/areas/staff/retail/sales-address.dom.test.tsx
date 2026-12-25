@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
 import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { openFilters, salesByLevels, shutFilters } from '../../../test-utils/sales-levels';
 import { businessToday, type Sale, type SalesSummary, type SalesSummaryGroup, type SalesSummaryQuery } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
 import { router as appRouter } from '../../../app/router';
@@ -67,10 +68,15 @@ function show(router = createRouter({ routeTree: appRouter.routeTree, history: c
 
 const head = (name: RegExp) => screen.findByRole('button', { name });
 const trail = async () => within(await screen.findByRole('navigation', { name: 'Where you are' })).getAllByRole('listitem').map((li) => li.textContent);
-const buyerBox = () => screen.getByLabelText('Buyer, phone or sale number') as HTMLInputElement;
+/** The buyer search, in the Filter sheet of All sales (issue #1509). */
+async function buyerBox(): Promise<HTMLInputElement> {
+  if (!screen.queryByRole('dialog', { name: 'Filter' })) await openFilters();
+  return screen.getByLabelText('Buyer, phone or sale number') as HTMLInputElement;
+}
 
 beforeEach(() => {
   localStorage.clear();
+  salesByLevels(me);
   // Issue #1019: this test is about the sale page's own address and Back behaviour, not the category breakdown, so
   // the chain stops at day (the levels this fixture actually mocks); day is then the last level, and choosing it
   // opens straight onto the sales (the same shape the old "Show the sales of this day" button used to reach).
@@ -116,7 +122,8 @@ async function back(router: ReturnType<typeof show>) {
 describe('a sale opened from All sales', () => {
   it('goes to the sale\'s own address, and Back finds the same groups open and the same search', async () => {
     const router = show();
-    fireEvent.change(buyerBox(), { target: { value: 'Test' } });
+    fireEvent.change(await buyerBox(), { target: { value: 'Test' } });
+    await shutFilters();
     await openTheDay();
     const before = await trail();
     const listIndex = router.state.location.state.__TSR_index;
@@ -135,12 +142,13 @@ describe('a sale opened from All sales', () => {
     expect(router.state.location.pathname).toBe('/staff/retail/sales');
     show(router);
     expect(await trail()).toEqual(before);
-    expect(buyerBox().value).toBe('Test');
+    expect((await buyerBox()).value).toBe('Test');
   });
 
   it('keeps nothing past midnight: Back the next business day starts fresh', async () => {
     const router = show();
-    fireEvent.change(buyerBox(), { target: { value: 'Test' } });
+    fireEvent.change(await buyerBox(), { target: { value: 'Test' } });
+    await shutFilters();
     await openTheDay();
     fireEvent.click(await screen.findByRole('button', { name: /^Open the sale of / }));
     await waitFor(() => expect(router.state.location.pathname).toBe(`/staff/retail/sales/${SALE}`));
@@ -152,7 +160,7 @@ describe('a sale opened from All sales', () => {
       show(router);
       expect(await head(/^Test Branch Gayaza /)).toBeTruthy();
       expect(screen.queryByRole('navigation', { name: 'Where you are' })).toBeNull();
-      expect(buyerBox().value).toBe('');
+      expect((await buyerBox()).value).toBe('');
     } finally {
       vi.useRealTimers();
     }
@@ -178,7 +186,7 @@ describe('a sale opened from All sales', () => {
       window.history.back();
       await waitFor(() => expect(summary.mock.lastCall?.[0].from).toBeFalsy());
       expect(summary.mock.lastCall?.[0].to).toBe(next);
-      expect(document.querySelector('.rt-filters-now')).toBeNull();
+      expect(screen.queryByText(/^Showing: /)).toBeNull();
       // Forward to the explicit period: as it was chosen.
       window.history.forward();
       await waitFor(() => expect(summary).toHaveBeenLastCalledWith(expect.objectContaining({ from: '2026-10-01', to: '2026-10-31' })));
@@ -190,7 +198,8 @@ describe('a sale opened from All sales', () => {
 
   it('starts fresh when All sales is reached any other way, such as from the menu after the sale', async () => {
     const router = show();
-    fireEvent.change(buyerBox(), { target: { value: 'Test' } });
+    fireEvent.change(await buyerBox(), { target: { value: 'Test' } });
+    await shutFilters();
     await openTheDay();
     fireEvent.click(await screen.findByRole('button', { name: /^Open the sale of / }));
     await waitFor(() => expect(router.state.location.pathname).toBe(`/staff/retail/sales/${SALE}`));
@@ -201,7 +210,7 @@ describe('a sale opened from All sales', () => {
     show(router);
     expect(await head(/^Test Branch Gayaza /)).toBeTruthy();
     expect(screen.queryByRole('navigation', { name: 'Where you are' })).toBeNull();
-    expect(buyerBox().value).toBe('');
+    expect((await buyerBox()).value).toBe('');
     expect(openedFromAllSales(SALE, router.state.location.state)).toBe(false);
   });
 
@@ -232,8 +241,12 @@ describe('a sale opened from All sales', () => {
     const router = show();
     const rail = async () => within(await screen.findByRole('group', { name: 'Shops' }));
     fireEvent.click((await rail()).getAllByRole('button').find((b) => /^Test Branch/.test(b.getAttribute('aria-label') ?? '')) as HTMLElement);
+    await openFilters();
     fireEvent.click(screen.getByLabelText('Group by amount'));
+    await shutFilters();
+    await openFilters();
     fireEvent.change(screen.getByLabelText('Paid by'), { target: { value: 'cash' } });
+    await shutFilters();
     await openTheDay2();
     fireEvent.click(await screen.findByRole('button', { name: /^Open the sale of .* to Test Buyer One$/ }));
     await waitFor(() => expect(router.state.location.pathname).toBe(`/staff/retail/sales/${SALE}`));
@@ -244,16 +257,23 @@ describe('a sale opened from All sales', () => {
     show(router);
     const chosen = async () => (await rail()).getAllByRole('button').find((b) => b.getAttribute('aria-pressed') === 'true')?.getAttribute('aria-label') ?? '';
     expect(await chosen()).toMatch(/^Test Branch/);
+    await openFilters();
     expect((screen.getByLabelText('Group by amount') as HTMLInputElement).checked).toBe(true);
     expect((screen.getByLabelText('Paid by') as HTMLSelectElement).value).toBe('cash');
+    await shutFilters();
 
     fireEvent.click((await rail()).getAllByRole('button').find((b) => /^All/.test(b.getAttribute('aria-label') ?? '')) as HTMLElement);
+    await openFilters();
     fireEvent.click(screen.getByLabelText('Group by amount'));
+    await shutFilters();
+    await openFilters();
     fireEvent.change(screen.getByLabelText('Paid by'), { target: { value: '' } });
+    await shutFilters();
     // Another change of the address (a level opened) reads every filter again: each stays empty.
     fireEvent.click(await head(/^2026 /));
     await waitFor(() => expect(new URLSearchParams(window.location.search).get('drill')).not.toBeNull());
     expect(await chosen()).toMatch(/^All/);
+    await openFilters();
     expect((screen.getByLabelText('Group by amount') as HTMLInputElement).checked).toBe(false);
     expect((screen.getByLabelText('Paid by') as HTMLSelectElement).value).toBe('');
   });

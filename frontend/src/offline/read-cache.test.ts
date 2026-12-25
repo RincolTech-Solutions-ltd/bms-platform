@@ -57,6 +57,8 @@ describe('what is kept', () => {
     expect(trimmed(['retail', 'sales', 'summary', 'branch', {}, {}], groups, NOW)).toEqual(groups);
     // A sale opened from the list: kept while recent or owing, dropped otherwise.
     expect(trimmed(['retail', 'sale', 's1'], { sale_date: '2026-09-01', balance_minor: 0 }, NOW)).toBeUndefined();
+    // The goods are paid and the delivery fee is not: still a debt (issue #1509).
+    expect(trimmed(['retail', 'sale', 's3'], { sale_date: '2026-09-01', balance_minor: 0, delivery_fee_owed_minor: 500 }, NOW)).toBeDefined();
     expect(trimmed(['retail', 'sale', 's2'], { sale_date: '2026-09-01', balance_minor: 100 }, NOW)).toEqual({ sale_date: '2026-09-01', balance_minor: 100 });
   });
 

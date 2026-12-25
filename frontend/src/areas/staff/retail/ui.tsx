@@ -153,15 +153,15 @@ const FORM_SCREENS: ReadonlySet<RetailScreen> = new Set<RetailScreen>([
  * Shows its children only when the session may use the screen; otherwise nothing of the screen. The page and its title are the one
  * frame of every page (PageFrame.tsx, issue #1505): the title is in sight at the same place on a phone and a laptop.
  */
-export function Gate({ screen, title, children, head, settings = false }: { screen: RetailScreen; title: string; children: ReactNode; /** What stands beside the title on a phone, the days and Filter (issue #1410). */ head?: ReactNode; /** A settings page: plain rows, and no box inside a card (issue #1412). */ settings?: boolean }) {
+export function Gate({ screen, title, tag, children, head, settings = false }: { screen: RetailScreen; title: string; /** The state of the one record on the page, right after its name (Unpaid, Voided; issue #1509); null while it loads. A record is not a page to fill in, so it has the width of a record. */ tag?: ReactNode; children: ReactNode; /** What stands beside the title on a phone, the days and Filter (issue #1410). */ head?: ReactNode; /** A settings page: plain rows, and no box inside a card (issue #1412). */ settings?: boolean }) {
   const { me } = useStaff();
   const off = retailOff(me, screen);
   if (off || !canUse(me, screen)) return <RefusedPage title={title} off={off} />;
   return (
-    <main className={settings ? 'rt settings-page' : FORM_SCREENS.has(screen) ? 'rt page-form' : 'rt'}>
+    <main className={settings ? 'rt settings-page' : tag === undefined && FORM_SCREENS.has(screen) ? 'rt page-form' : 'rt'}>
       {/* Issue #1159: a report's small icon buttons (Group by) go to the period picker's days line, wherever they are drawn. */}
       <ReportToolsPlace>
-        <PageTitle title={title}>{head}</PageTitle>
+        <PageTitle title={tag ? <>{title} {tag}</> : title}>{head}</PageTitle>
         {children}
       </ReportToolsPlace>
     </main>

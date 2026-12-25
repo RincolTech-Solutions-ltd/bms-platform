@@ -1,5 +1,6 @@
 package com.rincoltech.bms.retail.reports.internal;
 
+import com.rincoltech.bms.retail.stock.OpenCredit;
 import java.sql.Date;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
@@ -24,19 +25,12 @@ class CreditRepository {
         this.jdbc = jdbc;
     }
 
-    /**
-     * Issue #385: the delivery fee of a customer order left on the buyer's account and not yet paid is owed on the sale it came
-     * with, so it is part of what the sale still owes and keeps the sale open.
-     */
-    private static final String FEE = "coalesce((SELECT o.delivery_fee_minor FROM retail_customer_orders o"
-            + " WHERE o.sale_id = s.id AND o.fee_method = 'account' AND o.fee_paid_at IS NULL), 0)";
+    /** What a sale still owes, with its unpaid delivery fee: the one rule the credit pages share. */
+    private static final String OWED = OpenCredit.owed("s");
 
-    private static final String OWED = "(s.total_minor - s.paid_minor + " + FEE + ")";
     private static final String DAYS = "(CAST(:today AS date) - s.due_date)";
 
-    private static final String OPEN =
-            " WHERE s.payment_method = 'credit' AND s.status = 'completed' AND (s.total_minor > s.paid_minor OR " + FEE
-                    + " > 0)";
+    private static final String OPEN = " WHERE " + OpenCredit.open("s");
 
     /** The five ageing sums as SELECT items; a sale with no due date is not yet due. */
     private static final String BUCKETS = "sum(" + OWED + ") AS owed,"
@@ -102,7 +96,8 @@ class CreditRepository {
         if (branchIds != null && branchIds.isEmpty()) {
             return new BuyerRow(null, null, 0, new Buckets(0, 0, 0, 0, 0, 0), null, 0, null, null, null);
         }
-        return jdbc.sql("SELECT " + BUCKETS + ", count(*) AS sales, count(DISTINCT " + key() + ") AS buyers,"
+        return jdbc.sql("SELECT " + BUCKETS + ", count(*) AS sales, count(DISTINCT " + OpenCredit.buyer("s")
+                        + ") AS buyers,"
                         + " min(s.due_date) AS oldest_due"
                         + " FROM retail_sales s" + OPEN + branch(branchIds))
                 .params(params(branchIds, today))
@@ -119,11 +114,6 @@ class CreditRepository {
                 .single();
     }
 
-    /** A credit buyer is their record, or the name typed in with the sale (ignoring case). */
-    private static String key() {
-        return "coalesce(s.customer_id::text, 'n:' || lower(btrim(s.buyer_name)))";
-    }
-
     List<BuyerRow> buyers(List<UUID> branchIds, LocalDate today, int limit) {
         if (branchIds != null && branchIds.isEmpty()) {
             return List.of();
@@ -135,7 +125,7 @@ class CreditRepository {
                         + " max(CASE WHEN " + DAYS + " > 0 THEN " + DAYS + " END) AS oldest,"
                         + " max(c.credit_limit_minor) AS credit_limit, max(c.terms_days) AS terms_days"
                         + " FROM retail_sales s LEFT JOIN retail_customers c ON c.tenant_id = s.tenant_id AND c.id = s.customer_id"
-                        + OPEN + branch(branchIds) + " GROUP BY " + key()
+                        + OPEN + branch(branchIds) + " GROUP BY " + OpenCredit.buyer("s")
                         + " ORDER BY sum(" + OWED + ") DESC, 2, 1 LIMIT :limit")
                 .params(params)
                 .query((rs, n) -> new BuyerRow(

@@ -4,12 +4,13 @@ import { ListChain, type ListViewState, type TreeKind } from './list-chain';
 import { PURCHASE_PLURALS, restocksWord, wholeRestocksNote, type ListSelection } from './list-chain-state';
 import { qtyWords } from './units-state';
 import { periodTitle } from './sales-grouped-state';
+import { Card, RowList } from '../../../app/ui/ListRow';
 import { Problem, money } from './ui';
 import { WORDS } from '../../../app/glossary';
 
 // Past restocks grouped by a chain of levels (issue #350): shop, year, month, day, supplier, category, item (#1139), with a summary at every
-// level. The groups are the server's figures (GET /retail/purchases/summary); the restocks of an opened group are the screen's own
-// cards (RestockCard), so Correct this restock and its void work inside the grouped view exactly as in the flat list.
+// level. The groups are the server's figures (GET /retail/purchases/summary); the restocks of an opened group are the same
+// rows as the flat list's (RestockRow); Correct this purchase and its void are on the purchase a row opens.
 
 const timeTitle = (level: PurchaseLevel, key: string) => (level === 'year' || level === 'month' || level === 'day' ? periodTitle(level, key) : null);
 
@@ -74,7 +75,7 @@ function RestockRows({ sel, status, render }: { sel: ListSelection; status: 'all
       {page.isPending && <p className="loading">Loading</p>}
       <Problem error={page.error} />
       {page.data && items.length === 0 && <p className="empty-state">No purchases here.</p>}
-      <ul style={{ listStyle: 'none', padding: 0 }}>{items.map(render)}</ul>
+      {items.length > 0 && <Card><RowList label={WORDS.pastPurchases}>{items.map(render)}</RowList></Card>}
       {page.hasNextPage && <button type="button" onClick={() => void page.fetchNextPage()} disabled={page.isFetchingNextPage}>{page.isFetchingNextPage ? 'Loading' : 'Show older purchases'}</button>}
     </>
   );

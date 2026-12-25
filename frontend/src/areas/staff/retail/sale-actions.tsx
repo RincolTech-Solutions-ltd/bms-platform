@@ -173,8 +173,8 @@ export function PaySaleAction({ sale: loaded, today, compact = false }: { sale: 
       {kept > 0 && <p className="hint" data-testid="sale-payment-waiting"><Amounts>{money(kept)}</Amounts> paid on this sale is saved on this phone and not sent yet.</p>}
       {takesPayment(sale) && mode === null && (
         <p className="cluster">
-          <button type="button" className="btn-sm" onClick={() => setMode('part')}>Record payment</button>
-          <button type="button" className="btn-sm" onClick={() => setMode('full')}>Mark as paid</button>
+          <button type="button" className={compact ? 'btn-sm' : 'btn-primary'} onClick={() => setMode('part')}>Record payment</button>
+          <button type="button" className={compact ? 'btn-sm' : undefined} onClick={() => setMode('full')}>Mark as paid</button>
         </p>
       )}
       {takesPayment(sale) && mode !== null && (

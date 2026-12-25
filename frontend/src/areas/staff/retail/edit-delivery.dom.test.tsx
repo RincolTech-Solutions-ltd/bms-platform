@@ -82,19 +82,19 @@ describe('Edit a delivery (issue #830)', () => {
   it('offers Edit beside Correct this purchase, and opens Buy stock with that delivery', async () => {
     const purchase = await delivery();
     screenOf(admin, <ul><RestockCard purchase={purchase} onDone={() => undefined} /></ul>);
-    fireEvent.click(screen.getByRole('button', { name: `Edit delivery ${purchase.purchase_no ?? ''}` }));
+    fireEvent.click(screen.getByRole('button', { name: /^Edit this purchase/ }));
     expect(navigate).toHaveBeenCalledWith({ to: '/staff/retail/restock', search: { edit: purchase.id } });
-    expect(screen.getByRole('button', { name: `Correct purchase ${purchase.purchase_no ?? ''}` })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Correct this purchase' })).toBeTruthy();
   });
 
   it('offers no Edit to someone who may not correct the purchase, nor on a voided one', async () => {
     const purchase = await delivery();
     const noBuy = { ...seller, permissions: (seller.permissions ?? []).filter((p) => p !== 'retail.purchase.create'), permission_scopes: {} };
     screenOf(noBuy, <ul><RestockCard purchase={purchase} onDone={() => undefined} /></ul>);
-    expect(screen.queryByRole('button', { name: /^Edit delivery/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Edit this purchase/ })).toBeNull();
     cleanup();
     screenOf(admin, <ul><RestockCard purchase={{ ...purchase, status: 'voided' }} onDone={() => undefined} /></ul>);
-    expect(screen.queryByRole('button', { name: /^Edit delivery/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Edit this purchase/ })).toBeNull();
   });
 
   it('fills the form in; Save changes is one call that voids the old delivery and saves the new one naming it, with one toast', async () => {

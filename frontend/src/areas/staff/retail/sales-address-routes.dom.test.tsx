@@ -53,6 +53,7 @@ vi.mock('../../../api/retail', async (original) => {
 
 const { router: appRouter } = await import('../../../app/router');
 const { writeChain } = await import('./sales-chain-state');
+const { keep } = await import('./remembered');
 /** The retail mock's session user (`mockMe` in api/retail-mock.ts), named here: importing the mock would race its lazy load. */
 const MOCK_USER = '00000000-0000-4000-8000-0000000000f1';
 
@@ -80,12 +81,16 @@ async function openFromTheList(router: ReturnType<typeof app>) {
   const before = await trail();
   fireEvent.click(await screen.findByRole('button', { name: /^Open the sale of .* to Test Buyer Two$/ }));
   await at(router, `/staff/retail/sales/${SALE}`);
-  await screen.findByRole('button', { name: 'See all sales' });
+  await screen.findByRole('heading', { name: /^Sale S-/ });
+  // All sales opened it: Back goes to the list, so no button says so.
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'See all sales' })).toBeNull());
   return before;
 }
 
 beforeEach(() => {
   localStorage.clear();
+  // As a person who chose the levels in Group by (issue #1509).
+  keep(MOCK_USER, 'sales.by', 'levels');
   writeChain(MOCK_USER, 'all', ['year', 'month', 'day']);
 });
 afterEach(cleanup);
@@ -98,7 +103,9 @@ describe('See all sales on the sale page, through the real routes', () => {
     await at(router, `/staff/retail/items/${ITEM}`);
     router.history.back();
     await at(router, `/staff/retail/sales/${SALE}`);
-    fireEvent.click(await screen.findByRole('button', { name: 'See all sales' }));
+    await screen.findByRole('heading', { name: /^Sale S-/ });
+    expect(screen.queryByRole('button', { name: 'See all sales' })).toBeNull();
+    router.history.back();
     await at(router, '/staff/retail/sales');
     expect(await trail()).toEqual(before);
   });
