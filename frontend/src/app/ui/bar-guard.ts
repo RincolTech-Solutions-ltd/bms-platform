@@ -49,22 +49,22 @@ function under(bar: HTMLElement): boolean {
   return x >= r.left && x < r.right && y >= r.top && y < r.bottom;
 }
 
-function look(bar: HTMLElement): Seen {
+function look(bar: HTMLElement, asks = false): Seen {
   const key = keyOf(bar);
   const path = window.location.pathname;
   const was = seen.get(bar);
   if (was?.key === key && was.path === path) return was;
   const now = performance.now();
   const samePage = was ? was.path === path : gone.path === path && now - gone.at < 100;
-  const next = { key, path, freeAt: samePage || last.inBar || under(bar) ? now + BAR_WAIT : was?.freeAt ?? -Infinity };
+  const next = { key, path, freeAt: asks || samePage || last.inBar || under(bar) ? now + BAR_WAIT : was?.freeAt ?? -Infinity };
   seen.set(bar, next);
   return next;
 }
 
-/** Watches one bar from when it stands on the page; returns the end of it. */
-export function guardBar(bar: HTMLElement): () => void {
+/** Watches one bar from when it stands on the page; returns the end of it. `asks`: it answers a question, so it always starts with the wait. */
+export function guardBar(bar: HTMLElement, asks = false): () => void {
   if (BAR_WAIT === 0) return () => undefined;
-  look(bar);
+  look(bar, asks);
   const observer = new MutationObserver(() => look(bar));
   observer.observe(bar, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['href', 'type', 'class', 'data-step'] });
   return () => {
@@ -89,7 +89,7 @@ function end(ms: number) {
 const presses = (e: KeyboardEvent) => e.key === 'Enter' || e.key === ' ';
 
 function click(e: MouseEvent) {
-  const bar = e.target instanceof Element ? e.target.closest<HTMLElement>('.action-bar') : null;
+  const bar = e.target instanceof Element ? e.target.closest<HTMLElement>('.action-bar, [data-answers]') : null;
   const guarded = bar && seen.has(bar) ? look(bar) : null;
   if (guarded && (began ?? timeOf(e)) < guarded.freeAt) {
     e.preventDefault();

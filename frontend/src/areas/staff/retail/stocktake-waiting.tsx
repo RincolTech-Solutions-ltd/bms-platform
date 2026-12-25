@@ -261,7 +261,8 @@ export function WaitingReview({ id, onDone }: { id: string; onDone: (words?: str
             {!busy && <button type="button" onClick={() => setNoting(true)}>Send back</button>}
             {!busy && <button type="button" onClick={() => onDone()}>Back to the list</button>}
           </p>
-          <ActionBar>
+          {/* A refusal changes answers under the same Approve, so it is read before it is pressed again. */}
+          <ActionBar step={[...moved].join()}>
             <BusyButton type="button" className="rt-primary" busy={approve.isPending} notReady={open > 0} aria-describedby={open > 0 ? hintId : undefined}
               onClick={() => approve.mutate()}>Approve</BusyButton>
           </ActionBar>

@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import type { RoleAssignmentRequest, StaffBranch, StaffUser } from '../../../api/users';
+import { Answers } from '../../../app/ui/ActionBar';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { ChangedMeanwhile, isStale, useEditForm, type EditForm } from '../../../app/ui/edit-form';
 import { RolePick } from './role-pick';
@@ -114,12 +115,12 @@ function RoleFields({ edit, user, self = false, roles, branches, onSave, onRead,
           deactivate anyone, and only another administrator can give the role back. Tap the button again to go ahead.
         </p>
       )}
-      <p className="cluster">
+      <Answers>
         <BusyButton type="submit" className={confirming ? 'btn-danger' : 'rt-primary'} busy={busy} notReady={!ready}>
           {confirming ? 'Yes, remove my administrator role' : 'Save the roles'}
         </BusyButton>
         <button type="button" /* busy-exempt: cancel waits for the request */ className="btn-ghost" disabled={busy} onClick={onCancel}>Cancel</button>
-      </p>
+      </Answers>
     </form>
   );
 }

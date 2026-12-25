@@ -41,7 +41,7 @@ import { ScanBar } from './scan';
 import { PACK_UNUSABLE, plusOne, scanInto, touchedLine } from './barcode-state';
 import { ScreenToast, addedMessage, useToast } from './toast';
 import { NewItemHere, type AddedItem } from './new-item-here';
-import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
+import { ActionBar, ActionWords, Answers } from '../../../app/ui/ActionBar';
 import { showDate } from './maths';
 import { Hint } from '../../../app/ui/Hint';
 import { WORDS } from '../../../app/glossary';
@@ -1071,10 +1071,10 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
       {confirmBelowFloor && (
         <div role="alert" className="alert alert-warning" data-testid="confirm-below-floor">
           <p>{floorBadCount > 0 ? (floorChecks.words.find((w) => w !== null) ?? PRICE_FLOOR_MESSAGE) : PRICE_FLOOR_UNKNOWN_MESSAGE}</p>
-          <div className="cluster">
+          <Answers>
             <BusyButton type="submit" className="btn-danger" busy={save.isPending || keep.isPending}>{floorChecks.banded ? PRICE_FLOOR_BAND_CONFIRM : PRICE_FLOOR_CONFIRM}</BusyButton>
             <button type="button" onClick={() => setConfirmBelowFloor(false)}>Cancel</button>
-          </div>
+          </Answers>
         </div>
       )}
       {!confirmBelowFloor && (

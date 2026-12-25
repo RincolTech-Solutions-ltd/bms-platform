@@ -38,7 +38,7 @@ back to what opened it.
    button at the top of a list, and one bar on a page at a time. A sheet, a card that saves on its own (settings) and the page that says a
    record is saved keep their buttons in themselves. A main button that has just taken the place of another takes no press for 600 ms, so two
    quick taps never do two things; the bar does it by itself, and a page that changes what the button does but not its words gives the bar a
-   new `step` (ADR-229 point 8). `layout/amounts-whole.layout.test.ts` measures it at 390, 1366 and 1920px. It never looks off because of its fields: while they are not yet
+   new `step`. The buttons that answer a question opened in the page stand in `<Answers>`, which waits the same way (ADR-229 point 8). `layout/amounts-whole.layout.test.ts` measures it at 390, 1366 and 1920px. It never looks off because of its fields: while they are not yet
    right the form passes `notReady`, the button stays enabled, sends nothing, and a press takes the person to the first missing
    field (issue #526). `disabled` stays for a block that is not about the fields.
 7. Writes are optimistic, with Undo.

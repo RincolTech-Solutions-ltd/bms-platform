@@ -8,7 +8,7 @@ import { Problem } from '../retail/ui';
 import { methodWords, money, parseAmount } from './loan-state';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { Amounts } from '../../../components/Amounts';
-import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
+import { ActionBar, ActionWords, Answers } from '../../../app/ui/ActionBar';
 
 // The money forms of a savings account: deposit, withdrawal, closure, reversal and the status
 // changes. Each money form has two steps: the details, then a confirmation that says exactly what
@@ -214,12 +214,12 @@ export function CloseForm({ account }: { account: SavingsAccount }) {
           <li>The account cannot be used again.</li>
         </ul>
         <Problem error={save.error} />
-        <div className="sv-confirm-actions">
+        <Answers className="sv-confirm-actions">
           <BusyButton busy={save.isPending} type="button" className="btn-danger" onClick={() => save.mutate()}>
             Confirm closure
           </BusyButton>
           <button type="button" /* busy-exempt: change waits for the closure */ disabled={save.isPending} onClick={() => setConfirming(false)}>Change</button>
-        </div>
+        </Answers>
       </section>
     );
   }

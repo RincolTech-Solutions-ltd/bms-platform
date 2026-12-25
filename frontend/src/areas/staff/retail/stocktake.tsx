@@ -1034,7 +1034,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
         </div>
       )}
       {/* The bar holds the button and at most one short line. */}
-      <ActionBar testId="count-action">
+      <ActionBar testId="count-action" step={confirming ? 'anyway' : 'review'}>
         {bad && <p role="alert" className="rt-flag">Some counts are not valid quantities.</p>}
         <BusyButton type="button" className="rt-primary" busy={review.isPending} notReady={entered.length === 0 || bad} onClick={finish} data-tour="count-review">
           {`${commits ? REVIEW_COUNT : SEND_TO_OWNER} (${entered.length} counted)`}

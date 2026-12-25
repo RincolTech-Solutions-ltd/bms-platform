@@ -34,6 +34,10 @@ screen. A person had to look for the one thing the page is for, in a new place o
    when it began. The one bar does it, so no page has to think of it.
    - What starts the wait: another button in the bar, other words on it, another address or type behind it, a bar that comes up where the
      last press on the page was, or the bar's `step`, for a page that changes what the button does and not its words.
+   - A question the first press opens is never answered unread. Where the button that answers it is the bar's own under the same words (a
+     count with items not counted), the bar gets a new `step`. Where the answer stands in the page (a price below cost, a savings account
+     paid out and closed, your own administrator role taken off), its buttons stand in `<Answers>`, which starts the same wait each time it
+     comes up. The same holds when the server's answer changes what is asked under the same words (a waiting count, a suggested saving).
    - What never does: the amount or a count on the button, busy, not ready, and a page opened from somewhere else than its bar. So a
      cashier who adds an item and taps Record sale at once is never held up.
    - The button looks and reads the same through the wait. It is not switched off, so nothing flickers and a screen reader hears nothing.

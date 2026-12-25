@@ -96,6 +96,8 @@ export function SavingsForm({ branchId, onSaved, onDone }: { branchId: string; o
   const explained = s ? explainSuggestion(s, day, businessToday()) : null;
   const plan = s ? planSavings({ branchId, date: day, sent: entry.sent, suggestion: s, amount: draft.amount, reason, canOverwrite, today: businessToday() }) : null;
 
+  /** How often the figures changed under Save savings: the new amount is read before the same button saves it. */
+  const [looks, setLooks] = useState(0);
   // success-screen: the Saved panel replaces the form
   const save = useMutation({
     mutationFn: () => {
@@ -128,6 +130,7 @@ export function SavingsForm({ branchId, onSaved, onDone }: { branchId: string; o
       // and, when the figures changed, start a fresh key and ask the person to look again before saving.
       if (afterSavingsConflict(queryClient, suggestionKey, error) === 'look_again') {
         discard();
+        setLooks((n) => n + 1);
         setDraft({ date: draft.date, dateReason: draft.dateReason, ...EMPTY });
       }
     },
@@ -231,7 +234,7 @@ export function SavingsForm({ branchId, onSaved, onDone }: { branchId: string; o
       )}
       <Problem error={save.error} />
       {/* With no amount typed the suggested one is saved, so that is the amount on the button. */}
-      <ActionBar>
+      <ActionBar step={String(looks)}>
         <BusyButton type="submit" className="rt-primary" busy={save.isPending} notReady={blocked}>
           <ActionWords amount={buttonAmount(blocked ? 0 : plan?.request.amount_minor ?? (profitView ? s?.suggested_minor : undefined))}>Save savings</ActionWords>
         </BusyButton>

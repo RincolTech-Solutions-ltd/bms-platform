@@ -80,6 +80,16 @@ function Bar({ children, className, testId, tour, step }: BarProps) {
   );
 }
 
+/**
+ * The buttons that answer a question a press has just opened in the page ("Sell below the buying price anyway"). They take no press for
+ * the same moment as a new button in the bar, so a second tap, or a second Enter in a field, never answers what nobody has read.
+ */
+export function Answers({ children, className = 'cluster' }: { children: ReactNode; className?: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => (ref.current ? guardBar(ref.current, true) : undefined), []);
+  return <div ref={ref} className={className} data-answers="">{children}</div>;
+}
+
 /** What the main button says: what it does and, once there is one, the amount of money it records (issue #1506). */
 export function ActionWords({ children, amount }: { children: ReactNode; amount?: string }) {
   return (
