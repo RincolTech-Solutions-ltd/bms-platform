@@ -154,7 +154,7 @@ export function BankingRecords({ onVoided }: { onVoided?: (message: string) => v
   });
   return (
     <section aria-label="Banking records" data-tour="banking-records">
-      <WindowFields id="banking-list" window={window} />
+      <WindowFields window={window} />
       {rows.isError && <Problem error={rows.error} />}
       {rows.isPending && <p className="loading">Loading</p>}
       {rows.data && (
@@ -304,7 +304,7 @@ export function BankingReportScreen() {
   });
   return (
     <Gate screen="bankingReport" title="Banking report">
-      <div data-tour="banking-report-window"><WindowFields id="banking-report" window={window} /></div>
+      <WindowFields window={window} tour="banking-report-window" />
       {report.isError && <Problem error={report.error} />}
       {report.isPending && <p className="loading">Loading</p>}
       <div data-tour="banking-report-days">

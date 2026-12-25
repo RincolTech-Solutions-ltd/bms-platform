@@ -9,6 +9,7 @@ import type { ControlsGroups, ControlsPatterns, ControlsRecords, ControlsSummary
 import { mockMe } from '../../../api/retail-mock';
 import { ALL_BRANCHES } from '../../../auth/branch';
 import { StaffContext } from '../context';
+import { takeDays } from '../../../app/ui/days-kit';
 
 // The Controls page (issue #357, group 1): the cards with the trend, the tables that open from the shop to the person to the
 // records, the patterns in words, the CSV of what is on screen, and the page shut to people without the permission. Fabricated
@@ -151,8 +152,7 @@ describe('the cards', () => {
     const first = summary.mock.calls[0]?.[0];
     expect(first?.withinMinutes).toBe(10);
     expect((first?.from ?? '') <= (first?.to ?? '')).toBe(true);
-    // The days are the one PeriodPicker (issue #526): a Segmented, whose options are radios.
-    fireEvent.click(screen.getByRole('radio', { name: 'Today' }));
+    takeDays('Today', 'Days to look at');
     await waitFor(() => {
       const last = summary.mock.calls.at(-1)?.[0];
       expect(last?.from).toBe(last?.to);

@@ -421,7 +421,7 @@ Each screen is a date range (the last 30 days, at most 366, checked on the scree
   seller the tiles come first (Sell is one tap away) and the sales and stock parts follow. Two dashed slots,
   "Banked against expected" and "Savings", were placeholders for the cash book until the range of #428 filled them.
 - **The home follows one range (#428, ADR-060).** A row of buttons under the heading: Today, 7 days, 30 days, This year,
-  1 year, All and Choose days (the one days sheet of the PeriodPicker, From above To and Show these days, issue #988; at most
+  1 year, All and Choose days (the one days sheet, From above To and Show these days, issue #988; at most
   366 days and none after today, checked before asking). The choice is kept per
   person in this browser (`bms.homeRange.<host>.<user>`), 7 days at first. Under it: one quiet line that says what every change
   is set against ("Compared with the 7 days before", "Compared with yesterday", "Compared with the 30 days before"; #732); the
@@ -1667,7 +1667,7 @@ The owner checks that stock tallies by opening one item, as the old app allowed.
 - **Movements.** "Every movement, newest first": a card per movement with what it was in plain words (Delivery, Sale, Moved
   in, Moved out, Used in the shop, Damaged, Count, Correction, Customer brought back, Sale cancelled, Delivery cancelled), the
   day and the shop, In or Out with the quantity, and In stock after. The owner also sees its value at buying price and, on a
-  sale, the profit. The Shop choice (two shops or more) and the PeriodPicker (every day to start with) narrow the list; the
+  sale, the profit. The Shop choice (two shops or more) and the days button (every day to start with) narrow the list; the
   balances stay those of the whole history. Show older movements loads the next page.
 - **Offline.** Both reads are kept like My stock (ADR-116), so an item opened before shows offline.
 - **Layout check.** `layout/item-page.layout.test.ts` at 412px, at both font scales, the owner's page and a seller's.
@@ -2862,9 +2862,9 @@ report show the same way as the sales: year, month, day, then the records of tha
   (the name, the count in small grey text, one amount), All first, Today and Yesterday at the day level, and the day ends on the
   same record cards as before. A purchases chain remembered as the old usual order moves to the new one; one the person changed in
   Group by is kept.
-- **The period stays at the top.** Today, This week, This month or Custom, with the date line ("16 Nov to 16 Dec 2026"), sits above
+- **The period stays at the top.** The days button beside the title (ADR-230), "Last 30 days" to start with, governs
   the drill-down on every one of these lists and on the Expenses report. Only the years, months and days in the period show, and
-  every count and amount is for the period. Advances has the picker too, above Show; under All advances a line says what advances from other
+  every count and amount is for the period. Advances has the button too; under All advances a line says what advances from other
   days still owe ("2 advances from other days still owe UGX 100,000.") with Show Still owing; under Still owing the picker gives
   way to "Every advance with a balance, whatever its day." While the older advances are being checked the line reads "Checking
   older advances…"; if the check fails, "Could not check older advances." with the same button.

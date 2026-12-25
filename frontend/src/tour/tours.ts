@@ -2232,12 +2232,13 @@ export const controlsPage: Tour = {
   id: 'page-controls',
   // Version 2: the periods read Today, Week, Month and Custom (issue #1159, review of #1162).
   // Version 3: on a phone Group by is one tap, with More choices for the rest (issue #1444).
-  version: 3,
+  // Version 4: the days are one button beside the title (issue #1507).
+  version: 4,
   audience: (me) => held(me, 'retail.controls.read'),
   autoStart: false,
   page: '/staff/retail/controls',
   steps: [
-    { id: 'period', target: 'controls-period', module: 'retail', title: 'Pick the days', body: 'Choose the days, such as Today or This week, or your own days. Every count is set against the days just before.' },
+    { id: 'period', target: 'controls-period', module: 'retail', title: 'Pick the days', body: 'Tap here to choose the days, such as Today or This week. Every count is set against the days just before.' },
     { id: 'cards', target: 'controls-cards', module: 'retail', title: 'The figures', body: 'Each card is one kind of thing to look at. Checks that found nothing are behind Show all checks. Tap a card to see where and who. A rate is the number per 100 sales, so a busy person and a quiet one can be compared.' },
     { id: 'group-by', target: 'controls-group-by', module: 'retail', optional: true, title: 'Group by', body: 'Choose how the lines are grouped: shop, person, day and reason. On a phone tap what comes first; More choices has the rest. On a laptop move a line up or down, or take it out. We remember your choice.' },
     { id: 'tables', target: 'controls-tables', module: 'retail', optional: true, title: 'Open a line', body: 'Tap a line to open it, down to the single sales. Tap Open sale to see one. Export CSV saves what you see.' },

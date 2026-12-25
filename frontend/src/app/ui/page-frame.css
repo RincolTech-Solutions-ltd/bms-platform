@@ -7,7 +7,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
-  gap: 0 var(--tap-gap);
+  /* Between the lines too, for controls that have no room beside a long title and stand under it. */
+  gap: var(--space-2) var(--tap-gap);
   min-height: var(--tap);
   margin: 0 0 var(--tap-gap);
 }
@@ -30,6 +31,11 @@
   align-items: center;
   gap: var(--tap-gap);
   margin-left: auto;
+}
+
+/* The days a list further down the page puts here (PageDays): they stand in the row like every other control. */
+.page-title-days {
+  display: contents;
 }
 
 /* Two short choices beside the title (Search or Pictures on Sell): small words, so both stand on the title's row on a phone. */

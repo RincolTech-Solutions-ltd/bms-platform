@@ -10,7 +10,7 @@ import { Covers } from '../covers';
 import { asOf } from '../covers-words';
 import { BranchRequired, CategoryLabel, Gate, Problem, money, useBranchName, useBranchView, useIsPhone } from './ui';
 import { needsOf } from './permissions';
-import { PeriodPicker, showRange } from '../../../app/ui/PeriodPicker';
+import { ReportToolsSlot, showRange } from '../../../app/ui/PeriodPicker';
 import { Hint } from '../../../app/ui/Hint';
 import { PeriodButton } from '../../../app/ui/ReportHead';
 import { GroupControls, GroupedBodies, useCategoryGroups } from './category-groups';
@@ -355,11 +355,10 @@ export function ProfitPage() {
   const phone = useIsPhone();
   const show = (range: { from: string; to: string }) => { setFrom(range.from); setTo(range.to); };
   return (
-    <Gate screen="profit" title="Daily profit" head={phone && (all || branchId !== null) && <PeriodButton from={from} to={to} onChange={show} named="Last 7 days" tour="profit-range" />}>
+    <Gate screen="profit" title="Daily profit" head={(all || branchId !== null) && <><PeriodButton from={from} to={to} onChange={show} named="Last 7 days" tour="profit-range" />{!phone && <ReportToolsSlot />}</>}>
       <SavedReportNotice report="profit" />
       {!all && branchId === null ? <BranchRequired permissions={needsOf('profit')} /> : (
         <>
-          {!phone && <PeriodPicker from={from} to={to} tour="profit-range" onChange={show} />}
           {from > to && <p role="alert" className="rt-flag">The start date must not be after the end date.</p>}
           {/* Issue #1311 (ADR-196): Export takes the days and the shop on screen. */}
           {from <= to && <ExportButton exportKey="retail.export.daily_profit" what="the daily profit on screen" params={{ branch_id: !all && branchId ? [branchId] : undefined, from, to }} />}

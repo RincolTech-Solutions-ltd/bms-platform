@@ -4,7 +4,8 @@ import { useId, useState, type ReactNode } from 'react';
 import { businessToday } from '../../../api/retail';
 import { retailAnalytics, type Evaluation } from '../../../api/retail-analytics';
 import { SkeletonList } from '../../../components/states';
-import { PeriodPicker, presetRange, showRange } from '../../../app/ui/PeriodPicker';
+import { presetRange, showRange } from '../../../app/ui/PeriodPicker';
+import { PageDays } from '../../../app/ui/ReportHead';
 import { Choice, Empty, MAX_RANGE_DAYS, ToItems, ToStock, percentOrNone } from './analytics-ui';
 import { qtyWords } from './units-state';
 import { Gate, Problem, money, useBranchName, useIsPhone } from './ui';
@@ -227,7 +228,7 @@ export function EvaluationPage() {
   };
   return (
     <Gate screen="evaluation" title="What my stock is worth">
-      <PeriodPicker from={range.from} to={range.to} maxDays={MAX_RANGE_DAYS} tour="evaluation-range" onChange={setRange} />
+      <PageDays from={range.from} to={range.to} named="This month" maxDays={MAX_RANGE_DAYS} tour="evaluation-range" onChange={setRange} />
       <div data-tour="evaluation-results">
         {summary.isPending && <SkeletonList label="Loading what my stock is worth" />}
         <Problem error={summary.error} />

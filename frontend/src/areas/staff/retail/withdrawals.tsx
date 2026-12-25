@@ -88,7 +88,7 @@ export function WithdrawalRecords({ onVoided }: { onVoided?: (message: string) =
   });
   return (
     <section aria-label="Withdrawal records" data-tour="withdrawal-records">
-      <WindowFields id="withdrawal-list" window={window} />
+      <WindowFields window={window} />
       {rows.isError && <Problem error={rows.error} />}
       {rows.isPending && <p className="loading">Loading</p>}
       {rows.data && (

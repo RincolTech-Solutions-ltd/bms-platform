@@ -4,13 +4,13 @@ import { createLazyRoute } from '@tanstack/react-router';
 import { useState } from 'react';
 import { retailAnalytics, type AnalysisRow, type SalesAnalysis, type StockedItem } from '../../../api/retail-analytics';
 import { SkeletonList } from '../../../components/states';
-import { Bars, Choice, DateRange, Empty, MAX_RANGE_DAYS, Section, Sparkline, ToSales, ToStock, moneyOrNone, percentOrNone, rangeProblem } from './analytics-ui';
+import { Bars, Choice, Empty, MAX_RANGE_DAYS, Section, Sparkline, ToSales, ToStock, moneyOrNone, percentOrNone, rangeProblem } from './analytics-ui';
 import { qtyWords } from './units-state';
 import { Gate, Problem, money, useBranchView, useIsPhone } from './ui';
 import { Hint } from '../../../app/ui/Hint';
 import { NothingSaved, SavedReportNotice, nothingSaved, shownError, useReportOffline } from '../../../offline/saved-report';
 import { ReportViewSwitch, ShopRail, chosenUnder, reportShops, shopsWithFigures, type FiguresState, type FoundFigures, type ReportView } from './shop-rail';
-import { showRange } from '../../../app/ui/PeriodPicker';
+import { ReportToolsSlot, showRange } from '../../../app/ui/PeriodPicker';
 import { ListFilter } from '../../../app/ui/ListHeader';
 import { KeyFigure, KeyFigureRow } from '../../../app/ui/KeyFigure';
 import { NothingIn, PeriodButton } from '../../../app/ui/ReportHead';
@@ -277,16 +277,15 @@ export function SalesAnalysisPage() {
   );
   const on = Number(profitVisible && view !== 'profit') + Number(all && shop !== null) + Number(group !== 'day') + Number(top !== 10) + Number(slowDays !== 30);
   const clear = () => { setView('profit'); setShopPick({ key, id: null }); setGroup('day'); setTop(10); setSlowDays(30); };
-  const head = phone && (
+  const head = (
     <>
       <PeriodButton from={from} to={to} onChange={days.set} named={days.name} maxDays={MAX_RANGE_DAYS} tour="analysis-range" />
-      <ListFilter tour="analysis-options shop-rail" on={on} done="Show the sales" onClear={clear}>{inSheet}</ListFilter>
+      {!phone ? <ReportToolsSlot /> : <ListFilter tour="analysis-options shop-rail" on={on} done="Show the sales" onClear={clear}>{inSheet}</ListFilter>}
     </>
   );
   return (
     <Gate screen="salesAnalysis" title="Sales analysis" head={head}>
       <SavedReportNotice report="analysis" />
-      {!phone && <div data-tour="analysis-range"><DateRange from={from} to={to} onChange={days.set} named={days.name} /></div>}
       {!phone && <div className="rt-row" data-tour="analysis-options">{choices}</div>}
       {/* Issue #1243 slice 2 (ADR-196): Export takes the days, shop and grouping on screen, every row, not only the top ones. */}
       <ExportButton exportKey="retail.export.sales_analysis" what="the sales analysis on screen" params={{ branch_id: all ? (shop ? [shop] : undefined) : (branchId ? [branchId] : undefined), from, to, group, slow_days: slowDays }} />

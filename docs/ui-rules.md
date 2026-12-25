@@ -91,10 +91,9 @@ back to what opened it.
     (submit, cancel, a link); a field's own trigger (the category picker's button, the shared data picker's `ItemCombobox`
     button, issue #1030) is a field, not an action, and keeps the width of its field like a select or an input would
     (`layout/buttons.layout.test.ts`'s exemption list, which names each one so a reviewer sees it move, not a general escape).
-    The one `PeriodPicker` of every date range keeps its four periods 8px apart and 48px, in one row at every
-    width (issue #1159: Today, Week, Month, Custom; two by two only when squeezed into a narrow column), in plain CSS with no size containment so it never collapses beside other filters, and its Choose the days
-    sheet stacks From above To, each the full width of the sheet (issue #971); `layout/period-picker.layout.test.ts` measures it
-    at 360, 390 and 412px. That sheet is the one days chooser, `DaysSheet`, which the shop Home's `RangePicker` opens too
+    The days button beside a title (rule 22) and the icon buttons after it are 48px and 8px apart, under the title when they have no room
+    beside it, and its Choose the days sheet stacks From above To, each the full width of the sheet (issue #971);
+    `layout/period-picker.layout.test.ts` measures them from 320 to 1920px. That sheet is the one days chooser, `DaysSheet`, which the shop Home's `RangePicker` opens too
     (issue #988, ADR-134); `layout/home-range.layout.test.ts` measures it there, an empty To included, in Chromium and WebKit.
     `layout/buttons.layout.test.ts` measures the daily screens at 412 by 900 and 1366 by 800, and the design guard lists every
     class named as a tap target (`.btn-*`, `.chip`, `.pill`, `*-btn`, `*-button`, `*-chip`, `*-pill`, `*-clear`, `*-close`,
@@ -198,9 +197,10 @@ back to what opened it.
 21. An empty list, a "nothing in this range" and a no-access state are one plain line with at most one action, with no
     border or box. The no-access line (`NoAccess`) says who can give access and links Home.
 22. The days a page opens on are `lastDays(n)` (`api/retail.ts`, issue #1438): today and the n - 1 days before it, as the server, the exports
-    and the PDF count them; never `daysBefore(today, n)`. A date range is the one `PeriodPicker`: Today, Week, Month and Custom (issue #1159, rule 50: "This week" and "This month"
-    for a screen reader), Custom in the kit's Sheet. There is one
-    days chooser (issue #988, ADR-134): Custom, and Choose days of the shop Home's `RangePicker`, open the same `DaysSheet`
+    and the PDF count them; never `daysBefore(today, n)`. The days of a list or a report are the one days button, on a phone and on a laptop
+    (issue #1507, ADR-230): `PeriodButton` beside the title, or beside the one part they are for; `PageDays` for a list further down the page. It
+    says the days in words and never Custom. There is one sheet for two dates (issue #988, ADR-134): More choices of the days button, and Choose days
+    of the shop Home's `RangePicker`, open the same `DaysSheet`
     (From above To, each the full width, 48px tall, 8px apart, Show these days). A From and To typed on a screen is
     `DateRangeFields`, stacked at every width, and every other day is `DateField` (`app/ui/DateField.tsx`), whose field is a
     block the full width of its column, 48px, with the native look dropped in every browser, since iOS draws an empty date
@@ -528,12 +528,11 @@ back to what opened it.
 
 ## The figures first: one compact report header (issue #1159)
 
-50. Every drill-down list (rule 42) opens with one compact header (ADR-169 decision 6), the same on every list: the period on one
-    row (Today, Week, Month, Custom; "This week" and "This month" for a screen reader), the days in words under it with the
-    report's small icon buttons at the right end (Totals, Group by and, on a level of more than twelve rows, Search; each 48 by
+50. Every drill-down list (rule 42) opens with one compact header (ADR-169 decision 6), the same on every list: the days button beside the title (rule 22) with the
+    report's small icon buttons after it (Totals, Group by and, on a level of more than twelve rows, Search; each 48 by
     48 with an `aria-label`, `.report-tool`), then one line of navigation: the back arrow and, `--tap-gap` (8px) from it, the
     breadcrumb, All its first crumb, scrolling sideways when long, never two lines. An icon is named for what its sheet holds
-    (Past purchases: Show and group), and a choice in a sheet that is not how the page opens is shown under the dates
+    (Past purchases: Show and group), and a choice in a sheet that is not how the page opens is shown under the title
     in the sheet's own words ("Showing: Voided"), never only inside the sheet. No Back button of its own, no Start again, no
     inline Group by card (Group by opens a `Sheet`), no search box until Search is tapped, and the box stays while it still
     holds words, even on a level that drops to twelve rows or fewer. A drill-down place in the address that does not follow
@@ -647,7 +646,7 @@ back to what opened it.
 59. On a phone a report starts with its figure, under the one-row bar of rule 52. Its
     head is one row, the page's `PageTitle` (rule 67) with `Gate`'s `head` (`app/ui/ReportHead.tsx`) as its controls: the title, the days as one button that says them in words
     (`PeriodButton`, "Last 7 days"; `DayButton` for a report of one day), and every other choice behind the Filter button (`ListFilter`).
-    The days open as the one-tap choices of rule 52, with More choices for any other days. Then the main figure with what it covers
+    The days open as the one-tap choices of rule 52, with More choices for any other days. A laptop has the same days button beside the title (ADR-230). Then the main figure with what it covers
     (rule 54), at most 260px down with at most two controls over it; Export is in the bar, one icon however
     many lists the page can export: it asks which. On All sales Filter, Cash or Profit and Group
     by share the one row under the title, and a drill-down keeps its path (rule 50). Days that choose only one

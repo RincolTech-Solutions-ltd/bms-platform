@@ -83,8 +83,8 @@ describe('advance list, detail and outstanding report', () => {
     client.setQueryData(['retail', 'advances', undefined, false, daysBefore(today, 29), today], [owing, settled]);
     const out = page('admin', <AdvanceList onOpen={() => undefined} />, client, null);
     // Issue #1139: the days at the top, above Show, as on the other cash book lists.
-    expect(out.indexOf('period-picker')).toBeGreaterThan(-1);
-    expect(out.indexOf('period-picker')).toBeLessThan(out.indexOf('aria-label="All advances"'));
+    expect(out.indexOf('rh-days')).toBeGreaterThan(-1);
+    expect(out.indexOf('rh-days')).toBeLessThan(out.indexOf('aria-label="All advances"'));
     expect(out).not.toContain('advances-owing-outside');
     // The check of older advances says so while it runs, never nothing.
     expect(out).toContain('Checking older advances');

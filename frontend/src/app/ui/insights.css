@@ -613,6 +613,7 @@ line.iv-grid {
 @media print {
   .staff-bar,
   .iv-noprint,
+  .iv .rh-days,
   .iv-tip-btn {
     display: none;
   }

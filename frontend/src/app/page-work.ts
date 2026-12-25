@@ -17,7 +17,7 @@ let pressed: Element | null = null;
 
 const SEARCH = '[type="search"], [role="searchbox"], [role="combobox"]';
 /** The parts of a page, or a sheet, that change only what is shown: a new one belongs here, or carries role="search". */
-export const FILTERS = '[role="search"], .lh-sheet, .lh-chip-row, .rt-filters, .rt-groupby, .period-picker, .iv-filters, .ll-filters';
+export const FILTERS = '[role="search"], .lh-sheet, .lh-chip-row, .rt-filters, .rt-groupby, .rh-days, .iv-filters, .ll-filters';
 const CHOICE = '[role="option"], [role="radio"], [role="checkbox"], [role="switch"], [aria-pressed]';
 const PICKED = 'select, input:is([type="checkbox"], [type="radio"], [type="date"], [type="time"], [type="month"], [type="week"], [type="datetime-local"])';
 const DIALOG = '[role="dialog"], [role="alertdialog"], dialog';

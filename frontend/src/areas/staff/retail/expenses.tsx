@@ -371,7 +371,7 @@ export function ExpenseRecords({ onVoided }: { onVoided?: (message: string) => v
   const window = useWindow(30, day !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : undefined);
   return (
     <section aria-label="Expense records" data-tour="expense-records">
-      <WindowFields id="expense-list" window={window} />
+      <WindowFields window={window} />
       <ExpenseTree window={window} scope={scope} list="expenses" onVoided={onVoided} />
     </section>
   );
@@ -529,17 +529,15 @@ export function ExpensesReportScreen() {
   return (
     <Gate screen="expensesReport" title="Expenses report">
       {/* Issue #1142 (ADR-169): only the report, the period first. The form is on its own page behind Add expense. Issue #1159:
-          Totals, the rarely used second view, is one small icon button at the right end of the days line, beside Group by. */}
-      <div data-tour="expenses-report-window">
-        <WindowFields
-          id="expenses-report" window={window}
-          tools={(
-            <button type="button" className="btn-ghost report-tool" data-tour="expenses-report-view" aria-label="Totals" title="Totals" aria-pressed={view === 'totals'} onClick={() => setView(view === 'days' ? 'totals' : 'days')}>
-              {icons.totals}
-            </button>
-          )}
-        />
-      </div>
+          Totals, the rarely used second view, is one small icon button beside the days, with Group by. */}
+      <WindowFields
+        window={window} tour="expenses-report-window"
+        tools={(
+          <button type="button" className="btn-ghost report-tool" data-tour="expenses-report-view" aria-label="Totals" title="Totals" aria-pressed={view === 'totals'} onClick={() => setView(view === 'days' ? 'totals' : 'days')}>
+            {icons.totals}
+          </button>
+        )}
+      />
       <div data-tour="expenses-report-rows">
         {view === 'days' ? (
           <ExpenseTree window={window} scope={scope} list="expensesReport" fromTop onVoided={(text) => show(text, 'success')} />

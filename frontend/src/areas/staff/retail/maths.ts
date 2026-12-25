@@ -60,5 +60,5 @@ export function showPercent(bp: number | null | undefined): string {
   return `${bp < 0 ? '-' : ''}${whole}${frac ? `.${frac}` : ''}%`;
 }
 
-// The one date formatter lives with the period picker of the kit (issue #526); the retail screens import it from here as before.
+// The one date formatter lives in the kit (issue #526); the retail screens import it from here as before.
 export { showDate } from '../../../app/ui/PeriodPicker';

@@ -1,9 +1,9 @@
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { daysBefore, lastDays } from '../../api/retail';
 import { DateRangeFields } from './DateField';
 import { Sheet } from './Sheet';
 
-// The one days chooser (issue #988): the kit Sheet "Choose the days" with From above To and Show these days. The PeriodPicker of
+// The one days chooser (issue #988): the kit Sheet "Choose the days" with From above To and Show these days. The days button of
 // lists and reports and the RangePicker of the shop Home both open it, so a fix to it reaches every screen. The days are a draft
 // until Show these days; `problem` says in plain words why they cannot be used (customProblem in PeriodPicker.tsx), and the
 // sheet stays open with it.
@@ -34,19 +34,18 @@ export function quickChoices(today: string): QuickChoice[] {
 type Errors = { from: string | null; to: string | null };
 const NONE: Errors = { from: null, to: null };
 
-export function DaysSheet({ open, onClose, from, to, today, problem, onShow, extraActions }: {
+export function DaysSheet({ open, onClose, from, to, today, openEnd = false, problem, onShow }: {
   open: boolean;
   onClose: () => void;
   /** The days in force, put in the fields each time the sheet opens; an empty day starts as today. */
   from: string;
   to: string;
-  /** No day after it may be chosen. */
+  /** No day after it may be chosen, unless `openEnd`. */
   today: string;
+  openEnd?: boolean;
   problem: (from: string, to: string) => string | null;
   /** The days, with the name of the quick choice they were taken by; none for days picked by hand. */
   onShow: (range: { from: string; to: string }, name?: string) => void;
-  /** Buttons before Show these days, which stays last (rule 12). */
-  extraActions?: ReactNode;
 }) {
   const start = () => ({ from: from || today, to: to || today });
   const [draft, setDraft] = useState(start);
@@ -88,12 +87,9 @@ export function DaysSheet({ open, onClose, from, to, today, problem, onShow, ext
       onClose={onClose}
       title="Choose the days"
       actions={
-        <>
-          {extraActions}
-          <button type="button" className="btn-primary" onClick={show}>
-            Show these days
-          </button>
-        </>
+        <button type="button" className="btn-primary" onClick={show}>
+          Show these days
+        </button>
       }
     >
       <div className="days-quick" role="group" aria-label="Quick choices">
@@ -115,8 +111,8 @@ export function DaysSheet({ open, onClose, from, to, today, problem, onShow, ext
       <DateRangeFields
         from={draft.from}
         to={draft.to}
-        fromMax={today}
-        toMax={today}
+        fromMax={openEnd ? undefined : today}
+        toMax={openEnd ? undefined : today}
         linked
         face
         fromError={errors.from}

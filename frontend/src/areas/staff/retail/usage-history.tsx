@@ -6,7 +6,7 @@ import { businessToday, lastDays, retail, type EntryDistance, type StockMovement
 import { ListChain, ViewSwitch, useListView, type TreeKind } from './list-chain';
 import { USAGE_ORDER, USAGE_PLURALS, listUser, withoutShop, type ListSelection } from './list-chain-state';
 import { periodTitle } from './sales-grouped-state';
-import { PeriodPicker } from '../../../app/ui/PeriodPicker';
+import { PageDays } from '../../../app/ui/ReportHead';
 import { SearchBox } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { Hint } from '../../../app/ui/Hint';
@@ -208,13 +208,13 @@ export function UsageHistoryPage() {
   return (
     <Gate screen="stock" title="Past usage and damage">
       <Hint>Every item taken out of stock as used in the shop or damaged. Choose the days, the branch at the top, or one item. An entry undone stays here marked Undone and counts in no total.</Hint>
+      <PageDays from={from} to={to} named="Last 30 days" tour="usage-history-days" onChange={(range) => {
+        setFrom(range.from);
+        setTo(range.to);
+        // Opened from a link (issue #798): the address follows the days chosen, so a reload keeps them and not the old ones.
+        if (asked.from !== undefined || asked.to !== undefined || asked.kind !== undefined) go('/staff/retail/usage-history', { from: range.from, to: range.to, ...(kindWord ? { kind: kindWord } : {}) }, true);
+      }} />
       <div data-tour="usage-history-filters">
-        <PeriodPicker from={from} to={to} onChange={(range) => {
-          setFrom(range.from);
-          setTo(range.to);
-          // Opened from a link (issue #798): the address follows the days chosen, so a reload keeps them and not the old ones.
-          if (asked.from !== undefined || asked.to !== undefined || asked.kind !== undefined) go('/staff/retail/usage-history', { from: range.from, to: range.to, ...(kindWord ? { kind: kindWord } : {}) }, true);
-        }} />
         <SearchBox id="usage-history-item-search" label="Item (type part of its name or code)" search={itemBox} fetching={products.isPlaceholderData || products.isFetching} count={itemSearch !== '' && products.data ? products.data.length : undefined} />
         {itemSearch !== '' && (
           <>

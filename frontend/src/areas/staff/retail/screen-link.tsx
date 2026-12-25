@@ -6,7 +6,7 @@ import { useOptionalStaff, useStaff } from '../context';
 import { canOpenAccount, canUse, type RetailScreen } from './permissions';
 import { RowChevron } from '../../../app/ui/ListRow';
 import { ActionBar } from '../../../app/ui/ActionBar';
-import { DRILL_PARAM, readParam, viewParams } from '../../../app/back';
+import { DRILL_PARAM, overlayOpen, readParam, viewParams, writeParams } from '../../../app/back';
 
 // A link to another retail screen, drawn only for a session that may open it (issue #336). `to` is a route of the retail area,
 // `search` the query string some screens read, `tour` the optional data-tour anchor of a page tour step. A related screen is a
@@ -100,6 +100,16 @@ export function BranchLink({ branchId, children }: { branchId: string | undefine
 
 const NO_SEARCH: Record<string, unknown> = {};
 
+/** A text as the router writes it in the address: one that would read as a number or other JSON stands in quotes. */
+function asRouterText(value: string): string {
+  try {
+    JSON.parse(value);
+    return JSON.stringify(value);
+  } catch {
+    return value;
+  }
+}
+
 /**
  * The query of the address a screen was opened with (issue #336: `?sale=`, `?item=`, `?branch=`) and a way to change it. Outside
  * a router (a test that draws one screen alone) `routed` is false, the query is empty and `go` does nothing, so the screen keeps
@@ -130,6 +140,16 @@ export function useAddress(): { routed: boolean; search: Record<string, unknown>
           }
         }
       }
+    }
+    // Written while a sheet's own step is current (days chosen in the days sheet, issue #1507), the router would put the new
+    // address in place of the sheet's step and leave the old one under it, where Back lands: written in place instead, so the
+    // screen's own step takes it as soon as the sheet's is off (back.tsx underOverlay).
+    if (router && replace && overlayOpen() && here(to) === here(window.location.pathname)) {
+      const changes: Record<string, string | null> = {};
+      for (const name of new URLSearchParams(window.location.search).keys()) if (!(name in kept)) changes[name] = null;
+      for (const [name, value] of Object.entries(next)) changes[name] = asRouterText(value);
+      writeParams(changes, false);
+      return;
     }
     void router?.navigate({ to, search: { ...kept, ...next } as never, replace });
   }, [router]);

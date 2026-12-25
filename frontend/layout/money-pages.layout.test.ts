@@ -26,11 +26,11 @@ describe.each(['expenses', 'report', 'savings', 'banking', 'bankingReport', 'wit
     // The app's own font, not the wider one drawn while it loads (issue #775).
     await settle(page.locator('main'));
 
-    // Nothing between the title and the period picker: the page starts with the period, then the list.
+    // Nothing between the title and the days button beside it: the page starts with the period, then the list.
     const between = await page.evaluate(() => {
       const h1 = document.querySelector('main h1');
-      const picker = document.querySelector('main .period-picker');
-      if (!h1 || !picker) return ['missing title or picker'];
+      const picker = document.querySelector('main .page-title .rh-days');
+      if (!h1 || !picker) return ['missing title or days'];
       const out: string[] = [];
       const walker = document.createTreeWalker(document.querySelector('main') as HTMLElement, NodeFilter.SHOW_ELEMENT);
       let started = false;
@@ -44,7 +44,7 @@ describe.each(['expenses', 'report', 'savings', 'banking', 'bankingReport', 'wit
       }
       return out;
     });
-    expect(between, 'nothing above the period picker').toEqual([]);
+    expect(between, 'nothing between the title and the days').toEqual([]);
 
     const add = page.locator('.action-bar .rt-primary');
     expect((await add.innerText()).trim(), 'the button says what it adds').toMatch(/^(Add|New) /);

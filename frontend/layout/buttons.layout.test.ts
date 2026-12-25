@@ -52,7 +52,7 @@ const SCREENS: { screen: string; ready: string; main?: string; secondary?: strin
   // Issue #863: one unit's items, with Show every unit in its status line, a chip on a phone (#1402).
   { screen: 'items-unit', ready: 'main [data-testid="one-unit"] button, .lh-chip[aria-pressed="true"]' },
   { screen: 'labels', ready: '.action-bar .rt-primary', main: '.action-bar .rt-primary' },
-  { screen: 'period', ready: '.period-picker' },
+  { screen: 'period', ready: '.rh-days' },
   { screen: 'signout', ready: '.sheet-actions button' },
   { screen: 'sheet', ready: '.sheet-actions button' },
 ];
@@ -63,12 +63,13 @@ type Target = Box & { name: string; index: number; width: number; height: number
 async function open(screen: string, ready: string, size: { width: number; height: number }, phone: boolean): Promise<Page> {
   const page = await browser.newPage({ viewport: size, hasTouch: phone, isMobile: phone });
   await openLayout(page, `layout/buttons.html?screen=${screen}`, page.locator(ready));
-  // Set up your shop shows its Add these once a kind of shop is chosen; the PeriodPicker opens its sheet from Custom.
+  // Set up your shop shows its Add these once a kind of shop is chosen; the days button opens its two dates from More choices.
   if (screen === 'setup') await page.locator('main fieldset label').first().click();
   // A line of My stock opens its item and Correct (issue #1395).
   if (screen === 'stock' && phone) await page.locator('.ps-line').first().click();
   if (screen === 'period') {
-    await page.locator('.period-picker .segmented > button', { hasText: 'Custom' }).click();
+    await page.locator('.rh-days').click();
+    await page.locator('.pick-more').click();
     await page.locator('.sheet-actions button').last().waitFor();
   }
   await settle(page.locator('main'));

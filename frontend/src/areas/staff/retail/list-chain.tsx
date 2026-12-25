@@ -94,7 +94,7 @@ export function ViewSwitch({ view, onChange }: { view: ListView; onChange: (view
  * that order where it is shorter than every level offered (`order`): the expense lists offer the item but do not start with it
  * (issue #1142). `hidden`: levels kept in the chain but not shown or offered here (issue #1142, review of #1143: with one shop
  * chosen at the top the shop level is not drawn, so Group by does not list it either). A change keeps each hidden level where
- * it was. Issue #1159 (ADR-169 decision 6): one small icon button at the right end of the period picker's days line (ReportTool)
+ * it was. Issue #1159 (ADR-169 decision 6): one small icon button beside the days (ReportTool)
  * opens the choices in the kit's Sheet, never an inline card above the list. `before`: the list's other view choices, drawn at
  * the top of the same sheet (Past purchases: Flat list or Grouped, and which purchases); `levels` false leaves the levels out
  * (the flat list has none). `label` names the button and the sheet for what they hold (review of #1162: Past purchases' holds

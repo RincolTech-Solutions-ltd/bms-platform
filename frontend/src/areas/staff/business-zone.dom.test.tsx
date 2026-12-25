@@ -10,6 +10,7 @@ import { router as appRouter } from '../../app/router';
 import { setAccessToken, subscribe } from '../../auth/session';
 import { SAVINGS_READ } from './lending/savings-permissions';
 import { useBusinessZone } from './route';
+import { otherDays } from '../../app/ui/days-kit';
 
 // Issue #667: the staff shell hands the business's own zone from /me (tenant_timezone) to businessToday, so a form's today is
 // the business's date. At 22:30 UTC on 28 Oct a business in Lagos (UTC+1) is still on the 28th while Kampala is on the 29th.
@@ -46,7 +47,8 @@ function shellAt(me: Me, path: string, answers: Record<string, unknown> = {}): v
 
 async function insightsTo(me: Me): Promise<HTMLInputElement> {
   shellAt(me, '/staff/insights');
-  return (await screen.findByLabelText('To', {}, { timeout: 10_000 })) as HTMLInputElement;
+  await screen.findByRole('button', { name: /^Days: / }, { timeout: 10_000 });
+  return within(otherDays()).getByLabelText('To') as HTMLInputElement;
 }
 
 beforeEach(() => {
@@ -80,8 +82,8 @@ describe("today in the business's own zone", () => {
   it("gives a lending form's default in Lagos the 28th too", async () => {
     // A savings statement runs from three months back to today unless changed (savings-statement.tsx).
     shellAt(officer('Africa/Lagos', [SAVINGS_READ]), '/staff/lending/savings/accounts/00000000-0000-4000-8000-0000000000e1/statement');
-    fireEvent.click(await screen.findByRole('button', { name: /Change the days$/ }, { timeout: 10_000 }));
-    const to = screen.getByLabelText('To') as HTMLInputElement;
+    await screen.findByRole('button', { name: /^Days of the statement: / }, { timeout: 10_000 });
+    const to = within(otherDays('Days of the statement')).getByLabelText('To') as HTMLInputElement;
     expect(to.value).toBe('2026-10-28');
     expect(to.max).toBe('2026-10-28');
   }, 15_000);
@@ -140,6 +142,7 @@ describe("forgetting the business's zone", () => {
   it('goes back to Kampala on sign out, before the session ends', async () => {
     vi.spyOn(api, 'POST').mockImplementation((() => Promise.resolve({ response: new Response(null, { status: 204 }) })) as never);
     await insightsTo(officer('Africa/Lagos'));
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     // The zone as it stood when the access token was dropped, which is before the shell unmounts.
     const zones: string[] = [];
     const stop = subscribe(() => zones.push(businessZone()));

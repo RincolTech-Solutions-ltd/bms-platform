@@ -8,6 +8,7 @@ import { mockMe } from '../../../api/retail-mock';
 import { summariseUsage } from '../../../api/retail-grouping-mock';
 import { ALL_BRANCHES } from '../../../auth/branch';
 import { StaffContext } from '../context';
+import { takeDays } from '../../../app/ui/days-kit';
 
 // Past usage and damage grouped by shop, year, month, day, category and item with totals (issue #816, as the owner's old app
 // did; the year and the day of issue #1139, as All sales opens): the
@@ -153,7 +154,9 @@ describe('Past usage and damage grouped (issue #816)', () => {
     render(show(admin));
     fireEvent.click(screen.getByRole('radio', { name: 'Grouped' }));
     await head(/^Test Branch A/);
-    fireEvent.click(screen.getByRole('radio', { name: 'This month' }));
+    takeDays('This month');
+    // The sheet's own step is off the history before the next tap, as it is for a person.
+    await waitFor(() => expect((window.history.state as { overlay?: number } | null)?.overlay).toBeUndefined());
     const shopA = await head(/^Test Branch A/);
     await waitFor(() => expect(shopA.textContent).toContain('UGX 3,750'));
     fireEvent.click(shopA);

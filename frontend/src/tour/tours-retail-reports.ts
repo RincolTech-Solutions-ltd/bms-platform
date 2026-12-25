@@ -19,7 +19,7 @@ const held = (me: Me, permission: string) => (me.permissions ?? []).includes(per
 const retail = (step: Omit<TourStep, 'module'>): TourStep => ({ module: 'retail', ...step });
 
 const rangeStep = (target: string, what: string): TourStep =>
-  retail({ id: 'range', target, title: 'Pick the days', body: `Choose the first and the last day. ${what} Use at most 366 days.` });
+  retail({ id: 'range', target, title: 'Pick the days', body: `Tap here to choose the days, such as This week or Last month. ${what}` });
 
 export const retailHomePage: Tour = {
   id: 'page-retail-home',
@@ -85,12 +85,14 @@ export const usageHistoryPage: Tour = {
   id: 'page-usage-history',
   // Version 2: opens grouped by year, month and day (issue #1139). Version 3: the days are Today, Week, Month or Custom
   // (issue #1159, review of #1162). Version 4: the branch is chosen in the one place every page has it (issue #1505).
-  version: 4,
+  // Version 5: the days are one button beside the title (issue #1507).
+  version: 5,
   audience: (me) => held(me, STOCK_READ),
   autoStart: false,
   page: '/staff/retail/usage-history',
   steps: [
-    retail({ id: 'filters', target: 'usage-history-filters', title: 'Find the record', body: 'Tap Today, Week, Month or Custom to choose the days. Type part of an item name to see only that item. The branch at the top picks the shop.' }),
+    retail({ id: 'days', target: 'usage-history-days', title: 'Pick the days', body: 'It opens on the last 30 days. Tap here to choose other days.' }),
+    retail({ id: 'filters', target: 'usage-history-filters', title: 'Find the record', body: 'Type part of an item name to see only that item. The branch at the top picks the shop.' }),
     retail({ id: 'list', target: 'usage-history-list', title: 'What was taken out', body: 'Tap a year, a month and a day, then the category and the item. Each line says the item, how many, the day and the reason. Choose Flat list to see every line, newest first.' }),
   ],
 };
@@ -110,14 +112,15 @@ export const pricesAndStockPage: Tour = {
 export const itemPage: Tour = {
   id: 'page-item',
   // Version 2: Change, and the shop in use first (issue #1472).
-  version: 2,
+  // Version 3: the days are one button (issue #1507).
+  version: 3,
   audience: (me) => held(me, STOCK_READ),
   autoStart: false,
   page: '/staff/retail/items/$productId',
   steps: [
     retail({ id: 'change', target: 'item-change', needs: ['retail.catalogue.manage'], optional: true, title: 'Change it here', body: 'Tap Change for the quantity at your shop, the name or the selling price.' }),
     retail({ id: 'shops', target: 'item-page-shops', title: 'In stock in each shop', body: 'Your shop is first. The others are under it, one line each.' }),
-    retail({ id: 'filters', target: 'item-page-filters', title: 'Narrow the list', body: 'Choose one shop, or the first and last day, to see only those movements.' }),
+    retail({ id: 'filters', target: 'item-page-filters', title: 'Narrow the list', body: 'Choose one shop, or tap Every day to choose the days, to see only those movements.' }),
     retail({ id: 'moves', target: 'item-page-moves', title: 'Check the count', body: 'Every delivery, sale, move, use, damage and count, newest first. Each line shows what the shop held just after it.' }),
   ],
 };
@@ -189,7 +192,8 @@ export const valuationPage: Tour = {
 export const profitPage: Tour = {
   id: 'page-profit',
   // Version 2 follows the glossary: Buy stock, Count stock, Customers who owe and the other plain words (issue #547).
-  version: 2,
+  // Version 3: the days are one button beside the title (issue #1507).
+  version: 3,
   audience: (me) => held(me, PROFIT),
   autoStart: false,
   page: '/staff/retail/profit',
@@ -216,7 +220,8 @@ export const eveningReportPage: Tour = {
 
 export const salesAnalysisPage: Tour = {
   id: 'page-sales-analysis',
-  version: 1,
+  // Version 2: the days are one button beside the title (issue #1507).
+  version: 2,
   audience: (me) => held(me, SALES_READ),
   autoStart: false,
   page: '/staff/retail/sales-analysis',
@@ -229,7 +234,8 @@ export const salesAnalysisPage: Tour = {
 
 export const marginsPage: Tour = {
   id: 'page-margins',
-  version: 1,
+  // Version 2: the days are one button beside the title (issue #1507).
+  version: 2,
   audience: (me) => held(me, PROFIT),
   autoStart: false,
   page: '/staff/retail/margins',
@@ -244,7 +250,8 @@ export const stockHealthPage: Tour = {
   id: 'page-stock-health',
   // Version 2 added the slow movers step (issue #414), version 3 the why-low step (issue #412), version 4 the damage and use
   // share for owners (issue #822).
-  version: 4,
+  // Version 5: the days are one button, beside the part they are for (issue #1507).
+  version: 5,
   audience: (me) => held(me, STOCK_READ),
   autoStart: false,
   page: '/staff/retail/stock-health',
@@ -263,7 +270,8 @@ export const stockHealthPage: Tour = {
 export const creditControlPage: Tour = {
   id: 'page-credit-control',
   // Version 2 follows the glossary: Buy stock, Count stock, Customers who owe and the other plain words (issue #547).
-  version: 2,
+  // Version 3: the days are one button, beside the part they are for (issue #1507).
+  version: 3,
   audience: (me) => held(me, SALES_READ),
   autoStart: false,
   page: '/staff/retail/credit-control',
@@ -278,7 +286,8 @@ export const evaluationPage: Tour = {
   id: 'page-evaluation',
   // Version 2: the cards first, the detail closed under them (issue #1248). Version 3: the profit drill under the cards (issue #1255).
   // Version 4: Explain this and Where money is leaking (issue #1152, ADR-195).
-  version: 4,
+  // Version 5: the days are one button beside the title (issue #1507).
+  version: 5,
   audience: (me) => held(me, PROFIT),
   autoStart: false,
   page: '/staff/retail/evaluation',

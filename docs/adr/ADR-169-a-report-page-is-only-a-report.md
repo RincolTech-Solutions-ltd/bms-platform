@@ -76,7 +76,7 @@ lists had no Group by, so a person could not reorder them, and ADR-168 noted tha
    Back button, a breadcrumb over two lines, Start again and a search box. Now the same shared pieces draw, on the Expenses
    report, Expenses, Savings, Banking, Cash withdrawals, Advances, All sales and Past purchases (and Past usage and the grouped
    stock list, which use them too):
-   - **The period is one row**, at the top as before: the `PeriodPicker`'s Segmented reads Today, Week, Month, Custom (a screen
+   - **The period is one row** (since ADR-230 the days button beside the title, the icon buttons after it), at the top as before: the `PeriodPicker`'s Segmented reads Today, Week, Month, Custom (a screen
      reader hears "This week" and "This month"), in one row of four 48px targets 8px apart at every phone width; only a picker
      squeezed into a narrow column falls back to two by two. The days in words are the line under it.
    - **The report's controls are small icon buttons at the right end of that days line** (`ReportTool`, `.report-tool`, 48 by
