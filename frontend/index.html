@@ -23,6 +23,11 @@
   </head>
   <body>
     <div id="root"></div>
+    <!-- Shown only while the app loads again for a new version (theme-init.js marks it, src/app/update-cover.ts takes it away). -->
+    <div id="update-cover" class="update-cover" role="status" hidden>
+      <img src="/icon.svg" alt="" width="72" height="72" />
+      <p>Updating the app…</p>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
