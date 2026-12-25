@@ -13,7 +13,7 @@ import { Gate, Problem, money, useBranchName, useBranchView, useIsPhone } from '
 import { Hint } from '../../../app/ui/Hint';
 import { ListFilter } from '../../../app/ui/ListHeader';
 import { ReportToolsSlot } from '../../../app/ui/PeriodPicker';
-import { NothingIn, PeriodButton } from '../../../app/ui/ReportHead';
+import { NothingIn, usePeriodButton } from '../../../app/ui/ReportHead';
 import { useRemembered, useReportDays } from './remembered';
 import { ExportButton } from '../../../app/ui/ExportButton';
 import { Amounts } from '../../../components/Amounts';
@@ -235,7 +235,8 @@ export function StockHealthPage() {
     </>
   );
   // The days choose only what was used, damaged and found missing, so their button stands there, not over the list.
-  const daysButton = <PeriodButton from={from} to={to} onChange={days.set} named={days.name} maxDays={MAX_RANGE_DAYS} tour="health-range" />;
+  // The button moves there when the report arrives; its sheet is drawn once, below, so it stays open with the days typed.
+  const daysButton = usePeriodButton({ from, to, onChange: days.set, named: days.name, maxDays: MAX_RANGE_DAYS, tour: 'health-range' });
   const head = !phone ? <ReportToolsSlot /> : <ListFilter tour="health-buy" on={Number(lead !== 14) + Number(cover !== 30) + Number(top !== 10)} done="Show the stock" onClear={() => { setLead(14); setCover(30); setTop(10); }}>{choices}</ListFilter>;
   return (
     <Gate screen="stockHealth" title="Stock health" head={head}>
@@ -244,10 +245,11 @@ export function StockHealthPage() {
       <div data-tour="health-results">
       {report.isPending && !problem && <SkeletonList label="Loading stock health" />}
       {/* The days stand by the part they are for; with no report they stand here, so other days can still be chosen. */}
-      {!report.data && <div className="rh-row">{daysButton}</div>}
+      {!report.data && <div className="rh-row">{daysButton.button}</div>}
       <Problem error={report.error} />
-      {report.data && <StockHealthView data={report.data} nameOf={nameOf} range={{ from, to }} days={daysButton} />}
+      {report.data && <StockHealthView data={report.data} nameOf={nameOf} range={{ from, to }} days={daysButton.button} />}
       </div>
+      {daysButton.sheets}
       <DamageShareSection nameOf={nameOf} />
     </Gate>
   );

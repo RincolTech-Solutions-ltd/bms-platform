@@ -128,6 +128,8 @@ export function writeParams(changes: Record<string, string | null>, push: boolea
     const key = randomKey();
     const index = typeof state.__TSR_index === 'number' ? state.__TSR_index + 1 : 1;
     window.history.replaceState({ key, __TSR_key: key, __TSR_index: index, ...tag }, '', href);
+    // What was written under the overlay is still owed to the step under it, however many Backs away it is now.
+    if (underOverlay?.step !== undefined && underOverlay.step === stepKey(state)) owed.set(underOverlay.step, { path: underOverlay.path, changes: underOverlay.changes });
     underOverlay = null;
   } else if (push) {
     const key = randomKey();
@@ -156,6 +158,13 @@ export function writeParams(changes: Record<string, string | null>, push: boolea
  * step of the same screen that Back reaches later (a sheet closed by a navigation, with no popstate of its own).
  */
 let underOverlay: { depth: number; path: string; step: string | undefined; changes: Record<string, string | null> } | null = null;
+
+/**
+ * The changes owed to a step whose overlay's place a view took (issue #1507): All sales wrote its levels while the tour's card was
+ * open, a shop was tapped there, and the Back to that step found the address without them and showed the days instead. By the key
+ * of the step, so each is written into that very step when the history lands on it, once.
+ */
+const owed = new Map<string, { path: string; changes: Record<string, string | null> }>();
 
 /** The router's key of a history step: an overlay's step carries the key of the step it opened over. */
 const stepKey = (state: unknown): string | undefined => {
@@ -314,6 +323,12 @@ if (typeof window !== 'undefined') {
     else if (kept && overlayDepth() < kept.depth) {
       underOverlay = null;
       writeParams(kept.changes, false);
+    }
+    const at = stepKey(window.history.state);
+    const due = at === undefined ? undefined : owed.get(at);
+    if (at !== undefined && due && overlayDepth() === 0) {
+      owed.delete(at);
+      if (due.path === window.location.pathname) writeParams(due.changes, false);
     }
   });
 }

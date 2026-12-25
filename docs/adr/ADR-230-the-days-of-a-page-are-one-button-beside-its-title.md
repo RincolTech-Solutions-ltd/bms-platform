@@ -21,9 +21,16 @@ chosen anything. A person had to learn four ways to ask one question.
 3. **Beside its part, when the days are only for one part**: the payments of Credit control, the goods used and damaged of Stock health,
    the movements of an item, the statement of a customer. While such a report is loading or could not be read, its button stands at the top
    of the results, so other days can always be chosen.
+   The button moves when the report arrives, but its sheets are drawn once by the page (`usePeriodButton`), so a sheet a person has open
+   stays open with the days typed.
 4. **Nothing a page counts has changed.** Each page opens on the days it opened on, a choice kept by its name still follows today, and an
    address with days in it still opens on them.
-5. **Choices of one page** (Last 90 days and Last 12 months on Insights) are more rows in the same list (`extra`).
+   Limits are as they were: 366 days where the server has that limit, and no last day on a supplier statement (`openEnd`), since a bill can
+   carry a later date.
+5. **Days written into the address while the sheet is open** go into the page's own history step (`useAddress().go` through `writeParams`),
+   never only into the sheet's, so one Back leaves the page and a reload shows the days chosen. A change owed to a step whose sheet a view
+   replaced is kept until the history lands on that step again (`app/back.tsx`).
+6. **Choices of one page** (Last 90 days and Last 12 months on Insights) are more rows in the same list (`extra`).
 
 Home and a seller's own figures keep their row of ranges (`RangePicker`): the server adds up those ranges by their names, All among them, and
 the Home page is being drawn again in issue #1511.

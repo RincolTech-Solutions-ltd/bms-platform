@@ -31,6 +31,7 @@ vi.mock('../../api/operator', async (original) => {
 
 const { Insights } = await import('../../areas/staff/insights/page');
 const { AddonPriceSection } = await import('../../areas/platform/addon');
+const { OrdersReportPage } = await import('../../areas/staff/retail/orders-report');
 const { SupplierStatementPage } = await import('../../areas/staff/retail/supplier-statement');
 const { BillFormView } = await import('../../areas/staff/retail/supplier-bill-new');
 const { LandedFormView } = await import('../../areas/staff/retail/landed-cost-new');
@@ -101,6 +102,30 @@ describe('the screens on the shared date fields (#988)', () => {
     window.history.replaceState(null, '', '/');
   });
 
+  it('insights: Back to Last 12 months says so on the button again (review of #1531)', async () => {
+    window.history.replaceState({ __TSR_index: 0 }, '', '/staff/insights');
+    await shell(<Insights />, '/staff/insights', { ...ADMIN, permissions: [...(ADMIN.permissions ?? []), 'lending.insights.read'] } as Me);
+    await screen.findByRole('button', { name: 'Days: This month' });
+    for (const words of ['Last 12 months', 'Last 30 days']) {
+      takeDays(words);
+      expect(screen.getByRole('button', { name: `Days: ${words}` })).toBeTruthy();
+      await new Promise((r) => setTimeout(r, 400));
+    }
+    window.history.back();
+    await screen.findByRole('button', { name: 'Days: Last 12 months' });
+    window.history.replaceState(null, '', '/');
+    localStorage.clear();
+  });
+
+  it('orders report: at most 366 days, as the server takes, said in the sheet (review of #1531)', async () => {
+    Object.assign(retail, createMockRetail());
+    await shell(<OrdersReportPage />, '/staff/retail/orders-report');
+    const sheet = otherDays();
+    fireEvent.change(input('From', sheet), { target: { value: '2024-01-01' } });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Show these days' }));
+    expect(within(sheet).getByText('Choose at most 366 days.')).toBeTruthy();
+  });
+
   it('supplier statement: opens on the last 90 days with nothing to fill in, and asks for the days chosen (#1507)', async () => {
     const statement = vi.fn(async () => ({ supplier_id: SUPPLIER, supplier_name: 'Test Supplier 01', from: '', to: '', opening_minor: 0, closing_minor: 0, lines: [] }));
     Object.assign(retail, createMockRetail(), { supplierStatement: statement });
@@ -117,6 +142,12 @@ describe('the screens on the shared date fields (#988)', () => {
     fireEvent.change(input('From', sheet), { target: { value: '2026-09-01' } });
     fireEvent.click(within(sheet).getByRole('button', { name: 'Show these days' }));
     await waitFor(() => expect(statement).toHaveBeenLastCalledWith(SUPPLIER, { from: '2026-09-01', to: '2026-09-30' }));
+    // No last day, as before: a bill can carry a date after today.
+    const again = otherDays(label);
+    expect(limits(input('To', again)).max).toBeNull();
+    fireEvent.change(input('To', again), { target: { value: '2099-01-31' } });
+    fireEvent.click(within(again).getByRole('button', { name: 'Show these days' }));
+    await waitFor(() => expect(statement).toHaveBeenLastCalledWith(SUPPLIER, { from: '2026-09-01', to: '2099-01-31' }));
   });
 
   it('platform add-on: Starts on keeps no limit and is sent as effective_from', async () => {

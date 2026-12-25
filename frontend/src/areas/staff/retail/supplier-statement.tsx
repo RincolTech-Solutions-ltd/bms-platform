@@ -76,7 +76,7 @@ export function SupplierStatementPage() {
   useSaysCovers(statement.data?.covers);
   const name = statement.data?.supplier_name ?? '';
   return (
-    <Gate screen="supplierPayables" title={name ? `${WORDS.supplierStatement}: ${name}` : WORDS.supplierStatement} head={<PeriodButton from={from} to={to} label="Days of the statement" tour="supplier-statement-dates" onChange={(next) => { setFrom(next.from); setTo(next.to); }} />}>
+    <Gate screen="supplierPayables" title={name ? `${WORDS.supplierStatement}: ${name}` : WORDS.supplierStatement} head={<PeriodButton from={from} to={to} openEnd label="Days of the statement" tour="supplier-statement-dates" onChange={(next) => { setFrom(next.from); setTo(next.to); }} />}>
       <p className="cluster" data-tour="supplier-statement-links">
         <Link className="btn btn-sm" to="/staff/retail/supplier-payments/new" search={{ supplier: supplierId } as never}>Pay this supplier</Link>
         <Link className="btn btn-sm" to="/staff/retail/supplier-payables">{WORDS.whatIOweSuppliers}</Link>
