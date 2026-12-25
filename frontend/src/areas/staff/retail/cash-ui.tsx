@@ -10,7 +10,7 @@ import { Hint } from '../../../app/ui/Hint';
 import { DateField as DayField } from '../../../app/ui/DateField';
 import { useSavePress } from '../../../app/ui/save-press';
 import { showDate } from './maths';
-import { MIN_DATE_REASON, RECENT_DAYS, allCashGroup, cashGroups, entryDate, enteredBy, recordsWord, rowsIn, savedFor, voidLandsOn, voidOffered, type CashFigures, type CashGroup, type EntryDate } from './cash-state';
+import { MIN_DATE_REASON, RECENT_DAYS, allCashGroup, cashGroups, entryDate, recordsWord, rowsIn, savedFor, voidLandsOn, type CashFigures, type CashGroup, type EntryDate } from './cash-state';
 import { newIdempotencyKey } from './idempotency';
 import { ReasonField, reasonGiven, useChangeReasons } from './change-reasons';
 import { ListChain, ListGroupBy, useListView, type ListExport, type RowFigures, type TreeKind } from './list-chain';
@@ -19,6 +19,8 @@ import { ALL_KEY } from './drill-ui';
 import { BACKDATE, CASHBOOK_VOID, branchesWhere, holds, holdsAt } from './permissions';
 import { periodTitle } from './sales-grouped-state';
 import { Money, Problem, useBranchName, useBranchView } from './ui';
+import { FoldedRow } from '../../../app/ui/FoldedRow';
+import { Card, RowList } from '../../../app/ui/ListRow';
 import { PageDays } from '../../../app/ui/ReportHead';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 
@@ -181,9 +183,10 @@ export function Warnings({ words }: { words: string[] }) {
  * Voids a record with a reason (FR-RET-28). One Idempotency-Key per attempt: a retry after a lost
  * answer reuses it, and changing the reason starts a fresh one.
  */
-export function VoidAction({ what, run, onVoided, day, landsOn, from }: { what: string; run: (reason: string, key: string) => Promise<unknown>; onVoided?: () => void; day?: string; landsOn?: string; from?: string }) {
+export function VoidAction({ what, run, onVoided, day, landsOn, from, onClose }: { what: string; run: (reason: string, key: string) => Promise<unknown>; onVoided?: () => void; day?: string; landsOn?: string; from?: string; /** In a folded row (VoidRow) the question is asked at once, and this folds it again. */ onClose?: () => void }) {
   const queryClient = useQueryClient();
-  const [open, setOpen] = useState(false);
+  const [asking, setOpen] = useState(false);
+  const open = asking || onClose !== undefined;
   const [reason, setReason] = useState('');
   const asked = useChangeReasons();
   const key = useRef(newIdempotencyKey());
@@ -195,6 +198,7 @@ export function VoidAction({ what, run, onVoided, day, landsOn, from }: { what: 
       key.current = newIdempotencyKey();
       setOpen(false);
       setReason('');
+      onClose?.();
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
       onVoided?.();
     },
@@ -222,11 +226,20 @@ export function VoidAction({ what, run, onVoided, day, landsOn, from }: { what: 
         <BusyButton busy={void_.isPending} type="submit" className="btn-sm" disabled={!reasonGiven(asked, reason.trim() !== '')}>
           Confirm void
         </BusyButton>
-        <button type="button" className="btn-sm" onClick={() => { setOpen(false); setReason(''); void_.reset(); }}>
+        <button type="button" className="btn-sm" onClick={() => { setOpen(false); setReason(''); void_.reset(); onClose?.(); }}>
           Keep it
         </button>
       </div>
     </form>
+  );
+}
+
+/** Void as a folded row at the end of the record it takes back (issue #1513): never a button on a list. */
+export function VoidRow(props: Omit<Parameters<typeof VoidAction>[0], 'onClose'>) {
+  return (
+    <FoldedRow label={`Void this ${props.what}`} tour="record-void">
+      {(close) => <OnlineOnly what={`Voiding this ${props.what}`}><VoidAction {...props} onClose={close} /></OnlineOnly>}
+    </FoldedRow>
   );
 }
 
@@ -245,7 +258,7 @@ export function useMayVoid(): (branchId: string | undefined) => boolean {
   return (branchId) => holds(me, CASHBOOK_VOID) && branchesWhere(me, CASHBOOK_VOID).some((b) => b.id === branchId);
 }
 
-interface RecordLike { id?: string; branch_id?: string; business_date?: string; void_lands_on?: string; voided?: boolean; void_reason?: string; historical?: boolean; by_name?: string; at?: string }
+export interface RecordLike { id?: string; branch_id?: string; business_date?: string; void_lands_on?: string; voided?: boolean; void_reason?: string; historical?: boolean; by_name?: string; at?: string }
 
 /** A group's name: the period in words for a year, month or day, the shop, category or item name otherwise. */
 const cashTitle = (level: CashLevel, g: CashGroup) => (level === 'year' || level === 'month' || level === 'day' ? periodTitle(level, g.key) : g.label);
@@ -310,19 +323,14 @@ export function cashExport(key: string, what: string, scope: string[] | undefine
  * shop left out when one is chosen at the top), with a total at every level (issue #816, as the owner's old app did), in the group tree of the
  * sales, stock and restocks lists. `range` is the period chosen above the list (issue #1139): only the years, months and days in
  * it are drawn, and every count and total is for it alone, even for a row the list was handed from outside it. The totals are
- * summed from the very rows the list holds (the cash book lists are not paged); voided records are counted apart. Each row is
- * drawn by `renderRow`; below it come who entered it, an imported or voided label and, for a holder of retail.cashbook.void in
- * that shop, the Void action when `voidWith` is given.
+ * summed from the very rows the list holds (the cash book lists are not paged); voided records are counted apart. Each record is
+ * one row, drawn by `renderRow`, that opens it (CashRecords, issue #1513).
  */
-export function RecordsByShop<T extends RecordLike>({ rows, empty, what, renderRow, voidWith, onVoided, actions, list, levels = CASH_ORDER, known, figures = {}, totalWord, range, fromTop = false, exporting }: {
+export function RecordsByShop<T extends RecordLike>({ rows, empty, what, renderRow, list, levels = CASH_ORDER, known, figures = {}, totalWord, range, fromTop = false, exporting, first }: {
   rows: T[];
   empty: string;
   what: string;
   renderRow: (row: T) => ReactNode;
-  voidWith?: (row: T, reason: string, key: string) => Promise<unknown>;
-  onVoided?: () => void;
-  /** The row's own buttons in place of Void (issue #830: Edit and Delete on an expense), given whether the row may be voided here. */
-  actions?: (row: T, mayVoid: boolean) => ReactNode;
   /** Which list this is, so each keeps what was open apart. */
   list: CashList;
   /** The usual order, the one a new person starts with (and "Use the usual order" goes back to). */
@@ -342,6 +350,8 @@ export function RecordsByShop<T extends RecordLike>({ rows, empty, what, renderR
   fromTop?: boolean;
   /** Issue #1243 (ADR-196): the list's Export, fed the level and selection on screen. */
   exporting?: ListExport<CashLevel>;
+  /** The list's own way of listing, the first choice of Group by (Day by day, issue #1513). */
+  first?: { label: string; on: boolean; onPick: () => void };
 }) {
   const shopName = useBranchName();
   const { me } = useStaff();
@@ -358,15 +368,14 @@ export function RecordsByShop<T extends RecordLike>({ rows, empty, what, renderR
   // opens its newest groups again instead of keeping the paths of rows no longer there. A report opened from the top keeps
   // its place across new records (the address and the remembered place hold it), and starts again with a new period.
   const newest = `${shown.join(',')}|${fromTop ? `top:${within.from ?? ''}:${within.to ?? ''}` : [...startOpen(rows, shown, figures, shopName, within).keys()].at(-1)}`;
-  return <RecordsTree key={newest} rows={rows} empty={empty} what={what} renderRow={renderRow} voidWith={voidWith} onVoided={onVoided} actions={actions} list={list} chain={chain} levels={shown} usual={levels} offered={offered} onChain={setChain} figures={figures} totalWord={totalWord} within={within} fromTop={fromTop} exporting={exporting} />;
+  return <RecordsTree key={newest} rows={rows} empty={empty} what={what} renderRow={renderRow} list={list} chain={chain} levels={shown} usual={levels} offered={offered} onChain={setChain} figures={figures} totalWord={totalWord} within={within} fromTop={fromTop} exporting={exporting} first={first} />;
 }
 
-function RecordsTree<T extends RecordLike>({ rows, empty, what, renderRow, voidWith, onVoided, actions, list, chain, levels, usual, offered, onChain, figures, totalWord, within, fromTop, exporting }: Parameters<typeof RecordsByShop<T>>[0] & {
+function RecordsTree<T extends RecordLike>({ rows, empty, what, renderRow, list, chain, levels, usual, offered, onChain, figures, totalWord, within, fromTop, exporting, first }: Parameters<typeof RecordsByShop<T>>[0] & {
   chain: CashLevel[]; levels: readonly CashLevel[]; usual: readonly CashLevel[]; offered: readonly CashLevel[]; onChain: (next: CashLevel[]) => void; figures: CashFigures<T>; within: ListSelection;
 }) {
   const { me } = useStaff();
   const shopName = useBranchName();
-  const mayVoidIn = useMayVoid();
   // One shop chosen at the top: the shop level is neither drawn nor listed in Group by (it stays in the stored order).
   const oneShop = useBranchView().branchId !== null;
   // Issue #1075: a path in the address (a reload, Back from a record) opens again only while it still names groups of these rows.
@@ -388,7 +397,6 @@ function RecordsTree<T extends RecordLike>({ rows, empty, what, renderRow, voidW
   // drawn, and a place checked against the whole chain was always thrown away). This tree is keyed by the order, so a new order
   // is a fresh tree that opens at its own start.
   const view = useListView<CashLevel>(listUser(me), list, chain, chain, fromTop ? undefined : () => startOpen(rows, [...levels], figures, shopName, within), namesRows, levels);
-  const mayVoid = (row: T) => mayVoidIn(row.branch_id);
   const kind: TreeKind<CashLevel, CashGroup> = {
     name: `cash-${list}`,
     plurals: CASH_PLURALS,
@@ -406,28 +414,11 @@ function RecordsTree<T extends RecordLike>({ rows, empty, what, renderRow, voidW
     <>
     {/* Group by on the period's days line (issue #1142; issue #1159: a small icon opening a sheet): a new order is stored and closes everything (useListView), and the parent's new
         key draws a fresh tree that opens at the start of that order. */}
-    <ListGroupBy chain={chain} order={offered} usual={usual} names={CASH_NAMES} hidden={oneShop ? ['branch'] : []} onChange={(next) => { view.setChain(next); onChain(next); }} />
+    <ListGroupBy chain={chain} order={offered} usual={usual} names={CASH_NAMES} hidden={oneShop ? ['branch'] : []} first={first} onChange={(next) => { view.setChain(next); onChain(next); }} />
     <ListChain<CashLevel, CashGroup>
       exporting={exporting}
       kind={kind} filterKey={list} chain={[...levels]} enabled view={view} rootLabel="All records" range={within}
-      renderRows={(sel) => (
-        <ul style={{ listStyle: 'none', padding: 0 }}>
-          {rowsIn(rows, sel, figures).map((row) => (
-            <li key={row.id} className="rt-card">
-              {renderRow(row)}
-              <p className="hint">
-                {enteredBy(row.by_name, row.at)}
-                {row.historical && <> <ImportedBadge /></>}
-                {row.voided && <> <span className="badge badge-warning">Voided</span>{row.void_reason ? ` because: ${row.void_reason}` : ''}</>}
-              </p>
-              {voidWith && voidOffered(row, mayVoid(row)) && (
-                <VoidAction what={what} run={(reason, key) => voidWith(row, reason, key)} onVoided={onVoided} day={row.business_date} landsOn={row.void_lands_on} />
-              )}
-              {actions?.(row, voidOffered(row, mayVoid(row)))}
-            </li>
-          ))}
-        </ul>
-      )}
+      renderRows={(sel) => <Card><RowList label="Records">{rowsIn(rows, sel, figures).map(renderRow)}</RowList></Card>}
     />
     </>
   );

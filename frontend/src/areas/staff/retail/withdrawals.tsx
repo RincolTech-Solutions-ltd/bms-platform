@@ -3,8 +3,9 @@ import { createLazyRoute } from '@tanstack/react-router';
 import { useState } from 'react';
 import { businessToday, retail, type Withdrawal } from '../../../api/retail';
 import { useStaff } from '../context';
-import { amountOrNull, dateFields, warningWords } from './cash-state';
-import { cashExport, DateField, RecordsByShop, Saved, Warnings, WindowFields, useEntryDate, useLeftBox, useLeave, useReadScope, useSavedFor, useWindow } from './cash-ui';
+import { amountOrNull, dateFields, voidOffered, warningWords } from './cash-state';
+import { cashExport, DateField, Saved, VoidRow, Warnings, useEntryDate, useLeftBox, useLeave, useMayVoid, useReadScope, useSavedFor } from './cash-ui';
+import { CashRecords, useCashDays } from './cash-records';
 import { usePersistedDraft } from './idempotency';
 import { CASHBOOK_READ, holds, needsOf } from './permissions';
 import { AddButton, BranchLink, ScreenLink } from './screen-link';
@@ -12,6 +13,7 @@ import { useToast } from './toast';
 import { BranchRequired, Gate, Problem, money, useSingleBranch, buttonAmount } from './ui';
 import { showDate } from './transfers';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { FoldedRows } from '../../../app/ui/FoldedRow';
 import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
@@ -81,36 +83,30 @@ export function WithdrawalForm({ branchId, onSaved, onDone }: { branchId: string
 
 export function WithdrawalRecords({ onVoided }: { onVoided?: (message: string) => void }) {
   const scope = useReadScope();
-  const window = useWindow();
-  const rows = useQuery({
-    queryKey: ['retail', 'withdrawals', scope, window.from, window.to],
-    queryFn: () => retail.listWithdrawals({ branchIds: scope, ...window.query, includeVoided: true }),
+  const days = useCashDays('withdrawals');
+  const mayVoid = useMayVoid();
+  const query = useQuery({
+    queryKey: ['retail', 'withdrawals', scope, days.from, days.to],
+    queryFn: () => retail.listWithdrawals({ branchIds: scope, from: days.from, to: days.to, includeVoided: true }),
   });
   return (
     <section aria-label="Withdrawal records" data-tour="withdrawal-records">
-      <WindowFields window={window} />
-      {rows.isError && <Problem error={rows.error} />}
-      {rows.isPending && <p className="loading">Loading</p>}
-      {rows.data && (
-        <RecordsByShop
-          rows={rows.data}
-          empty="No cash withdrawn in this period."
-          what="withdrawal"
-          list="withdrawals"
-          exporting={cashExport('retail.export.withdrawals', 'the withdrawals on screen', scope)}
-          range={window.query}
-          figures={{ amount: (r) => r.amount_minor }}
-          totalWord="Withdrawn"
-          voidWith={(row, reason, key) => retail.voidWithdrawal(row.id ?? '', reason, key)}
-          onVoided={() => onVoided?.('Withdrawal voided.')}
-          renderRow={(row) => (
-            <>
-              <strong>{showDate(row.business_date)}</strong> <span className="muted"><Amounts>{money(row.amount_minor ?? 0)}</Amounts></span>
-              {row.purpose && <><br />{row.purpose}</>}
-            </>
-          )}
-        />
-      )}
+      <CashRecords
+        query={query}
+        days={days}
+        list="withdrawals"
+        what="withdrawal"
+        totalWord="Withdrawn"
+        empty="No cash withdrawn in these days."
+        exporting={cashExport('retail.export.withdrawals', 'the withdrawals on screen', scope)}
+        figures={{ amount: (r) => r.amount_minor }}
+        words={(row) => ({ title: row.purpose || 'Cash withdrawn', about: [row.by_name && `by ${row.by_name}`] })}
+        record={(row) => voidOffered(row, mayVoid(row.branch_id)) && (
+          <FoldedRows label="Change this withdrawal">
+            <VoidRow what="withdrawal" run={(reason, key) => retail.voidWithdrawal(row.id ?? '', reason, key)} onVoided={() => onVoided?.('Withdrawal voided.')} day={row.business_date} landsOn={row.void_lands_on} />
+          </FoldedRows>
+        )}
+      />
     </section>
   );
 }
