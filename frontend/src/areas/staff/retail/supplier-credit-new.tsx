@@ -157,16 +157,18 @@ export function SupplierCreditNewPage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const params = useSearch({ strict: false }) as { bill?: string };
-  const { key, draft, setDraft, finish, discard } = usePersistedDraft<CreditForm>(`supplier-credit:${me.user_id ?? ''}`, blankCredit(businessToday()));
-  // "Credit note" from an invoice arrives with the invoice chosen.
+  // "Credit note" from an invoice arrives with the invoice chosen. Each has a draft of its own (issue #1563).
   const wanted = typeof params.bill === 'string' ? params.bill : '';
+  const { key, draft, setDraft, finish, discard } = usePersistedDraft<CreditForm>(`supplier-credit:${me.user_id ?? ''}${wanted && `:${wanted}`}`, blankCredit(businessToday()));
   const applied = useRef('');
   useEffect(() => {
     if (wanted && applied.current !== wanted) {
       applied.current = wanted;
+      // Another invoice was picked by hand the last time: that note and its key are not this one's.
+      if (draft.billId !== '' && draft.billId !== wanted) discard();
       setDraft((d) => (d.billId === wanted ? d : { ...d, billId: wanted, lines: [], total: '' }));
     }
-  }, [wanted, setDraft]);
+  }, [wanted, draft.billId, setDraft, discard]);
   const billId = draft.billId;
   const bill = useQuery({ queryKey: ['retail', 'supplier-bill', billId], queryFn: () => retail.getSupplierBill(billId), enabled: billId !== '' });
   // What earlier credit notes that stand have taken from each line, so the limits shown are the real ones.

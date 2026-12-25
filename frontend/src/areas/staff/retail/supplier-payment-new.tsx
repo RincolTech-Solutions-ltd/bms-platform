@@ -144,16 +144,18 @@ export function SupplierPaymentNewPage() {
   const params = useSearch({ strict: false }) as { supplier?: string };
   const branches = branchesWhere(me, PAYABLE_MANAGE).filter((b) => b.id);
   const defaultBranch = branches.find((b) => b.id === branch)?.id ?? (branches.length === 1 ? (branches[0]?.id ?? '') : '');
-  const { key, draft, setDraft, finish, discard } = usePersistedDraft<PaymentForm>(`supplier-payment:${me.user_id ?? ''}`, blankPayment('', defaultBranch));
-  // "Pay this supplier" from the payables report or an invoice arrives with the supplier chosen.
+  // "Pay this supplier" from the payables report or an invoice arrives with the supplier chosen. Each has a draft of its own (issue #1565).
   const wanted = typeof params.supplier === 'string' ? params.supplier : '';
+  const { key, draft, setDraft, finish, discard } = usePersistedDraft<PaymentForm>(`supplier-payment:${me.user_id ?? ''}${wanted && `:${wanted}`}`, blankPayment('', defaultBranch));
   const applied = useRef('');
   useEffect(() => {
     if (wanted && applied.current !== wanted) {
       applied.current = wanted;
-      setDraft((d) => ({ ...d, supplierId: wanted, amounts: {} }));
+      // Another supplier was picked by hand the last time: that amount and its key are not this one's.
+      if (draft.supplierId !== '' && draft.supplierId !== wanted) discard();
+      setDraft((d) => (d.supplierId === wanted ? d : { ...d, supplierId: wanted, amounts: {} }));
     }
-  }, [wanted, setDraft]);
+  }, [wanted, draft.supplierId, setDraft, discard]);
   const suppliers = useSuppliers(draft.supplierId);
   const open = useQuery({ queryKey: ['retail', 'supplier-open-items', draft.supplierId], queryFn: () => retail.supplierOpenItems(draft.supplierId), enabled: draft.supplierId !== '' });
   // An untouched day is today, also past midnight, so what is owed is read again for it.

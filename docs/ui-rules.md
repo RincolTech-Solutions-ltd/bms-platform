@@ -761,3 +761,9 @@ back to what opened it.
     the other filters are behind Filter, and every other way to group the list is one choice of the Group by button.
     A record in a list is one row that opens it. What a person does most with an opened record stands right under its amount (Record payment,
     Share receipt); what is done now and then is a folded row at its end (`FoldedRow`), shown only to whoever may do it.
+
+## One page for each record (issue #1563)
+
+72. A page of one record is drawn anew for another record (ADR-239). The router does it for an id in the path, so a page needs no `key` for it.
+    A form that opens on a record named in the query is listed in `RECORD_IN_QUERY` (`app/record-pages.ts`), and a kept draft has the record in
+    its name. `record-pages.dom.test.tsx` holds it.

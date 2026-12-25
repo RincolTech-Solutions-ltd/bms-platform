@@ -1,4 +1,5 @@
 import { Outlet, createRootRoute, createRoute, createRouter, useRouterState } from '@tanstack/react-router';
+import { recordOf } from './record-pages';
 import { PLATFORM_BRAND, useShellBrand } from './branding';
 import { Landing } from './landing';
 import { RefreshButton } from './refresh-button';
@@ -184,7 +185,7 @@ const retailBranchPageRoute = retailScreen('/branches/$branchId', 'Branch').lazy
 const retailOrdersRoute = retailScreen('/orders', 'Orders').lazy(() => screenFile(import('../areas/staff/retail/orders')).then((m) => m.Route));
 const retailOrderRoute = retailScreen('/orders/$orderId', 'Order').lazy(() => screenFile(import('../areas/staff/retail/order')).then((m) => m.Route));
 const retailOrdersReportRoute = retailScreen('/orders-report', 'Delivery fees and cancellations').lazy(() => screenFile(import('../areas/staff/retail/orders-report')).then((m) => m.Route));
-const retailRestockRoute = retailScreen('/restock', WORDS.buyStock).lazy(() => screenFile(import('../areas/staff/retail/restock')).then((m) => m.Route));
+const retailRestockRoute = retailScreen('/restock', WORDS.buyStock, textParams('again', 'edit')).lazy(() => screenFile(import('../areas/staff/retail/restock')).then((m) => m.Route));
 const retailRestocksRoute = retailScreen('/restocks', WORDS.pastPurchases).lazy(() => screenFile(import('../areas/staff/retail/restocks')).then((m) => m.Route));
 // One purchase, opened from a supplier's deliveries (issue #820).
 const retailPurchaseRoute = retailScreen('/restocks/$purchaseId', 'Purchase').lazy(() => screenFile(import('../areas/staff/retail/restocks')).then((m) => m.PurchaseRoute));
@@ -294,7 +295,7 @@ const retailSupplierBillsRoute = retailScreen('/supplier-bills', 'Supplier invoi
 const retailSupplierBillNewRoute = retailScreen('/supplier-bills/new', 'New supplier invoice').lazy(() => screenFile(import('../areas/staff/retail/supplier-bill-new')).then((m) => m.Route));
 const retailSupplierBillRoute = retailScreen('/supplier-bills/$billId', 'Supplier invoice').lazy(() => screenFile(import('../areas/staff/retail/supplier-bills')).then((m) => m.DetailRoute));
 const retailSupplierPaymentsRoute = retailScreen('/supplier-payments', 'Supplier payments').lazy(() => screenFile(import('../areas/staff/retail/supplier-payments')).then((m) => m.Route));
-const retailSupplierPaymentNewRoute = retailScreen('/supplier-payments/new', WORDS.payASupplier).lazy(() => screenFile(import('../areas/staff/retail/supplier-payment-new')).then((m) => m.Route));
+const retailSupplierPaymentNewRoute = retailScreen('/supplier-payments/new', WORDS.payASupplier, textParams('supplier')).lazy(() => screenFile(import('../areas/staff/retail/supplier-payment-new')).then((m) => m.Route));
 const retailSupplierPaymentRoute = retailScreen('/supplier-payments/$paymentId', 'Supplier payment').lazy(() => screenFile(import('../areas/staff/retail/supplier-payments')).then((m) => m.DetailRoute));
 const retailSupplierPayablesRoute = retailScreen('/supplier-payables', WORDS.whatIOweSuppliers).lazy(() => screenFile(import('../areas/staff/retail/supplier-payables')).then((m) => m.Route));
 const retailSupplierStatementRoute = retailScreen('/suppliers/$supplierId/statement', WORDS.supplierStatement).lazy(() => screenFile(import('../areas/staff/retail/supplier-statement')).then((m) => m.Route));
@@ -303,7 +304,7 @@ const retailLandedCostsRoute = retailScreen('/landed-costs', 'Landed costs').laz
 const retailLandedCostNewRoute = retailScreen('/landed-costs/new', 'New landed cost').lazy(() => screenFile(import('../areas/staff/retail/landed-cost-new')).then((m) => m.Route));
 const retailLandedCostRoute = retailScreen('/landed-costs/$landedCostId', 'Landed cost').lazy(() => screenFile(import('../areas/staff/retail/landed-costs')).then((m) => m.DetailRoute));
 const retailSupplierCreditsRoute = retailScreen('/supplier-credits', 'Supplier credit notes').lazy(() => screenFile(import('../areas/staff/retail/supplier-credits')).then((m) => m.Route));
-const retailSupplierCreditNewRoute = retailScreen('/supplier-credits/new', 'New supplier credit note').lazy(() => screenFile(import('../areas/staff/retail/supplier-credit-new')).then((m) => m.Route));
+const retailSupplierCreditNewRoute = retailScreen('/supplier-credits/new', 'New supplier credit note', textParams('bill')).lazy(() => screenFile(import('../areas/staff/retail/supplier-credit-new')).then((m) => m.Route));
 const retailSupplierCreditRoute = retailScreen('/supplier-credits/$creditId', 'Supplier credit note').lazy(() => screenFile(import('../areas/staff/retail/supplier-credits')).then((m) => m.DetailRoute));
 
 // The living style page (#106): every component and illustration, for development builds and the
@@ -687,6 +688,8 @@ export const router = createRouter({
   ]),
   // A phone on the app from before a deploy reloads itself instead of showing the raw error.
   defaultErrorComponent: RouteError,
+  // Another record is another page, so no form stays open over it (ADR-239).
+  defaultRemountDeps: recordOf,
 });
 
 declare module '@tanstack/react-router' {
