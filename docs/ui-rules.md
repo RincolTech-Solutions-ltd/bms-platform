@@ -611,6 +611,10 @@ back to what opened it.
     the person's name first, then figures in columns under headings, the loan or account number small, a row that is one link. The
     screens beside a list stand under it on a phone, and its one action is the round button. A total over a list says what it
     covers as rule 54 has it. The same measures as rule 52 at 412 by 915 and 360 by 760: `layout/lender-lists.layout.test.ts`.
+    **A member's page opens on what they owe** (issue #1514, ADR-234): the server's sum for that member, what is late, the next payment with its
+    day; then their loans, savings and investments as rows. Its one main button takes a payment on a running loan, or starts what the member needs
+    next (`memberStep`). Who they are, the check of the details, next of kin and photos stand under that, beside it from 1200px. What could not be
+    read is said, never shown as nothing owed. `member-money.dom.test.tsx` and `layout/loan-pages.layout.test.ts`.
 
 ## A form never undoes a colleague's change (issue #1436)
 

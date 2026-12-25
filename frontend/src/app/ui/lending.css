@@ -748,8 +748,10 @@
   margin: 0;
 }
 
+/* The answer of the page, on a line of its own (issue #1514); one step under the display size, so the rows still start high. */
 .ll-total strong {
-  font-size: var(--text-base);
+  display: block;
+  font-size: var(--text-2xl);
   white-space: nowrap;
 }
 
@@ -789,4 +791,15 @@
 .mf-changed {
   margin: 0 0 var(--space-2);
   font-weight: var(--weight-semibold);
+}
+
+/* What a member owes, first on their page (issue #1514): an amount and its day each stay whole, and go on two lines where a large text
+   leaves no room for both. */
+.mb-owes .key-figure-row dd {
+  text-align: right;
+  white-space: normal;
+}
+
+.page-work > .ln-call {
+  margin-bottom: var(--space-4);
 }
