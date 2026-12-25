@@ -46,12 +46,13 @@ class StockRepository {
 
     /**
      * What a stock search matches (ADR-039): the code, the description and the category name; and the item's other names
-     * (ADR-201, issue #1286), ranked after them.
+     * (ADR-201, issue #1286), ranked after them. By the item rule of the phone's own search (issue #1548).
      */
     static final Search.Fields SEARCH = Search.Fields.of()
             .names("p.description", "c.name")
             .codes("p.code")
-            .secondary(RetailCatalogue.otherNames("p.id"));
+            .secondary(RetailCatalogue.otherNames("p.id"))
+            .wordStart();
 
     /**
      * Active products (inactive ones too when {@code includeInactive}, issue #342), with the branch balance; ordered by code,

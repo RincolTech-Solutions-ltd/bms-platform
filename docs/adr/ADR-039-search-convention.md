@@ -6,6 +6,8 @@ Proposed (issue #241; spec `docs/specs/search.md`). Builds on ADR-003 (row-level
 scope stay the only authority over which rows exist), ADR-009 (the PWA) and ADR-028 (indexes are
 measured and added in expand-only migrations). Chapter 7 section 7.6.1 holds the contract.
 
+Amended 2026-12-26 (issue #1548): lists of items follow the phone's own item rule instead of decisions 2 and 4; see decision 10.
+
 ## Context
 
 The owner requires search on all screens to be robust, comprehensive and realtime. The audit
@@ -89,6 +91,38 @@ matching lives, how a ranked order pages, and how a search stays inside what the
 9. **Parameter names stay.** `q` on the lending lists, `query` on the retail lists, `buyer` on the sales list,
    as the client and the contract already have them. Chapter 7 section 7.6.1 records the convention; renaming
    is not worth a breaking change.
+10. **Items follow one rule on the phone and the server (issue #1548).** The phone filters the item list it holds by the rule of
+   issues #1544 and #1546 (`itemFilter.ts`), and asked the server when it found nothing, which then matched letters anywhere. The
+   columns of an item list are now marked `Fields.wordStart()` and `Search` builds that rule in the database:
+   - A typed word matches only at the start of a word of the name, the category or another name: at the start of the text or after a
+     character that is neither a letter nor a digit. It is never looked for in the code.
+   - The whole code, its case folded and runs of spaces made one, always finds its item. The start of a code does so only when the
+     typed text has a digit or a dash.
+   - Order: the whole code (rank 0), a name that starts with the first word (1), its own name or category (2), the start of a code
+     (3), found only with another name (4). Inside a rank the list keeps its usual order, the code; the phone's held list is in name
+     order, so there the two can differ.
+   - The first 12 different words count, compared folded, and the rest of the text is ignored, on the phone and the server alike
+     (`Search.MAX_ITEM_WORDS`, `MAX_ITEM_WORDS`). Without a limit a text of 33 or more different words took over 5 s on names made for
+     it, since PostgreSQL keeps 32 patterns ready on a connection, and ten such searches together could hold every connection. The
+     words are PostgreSQL patterns (`~`) sent as parameters, with each character that means something in a pattern escaped, and folded
+     by `bms_fold`. A name kept with loose accents is composed first.
+   - The last digits of a code alone find nothing ("0007" does not find BLN-0007), nor do letters inside a word ("bulb" does not find
+     "Lightbulb"): that is the rule of issue #1544. The whole code, its start or a scan finds the item.
+   - A letter or a digit is what the database calls one (`[:alnum:]`); the phone uses `Alphabetic` and `Nd`, so a fraction or a raised
+     digit is neither on both sides and "inch" finds "½inch Pipe". What still differs, none of it seen in a shop's names: a capital
+     Greek sigma at the end of a word becomes the end form in the browser only, the Turkish capital I with a dot is lowered to two
+     characters there, a capital letter outside the folding table may be lowered by one side and not the other, and a letter of an
+     alphabet newer than the database's letter table counts on the phone only.
+   - One file of cases, `frontend/src/app/ui/itemFilter.cases.json`, is run against the phone's filter and against the database, so a
+     change on one side alone fails a test.
+
+   It is still a filter over the tenant's rows (decision 7): no migration and no index. A pattern costs more than `LIKE`: in CI
+   (`SearchScaleIT`, 6,000 items, through the API as `bms_app`) a search that finds nothing went from 10 to 27 ms and one of three
+   words from 17 to 45 ms, the second figures with two other names on every item, which the first had not; the slowest item search
+   took 57 ms. People, documents and other lists keep
+   decisions 2 and 4, where a part of a name or a number is what is typed. The "is this item here already?" hints of the item form
+   (`EntryChecksRepository`) stay wide on purpose: they must find a name written another way.
+   Typed text is now split at every kind of space and its loose accents are composed for every list, as the browser already did.
 
 ## Consequences
 

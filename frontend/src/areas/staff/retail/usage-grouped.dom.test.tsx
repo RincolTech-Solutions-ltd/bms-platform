@@ -173,7 +173,7 @@ describe('Past usage and damage grouped (issue #816)', () => {
     arrange(true);
     localStorage.setItem(`bms.listChain.usage.${admin.user_id}`, JSON.stringify(['branch', 'month', 'category']));
     render(show(admin));
-    fireEvent.change(screen.getByLabelText('Item (type part of its name or code)'), { target: { value: 'bulb' } });
+    fireEvent.change(screen.getByLabelText('Item (start of a word in its name, or its code)'), { target: { value: 'bulb' } });
     fireEvent.change(await screen.findByLabelText('Choose the item'), { target: { value: 'p1' } });
     fireEvent.click(screen.getByRole('radio', { name: 'Grouped' }));
     const shopA = await head(/^Test Branch A/);
