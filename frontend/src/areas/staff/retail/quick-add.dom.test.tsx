@@ -56,7 +56,8 @@ vi.mock('../../../api/retail', async (original) => {
 });
 
 const { ADD_CHOICE } = await import('../../../app/ui/PickerWithAdd');
-const { QuickAddForm, addedLine, pieceUnit, readLastGroup, refusedForCertain, shareMinor, sharesOf, writeLastGroup } = await import('./quick-add');
+const { QuickAddForm, addedLine, pieceUnit, readLastGroup, shareMinor, sharesOf, writeLastGroup } = await import('./quick-add');
+const { refusedForCertain } = await import('../../../offline/keep-entry');
 
 const owner = mockMe('admin');
 const branch = owner.branches?.[0];

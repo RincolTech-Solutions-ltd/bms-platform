@@ -137,7 +137,7 @@ export function AccountSummary({ account, canManage, busy, error, onSave, onRead
 export function ReceiptList({ items, canReverse, busy, error, nameOf, onReverse, more = false, waiting }: {
   items: readonly AccountPayment[];
   /** A reversal of this receipt is kept on the phone, not sent yet (issue #1055, review of #1057): it is not offered again. */
-  waiting?: (receiptId: string | undefined) => boolean;
+  waiting?: (receiptId: string | undefined) => 'kept' | 'sent' | undefined;
   /** Older payments exist: the last month's count is of the loaded ones only, so it says "so far" (issue #798). */
   more?: boolean;
   canReverse: (branchId: string | undefined) => boolean;
@@ -171,7 +171,7 @@ export function ReceiptList({ items, canReverse, busy, error, nameOf, onReverse,
             {r.allocation === 'manual' ? ' (chosen by hand)' : ''}
           </p>
           {r.status === 'reversed' && <p className="hint">Reversed: {r.reverse_reason}</p>}
-          {r.status !== 'reversed' && waiting?.(r.id) && <p className="hint" data-testid="reversal-waiting">Reversal saved on this phone. It is sent when the phone is back online.</p>}
+          {r.status !== 'reversed' && waiting?.(r.id) && <p className="hint" data-testid="reversal-waiting">{waiting(r.id) === 'sent' ? 'The reversal is sent. The payments are being loaded again.' : 'Reversal saved on this phone. It is sent when the phone is back online.'}</p>}
           {r.status !== 'reversed' && !waiting?.(r.id) && canReverse(r.branch_id) && reversing !== r.id && (
             <p><button type="button" className="btn-sm" onClick={() => { setReversing(r.id ?? null); setReason(''); }} aria-label={`Reverse payment ${r.receipt_no}`}>Reverse</button></p>
           )}
@@ -264,13 +264,17 @@ export function AccountScreen({ customerId, me }: { customerId: string; me: Retu
   // said under what is owed, since the balance the phone shows is the one it last loaded.
   const outbox = useOutbox();
   // A refused entry is not waiting (third review of #1057): it shows in the bar with Fix, and is not counted here.
-  const reversalWaits = (id: string | undefined) => notInRead(outbox, payments.dataUpdatedAt || undefined).some((i) => i.entry?.kind === 'payment-reversal' && i.entry.path === `/api/v1/retail/customers/${customerId}/payments/${id ?? ''}/reverse`);
+  // Kept, or sent and not in the list of payments yet: it is not offered again.
+  const reversalWaits = (id: string | undefined) => {
+    const found = notInRead(outbox, payments).find((i) => i.entry?.kind === 'payment-reversal' && i.entry.path === `/api/v1/retail/customers/${customerId}/payments/${id ?? ''}/reverse`);
+    return found && (found.state === 'sent' ? 'sent' as const : 'kept' as const);
+  };
   const account = useQuery({ queryKey: ['retail', 'account', customerId], queryFn: () => retail.customerAccount(customerId), enabled: allowed });
   const balance = useQuery({ queryKey: ['retail', 'account-balance', customerId], queryFn: () => retail.customerBalance(customerId), enabled: allowed });
   const owing = balance.data?.open_sales ?? [];
   const ids = owing.map((s) => s.sale_id);
   const keptPayments = keptForCustomer(keptEntries(outbox), customerId, ids);
-  const sentPayments = keptForCustomer(notInRead(outbox, balance.dataUpdatedAt || undefined), customerId, ids) - keptPayments;
+  const sentPayments = keptForCustomer(notInRead(outbox, balance), customerId, ids) - keptPayments;
   const payments = useInfiniteQuery({
     queryKey: ['retail', 'account-payments', customerId],
     queryFn: ({ pageParam }) => retail.listAccountPayments(customerId, pageParam ? { cursor: pageParam } : undefined),

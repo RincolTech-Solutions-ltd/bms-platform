@@ -70,6 +70,12 @@ export function restoreDraft<T>(name: string, draft: T, store: DraftStore | null
   return true;
 }
 
+/** The event a form hears when the key in `detail` is on the phone with another entry, so its own draft needs a new one. */
+const KEY_SPENT = 'retail-key-spent';
+export function spendKey(key: string): void {
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(KEY_SPENT, { detail: key }));
+}
+
 /** The form under `name` holds a draft with changes in this tab (kept beside the draft, whose shape stays as it was). */
 export function draftInProgress(name: string, store: DraftStore | null = tabStore()): boolean {
   try {
@@ -184,6 +190,15 @@ export function usePersistedDraft<T>(
     window.addEventListener(DRAFT_RESTORED, hear);
     return () => window.removeEventListener(DRAFT_RESTORED, hear);
   }, [store, name, blank]);
+  // Another entry went on the phone under this key: what is typed here goes on under a new one.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const hear = (e: Event) => {
+      if ((e as CustomEvent<string>).detail === current.current.key) setSaved((s) => ({ key: newIdempotencyKey(), draft: s.draft }));
+    };
+    window.addEventListener(KEY_SPENT, hear);
+    return () => window.removeEventListener(KEY_SPENT, hear);
+  }, []);
   const latest = useRef(saved.draft);
   latest.current = saved.draft;
   // The draft as it was finished, so a change that leaves it as it was starts nothing new.

@@ -11,7 +11,7 @@ import { Field, FieldsNeededNote, focusFirstMissing } from '../../../app/ui/Fiel
 import { useKeptRecords, useOffline, useOnline, useOutbox } from '../../../offline/offline-context';
 import { keptWords } from '../../../offline/entries';
 import { PHOTO_NOT_KEPT } from './quick-add';
-import { KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
+import { KeptOnPhone, NotSaved, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { formatMinor, parseMinor } from '../../../components/money';
 import { useCrumbLabel, useCrumbTail } from '../../../components/breadcrumbs';
@@ -379,6 +379,7 @@ function ProductFields({ product, live = product, edit, category: fixed, onSaved
       else onSaved(`${saved.description} added ${made !== undefined ? inSizes(made, options.sizes.length, options.colours.length) : `as ${saved.code}`}${withPackages(packages, units.data ?? [])}.${photoNote ? ` ${photoNote}` : ''}`, saved);
     },
     onError: (error) => {
+      if (error instanceof NotSaved) setClientRef(newIdempotencyKey());
       reloadIfStale(error, queryClient);
       const found = existingOf(error);
       if (found) setExists({ ...found, mayAddAnyway: found.mayAddAnyway && canAddAnyway });

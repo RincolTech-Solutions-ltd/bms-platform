@@ -28,7 +28,11 @@ const uid = me.user_id ?? '';
 const today = businessToday();
 setAccessToken('layout-token');
 
-const draft = (name: string, key: string, value: unknown) => sessionStorage.setItem(`retail-draft:${name}`, JSON.stringify({ key, draft: value }));
+const draft = (name: string, key: string, value: unknown) => {
+  sessionStorage.setItem(`retail-draft:${name}`, JSON.stringify({ key, draft: value }));
+  // Typed in, not only looked at: a payment form keeps nothing of a draft nobody changed (issue #1551).
+  sessionStorage.setItem(`retail-draft-busy:${name}`, '1');
+};
 draft(`advance:${uid}:${branch}`, 'k-advance-1055', { date: today, partyId: 'o-1055', takenById: '', principal: '50000', purpose: 'Test float' });
 draft(`repayment:${uid}:${branch}`, 'k-repayment-1055', { date: today, advanceId: 'a-1055', method: 'cash', amount: '20000' });
 draft(`sale-pay:${uid}:s-1055:part`, 'k-pay-1055', { amount: '1000', method: 'cash', paidOn: today });
@@ -75,7 +79,7 @@ createRoot(document.getElementById('root') as HTMLElement).render(
             <h1>Items</h1>
             <section id="price"><PriceForm product={soap} onSaved={() => undefined} onCancel={() => undefined} /></section>
             <h1>Sale</h1>
-            <section id="pay"><PaySaleAction sale={sale} /></section>
+            <section id="pay"><PaySaleAction sale={sale} read={{ data: undefined, dataUpdatedAt: 0 }} /></section>
           </main></div></div>
         </OfflineProvider>
       </StaffContext.Provider>

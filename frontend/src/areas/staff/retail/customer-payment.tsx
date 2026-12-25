@@ -16,9 +16,9 @@ import { branchLabel } from '../../../auth/branch';
 import { Amounts } from '../../../components/Amounts';
 import { parseMinor } from '../../../components/money';
 import { SkeletonList } from '../../../components/states';
-import { KeptOnPhone, OfflineFormNote, SentNotRead, isKept, useEntrySave } from '../../../offline/keep-entry';
+import { KeptOnPhone, OfflineFormNote, SentNotRead, isKept, refusedForCertain, useEntrySave } from '../../../offline/keep-entry';
 import { keptWords } from '../../../offline/entries';
-import { keptEntries, notInRead } from '../../../offline/kept-money';
+import { keptEntries, notInRead, type Read } from '../../../offline/kept-money';
 import { useOutbox } from '../../../offline/offline-context';
 import { NothingSaved, nothingSaved, shownError, useReportOffline } from '../../../offline/saved-report';
 import { useStaff } from '../context';
@@ -163,7 +163,7 @@ function SharedOtherwise({ parts, shopOf, onDone }: { parts: readonly AccountAll
 }
 
 /** With customer accounts on: the payment on account, over the sales of every shop where the person may take payments, as the server shares it. */
-function AccountPayment({ customerId, name, open, readAt, nothing, onDone }: { customerId: string; name?: string; open: readonly OpenSale[]; /** When `open` was read. */ readAt: number; /** What to say when no sale can be paid here. */ nothing: string; onDone: () => void }) {
+function AccountPayment({ customerId, name, open, read, nothing, onDone }: { customerId: string; name?: string; open: readonly OpenSale[]; /** The read `open` came with. */ read: Read; /** What to say when no sale can be paid here. */ nothing: string; onDone: () => void }) {
   const { me, branch } = useStaff();
   const queryClient = useQueryClient();
   const shopOf = useBranchName();
@@ -178,13 +178,15 @@ function AccountPayment({ customerId, name, open, readAt, nothing, onDone }: { c
   // Issue #1055 (ADR-152): offline, or when the network drops, the payment is kept on the phone and keeps the day it was taken.
   const entries = useEntrySave();
   const outbox = useOutbox();
-  const mine = lessKept(open.filter((s) => reachesAt(me, SALE_CREATE, s.branch_id)), notInRead(outbox, readAt), customerId);
+  const mine = lessKept(open.filter((s) => reachesAt(me, SALE_CREATE, s.branch_id)), notInRead(outbox, read), customerId);
   const [otherwise, setOtherwise] = useState<readonly AccountAllocation[] | null>(null);
   // A second press before the first request has started must not send a second one: the ref answers at once, the mutation state a render later.
   const sending = useRef(false);
   // Which sales the page said it pays, as it was pressed: the page may read them again before the answer comes.
   const shown = useRef<ReturnType<typeof oldestFirst>['parts']>([]);
   const pay = useMutation({
+    // Until the server refuses for certain, a second try sends the same day and shop, also ones nobody chose.
+    onMutate: () => setDraft((d) => ({ ...d, tried: { paidOn: form.paidOn, branchId: form.branchId } })),
     mutationFn: (taken: PaymentForm) => {
       const body = buildPaymentRequest(taken);
       shown.current = oldestFirst(mine, body.amount_minor, taken.paidOn).parts;
@@ -205,6 +207,7 @@ function AccountPayment({ customerId, name, open, readAt, nothing, onDone }: { c
       else onDone();
     },
     onError: (error) => {
+      if (refusedForCertain(error)) setDraft((d) => ({ ...d, tried: undefined }));
       if (paymentMovedOn(error) || keyReused(error)) void queryClient.invalidateQueries({ queryKey: ['retail'] });
       if (keyReused(error)) discard();
     },
@@ -234,10 +237,10 @@ function AccountPayment({ customerId, name, open, readAt, nothing, onDone }: { c
 }
 
 /** Without customer accounts the server takes a payment on one sale: the person taps the sale, the oldest first. A lone one is open at once. */
-function SalePayment({ sales, readAt, nothing, onDone }: {
+function SalePayment({ sales, read, nothing, onDone }: {
   sales: readonly Sale[];
-  /** When the sales were last read. */
-  readAt: number;
+  /** The read the sales came with. */
+  read: Read;
   nothing: string;
   onDone: () => void;
 }) {
@@ -245,12 +248,12 @@ function SalePayment({ sales, readAt, nothing, onDone }: {
   const nameOf = useBranchName();
   const today = useBusinessToday();
   const outbox = useOutbox();
-  const counted = notInRead(outbox, readAt);
+  const counted = notInRead(outbox, read);
   // What the server answered a sale still owes, until the sales are read again: a sale just paid is never offered at its old balance.
   const [answered, setAnswered] = useState<Record<string, { left: number; readAt: number }>>({});
   const owes = (s: Sale) => {
     const after = answered[s.id ?? ''];
-    return after && after.readAt === readAt ? Math.min(after.left, s.balance_minor ?? 0) : s.balance_minor ?? 0;
+    return after && after.readAt === read.dataUpdatedAt ? Math.min(after.left, s.balance_minor ?? 0) : s.balance_minor ?? 0;
   };
   const payable = [...sales]
     .sort((a, b) => (a.sale_date ?? '').localeCompare(b.sale_date ?? '') || (a.created_at ?? '').localeCompare(b.created_at ?? ''))
@@ -287,7 +290,7 @@ function SalePayment({ sales, readAt, nothing, onDone }: {
           key={sale.id} sale={sale} full={false} bar
           onDone={back}
           onPaid={(left) => {
-            if (left !== undefined) setAnswered((a) => ({ ...a, [sale.id ?? '']: { left, readAt } }));
+            if (left !== undefined) setAnswered((a) => ({ ...a, [sale.id ?? '']: { left, readAt: read.dataUpdatedAt } }));
             back();
           }}
         />
@@ -335,7 +338,7 @@ export function CustomerPaymentScreen({ customerId }: { customerId: string }) {
   const fees = balance.data?.delivery_fees_owed_minor ?? 0;
   const ids = open.map((s) => s.sale_id);
   const kept = keptForCustomer(keptEntries(outbox), customerId, ids);
-  const sent = keptForCustomer(notInRead(outbox, balance.dataUpdatedAt || undefined), customerId, ids) - kept;
+  const sent = keptForCustomer(notInRead(outbox, balance), customerId, ids) - kept;
   // The server says a sale is imported on the account's list only while customer accounts are on, else on the sale itself.
   const imported = new Set([...open.filter((s) => s.historical).map((s) => s.sale_id), ...items.filter((s) => s.historical).map((s) => s.id)]);
   const sum = (of: readonly OpenSale[]) => of.reduce((total, s) => total + (s.balance_minor ?? 0), 0);
@@ -360,8 +363,8 @@ export function CustomerPaymentScreen({ customerId }: { customerId: string }) {
           {kept > 0 && <p className="hint" data-testid="payments-waiting"><Amounts>{money(kept)}</Amounts> from this customer is saved on this phone and not sent yet. What they owe above is as last loaded.</p>}
           {sent > 0 && <SentNotRead minor={sent} />}
           {accounts
-            ? <AccountPayment key={customerId} customerId={customerId} name={name} open={open} readAt={balance.dataUpdatedAt} nothing={nothing} onDone={leave} />
-            : <SalePayment key={customerId} sales={items} readAt={sales.dataUpdatedAt} nothing={nothing} onDone={leave} />}
+            ? <AccountPayment key={customerId} customerId={customerId} name={name} open={open} read={balance} nothing={nothing} onDone={leave} />
+            : <SalePayment key={customerId} sales={items} read={sales} nothing={nothing} onDone={leave} />}
         </>
       )}
     </main>

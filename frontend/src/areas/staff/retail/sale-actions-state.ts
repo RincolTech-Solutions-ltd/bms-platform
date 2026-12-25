@@ -30,13 +30,16 @@ export interface PayForm {
 }
 
 /** What the person typed or chose, as it is kept in the tab. An amount and a date they left alone are not in it, so neither can go stale there. */
-export type PayDraft = Pick<PayForm, 'method'> & Partial<PayForm>;
+export type PayDraft = Pick<PayForm, 'method'> & Partial<PayForm> & {
+  /** The day of a try that may have been recorded, though nobody chose it: the next try under the same key sends it again (review of #1553). */
+  tried?: { paidOn: string };
+};
 
 export const BLANK_PAY: PayDraft = { method: 'cash' };
 
 /** The form as it is shown and sent: the whole balance, today, unless the person typed another amount or chose another day. */
 export const payFormOf = (draft: PayDraft, sale: Pick<Sale, 'balance_minor'>, today: string): PayForm =>
-  ({ method: draft.method, amount: draft.amount ?? typedAmount(owedMinor(sale)), paidOn: draft.paidOn ?? today });
+  ({ method: draft.method, amount: draft.amount ?? typedAmount(owedMinor(sale)), paidOn: draft.paidOn ?? draft.tried?.paidOn ?? today });
 
 /** A fresh form: the whole balance, in cash, paid today. */
 export const blankPay = (sale: Pick<Sale, 'balance_minor'>, today: string): PayForm => payFormOf(BLANK_PAY, sale, today);

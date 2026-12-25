@@ -1,4 +1,5 @@
 import { isMoneyOwed, type OutboxItem } from './outbox';
+import { readStep } from './read-order';
 import type { SyncSnapshot } from './sync-engine';
 
 // Money kept on this phone, against what the server last said is owed (ADR-152 decision 7). The one rule for every form that takes it off:
@@ -12,13 +13,24 @@ const over = (item: OutboxItem): boolean => item.state === 'sent' || item.state 
  */
 export const keptEntries = (outbox: SyncSnapshot): OutboxItem[] => outbox.items.filter((i) => !over(i) && !outbox.formHeld?.includes(i.id));
 
+/** A read as a query gives it: its answer, and when that came by the phone's clock. */
+export interface Read { data: unknown; dataUpdatedAt: number }
+
+/** `item` was sent, and `read` cannot know of it: it started before the answer to it came. */
+function sentAfter(outbox: SyncSnapshot, item: OutboxItem, read: Read): boolean {
+  if (item.state !== 'sent' || !isMoneyOwed(item) || read.data === undefined) return false;
+  const sent = outbox.sentSteps?.[item.id];
+  const started = readStep(read.data);
+  if (sent !== undefined) return started === undefined || started < sent;
+  // Sent before the app was opened, so every read of the server since then knows of it. A copy put back from the phone has no step
+  // either: only then the clock decides.
+  return started === undefined && item.sentAt !== undefined && read.dataUpdatedAt < item.sentAt;
+}
+
 /**
- * What comes off a balance read at `readAt` (the `dataUpdatedAt` of its query): the entries kept, and those sent since that read, which it
- * cannot know of yet. Without it a debt just paid would be offered again until the balance is read again.
+ * What comes off what was read: the entries kept, and those sent since that read started, which it cannot know of yet. Without it a debt
+ * just paid would be offered again until it is read again.
  */
-export const notInRead = (outbox: SyncSnapshot, readAt: number | undefined): OutboxItem[] => [
-  ...keptEntries(outbox),
-  ...outbox.items.filter((i) => i.state === 'sent' && isMoneyOwed(i) && readAt !== undefined && i.sentAt !== undefined && readAt < i.sentAt),
-];
+export const notInRead = (outbox: SyncSnapshot, read: Read): OutboxItem[] => [...keptEntries(outbox), ...outbox.items.filter((i) => sentAfter(outbox, i, read))];
 
 export const sumOf = (items: readonly OutboxItem[]): number => items.reduce((sum, i) => sum + i.totalMinor, 0);

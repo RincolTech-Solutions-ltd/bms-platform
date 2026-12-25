@@ -2752,8 +2752,11 @@ wrapped hint keep every line the height it landed with).
 - **On its way, sent and not read yet (issue #1551):** a form's own request on its way is not counted as kept, so nothing on the
   form changes while it saves, and an amount somebody typed is never changed by the app. Once a kept payment is sent it still
   comes off, with "UGX 1,000 that was saved on this phone is sent. What is owed is being loaded again.", until the figures are
-  read again, which starts at once. A payment on a sale and on an account is dated today, and taken in the shop in use, unless
-  the person chose another day or shop.
+  read again, which starts at once. A repayment of an advance says it too. A reversal that was sent
+  says "The reversal is sent. The payments are being loaded again." A payment on a sale is dated today and goes to the shop of the
+  sale; one on an account is dated today and taken in the shop in use. The person may choose another day, and on an account another shop.
+- **Another entry under the same form (issue #1558):** "Not saved. This form already saved another entry on this phone: Payment,
+  Test Buyer 01, UGX 800. Check it first. If this is one more, save it again." What was typed stays.
 - **Advances, offline:** New advance and Repay show the note at the top and no Date (the phone's day is used, as on the other
   daily forms, and no earlier day left in a draft is sent unseen); the toast says the entry was saved on this phone, never
   "saved" as if the server had it; Repay lists the open advances the phone last loaded and says "Offline you repay an advance this phone last

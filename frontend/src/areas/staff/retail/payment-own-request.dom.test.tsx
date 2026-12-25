@@ -4,7 +4,7 @@ import { RouterProvider, createMemoryHistory, createRootRoute, createRoute, crea
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Me } from '../../../api/client';
+import { markDropped, type Me } from '../../../api/client';
 import { RetailError, retail, type Advance, type Sale } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
 import { OfflineProvider } from '../../../offline/offline-context';
@@ -65,7 +65,7 @@ afterEach(() => {
 
 function SaleOnScreen() {
   const sale = useQuery({ queryKey: ['retail', 'sale', 's1'], queryFn: () => retail.getSale('s1') });
-  return sale.data ? <PaySaleAction sale={sale.data} readAt={sale.dataUpdatedAt} /> : null;
+  return sale.data ? <PaySaleAction sale={sale.data} read={sale} /> : null;
 }
 
 /** The server the outbox sends to: it takes the amount off what is owed. */
@@ -102,6 +102,16 @@ const held = <T,>() => {
   return { promise, answer, fail };
 };
 const inFlight = (offline: Kit) => waitFor(() => expect(offline.engine.snapshot().formHeld).toHaveLength(1));
+
+// Its form is on Record payment (issue #1510), which goes back to a list once the payment is saved.
+const openAccountPay = async (offline: Kit, branch = A) => {
+  const root = createRootRoute();
+  const page = createRoute({ getParentRoute: () => root, path: '/pay', component: () => <CustomerPaymentScreen customerId="c1" /> });
+  const list = createRoute({ getParentRoute: () => root, path: '/staff/retail/credit-sales', component: () => <p>The list</p> });
+  const router = createRouter({ routeTree: root.addChildren([page, list]), history: createMemoryHistory({ initialEntries: ['/pay'] }) });
+  mount(<RouterProvider router={router as never} />, offline, branch);
+  await waitFor(() => expect(box('pay-amount')).toBeTruthy());
+};
 
 describe('a payment on one sale', () => {
   const open = async (offline: Kit, name = 'Record payment') => {
@@ -182,6 +192,68 @@ describe('a payment on one sale', () => {
     expect(box('pay-s1-amount').value).toBe('200');
   });
 
+  it('does not take a first read that left before the payment was sent as the new figure, and reads once more', async () => {
+    const offline = kit(false);
+    await open(offline);
+    type('pay-s1-amount', '800');
+    press(/^Save payment/);
+    await screen.findByTestId('kept-on-phone');
+    cleanup();
+    // Opened again on a weak line: the server answers what was owed before the payment, after it was sent.
+    const old = saleNow();
+    const slow = held<Sale>();
+    vi.mocked(retail.getSale).mockImplementationOnce(() => slow.promise);
+    mount(<SaleOnScreen />, offline);
+    offline.connectivity.set(true);
+    await act(async () => { await offline.engine.syncNow(); });
+    const again = held<void>();
+    slowRead = again.promise;
+    const before = reads;
+    await later();
+    await act(async () => slow.answer(old));
+    fireEvent.click(await screen.findByRole('button', { name: 'Record payment' }));
+    expect(box('pay-s1-amount').value).toBe('200');
+    expect(screen.getByTestId('payment-sent')).toBeTruthy();
+    await waitFor(() => expect(reads).toBe(before + 1));
+    await later();
+    await act(async () => again.answer());
+    await waitFor(() => expect(screen.queryByTestId('payment-sent')).toBeNull());
+    expect(box('pay-s1-amount').value).toBe('200');
+    expect(reads).toBe(before + 1);
+  });
+
+  it('takes a sent payment off once, also when the clock of the phone is put back', async () => {
+    const offline = kit(false);
+    await open(offline);
+    type('pay-s1-amount', '300');
+    press(/^Save payment/);
+    fireEvent.click(await screen.findByRole('button', { name: 'Done' }));
+    offline.connectivity.set(true);
+    const slow = held<void>();
+    slowRead = slow.promise;
+    await act(async () => { await offline.engine.syncNow(); });
+    await later(new Date('2026-04-10T07:00:00Z'));
+    await act(async () => slow.answer());
+    await waitFor(() => expect(screen.queryByTestId('payment-sent')).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: 'Record payment' }));
+    expect(box('pay-s1-amount').value).toBe('700');
+  });
+
+  it('sends the same day again after an error, also past midnight, and today after a refusal', async () => {
+    vi.setSystemTime(new Date('2026-04-10T20:50:00Z'));
+    paySale.mockRejectedValueOnce(refused()).mockRejectedValueOnce(new RetailError('Refused', 422, 'validation_failed')).mockResolvedValue({ sale_balance_minor: 200, payment: { amount_minor: 800 } });
+    await open(kit(true));
+    type('pay-s1-amount', '800');
+    press(/^Save payment/);
+    await screen.findByText('Test refusal');
+    await later(new Date('2026-04-10T21:10:00Z'));
+    press(/^Save payment/);
+    await screen.findByText('Refused');
+    press(/^Save payment/);
+    await waitFor(() => expect(paySale).toHaveBeenCalledTimes(3));
+    expect(paySale.mock.calls.map((c) => c[1].paid_on)).toEqual(['2026-04-10', '2026-04-10', '2026-04-11']);
+  });
+
   const sentDay = async () => {
     paySale.mockResolvedValue({ sale_balance_minor: 0, payment: { amount_minor: 1000 } });
     press(/^Save payment/);
@@ -217,15 +289,7 @@ describe('a payment on one sale', () => {
 });
 
 describe('a payment on account', () => {
-  // Its form is on Record payment (issue #1510), which goes back to a list once the payment is saved.
-  const open = async (offline: Kit, branch = A) => {
-    const root = createRootRoute();
-    const page = createRoute({ getParentRoute: () => root, path: '/pay', component: () => <CustomerPaymentScreen customerId="c1" /> });
-    const list = createRoute({ getParentRoute: () => root, path: '/staff/retail/credit-sales', component: () => <p>The list</p> });
-    const router = createRouter({ routeTree: root.addChildren([page, list]), history: createMemoryHistory({ initialEntries: ['/pay'] }) });
-    mount(<RouterProvider router={router as never} />, offline, branch);
-    await waitFor(() => expect(box('pay-amount')).toBeTruthy());
-  };
+  const open = openAccountPay;
 
   it('does not count its own request, for a part or the whole', async () => {
     for (const amount of ['800', '1000']) {
@@ -295,6 +359,71 @@ describe('a payment on account', () => {
   });
 });
 
+describe('a second entry under the key of one on the phone (issue #1558)', () => {
+  const open = openAccountPay;
+
+  /** A payment is on its way, the page is left and opened again, and then the answer is lost. */
+  const reopened = async (amount = '800') => {
+    const first = held<never>();
+    payOnAccount.mockReturnValueOnce(first.promise);
+    const offline = kit(true);
+    await open(offline);
+    type('pay-amount', amount);
+    press(/^Save payment/);
+    await inFlight(offline);
+    cleanup();
+    await open(offline);
+    expect(box('pay-amount').value).toBe(amount);
+    offline.connectivity.set(false);
+    await act(async () => first.fail(markDropped(new TypeError('Failed to fetch'))));
+    await waitFor(() => expect(offline.engine.snapshot().formHeld).toHaveLength(0));
+    return offline;
+  };
+
+  it('says that it was not saved, keeps what was typed, and saves it when it is saved again', async () => {
+    const offline = await reopened();
+    type('pay-amount', '150');
+    press(/^Save payment/);
+    expect((await screen.findByText(/^Not saved/)).textContent).toMatch(/Payment, Test Buyer 01, UGX.800/);
+    expect(screen.queryByTestId('kept-on-phone')).toBeNull();
+    expect(box('pay-amount').value).toBe('150');
+    expect(offline.engine.snapshot().items.map((i) => i.totalMinor)).toEqual([800]);
+    press(/^Save payment/);
+    expect((await screen.findByTestId('kept-on-phone')).textContent).toMatch(/UGX.150/);
+    const items = offline.engine.snapshot().items;
+    expect(items.map((i) => i.totalMinor).sort()).toEqual([150, 800]);
+    expect(new Set(items.map((i) => i.key)).size).toBe(2);
+  });
+
+  it('keeps one entry when the same one is saved again', async () => {
+    const offline = await reopened('400');
+    press(/^Save payment/);
+    expect((await screen.findByTestId('kept-on-phone')).textContent).toMatch(/UGX.400/);
+    expect(offline.engine.snapshot().items).toHaveLength(1);
+  });
+
+  it('sends the same shop again after an error, and starts afresh when the server says the key was used', async () => {
+    payOnAccount.mockRejectedValueOnce(refused()).mockRejectedValueOnce(new RetailError('Used', 422, 'idempotency_key_reused')).mockResolvedValue({ receipt_no: 'RC-1', amount_minor: 100 });
+    const offline = kit(true);
+    await open(offline);
+    type('pay-amount', '100');
+    press(/^Save payment/);
+    await screen.findByText('Test refusal');
+    cleanup();
+    await open(offline, B);
+    press(/^Save payment/);
+    await screen.findByText(/the form has been reset/);
+    expect(box('pay-amount').value).toBe('');
+    type('pay-amount', '100');
+    press(/^Save payment/);
+    await waitFor(() => expect(payOnAccount).toHaveBeenCalledTimes(3));
+    const [one, two, three] = payOnAccount.mock.calls;
+    expect([one?.[1], one?.[2]]).toEqual([two?.[1], two?.[2]]);
+    expect(three?.[1]).toMatchObject({ branch_id: B });
+    expect(three?.[2]).not.toBe(one?.[2]);
+  });
+});
+
 describe('a repayment of an advance', () => {
   const owed = () => screen.getByText(/Still owed on this advance/).textContent;
   const open = async (offline: Kit) => {
@@ -331,6 +460,7 @@ describe('a repayment of an advance', () => {
     await act(async () => { await offline.engine.syncNow(); });
     await waitFor(() => expect(reads).toBe(before + 1));
     expect(owed()).toContain('200');
+    expect(screen.getByTestId('payment-sent').textContent).toContain('800');
     await later();
     await act(async () => slow.answer());
     await waitFor(() => expect(owed()).toContain('200'));

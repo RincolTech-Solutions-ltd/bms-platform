@@ -113,47 +113,47 @@ describe('one sale (issue #1509)', () => {
 
 describe('recording a payment', () => {
   it('offers the buttons to someone who may sell at the branch, and to nobody else', () => {
-    screenOf(seller, <PaySaleAction sale={credit} />);
+    screenOf(seller, <PaySaleAction sale={credit} read={{ data: undefined, dataUpdatedAt: 0 }} />);
     expect(screen.getByRole('button', { name: 'Record payment' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Mark as paid' })).toBeTruthy();
     cleanup();
     const noSell = { ...seller, permissions: ['retail.sale.read'], permission_scopes: {} };
-    screenOf(noSell, <PaySaleAction sale={credit} />);
+    screenOf(noSell, <PaySaleAction sale={credit} read={{ data: undefined, dataUpdatedAt: 0 }} />);
     expect(screen.queryByTestId('pay-sale')).toBeNull();
     cleanup();
     const otherBranch = { ...seller, permission_scopes: { 'retail.sale.create': { all_branches: false, branch_ids: ['some-other-branch'] } } };
-    screenOf(otherBranch, <PaySaleAction sale={credit} />);
+    screenOf(otherBranch, <PaySaleAction sale={credit} read={{ data: undefined, dataUpdatedAt: 0 }} />);
     expect(screen.queryByRole('button', { name: 'Record payment' })).toBeNull();
   });
 
   it('offers nothing on a cash sale, a paid sale or a voided sale', () => {
     for (const sale of [cash, { ...credit, balance_minor: 0, paid_minor: 12000 }, { ...credit, status: 'voided' }]) {
-      screenOf(admin, <PaySaleAction sale={sale} />);
+      screenOf(admin, <PaySaleAction sale={sale} read={{ data: undefined, dataUpdatedAt: 0 }} />);
       expect(screen.queryByRole('button', { name: 'Record payment' })).toBeNull();
       cleanup();
     }
   });
 
   it('keeps an imported sale off the action and says why', () => {
-    screenOf(admin, <PaySaleAction sale={{ ...credit, historical: true }} />);
+    screenOf(admin, <PaySaleAction sale={{ ...credit, historical: true }} read={{ data: undefined, dataUpdatedAt: 0 }} />);
     expect(screen.queryByRole('button', { name: 'Record payment' })).toBeNull();
     expect(screen.getByTestId('imported-note').textContent).toMatch(/imported from the old records.*accountant/i);
     expect(screen.getByTestId('imported-note').textContent).not.toMatch(/debtor/i);
   });
 
   it('says it in one short line in a list row', () => {
-    screenOf(admin, <PaySaleAction compact sale={{ ...credit, historical: true }} />);
+    screenOf(admin, <PaySaleAction compact sale={{ ...credit, historical: true }} read={{ data: undefined, dataUpdatedAt: 0 }} />);
     expect(screen.getByTestId('imported-note').textContent).toBe('Imported from the old records; record this payment with your accountant.');
   });
 
   it('locks the date to today only for a sale the server says is counted when the buyer pays', () => {
-    screenOf(admin, <PaySaleAction sale={{ ...credit, counted_when_paid: true }} />);
+    screenOf(admin, <PaySaleAction sale={{ ...credit, counted_when_paid: true }} read={{ data: undefined, dataUpdatedAt: 0 }} />);
     fireEvent.click(screen.getByRole('button', { name: 'Record payment' }));
     expect(screen.getByTestId('pay-today-only').textContent).toMatch(/dated today/);
     expect((screen.getByLabelText('Date received') as HTMLInputElement).readOnly).toBe(true);
     cleanup();
     // A sale of the earlier era keeps the old freedom, whatever the rule is now.
-    screenOf(admin, <PaySaleAction sale={{ ...credit, counted_when_paid: false }} />);
+    screenOf(admin, <PaySaleAction sale={{ ...credit, counted_when_paid: false }} read={{ data: undefined, dataUpdatedAt: 0 }} />);
     fireEvent.click(screen.getByRole('button', { name: 'Record payment' }));
     expect(screen.queryByTestId('pay-today-only')).toBeNull();
     expect((screen.getByLabelText('Date received') as HTMLInputElement).readOnly).toBe(false);
@@ -164,7 +164,7 @@ describe('recording a payment', () => {
     const stale = { key: 'draft-key-1', draft: { amount: '4000', method: 'cash', paidOn: '2026-10-18' } };
     sessionStorage.setItem(`retail-draft:sale-pay:${admin.user_id ?? ''}:s1:part`, JSON.stringify(stale));
     sessionStorage.setItem(`retail-draft-busy:sale-pay:${admin.user_id ?? ''}:s1:part`, '1');
-    screenOf(admin, <PaySaleAction sale={{ ...credit, counted_when_paid: true }} />);
+    screenOf(admin, <PaySaleAction sale={{ ...credit, counted_when_paid: true }} read={{ data: undefined, dataUpdatedAt: 0 }} />);
     fireEvent.click(screen.getByRole('button', { name: 'Record payment' }));
     expect((screen.getByLabelText('Date received') as HTMLInputElement).value).toBe(today);
     fireEvent.click(save());
@@ -178,7 +178,7 @@ describe('recording a payment', () => {
     const stale = { key: 'draft-key-2', draft: { amount: '4000', method: 'cash', paidOn: '2026-10-18' } };
     sessionStorage.setItem(`retail-draft:sale-pay:${admin.user_id ?? ''}:s1:part`, JSON.stringify(stale));
     sessionStorage.setItem(`retail-draft-busy:sale-pay:${admin.user_id ?? ''}:s1:part`, '1');
-    screenOf(admin, <PaySaleAction sale={{ ...credit, counted_when_paid: false }} />);
+    screenOf(admin, <PaySaleAction sale={{ ...credit, counted_when_paid: false }} read={{ data: undefined, dataUpdatedAt: 0 }} />);
     fireEvent.click(screen.getByRole('button', { name: 'Record payment' }));
     fireEvent.click(save());
     await waitFor(() => expect(paySale).toHaveBeenCalledTimes(1));
@@ -187,7 +187,7 @@ describe('recording a payment', () => {
   });
 
   it('starts with the balance and refuses an amount above it, nothing, or a date outside the sale and today', () => {
-    screenOf(admin, <PaySaleAction sale={credit} />);
+    screenOf(admin, <PaySaleAction sale={credit} read={{ data: undefined, dataUpdatedAt: 0 }} />);
     fireEvent.click(screen.getByRole('button', { name: 'Record payment' }));
     expect(amount().value).toBe('10,000');
     expect(save().getAttribute('data-not-ready')).toBeNull();
@@ -207,7 +207,7 @@ describe('recording a payment', () => {
   it('sends one request however many times Save is pressed, then says the sale is paid in part', async () => {
     let finish: (v: unknown) => void = () => undefined;
     paySale.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
-    screenOf(admin, <PaySaleAction sale={credit} />);
+    screenOf(admin, <PaySaleAction sale={credit} read={{ data: undefined, dataUpdatedAt: 0 }} />);
     fireEvent.click(screen.getByRole('button', { name: 'Record payment' }));
     fireEvent.change(amount(), { target: { value: '4000' } });
     fireEvent.click(screen.getByRole('radio', { name: 'Mobile money' }));
@@ -230,7 +230,7 @@ describe('recording a payment', () => {
   it('shows Save payment as busy while the payment is sent, and a double click records it once', async () => {
     let finish: (v: unknown) => void = () => undefined;
     paySale.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
-    screenOf(admin, <PaySaleAction sale={credit} />);
+    screenOf(admin, <PaySaleAction sale={credit} read={{ data: undefined, dataUpdatedAt: 0 }} />);
     fireEvent.click(screen.getByRole('button', { name: 'Record payment' }));
     const button = save();
     fireEvent.click(button);
@@ -250,7 +250,7 @@ describe('recording a payment', () => {
 
   it('marks a sale as fully paid with the balance, whatever else was typed', async () => {
     paySale.mockResolvedValue({ payment: { amount_minor: 12000 }, sale_paid_minor: 12000, sale_balance_minor: 0 });
-    screenOf(admin, <PaySaleAction sale={unpaid} />);
+    screenOf(admin, <PaySaleAction sale={unpaid} read={{ data: undefined, dataUpdatedAt: 0 }} />);
     fireEvent.click(screen.getByRole('button', { name: 'Mark as paid' }));
     expect(amount().readOnly).toBe(true);
     expect(amount().value).toBe('12,000');
@@ -264,7 +264,7 @@ describe('recording a payment', () => {
 
   it('Mark as paid records the whole balance today, in cash unless another way is picked (issue #830)', async () => {
     paySale.mockResolvedValue({ payment: { amount_minor: 12000 }, sale_paid_minor: 12000, sale_balance_minor: 0 });
-    screenOf(admin, <PaySaleAction sale={unpaid} />);
+    screenOf(admin, <PaySaleAction sale={unpaid} read={{ data: undefined, dataUpdatedAt: 0 }} />);
     fireEvent.click(screen.getByRole('button', { name: 'Mark as paid' }));
     expect(screen.getByRole('radio', { checked: true }).textContent).toBe('Cash');
     expect((screen.getByLabelText('Date received') as HTMLInputElement).value).toBe(today);
@@ -276,7 +276,7 @@ describe('recording a payment', () => {
 
   it('says each refusal in plain words and repeats the key on a retry', async () => {
     paySale.mockRejectedValueOnce(refusal('payment_exceeds_balance')).mockRejectedValueOnce(refusal('sale_not_payable')).mockRejectedValueOnce(new Error('the network dropped'));
-    screenOf(admin, <PaySaleAction sale={credit} />);
+    screenOf(admin, <PaySaleAction sale={credit} read={{ data: undefined, dataUpdatedAt: 0 }} />);
     fireEvent.click(screen.getByRole('button', { name: 'Record payment' }));
     fireEvent.click(save());
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('That is more than the buyer still owes on this sale. Lower the amount.'));
@@ -291,7 +291,7 @@ describe('recording a payment', () => {
 
   it('takes a fresh key for the next payment', async () => {
     paySale.mockResolvedValue({ payment: { amount_minor: 1000 }, sale_paid_minor: 3000, sale_balance_minor: 9000 });
-    screenOf(admin, <PaySaleAction sale={credit} />);
+    screenOf(admin, <PaySaleAction sale={credit} read={{ data: undefined, dataUpdatedAt: 0 }} />);
     for (let i = 0; i < 2; i += 1) {
       fireEvent.click(screen.getByRole('button', { name: 'Record payment' }));
       fireEvent.change(amount(), { target: { value: '1000' } });
@@ -308,7 +308,7 @@ describe('recording a payment', () => {
     const invalidate = vi.spyOn(client, 'invalidateQueries');
     const view = render(
       <QueryClientProvider client={client}>
-        <StaffContext.Provider value={{ me: admin, branch }}><PaySaleAction sale={credit} /></StaffContext.Provider>
+        <StaffContext.Provider value={{ me: admin, branch }}><PaySaleAction sale={credit} read={{ data: undefined, dataUpdatedAt: 0 }} /></StaffContext.Provider>
       </QueryClientProvider>,
     );
     fireEvent.click(screen.getByRole('button', { name: 'Mark as paid' }));
@@ -318,7 +318,7 @@ describe('recording a payment', () => {
     // The reloaded sale owes less: the fixed amount follows it, and a part payment typed above it goes back to the balance.
     view.rerender(
       <QueryClientProvider client={client}>
-        <StaffContext.Provider value={{ me: admin, branch }}><PaySaleAction sale={{ ...credit, paid_minor: 6000, balance_minor: 6000 }} /></StaffContext.Provider>
+        <StaffContext.Provider value={{ me: admin, branch }}><PaySaleAction sale={{ ...credit, paid_minor: 6000, balance_minor: 6000 }} read={{ data: undefined, dataUpdatedAt: 0 }} /></StaffContext.Provider>
       </QueryClientProvider>,
     );
     expect(amount().value).toBe('6,000');
@@ -330,7 +330,7 @@ describe('recording a payment', () => {
     const invalidate = vi.spyOn(client, 'invalidateQueries');
     render(
       <QueryClientProvider client={client}>
-        <StaffContext.Provider value={{ me: admin, branch }}><PaySaleAction sale={credit} /></StaffContext.Provider>
+        <StaffContext.Provider value={{ me: admin, branch }}><PaySaleAction sale={credit} read={{ data: undefined, dataUpdatedAt: 0 }} /></StaffContext.Provider>
       </QueryClientProvider>,
     );
     fireEvent.click(screen.getByRole('button', { name: 'Record payment' }));
@@ -341,7 +341,7 @@ describe('recording a payment', () => {
 
   it('keeps a separate key for each way of paying, so a lost answer on a part payment never poisons Mark as fully paid', async () => {
     paySale.mockRejectedValueOnce(new Error('the network dropped')).mockResolvedValue({ payment: { amount_minor: 10000 }, sale_paid_minor: 12000, sale_balance_minor: 0 });
-    screenOf(admin, <PaySaleAction sale={credit} />);
+    screenOf(admin, <PaySaleAction sale={credit} read={{ data: undefined, dataUpdatedAt: 0 }} />);
     fireEvent.click(screen.getByRole('button', { name: 'Record payment' }));
     fireEvent.change(amount(), { target: { value: '4000' } });
     fireEvent.click(save());
@@ -355,7 +355,7 @@ describe('recording a payment', () => {
   });
 
   it('forgets a form that was cancelled before anything was sent', () => {
-    screenOf(admin, <PaySaleAction sale={credit} />);
+    screenOf(admin, <PaySaleAction sale={credit} read={{ data: undefined, dataUpdatedAt: 0 }} />);
     fireEvent.click(screen.getByRole('button', { name: 'Record payment' }));
     fireEvent.change(amount(), { target: { value: '1234' } });
     fireEvent.change(screen.getByLabelText('Date received'), { target: { value: '2026-10-12' } });
@@ -369,7 +369,7 @@ describe('recording a payment', () => {
 
   it('resets the form with a new key when the key was already used for a different payment', async () => {
     paySale.mockRejectedValueOnce(refusal('idempotency_key_reused')).mockResolvedValue({ payment: { amount_minor: 10000 }, sale_paid_minor: 12000, sale_balance_minor: 0 });
-    screenOf(admin, <PaySaleAction sale={credit} />);
+    screenOf(admin, <PaySaleAction sale={credit} read={{ data: undefined, dataUpdatedAt: 0 }} />);
     fireEvent.click(screen.getByRole('button', { name: 'Record payment' }));
     fireEvent.click(save());
     await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/form has been reset/));
