@@ -150,7 +150,7 @@ workspace "BMS Platform" "Multi-tenant business management platform: core plus v
         # COMPONENT LEVEL (inside the API)
         # ==================================================================
         bms.web -> bms.api.identity "Signs in; loads permissions and branch scope"
-        bms.web -> bms.api.tenancy "Tenant settings and branches; public branding (logo, theme colour, enabled modules) for the shell and the landing page; the installed app's manifest and icons (ADR-066)"
+        bms.web -> bms.api.tenancy "Tenant settings and branches; public branding (logo, theme colour, enabled modules) for the shell and the landing page; the installed app's manifest and icons (ADR-066), which staff in a phone's or tablet's browser are asked once a day to install (ADR-050)"
         bms.web -> bms.api.platform "Operator portal: businesses, the Business page, plans and prices, payments, suspend and resume (ADR-056)"
         bms.web -> bms.api.feedback "Staff: sends feedback with an optional screenshot and reads their own with its status and reply (ADR-065)"
         bms.web -> bms.api.help "Staff: asks Ask BMS on How do I...? and reads the answer with its article linked (ADR-096)"
