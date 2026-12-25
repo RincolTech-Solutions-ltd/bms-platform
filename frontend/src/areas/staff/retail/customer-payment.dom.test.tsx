@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from '../../../api/client';
 import { RetailError, retail, type OpenSale, type Sale } from '../../../api/retail';
-import { mockMe } from '../../../api/retail-mock';
+import { createMockRetail, mockMe } from '../../../api/retail-mock';
 import { OfflineProvider } from '../../../offline/offline-context';
 import { testOffline } from '../../../offline/test-kit';
 import { barButton, later, openedFromElsewhere, tapBar } from '../../../test-utils/bar-press';
@@ -333,6 +333,18 @@ describe('without customer accounts, where the server pays one sale at a time', 
     tapBar();
     await screen.findByText('The list');
     expect(paySale).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens with its bar in the made up shop of the app, which the layout test walks', async () => {
+    const shop = createMockRetail();
+    const [item] = await shop.listProducts({});
+    const [buyer] = await shop.listCustomers();
+    await shop.createSale({ branch_id: A, payment_method: 'credit', customer_id: buyer?.id, lines: [{ product_id: item?.id ?? '', qty: '1', unit_price_minor: 50_000 }] }, 'k1');
+    vi.mocked(retail.customerBalance).mockImplementation(() => shop.customerBalance(buyer?.id ?? ''));
+    vi.mocked(retail.listSales).mockImplementation((q) => shop.listSales({ ...q, customerId: buyer?.id }));
+    mount(admin);
+    await amount();
+    expect(barButton().textContent).toBe('Save payment UGX 50,000');
   });
 
   it('never opens the last sale left by itself after a payment', async () => {
