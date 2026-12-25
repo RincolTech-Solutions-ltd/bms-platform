@@ -9,9 +9,9 @@ import { mustSetUp } from '../areas/staff/two-step/state';
 import { useTour } from '../tour/host';
 import { autoTourFor, stepsFor, type Progress } from '../tour/model';
 import { TOURS } from '../tour/tours';
-import { AndroidSteps, IosSteps, useInstall } from './InstallPrompt';
-import { askedToday, busyNow, isHome, rememberAsked, unsentHere } from './asking';
-import { handheld, installWay, startsEmpty, type InstallWay } from './browser';
+import { AndroidSteps, BrowserMenu, IosSteps, useInstall, useInstallWay } from './InstallPrompt';
+import { askedToday, busyNow, forgetAsked, INSTALLED_DAYS, isHome, phoneOffline, rememberAsked, unsentHere } from './asking';
+import { handheld, startsEmpty, type InstallWay } from './browser';
 import { forgetInstalledHere, requestInstall, standalone } from './install';
 import { KeptHere } from './kept-here';
 import { OpenElsewhere } from './open-elsewhere';
@@ -20,21 +20,21 @@ import './install-page.css';
 // The install page (issue #1520, ADR-050): staff who use BMS in the browser of a phone or tablet are asked, on one full page, to
 // install it. It is not a block: "Carry on in the browser" closes it, and so do Back and Escape. It opens at most once a calendar
 // day, only as Home opens (which is where a sign-in lands), and never over a form, a sale, a record, a tour or a shop's first steps,
-// nor while something is unsent (asking.ts).
+// nor while something is unsent or the phone is offline (asking.ts).
 
 /** Home opened longer ago than this, or was touched since: the person has started, and the page waits for the next opening. */
 export const OPENING_MS = 10_000;
 
 export function InstallPage({ me }: { me: Me }) {
-  const { installed, canPrompt, installedHere } = useInstall();
+  const { installed, installedHere } = useInstall();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const home = isHome(pathname);
-  const way = installWay(canPrompt);
+  const way = useInstallWay();
   const { running } = useTour();
   const first = useFirstStep(me);
   const [open, setOpen] = useState(false);
 
-  // The tour that starts by itself comes first; the page then waits until Home opens again after it.
+  // The tour that starts by itself comes first; the page may follow it, when it ends on Home.
   const [toured, setToured] = useState(false);
   useEffect(() => {
     if (running) setToured(true);
@@ -77,17 +77,25 @@ export function InstallPage({ me }: { me: Me }) {
   }, [home, running]);
 
   const userId = me.user_id;
+  const days = installedHere ? INSTALLED_DAYS : 1;
   useEffect(() => {
-    if (!home || !free || open || askedToday()) return;
+    if (!home || !free || open || phoneOffline() || askedToday(undefined, days)) return;
     let live = true;
     void unsentHere(userId).then((unsent) => {
-      if (!live || unsent || touched.current || Date.now() - openedAt.current > OPENING_MS || busyNow() || askedToday()) return;
+      if (!live || unsent || touched.current || Date.now() - openedAt.current > OPENING_MS || busyNow() || phoneOffline() || askedToday(undefined, days)) return;
       if (rememberAsked()) setOpen(true);
     });
     return () => {
       live = false;
     };
-  }, [home, free, open, opening, userId]);
+  }, [home, free, open, opening, userId, days]);
+
+  // Home gave way to another page under it (the set-up checklist, when its answer came later): this one goes, and asks another time.
+  useEffect(() => {
+    if (home || !open) return;
+    setOpen(false);
+    forgetAsked();
+  }, [home, open]);
 
   // A tour started from elsewhere while the page is up stands in front of nothing: the page gives way.
   useEffect(() => {
@@ -96,13 +104,14 @@ export function InstallPage({ me }: { me: Me }) {
 
   // Signed out, or the app opened from its icon: the page goes with the layout that draws it.
   if (!open || way === null) return null;
-  return <InstallPageView way={way} onClose={() => setOpen(false)} />;
+  return <InstallPageView way={way} sells={(me.modules ?? []).includes('retail')} onClose={() => setOpen(false)} />;
 }
 
-const WHY = 'It opens from its own icon, it is always the newest version, and it works when the internet is off.';
+const WHY = 'It opens from its own icon and updates by itself.';
+const WHY_SELLS = 'It opens from its own icon, updates by itself, and you can go on selling when the internet is off.';
 
 /** The page itself, for the browser in hand. */
-export function InstallPageView({ way, onClose }: { way: InstallWay; onClose: () => void }) {
+export function InstallPageView({ way, sells = true, onClose }: { way: InstallWay; /** The business sells, which the app does with the internet off. */ sells?: boolean; onClose: () => void }) {
   const { accepted, installedHere } = useInstall();
   const [refused, setRefused] = useState(false);
   const [icon, setIcon] = useState(true);
@@ -151,7 +160,7 @@ export function InstallPageView({ way, onClose }: { way: InstallWay; onClose: ()
               </>
             ) : (
               <>
-                <p>{WHY}</p>
+                <p>{sells ? WHY_SELLS : WHY}</p>
                 {startsEmpty(way) && <KeptHere />}
                 {way === 'prompt' && (
                   <button type="button" className="btn-primary btn-lg install-main" onClick={() => void install()}>
@@ -162,6 +171,7 @@ export function InstallPageView({ way, onClose }: { way: InstallWay; onClose: ()
                 {way === 'safari' && <IosSteps here />}
                 {way === 'ios-chrome' && <IosSteps browser="ios-chrome" here />}
                 {way === 'android-menu' && <AndroidSteps />}
+                {way === 'browser-menu' && <BrowserMenu />}
                 {way === 'open-safari' && <OpenElsewhere browser="Safari" primary />}
                 {way === 'open-chrome' && <OpenElsewhere browser="Chrome" primary />}
                 {way !== 'prompt' && <p className="muted">Do you have the BMS icon already? Open BMS from it.</p>}

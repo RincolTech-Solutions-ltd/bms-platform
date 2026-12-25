@@ -14,6 +14,8 @@ export type InstallWay =
   | 'ios-chrome'
   /** Chrome on Android before it offers its prompt: its own menu. */
   | 'android-menu'
+  /** Another browser on Android that offered its prompt and was refused: its own menu still has the install. */
+  | 'browser-menu'
   /** Another browser on an iPhone or iPad, or a page opened inside another app there: open it in Safari. */
   | 'open-safari'
   /** Another browser on Android, or a page opened inside another app there: open it in Chrome. */
@@ -38,15 +40,22 @@ export function handheld(ua: string = agent()): Handheld {
   return null;
 }
 
-/** How this phone or tablet's browser installs the app; null on a laptop or desktop. */
-export function installWay(canPrompt: boolean, ua: string = agent()): InstallWay | null {
+/** Before iOS 16.4 only Safari could add a page to the home screen. An iPad that calls itself a Mac names no version: not known, not old. */
+function onlySafari(ua: string): boolean {
+  const version = / OS (\d+)_(\d+)/.exec(ua);
+  return version !== null && !/Mac OS/.test(version[0]) && Number(version[1]) * 100 + Number(version[2]) < 1604;
+}
+
+/** How this phone or tablet's browser installs the app; null on a laptop or desktop. `offered`: it gave its prompt in this visit, now spent. */
+export function installWay(canPrompt: boolean, offered = false, ua: string = agent()): InstallWay | null {
   if (handheld(ua) === null) return null;
   if (canPrompt) return 'prompt';
   if (isIosDevice()) {
     if (IN_APP.test(ua) || IOS_OTHER.test(ua) || !/Safari\//.test(ua)) return 'open-safari';
-    return /CriOS/.test(ua) ? 'ios-chrome' : 'safari';
+    if (!/CriOS/.test(ua)) return 'safari';
+    return onlySafari(ua) ? 'open-safari' : 'ios-chrome';
   }
-  if (IN_APP.test(ua) || ANDROID_OTHER.test(ua) || !/Chrome\//.test(ua)) return 'open-chrome';
+  if (IN_APP.test(ua) || ANDROID_OTHER.test(ua) || !/Chrome\//.test(ua)) return offered ? 'browser-menu' : 'open-chrome';
   return 'android-menu';
 }
 
@@ -54,4 +63,4 @@ export function installWay(canPrompt: boolean, ua: string = agent()): InstallWay
  * The app would keep its own copy of everything, apart from this browser's: always on an iPhone or iPad, and wherever the person is
  * sent to another browser. Chrome's own app on Android shares what Chrome keeps, the sign-in too.
  */
-export const startsEmpty = (way: InstallWay): boolean => way !== 'prompt' && way !== 'android-menu';
+export const startsEmpty = (way: InstallWay): boolean => !['prompt', 'android-menu', 'browser-menu'].includes(way);

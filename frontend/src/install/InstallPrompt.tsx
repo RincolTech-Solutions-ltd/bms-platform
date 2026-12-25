@@ -15,6 +15,12 @@ export function useInstall() {
   return useSyncExternalStore(subscribe, getState, getServerState);
 }
 
+/** How the browser in hand installs the app; null on a laptop. */
+export function useInstallWay(): InstallWay | null {
+  const { canPrompt, offered } = useInstall();
+  return installWay(canPrompt, offered);
+}
+
 function Step({ picture, children }: { picture: ReactNode; children: ReactNode }) {
   return (
     <li>
@@ -86,6 +92,15 @@ export function AndroidSteps() {
   );
 }
 
+/** Another browser that has the install in a menu of its own. */
+export function BrowserMenu() {
+  return (
+    <p>
+      Open your browser's menu and choose <strong>Install app</strong> or <strong>Add to Home screen</strong>.
+    </p>
+  );
+}
+
 /** The taps of the browser in hand on an iPhone or iPad; in any other browser there, the way to Safari. */
 function IosHow({ way }: { way: InstallWay | null }) {
   if (way === 'open-safari') return <OpenElsewhere browser="Safari" />;
@@ -95,7 +110,8 @@ function IosHow({ way }: { way: InstallWay | null }) {
 const InstallPage = lazy(() =>
   import('./InstallPage').then(
     (m) => ({ default: m.InstallPage }),
-    // The part did not arrive (no network, a newer release): nothing is asked on this visit, and the page behind is untouched.
+    // The part did not arrive (no network, a newer release): nothing is asked on this visit. With nothing unsaved the app may load
+    // itself again once for it, as for any missing part (vite:preloadError in main.tsx).
     () => ({ default: () => null }),
   ),
 );
@@ -122,7 +138,7 @@ function InstallCard() {
   const [message, setMessage] = useState<string | null>(null);
   const [showSteps, setShowSteps] = useState(false);
   const ios = isIosDevice();
-  const way = installWay(canPrompt);
+  const way = useInstallWay();
   if (installed || dismissed || (!canPrompt && !ios)) return null;
 
   async function install() {
@@ -168,7 +184,7 @@ export function InstallPanel() {
   const [message, setMessage] = useState<string | null>(null);
   const [showSteps, setShowSteps] = useState(false);
   const ios = isIosDevice();
-  const way = installWay(canPrompt);
+  const way = useInstallWay();
 
   async function install() {
     const outcome = await requestInstall();
@@ -219,7 +235,10 @@ export function InstallPanel() {
           <IosHow way={way} />
         </>
       )}
-      {!canPrompt && !ios && (
+      {!canPrompt && way === 'android-menu' && <AndroidSteps />}
+      {!canPrompt && way === 'browser-menu' && <BrowserMenu />}
+      {!canPrompt && way === 'open-chrome' && <OpenElsewhere browser="Chrome" />}
+      {!canPrompt && way === null && (
         <p>
           Open your browser's menu and choose <strong>Install app</strong> or <strong>Add to Home screen</strong>. If you do not see it, this
           browser cannot install the app, and BMS keeps working as a normal page.

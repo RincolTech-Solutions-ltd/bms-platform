@@ -1,22 +1,46 @@
-import { businessToday } from '../api/retail';
+import { businessToday, daysBefore } from '../api/retail';
 import { hasUnsavedWork } from '../app/unsaved-work';
 import { LAYOUT_HOME } from '../areas/staff/layout-choice';
+import { appKnownOffline } from '../offline/connectivity';
 import { waiting } from '../offline/outbox';
 import { deviceStore, scopeOf, type OfflineStore } from '../offline/store';
+import { DISMISSED_KEY } from './install';
 
 // When the install page may ask (issue #1520): once a calendar day on this device, only as Home opens, and never over work.
 
 /** The day the page was last shown on this device, on the business's calendar. */
 export const ASKED_KEY = 'bms.install.askedOn';
 
-/** True when the page was shown today, and also when storage is blocked: what cannot be remembered is not asked, or it would be asked at every opening. */
-export function askedToday(now: Date = new Date()): boolean {
+/** Once installed, a person who stays in the browser is told to open the icon this seldom. */
+export const INSTALLED_DAYS = 7;
+
+/**
+ * True when the page was shown within `days` (today, unless more is asked), when Not now was tapped today on the card of the sign-in
+ * pages, and when storage is blocked: what cannot be remembered is not asked, or it would be asked at every opening.
+ */
+export function askedToday(now: Date = new Date(), days = 1): boolean {
   try {
-    return localStorage.getItem(ASKED_KEY) === businessToday(now);
+    const today = businessToday(now);
+    const refused = Number(localStorage.getItem(DISMISSED_KEY));
+    if (refused > 0 && businessToday(new Date(refused)) === today) return true;
+    const asked = localStorage.getItem(ASKED_KEY);
+    return asked !== null && asked <= today && asked > daysBefore(today, days);
   } catch {
     return true;
   }
 }
+
+/** The day is given back: the page went before the person could have read it. */
+export function forgetAsked(): void {
+  try {
+    localStorage.removeItem(ASKED_KEY);
+  } catch {
+    // Blocked storage: nothing was remembered.
+  }
+}
+
+/** No internet: the new app could not open or sign in, nor could another browser. */
+export const phoneOffline = (): boolean => navigator.onLine === false || appKnownOffline();
 
 /** Remembers today; false when it could not be remembered. */
 export function rememberAsked(now: Date = new Date()): boolean {

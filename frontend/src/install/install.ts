@@ -25,9 +25,11 @@ export interface InstallState {
    * and laptops only) and has not offered the install again since, as it does once the app is removed. An iPhone never says.
    */
   installedHere: boolean;
+  /** The browser gave its prompt in this visit, whatever became of it. */
+  offered: boolean;
 }
 
-/** Set when the browser says the app was installed from it; taken away when it offers the install again. */
+/** Set when the person accepts the install or the browser says it is done; taken away when it is offered again or the icon is not found. */
 export const INSTALLED_KEY = 'bms.install.installedHere';
 
 /** After "Not now" the banner stays away for this long on this device; the Notifications and app page always has the control. */
@@ -86,11 +88,11 @@ function rememberInstalledHere(installed: boolean): void {
 /** The person says the icon is gone: the install is offered again. */
 export function forgetInstalledHere(): void {
   rememberInstalledHere(false);
-  update({ installedHere: false, accepted: false });
+  update({ installedHere: false, accepted: false, installed: standalone() });
 }
 
 let prompt: BeforeInstallPromptEvent | null = null;
-let state: InstallState = { installed: standalone(), canPrompt: false, dismissed: readDismissed(), accepted: false, installedHere: readInstalledHere() };
+let state: InstallState = { installed: standalone(), canPrompt: false, dismissed: readDismissed(), accepted: false, installedHere: readInstalledHere(), offered: false };
 
 const listeners = new Set<() => void>();
 
@@ -101,7 +103,8 @@ function update(next: Partial<InstallState>) {
     merged.canPrompt === state.canPrompt &&
     merged.dismissed === state.dismissed &&
     merged.accepted === state.accepted &&
-    merged.installedHere === state.installedHere
+    merged.installedHere === state.installedHere &&
+    merged.offered === state.offered
   )
     return;
   state = merged;
@@ -115,7 +118,7 @@ if (typeof window !== 'undefined') {
     prompt = event as BeforeInstallPromptEvent;
     // Offered again: the app is not on this device any more, whatever was remembered.
     rememberInstalledHere(false);
-    update({ canPrompt: true, installedHere: false });
+    update({ canPrompt: true, installedHere: false, offered: true });
   });
   window.addEventListener('appinstalled', () => {
     prompt = null;
@@ -135,7 +138,7 @@ export const subscribe = (listener: () => void) => {
 export const getState = () => state;
 
 /** Server snapshot: nothing is installable while there is no browser to install into. */
-export const getServerState = (): InstallState => ({ installed: false, canPrompt: false, dismissed: false, accepted: false, installedHere: false });
+export const getServerState = (): InstallState => ({ installed: false, canPrompt: false, dismissed: false, accepted: false, installedHere: false, offered: false });
 
 /** "Not now": remembered on this device for {@link DISMISS_DAYS} days. */
 export function dismiss() {
@@ -155,6 +158,10 @@ export async function requestInstall(): Promise<'accepted' | 'dismissed' | 'unav
   update({ canPrompt: false });
   await pending.prompt();
   const { outcome } = await pending.userChoice;
-  if (outcome === 'accepted') update({ accepted: true });
+  if (outcome === 'accepted') {
+    // At once: a tab closed before the browser says it is done would forget it.
+    rememberInstalledHere(true);
+    update({ accepted: true });
+  }
   return outcome;
 }

@@ -6,11 +6,12 @@ import type { Me } from '../api/client';
 // The install page of signed-in staff on a phone (issue #1520): when it asks, when it must not, and what each browser is told. The
 // page is drawn as the staff layout draws it, through InstallPrompt; the address, the tour and the shop's first step are given.
 
-const at = vi.hoisted(() => ({ path: '/staff/retail', running: false, step: null as string | null, pending: false, tour: undefined as unknown, outbox: [] as unknown[] }));
+const at = vi.hoisted(() => ({ offline: false, path: '/staff/retail', running: false, step: null as string | null, pending: false, tour: undefined as unknown, outbox: [] as unknown[] }));
 vi.mock('@tanstack/react-router', async (load) => ({
   ...(await load<object>()),
   useRouterState: ({ select }: { select: (s: unknown) => unknown }) => select({ location: { pathname: at.path } }),
 }));
+vi.mock('../offline/connectivity', async (load) => ({ ...(await load<object>()), appKnownOffline: () => at.offline }));
 vi.mock('../tour/host', () => ({ useTour: () => ({ running: at.running }) }));
 vi.mock('../tour/model', async (load) => ({ ...(await load<object>()), autoTourFor: () => at.tour, stepsFor: () => [{}] }));
 vi.mock('../areas/staff/retail/first-items', () => ({ useFirstStep: () => ({ step: at.step, pending: at.pending }) }));
@@ -51,7 +52,7 @@ const shown = () => { const p = page(); if (!p) throw new Error('the install pag
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
-  Object.assign(at, { path: '/staff/retail', running: false, step: null, pending: false, tour: undefined, outbox: [] });
+  Object.assign(at, { offline: false, path: '/staff/retail', running: false, step: null, pending: false, tour: undefined, outbox: [] });
 });
 afterEach(() => {
   cleanup();
@@ -152,6 +153,43 @@ describe('when the install page asks', () => {
     menu.remove();
   });
 
+  it('never while offline, and the day is not used up: the next opening with the internet asks', async () => {
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    await open(SAFARI);
+    expect(page()).toBeNull();
+    cleanup();
+    online.mockRestore();
+    at.offline = true;
+    await open(SAFARI);
+    expect(page()).toBeNull();
+    expect(localStorage.getItem('bms.install.askedOn')).toBeNull();
+    cleanup();
+    at.offline = false;
+    await open(SAFARI);
+    expect(page()).not.toBeNull();
+  });
+
+  it('not on the day Not now was tapped on the card of the sign-in page; the next day it asks', async () => {
+    localStorage.setItem('bms.install.dismissed', String(Date.now()));
+    await open(SAFARI);
+    expect(page()).toBeNull();
+    cleanup();
+    localStorage.setItem('bms.install.dismissed', String(Date.now() - 25 * 3_600_000));
+    await open(SAFARI);
+    expect(page()).not.toBeNull();
+  });
+
+  it('gives way when Home does (the set-up checklist), and asks at the next Home', async () => {
+    const { again } = await open(SAFARI);
+    expect(page()).not.toBeNull();
+    at.path = '/staff/setup';
+    await again();
+    expect(page()).toBeNull();
+    at.path = '/staff/retail';
+    await again();
+    expect(page()).not.toBeNull();
+  });
+
   it('never once the person has started to use Home', async () => {
     at.pending = true;
     const { again } = await open(SAFARI);
@@ -219,6 +257,61 @@ describe('what each browser is told', () => {
     // The icon was removed: the steps come back.
     fireEvent.click(screen.getByRole('button', { name: 'I cannot find the icon' }));
     expect(screen.getByTestId('android-install-steps')).toBeTruthy();
+  });
+
+  it('an accepted install is remembered at once, and Open BMS from its icon comes once a week, not every day', async () => {
+    await open(ANDROID);
+    firePrompt();
+    fireEvent.click(screen.getByRole('button', { name: 'Install the app' }));
+    // The tab is closed before the browser says that the install is done.
+    await vi.waitFor(() => expect(shown().textContent).toContain('BMS is being installed'));
+    cleanup();
+    const { businessToday, daysBefore } = await import('../api/retail');
+    localStorage.setItem('bms.install.askedOn', daysBefore(businessToday(), 6));
+    await open(ANDROID);
+    expect(page()).toBeNull();
+    cleanup();
+    localStorage.setItem('bms.install.askedOn', daysBefore(businessToday(), 7));
+    await open(ANDROID);
+    expect(shown().textContent).toContain('BMS was installed on this phone');
+  });
+
+  it('the icon is not found: Notifications and app offers the install again and claims nothing', async () => {
+    await open(ANDROID);
+    act(() => { window.dispatchEvent(new Event('appinstalled')); });
+    fireEvent.click(screen.getByRole('button', { name: 'I cannot find the icon' }));
+    cleanup();
+    const { InstallPanel } = await import('./InstallPrompt');
+    render(<InstallPanel />);
+    expect(document.body.textContent).toContain('Not installed');
+    expect(screen.getByTestId('android-install-steps')).toBeTruthy();
+  });
+
+  it('Samsung Internet keeps its own install after a refusal; a browser that offers none is sent to Chrome, on both pages', async () => {
+    const samsung = ANDROID.replace('Chrome/143.0.0.0', 'SamsungBrowser/28.0 Chrome/130.0.0.0');
+    await open(samsung);
+    expect(shown().textContent).toContain('open this address in Chrome');
+    firePrompt('dismissed');
+    fireEvent.click(screen.getByRole('button', { name: 'Install the app' }));
+    await vi.waitFor(() => expect(shown().textContent).toContain('BMS was not installed.'));
+    expect(shown().textContent).toContain("Open your browser's menu and choose Install app");
+    expect(shown().textContent).not.toContain('Chrome');
+    cleanup();
+    localStorage.clear();
+    await open(samsung);
+    cleanup();
+    const { InstallPanel } = await import('./InstallPrompt');
+    render(<InstallPanel />);
+    expect(document.body.textContent).toContain('open this address in Chrome');
+  });
+
+  it('promises selling with no internet only to a business that sells', async () => {
+    await open(SAFARI);
+    expect(shown().textContent).toContain('It opens from its own icon, updates by itself, and you can go on selling when the internet is off.');
+    cleanup();
+    localStorage.clear();
+    await open(SAFARI, { person: { ...me, modules: ['lending'] } as unknown as Me });
+    expect(shown().textContent).toContain('It opens from its own icon and updates by itself.');
   });
 
   it('claims no install it cannot know of, and says so when the prompt was refused', async () => {
