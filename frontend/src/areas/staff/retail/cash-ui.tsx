@@ -235,9 +235,9 @@ export function VoidAction({ what, run, onVoided, day, landsOn, from, onClose }:
 }
 
 /** Void as a folded row at the end of the record it takes back (issue #1513): never a button on a list. */
-export function VoidRow(props: Omit<Parameters<typeof VoidAction>[0], 'onClose'>) {
+export function VoidRow({ label, value, ...props }: Omit<Parameters<typeof VoidAction>[0], 'onClose'> & { /** When a record has several (the repayments of an advance): which one. */ label?: string; value?: string }) {
   return (
-    <FoldedRow label={`Void this ${props.what}`} tour="record-void">
+    <FoldedRow label={label ?? `Void this ${props.what}`} value={value} tour="record-void">
       {(close) => <OnlineOnly what={`Voiding this ${props.what}`}><VoidAction {...props} onClose={close} /></OnlineOnly>}
     </FoldedRow>
   );
