@@ -18,12 +18,15 @@ import { asOf } from '../covers-words';
 import { useStaff } from '../context';
 import {
   MIN_REASON, accountFormOf, accountProblem, accountRequest, allocatableMinor, buildPaymentRequest, defaultStatementRange, settledPayment, splitCountsWhenPaid, kindWords, limitWords, methodWords, oldestFirst,
-  payableSales, paymentProblem, reversalKeys, termsWords, type AccountForm, type ManualRow, type PaymentForm,
+  BLANK_PAYMENT, paymentFormOf, payableSales, paymentProblem, reversalKeys, termsWords, type AccountForm, type ManualRow, type PaymentDraft, type PaymentForm,
 } from './account-state';
-import { usePersistedDraft, newIdempotencyKey } from './idempotency';
-import { KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
+import { draftInProgress, usePersistedDraft, newIdempotencyKey, withChoices } from './idempotency';
+import { lessKept } from './kept-payments';
+import { KeptOnPhone, OfflineFormNote, SentNotRead, isKept, useEntrySave } from '../../../offline/keep-entry';
 import { useOutbox } from '../../../offline/offline-context';
 import { keptWords } from '../../../offline/entries';
+import { keptEntries, notInRead, sumOf } from '../../../offline/kept-money';
+import type { OutboxItem } from '../../../offline/outbox';
 import { CREDIT_MANAGE, DOCUMENT_ISSUE, SALE_VOID, branchesWhere, canIssueDocuments, canOpenAccount, holds, holdsAt, sellingBranches } from './permissions';
 import { openMadePdf } from './documents-ui';
 import { ContactLinks } from './contact-links';
@@ -137,7 +140,7 @@ export function AccountSummary({ account, canManage, busy, error, onSave, onRead
   );
 }
 
-export const blankPayment = (branchId: string, today: string): PaymentForm => ({ branchId, amount: '', method: 'cash', paidOn: today, manual: false, rows: [] });
+export const blankPayment = (branchId: string, today: string): PaymentForm => paymentFormOf(BLANK_PAYMENT, branchId, today);
 
 /**
  * Payment on account: money from the buyer that is not tied to one sale. Oldest sale first unless the cashier chooses the
@@ -167,7 +170,7 @@ export function PaymentPanel({ form, open, branches, today, busy, error, onChang
     <section aria-label="Payment on account" className="rt-card" data-tour="account-pay">
       <h2>Take a payment</h2>
       {payable.length === 0 ? (
-        <p className="empty-state">{open.length > 0 ? 'What this buyer owes is from imported sales; pay those from the sale itself.' : 'This buyer owes nothing.'}</p>
+        <p className="empty-state">{open.some((s) => s.historical && (s.balance_minor ?? 0) > 0) ? 'What this buyer owes is from imported sales; pay those from the sale itself.' : open.length > 0 ? 'Nothing is left to pay here.' : 'This buyer owes nothing.'}</p>
       ) : (
         <form className="stack" onSubmit={(e) => { e.preventDefault(); if (!problem && !busy) onSubmit(); }}>
           <p className="hint">Up to <Amounts>{money(allocatableMinor(open))}</Amounts> can be paid here.</p>
@@ -346,7 +349,10 @@ export function AccountScreen({ customerId, me, branch }: { customerId: string; 
   const reverseKeys = useRef(reversalKeys(newIdempotencyKey));
   const payBranches = sellingBranches(branchesWhere(me, 'retail.sale.create'), undefined);
   const firstBranch = payBranches.find((b) => b.id === branch)?.id ?? (payBranches.length === 1 ? payBranches[0]?.id : undefined) ?? '';
-  const { key, draft, setDraft, discard, name } = usePersistedDraft<PaymentForm>(`account-payment:${me.user_id ?? ''}:${customerId}`, blankPayment(firstBranch, today));
+  const draftOf = `account-payment:${me.user_id ?? ''}:${customerId}`;
+  // A form only looked at holds nothing the person chose, so it opens as new (one kept by an older app holds its day and shop).
+  const { key, draft, setDraft, discard, name } = usePersistedDraft<PaymentDraft>(draftOf, BLANK_PAYMENT, (saved) => (draftInProgress(draftOf) ? saved : BLANK_PAYMENT));
+  const form = paymentFormOf(draft, firstBranch, today);
   // Issue #1055 (ADR-152): offline, or when the network drops, a payment and a reversal are kept on the phone and sent once
   // online, each under its own key; the payment keeps the day it was taken.
   const payEntries = useEntrySave();
@@ -355,8 +361,10 @@ export function AccountScreen({ customerId, me, branch }: { customerId: string; 
   // said above the form, since the balance the phone shows is the one it last loaded.
   const outbox = useOutbox();
   // A refused entry is not waiting (third review of #1057): it shows in the bar with Fix, and is not counted here.
-  const unsent = outbox.items.filter((i) => i.state !== 'sent' && i.state !== 'discarded' && i.state !== 'failed' && i.entry?.path.startsWith(`/api/v1/retail/customers/${customerId}/payments`));
-  const reversalWaits = (id: string | undefined) => unsent.some((i) => i.entry?.kind === 'payment-reversal' && i.entry.path.endsWith(`/payments/${id ?? ''}/reverse`));
+  const ofBuyer = (i: OutboxItem) => i.entry?.path.startsWith(`/api/v1/retail/customers/${customerId}/payments`) === true;
+  const unsent = keptEntries(outbox).filter(ofBuyer);
+  // Kept, or sent and not in the list of payments yet: it is not offered again.
+  const reversalWaits = (id: string | undefined) => notInRead(outbox, payments.dataUpdatedAt || undefined).some((i) => ofBuyer(i) && i.entry?.kind === 'payment-reversal' && i.entry.path.endsWith(`/payments/${id ?? ''}/reverse`));
   const keptPayments = unsent.filter((i) => i.entry?.kind === 'account-payment').reduce((sum, i) => sum + i.totalMinor, 0);
   const account = useQuery({ queryKey: ['retail', 'account', customerId], queryFn: () => retail.customerAccount(customerId), enabled: allowed });
   const balance = useQuery({ queryKey: ['retail', 'account-balance', customerId], queryFn: () => retail.customerBalance(customerId), enabled: allowed });
@@ -367,6 +375,10 @@ export function AccountScreen({ customerId, me, branch }: { customerId: string; 
     getNextPageParam: (last) => last.next_cursor || undefined,
     enabled: allowed,
   });
+  // What can be paid is what the server last said, less the payments it did not know of then (ADR-152 decision 7).
+  const unread = notInRead(outbox, balance.dataUpdatedAt || undefined);
+  const open = lessKept(balance.data?.open_sales ?? [], unread, customerId);
+  const sentPayments = sumOf(unread.filter((i) => ofBuyer(i) && i.entry?.kind === 'account-payment')) - keptPayments;
   const ranged = from !== '' && to !== '' && from <= to;
   const statement = useQuery({ queryKey: ['retail', 'account-statement', customerId, from, to], queryFn: () => retail.customerStatement(customerId, { from, to }), enabled: allowed && ranged });
   // The buyer's phone (issue #817): the account carries no contact, so it is read from the customer list searched by the name,
@@ -395,11 +407,12 @@ export function AccountScreen({ customerId, me, branch }: { customerId: string; 
   });
   const pay = useMutation({
     mutationFn: () => {
-      const body = buildPaymentRequest(settledPayment(draft, balance.data?.open_sales ?? [], today));
+      const taken = settledPayment(form, open, today);
+      const body = buildPaymentRequest(taken);
       return payEntries.save(
         {
           kind: 'account-payment', path: `/api/v1/retail/customers/${customerId}/payments`, body: { ...body }, key, branchId: body.branch_id ?? '',
-          detail: account.data?.name, amountMinor: body.amount_minor, fix: { to: `/staff/retail/accounts/${customerId}`, draftName: name, draft },
+          detail: account.data?.name, amountMinor: body.amount_minor, fix: { to: `/staff/retail/accounts/${customerId}`, draftName: name, draft: taken },
         },
         () => retail.payOnAccount(customerId, body, key),
       );
@@ -457,16 +470,17 @@ export function AccountScreen({ customerId, me, branch }: { customerId: string; 
       )}
       {payEntries.offlineMode && holds(me, 'retail.sale.create') && <OfflineFormNote what="payment" />}
       {keptPayments > 0 && <p className="hint" data-testid="payments-waiting"><Amounts>{money(keptPayments)}</Amounts> of payments from this buyer is saved on this phone and not sent yet. What they owe above is as last loaded.</p>}
+      {sentPayments > 0 && <SentNotRead minor={sentPayments} />}
       {payEntries.kept && <KeptOnPhone item={payEntries.kept} onNew={payEntries.another} newLabel="Take another payment" />}
       {holds(me, 'retail.sale.create') && balance.data && !payEntries.kept && (
         <PaymentPanel
-          form={draft}
-          open={balance.data.open_sales ?? []}
+          form={form}
+          open={open}
           branches={payBranches}
           today={today}
           busy={pay.isPending}
           error={pay.error}
-          onChange={(form) => setDraft(form)}
+          onChange={(next) => setDraft((d) => withChoices(d, form, next))}
           onSubmit={() => pay.mutate()}
         />
       )}

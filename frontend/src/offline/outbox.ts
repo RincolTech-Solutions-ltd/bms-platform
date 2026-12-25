@@ -263,6 +263,10 @@ export function formMayHold(item: OutboxItem, now: number): boolean {
   return until > now && until - now <= FORM_HOLD_MAX_MS;
 }
 
+/** An entry that changes what someone owes, so the figures are read again once it is sent. */
+export const isMoneyOwed = (item: OutboxItem): boolean =>
+  item.entry !== undefined && ['sale-payment', 'account-payment', 'payment-reversal', 'advance', 'repayment'].includes(item.entry.kind);
+
 /**
  * What waits to sync: queued, failed and held items (a failed one waits for a manager or another try, a held one for its
  * maker). An item a form of this app is still waiting on (`formHeld`, the engine's own list, issue #844) is not, so a

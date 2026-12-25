@@ -1,4 +1,4 @@
-import type { QueryClient } from '@tanstack/react-query';
+import { QueryClientContext, type QueryClient } from '@tanstack/react-query';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { api, type Me } from '../api/client';
 import { retail } from '../api/retail';
@@ -7,7 +7,7 @@ import { REFRESH_EVERY_MS, refreshCatalogue, withNewItems, type CatalogueSource 
 import { browserConnectivity, type Connectivity } from './connectivity';
 import { sayDone } from '../areas/staff/retail/toast';
 import { sentWords } from './entries';
-import { formMayHold, waiting, type EntryKind, type NewRecord, type OutboxItem } from './outbox';
+import { formMayHold, isMoneyOwed, waiting, type EntryKind, type NewRecord, type OutboxItem } from './outbox';
 import { accessOf, followConnectivity, forgetInMemory, keepReads, keptUnderOlderForm, rereadUnderNewRights, restore, usable, type ReadKeeper } from './read-cache';
 import { deviceStore, scopeOf, type Catalogue, type OfflineStore } from './store';
 import { SyncEngine, browserTabLock, type SyncDeps, type SyncSnapshot } from './sync-engine';
@@ -69,7 +69,28 @@ export interface Offline {
 
 const OfflineContext = createContext<Offline | null>(null);
 
+/** A payment kept on the phone has reached the server: what is owed is read again, so the figures on screen know of it (ADR-152 decision 7). */
+function useReadAgainOnceSent(engine: SyncEngine | undefined) {
+  const client = useContext(QueryClientContext);
+  useEffect(() => {
+    if (!engine || !client) return;
+    const seen = new Map(engine.snapshot().items.map((i) => [i.id, i.state]));
+    return engine.subscribe(() => {
+      let sent = false;
+      for (const i of engine.snapshot().items) {
+        const was = seen.get(i.id);
+        seen.set(i.id, i.state);
+        if (i.state === 'sent' && was !== undefined && was !== 'sent' && isMoneyOwed(i)) sent = true;
+      }
+      if (!sent) return;
+      // A read of a closed page still on its way may have been answered before the payment: it is dropped, never taken as the new figure.
+      void client.cancelQueries({ queryKey: ['retail'], type: 'inactive' }).then(() => client.invalidateQueries({ queryKey: ['retail'] }));
+    });
+  }, [engine, client]);
+}
+
 export function OfflineProvider({ value, children }: { value: Offline | null; children: ReactNode }) {
+  useReadAgainOnceSent(value?.engine);
   return <OfflineContext.Provider value={value}>{children}</OfflineContext.Provider>;
 }
 

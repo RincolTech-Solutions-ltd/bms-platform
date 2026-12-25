@@ -91,6 +91,15 @@ export interface PaymentForm {
   rows: ManualRow[];
 }
 
+/** What the person typed or chose, as it is kept in the tab. A shop and a day they left alone are not in it, so neither can go stale there. */
+export type PaymentDraft = Omit<PaymentForm, 'branchId' | 'paidOn'> & Partial<PaymentForm>;
+
+export const BLANK_PAYMENT: PaymentDraft = { amount: '', method: 'cash', manual: false, rows: [] };
+
+/** The form as it is shown and sent: the shop in use, today, unless the person chose another shop or day. */
+export const paymentFormOf = (draft: PaymentDraft, branchId: string, today: string): PaymentForm =>
+  ({ ...draft, branchId: draft.branchId ?? branchId, paidOn: draft.paidOn ?? today });
+
 /** What stops the payment being saved, in plain words, or null. The server checks all of it again. */
 export function paymentProblem(form: PaymentForm, open: readonly OpenSale[], today: string): string | null {
   if (form.branchId === '') return 'Choose the branch that received the money.';

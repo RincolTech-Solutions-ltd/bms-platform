@@ -79,6 +79,15 @@ export function draftInProgress(name: string, store: DraftStore | null = tabStor
   }
 }
 
+/**
+ * The draft after a change of the form: only what the person changed goes in. What the form filled in by itself (today, the shop in use,
+ * the whole balance) stays out, so it is worked out again each time and never sent as if it had been chosen.
+ */
+export function withChoices<D extends object, F extends D>(draft: D, shown: F, next: F): D {
+  const changed = (Object.keys(next) as (keyof F)[]).filter((k) => next[k] !== shown[k]);
+  return { ...draft, ...Object.fromEntries(changed.map((k) => [k, next[k]])) };
+}
+
 function markInProgress(store: DraftStore | null, name: string, busy: boolean): void {
   try {
     if (busy) store?.setItem(`retail-draft-busy:${name}`, '1');
