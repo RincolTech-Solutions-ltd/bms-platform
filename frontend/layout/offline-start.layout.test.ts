@@ -29,6 +29,7 @@ const branch = me.default_branch_id ?? '';
 // What the real All sales screen draws first: each year's total and count from the sales summary, read once online and
 // kept on the device (ADR-116); the count is the mark the saved read is what shows.
 const SAVED_SALES = '1032 sales';
+const TODAY = new Date().toISOString().slice(0, 10);
 const BUDGET_MS = 10_000;
 
 /** How much of BUDGET_MS is left since `started`, for a chain of waits to share one overall deadline. Playwright reads
@@ -78,7 +79,8 @@ async function firstOnlineVisit(): Promise<Page> {
   // The stock read that decides the branch: Test Branch A holds stock, so the shell opens there.
   await page.route('**/api/v1/retail/reports/valuation**', (route) => route.fulfill({ json: { rows: [{ branch_id: branch, qty: '10.000' }] } }));
   await page.route('**/api/v1/retail/sales/summary?**', (route) => route.fulfill({
-    json: { group_by: 'year', levels: ['year'], has_more: false, currency: 'UGX', available_levels: ['year'], items: [{ key: '2026', label: '2026', period: '2026', from: '2026-01-01', to: '2026-12-31', sales_count: 1032, total_minor: 7654321 }] },
+    // One answer for every level (All sales asks for the days and the ways of paying, issue #1509): today, whose key is a day.
+    json: { group_by: 'day', levels: ['day'], has_more: false, currency: 'UGX', available_levels: ['day'], items: [{ key: TODAY, label: TODAY, period: TODAY, from: TODAY, to: TODAY, sales_count: 1032, total_minor: 7654321 }] },
   }));
   // No billing notice: a business that is paid up (a notice that cannot be read shows no banner).
   await page.route('**/api/v1/billing/notice', (route) => route.fulfill({ status: 404, json: {} }));

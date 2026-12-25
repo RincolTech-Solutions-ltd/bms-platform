@@ -12,8 +12,11 @@ import { StaffContext } from '../src/areas/staff/context';
 import { AdvancesScreen } from '../src/areas/staff/retail/advances';
 import { BankingScreen } from '../src/areas/staff/retail/banking';
 import { ExpensesReportScreen, ExpensesScreen } from '../src/areas/staff/retail/expenses';
+import { listUser, writeView } from '../src/areas/staff/retail/list-chain-state';
+import { keep } from '../src/areas/staff/retail/remembered';
 import { RestocksPage } from '../src/areas/staff/retail/restocks';
 import { AllSales } from '../src/areas/staff/retail/sales';
+import { chainUser } from '../src/areas/staff/retail/sales-chain-state';
 import { SavingsScreen } from '../src/areas/staff/retail/savings';
 import { WithdrawalsScreen } from '../src/areas/staff/retail/withdrawals';
 import '../src/app/theme.css';
@@ -28,6 +31,9 @@ import { layoutRouter } from './router';
 
 const me = { ...mockMe('admin'), tours: { 'tours-off': { status: 'dismissed', version: 1 } } } as unknown as Me;
 try { localStorage.clear(); } catch { /* a blocked storage starts on the usual order anyway */ }
+// All sales and Past purchases by their levels, as a person who chose them opens the pages (issue #1509).
+keep(chainUser(me), 'sales.by', 'levels');
+writeView(listUser(me), 'restocks', 'grouped');
 const branch = me.branches?.[0]?.id ?? '';
 const today = businessToday();
 const from = daysBefore(today, 29);

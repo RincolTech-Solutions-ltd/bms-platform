@@ -104,7 +104,7 @@ class SalesSummaryService {
         }
         if (q.owing() != null && !SalesService.OWING_FILTERS.contains(q.owing())) {
             throw ApiException.validation(
-                    List.of(new FieldProblem("owing", "invalid", "owing is owing, overdue or paid.")));
+                    List.of(new FieldProblem("owing", "invalid", "owing is owing, open, overdue or paid.")));
         }
         if (q.paymentMethod() != null && !SalesService.PAYMENT_METHODS.contains(q.paymentMethod())) {
             throw ApiException.validation(List.of(new FieldProblem(

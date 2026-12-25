@@ -124,10 +124,10 @@ export const itemPage: Tour = {
 
 // One sale and one branch at their own address (issue #336).
 export const salePage: Tour = {
-  id: 'page-sale-record', version: 1, audience: (me) => held(me, SALES_READ), autoStart: false, page: '/staff/retail/sales/$saleId',
+  id: 'page-sale-record', version: 2, audience: (me) => held(me, SALES_READ), autoStart: false, page: '/staff/retail/sales/$saleId',
   steps: [
     retail({ id: 'record', target: 'sale-page-record', title: 'The sale', body: 'See what was sold, what was paid and what is still owed. Record a payment, share the receipt or take goods back here.' }),
-    retail({ id: 'back', target: 'sale-page-back', title: 'Every sale', body: 'Tap See all sales to go back to the list of sales.' }),
+    retail({ id: 'back', target: 'sale-page-back', optional: true, title: 'Every sale', body: 'You came here by a link? Tap See all sales for the list. From the list, Back goes to it.' }),
   ],
 };
 

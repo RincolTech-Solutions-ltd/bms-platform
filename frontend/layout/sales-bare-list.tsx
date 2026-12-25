@@ -6,7 +6,9 @@ import { retail, type SalesSummary, type SalesSummaryQuery } from '../src/api/re
 import { mockMe } from '../src/api/retail-mock';
 import { ALL_BRANCHES } from '../src/auth/branch';
 import { StaffContext } from '../src/areas/staff/context';
+import { keep } from '../src/areas/staff/retail/remembered';
 import { AllSales } from '../src/areas/staff/retail/sales';
+import { chainUser } from '../src/areas/staff/retail/sales-chain-state';
 import '../src/app/theme.css';
 import '../src/app/ui/index.css';
 import { layoutRouter } from './router';
@@ -19,6 +21,8 @@ import { layoutRouter } from './router';
 
 const me = { ...mockMe('admin'), tours: { 'tours-off': { status: 'dismissed', version: 1 } } } as unknown as Me;
 try { localStorage.clear(); } catch { /* a blocked storage starts on the usual order anyway */ }
+// The levels, as a person who chose them in Group by opens the page (issue #1509).
+keep(chainUser(me), 'sales.by', 'levels');
 
 const shops = [
   { key: 's1', label: 'Test Shop North', sales_count: 45, total_minor: 4_429_000, profit_minor: 1_202_247 },

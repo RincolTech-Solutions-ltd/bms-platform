@@ -63,6 +63,8 @@ class SalesExport implements ScreenExport {
     static final String BUYER = "buyer";
     static final String OWING = "owing";
     static final List<String> OWING_CHOICES = List.of("owing", "overdue", "paid");
+    static final String DUE = "due";
+    static final List<String> DUE_CHOICES = List.of("all", "late", "soon", "later");
     static final List<String> METHODS = List.of("cash", "mobile_money", "bank", "credit");
 
     private final SalesSummaryRepository summaries;
@@ -138,6 +140,10 @@ class SalesExport implements ScreenExport {
         boolean profit = SalesSummaryService.profitVisible(principal, filter);
         UUID sellerAsked = uuid(params, "seller_id");
         String owing = credit() ? ReportParams.choice(params, OWING, OWING_CHOICES, null) : null;
+        String due = credit() ? ReportParams.choice(params, DUE, DUE_CHOICES, null) : null;
+        if (due != null && (owing != null || level != null)) {
+            throw ReportParams.invalid(DUE, "Ask for due without owing or a level.");
+        }
         // ADR-055: a debt still owing is any seller's of its shop to collect, so that list is not cut to their own
         // sales, as on the screen.
         UUID own = SalesSummaryService.debtsOnly(owing)
@@ -173,6 +179,7 @@ class SalesExport implements ScreenExport {
         String method = credit() ? "credit" : ReportParams.choice(params, "payment_method", METHODS, null);
         putIf(normal, "payment_method", method);
         putIf(normal, OWING, owing);
+        putIf(normal, DUE, due);
         putIf(normal, "product_id", uuid(params, "product_id"));
         putIf(normal, "seller_id", sellerAsked);
         putIf(normal, "category_id", uuid(params, "category_id"));
@@ -232,7 +239,7 @@ class SalesExport implements ScreenExport {
                     product != null ? product : item,
                     search,
                     null,
-                    (String) p.get(OWING),
+                    owingOf(p),
                     run.asOf(),
                     sellerOf(run),
                     uuidOf(p.get("category_id")),
@@ -380,6 +387,12 @@ class SalesExport implements ScreenExport {
         if (credit()) {
             columns.add(new Column("due_date", "Due", Kind.DATE));
         }
+        // The amount on screen counts a delivery fee left on the account, so the file of the customers who owe says it
+        // too.
+        boolean fees = p.get(DUE) != null;
+        if (fees) {
+            columns.add(new Column("delivery_fee_minor", "Delivery fee owed", Kind.MONEY));
+        }
         if (profit) {
             columns.add(new Column("profit_minor", "Profit", Kind.MONEY));
         }
@@ -392,6 +405,7 @@ class SalesExport implements ScreenExport {
         long paid = 0;
         long owed = 0;
         long profitSum = 0;
+        long feeSum = 0;
         while (true) {
             out.checkpoint();
             List<SalesApi.Sale> page = sales.page(
@@ -403,7 +417,7 @@ class SalesExport implements ScreenExport {
                     product != null ? product : item,
                     null,
                     null,
-                    (String) p.get(OWING),
+                    owingOf(p),
                     run.asOf(),
                     sellerOf(run),
                     uuidOf(p.get("category_id")),
@@ -427,6 +441,9 @@ class SalesExport implements ScreenExport {
                 if (credit()) {
                     cells.add(s.dueDate());
                 }
+                if (fees) {
+                    cells.add(s.deliveryFeeOwedMinor() == null ? 0L : s.deliveryFeeOwedMinor());
+                }
                 if (profit) {
                     cells.add(s.profitMinor());
                 }
@@ -435,6 +452,7 @@ class SalesExport implements ScreenExport {
                     total += s.totalMinor();
                     paid += s.paidMinor();
                     owed += s.balanceMinor();
+                    feeSum += s.deliveryFeeOwedMinor() == null ? 0 : s.deliveryFeeOwedMinor();
                     profitSum += s.profitMinor() == null ? 0 : s.profitMinor();
                 }
             }
@@ -448,6 +466,9 @@ class SalesExport implements ScreenExport {
                 (Object) null, "Total of completed sales", null, null, null, null, total, paid, owed));
         if (credit()) {
             totals.add(null);
+        }
+        if (fees) {
+            totals.add(feeSum);
         }
         if (profit) {
             totals.add(profitSum);
@@ -468,7 +489,7 @@ class SalesExport implements ScreenExport {
                 (String) p.get("payment_method"),
                 uuidOf(p.get("product_id")),
                 null,
-                (String) p.get(OWING),
+                owingOf(p),
                 run.asOf(),
                 sellerOf(run),
                 uuidOf(p.get("category_id")),
@@ -487,6 +508,12 @@ class SalesExport implements ScreenExport {
             throw new ReportFailure("report_too_large", "The level has more rows than an export holds.");
         }
         return groups;
+    }
+
+    /** The Show filter, or the part of the customers who owe (issue #1509), as {@link SalesRepository#appendFilters} reads it. */
+    private static String owingOf(Map<String, Object> p) {
+        Object due = p.get(DUE);
+        return due == null ? (String) p.get(OWING) : CreditBuyersRepository.BUYERS + due;
     }
 
     /** The salesperson the figures are cut to: the caller's own sales (ADR-055), else the one opened above, else none. */

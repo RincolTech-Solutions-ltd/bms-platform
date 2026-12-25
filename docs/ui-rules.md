@@ -745,3 +745,13 @@ back to what opened it.
     A laptop has **one shop picker**, at the top of the side menu, and **one help button**, at the top right; a phone has the shop in its bar
     and the help in its account menu. A page brings neither. The menu always lights one row, on a detail page too (`page-home.ts`): a page
     whose address does not say which page it belongs to is listed there. `page-frame-guard.test.ts` and `shop-here-layout.dom.test.tsx` hold it.
+
+## Lists of money (issue #1509)
+
+68. A list of money opens on its answer (ADR-228): the one big amount for the days or the debts shown (`KeyFigure`, with the count and the
+    days in its `note`), then chips with counts (`CountChips`), then the newest records as rows (`ListRow`), older days as one row each. The
+    amount and the counts are sums the server made for the very filters on screen; rows loaded so far are never added up. While the figures
+    of a new choice are on their way the old ones are not shown under its name. The days are the button beside the title (`PeriodButton`),
+    the other filters are behind Filter, and every other way to group the list is one choice of the Group by button.
+    A record in a list is one row that opens it. What a person does most with an opened record stands right under its amount (Record payment,
+    Share receipt); what is done now and then is a folded row at its end (`FoldedRow`), shown only to whoever may do it.

@@ -2,6 +2,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { salesByLevels } from '../../../test-utils/sales-levels';
 import type { SalesSummary, SalesSummaryQuery } from '../../../api/retail';
 import type { SalesAnalysis, SalesAnalysisQuery } from '../../../api/retail-analytics';
 import { mockMe } from '../../../api/retail-mock';
@@ -74,6 +75,7 @@ const rail = () => screen.findByRole('group', { name: 'Shops' });
 
 beforeEach(() => {
   localStorage.clear();
+  salesByLevels(admin);
   // The shop chosen is in the address (issue #1075); jsdom keeps the address between tests, so each starts on All.
   window.history.replaceState(null, '', '/');
   summary.mockImplementation(answer);
@@ -282,7 +284,7 @@ describe('Sales analysis with the shop list (issue #975)', () => {
     const shops = await rail();
     // Profit first, as before the switch; Cash hides the profit columns.
     expect(await within(shops).findByRole('button', { name: 'All, profit UGX 55,000' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('radio', { name: 'Cash' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Sales' }));
     expect(await within(shops).findByRole('button', { name: 'All, sales UGX 200,000' })).toBeTruthy();
     expect(screen.queryByRole('columnheader', { name: 'Profit' })).toBeNull();
 

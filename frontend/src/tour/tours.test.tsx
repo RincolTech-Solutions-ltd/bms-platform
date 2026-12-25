@@ -233,6 +233,14 @@ function render(me: Me, path: string | undefined): string {
     daily_summary_time: '20:00', timezone: 'Africa/Kampala', push_available: true, version: 1,
   });
   client.setQueryData(['staff-branches'], []);
+  // Who owes on Credit sales (issue #1509): one late customer, so the chips and the list are in the static markup.
+  client.setQueryData(['retail', 'sales', 'credit-buyers', { branchId: me.branches?.[0]?.id }], {
+    pageParams: [undefined],
+    pages: [{
+      currency: 'UGX', has_more: false, late_minor: 5000, all: { buyers: 1, owed_minor: 5000 }, late: { buyers: 1, owed_minor: 5000 }, soon: { buyers: 0, owed_minor: 0 }, later: { buyers: 0, owed_minor: 0 },
+      items: [{ key: 'n:test buyer', name: 'Test Buyer', sales_count: 1, owed_minor: 5000, late_minor: 5000, due_date: '2026-10-01', days_left: -3 }],
+    }],
+  });
   client.setQueryData(['retail', 'reorder'], { as_of: '2026-12-17', currency: 'UGX', truncated: false, suppliers: [] });
   // What a supplier's Delivery days page reads (issue #1150), so its field and save button are in the static markup.
   client.setQueryData(['retail', 'reorder', 'supplier', 's0000000-0000-4000-8000-000000000001'], {

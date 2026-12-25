@@ -2,6 +2,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, configure, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { creditByLevels, pickShow, salesByLevels } from '../../../test-utils/sales-levels';
 import type { Sale, SalesSummary, SalesSummaryQuery } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
 import { StaffContext } from '../context';
@@ -96,6 +97,7 @@ beforeEach(() => {
   // The remembered drill-down place (issue #1019) is real localStorage: without this, a day already opened by an
   // earlier test in this file is found again here instead of the years this test means to open.
   localStorage.clear();
+  salesByLevels(me);
   writeChain(chainUser(me), 'all', [...YEAR_MONTH_DAY]);
   writeChain(chainUser(me), 'credit', [...YEAR_MONTH_DAY]);
   summary.mockImplementation(async (q) => answer(q));
@@ -118,14 +120,16 @@ describe('the grouped lists keep the payment buttons', () => {
   });
 
   it('Credit sales: an opened day shows the same, and Still owing lists the debts together with the button', async () => {
+    creditByLevels();
     show(<CreditSales />);
     await openToday();
     await screen.findByText('Test Buyer Owing');
     expectActionsOnEachKindOfSale();
     cleanup();
 
+    window.history.replaceState(null, '', '/');
     show(<CreditSales />);
-    fireEvent.change(await screen.findByLabelText('Show'), { target: { value: 'owing' } });
+    pickShow('Who owes', 'Still owing');
     await screen.findByText('Test Buyer Owing');
     expectActionsOnEachKindOfSale();
     expect(screen.queryByRole('button', { name: /^2\d{3}/ })).toBeNull();

@@ -1500,6 +1500,33 @@ class RetailCustomerOrdersIT extends IntegrationTest {
         return new UUID[] {order, sale, buyer};
     }
 
+    /** Issue #1509: a customer who has paid the goods and owes the delivery fee is listed, and so is the sale the fee is on. */
+    @Test
+    void aSaleWithOnlyItsDeliveryFeeOwedIsAmongTheOpenOnes() {
+        UUID[] ids = feeOnAccountSale("Test Buyer 12");
+        ResponseEntity<JsonNode> paid = api.postKeyed(
+                "/sales/" + ids[1] + "/payments",
+                Map.of("amount_minor", 10_000, "method", "cash"),
+                ADMIN,
+                "*",
+                UUID.randomUUID().toString());
+        assertThat(paid.getStatusCode()).as("%s", paid.getBody()).isEqualTo(HttpStatus.CREATED);
+        JsonNode buyers = api.get("/sales/credit-buyers", ADMIN).getBody().get("items");
+        assertThat(buyers).hasSize(1);
+        assertThat(buyers.get(0).get("owed_minor").asLong()).isEqualTo(2_000);
+        assertThat(buyers.get(0).get("delivery_fee_minor").asLong()).isEqualTo(2_000);
+        JsonNode open = api.get("/sales?owing=open&customer_id=" + ids[2], ADMIN)
+                .getBody()
+                .get("items");
+        assertThat(open).hasSize(1);
+        assertThat(open.get(0).get("id").asString()).isEqualTo(ids[1].toString());
+        assertThat(open.get(0).get("delivery_fee_owed_minor").asLong()).isEqualTo(2_000);
+        assertThat(api.get("/sales?owing=owing&customer_id=" + ids[2], ADMIN)
+                        .getBody()
+                        .get("items"))
+                .isEmpty();
+    }
+
     ResponseEntity<JsonNode> writeOff(UUID sale) {
         return api.postKeyed(
                 "/sales/" + sale + "/write-off",

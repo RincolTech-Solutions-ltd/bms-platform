@@ -13,7 +13,11 @@ import { receiptNote } from './price-state';
 import { enteredPriceMinor, enteredQty } from './units-state';
 import { useCrumbLabel, useCrumbTail } from '../../../components/breadcrumbs';
 import { StaffContext, useStaff } from '../context';
-import { ENTRY_LOCATION, SALE_CREATE, SALE_RETURN, SALE_VOID, canRankSellers, canUse, holdsAt } from './permissions';
+import { CREDIT_WRITE_OFF, DOCUMENT_ISSUE, ENTRY_LOCATION, SALE_CREATE, SALE_RETURN, SALE_VOID, canIssueDocuments, canRankSellers, canUse, holdsAt } from './permissions';
+import { FoldedRow, FoldedRows } from '../../../app/ui/FoldedRow';
+import { KeyFigure } from '../../../app/ui/KeyFigure';
+import { Card, ListRow, RowList } from '../../../app/ui/ListRow';
+import { canWriteOff } from './sale-actions-state';
 import { ReceiptPhoto } from './receipt-photo';
 import { useEntryDistances, whereWords } from './entry-location';
 import { settledWords } from './returns-state';
@@ -26,18 +30,25 @@ import { saleTime } from './sales-grouped-state';
 import { SalesChain, useChainView } from './sales-chain';
 import { chainUser, effectiveChain, readChain, usableChain, usableLevels, usualLevels, type ChainLevel, type OpenGroups, type Selection } from './sales-chain-state';
 import { clearDrillPath } from './drill-ui';
+import { keep, readKept } from './remembered';
+import { METHODS, methodLabel, saleState } from './sale-words';
+import { More, useSales } from './sales-data';
+import { SalesDays } from './sales-days';
+import { usualDays } from './sales-days-state';
 import { GroupBy } from './sales-group-by';
 import { AmountGroups } from './sales-amount-groups';
 import { useSalesVariantLevel } from './catalogue-variants';
 import { PaySaleAction, VoidSaleAction, WriteOffSaleAction } from './sale-actions';
 import { EditSaleAction } from './edit-sale';
-import { PeriodPicker, ReportToolsSlot } from '../../../app/ui/PeriodPicker';
+import { ReportToolsSlot } from '../../../app/ui/PeriodPicker';
+import { PickMenu } from '../../../app/ui/PickMenu';
 import { ListFilter } from '../../../app/ui/ListHeader';
-import { PeriodButton } from '../../../app/ui/ReportHead';
+import { PeriodButton, reportChoices, shortRange } from '../../../app/ui/ReportHead';
 import { NothingSaved, SavedReportNotice, nothingSaved, shownError, useReportOffline } from '../../../offline/saved-report';
+import { CreditBuyers, type DueChoice } from './credit-buyers';
 import { ContactLinks } from './contact-links';
 import { ReportViewSwitch, ShopRail, chosenUnder, reportShops, shopsWithFigures, type FiguresState, type FoundFigures, type ReportView } from './shop-rail';
-import { useAddressText, useAddressValue, writeParams } from '../../../app/back';
+import { currentDrill, useAddressText, useAddressValue, writeParams } from '../../../app/back';
 import { Segmented } from '../../../app/ui/Segmented';
 import { MARGIN_SORTS, type MarginSort } from './sales-margin-state';
 import { showQty } from './maths';
@@ -48,28 +59,7 @@ import { Amounts } from '../../../components/Amounts';
 // session may read with "All branches"), newest first. Tapping a sale opens it with its lines. Cost and
 // profit show only when the server sent them (retail.profit.read).
 
-const METHODS: { value: SalePayment; label: string }[] = [
-  { value: 'cash', label: 'Cash' },
-  { value: 'mobile_money', label: 'Mobile money' },
-  { value: 'bank', label: 'Bank' },
-  { value: 'credit', label: 'Credit' },
-];
-const methodLabel = (m: string | undefined) => METHODS.find((x) => x.value === m)?.label ?? m ?? '';
-
-export type SaleState = { label: 'Paid' | 'Part paid' | 'Unpaid' | 'Overdue' | 'Deleted' | 'Written off'; tone: 'success' | 'warning' | 'danger' | 'info' };
-
-/**
- * What a sale is, in words: deleted (a voided sale, issue #830 uses the old app's word; it is kept), paid, or (credit) unpaid, part paid
- * or overdue on the business date `today`.
- */
-export function saleState(sale: Sale, today: string): SaleState {
-  if (sale.status === 'voided') return { label: 'Deleted', tone: 'warning' };
-  if (sale.write_off) return { label: 'Written off', tone: 'warning' };
-  const owed = sale.balance_minor ?? 0;
-  if (sale.payment_method !== 'credit' || owed <= 0) return { label: 'Paid', tone: 'success' };
-  if (sale.due_date && sale.due_date < today) return { label: 'Overdue', tone: 'danger' };
-  return (sale.paid_minor ?? 0) > 0 ? { label: 'Part paid', tone: 'warning' } : { label: 'Unpaid', tone: 'info' };
-}
+export { saleState, type SaleState } from './sale-words';
 
 /**
  * Issue #1287: Return goods as a button wherever a sale or a sale line shows, so an owner finds it from the sale, its card or
@@ -199,7 +189,7 @@ export function SaleLinesTable({ rows, phone, extra }: {
 }
 
 /** A sale with its lines, what was paid and what is owed; profit only when the server sent it. */
-export function SaleDetail({ sale, today, branchName }: { sale: Sale; today: string; branchName?: string }) {
+export function SaleDetail({ sale, today, branchName, titled = false, children }: { sale: Sale; today: string; branchName?: string; /** The page's own title is the sale's number and state (useSaleTitle). */ titled?: boolean; /** What is done with the sale most, right under its amount (issue #1509): Record payment and Share receipt. */ children?: ReactNode }) {
   const state = saleState(sale, today);
   const canProfit = useProfitAccess();
   const phone = useIsPhone();
@@ -210,6 +200,7 @@ export function SaleDetail({ sale, today, branchName }: { sale: Sale; today: str
     ['Date', showDate(sale.sale_date)],
     ...(branchName ? [['Branch', <BranchLink key="branch" branchId={sale.branch_id}>{branchName}</BranchLink>] as [string, ReactNode]] : []),
     ['Paid by', methodLabel(sale.payment_method)],
+    ...(sale.seller_name ? [['Sold by', sale.seller_name] as [string, string]] : []),
     ...(sale.buyer_name ? [['Buyer', <BuyerLink key="buyer" customerId={sale.customer_id}>{sale.buyer_name}</BuyerLink>] as [string, ReactNode]] : []),
     ...(sale.buyer_contact ? [['Contact', sale.buyer_contact] as [string, string]] : []),
     ...(sale.due_date ? [['Due', showDate(sale.due_date)] as [string, string]] : []),
@@ -221,11 +212,27 @@ export function SaleDetail({ sale, today, branchName }: { sale: Sale; today: str
     ...(sale.delivery_fee_owed_minor ? [['Delivery fee owed', `${money(sale.delivery_fee_owed_minor)} on the account, paid on its order`] as [string, string]] : []),
     ...(sale.write_off ? [['Written off', `${showDate(sale.write_off.written_off_on)}, ${money(sale.write_off.unpaid_minor ?? 0)} owed was cleared${sale.write_off.delivery_fee_minor ? `, of which ${money(sale.write_off.delivery_fee_minor)} was the delivery fee` : ''}: ${sale.write_off.reason ?? ''}`] as [string, string]] : []),
   ];
+  const owed = sale.status === 'voided' ? 0 : (sale.balance_minor ?? 0);
+  const owes = sale.payment_method === 'credit' && owed > 0;
+  const due = sale.due_date ? `due ${shortRange(sale.due_date, sale.due_date, today)}` : 'no due date';
   return (
-    <section aria-label="Sale">
-      <h2>
-        Sale {sale.sale_no} <span className={`badge badge-${state.tone}`}>{state.label}</span>
-      </h2>
+    <section aria-label="Sale" className="sale-detail">
+      {!titled && <h2>Sale {sale.sale_no} <span className={`badge badge-${state.tone}`}>{state.label}</span></h2>}
+      {/* Issue #1509: a debt says what is left of it, any other sale its total. */}
+      <KeyFigure
+        label={owes ? 'Still owed' : 'Total'} covers="one record" value={money(owes ? owed : (sale.total_minor ?? 0))}
+        note={owes ? `of ${money(sale.total_minor ?? 0)}, ${due}` : `${methodLabel(sale.payment_method)}, ${shortRange(sale.sale_date ?? '', sale.sale_date ?? '', today)}`}
+      />
+      {children}
+      <SaleLinesTable phone={phone} rows={(sale.lines ?? []).map((line) => ({ sale, line }))} />
+      <div className="table-wrap facts-table"><table>
+        <tbody>
+          <tr><td>Total</td><td className="num">{money(sale.total_minor ?? 0)}</td></tr>
+          {sale.payment_method === 'credit' && <tr><td>Paid</td><td className="num">{money(sale.paid_minor ?? 0)}</td></tr>}
+          {sale.payment_method === 'credit' && <tr><td>Still owes</td><td className="num">{money(sale.balance_minor ?? 0)}</td></tr>}
+          {canProfit && sale.profit_minor !== undefined && <tr><td>Profit on this sale</td><td className="num">{money(sale.profit_minor)}</td></tr>}
+        </tbody>
+      </table></div>
       <div className="table-wrap facts-table"><table>
         <tbody>
           {facts.map(([k, v]) => <tr key={k}><td>{k}</td><td className="num">{v}</td></tr>)}
@@ -236,20 +243,53 @@ export function SaleDetail({ sale, today, branchName }: { sale: Sale; today: str
       {/* As the server rules (review of #846): the person who made the sale, or whoever may cancel sales at its branch. */}
       <ReceiptPhoto kind="sale" recordId={sale.id} has={sale.has_receipt_photo}
         canAdd={sale.status !== 'voided' && holdsAt(me, SALE_CREATE, sale.branch_id) && (sale.created_by === me.user_id || holdsAt(me, SALE_VOID, sale.branch_id))} />
-      <SaleLinesTable phone={phone} rows={(sale.lines ?? []).map((line) => ({ sale, line }))} />
-      <div className="table-wrap facts-table"><table>
-        <tbody>
-          <tr><td>Total</td><td className="num">{money(sale.total_minor ?? 0)}</td></tr>
-          {sale.payment_method === 'credit' && <tr><td>Paid</td><td className="num">{money(sale.paid_minor ?? 0)}</td></tr>}
-          {sale.payment_method === 'credit' && <tr><td>Still owes</td><td className="num">{money(sale.balance_minor ?? 0)}</td></tr>}
-          {canProfit && sale.profit_minor !== undefined && <tr><td>Profit on this sale</td><td className="num">{money(sale.profit_minor)}</td></tr>}
-        </tbody>
-      </table></div>
     </section>
   );
 }
 
-export function OpenSale({ id, onClose, page = false }: { id: string; onClose: () => void; /** The sale's own page (issue #336): it names its crumb, not adds one. */ page?: boolean }) {
+/** What is done with a sale now and then, each one tap away (issue #1509). A row shows only to whoever may do what is in it. */
+function MoreForSale({ sale, branchName }: { sale: Sale; branchName?: string }) {
+  const { me } = useStaff();
+  const at = sale.branch_id;
+  const done = sale.status === 'completed';
+  const returns = done && canUse(me, 'returns') && holdsAt(me, SALE_RETURN, at);
+  const documents = canIssueDocuments(me) && holdsAt(me, DOCUMENT_ISSUE, at);
+  const change = done && holdsAt(me, SALE_VOID, at);
+  const writeOff = canWriteOff(sale) && holdsAt(me, CREDIT_WRITE_OFF, at);
+  if (!returns && !documents && !change && !writeOff) return null;
+  return (
+    <FoldedRows label="More for this sale">
+      {returns && <ListRow title="Return goods" to={`/staff/retail/returns/new/${sale.id ?? ''}`} tour="return-goods" />}
+      {documents && <FoldedRow label="Invoice or delivery note" tour="sale-documents-row"><SaleDocuments saleId={sale.id ?? ''} status={sale.status} branchId={at} /></FoldedRow>}
+      {change && (
+        <FoldedRow label="Edit or delete" tour="sale-change">
+          <EditSaleAction sale={sale} today={businessToday()} />
+          <VoidSaleAction sale={sale} branchName={branchName} />
+        </FoldedRow>
+      )}
+      {writeOff && <FoldedRow label="Write off the debt" tour="sale-write-off"><WriteOffSaleAction sale={sale} /></FoldedRow>}
+    </FoldedRows>
+  );
+}
+
+/** The title of a page that shows one sale (issue #1509): its number, with its state beside it. It reads the sale OpenSale loads. */
+export function useSaleTitle(id: string | null): { /** None until the sale is read. */ title?: string; tag?: ReactNode } {
+  const sale = useQuery({ queryKey: ['retail', 'sale', id], queryFn: () => retail.getSale(id ?? ''), enabled: false }).data;
+  if (!id || !sale?.sale_no) return {};
+  const state = saleState(sale, businessToday());
+  return { title: `Sale ${sale.sale_no}`, tag: <span className={`badge badge-${state.tone}`}>{state.label}</span> };
+}
+
+export function OpenSale({ id, onClose, page = false, titled = page, leave }: {
+  id: string;
+  onClose: () => void;
+  /** The sale's own page (issue #336): it names its crumb, not adds one. */
+  page?: boolean;
+  /** The page's title is the sale (useSaleTitle), and Back closes it: no heading and no button for that here. */
+  titled?: boolean;
+  /** The words of the way to the list, for a person who came by a link and has no list to go back to. */
+  leave?: string;
+}) {
   const nameOf = useBranchName();
   const { me } = useStaff();
   const saleKey = ['retail', 'sale', id];
@@ -270,7 +310,7 @@ export function OpenSale({ id, onClose, page = false }: { id: string; onClose: (
   const noCopy = nothingSaved(sale, offline);
   return (
     <>
-      <button type="button" onClick={onClose} data-tour={page ? 'sale-page-back' : undefined}>{page ? 'See all sales' : 'Back to the list'}</button>
+      {!titled && <button type="button" onClick={onClose}>Back to the list</button>}
       <SavedReportNotice report="sales" />
       {noCopy ? <NothingSaved what="sale" /> : sale.isPending && <p className="loading">Loading</p>}
       {/* The server answers 404 for an unknown sale and for one at a branch this person may not read (SalesService.get). */}
@@ -279,15 +319,13 @@ export function OpenSale({ id, onClose, page = false }: { id: string; onClose: (
       ) : (
         !noCopy && <Problem error={shownError(sale)} />
       )}
-      {sale.data && <SaleDetail sale={sale.data} today={businessToday()} branchName={nameOf(sale.data.branch_id)} />}
-      {live && <PaySaleAction sale={sale.data!} today={businessToday()} />}
-      {/* Issue #1287: a real button with the sale's main actions, above Share, Edit and Delete, not a link under the receipt. */}
-      {live && mayReturn && sale.data?.status === 'completed' && <p className="cluster"><ReturnGoodsButton sale={sale.data!} /></p>}
-      {live && <ShareReceipt sale={sale.data!} />}
-      {live && sale.data?.id && <SaleDocuments saleId={sale.data.id} status={sale.data.status} branchId={sale.data.branch_id} />}
-      {live && <EditSaleAction sale={sale.data!} today={businessToday()} />}
-      {live && <VoidSaleAction sale={sale.data!} branchName={nameOf(sale.data!.branch_id)} />}
-      {live && <WriteOffSaleAction sale={sale.data!} />}
+      {sale.data && (
+        <SaleDetail sale={sale.data} today={businessToday()} branchName={nameOf(sale.data.branch_id)} titled={titled}>
+          {live && <PaySaleAction sale={sale.data} today={businessToday()} />}
+          {live && <ShareReceipt sale={sale.data} folded second={sale.data.status === 'completed' && (sale.data.balance_minor ?? 0) > 0} />}
+        </SaleDetail>
+      )}
+      {live && <MoreForSale sale={sale.data!} branchName={nameOf(sale.data!.branch_id)} />}
       {mayReturn && (returns.data ?? []).length > 0 && (
         <section aria-label="Returns of this sale" data-testid="sale-returns">
           <h3>Returns of this sale</h3>
@@ -300,36 +338,8 @@ export function OpenSale({ id, onClose, page = false }: { id: string; onClose: (
           </ul>
         </section>
       )}
+      {leave && <Card><RowList><ListRow title={leave} onClick={onClose} tour={page ? 'sale-page-back' : undefined} /></RowList></Card>}
     </>
-  );
-}
-
-/** Pages of sales for a filter, newest first, with a Show more button. */
-function useSales(filter: Omit<SalesQuery, 'cursor' | 'signal'>, enabled: boolean) {
-  const queryKey = ['retail', 'sales', filter];
-  const query = useInfiniteQuery({
-    queryKey,
-    queryFn: ({ pageParam, signal }) => retail.listSales({ ...filter, cursor: pageParam, signal }),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) => last.next_cursor,
-    enabled,
-    placeholderData: keepPreviousData,
-  });
-  const fetching = query.isPlaceholderData || (query.isFetching && !query.isFetchingNextPage && query.fetchStatus !== 'idle');
-  // Still the copy put back from the phone (issue #976, ADR-133), or the rows of the last filter shown while this one loads
-  // (which may be such a copy): never live. The hash is the query's own; dataUpdatedAt is read through the result, so a server
-  // answer equal to the copy still renders the list live again.
-  const queryHash = useQueryClient().getQueryCache().find({ queryKey, exact: true })?.queryHash ?? hashKey(queryKey);
-  const saved = query.isPlaceholderData || isSavedCopy({ queryHash, state: { data: query.data, dataUpdatedAt: query.dataUpdatedAt } });
-  return { query, fetching, saved, items: (query.data?.pages ?? []).flatMap((p) => p.items ?? []) };
-}
-
-function More({ query }: { query: ReturnType<typeof useSales>['query'] }) {
-  if (!query.hasNextPage) return null;
-  return (
-    <button type="button" disabled={query.isFetchingNextPage || query.isPlaceholderData} onClick={() => void query.fetchNextPage()}>
-      {query.isFetchingNextPage ? 'Loading' : 'Show more'}
-    </button>
   );
 }
 
@@ -501,29 +511,43 @@ function useOpenSale(key: string, to: SalesPath): [string | null, (id: string | 
   }];
 }
 
-type Owing = 'all' | 'owing' | 'overdue' | 'paid';
-const OWING: { value: Owing; label: string }[] = [
-  { value: 'all', label: 'All credit sales' },
-  { value: 'owing', label: 'Still owing' },
-  { value: 'overdue', label: 'Overdue' },
+/** How Credit sales lists (issue #1509): buyer by buyer, or the sales one by one. */
+type Owing = 'buyers' | 'owing' | 'overdue' | 'paid' | 'all';
+const OWING: { value: Owing; label: string; hint?: string }[] = [
+  { value: 'buyers', label: 'Who owes', hint: 'Customer by customer' },
+  { value: 'owing', label: 'Still owing', hint: 'Sale by sale' },
+  { value: 'overdue', label: 'Overdue', hint: 'Sale by sale' },
   { value: 'paid', label: 'Paid' },
+  { value: 'all', label: 'All credit sales' },
 ];
 
 export function CreditSales() {
   const { all, branchId } = useBranchView();
   const nameOf = useBranchName();
-  const search = useLiveSearch();
-  const [owing, setOwing] = useState<Owing>('all');
+  const search = useLiveSearch({ urlParam: 'buyer' });
+  // In the address, each a step of its own, so Back from a sale or a buyer finds the list as it was. A link into the levels opens them.
+  const [linked] = useState<Owing>(() => (currentDrill().size > 0 ? 'all' : 'buyers'));
+  const [owing, setOwing] = useAddressText<Owing>('show', linked, (raw) => OWING.some((o) => o.value === raw), true, false, 'buyers');
+  const [due, setDue] = useAddressText<DueChoice>('due', 'all', (raw) => ['late', 'soon', 'later'].includes(raw));
+  const [who, setWho] = useAddressText<string>('who', '');
   const [open, setOpen] = useOpenSale(all ? 'all' : (branchId ?? ''), '/staff/retail/credit-sales');
+  // A sale tapped here is a step of its own, closed by Back. One reached by a link has no list behind it, so it keeps a row to the
+  // list, as does one opened in place outside a router (a test drawing the list alone).
+  const router = useRouter({ warn: false });
+  const tapped = useRef<string | null>(null);
+  const openHere = (id: string) => { tapped.current = router ? id : null; setOpen(id); };
+  const saleTitle = useSaleTitle(open);
+  const title = open ? (saleTitle.title ?? 'Sale') : undefined;
   const today = businessToday();
   const { me } = useStaff();
-  const view = useChainView(chainUser(me), 'credit');
+  // Only the levels remember where they stood: the list of buyers opens nothing by itself.
+  const view = useChainView(chainUser(me), 'credit', owing === 'buyers' ? new Map() : undefined);
   // Issue #384: the Size and colour level is offered once the business has an item with sizes and colours.
   const variants = useSalesVariantLevel();
   const levels = usableLevels(canRankSellers(me, all ? null : branchId), variants);
   const shown = usableChain(view.chain, canRankSellers(me, all ? null : branchId), variants);
   const chain = effectiveChain(shown, !all);
-  const filter = { branchId: all ? undefined : (branchId ?? undefined), buyer: search.term, paymentMethod: 'credit' as const, owing: owing === 'all' ? undefined : owing };
+  const filter = { branchId: all ? undefined : (branchId ?? undefined), buyer: search.term, paymentMethod: 'credit' as const, owing: owing === 'all' || owing === 'buyers' ? undefined : owing };
   // Debts still owing or overdue are listed together, oldest groups included: nothing is open to start with, so a debt in an old month would otherwise be hidden.
   const flat = owing === 'owing' || owing === 'overdue';
   // Issue #1319 (ADR-196): the level on screen, what was opened above it, the Show filter and the buyer search.
@@ -533,31 +557,36 @@ export function CreditSales() {
     from: sel.from, to: sel.to, buyer: filter.buyer || undefined, owing: filter.owing,
     seller_id: sel.sellerId, category_id: sel.categoryId, item_id: sel.itemId,
   });
-  const figures = useRootFigures(filter, {}, (all || branchId !== null) && !flat);
+  const phone = useIsPhone();
+  const { nothing, ...figures } = useRootFigures(filter, {}, (all || branchId !== null) && !flat && owing !== 'buyers');
   return (
-    <Gate screen="creditSales" title="Credit sales">
+    <Gate screen="creditSales" title={title ?? 'Credit sales'} tag={open ? saleTitle.tag : undefined} head={!open && <><PickMenu title="Show" tour="credit-owing" picks={OWING} value={owing} onPick={setOwing} />{!phone && <ReportToolsSlot />}</>}>
       {open ? (
-        <OpenSale id={open} onClose={() => setOpen(null)} />
+        <OpenSale id={open} onClose={() => setOpen(null)} titled leave={tapped.current === open ? undefined : 'See all credit sales'} />
+      ) : owing === 'buyers' ? (
+        <>
+          <SavedReportNotice report="sales" />
+          <CreditBuyers
+            branchId={filter.branchId} enabled={all || branchId !== null} search={search} due={due} onDue={setDue} who={who} onWho={setWho}
+            onOpen={openHere} onEverySale={() => setOwing('owing')} branchOf={all ? nameOf : undefined}
+          />
+        </>
       ) : (
         <>
           <SearchBox id="credit-buyer" label="Buyer, phone or sale number" search={search} {...figures} />
-          <label htmlFor="credit-owing">Show</label>
-          <select id="credit-owing" data-tour="credit-owing" value={owing} onChange={(e) => setOwing(e.target.value as Owing)}>
-            {OWING.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-          </select>
           {/* Issue #1319 (ADR-196): the debts on screen, every one, the search masked in the file. */}
           {flat && <ExportButton exportKey="retail.export.credit_sales" what="the credit sales on screen" params={creditExport(undefined, {})} />}
           {flat ? (
-            <DaySales filter={{ ...filter, status: SUMMARY_STATUS }} today={today} credit onOpen={setOpen} branchOf={all ? nameOf : undefined} term={search.term} action={(s) => <PaySaleAction compact sale={s} today={today} />} />
+            <DaySales filter={{ ...filter, status: SUMMARY_STATUS }} today={today} credit onOpen={openHere} branchOf={all ? nameOf : undefined} term={search.term} action={(s) => <PaySaleAction compact sale={s} today={today} />} />
           ) : (
           <>
-            <GroupBy chain={shown} levels={levels} onChange={view.setChain} />
+            {!nothing && <GroupBy chain={shown} levels={levels} onChange={view.setChain} />}
             <SalesChain
               rootLabel="Credit sales" credit filter={filter} range={{}} chain={chain} view={view} enabled={all || branchId !== null}
               exporting={{ key: 'retail.export.credit_sales', what: 'the credit sales on screen', params: creditExport }}
               empty={search.term ? <NoResults term={search.term} onClear={search.clear} noun="credit sales" /> : undefined}
-              renderSales={(sel) => <DaySales range={sel} filter={salesFor({ ...filter, status: SUMMARY_STATUS }, sel)} today={today} credit onOpen={setOpen} branchOf={all ? nameOf : undefined} term={search.term} action={(s) => <PaySaleAction compact sale={s} today={today} />} />}
-              renderLines={(sel, group, only) => <SaleLines sel={sel} filter={salesFor({ ...filter, status: SUMMARY_STATUS }, sel)} group={group} products={only} onOpen={setOpen} />}
+              renderSales={(sel) => <DaySales range={sel} filter={salesFor({ ...filter, status: SUMMARY_STATUS }, sel)} today={today} credit onOpen={openHere} branchOf={all ? nameOf : undefined} term={search.term} action={(s) => <PaySaleAction compact sale={s} today={today} />} />}
+              renderLines={(sel, group, only) => <SaleLines sel={sel} filter={salesFor({ ...filter, status: SUMMARY_STATUS }, sel)} group={group} products={only} onOpen={openHere} />}
             />
           </>
           )}
@@ -567,6 +596,21 @@ export function CreditSales() {
   );
 }
 
+/** How All sales lists (issue #1509): day by day, or by the levels a person chose (shop, year, month and on). */
+type SalesBy = 'days' | 'levels';
+const isDay = (raw: string) => /^\d{4}-\d{2}-\d{2}$/.test(raw);
+const EVERY_DAY = { from: '', to: '' };
+
+/** What All sales opens on: a link into the levels as it was made, else this person's last choice of days, else this week. */
+function openingOn(user: string, today: string, linked: boolean): { by: SalesBy; days: { from: string; to: string } } {
+  if (linked && currentDrill().size > 0) return { by: 'levels', days: EVERY_DAY };
+  const by: SalesBy = readKept(user, 'sales.by') === 'levels' ? 'levels' : 'days';
+  const name = readKept(user, 'sales.days');
+  const named = name === 'Every day' ? EVERY_DAY : reportChoices(today).find((c) => c.label === name);
+  // This week goes on to the new day in a page left open overnight, as it does where nobody chose it.
+  return { by, days: name === 'This week' ? usualDays(today) : named ? { from: named.from, to: named.to } : by === 'levels' ? EVERY_DAY : usualDays(today) };
+}
+
 /**
  * What All sales had chosen and open when it opened a sale (issue #933). The sale opens at its own address, a route of its own,
  * so Back to the list finds the same days, searches and groups open. It is kept for the history entry the list was on
@@ -574,7 +618,7 @@ export function CreditSales() {
  * the sale page's See all sales (`adopt`). Never past the business day it was left on. In memory only: this tab, this person,
  * this branch choice and this chain of levels; the history entry carries no part of it.
  */
-interface AllSalesKept { entry: string; index: number; page?: string; adopt?: boolean; sale: string; day: string; user: string; key: string; chain: string; from: string; to: string; buyer: string; method: SalePayment | ''; item: string; productId: string; open: OpenGroups; shop: string | null; view: ReportView; byAmount: boolean; sort?: MarginSort }
+interface AllSalesKept { entry: string; index: number; page?: string; adopt?: boolean; sale: string; day: string; user: string; key: string; chain: string; from: string; to: string; buyer: string; method: SalePayment | ''; item: string; productId: string; open: OpenGroups; shop: string | null; view: ReportView; byAmount: boolean; sort?: MarginSort; by: SalesBy; opened: string }
 let allSalesKept: AllSalesKept | null = null;
 
 /**
@@ -614,21 +658,25 @@ export function AllSales() {
     return { kept: fresh ? k : null, stale: k !== null && !fresh };
   });
   useEffect(() => { allSalesKept = null; }, []);
-  // Empty to start with: every year shows, grouped by the chain the person chose, with nothing open (issues #328, #341).
+  // Issue #1509: day by day, this week, unless this person last chose otherwise or a link names a level.
+  const [opening] = useState(() => openingOn(user, today, !stale));
+  const [by, setBy] = useAddressText<SalesBy>('by', kept?.by ?? opening.by, (raw) => raw === 'days' || raw === 'levels', true, stale, 'days');
+  const usual = opening.days;
   // Issue #1075 (review of b292d9a): the period, the way of paying, the item, the Cash or Profit view and Group by amount are
   // in the address, each change a history step (the days one step for both ends); the typed buyer and item words are kept there
   // too but replace the step, so Back never undoes letters. A reload keeps them all; what the sale page kept fills any gap.
   // Issue #1079 (review of 18b8eea): the empty period is open-ended, `to: ''` in the value and the address, read as the
   // business day only where the period is used. Nothing stored moves at midnight, and a list left open overnight still
   // takes the new day's sales with no "Up to" nobody chose.
-  const [days, setDays] = useAddressValue<{ from: string; to: string }>('days', { from: kept?.from ?? '', to: kept?.to ?? '' }, (d) => `${d.from}~${d.to}`, (raw) => {
+  const [days, setDays] = useAddressValue<{ from: string; to: string }>('days', kept ? { from: kept.from, to: kept.to } : usual, (d) => `${d.from}~${d.to}`, (raw) => {
     const [a, b] = raw.split('~');
     return a !== undefined && b !== undefined && /^(\d{4}-\d{2}-\d{2})?$/.test(a) && /^(\d{4}-\d{2}-\d{2})?$/.test(b) ? { from: a, to: b } : undefined;
-  }, true, stale, { from: '', to: '' });
+  }, true, stale, usual);
+  const [opened, setOpened] = useAddressText('day', kept?.opened ?? '', isDay, true, stale, '');
   // A stale handback starts fresh (issue #933): the views the address still names from before are cleared from it once.
   useEffect(() => {
-    if (stale) writeParams({ days: null, paid: null, product: null, view: null, amounts: null, buyer: null, item: null, shop: null, sort: null }, false);
-  }, [stale]);
+    if (stale) writeParams({ by: opening.by === 'levels' ? 'levels' : null, day: null, days: null, paid: null, product: null, view: null, amounts: null, buyer: null, item: null, shop: null, sort: null }, false);
+  }, [stale, opening]);
   const from = days.from;
   const to = days.to || today;
   const search = useLiveSearch({ initialText: kept?.buyer, urlParam: stale ? undefined : 'buyer' });
@@ -647,9 +695,10 @@ export function AllSales() {
   // Issue #1060: the shop is the first level of the list itself (All, then each shop, one bare list); the row of shop
   // chips (issue #975) stays only for a person who took Shop out of the Group by order.
   // Issue #1075: a stale handback also leaves the level the address still names, so the list starts at the top.
-  const groups = useChainView(user, 'all', kept?.open ?? (stale ? new Map() : undefined));
-  const railShown = all && !groups.chain.includes('branch');
-  const shop = railShown ? chosenUnder(shopPick, key) : null;
+  const groups = useChainView(user, 'all', kept?.open ?? (stale || by === 'days' ? new Map() : undefined));
+  const daily = by === 'days';
+  const railShown = !daily && all && !groups.chain.includes('branch');
+  const shop = all && (daily || railShown) ? chosenUnder(shopPick, key) : null;
   const canProfit = useProfitAccess();
   const [chosenView, setView] = useAddressText<ReportView>('view', kept?.view ?? 'cash', (raw) => raw === 'cash' || raw === 'profit', true, stale, 'cash');
   // Issue #1252: in the Profit view every level's rows go by profit or by margin, a view switch of its own in the address.
@@ -673,7 +722,7 @@ export function AllSales() {
   const openSale = (id: string) => {
     if (!router) return setOpen(id);
     const { __TSR_key: here, __TSR_index: index } = router.state.location.state;
-    const kept: AllSalesKept | null = here === undefined ? null : { entry: here, index, sale: id, day: today, user, key, chain: JSON.stringify(groups.chain), from, to: days.to, buyer: search.text, method, item: itemBox.text, productId, open: groups.open, shop, view: chosenView, byAmount, sort: marginSort };
+    const kept: AllSalesKept | null = here === undefined ? null : { entry: here, index, sale: id, day: today, user, key, chain: JSON.stringify(groups.chain), from, to: days.to, buyer: search.text, method, item: itemBox.text, productId, open: groups.open, shop, view: chosenView, byAmount, sort: marginSort, by, opened };
     allSalesKept = kept;
     // The sale page's own entry, once it is there: only from that entry does its way back go Back to this list.
     void router.navigate({ to: '/staff/retail/sales/$saleId', params: { saleId: id } }).then(() => {
@@ -688,7 +737,7 @@ export function AllSales() {
   const shown = usableChain(groups.chain, canRankSellers(me, scope), variants, true);
   const chain = effectiveChain(shown, !all || shop !== null);
   const filter = { branchId: all ? (shop ?? undefined) : (branchId ?? undefined), buyer: search.term, paymentMethod: method || undefined, productId };
-  const figures = useRootFigures(filter, { from, to }, (all || branchId !== null) && from <= to);
+  const { nothing, ...figures } = useRootFigures(filter, daily && opened ? { from: opened, to: opened } : { from, to }, (all || branchId !== null) && from <= to);
   // Each shop's total under the same filters, from the summary's own shop level (issue #975): only with All branches at the top.
   const { shops, profitSent, state: shopsState } = useShopFigures({ ...filter, branchId: undefined }, { from, to }, all && from <= to);
   // The switch shows only where profit can show: with All branches, once the server sent a shop's profit (it says nothing of a
@@ -717,18 +766,51 @@ export function AllSales() {
     />
   );
   const phone = useIsPhone();
-  const setRange = (range: { from: string; to: string }) => setDays(!range.from && range.to === today ? { from: '', to: '' } : range);
-  // On a phone the days are in their own button, so the words name only the other filters.
-  const filtersOn = filterWords({ from: phone ? '' : from, to: phone ? today : to, today, buyer: search.term, method: method ? methodLabel(method) : '', item: productId ? ((products.data ?? []).find((p) => p.id === productId)?.description ?? itemSearch) : itemSearch, byAmount });
-  const groupBy = <GroupBy chain={shown} levels={levels} usual={usualLevels(levels)} onChange={groups.setChain} small />;
+  const setRange = (range: { from: string; to: string }, name?: string) => {
+    setDays(!range.from && range.to === today ? EVERY_DAY : name === 'This week' ? usualDays(today) : range);
+    // The days opened alone close with a step of their own only when there was one: the new days are the step.
+    setOpened('', { push: false });
+    if (name) keep(user, 'sales.days', name);
+  };
+  const setLevels = (next: ChainLevel[]) => {
+    // Every year shows where the levels start, as before, unless this person chose other days.
+    if (daily) {
+      setBy('levels');
+      if (readKept(user, 'sales.days') === null && days.from === usualDays(today).from && days.to === '') setDays(EVERY_DAY, { push: false });
+      setOpened('', { push: false });
+      keep(user, 'sales.by', 'levels');
+    }
+    groups.setChain(next);
+  };
+  const showDays = () => {
+    if (daily) return;
+    setBy('days');
+    if (days.from === '' && days.to === '' && readKept(user, 'sales.days') !== 'Every day') setDays(usualDays(today), { push: false });
+    groups.setChain(groups.chain);
+    keep(user, 'sales.by', null);
+  };
+  // The days are in their own button, and in the day view the way of paying is a chip, so the words name only the other filters.
+  const shopName = shop && daily ? (shops.find((s) => s.id === shop)?.name ?? 'One shop') : '';
+  const filtersOn = [shopName, filterWords({ from: '', to: today, today, buyer: search.term, method: method && !daily ? methodLabel(method) : '', item: productId ? ((products.data ?? []).find((p) => p.id === productId)?.description ?? itemSearch) : itemSearch, byAmount })].filter(Boolean).join(', ');
+  const groupBy = <GroupBy chain={shown} levels={levels} usual={usualLevels(levels)} onChange={setLevels} first={{ label: 'Day by day', on: daily, onPick: showDays }} />;
+  const cashOrProfit = offerProfit && <ReportViewSwitch view={view} onChange={(next) => setView(next)} />;
+  // With nothing sold there is nothing to group and no profit to see, so the words that say so stand near the top. A way of paying keeps
+  // both, for the other ways may have sales, and the levels keep Group by: it is the way back to Day by day.
+  const bare = nothing && method === '';
+  const grouping = !(bare && daily) && groupBy;
+  const sorting = view === 'profit' && !daily && <MarginSortSwitch sort={marginSort} onChange={setMarginSort} />;
   const filters = (
     <>
       <SearchBox id="sales-buyer" label="Buyer, phone or sale number" search={search} {...figures} />
-      <label htmlFor="sales-method">Paid by</label>
-      <select id="sales-method" value={method} onChange={(e) => setMethod(e.target.value as SalePayment | '')}>
-        <option value="">Any way</option>
-        {METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
-      </select>
+      {!daily && (
+        <>
+          <label htmlFor="sales-method">Paid by</label>
+          <select id="sales-method" value={method} onChange={(e) => setMethod(e.target.value as SalePayment | '')}>
+            <option value="">Any way</option>
+            {METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
+          </select>
+        </>
+      )}
       <SearchBox id="sales-item-search" label="Item (type part of its name or code)" search={itemBox} fetching={products.isPlaceholderData || products.isFetching} count={itemSearch !== '' && products.data ? products.data.length : undefined} />
       {itemSearch !== '' && (
         <>
@@ -740,61 +822,62 @@ export function AllSales() {
           </select>
         </>
       )}
-      {!phone && groupBy}
       <label className="rt-amount-switch">
         <input type="checkbox" checked={byAmount} onChange={(e) => setByAmount(e.target.checked)} />
         Group by amount
       </label>
-      {byAmount && <Hint>The sales under each group are grouped by {view === 'profit' ? 'their profit' : 'their sale amount'}, smallest first.</Hint>}
+      {byAmount && <Hint>The sales {daily ? 'of a day' : 'under each group'} are grouped by {view === 'profit' ? 'their profit' : 'their sale amount'}, smallest first.</Hint>}
     </>
   );
-  const clear = () => { search.clear(); itemBox.clear(); setMethod(''); setProductId(''); setByAmount(false); };
-  const cashOrProfit = offerProfit && <ReportViewSwitch view={view} onChange={(next) => setView(next)} />;
-  const sorting = view === 'profit' && <MarginSortSwitch sort={marginSort} onChange={setMarginSort} />;
+  const clear = () => { search.clear(); itemBox.clear(); setMethod(''); setProductId(''); setByAmount(false); if (daily) setShopPick({ key, id: null }); };
+  const on = Number(search.term !== '') + Number(method !== '' && !daily) + Number(itemSearch !== '') + Number(byAmount) + Number(shopName !== '');
+  const head = !(open && !router) && (
+    <>
+      <PeriodButton from={from} to={to} openStart tour="sales-range" onChange={setRange} />
+      {!phone && grouping}
+      <ListFilter tour="sales-filters" on={on} done="Show the sales" onClear={clear}>{sorting}{filters}</ListFilter>
+      {!phone && <ReportToolsSlot />}
+    </>
+  );
+  const switches = <>{!bare && cashOrProfit}{phone && grouping}</>;
+  // What emptied the list has its way out in the list's place: the search, else the item or the shop.
+  const none = search.term ? <NoResults term={search.term} onClear={search.clear} noun="sales" />
+    : productId || shopName ? <EmptyState text="No sales with this filter in these days." action={{ label: 'Clear the filter', onClick: clear }} /> : undefined;
   return (
-    <Gate screen="salesHistory" title="All sales" head={phone && !(open && !router) && <PeriodButton from={from} to={to} openStart tour="sales-range" onChange={setRange} />}>
+    <Gate screen="salesHistory" title="All sales" head={head}>
       {open && !router ? (
         <OpenSale id={open} onClose={() => setOpen(null)} />
       ) : (
         <>
           <SavedReportNotice report="sales" />
-          {phone ? (
-            <>
-              {/* Issue #1410: the filters, Cash or Profit and Group by in one row; the days are beside the title and Export is in the bar. */}
-              <div className="rh-row">
-                <ListFilter tour="sales-filters" on={Number(search.term !== '') + Number(method !== '') + Number(itemSearch !== '') + Number(byAmount)} done="Show the sales" onClear={clear}>{sorting}{filters}</ListFilter>
-                {cashOrProfit}
-                {groupBy}
-                <ReportToolsSlot />
-              </div>
-              {filtersOn && <p className="hint">{filtersOn}</p>}
-            </>
+          {filtersOn && <p className="hint">{daily ? 'Only' : 'Showing'}: {filtersOn}</p>}
+          {daily ? (
+            (all || branchId !== null) && (
+              <SalesDays
+                filter={{ branchId: filter.branchId, buyer: filter.buyer, productId: filter.productId }} from={from} to={to} day={opened} onDay={setOpened} method={method} onMethod={setMethod}
+                view={view} byAmount={byAmount} sellers={canRankSellers(me, scope)} branchOf={all && shop === null ? nameOf : undefined} onOpen={openSale}
+                shops={all && shop === null && !opened && !method && shopsState === 'ready' ? shops : []} onShop={(id) => setShopPick({ key, id })}
+                switches={switches} empty={none} onEveryDay={() => setRange({ from: '', to: today }, 'Every day')}
+                exporting={<ExportButton exportKey="retail.export.sales" what="the sales on screen" params={{
+                  level: opened ? undefined : 'day', branch_id: filter.branchId ? [filter.branchId] : undefined, from: opened || from || undefined, to: opened || to,
+                  buyer: filter.buyer || undefined, payment_method: filter.paymentMethod, product_id: filter.productId || undefined,
+                }} />}
+              />
+            )
           ) : (
             <>
-              {/* Issue #1060: the list is the first thing on the screen; the filters wait behind one closed Filters button. */}
-              <details className="rt-filters" data-tour="sales-filters">
-                <summary>
-                  <strong>Filters</strong>
-                  {filtersOn && <span className="rt-filters-now">{filtersOn}</span>}
-                </summary>
-                <div className="rt-filters-body">
-                  <PeriodPicker from={from} to={to} openStart tour="sales-range" toolsPlace={false} onChange={setRange} />
-                  {filters}
-                </div>
-              </details>
-              {/* Cash or Profit stays on every level, outside the Filters (issue #1060). */}
-              {cashOrProfit}
-              {sorting}
+              {/* Issue #1410: Sales or Profit and Group by in one row; the days and the filters are beside the title and Export is in the bar. */}
+              <div className="figure-choices">{switches}</div>
+              {railShown ? (
+                <ShopRail shops={shops} view={view} state={shopsState} chosen={shop} onChoose={(id) => {
+                  // One step for the tap: the shop joins the step the top of the list took, or takes its own when already there.
+                  const before = window.location.href;
+                  groups.shutAll();
+                  setShopPick({ key, id }, { push: window.location.href === before });
+                }}>{report}</ShopRail>
+              ) : report}
             </>
           )}
-          {railShown ? (
-            <ShopRail shops={shops} view={view} state={shopsState} chosen={shop} onChoose={(id) => {
-              // One step for the tap: the shop joins the step the top of the list took, or takes its own when already there.
-              const before = window.location.href;
-              groups.shutAll();
-              setShopPick({ key, id }, { push: window.location.href === before });
-            }}>{report}</ShopRail>
-          ) : report}
         </>
       )}
     </Gate>
