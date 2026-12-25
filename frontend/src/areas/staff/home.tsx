@@ -14,7 +14,7 @@ import { FirstItemsCard, useNoItemsYet } from './retail/first-items';
 import { OwnSales } from './retail/own-sales';
 import { ALL_SELLERS, canUse, holds, showRetail } from './retail/permissions';
 
-// Staff home, where the main address opens for everyone (issue #1511, ADR-233): a shop with no items yet starts from the card that
+// Staff home, where the main address opens for everyone (issue #1511, ADR-236): a shop with no items yet starts from the card that
 // leads to adding them (issue #615), then today and a card per module the business uses (home-cards.tsx), then a seller's own
 // figures, then the member list of the active branch
 // (FR-BR-04), where the user may read members.

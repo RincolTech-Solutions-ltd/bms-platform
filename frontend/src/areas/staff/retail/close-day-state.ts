@@ -2,7 +2,7 @@ import type { BankingExpected, CashDailyRow, SavingsSuggestion } from '../../../
 import { bankingPrefill } from './banking-state';
 import { dayClosing, looksWrong } from './cash-state';
 
-// What closing the day still needs (issue #1511, ADR-233): one list worked out from the reads the forms themselves use, so the page
+// What closing the day still needs (issue #1511, ADR-236): one list worked out from the reads the forms themselves use, so the page
 // and a form never disagree. Nothing is kept: a step is done when the server says so. A read that is not in hand leaves its step not
 // known, and then the day is never called done.
 

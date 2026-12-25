@@ -30,7 +30,7 @@ import type { HelpTipKey } from '../../app/help-tips';
 import { Amounts } from '../../components/Amounts';
 
 // Home for the modules the business uses (issue #471, ADR-072): for a shop, today and what needs somebody (home-today.tsx, issue #1511,
-// ADR-233); Lending with the loans due today, those in arrears and the lending requests waiting for approval. A business with
+// ADR-236); Lending with the loans due today, those in arrears and the lending requests waiting for approval. A business with
 // one module sees only its card. Since issue #485 (ADR-076) the shop has its summary cards: today's takings
 // by way of paying, what buyers owe, the top five items today or this week and a line per shop, each linking to its full page.
 // Every shop figure comes from one read, the Home summary (GET /retail/reports/home, retail.sale.read), which leaves out what the

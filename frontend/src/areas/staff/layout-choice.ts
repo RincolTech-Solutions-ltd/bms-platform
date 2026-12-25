@@ -4,7 +4,7 @@ import type { Me } from '../../api/client';
 import { endMainEntry, mainEntryPending } from '../../auth/session';
 import { showRetail } from './retail/permissions';
 
-// One address per shop (issue #969, ADR-132, as amended by ADR-233). The business's main address opens Home (/staff), or Retail
+// One address per shop (issue #969, ADR-132, as amended by ADR-236). The business's main address opens Home (/staff), or Retail
 // (/staff/retail) for a person who chose that in the menu on this device. A link that names a page always opens it: only the main
 // address, the end of a sign-in and the installed app's start follow this rule, never a /staff/... link. The two starts keep the names
 // they were stored under, `office` for Home and `phone` for Retail, so a choice made before stays.
@@ -24,7 +24,7 @@ const keyOf = (userId: string | undefined): string | null => (userId ? `${LAYOUT
 export const APP_START = 'start=main';
 
 /**
- * Where the main address opens (issue #1511, ADR-233): on Home, for everyone and on every screen, since Home is today's work. Only the
+ * Where the main address opens (issue #1511, ADR-236): on Home, for everyone and on every screen, since Home is today's work. Only the
  * person's own choice on this device (Start on Retail in the menu) opens Retail, and only where there is a shop.
  */
 export function chooseLayout(me: Me, saved: Layout | null): Layout {

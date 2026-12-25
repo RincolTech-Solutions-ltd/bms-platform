@@ -13,7 +13,7 @@ import { dayClosing, dayFlagWords, dayInOut, looksWrong } from './cash-state';
 import { WhyLink } from './cash-why';
 import { Money, money } from './ui';
 
-// One day of one shop's cash book (issues #1511 and #1406, ADR-233): the one answer first, the cash that should be in the shop, then
+// One day of one shop's cash book (issues #1511 and #1406, ADR-236): the one answer first, the cash that should be in the shop, then
 // what the day started with, the money in and the money out, each with its total and only the lines that moved. Every other line of
 // the day is one tap away, folded, so nothing the day's card used to say is lost. Each figure is the one the server sent, and a line
 // it left out (opening, closing, savings and stock bought with cash come to a profit reader only) is never worked out here.

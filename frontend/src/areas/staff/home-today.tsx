@@ -22,7 +22,7 @@ import { canUse, recordsSalesOffline, showRetail, type RetailScreen } from './re
 import { shortDate } from './retail/range-state';
 import { money } from './retail/ui';
 
-// The top of Home for a shop (issue #1511, ADR-233): what was sold today, the four jobs done all day as one tap each, then what needs
+// The top of Home for a shop (issue #1511, ADR-236): what was sold today, the four jobs done all day as one tap each, then what needs
 // somebody. Every figure is the Home summary's own (GET /retail/reports/home), so nothing is counted here; a part the server left out,
 // or this person may not open, is not drawn. A row says only what the answer says: the date the oldest credit was due, never a count of
 // late customers it does not send.

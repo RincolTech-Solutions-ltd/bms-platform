@@ -26,7 +26,7 @@ import { showDate } from './transfers';
 import { NothingSaved, SavedReportNotice, nothingSaved, shownError, useReportOffline } from '../../../offline/saved-report';
 import { Amounts } from '../../../components/Amounts';
 
-// The cash book (FR-RET-27). It opens on today (issue #1511, ADR-233): one day of one shop is drawn by cash-day.tsx, the one answer
+// The cash book (FR-RET-27). It opens on today (issue #1511, ADR-236): one day of one shop is drawn by cash-day.tsx, the one answer
 // first, and other days are one tap away on the days button beside the title. A period is, since issue #1164 (ADR-168 as amended): the same drill-down as the other reports, shop, year,
 // month, day, then the day's lines, one level at a time with the breadcrumb, `?drill=` in the address and Back one level up; the
 // shop level is left out when one shop is chosen at the top or the period holds one shop. Every level row carries its totals on

@@ -19,7 +19,7 @@ import { ADD_SAVINGS, SALES_STAFF_KEY } from './savings';
 import { AddButton } from './screen-link';
 import { BranchRequired, Gate, Money, Problem, useSingleBranch } from './ui';
 
-// Close the day (issue #1511, ADR-233): one page that says what is left to do in one shop today, each thing one tap from the form
+// Close the day (issue #1511, ADR-236): one page that says what is left to do in one shop today, each thing one tap from the form
 // that does it, and those forms come back here. It saves nothing itself and works nothing out: savings and the cash to bank are the
 // answers the two forms start from, and the cash is the cash book's own day.
 

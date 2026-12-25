@@ -2,7 +2,7 @@
 // src/help/articles/close-the-day.md. Each step has a short `caption` (the bar at the top, with its number), the words `say` (the
 // voice and the captions file) and `run`, which really taps and types in the app while they are said; `after` runs between steps
 // and is cut out of the video. The shop, its items and the day's cash sales are the fabricated Demo Shop seed
-// (src/api/retail-mock-demo-shop.ts, and `setup`). Issue #1511 (ADR-233): the day is closed from one page, Close
+// (src/api/retail-mock-demo-shop.ts, and `setup`). Issue #1511 (ADR-236): the day is closed from one page, Close
 // the day; each form opens from the button at its bottom, and its done screen's Done goes to the form's own list.
 
 export default {

@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { offenders } from './amount-checks';
 import { openLayout, settle } from './open';
 
-// Home, the Cash book, Close the day and the Banking report (issues #1511 and #1406, ADR-233): each opens on today with one answer
+// Home, the Cash book, Close the day and the Banking report (issues #1511 and #1406, ADR-236): each opens on today with one answer
 // first, light and dark, on a phone (320px with large text, 390px) and on a laptop (1366 and 1920px); and at the sizes of #1406, 412 by
 // 915 and 360 by 760, at least five days of the cash book and of the banking stand on the first screen. The page is
 // layout/today-pages.html. With LAYOUT_SHOTS=<folder> it saves the pictures.

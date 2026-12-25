@@ -2066,6 +2066,9 @@ ADR-070, FR-RET-68, migration `V87`. Generic for every business; no capability s
 
 ## Shop Home summary cards (issue #485, ADR-076, FR-UXN-06)
 
+Since issue #1511 (ADR-236) the Shop card is gone: its figures are the first figure of Home and the rows of Needs your attention. See
+"Today first" at the end of this file.
+
 - **Where.** The staff Home (`/staff`), after the Shop card and before the Lending card. Every shop figure on Home, the Shop card's
   included, comes from one read, `GET /retail/reports/home`, under the branch chosen in the header (All branches sends none).
 - **Takings today.** A line each for Cash and Mobile money, then Bank or any other way only when it moved money today (a way the
@@ -2950,3 +2953,27 @@ lead widened it the same day: no page cluttered, a report is a report. Now:
   a red alert ("It changed while you were looking") and listed again with its new suggestion; any other refusal shows the
   server's own words after the item's name. Empty: "No prices to check. Every item sells above its cost and minimum profit."
   Tour `page-prices-to-check` (the list, then Update).
+
+## Today first: Home, the Cash book, the Banking report and Close the day (issues #1511 and #1406, ADR-236, FR-UXN-38)
+
+- **Home** (`home-today.tsx`). Sold today with the number of sales (You sold today for a seller who sees only their own), then Sell, Buy
+  stock, Expense and Count, one tap each, then Needs your attention: customers late to pay, items low on stock, open orders and approvals
+  waiting, each only when there is one, and Close the day as the last row. Then the line that Sell works offline and Open the shop. The
+  other cards of ADR-076 stand under it on a phone and beside it from 1200px, then the assistant's cards and Lending. All of it is hidden while the
+  shop has no item (ADR-180). A figure that could not load says so, and Needs your attention then says that not everything could be checked.
+- **The first page.** The main address opens Home for everyone. The menu's foot has Start on Retail, or Start on Home once Retail is the
+  choice of that device. The kept values are the old ones, so a choice made before still holds.
+- **Cash book** (`cash-day.tsx`, `cash-summary.tsx`). Opens on today. One shop: Cash that should be in the shop, Why this amount?, Started
+  the day with, Money in, Money out and Other changes, each with the lines that moved, then two folded rows, Banking and profit and Nothing
+  today for N others. Several shops: their cash together, then a row for each shop. Nothing recorded yet today: what the last day left and
+  which day that is, with Yesterday and Last 7 days. More than one day: the rows of ADR-168 with In, Out and In the shop at most. Below
+  zero: "Below zero: something was entered wrongly." on the row, and on the day the way to the likely causes.
+- **Why the cash looks wrong.** The amount stands on top. A day with no cause found says so in one line.
+- **Banking report.** Still to bank first, then one row for each day: To bank, banked, and at the end Still to bank with the amount, or All
+  banked. A row opens in place on its figures and records. A day with nothing banked shows no difference: it is only not banked yet.
+- **Close the day** (`close-day.tsx`, the steps in `close-day-state.ts`). One shop, today. Left to do today with the number, then To do, If
+  you want, Done and Before you lock up (count the cash, expenses, the evening report). The button at the bottom is the next step, Add
+  savings and then Add banking, and Done on the form comes back. Reached from Home, Money, the menu, search and the Cash book.
+- **Shared part.** `FoldedRow` takes an optional `meta`, one muted line under its name, as `ListRow` has.
+- **Tours.** `page-staff-home` v9, `page-cash-summary` v6, `page-banking-report` v6, new `page-close-day` v1. The article and the video
+  script Close the day start from the new page.

@@ -11,7 +11,7 @@ import { CashSummary } from './cash-summary';
 import { CashWhyScreen } from './cash-why';
 import { CloseDayScreen } from './close-day';
 
-// Issue #1511 (ADR-233): one page says what is left to do to close the day, and the cash book opens on today with the one answer
+// Issue #1511 (ADR-236): one page says what is left to do to close the day, and the cash book opens on today with the one answer
 // first. Fabricated shops and amounts only.
 
 vi.mock('@tanstack/react-router', async (original) => {

@@ -39,7 +39,7 @@ export type RetailScreen =
   | 'recordSavings' | 'recordBanking' | 'recordExpense' | 'recordWithdrawal' | 'recordAdvance' | 'repayAdvance'
   // Issue #1146 (ADR-172): why a day's cash looks wrong, reached only by the small Why? of a cash summary day or a banking.
   | 'cashWhy'
-  // Issue #1511 (ADR-233): what is left to do before the shop closes, one page.
+  // Issue #1511 (ADR-236): what is left to do before the shop closes, one page.
   | 'closeDay'
   // Issue #1147 (ADR-175): a pasted mobile money statement matched to the shop's sales.
   | 'momoMatch'

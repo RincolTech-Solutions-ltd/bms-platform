@@ -530,7 +530,7 @@ function StaffMenuFoot({ me, busy, onSignOut, onHelp }: { me: Me; busy: boolean;
 }
 
 /**
- * Start on Retail or Start on Home (issues #969 and #1511, ADR-132 as amended by ADR-233): opens the other of the two pages and keeps
+ * Start on Retail or Start on Home (issues #969 and #1511, ADR-132 as amended by ADR-236): opens the other of the two pages and keeps
  * the choice on this device, so the main address opens it from now on. Only with the shop.
  */
 export function LayoutSwitch({ me }: { me: Me }) {

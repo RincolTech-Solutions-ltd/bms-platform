@@ -487,7 +487,7 @@ export const cashWhyPage: Tour = {
   ],
 };
 
-/** Issue #1511 (ADR-233): one page that says what is left to do before the day is closed. */
+/** Issue #1511 (ADR-236): one page that says what is left to do before the day is closed. */
 export const closeDayPage: Tour = {
   id: 'page-close-day',
   version: 1,

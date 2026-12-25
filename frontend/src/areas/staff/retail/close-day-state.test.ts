@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { CashDailyRow } from '../../../api/retail';
 import { closeSteps, savesDaily, type CloseDayReads } from './close-day-state';
 
-// What is left to do to close the day (issue #1511, ADR-233), from the very answers the forms start from. Fabricated amounts.
+// What is left to do to close the day (issue #1511, ADR-236), from the very answers the forms start from. Fabricated amounts.
 
 const today = '2026-10-07';
 const saving = { suggestion_token: 't', total_sold_minor: 90_000, suggested_minor: 12_000 };

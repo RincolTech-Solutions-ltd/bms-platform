@@ -761,3 +761,10 @@ back to what opened it.
     the other filters are behind Filter, and every other way to group the list is one choice of the Group by button.
     A record in a list is one row that opens it. What a person does most with an opened record stands right under its amount (Record payment,
     Share receipt); what is done now and then is a folded row at its end (`FoldedRow`), shown only to whoever may do it.
+
+## Today first (issue #1511)
+
+70. A page about the day opens on today and says one answer first (ADR-236): what was sold, the cash that should be in the shop, how many
+    things are left to do. Under it stand only the lines that have something in them; the ones with nothing are one folded row that says how
+    many they are. A list of what needs somebody shows a row only when there is something to do, and says so when there is nothing. A page
+    that counts what is left never says Nothing while a read failed or the phone is offline: it says it is not sure.

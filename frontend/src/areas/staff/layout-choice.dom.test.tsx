@@ -8,7 +8,7 @@ import { endMainEntry, mainEntryPending, openMainAddress } from '../../auth/sess
 import { LAYOUT_KEY, chooseLayout, saveLayout, savedLayout, useMainEntry } from './layout-choice';
 import { LayoutSwitch } from './route';
 
-// One address per shop (issue #969, ADR-132 as amended by ADR-233): the main address opens Home (/staff) for everyone on every screen
+// One address per shop (issue #969, ADR-132 as amended by ADR-236): the main address opens Home (/staff) for everyone on every screen
 // (issue #1511); the person's own choice on the device to start on Retail (/staff/retail) wins; a /staff/... link always opens the page
 // it names. Fabricated people only.
 
