@@ -104,7 +104,7 @@ export function CashRecords<T extends RecordLike>(props: CashRecordsProps<T>) {
   const nameOf = useBranchName();
   const { branchId } = useBranchView();
   const known = props.known ?? cashLevelsFor(list, me.is_owner === true, levels);
-  const [opening] = useState(() => (currentDrill().size > 0 || readKept(user, `${list}.by`) === 'levels' ? 'levels' : 'days'));
+  const [opening] = useState<'days' | 'levels'>(() => (currentDrill().size > 0 || readKept(user, `${list}.by`) === 'levels' ? 'levels' : 'days'));
   const [by, setBy] = useAddressText<'days' | 'levels'>('by', opening, (raw) => raw === 'days' || raw === 'levels', true, false, 'days');
   const [on, openDay, closeDay] = useAddressRecord('on');
   const [id, openRecord, closeRecord] = useAddressRecord('record');

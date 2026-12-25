@@ -15,7 +15,9 @@ const HEIGHT = 900;
 /** The staff top bar on a phone (56px and 8px above and under it, navigation.css), which the fixture does not draw. */
 const TOP_BAR = 72;
 const LIMIT = HEIGHT * 0.45;
-const ROWS = 'main .rt-drill-list .list-row, main .rt-card';
+const ROWS = 'main .rt-drill-list .list-row, main .rt-card, main .row-list .list-row';
+/** The cash lists open day by day (issue #1513): their levels are one choice of Group by, named in the address. */
+const AT: Record<string, string> = { expenses: '&by=levels', savings: '&by=levels', banking: '&by=levels', withdrawals: '&by=levels', advances: '&tab=all&by=levels' };
 
 beforeAll(async () => {
   browser = await chromium.launch();
@@ -38,7 +40,7 @@ const PAGES = ['report', 'expenses', 'savings', 'banking', 'withdrawals', 'advan
 describe.each(PAGES)('the %s list at 412 by 900 (#1159)', (name) => {
   it('starts the first row of figures within the top 45% of the screen at every level', async () => {
     const page = await browser.newPage({ viewport: { width: WIDTH, height: HEIGHT }, hasTouch: true, isMobile: true });
-    await openLayout(page, `layout/compact-header.html?page=${name}`, page.locator(ROWS));
+    await openLayout(page, `layout/compact-header.html?page=${name}${AT[name] ?? ''}`, page.locator(ROWS));
     await settle(page.locator('main'));
     // Up to the top first: the cash book lists open on their newest month.
     const root = page.locator('main .rt-group-trail li:first-child button');

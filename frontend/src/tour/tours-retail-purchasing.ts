@@ -125,10 +125,11 @@ export const RETAIL_PURCHASING_TOURS: readonly Tour[] = [
     step('reverse', 'payment-reverse', 'Undo it', 'Reverse the payment with a reason. The money goes back and the supplier is owed it again.', { optional: true }),
   ], 2),
   page('supplier-payables', 'supplier-payables', owner, [
+    step('report', 'payables-report', 'Supplier by supplier', 'The total comes first, then each supplier, the most owed first. Tap a supplier to pay them or to see the statement.'),
+    step('links', 'payables-links', 'Look back', 'Tap Supplier payments to see the ones made. Pay a supplier, at the bottom, records a new one.'),
     step('help', 'payables-help', 'What this shows', 'What each supplier is owed for stock bought on credit, less what you paid them.'),
-    step('links', 'payables-links', 'Pay or look back', 'Tap Pay a supplier to record a payment, or Supplier payments to see the ones made.'),
-    step('report', 'payables-report', 'Supplier by supplier', 'The total comes first. Tap Pay on a supplier to pay them, or Statement to see everything with them.'),
-  ], 2),
+    // Version 3: a row for each supplier, and Pay a supplier in the bar at the bottom (issue #1513).
+  ], 3),
   page('supplier-statement', 'suppliers/$supplierId/statement', owner, [
     step('links', 'supplier-statement-links', 'Pay from here', 'Tap Pay this supplier to record a payment to them.'),
     step('dates', 'supplier-statement-dates', 'Pick the days', 'It opens on the last 90 days. Tap here to choose other days.'),

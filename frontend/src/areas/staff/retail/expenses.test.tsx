@@ -145,21 +145,16 @@ describe('expense records, report and lists', () => {
     { id: 'x2', branch_id: branch, business_date: today, amount_minor: 1000, category_name: 'Utilities', item_name: 'Others', explanation: 'Generator oil', voided: true, void_reason: 'Wrong day' },
   ];
 
-  it('lists expenses grouped by year, month and day with Edit and Delete only for a holder of the void permission (issue #830)', () => {
+  it('lists the expenses of the days as rows, with no Edit or Delete on the list (issue #1513)', () => {
     const client = new QueryClient();
     client.setQueryData(['retail', 'expenses', [branch], daysBefore(today, 29), today], rows);
     const admin = page('admin', <ExpenseRecords />, client);
     // One shop is chosen at the top of the page, so the shop level is left out (issue #1139).
     expect(admin).not.toContain('list-row-title">Test Branch A');
-    expect(admin).toContain('Transport / Fuel, for Test Vendor 01');
-    expect(admin).toContain('Generator oil');
-    expect(admin).toContain('>Delete<');
-    expect(admin).toContain('>Edit<');
-    expect(admin).not.toContain('>Void<');
-    expect(admin).toContain('Wrong day');
-    const cashier = page('cashier', <ExpenseRecords />, client);
-    expect(cashier).not.toContain('>Delete<');
-    expect(cashier).not.toContain('>Edit<');
+    expect(admin).toMatch(/list-row-title">Fuel<.*list-row-meta">Transport, for Test Vendor 01</);
+    expect(admin).toMatch(/key-figure-value">UGX 40,000<.*1 expense, .*1 voided, not counted/);
+    expect(admin).toContain('>Voided<');
+    expect(admin).not.toMatch(/Edit this|Delete this/);
   });
 
   it('still names the beneficiary of an old expense once that beneficiary is switched off (issue #1030)', () => {
@@ -171,7 +166,7 @@ describe('expense records, report and lists', () => {
     client.setQueryData(['retail', 'expenses', [branch], daysBefore(today, 29), today], [rows[0]!]);
     client.setQueryData(['retail', 'cash-parties'], [{ id: 'p-vendor-01', name: 'Test Vendor 01', kind: 'supplier', active: false }]);
     const out = page('admin', <ExpenseRecords />, client);
-    expect(out).toContain('Transport / Fuel, for Test Vendor 01');
+    expect(out).toContain('Transport, for Test Vendor 01');
   });
 
   it('opens the report as the drill-down straight under the period, the totals behind one small button (issues #1139, #1142)', () => {
@@ -190,7 +185,7 @@ describe('expense records, report and lists', () => {
     // No entry form on the report: the form is on its own page (ADR-169).
     expect(out).not.toContain('<form');
     expect(out).not.toContain('Save expense');
-    expect(out).not.toContain('Transport / Fuel');
+    expect(out).not.toContain('Fuel');
     // The By category, By item, By shop, By month choice is under Totals, not on the first view.
     expect(out).not.toContain('By category');
   });
@@ -200,7 +195,7 @@ describe('expense records, report and lists', () => {
     expect(out).toContain('Transport');
     expect(out).toContain('UGX 70,000');
     expect(out).toContain('2 expenses');
-    expect(out).toContain('Total UGX 75,000');
+    expect(out).toMatch(/key-figure-value">UGX 75,000<.*3 expenses/);
     expect(page('admin', <ExpenseGroups groups={[]} total={0} count={0} by="item" />)).toContain('No expenses in this period');
   });
 

@@ -363,7 +363,7 @@ function StillOwing({ onOpen }: { onOpen: (id: string) => void }) {
   );
 }
 
-function AllAdvances({ onOpen, onOwing }: { onOpen: (id: string) => void; onOwing: () => void }) {
+export function AllAdvances({ onOpen, onOwing }: { onOpen: (id: string) => void; onOwing: () => void }) {
   const scope = useReadScope();
   const days = useCashDays('advances');
   const query = useQuery({
@@ -411,17 +411,17 @@ function AllAdvances({ onOpen, onOwing }: { onOpen: (id: string) => void; onOwin
 
 export function AdvanceList({ onOpen }: { onOpen: (id: string) => void }) {
   const [showing, setShowing] = useAddressText<AdvanceShow>('tab', 'outstanding', (raw) => SHOW.some((s) => s.value === raw));
-  const change = (next: AdvanceShow) => {
+  const pick = (next: AdvanceShow) => {
     setShowing(next);
     // Each list opens at its own start: a day or a person opened in the last one is not in this one.
     writeParams({ on: null, by: null, who: null, [DRILL_PARAM]: null }, false);
   };
   return (
     <section aria-label={showing === 'repayments' ? 'Repayments' : 'Advances'}>
-      <CountChips label="Show" tour="advance-show" chips={SHOW} value={showing} onChange={change} />
+      <CountChips label="Show" tour="advance-show" chips={SHOW} value={showing} onChange={pick} />
       {showing === 'outstanding' && <Outstanding key="who" onOpen={onOpen} />}
       {showing === 'owing' && <StillOwing key="owing" onOpen={onOpen} />}
-      {showing === 'all' && <AllAdvances key="all" onOpen={onOpen} onOwing={() => change('owing')} />}
+      {showing === 'all' && <AllAdvances key="all" onOpen={onOpen} onOwing={() => pick('owing')} />}
       {showing === 'repayments' && <RepaymentList key="repayments" onOpen={onOpen} />}
     </section>
   );

@@ -523,7 +523,7 @@ back to what opened it.
 ## A report page is only a report (issue #1142)
 
 49. A list or report page (Expenses, the Expenses report, Savings, Banking, the Banking report, Cash withdrawals, Advances and every new one)
-    is only the list (ADR-169): the title, then the period picker (Group by an icon on its days line, rule 50), then the drill-down or the report. No entry form,
+    is only the list (ADR-169; Advances starts with what it shows, Who owes first, ADR-237): the title, then the period picker (Group by an icon on its days line, rule 50), then the drill-down or the report. No entry form,
     explanatory paragraph, hint, card or duplicate link above the period; a related page is a link row under the list, and a
     rarely used second view is one small icon control on the period's days line (rule 50), its label fixed and its state in `aria-pressed`. The entry form has its own page under the list (`.../new`),
     opened by the page's main button (`AddButton`, rule 6): in the bar at the bottom, its words on it ("Add expense"), and the page
@@ -759,5 +759,7 @@ back to what opened it.
     amount and the counts are sums the server made for the very filters on screen; rows loaded so far are never added up. While the figures
     of a new choice are on their way the old ones are not shown under its name. The days are the button beside the title (`PeriodButton`),
     the other filters are behind Filter, and every other way to group the list is one choice of the Group by button.
-    A record in a list is one row that opens it. What a person does most with an opened record stands right under its amount (Record payment,
+    The cash lists (Banking, Expenses, Shop savings, Cash withdrawals, Advances) follow this rule too (ADR-237, `CashRecords`): they are not paged,
+    so the page adds up the rows it holds; Day by day is the first choice of Group by, and rules 42 and 50 hold for the levels behind it.
+    A record in a list is one row that opens it, at most 72px high unless its name wraps, and no button stands on a row (`layout/cash-lists.layout.test.ts`). What a person does most with an opened record stands right under its amount (Record payment,
     Share receipt); what is done now and then is a folded row at its end (`FoldedRow`), shown only to whoever may do it.
