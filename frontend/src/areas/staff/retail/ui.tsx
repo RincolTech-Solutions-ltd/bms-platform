@@ -360,6 +360,33 @@ export function PickerRow({ product: p, term, showPrice, showStock, warnStock }:
   );
 }
 
+/** The same facts as a row of the list under the box on a laptop: the photo, the name and code, then the price and the stock. */
+export function PickerOption({ product: p, term, showPrice, showStock, warnStock, verb }: { product: Product; term: string; showPrice: boolean; showStock: boolean; warnStock: boolean; verb: string }) {
+  const facts = [p.category, showPrice && p.sell_minor !== undefined ? `${money(p.sell_minor)} each` : null].filter(Boolean).join(', ');
+  return (
+    <>
+      <ItemPhoto photoId={shownPhoto(p)} label={p.description ?? ''} size={40} />
+      <span className="cb-text">
+        <strong><Highlight text={p.description ?? ''} term={term} /></strong> (<Highlight text={p.code ?? ''} term={term} />)
+        <AlsoCalled product={p} term={term} />
+        <span className="cb-meta">
+          <Amounts>{facts}</Amounts>
+          {showStock && (
+            <>
+              {facts && ', '}
+              in stock here:{' '}
+              {p.qty !== undefined && p.qty.startsWith('-') ? <span className="rt-flag">{qtyWords(p.qty, p.unit)} (negative)</span> : qtyWords(p.qty ?? '0', p.unit)}
+              {keptWords(p.qty, p.reserved_qty) && <> ({keptWords(p.qty, p.reserved_qty)})</>}
+            </>
+          )}
+        </span>
+        {warnStock && <StockWarning product={p} />}
+      </span>
+      <span className="cb-verb" aria-hidden="true">{verb}</span>
+    </>
+  );
+}
+
 /** Issue #999: the query key of the whole item list; under ['retail', 'products'], so every write that refreshes items refreshes it. */
 export const ALL_ITEMS_KEY = ['retail', 'products', 'all-active'] as const;
 /** The list is read again when the picker opens if it was read longer ago than this. */
@@ -381,8 +408,13 @@ export const warmProducts = (items: Product[]): Product[] => warmItems(items, pr
  * show only while something is typed and close once one is picked (ItemCombobox, issue #534): there is
  * no browsable list here, the Stock page has the whole list.
  */
-export function ProductPicker({ id, branchId, onAdd, showPrice = false, showStock = true, warnStock = false, addLabel = 'Add', label = 'Find an item by name, code or category', notFound, newItems = false, scanBar }: {
+export function ProductPicker({ id, branchId, onAdd, showPrice = false, showStock = true, warnStock = false, addLabel = 'Add', label = 'Find an item by name, code or category', notFound, newItems = false, scanBar, live = false }: {
   id: string;
+  /**
+   * Issue #1508: online the item comes from the server, never from the copy on this phone, which may be some minutes old. For a form that
+   * writes the price it was given back to the item (Buy stock); offline the copy is used as everywhere.
+   */
+  live?: boolean;
   /** The id of the form's ScanBar: its scan button stands in this box on a phone (issue #1407). */
   scanBar?: string;
   /**
@@ -420,7 +452,7 @@ export function ProductPicker({ id, branchId, onAdd, showPrice = false, showStoc
   const withNew = useCatalogue(online);
   const catalogue = newItems ? withNew : offline?.catalogue ?? null;
   const outbox = useOutbox();
-  const copy = catalogue?.products[branchId ?? ''];
+  const copy = live && online ? undefined : catalogue?.products[branchId ?? ''];
   // A branch whose copy is legitimately empty is still its list (a full read of the server would only find nothing).
   const fromCopy = phone && copy !== undefined;
   const copyItems = useMemo(() => (fromCopy ? sortedItems(copy) : undefined), [fromCopy, copy]);
@@ -516,29 +548,7 @@ export function ProductPicker({ id, branchId, onAdd, showPrice = false, showStoc
       renderOption={(p, compact) => {
         // The full screen picker (issue #996): a short plain row, the name and code, then the price, the stock and Out or Low.
         if (compact) return <PickerRow product={p} term={search.term} showPrice={showPrice} showStock={showStock} warnStock={warnStock} />;
-        const facts = [p.category, showPrice && p.sell_minor !== undefined ? `${money(p.sell_minor)} each` : null].filter(Boolean).join(', ');
-        return (
-          <>
-            <ItemPhoto photoId={shownPhoto(p)} label={p.description ?? ''} size={40} />
-            <span className="cb-text">
-              <strong><Highlight text={p.description ?? ''} term={search.term} /></strong> (<Highlight text={p.code ?? ''} term={search.term} />)
-              <AlsoCalled product={p} term={search.term} />
-              <span className="cb-meta">
-                <Amounts>{facts}</Amounts>
-                {showStock && (
-                  <>
-                    {facts && ', '}
-                    in stock here:{' '}
-                    {p.qty !== undefined && p.qty.startsWith('-') ? <span className="rt-flag">{qtyWords(p.qty, p.unit)} (negative)</span> : qtyWords(p.qty ?? '0', p.unit)}
-                    {keptWords(p.qty, p.reserved_qty) && <> ({keptWords(p.qty, p.reserved_qty)})</>}
-                  </>
-                )}
-              </span>
-              {warnStock && <StockWarning product={p} />}
-            </span>
-            <span className="cb-verb" aria-hidden="true">{addLabel}</span>
-          </>
-        );
+        return <PickerOption product={p} term={search.term} showPrice={showPrice} showStock={showStock} warnStock={warnStock} verb={addLabel} />;
       }}
     />
     {notFound && (nothing || held) && notFound(search.term, search.clear, setHeld)}

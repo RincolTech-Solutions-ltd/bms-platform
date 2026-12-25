@@ -1,23 +1,34 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute } from '@tanstack/react-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { retail, type Product, type Usage, type UsageRequest } from '../../../api/retail';
 import { useStaff } from '../context';
 import { usePersistedDraft } from './idempotency';
 import { parseQty, qtyString } from './maths';
 import { BranchRequired, Gate, Problem, ProductPicker, useIsPhone, useStockingBranch } from './ui';
-import { canUse, needsOf } from './permissions';
+import { UNITS, canUse, capabilityOn, needsOf } from './permissions';
 import { useWhereNow } from './entry-location';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { ActionBar } from '../../../app/ui/ActionBar';
 import { AddItemBelow } from '../../../app/ui/ItemCombobox';
-import { RowChevron } from '../../../app/ui/ListRow';
+import { ListRow, RowChevron } from '../../../app/ui/ListRow';
+import { FoldedRow, FoldedRows } from '../../../app/ui/FoldedRow';
+import { Segmented } from '../../../app/ui/Segmented';
+import { Stepper } from '../../../app/ui/Stepper';
+import { EmptyState } from '../../../components/states';
+import { PACK_UNUSABLE, plusOne, scanInto } from './barcode-state';
+import { LineHead, LinesTitle } from './entry-lines';
+import { ScanBar } from './scan';
+import { useItemAdded } from './toast';
+import { chosenPack } from './units-state';
 import { KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
 import { ReceiptPhotoChoice, sendReceiptPhotoAfter } from './receipt-photo';
 import { ReasonField, reasonGiven, useChangeReasons } from './change-reasons';
 
 // Usage and damage (FR-RET-07): items taken out of stock for use in the shop or because they are
 // damaged, with a reason. Valued at cost by the server; no cost is shown here.
+
+const KINDS = [{ value: 'used', label: 'Used in the shop' }, { value: 'damaged', label: 'Damaged or lost' }] as const;
 
 interface Line { product: Product; qty: string }
 
@@ -41,6 +52,29 @@ export function UsageForm({ branchId, onSaved }: { branchId: string; onSaved?: (
   const setKind = (k: 'used' | 'damaged') => setDraft((d) => ({ ...d, kind: k }));
   const setReason = (r: string) => setDraft((d) => ({ ...d, reason: r }));
   const setLines = (f: (ls: Line[]) => Line[]) => setDraft((d) => ({ ...d, lines: f(d.lines) }));
+  // Issue #1508: an add or a scan says so and flashes its line, as on Sell and Move stock. The lines as of the last add are kept, so a
+  // scan answered after a render, or two before one, sees the latest.
+  const { added, already, flashOf, toast } = useItemAdded();
+  const current = useRef(lines);
+  current.current = lines;
+  const land = (p: Product, next: Line[]) => {
+    current.current = next;
+    setLines(() => next);
+    added(p.id ?? '', p.description, next.find((l) => l.product.id === p.id)?.qty);
+  };
+  const add = (p: Product) => {
+    if (current.current.some((l) => l.product.id === p.id)) return already(`${p.description} is already on the list. Change its quantity below.`);
+    land(p, [...current.current, { product: p, qty: '1' }]);
+  };
+  // Counted in the item's own unit, so a barcode on a pack adds what the pack holds; one that cannot be used is refused, never taken as one.
+  const unitsOn = capabilityOn(me, 'retail', UNITS);
+  const scanAdd = (p: Product, unitId?: string) => {
+    const pack = unitsOn ? chosenPack(p, unitId) : undefined;
+    if (unitId && !pack) return PACK_UNUSABLE;
+    const step = pack ? (parseQty(pack.factor ?? '') ?? 1000) : 1000;
+    land(p, scanInto(current.current, p, undefined, (l) => ({ ...l, qty: plusOne(l.qty, step) }), () => ({ product: p, qty: plusOne('', step) })));
+    return undefined;
+  };
   // ADR-122: where the phone is goes with the entry when it says; nothing waits for it.
   const where = useWhereNow();
   // success-screen: with onSaved the Usage and damage page opens its Saved screen, and the toast says it too (#824)
@@ -49,6 +83,7 @@ export function UsageForm({ branchId, onSaved }: { branchId: string; onSaved?: (
   // Issue #819: the optional receipt photo goes after the entry is saved and said, never holding the form; it is cleared on every
   // save, also one kept on the phone, so it never goes with the next entry.
   const [receipt, setReceipt] = useState<File | null>(null);
+  const [photoRefused, setPhotoRefused] = useState(false);
   const save = useMutation({
     mutationFn: async () => {
       // ADR-122: where the phone was, read as it saves; kept with the entry when it waits on the phone.
@@ -80,50 +115,50 @@ export function UsageForm({ branchId, onSaved }: { branchId: string; onSaved?: (
 
   if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} />;
   return (
-    <form onSubmit={(e) => { e.preventDefault(); if (valid && !save.isPending) save.mutate(); }}>
+    <form className="sale-form" onSubmit={(e) => { e.preventDefault(); if (valid && !save.isPending) save.mutate(); }}>
       {entries.offlineMode && <OfflineFormNote what="usage or damage record" />}
 
-      <fieldset data-tour="usage-kind">
-        <legend>What happened?</legend>
-        {(['used', 'damaged'] as const).map((k) => (
-          <label key={k} style={{ fontWeight: 400 }}>
-            <input type="radio" name="usage-kind" style={{ width: 'auto', minHeight: 24, marginRight: 8 }} checked={kind === k} onChange={() => setKind(k)} />
-            {k === 'used' ? 'Used in the shop' : 'Damaged or lost'}
-          </label>
-        ))}
-      </fieldset>
+      <Segmented label="What happened?" heading equal arrowsChoose tour="usage-kind" value={kind} onChange={setKind} options={KINDS} />
+
+      <div data-tour="usage-search">
+      {/* Issue #1055 (ADR-154): a new item added on this phone may be used or damaged too; the usage route resolves it. */}
+      <ProductPicker id="usage-search" scanBar="usage-scan" branchId={branchId} showPrice warnStock newItems onAdd={add} />
+      </div>
+      <ScanBar id="usage-scan" inSearch branchId={branchId} onFound={scanAdd} autoFocus toasts />
+
+      <LinesTitle count={lines.length} on="on the list" />
+      {lines.length === 0 && <EmptyState title="No items yet.">Search or scan to add.</EmptyState>}
+      {lines.length > 0 && <div className="line-cards">
+      {lines.map((l, i) => (
+        <div key={l.product.id} className="rt-card line-card">
+          {flashOf(l.product.id ?? '')}
+          <LineHead product={l.product} warnStock leftTestId={`line-left-${i}`} onRemove={() => setLines((ls) => ls.filter((_, n) => n !== i))} />
+          <Stepper id={`uq-${i}`} label={`Quantity (${l.product.unit})`} name={l.product.description} value={l.qty} min={1} inputMode="decimal" invalid={parseQty(l.qty) === null}
+            onChange={(v) => setLines((ls) => ls.map((x, n) => (n === i ? { ...x, qty: v } : x)))} />
+          {parseQty(l.qty) === null && <p className="rt-flag">Enter a quantity above zero.</p>}
+        </div>
+      ))}
+      </div>}
+      {/* Issue #1048: the next item is added right here. */}
+      <AddItemBelow picker="usage-search" lines={lines.map((l) => l.product.id ?? '')} focus={(i) => `uq-${i}`} />
+
       <div data-tour="usage-reason">
       <ReasonField id="usage-reason" label="Reason" value={reason} onChange={setReason} asked={reasonsAsked} />
       </div>
 
-      <div data-tour="usage-search">
-      {/* Issue #1055 (ADR-154): a new item added on this phone may be used or damaged too; the usage route resolves it. */}
-      <ProductPicker id="usage-search" branchId={branchId} newItems onAdd={(p) => setLines((ls) => (ls.some((l) => l.product.id === p.id) ? ls : [...ls, { product: p, qty: '1' }]))} />
-      </div>
-
-      <h2>Items</h2>
-      {lines.length === 0 && <p className="empty-state">No items yet. Type an item above and tap it in the list.</p>}
-      {lines.map((l, i) => (
-        <div key={l.product.id} className="rt-card">
-          <strong>{l.product.description}</strong>
-          <label htmlFor={`uq-${i}`}>Quantity ({l.product.unit})</label>
-          <input id={`uq-${i}`} inputMode="decimal" value={l.qty} aria-invalid={parseQty(l.qty) === null}
-            onChange={(e) => setLines((ls) => ls.map((x, n) => (n === i ? { ...x, qty: e.target.value } : x)))} />
-          {parseQty(l.qty) === null && <p className="rt-flag">Enter a quantity above zero.</p>}
-          <button type="button" className="btn-ghost" aria-label={`Remove ${l.product.description}`} onClick={() => setLines((ls) => ls.filter((_, n) => n !== i))}>Remove</button>
-        </div>
-      ))}
-      {/* Issue #1048: the next item is added right here. */}
-      <AddItemBelow picker="usage-search" lines={lines.map((l) => l.product.id ?? '')} focus={(i) => `uq-${i}`} />
-      <ReceiptPhotoChoice id="usage-receipt" file={receipt} onChange={setReceipt} />
+      <FoldedRows label="More about this record">
+        <FoldedRow label="Receipt photo" forced={photoRefused} value={entries.offlineMode ? 'Needs the internet' : receipt ? 'Added' : 'None'}>
+          <ReceiptPhotoChoice id="usage-receipt" file={receipt} onChange={setReceipt} onRefused={setPhotoRefused} />
+        </FoldedRow>
+        {(lines.length > 0 || reason !== '') && !save.isPending && (
+          <ListRow title="Clear this form" tone="danger" chevron={false} onClick={() => { discard(); setReceipt(null); setPhotoRefused(false); save.reset(); }} />
+        )}
+      </FoldedRows>
       <Problem error={save.error} />
       <ActionBar>
-        <BusyButton type="submit" className="rt-primary" data-tour="usage-save" busy={save.isPending} notReady={!valid}>Save</BusyButton>
+        <BusyButton type="submit" className="rt-primary" data-tour="usage-save" busy={save.isPending} notReady={!valid}>{kind === 'damaged' ? 'Record damage' : 'Record usage'}</BusyButton>
       </ActionBar>
-
-      {(lines.length > 0 || reason !== '') && !save.isPending && (
-        <button type="button" onClick={() => { discard(); setReceipt(null); save.reset(); }}>Clear this form</button>
-      )}
+      {toast}
     </form>
   );
 }

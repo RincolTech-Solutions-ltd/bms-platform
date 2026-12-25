@@ -34,8 +34,8 @@ import { QuickAddedNext } from './next-steps';
 import { useNoItemsYet } from './first-items';
 import { SupplierField, useSuppliers } from './purchasing-ui';
 import { ScreenLink } from './screen-link';
-import { ActionBar } from '../../../app/ui/ActionBar';
-import { Gate, Problem, money, useIsPhone, useProfitAccess, useStockingBranch } from './ui';
+import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
+import { Gate, Problem, buttonAmount, money, useIsPhone, useProfitAccess, useStockingBranch } from './ui';
 import { Amounts } from '../../../components/Amounts';
 
 // Quick add (issue #632): a shop owner needed nine steps on four screens to add one item and its stock. One form and one tap. Since
@@ -206,7 +206,7 @@ function QuickAddFields({ initialName, onSell, firstItem, emptyShop }: { initial
   const [buyPer, setBuyPer] = useState(0);
   // Issue #1161: the pieces typed for each shop, by branch id.
   const [typed, setTyped] = useState<Record<string, string>>({});
-  // Issue #1161: boxes or cartons, for selling, at the end of the form; their cost is pieces times the cost per piece.
+  // Issue #1161: boxes, cartons or rolls, asked right after the unit (issue #1508); their cost is pieces times the cost per piece.
   const [inPackages, setInPackages] = useState<'no' | 'yes'>('no');
   const [packRows, setPackRows] = useState<PackageRow[]>([newPackageRow(1)]);
   const shop = places[0]?.id ?? here.branchId ?? '';
@@ -583,6 +583,33 @@ function QuickAddFields({ initialName, onSell, firstItem, emptyShop }: { initial
       {units.data !== undefined && piece === undefined && !pieceOff && unitId === '' && (
         <p className="hint" data-testid="qa-piece-made">Left empty, the single unit is Piece, made for you.</p>
       )}
+      {/* Issue #1508 (ADR-233): how it is packed comes before the prices, the stock and the payment, which are then asked in those words. */}
+      {packsOn ? (
+        <NewItemPackages
+          smallest={chosenUnit}
+          units={switchedOn}
+          load={units}
+          answer={inPackages}
+          onAnswer={setInPackages}
+          rows={packRows}
+          onRows={setPackRows}
+          mayPrice={mayPrice}
+          showErrors={showErrors}
+          refused={packError}
+          question={BOXES_QUESTION}
+          plain
+          costHint={(row, held) => {
+            if (costMinor === null || held === null) return undefined;
+            // The package bought in costs what was typed; another costs its pieces times the piece cost.
+            const of = row.key === perRow?.key && typedCost !== null ? typedCost : shareMinor(Number(held) * 1000, costMinor);
+            const how = row.key === perRow?.key ? '' : ` (${String(held)} x ${money(costMinor)})`;
+            const below = row.priceMinor !== null && row.priceMinor < of ? ' The selling price is below what it costs you.' : '';
+            return `Costs you ${money(of)}${how}.${below}`;
+          }}
+        />
+      ) : (
+        <PacksTurnOn />
+      )}
       <div className="qa-prices">
         <Field
           id="qa-cost"
@@ -688,32 +715,6 @@ function QuickAddFields({ initialName, onSell, firstItem, emptyShop }: { initial
         // No branch where this person may add stock (rule 25): the field says so and who to ask, and the item is added with no stock.
         <EmptyChoice id="qa-where" label="Where" text={NO_PLACE} ask={NO_COUNT_HERE} />
       )}
-      {packsOn ? (
-        <NewItemPackages
-          smallest={chosenUnit}
-          units={switchedOn}
-          load={units}
-          answer={inPackages}
-          onAnswer={setInPackages}
-          rows={packRows}
-          onRows={setPackRows}
-          mayPrice={mayPrice}
-          showErrors={showErrors}
-          refused={packError}
-          question={BOXES_QUESTION}
-          plain
-          costHint={(row, held) => {
-            if (costMinor === null || held === null) return undefined;
-            // The package bought in costs what was typed; another costs its pieces times the piece cost.
-            const of = row.key === perRow?.key && typedCost !== null ? typedCost : shareMinor(Number(held) * 1000, costMinor);
-            const how = row.key === perRow?.key ? '' : ` (${String(held)} x ${money(costMinor)})`;
-            const below = row.priceMinor !== null && row.priceMinor < of ? ' The selling price is below what it costs you.' : '';
-            return `Costs you ${money(of)}${how}.${below}`;
-          }}
-        />
-      ) : (
-        <PacksTurnOn />
-      )}
       </div>
       <div className="stack" data-tour="quick-add-more">
       <PhotoChoice id="qa-photo" file={photo} onChange={setPhoto} />
@@ -775,14 +776,16 @@ function QuickAddFields({ initialName, onSell, firstItem, emptyShop }: { initial
       )}
       {refused && <p><button type="button" className="btn-ghost" onClick={startAgain}>Start again</button></p>}
       <ActionBar>
-        <BusyButton busy={add.isPending} type="submit" className="rt-primary" data-tour="quick-add-go" disabled={exists !== null}>Add</BusyButton>
+        <BusyButton busy={add.isPending} type="submit" className="rt-primary" data-tour="quick-add-go" disabled={exists !== null}>
+          <ActionWords amount={paying ? buttonAmount(totalMinor) : undefined}>Add</ActionWords>
+        </BusyButton>
       </ActionBar>
     </form>
   );
 }
 
-/** Issue #1161: the owner's words for the optional packages at the end of Quick add. */
-export const BOXES_QUESTION = 'Do you also sell it in boxes or cartons?';
+/** Issue #1161: the optional packages of Quick add; issue #1508 (ADR-233): asked right after the unit, and rolls are named too. */
+export const BOXES_QUESTION = 'Do you also buy or sell it in boxes, cartons or rolls?';
 
 function QuickAddScreen() {
   const { chooseBranch } = useStaff();

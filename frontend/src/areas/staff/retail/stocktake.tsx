@@ -6,7 +6,6 @@ import { flushSync } from 'react-dom';
 import { useBackCloses } from '../../../app/back';
 import { useIsPhone } from '../../../components/side-menu';
 import { filterItems } from '../../../app/ui/itemFilter';
-import { Highlight } from '../../../app/ui/SearchBox';
 import { AddItemBelow, ItemCombobox } from '../../../app/ui/ItemCombobox';
 import { matchesSearch, useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { Hint } from '../../../app/ui/Hint';
@@ -18,7 +17,7 @@ import { scannerTyping } from './scanner-typing';
 import { PACK_UNUSABLE, plusOne } from './barcode-state';
 import { SkeletonList } from '../../../components/states';
 import { scanBeside } from './scan-button';
-import { BranchRequired, CategoryLabel, Gate, Note, PacksAndPiecesFields, Problem, useProfitAccess, useStockingBranch } from './ui';
+import { BranchRequired, CategoryLabel, Gate, Note, PacksAndPiecesFields, PickerOption, PickerRow, Problem, useProfitAccess, useStockingBranch } from './ui';
 import { COMMIT_COUNT, COUNT_STOCK, SEE_EXPECTED, UNITS, canUse, capabilityOn, holdsAt, needsOf } from './permissions';
 import { OwnCounts, WaitingCounts, ownKey } from './stocktake-waiting';
 import { Segmented } from '../../../app/ui/Segmented';
@@ -964,15 +963,14 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
           results={found}
           optionKey={(r) => r.product_id ?? ''}
           onPick={(r) => { if (phone) return countAlone(r.product_id ?? ''); list(r.product_id ?? ''); added(r.product_id ?? '', r.description, current.current[r.product_id ?? '']); setScanned(r.product_id ?? ''); setFocusOn((f) => ({ id: r.product_id ?? '', pick: (f?.pick ?? 0) + 1 })); }}
-          renderOption={(r) => (
-            <>
-              <span className="cb-text">
-                <strong><Highlight text={r.description ?? ''} term={search.term} /></strong> (<Highlight text={r.code ?? ''} term={search.term} />)
-                <span className="cb-meta">{[r.category, r.unit].filter(Boolean).join(', ')}</span>
-              </span>
-              <span className="cb-verb" aria-hidden="true">{listed.includes(r.product_id ?? '') ? 'On the count' : 'Count'}</span>
-            </>
-          )}
+          // Issue #1508: the row of Sell's search, its price and stock. What the app holds shows only to whoever sees it on the count
+          // itself (ADR-157), as its own number; anyone else counts blind and is told the price alone, never that an item is out.
+          renderOption={(r, compact) => {
+            const known = appHolds !== null;
+            const p: Product = { ...r, id: r.product_id, qty: known ? qtyString(appHolds.get(r.product_id ?? '') ?? 0) : undefined };
+            const facts = { product: p, term: search.term, showPrice: true, showStock: known, warnStock: known };
+            return compact ? <PickerRow {...facts} /> : <PickerOption {...facts} verb={listed.includes(r.product_id ?? '') ? 'On the count' : 'Count'} />;
+          }}
         />
       </div>
       <ScreenToast.Provider value={show}>
