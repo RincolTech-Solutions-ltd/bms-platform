@@ -77,6 +77,13 @@
   list-style: none;
 }
 
+/* In a centred card the button is in the middle too, not at the end as in a form (issue #1515). */
+@media (min-width: 1024px) {
+  .landing-actions .btn-block.btn-block {
+    margin-inline: auto;
+  }
+}
+
 /* Two short reasons to trust the page, under the buttons. */
 .landing-trust {
   display: flex;
@@ -637,4 +644,9 @@
 .public-videos {
   display: grid;
   gap: var(--space-5);
+}
+
+/* A line of words after the form of a page before sign in stands clear of its button (issue #1515). */
+.auth-more {
+  margin-top: var(--space-5);
 }

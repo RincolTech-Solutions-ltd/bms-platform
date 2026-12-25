@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { SmsSettings } from '../../../api/sms';
+import type { SmsSettings, SmsTemplate } from '../../../api/sms';
 import {
   capProblem,
   capWords,
   changeOf,
   draftOf,
+  groupMessages,
   isChange,
   modeNote,
   parseCap,
@@ -148,12 +149,12 @@ describe('the window', () => {
 
 describe('what the system does with a message', () => {
   it('says nothing is sent until the platform switches SMS on', () => {
-    expect(modeNote({ mode: 'live', operator_enabled: false, enabled: true })).toMatch(/platform has not switched SMS on/);
+    expect(modeNote({ mode: 'live', operator_enabled: false, enabled: true })).toMatch(/has not switched text messages on for your business yet/);
   });
 
   it('says so on a system that records or lists messages instead of sending them', () => {
     expect(modeNote({ mode: 'off', operator_enabled: true, enabled: true })).toMatch(/nothing is sent/);
-    expect(modeNote({ mode: 'sink', operator_enabled: true, enabled: true })).toMatch(/never leave the platform/);
+    expect(modeNote({ mode: 'sink', operator_enabled: true, enabled: true })).toMatch(/recorded and never sent/);
     expect(modeNote({ mode: 'allowlist', operator_enabled: true, enabled: true })).toMatch(/only a few listed numbers/);
     expect(modeNote({ mode: 'live', operator_enabled: true, enabled: true })).toBeNull();
   });
@@ -165,5 +166,23 @@ describe('who sees the SMS tab', () => {
     expect(showSms({ permissions: ['core.notifications.read'] })).toBe(true);
     expect(showSms({ permissions: ['lending.loans.read'] })).toBe(false);
     expect(showSms({ permissions: [] })).toBe(false);
+  });
+});
+
+describe('the messages in groups (issue #1515)', () => {
+  const list = ['savings.deposit', 'loan.reminder', 'order.ready', 'investment.matured', 'loan.disbursed'].map((event_key) => ({ event_key }) as SmsTemplate);
+  const titles = (modules: string[]) => groupMessages(list, modules).map((g) => [g.title, g.items.map((t) => t.event_key)]);
+
+  it('are by what they are about for a lender, and one nobody grouped is still shown', () => {
+    expect(titles(['lending'])).toEqual([
+      ['Loans', ['loan.reminder', 'loan.disbursed']],
+      ['Savings', ['savings.deposit']],
+      ['Investments', ['investment.matured']],
+      ['Other messages', ['order.ready']],
+    ]);
+  });
+
+  it('never show a shop a message about loans or savings', () => {
+    expect(titles(['retail'])).toEqual([['Other messages', ['order.ready']]]);
   });
 });

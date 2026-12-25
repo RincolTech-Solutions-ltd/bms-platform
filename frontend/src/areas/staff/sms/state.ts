@@ -44,6 +44,9 @@ export function draftOf(s: SmsSettings): Draft {
   };
 }
 
+/** A count as people read it: 5,000. */
+export const count = (n: number): string => n.toLocaleString('en');
+
 /** A cap written in a box: null for an empty box, a whole number (0 included), or 'invalid'. */
 export function parseCap(text: string): number | null | 'invalid' {
   const t = text.trim();
@@ -56,7 +59,7 @@ export function capProblem(text: string, ceiling: number): string | null {
   const cap = parseCap(text);
   if (cap === null) return null;
   if (cap === 'invalid') return 'Use a whole number. 0 stops every message.';
-  if (cap > ceiling) return `At most ${ceiling}. You can lower this limit, not raise it.`;
+  if (cap > ceiling) return `At most ${count(ceiling)}. You can lower this limit, not raise it.`;
   return null;
 }
 
@@ -118,7 +121,7 @@ export const isChange = (change: SmsSettingsChange): boolean => Object.keys(chan
 /** A cap in words, the effective one: 0 says plainly that nothing is sent. */
 export function capWords(effective: number, noun: string): string {
   if (effective === 0) return `0 messages a ${noun}: nothing is sent while it is 0`;
-  return `${effective} ${effective === 1 ? 'message' : 'messages'} a ${noun}`;
+  return `${count(effective)} ${effective === 1 ? 'message' : 'messages'} a ${noun}`;
 }
 
 /** What this system does with a message, in words for the administrator. */

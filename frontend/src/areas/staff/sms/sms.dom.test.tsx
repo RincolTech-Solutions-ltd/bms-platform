@@ -77,8 +77,8 @@ const saved: SmsSettings = {
 
 const ADMIN = ['core.settings.read', 'core.settings.manage', 'core.notifications.read', 'core.notification_templates.manage', 'lending.members.read', 'lending.members.update'];
 
-function shell(node: ReactElement, permissions: string[] = ADMIN) {
-  const me = { ...mockMe('admin'), permissions };
+function shell(node: ReactElement, permissions: string[] = ADMIN, modules: string[] = ['lending', 'retail']) {
+  const me = { ...mockMe('admin'), permissions, modules };
   const router = createRouter({ routeTree: appRouter.routeTree, history: createMemoryHistory({ initialEntries: ['/staff/sms'] }) });
   const client = new QueryClient({ mutationCache: doneToasts(), defaultOptions: { queries: { retry: false, gcTime: 0 } } });
   return render(
@@ -90,6 +90,9 @@ function shell(node: ReactElement, permissions: string[] = ADMIN) {
     </RouterContextProvider>,
   );
 }
+
+/** Opens one row of the page: what is in it is named and pressed only then (issue #1515). */
+const openRow = async (label: string) => fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${label}`) }));
 
 beforeEach(() => {
   api.settings.mockResolvedValue(saved);
@@ -259,7 +262,12 @@ describe('the wording', () => {
       measure: { ...measure, encoding: 'ucs2', units: 33, segments: 1 },
     });
     shell(<WordingScreen />);
-    const preview = await screen.findByTestId('sms-preview-text');
+    await openRow(template().title);
+    // The saved words were measured with the list: nothing is asked until someone types (issue #1515).
+    expect(screen.getByTestId('sms-preview-text').textContent).toBe(template().sample_text);
+    expect(api.previewTemplate).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Paid {amount} {account_no}' } });
+    const preview = screen.getByTestId('sms-preview-text');
     await waitFor(() => expect(preview.textContent).toBe('<b>A & B</b> "Sacco": paid 50,000'));
     // Shown as text, never as markup.
     expect(preview.querySelector('b')).toBeNull();
@@ -271,16 +279,16 @@ describe('the wording', () => {
 
   it('says so when the preview shows the default words because a value is too long for the wording', async () => {
     api.templates.mockResolvedValue([template({ note: 'The business name is too long for this wording, so the default words are shown.' })]);
-    api.previewTemplate.mockResolvedValue({ text: 'Default words', measure, note: 'The business name is too long for this wording, so the default words are shown.' });
     shell(<WordingScreen />);
+    await openRow(template().title);
     expect(await screen.findByText(/business name is too long for this wording/)).toBeTruthy();
     expect(screen.getByRole('note').textContent).toMatch(/default words are shown/);
   });
 
   it('says there is no estimate when there is no history, and never invents one', async () => {
-    api.templates.mockResolvedValue([template()]);
-    api.previewTemplate.mockResolvedValue({ text: 'Paid', measure: { ...measure, estimated_cost_minor: null, currency: null } });
+    api.templates.mockResolvedValue([template({ measure: { ...measure, estimated_cost_minor: null, currency: null } })]);
     shell(<WordingScreen />);
+    await openRow(template().title);
     expect(await screen.findByText(/No cost estimate yet: there are no sent messages in the last 30 days/)).toBeTruthy();
   });
 
@@ -289,6 +297,7 @@ describe('the wording', () => {
     api.previewTemplate.mockImplementation(async (_event: string, text: string) => ({ text: `Preview of ${text}`, measure }));
     api.saveTemplate.mockResolvedValue(template({ override: { text: 'Paid {amount} on {account_no}', version: 1, updated_at: '2031-03-10T07:00:00Z' } }));
     shell(<WordingScreen />);
+    await openRow(template().title);
     const box = (await screen.findByLabelText('Message')) as HTMLTextAreaElement;
     fireEvent.change(box, { target: { value: 'Paid {amount} on {account_no}' } });
     await waitFor(() => expect(api.previewTemplate).toHaveBeenCalledWith('savings.deposit', 'Paid {amount} on {account_no}', expect.anything()));
@@ -306,6 +315,7 @@ describe('the wording', () => {
       return { text: 'ok', measure };
     });
     shell(<WordingScreen />);
+    await openRow(template().title);
     fireEvent.change(await screen.findByLabelText('Message'), { target: { value: 'Paid {unknown} {amount} {account_no}' } });
     expect(await screen.findByText('{unknown} is not a placeholder of this message.')).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Save my words' }) as HTMLButtonElement).disabled).toBe(true);
@@ -316,6 +326,7 @@ describe('the wording', () => {
     api.templates.mockResolvedValue([template()]);
     api.previewTemplate.mockResolvedValue({ text: 'x', measure });
     shell(<WordingScreen />);
+    await openRow(template().title);
     const box = (await screen.findByLabelText('Message')) as HTMLTextAreaElement;
     fireEvent.change(box, { target: { value: 'Paid ' } });
     box.setSelectionRange(5, 5);
@@ -329,6 +340,7 @@ describe('the wording', () => {
     api.previewTemplate.mockResolvedValue({ text: 'x', measure });
     api.revertTemplate.mockResolvedValue(template());
     shell(<WordingScreen />);
+    await openRow(template().title);
     fireEvent.click(await screen.findByRole('button', { name: 'Go back to the usual words' }));
     expect(api.revertTemplate).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Yes, use the usual words' }));
@@ -340,6 +352,7 @@ describe('the wording', () => {
     api.previewTemplate.mockResolvedValue({ text: 'x', measure });
     api.testMessage.mockResolvedValue({ sent: false, outcome: 'sunk', reason: null, mode: 'sink', recipient_masked: '+256*****0611', text: 'TEST: x', measure });
     shell(<WordingScreen />);
+    await openRow(template().title);
     fireEvent.change(await screen.findByLabelText('Phone number'), { target: { value: '0700000611' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send a test message' }));
     expect(await screen.findByText('Test message recorded')).toBeTruthy();
@@ -358,11 +371,19 @@ describe('the wording', () => {
     expect(screen.getByTestId('sms-preview-text').textContent).toBe(template().sample_text);
   });
 
+  it('shows a shop no message about loans or savings', async () => {
+    api.templates.mockResolvedValue([template()]);
+    shell(<WordingScreen />, ADMIN, ['retail']);
+    expect(await screen.findByText(/no words to change/)).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/loan|savings|member/i);
+  });
+
   it('tells a second administrator that someone else saved first', async () => {
     api.templates.mockResolvedValue([template()]);
     api.previewTemplate.mockResolvedValue({ text: 'x', measure });
     api.saveTemplate.mockRejectedValue(new SmsError('Someone else changed this. The latest has been loaded; check it and try again.', 409, 'version_conflict'));
     shell(<WordingScreen />);
+    await openRow(template().title);
     fireEvent.change(await screen.findByLabelText('Message'), { target: { value: 'Paid {amount} {account_no}' } });
     await waitFor(() => expect(api.previewTemplate).toHaveBeenCalled());
     fireEvent.click(screen.getByRole('button', { name: 'Save my words' }));
@@ -389,10 +410,10 @@ describe('the opt-out list', () => {
     api.optOuts.mockResolvedValue({ items: [row(), row({ id: 'b', kind: 'member', member_id: '00000000-0000-4000-8000-0000000000m1', recipient_masked: null, scope: 'reminders' })], next_cursor: null });
     shell(<OptOutsScreen />);
     expect(await screen.findByText('+256*****0601')).toBeTruthy();
-    expect(screen.getByText('Any number')).toBeTruthy();
-    const table = within(screen.getByRole('table'));
-    expect(table.getByText('Reminders only')).toBeTruthy();
-    expect(table.getByText('Every message, receipts too')).toBeTruthy();
+    expect(screen.getByText('Member')).toBeTruthy();
+    const table = within(screen.getByRole('list', { name: /not to be texted/ }));
+    expect(table.getByText(/Any number of theirs\. Reminders only, since 10 Mar 2031/)).toBeTruthy();
+    expect(table.getByText(/^Every message, receipts too, since/)).toBeTruthy();
     expect(api.optOuts.mock.calls[0]?.[0]).toEqual({ q: undefined, scope: undefined, kind: undefined, cursor: undefined });
 
     api.optOuts.mockResolvedValue({ items: [row()], next_cursor: null });
@@ -405,6 +426,7 @@ describe('the opt-out list', () => {
     api.addOptOut.mockRejectedValueOnce(new SmsError('Use a Uganda mobile number such as 0700 000 001.', 422, 'validation_failed', { phone: 'Use a Uganda mobile number such as 0700 000 001.' }));
     api.addOptOut.mockResolvedValueOnce(row());
     shell(<OptOutsScreen />);
+    await openRow('Add a number');
     fireEvent.change(await screen.findByLabelText('Phone number'), { target: { value: '2125550101' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add to the list' }));
     expect(await screen.findByText('Use a Uganda mobile number such as 0700 000 001.')).toBeTruthy();
@@ -422,6 +444,7 @@ describe('the opt-out list', () => {
     api.importOptOuts.mockResolvedValueOnce(dry);
     api.importOptOuts.mockResolvedValueOnce({ ...dry, dry_run: false });
     shell(<OptOutsScreen />);
+    await openRow('Paste a list of numbers');
     fireEvent.change(await screen.findByLabelText(/Numbers, one on each line/), { target: { value: '0700000801\nnope\n0700000803' } });
     fireEvent.click(screen.getByRole('button', { name: 'Check the list' }));
     expect(await screen.findByText(/Checked, nothing added yet: 3 read, 2 would be added, 1 not a number we can text/)).toBeTruthy();
@@ -441,20 +464,20 @@ describe('the opt-out list', () => {
     api.optOuts.mockResolvedValue({ items: [row()], next_cursor: null });
     api.removeOptOut.mockResolvedValue(undefined);
     shell(<OptOutsScreen />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Lift the opt-out for +256*****0601' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Allow again: +256*****0601' }));
     // The first click only opens the confirmation: nothing is sent until a reason is given and it is confirmed.
-    const confirm = await screen.findByRole('button', { name: 'Lift the opt-out' });
+    const confirm = await screen.findByRole('button', { name: 'Allow texts again' });
     expect(api.removeOptOut).not.toHaveBeenCalled();
     expect((confirm as HTMLButtonElement).getAttribute('data-not-ready')).toBe('true');
-    fireEvent.change(screen.getByLabelText('Why is it lifted?'), { target: { value: 'ab' } });
+    fireEvent.change(screen.getByLabelText('Why?'), { target: { value: 'ab' } });
     expect((confirm as HTMLButtonElement).getAttribute('data-not-ready')).toBe('true');
-    fireEvent.change(screen.getByLabelText('Why is it lifted?'), { target: { value: 'Member asked at the counter' } });
+    fireEvent.change(screen.getByLabelText('Why?'), { target: { value: 'Member asked at the counter' } });
     fireEvent.click(confirm);
     await waitFor(() => expect(api.removeOptOut).toHaveBeenCalledWith(row().id, 'Member asked at the counter'));
     cleanup();
     shell(<OptOutsScreen />, ['core.notifications.read']);
     await screen.findByText('+256*****0601');
-    expect(screen.queryByRole('button', { name: /Lift the opt-out/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Allow again/ })).toBeNull();
     expect(screen.queryByLabelText('Phone number')).toBeNull();
   });
 });
@@ -475,8 +498,8 @@ describe('the member\'s text-message choice', () => {
     api.liftMemberOptOut.mockResolvedValue({ opted_out: false, scope: null, recipient_masked: null, since: null });
     fireEvent.click(screen.getByRole('button', { name: 'Allow text messages again' }));
     expect(api.liftMemberOptOut).not.toHaveBeenCalled();
-    fireEvent.change(screen.getByLabelText('Why is it lifted?'), { target: { value: 'Member asked at the counter' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Lift the opt-out' }));
+    fireEvent.change(screen.getByLabelText('Why?'), { target: { value: 'Member asked at the counter' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Allow texts again' }));
     await waitFor(() => expect(api.liftMemberOptOut).toHaveBeenCalledWith('m1', 'Member asked at the counter'));
     expect(await screen.findByText('This member gets text messages.')).toBeTruthy();
   });
@@ -495,9 +518,9 @@ describe('the member\'s text-message choice', () => {
     shell(<MemberSmsControl memberId="m1" />);
     fireEvent.click(await screen.findByRole('button', { name: 'Change to: stop reminders' }));
     expect(api.setMemberOptOut).not.toHaveBeenCalled();
-    const confirm = screen.getByRole('button', { name: 'Narrow the opt-out' }) as HTMLButtonElement;
+    const confirm = screen.getByRole('button', { name: 'Stop only reminders' }) as HTMLButtonElement;
     expect(confirm.getAttribute('data-not-ready')).toBe('true');
-    fireEvent.change(screen.getByLabelText('Why is it narrowed?'), { target: { value: 'Member asked for reminders only' } });
+    fireEvent.change(screen.getByLabelText('Why?'), { target: { value: 'Member asked for reminders only' } });
     api.setMemberOptOut.mockResolvedValue({ opted_out: true, scope: 'reminders', recipient_masked: null, since: '2031-03-10T07:00:00Z' });
     fireEvent.click(confirm);
     await waitFor(() => expect(api.setMemberOptOut).toHaveBeenCalledWith('m1', 'reminders', 'Member asked for reminders only'));

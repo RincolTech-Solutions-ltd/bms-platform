@@ -92,7 +92,7 @@ export function FindSignIn({ initial = 'form' }: { initial?: 'form' | 'sent' }) 
                 Email me the link
               </BusyButton>
             </form>
-            <p data-tour="find-apply">
+            <p className="auth-more" data-tour="find-apply">
               Own a business and want to start? <Link to="/sign-up">Apply to start</Link>
             </p>
             <TourButton />

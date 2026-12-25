@@ -848,7 +848,7 @@ export const reportsPage: Tour = {
 
 export const smsSettingsPage: Tour = {
   id: 'page-sms-settings',
-  version: 1,
+  version: 2,
   audience: (me) => held(me, SETTINGS_READ),
   autoStart: false,
   page: '/staff/sms',
@@ -863,26 +863,26 @@ export const smsSettingsPage: Tour = {
       id: 'sender',
       target: 'sms-sender',
       title: 'Sender name',
-      body: 'The name members see on the message. You choose from the names the platform approved for your business.',
+      body: 'The name people see on the message. You choose from the names Rincol Tech approved for your business.',
     },
     {
       id: 'window',
       target: 'sms-window',
       title: 'Sending hours',
-      body: 'Reminders and arrears notices are sent only between these times. Receipts are not held back.',
+      body: 'Reminders are sent only between these times. Tap the row to change them. Receipts go at any hour.',
     },
     {
       id: 'limits',
       target: 'sms-limits',
       title: 'Limits',
-      body: 'The most messages a day and a month. You can lower them but not raise them. A limit of 0 stops every message.',
+      body: 'The most messages a day and a month. Tap the row to lower them. A limit of 0 stops every message.',
     },
   ],
 };
 
 export const smsWordingPage: Tour = {
   id: 'page-sms-wording',
-  version: 1,
+  version: 2,
   audience: (me) => held(me, NOTIFICATIONS_READ),
   autoStart: false,
   page: '/staff/sms/wording',
@@ -891,7 +891,7 @@ export const smsWordingPage: Tour = {
       id: 'list',
       target: 'sms-wording',
       title: 'The messages',
-      body: 'Each box is one kind of message. Without your own words, the default is sent.',
+      body: 'Each row is one kind of message. Tap it to read it. Without your own words, the usual words are sent.',
     },
     {
       id: 'message',
@@ -899,7 +899,7 @@ export const smsWordingPage: Tour = {
       needs: [TEMPLATES_MANAGE],
       optional: true,
       title: 'Write your own words',
-      body: 'Type the message. Tap a placeholder such as amount to add it. It is filled in for each member.',
+      body: 'Type the message. Tap a detail such as the amount to add it. It is filled in for each person.',
     },
     {
       id: 'save',
@@ -907,14 +907,14 @@ export const smsWordingPage: Tour = {
       needs: [TEMPLATES_MANAGE],
       optional: true,
       title: 'Save',
-      body: 'Tap Save my words. A preview shows the message with sample figures and how many texts it uses.',
+      body: 'Tap Save my words. A preview shows the message with made up figures and how many texts it uses.',
     },
   ],
 };
 
 export const smsOptOutsPage: Tour = {
   id: 'page-sms-opt-outs',
-  version: 1,
+  version: 2,
   audience: (me) => held(me, NOTIFICATIONS_READ),
   autoStart: false,
   page: '/staff/sms/opt-outs',
@@ -923,7 +923,7 @@ export const smsOptOutsPage: Tour = {
       id: 'search',
       target: 'sms-optouts-search',
       title: 'Find a number',
-      body: 'Type the last digits of a number. Choose who, or what is stopped, to narrow the list.',
+      body: 'Type the last digits of a number. Choose what is stopped to narrow the list.',
     },
     {
       id: 'add',
@@ -931,7 +931,7 @@ export const smsOptOutsPage: Tour = {
       needs: [SETTINGS_MANAGE],
       optional: true,
       title: 'Stop texts to a number',
-      body: 'Type the number and tap Add to the list. Choose whether to stop reminders only or every message.',
+      body: 'Tap the row, type the number and tap Add to the list. Choose reminders only or every message.',
     },
     {
       id: 'paste',
@@ -939,7 +939,7 @@ export const smsOptOutsPage: Tour = {
       needs: [SETTINGS_MANAGE],
       optional: true,
       title: 'Add many at once',
-      body: 'Paste numbers, one on each line, and tap Check the list. Nothing is added until you confirm.',
+      body: 'Tap the row, paste numbers, one on each line, and tap Check the list. Nothing is added until you confirm.',
     },
   ],
 };

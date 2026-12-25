@@ -30,30 +30,30 @@ export function LiftConfirm({ what, narrow = false, busy, error, onConfirm, onCa
   const problem = reasonProblem(reason);
   return (
     <form
-      aria-label={narrow ? 'Narrow the opt-out' : 'Lift the opt-out'}
+      aria-label={narrow ? 'Stop only reminders' : 'Allow texts again'}
       className="rt-card form-stack"
       onSubmit={(e) => {
         e.preventDefault();
         if (problem === null && !busy) onConfirm(reason.trim());
       }}
     >
-      <h3>{narrow ? `Stop only reminders for ${what}?` : `Lift the opt-out for ${what}?`}</h3>
+      <h3>{narrow ? `Stop only reminders for ${what}?` : `Allow texts to ${what} again?`}</h3>
       <p role="note" className="alert alert-warning">
         {narrow
           ? `Receipts and other messages will reach ${what} again; only reminders stay stopped. `
           : `Text messages will reach ${what} again. `}
         Do this only when the person has asked for it. It is recorded with your name and your reason.
       </p>
-      <label htmlFor="sms-lift-reason">{narrow ? 'Why is it narrowed?' : 'Why is it lifted?'}</label>
+      <label htmlFor="sms-lift-reason">Why?</label>
       <textarea id="sms-lift-reason" rows={2} maxLength={MAX_REASON} value={reason} onChange={(e) => setReason(e.target.value)} aria-describedby="sms-lift-hint" />
       <p id="sms-lift-hint" className="field-hint">Words about why, not names or phone numbers. {reason.trim().length} of {MAX_REASON} characters.</p>
       {error && <p role="alert" className="field-error">{error}</p>}
       <p className="cluster">
         <BusyButton type="submit" className="rt-primary" busy={busy} notReady={problem !== null}>
-          {narrow ? 'Narrow the opt-out' : 'Lift the opt-out'}
+          {narrow ? 'Stop only reminders' : 'Allow texts again'}
         </BusyButton>
         <button type="button" /* busy-exempt: cancel waits for the request */ className="btn-ghost" disabled={busy} onClick={onCancel}>
-          Keep the opt-out
+          Keep it as it is
         </button>
       </p>
     </form>

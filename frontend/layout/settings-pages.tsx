@@ -8,6 +8,8 @@ import { ApprovalRulesScreen } from '../src/areas/staff/approval-rules/page';
 import { BranchesScreen } from '../src/areas/staff/branches/page';
 import { StaffContext } from '../src/areas/staff/context';
 import { DATA_EXPORT_QUERY } from '../src/areas/staff/export-notice';
+import { createPush } from '../src/push/push';
+import { NotificationsPage } from '../src/areas/staff/notifications/page';
 import { BusinessNotificationsScreen } from '../src/areas/staff/notifications/business';
 import { BranchRoles } from '../src/areas/staff/retail/branch-roles';
 import { RetailSettings } from '../src/areas/staff/retail/settings';
@@ -33,6 +35,7 @@ import { layoutRouter } from './router';
 
 const query = new URLSearchParams(window.location.search);
 const off = query.get('off') === '1';
+if (query.get('dark') === '1') document.documentElement.setAttribute('data-theme', 'dark');
 document.documentElement.style.fontSize = `${16 * Number(query.get('font') ?? '1')}px`;
 onlineManager.setEventListener(() => undefined);
 
@@ -77,6 +80,8 @@ const known: [readonly unknown[], unknown][] = [
     { action_type: 'retail_sale_return', module: 'retail', label: 'Returns', has_amount: true, switchable: true, on: true, threshold_minor: 50_000 },
     { action_type: 'retail_sale_void', module: 'retail', label: 'Sale voids', has_amount: true, switchable: true, on: false, threshold_minor: 0 },
   ] }],
+  [['push-state'], 'off'],
+  [['push-devices'], [{ id: 'd1', label: 'Test phone', created_at: '2026-12-01T08:00:00Z', last_used_at: null }]],
   [['notification-settings'], { version: 1, push_available: true, daily_summary_time: '20:00', timezone: 'Africa/Kampala' }],
   [['sms', 'settings'], {
     enabled: !off, operator_enabled: true, mode: 'sink', test_message_available: false, sender_id: null, sender_status: 'none', approved_sender_ids: [], window_start: '08:00', window_end: '18:00', window_zone: 'Kampala',
@@ -109,6 +114,7 @@ const PAGES: Record<string, { path: string; page: ReactElement }> = {
   approvals: { path: '/staff/setup/approvals', page: <ApprovalRulesScreen /> },
   'two-step': { path: '/staff/setup/two-step', page: <TwoStepPolicyScreen /> },
   notifications: { path: '/staff/setup/notifications', page: <BusinessNotificationsScreen /> },
+  mine: { path: '/staff/notifications', page: <NotificationsPage push={{ ...createPush(), state: () => Promise.resolve('off') } as ReturnType<typeof createPush>} /> },
   sms: { path: '/staff/sms', page: <SmsShell><SmsSettingsScreen /></SmsShell> },
   wording: { path: '/staff/sms/wording', page: <SmsShell><WordingScreen /></SmsShell> },
   'opt-outs': { path: '/staff/sms/opt-outs', page: <SmsShell><OptOutsScreen /></SmsShell> },

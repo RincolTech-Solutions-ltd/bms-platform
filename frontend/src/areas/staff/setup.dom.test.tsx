@@ -325,7 +325,7 @@ const repeated = (root: ParentNode) => {
 // beside it.
 async function wholePage(extra?: ReactNode) {
   const { container } = show({ modules: ['lending', 'retail'], permissions: ['core.settings.manage', 'core.branches.read', 'core.users.read', 'core.referrals.read'], card: true, extra });
-  await screen.findByRole('link', { name: 'Referrals' });
+  await screen.findByRole('link', { name: /^Referrals/ });
   await screen.findByRole('heading', { name: 'Checklist' });
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Business set-up');
   return container;
@@ -382,12 +382,12 @@ describe('the rows of the business (issue #1515)', () => {
 
   it('show Save only once something is typed, and Undo puts back what was saved', async () => {
     show();
-    const name = (await screen.findByLabelText('Business name')) as HTMLInputElement;
+    const name = (await screen.findByLabelText('Business name', { selector: 'input' })) as HTMLInputElement;
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
     fireEvent.change(name, { target: { value: 'Another name' } });
     expect(screen.getByRole('button', { name: 'Save' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
-    expect((screen.getByLabelText('Business name') as HTMLInputElement).value).toBe('Test Traders');
+    expect((screen.getByLabelText('Business name', { selector: 'input' }) as HTMLInputElement).value).toBe('Test Traders');
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
   });
 

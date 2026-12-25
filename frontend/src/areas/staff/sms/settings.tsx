@@ -11,6 +11,7 @@ import { useStaff } from '../context';
 import {
   capProblem,
   capWords,
+  count,
   changeOf,
   draftOf,
   isChange,
@@ -45,7 +46,7 @@ export function Field({ id, label, hint, error, children }: { id: string; label:
 function When({ iso }: { iso: string | null }) {
   if (!iso) return null;
   const d = new Date(iso);
-  return <>{Number.isNaN(d.getTime()) ? '' : d.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone: businessZone() })}</>;
+  return <>{Number.isNaN(d.getTime()) ? '' : d.toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: businessZone() })}</>;
 }
 
 /** The message under a failed save: the server's words, with the field messages next to their boxes. */
@@ -228,16 +229,16 @@ function Editor({ saved, canManage, lender, notice, setNotice }: { saved: SmsSet
         </div>
         </FoldedRow>
 
-        <FoldedRow label="Limits" value={`${saved.effective_daily_cap} a day, ${saved.effective_monthly_cap} a month`} forced={Boolean(dailyError ?? monthlyError) || zero} tour="sms-limits">
+        <FoldedRow label="Limits" value={`${count(saved.effective_daily_cap)} a day, ${count(saved.effective_monthly_cap)} a month`} forced={Boolean(dailyError ?? monthlyError) || zero} tour="sms-limits">
         <div className="stack">
           <p className="field-hint">
-            The most your business can send is {saved.daily_ceiling} a day and {saved.monthly_ceiling} a month. You can set less, not more. Leave a box
+            The most your business can send is {count(saved.daily_ceiling)} a day and {count(saved.monthly_ceiling)} a month. You can set less, not more. Leave a box
             empty to use that limit. <strong>0 stops every message</strong>, receipts included.
           </p>
           <Field
             id="sms-daily-cap"
             label="Most messages a day"
-            hint={`Now: ${capWords(saved.effective_daily_cap, 'day')}. Sent today: ${saved.used_today}.`}
+            hint={`Now: ${capWords(saved.effective_daily_cap, 'day')}. Sent today: ${count(saved.used_today)}.`}
             error={dailyError}
           >
             <input id="sms-daily-cap" inputMode="numeric" autoComplete="off" value={draft.dailyCap} placeholder={String(saved.daily_ceiling)} disabled={!canManage} onChange={(e) => set('dailyCap', e.target.value)} aria-invalid={problems.daily_cap !== undefined} />
@@ -245,7 +246,7 @@ function Editor({ saved, canManage, lender, notice, setNotice }: { saved: SmsSet
           <Field
             id="sms-monthly-cap"
             label="Most messages a month"
-            hint={`Now: ${capWords(saved.effective_monthly_cap, 'month')}. Sent this month: ${saved.used_this_month}.`}
+            hint={`Now: ${capWords(saved.effective_monthly_cap, 'month')}. Sent this month: ${count(saved.used_this_month)}.`}
             error={monthlyError}
           >
             <input id="sms-monthly-cap" inputMode="numeric" autoComplete="off" value={draft.monthlyCap} placeholder={String(saved.monthly_ceiling)} disabled={!canManage} onChange={(e) => set('monthlyCap', e.target.value)} aria-invalid={problems.monthly_cap !== undefined} />
