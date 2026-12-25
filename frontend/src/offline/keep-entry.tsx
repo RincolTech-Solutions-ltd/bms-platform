@@ -170,6 +170,11 @@ export function EditNeedsInternet() {
   );
 }
 
+/** Kept payments that were sent after the figures on screen were read: said until those are read again, so the money never looks lost. */
+export function SentNotRead({ minor }: { minor: number }) {
+  return <p className="hint" data-testid="payment-sent"><Amounts>{money(minor)}</Amounts> that was saved on this phone is sent. What is owed is being loaded again.</p>;
+}
+
 /** In place of a form whose entry was kept on the phone: what was kept, its state as it changes, and a new entry. */
 export function KeptOnPhone({ item, onNew, newLabel = 'Record another', onDone }: { item: OutboxItem; onNew: () => void; newLabel?: string; onDone?: () => void }) {
   const outbox = useOutbox();

@@ -2749,6 +2749,11 @@ wrapped hint keep every line the height it landed with).
   payment form ("UGX 1,000 of payments from this buyer is saved on this phone and not sent yet. What they owe above is as last
   loaded."); on a sale, a payment kept comes off what the form lets the person take ("UGX 1,000 paid on this sale is saved on
   this phone and not sent yet.").
+- **On its way, sent and not read yet (issue #1551):** a form's own request on its way is not counted as kept, so nothing on the
+  form changes while it saves, and an amount somebody typed is never changed by the app. Once a kept payment is sent it still
+  comes off, with "UGX 1,000 that was saved on this phone is sent. What is owed is being loaded again.", until the figures are
+  read again, which starts at once. A payment on a sale and on an account is dated today, and taken in the shop in use, unless
+  the person chose another day or shop.
 - **Advances, offline:** New advance and Repay show the note at the top and no Date (the phone's day is used, as on the other
   daily forms, and no earlier day left in a draft is sent unseen); the toast says the entry was saved on this phone, never
   "saved" as if the server had it; Repay lists the open advances the phone last loaded and says "Offline you repay an advance this phone last
@@ -2971,6 +2976,14 @@ lead widened it the same day: no page cluttered, a report is a report. Now:
   came from (Credit sales when the page was opened by a link).
 - **Offline** the payment is kept on the phone (Saved on this phone, Done), said under the amount, and taken off what may be paid next.
   Without customer accounts the open sales must have been loaded on this phone before, else the page says nothing is saved.
+- **Just paid, sent, or changed in between:** a sale just paid shows what the server says is left while the sales are read again. A
+  payment sent from the phone still comes off until then, under "What is owed is being loaded again." When the server paid other sales
+  than the ones shown, the page stays, says "The payment is saved, on other sales than shown", lists them, and has Done in the bar.
+- **Back and focus.** A sale tapped is a step of its own (`?sale=`): Back on a phone returns to the list. The focus goes to the line that
+  names the sale, and back to the list.
+- **Nothing payable.** Record payment is not on the account or on the customer in Credit sales when all that is owed is imported or in
+  shops where the person may take no payments. Customers who owe and Collect credit only read totals, so there the button stays, and the
+  page says "None of it can be paid here." with the reason.
 - **One tab.** Credit sales, Record payment, Customers who owe, Credit control, Collect credit, Customer accounts, one account and Customer
   ageing all light Money on a phone. In the side menu a page with a row of its own keeps it; one without lights Credit sales.
 - **Totals.** Customers who owe and Customer accounts say the shops after each amount ("Owes UGX 1,000, all shops."); a customer opened in

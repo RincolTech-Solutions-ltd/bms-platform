@@ -17,12 +17,13 @@ import { asOf } from '../covers-words';
 import { useStaff } from '../context';
 import { MIN_REASON, accountFormOf, accountProblem, accountRequest, defaultStatementRange, kindWords, limitWords, methodWords, reversalKeys, termsWords, type AccountForm } from './account-state';
 import { newIdempotencyKey } from './idempotency';
-import { keptForCustomer, waitsToBeSent } from './kept-payments';
+import { keptForCustomer } from './kept-payments';
 import { RecordPaymentLink } from './record-payment-link';
-import { isKept, useEntrySave } from '../../../offline/keep-entry';
+import { SentNotRead, isKept, useEntrySave } from '../../../offline/keep-entry';
+import { keptEntries, notInRead } from '../../../offline/kept-money';
 import { useOutbox } from '../../../offline/offline-context';
 import { keptWords } from '../../../offline/entries';
-import { CREDIT_MANAGE, DOCUMENT_ISSUE, SALE_VOID, canIssueDocuments, canOpenAccount, holds, holdsAt } from './permissions';
+import { CREDIT_MANAGE, DOCUMENT_ISSUE, SALE_VOID, canIssueDocuments, canOpenAccount, canPay, holds, holdsAt } from './permissions';
 import { openMadePdf } from './documents-ui';
 import { ContactLinks } from './contact-links';
 import { Problem, changeFailureText, money, reloadIfStale, useToast } from './ui';
@@ -263,11 +264,13 @@ export function AccountScreen({ customerId, me }: { customerId: string; me: Retu
   // said under what is owed, since the balance the phone shows is the one it last loaded.
   const outbox = useOutbox();
   // A refused entry is not waiting (third review of #1057): it shows in the bar with Fix, and is not counted here.
-  const unsent = outbox.items.filter(waitsToBeSent);
-  const reversalWaits = (id: string | undefined) => unsent.some((i) => i.entry?.kind === 'payment-reversal' && i.entry.path === `/api/v1/retail/customers/${customerId}/payments/${id ?? ''}/reverse`);
+  const reversalWaits = (id: string | undefined) => notInRead(outbox, payments.dataUpdatedAt || undefined).some((i) => i.entry?.kind === 'payment-reversal' && i.entry.path === `/api/v1/retail/customers/${customerId}/payments/${id ?? ''}/reverse`);
   const account = useQuery({ queryKey: ['retail', 'account', customerId], queryFn: () => retail.customerAccount(customerId), enabled: allowed });
   const balance = useQuery({ queryKey: ['retail', 'account-balance', customerId], queryFn: () => retail.customerBalance(customerId), enabled: allowed });
-  const keptPayments = keptForCustomer(outbox.items, customerId, (balance.data?.open_sales ?? []).map((s) => s.sale_id));
+  const owing = balance.data?.open_sales ?? [];
+  const ids = owing.map((s) => s.sale_id);
+  const keptPayments = keptForCustomer(keptEntries(outbox), customerId, ids);
+  const sentPayments = keptForCustomer(notInRead(outbox, balance.dataUpdatedAt || undefined), customerId, ids) - keptPayments;
   const payments = useInfiniteQuery({
     queryKey: ['retail', 'account-payments', customerId],
     queryFn: ({ pageParam }) => retail.listAccountPayments(customerId, pageParam ? { cursor: pageParam } : undefined),
@@ -347,7 +350,8 @@ export function AccountScreen({ customerId, me }: { customerId: string; me: Retu
         />
       )}
       {keptPayments > 0 && <p className="hint" data-testid="payments-waiting"><Amounts>{money(keptPayments)}</Amounts> of payments from this buyer is saved on this phone and not sent yet. What they owe above is as last loaded.</p>}
-      <RecordPaymentLink customerId={customerId} name={account.data?.name} owed={balance.data?.balance_minor ?? 0} main tour="account-pay" />
+      {sentPayments > 0 && <SentNotRead minor={sentPayments} />}
+      <RecordPaymentLink customerId={customerId} name={account.data?.name} owed={balance.data?.balance_minor ?? 0} payable={owing.some((s) => canPay(me, s))} main tour="account-pay" />
       <section aria-label="Payments taken" data-tour="account-payments">
         <h2>Payments taken</h2>
         {reverseEntries.offlineMode && <p className="hint" data-testid="reverse-offline-before">{REVERSE_OFFLINE_BEFORE}</p>}

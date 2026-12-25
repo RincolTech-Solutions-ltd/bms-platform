@@ -163,6 +163,7 @@ describe('recording a payment', () => {
     paySale.mockResolvedValue({ payment: { amount_minor: 4000 }, sale_paid_minor: 6000, sale_balance_minor: 6000 });
     const stale = { key: 'draft-key-1', draft: { amount: '4000', method: 'cash', paidOn: '2026-10-18' } };
     sessionStorage.setItem(`retail-draft:sale-pay:${admin.user_id ?? ''}:s1:part`, JSON.stringify(stale));
+    sessionStorage.setItem(`retail-draft-busy:sale-pay:${admin.user_id ?? ''}:s1:part`, '1');
     screenOf(admin, <PaySaleAction sale={{ ...credit, counted_when_paid: true }} />);
     fireEvent.click(screen.getByRole('button', { name: 'Record payment' }));
     expect((screen.getByLabelText('Date received') as HTMLInputElement).value).toBe(today);
@@ -176,6 +177,7 @@ describe('recording a payment', () => {
     paySale.mockResolvedValue({ payment: { amount_minor: 4000 }, sale_paid_minor: 6000, sale_balance_minor: 6000 });
     const stale = { key: 'draft-key-2', draft: { amount: '4000', method: 'cash', paidOn: '2026-10-18' } };
     sessionStorage.setItem(`retail-draft:sale-pay:${admin.user_id ?? ''}:s1:part`, JSON.stringify(stale));
+    sessionStorage.setItem(`retail-draft-busy:sale-pay:${admin.user_id ?? ''}:s1:part`, '1');
     screenOf(admin, <PaySaleAction sale={{ ...credit, counted_when_paid: false }} />);
     fireEvent.click(screen.getByRole('button', { name: 'Record payment' }));
     fireEvent.click(save());

@@ -19,7 +19,7 @@ import type { FiguresCover } from '../covers-words';
 import { ContactLinks } from './contact-links';
 import { customersWord, daysTo, dueWords, salesOf } from './credit-buyers-state';
 import { DrillTrail, useMissingChoice } from './drill-ui';
-import { canOpenAccount } from './permissions';
+import { canOpenAccount, canPay } from './permissions';
 import { RecordPaymentLink } from './record-payment-link';
 import { SaleRow } from './sale-row';
 import { useSales } from './sales-data';
@@ -67,11 +67,12 @@ function OneBuyer({ buyer, covers, branchId, own, onOpen, branchOf }: { buyer: C
   const missing = nothingSaved({ ...query, data: query.isPlaceholderData ? undefined : query.data }, offline);
   const error = shownError({ data: undefined, error: query.error });
   const fee = buyer.delivery_fee_minor ?? 0;
+  const whole = query.data !== undefined && !query.isPlaceholderData && !hasNextPage;
   return (
     <>
       <KeyFigure label={`${buyer.name || 'This buyer'} owes`} covers={<Covers of={covers} />} value={money(buyer.owed_minor ?? 0)} note={(buyer.late_minor ?? 0) > 0 ? <span className="words-late"><Amounts>{`${money(buyer.late_minor ?? 0)} is late`}</Amounts></span> : 'Nothing is late'} />
       {fee > 0 && <p className="hint"><Amounts>{`${money(fee)} of this is a delivery fee, paid on its order.`}</Amounts></p>}
-      <RecordPaymentLink customerId={buyer.customer_id} name={buyer.name} owed={(buyer.owed_minor ?? 0) - fee} main />
+      <RecordPaymentLink customerId={buyer.customer_id} name={buyer.name} owed={(buyer.owed_minor ?? 0) - fee} payable={!whole || items.some((s) => canPay(me, s))} main />
       <ContactLinks contact={buyer.contact} name={buyer.name} />
       {missing ? <NothingSaved /> : error && !query.data ? (
         <><Problem error={error} /><button type="button" onClick={() => void query.refetch()}>Try again</button></>

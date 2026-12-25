@@ -374,6 +374,14 @@ export function canTakePayments(me: Pick<Me, 'permissions' | 'permission_scopes'
 }
 
 /**
+ * Whether this person can pay a sale that owes, here: not one brought in from the old records, and in a shop where they may take payments.
+ * With customer accounts on a payment also reaches a shop that is closed, as the server shares it.
+ */
+export function canPay(me: Me, sale: { branch_id?: string | null; balance_minor?: number; historical?: boolean }): boolean {
+  return sale.historical !== true && (sale.balance_minor ?? 0) > 0 && (canOpenAccount(me) ? reachesAt : holdsAt)(me, SALE_CREATE, sale.branch_id);
+}
+
+/**
  * True when the salesperson level may be offered: profit read covers every branch whose sales are in view (the one chosen,
  * or all the session may read), the rule the server applies to the level and to the seller filter (ADR-017).
  */

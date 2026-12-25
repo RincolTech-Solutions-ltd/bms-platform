@@ -73,6 +73,14 @@ their work on the phone.
    day hidden offline (an earlier day left in an advance or repayment draft) sends none: the phone's day is used.
 6. **What stays online.** A void of a saved record, an approval, a change of users or roles, closing a day, a return and a credit
    sale need the server's state now; each says so before the person starts (ADR-151 decision 8 and the next slice).
+7. **What a kept payment takes off, and for how long (amended, issue #1551).** One rule for every form (`offline/kept-money.ts`):
+   - *A form never counts its own request.* Online an entry is on the phone from the moment of save (issue #844); while its form
+     waits for the answer it is on its way, not kept, so it takes nothing off and nothing says it is saved on the phone.
+   - *A payment that was sent still comes off until what is owed is read again.* When a payment, a reversal, an advance or a
+     repayment is sent, the figures are read again at once; until that read is in, the money is said to be sent and the debt is
+     not offered a second time.
+   - *The app never changes an amount somebody typed.* One above what is owed is refused in words. An amount left alone follows
+     the balance.
 
 ## Consequences
 
@@ -98,7 +106,7 @@ their work on the phone.
   was banked does not, as no payment route checks it today. Every such payment is audited `retail.entry.recorded_offline`
   with the time the client claimed, so Controls can find one; tightening it (refusing a banked day) is a later change.
 - A payment or reversal kept on the phone is not on the server's balance until sent: the account page and the sale say what
-  waits, a reversal kept is not offered again, and a sale's payment form counts the kept payments off its balance.
+  waits, a reversal kept is not offered again, and the payment forms count the kept payments off what can be paid (decision 7).
 - The key of a payment, an advance or a repayment hashes as before when no offline block is sent (the block is left out of
   the hash when absent), so a key stored before this decision was deployed still replays.
 - Any new kind added to the outbox must say whether it has a day (decision 2 or 3) and must be covered by a key on its route.

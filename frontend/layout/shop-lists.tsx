@@ -42,7 +42,7 @@ import { MoveStock } from '../src/areas/staff/retail/transfer';
 import { UsagePage } from '../src/areas/staff/retail/usage';
 import { AddWithdrawalScreen } from '../src/areas/staff/retail/withdrawals';
 import { StocktakePage } from '../src/areas/staff/retail/stocktake';
-import { StaffBar } from '../src/areas/staff/route';
+import { StaffBar, StaffSideNav } from '../src/areas/staff/route';
 import { StaffTabBar } from '../src/areas/staff/tabs';
 import { OfflineProvider, type Offline } from '../src/offline/offline-context';
 import { TourProvider } from '../src/tour/host';
@@ -201,6 +201,8 @@ function Screen() {
       <OfflineProvider value={offline}>
         <TourProvider me={me} saveProgress={false}>
           <div className="app-shell"><div className="app-content"><div className="nav-layout">
+            {/* The app always draws the side menu, and beside it the bar of the main button keeps to the window (kit.css). */}
+            {query.get('page') === 'customer-pay' && <StaffSideNav me={me} onBranch={setBranch} busy={false} onSignOut={ignore} />}
             <div className="nav-layout-main">
               <StaffBar me={me} branch={branch} onBranch={setBranch} onSignOut={ignore} onSignOutEverywhere={ignore} onMyDetails={ignore} />
               {page}

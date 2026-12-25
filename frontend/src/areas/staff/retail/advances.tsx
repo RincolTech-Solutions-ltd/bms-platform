@@ -26,6 +26,7 @@ import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
 import { useOffline, useOutbox } from '../../../offline/offline-context';
 import { keptWords, type Kept } from '../../../offline/entries';
+import { notInRead, sumOf } from '../../../offline/kept-money';
 import type { OutboxItem } from '../../../offline/outbox';
 import { useAddressRecord } from '../../../app/back';
 import { Amounts } from '../../../components/Amounts';
@@ -190,14 +191,14 @@ export function RepaymentForm({ branchId, onSaved, onDone, advanceId }: { branch
   // Only advances that still have a balance can be repaid.
   const open = useQuery({ queryKey: ['retail', 'advances', 'open'], queryFn: () => retail.listAdvances({ openOnly: true }), enabled: canList });
   // Repayments kept on the phone and not sent yet come off what each advance still owes here (fourth review of #1057), as on a
-  // sale, so a second repayment kept offline is never more than the balance.
+  // sale, so a second repayment kept offline is never more than the balance; so do those sent since the list was read.
   const outbox = useOutbox();
   // Review of #1059: an advance kept on the phone and since recorded is also named by its temporary id in the repayments
   // kept before it arrived, so those count against the advance it became too.
   const refsOf = (id: string | undefined) => [id ?? '', ...outbox.items.filter((i) => i.entry?.kind === 'advance' && i.recorded?.id !== undefined && i.recorded.id === id).map((i) => String(i.entry?.body.client_ref ?? ''))];
-  const keptOn = (id: string | undefined) => outbox.items
-    .filter((i) => i.state !== 'sent' && i.state !== 'discarded' && i.state !== 'failed' && i.entry?.kind === 'repayment' && refsOf(id).some((ref) => ref !== '' && i.entry?.path === `/api/v1/retail/advances/${ref}/repayments`))
-    .reduce((sum, i) => sum + i.totalMinor, 0);
+  const off = notInRead(outbox, open.dataUpdatedAt || undefined);
+  const keptOn = (id: string | undefined) => sumOf(off
+    .filter((i) => i.entry?.kind === 'repayment' && refsOf(id).some((ref) => ref !== '' && i.entry?.path === `/api/v1/retail/advances/${ref}/repayments`)));
   // Issue #1055 (ADR-154): an advance kept on this phone and not in the list yet is repaid here too, under its temporary id;
   // the repayment waits for it and is sent after it.
   const kept = keptAdvancesOf(outbox.items, open.data ?? []);

@@ -1,4 +1,4 @@
-import { RETAIL_CURRENCY, RetailError, businessToday, lastDays, type AccountEdit, type AccountPaymentRequest, type CustomerAccount, type OpenSale } from '../../../api/retail';
+import { RETAIL_CURRENCY, RetailError, businessToday, lastDays, type AccountEdit, type AccountPayment, type AccountPaymentRequest, type CustomerAccount, type OpenSale } from '../../../api/retail';
 import { formatMinor, parseMinor } from '../../../components/money';
 
 const fmt = (minor: number): string => formatMinor(minor, RETAIL_CURRENCY);
@@ -91,6 +91,15 @@ export interface PaymentForm {
   rows: ManualRow[];
 }
 
+/** What the person typed or chose, as it is kept in the tab. A shop and a day they left alone are not in it, so neither can go stale there. */
+export type PaymentDraft = Omit<PaymentForm, 'branchId' | 'paidOn'> & Partial<PaymentForm>;
+
+export const BLANK_PAYMENT: PaymentDraft = { amount: '', method: 'cash', manual: false, rows: [] };
+
+/** The form as it is shown and sent: the shop in use, today, unless the person chose another shop or day. */
+export const paymentFormOf = (draft: PaymentDraft, branchId: string, today: string): PaymentForm =>
+  ({ ...draft, branchId: draft.branchId ?? branchId, paidOn: draft.paidOn ?? today });
+
 /** What stops the payment being saved, in plain words, or null. The server checks all of it again. */
 export function paymentProblem(form: PaymentForm, open: readonly OpenSale[], today: string): string | null {
   if (form.branchId === '') return 'Choose the branch that received the money.';
@@ -132,6 +141,10 @@ export function splitCountsWhenPaid(form: PaymentForm, open: readonly OpenSale[]
 /** The form as it is sent: dated today when any sale it pays is counted when the buyer pays, whatever date a stored draft holds. */
 export const settledPayment = (form: PaymentForm, open: readonly OpenSale[], today: string): PaymentForm =>
   splitCountsWhenPaid(form, open) ? { ...form, paidOn: today } : form;
+
+/** True when the server's answer says the money paid other sales, or other amounts, than the parts shown. An answer with no parts says nothing. */
+export const sharedOtherwise = (shown: readonly Part[], paid: AccountPayment['allocations']): boolean =>
+  paid !== undefined && paid.length > 0 && (paid.length !== shown.length || paid.some((p) => shown.find((s) => s.saleId === p.sale_id)?.amountMinor !== p.amount_minor));
 
 /** Refusals that mean what the buyer owes changed since the form read it: someone else took a payment, or a sale was deleted. */
 export const paymentMovedOn = (error: unknown): boolean =>

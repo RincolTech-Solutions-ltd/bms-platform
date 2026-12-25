@@ -3,8 +3,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openLayout, settle } from './open';
 
 // Record payment from a customer (issue #1510, ADR-232) in Chromium, light and dark, from a 320px phone with large text to 1920px:
-// nothing runs past the side, every control is at least 48px high, and Save payment is on the first screen with its amount and never
-// lies on the last thing of the page. The page is layout/shop-lists.html?page=customer-pay.
+// nothing runs past the side, every control is at least 48px high (the day by its row, a tick by its label, which are what a finger meets), and Save payment is on the first screen with its amount and never
+// lies on the last thing of the page. The page is layout/shop-lists.html?page=customer-pay, under
+// the app's own side menu; amounts-whole.layout.test.ts opens it in the whole app.
 
 let browser: Browser;
 
@@ -25,7 +26,7 @@ async function checkForm(page: Page, height: number) {
   const bar = await page.locator('.action-bar').boundingBox();
   expect((bar?.y ?? 0) + (bar?.height ?? 0), 'the bar on the first screen').toBeLessThanOrEqual(height + 0.5);
   expect(await sideways(page), 'past the side').toBeLessThanOrEqual(0);
-  const low = await page.locator('main :is(select, input:not([type="checkbox"]):not([type="date"]), .action-bar button, [role="radio"])').evaluateAll((all) =>
+  const low = await page.locator('main :is(select, input:not([type="checkbox"]):not([type="date"]), .date-field-row, label:has(> input[type="checkbox"]), a.link-row, .action-bar button, [role="radio"])').evaluateAll((all) =>
     all.map((el) => ({ name: el.id || (el.textContent ?? ''), height: el.getBoundingClientRect().height })).filter((e) => e.height > 0 && e.height < 47.5));
   expect(low).toEqual([]);
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));

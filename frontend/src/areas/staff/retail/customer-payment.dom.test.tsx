@@ -11,6 +11,7 @@ import { testOffline } from '../../../offline/test-kit';
 import { barButton, later, openedFromElsewhere, tapBar } from '../../../test-utils/bar-press';
 import { StaffContext } from '../context';
 import { CustomerPaymentPage } from './customer-payment';
+import { canPay } from './permissions';
 import { RecordPaymentLink } from './record-payment-link';
 
 vi.unmock('../../../app/ui/bar-wait');
@@ -179,6 +180,81 @@ describe('with customer accounts on', () => {
     expect(bodyOf(payOnAccount).paid_on).toBe('2026-04-11');
   });
 
+  // Every seller has offline support, so these run with it, online (review of #1550).
+  const online = () => testOffline(withAccounts(admin), { online: true });
+
+  it.each(['900', '1800'])('does not count its own request of %s as kept, and sends the same amount again after an error', async (typed) => {
+    let fail: (e: Error) => void = () => undefined;
+    payOnAccount.mockImplementationOnce(() => new Promise((_, no) => { fail = no; }));
+    const offline = online();
+    mount(withAccounts(admin), offline);
+    await type(typed);
+    tapBar();
+    await waitFor(() => expect(offline?.engine.snapshot().formHeld).toHaveLength(1));
+    expect(screen.queryByTestId('payments-waiting')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText('Nothing is left to pay here.')).toBeNull();
+    expect(screen.getByText(/^Up to/).textContent).toContain('UGX 1,800');
+    await act(async () => fail(new RetailError('Test refusal', 503, 'test_refusal')));
+    await screen.findByText('Test refusal');
+    expect((await amount()).value.replace(/,/g, '')).toBe(typed);
+    tapBar();
+    await screen.findByText('The list');
+    expect(payOnAccount.mock.calls.map((c) => [c[1].amount_minor, c[2]])).toEqual([[Number(typed), payOnAccount.mock.calls[0]?.[2]], [Number(typed), payOnAccount.mock.calls[0]?.[2]]]);
+  });
+
+  it('is dated the day it is saved past midnight, and keeps a day that was chosen', async () => {
+    mount(withAccounts(admin), online());
+    await type('400');
+    const midnight = (to: string) => act(() => {
+      vi.setSystemTime(new Date(to));
+      window.dispatchEvent(new Event('focus'));
+    });
+    midnight('2026-04-10T21:10:00Z');
+    tapBar();
+    await screen.findByText('The list');
+    expect(bodyOf(payOnAccount).paid_on).toBe('2026-04-11');
+    cleanup();
+    openedFromElsewhere();
+    mount(withAccounts(admin), online());
+    await type('400');
+    fireEvent.change(document.getElementById('pay-date') as HTMLInputElement, { target: { value: '2026-04-09' } });
+    midnight('2026-04-12T09:00:00Z');
+    tapBar();
+    await screen.findByText('The list');
+    expect(payOnAccount.mock.calls[1]?.[1].paid_on).toBe('2026-04-09');
+  });
+
+  it('says so when the server paid other sales than the ones shown, before the person leaves', async () => {
+    payOnAccount.mockResolvedValue({ receipt_no: 'RC1', amount_minor: 900, allocations: [{ sale_id: 'old', sale_no: 'RS-old', branch_id: A, amount_minor: 300 }, { sale_id: 'new', sale_no: 'RS-new', branch_id: A, amount_minor: 600 }] });
+    mount(withAccounts(admin), online());
+    await type('900');
+    expect(screen.getByTestId('pay-preview').textContent).toContain('RS-old: UGX 900');
+    tapBar();
+    const said = await screen.findByTestId('paid-otherwise');
+    expect(said.textContent).toMatch(/RS-old.*UGX 300.*RS-new.*UGX 600/);
+    expect(document.activeElement?.textContent).toBe('The payment is saved, on other sales than shown');
+    expect(screen.queryByLabelText('Amount received')).toBeNull();
+    await later(650);
+    tapBar();
+    await screen.findByText('The list');
+    expect(payOnAccount).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves at once when the server paid the sales shown', async () => {
+    payOnAccount.mockResolvedValue({ receipt_no: 'RC1', amount_minor: 1200, allocations: [{ sale_id: 'new', sale_no: 'RS-new', amount_minor: 200 }, { sale_id: 'old', sale_no: 'RS-old', amount_minor: 1000 }] });
+    mount(withAccounts(admin), online());
+    await type('1200');
+    tapBar();
+    await screen.findByText('The list');
+  });
+
+  it('says that none of it can be paid here when all of it is imported or in another shop', async () => {
+    owed = [sale('there', '2026-02-05', 1000, { branch_id: B }), sale('import', '2025-02-05', 300, { historical: true })];
+    mount(withAccounts(oneShop));
+    expect(await screen.findByText('None of it can be paid here.')).toBeTruthy();
+  });
+
   it('keeps a payment on the phone offline, and takes it off what may be paid next', async () => {
     const offline = testOffline(withAccounts(admin), { online: false });
     mount(withAccounts(admin), offline);
@@ -243,6 +319,84 @@ describe('without customer accounts, where the server pays one sale at a time', 
     expect(screen.queryByLabelText('Amount received')).toBeNull();
   });
 
+  const rowNames = async () => within(await screen.findByRole('list', { name: 'Which sale is it for?' })).getAllByRole('button').map((r) => r.textContent ?? '');
+
+  it('does not count its own request as kept, and sends the same amount again after an error', async () => {
+    let fail: (e: Error) => void = () => undefined;
+    owed = [sale('one', '2026-02-05', 1000)];
+    paySale.mockImplementationOnce(() => new Promise((_, no) => { fail = no; }));
+    const offline = testOffline(admin, { online: true });
+    mount(admin, offline);
+    await type('800');
+    tapBar();
+    await waitFor(() => expect(offline?.engine.snapshot().formHeld).toHaveLength(1));
+    expect((await amount()).value).toBe('800');
+    expect(screen.queryByTestId('payments-waiting')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    await act(async () => fail(new RetailError('Test refusal', 503, 'test_refusal')));
+    await screen.findByText('Test refusal');
+    expect((await amount()).value).toBe('800');
+    tapBar();
+    await screen.findByText('The list');
+    expect(paySale.mock.calls.map((c) => c[1].amount_minor)).toEqual([800, 800]);
+  });
+
+  it('shows what the server says is left of a sale just paid, before the sales are read again', async () => {
+    mount(admin, testOffline(admin, { online: true }));
+    fireEvent.click(await screen.findByRole('button', { name: /Test item old/ }));
+    await type('400');
+    await later(650);
+    let read: () => void = () => undefined;
+    vi.mocked(retail.listSales).mockImplementation(() => new Promise((done) => { read = () => done({ items: owed }); }));
+    tapBar();
+    expect((await rowNames())[0]).toContain('600');
+    expect((await rowNames())[0]).not.toContain('1,000');
+    await act(async () => read());
+    expect((await rowNames())[0]).toContain('600');
+  });
+
+  it('takes a kept payment off until the sales are read again after it was sent', async () => {
+    const offline = testOffline(admin, { online: false, deps: { send: async (item: { totalMinor: number }) => {
+      owed = owed.map((s) => (s.id === 'old' ? { ...s, balance_minor: (s.balance_minor ?? 0) - item.totalMinor } : s));
+      return { status: 201, body: { id: 'p1' } };
+    } } });
+    mount(admin, offline);
+    fireEvent.click(await screen.findByRole('button', { name: /Test item old/ }));
+    await type('400');
+    await later(650);
+    tapBar();
+    await screen.findByTestId('kept-on-phone');
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect((await rowNames())[0]).toContain('600');
+    let read: () => void = () => undefined;
+    vi.mocked(retail.listSales).mockImplementation(() => new Promise((done) => { read = () => done({ items: owed }); }));
+    const balance = vi.mocked(retail.customerBalance).getMockImplementation();
+    vi.mocked(retail.customerBalance).mockImplementation(() => new Promise(() => undefined));
+    await act(async () => { vi.setSystemTime(new Date(Date.now() + 60_000)); });
+    offline?.connectivity.set(true);
+    await act(async () => { await offline?.engine.syncNow(); });
+    expect(offline?.engine.snapshot().items[0]?.state).toBe('sent');
+    expect(screen.getByTestId('payment-sent').textContent).toContain('400');
+    expect((await rowNames())[0]).toContain('600');
+    if (balance) vi.mocked(retail.customerBalance).mockImplementation(balance);
+    await act(async () => { vi.setSystemTime(new Date(Date.now() + 60_000)); read(); });
+    expect((await rowNames())[0]).toContain('600');
+  });
+
+  it('is a step of its own: Back returns to the list, and the focus goes with what is shown', async () => {
+    const router = mount(admin);
+    const row = await screen.findByRole('button', { name: /Test item old/ });
+    fireEvent.click(row);
+    await amount();
+    expect(window.location.search).toContain('sale=old');
+    expect(document.activeElement).toBe(screen.getByTestId('paying-sale'));
+    act(() => window.history.back());
+    await waitFor(() => expect(screen.queryByLabelText('Amount received')).toBeNull());
+    expect(await rowNames()).toHaveLength(2);
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('The sales they owe on');
+    expect(router.state.location.pathname).toBe('/staff/retail/credit-sales/pay/c1');
+  });
+
   it('offers only the sales of a shop where the person may take payments', async () => {
     owed = [sale('here', '2026-03-05', 800), sale('here2', '2026-03-06', 200), sale('there', '2026-02-05', 1000, { branch_id: B }), sale('import', '2025-02-05', 300, { historical: true })];
     mount(oneShop);
@@ -294,6 +448,16 @@ describe('who is offered it', () => {
   ])('is nobody %s', async (_name, me, owes) => {
     link(me, owes);
     expect(await shown()).toBeNull();
+  });
+
+  it('is not offered where the page knows that nothing of it can be paid here', async () => {
+    const root = createRootRoute({ component: () => <StaffContext.Provider value={{ me: seller, branch: A }}><RecordPaymentLink customerId="c1" name="Test Buyer 01" owed={100} payable={false} /></StaffContext.Provider> });
+    render(<RouterProvider router={createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/'] }) })} />);
+    expect(await shown()).toBeNull();
+    // Imported, in a shop where the person takes no payments, or paid: the rule both pages use.
+    expect(canPay(oneShop, { branch_id: A, balance_minor: 100 })).toBe(true);
+    expect([{ branch_id: A, balance_minor: 100, historical: true }, { branch_id: B, balance_minor: 100 }, { branch_id: A, balance_minor: 0 }].map((s) => canPay(oneShop, s))).toEqual([false, false, false]);
+    expect(canPay(withAccounts(oneShop), { branch_id: B, balance_minor: 100 })).toBe(false);
   });
 
   it('refuses the page to a person who may not, and asks the server nothing', async () => {

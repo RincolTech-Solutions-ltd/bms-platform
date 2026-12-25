@@ -66,6 +66,8 @@ afterEach(() => {
 
 function seed(name: string, key: string, draft: unknown) {
   sessionStorage.setItem(`retail-draft:${name}`, JSON.stringify({ key, draft }));
+  // The mark the app keeps beside a draft somebody changed.
+  sessionStorage.setItem(`retail-draft-busy:${name}`, '1');
 }
 
 /** A server that records each key once: a repeated key answers the same record. */

@@ -323,7 +323,7 @@ export function OpenSale({ id, onClose, page = false, titled = page, leave }: {
       )}
       {sale.data && (
         <SaleDetail sale={sale.data} today={today} branchName={nameOf(sale.data.branch_id)} titled={titled}>
-          {live && <PaySaleAction sale={sale.data} />}
+          {live && <PaySaleAction sale={sale.data} readAt={sale.dataUpdatedAt} />}
           {live && <ShareReceipt sale={sale.data} folded second={sale.data.status === 'completed' && (sale.data.balance_minor ?? 0) > 0} />}
         </SaleDetail>
       )}

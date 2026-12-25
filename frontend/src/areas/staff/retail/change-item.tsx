@@ -153,7 +153,7 @@ function ChangeForm({ productId, product, stock, branchId, offline = false, onli
   const profit = useProfitAccess();
   const reasonsAsked = useChangeReasons();
   const entries = useEntrySave();
-  const waitsOnPhone = priceWaits(useOutbox().items, productId);
+  const waitsOnPhone = priceWaits(useOutbox(), productId);
   const wanted = useOnScreen();
   // The item as the sheet opened on it, or as a save here left it.
   const [from, setFrom] = useState(product);

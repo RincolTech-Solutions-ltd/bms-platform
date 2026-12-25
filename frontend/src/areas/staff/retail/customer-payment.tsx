@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute, getRouteApi } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
-import { RETAIL_CURRENCY, retail, type OpenSale, type Sale } from '../../../api/retail';
+import { RETAIL_CURRENCY, retail, type AccountPayment as SavedPayment, type OpenSale, type Sale } from '../../../api/retail';
 import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { EmptyChoice } from '../../../app/ui/EmptyChoice';
@@ -11,12 +11,14 @@ import { Card, RowList } from '../../../app/ui/ListRow';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { PageTitle } from '../../../app/ui/PageFrame';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
+import { useAddressRecord } from '../../../app/back';
 import { branchLabel } from '../../../auth/branch';
 import { Amounts } from '../../../components/Amounts';
 import { parseMinor } from '../../../components/money';
 import { SkeletonList } from '../../../components/states';
-import { KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
+import { KeptOnPhone, OfflineFormNote, SentNotRead, isKept, useEntrySave } from '../../../offline/keep-entry';
 import { keptWords } from '../../../offline/entries';
+import { keptEntries, notInRead } from '../../../offline/kept-money';
 import { useOutbox } from '../../../offline/offline-context';
 import { NothingSaved, nothingSaved, shownError, useReportOffline } from '../../../offline/saved-report';
 import { useStaff } from '../context';
@@ -25,11 +27,12 @@ import { asOf } from '../covers-words';
 import { allPlaces } from '../page-scope';
 import { RetailRefused } from '../switched-off';
 import {
-  allocatableMinor, buildPaymentRequest, oldestFirst, payableSales, paymentMovedOn, paymentProblem, settledPayment, splitCountsWhenPaid, type ManualRow, type PaymentForm,
+  BLANK_PAYMENT, allocatableMinor, buildPaymentRequest, oldestFirst, payableSales, paymentFormOf, paymentMovedOn, paymentProblem, settledPayment, sharedOtherwise, splitCountsWhenPaid, type ManualRow,
+  type PaymentDraft, type PaymentForm,
 } from './account-state';
 import { useLeave } from './cash-ui';
 import { daysTo, dueWords } from './credit-buyers-state';
-import { usePersistedDraft } from './idempotency';
+import { draftInProgress, usePersistedDraft, withChoices } from './idempotency';
 import { keptForCustomer, keptOnSale, lessKept } from './kept-payments';
 import { showDate } from './maths';
 import { PaymentFields } from './payment-fields';
@@ -46,9 +49,11 @@ import { Problem, buttonAmount, money, useBranchName } from './ui';
 // pays is the server's rule, never one made here: with customer accounts on, the oldest sales first or the ones chosen (ADR-033); without
 // them the server takes a payment on one sale, so the person says which.
 
+type AccountAllocation = NonNullable<SavedPayment['allocations']>[number];
+
 const CREDIT_SALES = '/staff/retail/credit-sales';
 
-export const blankPayment = (branchId: string, today: string): PaymentForm => ({ branchId, amount: '', method: 'cash', paidOn: today, manual: false, rows: [] });
+export const blankPayment = (branchId: string, today: string): PaymentForm => paymentFormOf(BLANK_PAYMENT, branchId, today);
 
 /** What is owed and cannot be paid here, each part with why. */
 export interface NotHere {
@@ -141,8 +146,24 @@ export function PaymentPanel({ form, open, branches, today, busy, error, shopOf,
   );
 }
 
+/** The server shared the money over other sales than the ones shown, because what was owed changed in between: said before the person leaves. */
+function SharedOtherwise({ parts, shopOf, onDone }: { parts: readonly AccountAllocation[]; shopOf: (branchId: string | undefined) => string; onDone: () => void }) {
+  const title = useRef<HTMLHeadingElement>(null);
+  useEffect(() => title.current?.focus(), []);
+  return (
+    <section className="stack" aria-label="Which sales were paid" data-testid="paid-otherwise">
+      <h2 ref={title} tabIndex={-1}>The payment is saved, on other sales than shown</h2>
+      <p>What this customer owes changed before the payment was saved. The money paid these sales:</p>
+      <ul>
+        {parts.map((p) => <li key={p.sale_id}>{p.sale_no}, {shopOf(p.branch_id)}: <Amounts>{money(p.amount_minor ?? 0)}</Amounts></li>)}
+      </ul>
+      <ActionBar><button type="button" className="rt-primary" onClick={onDone}>Done</button></ActionBar>
+    </section>
+  );
+}
+
 /** With customer accounts on: the payment on account, over the sales of every shop where the person may take payments, as the server shares it. */
-function AccountPayment({ customerId, name, open, onDone }: { customerId: string; name?: string; open: readonly OpenSale[]; onDone: () => void }) {
+function AccountPayment({ customerId, name, open, readAt, nothing, onDone }: { customerId: string; name?: string; open: readonly OpenSale[]; /** When `open` was read. */ readAt: number; /** What to say when no sale can be paid here. */ nothing: string; onDone: () => void }) {
   const { me, branch } = useStaff();
   const queryClient = useQueryClient();
   const shopOf = useBranchName();
@@ -150,29 +171,38 @@ function AccountPayment({ customerId, name, open, onDone }: { customerId: string
   const today = useBusinessToday();
   const branches = sellingBranches(branchesWhere(me, SALE_CREATE), undefined);
   const first = branches.find((b) => b.id === branch)?.id ?? (branches.length === 1 ? branches[0]?.id : undefined) ?? '';
-  const { key, draft, setDraft, discard, name: draftName } = usePersistedDraft<PaymentForm>(`account-payment:${me.user_id ?? ''}:${customerId}`, blankPayment(first, today));
+  const draftOf = `account-payment:${me.user_id ?? ''}:${customerId}`;
+  // A form only looked at holds nothing the person chose, so it opens as new (one kept by an older app holds its day and shop).
+  const { key, draft, setDraft, discard, name: draftName } = usePersistedDraft<PaymentDraft>(draftOf, BLANK_PAYMENT, (saved) => (draftInProgress(draftOf) ? saved : BLANK_PAYMENT));
+  const form = paymentFormOf(draft, first, today);
   // Issue #1055 (ADR-152): offline, or when the network drops, the payment is kept on the phone and keeps the day it was taken.
   const entries = useEntrySave();
   const outbox = useOutbox();
-  const mine = lessKept(open.filter((s) => reachesAt(me, SALE_CREATE, s.branch_id)), outbox.items, customerId);
+  const mine = lessKept(open.filter((s) => reachesAt(me, SALE_CREATE, s.branch_id)), notInRead(outbox, readAt), customerId);
+  const [otherwise, setOtherwise] = useState<readonly AccountAllocation[] | null>(null);
   // A second press before the first request has started must not send a second one: the ref answers at once, the mutation state a render later.
   const sending = useRef(false);
+  // Which sales the page said it pays, as it was pressed: the page may read them again before the answer comes.
+  const shown = useRef<ReturnType<typeof oldestFirst>['parts']>([]);
   const pay = useMutation({
-    mutationFn: () => {
-      const body = buildPaymentRequest(settledPayment(draft, mine, today));
+    mutationFn: (taken: PaymentForm) => {
+      const body = buildPaymentRequest(taken);
+      shown.current = oldestFirst(mine, body.amount_minor, taken.paidOn).parts;
       return entries.save(
         {
           kind: 'account-payment', path: `/api/v1/retail/customers/${customerId}/payments`, body: { ...body }, key, branchId: body.branch_id ?? '',
-          detail: name, amountMinor: body.amount_minor, fix: { to: `${CREDIT_SALES}/pay/${customerId}`, draftName, draft },
+          detail: name, amountMinor: body.amount_minor, fix: { to: `${CREDIT_SALES}/pay/${customerId}`, draftName, draft: taken },
         },
         () => retail.payOnAccount(customerId, body, key),
       );
     },
-    onSuccess: (r) => {
+    onSuccess: (r, taken) => {
+      const moved = !isKept(r) && !taken.manual && sharedOtherwise(shown.current, r.allocations);
       discard();
       if (isKept(r)) return;
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
-      onDone();
+      if (moved) setOtherwise(r.allocations ?? []);
+      else onDone();
     },
     onError: (error) => {
       if (paymentMovedOn(error) || keyReused(error)) void queryClient.invalidateQueries({ queryKey: ['retail'] });
@@ -184,18 +214,19 @@ function AccountPayment({ customerId, name, open, onDone }: { customerId: string
         isKept(r) ? keptWords(r.kept) : `${r.amount_minor !== undefined ? `Payment of ${money(r.amount_minor)}` : 'Payment'} saved${r.receipt_no ? `, receipt ${r.receipt_no}` : ''}`,
     },
   });
+  if (otherwise) return <SharedOtherwise parts={otherwise} shopOf={shopOf} onDone={onDone} />;
   if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} newLabel="Take another payment" onDone={onDone} />;
-  if (payableSales(mine).length === 0) return <EmptyState text="Nothing is left to pay here." />;
+  if (payableSales(mine).length === 0) return <EmptyState text={nothing} />;
   return (
     <>
       {entries.offlineMode && <OfflineFormNote what="payment" />}
       <PaymentPanel
-        form={draft} open={mine} branches={branches} today={today} busy={pay.isPending} error={payFailureWords(pay.error, false)} shopOf={shopOf}
-        onChange={setDraft}
+        form={form} open={mine} branches={branches} today={today} busy={pay.isPending} error={payFailureWords(pay.error, false)} shopOf={shopOf}
+        onChange={(next) => setDraft((d) => withChoices(d, form, next))}
         onSubmit={() => {
           if (sending.current) return;
           sending.current = true;
-          pay.mutate();
+          pay.mutate(settledPayment(form, mine, today));
         }}
       />
     </>
@@ -203,42 +234,77 @@ function AccountPayment({ customerId, name, open, onDone }: { customerId: string
 }
 
 /** Without customer accounts the server takes a payment on one sale: the person taps the sale, the oldest first. A lone one is open at once. */
-function SalePayment({ sales, onDone }: { sales: readonly Sale[]; onDone: () => void }) {
+function SalePayment({ sales, readAt, nothing, onDone }: {
+  sales: readonly Sale[];
+  /** When the sales were last read. */
+  readAt: number;
+  nothing: string;
+  onDone: () => void;
+}) {
   const { me } = useStaff();
   const nameOf = useBranchName();
   const today = useBusinessToday();
   const outbox = useOutbox();
-  const all = [...sales]
+  const counted = notInRead(outbox, readAt);
+  // What the server answered a sale still owes, until the sales are read again: a sale just paid is never offered at its old balance.
+  const [answered, setAnswered] = useState<Record<string, { left: number; readAt: number }>>({});
+  const owes = (s: Sale) => {
+    const after = answered[s.id ?? ''];
+    return after && after.readAt === readAt ? Math.min(after.left, s.balance_minor ?? 0) : s.balance_minor ?? 0;
+  };
+  const payable = [...sales]
     .sort((a, b) => (a.sale_date ?? '').localeCompare(b.sale_date ?? '') || (a.created_at ?? '').localeCompare(b.created_at ?? ''))
-    .map((s) => ({ ...s, balance_minor: Math.max(0, (s.balance_minor ?? 0) - keptOnSale(outbox.items, s.id)) }));
-  const payable = all.filter((s) => takesPayment(s) && holdsAt(me, SALE_CREATE, s.branch_id));
-  // Chosen once, as the page opens: after a payment the next sale is never opened by itself, or a hurried second press would pay it.
-  const [chosen, setChosen] = useState<string | null>(() => (payable.length === 1 ? payable[0]?.id ?? null : null));
-  const sale = all.find((s) => s.id === chosen);
+    .map((s) => ({ ...s, balance_minor: Math.max(0, owes(s) - keptOnSale(counted, s.id)) }))
+    .filter((s) => takesPayment(s) && holdsAt(me, SALE_CREATE, s.branch_id));
+  // A sale tapped is a step of its own, so Back on a phone returns to the list. The only sale is open as the page opens; after a payment
+  // the next one is never opened by itself, or a hurried second press would pay it.
+  const [tapped, open, close] = useAddressRecord('sale');
+  const [lone, setLone] = useState<string | null>(() => (payable.length === 1 ? payable[0]?.id ?? null : null));
+  const chosen = tapped ?? lone;
+  const found = payable.find((s) => s.id === chosen);
+  // Its whole balance waits on the phone or was just sent: no longer one to pay, but what was kept is still shown in its place.
+  const last = useRef<Sale | undefined>(undefined);
+  if (found) last.current = found;
+  const onPhone = outbox.items.filter((i) => i.state !== 'failed' && i.state !== 'discarded');
+  const sale = found ?? (chosen !== null && last.current?.id === chosen && keptOnSale(onPhone, chosen) > 0 ? { ...last.current, balance_minor: 0 } : undefined);
+  // The list and the form take each other's place, so the focus goes with them.
+  const place = useRef<HTMLElement | null>(null);
+  const at = sale?.id ?? null;
+  const was = useRef(at);
+  useEffect(() => {
+    if (was.current === at) return;
+    was.current = at;
+    place.current?.focus();
+  }, [at]);
   const shops = new Set(payable.map((s) => s.branch_id));
   if (sale) {
+    const others = payable.some((s) => s.id !== sale.id);
+    const back = () => (tapped !== null ? close() : others ? setLone(null) : onDone());
     return (
       <>
-        <p data-testid="paying-sale">For {sale.sale_no ? `sale ${sale.sale_no}` : 'the sale'} of {showDate(sale.sale_date)}, {nameOf(sale.branch_id)}.</p>
+        <p ref={(el) => { place.current = el; }} tabIndex={-1} data-testid="paying-sale">For {sale.sale_no ? `sale ${sale.sale_no}` : 'the sale'} of {showDate(sale.sale_date)}, {nameOf(sale.branch_id)}.</p>
         <PayPanel
           key={sale.id} sale={sale} full={false} bar
-          onDone={() => (payable.length > 1 ? setChosen(null) : onDone())}
-          onPaid={() => (payable.some((s) => s.id !== sale.id) ? setChosen(null) : onDone())}
+          onDone={back}
+          onPaid={(left) => {
+            if (left !== undefined) setAnswered((a) => ({ ...a, [sale.id ?? '']: { left, readAt } }));
+            back();
+          }}
         />
       </>
     );
   }
-  if (payable.length === 0) return <EmptyState text="Nothing is left to pay here." />;
+  if (payable.length === 0) return <EmptyState text={nothing} />;
   return (
-    <div data-tour="customer-pay-form">
+    <section ref={(el) => { place.current = el; }} tabIndex={-1} aria-label="The sales they owe on" data-tour="customer-pay-form">
       <Card title="Which sale is it for?">
         <RowList label="Which sale is it for?">
           {payable.map((s) => (
-            <SaleRow key={s.id} sale={s} today={today} onOpen={setChosen} dated buyer={false} branchOf={shops.size > 1 ? nameOf : undefined} amount={s.balance_minor} due={dueWords(s.due_date ? daysTo(s.due_date, today) : undefined)} />
+            <SaleRow key={s.id} sale={s} today={today} onOpen={open} dated buyer={false} branchOf={shops.size > 1 ? nameOf : undefined} amount={s.balance_minor} due={dueWords(s.due_date ? daysTo(s.due_date, today) : undefined)} />
           ))}
         </RowList>
       </Card>
-    </div>
+    </section>
   );
 }
 
@@ -267,12 +333,16 @@ export function CustomerPaymentScreen({ customerId }: { customerId: string }) {
   const open = balance.data?.open_sales ?? [];
   const name = account.data?.name ?? items[0]?.buyer_name;
   const fees = balance.data?.delivery_fees_owed_minor ?? 0;
-  const kept = keptForCustomer(outbox.items, customerId, open.map((s) => s.sale_id));
+  const ids = open.map((s) => s.sale_id);
+  const kept = keptForCustomer(keptEntries(outbox), customerId, ids);
+  const sent = keptForCustomer(notInRead(outbox, balance.dataUpdatedAt || undefined), customerId, ids) - kept;
   // The server says a sale is imported on the account's list only while customer accounts are on, else on the sale itself.
   const imported = new Set([...open.filter((s) => s.historical).map((s) => s.sale_id), ...items.filter((s) => s.historical).map((s) => s.id)]);
   const sum = (of: readonly OpenSale[]) => of.reduce((total, s) => total + (s.balance_minor ?? 0), 0);
   const reaches = (s: OpenSale) => (accounts ? reachesAt : holdsAt)(me, SALE_CREATE, s.branch_id);
   const covers = account.data?.covers ? <Covers of={account.data.covers} days={asOf(account.data.as_of)} /> : <Covers place={allPlaces(me, 'retail.sale.read')} />;
+  const notHere = { imported: sum(open.filter((s) => imported.has(s.sale_id))), elsewhere: sum(open.filter((s) => !imported.has(s.sale_id) && !reaches(s))) };
+  const nothing = notHere.imported + notHere.elsewhere > 0 ? 'None of it can be paid here.' : 'Nothing is left to pay here.';
   return (
     <main className="rt">
       <PageTitle title="Record payment" />
@@ -286,11 +356,12 @@ export function CustomerPaymentScreen({ customerId }: { customerId: string }) {
             {fees > 0 && <KeyFigureRow label="Of it, delivery fees, paid on the order" value={money(fees)} />}
           </KeyFigure>
           {(balance.data?.delivery_fees ?? []).map((f) => <ScreenLink key={f.order_id} screen="orders" to={`/staff/retail/orders/${f.order_id ?? ''}`}>{`Order ${f.order_no ?? ''}`}</ScreenLink>)}
-          <NotHereNote imported={sum(open.filter((s) => imported.has(s.sale_id)))} elsewhere={sum(open.filter((s) => !imported.has(s.sale_id) && !reaches(s)))} />
+          <NotHereNote {...notHere} />
           {kept > 0 && <p className="hint" data-testid="payments-waiting"><Amounts>{money(kept)}</Amounts> from this customer is saved on this phone and not sent yet. What they owe above is as last loaded.</p>}
+          {sent > 0 && <SentNotRead minor={sent} />}
           {accounts
-            ? <AccountPayment key={customerId} customerId={customerId} name={name} open={open} onDone={leave} />
-            : <SalePayment key={customerId} sales={items} onDone={leave} />}
+            ? <AccountPayment key={customerId} customerId={customerId} name={name} open={open} readAt={balance.dataUpdatedAt} nothing={nothing} onDone={leave} />
+            : <SalePayment key={customerId} sales={items} readAt={sales.dataUpdatedAt} nothing={nothing} onDone={leave} />}
         </>
       )}
     </main>

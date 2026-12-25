@@ -26,14 +26,22 @@ payment over several sales, the oldest first or as the person chooses. Without i
 3. **One set of questions.** The amount, How is it paid? and Date received are one part (`PaymentFields`), drawn by the payment on one sale
    and by the payment on account.
 4. **Never more than can be paid.** The most that may be paid counts only the shops where the person may take payments, leaves out sales
-   brought in from the old records, and takes off payments that still wait on the phone. What is left out is said with its reason. The
-   server checks all of it again.
-5. **Never twice.** One request at a time and one key for each payment, as before. After a payment on one of several sales the list of the
-   sales is shown again; the next sale is never opened by itself, so a hurried second press pays nothing.
-6. **Every page of what customers owe lights the same tab** (Money): Credit sales, Record payment, Customers who owe, Credit control,
+   brought in from the old records, and takes off payments kept on the phone, also after they were sent, until what is owed is read
+   again (ADR-152, decision 7). The form's own request on its way takes nothing off. What is left out is said with its reason, and
+   where a page knows that none of it can be paid by this person, Record payment is not there. The server checks all of it again.
+5. **Never twice.** One request at a time and one key for each payment, as before. A request that failed is sent again with the same amount and the
+   same key. After a payment on one of several sales the list of the sales is shown again, with what the server answered is left of the
+   sale just paid while the sales are read again. The next sale is never opened by itself, so a hurried second press pays nothing.
+   A sale tapped is a step of its own: Back returns to the list, and the focus goes with what is shown.
+6. **What was paid is what is said.** The page shows which sales the money will pay from what it last read. When the server answers that
+   it paid other sales or other amounts, because what was owed changed in between, the page says so and lists them before the person
+   leaves.
+7. **A day or a shop nobody chose is not kept.** Left alone they are today and the shop in use when the payment is saved (ADR-231, point 6
+   as amended). The amount and the way of paying are kept with them once the person has changed something.
+8. **Every page of what customers owe lights the same tab** (Money): Credit sales, Record payment, Customers who owe, Credit control,
    Collect credit, Customer accounts, one account and Customer ageing (`page-home.ts`). A page with a row of its own in the side menu keeps
    that row lit.
-7. **A total says its shops** on each of these pages. A customer opened in Credit sales counts the shop chosen at the top; Record payment
+9. **A total says its shops** on each of these pages. A customer opened in Credit sales counts the shop chosen at the top; Record payment
    counts every shop the person may read, and both say so.
 
 ## Consequences

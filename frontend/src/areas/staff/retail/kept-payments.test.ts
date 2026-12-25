@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { OpenSale } from '../../../api/retail';
+import { keptEntries } from '../../../offline/kept-money';
 import type { OutboxItem } from '../../../offline/outbox';
 import { allocatableMinor } from './account-state';
 import { keptForCustomer, keptOnSale, lessKept } from './kept-payments';
@@ -31,8 +32,9 @@ describe('payments that wait on the phone', () => {
 
   it('leave out one refused, sent or thrown away, and another customer’s', () => {
     const others = [onAccount(1, 500, {}, 'failed'), onAccount(2, 500, {}, 'sent'), onSale(3, 'a', 500, 'discarded'), kept(4, 'account-payment', '/api/v1/retail/customers/c2/payments', 500), kept(5, 'payment-reversal', '/api/v1/retail/customers/c1/payments/r1/reverse', 500)];
-    expect(left(others)).toEqual([1000, 800]);
-    expect(keptForCustomer(others, 'c1', ['a', 'b'])).toBe(0);
+    const waiting = [...keptEntries({ items: others, formHeld: [] } as unknown as Parameters<typeof keptEntries>[0])];
+    expect(left(waiting)).toEqual([1000, 800]);
+    expect(keptForCustomer(waiting, 'c1', ['a', 'b'])).toBe(0);
   });
 
   it('are added up for the customer and for one sale', () => {

@@ -106,7 +106,8 @@ describe.each([[390, 844], [1366, 768], [1920, 1080]])('the main button at %s by
     await page.goto(`${server.resolvedUrls?.local[0] ?? ''}layout/every-page.html`);
     await page.locator('main h1').first().waitFor({ timeout: 30_000 });
     const wrong: string[] = [];
-    for (const at of MAIN) {
+    const pay = await page.evaluate(() => (window as unknown as { payPage: () => Promise<string> }).payPage());
+    for (const at of [...MAIN, pay]) {
       await go(page, at);
       await page.locator('.action-bar').first().waitFor({ timeout: 8000 }).catch(() => undefined);
       await settle(page.locator('main'));

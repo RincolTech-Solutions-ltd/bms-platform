@@ -649,8 +649,8 @@ function takeFixedPrice(name: string): PriceDraft | null {
   }
 }
 
-/** True while a price change or a delivery of this item is on the phone and not sent: it moves the item's version when it goes. */
-export const priceWaits = (items: ReturnType<typeof useOutbox>['items'], productId: string): boolean => items.some((i) => i.state !== 'sent' && i.state !== 'discarded' && (
+/** True while a price change or a delivery of this item is on the phone and not sent: it moves the item's version when it goes. A form's own request on its way is not one. */
+export const priceWaits = ({ items, formHeld = [] }: ReturnType<typeof useOutbox>, productId: string): boolean => items.some((i) => !formHeld.includes(i.id) && i.state !== 'sent' && i.state !== 'discarded' && (
   (i.entry?.kind === 'price' && i.entry.path === `/api/v1/retail/products/${productId}/prices`)
   || (i.entry?.kind === 'purchase' && JSON.stringify(i.entry.body).includes(`"${productId}"`))));
 
@@ -709,7 +709,7 @@ function PriceFields({ product, edit, onSaved, onCancel }: PriceFormProps & { ed
   // moves the item's version when it is sent, so a change made now on the version read would be refused as stale. It is said
   // before anything is typed, and nothing is saved until that entry is sent or put right in the bar.
   const outbox = useOutbox();
-  const ahead = priceWaits(outbox.items, product.id ?? '');
+  const ahead = priceWaits(outbox, product.id ?? '');
   const valid = !ahead && sellMinor !== null && (!profit || costMinor !== null) && reasonGiven(reasonsAsked, reason.trim() !== '') && (sellChanged || costChanged);
   const hint = belowCostHint(sellMinor, profit ? costMinor : null);
   const body = {
