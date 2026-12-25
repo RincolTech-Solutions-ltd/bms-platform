@@ -24,7 +24,6 @@ function screens(dir: string): string[] {
 const OF_ONE_RECORD: Record<string, number> = {
   'retail/account.tsx': 1, // the statement's sum with the old records, under the statement's own days
   'retail/goods-receive.tsx': 1,
-  'retail/item-page.tsx': 1, // pieces, and it starts with All shops
   'retail/landed-cost-new.tsx': 1,
   'retail/order.tsx': 1,
   'retail/orders.tsx': 2, // the order being written, and what is paid as it is handed over
