@@ -2268,9 +2268,12 @@ route: My details is a sheet, and the Users page gains one action. The server ke
 - **Item search matches the start of words (issue #1544).** The phone's own item search (`itemFilter.ts`: every item picker,
   Count stock, Prices and stock, the offline sale, DataPicker and ChoicePicker) matches each typed word only at the start of a word
   of the name, the category or another name: at the start of the text or after a space or punctuation (- / ( ) . ,). Letters inside a
-  word never match, so "aa" finds "PLUTO AA" and "Cell (AAA)", not "Saachi" nor an item coded AA13. The code finds an item only when
-  the whole typed text, case and accents folded, equals it, and that item is first; then names that start with the first word, then
-  the rest, then items found only by another name (#1286, same rule, and the "Also called" line follows it). DataPicker's second line
+  word never match, so "aa" finds "PLUTO AA" and "Cell (AAA)", not "Saachi" nor an item coded AA13. The code finds an item when the
+  whole typed text, case and accents folded, equals it (the stored code trimmed and its spaces collapsed the same way), and that item
+  is first; then names that start with the first word, then the rest. When the typed text has a digit or a dash (issue #1546) an item
+  whose code starts with it is found too, next, so "aa1" finds AA13 and AA12 and "bln-0" every BLN-000x; an item a name already found
+  stays once, in its name place. Plain letters never match part of a code. Last come items found only by another name (#1286, same
+  rule, and the "Also called" line follows it, not shown when the code explains the match). DataPicker's second line
   is a description, matched by word start like the name. Tests: `itemFilter.test.ts`, `item-screen-all.dom.test.tsx`.
 - **Full item names in every search (issue #1068, ADR-156, FR-UXN-16).** An item search row never cuts the name: the name and code
   wrap onto as many lines as they need and the row grows to fit, so "... Sunbird Flex Coil - Black" and "... - Yellow Green" read
