@@ -83,7 +83,7 @@ function show(me: Me = admin, branch: string = hq) {
 /** What the page last asked for its rows; the two lists that say what is low and out (issue #1512) are asked after them. */
 const lastList = (fn: ReturnType<typeof vi.fn> = listStock) => fn.mock.calls.map((c) => c[0] as Record<string, unknown>).filter((q) => q.level === undefined).at(-1) as Record<string, unknown>;
 const last = (fn: ReturnType<typeof vi.fn>) => fn.mock.calls.at(-1)?.[0] as Record<string, unknown>;
-const levelRow = () => screen.getByRole('group', { name: 'How much is left' });
+const levelRow = () => screen.getByRole('radiogroup', { name: 'How much is left' });
 /** All, Low and Out with their counts, the chosen one marked. */
 const levels = () => within(levelRow()).getAllByRole('radio').map((b) => `${b.getAttribute('aria-checked') === 'true' ? '+' : ''}${b.textContent}`);
 const level = (name: RegExp) => within(levelRow()).getByRole('radio', { name });

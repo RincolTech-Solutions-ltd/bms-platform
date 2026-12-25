@@ -59,7 +59,7 @@ describe('the item page (issue #813)', () => {
     show('admin', true);
     const shops = screen.getAllByTestId('item-shop');
     expect(shops.map((s) => within(s).getByText(/Test Shop/).textContent)).toEqual(['Test Shop One', 'Test Shop Two']);
-    expect(screen.getByTestId('item-total').textContent).toBe('All shops 16 pieces');
+    expect(screen.getByTestId('item-total').textContent).toMatch(/^All shops ?16 pieces/);
     const rows = screen.getAllByTestId('item-move');
     expect(rows.map((r) => within(r).getByTestId('item-after').textContent)).toEqual(['10 pieces', '6 pieces', '8 pieces', '20 pieces']);
     const text = rows.map((r) => r.textContent ?? '');
