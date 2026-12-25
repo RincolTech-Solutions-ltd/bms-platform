@@ -495,7 +495,7 @@ export const closeDayPage: Tour = {
   autoStart: false,
   page: '/staff/retail/close-day',
   steps: [
-    step({ id: 'left', target: 'close-day-left', title: 'What is left to do today', body: 'It counts what is still to do in this shop today, such as savings to set aside or cash to bank, and cash left from an earlier day. Each thing is a row under it: tap it to do it. It says Nothing only when it could check everything you may see.' }),
+    step({ id: 'left', target: 'close-day-left', title: 'What is left to do today', body: 'It counts what is still to do in this shop today: savings to set aside and cash to bank. Cash left from an earlier day counts too. Each thing is a row under it: tap it to do it. It says Nothing only when it could check everything you may see.' }),
     step({ id: 'next', target: 'close-day-next', optional: true, title: 'Start with the next one', body: 'This button opens the form for the next thing. Tap Done after saving and you are back here for the rest.' }),
   ],
 };
