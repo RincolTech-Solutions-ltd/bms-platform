@@ -65,7 +65,7 @@ export const RETAIL_PURCHASING_TOURS: readonly Tour[] = [
   ]),
   page('purchase-order-new', 'purchase-orders/new', purchaser, [
     step('supplier', 'order-supplier', 'Who and where', 'Choose the supplier and the branch the goods are going to.'),
-    step('items', 'order-items', 'Add the items', 'Type part of an item name and tap it to add it. Then type how many you want and what one costs.'),
+    step('items', 'order-items', 'Add the items', 'Type the start of a word in an item name and tap it to add it. Then type how many you want and what one costs.'),
     step('save', 'order-save', 'Save a draft', 'Tap Save draft order. Nothing is ordered yet. You send the order from its own page.'),
   ]),
   page('purchase-order-edit', 'purchase-orders/$orderId/edit', purchaser, [
@@ -98,7 +98,7 @@ export const RETAIL_PURCHASING_TOURS: readonly Tour[] = [
   ]),
   page('receive-blind', 'goods-received/new', purchaser, [
     step('who', 'receive-who', 'Who and where', 'Choose the supplier and the branch the goods go into. The delivery note number has its own box, if there is one.'),
-    step('items', 'receive-items', 'Add what arrived', 'Type part of an item name and tap it to add it.'),
+    step('items', 'receive-items', 'Add what arrived', 'Type the start of a word in an item name and tap it to add it.'),
     step('lines', 'receive-lines', 'How many and what cost', 'Type how many arrived and what one cost. You can also type a new selling price.'),
     step('save', 'receive-save', 'Save', 'Tap Save goods received. The goods go into stock.'),
   ]),

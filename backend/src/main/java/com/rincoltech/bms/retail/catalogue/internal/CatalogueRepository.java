@@ -542,12 +542,13 @@ class CatalogueRepository {
 
     /**
      * What a product search matches (ADR-039): the code, the description and the category name; and the item's other names
-     * (ADR-201, issue #1286), ranked after them.
+     * (ADR-201, issue #1286), ranked after them. By the item rule of the phone's own search (issue #1548).
      */
     static final Search.Fields SEARCH = Search.Fields.of()
             .names("p.description", "c.name")
             .codes("p.code")
-            .secondary(RetailCatalogue.otherNames("p.id"));
+            .secondary(RetailCatalogue.otherNames("p.id"))
+            .wordStart();
 
     /**
      * One page ordered by code, or by match rank and then code when {@code query} is given; the query

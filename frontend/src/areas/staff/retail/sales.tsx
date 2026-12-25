@@ -815,7 +815,7 @@ export function AllSales() {
           </select>
         </>
       )}
-      <SearchBox id="sales-item-search" label="Item (type part of its name or code)" search={itemBox} fetching={products.isPlaceholderData || products.isFetching} count={itemSearch !== '' && products.data ? products.data.length : undefined} />
+      <SearchBox id="sales-item-search" label="Item (start of a word in its name, or its code)" search={itemBox} fetching={products.isPlaceholderData || products.isFetching} count={itemSearch !== '' && products.data ? products.data.length : undefined} />
       {itemSearch !== '' && (
         <>
           <label htmlFor="sales-item">Choose the item</label>

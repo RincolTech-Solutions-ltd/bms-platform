@@ -513,7 +513,7 @@ export const retailSales: Tour = {
       module: 'retail',
       optional: true,
       title: 'Find the item',
-      body: 'Type part of the name, code or category. The matching items show under the box: tap one to add it. The list closes, ready for the next item.',
+      body: 'Type the start of a word in the name or category, or the code. The matching items show under the box: tap one to add it. The list closes, ready for the next item.',
     },
     {
       id: 'sale-scan',
@@ -1014,7 +1014,7 @@ export const stocktakePage: Tour = {
       id: 'count',
       target: 'count-search',
       title: 'Count each item',
-      body: 'Find an item by typing part of its name, or work down the list Not counted yet. On a phone, tap an item and it stands alone, so you never fill in the wrong one. Type how many you counted, or tap Finished (0) for an item that is gone. Leave an item empty if you did not count it. Each count is saved as you type it, so a reload never loses it. The owner and managers also see what the app holds beside each item.',
+      body: 'Find an item by typing the start of a word in its name, or work down the list Not counted yet. On a phone, tap an item and it stands alone, so you never fill in the wrong one. Type how many you counted, or tap Finished (0) for an item that is gone. Leave an item empty if you did not count it. Each count is saved as you type it, so a reload never loses it. The owner and managers also see what the app holds beside each item.',
     },
     {
       id: 'scan',

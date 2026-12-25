@@ -34,6 +34,9 @@ class SearchScaleIT extends IntegrationTest {
 
     static final long BOUND_MILLIS = 400;
 
+    /** For the most words an item search looks at, on names made to be slow. */
+    static final long MANY_WORDS_BOUND_MILLIS = 2000;
+
     @Autowired
     TestRestTemplate http;
 
@@ -64,6 +67,12 @@ class SearchScaleIT extends IntegrationTest {
                                100, 200, 'UGX'
                           FROM generate_series(1, 6000) n
                         """).params(t.tenantId(), category, unit).update();
+        // Two other names on every item (issue #1286), more than any shop keeps, for the item rule of issue #1548.
+        owner.sql("""
+                        INSERT INTO retail_product_names (id, tenant_id, product_id, name)
+                        SELECT gen_random_uuid(), p.tenant_id, p.id, 'Local ' || k || ' name of ' || p.code
+                          FROM retail_products p CROSS JOIN generate_series(1, 2) k WHERE p.tenant_id = ?
+                        """).params(t.tenantId()).update();
         owner.sql("""
                         INSERT INTO retail_customers (id, tenant_id, name, contact)
                         SELECT gen_random_uuid(), ?, 'Buyer ' || n || ' ' || (ARRAY['Kato','Mukasa','Nabirye'])[1 + n % 3],
@@ -143,8 +152,32 @@ class SearchScaleIT extends IntegrationTest {
         // products, 6,000, and the credit buyers
         all.add(median("/api/v1/retail/products", "query", "zzzz qqqq", admin, 0));
         all.add(median("/api/v1/retail/products", "query", "item number 5999", admin, 1));
+        // the item rule (issue #1548): every item ranked, the start of a code, an other name, letters in a word
+        all.add(median("/api/v1/retail/products", "query", "scale item", admin, 50));
+        all.add(median("/api/v1/retail/products", "query", "sc-59", admin, 50));
+        all.add(median("/api/v1/retail/products", "query", "local", admin, 50));
+        all.add(median("/api/v1/retail/products", "query", "umber", admin, 0));
+        all.add(median("/api/v1/retail/stock/all-branches", "query", "zzzz qqqq", admin, 0));
+        all.add(median("/api/v1/retail/stock/all-branches", "query", "item number 5999", admin, 1));
         all.add(median("/api/v1/retail/customers", "query", "zzzz", admin, 0));
         all.add(median("/api/v1/retail/customers", "query", "mukasa", admin, 50));
         assertThat(all).allSatisfy(ms -> assertThat(ms).isLessThan(BOUND_MILLIS));
+    }
+
+    /**
+     * Many words on the worst names (review of issue #1548): every item holds every letter and digit as a word, so no word rules an
+     * item out. Without the limit on words 36 of them take more than ten times as long, past the 32 patterns the database keeps ready.
+     */
+    @Test
+    void anItemSearchOfManyWordsStaysWithinItsLimit() {
+        TestDatabase.owner()
+                .sql("UPDATE retail_products SET description = 'a b c d e f g h i j k l m n o p q r s t u v w x y z"
+                        + " 0 1 2 3 4 5 6 7 8 9 ' || code WHERE tenant_id = ?")
+                .params(t.tenantId())
+                .update();
+        String many = "a b c d e f g h i j k l m n o p q r s t u v w x y z 0 1 2 3 4 5 6 7 8 9";
+        for (String path : List.of("/api/v1/retail/products", "/api/v1/retail/stock/all-branches")) {
+            assertThat(median(path, "query", many, RetailTestSupport.ADMIN, 50)).isLessThan(MANY_WORDS_BOUND_MILLIS);
+        }
     }
 }
