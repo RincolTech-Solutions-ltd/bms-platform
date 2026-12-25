@@ -2973,7 +2973,7 @@ lead widened it the same day: no page cluttered, a report is a report. Now:
   banked. A row opens in place on its figures and records. A day with nothing banked shows no difference: it is only not banked yet.
 - **Close the day** (`close-day.tsx`, the steps in `close-day-state.ts`). One shop, today. Left to do today with the number, then To do, If
   you want, Done and Before you lock up (count the cash, expenses, the evening report). The button at the bottom is the next step, Add
-  savings and then Add banking, and Done on the form comes back. Reached from Home, Money, the menu, search and the Cash book.
+  savings and then Add banking, and Done on the form comes back. Reached from Home, Money, search and the Cash book; the side menu keeps its rows.
 - **Shared part.** `FoldedRow` takes an optional `meta`, one muted line under its name, as `ListRow` has.
 - **Tours.** `page-staff-home` v9, `page-cash-summary` v6, `page-banking-report` v6, new `page-close-day` v1. The article and the video
   script Close the day start from the new page.

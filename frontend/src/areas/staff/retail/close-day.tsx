@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
-import { daysBefore, retail } from '../../../api/retail';
+import { lastDays, retail } from '../../../api/retail';
 import { KeyFigure } from '../../../app/ui/KeyFigure';
 import { Card, ListRow, RowList } from '../../../app/ui/ListRow';
 import { PageColumns } from '../../../app/ui/PageFrame';
@@ -53,7 +53,7 @@ function CloseDayOf({ branchId, branchName }: { branchId: string; branchName: st
   // The keys are the forms' own (savings.tsx, banking.tsx), so what one saves the other shows, and the copies kept for offline are shared.
   const savings = useQuery({ queryKey: ['retail', 'savings-suggestion', branchId, today, ...(salesStaff ? [SALES_STAFF_KEY] : [])], queryFn: () => retail.savingsSuggestion({ branchId, date: today, salesStaff }), enabled: saves });
   const banking = useQuery({ queryKey: ['retail', 'banking-expected', branchId, today], queryFn: () => retail.bankingExpected({ branchId, date: today }), enabled: banks });
-  const from = daysBefore(today, 7);
+  const { from } = lastDays(7, today);
   const book = useQuery({ queryKey: ['retail', 'cash-daily', [branchId], from, today], queryFn: () => retail.cashDaily({ branchIds: [branchId], from, to: today }) });
   const outbox = useOutbox();
   const others = useOffline()?.othersWaiting ?? 0;

@@ -8,7 +8,7 @@
 export default {
   article: 'close-the-day',
   title: 'How to close the day',
-  start: '/staff/retail/stock',
+  start: '/staff',
   stagingSkip: 'its setup uses the mock API (seed); slice 4 makes it through the screens',
   async setup(d) {
     // A day of made-up cash sales at the Demo Shop, so the cash book, savings and banking have figures.
@@ -25,11 +25,10 @@ export default {
   steps: [
     {
       caption: 'Open Close the day',
-      say: 'At the end of the day, one page says what is left to do. Open the menu, and tap Close the day, under Money.',
+      say: 'At the end of the day, one page says what is left to do. On Home, tap Close the day.',
       async run(d) {
         await d.pause(900);
-        await d.tap(d.page.getByRole('button', { name: 'Menu', exact: true }), { scroll: false });
-        await d.tap(d.page.locator('.side-menu-drawer, .side-menu').getByRole('link', { name: 'Close the day', exact: true }).first());
+        await d.tap(d.page.locator('[data-tour="home-needs"]').getByRole('link', { name: /^Close the day/ }));
       },
     },
     {
@@ -43,9 +42,9 @@ export default {
     },
     {
       caption: 'Set aside the savings',
-      say: 'Tap Add savings at the bottom. Check the amount to set aside for the day. Then tap Save savings.',
+      say: 'Tap Set the savings aside. Check the amount to set aside for the day. Then tap Save savings.',
       async run(d) {
-        await d.tap(d.page.getByRole('link', { name: 'Add savings' }));
+        await d.tap(d.page.getByRole('link', { name: /^Set the savings aside/ }));
         await d.scrollTo(d.page.getByText(/^Suggested savings/).first());
         await d.pause(600);
         await d.tap(d.page.getByRole('button', { name: 'Save savings' }));
@@ -57,9 +56,9 @@ export default {
     },
     {
       caption: 'Bank the cash',
-      say: 'Back on Close the day, the savings are done and the banking is next. Tap Add banking at the bottom, and look at the cash expected.',
+      say: 'Back on Close the day, the savings are done and the banking is next. Tap Bank the cash, and look at the cash expected.',
       async run(d) {
-        await d.tap(d.page.getByRole('link', { name: 'Add banking' }));
+        await d.tap(d.page.getByRole('link', { name: /^Bank the cash/ }));
         await d.scrollTo(d.page.getByText(/^Expected to bank/).first());
         await d.pause(600);
       },

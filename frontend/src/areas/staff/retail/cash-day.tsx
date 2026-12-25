@@ -6,6 +6,7 @@ import { KeyFigure } from '../../../app/ui/KeyFigure';
 import { Card, ListRow, RowList } from '../../../app/ui/ListRow';
 import { PageColumns } from '../../../app/ui/PageFrame';
 import { shortRange } from '../../../app/ui/ReportHead';
+import { Amounts } from '../../../components/Amounts';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 import { Covers } from '../covers';
 import { ImportedBadge } from './cash-ui';
@@ -88,7 +89,7 @@ function WhyThisAmount({ row, shop, closing }: { row: CashDailyRow; shop: string
   return (
     <div role="note" className="alert alert-warning">
       <div className="stack">
-        <p>{below ? 'The cash cannot be below zero, so something was entered wrongly.' : flag && row.checks?.includes('banked_differs') ? `The banking does not match. ${flag}.` : 'Something does not add up on this day.'} See the likely causes and put it right.</p>
+        <p>{below ? 'The cash cannot be below zero, so something was entered wrongly.' : flag && row.checks?.includes('banked_differs') ? <Amounts>{`The banking does not match. ${flag}.`}</Amounts> : 'Something does not add up on this day.'} See the likely causes and put it right.</p>
         {link}
       </div>
     </div>
