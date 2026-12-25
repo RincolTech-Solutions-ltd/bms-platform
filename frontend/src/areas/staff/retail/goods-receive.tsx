@@ -14,7 +14,7 @@ import {
   sizeDiffers, withReceiveUnit, type ReceiveForm, type ReceiveLineForm,
 } from './purchasing-state';
 import { Field, FieldsNeededNote } from '../../../app/ui/Field';
-import { ActionBar } from '../../../app/ui/ActionBar';
+import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
 import { DateField } from '../../../app/ui/DateField';
 import { useSavePress } from '../../../app/ui/save-press';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
@@ -22,7 +22,7 @@ import { howManyInEach, useFromNowOn } from '../../../app/glossary';
 import { useOrderBranches } from './purchase-order-form';
 import { BranchField, SupplierField, useSuppliers, type SupplierOption } from './purchasing-ui';
 import { showQty } from './maths';
-import { Gate, Problem, ProductPicker, money, useIsPhone } from './ui';
+import { Gate, Problem, ProductPicker, buttonAmount, money, useIsPhone } from './ui';
 import { ScanBar } from './scan';
 import { PACK_UNUSABLE, plusOne } from './barcode-state';
 import { hasOwnPrice, mayKeepSize, OWN_PRICE_KEEPS_SIZE, quantityIn, unitWord } from './units-state';
@@ -206,7 +206,7 @@ export function ReceiveFormView({ form, blind, order, suppliers, branches, picke
       {problem && (pressed || left.size > 0) && <p role="alert" className="rt-flag">{problem}</p>}
       <Problem error={error} />
       <ActionBar>
-        <BusyButton busy={busy ?? false} type="submit" className="rt-primary" notReady={problem !== null} data-tour="receive-save">Save goods received</BusyButton>
+        <BusyButton busy={busy ?? false} type="submit" className="rt-primary" notReady={problem !== null} data-tour="receive-save"><ActionWords amount={buttonAmount(receiveTotal(form.lines))}>Save goods received</ActionWords></BusyButton>
       </ActionBar>
     </form>
   );

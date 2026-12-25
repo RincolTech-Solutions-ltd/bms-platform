@@ -138,8 +138,9 @@ describe('Renew', () => {
       shell(CASHIER);
       const actions = await screen.findByRole('group', { name: 'Actions' });
       const names = () => within(actions).getAllByRole('button').map((b) => b.textContent);
-      expect(names()).toEqual(['Record repayment', 'More']);
-      expect(within(actions).getByRole('button', { name: 'Record repayment' }).className).toBe('rt-primary');
+      // The main one is in the bar at the bottom until a form is open (issue #1506).
+      expect(names()).toEqual(['More', 'Record repayment']);
+      expect(screen.getByRole('button', { name: 'Record repayment' }).closest('.action-bar')).not.toBeNull();
       fireEvent.click(within(actions).getByRole('button', { name: 'More' }));
       const sheet = await screen.findByRole('dialog', { name: 'More for this loan' });
       expect(within(sheet).getAllByRole('button').map((b) => b.textContent).filter((t) => t !== '')).toEqual(expect.arrayContaining(['Payoff quote', 'Renew']));
@@ -155,6 +156,7 @@ describe('Renew', () => {
       cleanup();
       // Someone who may only look has the one thing they can do, and no menu of one.
       shell(['lending.loans.read']);
+      expect((await screen.findByRole('button', { name: 'Payoff quote' })).closest('.action-bar')).not.toBeNull();
       expect(within(await screen.findByRole('group', { name: 'Actions' })).getAllByRole('button').map((b) => b.textContent)).toEqual(['Payoff quote']);
     } finally {
       vi.unstubAllGlobals();

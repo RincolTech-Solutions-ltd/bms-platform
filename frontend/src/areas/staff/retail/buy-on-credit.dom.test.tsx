@@ -185,7 +185,7 @@ describe('Pay a supplier', () => {
     expect(date.value).toBe(businessToday());
     expect(date.max).toBe(businessToday());
     fireEvent.change(screen.getByLabelText(/Amount paid/), { target: { value: '40000' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save payment' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Save payment/ }));
     expect(buildPaymentRequest(sent.mock.calls[0]?.[0] as PaymentForm, items)).toMatchObject({ paid_on: businessToday(), amount_minor: 40000, method: 'cash' });
   });
 
@@ -193,7 +193,7 @@ describe('Pay a supplier', () => {
     render(<Form onSubmit={() => undefined} />);
     const amount = screen.getByLabelText(/Amount paid/);
     fireEvent.change(amount, { target: { value: wrong } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save payment' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Save payment/ }));
     expect(document.activeElement).toBe(amount);
     expect(amount.getAttribute('aria-invalid')).toBe('true');
   });

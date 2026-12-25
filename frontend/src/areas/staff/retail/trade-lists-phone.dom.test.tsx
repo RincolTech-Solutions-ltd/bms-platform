@@ -133,13 +133,13 @@ describe('the lists of money and goods on a phone', () => {
     { name: 'Supplier invoices', page: <SupplierBillsPage />, path: '/staff/retail/supplier-bills', read: 'listSupplierBills', row: { id: 'x1', bill_no: 'SB-000001', supplier_ref: 'T 1', supplier_name: 'Test Supplier 01', due_date: '2026-12-01', total_minor: 5000, open_minor: 2000, status: 'posted' }, says: ['SB-000001', 'invoice T 1', 'Owed, UGX 2,000', 'UGX 5,000'], chip: /^Still owed/, asks: { openOnly: true }, add: 'New supplier invoice', href: '/staff/retail/supplier-bills/x1', beside: 'Supplier payments' },
   ] as const;
 
-  it.each(CASES)('$name: a line opens the record, the chip asks for its kind, the + adds one', async ({ page, path, read, row, says, chip: kind, asks, add, href, beside }) => {
+  it.each(CASES)('$name: a line opens the record, the chip asks for its kind, the main button adds one', async ({ page, path, read, row, says, chip: kind, asks, add, href, beside }) => {
     asked[read]?.mockResolvedValue({ items: [row] });
     show(page, path);
     const line = await screen.findByRole('link', { name: /Test Supplier 01/ });
     expect(line.getAttribute('href')).toBe(href);
     for (const words of says) expect(line.textContent).toContain(words);
-    expect(screen.getByRole('link', { name: add }).className).toBe('add-fab');
+    expect(screen.getByRole('link', { name: add }).closest('.action-bar')).not.toBeNull();
     // These pages never follow the chosen shop, and say so in the words of the bar (issue #1401).
     expect(document.querySelector('.lh-where')?.textContent).toBe('All shops');
     expect(screen.getByRole('link', { name: beside })).toBeTruthy();
@@ -186,7 +186,7 @@ describe('the lists of money and goods on a phone', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('opens a quotation in a sheet that makes it a sale, and makes one from the +', async () => {
+  it('opens a quotation in a sheet that makes it a sale, and makes one from the bar', async () => {
     asked.listQuotations?.mockResolvedValue({ items: [{ id: 'q1', number: 'QT-000001', status: 'open', expired: false, buyer_name: 'Test Buyer 01', branch_id: hq, quote_date: '2026-12-01', valid_until: '2026-12-31', total_minor: 5000, lines: [] }] });
     show(<QuotationsPage />, '/staff/retail/quotations');
     expect(chips()).toEqual(['+Open', 'Made into a sale', 'Cancelled']);
@@ -198,6 +198,6 @@ describe('the lists of money and goods on a phone', () => {
     fireEvent.click(chip(/^Open/));
     await waitFor(() => expect(last('listQuotations').status).toBeUndefined());
     fireEvent.click(screen.getByRole('button', { name: 'New quotation' }));
-    expect(await screen.findByRole('button', { name: 'Save quotation' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /^Save quotation/ })).toBeTruthy();
   });
 });

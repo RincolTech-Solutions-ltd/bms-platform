@@ -216,10 +216,10 @@ function LeadDaysForm({ supplierId, supplier }: { supplierId: string; supplier: 
         />
       </div>
       <Problem error={save.error} />
-      <p className="cluster">
+      <ActionBar>
+        <Link className="btn btn-ghost" to="/staff/retail/reorder">Cancel</Link>
         <BusyButton busy={save.isPending} type="submit" className="rt-primary" data-tour="lead-days-save">Save delivery days</BusyButton>
-        <Link className="btn-ghost" to="/staff/retail/reorder">Cancel</Link>
-      </p>
+      </ActionBar>
     </form>
   );
 }

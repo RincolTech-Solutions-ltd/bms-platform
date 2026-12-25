@@ -9,7 +9,7 @@ import { useStaff } from '../context';
 import { AddPanel } from './catalogue';
 import { STATUS_LABEL, belowCostHint, priceFlag, buildItemRequest, emptyItemForm, fromQty, itemNamed, itemProblem, singleItemHint, unitChoices, usualList, withProduct, type ItemForm } from './price-list-state';
 import { Gate, Note, ProductPicker, Problem, changeFailureText, requireVersion } from './ui';
-import { ItemLink } from './screen-link';
+import { AddHere, ItemLink } from './screen-link';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { Hint } from '../../../app/ui/Hint';
 import { DateRangeFields } from '../../../app/ui/DateField';
@@ -19,6 +19,7 @@ import { useComeBack } from '../../../app/ui/EmptyChoice';
 import { useAddressRecord } from '../../../app/back';
 import { useMedia } from '../../../components/side-menu';
 import { Amounts } from '../../../components/Amounts';
+import { ActionBar } from '../../../app/ui/ActionBar';
 
 // Price lists (ADR-033, issue #195; docs/specs/trade-capabilities.md section 3). A list holds the price of an item in a
 // unit (its base unit or a pack) from a quantity and for a date range. The retail price stays the item's own and is
@@ -133,10 +134,12 @@ export function PriceCard({ item, showCost, busy, ending, onEnd }: { item: Price
 }
 
 /** The form for one new price: an item found with the usual search, the unit, the quantity break, the price and the dates. */
-export function AddPriceForm({ today, initial, busy, error, onSubmit, onCancel }: {
+export function AddPriceForm({ today, initial, aside = false, busy, error, onSubmit, onCancel }: {
   today: string;
   /** The item to price, when it is already known (issue #1345: chosen from a new list's name). */
   initial?: Product;
+  /** Another form is open on the page and has the bar. */
+  aside?: boolean;
   busy?: boolean;
   error?: unknown;
   onSubmit: (form: ItemForm) => void;
@@ -185,10 +188,10 @@ export function AddPriceForm({ today, initial, busy, error, onSubmit, onCancel }
           {warn && <p role="alert" className="rt-flag">This price is not above the item's buying price. It can be saved, but a seller needs permission to sell below the buying price.</p>}
           {problem && form.price !== '' && <Note>{problem}</Note>}
           <Problem error={error} />
-          <p className="cluster">
-            <BusyButton type="submit" className="rt-primary" busy={busy === true} notReady={problem !== null}>Save price</BusyButton>
+          <ActionBar aside={aside}>
             <button type="button" className="btn-ghost" onClick={onCancel}>Cancel</button>
-          </p>
+            <BusyButton type="submit" className={aside ? undefined : 'rt-primary'} busy={busy === true} notReady={problem !== null}>Save price</BusyButton>
+          </ActionBar>
         </form>
       )}
       {!form.product && <button type="button" className="btn-ghost" onClick={onCancel}>Cancel</button>}
@@ -196,7 +199,7 @@ export function AddPriceForm({ today, initial, busy, error, onSubmit, onCancel }
   );
 }
 
-function Items({ list, showCost, startWith }: { list: PriceList; showCost: boolean; startWith?: Product }) {
+function Items({ busyElsewhere = false, list, showCost, startWith }: { /** Another form is open on the page and has the bar. */ busyElsewhere?: boolean; list: PriceList; showCost: boolean; startWith?: Product }) {
   const queryClient = useQueryClient();
   const search = useLiveSearch();
   const [ended, setEnded] = useState(false);
@@ -235,9 +238,9 @@ function Items({ list, showCost, startWith }: { list: PriceList; showCost: boole
       <h2>{list.name}</h2>
       {list.active === false && <Note>This list is switched off, so sales do not use it.</Note>}
       {adding ? (
-        <AddPriceForm today={today} initial={startWith} busy={add.isPending} error={add.error} onSubmit={(f) => add.mutate(f)} onCancel={() => { setAdding(false); add.reset(); }} />
+        <AddPriceForm today={today} initial={startWith} aside={busyElsewhere} busy={add.isPending} error={add.error} onSubmit={(f) => add.mutate(f)} onCancel={() => { setAdding(false); add.reset(); }} />
       ) : (
-        <p><button type="button" className="rt-primary" onClick={() => setAdding(true)}>Add a price</button></p>
+        !busyElsewhere && <AddHere label="Add a price" onClick={() => setAdding(true)} />
       )}
       <Problem error={failure && new Error(failure)} />
       <SearchBox id="price-search" label="Search prices by item name or code" search={search} fetching={finding} count={rows.data ? items.length : undefined} more={rows.hasNextPage} />
@@ -336,7 +339,7 @@ export function NewListForm({ lists, onMade, onAddPrice }: {
           </p>
         </div>
       ) : (
-        <BusyButton type="submit" className="rt-primary" busy={create.isPending || checking} notReady={typed === ''}>Add price list</BusyButton>
+        <ActionBar><BusyButton type="submit" className="rt-primary" busy={create.isPending || checking} notReady={typed === ''}>Add price list</BusyButton></ActionBar>
       )}
       <Problem error={create.error} />
     </form>
@@ -397,7 +400,7 @@ export function PriceLists() {
       <ul className="price-list-cards" data-tour="price-list-lists">
         {active.map(card)}
       </ul>
-      {selected && <Items key={`${selected.id}:${startWith?.n ?? 0}`} list={selected} startWith={startWith?.item} showCost={(me.permissions ?? []).includes('retail.profit.read')} />}
+      {selected && <Items key={`${selected.id}:${startWith?.n ?? 0}`} list={selected} busyElsewhere={adding} startWith={startWith?.item} showCost={(me.permissions ?? []).includes('retail.profit.read')} />}
       {adding ? (
         <AddPanel label="Add a price list" open onOpen={() => setAdding(true)} onClose={() => setAdding(false)}>
           <NewListForm
@@ -415,7 +418,7 @@ export function PriceLists() {
         </AddPanel>
       ) : (
         <div className="stack" data-testid="new-list-quiet">
-          <p><button type="button" className={all.length === 0 ? 'rt-primary' : 'btn-ghost'} onClick={() => setAdding(true)}>Add a price list</button></p>
+          {all.length === 0 ? <AddHere label="Add a price list" onClick={() => setAdding(true)} /> : <p><button type="button" className="btn-ghost" onClick={() => setAdding(true)}>Add a price list</button></p>}
           <Hint full>A price list is a group of prices, like Wholesale. To price an item, open a list and tap Add a price.</Hint>
         </div>
       )}

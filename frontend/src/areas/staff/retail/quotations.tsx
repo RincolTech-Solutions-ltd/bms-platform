@@ -20,7 +20,7 @@ import { PricesNotRead } from './sale-price-list';
 import { useUnitPrices } from './unit-prices';
 import { SEARCH_DELAY_MS, useSettledValue } from '../../../app/ui/useLiveSearch';
 import { CustomerPicker } from './customer-picker';
-import { Gate, Note, Problem, ProductPicker, money, useBranchName, useBranchView, useIsPhone, useSingleBranch } from './ui';
+import { Gate, Note, Problem, ProductPicker, buttonAmount, money, useBranchName, useBranchView, useIsPhone, useSingleBranch } from './ui';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { AddItemBelow } from '../../../app/ui/ItemCombobox';
 import { Hint } from '../../../app/ui/Hint';
@@ -33,6 +33,7 @@ import { ContactLinks } from './contact-links';
 import { ReasonField, reasonGiven, useChangeReasons } from './change-reasons';
 import { DateField } from '../../../app/ui/DateField';
 import { Amounts } from '../../../components/Amounts';
+import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
 
 // Quotations (documents capability, ADR-033, issue #197): prices offered to a buyer until a date. A quotation reserves no stock and
 // posts nothing; it is numbered and its PDF stored like every document, and it can be made into a sale (and its invoice) once,
@@ -303,10 +304,11 @@ export function QuotationForm({ branchId, onSaved }: { branchId: string; onSaved
       <Hint full>Stock is not reserved. A price list, if the buyer has one, prices the items as it would on a sale.</Hint>
       {problem && draft.lines.length > 0 && <Note>{problem}</Note>}
       <Problem error={save.error} />
-      <BusyButton type="submit" className="rt-primary" busy={save.isPending} notReady={problem !== null} data-tour="quotation-save">
-        Save quotation
-      </BusyButton>
-
+      <ActionBar>
+        <BusyButton type="submit" className="rt-primary" busy={save.isPending} notReady={problem !== null} data-tour="quotation-save">
+          <ActionWords amount={unpriced || pricing?.checking || unknown ? undefined : buttonAmount(total)}>Save quotation</ActionWords>
+        </BusyButton>
+      </ActionBar>
       {draft.lines.length > 0 && !save.isPending && <button type="button" onClick={() => { discard(); save.reset(); }}>Clear this quotation</button>}
     </form>
   );
@@ -392,7 +394,7 @@ export function QuotationsPage() {
             />
             {list.isPending && list.fetchStatus !== 'idle' && <ListPending paused={list.fetchStatus === 'paused'} />}
             <Problem error={list.error} />
-            {list.data && items.length === 0 && (search.term ? <NoResults term={search.term} onClear={search.clear} noun="quotations" /> : <p className="empty-state">{atStore ? 'No quotations here.' : 'No quotations here. Tap + to make one.'}</p>)}
+            {list.data && items.length === 0 && (search.term ? <NoResults term={search.term} onClear={search.clear} noun="quotations" /> : <p className="empty-state">{atStore ? 'No quotations here.' : 'No quotations here. Make one with New quotation.'}</p>)}
             <SearchResults fetching={fetching}>
               <RecordLines
                 label="Quotations" heads={heads} onOpen={setOpened}
@@ -415,11 +417,7 @@ export function QuotationsPage() {
     <Gate screen="quotations" title="Quotations">
       <Hint tour="quotations-help">{help}</Hint>
       {store}
-      {!making && !atStore && (
-        <button type="button" className="rt-primary" disabled={single.branchId === null} data-tour="quotation-new" onClick={() => setMaking(true)}>
-          New quotation
-        </button>
-      )}
+      {!making && !atStore && <AddHere label="New quotation" onClick={() => setMaking(true)} tour="quotation-new" disabled={single.branchId === null} />}
       {!making && !atStore && single.branchId === null && chooseOne}
       {making && !atStore && form}
       <div data-tour="quotations-list">

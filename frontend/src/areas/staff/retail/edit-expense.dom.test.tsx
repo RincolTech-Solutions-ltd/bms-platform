@@ -173,7 +173,7 @@ describe('Edit an expense (issue #830)', () => {
     expect(amount.value).toBe('7,000');
     await waitFor(() => expect(screen.getByTestId('expense-item-chosen').textContent).toBe(`Chosen: ${row.item_name}`));
     fireEvent.change(amount, { target: { value: '6500' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes UGX 6,500' }));
     await waitFor(() => expect(replaceSpy).toHaveBeenCalledTimes(1));
     expect(replaceSpy.mock.calls[0]?.[0]).toBe(row.id);
     expect(replaceSpy.mock.calls[0]?.[1]).toMatchObject({ amount_minor: 6500, item_id: row.item_id });
@@ -191,9 +191,9 @@ describe('Edit an expense (issue #830)', () => {
     vi.spyOn(retail, 'replaceExpense').mockRejectedValue(Object.assign(new Error('This amount needs an administrator\'s approval, so it cannot be edited in place. Delete the expense and record it again.'), { code: 'edit_needs_approval' }));
     screenOf(admin, <EditExpense row={row} onDone={() => undefined} />);
     await waitFor(() => expect(screen.getByTestId('expense-item-chosen').textContent).toBe(`Chosen: ${row.item_name}`));
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Save changes/ }));
     expect((await screen.findByRole('alert')).textContent).toMatch(/needs an administrator's approval/);
-    expect(screen.getByRole('button', { name: 'Save changes' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Save changes/ })).toBeTruthy();
     expect((await all()).find((e) => e.id === row.id)?.voided).toBe(false);
     expect(toastText()).toBeNull();
   });
@@ -207,7 +207,7 @@ describe('the form page opened on an expense (issue #1142)', () => {
     const amount = (await screen.findByLabelText('Amount')) as HTMLInputElement;
     expect(amount.value).toBe('7,000');
     await waitFor(() => expect(screen.getByTestId('expense-item-chosen').textContent).toBe(`Chosen: ${row.item_name}`));
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Save changes/ }));
     await waitFor(() => expect(done).toHaveBeenCalledTimes(1));
     // Still the form, never "deleted", while the page is being left: the old expense is now voided on the server.
     expect(screen.queryByText('This expense was deleted, so it cannot be changed.')).toBeNull();

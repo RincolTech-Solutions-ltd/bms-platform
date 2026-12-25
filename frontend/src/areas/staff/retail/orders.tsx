@@ -22,11 +22,11 @@ import { UNITS, capabilityOn, holdsAt } from './permissions';
 import { newLine, withUnit } from './sale-state';
 import { SaleLineCard } from './sale-line';
 import { CustomerPicker } from './customer-picker';
-import { BranchLink, BuyerLink, ItemLink, SaleLink, ScreenLink, useBuyerOpens } from './screen-link';
-import { Gate, Note, Problem, ProductPicker, money, useBranchName, useBranchView, useIsPhone, useSingleBranch } from './ui';
+import { AddHere, BranchLink, BuyerLink, ItemLink, SaleLink, ScreenLink, useBuyerOpens } from './screen-link';
+import { Gate, Note, Problem, ProductPicker, buttonAmount, money, useBranchName, useBranchView, useIsPhone, useSingleBranch } from './ui';
 import { Hint } from '../../../app/ui/Hint';
 import { ContactLinks } from './contact-links';
-import { ActionBar } from '../../../app/ui/ActionBar';
+import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
 import { ListFoot, ListPending, RecordHeader, RecordLines, chipsFor, keepWithin, toTop } from './phone-list';
 import { ReasonField, reasonGiven, useChangeReasons } from './change-reasons';
 import { useAddressText, useBackCloses } from '../../../app/back';
@@ -99,9 +99,11 @@ export function DeliverPanel({ order, onDone }: { order: Order; onDone: (d: Deli
       <input id={`deliver-note-${order.id}`} value={form.note} maxLength={500} onChange={(e) => setForm({ ...form, note: e.target.value })} />
       {problem && <p role="alert" className="rt-flag">{problem}</p>}
       <Problem error={deliver.error} />
-      <BusyButton busy={deliver.isPending} type="button" className="rt-primary" notReady={problem !== null} onClick={() => deliver.mutate()}>
-        Save: delivered and paid
-      </BusyButton>
+      <ActionBar>
+        <BusyButton busy={deliver.isPending} type="button" className="rt-primary" notReady={problem !== null} onClick={() => deliver.mutate()}>
+          <ActionWords amount={buttonAmount(fig?.now)}>Save: delivered and paid</ActionWords>
+        </BusyButton>
+      </ActionBar>
     </fieldset>
   );
 }
@@ -331,9 +333,11 @@ export function OrderForm({ branchId, onSaved }: { branchId: string; onSaved: (o
       <Hint full>Saving keeps these items aside, so they are not sold at the till. Nothing is paid until the order is delivered.</Hint>
       {problem && draft.lines.length > 0 && <Note>{problem}</Note>}
       <Problem error={save.error} />
-      <BusyButton busy={save.isPending} type="submit" className={delivering ? undefined : 'rt-primary'} notReady={problem !== null} data-tour="order-save">
-        Save the order
-      </BusyButton>
+      <ActionBar aside={delivering}>
+        <BusyButton busy={save.isPending} type="submit" className={delivering ? undefined : 'rt-primary'} notReady={problem !== null} data-tour="order-save">
+          <ActionWords amount={buttonAmount(items + fee)}>Save the order</ActionWords>
+        </BusyButton>
+      </ActionBar>
       {draft.lines.length > 0 && !save.isPending && <button type="button" onClick={() => { discard(); save.reset(); }}>Clear this order</button>}
     </form>
   );
@@ -481,7 +485,7 @@ export function OrdersPage() {
               <Hint full tour="orders-help">{help}</Hint>
               <div className="stack" data-tour="orders-links">{links}</div>
             </ListFoot>
-            {!atStore && <ActionBar><button type="button" className="rt-primary" data-tour="order-new" onClick={() => setMaking(true)}>New order</button></ActionBar>}
+            {!atStore && <AddHere label="New order" onClick={() => setMaking(true)} tour="order-new" />}
           </>
         )}
       </Gate>
@@ -499,11 +503,10 @@ export function OrdersPage() {
         {b && <span className="hint">Delivered today: {b.delivered_today}</span>}
       </div>
       {store}
-      {!making && !atStore && (
-        <button type="button" className={deliveringId === null ? 'rt-primary' : undefined} disabled={single.branchId === null} data-tour="order-new" onClick={() => setMaking(true)}>
-          New order
-        </button>
-      )}
+      {/* While a delivery is recorded its Save has the bar, and New order stands here as a plain button. */}
+      {!making && !atStore && (deliveringId === null
+        ? <AddHere label="New order" onClick={() => setMaking(true)} tour="order-new" disabled={single.branchId === null} />
+        : <p><button type="button" disabled={single.branchId === null} data-tour="order-new" onClick={() => setMaking(true)}>New order</button></p>)}
       {!making && !atStore && single.branchId === null && chooseOne}
       {making && !atStore && form}
       <div data-tour="orders-list">

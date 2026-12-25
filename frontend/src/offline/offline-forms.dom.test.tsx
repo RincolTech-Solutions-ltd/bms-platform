@@ -106,7 +106,7 @@ const today = businessToday();
 
 const FORMS = [
   {
-    kind: 'expense', save: 'Save expense', path: '/api/v1/retail/expenses',
+    kind: 'expense', save: /^Save expense/, path: '/api/v1/retail/expenses',
     seed: () => seed(`expense:${uid}:${branch}`, 'k-expense', { date: today, categoryId: 'c1', itemId: 'i1', partyId: '', amount: '20000', explanation: '' }),
     form: () => <ExpenseForm branchId={branch} />,
     dateField: 'business_date',
@@ -119,7 +119,7 @@ const FORMS = [
     dateField: 'business_date',
   },
   {
-    kind: 'banking', save: 'Save banking', path: '/api/v1/retail/bankings',
+    kind: 'banking', save: /^Save banking/, path: '/api/v1/retail/bankings',
     seed: () => seed(`banking:${uid}:${branch}`, 'k-banking', { date: today, amount: '30000', reference: 'Test slip 1' }),
     form: () => <BankingForm branchId={branch} />,
     // Online the form waits for the cash expected before it saves.
@@ -127,7 +127,7 @@ const FORMS = [
     dateField: 'business_date',
   },
   {
-    kind: 'withdrawal', save: 'Save withdrawal', path: '/api/v1/retail/withdrawals',
+    kind: 'withdrawal', save: /^Save withdrawal/, path: '/api/v1/retail/withdrawals',
     seed: () => seed(`withdrawal:${uid}:${branch}`, 'k-withdrawal', { date: today, amount: '10000', purpose: 'Test float' }),
     form: () => <WithdrawalForm branchId={branch} />,
     dateField: 'business_date',
@@ -240,7 +240,7 @@ describe('a daily form with no network', () => {
     expect((document.getElementById('expense-date') as HTMLInputElement).value).toBe(yesterday);
     expect(screen.getByTestId('expense-date-for').textContent).toMatch(/\(yesterday\)$/);
     expect(screen.queryByLabelText(/Why an earlier date/)).toBeNull();
-    fireEvent.click(screen.getAllByRole('button', { name: 'Save expense' })[0] as HTMLButtonElement);
+    fireEvent.click(screen.getAllByRole('button', { name: /^Save expense/ })[0] as HTMLButtonElement);
     await screen.findByTestId('kept-on-phone');
     const [item] = offline?.engine.snapshot().items ?? [];
     const body = item?.entry?.body as Record<string, unknown>;
@@ -260,7 +260,7 @@ describe('a daily form with no network', () => {
     const offline = testOffline(manager, { online: false });
     mount(<SavingsForm branchId={branch} />, offline, (client) => client.setQueryData(['retail', 'savings-suggestion', branch, yesterday], { business_date: yesterday, suggestion_token: 'tok-yesterday', total_sold_minor: 0 }), manager);
     expect((document.getElementById('savings-date') as HTMLInputElement).value).toBe(yesterday);
-    fireEvent.click(screen.getAllByRole('button', { name: 'Save savings' }).find((b) => b.getAttribute('type') === 'submit') as HTMLButtonElement);
+    fireEvent.click(screen.getAllByRole('button', { name: /^Save savings/ }).find((b) => b.getAttribute('type') === 'submit') as HTMLButtonElement);
     await screen.findByTestId('kept-on-phone');
     const body = offline?.engine.snapshot().items[0]?.entry?.body as Record<string, unknown>;
     expect(body.business_date).toBe(yesterday);
@@ -274,7 +274,7 @@ describe('a daily form with no network', () => {
     mount(<ExpenseForm branchId={branch} />, offline, undefined, manager);
     expect(screen.getByTestId('expense-date-for').textContent).toMatch(/\(today\)$/);
     expect(screen.getByText(new RegExp(`${showDate(old)} is not one of the last 7 days`))).toBeTruthy();
-    fireEvent.click(screen.getAllByRole('button', { name: 'Save expense' })[0] as HTMLButtonElement);
+    fireEvent.click(screen.getAllByRole('button', { name: /^Save expense/ })[0] as HTMLButtonElement);
     await screen.findByTestId('kept-on-phone');
     const body = offline?.engine.snapshot().items[0]?.entry?.body as Record<string, unknown>;
     expect(body.business_date).toBeUndefined();
@@ -292,7 +292,7 @@ describe('a daily form with no network', () => {
     const answer = { status, body: { code: status === 403 ? code : 'validation_failed', detail: status === 403 ? words : 'One or more fields are invalid.', errors: [{ field: 'business_date', code, message: words }] } };
     const offline = testOffline(manager, { online: false, deps: { send: async () => answer } });
     mount(<ExpenseForm branchId={branch} />, offline, undefined, manager);
-    fireEvent.click(screen.getAllByRole('button', { name: 'Save expense' })[0] as HTMLButtonElement);
+    fireEvent.click(screen.getAllByRole('button', { name: /^Save expense/ })[0] as HTMLButtonElement);
     await screen.findByTestId('kept-on-phone');
     cleanup();
     offline?.connectivity.set(true);
@@ -537,7 +537,7 @@ describe('a daily form with no network', () => {
     const { markDropped } = await import('../api/client');
     online.mockImplementation(() => Promise.reject(markDropped(new TypeError('Failed to fetch'))));
     mount(<WithdrawalForm branchId={branch} />, offline);
-    fireEvent.click(screen.getAllByRole('button', { name: 'Save withdrawal' })[0] as HTMLButtonElement);
+    fireEvent.click(screen.getAllByRole('button', { name: /^Save withdrawal/ })[0] as HTMLButtonElement);
     await screen.findByTestId('kept-on-phone');
     expect(online).toHaveBeenCalledTimes(1);
     expect((await store.outbox(offline.scope)).map((i) => [i.key, i.entry?.lost, i.formUntil])).toEqual([['k-full', true, undefined]]);
@@ -554,7 +554,7 @@ describe('a daily form with no network', () => {
       return Promise.reject(markDropped(new TypeError('Failed to fetch')));
     });
     mount(<WithdrawalForm branchId={branch} />, offline);
-    fireEvent.click(screen.getAllByRole('button', { name: 'Save withdrawal' })[0] as HTMLButtonElement);
+    fireEvent.click(screen.getAllByRole('button', { name: /^Save withdrawal/ })[0] as HTMLButtonElement);
     await screen.findByTestId('kept-on-phone');
     const [item] = offline?.engine.snapshot().items ?? [];
     expect(item?.key).toBe('k-lost');

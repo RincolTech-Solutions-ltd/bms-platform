@@ -92,6 +92,69 @@ describe.each([[412, 915], [360, 760]])('every amount of the shop at %s by %s', 
   }, 400_000);
 });
 
+// Issue #1506 (docs/ui-rules.md rule 6, ADR-229), read in the same real shop under the real side menu and tabs: the main button of a page
+// is one blue button in the bar at the bottom of the window, as the page opens, whether the page is one line or many screens long.
+const MAIN = [
+  '/staff/retail/sale', '/staff/retail/restock', '/staff/retail/catalogue/products', '/staff/retail/quick-add', '/staff/retail/stocktake',
+  '/staff/retail/expenses', '/staff/retail/expenses/new', '/staff/retail/banking', '/staff/retail/quotations', '/staff/retail/catalogue/categories',
+];
+
+describe.each([[390, 844], [1366, 768], [1920, 1080]])('the main button at %s by %s', (width, height) => {
+  it('is one, whole and in the same place on every page, before any scroll', async () => {
+    const phone = width < 720;
+    const page = await browser.newPage({ viewport: { width, height }, hasTouch: phone, isMobile: phone });
+    await page.goto(`${server.resolvedUrls?.local[0] ?? ''}layout/every-page.html`);
+    await page.locator('main h1').first().waitFor({ timeout: 30_000 });
+    const wrong: string[] = [];
+    for (const at of MAIN) {
+      await go(page, at);
+      await page.locator('.action-bar').first().waitFor({ timeout: 8000 }).catch(() => undefined);
+      await settle(page.locator('main'));
+      const seen = await page.evaluate(() => {
+        const box = (el: Element) => {
+          const r = el.getBoundingClientRect();
+          return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+        };
+        const bars = [...document.querySelectorAll('.action-bar')];
+        const main = document.querySelector('main') as HTMLElement;
+        const over = document.querySelector('.tab-bar');
+        const side = document.querySelector('.side-nav');
+        return {
+          bars: bars.map(box),
+          blue: [...main.querySelectorAll('.rt-primary, .btn-primary')].filter((b) => b.getBoundingClientRect().height > 0).map((b) => ({ ...box(b), inBar: b.closest('.action-bar') !== null })),
+          foot: over && over.getBoundingClientRect().height > 0 ? over.getBoundingClientRect().top : window.innerHeight,
+          side: side ? side.getBoundingClientRect().right : 0,
+          page: box(main),
+          wide: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        };
+      });
+      const [bar] = seen.bars;
+      const [button] = seen.blue;
+      const say = (what: string) => wrong.push(`${at}: ${what}`);
+      if (!bar || seen.bars.length !== 1) { say(`${seen.bars.length} bars`); continue; }
+      if (!button || seen.blue.length !== 1) { say(`${seen.blue.length} blue buttons`); continue; }
+      if (!button.inBar) say('the blue button is not in the bar');
+      if (Math.abs(bar.bottom - seen.foot) > 1) say(`the bar ends at ${bar.bottom}, not at ${seen.foot}`);
+      if (button.top < bar.top || button.bottom > seen.foot) say('the button is cut');
+      if (Math.abs(button.right - seen.page.right) > 1) say(`the button ends at ${button.right}, the page at ${seen.page.right}`);
+      if (bar.left < seen.side - 0.5) say('the bar covers the side menu');
+      if (seen.wide > 0) say('the page scrolls sideways');
+      // At the end of the page nothing of it is left under the bar.
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      const under = await page.evaluate(() => {
+        const top = document.querySelector('.action-bar')?.getBoundingClientRect().top ?? Infinity;
+        return [...document.querySelectorAll('main *')].filter((el) => {
+          const r = el.getBoundingClientRect();
+          return r.height > 0 && r.width > 1 && r.bottom > top + 1 && !el.closest('.action-bar, .visually-hidden, [aria-live]');
+        }).map((el) => `${el.tagName.toLowerCase()}.${el.className}`).slice(0, 3);
+      });
+      if (under.length > 0) say(`under the bar at the end: ${under.join(', ')}`);
+    }
+    await page.close();
+    expect(wrong, wrong.join('\n')).toEqual([]);
+  }, 120_000);
+});
+
 // The screens the retail mock has no figures for, each drawn from made-up figures by layout/totals-scope.html.
 describe.each([[412, 915], [360, 760]])('amounts of the other screens at %s by %s', (width, height) => {
   it.each(['evening', 'collect', 'control', 'evaluation', 'owe', 'oweLate', 'shop', 'home', 'lending', 'margins', 'prices', 'returns', 'statement', 'products'])('%s keeps every amount whole', async (name) => {

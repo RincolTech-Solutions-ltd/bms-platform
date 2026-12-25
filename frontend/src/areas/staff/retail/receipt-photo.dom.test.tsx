@@ -123,7 +123,7 @@ describe('a form with a receipt photo', () => {
     mount(<ExpenseForm branchId={branch} />);
     const file = photo();
     choose('Add receipt photo', file);
-    fireEvent.click(screen.getByRole('button', { name: 'Save expense' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Save expense/ }));
     await waitFor(() => expect(calls).toHaveBeenCalledWith('createExpense', expect.objectContaining({ receipt_document_id: 'doc-1', amount_minor: 20000 }), 'k-exp'));
     expect(calls.mock.calls.map((c) => c[0])).toEqual(['sendExpenseReceiptPhoto', 'createExpense']);
     expect(calls.mock.calls[0]?.[1]).toBe(file);
@@ -168,7 +168,7 @@ describe('a form with a receipt photo', () => {
     calls.mockImplementation((name: string) => (name === 'sendExpenseReceiptPhoto' ? Promise.reject(new Error('no network')) : Promise.resolve({ id: 'e2', amount_minor: 5000 })));
     mount(<ExpenseForm branchId={branch} />);
     choose('Add receipt photo', photo());
-    fireEvent.click(screen.getByRole('button', { name: 'Save expense' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Save expense/ }));
     await waitFor(() => expect(calls).toHaveBeenCalledWith('createExpense', expect.not.objectContaining({ receipt_document_id: expect.anything() }), 'k-exp2'));
   });
 
@@ -193,7 +193,7 @@ describe('a form with a receipt photo', () => {
       </QueryClientProvider>,
     );
     choose('Add receipt photo', photo());
-    fireEvent.click(screen.getByRole('button', { name: 'Save expense' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Save expense/ }));
     await screen.findByTestId('kept-on-phone');
     // The online try named the photo; the copy kept on the phone does not.
     expect(calls).toHaveBeenCalledWith('createExpense', expect.objectContaining({ receipt_document_id: 'doc-7' }), 'k-lost');

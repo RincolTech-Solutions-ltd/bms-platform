@@ -14,9 +14,10 @@ import { usePersistedDraft } from './idempotency';
 import { PRICE_BELOW_COST, SALE_VOID, holdsAt } from './permissions';
 import { PRICE_FLOOR_BAND_CONFIRM, PRICE_FLOOR_CONFIRM, PRICE_FLOOR_MESSAGE, PRICE_FLOOR_UNKNOWN_MESSAGE, useFloorChecks } from './price-floor-state';
 import { showDate } from './transfers';
-import { Problem, money } from './ui';
+import { Problem, buttonAmount, money } from './ui';
 import { ReasonField, useChangeReasons } from './change-reasons';
 import { Amounts } from '../../../components/Amounts';
+import { ActionBar, ActionWords, Answers } from '../../../app/ui/ActionBar';
 
 // Edit this sale (issue #1010, ADR-044, the sale's counterpart of Edit on a delivery): fix a wrong price or quantity on the same date,
 // without deleting the sale first. Underneath, the server voids the sale and records the corrected one in one call, with the same date,
@@ -114,16 +115,16 @@ export function EditSaleFormView({ sale, form, today, busy, error, floorOk, floo
       {confirmBelowFloor ? (
         <div role="alert" className="alert alert-warning" data-testid="edit-confirm-below-floor">
           <p>{floorBadCount > 0 ? (floorWords?.find((w) => w !== null) ?? PRICE_FLOOR_MESSAGE) : PRICE_FLOOR_UNKNOWN_MESSAGE}</p>
-          <div className="cluster">
+          <Answers>
             <BusyButton type="submit" className="btn-danger" busy={busy === true}>{floorBanded ? PRICE_FLOOR_BAND_CONFIRM : PRICE_FLOOR_CONFIRM}</BusyButton>
             <button type="button" onClick={() => setConfirmBelowFloor(false)}>Cancel</button>
-          </div>
+          </Answers>
         </div>
       ) : (
-        <p className="cluster">
-          <BusyButton type="submit" className="rt-primary" busy={busy === true} notReady={problem !== null}>Save the corrected sale</BusyButton>
+        <ActionBar>
           <button type="button" /* busy-exempt: keep waits for the edit */ className="btn-ghost" disabled={busy} onClick={onCancel}>Keep the sale as it is</button>
-        </p>
+          <BusyButton type="submit" className="rt-primary" busy={busy === true} notReady={problem !== null}><ActionWords amount={buttonAmount(total)}>Save the corrected sale</ActionWords></BusyButton>
+        </ActionBar>
       )}
     </form>
   );

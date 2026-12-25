@@ -49,7 +49,7 @@ async function form() {
   await pickChoice('Category', 'Transport');
   await pickChoice('Item', 'Fuel');
   fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '80000' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Save expense' }));
+  fireEvent.click(screen.getByRole('button', { name: /^Save expense/ }));
 }
 
 describe('an expense that waits for approval', () => {

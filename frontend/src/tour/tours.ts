@@ -2048,7 +2048,8 @@ export const documentsPage: Tour = {
 export const quotationsPage: Tour = {
   id: 'page-quotations',
   // Version 2: on a phone the + makes one and a tap opens one (issue #1402).
-  version: 2,
+  // Version 3: the button says its name in the bar at the bottom, no round + any more (issue #1506).
+  version: 3,
   audience: (me) => held(me, 'retail.document.issue') && capable(me, 'documents'),
   autoStart: false,
   page: '/staff/retail/quotations',
@@ -2058,7 +2059,7 @@ export const quotationsPage: Tour = {
       target: 'quotation-new',
       module: 'retail',
       title: 'Offer prices until a date',
-      body: 'Choose one branch, tap New quotation (the + on a phone), pick the buyer, the last day and the items. Nothing is taken out of stock.',
+      body: 'Choose one branch, tap New quotation at the bottom, pick the buyer, the last day and the items. Nothing is taken out of stock.',
     },
     {
       id: 'list',

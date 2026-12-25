@@ -77,7 +77,7 @@ describe('Banking for the Till role and the savings switch (#814)', () => {
     expect(screen.queryByText(/Profit/)).toBeNull();
     const amount = screen.getByLabelText('Amount banked') as HTMLInputElement;
     expect(amount.value).toBe('120,000');
-    fireEvent.click(screen.getByRole('button', { name: 'Save banking' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Save banking/ }));
     await waitFor(() => expect(api.createBanking).toHaveBeenCalledTimes(1));
     expect(api.createBanking.mock.calls[0]?.[0]).toMatchObject({ branch_id: branch, amount_minor: 120000 });
   });

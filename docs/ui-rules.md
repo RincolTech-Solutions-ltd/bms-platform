@@ -32,8 +32,13 @@ back to what opened it.
 
 ## Actions
 
-6. One primary action per screen. On a phone it is sticky and full width at the bottom, and it carries the live amount.
-   It sits in the kit's `ActionBar` and is brand filled. It never looks off because of its fields: while they are not yet
+6. One primary action per screen, in one place (ADR-229): the kit's `ActionBar`, held to the bottom of the screen on a phone and on a
+   laptop, on a short page and a long one. It is one blue button that says what it does, with the amount on it when it records money
+   (`ActionWords`). Beside it stands at most Cancel or one other thing to do with the same work, plain and before it. No round +, no blue
+   button at the top of a list, and one bar on a page at a time. A sheet, a card that saves on its own (settings) and the page that says a
+   record is saved keep their buttons in themselves. A main button that has just taken the place of another takes no press for 600 ms, so two
+   quick taps never do two things; the bar does it by itself, and a page that changes what the button does but not its words gives the bar a
+   new `step`. The buttons that answer a question opened in the page stand in `<Answers>`, which waits the same way (ADR-229 point 8). `layout/amounts-whole.layout.test.ts` measures it at 390, 1366 and 1920px. It never looks off because of its fields: while they are not yet
    right the form passes `notReady`, the button stays enabled, sends nothing, and a press takes the person to the first missing
    field (issue #526). `disabled` stays for a block that is not about the fields.
 7. Writes are optimistic, with Undo.
@@ -73,9 +78,9 @@ back to what opened it.
     row, wherever money comes in or goes out; never a select or a list of radios. A form gives its own ways, and its own words only
     where the question is another one (money paid back, which pocket it leaves). The design guard refuses a select of ways to pay.
 12. Touch targets are at least 48 by 48px. On a phone two targets stand at least 8px apart (`--tap-gap`) and the screen's main
-    action is full width in the stuck `ActionBar`; these rules hold in the app's phone layout, under 720px, which holds the
+    action is in the `ActionBar` at the bottom, full width when alone, taking the width that is left beside another button; these rules hold in the app's phone layout, under 720px, which holds the
     phone of issue #825 (up to 600px). On a laptop (from 1024px) a button is as wide as its label, never wider than
-    `--button-max` (320px), the main action at least `--button-min-wide` (160px) and at the right of its form, a secondary
+    `--button-max` (320px; a main button with an amount on it 30rem), the main action at least `--button-min-wide` (160px) and at the right edge of the page in its bar, a secondary
     action right under it (Clear this purchase) under it at the right, any other block button at its start, still 48px tall
     for a touch laptop (issue #825). The gap rules hold under 720px and the width rules from 1024px; at every width a button
     is at least 48px wide, the shop chart ranges and a search's Clear are 48px, and the buttons of a bar or sheet keep the
@@ -521,9 +526,8 @@ back to what opened it.
     is only the list (ADR-169): the title, then the period picker (Group by an icon on its days line, rule 50), then the drill-down or the report. No entry form,
     explanatory paragraph, hint, card or duplicate link above the period; a related page is a link row under the list, and a
     rarely used second view is one small icon control on the period's days line (rule 50), its label fixed and its state in `aria-pressed`. The entry form has its own page under the list (`.../new`),
-    opened by the one shared round + (`AddButton`, `.add-fab`): a circle at least 48 by 48 in the primary colour with a plus
-    icon and an `aria-label` ("Add expense"), fixed at the bottom right above the bottom tabs, theme tokens only, and the page
-    keeps room under its last row so it never covers one. Its done screen's main button is Done, back to the list.
+    opened by the page's main button (`AddButton`, rule 6): in the bar at the bottom, its words on it ("Add expense"), and the page
+    keeps room under its last row so the bar never covers one. Its done screen's main button is Done, back to the list.
     `design-guard.test.ts`, `money-pages.dom.test.tsx` and `layout/money-pages.layout.test.ts`.
 
 ## The figures first: one compact report header (issue #1159)
@@ -564,8 +568,7 @@ back to what opened it.
     (issue #1402) have it; `layout/stock-list.layout.test.ts` and `layout/shop-lists.layout.test.ts` measure it,
     and a list that moves to it adds the same measures. A list with nothing to filter has no chips row. A list that is not a tab of its
     own keeps the back arrow, before the menu. A row carries no button: a tap opens the record, or its sheet, where every action is, and
-    adding is the round +, which opens the form used most (Items: Quick add), or the bar at the foot for the one job of the screen (New
-    order). A record is a line of who, a word, a day and an amount (`RecordLines`), always two lines: a long name is cut before the number; help and the pages beside a list come after its
+    adding is the main button in the bar at the bottom (rule 6), which opens the form used most (Items: Quick add). A record is a line of who, a word, a day and an amount (`RecordLines`), always two lines: a long name is cut before the number; help and the pages beside a list come after its
     rows. A list this phone never loaded says so offline.
     Export is in the top bar, beside the account. How a list is shown (item by item, by category, by shop) is one labelled menu at the end of
     the chips (`PickMenu`): one tap chooses and closes, with nothing to order, take out or finish; a report's Group by does the same on

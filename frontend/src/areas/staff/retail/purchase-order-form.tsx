@@ -14,13 +14,14 @@ import {
 } from './purchasing-state';
 import { BranchField, SupplierField, useSuppliers, type SupplierOption } from './purchasing-ui';
 import { quantityIn, unitWord } from './units-state';
-import { Gate, Problem, ProductPicker, money } from './ui';
+import { Gate, Problem, ProductPicker, buttonAmount, money } from './ui';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { AddItemBelow } from '../../../app/ui/ItemCombobox';
 import { Hint } from '../../../app/ui/Hint';
 import { Field } from '../../../app/ui/Field';
 import { DateField } from '../../../app/ui/DateField';
 import { Amounts } from '../../../components/Amounts';
+import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
 
 // The purchase order form (the purchasing capability, ADR-033, issue #198): the supplier, the date it is expected, and the items
 // with how many and what one costs. Saving makes a DRAFT; nothing is ordered and no stock moves until the order is sent. The cost
@@ -108,8 +109,9 @@ export function OrderFormView({ form, suppliers, branches, picker, busy, error, 
       <p className="rt-total" aria-live="polite" data-testid="order-total">Order total <Amounts>{money(orderTotal(form.lines))}</Amounts></p>
       {problem && tried && form.lines.length > 0 && <p role="alert" className="rt-flag">{problem}</p>}
       <Problem error={error} />
-      <BusyButton type="submit" className="rt-primary" busy={busy === true} notReady={problem !== null} data-tour="order-save">{submitLabel}</BusyButton>
-
+      <ActionBar>
+        <BusyButton type="submit" className="rt-primary" busy={busy === true} notReady={problem !== null} data-tour="order-save"><ActionWords amount={buttonAmount(orderTotal(form.lines))}>{submitLabel}</ActionWords></BusyButton>
+      </ActionBar>
     </form>
   );
 }

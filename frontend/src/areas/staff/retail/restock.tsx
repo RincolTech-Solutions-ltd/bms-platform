@@ -9,7 +9,7 @@ import { useStaff } from '../context';
 import { usePersistedDraft } from './idempotency';
 import { lineTotalMinor, milliOf, parseQty, qtyString, showDate, showQty } from './maths';
 import { chosenUnitHint, listIsStale, redraftOf } from './restock-correct-state';
-import { Gate, Money, Note, Problem, ProductPicker, money, useProfitAccess } from './ui';
+import { Gate, Money, Note, Problem, ProductPicker, money, useProfitAccess, buttonAmount } from './ui';
 import { ScanBar } from './scan';
 import { PACK_UNUSABLE, plusOne, scanInto, touchedLine } from './barcode-state';
 import { ScreenToast, sayDone, useItemAdded } from './toast';
@@ -19,7 +19,7 @@ import { DateField } from './cash-ui';
 import { NextSteps } from './next-steps';
 import { usualBuyingPack } from './ladder-state';
 import { OWN_PRICE_KEEPS_SIZE, baseCostMinor, baseQtyMilli, buyingPacks, chosenPack, deliveredFactor, mayKeepSize, packPriceMinor, qtyWords, quantityIn, sameFactor, unitWord, unitWords } from './units-state';
-import { ActionBar } from '../../../app/ui/ActionBar';
+import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
 import { AddItemBelow } from '../../../app/ui/ItemCombobox';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { Field, FieldsNeededNote } from '../../../app/ui/Field';
@@ -718,10 +718,9 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
       {/* Issue #1045 (review of #1046): Save carries the live total cost, as Record sale does (docs/ui-rules.md rule 6), so it is in
           view when the supplier, the last field, is chosen; a delivery that cost nothing (free samples) shows no amount. The bar has
           the sale's look. data-restock-save is what the form's press capture looks for, never the tour anchor beside it. */}
-      <ActionBar className="sale-bar">
-        <BusyButton type="submit" className="rt-primary sale-bar-action" data-tour="restock-save" data-restock-save="" busy={save.isPending} notReady={blocked}>
-          <span>{replaces ? 'Save changes' : 'Save the purchase'}</span>
-          {restockTotal(lines) > 0 && <> <span className="sale-bar-amount"><Amounts>{money(restockTotal(lines))}</Amounts></span></>}
+      <ActionBar>
+        <BusyButton type="submit" className="rt-primary" data-tour="restock-save" data-restock-save="" busy={save.isPending} notReady={blocked}>
+          <ActionWords amount={buttonAmount(restockTotal(lines))}>{replaces ? 'Save changes' : 'Save the purchase'}</ActionWords>
         </BusyButton>
       </ActionBar>
 

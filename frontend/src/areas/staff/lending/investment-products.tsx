@@ -10,6 +10,8 @@ import { amountText, money, parseAmount, words } from './loan-state';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { useComeBack } from '../../../app/ui/EmptyChoice';
 import { Figures } from '../../../app/ui/Figures';
+import { ActionBar } from '../../../app/ui/ActionBar';
+import { AddHere } from '../retail/screen-link';
 
 // Investment products setup (FR-INV-01, FR-INV-08): the list for everyone who reads investments,
 // and for a tenant admin the form to create one, edit it (investments already opened keep their
@@ -178,10 +180,12 @@ function ProductForm({ product, currency, onDone }: { product?: InvestmentProduc
       )}
       {problem && d.rate !== '' && <p className="field-hint">{problem}</p>}
       <Problem error={save.error} />
-      <BusyButton busy={save.isPending} type="submit" className="rt-primary btn-block" notReady={!!problem || d.name.trim() === ''}>
-        {product ? 'Save changes' : 'Create product'}
-      </BusyButton>
       {product && <p className="field-hint">Investments already opened keep the terms they were opened on.</p>}
+      <ActionBar>
+        <BusyButton busy={save.isPending} type="submit" className="rt-primary" notReady={!!problem || d.name.trim() === ''}>
+          {product ? 'Save changes' : 'Create product'}
+        </BusyButton>
+      </ActionBar>
     </form>
   );
 }
@@ -230,7 +234,7 @@ export function Products() {
   return (
     <InvestmentsGate title="Investment products">
       {manage && editing === null && (
-        <button type="button" className="rt-primary btn-block" data-tour="investment-product-new" onClick={() => setEditing('new')}>New product</button>
+        <AddHere label="New product" onClick={() => setEditing('new')} tour="investment-product-new" />
       )}
       {editing !== null && (
         <section className="rt-card" aria-label="Product form">

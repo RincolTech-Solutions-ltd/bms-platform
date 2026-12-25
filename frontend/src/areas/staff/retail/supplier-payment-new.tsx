@@ -12,9 +12,9 @@ import {
 } from './payables-state';
 import { BranchField, Star, SupplierField, useSuppliers, type SupplierOption } from './purchasing-ui';
 import { showDate } from './transfers';
-import { Gate, Problem, Money, money, useIsPhone } from './ui';
+import { Gate, Problem, Money, money, useIsPhone, buttonAmount } from './ui';
 import { useLeftBox } from './cash-ui';
-import { ActionBar } from '../../../app/ui/ActionBar';
+import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
 import { DateField } from '../../../app/ui/DateField';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
@@ -131,7 +131,7 @@ export function PaymentFormView({ form, suppliers, branches, items, owed, loadin
       {leftBox.left && problem && (form.amount.trim() !== '' || form.supplierId !== '') && <p role="alert" className="rt-flag num"><Amounts>{problem}</Amounts></p>}
       <Problem error={error} />
       <ActionBar>
-        <BusyButton type="submit" className="rt-primary" busy={busy === true} notReady={problem !== null} data-tour="payment-save">Save payment</BusyButton>
+        <BusyButton type="submit" className="rt-primary" busy={busy === true} notReady={problem !== null} data-tour="payment-save"><ActionWords amount={buttonAmount(paymentAmount(form))}>Save payment</ActionWords></BusyButton>
       </ActionBar>
     </form>
   );

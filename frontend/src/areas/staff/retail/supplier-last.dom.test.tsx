@@ -84,8 +84,8 @@ describe('Buy stock asks for the supplier last (issue #1045)', () => {
     expect(fields[fields.length - 1]).toBe(supplier());
     expect(supplier().closest('[data-tour="restock-supplier"]')?.nextElementSibling?.classList.contains('action-bar')).toBe(true);
     // Save carries the live total cost, as Record sale does (rule 6).
-    expect(save.querySelector('.sale-bar-amount')?.textContent).toBe(total.querySelector('.num')?.textContent);
-    expect(save.querySelector('.sale-bar-amount')?.textContent).toMatch(/^UGX [1-9]/);
+    expect(save.querySelector('.action-amount')?.textContent).toBe(total.querySelector('.num')?.textContent);
+    expect(save.querySelector('.action-amount')?.textContent).toMatch(/^UGX [1-9]/);
   });
 
   it('lets the items go on with no supplier, and says nothing about it before Save', async () => {

@@ -204,9 +204,8 @@ export function Group({ title, children, tourId, tip }: { title: string; childre
 }
 
 /**
- * The save bar: sticks to the bottom of the screen on a phone so the main action is always under the thumb, says in words
- * what is stopping it, and keeps Cancel next to it. Without `cancel`, on a phone's form whose way out is the arrow in the bar above
- * (issue #1407), it is the one bar of every form: one button the full width.
+ * The save bar: the one bar of every form (ActionBar, issues #1407, #1506), which also says in words what is stopping it. `cancel` stands
+ * beside the main button; a phone's form whose way out is the arrow in the bar above has none.
  */
 export function SaveBar({ label, busy, blocked, unblock, cancel, tourId }: { label: string; busy: boolean; blocked?: string; /** A button that may end what blocks it, beside the words that say what it is. */ unblock?: ReactNode; cancel?: ReactNode; tourId?: string }) {
   const note = blocked && <div className="mf-savebar-note"><span role="status">{blocked}</span>{unblock}</div>;
@@ -215,14 +214,5 @@ export function SaveBar({ label, busy, blocked, unblock, cancel, tourId }: { lab
       {label}
     </BusyButton>
   );
-  if (!cancel) return <ActionBar className="mf-actionbar" tour={tourId}>{note}{save}</ActionBar>;
-  return (
-    <div className="mf-savebar" data-tour={tourId}>
-      {note}
-      <div className="mf-savebar-row">
-        {cancel}
-        {save}
-      </div>
-    </div>
-  );
+  return <ActionBar className="mf-actionbar" tour={tourId}>{note}{cancel}{save}</ActionBar>;
 }

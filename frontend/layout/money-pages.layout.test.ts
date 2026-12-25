@@ -1,10 +1,10 @@
 import { chromium, type Browser } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { openLayout } from './open';
+import { openLayout, settle } from './open';
 
 // Issue #1142 (ADR-169, docs/ui-rules.md rule 49) on a phone 412 wide: a money list or report page is only the list. Nothing sits
-// between the page title and the period picker; the round + is at least 48 by 48, at the bottom right above the bottom tabs; and
-// scrolled to the end the page's last row stays clear of it, so the + never hides a row. The page is layout/money-pages.html.
+// between the page title and the period picker; the button that adds stands in the bar over the bottom tabs, its words on it (issue
+// #1506, ADR-229); and scrolled to the end the page's last row stays clear of the bar, so it never hides a row. The page is layout/money-pages.html.
 
 let browser: Browser;
 
@@ -20,9 +20,11 @@ const WIDTH = 412;
 const HEIGHT = 915;
 
 describe.each(['expenses', 'report', 'savings', 'banking', 'bankingReport', 'withdrawals', 'advances'])('the %s page at 412px (#1142)', (name) => {
-  it('starts with the period, floats the + above the tabs and never hides the last row under it', async () => {
+  it('starts with the period, keeps the button that adds above the tabs and never hides the last row under it', async () => {
     const page = await browser.newPage({ viewport: { width: WIDTH, height: HEIGHT }, hasTouch: true, isMobile: true });
-    await openLayout(page, `layout/money-pages.html?page=${name}`, page.locator('.add-fab'));
+    await openLayout(page, `layout/money-pages.html?page=${name}`, page.locator('.action-bar .rt-primary'));
+    // The app's own font, not the wider one drawn while it loads (issue #775).
+    await settle(page.locator('main'));
 
     // Nothing between the title and the days button beside it: the page starts with the period, then the list.
     const between = await page.evaluate(() => {
@@ -44,14 +46,13 @@ describe.each(['expenses', 'report', 'savings', 'banking', 'bankingReport', 'wit
     });
     expect(between, 'nothing between the title and the days').toEqual([]);
 
-    const fab = page.locator('.add-fab');
-    expect(await fab.getAttribute('aria-label'), 'the + is named for a screen reader').toMatch(/^(Add|New) /);
-    const box = await fab.boundingBox();
-    if (!box) throw new Error('no + on the page');
-    expect(box.width, '48px wide at least').toBeGreaterThanOrEqual(48);
+    const add = page.locator('.action-bar .rt-primary');
+    expect((await add.innerText()).trim(), 'the button says what it adds').toMatch(/^(Add|New) /);
+    const box = await add.boundingBox();
+    if (!box) throw new Error('no button that adds on the page');
+    expect(box.width, 'as wide as the page').toBeGreaterThanOrEqual(WIDTH - 2 * 16 - 1);
     expect(box.height, '48px tall at least').toBeGreaterThanOrEqual(48);
-    expect(box.x + box.width, 'inside the phone, at the right').toBeLessThanOrEqual(WIDTH);
-    expect(box.x, 'at the right').toBeGreaterThan(WIDTH / 2);
+    expect(box.x + box.width, 'inside the phone').toBeLessThanOrEqual(WIDTH);
     const tabBar = await page.evaluate(() => {
       const probe = document.createElement('div');
       probe.style.height = 'var(--tab-bar)';
@@ -64,7 +65,7 @@ describe.each(['expenses', 'report', 'savings', 'banking', 'bankingReport', 'wit
     expect(box.y + box.height, 'above the bottom tabs').toBeLessThanOrEqual(HEIGHT - tabBar);
 
     // The list runs past the screen (review of #1143: on every page, so the check below really scrolls); scrolled to the end, the
-    // last thing in the page ends above the +.
+    // last thing in the page ends above the bar.
     expect(await page.evaluate(() => document.documentElement.scrollHeight), 'the page runs past the screen').toBeGreaterThan(HEIGHT);
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     await page.waitForTimeout(200);
@@ -74,8 +75,8 @@ describe.each(['expenses', 'report', 'savings', 'banking', 'bankingReport', 'wit
       return Math.max(...rows.map((e) => e.getBoundingClientRect().bottom));
     });
     expect(await page.evaluate(() => window.scrollY), 'it scrolled').toBeGreaterThan(0);
-    const fabTop = (await fab.boundingBox())?.y ?? 0;
-    expect(lastBottom, 'the last row ends above the +').toBeLessThanOrEqual(fabTop);
+    const barTop = (await page.locator('.action-bar').boundingBox())?.y ?? 0;
+    expect(lastBottom, 'the last row ends above the bar').toBeLessThanOrEqual(barTop);
     expect(await page.evaluate(() => document.documentElement.scrollWidth), 'page width').toBeLessThanOrEqual(WIDTH);
     await page.close();
   });

@@ -167,13 +167,13 @@ export function StocktakeReview({ stocktake, onCommit, busy, units, packs, saveL
           {/* Issue #636: the button names its hint, so a press that goes to a tick says why. */}
           {open > 0 && <p className="hint" id={hintId}>{open === 1 ? 'Tick the line marked above before you save the count.' : `Tick the ${open} lines marked above before you save the count.`}</p>}
           {/* Issue #728: the word a shop worker knows, and that nothing changes before it. */}
-          <span className="next-step">
+          <ActionBar>
+            <HelpTip tip="saveCount" />
             <BusyButton type="button" className="rt-primary" busy={busy === true} notReady={open > 0}
               aria-describedby={open > 0 ? hintId : undefined} onClick={() => onCommit(changed.flatMap((l, i) => (l.product_id && ticked.has(keyOf(l, i)) ? [l.product_id] : [])))}>
               {saveLabel}
             </BusyButton>
-            <HelpTip tip="saveCount" />
-          </span>
+          </ActionBar>
         </>
       )}
     </form>
@@ -1034,7 +1034,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
         </div>
       )}
       {/* The bar holds the button and at most one short line. */}
-      <ActionBar testId="count-action">
+      <ActionBar testId="count-action" step={confirming ? 'anyway' : 'review'}>
         {bad && <p role="alert" className="rt-flag">Some counts are not valid quantities.</p>}
         <BusyButton type="button" className="rt-primary" busy={review.isPending} notReady={entered.length === 0 || bad} onClick={finish} data-tour="count-review">
           {`${commits ? REVIEW_COUNT : SEND_TO_OWNER} (${entered.length} counted)`}

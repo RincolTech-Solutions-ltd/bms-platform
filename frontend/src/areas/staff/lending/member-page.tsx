@@ -22,6 +22,7 @@ import { LOANS_CREATE, mayApply } from './permissions';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { HelpTip } from '../../../app/ui/HelpTip';
 import { Amounts } from '../../../components/Amounts';
+import { ActionBar } from '../../../app/ui/ActionBar';
 
 // A member's page (FR-MEM-05, FR-MEM-08, FR-MEM-09, FR-MEM-10): who they are, what is missing before their details can be
 // checked, the check itself for staff who may do it, next of kin, documents, the relationship panel, their loans, savings and
@@ -40,7 +41,7 @@ function Line({ label, value }: { label: string; value?: string | number | null 
   );
 }
 
-function KycPanel({ member, kinCount, hasIdFront }: { member: MemberRecord; kinCount: number; hasIdFront: boolean }) {
+function KycPanel({ member, kinCount, hasIdFront, aside }: { member: MemberRecord; kinCount: number; hasIdFront: boolean; /** A next of kin form is open and has the bar. */ aside: boolean }) {
   const { me } = useStaff();
   const api = useMembersApi();
   const queryClient = useQueryClient();
@@ -68,18 +69,18 @@ function KycPanel({ member, kinCount, hasIdFront }: { member: MemberRecord; kinC
         <>
           <p>Compare the details with the photo of the ID, then accept or refuse them.</p>
           {!rejecting ? (
-            <p className="cluster">
-              <BusyButton busy={decide.isPending} type="button" className="rt-primary" onClick={() => decide.mutate({ decision: 'verified' })}>Details are correct</BusyButton>
+            <ActionBar aside={aside}>
               <button type="button" className="btn-ghost" onClick={() => setRejecting(true)}>Do not accept</button>
-            </p>
+              <BusyButton busy={decide.isPending} type="button" className={aside ? undefined : 'rt-primary'} onClick={() => decide.mutate({ decision: 'verified' })}>Details are correct</BusyButton>
+            </ActionBar>
           ) : (
             <div className="stack">
               <label htmlFor="kyc-note">Why are they not accepted</label>
               <textarea id="kyc-note" rows={3} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
-              <p className="cluster">
-                <BusyButton busy={decide.isPending} type="button" className="rt-primary" notReady={note.trim() === ''} onClick={() => decide.mutate({ decision: 'rejected', note: note.trim() })}>Not accepted</BusyButton>
+              <ActionBar aside={aside}>
                 <button type="button" className="btn-ghost" onClick={() => setRejecting(false)}>Cancel</button>
-              </p>
+                <BusyButton busy={decide.isPending} type="button" className={aside ? undefined : 'rt-primary'} notReady={note.trim() === ''} onClick={() => decide.mutate({ decision: 'rejected', note: note.trim() })}>Not accepted</BusyButton>
+              </ActionBar>
             </div>
           )}
         </>
@@ -158,6 +159,7 @@ export function MemberView({ member }: { member: MemberRecord }) {
   const docs = useQuery({ queryKey: ['members', 'documents', id], queryFn: () => api.listDocuments(id) });
   const edit = mayEditMember(me, member.branch_id);
   const seesIds = holds(me, MEMBERS_VERIFY, member.branch_id);
+  const [kinOpen, setKinOpen] = useState<string | null>(null);
   const branch = branchLabel((me.branches ?? []).find((b) => b.id === member.branch_id));
   // The member's own currency, else the business's (issue #289), never UGX by default.
   const currency = member.currency ?? me.tenant_currency;
@@ -180,14 +182,14 @@ export function MemberView({ member }: { member: MemberRecord }) {
           <Line label="Branch" value={branch} />
         </dl>
         <p className="cluster" data-tour="member-actions">
-          {/* A checker's one brand button is Details are correct (rule 3, issue #798), so Change details is plain for them. */}
-          {edit && <Link to="/staff/lending/members/$memberId/edit" params={{ memberId: id }} className={mayVerifyKyc(me, member.branch_id) && member.kyc_status === 'pending_verification' ? 'btn' : 'btn rt-primary'}>Change details</Link>}
+          {/* Plain, not blue: the page's one main button is in the bar (issue #1506). */}
+          {edit && <Link to="/staff/lending/members/$memberId/edit" params={{ memberId: id }} className="btn">Change details</Link>}
           {showSavings(me) && <Link to="/staff/lending/members/$memberId/savings" params={{ memberId: id }} className="btn btn-ghost">Savings</Link>}
           {showInvestments(me) && <Link to="/staff/lending/investments/member/$memberId" params={{ memberId: id }} className="btn btn-ghost">Investments</Link>}
         </p>
       </section>
-      <KycPanel member={member} kinCount={(kin.data ?? []).length} hasIdFront={(docs.data ?? []).some((d) => d.doc_kind === 'id_front') || !seesIds} />
-      <NextOfKinSection memberId={id} canChange={edit} />
+      <KycPanel member={member} kinCount={(kin.data ?? []).length} hasIdFront={(docs.data ?? []).some((d) => d.doc_kind === 'id_front') || !seesIds} aside={kinOpen !== null} />
+      <NextOfKinSection memberId={id} canChange={edit} editing={kinOpen} onEdit={setKinOpen} />
       <DocumentsSection memberId={id} canAdd={edit} seesIds={seesIds} />
       <Relationships memberId={id} />
       {(me.permissions ?? []).includes('lending.loans.read') && <MemberLoans memberId={id} canApply={member.status === 'active' && mayApply(me) && holds(me, LOANS_CREATE, member.branch_id)} />}

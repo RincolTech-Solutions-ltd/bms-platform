@@ -103,6 +103,37 @@ describe.each([['a phone', 390], ['a laptop', 1280]] as const)('All sales on %s'
   });
 });
 
+// The Save of these forms stands in the bar at the bottom of the screen, drawn elsewhere on the page than its fields (issue #1506).
+describe('a form whose Save is in the bar', () => {
+  const held = () => hasUnsavedWork() || pageHasWork();
+
+  it('a new supplier keeps the page until it is saved', async () => {
+    const { awayAndBack, reload } = app('/staff/retail/catalogue/suppliers', 390);
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a supplier' }));
+    fireEvent.change(await screen.findByLabelText(/^Name/), { target: { value: 'Test Supplier 07' } });
+    expect(held()).toBe(true);
+    awayAndBack();
+    expect(reload).not.toHaveBeenCalled();
+    const save = screen.getByRole('button', { name: 'Add supplier' });
+    expect(save.closest('.action-bar')).not.toBeNull();
+    fireEvent.click(save);
+    await waitFor(() => expect(held()).toBe(false));
+  });
+
+  it('a banking keeps the page until it is saved', async () => {
+    app('/staff/retail/banking/new', 390);
+    fireEvent.change(await screen.findByLabelText(/^Amount/), { target: { value: '30000' } });
+    // The save waits for the day's figures.
+    await waitFor(() => expect(document.querySelector('form .loading')).toBeNull());
+    expect(held()).toBe(true);
+    const save = screen.getByRole('button', { name: 'Save banking UGX 30,000' });
+    expect(save.closest('.action-bar')).not.toBeNull();
+    fireEvent.click(save);
+    expect(await screen.findByText('Banking recorded')).toBeTruthy();
+    await waitFor(() => expect(held()).toBe(false));
+  });
+});
+
 it('a whole day on a phone: sell, filter All sales, open Home, leave, come back, and it switches', async () => {
   const { awayAndBack, reload, router } = app('/staff/retail/sale', 390);
   await screen.findByRole('heading', { level: 1, name: 'Sell' });

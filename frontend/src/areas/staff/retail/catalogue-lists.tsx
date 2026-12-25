@@ -19,6 +19,7 @@ import { Gate, Problem, changeFailureText, requireVersion, useToast } from './ui
 import { useComeBack } from '../../../app/ui/EmptyChoice';
 import { UsualPackSheet, holdsText, mayHaveUsualPack, usedForText, usualSizeProblem } from './unit-usual-pack';
 import { isStandardPackage, orExistingUnit } from './units-state';
+import { ActionBar } from '../../../app/ui/ActionBar';
 
 // Categories and Units (#146): the same screen twice. A row can be renamed or switched off, never
 // deleted: items and their history keep pointing at it. A switched-off row stays on the items that
@@ -200,7 +201,7 @@ function NamedList({ noun, plural, list, create, update, withPrefix = false, sec
     },
   });
   const addPanel = (key: string, label: string, nameLabel: string, send: string) => (
-    <AddPanel label={label} open={adding === key} onOpen={() => { close(); setAdding(key); }} onClose={close}>
+    <AddPanel label={label} open={adding === key} onOpen={() => { close(); setAdding(key); }} onClose={close} one={!sections}>
       <form className="stack" onSubmit={(e) => { e.preventDefault(); setSent(true); if (name.trim() && sizeProblem === null) add.mutate(); }}>
         <label htmlFor={`new-${plural}-${key}`}>{nameLabel}</label>
         <input
@@ -259,7 +260,7 @@ function NamedList({ noun, plural, list, create, update, withPrefix = false, sec
             <Segmented label="Used for" options={PURPOSES} value={usual.purpose} onChange={(purpose) => setUsual({ ...usual, purpose })} />
           </>
         )}
-        <BusyButton busy={add.isPending} type="submit" className="rt-primary" notReady={name.trim() === '' || sizeProblem !== null}>{send}</BusyButton>
+        <ActionBar><BusyButton busy={add.isPending} type="submit" className="rt-primary" notReady={name.trim() === '' || sizeProblem !== null}>{send}</BusyButton></ActionBar>
       </form>
       <Problem error={add.error} />
     </AddPanel>
@@ -317,7 +318,7 @@ function NamedList({ noun, plural, list, create, update, withPrefix = false, sec
       <Problem error={failure && new Error(failure)} />
       {rows.isPending && <p className="loading">Loading</p>}
       <Problem error={rows.error} />
-      {rows.data && rows.data.length === 0 && <p className="empty-state">No {plural} yet. Add the first one {sections ? 'below' : 'above'}.</p>}
+      {rows.data && rows.data.length === 0 && <p className="empty-state">No {plural} yet. {sections ? 'Add the first one below.' : `Add the first one with Add a ${noun}.`}</p>}
       {deletedCount > 0 && (
         <label htmlFor={`show-deleted-${plural}`}>
           <input id={`show-deleted-${plural}`} type="checkbox" checked={showDeleted} onChange={(e) => setShowDeleted(e.target.checked)} /> Show deleted ({deletedCount})

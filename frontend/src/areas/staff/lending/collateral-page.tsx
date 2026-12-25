@@ -272,7 +272,7 @@ export function CollateralView({ detail, collateralId }: { detail: CollateralDet
         <Facts c={c} currency={currency} />
         <p className="cluster" data-tour="collateral-actions">
           {c.member_id && showMembers(me) && <Link to="/staff/lending/members/$memberId" params={{ memberId: c.member_id }} className="btn btn-ghost">Open the member</Link>}
-          {manage && <Link to="/staff/lending/collateral/$collateralId/edit" params={{ collateralId }} className="btn rt-primary">Change details</Link>}
+          {manage && <Link to="/staff/lending/collateral/$collateralId/edit" params={{ collateralId }} className="btn">Change details</Link>}
           {manage && panel === null && eventsFrom(c.custody_status).length > 0 && <button type="button" className="btn-ghost" onClick={() => setPanel('change')}>Record a change</button>}
           {release && panel === null && <button type="button" className="btn-ghost" onClick={() => setPanel('release')}>Ask to give it back</button>}
         </p>

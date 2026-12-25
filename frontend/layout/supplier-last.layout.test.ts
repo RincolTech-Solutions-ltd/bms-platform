@@ -53,7 +53,7 @@ describe.each([360, 412])('the supplier last on Buy stock at %ipx (#1045)', (wid
     expect(button!.x >= 0 && button!.x + button!.width <= width, 'Save').toBe(true);
 
     // Save carries the live total cost (rule 6), inside the phone.
-    expect(await save.locator('.sale-bar-amount').textContent()).toMatch(/^UGX [1-9]/);
+    expect(await save.locator('.action-amount').textContent()).toMatch(/^UGX [1-9]/);
 
     // Chosen, the message goes; a long name stays inside the field.
     await supplier.click();

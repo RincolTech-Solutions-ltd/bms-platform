@@ -6,6 +6,7 @@ import { icons } from '../../../components/icons';
 import { Tile, TileGrid } from '../../../app/ui/Tile';
 import { CATALOGUE_LINKS, canUse, type RetailScreen } from './permissions';
 import { Gate } from './ui';
+import { AddHere } from './screen-link';
 
 // Catalogue (#146): the lists a shop keeps for itself, so it needs no operator to add an item or a
 // supplier. Each link shows only when the session holds the permissions of its screen.
@@ -15,10 +16,11 @@ export function catalogueLinksFor(me: Pick<Me, 'permissions'>) {
   return CATALOGUE_LINKS.filter((l) => canUse(me, l.screen));
 }
 
-/** A form that stays closed behind a button until asked for, so a long list is not pushed below the fold on a phone. */
-export function AddPanel({ label, open, onOpen, onClose, children }: { label: string; open: boolean; onOpen: () => void; onClose: () => void; children: ReactNode }) {
+/** A form that stays closed behind a button until asked for, so a long list is not pushed below the fold on a phone.
+    That button is the page's main one, in the bar; a page with more than one such form keeps each in its place (`one` false). */
+export function AddPanel({ label, open, onOpen, onClose, one = true, children }: { label: string; open: boolean; onOpen: () => void; onClose: () => void; one?: boolean; children: ReactNode }) {
   if (!open) {
-    return <p><button type="button" onClick={onOpen}>{label}</button></p>;
+    return one ? <AddHere label={label} onClick={onOpen} /> : <p><button type="button" onClick={onOpen}>{label}</button></p>;
   }
   return (
     <section className="rt-card" aria-label={label}>

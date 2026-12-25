@@ -1,5 +1,5 @@
 import react from '@vitejs/plugin-react';
-import { createLogger, createServer } from 'vite';
+import { createLogger, createServer, type Plugin } from 'vite';
 import type { TestProject } from 'vitest/node';
 import { helpCorpus } from '../vite.config';
 
@@ -17,6 +17,21 @@ declare module 'vitest' {
   }
 }
 
+/**
+ * The wait of the bar's main button (src/app/ui/bar-wait.ts, issue #1506) is off in the layout pages, whose tests press at once and
+ * measure; a page opened with barWait=1 in its address keeps the app's own, for the test of the wait itself.
+ */
+const barWait = (): Plugin => ({
+  name: 'layout-bar-wait',
+  enforce: 'pre',
+  transform(code, id) {
+    if (!id.split('?')[0]?.endsWith('/src/app/ui/bar-wait.ts')) return null;
+    const off = code.replace(/BAR_WAIT: number = (\d+)/, "BAR_WAIT: number = new URLSearchParams(window.location.search).has('barWait') ? $1 : 0");
+    if (off === code) throw new Error('bar-wait.ts no longer sets BAR_WAIT to a number');
+    return { code: off, map: null };
+  },
+});
+
 export default async function setup(project: TestProject) {
   const logger = createLogger('info');
   const problems: string[] = [];
@@ -32,7 +47,7 @@ export default async function setup(project: TestProject) {
     configFile: false,
     root: process.cwd(),
     cacheDir: 'node_modules/.vite-layout',
-    plugins: [react(), helpCorpus()],
+    plugins: [barWait(), react(), helpCorpus()],
     // No index.html for an unknown path: the pages' calls to /api, which has no server here, get a 404 instead of the app's
     // index.html, whose src/main.tsx Vite would transform and fail on virtual:pwa-register for every call.
     appType: 'mpa',

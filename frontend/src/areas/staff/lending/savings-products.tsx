@@ -11,6 +11,8 @@ import { BusyButton } from '../../../app/ui/BusyButton';
 import { ChangedMeanwhile, clashWords, inWords, isStale, useEditForm, type EditForm } from '../../../app/ui/edit-form';
 import { useComeBack } from '../../../app/ui/EmptyChoice';
 import { Amounts } from '../../../components/Amounts';
+import { ActionBar } from '../../../app/ui/ActionBar';
+import { AddHere } from '../retail/screen-link';
 
 // Savings product set-up (FR-SAV-01): each product's interest rule, posting frequency, minimum
 // and opening balances, withdrawal fee and limits, and dormancy days. Once an account uses a
@@ -229,10 +231,12 @@ function ProductFields({ product, currency, onDone, edit }: ProductFormProps & {
       )}
       {typeof terms === 'string' && d.name !== '' && <p className="field-hint">{terms}</p>}
       <Problem error={isStale(save.error) ? null : save.error} />
-      <BusyButton busy={save.isPending} type="submit" className="rt-primary btn-block" notReady={!codeOk || typeof terms === 'string'}>
-        {product ? 'Save changes' : 'Create product'}
-      </BusyButton>
-      <button type="button" className="btn-block" onClick={onDone}>Cancel</button>
+      <ActionBar>
+        <button type="button" onClick={onDone}>Cancel</button>
+        <BusyButton busy={save.isPending} type="submit" className="rt-primary" notReady={!codeOk || typeof terms === 'string'}>
+          {product ? 'Save changes' : 'Create product'}
+        </BusyButton>
+      </ActionBar>
     </form>
   );
 }
@@ -266,7 +270,7 @@ export function Products() {
   return (
     <SavingsGate title="Savings products">
       {manage && editing === null && (
-        <button type="button" className="rt-primary btn-block" data-tour="savings-product-new" onClick={() => setEditing('new')}>New product</button>
+        <AddHere label="New product" onClick={() => setEditing('new')} tour="savings-product-new" />
       )}
       {editing === 'new' && (
         <section className="rt-card" aria-label="New savings product">

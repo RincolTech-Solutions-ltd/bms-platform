@@ -9,7 +9,7 @@ words: open account, credit limit, limit, payment terms, terms, days to pay, new
 ---
 A customer's account holds its credit limit, the most it may owe, and its payment terms, the days it has to pay.
 
-1. On **Customers who owe**, tap **Add a customer** (on a phone, the round **+**). Type the name and a phone number, and tap **Add customer**.
+1. On **Customers who owe**, tap **Add a customer** at the bottom of the screen. Type the name and a phone number, and tap **Add customer**.
 2. Tap **Open account** under the customer.
 3. Tap **Change the limit and terms**.
 4. Type the credit limit, and the payment terms in days.

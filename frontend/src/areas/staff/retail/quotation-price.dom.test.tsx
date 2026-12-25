@@ -110,7 +110,10 @@ function draw(me: Me, customerId: string) {
 const lineTotals = () => [...document.querySelectorAll('[data-testid^="line-total-"]')].map((n) => n.textContent ?? '');
 
 async function saved() {
-  fireEvent.click(screen.getByRole('button', { name: 'Save quotation' }));
+  // The amount on the button is the total of what is sent (issue #1506).
+  const total = (screen.getByTestId('quote-total').textContent ?? '').replace('Total ', '');
+  expect(total).toMatch(/^UGX [1-9]/);
+  fireEvent.click(screen.getByRole('button', { name: `Save quotation ${total}` }));
   await waitFor(() => expect(createQuotation).toHaveBeenCalledTimes(1));
   return createQuotation.mock.results[0]?.value as ReturnType<typeof createQuotation>;
 }
@@ -143,7 +146,7 @@ describe('a new quotation for a customer on a wholesale list (#1216)', () => {
     expect(screen.getByTestId('quote-total').textContent).toBe('The total is not known yet');
     expect(lineTotals()).toEqual(['Price not known', 'Price not known']);
     expect(document.querySelector('.line-cards')?.textContent).not.toMatch(/UGX/);
-    fireEvent.click(screen.getByRole('button', { name: 'Save quotation' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Save quotation/ }));
     expect(createQuotation).not.toHaveBeenCalled();
     if (real) resolvePrices.mockImplementation(real);
     fireEvent.click(screen.getByRole('button', { name: 'Check the prices again' }));

@@ -11,7 +11,7 @@ import { ALL_BRANCHES } from '../../../auth/branch';
 import { StaffContext } from '../context';
 
 // Issue #1402 (ADR-216): Items and Customers who owe on a phone, on the header of My stock. A line opens the item or the customer,
-// where every action is; the + adds; the filters are chips and a sheet; and a session sees no more than it did. Fabricated names,
+// where every action is; the button in the bar adds; the filters are chips and a sheet; and a session sees no more than it did. Fabricated names,
 // numbers and amounts.
 
 configure({ asyncUtilTimeout: 5000 });
@@ -135,7 +135,7 @@ describe('Items on a phone', () => {
     await waitFor(() => expect(last(listCatalogue).active).toBe(true));
   });
 
-  it('opens Quick add by the +, in one tap', async () => {
+  it('opens Quick add by its button in the bar, in one tap', async () => {
     showItems();
     expect((await screen.findByRole('link', { name: 'Quick add' })).getAttribute('href')).toBe('/staff/retail/quick-add');
     expect(screen.queryByRole('button', { name: 'Add an item' })).toBeNull();
@@ -241,7 +241,7 @@ describe('Customers who owe on a phone', () => {
     expect(await screen.findByRole('dialog', { name: 'Test Buyer 01 Ltd' })).toBeTruthy();
   });
 
-  it('adds a customer by the + and opens them, so their account is one tap on', async () => {
+  it('adds a customer by the button in the bar and opens them, so their account is one tap on', async () => {
     createCustomer.mockResolvedValue({ id: 'b3', name: 'Test Buyer 03', version: 1 });
     showBuyers();
     fireEvent.click(await screen.findByRole('button', { name: 'Add a customer' }));
