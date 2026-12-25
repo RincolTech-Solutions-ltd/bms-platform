@@ -5,7 +5,7 @@ import { api, fetchMe, fetchSettings, type Me } from '../../api/client';
 import { loadRetailMock, retailMockEnabled, setBusinessZone } from '../../api/retail';
 import { backFromSignIn, movedTo, type ReturnTo } from '../../auth/return-to';
 import { forgetEveryAddName, setKeptAddPolicy } from '../../app/ui/EmptyChoice';
-import { endPendingLogout, getAccessToken, logoutPending, markLogoutPending, refreshFailedOffline, refreshSession, sentToSignIn, showsFor, setAccessToken, signedInUser, signedOutOnPurpose, subscribe } from '../../auth/session';
+import { endPendingLogout, getAccessToken, logoutPending, markLogoutPending, refreshFailedOffline, refreshSession, sentToSignIn, showsFor, setAccessToken, signedInUser, signedOutOnPurpose, subjectOf, subscribe } from '../../auth/session';
 import { PING_EVERY_MS } from '../../offline/connectivity';
 import { OfflineProvider, forgetReads, lastProfile, useOfflineSupport, waitingNow } from '../../offline/offline-context';
 import { dropKeptFor, useKeptSweep } from './lending/kept-form';
@@ -188,6 +188,30 @@ export function useSessionRestore(token: string | null, mock: boolean, navigate:
   return { restoring, offlineMe, setOfflineMe };
 }
 
+/**
+ * The profile of the person signed in, kept by person and not by token (issue #1537): the token is renewed every 15 minutes, and
+ * a read kept by token had no answer yet under the new one, so the shell drew the loader and every screen under it was built
+ * again. Renewed for the same person the page stays as it is, while the profile is read again behind it, as each new token always
+ * did. Another person is another key, so nothing of the last one is ever shown; a token this page cannot read is its own key.
+ */
+function useProfile(token: string | null, mock: boolean) {
+  const queryClient = useQueryClient();
+  const key = token === null ? null : (subjectOf(token) ?? token);
+  const read = useRef(token);
+  useEffect(() => {
+    const before = read.current;
+    read.current = token;
+    // A new person's profile is read by its own key; only the same person's needs asking for.
+    if (before === null || token === null || before === token || (subjectOf(before) ?? before) !== key) return;
+    void queryClient.invalidateQueries({ queryKey: ['me', key] });
+  }, [token, key, queryClient]);
+  return useQuery({
+    queryKey: ['me', key],
+    queryFn: (): Promise<Me> => (mock ? loadRetailMock().then((m) => m.mockMe(import.meta.env.VITE_RETAIL_MOCK_ROLE)) : fetchMe()),
+    enabled: token !== null || mock,
+  });
+}
+
 function StaffLayout() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -206,9 +230,7 @@ function StaffLayout() {
   const [askEverywhere, setAskEverywhere] = useState(false);
   const [myDetails, setMyDetails] = useState(false);
 
-  const me = useQuery({ queryKey: ['me', token], queryFn: (): Promise<Me> => (mock ? loadRetailMock().then((m) => m.mockMe(import.meta.env.VITE_RETAIL_MOCK_ROLE)) : fetchMe()),
-    enabled: token !== null || mock,
-  });
+  const me = useProfile(token, mock);
   const profileBase = me.data ?? offlineMe ?? undefined;
   // Issue #1032: the saved profile is standing in because the last refresh missed its own deadline, so the stock
   // read that would otherwise decide the branch is skipped, not waited on, the same way.

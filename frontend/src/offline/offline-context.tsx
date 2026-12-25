@@ -8,7 +8,7 @@ import { browserConnectivity, type Connectivity } from './connectivity';
 import { sayDone } from '../areas/staff/retail/toast';
 import { sentWords } from './entries';
 import { formMayHold, waiting, type EntryKind, type NewRecord, type OutboxItem } from './outbox';
-import { accessOf, followConnectivity, forgetInMemory, keepReads, keptUnderOlderForm, restore, usable, type ReadKeeper } from './read-cache';
+import { accessOf, followConnectivity, forgetInMemory, keepReads, keptUnderOlderForm, rereadUnderNewRights, restore, usable, type ReadKeeper } from './read-cache';
 import { deviceStore, scopeOf, type Catalogue, type OfflineStore } from './store';
 import { SyncEngine, browserTabLock, type SyncDeps, type SyncSnapshot } from './sync-engine';
 
@@ -345,7 +345,12 @@ export function useOfflineSupport(me: Me | undefined, signedIn: boolean, service
   // memory, never shown offline. Whether or not the person still has offline support, so before anything else.
   useEffect(() => {
     if (!client) return;
-    if (accessBefore.current !== null && accessBefore.current !== access) forgetInMemory(client);
+    const before = accessBefore.current;
+    if (before !== null && before !== access) {
+      // The same page goes on under other rights, or the profile comes or goes (nothing to read again for).
+      if (before !== '' && access !== '') rereadUnderNewRights(client, before, access);
+      else forgetInMemory(client);
+    }
     accessBefore.current = access;
   }, [client, access]);
   useEffect(() => {
