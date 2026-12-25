@@ -375,20 +375,24 @@ function grants(list: unknown): Map<string, string[]> {
   return new Map((list as string[]).map((g) => [g.slice(0, g.indexOf(':')), g.slice(g.indexOf(':') + 1).split(',').filter((x) => x !== '')]));
 }
 
-/** Whether the rights `after` (both of {@link accessOf}) hold less than `before` in anything: a permission, a shop, a module or a switch. */
+/**
+ * Whether the rights `after` (both of {@link accessOf}) hold less than `before`: a permission, a shop, a module or the savings
+ * switch. The module's features (part 5) are the business's own choices and show nobody's figures to anyone new: one switched off
+ * in Retail settings must not empty the page and what is typed in its other cards (review of #1066).
+ */
 export function lostAccess(before: string, after: string): boolean {
   try {
     const [was, is] = [JSON.parse(before) as unknown[], JSON.parse(after) as unknown[]];
     const fewer = (i: number) => (was[i] as string[]).some((x) => !(is[i] as string[]).includes(x));
-    const narrower = (i: number) => {
-      const now = grants(is[i]);
-      return [...grants(was[i])].some(([name, held]) => {
+    const narrower = () => {
+      const now = grants(is[1]);
+      return [...grants(was[1])].some(([name, held]) => {
         const has = now.get(name);
         return has === undefined || (!has.includes('*') && held.some((x) => !has.includes(x)));
       });
     };
     const off = (i: number) => was[i] === true && is[i] !== true;
-    return fewer(0) || narrower(1) || off(2) || fewer(3) || fewer(4) || narrower(5) || off(6);
+    return fewer(0) || narrower() || off(2) || fewer(3) || fewer(4) || off(6);
   } catch {
     return true;
   }

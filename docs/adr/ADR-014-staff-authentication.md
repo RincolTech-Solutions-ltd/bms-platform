@@ -367,7 +367,7 @@ page cannot read is its own key, as before.
 When the profile then shows other rights (`rereadUnderNewRights` in `offline/read-cache.ts`), the page is told, since it is no longer
 built again: with any right lost, every answer read under the old ones is dropped, on screen too, and what is on screen is read
 again (an answer can depend on the rights while its key does not, such as all sellers' sales or one's own, ADR-055, ADR-116); with
-rights only gained it is read again quietly, so a form is never taken away from an owner who has just switched something on.
+rights only gained, or a feature of the business switched on or off, it is read again quietly, so a form is never taken away from an owner who has just switched something on.
 
 **Consequences.** Rights changed by an administrator still reach the screen at the next renewal at the latest. A list left open is
 no longer read again at each renewal, which was a side effect of building the page again: it is read again as any other, on coming

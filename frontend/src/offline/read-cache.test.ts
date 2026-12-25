@@ -359,12 +359,14 @@ describe('rights changed while the page stays on screen (issue #1537)', () => {
     const scope = (s: object) => rights({ permission_scopes: { 'retail.sale.read': s } });
     for (const less of [
       rights({ permissions: ['retail.sale.read'] }), scope({ branch_ids: ['b1'] }), rights({ permission_scopes: {} }), rights({ branches: [{ id: 'b1' }] }),
-      rights({ modules: [] }), rights({ module_capabilities: { retail: [] } }), rights({ salespeople_see_savings_amount: false }),
+      rights({ modules: [] }), rights({ salespeople_see_savings_amount: false }),
     ]) {
       expect(lostAccess(now, less)).toBe(true);
       expect(lostAccess(less, now)).toBe(false);
     }
     expect(lostAccess(now, now)).toBe(false);
+    // A feature the owner switches off is the business's choice, not a right taken away: the settings page keeps what is typed.
+    expect(lostAccess(now, rights({ module_capabilities: { retail: [] } }))).toBe(false);
     // Every shop holds any list of shops, and not the other way round.
     expect(lostAccess(now, scope({ all_branches: true }))).toBe(false);
     expect(lostAccess(scope({ all_branches: true }), now)).toBe(true);
