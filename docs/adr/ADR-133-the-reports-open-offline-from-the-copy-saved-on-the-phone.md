@@ -49,7 +49,8 @@ Three ways were weighed:
    cleared with the kept reads at sign-out and when the rights change.
    *Since #1535:* a read put back is always asked for again when a screen uses it with internet, however young the copy is.
    Reads that count as fresh for some minutes were not, so the line on All sales never went away when the app was opened
-   again within that time.
+   again within that time. A read the app already holds, as new as the copy or newer, is not put back and is never taken for
+   a saved one, so the line does not show when the staff area is left and opened again in the same tab.
 5. **Read only.** Offline, no sale listed anywhere (`SaleList`, on every path) carries Record payment or Mark as paid, and a
    sale opened offline offers no payment, Delete, Write off, Return goods, document or receipt to share (a receipt from a
    saved copy would reach the customer with a balance that may be old). Online, a sale or a list of sales still showing the

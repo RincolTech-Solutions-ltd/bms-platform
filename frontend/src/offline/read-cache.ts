@@ -243,7 +243,12 @@ function savingsSwitchOn(access: string): boolean {
 export function restore(client: QueryClient, cache: ReadCache | null, now: number, access: string): ReadEntry[] {
   if (!usable(cache, access)) return [];
   const entries = entriesUnder(cache, access).filter((e) => keptForReading(e.queryKey) && now - e.state.dataUpdatedAt <= KEEP_DAYS * DAY_MS);
-  entries.forEach((e) => restoredAt.set(e.queryHash, e.state.dataUpdatedAt));
+  // A read the cache already holds, as new or newer, is not put back: the staff area opened again in the same tab keeps its live
+  // answers, which must not be taken for saved ones (#1535). One still unanswered from an earlier copy keeps the mark it has.
+  for (const e of entries) {
+    const held = client.getQueryCache().get(e.queryHash)?.state;
+    if (held?.data === undefined || held.dataUpdatedAt < e.state.dataUpdatedAt) restoredAt.set(e.queryHash, e.state.dataUpdatedAt);
+  }
   // Each is marked to be asked for again, however young it is (#1535): a read that counts as fresh for some minutes would
   // otherwise never be asked for, and the Saved at line would wait for ever for an answer nobody requested. Offline it waits.
   const queries = entries.map((e) => ({ ...e, state: { ...e.state, isInvalidated: true } }));
