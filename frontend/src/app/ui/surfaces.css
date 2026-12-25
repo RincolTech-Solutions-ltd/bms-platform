@@ -180,6 +180,31 @@ dialog h2 {
   color: var(--color-text-muted);
 }
 
+/* Today on Home (issue #1511): the four jobs of the day stand in one row, and take two rows where large text needs it. */
+.home-quick > .tile-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 4.5rem), 1fr));
+  gap: var(--tap-gap);
+}
+
+.home-quick .tile {
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-height: 5.5rem;
+  padding: var(--space-3) var(--space-1);
+  text-align: center;
+}
+
+.home-quick .tile-label {
+  font-size: var(--text-sm);
+  overflow-wrap: break-word;
+}
+
+/* Beside today, or under it on a phone: the same cards one under the other. */
+.home-today .home-card {
+  margin-bottom: var(--space-4);
+}
+
 .home-figures {
   display: grid;
   gap: var(--space-3);

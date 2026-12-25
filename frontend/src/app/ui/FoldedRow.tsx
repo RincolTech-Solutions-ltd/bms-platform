@@ -15,8 +15,10 @@ export function FoldedRows({ label, children }: { label: string; children: React
   );
 }
 
-export function FoldedRow({ label, value, forced = false, disabled = false, tour, testId, children }: {
+export function FoldedRow({ label, meta, value, forced = false, disabled = false, tour, testId, children }: {
   label: string;
+  /** One muted line under the name, as a ListRow has (a day's two amounts in a report, issue #1511). */
+  meta?: ReactNode;
   /** What is set now ("Change UGX 5,000", a customer's name), or "None". */
   value?: ReactNode;
   /** A field in it has an error: it stays open. */
@@ -39,7 +41,7 @@ export function FoldedRow({ label, value, forced = false, disabled = false, tour
   return (
     <li className="fold-row" data-tour={tour} data-testid={testId}>
       <button type="button" className="list-row" aria-expanded={open} aria-controls={id} onClick={() => setChosen(!open)}>
-        <span className="list-row-text"><span className="list-row-title">{label}</span></span>
+        <span className="list-row-text"><span className="list-row-title">{label}</span>{meta !== undefined && <>{' '}<span className="list-row-meta"><Amounts>{meta}</Amounts></span></>}</span>
         {' '}
         {/* What is set and the arrow stay together, on the row or, at a large text size, on the line under its name. */}
         <span className="fold-row-end">

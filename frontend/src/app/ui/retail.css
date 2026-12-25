@@ -1422,6 +1422,17 @@ th[scope='rowgroup'] .cat-head {
 /* The Cash summary's level rows (issue #1164): cash in, cash out and expected under the name, each with its word, wrapping
    inside the phone; the closing cash at the right with its word small over it. A shortfall or surplus is words in the text
    colour, never a colour alone. */
+.banking-entries {
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The way to how the cash of a day was worked out, right under it (issue #1511). */
+.cash-day > .why-link {
+  margin: 0 0 var(--space-4);
+}
+
 .rt-cash-figs {
   display: flex;
   flex-wrap: wrap;

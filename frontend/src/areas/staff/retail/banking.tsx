@@ -3,7 +3,14 @@ import { createLazyRoute } from '@tanstack/react-router';
 import { useState } from 'react';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { businessToday, retail, type Banking, type BankingDay, type BankingExpected } from '../../../api/retail';
+import { Figures } from '../../../app/ui/Figures';
+import { FoldedRow, FoldedRows } from '../../../app/ui/FoldedRow';
+import { KeyFigure } from '../../../app/ui/KeyFigure';
+import { shortRange } from '../../../app/ui/ReportHead';
+import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 import { useStaff } from '../context';
+import { Covers } from '../covers';
+import { asOf } from '../covers-words';
 import { alreadyBankedLabel, bankingPrefill } from './banking-state';
 import { amountOrNull, clockTime, dateFields, flagWords, groupByShopMonth, warningWords, type BankingFlag } from './cash-state';
 import { cashExport, DateField, ImportedBadge, RecordsByShop, Saved, Warnings, WindowFields, useEntryDate, useLeave, useLeftBox, useReadScope, useSavedFor, useWindow } from './cash-ui';
@@ -237,18 +244,34 @@ export const AddRoute = createLazyRoute(ADD_BANKING)({ component: AddBankingScre
 // caller with retail.profit.read; everyone else sees the cash expected and the cash banked. Days imported
 // from the pilot app are listed apart and are not part of the running total.
 
-export function BankingDayCard({ day }: { day: BankingDay }) {
+/** The three words of a day (issue #1406): to bank and banked under its name, still to bank at the right; the rest opens under it. */
+export function BankingDayRow({ day }: { day: BankingDay }) {
+  const today = useBusinessToday();
+  const date = day.business_date ?? '';
+  const toBank = day.expected_minor;
+  const waits = day.unbanked_running_minor;
+  const banked = money(day.banked_minor ?? 0);
+  // Nothing was banked: the difference is only the amount to bank again, so it is said as that, never as an amount below zero.
+  const none = (day.banked_minor ?? 0) === 0;
   return (
-    <li className="rt-card">
-      <strong>{showDate(day.business_date)}</strong>
-      <p className="rt-row"><span>Cash expected</span><strong><Amounts>{money(day.cash_expected_minor ?? 0)}</Amounts></strong></p>
-      <p className="rt-row"><span>Banked</span><strong><Amounts>{money(day.banked_minor ?? 0)}</Amounts></strong></p>
-      {day.expected_minor !== undefined && <p className="rt-row"><span>Expected to bank</span><strong><Amounts>{money(day.expected_minor)}</Amounts></strong></p>}
-      {day.difference_minor !== undefined && <p className="rt-row"><span>Difference</span><strong><Amounts>{money(day.difference_minor)}</Amounts></strong></p>}
+    <FoldedRow
+      label={shortRange(date, date, today)}
+      meta={toBank === undefined ? `Cash expected ${money(day.cash_expected_minor ?? 0)}` : `To bank ${money(toBank)}, banked ${banked}`}
+      value={waits === undefined ? `Banked ${banked}` : waits > 0 ? `Still to bank ${money(waits)}` : 'All banked'}
+    >
+      <Figures
+        label={`Banking of ${showDate(date)}`}
+        rows={[
+          { label: 'Cash expected', value: money(day.cash_expected_minor ?? 0) },
+          toBank !== undefined && { label: 'Expected to bank', value: money(toBank) },
+          { label: 'Banked', value: banked },
+          day.difference_minor !== undefined && !none && { label: 'Difference', value: money(day.difference_minor) },
+          waits !== undefined && { label: 'Unbanked so far', value: money(waits) },
+        ]}
+      />
       {day.flag && <p className={day.flag === 'ok' ? '' : 'rt-flag'}><Amounts>{flagWords(day.flag as BankingFlag, day.difference_minor, money)}</Amounts></p>}
-      {day.unbanked_running_minor !== undefined && <p className="rt-row"><span>Unbanked so far</span><strong><Amounts>{money(day.unbanked_running_minor)}</Amounts></strong></p>}
       {(day.entries ?? []).length > 0 && (
-        <ul style={{ listStyle: 'none', padding: 0 }}>
+        <ul className="banking-entries">
           {(day.entries ?? []).map((e) => (
             <li key={e.id} className="hint">
               <Amounts>{money(e.amount_minor ?? 0)}</Amounts> at {clockTime(e.banked_at)}{e.by_name ? ` by ${e.by_name}` : ''}{e.voided ? ' (voided)' : ''}
@@ -256,8 +279,16 @@ export function BankingDayCard({ day }: { day: BankingDay }) {
           ))}
         </ul>
       )}
-    </li>
+    </FoldedRow>
   );
+}
+
+/** What waits to be banked now (issue #1511): each shop's own running total on its last day, added across the shops. */
+export function stillToBank(days: BankingDay[]): number | undefined {
+  const last = new Map<string, BankingDay>();
+  for (const d of days) if ((d.business_date ?? '') > (last.get(d.branch_id ?? '')?.business_date ?? '')) last.set(d.branch_id ?? '', d);
+  const sums = [...last.values()].map((d) => d.unbanked_running_minor);
+  return sums.length > 0 && sums.every((v) => v !== undefined) ? sums.reduce<number>((s, v) => s + (v ?? 0), 0) : undefined;
 }
 
 export function BankingDays({ days }: { days: BankingDay[] }) {
@@ -267,10 +298,10 @@ export function BankingDays({ days }: { days: BankingDay[] }) {
     <>
       {groups.map((shop) => (
         <section key={shop.branchId} aria-label={shop.shop}>
-          <h3>{shop.shop}</h3>
-          <ul style={{ listStyle: 'none', padding: 0 }}>
-            {shop.months.flatMap((m) => m.rows).map((day) => <BankingDayCard key={`${day.branch_id}-${day.business_date}`} day={day} />)}
-          </ul>
+          <h2>{shop.shop}</h2>
+          <FoldedRows label={`Days of ${shop.shop}`}>
+            {shop.months.flatMap((m) => m.rows).map((day) => <BankingDayRow key={`${day.branch_id}-${day.business_date}`} day={day} />)}
+          </FoldedRows>
         </section>
       ))}
     </>
@@ -302,11 +333,17 @@ export function BankingReportScreen() {
     queryKey: ['retail', 'banking-report', scope, window.from, window.to],
     queryFn: () => retail.bankingReport({ branchIds: scope, ...window.query }),
   });
+  const live = (report.data?.items ?? []).filter((d) => !d.historical);
+  const waits = stillToBank(live);
+  const shopName = useBranchName();
+  // The answer does not say its shops, so the line says the ones its days are of.
+  const shops = [...new Set(live.map((d) => d.branch_id))];
   return (
     <Gate screen="bankingReport" title="Banking report">
       <WindowFields window={window} tour="banking-report-window" />
       {report.isError && <Problem error={report.error} />}
       {report.isPending && <p className="loading">Loading</p>}
+      {waits !== undefined && <KeyFigure label="Still to bank" covers={<Covers place={shops.length === 1 ? shopName(shops[0]) : `${shops.length} shops`} days={asOf(window.to)} />} value={money(Math.max(0, waits))} />}
       <div data-tour="banking-report-days">
         {report.data && <BankingReportView days={report.data.items ?? []} />}
       </div>

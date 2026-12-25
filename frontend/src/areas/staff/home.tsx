@@ -10,16 +10,22 @@ import { useStaff } from './context';
 import { NewNoticeLine } from './assistant/notice';
 import { HomeCards } from './home-cards';
 import { PageTitle } from '../../app/ui/PageFrame';
-import { FirstItemsCard } from './retail/first-items';
+import { FirstItemsCard, useNoItemsYet } from './retail/first-items';
+import { OwnSales } from './retail/own-sales';
+import { ALL_SELLERS, canUse, holds, showRetail } from './retail/permissions';
 
-// Staff home: a shop with no items yet starts from the card that leads to adding them (issue #615), then a card per module
-// the business uses (issue #471, home-cards.tsx), then the member list of the active branch
+// Staff home, where the main address opens for everyone (issue #1511, ADR-233): a shop with no items yet starts from the card that
+// leads to adding them (issue #615), then today and a card per module the business uses (home-cards.tsx), then a seller's own
+// figures, then the member list of the active branch
 // (FR-BR-04), where the user may read members.
 
 export function StaffHome() {
   const { me, branch } = useStaff();
   // The lending module's screens are offered only to a tenant that has it (issue #185).
   const canReadMembers = (me.permissions ?? []).includes('lending.members.read') && (!me.modules || me.modules.includes('lending'));
+  // A person who sees only their own sales has them on Home too, over any days, as on Retail.
+  const noItems = useNoItemsYet();
+  const ownSales = showRetail(me) && canUse(me, 'salesHistory') && !holds(me, ALL_SELLERS) && !noItems;
   const search = useLiveSearch();
   const members = useQuery({
     queryKey: ['members', branch, search.term],
@@ -36,6 +42,7 @@ export function StaffHome() {
       <NewNoticeLine me={me} />
       <FirstItemsCard sale />
       <HomeCards />
+      {ownSales && <OwnSales />}
       {canReadMembers && (
         <section aria-labelledby="members-title" data-tour="lending-members">
           <h2 id="members-title">Members</h2>

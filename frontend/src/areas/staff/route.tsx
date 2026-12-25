@@ -39,7 +39,7 @@ import { litRow } from './page-home';
 import { useSells } from './retail/nav';
 import { StaffTabBar } from './tabs';
 import { canSeeProfit, showRetail } from './retail/permissions';
-import { LAYOUT_HOME, currentLayout, layoutOfPath, saveLayout, useMainEntry, type Layout } from './layout-choice';
+import { LAYOUT_HOME, currentLayout, saveLayout, useMainEntry, type Layout } from './layout-choice';
 import { rememberPage } from './feedback/feedback-state';
 import { useAskEnabled } from './help/ask';
 import { HelpButton } from './help/how-do-i';
@@ -530,16 +530,15 @@ function StaffMenuFoot({ me, busy, onSignOut, onHelp }: { me: Me; busy: boolean;
 }
 
 /**
- * Switch to office view or phone view (issue #969, ADR-132): opens the other layout and keeps the choice on this device, so the
- * main address opens it from now on. Only with the shop, the one module with a phone layout.
+ * Start on Retail or Start on Home (issues #969 and #1511, ADR-132 as amended by ADR-233): opens the other of the two pages and keeps
+ * the choice on this device, so the main address opens it from now on. Only with the shop.
  */
 export function LayoutSwitch({ me }: { me: Me }) {
   const navigate = useNavigate();
   const close = useCloseMenu();
-  const pathname = useRouterState({ select: (state) => state.location.pathname });
   if (!showRetail(me)) return null;
-  // Named from the page on screen, so it always offers the layout the person is not in.
-  const other: Layout = layoutOfPath(pathname) === 'phone' ? 'office' : 'phone';
+  // Named from the choice in force, so it always offers the start the person does not have.
+  const other: Layout = currentLayout(me) === 'phone' ? 'office' : 'phone';
   return (
     <li>
       <button
@@ -552,8 +551,8 @@ export function LayoutSwitch({ me }: { me: Me }) {
           void navigate({ to: LAYOUT_HOME[other] });
         }}
       >
-        {other === 'office' ? icons.building : icons.phone}
-        <span className="side-menu-label">{other === 'office' ? 'Switch to office view' : 'Switch to phone view'}</span>
+        {other === 'office' ? icons.home : icons.retail}
+        <span className="side-menu-label">{other === 'office' ? 'Start on Home' : 'Start on Retail'}</span>
       </button>
     </li>
   );

@@ -2,18 +2,16 @@ import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 import type { Me } from '../../api/client';
 import { endMainEntry, mainEntryPending } from '../../auth/session';
-import { PHONE } from '../../components/side-menu';
 import { showRetail } from './retail/permissions';
 
-// One address per shop (issue #969, ADR-132). The business's main address opens the layout that fits the screen and the job: the
-// phone layout (the shop's pages, /staff/retail) on a phone-width screen or for shop staff, the office layout (Home, /staff) on a
-// laptop for the owner, administrators and accountants. A link that names a layout always opens it: only the main address, the
-// end of a sign-in and the installed app's start are routed by this rule, never a /staff/... link. The person can switch by hand
-// from the menu; the choice is kept on this device and wins over the rule.
+// One address per shop (issue #969, ADR-132, as amended by ADR-233). The business's main address opens Home (/staff), or Retail
+// (/staff/retail) for a person who chose that in the menu on this device. A link that names a page always opens it: only the main
+// address, the end of a sign-in and the installed app's start follow this rule, never a /staff/... link. The two starts keep the names
+// they were stored under, `office` for Home and `phone` for Retail, so a choice made before stays.
 
 export type Layout = 'phone' | 'office';
 
-/** Where each layout starts. */
+/** The page each start opens. */
 export const LAYOUT_HOME: Record<Layout, '/staff/retail' | '/staff'> = { phone: '/staff/retail', office: '/staff' };
 
 /** The device's own choice of layout, from the menu's switch link, kept per person: `bms.layout.<user id>`. */
@@ -25,35 +23,17 @@ const keyOf = (userId: string | undefined): string | null => (userId ? `${LAYOUT
 /** The installed app's start (the manifest's start_url): the main address inside the app's scope. */
 export const APP_START = 'start=main';
 
-/** The roles whose work is the shop: sellers, storekeepers and purchasing (ADR-055). */
-const SHOP_ROLES = ['retail_sales', 'retail_storekeeper', 'retail_purchasing'];
-/** Given on top of a shop role, so it does not make an office person of a seller. */
-const SHOP_ADD_ONS = ['retail_till'];
-
 /**
- * True for shop staff: not the owner, with at least one shop role and no role beyond the shop's. An administrator, an accountant,
- * a manager or a supervisor who also sells is an office person and gets the layout that fits the screen.
+ * Where the main address opens (issue #1511, ADR-233): on Home, for everyone and on every screen, since Home is today's work. Only the
+ * person's own choice on this device (Start on Retail in the menu) opens Retail, and only where there is a shop.
  */
-export function isShopStaff(me: Pick<Me, 'is_owner' | 'roles'>): boolean {
-  if (me.is_owner === true) return false;
-  const keys = (me.roles ?? []).map((r) => r.role_key ?? '');
-  return keys.some((k) => SHOP_ROLES.includes(k)) && keys.every((k) => SHOP_ROLES.includes(k) || SHOP_ADD_ONS.includes(k));
-}
-
-/**
- * The layout the main address opens. Without the shop there is no phone layout to open. Then the device's own choice, then shop
- * staff always the phone layout, then the screen: phone width (below 720px) the phone layout, else the office layout.
- */
-export function chooseLayout(me: Me, { phone, saved }: { phone: boolean; saved: Layout | null }): Layout {
-  if (!showRetail(me)) return 'office';
-  if (saved) return saved;
-  if (isShopStaff(me)) return 'phone';
-  return phone ? 'phone' : 'office';
+export function chooseLayout(me: Me, saved: Layout | null): Layout {
+  return saved && showRetail(me) ? saved : 'office';
 }
 
 /**
  * The choice this person made on this device, or null when none is kept or storage is blocked. Kept per person, so an owner who
- * switches a shared shop laptop to the office view does not move the sellers who sign in on it.
+ * chooses to start on Retail on a shared shop laptop does not move the sellers who sign in on it.
  */
 export function savedLayout(userId: string | undefined): Layout | null {
   const key = keyOf(userId);
@@ -79,13 +59,7 @@ export function saveLayout(userId: string | undefined, layout: Layout): void {
 
 /** The layout the main address opens for this person on this device now. */
 export function currentLayout(me: Me): Layout {
-  const phone = typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia(PHONE).matches;
-  return chooseLayout(me, { phone, saved: savedLayout(me.user_id) });
-}
-
-/** The layout the page on screen belongs to: the shop's pages are the phone layout, every other staff page the office layout. */
-export function layoutOfPath(pathname: string): Layout {
-  return pathname === LAYOUT_HOME.phone || pathname.startsWith(`${LAYOUT_HOME.phone}/`) ? 'phone' : 'office';
+  return chooseLayout(me, savedLayout(me.user_id));
 }
 
 /**
