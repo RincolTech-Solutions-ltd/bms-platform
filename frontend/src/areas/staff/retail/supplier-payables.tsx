@@ -6,6 +6,7 @@ import { useAddressRecord } from '../../../app/back';
 import { ActionBar } from '../../../app/ui/ActionBar';
 import { Figures } from '../../../app/ui/Figures';
 import { Card, ListRow, RowList } from '../../../app/ui/ListRow';
+import { usePlace } from './cash-records';
 import { DrillTrail, useMissingChoice } from './drill-ui';
 import { AddButton, ScreenLink } from './screen-link';
 import { KeyFigure } from '../../../app/ui/KeyFigure';
@@ -36,7 +37,7 @@ function PayLink({ row }: { row: SupplierPayablesRow }) {
 }
 
 /** One supplier owed something, opened from its row: what is owed and how late it is, Pay in the bar, then the statement and the supplier. */
-function OneSupplier({ row, purchasing, onClose }: { row: SupplierPayablesRow; purchasing: boolean; onClose: () => void }) {
+function OneSupplier({ row, purchasing, details, onClose }: { row: SupplierPayablesRow; purchasing: boolean; /** The person may open the supplier's own page. */ details: boolean; onClose: () => void }) {
   const id = row.supplier_id ?? '';
   return (
     <>
@@ -47,7 +48,7 @@ function OneSupplier({ row, purchasing, onClose }: { row: SupplierPayablesRow; p
         <Card>
           <RowList label={`More about ${row.supplier_name ?? 'this supplier'}`}>
             <ListRow title="Statement" meta="Everything bought and paid" to={`/staff/retail/suppliers/${id}/statement`} />
-            <ListRow title="Phone and details" to={`/staff/retail/catalogue/suppliers/${id}`} />
+            {details && <ListRow title="Phone and details" to={`/staff/retail/catalogue/suppliers/${id}`} />}
           </RowList>
         </Card>
         <ActionBar><Link className="btn rt-primary" to="/staff/retail/supplier-payments/new" search={{ supplier: id } as never} aria-label={`Pay ${row.supplier_name}`}>Pay</Link></ActionBar>
@@ -89,7 +90,7 @@ function SupplierRows({ rows, purchasing, onWho }: { rows: SupplierPayablesRow[]
   );
 }
 
-interface Opened { who?: string | null; onWho?: (id: string) => void; onClose?: () => void }
+interface Opened { who?: string | null; details?: boolean; onWho?: (id: string) => void; onClose?: () => void }
 
 /** What every supplier is owed, first on the page: the sum, the shops it covers and the day. */
 function OwedInAll({ report }: { report: SupplierPayables }) {
@@ -101,10 +102,10 @@ function OwedInAll({ report }: { report: SupplierPayables }) {
 }
 
 /** Without the purchasing capability: the total first, then each supplier owed something as one row, which opens with Pay and Statement. */
-export function OwedList({ report, who = null, onWho, onClose = () => undefined }: { report: SupplierPayables } & Opened) {
+export function OwedList({ report, who = null, details = false, onWho, onClose = () => undefined }: { report: SupplierPayables } & Opened) {
   const suppliers = (report.suppliers ?? []).filter((r) => (r.owed_minor ?? 0) > 0);
   const one = who === null ? undefined : (report.suppliers ?? []).find((r) => r.supplier_id === who);
-  if (one) return <OneSupplier row={one} purchasing={false} onClose={onClose} />;
+  if (one) return <OneSupplier row={one} purchasing={false} details={details} onClose={onClose} />;
   return (
     <section aria-label={WORDS.whatIOweSuppliers} data-testid="payables-report" data-tour="payables-report">
       <OwedInAll report={report} />
@@ -118,11 +119,11 @@ export function OwedList({ report, who = null, onWho, onClose = () => undefined 
 }
 
 /** The report: a table on a wide screen, a row for each supplier on a phone. */
-export function PayablesReport({ report, phone = false, who = null, onWho, onClose = () => undefined }: { report: SupplierPayables; phone?: boolean } & Opened) {
+export function PayablesReport({ report, phone = false, who = null, details = false, onWho, onClose = () => undefined }: { report: SupplierPayables; phone?: boolean } & Opened) {
   const suppliers = report.suppliers ?? [];
   const totals = report.totals ?? {};
   const one = phone && who !== null ? suppliers.find((r) => r.supplier_id === who) : undefined;
-  if (one) return <OneSupplier row={one} purchasing onClose={onClose} />;
+  if (one) return <OneSupplier row={one} purchasing details={details} onClose={onClose} />;
   return (
     <section aria-label="What you owe suppliers" data-testid="payables-report" data-tour="payables-report">
       <OwedInAll report={report} />
@@ -180,7 +181,8 @@ export function SupplierPayablesPage() {
   const [who, openWho, closeWho] = useAddressRecord('who');
   const inOne = who !== null && (phone || !purchasing) && (report.data?.suppliers ?? []).some((r) => r.supplier_id === who);
   useMissingChoice(who !== null && !inOne, { settled: report.data !== undefined && !report.isFetching, fetchNextPage: () => undefined }, closeWho);
-  const opened = { who, onWho: openWho, onClose: closeWho };
+  const place = usePlace(who ?? '');
+  const opened = { who, details: canUse(me, 'suppliers'), onWho: (id: string) => { place.leave(); openWho(id); }, onClose: closeWho };
   return (
     <Gate screen="supplierPayables" title={WORDS.whatIOweSuppliers}>
       <ExportButton exportKey="retail.export.supplier_payables" what="what you owe each supplier" params={{}} />

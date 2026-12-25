@@ -159,7 +159,7 @@ describe.each([[390, 844], [1366, 768], [1920, 1080]])('the main button at %s by
 describe.each([[412, 915], [360, 760]])('amounts of the other screens at %s by %s', (width, height) => {
   it.each(['evening', 'collect', 'control', 'evaluation', 'owe', 'oweLate', 'shop', 'home', 'lending', 'margins', 'prices', 'returns', 'statement', 'products'])('%s keeps every amount whole', async (name) => {
     const page = await browser.newPage({ viewport: { width, height }, hasTouch: true, isMobile: true });
-    await openLayout(page, `layout/totals-scope.html?page=${name}`, page.locator('main .amount, main .num'));
+    await openLayout(page, `layout/totals-scope.html?page=${name}`, page.locator('main .amount, main .num, main .list-row-amount'));
     // The app's own font, not the wider one drawn while it loads.
     await settle(page.locator('main'));
     const r = await offenders(page);

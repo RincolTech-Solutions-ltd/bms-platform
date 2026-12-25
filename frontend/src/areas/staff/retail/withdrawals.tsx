@@ -95,6 +95,7 @@ export function WithdrawalRecords({ onVoided }: { onVoided?: (message: string) =
         query={query}
         days={days}
         list="withdrawals"
+        scope={scope}
         what="withdrawal"
         totalWord="Withdrawn"
         empty="No cash withdrawn in these days."

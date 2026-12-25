@@ -294,13 +294,14 @@ export function SavingsRecords({ onVoided }: { onVoided?: (message: string) => v
         query={query}
         days={days}
         list="savings"
+        scope={scope}
         what="savings record"
         totalWord="Saved"
         empty="No savings recorded in these days."
         exporting={cashExport('retail.export.savings', 'the savings on screen', scope)}
         figures={{ amount: (r) => r.amount_minor }}
         words={(row) => ({
-          title: 'Savings set aside', about: [`sold ${money(row.total_sold_minor ?? 0)}`, row.by_name && `by ${row.by_name}`],
+          title: 'Savings set aside', about: [`sold ${money(row.total_sold_minor ?? 0)}`],
           tag: row.overwritten === true ? 'Amount changed' : undefined,
         })}
         facts={(row) => [

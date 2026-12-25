@@ -1,7 +1,7 @@
 import { HowPaid } from '../../../app/ui/HowPaid';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute, useRouter } from '@tanstack/react-router';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { ChoicePicker } from '../../../app/ui/ChoicePicker';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
@@ -29,7 +29,7 @@ import { PartyPicker, useCashParties } from './party-picker';
 import { CASHBOOK_READ, EXPENSE_RECORD, PROFIT, WITHDRAWAL_RECORD, holds, holdsAt, needsOf, TILL } from './permissions';
 import { AddButton, ScreenLink } from './screen-link';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
-import { useAddressText } from '../../../app/back';
+import { hasEarlierStep, readParam, useAddressText, useAddressValue, writeParams } from '../../../app/back';
 import { sayDone, useToast } from './toast';
 import { BranchRequired, Gate, Problem, WaitingForApproval, money, useBranchName, useSingleBranch, buttonAmount } from './ui';
 import { showDate } from './transfers';
@@ -245,14 +245,14 @@ export function editExpenseSearch(row: Pick<Expense, 'id' | 'branch_id' | 'busin
 
 /**
  * The expense form filled in with `row` (issue #830), on the form page since issue #1142: saving voids the old one and saves the
- * new one naming it, in one call; `onDone` then leaves the page. Cancel leaves it too, changing nothing.
+ * new one naming it, in one call; `onDone` then leaves the page, given the new one. Cancel leaves it too, changing nothing.
  */
-export function EditExpense({ row, onDone }: { row: Expense; onDone: () => void }) {
+export function EditExpense({ row, onDone }: { row: Expense; onDone: (saved?: Expense) => void }) {
   const landsOn = voidLandsOn(row.void_lands_on, row.business_date, row.paid_from);
   return (
     <>
       {landsOn && <p className="hint" data-testid="edit-expense-lands-on">Saving deletes the old expense. {landsOn}</p>}
-      <ExpenseForm branchId={row.branch_id ?? ''} replaces={row} onSaved={onDone} onWaiting={onDone} onCancel={onDone} />
+      <ExpenseForm branchId={row.branch_id ?? ''} replaces={row} onSaved={onDone} onWaiting={() => onDone()} onCancel={() => onDone()} />
     </>
   );
 }
@@ -331,6 +331,7 @@ function ExpenseTree({ days, scope, list, report, onVoided }: { days: ReportDays
       ownDays={report}
       report={report}
       list={list}
+      scope={scope}
       what="expense"
       totalWord="Spent"
       empty="No expenses recorded in these days."
@@ -369,11 +370,17 @@ function ExpenseTree({ days, scope, list, report, onVoided }: { days: ReportDays
 
 export function ExpenseRecords({ onVoided }: { onVoided?: (message: string) => void }) {
   const pickerScope = useReadScope();
-  // Issue #1001: Savings links here with ?day=YYYY-MM-DD&branch=<shop> to show that shop's expenses for that day.
-  const address = useRouter({ warn: false })?.state.location.search as { day?: string; branch?: string } | undefined;
-  const day = address?.day;
-  const scope = address?.branch && day ? [address.branch] : pickerScope;
-  const days = useCashDays('expenses', day !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : undefined);
+  const chosen = pickerScope?.[0] ?? '';
+  // Issue #1001: Savings links here with ?day=YYYY-MM-DD&branch=<shop> to show that shop's expenses for that day. The link's shop stands
+  // until the person chooses at the top; it is then taken out of the address, so Back from a record keeps the choice.
+  const [linked, setLinked] = useAddressValue('branch', '', (b) => b || null, (raw) => raw, false);
+  const [arrived] = useState(chosen);
+  const follows = linked === '' || chosen !== arrived;
+  useEffect(() => {
+    if (follows) setLinked('');
+  });
+  const scope = follows ? pickerScope : [linked];
+  const days = useCashDays('expenses');
   return (
     <section aria-label="Expense records" data-tour="expense-records">
       <ExpenseTree days={days} scope={scope} list="expenses" onVoided={onVoided} />
@@ -419,8 +426,19 @@ export function RecordExpenseScreen() {
   );
 }
 
+/**
+ * A saved edit goes back one step, to the old expense it was opened from, which the server has just voided: the new one opens in its
+ * place there, so the person sees what was saved.
+ */
+function openInPlaceOf(old: Expense, saved: Expense): void {
+  if (!hasEarlierStep()) return;
+  window.addEventListener('popstate', () => {
+    if (readParam('record') === old.id) writeParams({ record: saved.id ?? null, ...(saved.business_date === old.business_date ? {} : { on: null }) }, false);
+  }, { once: true });
+}
+
 /** The expense named in the address: the record Edit handed over, else looked up again among its shop's expenses of its day. */
-export function EditFromAddress({ id, day, branch, onDone }: { id: string; day?: string; branch?: string; onDone?: () => void }) {
+export function EditFromAddress({ id, day, branch, onDone }: { id: string; day?: string; branch?: string; onDone?: (saved?: Expense) => void }) {
   const leave = useLeave('/staff/retail/expenses');
   const found = useQuery({
     queryKey: ['retail', 'expense-to-edit', id],
@@ -438,7 +456,14 @@ export function EditFromAddress({ id, day, branch, onDone }: { id: string; day?:
   if (first.current === undefined && found.data) first.current = found.data;
   const row = first.current;
   if (row?.voided) return <p className="empty-state">This expense was deleted, so it cannot be changed.</p>;
-  if (row) return <EditExpense row={row} onDone={onDone ?? leave} />;
+  if (row) {
+    return (
+      <EditExpense row={row} onDone={onDone ?? ((saved) => {
+        if (saved?.id) openInPlaceOf(row, saved);
+        leave();
+      })} />
+    );
+  }
   if (!day || found.isError) return <Problem error={found.error ?? new Error('Open the expense again from the expense records, then tap Edit.')} />;
   return <p className="loading">Loading</p>;
 }

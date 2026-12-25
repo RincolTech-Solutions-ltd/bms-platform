@@ -18,7 +18,7 @@ import { asOf } from '../covers-words';
 import { useStaff } from '../context';
 import { amountOrNull, dateFields, enteredBy, voidOffered } from './cash-state';
 import { cashExport, DateField, ImportedBadge, Saved, VoidRow, useEntryDate, useLeftBox, useLeave, useMayVoid, useReadScope, useSavedFor } from './cash-ui';
-import { CashRecords, useCashDays } from './cash-records';
+import { CashRecords, useCashDays, usePlace } from './cash-records';
 import { DrillTrail, useMissingChoice } from './drill-ui';
 import { dayName } from './sales-days-state';
 import { forgetDraft, restoredDraft, usePersistedDraft } from './idempotency';
@@ -319,6 +319,7 @@ export function RepaymentList({ onOpen }: { onOpen: (id: string) => void }) {
       query={query}
       days={days}
       list="repayments"
+      scope={scope}
       what="repayment"
       totalWord="Repaid"
       empty="Nothing repaid in these days."
@@ -351,6 +352,7 @@ function StillOwing({ onOpen }: { onOpen: (id: string) => void }) {
     <CashRecords
       query={useOwing()}
       list="advances"
+      scope={scope}
       what="advance"
       totalWord="Still owed to you"
       empty="No advance has a balance."
@@ -381,6 +383,7 @@ export function AllAdvances({ onOpen, onOwing }: { onOpen: (id: string) => void;
         query={query}
         days={days}
         list="advances"
+        scope={scope}
         what="advance"
         totalWord="Advanced"
         empty="No advances recorded in these days."
@@ -446,8 +449,10 @@ export function AdvanceDetailView({ advance, contact, onVoided }: { advance: Adv
   return (
     <section aria-label="Advance" className="sale-detail">
       <KeyFigure
-        label={(advance.balance_minor ?? 0) > 0 ? `${advance.party_name ?? 'This person'} still owes` : 'Fully repaid'} covers="one record" value={money(advance.balance_minor ?? 0)}
-        note={`${money(advance.repaid_minor ?? 0)} repaid of ${money(advance.principal_minor ?? 0)}`}
+        // The server sends a balance for a voided advance too, but nobody owes it.
+        label={advance.voided ? 'Advanced, then voided' : (advance.balance_minor ?? 0) > 0 ? `${advance.party_name ?? 'This person'} still owes` : 'Fully repaid'}
+        covers="one record" value={money((advance.voided ? advance.principal_minor : advance.balance_minor) ?? 0)}
+        note={advance.voided ? 'Nothing is owed on it' : `${money(advance.repaid_minor ?? 0)} repaid of ${money(advance.principal_minor ?? 0)}`}
       />
       {(advance.voided || advance.historical) && (
         <p className="hint">
@@ -541,7 +546,7 @@ export function OutstandingView({ report, onWho }: { report: AdvanceReport; onWh
           {people.map((p) => (
             <ListRow
               key={p.party_id} title={p.party_name} amount={money(p.balance_minor ?? 0)}
-              meta={`${advancesWord(p.count)}${p.oldest_advance_date ? `, the oldest from ${shortRange(p.oldest_advance_date, p.oldest_advance_date, today)}` : ''}`}
+              meta={`${advancesWord(p.count)}${p.oldest_advance_date ? `, since ${shortRange(p.oldest_advance_date, p.oldest_advance_date, today)}` : ''}`}
               onClick={onWho && (() => onWho(p.party_id ?? ''))}
             />
           ))}
@@ -579,6 +584,7 @@ function Outstanding({ onOpen }: { onOpen: (id: string) => void }) {
   const scope = useReadScope();
   const report = useQuery({ queryKey: ['retail', 'advances-report', scope], queryFn: () => retail.advancesReport({ branchIds: scope }) });
   const [who, openWho, closeWho] = useAddressRecord('who');
+  const place = usePlace(who ?? '');
   const advances = useOwing(who !== null);
   const contactOf = usePartyContact();
   const person = who === null ? undefined : report.data?.items?.find((p) => p.party_id === who);
@@ -588,7 +594,7 @@ function Outstanding({ onOpen }: { onOpen: (id: string) => void }) {
       {who !== null && <DrillTrail crumbs={[{ key: who, label: person?.party_name ?? 'Person' }]} onRoot={closeWho} onJump={() => undefined} backButton={false} />}
       {report.isError && <Problem error={report.error} />}
       {(report.isPending || (who !== null && report.data && !person)) && <p className="loading">Loading</p>}
-      {report.data && who === null && <OutstandingView report={report.data} onWho={openWho} />}
+      {report.data && who === null && <OutstandingView report={report.data} onWho={(id) => { place.leave(); openWho(id); }} />}
       {person && <PersonOwes person={person} contact={contactOf(person.party_id)} advances={advances} onOpen={onOpen} />}
     </section>
   );
@@ -612,12 +618,14 @@ export function AdvancesScreen() {
     if (askedFor) go(askedFor, {}, true);
   }, [askedFor, go]);
   const [open, openAdvance, closeAdvance] = useAddressRecord('advance');
+  // Kept here: the list is off the page while an advance is open.
+  const place = usePlace(open ?? '');
   const { show, toast } = useToast();
   return (
     <Gate screen="advances" title="Advances">
       <div data-tour="advance-body">
         {canRead
-          ? (open ? <AdvanceDetail id={open} onClose={closeAdvance} onVoided={(text) => show(text, 'success')} /> : <AdvanceList onOpen={openAdvance} />)
+          ? (open ? <AdvanceDetail id={open} onClose={closeAdvance} onVoided={(text) => show(text, 'success')} /> : <AdvanceList onOpen={(id) => { place.leave(); openAdvance(id); }} />)
           : <p className="empty-state">The list of advances needs access to the cash book. You can still record here.</p>}
       </div>
       {/* Repay is on an advance's page; whoever cannot get there that way (no list without the cash book, ADR-154's offline

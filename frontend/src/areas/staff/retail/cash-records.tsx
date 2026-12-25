@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { useAddressRecord, useAddressText, currentDrill, writeParams, DRILL_PARAM } from '../../../app/back';
+import { useAddressRecord, useAddressText, useAddressValue, currentDrill, stepKey, writeParams, DRILL_PARAM } from '../../../app/back';
 import { EmptyState } from '../../../app/ui/EmptyState';
 import { ExportButton } from '../../../app/ui/ExportButton';
 import { Figures, type FigurePair } from '../../../app/ui/Figures';
@@ -10,6 +10,7 @@ import { PageDays, shortRange } from '../../../app/ui/ReportHead';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 import { useStaff } from '../context';
 import { Covers } from '../covers';
+import { allPlaces } from '../page-scope';
 import { allCashGroup, cashGroups, clockTime, enteredBy, recordsWord, rowsIn, type CashFigures, type CashGroup } from './cash-state';
 import { ImportedBadge, RecordsByShop, type RecordLike } from './cash-ui';
 import { DrillTrail, useMissingChoice } from './drill-ui';
@@ -17,7 +18,8 @@ import { ListGroupBy, type ListExport } from './list-chain';
 import { CASH_NAMES, CASH_ORDER, cashLevelsFor, listUser, readChainOf, writeChainOf, type CashLevel, type CashList } from './list-chain-state';
 import { keep, readKept, useAddressReportDays, type ReportDays } from './remembered';
 import { dayName, whenWords } from './sales-days-state';
-import { Problem, money, useBranchName, useBranchView } from './ui';
+import { CASHBOOK_READ } from './permissions';
+import { Problem, money, useBranchName } from './ui';
 import { showDate } from './transfers';
 
 // The cash lists (issue #1513, ADR-228): Banking, Expenses, Shop savings, Cash withdrawals and Advances each open on what the days come to,
@@ -48,6 +50,8 @@ export interface CashRecordsProps<T extends RecordLike> {
   /** The page draws the days button itself (the report, with its Totals beside it). */
   ownDays?: boolean;
   list: CashList;
+  /** The shops the records were read from, as sent with the read; none listed is every shop the person may read. */
+  scope: string[] | undefined;
   /** One record in words: "expense", "banking record". */
   what: string;
   /** What the amount is, before the days: "Spent" this month. */
@@ -74,26 +78,21 @@ export interface CashRecordsProps<T extends RecordLike> {
   tour?: string;
 }
 
-/** The days of a cash list, the last 30 to start with, remembered by name (issue #1509). `day`: a link that names one day. */
-export function useCashDays(list: string, day?: string): ReportDays {
+/**
+ * The days of a cash list, the last 30 to start with, remembered by name (issue #1509). A link may name one day (`?day=`); days chosen
+ * afterwards take its place in the address too, so they stand when the person comes back from a record or a form.
+ */
+export function useCashDays(list: string): ReportDays {
   const kept = useAddressReportDays(list, 'Last 30 days');
-  const [left, setLeft] = useState<string>();
-  const linked = day !== undefined && day !== left;
+  const [day, setDay] = useAddressValue('day', '', (d) => d || null, (raw) => (/^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : undefined), false);
   return {
     ...kept,
-    ...(linked ? { from: day, to: day, name: undefined } : {}),
+    ...(day ? { from: day, to: day, name: undefined } : {}),
     set: (range, name) => {
-      setLeft(day);
       kept.set(range, name);
+      setDay('');
     },
   };
-}
-
-/** Where the records are from, for the line over their total: the server names no shops for a plain list, so its own rows do. */
-export function shopsOf(rows: readonly { branch_id?: string }[], chosen: string | null, nameOf: (id: string | undefined) => string): string | undefined {
-  const shops = new Set(rows.map((r) => r.branch_id));
-  if (chosen) return nameOf(chosen);
-  return shops.size === 0 ? undefined : shops.size === 1 ? nameOf([...shops][0]) : `${shops.size} shops`;
 }
 
 export function CashRecords<T extends RecordLike>(props: CashRecordsProps<T>) {
@@ -102,7 +101,8 @@ export function CashRecords<T extends RecordLike>(props: CashRecordsProps<T>) {
   const user = listUser(me);
   const today = useBusinessToday();
   const nameOf = useBranchName();
-  const { branchId } = useBranchView();
+  // The one shop that was read, never the one chosen at the top: a link may name another (Savings to its day's expenses).
+  const branchId = props.scope?.length === 1 ? props.scope[0]! : null;
   const known = props.known ?? cashLevelsFor(list, me.is_owner === true, levels);
   const [opening] = useState<'days' | 'levels'>(() => (currentDrill().size > 0 || readKept(user, `${list}.by`) === 'levels' ? 'levels' : 'days'));
   const [by, setBy] = useAddressText<'days' | 'levels'>('by', opening, (raw) => raw === 'days' || raw === 'levels', true, false, 'days');
@@ -151,7 +151,8 @@ export function CashRecords<T extends RecordLike>(props: CashRecordsProps<T>) {
   const rowOf = (row: T, head: 'day' | 'dated' | 'plain' = 'plain') => {
     const w = words(row);
     const day = row.business_date ?? '';
-    const about = [head === 'day' && w.title, head === 'dated' && shortRange(day, day, today), ...(w.about ?? []), shops && nameOf(row.branch_id), row.historical && 'from the old app'].filter(Boolean).join(', ');
+    // A day's row says the day and what it was; the rest is in the record, so the row stays low.
+    const about = [head === 'day' && w.title, head === 'dated' && shortRange(day, day, today), ...(head === 'day' ? [] : w.about ?? []), shops && nameOf(row.branch_id), row.historical && 'from the old app'].filter(Boolean).join(', ');
     const amount = w.amountMinor ?? figures.amount?.(row);
     return (
       <ListRow
@@ -177,7 +178,7 @@ export function CashRecords<T extends RecordLike>(props: CashRecordsProps<T>) {
         {daysButton}
         {failed}
         <RecordsByShop
-          rows={all} empty={empty} what={what} list={list} levels={levels} known={props.known} figures={figures} totalWord={totalWord} range={range} fromTop={report} exporting={exporting}
+          rows={all} empty={empty} what={what} list={list} levels={levels} known={props.known} figures={owing ? { ...figures, amount: figures.owed, owed: undefined } : figures} totalWord={totalWord} range={range} fromTop={report} exporting={exporting}
           first={report ? undefined : first} renderRow={(row) => rowOf(row, 'dated')}
         />
       </>
@@ -221,10 +222,12 @@ export function CashRecords<T extends RecordLike>(props: CashRecordsProps<T>) {
   else if (owing) body = <Card><RowList label={`Each ${what}`}>{[...rows].sort((a, b) => (figures.owed?.(b) ?? 0) - (figures.owed?.(a) ?? 0)).map((r) => rowOf(r, 'dated'))}</RowList></Card>;
   else if (on) body = groups.filter((g) => g.key === on).map((g) => <div key={g.key}>{dayCard(g, true)}</div>);
   else {
+    // A newest day of one record is a row like the others, not a card of its own.
+    const single = rowsIn(rows, { from: groups[0]!.key, to: groups[0]!.key }).length === 1;
     body = (
       <>
-        {dayCard(groups[0]!, false)}
-        {groups.length > 1 && <Card><RowList label="Earlier days">{groups.slice(1).map(dayRow)}</RowList></Card>}
+        {single ? null : dayCard(groups[0]!, false)}
+        {(single || groups.length > 1) && <Card><RowList label={single ? 'Days' : 'Earlier days'}>{(single ? groups : groups.slice(1)).map(dayRow)}</RowList></Card>}
       </>
     );
   }
@@ -262,7 +265,7 @@ export function CashRecords<T extends RecordLike>(props: CashRecordsProps<T>) {
       <KeyFigure
         tour={tour && `${tour}-total`}
         label={owing || !days ? totalWord : `${totalWord} ${whenWords(days.from, days.to, on ?? '', today)}`}
-        covers={<Covers place={shopsOf(rows, branchId, nameOf)} />}
+        covers={<Covers place={branchId ? nameOf(branchId) : allPlaces(me, CASHBOOK_READ)} />}
         value={amount === undefined ? recordsWord(total.count, what) : money(amount)}
         note={amount === undefined ? note.split(', ').slice(1).join(', ') || undefined : note}
       />
@@ -286,7 +289,7 @@ function CashRecordView<T extends RecordLike>({ row, what, totalWord, figures, w
   return (
     <section ref={top} tabIndex={-1} aria-label={what.charAt(0).toUpperCase() + what.slice(1)} className="sale-detail" data-testid="cash-record">
       <KeyFigure
-        label={totalWord} covers="one record" value={amount === undefined ? 'Recorded' : money(amount)}
+        label={row.voided ? `${totalWord}, then voided` : totalWord} covers="one record" value={amount === undefined ? 'Recorded' : money(amount)}
         note={[w.title, day && shortRange(day, day, today)].filter(Boolean).join(', ')}
       />
       {(row.voided || row.historical) && (
@@ -308,15 +311,18 @@ function CashRecordView<T extends RecordLike>({ row, what, totalWord, figures, w
   );
 }
 
-/** A record opens at its top, and the list comes back where it was left. */
-function usePlace(now: string): { leave: () => void } {
-  const left = useRef(new Map<string, number>());
+/** How far down each list was left, by its step of the history: kept while the list is off the page (an advance opened from it). */
+const left = new Map<string, number>();
+const step = () => stepKey(window.history.state) ?? '';
+
+/** What `now` names opens at its top, and going back finds the list where it was left. */
+export function usePlace(now: string): { leave: () => void } {
   const was = useRef(now);
   useLayoutEffect(() => {
     if (was.current === now) return;
     was.current = now;
-    document.documentElement.scrollTop = left.current.get(now) ?? 0;
-    left.current.delete(now);
+    document.documentElement.scrollTop = left.get(step()) ?? 0;
+    left.delete(step());
   }, [now]);
-  return { leave: () => void left.current.set(now, document.documentElement.scrollTop) };
+  return { leave: () => void left.set(step(), document.documentElement.scrollTop) };
 }

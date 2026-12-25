@@ -157,6 +157,11 @@ describe('what I owe suppliers', () => {
     expect(within(first).getByRole('link', { name: 'Pay Test Supplier 01' }).className).toContain('btn');
     expect(within(first).getByRole('link', { name: /^Statement/ }).getAttribute('href')).toBe('/staff/retail/suppliers/s1/statement');
     expect(screen.queryByText(/days late|invoiced/)).toBeNull();
+    // The supplier's own page is offered only to who may open it (review of #1560).
+    expect(screen.queryByRole('link', { name: /^Phone and details/ })).toBeNull();
+    cleanup();
+    render(<OwedList report={report} who="s1" details />);
+    expect(screen.getByRole('link', { name: /^Phone and details/ }).getAttribute('href')).toBe('/staff/retail/catalogue/suppliers/s1');
   });
 
   it('says so when no supplier is owed anything', () => {

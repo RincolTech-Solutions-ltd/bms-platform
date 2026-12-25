@@ -161,13 +161,14 @@ export function BankingRecords({ onVoided }: { onVoided?: (message: string) => v
         query={query}
         days={days}
         list="bankings"
+        scope={scope}
         what="banking record"
         totalWord="Banked"
         empty="Nothing banked in these days."
         exporting={cashExport('retail.export.banking', 'the bankings on screen', scope)}
         figures={{ amount: (r) => r.amount_minor }}
         words={(row) => ({
-          title: row.reference ? `Reference ${row.reference}` : 'Cash banked', about: [clockTime(row.banked_at), row.by_name && `by ${row.by_name}`],
+          title: row.reference ? `Reference ${row.reference}` : 'Cash banked', about: [clockTime(row.banked_at)],
           tag: { shortfall: 'Less than expected', surplus: 'More than expected', ok: 'As expected', not_banked: undefined }[row.flag as BankingFlag], act: row.flag === 'shortfall' || row.flag === 'surplus',
         })}
         facts={(row) => [

@@ -163,7 +163,7 @@ describe('expense records, report and lists', () => {
     // RetailCashbookExpensesIT.aSwitchedOffBeneficiaryStillNamesTheExpenseItWasRecordedAgainst (EXPENSE_SELECT has no
     // active filter), which this frontend test cannot exercise on its own.
     const client = new QueryClient();
-    client.setQueryData(['retail', 'expenses', [branch], daysBefore(today, 29), today], [rows[0]!]);
+    client.setQueryData(['retail', 'expenses', [branch], daysBefore(today, 29), today], [rows[0]!, { ...rows[0]!, id: 'x-same-day' }]);
     client.setQueryData(['retail', 'cash-parties'], [{ id: 'p-vendor-01', name: 'Test Vendor 01', kind: 'supplier', active: false }]);
     const out = page('admin', <ExpenseRecords />, client);
     expect(out).toContain('Transport, for Test Vendor 01');

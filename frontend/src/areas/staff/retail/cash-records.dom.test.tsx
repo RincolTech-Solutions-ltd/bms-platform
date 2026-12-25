@@ -1,15 +1,17 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterContextProvider, createMemoryHistory, createRootRoute, createRouter } from '@tanstack/react-router';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from '../../../api/client';
 import { businessToday, daysBefore, retail, type Advance, type Banking, type Expense } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
 import { StaffContext } from '../context';
-import { AdvancesScreen } from './advances';
+import { ALL_BRANCHES } from '../../../auth/branch';
+import { AdvanceDetailView, AdvancesScreen } from './advances';
 import { BankingRecords } from './banking';
+import { useCashDays } from './cash-records';
 import { ExpenseRecords } from './expenses';
 import { dayName } from './sales-days-state';
 
@@ -122,12 +124,63 @@ describe('a cash list', () => {
   it('shows the days a link names, and an expense opens with Edit and Delete at its end', () => {
     const expense: Expense = { id: 'e1', branch_id: branch, business_date: back(40), amount_minor: 4000, category_name: 'Transport', item_name: 'Fuel', party_name: 'Test Vendor 01', explanation: 'To the bank', paid_from: 'savings', voided: false };
     draw(<ExpenseRecords />, (c) => c.setQueryData(['retail', 'expenses', [branch], back(40), back(40)], [expense]), me, `/staff/retail/expenses?day=${back(40)}&branch=${branch}`);
-    const row = screen.getByRole('button', { name: /^Fuel Transport, for Test Vendor 01 UGX 4,000 from savings/ });
+    const row = screen.getByRole('button', { name: /Fuel UGX 4,000 from savings$/ });
     fireEvent.click(row);
     const record = screen.getByTestId('cash-record');
+    expect(record.textContent).toContain('ForTest Vendor 01');
     expect(record.textContent).toContain('ExplanationTo the bank');
     expect(within(record).getByRole('button', { name: 'Edit this expense' })).toBeTruthy();
     expect(within(record).getByRole('button', { name: 'Delete this expense' }).getAttribute('aria-expanded')).toBe('false');
+  });
+
+  // Review of #1560: the total named the shop chosen at the top while the rows were those of the link's shop.
+  it('names the shop a link names over its figures, until another shop is chosen at the top', async () => {
+    const [a, b] = (me.branches ?? []).map((x) => ({ id: x.id ?? '', name: x.name ?? '' }));
+    if (!a || !b) throw new Error('the fabricated session has two shops');
+    const spent = (id: string, shop: string, amount: number): Expense => ({ id, branch_id: shop, business_date: today, amount_minor: amount, item_name: 'Fuel', voided: false });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    client.setQueryData(['retail', 'expenses', [a.id], today, today], [spent('e1', a.id, 4000)]);
+    client.setQueryData(['retail', 'expenses', [b.id], today, today], [spent('e2', b.id, 9000)]);
+    const path = `/staff/retail/expenses?day=${today}&branch=${a.id}`;
+    window.history.replaceState(null, '', path);
+    const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory({ initialEntries: [path] }) });
+    const at = (shop: string) => (
+      <RouterContextProvider router={router}>
+        <QueryClientProvider client={client}><StaffContext.Provider value={{ me, branch: shop }}><ExpenseRecords /></StaffContext.Provider></QueryClientProvider>
+      </RouterContextProvider>
+    );
+    const { rerender } = render(at(ALL_BRANCHES));
+    expect(figure()).toContain('UGX 4,000');
+    expect(figure()).toContain(a.name);
+    expect(figure()).not.toContain('All shops');
+    rerender(at(b.id));
+    await waitFor(() => expect(figure()).toContain('UGX 9,000'));
+    expect(figure()).toContain(b.name);
+    expect(figure()).not.toContain(a.name);
+    expect(new URLSearchParams(window.location.search).has('branch')).toBe(false);
+  });
+
+  it('keeps the days chosen on a list a link opened on one day, also after a form took its place', () => {
+    let days: ReturnType<typeof useCashDays> | undefined;
+    const Days = () => {
+      days = useCashDays('expenses');
+      return null;
+    };
+    draw(<Days />, () => undefined, me, `/staff/retail/expenses?day=${back(3)}`);
+    expect(days?.from).toBe(back(3));
+    act(() => days?.set({ from: back(9), to: back(5) }));
+    expect([days?.from, days?.to]).toEqual([back(9), back(5)]);
+    const kept = window.location.search;
+    cleanup();
+    draw(<Days />, () => undefined, me, `/staff/retail/expenses${kept}`);
+    expect([days?.from, days?.to]).toEqual([back(9), back(5)]);
+  });
+
+  it('says every shop was read when every shop is shown, though only one has a record', () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    client.setQueryData(['retail', 'bankings', undefined, from, today], bankings);
+    render(<QueryClientProvider client={client}><StaffContext.Provider value={{ me, branch: ALL_BRANCHES }}><BankingRecords /></StaffContext.Provider></QueryClientProvider>);
+    expect(document.querySelector('.key-figure .covers')?.textContent).toBe('All shops');
   });
 });
 
@@ -169,5 +222,37 @@ describe('Advances', () => {
     fireEvent.click(screen.getByRole('button', { name: /^1 advance from other days still owes .*UGX 9,000/ }));
     expect(screen.getByRole('radio', { name: 'Still owing' }).getAttribute('aria-checked')).toBe('true');
     expect(screen.getByRole('list', { name: 'Each advance' })).toBeTruthy();
+  });
+
+  // Review of #1560: a group showed what was advanced under "Still owed to you".
+  it('adds up what is still owed in the groups of Still owing, never what was advanced', () => {
+    draw(<AdvancesScreen />, seed, me, `/staff/retail/advances?tab=owing&by=levels&drill=${encodeURIComponent('[]')}`);
+    const drawn = [...document.querySelectorAll('.rt-drill-list .list-row')];
+    const groups = drawn.map((r) => r.textContent ?? '');
+    expect(groups.length).toBeGreaterThan(0);
+    // The amount at the end of the row, the big one, never one named in the line under its title.
+    const amounts = drawn.filter((r) => !r.textContent?.startsWith('All')).map((r) => Number((r.querySelector('.list-row-amount')?.textContent ?? '').replace(/\D/g, '')));
+    // 4,000, 9,000 and 1,000 still owed; 27,000 was advanced.
+    expect(amounts.reduce((n, m) => n + m, 0)).toBe(14000);
+    expect(groups.every((t) => t.includes('Still owed to you in'))).toBe(true);
+  });
+
+  // Review of #1560: the server sends principal less repaid as the balance of a voided advance too.
+  it('says nothing is owed on a voided advance', () => {
+    const gone = advance('a9', 'ADV-000009', today, 9000, 'p1', { voided: true, void_reason: 'Entered twice' });
+    draw(<AdvanceDetailView advance={gone} />, seed, me, '/staff/retail/advances');
+    expect(figure()).toMatch(/Advanced, then voided.*UGX 9,000.*Nothing is owed on it/);
+    expect(figure()).not.toContain('still owes');
+  });
+
+  it('comes back to the place in the list an advance was opened from', async () => {
+    draw(<AdvancesScreen />, (c) => { seed(c); c.setQueryData(['retail', 'advance', 'a2'], open[1]); }, me, '/staff/retail/advances?tab=owing');
+    document.documentElement.scrollTop = 640;
+    fireEvent.click(screen.getByRole('button', { name: /ADV-000002/ }));
+    expect(screen.getByRole('region', { name: 'Advance' })).toBeTruthy();
+    expect(document.documentElement.scrollTop).toBe(0);
+    act(() => window.history.back());
+    await screen.findByRole('list', { name: 'Each advance' });
+    expect(document.documentElement.scrollTop).toBe(640);
   });
 });

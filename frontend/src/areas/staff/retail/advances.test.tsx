@@ -149,7 +149,7 @@ describe('advance list, detail and outstanding report', () => {
     const report: AdvanceReport = { balance_minor: 400000, items: [{ party_id: 'p1', party_name: 'Test Owner 01', count: 2, principal_minor: 600000, repaid_minor: 200000, balance_minor: 400000, oldest_advance_date: '2026-09-01' }] };
     const out = page('admin', <OutstandingView report={report} />);
     expect(out).toContain('Test Owner 01');
-    expect(out).toContain('2 advances, the oldest from 1 Sep');
+    expect(out).toContain('2 advances, since 1 Sep');
     expect(out).toMatch(/Still owed to you.*UGX 400,000.*1 person or company, whatever the day/);
     expect(page('admin', <OutstandingView report={{ items: [] }} />)).toContain('No advance has a balance');
   });

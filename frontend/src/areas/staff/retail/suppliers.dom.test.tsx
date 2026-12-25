@@ -204,7 +204,7 @@ describe('the supplier list', () => {
     ));
     wrap(<SuppliersPage />);
     const card = (await screen.findByText('Test Supplier 01')).closest('li') as HTMLElement;
-    expect(within(card).getByText('Wholesaler, last delivery 30 Oct 2026')).toBeTruthy();
+    expect(within(card).getByText(/^Wholesaler, last delivery 30 Oct/)).toBeTruthy();
     expect(within(card).getAllByRole('link')).toHaveLength(1);
     expect(within(card).getByRole('link', { name: /^Test Supplier 01/ }).getAttribute('href')).toBe('/staff/retail/catalogue/suppliers/s1');
     expect(screen.getByText('no deliveries yet')).toBeTruthy();

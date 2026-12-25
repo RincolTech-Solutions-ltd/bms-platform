@@ -18,6 +18,8 @@ import { Covers } from '../covers';
 import { asOf } from '../covers-words';
 import { AddPanel } from './catalogue';
 import { ContactLinks } from './contact-links';
+import { shortRange } from '../../../app/ui/ReportHead';
+import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 import { showDate } from './maths';
 import { canUse, holds } from './permissions';
 import { Gate, Problem, changeFailureText, money, requireVersion, useToast, reloadIfStale } from './ui';
@@ -192,10 +194,11 @@ export function SupplierForm({ supplier, showBank, busy, onSave, onCancel, saveL
 
 /** One supplier on the list: who they are and their last delivery, as one row that opens their page (issue #1513). */
 function SupplierRow({ s }: { s: Supplier }) {
+  const today = useBusinessToday();
   return (
     <ListRow
       to={`/staff/retail/catalogue/suppliers/${s.id ?? ''}`} title={s.name} tag={s.active === false ? 'Switched off' : undefined} tone={s.active === false ? 'warning' : undefined}
-      meta={[s.details?.supplier_type, s.last_delivery_on ? `last delivery ${showDate(s.last_delivery_on)}` : 'no deliveries yet'].filter(Boolean).join(', ')}
+      meta={[s.details?.supplier_type, s.last_delivery_on ? s.active !== false && `last delivery ${shortRange(s.last_delivery_on, s.last_delivery_on, today)}` : 'no deliveries yet'].filter(Boolean).join(', ') || undefined}
     />
   );
 }

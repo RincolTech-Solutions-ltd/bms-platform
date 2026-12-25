@@ -7,6 +7,7 @@ import { ExpenseForm, ExpenseRecords } from './expenses';
 import { PAID_FROM_LABELS, draftOfExpense, paidFromChoices, paidFromWords, planExpense } from './expenses-state';
 import { PROFIT, WITHDRAWAL_RECORD } from './permissions';
 import { SavingsSpending } from './savings';
+import { showRange } from '../../../app/ui/PeriodPicker';
 import { showDate } from './transfers';
 
 // Issue #1134 (ADR-167): an expense is paid from the shop's cash (the default), the shop's savings or the bank. Fabricated data.
@@ -110,7 +111,7 @@ describe('spent from savings', () => {
     const client = new QueryClient();
     const from = daysBefore(today, 29);
     client.setQueryData(['retail', 'savings-report', [branch], from, today], {
-      currency: 'UGX', from, to: today, items: [], spent_minor: 9000, balance_minor: 1000,
+      currency: 'UGX', from, to: today, items: [], covers: { count: 1, of: 3, every: false, open_only: false, branch_closed: false, people: 'everyone', branch: 'Test Shop One' }, spent_minor: 9000, balance_minor: 1000,
       spending: [
         { expense_id: 'x1', branch_id: branch, business_date: today, category_name: 'Premises', item_name: 'Shop rent', amount_minor: 4000 },
         { expense_id: 'x2', branch_id: branch, business_date: today, category_name: 'Staff', item_name: 'Salary', amount_minor: 5000 },
@@ -121,6 +122,8 @@ describe('spent from savings', () => {
     // Issue #1513: a row for each, the sum in the head, and what the savings hold now as the last row.
     expect(out).toMatch(/Shop rent<\/span> <span class="list-row-meta">[^<]*Premises/);
     expect(out).toContain('UGX 9,000');
+    // The shops and the days of the sum, from the answer itself (docs/ui-rules.md rule 54).
+    expect(out).toContain(`<span class="covers">Test Shop One, ${showRange(from, today)}</span>`);
     expect(out).toMatch(new RegExp(`Left in savings</span> <span class="list-row-meta">${showDate(today)}</span></span> <span class="list-row-amount">UGX 1,000<`));
   });
 

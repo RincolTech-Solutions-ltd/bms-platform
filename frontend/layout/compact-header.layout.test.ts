@@ -15,7 +15,7 @@ const HEIGHT = 900;
 /** The staff top bar on a phone (56px and 8px above and under it, navigation.css), which the fixture does not draw. */
 const TOP_BAR = 72;
 const LIMIT = HEIGHT * 0.45;
-const ROWS = 'main .rt-drill-list .list-row, main .rt-card, main .row-list .list-row';
+const ROWS = 'main .rt-drill-list .list-row, main .rt-card';
 /** The cash lists open day by day (issue #1513): their levels are one choice of Group by, named in the address. */
 const AT: Record<string, string> = { expenses: '&by=levels', savings: '&by=levels', banking: '&by=levels', withdrawals: '&by=levels', advances: '&tab=all&by=levels' };
 
@@ -28,11 +28,11 @@ afterAll(async () => {
 });
 
 /** The top of the first row of figures on screen, or null when the level has none. */
-async function firstRowTop(page: Page): Promise<number | null> {
+async function firstRowTop(page: Page, rows: string): Promise<number | null> {
   return page.evaluate((sel) => {
     const rows = [...document.querySelectorAll<HTMLElement>(sel)].filter((e) => e.getBoundingClientRect().height > 0);
     return rows.length > 0 ? Math.min(...rows.map((e) => e.getBoundingClientRect().top + window.scrollY)) : null;
-  }, ROWS);
+  }, rows);
 }
 
 const PAGES = ['report', 'expenses', 'savings', 'banking', 'withdrawals', 'advances', 'sales', 'purchases'];
@@ -52,7 +52,7 @@ describe.each(PAGES)('the %s list at 412 by 900 (#1159)', (name) => {
     const shots = process.env.SHOTS;
     const tops: string[] = [];
     for (let level = 0; level < 10; level++) {
-      const top = await firstRowTop(page);
+      const top = await firstRowTop(page, AT[name] ? `${ROWS}, main .row-list .list-row` : ROWS);
       if (top === null) break;
       tops.push(`level ${level}: ${Math.round(top + TOP_BAR)}px`);
       if (shots) await page.screenshot({ path: `${shots}/${name}-${level}.png` });

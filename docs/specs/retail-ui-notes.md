@@ -2965,16 +2965,20 @@ lead widened it the same day: no page cluttered, a report is a report. Now:
 
 - **One part, `CashRecords`** (`cash-records.tsx`), draws Banking, Expenses, Shop savings, Cash withdrawals, All advances, Still owing and
   Repayments: the total (`KeyFigure`, with the count, the days, and the voided and imported ones counted apart), the newest day as its
-  records (the first ten, then "See all"), a row for each earlier day, and a day with one record as that record. Beside them on a laptop,
+  records (the first ten, then "See all"), a row for each earlier day, and a day with one record as that record (the newest day too, so the list then has one card). A day's row says the day
+  and what it was; who it was for and who entered it are in the record. Beside them on a laptop,
   under them on a phone: what the days are made of (the category of an expense, the shop when every shop is shown).
 - **In the address:** `?record=` the record open, `?on=` the day open, `?by=levels` the levels, so Back closes one step at a time and the
-  list comes back where it was left. A record that is gone from the days is closed.
+  list comes back where it was left, after an advance too. A record that is gone from the days is closed.
+- **The shop over a total** is the one that was read. A link (`?day=`, `?branch=`, from Add savings) keeps its shop until another is
+  chosen at the top, and its day until other days are chosen. With every shop shown it says All shops, also when one shop alone has records.
+- **An edited expense** opens as it was saved: saving voids the old one, so Back never lands on it. Cancel goes back to the old one.
 - **Group by** has Day by day first (Largest first on Still owing). A person's own order of levels is kept, and so is the last choice.
 - **Where each control went.** Void on Banking, Shop savings and Cash withdrawals: the row "Void this ..." at the end of the opened record.
   Edit and Delete on an expense: the rows "Edit this expense" and "Delete this expense" there. Open on an advance: the row itself. Repay:
   the bar of the opened advance. Void on an advance and on a repayment: rows at the end of the advance. The receipt photo: in the opened expense.
 - **Advances:** Show is Who owes (first), Still owing, All advances, Repayments (`?tab=`). A person opens (`?who=`) with Call, Text and
-  WhatsApp and their open advances.
+  WhatsApp and their open advances. The groups of Still owing add up what is owed. A voided advance says what was advanced, and that nothing is owed.
 - **Shop savings of sales staff:** Saved so far, then a row for each month, which opens on who saved and the days.
 - **Expenses report, Totals:** the total of the days, then a row for each category, item, shop or month. Its days are remembered.
 - **Suppliers:** a row with the type and the last delivery; the phone and the ways to reach them are on the supplier's page, which opens on
