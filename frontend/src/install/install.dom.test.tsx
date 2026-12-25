@@ -133,8 +133,8 @@ describe('the install offer', () => {
     expect(words).toContain('⋯');
     // A pilot owner found Share but not Add to Home Screen: newer iPhones keep it behind View More.
     expect(words).toContain('View More');
-    // On an iPad Share is at the top right, not in the bottom toolbar the drawing shows.
-    expect(words).toContain('On an iPad, Share is at the top right.');
+    // Where Share is on an iPad is said on an iPad and where the device is not known (ios-pictures.dom.test.tsx), not on an iPhone.
+    expect(words).not.toContain('iPad');
     expect(screen.queryByRole('button', { name: 'Install' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
     expect(screen.queryByTestId('ios-install-steps')).toBeNull();
