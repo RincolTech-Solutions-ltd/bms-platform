@@ -168,26 +168,30 @@ export function MemberView({ member }: { member: MemberRecord }) {
   // The member's own currency, else the business's (issue #289), never UGX by default.
   const currency = member.currency ?? me.tenant_currency;
 
-  const payable = loans.running.filter((l) => mayDo(me, 'repay', l.branch_id));
+  // A payment on a written off loan is a recovery; it is offered here when no loan is running.
+  const payable = (loans.running.length > 0 ? loans.running : loans.writtenOff).filter((l) => mayDo(me, 'repay', l.branch_id));
   const begun = loans.items.find((l) => BEGUN.includes(l.status ?? ''));
   const canApply = member.status === 'active' && readsLoans && mayApply(me) && holds(me, LOANS_CREATE, member.branch_id);
   const hasIdFront = (docs.data ?? []).some((d) => d.doc_kind === 'id_front') || !seesIds;
   // Only once the next of kin and the photos are read is it known what is missing.
   const missing = kin.data && docs.data ? kycMissing(member, kin.data.length, hasIdFront) : [];
+  const mayCheck = member.kyc_status === 'pending_verification' && mayVerifyKyc(me, member.branch_id);
   const step = memberStep({
     loans: !readsLoans ? 'none' : loans.known ? 'known' : loans.unread ? 'unread' : 'reading',
     couldPay: mayDo(me, 'repay'),
     mayPay: payable.length > 0,
-    mayCheck: member.kyc_status === 'pending_verification' && mayVerifyKyc(me, member.branch_id),
+    mayCheck,
     toComplete: edit && (member.kyc_status === 'rejected' || (member.kyc_status === 'incomplete' && missing.length > 0)),
     begun: begun !== undefined,
-    mayApply: canApply,
+    // Still in the Loans card for whoever may, but not what the page leads with.
+    mayApply: canApply && !member.is_blacklisted && loans.writtenOff.length === 0,
   });
   // One main button at a time: an open form has the bar.
   const busy = kinOpen !== null || paying !== null;
   const openKin = (k: string | null) => { setPaying(null); setKinOpen(k); };
   const pay = (l: LoanListItem) => { setChoosing(false); setPaying(l); };
-  const checkFirst = step === 'check' || step === 'complete';
+  // For the person who checks, the card has one place from the start: moved as the loans arrive, it would lose the reason being typed.
+  const checkFirst = mayCheck || step === 'complete';
   const check = <KycPanel member={member} kinCount={(kin.data ?? []).length} hasIdFront={hasIdFront} aside={busy || step !== 'check'} />;
 
   const main = () => {
@@ -261,7 +265,8 @@ function MemberPage() {
     <MembersGate title={member.data?.full_name ?? 'Member'} tourId="member-page">
       {member.isPending && <p className="loading">Loading the member</p>}
       <Problem error={member.error} />
-      {member.data && <MemberView member={member.data} />}
+      {/* Another member is another page: no form opened on one stays over the next, whose name would then stand above it. */}
+      {member.data && <MemberView key={memberId} member={member.data} />}
       <p><Link to="/staff/lending/members" className="btn btn-ghost">Back to members</Link></p>
     </MembersGate>
   );

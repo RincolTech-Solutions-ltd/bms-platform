@@ -360,8 +360,9 @@ export function memberStep(s: {
   begun: boolean;
   mayApply: boolean;
 }): MemberStep {
+  // The list alone is enough to take a payment; the sum is only shown.
+  if (s.mayPay) return 'pay';
   if (s.loans === 'reading' && s.couldPay) return 'wait';
-  if (s.loans === 'known' && s.mayPay) return 'pay';
   if (s.mayCheck) return 'check';
   if (s.toComplete) return 'complete';
   // What could not be read is no reason to start another loan.

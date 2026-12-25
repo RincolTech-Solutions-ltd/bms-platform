@@ -17,11 +17,14 @@ so taking a payment meant finding the loan, opening it, and then opening its for
    branches whose loans the person may read. Under it stand what is late and the next payment, which are the loan's own figures. The screen
    adds nothing up. With several loans running, each line names its loan.
 2. **What is not known is said.** A sum that could not be read says so, with Try again. It is never drawn as UGX 0, and no loan is offered
-   on the strength of it.
+   on the strength of it. The list of loans, and a payment on one of them, do not go with the sum. A late amount worked out on an earlier day
+   says that day, and a written off loan reads Written off, not as nothing owed.
 3. **One main button that follows the member** (`memberStep`): take a payment, else check the details, else add what is missing, else open the
-   application already begun, else start one. The rights behind each are those of the page it opens; none is new.
+   application already begun, else start one. The rights behind each are those of the page it opens; none is new. It never leads to a new loan for a blacklisted
+   member or one with a written off loan; that button stays in the Loans card.
 4. **The payment is taken on the page.** It is the loan page's own form, with the same draft and the same idempotency key, so a payment begun
-   in one place is finished in the other and is saved once.
+   in one place is finished in the other and is saved once. The page is drawn anew for each member, so a payment never stays open over the
+   next member's name. The other pages that read a record from the address need the same (issue #1563).
 5. **The person after the money.** Loans, savings, investments and collateral follow as rows. The check, the details, next of kin, photos and
    text messages come after them, or beside them from 1200px. While the check or a missing detail is the next step, that card comes first.
 
@@ -29,8 +32,8 @@ so taking a payment meant finding the loan, opening it, and then opening its for
 
 **Better:** what is owed and the payment are on the first screen, one tap from the member; nothing that was on the page is gone.
 
-**Worse:** the page makes more reads: the sum, the loan list, two for each running loan, the savings and the investments. Those of a loan are
+**Worse:** the page makes more reads: the sum, the loan list, the payments of each running loan and the loan itself when it is late, the savings and the investments. Those of a loan are
 the ones its own page needs, so they are not asked twice.
 
-**Watch for:** a member with many running loans makes two reads for each. If that becomes common, the server should send the next payment and
+**Watch for:** a member with many running loans makes one or two reads for each. If that becomes common, the server should send the next payment and
 the late amount with the list.

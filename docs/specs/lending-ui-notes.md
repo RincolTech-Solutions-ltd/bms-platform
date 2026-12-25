@@ -240,14 +240,20 @@ report "Loan portfolio outstanding" beside "Portfolio at risk and ageing".
 - **First the answer** (`member-money.tsx`): Still to pay, the server's own sum for this member (`GET /lending/loans/positions`), one figure per
   currency. Under it what is late and the next payment, from the same reads as the loan's own page (the loan and its schedule), so the loan
   opens at once from here. With several loans running each line names its loan. Nothing is added up on the screen. A person whose right to read
-  loans covers only some branches reads "in the branches you may read"; a sum that could not be read is said, with Try again.
+  loans covers only some branches reads "in the branches you may read"; a sum that could not be read is said, with Try again,
+  and the loans and the payment stay. The days late are worked out as the list is read, the late amount by the nightly run or the last payment: when
+  that was not today the amount says "as of" its day (`workedOutOn`), and an amount that is missing says so. When every payment is made and a penalty
+  is left, the penalty is named. A member whose only loan was written off reads Written off, never UGX 0; with another loan running a line says so.
+  A loan itself is read only when it is late or a penalty may be left.
 - **One main button**, in the bar (`memberStep` in `member-state.ts`), the first of these that holds: **Take a payment** (a loan is running in a
-  branch where the person may record one), **Details are correct** (the details wait for this person's check), **what is missing** (the next of
+  branch where the person may record one, or none is and a written off one can take a recovery), **Details are correct** (the details wait for this person's check), **what is missing** (the next of
   kin, the ID photo, or the details to correct), **Open the application** (or the approved loan), **Start a loan application**. While the loans
   are being read there is none for a person who may record payments, so no other button stands where the payment's will be. When they could not be read, none starts a loan.
+  A blacklisted member, or one with a written off loan, is not led to a new application; its button stays in the Loans card. The view has the member's id as its
+  `key`, so no form opened on one member stays when the page goes to another. The check card has one place for the person who checks, so a reason being typed stays.
 - **Take a payment** opens the loan page's own form (`RepaymentForm`) under the figure, with the same draft and the same key, so what was typed
   here is there too and one payment is never saved twice. With several loans running it first asks which one. The receipt ends with Done.
-- **Then the lists**, as rows: loans (drafts on top, ended ones behind Show ended loans while there are others), savings accounts, investments,
+- **Then the lists**, as rows: loans (drafts on top, ended ones behind Show ended loans while there are others; a written off one stays in sight), savings accounts, investments,
   collateral. **All savings** and **All investments** open the pages where another one is opened.
 - **Then the person**, under the lists on a phone and beside them from 1200px: the check of the details (at the top while it is the page's next
   step), About the member with Change details, next of kin, documents and photos, members who name them, text messages.
