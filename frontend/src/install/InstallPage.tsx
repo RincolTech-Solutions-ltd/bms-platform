@@ -6,11 +6,12 @@ import { useBackCloses } from '../app/back';
 import { useUnsavedWork } from '../app/unsaved-work';
 import { useFirstStep } from '../areas/staff/retail/first-items';
 import { mustSetUp } from '../areas/staff/two-step/state';
+import { sellsOffline } from '../offline/offline-context';
 import { useTour } from '../tour/host';
 import { autoTourFor, stepsFor, type Progress } from '../tour/model';
 import { TOURS } from '../tour/tours';
 import { AndroidSteps, BrowserMenu, IosSteps, useInstall, useInstallWay } from './InstallPrompt';
-import { askedToday, busyNow, forgetAsked, INSTALLED_DAYS, isHome, phoneOffline, rememberAsked, unsentHere } from './asking';
+import { askedToday, busyNow, forgetAsked, INSTALLED_DAYS, isHome, phoneOffline, rememberAsked, unsentHere, updatingNow } from './asking';
 import { handheld, startsEmpty, type InstallWay } from './browser';
 import { forgetInstalledHere, requestInstall, standalone } from './install';
 import { KeptHere } from './kept-here';
@@ -24,6 +25,7 @@ import './install-page.css';
 
 /** Home opened longer ago than this, or was touched since: the person has started, and the page waits for the next opening. */
 export const OPENING_MS = 10_000;
+const COVER_AGAIN_MS = 500;
 
 export function InstallPage({ me }: { me: Me }) {
   const { installed, installedHere } = useInstall();
@@ -81,12 +83,19 @@ export function InstallPage({ me }: { me: Me }) {
   useEffect(() => {
     if (!home || !free || open || phoneOffline() || askedToday(undefined, days)) return;
     let live = true;
+    let again: ReturnType<typeof setTimeout> | undefined;
     void unsentHere(userId).then((unsent) => {
       if (!live || unsent || touched.current || Date.now() - openedAt.current > OPENING_MS || busyNow() || phoneOffline() || askedToday(undefined, days)) return;
+      // Under the cover of a new version nobody would see it, and the day would be gone: it looks again once the cover has.
+      if (updatingNow()) {
+        again = setTimeout(() => setOpening((n) => n + 1), COVER_AGAIN_MS);
+        return;
+      }
       if (rememberAsked()) setOpen(true);
     });
     return () => {
       live = false;
+      clearTimeout(again);
     };
   }, [home, free, open, opening, userId, days]);
 
@@ -104,14 +113,14 @@ export function InstallPage({ me }: { me: Me }) {
 
   // Signed out, or the app opened from its icon: the page goes with the layout that draws it.
   if (!open || way === null) return null;
-  return <InstallPageView way={way} sells={(me.modules ?? []).includes('retail')} onClose={() => setOpen(false)} />;
+  return <InstallPageView way={way} sells={sellsOffline(me)} onClose={() => setOpen(false)} />;
 }
 
 const WHY = 'It opens from its own icon and updates by itself.';
 const WHY_SELLS = 'It opens from its own icon, updates by itself, and you can go on selling when the internet is off.';
 
 /** The page itself, for the browser in hand. */
-export function InstallPageView({ way, sells = true, onClose }: { way: InstallWay; /** The business sells, which the app does with the internet off. */ sells?: boolean; onClose: () => void }) {
+export function InstallPageView({ way, sells = true, onClose }: { way: InstallWay; /** This person may sell, which the app does with the internet off. */ sells?: boolean; onClose: () => void }) {
   const { accepted, installedHere } = useInstall();
   const [refused, setRefused] = useState(false);
   const [icon, setIcon] = useState(true);

@@ -57,7 +57,8 @@ protocol), who may be pushed to and how a device belongs to a person, which even
    - It is **not a block**: "Carry on in the browser", Back and Escape close it.
    - It asks **once a calendar day per device**, on the business's calendar (`bms.install.askedOn`), only as Home opens (where a sign-in lands) and before the
      person has touched it. Never on another address, over typed changes, a half made sale, an open sheet, a tour or one about to
-     start, a shop's first steps or a two-step set-up, nor while something of the person's is unsent. **Never while offline**, and the
+     start, a shop's first steps or a two-step set-up, nor while something of the person's is unsent. **Never under the cover of a new
+     version** (ADR-088): it waits until the cover has gone. **Never while offline**, and the
      day is not used up then: the new app could not open or sign in without the internet, nor could another browser. A Not now on the
      card of the sign-in pages counts as that day's asking. When Home gives way under it (the set-up checklist) the page goes and the
      day is given back. Where the day cannot be remembered it does not ask. While it is up the app's own update waits (ADR-088).

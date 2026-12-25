@@ -169,6 +169,28 @@ describe('when the install page asks', () => {
     expect(page()).not.toBeNull();
   });
 
+  // The real updater and its cover (issue #1519): a phone that slept through the reload, and Home opened as the cover stands.
+  it('never under the cover of a new version, and the day is kept: it asks once the cover has gone', async () => {
+    const { again } = await open(LAPTOP);
+    const { AutoUpdateLayer, updater } = await import('../app/auto-update');
+    const view = render(<AutoUpdateLayer />);
+    act(() => updater.workerChanged());
+    expect(document.querySelector('.update-cover-on')).not.toBeNull();
+    Object.defineProperty(navigator, 'userAgent', { value: SAFARI, configurable: true });
+    await again();
+    expect(page()).toBeNull();
+    expect(localStorage.getItem('bms.install.askedOn')).toBeNull();
+    expect(document.querySelector('.update-cover-on')).not.toBeNull();
+    // The new page starts under the same cover, marked on the root.
+    view.unmount();
+    document.documentElement.setAttribute('data-updating', '');
+    await act(() => new Promise((done) => setTimeout(done, 700)));
+    expect(page()).toBeNull();
+    document.documentElement.removeAttribute('data-updating');
+    await act(() => new Promise((done) => setTimeout(done, 700)));
+    expect(shown().textContent).toContain('Install BMS on this phone');
+  });
+
   it('not on the day Not now was tapped on the card of the sign-in page; the next day it asks', async () => {
     localStorage.setItem('bms.install.dismissed', String(Date.now()));
     await open(SAFARI);
@@ -305,13 +327,18 @@ describe('what each browser is told', () => {
     expect(document.body.textContent).toContain('open this address in Chrome');
   });
 
-  it('promises selling with no internet only to a business that sells', async () => {
-    await open(SAFARI);
+  it('promises selling with no internet only to a person who may sell', async () => {
+    const seller = { ...me, permissions: ['retail.sale.create'] } as unknown as Me;
+    await open(SAFARI, { person: seller });
     expect(shown().textContent).toContain('It opens from its own icon, updates by itself, and you can go on selling when the internet is off.');
     cleanup();
     localStorage.clear();
-    await open(SAFARI, { person: { ...me, modules: ['lending'] } as unknown as Me });
-    expect(shown().textContent).toContain('It opens from its own icon and updates by itself.');
+    for (const person of [me, { ...seller, modules: ['lending'] } as unknown as Me]) {
+      await open(SAFARI, { person });
+      expect(shown().textContent).toContain('It opens from its own icon and updates by itself.');
+      cleanup();
+      localStorage.clear();
+    }
   });
 
   it('claims no install it cannot know of, and says so when the prompt was refused', async () => {

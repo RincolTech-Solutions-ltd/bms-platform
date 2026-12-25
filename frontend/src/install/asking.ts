@@ -68,6 +68,9 @@ function draftInTab(): boolean {
 const dialogOpen = (): boolean =>
   [...document.querySelectorAll('[role="dialog"], [role="alertdialog"], dialog[open]')].some((dialog) => dialog.closest('[hidden]') === null);
 
+/** The app is changing to a new version (issue #1519): its cover stands over the page, and the page may be loaded again any moment. */
+export const updatingNow = (): boolean => document.documentElement.hasAttribute('data-updating') || document.querySelector('.update-cover-on') !== null;
+
 /** Work in hand: typed changes, a half made sale, or a sheet or dialog open over the page. */
 export const busyNow = (): boolean => hasUnsavedWork() || draftInTab() || dialogOpen();
 
