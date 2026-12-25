@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute } from '@tanstack/react-router';
-import { useRef, useState } from 'react';
+import { useRef, useState, type KeyboardEvent } from 'react';
 import { retail, type Product, type Usage, type UsageRequest } from '../../../api/retail';
 import { useStaff } from '../context';
 import { usePersistedDraft } from './idempotency';
@@ -18,7 +18,8 @@ import { Stepper } from '../../../app/ui/Stepper';
 import { EmptyState } from '../../../components/states';
 import { PACK_UNUSABLE, plusOne, scanInto } from './barcode-state';
 import { LineHead, LinesTitle } from './entry-lines';
-import { ScanBar } from './scan';
+import { ScanBar, type ScannedElsewhere } from './scan';
+import { scannerTyping } from './scanner-typing';
 import { useItemAdded } from './toast';
 import { chosenPack } from './units-state';
 import { KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
@@ -31,6 +32,14 @@ import { ReasonField, reasonGiven, useChangeReasons } from './change-reasons';
 // damaged, with a reason. Valued at cost by the server; no cost is shown here.
 
 const KINDS = [{ value: 'used', label: 'Used in the shop' }, { value: 'damaged', label: 'Damaged or lost' }] as const;
+
+/** The digits of the shortest printed barcode (EAN-8). No shop uses that many of an item at once. */
+const BARCODE_DIGITS = 8;
+/** Why a quantity cannot be sent, or null. A barcode a scanner typed into the box is never a quantity (issue #1508). */
+export function usageQtyProblem(qty: string): string | null {
+  if (qty.replace(/[\s,]/g, '').split('.')[0]!.length >= BARCODE_DIGITS) return 'This looks like a barcode, not a quantity. Type how many.';
+  return parseQty(qty) === null ? 'Enter a quantity above zero.' : null;
+}
 
 interface Line { product: Product; qty: string }
 
@@ -80,6 +89,21 @@ export function UsageForm({ branchId, onSaved }: { branchId: string; onSaved?: (
     land(p, scanInto(current.current, p, undefined, (l) => ({ ...l, qty: plusOne(l.qty, step) }), () => ({ product: p, qty: plusOne('', step) })));
     return undefined;
   };
+  // Issue #1508: a hand scanner with the cursor in a quantity types the barcode there. As on Count stock, the quantity goes back to what
+  // it was and the barcode is looked up as if scanned into the box. Enter in a quantity never saves the form.
+  const [scannedHere, setScannedHere] = useState<ScannedElsewhere | null>(null);
+  const beforeScan = useRef<Line[]>(lines);
+  const [heard] = useState(() => scannerTyping(() => { beforeScan.current = current.current; }));
+  const keyInLine = (e: KeyboardEvent) => {
+    if (!(e.target instanceof HTMLInputElement)) return;
+    const code = heard(e);
+    if (e.key === 'Enter' || code !== null) e.preventDefault();
+    if (code === null) return;
+    e.stopPropagation();
+    current.current = beforeScan.current;
+    setLines(() => beforeScan.current);
+    setScannedHere({ code, onFound: scanAdd });
+  };
   // ADR-122: where the phone is goes with the entry when it says; nothing waits for it.
   const where = useWhereNow();
   // success-screen: with onSaved the Usage and damage page opens its Saved screen, and the toast says it too (#824)
@@ -116,7 +140,7 @@ export function UsageForm({ branchId, onSaved }: { branchId: string; onSaved?: (
     meta: { success: (u: Usage) => (u?.kind === 'damaged' ? 'Damage recorded, stock reduced' : 'Usage recorded, stock reduced') },
   });
   const reasonsAsked = useChangeReasons();
-  const valid = lines.length > 0 && reasonGiven(reasonsAsked, reason.trim() !== '') && lines.every((l) => parseQty(l.qty) !== null);
+  const valid = lines.length > 0 && reasonGiven(reasonsAsked, reason.trim() !== '') && lines.every((l) => usageQtyProblem(l.qty) === null);
 
   if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} />;
   return (
@@ -129,18 +153,18 @@ export function UsageForm({ branchId, onSaved }: { branchId: string; onSaved?: (
       {/* Issue #1055 (ADR-154): a new item added on this phone may be used or damaged too; the usage route resolves it. */}
       <ProductPicker id="usage-search" scanBar="usage-scan" branchId={branchId} showPrice warnStock newItems onAdd={add} />
       </div>
-      <ScanBar id="usage-scan" inSearch branchId={branchId} onFound={scanAdd} autoFocus toasts />
+      <ScanBar id="usage-scan" inSearch branchId={branchId} onFound={scanAdd} autoFocus toasts elsewhere={scannedHere} />
 
       <LinesTitle count={lines.length} on="on the list" />
       {lines.length === 0 && <EmptyState title="No items yet.">Search or scan to add.</EmptyState>}
-      {lines.length > 0 && <div className="line-cards">
+      {lines.length > 0 && <div className="line-cards" onKeyDownCapture={keyInLine}>
       {lines.map((l, i) => (
         <div key={l.product.id} className="rt-card line-card">
           {flashOf(l.product.id ?? '')}
           <LineHead product={l.product} warnStock leftTestId={`line-left-${i}`} onRemove={() => setLines((ls) => ls.filter((_, n) => n !== i))} />
-          <Stepper id={`uq-${i}`} label={`Quantity (${l.product.unit})`} name={l.product.description} value={l.qty} min={1} inputMode="decimal" invalid={parseQty(l.qty) === null}
+          <Stepper id={`uq-${i}`} label={`Quantity (${l.product.unit})`} name={l.product.description} value={l.qty} min={1} inputMode="decimal" invalid={usageQtyProblem(l.qty) !== null}
             onChange={(v) => setLines((ls) => ls.map((x, n) => (n === i ? { ...x, qty: v } : x)))} />
-          {parseQty(l.qty) === null && <p className="rt-flag">Enter a quantity above zero.</p>}
+          {usageQtyProblem(l.qty) && <p role="alert" className="rt-flag">{usageQtyProblem(l.qty)}</p>}
         </div>
       ))}
       </div>}

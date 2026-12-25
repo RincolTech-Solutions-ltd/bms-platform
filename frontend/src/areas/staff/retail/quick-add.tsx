@@ -277,6 +277,8 @@ function QuickAddFields({ initialName, onSell, firstItem, emptyShop }: { initial
   }, [piece?.id, unitId]);
   // Review of #1163: what a cleared buying price was typed for, and whether that package is gone or the person changed what the
   // price is per; said under the price until a new one is typed.
+  /** Issue #1508: Buying price per was pressed with a price typed: the price stays, and the form says what it now is for. */
+  const [perPressed, setPerPressed] = useState(false);
   const [costCleared, setCostCleared] = useState<{ was: string; gone: boolean } | null>(null);
   // No focus on Name at opening (issue #642): a tour that starts over the page takes the focus, which is a blur of Name, and its
   // error would show before the person did anything. Add another, Start again and Change the name focus it: the person asked.
@@ -305,21 +307,23 @@ function QuickAddFields({ initialName, onSell, firstItem, emptyShop }: { initial
   const costMinor = typedCost === null ? null : perRow ? perPieceMinor(typedCost, BigInt(perMilli)) : typedCost;
   const boughtIn: BoughtIn | null = perRow && typedCost !== null ? { unitId: perRow.unitId, priceMinor: typedCost, milli: perMilli } : null;
   const perName = (r: PackageRow | undefined) => (r ? oneOf(switchedOn.find((u) => u.id === r.unitId), 'package') : unitName.toLowerCase());
-  // Review of #1163 (finding 1): what the typed price is for. Any change of it (Buying price per, the unit of that package's
-  // row, or the package gone) clears the price and says so, so 100,000 a carton is never read as 100,000 a piece, nor the
-  // reverse. The last basis is kept in the effect, never written during render (finding 10).
+  // Review of #1163 (finding 1): what the typed price is for. A package that turns into another one, or is gone, clears
+  // the price and says so, so 100,000 a carton is never read as 100,000 a piece. Pressing Buying price per keeps what was typed and
+  // says what it is now for (issue #1508). The last basis is kept in the effect, never written during render (finding 10).
   const basis = perGone ? 'gone' : perRow ? `${perRow.key}:${perRow.unitId}` : 'piece';
   const basisName = perName(perRow);
-  const basisWas = useRef({ basis, name: basisName });
+  const basisWas = useRef({ basis, name: basisName, per: buyPer });
   useEffect(() => {
     const was = basisWas.current;
-    basisWas.current = { basis, name: basisName };
+    basisWas.current = { basis, name: basisName, per: buyPer };
     if (was.basis === basis) return;
+    // The person pressed another choice; the package itself is as it was.
+    if (!perGone && was.per !== buyPer) return;
     if (perGone) setBuyPer(0);
     if (cost.trim() === '') return;
     setCost('');
     setCostCleared({ was: was.name, gone: perGone });
-  }, [basis, basisName, cost, perGone]);
+  }, [basis, basisName, buyPer, cost, perGone]);
   const sellMinor = parseMinor(sell, RETAIL_CURRENCY);
   // Issue #1161: the pieces of each shop; the shops given pieces; any box that is not a number holds Add.
   const shares = sharesOf(places, typed);
@@ -460,6 +464,7 @@ function QuickAddFields({ initialName, onSell, firstItem, emptyShop }: { initial
     setSell('');
     setCost('');
     setBuyPer(0);
+    setPerPressed(false);
     setCostCleared(null);
     setTyped({});
     clearPackages();
@@ -583,7 +588,8 @@ function QuickAddFields({ initialName, onSell, firstItem, emptyShop }: { initial
       {units.data !== undefined && piece === undefined && !pieceOff && unitId === '' && (
         <p className="hint" data-testid="qa-piece-made">Left empty, the single unit is Piece, made for you.</p>
       )}
-      {/* Issue #1508 (ADR-233): how it is packed comes before the prices, the stock and the payment, which are then asked in those words. */}
+      {/* Issue #1508 (ADR-233): how it is packed comes before the prices, so the buying price is asked in the unit bought in. The stock is
+          counted in single units, as before. */}
       {packsOn ? (
         <NewItemPackages
           smallest={chosenUnit}
@@ -611,6 +617,11 @@ function QuickAddFields({ initialName, onSell, firstItem, emptyShop }: { initial
         <PacksTurnOn />
       )}
       <div className="qa-prices">
+        {buyRows.length > 0 && (
+          // Issue #1161: the price as bought, per piece or per box or carton; the app works out the piece cost.
+          // Issue #1508: chosen before the price is typed, so the price is asked in that unit.
+          <Segmented label="Buying price per" options={[{ value: '0', label: unitName }, ...buyRows.map((r) => ({ value: String(r.key), label: perName(r) }))]} value={String(perRow ? perRow.key : 0)} onChange={(v) => { setBuyPer(Number(v)); setPerPressed(cost.trim() !== ''); }} />
+        )}
         <Field
           id="qa-cost"
           label={`Buying price per ${perName(perRow)} (${RETAIL_CURRENCY})`}
@@ -618,18 +629,17 @@ function QuickAddFields({ initialName, onSell, firstItem, emptyShop }: { initial
           error={typedCost === null || typedCost <= 0 ? `Type what you paid for one ${perName(perRow)}, in ${RETAIL_CURRENCY}.` : null}
           showError={showErrors}
           hint={perRow && costMinor !== null && typedCost !== null ? `That is ${money(costMinor)} for one ${unitName.toLowerCase()}.` : undefined}
-          control={(props) => <MoneyAmountInput {...props} value={cost} onChange={(next) => { setCost(next); setCostCleared(null); }} autoComplete="off" />}
+          control={(props) => <MoneyAmountInput {...props} value={cost} onChange={(next) => { setCost(next); setCostCleared(null); setPerPressed(false); }} autoComplete="off" />}
         />
+        {perPressed && typedCost !== null && (
+          <p role="status" className="alert alert-warning" data-testid="qa-cost-per">{`${money(typedCost)} is now the price of one ${perName(perRow)}. Change it if that is not what you paid.`}</p>
+        )}
         {costCleared && cost === '' && (
           <p role="alert" className="alert alert-warning" data-testid="qa-cost-cleared">
             {costCleared.gone
               ? `The buying price was for one ${costCleared.was}, which is no longer on the form, so it was cleared. Type what you paid for one ${perName(perRow)}.`
               : `The buying price was for one ${costCleared.was}, so it was cleared when that changed. Type what you paid for one ${perName(perRow)}.`}
           </p>
-        )}
-        {buyRows.length > 0 && (
-          // Issue #1161: the price as bought, per piece or per box or carton; the app works out the piece cost.
-          <Segmented label="Buying price per" options={[{ value: '0', label: unitName }, ...buyRows.map((r) => ({ value: String(r.key), label: perName(r) }))]} value={String(perRow ? perRow.key : 0)} onChange={(v) => setBuyPer(Number(v))} />
         )}
         <Field
           id="qa-sell"

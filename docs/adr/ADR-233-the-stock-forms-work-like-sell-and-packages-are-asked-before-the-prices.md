@@ -2,7 +2,8 @@
 
 ## Status
 
-Accepted (issue #1508, part of #1501). Amends ADR-174 decision 3 (the place of the package question on Quick add) and the words of the
+Accepted (issue #1508, part of #1501). Amends ADR-174 decision 3 (the place of the package question on Quick add,
+and what a press of Buying price per does to a price already typed) and the words of the
 package question in ADR-106. No migration and no change on the server.
 
 ## Context
@@ -18,19 +19,27 @@ could take a carton, and then had to go back. A shop that buys cable or cloth by
    of stock or Low (`PickerRow` and `PickerOption` in `ui.tsx`). Which items match is not changed.
 2. **What a person may see does not change.** Buy stock asks for the stock of the branch in use only where the person may read stock
    there; anyone else sees the price alone. On Count stock the stock, Out of stock and Low show only to whoever sees the app's number on
-   the count itself (ADR-157), and it is that number; whoever counts blind sees the price alone.
+   the count itself (ADR-157), and it is that number; whoever counts blind sees the price alone. The count sheet does not say at what
+   quantity an item is low, so that comes from the item list, read when the search is first used and only for whoever sees the number.
 3. **Buy stock takes its prices from the server while online.** The form writes the selling price it was given back to the item, so a
-   price from the copy on the phone, which may be some minutes old, could undo a change made elsewhere (`live` on `ProductPicker`).
-   Offline it uses the copy, as before.
+   price from the copy on the phone, which may be some minutes old, could undo a change made elsewhere (`live` on `ProductPicker` and
+   `ScanBar`). Offline it uses the newer of the two, the list this screen has read or the copy, by the phone's own clock
+   (`Catalogue.readAt`), and an item read later still, in another search, brings its prices. The copy alone is used only when nothing
+   newer was read, so a price changed elsewhere since then is still not known offline.
 4. **One line.** The lines stand in one card (`.line-cards`), each with the head of a sale's line (`LineHead`: the name, what is left, the
-   cross) and minus and plus around the quantity. Buy stock asks Bought by as Sell asks Sell by, with the last buying price of each unit
+   cross) and minus and plus around the quantity. Buy stock asks Bought by as Sell asks Sell by, with "Last paid" and the last buying price of each unit
    for whoever reads buying prices.
 5. **Packages before prices.** Quick add asks "Do you also buy or sell it in boxes, cartons or rolls?" right after the single unit and
-   before the prices, the stock and the payment, so those are asked in the unit the person buys in. Every package question names rolls.
+   before the prices, the stock and the payment, so the buying price is asked in the unit the person buys in:
+   Buying price per (the piece or the package) stands before the price. Pressing it keeps what was typed and says what it is now for;
+   ADR-174 cleared it. A price whose package is removed or turns into another one is still cleared. The stock is counted in single units. Every package question names rolls.
    What is sent, and how a carton price becomes a piece cost, is unchanged (ADR-174).
 6. **What is needed now and then is folded.** The receipt photo, the note of a move and Clear are one row each under the payment
    (`FoldedRows`, ui-rules rule 66). On Buy stock the Supplier stays the last field before Save (ADR-084).
 7. **The button says what it does.** Quick add's button carries the amount that is paid, and Usage says Record usage or Record damage.
+8. **A barcode is never a quantity.** Usage takes scans now, so a barcode a hand scanner types into a quantity is looked up and the
+   quantity goes back to what it was, as on Count stock. Enter there never saves, and a number of eight digits or more is refused.
+   Plus on an empty quantity gives 1 on every form.
 
 Count stock, Move stock and Usage take no money, so they have no question about payment.
 

@@ -737,8 +737,8 @@ describe('boxes or cartons, and the buying price per package (issue #1161)', () 
     expect(quickAdd).not.toHaveBeenCalled();
   });
 
-  // JUSTIFICATION-A3: the review of #1163 (finding 1) asks that every change of what the price is per clears it; one test.
-  it('clears the price when Buying price per or the package of that row changes, either way (review of #1163)', async () => {
+  // JUSTIFICATION-A3: the review of #1163 (finding 1) asks that no price is ever read in a unit nobody chose; one test.
+  it('keeps the price when Buying price per is pressed and says what it is now for, and clears it when the package itself changes (reviews of #1163 and #1556)', async () => {
     units = [PIECE, CARTON, { id: 'u8', name: 'Box', active: true, product_count: 0, version: 1, is_package: true }];
     open(packsOn);
     await screen.findByRole('option', { name: 'Piece' });
@@ -748,21 +748,21 @@ describe('boxes or cartons, and the buying price per package (issue #1161)', () 
     fireEvent.click(screen.getByRole('radio', { name: 'carton' }));
     type(/^Buying price per carton/, '100,000');
     typeShop(branch, '48');
-    // Carton to piece: 100,000 is never read as a price per piece (UGX 4,800,000 out of the till).
+    // The choice stands before the price it is for.
+    expect(screen.getByRole('radio', { name: 'carton' }).compareDocumentPosition(screen.getByLabelText(/^Buying price per carton/)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Carton to piece: what was typed stays, and the form says it is now the price of one piece.
     fireEvent.click(screen.getByRole('radio', { name: 'Piece' }));
-    expect((await screen.findByTestId('qa-cost-cleared')).textContent).toBe('The buying price was for one carton, so it was cleared when that changed. Type what you paid for one piece.');
-    expect((screen.getByLabelText(/^Buying price per piece/) as HTMLInputElement).value).toBe('');
-    expect(screen.queryByText(/UGX 4,800,000/)).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /^Add( UGX [\d,]+)?$/ }));
-    expect(quickAdd).not.toHaveBeenCalled();
-    // Piece to carton: 1,000 a piece is never read as 1,000 a carton.
-    type(/^Buying price per piece/, '1000');
+    expect((await screen.findByTestId('qa-cost-per')).textContent).toBe('UGX 100,000 is now the price of one piece. Change it if that is not what you paid.');
+    expect((screen.getByLabelText(/^Buying price per piece/) as HTMLInputElement).value).toBe('100,000');
     expect(screen.queryByTestId('qa-cost-cleared')).toBeNull();
+    // Piece to carton: a carton's price typed into the piece field is put right in one press.
     fireEvent.click(screen.getByRole('radio', { name: 'carton' }));
-    expect((await screen.findByTestId('qa-cost-cleared')).textContent).toBe('The buying price was for one piece, so it was cleared when that changed. Type what you paid for one carton.');
-    expect((screen.getByLabelText(/^Buying price per carton/) as HTMLInputElement).value).toBe('');
-    // The row the price is per turns from a carton into a box: the carton price is cleared too.
-    type(/^Buying price per carton/, '100,000');
+    expect((await screen.findByTestId('qa-cost-per')).textContent).toContain('UGX 100,000 is now the price of one carton.');
+    expect((screen.getByLabelText(/^Buying price per carton/) as HTMLInputElement).value).toBe('100,000');
+    expect(screen.getByTestId('qa-paid-total').textContent).toContain('UGX 200,000');
+    // The row the price is per turns from a carton into a box: the carton price is cleared.
+    type(/^Buying price per carton/, '120,000');
+    expect(screen.queryByTestId('qa-cost-per')).toBeNull();
     fireEvent.change(within(screen.getByTestId('package-row')).getByLabelText(/^Package/), { target: { value: 'u8' } });
     const cleared = (await screen.findByTestId('qa-cost-cleared')).textContent;
     expect(cleared).toContain('The buying price was for one carton');

@@ -56,9 +56,9 @@ could only ever be added without one.
    the request sends the package as `paid_level_unit_id` with its price, so whole cartons are booked at the carton price and only
    pieces left over at the piece cost (the rule of #716: never 100,008 for 100,000). A price typed per a package that then goes
    away (removed, its size cleared, or No to packages) is cleared and the person is told; it is never read as a price per piece,
-   so one tap can never book 48 x 100,000 out of the till (review of #1163). So is a price whose basis the person changes: Buying
-   price per switched (carton to piece, or piece to carton, which would under-cost) or that package row turned into another
-   package (carton to box). Each package row asks only the package, the pieces in
+   so one tap can never book 48 x 100,000 out of the till (review of #1163). So is a price whose package row turned into another
+   package (carton to box). (Buying price per switched by the person cleared it too, until ADR-233: the price now stays and the form
+   says what it is for.) Each package row asks only the package, the pieces in
    one and its selling price (no Used for: every package is for buying and selling) and shows what one costs ("Costs you UGX 24,000
    (24 x UGX 1,000).") and warns when its selling price is below that. There is no "How do you usually buy it / sell it" question
    on Quick add; Add an item keeps them.

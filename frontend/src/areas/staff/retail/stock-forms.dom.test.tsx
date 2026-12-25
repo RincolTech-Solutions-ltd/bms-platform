@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from '../../../api/client';
-import { retail } from '../../../api/retail';
+import { retail, type Product } from '../../../api/retail';
 import { createMockRetail, mockMe } from '../../../api/retail-mock';
 import { OfflineProvider, type Offline } from '../../../offline/offline-context';
 import { PICKER_LABEL, pickItem } from '../../../test-utils/item-picker';
@@ -78,21 +78,85 @@ describe('the search on the stock forms (issue #1508)', () => {
   });
 
   // Buy stock writes the selling price it was given back to the item, so an old price kept on the phone must not reach the form.
-  it('takes the price of Buy stock from the server while online, never from the copy on the phone', async () => {
-    vi.stubGlobal('matchMedia', vi.fn((query: string) => ({ matches: query.includes('max-width: 719px'), media: query, addEventListener: () => undefined, removeEventListener: () => undefined })));
-    const [now] = await retail.listProducts({ query: BULB, branchId: BRANCH });
+  const NEW = 6_000;
+  const OLD = 100;
+  const priceOnForm = () => (document.getElementById('sell-0') as HTMLInputElement | null)?.value.replace(/,/g, '');
+  /** The server says NEW; the copy on the phone, read `age` ms ago, says OLD. `drop` takes the internet away. */
+  async function copyAtOldPrice(age: number, phone = true) {
+    if (phone) vi.stubGlobal('matchMedia', vi.fn((query: string) => ({ matches: query.includes('max-width: 719px'), media: query, addEventListener: () => undefined, removeEventListener: () => undefined })));
+    const read = retail.listProducts;
+    const priced = (rows: Product[]) => rows.map((p) => (p.id === LAMP ? { ...p, sell_minor: NEW } : p));
+    retail.listProducts = (q) => read(q).then(priced);
+    retail.listAllProducts = ({ branchId }) => read({ branchId }).then(priced);
+    const rows = (await read({ branchId: BRANCH })).map((p) => (p.id === LAMP ? { ...p, sell_minor: OLD } : p));
     const quiet = { items: [], syncing: false, needsSignIn: false };
+    let online = true;
+    const listeners = new Set<() => void>();
     const offline = {
       manager: false, othersWaiting: 0, refresh: () => Promise.resolve(),
-      catalogue: { pricesAsOf: new Date().toISOString(), products: { [BRANCH]: [{ ...now, sell_minor: 1 }] }, customers: [] },
-      connectivity: { online: () => true, subscribe: () => () => undefined }, engine: { subscribe: () => () => undefined, snapshot: () => quiet },
+      // The server's clock is an hour ahead of the phone's: only the phone's own times are compared.
+      catalogue: { pricesAsOf: new Date(Date.now() + 3_600_000).toISOString(), readAt: Date.now() - age, products: { [BRANCH]: rows }, customers: [] },
+      connectivity: { online: () => online, subscribe: (f: () => void) => { listeners.add(f); return () => listeners.delete(f); } },
+      engine: { subscribe: () => () => undefined, snapshot: () => quiet },
     } as unknown as Offline;
-    open(<RestockForm />, ADMIN, BRANCH, offline);
+    return { offline, drop: () => act(() => { online = false; listeners.forEach((f) => f()); }) };
+  }
+  async function openPicker() {
     fireEvent.click(await waitFor(() => document.getElementById('restock-search-open') as HTMLElement));
     const picker = await screen.findByRole('dialog');
-    fireEvent.change(within(picker).getByRole('combobox'), { target: { value: BULB } });
-    fireEvent.click(await within(picker).findByRole('option', { name: new RegExp(`^${BULB}`) }, { timeout: 4000 }));
-    await waitFor(() => expect((document.getElementById('sell-0') as HTMLInputElement | null)?.value.replace(/,/g, '')).toBe(String(now?.sell_minor)));
+    return {
+      type: (text: string) => fireEvent.change(within(picker).getByRole('combobox'), { target: { value: text } }),
+      option: () => within(picker).findByRole('option', { name: new RegExp(`^${BULB}`) }, { timeout: 4000 }),
+    };
+  }
+
+  it('takes the price of Buy stock from the server while online, never from the copy on the phone', async () => {
+    const { offline } = await copyAtOldPrice(0);
+    open(<RestockForm />, ADMIN, BRANCH, offline);
+    const picker = await openPicker();
+    picker.type(BULB);
+    fireEvent.click(await picker.option());
+    await waitFor(() => expect(priceOnForm()).toBe(String(NEW)));
+  });
+
+  it('keeps the newer price when the internet drops after the list was read (review of #1556)', async () => {
+    const { offline, drop } = await copyAtOldPrice(600_000);
+    open(<RestockForm />, ADMIN, BRANCH, offline);
+    const picker = await openPicker();
+    picker.type(BULB);
+    await picker.option();
+    drop();
+    fireEvent.click(await picker.option());
+    await waitFor(() => expect(priceOnForm()).toBe(String(NEW)));
+  });
+
+  it('uses the copy offline when it is the newer of the two, or the only one', async () => {
+    const { offline, drop } = await copyAtOldPrice(-600_000);
+    open(<RestockForm />, ADMIN, BRANCH, offline);
+    const picker = await openPicker();
+    picker.type(BULB);
+    await picker.option();
+    drop();
+    fireEvent.click(await picker.option());
+    await waitFor(() => expect(priceOnForm()).toBe(String(OLD)));
+  });
+
+  it('brings the newer price to another search on a laptop, and to a scan, once the internet is gone', async () => {
+    const { offline, drop } = await copyAtOldPrice(600_000, false);
+    await retail.addBarcode(LAMP, { code: 'TEST-LAMP' });
+    const [coded] = await retail.listProducts({ query: BULB, branchId: BRANCH });
+    offline.catalogue!.products[BRANCH] = offline.catalogue!.products[BRANCH]!.map((p) => (p.id === LAMP ? { ...p, barcodes: coded?.barcodes } : p));
+    open(<RestockForm />, ADMIN, BRANCH, offline);
+    await search(BULB);
+    drop();
+    fireEvent.click(await search(BULB.slice(0, 10)));
+    await waitFor(() => expect(priceOnForm()).toBe(String(NEW)));
+    fireEvent.click(screen.getByRole('button', { name: `Remove ${BULB}` }));
+    vi.spyOn(retail, 'findByBarcode').mockRejectedValue(new TypeError('Failed to fetch'));
+    const box = document.getElementById('restock-scan') as HTMLInputElement;
+    fireEvent.change(box, { target: { value: 'TEST-LAMP' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    await waitFor(() => expect(priceOnForm()).toBe(String(NEW)));
   });
 });
 
@@ -105,7 +169,7 @@ describe('a line of the stock forms (issue #1508)', () => {
     await pickItem(BULB);
     const units = within(await screen.findByRole('radiogroup', { name: `Bought by, ${BULB}` }));
     const roll = units.getByRole('radio', { name: /^By the test roll \(24 /i });
-    expect(roll.textContent).toContain(`UGX ${((lamp?.cost_minor ?? 0) * 24).toLocaleString('en-US')}`);
+    expect(roll.textContent).toContain(`Last paid UGX ${((lamp?.cost_minor ?? 0) * 24).toLocaleString('en-US')}`);
     fireEvent.click(roll);
     expect(await screen.findByLabelText(/^How many .* in each test roll/i)).toBeTruthy();
     expect((document.getElementById('cost-0') as HTMLInputElement).value).toBe(((lamp?.cost_minor ?? 0) * 24).toLocaleString('en-US'));
@@ -143,6 +207,40 @@ describe('a line of the stock forms (issue #1508)', () => {
     scan();
     expect(await screen.findByText(PACK_UNUSABLE)).toBeTruthy();
     expect(document.querySelector('.line-card')).toBeNull();
+  });
+
+  it('never saves a barcode as a quantity on Usage: what a scanner types into the box is looked up, and a long number is refused (review of #1556)', async () => {
+    await retail.addBarcode(LAMP, { code: '96385074' });
+    const create = vi.spyOn(retail, 'createUsage');
+    open(<UsageForm branchId={BRANCH} />, { ...ADMIN, require_change_reasons: false } as Me);
+    await pickItem(BULB);
+    const qty = () => document.getElementById('uq-0') as HTMLInputElement;
+    fireEvent.change(qty(), { target: { value: '3' } });
+    let time = 5000;
+    const key = (k: string) => {
+      const down = createEvent.keyDown(qty(), { key: k });
+      Object.defineProperty(down, 'timeStamp', { value: (time += 10) });
+      fireEvent(qty(), down);
+      return down;
+    };
+    for (const k of '96385074') {
+      key(k);
+      fireEvent.change(qty(), { target: { value: qty().value + k } });
+    }
+    expect(key('Enter').defaultPrevented).toBe(true);
+    // The quantity it had, and one more for the item that was scanned.
+    await waitFor(() => expect(qty().value).toBe('4'));
+    expect(create).not.toHaveBeenCalled();
+    // A scanner that types slowly, or sends no Enter: the number stays in the box and is refused.
+    fireEvent.change(qty(), { target: { value: '496385074' } });
+    expect(screen.getByText('This looks like a barcode, not a quantity. Type how many.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Record usage' }));
+    fireEvent.submit(document.querySelector('form') as HTMLFormElement);
+    expect(create).not.toHaveBeenCalled();
+    // Plus on an empty quantity gives the first one.
+    fireEvent.change(qty(), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: `One more ${BULB}` }));
+    expect(qty().value).toBe('1');
   });
 
   it('names the button of Usage for what it records, and sends the kind that was chosen', async () => {

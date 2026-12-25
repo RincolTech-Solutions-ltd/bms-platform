@@ -108,10 +108,10 @@ export function restockLineProblem(l: RestockLine): string | null {
   return null;
 }
 
-/** Issue #1508: what one of the unit last cost ("UGX 3,000"), under it in Bought by; nothing for whoever may not read buying prices. */
+/** Issue #1508: what one of the unit last cost ("Last paid UGX 3,000"), under it in Bought by; nothing for whoever may not read buying prices. */
 function lastPaid(p: Product, factor?: string): string | undefined {
   if (p.cost_minor === undefined) return undefined;
-  return money(factor === undefined ? p.cost_minor : packPriceMinor(p.cost_minor, factor));
+  return `Last paid ${money(factor === undefined ? p.cost_minor : packPriceMinor(p.cost_minor, factor))}`;
 }
 
 export function restockTotal(lines: RestockLine[]): number {
@@ -530,7 +530,7 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
       <ScreenToast.Provider value={show}>
         <NewItemHere id="restock-new" askCost keepsOffline={replaces === undefined && !fromEdit} qtyLabel={hereBranch ? `Quantity bought (${branchLabel(hereBranch)})` : undefined} onAdded={addNew} />
       </ScreenToast.Provider>
-      <ScanBar id="restock-scan" inSearch onFound={scanAdd} autoFocus toasts />
+      <ScanBar id="restock-scan" inSearch live onFound={scanAdd} autoFocus toasts />
 
       <LinesTitle count={lines.length} on="on the purchase" />
       {lines.length === 0 && <EmptyState title="No items yet.">Search or scan to add.</EmptyState>}
@@ -673,7 +673,9 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
       {/* Issue #821: who reads profit at every branch on the form sees what the delivery should sell for; anyone else hears the
           total cost, which the button shows (issue #1508). */}
       {worthShown ? (
-        <div className={lines.length > 0 ? 'rt-total rt-total-figures' : 'visually-hidden'} aria-live="polite" data-testid="restock-total"><DeliveryWorth paid={restockTotal(lines)} worth={lines.length ? restockWorth(lines) : undefined} label="This delivery" percent /></div>
+        <div className={lines.length > 0 ? undefined : 'visually-hidden'}>
+          <div className="rt-total rt-total-figures" aria-live="polite" data-testid="restock-total"><DeliveryWorth paid={restockTotal(lines)} worth={lines.length ? restockWorth(lines) : undefined} label="This delivery" percent /></div>
+        </div>
       ) : (
         <p className="visually-hidden" aria-live="polite" data-testid="restock-total">Total cost <Money minor={restockTotal(lines)} /></p>
       )}

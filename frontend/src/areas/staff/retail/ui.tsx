@@ -23,7 +23,7 @@ import { BRANCH_ROLES, branchesWhere, canSeeProfit, canUse, capabilityOn, sellin
 import { keptWords } from './orders-state';
 import { stockWarning } from './sale-state';
 import { icons } from '../../../components/icons';
-import { newItemsOf, searchSaved, withAdded } from '../../../offline/catalogue';
+import { copyReadAt, newItemsOf, searchSaved, withAdded } from '../../../offline/catalogue';
 import { useCatalogue, useOffline, useOnline, useOutbox } from '../../../offline/offline-context';
 import { useIsPhone } from '../../../components/side-menu';
 import { filterItems, otherNameMatched, warmItems } from '../../../app/ui/itemFilter';
@@ -341,13 +341,14 @@ export function AlsoCalled({ product: p, term }: { product: Product; term: strin
 }
 
 /** The full screen picker's row (issue #996): name and code, then the price, the stock and Out or Low; no photo and no verb. */
-export function PickerRow({ product: p, term, showPrice, showStock, warnStock }: { product: Product; term: string; showPrice: boolean; showStock: boolean; warnStock: boolean }) {
+export function PickerRow({ product: p, term, showPrice, showStock, warnStock, showCategory = false }: { product: Product; term: string; showPrice: boolean; showStock: boolean; warnStock: boolean; /** Count stock, whose sheet is walked shelf by shelf. */ showCategory?: boolean }) {
   const words = (showStock || warnStock) && p.qty !== undefined ? stockWarning(p) : null;
   return (
     <span className="cb-text">
       <span className="pr-name"><strong><Highlight text={p.description ?? ''} term={term} /></strong> (<Highlight text={p.code ?? ''} term={term} />)</span>
       <AlsoCalled product={p} term={term} />
       <span className="cb-meta">
+        {showCategory && p.category && <span>{p.category}</span>}
         {showPrice && p.sell_minor !== undefined && <Money minor={p.sell_minor} />}
         {showStock && p.qty !== undefined && <span>{p.qty !== undefined && p.qty.startsWith('-') ? `${qtyWords(p.qty, p.unit)} (negative)` : qtyWords(p.qty ?? '0', p.unit)}</span>}
         {words !== null && (
@@ -392,15 +393,34 @@ export const ALL_ITEMS_KEY = ['retail', 'products', 'all-active'] as const;
 /** The list is read again when the picker opens if it was read longer ago than this. */
 export const ITEMS_FRESH_MS = 2 * 60 * 1000;
 /** How long an unused list is kept in memory. */
-const ITEMS_KEPT_MS = 30 * 60 * 1000;
+export const ITEMS_KEPT_MS = 30 * 60 * 1000;
 /** The texts of an item the phone's search matches the words in: the name, the code, then the category (the label says all three). */
 const productTexts = (p: Product): string[] => [p.description ?? '', p.code ?? '', p.category ?? ''];
 /** Issue #1286: the item's other names, matched too but ranked after every match on its own texts. */
 export const productOtherNames = (p: Product): readonly string[] | undefined => p.also_called;
 /** The list in name order, once, as it is read. */
-const sortedItems = (items: Product[]): Product[] => warmProducts([...items].sort((a, b) => (a.description ?? '').localeCompare(b.description ?? '')));
+export const sortedItems = (items: Product[]): Product[] => warmProducts([...items].sort((a, b) => (a.description ?? '').localeCompare(b.description ?? '')));
 /** Folds the text of every item now, as the list is read, so the first key typed does not pay for it. */
 export const warmProducts = (items: Product[]): Product[] => warmItems(items, productTexts, productOtherNames) as Product[];
+
+type Read = { product: Product; at: number };
+/** Each item as this phone last read it from the server, from every search and list still in memory (issue #1508). */
+function latestReads(client: QueryClient): Map<string, Read> {
+  const out = new Map<string, Read>();
+  for (const q of client.getQueryCache().findAll({ queryKey: ['retail', 'products'] })) {
+    if (!Array.isArray(q.state.data)) continue;
+    const at = q.state.dataUpdatedAt;
+    for (const p of q.state.data as Product[]) if (p.id && at > (out.get(p.id)?.at ?? 0)) out.set(p.id, { product: p, at });
+  }
+  return out;
+}
+/** The item with the prices of a later read, if there is one; its stock stays that of the branch it was listed for. */
+function withLatestPrices(p: Product, readAt: number, latest: Map<string, Read>): Product {
+  const later = latest.get(p.id ?? '');
+  if (!later || later.at <= readAt) return p;
+  const { sell_minor = p.sell_minor, cost_minor = p.cost_minor, packs = p.packs } = later.product;
+  return { ...p, sell_minor, cost_minor, packs };
+}
 
 /**
  * Search the catalogue and add an item, each with what `branchId` holds (negative flagged). The
@@ -411,8 +431,9 @@ export const warmProducts = (items: Product[]): Product[] => warmItems(items, pr
 export function ProductPicker({ id, branchId, onAdd, showPrice = false, showStock = true, warnStock = false, addLabel = 'Add', label = 'Find an item by name, code or category', notFound, newItems = false, scanBar, live = false }: {
   id: string;
   /**
-   * Issue #1508: online the item comes from the server, never from the copy on this phone, which may be some minutes old. For a form that
-   * writes the price it was given back to the item (Buy stock); offline the copy is used as everywhere.
+   * Issue #1508: for a form that writes the price it was given back to the item (Buy stock). Online the item comes from the server, never
+   * from the copy on this phone, which may be some minutes old. Offline the newer of the two is used, the list this screen has read or the
+   * copy, and an item read later still, in another search, brings its prices.
    */
   live?: boolean;
   /** The id of the form's ScanBar: its scan button stands in this box on a phone (issue #1407). */
@@ -452,7 +473,9 @@ export function ProductPicker({ id, branchId, onAdd, showPrice = false, showStoc
   const withNew = useCatalogue(online);
   const catalogue = newItems ? withNew : offline?.catalogue ?? null;
   const outbox = useOutbox();
-  const copy = live && online ? undefined : catalogue?.products[branchId ?? ''];
+  const inMemory = live ? queryClient.getQueryState<Product[]>([...ALL_ITEMS_KEY, branchId ?? '']) : undefined;
+  const memoryNewer = inMemory?.data !== undefined && inMemory.dataUpdatedAt >= copyReadAt(offline?.catalogue);
+  const copy = live && (online || memoryNewer) ? undefined : catalogue?.products[branchId ?? ''];
   // A branch whose copy is legitimately empty is still its list (a full read of the server would only find nothing).
   const fromCopy = phone && copy !== undefined;
   const copyItems = useMemo(() => (fromCopy ? sortedItems(copy) : undefined), [fromCopy, copy]);
@@ -512,6 +535,9 @@ export function ProductPicker({ id, branchId, onAdd, showPrice = false, showStoc
   const nothing = notFound && (local ? missed && (!online || (confirmed !== undefined && confirmed.length === 0)) : search.term !== '' && !search.pending && products.data !== undefined && products.data.length === 0);
   const [held, setHeld] = useState(false);
   const saved = offline && !online && search.term !== '' && !local ? searchSaved(catalogue, branchId, search.term) : undefined;
+  const results = local ? (missed && online && !confirm.isError ? confirmed : filtered) : search.term === '' ? undefined : saved ?? products.data;
+  const resultsAt = saved || fromCopy ? copyReadAt(offline?.catalogue) : local ? whole.dataUpdatedAt : products.dataUpdatedAt;
+  const latest = useMemo(() => (live && !online ? latestReads(queryClient) : null), [live, online, queryClient, search.term]);
   return (
     <>
     <ItemCombobox
@@ -534,7 +560,7 @@ export function ProductPicker({ id, branchId, onAdd, showPrice = false, showStoc
       }}
       // Only the answer to the term in the box: an earlier term's matches are never shown, so never picked.
       // Online, a miss in the held list shows what the server finds for it (none yet: the list says it is loading, never "no match").
-      results={local ? (missed && online && !confirm.isError ? confirmed : filtered) : search.term === '' ? undefined : saved ?? products.data}
+      results={latest ? results?.map((p) => withLatestPrices(p, resultsAt, latest)) : results}
       // Waiting only for a term with no answer yet: a background refresh of a cached answer keeps its options in view.
       fetching={local ? false : saved ? false : products.isPending}
       // Offline, an empty search says why (review of #839): the items are only on the phones of people who sell.

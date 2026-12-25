@@ -25,15 +25,18 @@ vi.mock('../../../api/retail', async (original) => {
   const real = await original<typeof import('../../../api/retail')>();
   return { ...real, retail: { ...real.retail, listStock: (...a: unknown[]) => listStock(...a), createStocktake: (...a: unknown[]) => createStocktake(...a), commitStocktake: (...a: unknown[]) => commitStocktake(...a), discardStocktake: (...a: unknown[]) => discardStocktake(...a),
     getStocktake: (...a: unknown[]) => getStocktake(...a), unfinishedStocktakes: (...a: unknown[]) => unfinishedStocktakes(...a),
-    stocktakeExpected: (...a: unknown[]) => stocktakeExpected(...a) } };
+    stocktakeExpected: (...a: unknown[]) => stocktakeExpected(...a), listAllProducts: (...a: unknown[]) => listAllProducts(...a) } };
 });
 const getStocktake = vi.fn();
 const unfinishedStocktakes = vi.fn();
 unfinishedStocktakes.mockResolvedValue([]);
 // Issue #1069: the app's number never arrives unless a test gives it, so the tests above count as they did before it.
 const stocktakeExpected = vi.fn();
+// Issue #1508: the item list, read for the level at which an item is low.
+const listAllProducts = vi.fn();
 const neverAnswers = () => new Promise(() => undefined);
 stocktakeExpected.mockImplementation(neverAnswers);
+listAllProducts.mockImplementation(neverAnswers);
 
 const { CHANGED_ELSEWHERE, StocktakePage, StocktakeReview, appWords } = await import('./stocktake');
 const { RetailError } = await import('../../../api/retail');
@@ -49,6 +52,8 @@ afterEach(() => {
   unfinishedStocktakes.mockResolvedValue([]);
   stocktakeExpected.mockReset();
   stocktakeExpected.mockImplementation(neverAnswers);
+  listAllProducts.mockReset();
+  listAllProducts.mockImplementation(neverAnswers);
   // Issue #681: the count is kept on the device, so each test starts with none.
   localStorage.clear();
 });
@@ -681,7 +686,8 @@ describe('the app number on the count sheet', () => {
       const boxes = await screen.findAllByRole('combobox', { name: 'Find an item by name, code or category' });
       fireEvent.change(boxes[boxes.length - 1] as HTMLElement, { target: { value: 'Test S' } });
     };
-    listStock.mockResolvedValue([soap, row('T-1', 'Test Salt', '0.000')]);
+    listStock.mockResolvedValue([soap, row('T-1', 'Test Salt', '0.000'), row('U-1', 'Test Sugar', '2.000')]);
+    listAllProducts.mockResolvedValue([{ id: 'S-1', low_stock_level: '5.000' }, { id: 'U-1', low_stock_level: '5.000' }]);
     openAs(blind());
     await screen.findByText(EMPTY);
     await box();
@@ -689,13 +695,18 @@ describe('the app number on the count sheet', () => {
     expect(salt.textContent).toContain('UGX 1,500');
     expect(salt.textContent).not.toMatch(/in stock|out of stock|piece/i);
     expect(screen.getByRole('option', { name: /^Test Soap/ }).textContent).not.toContain('12');
+    expect(screen.getByRole('option', { name: /^Test Sugar/ }).textContent).not.toMatch(/left/);
+    expect(listAllProducts).not.toHaveBeenCalled();
     cleanup();
-    stocktakeExpected.mockResolvedValue([{ product_id: 'S-1', expected_qty: '12.000' }]);
+    stocktakeExpected.mockResolvedValue([{ product_id: 'S-1', expected_qty: '12.000' }, { product_id: 'U-1', expected_qty: '2.000' }]);
     openAs(holder());
     await screen.findByTestId('count-app-S-1');
     await box();
     expect((await screen.findByRole('option', { name: /^Test Soap/ })).textContent).toContain('in stock here: 12 pieces');
     expect(screen.getByRole('option', { name: /^Test Salt/ }).textContent).toContain('Out of stock');
+    // Low at the level of the item list, which the sheet does not carry (review of #1556).
+    await waitFor(() => expect(screen.getByRole('option', { name: /^Test Sugar/ }).textContent).toContain('Only 2 left'));
+    expect(screen.getByRole('option', { name: /^Test Soap/ }).textContent).not.toMatch(/Only/);
   });
 
   it('shows the owner In the app beside each item, then the difference and the two choices once a count differs', async () => {

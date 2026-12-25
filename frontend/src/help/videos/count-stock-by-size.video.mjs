@@ -24,7 +24,7 @@ export default {
     },
     {
       caption: 'Find the size and colour',
-      say: 'Tap Find an item, and type the name and the size. Here, bodysuit 0 to 3 months. Tap the white one.',
+      say: 'Tap the search box, and type the name and the size. Here, bodysuit 0 to 3 months. Tap the white one.',
       async run(d) {
         await d.tap(d.page.getByRole('button', { name: /by name, code or category/ }).first());
         await d.type(d.page.locator('.ip-box input'), 'bodysuit 0-3m', { clear: false });

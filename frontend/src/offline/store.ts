@@ -12,6 +12,8 @@ import type { ReadCache } from './read-cache';
 export interface Catalogue {
   /** When the copy was last refreshed in full (ISO), by the server's clock (its Date header): the "prices as of" time. */
   pricesAsOf: string;
+  /** When this phone read it, by its own clock (ms), to compare with what else it read (issue #1508); absent on an older copy. */
+  readAt?: number;
   /** The active items of each branch the person may sell at, with their packs and stock when refreshed. */
   products: Record<string, Product[]>;
   customers: Customer[];

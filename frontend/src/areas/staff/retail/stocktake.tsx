@@ -17,7 +17,7 @@ import { scannerTyping } from './scanner-typing';
 import { PACK_UNUSABLE, plusOne } from './barcode-state';
 import { SkeletonList } from '../../../components/states';
 import { scanBeside } from './scan-button';
-import { BranchRequired, CategoryLabel, Gate, Note, PacksAndPiecesFields, PickerOption, PickerRow, Problem, useProfitAccess, useStockingBranch } from './ui';
+import { ALL_ITEMS_KEY, BranchRequired, CategoryLabel, Gate, ITEMS_FRESH_MS, ITEMS_KEPT_MS, Note, PacksAndPiecesFields, PickerOption, PickerRow, Problem, sortedItems, useProfitAccess, useStockingBranch } from './ui';
 import { COMMIT_COUNT, COUNT_STOCK, SEE_EXPECTED, UNITS, canUse, capabilityOn, holdsAt, needsOf } from './permissions';
 import { OwnCounts, WaitingCounts, ownKey } from './stocktake-waiting';
 import { Segmented } from '../../../app/ui/Segmented';
@@ -402,6 +402,20 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
     setDone((d) => (d.includes(id) ? d : [...d, id]));
     setScanned(id);
   };
+
+  // Issue #1508: the sheet does not say at what quantity an item is low, the item list does. It is read when the search is first used, and
+  // only for whoever sees the app's number; offline the copy on the phone has it. Without it a match says no more than Out of stock.
+  const [searched, setSearched] = useState(false);
+  const itemList = useQuery({
+    queryKey: [...ALL_ITEMS_KEY, branchId],
+    queryFn: ({ signal }) => retail.listAllProducts({ branchId, signal }).then(sortedItems),
+    enabled: seeExpected && (searched || search.text !== ''),
+    retry: 1,
+    staleTime: ITEMS_FRESH_MS,
+    gcTime: ITEMS_KEPT_MS,
+  });
+  const levelled = itemList.data ?? offline?.catalogue?.products[branchId];
+  const lowAt = useMemo(() => new Map((levelled ?? []).map((p) => [p.id ?? '', p.low_stock_level])), [levelled]);
 
   // Review of #1477: a hand scanner with the cursor in a count types the barcode there. What the count held before it is remembered.
   const [scannedHere, setScannedHere] = useState<ScannedElsewhere | null>(null);
@@ -955,6 +969,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
       <div data-tour="count-search">
         <ItemCombobox
           id="count-search"
+          onOpen={() => setSearched(true)}
           fullScreen
           beside={scanBeside('count-scan')}
           local={phone}
@@ -967,9 +982,9 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
           // itself (ADR-157), as its own number; anyone else counts blind and is told the price alone, never that an item is out.
           renderOption={(r, compact) => {
             const known = appHolds !== null;
-            const p: Product = { ...r, id: r.product_id, qty: known ? qtyString(appHolds.get(r.product_id ?? '') ?? 0) : undefined };
+            const p: Product = { ...r, id: r.product_id, qty: known ? qtyString(appHolds.get(r.product_id ?? '') ?? 0) : undefined, low_stock_level: known ? lowAt.get(r.product_id ?? '') : undefined };
             const facts = { product: p, term: search.term, showPrice: true, showStock: known, warnStock: known };
-            return compact ? <PickerRow {...facts} /> : <PickerOption {...facts} verb={listed.includes(r.product_id ?? '') ? 'On the count' : 'Count'} />;
+            return compact ? <PickerRow {...facts} showCategory /> : <PickerOption {...facts} verb={listed.includes(r.product_id ?? '') ? 'On the count' : 'Count'} />;
           }}
         />
       </div>
