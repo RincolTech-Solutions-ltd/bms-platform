@@ -125,7 +125,7 @@ describe('what is sent', () => {
       await screen.findByText(new RegExp(`Sold on ${Number(earlier.slice(8))} `));
     }],
     // A repayment's body is the second argument (the advance comes first); the advance is made before the form opens.
-    ['repayments', () => <RepaymentForm branchId={branch} />, 'repay-date', 'Save repayment', 'paid_on', 'createRepayment', async () => {
+    ['repayments', () => <RepaymentForm branchId={branch} />, 'repay-date', 'Save repayment UGX 1,000$', 'paid_on', 'createRepayment', async () => {
       const advance = (await screen.findAllByRole('option', { name: /Test Owner 01/ }))[0] as HTMLOptionElement;
       fireEvent.change(box('repay-advance') as HTMLElement, { target: { value: advance.value } });
       type('repay-amount', '1000');
@@ -173,7 +173,7 @@ describe('what is sent', () => {
     await settle();
     fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${save}`) }));
     await waitFor(() => expect(sent).toHaveBeenCalledTimes(1));
-    expect(sent.mock.calls[0]?.[arg]).toMatchObject({ [field]: earlier, date_reason: 'Slip found in the drawer' });
+    expect(sent.mock.calls[0]?.[arg]).toMatchObject({ [field]: earlier, date_reason: 'Slip found in the drawer', ...(create === 'createRepayment' ? { amount_minor: 1000 } : {}) });
   });
 
   it('the owner saving today sends no date and no reason', async () => {

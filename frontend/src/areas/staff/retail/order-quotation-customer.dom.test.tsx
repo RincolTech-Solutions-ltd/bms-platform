@@ -84,7 +84,7 @@ describe.each([
     expect(screen.queryByText(/No customers yet/)).toBeNull();
     expect(document.querySelector('[data-needed]')).toBeNull();
     fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: 'Test Customer 05' } });
-    fireEvent.click(screen.getByRole('button', { name: /^Save the order/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save the order UGX 4,000' }));
     await waitFor(() => expect(createOrder).toHaveBeenCalledTimes(1));
     expect(createOrder.mock.calls[0]?.[0]).toMatchObject({ customer_name: 'Test Customer 05' });
     expect(createOrder.mock.calls[0]?.[0]).not.toHaveProperty('customer_id');

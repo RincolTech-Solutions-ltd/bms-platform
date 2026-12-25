@@ -341,7 +341,7 @@ export function OrderForm({ branchId, onSaved }: { branchId: string; onSaved: (o
       <Hint full>Saving keeps these items aside, so they are not sold at the till. Nothing is paid until the order is delivered.</Hint>
       {problem && draft.lines.length > 0 && <Note>{problem}</Note>}
       <Problem error={save.error} />
-      <ActionBar>
+      <ActionBar aside={delivering}>
         <BusyButton busy={save.isPending} type="submit" className={delivering ? undefined : 'rt-primary'} notReady={problem !== null} data-tour="order-save">
           <ActionWords amount={buttonAmount(items + fee)}>Save the order</ActionWords>
         </BusyButton>

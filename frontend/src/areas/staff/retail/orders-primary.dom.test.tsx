@@ -31,6 +31,7 @@ const order = (n: number): Order =>
 
 let fees: FeesReport;
 let cancelled: CancellationsReport;
+const deliver = vi.fn();
 
 vi.mock('../../../api/retail-orders', async (original) => {
   const real = await original<typeof import('../../../api/retail-orders')>();
@@ -40,6 +41,7 @@ vi.mock('../../../api/retail-orders', async (original) => {
       ...real.retailOrders,
       board: () => Promise.resolve(as<OrderBoard>({ ordered: 0, packed: 0, out_for_delivery: 2, due_today: 0, overdue: 0, delivered_today: 0 })),
       list: () => Promise.resolve(as<OrderPage>({ items: [order(1), order(2)] })),
+      deliver: (...a: unknown[]) => deliver(...a),
       fees: () => Promise.resolve(fees),
       cancellations: () => Promise.resolve(cancelled),
     },
@@ -97,6 +99,16 @@ describe('Orders keeps one primary while a delivery is recorded (ticket 4)', () 
     expect(primaries()).toEqual(['New order']);
   });
 
+  it('has the amount taken now on the button that saves the delivery, items and delivery together (issue #1506)', async () => {
+    deliver.mockImplementation(() => new Promise(() => undefined));
+    show(<OrdersPage />);
+    await screen.findByTestId(`order-${order(1).id ?? ''}`);
+    fireEvent.click(deliveredOn(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Save: delivered and paid UGX 12,000' }));
+    await waitFor(() => expect(deliver).toHaveBeenCalledTimes(1));
+    expect(deliver.mock.calls[0]?.[0]).toBe(order(1).id);
+  });
+
   it('records one delivery at a time: opening a second closes the first', async () => {
     show(<OrdersPage />);
     await screen.findByTestId(`order-${order(2).id ?? ''}`);
@@ -119,6 +131,8 @@ describe('Orders keeps one primary while a delivery is recorded (ticket 4)', () 
     fireEvent.click(deliveredOn(1));
     expect(primaries()).toEqual(['Save: delivered and paid']);
     expect(screen.getByRole('button', { name: /^Save the order/ })).toBeTruthy();
+    expect(document.querySelectorAll('.action-bar')).toHaveLength(1);
+    expect(document.documentElement.hasAttribute('data-one-bar')).toBe(true);
   });
 });
 

@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactElement } from 'react';
-import { afterEach, describe, expect, it } from 'vitest';
-import type { Investment } from '../../../api/investments';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { investments, type Investment } from '../../../api/investments';
 import type { SavingsProduct } from '../../../api/savings';
 import { mockMe } from '../../../api/retail-mock';
 import { router as appRouter } from '../../../app/router';
@@ -46,6 +46,21 @@ describe('cross links on savings and investments', () => {
       />,
     );
     expect(screen.getByRole('link', { name: 'Test Investor 01 (M000001)' }).getAttribute('href')).toBe(`/staff/lending/members/${MEMBER}`);
+  });
+
+  it('sends the amount that stands on Open the investment (issue #1506)', async () => {
+    vi.spyOn(investments, 'preview').mockResolvedValue({});
+    const open = vi.spyOn(investments, 'open').mockImplementation(() => new Promise(() => undefined));
+    mount(
+      <SubscribeForm
+        member={{ id: MEMBER, label: 'Test Investor 01 (M000001)' }}
+        products={[{ id: 'p1', code: 'FIX12', name: 'Test fixed term', status: 'active', currency: 'UGX', return_rate_bp: 1200, allowed_terms_months: [12], min_amount_minor: 100000 }]}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText('Amount (UGX)'), { target: { value: '250000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Open the investment UGX 250,000' }));
+    await waitFor(() => expect(open).toHaveBeenCalledTimes(1));
+    expect(open.mock.calls[0]?.[0]).toMatchObject({ amount_minor: 250_000, member_id: MEMBER });
   });
 
   it('opens the member, and all their investments, from an investment', () => {

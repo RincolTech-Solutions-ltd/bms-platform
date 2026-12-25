@@ -115,8 +115,9 @@ describe('a toast after every save on the daily shop screens (#824)', () => {
     const saved = vi.fn();
     const draft = { supplierId: 's1', purchasedOn: today, method: 'cash' as const, lines: [{ product: soap, cost: '1000', sell: '1500', qtyByBranch: { [branch]: '2' } }] };
     screenOf(<RestockForm draftName="restock-toast:test" initial={draft} onSaved={saved} />);
-    fireEvent.click(screen.getByRole('button', { name: /^Save the purchase/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save the purchase UGX 2,000' }));
     await toastSays('Purchase RP00000042 saved');
+    expect(api.createPurchase.mock.calls[0]?.[0]).toMatchObject({ lines: [{ cost_minor: 1000, qty_by_branch: [{ qty: '2.000' }] }] });
     expect(saved).toHaveBeenCalledTimes(1);
   });
 
@@ -182,8 +183,10 @@ describe('a toast after every save on the daily shop screens (#824)', () => {
     api.createSavings.mockResolvedValue({ id: 'sv-1', branch_id: branch, business_date: today, currency: 'UGX', amount_minor: 4000, suggested_minor: 4000, overwritten: false, voided: false });
     screenOf(<AddSavingsScreen />);
     await screen.findByText('UGX 4,000', { selector: '.key-figure-value' });
-    fireEvent.click(screen.getByRole('button', { name: /^Save savings/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save savings UGX 4,000' }));
     await toastSays('Savings of UGX 4,000 saved');
+    // The suggested amount is saved by its token, with no amount typed.
+    expect(api.createSavings.mock.calls[0]?.[0]).toMatchObject({ suggestion_token: 'tok-1' });
     expect(screen.getByRole('region', { name: 'Savings recorded' })).toBeTruthy();
   });
 

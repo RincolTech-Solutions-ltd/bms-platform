@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { says } from '../../../components/amounts-test-kit';
 import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import type { ReactElement } from 'react';
+import { useState, type ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CollateralApi, CollateralItem } from '../../../api/collateral';
 import type { Me } from '../../../api/client';
@@ -44,6 +44,7 @@ vi.mock('../../../api/savings', async (original) => {
 });
 
 const { NextOfKinSection } = await import('./member-kin');
+const { MemberView } = await import('./member-page');
 const { Products } = await import('./savings-products');
 const { MemberForm } = await import('./member-form');
 const { CollateralForm } = await import('./collateral-form');
@@ -56,7 +57,7 @@ const me: Me = {
   branches: [{ id: BRANCH, code: 'BR1', name: 'Test Branch A' }],
 };
 let client: QueryClient;
-function mount(node: ReactElement) {
+function mount(node: ReactElement, who: Me = me) {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const members = { ...createMembersMock([]).api, get: async () => { await slowRead(); return { ...kept }; }, update: (_id: string, v: number, body: object) => save(v, body as Row), listKin: async () => [{ ...kept }], updateKin: (_id: string, v: number, { phone, ...body }: { phone?: string }) => save(v, { ...body, ...(phone ? { phone_e164: phone } : {}) }) } as unknown as MembersApi;
   const collateral = { ...createCollateralMock([]).api, get: async () => ({ item: { ...kept } }), update: (_id: string, v: number, body: object) => save(v, body as Row) } as unknown as CollateralApi;
@@ -71,7 +72,7 @@ function mount(node: ReactElement) {
     <RouterContextProvider router={router}>
       <QueryClientProvider client={client}>
         <LendingApiContext.Provider value={{ members, collateral, applications }}>
-          <StaffContext.Provider value={{ me, branch: BRANCH }}>{node}</StaffContext.Provider>
+          <StaffContext.Provider value={{ me: who, branch: BRANCH }}>{node}</StaffContext.Provider>
         </LendingApiContext.Provider>
       </QueryClientProvider>
     </RouterContextProvider>,
@@ -104,10 +105,29 @@ afterEach(() => {
   localStorage.clear();
 });
 
+function Kin() {
+  const [editing, setEditing] = useState<string | null>(null);
+  return <NextOfKinSection memberId="m1" canChange editing={editing} onEdit={setEditing} />;
+}
+
+it('a member whose details wait to be checked has one bar: the open next of kin form takes it, and gives it back (issue #1506)', async () => {
+  kept = { id: 'k1', member_id: 'm1', full_name: 'Test Kin 01', phone_e164: '+256700000031', relationship: 'sibling', location: 'Test Village A', is_primary: false, version: 2 } satisfies NextOfKin as Row;
+  mount(<MemberView member={{ id: 'm1', member_no: 'M000301', full_name: 'Test Member 01', branch_id: BRANCH, kyc_status: 'pending_verification', status: 'active', version: 1 }} />, { ...me, permissions: [...(me.permissions ?? []), 'lending.members.verify_kyc'] });
+  const bars = () => [...document.querySelectorAll('.action-bar')].map((b) => b.textContent);
+  expect(bars()).toEqual(['Do not acceptDetails are correct']);
+  fireEvent.click(await screen.findByRole('button', { name: 'Change Test Kin 01' }));
+  expect(bars()).toEqual(['CancelSave']);
+  expect(document.querySelectorAll('.rt-primary')).toHaveLength(1);
+  // Nothing is lost: the answer about the details stands in its card meanwhile.
+  expect(screen.getByRole('button', { name: 'Details are correct' })).toBeTruthy();
+  press(/^Cancel$/);
+  expect(bars()).toEqual(['Do not acceptDetails are correct']);
+});
+
 describe('a next of kin', () => {
   it('a colleague\'s new phone stands when only the place is changed here', async () => {
     kept = { id: 'k1', member_id: 'm1', full_name: 'Test Kin 01', phone_e164: '+256700000031', relationship: 'sibling', location: 'Test Village A', is_primary: false, version: 2 } satisfies NextOfKin as Row;
-    mount(<NextOfKinSection memberId="m1" canChange />);
+    mount(<Kin />);
     fireEvent.click(await screen.findByRole('button', { name: /^Change/ }));
     type(/^Where they live/, 'Test Village B');
     await colleague({ phone_e164: '+256700000077' });

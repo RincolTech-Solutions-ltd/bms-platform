@@ -1,8 +1,12 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PriceList, Product } from '../../../api/retail';
+import { mockMe } from '../../../api/retail-mock';
+import { router as appRouter } from '../../../app/router';
+import { StaffContext } from '../context';
 
 // A new price list named like an item (issue #1345). An owner meant to add wholesale prices for a few items and made one list
 // per item instead. Before a list is made, a name that is an item's name or code asks whether a price for that item was
@@ -22,7 +26,7 @@ vi.mock('../../../api/retail', async (original) => {
   };
 });
 
-const { AddPriceForm, ListCard, LOOKUP_MS, NewListForm } = await import('./price-lists');
+const { AddPriceForm, ListCard, LOOKUP_MS, NewListForm, PriceLists } = await import('./price-lists');
 const { itemNamed, singleItemHint, usualList } = await import('./price-list-state');
 
 afterEach(() => {
@@ -232,4 +236,37 @@ describe('the focus after a move (review of #1346)', () => {
     );
     expect(document.activeElement).toBe(document.getElementById('price-amount'));
   });
+});
+
+it('has one bar with both forms open: the new list has it, and the price takes it back when the new list is shut (issue #1506)', async () => {
+  window.history.replaceState(null, '', '/?list=l1');
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+  client.setQueryData(['retail', 'price-lists'], [wholesale]);
+  client.setQueryData(['retail', 'price-list-items', 'l1', '', false], { pages: [{ items: [], next_cursor: '' }], pageParams: [''] });
+  listProducts.mockResolvedValue([blender]);
+  const me = { ...mockMe('admin'), module_capabilities: { retail: ['price_lists'] } };
+  const router = createRouter({ routeTree: appRouter.routeTree, history: createMemoryHistory({ initialEntries: ['/staff'] }) });
+  render(
+    <RouterContextProvider router={router}>
+      <QueryClientProvider client={client}>
+        <StaffContext.Provider value={{ me, branch: me.branches?.[0]?.id ?? '' }}><PriceLists /></StaffContext.Provider>
+      </QueryClientProvider>
+    </RouterContextProvider>,
+  );
+  const bars = () => [...document.querySelectorAll('.action-bar')].map((b) => b.textContent);
+  const name = () => screen.getByLabelText('Name', { exact: true });
+  // From a new list named like an item, the form for its price is open on that item.
+  fireEvent.click(screen.getByRole('button', { name: 'Add a price list' }));
+  fireEvent.change(name(), { target: { value: 'Test blender 2L' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Add price list' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Add a price to Wholesale' }));
+  expect(await screen.findByLabelText('Price per unit')).toBeTruthy();
+  expect(bars()).toEqual(['CancelSave price']);
+  fireEvent.click(screen.getByRole('button', { name: 'Add a price list' }));
+  expect(bars()).toEqual(['Add price list']);
+  expect(document.querySelectorAll('.rt-primary')).toHaveLength(1);
+  expect(screen.getByRole('button', { name: 'Save price' }).className).not.toContain('rt-primary');
+  fireEvent.click(screen.getAllByRole('button', { name: 'Cancel' }).find((b) => !b.closest('section[aria-label="Add a price"]')) as HTMLElement);
+  expect(bars()).toEqual(['CancelSave price']);
+  window.history.replaceState(null, '', '/');
 });

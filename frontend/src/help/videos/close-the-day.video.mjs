@@ -60,7 +60,7 @@ export default {
     },
     {
       caption: 'Set aside the savings',
-      say: 'On Savings, tap the round plus at the bottom. Check the amount to set aside for the day. Then tap Save savings.',
+      say: 'On Savings, tap Add savings at the bottom. Check the amount to set aside for the day. Then tap Save savings.',
       async run(d) {
         await d.tap(d.page.getByRole('link', { name: 'Add savings' }));
         await d.scrollTo(d.page.getByText(/^Suggested savings/).first());
@@ -74,7 +74,7 @@ export default {
     },
     {
       caption: 'Open Banking',
-      say: 'On Banking, tap the round plus, and look at the cash expected.',
+      say: 'On Banking, tap Add banking at the bottom, and look at the cash expected.',
       async run(d) {
         await d.tap(d.page.getByRole('link', { name: 'Add banking' }));
         await d.scrollTo(d.page.getByText(/^Expected to bank/).first());

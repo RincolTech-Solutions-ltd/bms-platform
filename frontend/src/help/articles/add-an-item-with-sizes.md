@@ -9,7 +9,7 @@ words: size, sizes, colour, colours, color, variant, variants, clothes, baby clo
 ---
 One item often comes in several sizes and colours, such as a romper in three baby sizes and two colours. Add it once: the app makes each size and colour with its own code, price and stock.
 
-1. On **Items**, tap **Add an item** (on a phone, the round **+**, then **Add an item with more details**). Choose the **Category**, type the name without the size or the colour (for example Baby romper), and choose the **Single unit**, such as piece.
+1. On **Items**, tap **Add an item** (on a phone, **Quick add** at the bottom, then **Add an item with more details**). Choose the **Category**, type the name without the size or the colour (for example Baby romper), and choose the **Single unit**, such as piece.
 2. At **Does it come in different sizes, colours or types?** tap **Yes**. Tap the kind of size, such as **Clothes**, then tap each size. Sizes you used before are under **Your sizes**; to add one that is not there, type it under **Type another size** and tap **Add**.
 3. Under **Colours**, tap each colour it comes in. Tap none if it comes in one colour.
 4. Type the buying and the selling price of one. Every size and colour starts at these prices; change one in the list if it costs more or less.

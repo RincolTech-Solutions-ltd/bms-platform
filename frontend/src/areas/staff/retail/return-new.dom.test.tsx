@@ -80,6 +80,7 @@ describe('taking goods back', () => {
     render(<Form s={sale()} onSubmit={sent} />);
     type(/Quantity to return/, '2');
     type(/Put them back at/, 'b2');
+    expect(save().textContent).toBe('Record the return UGX 200');
     fireEvent.click(save());
     const form = sent.mock.calls[0]?.[0] as ReturnForm;
     expect(buildReturnRequest(sale(), form, backOf([])).lines[0]).toMatchObject({ sale_line_id: 'l1', qty: '2.000', disposition: 'restock', restock_branch_id: 'b2' });

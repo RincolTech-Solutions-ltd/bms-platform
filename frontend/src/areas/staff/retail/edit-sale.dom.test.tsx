@@ -151,6 +151,7 @@ describe('the form', () => {
     for (const key of ['3', '0', '0', '0', '0']) fireEvent.change(price(), { target: { value: price().value + key } });
     expect(price().value).toBe('30,000');
     fireEvent.change(why(), { target: { value: 'Wrong price typed' } });
+    expect(save().textContent).toBe('Save the corrected sale UGX 30,000');
     fireEvent.click(save());
     await waitFor(() => expect(editSale).toHaveBeenCalledTimes(1));
     expect(editSale).toHaveBeenCalledWith('s1', { reason: 'Wrong price typed', lines: [{ line_no: 1, unit_price_minor: 30000 }] }, expect.any(String));

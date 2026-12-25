@@ -230,9 +230,10 @@ export function SavingsForm({ branchId, onSaved, onDone }: { branchId: string; o
         </>
       )}
       <Problem error={save.error} />
+      {/* With no amount typed the suggested one is saved, so that is the amount on the button. */}
       <ActionBar>
         <BusyButton type="submit" className="rt-primary" busy={save.isPending} notReady={blocked}>
-          <ActionWords amount={buttonAmount(blocked ? 0 : plan?.request?.amount_minor)}>Save savings</ActionWords>
+          <ActionWords amount={buttonAmount(blocked ? 0 : plan?.request.amount_minor ?? (profitView ? s?.suggested_minor : undefined))}>Save savings</ActionWords>
         </BusyButton>
       </ActionBar>
 

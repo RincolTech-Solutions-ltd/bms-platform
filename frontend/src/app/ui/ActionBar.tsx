@@ -1,12 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { BigAmount } from '../../components/Amounts';
+import { guardBar } from './bar-guard';
 
 // The one primary action of a screen (#508, issue #526, docs/ui-rules.md rule 6, ADR-229), the sale's bar made shared: a bar at the bottom
 // of the screen, however short or long the page is (issues #1407, #1506), carrying the live amount where there is one (ActionWords). On a
 // phone it is full width over the bottom tabs, its button too; beside the side menu it is as wide as the page and its button stands at the
 // page's right edge. While it sticks its measured height is --bottom-bar on the
 // page, so the toast rises above it and a field scrolled into view stops above it, without :has() and at any font size; it is
-// cleared when the last bar goes. The look is .action-bar in src/app/ui/kit.css.
+// cleared when the last bar goes. A main button that has just taken the place of another takes no press for a moment, so two quick
+// taps never do two things (bar-guard.ts, ADR-229 point 8). The look is .action-bar in src/app/ui/kit.css.
 
 /** The bars on the page now. One alone is held to the bottom of the screen (data-one-bar); two would lie on each other, so each then sticks in its place. */
 let bars = 0;
@@ -17,11 +19,29 @@ function count(by: 1 | -1) {
   document.documentElement.toggleAttribute('data-one-bar', bars === 1);
 }
 
-export function ActionBar({ children, className, testId, tour }: { children: ReactNode; className?: string; testId?: string; tour?: string }) {
+interface BarProps {
+  children: ReactNode;
+  className?: string;
+  testId?: string;
+  tour?: string;
+  /** Which step the bar is at, for a page whose button keeps its words while a press does something else. */
+  step?: string;
+}
+
+/** `aside`: another form on the page has the bar now, so these buttons stand in the page, plain, until it is done (one bar at a time). */
+export function ActionBar({ aside = false, ...bar }: BarProps & { aside?: boolean }) {
+  return aside ? <div className="cluster" data-testid={bar.testId} data-tour={bar.tour}>{bar.children}</div> : <Bar {...bar} />;
+}
+
+function Bar({ children, className, testId, tour, step }: BarProps) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     count(1);
-    return () => count(-1);
+    const end = ref.current ? guardBar(ref.current) : undefined;
+    return () => {
+      count(-1);
+      end?.();
+    };
   }, []);
   useEffect(() => {
     const el = ref.current;
@@ -54,7 +74,7 @@ export function ActionBar({ children, className, testId, tour }: { children: Rea
     };
   }, []);
   return (
-    <div ref={ref} className={className ? `action-bar ${className}` : 'action-bar'} data-testid={testId} data-tour={tour}>
+    <div ref={ref} className={className ? `action-bar ${className}` : 'action-bar'} data-testid={testId} data-tour={tour} data-step={step}>
       {children}
     </div>
   );

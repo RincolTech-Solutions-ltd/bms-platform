@@ -81,7 +81,7 @@ describe('the purchase order pages', () => {
     type('Supplier', SUPPLIER);
     type(/How many LED bulb 9W screw/, '10');
     expect(screen.getByTestId('order-total').textContent).toContain('UGX 35,000');
-    click('Save draft order');
+    click('Save draft order UGX 35,000');
     await waitFor(() => expect(router.state.location.pathname).toMatch(/\/staff\/retail\/purchase-orders\/[^/]+$/), wait);
     const saved = (await retail.listPurchaseOrders({})).items ?? [];
     expect(saved).toHaveLength(1);
@@ -94,7 +94,7 @@ describe('the purchase order pages', () => {
     const qty = (await screen.findByLabelText(/How many LED bulb 9W screw/, undefined, wait)) as HTMLInputElement;
     expect(qty.value).toBe('10');
     fireEvent.change(qty, { target: { value: '12' } });
-    click('Save changes');
+    click('Save changes UGX 42,000');
     await waitFor(async () => expect((await retail.getPurchaseOrder(draft.id ?? '')).total_minor).toBe(42000), wait);
     expect((await retail.getPurchaseOrder(draft.id ?? '')).version).toBe(2);
   });
@@ -168,7 +168,7 @@ describe('the receive page', () => {
     click('Save goods received');
     expect((await screen.findAllByRole('alert', undefined, wait)).map((a) => a.textContent).join(' ')).toMatch(/more is being received than was ordered/i);
     fireEvent.change(qty, { target: { value: '6' } });
-    click('Save goods received');
+    click('Save goods received UGX 21,000');
     await waitFor(() => expect(router.state.location.pathname).toMatch(/\/goods-received\/[^/]+$/), wait);
     expect((await retail.getPurchaseOrder(order.id ?? '')).status).toBe('partly_received');
     const receipts = (await retail.listGoodsReceipts({})).items ?? [];
@@ -220,7 +220,7 @@ describe('the supplier invoice page', () => {
     expect((screen.getByRole('button', { name: /^Save supplier invoice/ }) as HTMLButtonElement).getAttribute('data-not-ready')).toBe('true');
     type(/Why does the invoice differ/, 'Price rose');
     await waitFor(() => expect((screen.getByRole('button', { name: /^Save supplier invoice/ }) as HTMLButtonElement).getAttribute('data-not-ready')).toBeNull(), wait);
-    click('Save supplier invoice');
+    click('Save supplier invoice UGX 36,000');
     await waitFor(() => expect(router.state.location.pathname).toMatch(/\/supplier-bills\/[^/]+$/), wait);
     const bills = (await retail.listSupplierBills({})).items ?? [];
     expect(bills).toHaveLength(1);
@@ -237,7 +237,7 @@ describe('the supplier payment page', () => {
     expect((await screen.findByTestId('owed-total', undefined, wait)).textContent).toContain('UGX 47,000');
     expect((screen.getByLabelText(/^Supplier/) as HTMLSelectElement).value).toBe(SUPPLIER);
     type(/Amount paid/, '40000');
-    click('Save payment');
+    click('Save payment UGX 40,000');
     await waitFor(() => expect(router.state.location.pathname).toMatch(/\/supplier-payments\/[^/]+$/), wait);
     const payments = (await retail.listSupplierPayments({})).items ?? [];
     expect(payments).toHaveLength(1);

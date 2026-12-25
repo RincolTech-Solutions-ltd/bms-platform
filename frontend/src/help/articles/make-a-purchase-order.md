@@ -10,7 +10,7 @@ words: purchase order, order, PO, order from supplier, supplier order, send orde
 ---
 An order tells a supplier what you want and at what cost. Nothing comes into stock until the goods are received.
 
-1. Tap **Retail** at the bottom, then **Purchase orders**, then **New purchase order** (on a phone, the round **+**).
+1. Tap **Retail** at the bottom, then **Purchase orders**, then **New purchase order** at the bottom of the screen.
 2. Choose the **Supplier**, and where the goods should come under **Goods are expected at**.
 3. Find each item. Under **Ordered by**, choose carton or piece, and type how many and the cost of one.
 4. Tap **Save draft order**. A draft orders nothing yet, so you can still change it.

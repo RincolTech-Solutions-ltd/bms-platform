@@ -173,7 +173,7 @@ describe('Edit an expense (issue #830)', () => {
     expect(amount.value).toBe('7,000');
     await waitFor(() => expect(screen.getByTestId('expense-item-chosen').textContent).toBe(`Chosen: ${row.item_name}`));
     fireEvent.change(amount, { target: { value: '6500' } });
-    fireEvent.click(screen.getByRole('button', { name: /^Save changes/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes UGX 6,500' }));
     await waitFor(() => expect(replaceSpy).toHaveBeenCalledTimes(1));
     expect(replaceSpy.mock.calls[0]?.[0]).toBe(row.id);
     expect(replaceSpy.mock.calls[0]?.[1]).toMatchObject({ amount_minor: 6500, item_id: row.item_id });

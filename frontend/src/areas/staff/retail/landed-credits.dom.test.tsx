@@ -131,7 +131,7 @@ describe('the new landed cost page', () => {
     expect(within(review).getByTestId('landed-allocation').textContent).toMatch(/Added to the stock you still have/);
     expect(within(review).getByTestId('landed-allocation').textContent).toMatch(/Cost of one goes from UGX 3,500 to UGX 4,500/);
     expect(await retail.listLandedCosts({})).toMatchObject({ items: [] });
-    click('Save landed cost');
+    click('Save landed cost UGX 10,000');
     await waitFor(() => expect(router.state.location.pathname).toMatch(/\/landed-costs\/[^/]+$/), wait);
     const saved = (await retail.listLandedCosts({})).items ?? [];
     expect(saved).toHaveLength(1);
@@ -297,7 +297,7 @@ describe('the new credit note page', () => {
     expect(screen.getByTestId('credit-problem').textContent).toMatch(/UGX 6,000 but the lines come to UGX 7,000/);
     expect((screen.getByRole('button', { name: /^Save credit note/ }) as HTMLButtonElement).getAttribute('data-not-ready')).toBe('true');
     type('Credit total, as printed', '7000');
-    click('Save credit note');
+    click('Save credit note UGX 7,000');
     await waitFor(() => expect(router.state.location.pathname).toMatch(/\/supplier-credits\/[^/]+$/), wait);
     const credits = (await retail.listSupplierCredits({})).items ?? [];
     expect(credits).toHaveLength(1);

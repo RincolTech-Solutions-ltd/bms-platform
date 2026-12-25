@@ -57,6 +57,8 @@ const me = {
   permissions: ['lending.loans.read', 'lending.members.read', 'lending.loans.approve', 'lending.loans.appraise', 'lending.loans.create', 'lending.repayments.create', 'lending.loans.renew_request', 'lending.loans.write_off_request', 'core.payments.collect', 'lending.charges.waive_request', 'lending.insights.read', 'lending.collateral.read', 'lending.collateral.manage', 'lending.loans.bring_in'],
 } as unknown as Me;
 
+// ?page=pay-out: an approved loan and a person who may pay it out, for the double tap (issue #1506).
+if (page === 'pay-out') me.permissions = [...(me.permissions ?? []), 'lending.disbursements.request'];
 if (longest) me.permission_scopes = Object.fromEntries((me.permissions ?? []).map((p) => [p, { all_branches: false, branch_ids: ['b1'] }])) as Me['permission_scopes'];
 
 const parts = Array.from({ length: 6 }, (_, i) => ({ no: i + 1, due_date: day(30 * (i + 1)), principal_minor: BIG / 6, interest_minor: 1_164_168, fee_minor: 0, total_minor: BIG / 6 + 1_164_168 }));
@@ -128,6 +130,7 @@ const PAGES: Record<string, () => ReactElement> = {
   edit: () => <EditApplicationBody loanId="l1" />,
   application: () => <LendingGate title={borrowerOf(loan('submitted'), 'Loan')}><LoanView loan={loan('submitted')} memberName={NAME} phone="+256700000021" /></LendingGate>,
   loan: () => <LendingGate title={borrowerOf(loan('active'), 'Loan')}><LoanView loan={loan('active')} memberName={NAME} phone="+256700000021" /></LendingGate>,
+  'pay-out': () => <LendingGate title={borrowerOf(loan('approved'), 'Loan')}><LoanView loan={{ ...loan('approved'), approved_principal_minor: BIG, approved_term_count: 6 }} memberName={NAME} phone="+256700000021" /></LendingGate>,
   member: () => <MembersGate title={NAME}><MemberView member={member as MemberRecord} /></MembersGate>,
   late: () => frame('Late loans', <DrillTable table={late} />),
   savings: () => frame('Statement', <StatementTable s={statement} />),
@@ -143,7 +146,7 @@ client.setQueryData(['lending', 'loan', 'l1', 'schedule'], schedule);
 client.setQueryData(['lending', 'loan', 'l1', 'transactions'], []);
 
 // The pages of one loan and one member stand under the staff area's own bar (issue #1432); the rest are drawn alone, as before.
-const AT: Record<string, string> = { decide: 'loans/l1/decide', appraise: 'loans/l1/appraise', edit: 'loans/l1/edit', application: 'loans/l1', loan: 'loans/l1', member: 'members/m1', existing: 'existing-loans', 'new-application': 'applications/new', 'new-collateral': 'collateral/new' };
+const AT: Record<string, string> = { decide: 'loans/l1/decide', appraise: 'loans/l1/appraise', edit: 'loans/l1/edit', application: 'loans/l1', loan: 'loans/l1', 'pay-out': 'loans/l1', member: 'members/m1', existing: 'existing-loans', 'new-application': 'applications/new', 'new-collateral': 'collateral/new' };
 // These read the member from the address, which needs a route that is matched.
 const READS_ADDRESS: Record<string, ComponentType> = { 'new-application': NewApplicationRoute.options.component as ComponentType, 'new-collateral': NewCollateralRoute.options.component as ComponentType };
 const at = AT[page] && `/staff/lending/${AT[page]}`;

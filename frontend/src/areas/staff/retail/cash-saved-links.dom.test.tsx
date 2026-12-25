@@ -53,22 +53,27 @@ async function branchLinkIn(title: string) {
   return within(saved).getAllByRole('link').map((a) => a.getAttribute('href')).filter((h) => h?.startsWith('/staff/retail/branches/'));
 }
 
+/** The amount on the button is the amount sent (issue #1506). */
+const sent = (call: unknown) => (call as { mock: { calls: unknown[][] } }).mock.calls[0]?.[0];
+
 describe('the saved summary of a cash record opens its branch (#336)', () => {
   it('Banking', async () => {
     vi.spyOn(retail, 'bankingExpected').mockResolvedValue({ branch_id: BRANCH, business_date: today });
     vi.spyOn(retail, 'createBanking').mockResolvedValue({ id: 'b1', branch_id: BRANCH, business_date: today, amount_minor: 30000 });
     show(<AddBankingScreen />);
     fireEvent.change(await screen.findByLabelText('Amount banked'), { target: { value: '30000' } });
-    fireEvent.click(screen.getByRole('button', { name: /^Save banking/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save banking UGX 30,000' }));
     expect(await branchLinkIn('Banking recorded')).toEqual([BRANCH_PAGE]);
+    expect(sent(retail.createBanking)).toMatchObject({ amount_minor: 30_000 });
   });
 
   it('Cash withdrawals', async () => {
     vi.spyOn(retail, 'createWithdrawal').mockResolvedValue({ id: 'w1', branch_id: BRANCH, business_date: today, amount_minor: 20000 });
     show(<AddWithdrawalScreen />);
     fireEvent.change(await screen.findByLabelText('Amount withdrawn'), { target: { value: '20000' } });
-    fireEvent.click(screen.getByRole('button', { name: /^Save withdrawal/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save withdrawal UGX 20,000' }));
     expect(await branchLinkIn('Withdrawal recorded')).toEqual([BRANCH_PAGE]);
+    expect(sent(retail.createWithdrawal)).toMatchObject({ amount_minor: 20_000 });
   });
 
   it('Advances', async () => {
@@ -76,8 +81,9 @@ describe('the saved summary of a cash record opens its branch (#336)', () => {
     show(<AddAdvanceScreen />, (c) => c.setQueryData(['retail', 'cash-parties'], [{ id: 'cp1', name: 'Test Staff 07', kind: 'staff', active: true }]));
     await pickData('Who is the advance for?', 'Test Staff 07');
     fireEvent.change(screen.getByLabelText('Amount advanced'), { target: { value: '15000' } });
-    fireEvent.click(screen.getByRole('button', { name: /^Save advance/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save advance UGX 15,000' }));
     expect(await branchLinkIn('Advance recorded')).toEqual([BRANCH_PAGE]);
+    expect(sent(retail.createAdvance)).toMatchObject({ principal_minor: 15_000 });
   });
 
   it('Expenses', async () => {
@@ -89,7 +95,8 @@ describe('the saved summary of a cash record opens its branch (#336)', () => {
     await pickChoice('Category', 'Transport');
     await pickChoice('Item', 'Fuel');
     fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '5000' } });
-    fireEvent.click(screen.getByRole('button', { name: /^Save expense/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save expense UGX 5,000' }));
     expect(await branchLinkIn('Expense recorded')).toEqual([BRANCH_PAGE]);
+    expect(sent(retail.createExpense)).toMatchObject({ amount_minor: 5_000 });
   });
 });

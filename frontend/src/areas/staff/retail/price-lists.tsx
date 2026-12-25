@@ -134,10 +134,12 @@ export function PriceCard({ item, showCost, busy, ending, onEnd }: { item: Price
 }
 
 /** The form for one new price: an item found with the usual search, the unit, the quantity break, the price and the dates. */
-export function AddPriceForm({ today, initial, busy, error, onSubmit, onCancel }: {
+export function AddPriceForm({ today, initial, aside = false, busy, error, onSubmit, onCancel }: {
   today: string;
   /** The item to price, when it is already known (issue #1345: chosen from a new list's name). */
   initial?: Product;
+  /** Another form is open on the page and has the bar. */
+  aside?: boolean;
   busy?: boolean;
   error?: unknown;
   onSubmit: (form: ItemForm) => void;
@@ -186,9 +188,9 @@ export function AddPriceForm({ today, initial, busy, error, onSubmit, onCancel }
           {warn && <p role="alert" className="rt-flag">This price is not above the item's buying price. It can be saved, but a seller needs permission to sell below the buying price.</p>}
           {problem && form.price !== '' && <Note>{problem}</Note>}
           <Problem error={error} />
-          <ActionBar>
+          <ActionBar aside={aside}>
             <button type="button" className="btn-ghost" onClick={onCancel}>Cancel</button>
-            <BusyButton type="submit" className="rt-primary" busy={busy === true} notReady={problem !== null}>Save price</BusyButton>
+            <BusyButton type="submit" className={aside ? undefined : 'rt-primary'} busy={busy === true} notReady={problem !== null}>Save price</BusyButton>
           </ActionBar>
         </form>
       )}
@@ -236,7 +238,7 @@ function Items({ busyElsewhere = false, list, showCost, startWith }: { /** Anoth
       <h2>{list.name}</h2>
       {list.active === false && <Note>This list is switched off, so sales do not use it.</Note>}
       {adding ? (
-        <AddPriceForm today={today} initial={startWith} busy={add.isPending} error={add.error} onSubmit={(f) => add.mutate(f)} onCancel={() => { setAdding(false); add.reset(); }} />
+        <AddPriceForm today={today} initial={startWith} aside={busyElsewhere} busy={add.isPending} error={add.error} onSubmit={(f) => add.mutate(f)} onCancel={() => { setAdding(false); add.reset(); }} />
       ) : (
         !busyElsewhere && <AddHere label="Add a price" onClick={() => setAdding(true)} />
       )}
