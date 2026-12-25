@@ -4,8 +4,8 @@ import { figuresTime } from './read-cache';
 import { offlineReadiness, type Readiness } from './readiness';
 
 // Ready for offline (issue #1053, ADR-150): whether the app itself is saved on this phone, so a cold start with the data off
-// opens it rather than Chrome's own offline page, and when it was saved. The service worker (public/offline-sw.js) precaches
-// the shell and saves the build's files in a cache of its own, `bms-assets-<build>` (during an update's install, or in the
+// opens it rather than Chrome's own offline page, and when it was saved. The service worker (public/offline-sw.js) saves
+// the build's page and files in a cache of its own, `bms-assets-<build>` (during an update's install, or in the
 // background after a first one), and marks the build ready in the cache bms-offline-status; the page reads the same caches, so
 // the line on More says what a cold start would find right now, after an eviction or a cleared cache too. The app asks the worker to save on every start,
 // when the connection comes back and when a new worker takes over, and asks the browser to keep the storage once installed.

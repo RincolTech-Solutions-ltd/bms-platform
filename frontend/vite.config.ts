@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
 import { defineConfig, type Plugin, type Rollup } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
@@ -52,58 +53,114 @@ export function helpCorpus(): Plugin {
   };
 }
 
-// The offline shell (issue #1053, ADR-150). The service worker precaches only what a cold start needs before any screen opens:
-// index.html, the entry scripts with every script they import at once and their CSS (SHELL, filled while the bundle is
-// written), the icons and the worker's own scripts. One dropped file of a weak link fails a whole install, so the hundreds of
-// screen files and the help pictures are no longer in it: they are listed in offline-files.json, which the precache holds,
-// and public/offline-sw.js saves them (during an update's install, and in the background after a first install) and says when
-// the build is ready for offline. `required` are the scripts and styles of the staff screens; `optional` the fonts, the help
-// pictures (with a content hash in the query, so a changed picture is fetched again) and the areas a business's staff never
+// The offline shell (issues #1053 and #1541, ADR-150). Everything a build needs to open is saved by public/offline-sw.js in a cache of
+// the build's own; workbox's precache holds only what no build owns (the icons, theme-init.js). `shell` are the entry scripts with
+// every script they import at once and their CSS; `required` the scripts and styles of the staff screens; `optional` the fonts, the
+// help pictures (with a content hash in the query, so a changed picture is fetched again) and the areas a business's staff never
 // open on their phone (the platform console, the member area, the style guide), welcome but never what readiness waits for.
+//
+// Three things a release needs to reach a phone fast and once (issue #1541):
+// - the packs, `assets/offline-pack-<hash>.js`: the text of every needed file by path, in about seven files instead of 350. They are JSON; the
+//   name ends in .js because that is what Cloudflare keeps at its edge by itself, and nothing ever runs one;
+// - the worker's own code with the list of its build in one file named by its content, `assets/offline-worker-<hash>.js`, so sw.js alone
+//   decides which build a worker is: two web containers answering during a release can no longer mix two builds into one worker;
+// - a checksum of every needed file, so a wrong or cut-off file is never saved as a good one.
 const SHELL = new Set<string>();
+/** The one script the generated worker imports, named while the bundle is written: the plugin below puts it in the list workbox reads. */
+const WORKER_SCRIPTS: string[] = [];
 const HELP_PICTURES = fileURLToPath(new URL('./public/help/', import.meta.url));
+const WORKER_SOURCES = ['./public/offline-sw.js', './public/push-sw.js'].map((name) => fileURLToPath(new URL(name, import.meta.url)));
 const NOT_STAFF = /\/src\/areas\/(platform|member|style)\//;
+/** A pack is closed once it holds this much text: small enough for an iPhone's worker, and little is lost when a visit is cut short. */
+const PACK_CHARS = 600_000;
+
+const sha = (data: string | Uint8Array, digits: number) => createHash('sha256').update(data).digest('hex').slice(0, digits);
+
+/** What the worker knows of its build (self.BMS_FILES). */
+export interface OfflineFiles {
+  build: string;
+  shell: string[];
+  required: string[];
+  optional: string[];
+  /** For each needed file, the shell's first and then the required ones: the start of its SHA-256 and its gzipped size. */
+  checks: [string, number][];
+  /** Each pack: its path, its gzipped size, and which of the needed files it holds (the first, and how many). The first is the shell. */
+  packs: [string, number, number, number][];
+}
 
 export function offlineFiles(): Plugin {
   return {
     name: 'bms-offline-files',
     apply: 'build',
-    // After Vite's own CSS and HTML steps, so the bundle it reads is final (a chunk holding only CSS is gone by then).
     enforce: 'post',
-    generateBundle(_options, bundle) {
-      SHELL.clear();
-      const chunks = new Map<string, Rollup.OutputChunk>();
-      for (const file of Object.values(bundle)) if (file.type === 'chunk') chunks.set(file.fileName, file);
-      const visit = (name: string) => {
-        const chunk = chunks.get(name);
-        if (!chunk || SHELL.has(name)) return;
-        SHELL.add(name);
-        for (const css of chunk.viteMetadata?.importedCss ?? []) SHELL.add(css);
-        chunk.imports.forEach(visit);
-      };
-      for (const chunk of chunks.values()) if (chunk.isEntry) visit(chunk.fileName);
-      const names = Object.keys(bundle).sort();
-      const elsewhere = (n: string) => {
-        const chunk = chunks.get(n);
-        return chunk !== undefined && chunk.moduleIds.length > 0 && chunk.moduleIds.every((id) => NOT_STAFF.test(id));
-      };
-      const scripts = names.filter((n) => /\.(js|css)$/.test(n) && !SHELL.has(n));
-      const required = scripts.filter((n) => !elsewhere(n));
-      const pictures = readdirSync(HELP_PICTURES)
-        .filter((n) => n.endsWith('.webp'))
-        .sort()
-        .map((n) => `help/${n}?v=${createHash('sha256').update(readFileSync(HELP_PICTURES + n)).digest('hex').slice(0, 8)}`);
-      const optional = [...scripts.filter(elsewhere), ...names.filter((n) => /\.woff2?$/.test(n)), ...pictures];
-      const shell = [...SHELL].sort();
-      const build = createHash('sha256').update(JSON.stringify([shell, required, optional])).digest('hex').slice(0, 16);
-      this.emitFile({ type: 'asset', fileName: 'offline-files.json', source: JSON.stringify({ build, shell, required, optional }) });
-      // The worker learns its own build from a script it imports at install (kept with it for its whole life), and checks the
-      // page it saves as its shell is of that build by the mark in the page itself: old and new workers share one precache.
-      this.emitFile({ type: 'asset', fileName: 'offline-build.js', source: `self.BMS_BUILD = ${JSON.stringify(build)};\n` });
-      // What a browser with no service worker asks the server: the build it serves now (issue #1425). Never precached, never cached.
-      this.emitFile({ type: 'asset', fileName: 'app-build.json', source: JSON.stringify({ build }) });
-      const page = bundle['index.html'];
-      if (page?.type === 'asset') page.source = String(page.source).replace('<head>', `<head>\n    <meta name="bms-build" content="${build}" />`);
+    generateBundle: {
+      // After Vite's own steps, which still write into the files here (the CSS, the page, the list of what each import() preloads):
+      // the packs and checksums must hold the text a browser gets. check-help-precache.mjs compares them with the files written.
+      order: 'post',
+      handler(_options, bundle) {
+        SHELL.clear();
+        const chunks = new Map<string, Rollup.OutputChunk>();
+        for (const file of Object.values(bundle)) if (file.type === 'chunk') chunks.set(file.fileName, file);
+        const visit = (name: string) => {
+          const chunk = chunks.get(name);
+          if (!chunk || SHELL.has(name)) return;
+          SHELL.add(name);
+          for (const css of chunk.viteMetadata?.importedCss ?? []) SHELL.add(css);
+          chunk.imports.forEach(visit);
+        };
+        for (const chunk of chunks.values()) if (chunk.isEntry) visit(chunk.fileName);
+        const names = Object.keys(bundle).sort();
+        const elsewhere = (n: string) => {
+          const chunk = chunks.get(n);
+          return chunk !== undefined && chunk.moduleIds.length > 0 && chunk.moduleIds.every((id) => NOT_STAFF.test(id));
+        };
+        const scripts = names.filter((n) => /\.(js|css)$/.test(n) && !SHELL.has(n));
+        const required = scripts.filter((n) => !elsewhere(n));
+        const pictures = readdirSync(HELP_PICTURES)
+          .filter((n) => n.endsWith('.webp'))
+          .sort()
+          .map((n) => `help/${n}?v=${sha(readFileSync(HELP_PICTURES + n), 8)}`);
+        const optional = [...scripts.filter(elsewhere), ...names.filter((n) => /\.woff2?$/.test(n)), ...pictures];
+        const shell = [...SHELL].sort();
+        const page = bundle['index.html'];
+        const pageSource = page?.type === 'asset' ? String(page.source) : '';
+        const build = sha(JSON.stringify([shell, required, optional, pageSource]), 16);
+
+        const text = (name: string) => {
+          const file = bundle[name];
+          if (file?.type === 'chunk') return file.code ?? '';
+          return typeof file?.source === 'string' ? file.source : Buffer.from(file?.source ?? '').toString('utf8');
+        };
+        const needed = [...shell, ...required];
+        const texts = needed.map(text);
+        const checks = texts.map((t): [string, number] => [sha(t, 16), gzipSync(t).length]);
+        const packs: OfflineFiles['packs'] = [];
+        let from = 0;
+        let size = 0;
+        for (let i = 0; i < needed.length; i++) {
+          size += texts[i]!.length;
+          // The shell is a pack of its own: a first visit has its files already, from opening the page.
+          if (size < PACK_CHARS && i !== shell.length - 1 && i !== needed.length - 1) continue;
+          const source = JSON.stringify(Object.fromEntries(needed.slice(from, i + 1).map((n, k) => [`/${n}`, texts[from + k]])));
+          const fileName = `assets/offline-pack-${sha(source, 16)}.js`;
+          this.emitFile({ type: 'asset', fileName, source });
+          packs.push([fileName, gzipSync(source).length, from, i + 1 - from]);
+          from = i + 1;
+          size = 0;
+        }
+
+        this.emitFile({ type: 'asset', fileName: 'offline-files.json', source: JSON.stringify({ build, shell, required, optional }) });
+        const files: OfflineFiles = { build, shell, required, optional, checks, packs };
+        const code = [`self.BMS_FILES = ${JSON.stringify(files)};`, ...WORKER_SOURCES.map((path) => readFileSync(path, 'utf8'))].join('\n');
+        const worker = `assets/offline-worker-${sha(code, 16)}.js`;
+        this.emitFile({ type: 'asset', fileName: worker, source: code });
+        WORKER_SCRIPTS.splice(0, WORKER_SCRIPTS.length, worker);
+        // The build the server serves now: what a browser with no service worker asks (issue #1425), and a worker that would take the phone
+        // back to an earlier build (issue #1541). Never precached, never cached.
+        this.emitFile({ type: 'asset', fileName: 'app-build.json', source: JSON.stringify({ build }) });
+        // The worker checks that the page it saves is of its own build by this mark.
+        if (page?.type === 'asset') page.source = pageSource.replace('<head>', `<head>\n    <meta name="bms-build" content="${build}" />`);
+      },
     },
   };
 }
@@ -141,23 +198,21 @@ export default defineConfig({
         'icons/icon-512.png',
         'icons/icon-maskable-192.png',
         'icons/icon-maskable-512.png',
-        'push-sw.js',
-        'offline-sw.js',
         'theme-init.js',
         // The pictures of the help articles (issue #598) are saved at run time since issue #1053 (offline-files.json, ADR-150),
         // so How do I...? still works offline once the app has saved itself, without one picture failing the install.
       ],
       manifest: false,
       workbox: {
-        // The push and notification-click handlers (ADR-050) live in public/push-sw.js and run inside the generated worker; the
-        // offline shell's navigations, the run-time saving of the build's files and its readiness in public/offline-sw.js
-        // (issue #1053, ADR-150), imported first so its fetch listener answers before workbox's; offline-build.js names the build.
-        importScripts: ['offline-build.js', 'offline-sw.js', 'push-sw.js'],
-        // Only the shell is precached (offlineFiles above); offline-files.json lists the rest and is versioned with it.
-        globPatterns: ['**/*.{js,css,html}', 'offline-files.json'],
+        // The push and notification-click handlers (ADR-050, public/push-sw.js) and the offline shell (public/offline-sw.js: every page, the
+        // saving of the build's files and its readiness, ADR-150) run inside the generated worker. Both come in one file named by its
+        // content (offlineFiles above), imported first so its fetch listener answers before workbox's.
+        importScripts: WORKER_SCRIPTS,
+        // The build's own files are not precached: workbox fetches its list one file after the other, and offline-sw.js saves them (#1541).
+        globPatterns: ['theme-init.js'],
         manifestTransforms: [
           async (entries) => ({
-            manifest: entries.filter((e) => !/^assets\//.test(e.url) || SHELL.has(e.url)),
+            manifest: entries,
             warnings: SHELL.size === 0 ? ['bms-offline-files found no entry script: the offline shell is empty'] : [],
           }),
         ],

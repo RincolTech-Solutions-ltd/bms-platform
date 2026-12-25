@@ -40,6 +40,7 @@ build() {
     printf 'self.importScripts("/workbox-v%s.js")\n' "$v" > "$dir/dist/sw.js"
     printf 'export const build = %s\n' "$v" > "$dir/dist/assets/index-v$v.js"
     printf 'export const page = %s\n' "$v" > "$dir/dist/assets/page-v$v.js"
+    printf '{"/assets/page-v%s.js":"page"}\n' "$v" > "$dir/dist/assets/offline-pack-v$v.js"
     printf '// workbox %s\n' "$v" > "$dir/dist/workbox-v$v.js"
     if [[ "$v" != 3 ]]; then
         printf 'export const shared = 1\n' > "$dir/dist/assets/shared-s1.js"
@@ -174,7 +175,15 @@ EOF
     "${COMPOSE[@]}" run --rm -T --user 0:0 --entrypoint sh -v "${project}_web_assets:/previous" keep-assets \
         -c 'touch -d "2000-01-01 00:00:00" /previous/assets/* /previous/workbox-*.js' > /dev/null 2>&1 < /dev/null \
         || fail "$file: could not age the kept files"
+    # Two days old: within the keep period of a screen file, past the one day of a pack (issue #1541).
+    # shellcheck disable=SC2016 # the container's shell works out the date
+    "${COMPOSE[@]}" run --rm -T --user 0:0 --entrypoint sh -v "${project}_web_assets:/previous" keep-assets \
+        -c 'touch -d "$(date -d "@$(( $(date +%s) - 172800 ))" "+%Y-%m-%d %H:%M:%S")" /previous/assets/offline-pack-v1.js /previous/assets/nested/deep-v1.js' \
+        > /dev/null 2>&1 < /dev/null || fail "$file: could not age the pack"
+    expect "$file: a pack of build 1 still answers 200 before the next deploy" /assets/offline-pack-v1.js 'HTTP/1.1 200'
     deploy 3 || fail "$file: build 3 did not start"
+    expect "$file: a pack two days old is pruned" /assets/offline-pack-v1.js '404'
+    expect "$file: a screen file two days old is not" /assets/nested/deep-v1.js 'HTTP/1.1 200'
     expect "$file: a file older than the keep period is pruned" /assets/page-v1.js '404'
     expect "$file: build 2's chunk (just retired) answers 200" /assets/page-v2.js 'HTTP/1.1 200'
     expect "$file: a chunk build 3 dropped but build 2 had answers 200" /assets/shared-s1.js 'HTTP/1.1 200'

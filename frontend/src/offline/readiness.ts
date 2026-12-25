@@ -19,6 +19,26 @@ export interface Readiness {
 /** The build of the page that is open: the mark vite.config.ts writes into index.html; empty in development. */
 export const pageBuild = (): string => document.querySelector('meta[name="bms-build"]')?.getAttribute('content') ?? '';
 
+/** How long the worker in charge may take to say its build; one from before #1541 never does. */
+export const WHICH_BUILD_MS = 1_500;
+
+/** The build of the worker in charge of this page, asked of the worker itself; empty when it does not say. */
+export function buildInCharge(): Promise<string> {
+  const worker = typeof navigator === 'undefined' ? null : navigator.serviceWorker?.controller;
+  if (!worker?.postMessage || typeof MessageChannel === 'undefined') return Promise.resolve('');
+  return new Promise((resolve) => {
+    const { port1, port2 } = new MessageChannel();
+    const end = (build: string) => {
+      clearTimeout(timer);
+      port1.close();
+      resolve(build);
+    };
+    const timer = setTimeout(() => end(''), WHICH_BUILD_MS);
+    port1.onmessage = (event: MessageEvent<unknown>) => end(typeof event.data === 'string' ? event.data : '');
+    worker.postMessage({ type: 'BMS_WHICH_BUILD' }, [port2]);
+  });
+}
+
 async function json<T>(response: Response | undefined): Promise<T | null> {
   return response ? ((await response.json()) as T) : null;
 }

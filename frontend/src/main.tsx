@@ -3,7 +3,7 @@ import { RouterProvider } from '@tanstack/react-router';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
-import { AutoUpdateLayer, reportPreloadError, setWorkerRegistration, startAutoUpdate, updater } from './app/auto-update';
+import { AutoUpdateLayer, reportPreloadError, setWorkerRegistration, startAutoUpdate, workerTookOver } from './app/auto-update';
 import { startWithoutWorker } from './app/without-worker';
 import { router } from './app/router';
 import { DoneToast, doneToasts } from './areas/staff/retail/toast';
@@ -43,7 +43,7 @@ onPersonLeft(() => queryClient.clear());
 // plugin's own answer to a new worker is location.reload(), which could land in the middle of a sale.
 registerSW({
   immediate: true,
-  onNeedReload: () => updater.workerChanged(),
+  onNeedReload: () => void workerTookOver(),
   onRegisteredSW: (_url, registration) => setWorkerRegistration(registration),
 });
 // Chrome on an iPhone has no service worker: there the server is asked for its build, and a plain reload gets the new one (#1425).

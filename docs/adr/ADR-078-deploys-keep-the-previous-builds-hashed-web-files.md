@@ -47,6 +47,8 @@ every load so the update is found quickly. They already do: everything outside t
    since a hashed name always means the same bytes. `index.html`, `sw.js`, `registerSW.js` and every other non-hashed path keep
    `Cache-Control: no-cache`. `/previous` itself answers 404, so the volume is reachable only through that fallback. Without the
    volume (local development) the fallback finds nothing and nothing changes.
+   A pack (`assets/offline-pack-*`, ADR-150 decision 10, issue #1541) goes after one day: it holds a whole build again, and only an update to that
+   very build asks for it.
 
 ## Consequences
 
