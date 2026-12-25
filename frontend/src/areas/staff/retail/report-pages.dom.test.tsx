@@ -123,11 +123,11 @@ describe('a report on a phone', () => {
     window.history.replaceState(null, '', '/');
     show(<CashDays rows={(await retail.cashDaily({ from: '2026-10-12', to: '2026-10-19' })).items ?? []} range={{ from: '2026-10-12', to: '2026-10-19' }} />);
     const row = await screen.findByRole('button', { name: /^Mon 19 Oct/ });
-    expect(row.textContent).toBe('Mon 19 Oct Not banked yet Closing UGX 7,000');
-    expect(screen.getByRole('button', { name: /^Sun 18 Oct/ }).textContent).toBe('Sun 18 Oct Closing UGX 7,000');
+    expect(row.textContent).toBe('Mon 19 Oct Not banked yet In the shop UGX 7,000');
+    expect(screen.getByRole('button', { name: /^Sun 18 Oct/ }).textContent).toBe('Sun 18 Oct In the shop UGX 7,000');
     fireEvent.click(row);
-    const card = document.querySelector('.rt-card')?.textContent ?? '';
-    for (const line of ['Cash inUGX 9,000', 'Cash outUGX 2,000', 'Cash expectedUGX 7,000']) expect(card).toContain(line);
+    const card = document.querySelector('.cash-day')?.textContent ?? '';
+    for (const line of [/Money in\s*UGX 9,000/, /Money out\s*UGX 2,000/, /Cash expected\s*UGX 7,000/]) expect(card).toMatch(line);
     expect(shortDay('2025-12-31', { from: '2025-12-30', to: '2026-01-02' })).toBe('Wed 31 Dec 2025');
   });
 

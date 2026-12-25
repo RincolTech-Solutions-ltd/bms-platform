@@ -187,7 +187,7 @@ describe('the reports with no internet (#976)', () => {
   it('Cash summary shows the saved days with the time they were saved', async () => {
     const { CashSummary } = await import('../areas/staff/retail/cash-summary');
     routes['/api/v1/retail/reports/cash/daily'] = { items: [cashRow] };
-    await openOffline(<CashSummary />, 'Cash expected');
+    await openOffline(<CashSummary />, 'Cash expected today');
   });
 
   it('says plainly when a report was never saved on this phone, instead of loading for ever', async () => {
