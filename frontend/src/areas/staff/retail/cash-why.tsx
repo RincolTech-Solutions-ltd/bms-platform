@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, createLazyRoute, useRouter } from '@tanstack/react-router';
 import { useState } from 'react';
-import { businessToday, retail, type CashGapCause } from '../../../api/retail';
+import { businessToday, retail, type CashDailyRow, type CashGapCause } from '../../../api/retail';
 import { RowChevron } from '../../../app/ui/ListRow';
+import { Amounts } from '../../../components/Amounts';
 import { useOptionalStaff, useStaff } from '../context';
-import { CASH_WHY, gapFix, looksWrong, signalWords } from './cash-state';
+import { CASH_WHY, dayClosing, dayInOut, gapFix, looksWrong, signalWords } from './cash-state';
 import { canUse } from './permissions';
 import { showDate } from './transfers';
 import { Gate, Problem, money, useBranchName } from './ui';
@@ -16,16 +17,16 @@ import { Gate, Problem, money, useBranchName } from './ui';
 
 /**
  * The one small Why? control of a day (issue #1146): drawn only when the server's `checks` say something looks wrong and the
- * person may open the why page. `label` names the shop and day for a screen reader.
+ * person may open the why page. `words`: the question under the cash of a day (Why this amount?, issue #1511), asked of every day.
  */
-export function WhyLink({ branchId, day, checks, shop }: { branchId: string | undefined; day: string | undefined; checks: readonly string[] | undefined; shop: string }) {
+export function WhyLink({ branchId, day, checks, shop, words }: { branchId: string | undefined; day: string | undefined; checks: readonly string[] | undefined; shop: string; words?: string }) {
   const me = useOptionalStaff()?.me;
   // No router (a card drawn on its own, the saved reports offline): nothing to open.
   const router = useRouter({ warn: false });
-  if (!router || !me || !branchId || !day || !looksWrong(checks) || !canUse(me, 'cashWhy')) return null;
+  if (!router || !me || !branchId || !day || (!words && !looksWrong(checks)) || !canUse(me, 'cashWhy')) return null;
   return (
-    <Link className="why-link" to={CASH_WHY as never} search={{ branch: branchId, day } as never} aria-label={`Why does the cash of ${shop} on ${showDate(day)} look wrong?`} data-tour="cash-why-link">
-      Why?
+    <Link className="why-link" to={CASH_WHY as never} search={{ branch: branchId, day } as never} aria-label={words ? `${words} ${shop}, ${showDate(day)}` : `Why does the cash of ${shop} on ${showDate(day)} look wrong?`} data-tour="cash-why-link">
+      {words ?? 'Why?'}
     </Link>
   );
 }
@@ -50,6 +51,18 @@ function CauseRow({ cause, branchId }: { cause: CashGapCause; branchId: string }
   );
 }
 
+/**
+ * How the cash of the day was worked out, in one sentence, from the day's own row of the cash book (issue #1511): what every day has,
+ * also one that adds up. Nothing for a reader who is not sent the closing.
+ */
+export function amountWords(row: CashDailyRow | undefined, show: (minor: number) => string): string | null {
+  const closing = row && dayClosing(row);
+  const flows = row && dayInOut(row);
+  if (closing === undefined || flows === undefined || row?.opening_minor === undefined) return null;
+  const other = row.other_movements_minor ? ` Other changes in the books: ${show(row.other_movements_minor)}.` : '';
+  return `The day started with ${show(row.opening_minor)}. ${show(flows.inMinor)} came in and ${show(flows.outMinor)} went out.${other} That leaves ${show(closing)}.`;
+}
+
 /** The why page of `?branch=` and `?day=` (today when absent or after today). */
 export function CashWhyScreen() {
   const shopName = useBranchName();
@@ -65,6 +78,15 @@ export function CashWhyScreen() {
     queryFn: () => retail.cashGaps({ branchId: where.branch, date: where.day }),
     enabled: where.branch !== '',
   });
+  // The day's own row, the same read as the cash book of that shop and day, so it is there at once when opened from it.
+  const book = useQuery({
+    queryKey: ['retail', 'cash-daily', [where.branch], where.day, where.day],
+    queryFn: () => retail.cashDaily({ branchIds: [where.branch], from: where.day, to: where.day }),
+    enabled: where.branch !== '',
+  });
+  const row = (book.data?.items ?? []).find((r) => r.branch_id === where.branch && r.business_date === where.day);
+  const how = amountWords(row, money);
+  const below = row !== undefined && (dayClosing(row) ?? 0) < 0;
   const data = answer.data;
   const signals = (data?.signals ?? []).map((s) => signalWords(s, money)).filter((w): w is string => w !== null);
   return (
@@ -73,7 +95,10 @@ export function CashWhyScreen() {
       <div className="stack" data-tour="cash-why-result">
         {answer.isPending && where.branch !== '' && <p className="loading">Loading</p>}
         <Problem error={answer.error} />
-        {data && signals.length === 0 && <p className="empty-state">Nothing looks wrong on this day.</p>}
+        {how && <p><Amounts>{how}</Amounts></p>}
+        {data && signals.length === 0 && (below ? (
+          <p role="note" className="alert alert-warning">The cash cannot be below zero, so something was entered wrongly on this day. Look for a sale not recorded, an expense or a banking entered twice, or money that was not paid from the shop&apos;s cash.</p>
+        ) : <p className="empty-state">Nothing looks wrong on this day.</p>)}
         {data && signals.length > 0 && (
           <>
             <div role="note" className="alert alert-warning">

@@ -85,7 +85,8 @@ export const SYNONYMS: Record<string, readonly string[]> = {
   '/staff/retail/expenses': ['expense', 'spend', 'spent', 'spending', 'costs', 'bills', 'rent', 'transport'],
   '/staff/retail/withdrawals': ['withdraw', 'withdrawal', 'cash out', 'take out'],
   '/staff/retail/advances': ['advance', 'salary advance', 'repay'],
-  '/staff/retail/cash-summary': ['cash', 'cash summary', 'till', 'close the day', 'end of day', 'takings', 'ssente', 'sente'],
+  '/staff/retail/close-day': ['close', 'closing', 'close the shop', 'end of day', 'evening', 'till', 'left to do', 'ggalawo', 'okuggalawo'],
+  '/staff/retail/cash-summary': ['cash', 'cash summary', 'till', 'takings', 'ssente', 'sente'],
   // Issue #1147: Check mobile money.
   '/staff/retail/cash-summary/momo': ['momo', 'mobile money', 'airtel money', 'mtn', 'momo statement', 'sms', 'payments received'],
   '/staff/retail/banking-report': ['bank', 'unbanked', 'expected'],

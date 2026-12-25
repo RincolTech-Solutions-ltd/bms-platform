@@ -39,6 +39,8 @@ export type RetailScreen =
   | 'recordSavings' | 'recordBanking' | 'recordExpense' | 'recordWithdrawal' | 'recordAdvance' | 'repayAdvance'
   // Issue #1146 (ADR-172): why a day's cash looks wrong, reached only by the small Why? of a cash summary day or a banking.
   | 'cashWhy'
+  // Issue #1511 (ADR-233): what is left to do before the shop closes, one page.
+  | 'closeDay'
   // Issue #1147 (ADR-175): a pasted mobile money statement matched to the shop's sales.
   | 'momoMatch'
   // Issue #1151 (ADR-179): who to chase for credit, the reminder written from the records, the buyer's yes and promises to pay.
@@ -248,6 +250,8 @@ const NEEDS: Record<RetailScreen, string[]> = {
   // Advances open to whoever may record an advance or a repayment (see ANY_OF).
   advances: [],
   cashSummary: [CASHBOOK_READ, TILL],
+  // Issue #1511: the page reads the cash book, so its rights are the cash book's; each step is offered by its own form's.
+  closeDay: [CASHBOOK_READ, TILL],
   // Issue #1146: the cash summary's own checks (the route's are the daily summary's); every signal rests on profit-only figures, so the page is for those who read them.
   cashWhy: [CASHBOOK_READ, TILL, PROFIT],
   // Issue #1147: the route's own checks, the cash book read and the till (ADR-055).
@@ -421,6 +425,8 @@ export function sellingBranches<B extends { id?: string; stocks_goods?: boolean;
 
 /** The money pages under the phone's Money tab (areas/staff/tabs.tsx): the cash book, then who owes and what is owed. */
 export const MONEY_SCREENS: RetailScreen[] = [
+  // Issue #1511: closing the day is one page, first.
+  'closeDay',
   'cashSummary', 'banking', 'savings', 'expenses', 'withdrawals', 'advances', 'buyers', 'creditSales', 'creditControl', 'supplierPayables',
   // Issue #1147: Check mobile money sits under Money with the Cash book it checks.
   'momoMatch',
@@ -481,6 +487,7 @@ export const SCREENS: { screen: RetailScreen; path: string; label: string; hint:
   { screen: 'expenses', path: '/staff/retail/expenses', label: 'Expenses', hint: 'Money spent, by category' },
   { screen: 'withdrawals', path: '/staff/retail/withdrawals', label: 'Cash withdrawals', hint: 'Cash taken out of the bank' },
   { screen: 'advances', path: '/staff/retail/advances', label: 'Advances', hint: 'Money advanced, and repaid' },
+  { screen: 'closeDay', path: '/staff/retail/close-day', label: 'Close the day', hint: 'What is left to do today' },
   { screen: 'cashSummary', path: '/staff/retail/cash-summary', label: 'Cash book', hint: 'Each shop, each day' },
   { screen: 'momoMatch', path: '/staff/retail/cash-summary/momo', label: 'Check mobile money', hint: 'Match the MoMo or Airtel statement to sales' },
   { screen: 'bankingReport', path: '/staff/retail/banking-report', label: 'Banking report', hint: 'Expected, banked and unbanked' },
@@ -558,7 +565,7 @@ const HOME_GROUP: Record<RetailScreen, RetailHomeGroupId | 'wholesale'> = {
   valuation: 'stock', stockHealth: 'stock', quickAdd: 'stock', catalogue: 'stock',
   products: 'stock', categories: 'stock', units: 'stock', buyers: 'money', importer: 'stock', labels: 'stock', shopSetup: 'stock',
   restock: 'buying', supplierPayments: 'buying', suppliers: 'buying',
-  savings: 'money', banking: 'money', expenses: 'money', withdrawals: 'money', advances: 'money', cashSummary: 'money', supplierPayables: 'money', creditSales: 'money', creditControl: 'money',
+  savings: 'money', banking: 'money', expenses: 'money', withdrawals: 'money', advances: 'money', cashSummary: 'money', closeDay: 'money', supplierPayables: 'money', creditSales: 'money', creditControl: 'money',
   profit: 'reports', salesAnalysis: 'reports', margins: 'reports', evaluation: 'reports', bankingReport: 'reports', expensesReport: 'reports', eveningReport: 'money',
   // Issue #1145: never a tile or a menu row (reached from a delivery's note and from search); 'stock' only so the Record stays full.
   pricesToCheck: 'stock',
