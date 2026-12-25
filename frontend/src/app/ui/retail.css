@@ -1238,7 +1238,7 @@ button.ps-line[aria-expanded='true'] .list-row-chevron > svg {
     margin-top: var(--space-4);
   }
 
-  .form-flow .stack > .date-field-row,
+  .form-flow .stack > .date-field-day,
   .form-flow .stack > * + :is(a, button, .btn, .rt-card, .cluster) {
     margin-top: var(--space-3);
   }

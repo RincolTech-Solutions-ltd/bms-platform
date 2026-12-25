@@ -36,6 +36,11 @@ Three ways were weighed:
    that would stop its own words from showing. In every browser, not behind an iOS test, the field is `display: block`, `width: 100%`,
    `min-width: 0`, `max-width: 100%`, at least 48px tall, `box-sizing: border-box`, with `appearance: none`; an empty field says
    "No day chosen" beside its label, since iOS shows nothing in an empty plain date input.
+   *Amended by issue #1507:* in a form the field is one row, its name and the day in words (Today, Yesterday, Tomorrow, else
+   24 Dec 2026), on a phone and on a laptop, with the date input unseen over the whole row. It was the phone's look of the money
+   forms since #1407; a laptop still showed 12/24/2026, in the order of the browser and not of the shop. One tap opens the
+   calendar of the phone or the browser, as before: a list of days in our own sheet first was refused, since any day but today
+   or yesterday would take two more taps. A day that cannot be changed is a plain line with no arrow.
 3. **Guarded.** The design guard fails on a raw date input, or `type="date"` on `Field` or `TextField`, outside `DateField.tsx`,
    and on any `rc-custom` left; it also reads `type: 'date'` as an object key. Its allow-list names only the single date
    fields #989 converts, each with how many it may still draw and why, so a new raw field in one of those files fails too.
@@ -50,7 +55,6 @@ apply in every engine, so the WebKit and Chromium checks measure what an iPhone 
 
 **Worse:** the date fields lose the native look on desktop browsers too (still the bordered 48px box; Chromium still draws
 its calendar button and opens its picker, which `home-range.layout.test.ts` checks);
-insights shows From and To stacked on a laptop as well. The single date fields keep the native field until
-#989.
+insights shows From and To stacked on a laptop as well. The single date fields kept the native field until #989, closed with #1507: the guard has no exception left.
 
 **Watch for:** neither engine in CI draws the native iOS control; the check on a real iPhone (#984) stays with the owner.

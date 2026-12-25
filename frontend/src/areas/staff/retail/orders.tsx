@@ -30,6 +30,7 @@ import { ListFoot, ListPending, RecordHeader, RecordLines, chipsFor, keepWithin,
 import { ReasonField, reasonGiven, useChangeReasons } from './change-reasons';
 import { useAddressText, useBackCloses } from '../../../app/back';
 import { Figures } from '../../../app/ui/Figures';
+import { DateField } from '../../../app/ui/DateField';
 import { Amounts } from '../../../components/Amounts';
 
 // Customer orders with delivery (issue #385, ADR-052): orders that come by WhatsApp, Instagram, Facebook, a phone call or at the
@@ -92,8 +93,7 @@ export function DeliverPanel({ order, onDone }: { order: Order; onDone: (d: Deli
       )}
       {later && (
         <>
-          <label htmlFor={`due-${order.id}`}>The customer will pay the rest by (optional)</label>
-          <input id={`due-${order.id}`} type="date" min={businessToday()} value={form.dueDate} onChange={(e) => setForm({ ...form, dueDate: e.target.value })} />
+          <DateField id={`due-${order.id}`} label="The customer will pay the rest by (optional)" min={businessToday()} value={form.dueDate} onChange={(dueDate) => setForm({ ...form, dueDate })} />
           <p className="hint">The rest goes on credit, like a credit sale: it shows in Credit sales until it is paid.</p>
         </>
       )}
@@ -326,8 +326,7 @@ export function OrderForm({ branchId, onSaved }: { branchId: string; onSaved: (o
         <legend>Delivery</legend>
         <label htmlFor="order-place">Deliver to (leave empty if the customer collects at the shop)</label>
         <input id="order-place" value={draft.place} maxLength={300} onChange={(e) => update({ place: e.target.value })} />
-        <label htmlFor="order-date">Delivery day</label>
-        <input id="order-date" type="date" min={today} value={draft.deliveryDate} onChange={(e) => update({ deliveryDate: e.target.value })} />
+        <DateField id="order-date" label="Delivery day" min={today} value={draft.deliveryDate} onChange={(deliveryDate) => update({ deliveryDate })} />
         <label htmlFor="order-fee">Delivery fee (paid when the goods arrive)</label>
         <MoneyAmountInput id="order-fee" value={draft.fee} onChange={(v) => update({ fee: v })} />
         <label htmlFor="order-notes">Notes (optional, for example the colour or the time)</label>

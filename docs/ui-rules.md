@@ -197,10 +197,12 @@ back to what opened it.
     says the days in words and never Custom. There is one sheet for two dates (issue #988, ADR-134): More choices of the days button, and Choose days
     of the shop Home's `RangePicker`, open the same `DaysSheet`
     (From above To, each the full width, 48px tall, 8px apart, Show these days). A From and To typed on a screen is
-    `DateRangeFields`, stacked at every width, and every other day is `DateField` (`app/ui/DateField.tsx`), whose field is a
-    block the full width of its column, 48px, with the native look dropped in every browser, since iOS draws an empty date
-    input at its own width and slides it under its neighbour. A raw `<input type="date">`, or `type="date"` on `Field` or
-    `TextField`, is refused by the design guard outside `DateField.tsx`; its allow-list holds only the single dates left for #989.
+    `DateRangeFields`, stacked at every width, and every other day is `DateField` (`app/ui/DateField.tsx`), which in a form is
+    one row the full width of its column, at least 48px (issues #989 and #1507): the name at the left, the day in words at the right (Today,
+    Yesterday, Tomorrow by the shop's day, else 24 Dec 2026, or No day chosen; `dayWords`), on a phone and on a laptop, so a day never reads
+    in the browser's own order. One tap anywhere on the row opens the calendar; a day that cannot be changed has no arrow. `Field day` and
+    `TextField type="day"` are the same row with a form's own errors. A raw `<input type="date">`, or `type="date"` on `Field` or
+    `TextField`, is refused by the design guard outside `DateField.tsx`, with no exception.
     Never autofocus a native date input (issue #1249): iOS opens its calendar over the screen the moment one is focused and
     hides the labels. The days sheet opens on its quick choices (Today, Yesterday, Last 7 days, This month, Last month,
     This year; one tap fills both days), From and To show their day in words under their labels and open the calendar only
@@ -678,7 +680,7 @@ back to what opened it.
     and one the owner sent back stays whole. The exception: with no internet and the phone's text at double size the offline words fill the
     first screen, and the box is a scroll below them. A laptop keeps its layout.
     On a money form the amount is on the first screen too, over the save bar, and the figures it is judged by stand right under it.
-    **The day is one row**, its label and "Today" (`DateField` of `cash-ui.tsx`, the kit's `row`): one tap opens the calendar, the date saved is
+    **The day is one row**, its label and "Today" (rule 22): one tap opens the calendar, the date saved is
     the same, and the line, rules and reason about the day show once another day is chosen. **The scan button stands inside the item
     search** (`scanBeside`), and the Scan box shows when asked for, before any question about the camera, or at once where there is no camera; it then stays on
     that phone until Hide the Scan box. Where a mouse is used the box stays as it was. **The save bar** (`ActionBar`) is on every one of these

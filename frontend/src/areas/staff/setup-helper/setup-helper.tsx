@@ -197,7 +197,7 @@ export function LoanDraftList({ loans, onChange }: { loans: LoanEdit[]; onChange
             </>
           )}
           <Field id={slug(i, 'principal')} label="Amount lent" inputMode="decimal" value={l.principal} onChange={(e) => set(i, { principal: e.target.value })} error={l.principal.trim() === '' ? 'Add the amount lent.' : null} />
-          <Field id={slug(i, 'date')} label="Date given out" type="date" value={l.date} onChange={(e) => set(i, { date: e.target.value })} error={l.date.trim() === '' ? 'Add the date the money was given out.' : null} />
+          <Field id={slug(i, 'date')} label="Date given out" day value={l.date} onChange={(e) => set(i, { date: e.target.value })} error={l.date.trim() === '' ? 'Add the date the money was given out.' : null} />
           <Field id={slug(i, 'term')} label="Months" optional inputMode="numeric" value={l.term} onChange={(e) => set(i, { term: e.target.value })} />
           <Field
             id={slug(i, 'total')}
@@ -210,7 +210,7 @@ export function LoanDraftList({ loans, onChange }: { loans: LoanEdit[]; onChange
           />
           {l.payments.map((p, k) => (
             <div key={k} className="cluster">
-              <Field id={slug(i, `paid-date-${k}`)} label={`Payment ${k + 1} date`} type="date" value={p.date} onChange={(e) => setPayment(i, k, { date: e.target.value })} error={p.date.trim() === '' ? 'Add the date it was paid.' : null} />
+              <Field id={slug(i, `paid-date-${k}`)} label={`Payment ${k + 1} date`} day value={p.date} onChange={(e) => setPayment(i, k, { date: e.target.value })} error={p.date.trim() === '' ? 'Add the date it was paid.' : null} />
               <Field id={slug(i, `paid-${k}`)} label={`Payment ${k + 1} amount`} inputMode="decimal" value={p.amount} onChange={(e) => setPayment(i, k, { amount: e.target.value })} />
               <button type="button" onClick={() => set(i, { payments: l.payments.filter((_, x) => x !== k) })}>{`Remove payment ${k + 1}`}</button>
             </div>

@@ -277,7 +277,7 @@ export function ApplicationForm({ loan: loaded, memberId }: Props) {
         {phone && allows}
         <SelectField name="purpose_category" label="What the loan is for" form={form} required value={draft.purpose} onChange={(v) => set('purpose', v)} options={PURPOSES} blankLabel="Choose" />
         <TextField name="purpose_text" label="More about what it is for" form={form} type="textarea" rows={2} maxLength={300} value={draft.purposeText} onChange={(v) => set('purposeText', v)} />
-        <TextField name="proposed_disbursement_date" label="When the member wants the money" form={form} type="date" value={draft.date} onChange={(v) => set('date', v)}
+        <TextField name="proposed_disbursement_date" label="When the member wants the money" form={form} type="day" value={draft.date} onChange={(v) => set('date', v)}
           hint="Leave empty for the day it is sent for appraisal. The schedule starts from this day." />
       </Group>
 

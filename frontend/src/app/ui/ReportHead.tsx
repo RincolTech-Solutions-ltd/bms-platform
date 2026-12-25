@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { businessToday, daysBefore, lastDays } from '../../api/retail';
 import { icons } from '../../components/icons';
-import { DateField, showDate } from './DateField';
+import { DateField, dayWords, showDate } from './DateField';
 import { DaysSheet, type QuickChoice } from './DaysSheet';
 import { BesideTitle, ReportToolsSlot, customProblem, presetRange, showRange } from './PeriodPicker';
 import { PickRows } from './PickMenu';
@@ -111,21 +111,20 @@ export function DayButton({ id, day, onChange, tour }: { id: string; day: string
   const yesterday = daysBefore(today, 1);
   const [open, setOpen] = useState(false);
   const [other, setOther] = useState<string | null>(null);
-  const words = (d: string) => (d === today ? 'Today' : d === yesterday ? 'Yesterday' : showDate(d));
   const show = (d: string) => {
     setOpen(false);
     onChange(d);
   };
   return (
     <>
-      <Chosen words={words(day)} label="Day" tour={tour} onClick={() => { setOther(null); setOpen(true); }} />
+      <Chosen words={dayWords(day, today)} label="Day" tour={tour} onClick={() => { setOther(null); setOpen(true); }} />
       <Sheet
         open={open} onClose={() => setOpen(false)} title="Day"
         actions={other !== null && <button type="button" className="btn-primary" disabled={other === '' || other > today} onClick={() => show(other)}>Show this day</button>}
       >
         {other === null ? (
           <>
-            <PickRows picks={[today, yesterday].map((d) => ({ value: d, label: words(d) }))} value={day} onPick={show} />
+            <PickRows picks={[today, yesterday].map((d) => ({ value: d, label: dayWords(d, today) }))} value={day} onPick={show} />
             <MoreChoices hint="Any other day" onClick={() => setOther(day)} />
           </>
         ) : <DateField id={id} label="Another day" value={other} max={today} face onChange={setOther} />}

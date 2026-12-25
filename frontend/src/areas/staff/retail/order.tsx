@@ -19,6 +19,7 @@ import { Gate, Note, Problem, ProductPicker, money, useBranchName } from './ui';
 import { Hint } from '../../../app/ui/Hint';
 import { ReasonField, useChangeReasons } from './change-reasons';
 import { Figures } from '../../../app/ui/Figures';
+import { DateField } from '../../../app/ui/DateField';
 import { Amounts } from '../../../components/Amounts';
 
 // One customer order (issue #385, ADR-052): what was ordered, where it stands, who did what and when, the delivery details that
@@ -73,8 +74,7 @@ function ChangeDetails({ order }: { order: Order }) {
       <input id="change-phone" inputMode="tel" value={phone} maxLength={100} onChange={(e) => setPhone(e.target.value)} />
       <label htmlFor="change-place">Deliver to</label>
       <input id="change-place" value={place} maxLength={300} onChange={(e) => setPlace(e.target.value)} />
-      <label htmlFor="change-date">Delivery day</label>
-      <input id="change-date" type="date" min={businessToday()} value={date} onChange={(e) => setDate(e.target.value)} />
+      <DateField id="change-date" label="Delivery day" min={businessToday()} value={date} onChange={setDate} />
       <label htmlFor="change-fee">Delivery fee</label>
       <MoneyAmountInput id="change-fee" value={fee} onChange={setFee} />
       <label htmlFor="change-notes">Notes</label>

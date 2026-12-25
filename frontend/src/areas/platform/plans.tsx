@@ -7,6 +7,7 @@ import { Breadcrumbs } from '../../components/breadcrumbs';
 import { parseMinor } from '../../components/money';
 import { ConfirmPanel, TourButton } from './operator-parts';
 import { AddonPriceSection } from './addon';
+import { DateField } from '../../app/ui/DateField';
 import {
   EMPTY_PLAN,
   formatDay,
@@ -200,9 +201,7 @@ export function PriceFormView({ plan, form, problems, onChange, onSubmit, onCanc
         {problem('annualMonths')}
       </div>
       <div>
-        <label htmlFor="price-from">Starts on</label>
-        <input id="price-from" type="date" value={form.from} onChange={(e) => set({ from: e.target.value })} aria-invalid={Boolean(problems.from)} />
-        {problem('from')}
+        <DateField id="price-from" label="Starts on" value={form.from} onChange={(from) => set({ from })} error={problems.from} />
       </div>
       <div className="cluster">
         <button type="submit" className="btn-primary">

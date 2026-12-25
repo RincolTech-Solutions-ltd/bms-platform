@@ -189,7 +189,7 @@ export function RenewPanel({ loan, memberName, held, onClose }: { loan: Loan; me
       )}
       <Field
         label="Date"
-        type="date"
+        day
         required
         max={today}
         value={draft.valueDate}

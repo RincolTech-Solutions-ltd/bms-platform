@@ -202,8 +202,11 @@ describe('recent days for expenses and savings (ADR-137)', () => {
     expect(field.max).toBe(today);
     expect(field.min).toBe(daysBefore(today, 7));
     expect(screen.getByTestId(`${id}-for`).textContent).toMatch(/^Entry for .* \(today\)$/);
-    expect(screen.getByText(/You can enter today or any of the last 7 days/)).toBeTruthy();
+    // Issue #1507: one row, "Today", on a laptop too; the line about the days shows once another day is chosen.
+    expect(field.closest('.date-field-row')?.querySelector('.date-face-text')?.textContent).toBe('Today');
+    expect(screen.queryByText(/You can enter today or any of the last 7 days/)).toBeNull();
     type(id, yesterday);
+    expect(screen.getByText(/You can enter today or any of the last 7 days/)).toBeTruthy();
     expect(screen.getByTestId(`${id}-for`).textContent).toMatch(/^Entry for .* \(yesterday\)$/);
     // A recent day asks no reason, and shows a way to its Cash summary.
     expect(screen.queryByText('Why an earlier date')).toBeNull();

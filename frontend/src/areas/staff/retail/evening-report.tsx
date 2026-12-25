@@ -3,7 +3,6 @@ import { Link, createLazyRoute, useNavigate } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 import { businessToday } from '../../../api/retail';
 import { evening, type EveningReport, type EveningShopDay } from '../../../api/evening';
-import { DateField } from '../../../app/ui/DateField';
 import { DayButton } from '../../../app/ui/ReportHead';
 import { ExportButton } from '../../../app/ui/ExportButton';
 import { forgetEveningLink, linkSettled, peekEveningLink } from '../../../auth/evening-link';
@@ -18,7 +17,7 @@ import { LAYOUT_HOME, currentLayout } from '../layout-choice';
 import { changeWords, salesWord, weekdayOf } from './evening-state';
 import { showDate } from './maths';
 import { canUse } from './permissions';
-import { Gate, Problem, money, useIsPhone } from './ui';
+import { Gate, Problem, money } from './ui';
 import { useOffline, useOutbox } from '../../../offline/offline-context';
 import { type OutboxItem, waiting } from '../../../offline/outbox';
 import { nothingSaved, savedTime, useReportOffline } from '../../../offline/saved-report';
@@ -374,14 +373,8 @@ export function EveningReportPage() {
     ? { fresh: false, at: savedTime(Date.parse(sentAt ?? '')), sent: true, waiting: 0, others: 0 }
     : { fresh: !offline && !live.isError && live.failureCount === 0 && stillTrue(chosen, live.dataUpdatedAt, clock), at: savedTime(live.dataUpdatedAt), sent: false, waiting: waitingSales, others };
   const at = sentAt ? new Date(sentAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: live.data?.timezone ?? undefined }) : '';
-  const phone = useIsPhone();
   return (
-    <Gate screen="eveningReport" title="Evening report" head={phone && <DayButton id="evening-day" day={chosen} onChange={setDay} tour="evening-day" />}>
-      {!phone && (
-        <div data-tour="evening-day">
-          <DateField id="evening-day" label="Day" value={day} max={today} onChange={setDay} />
-        </div>
-      )}
+    <Gate screen="eveningReport" title="Evening report" head={<DayButton id="evening-day" day={chosen} onChange={setDay} tour="evening-day" />}>
       {sentAt && (
         <Segmented
           label="Which figures"

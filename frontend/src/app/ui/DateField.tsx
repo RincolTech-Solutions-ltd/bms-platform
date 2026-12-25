@@ -1,18 +1,18 @@
-import { useId, type ReactNode } from 'react';
+import { useId, type ChangeEvent, type FocusEvent, type ReactNode } from 'react';
+import { businessToday, daysBefore } from '../../api/business-day';
 import { icons } from '../../components/icons';
 
-// The one date field (issue #988, docs/ui-rules.md rule 22): every day a person types is chosen here, and every From and To pair
-// is DateRangeFields, so no screen draws a raw <input type="date"> (the design guard holds it). The look is .date-field in
-// kit.css: a block the full width of its column, 48px tall, with the native look dropped in every browser, because iOS draws
-// a date input at its own width and an empty one collapses and slides under its neighbour. An empty field says so beside its
-// label, since iOS shows nothing inside an empty plain date input.
-// Issue #1249 (rule 22): a native date input is never focused by code, since iOS opens its calendar over the screen at once and
-// hides the label (the person cannot tell From from To). `face` draws the day in words ("1 Dec 2026", showDate) on a 48px box
-// under the label, with the date input laid over it unseen, so the calendar opens only when the person taps the field. An
-// `error` shows under the field, given by the screen on leave or send, never on each change.
-// Issue #1249 review: desktop Chrome and Edge open the calendar only from its own icon, which is unseen on the face, so a click
-// with a mouse or trackpad opens it by showPicker (openPicker). A touch tap is left to the browser, which opens it already. While
-// a day is half typed the browser reports an empty value with badInput set; that is not passed on, so the box keeps its day.
+// The one date field (issues #988, #989 and #1507, docs/ui-rules.md rule 22): every day a person types is chosen here, and every From
+// and To pair is DateRangeFields, so no screen draws a raw <input type="date"> (the design guard holds it). In a form it is one row,
+// "Date" at the left and "Today" at the right, on a phone and on a laptop. The day is always in words (dayWords, showDate), never in
+// the browser's own order of day and month, and Today is the shop's day. The date input lies over the whole row unseen, so one tap
+// anywhere on it opens the calendar. The look is .date-field in kit.css.
+// Issue #1249: a native date input is never focused by code, since iOS opens its calendar over the screen at once and hides the
+// label. `face` is the days sheet's own look: the label above a 48px box with the day in words. An `error` shows under the field,
+// given by the screen on leave or send, never on each change.
+// Desktop Chrome and Edge open the calendar only from its own icon, which is unseen here, so a click with a mouse or trackpad opens
+// it by showPicker (openPicker). A touch tap is left to the browser, which opens it already. While a day is half typed the browser
+// reports an empty value with badInput set; that is not passed on, so the row keeps its day.
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -32,64 +32,84 @@ export function openPicker(input: HTMLInputElement) {
   }
 }
 
-export function DateField({ id, label, value, onChange, min, max, required = false, name, form, face: boxed = false, row, error, onBlur }: {
+/** A day as a person says it: Today, Yesterday or Tomorrow by the shop's own day, else the date in words. */
+export function dayWords(day: string, today: string = businessToday()): string {
+  if (day === '') return 'No day chosen';
+  if (day === today) return 'Today';
+  if (day === daysBefore(today, 1)) return 'Yesterday';
+  if (day === daysBefore(today, -1)) return 'Tomorrow';
+  return showDate(day);
+}
+
+export interface DateFieldProps {
   id?: string;
   label: ReactNode;
   /** yyyy-mm-dd, or empty. */
   value: string;
-  onChange: (value: string) => void;
+  onChange: (value: string, e: ChangeEvent<HTMLInputElement>) => void;
   min?: string;
   max?: string;
   /** Marks the field needed for a screen reader; the label carries the visible star. */
   required?: boolean;
   name?: string;
   form?: string;
-  /** The day in words on the box, the native input laid over it unseen (issue #1249). */
+  /** Draws the label above a box, as From and To stand in the days sheet (issue #1249); a form's date is one row (issue #1507). */
   face?: boolean;
-  /** A phone form's day folded to one row (issue #1407): the label, then these words ("Today"), the native input over the whole row. */
-  row?: string;
+  /** The day cannot be changed now: it reads as a plain line. */
+  readOnly?: boolean;
+  disabled?: boolean;
+  /** One quiet line under the row. */
+  hint?: ReactNode;
   /** Plain words under the field when the day cannot be used, set by the screen on leave or send. */
   error?: string | null;
-  onBlur?: () => void;
-}) {
+  onBlur?: (e: FocusEvent<HTMLInputElement>) => void;
+}
+
+export function DateField({ id, label, value, onChange, min, max, required = false, name, form, face = false, readOnly = false, disabled = false, hint, error, onBlur }: DateFieldProps) {
   const own = useId();
   const fieldId = id ?? own;
-  const face = boxed || row !== undefined;
-  const input = (
-    <input
-      id={fieldId}
-      type="date"
-      name={name}
-      form={form}
-      value={value}
-      min={min || undefined}
-      max={max || undefined}
-      aria-required={required || undefined}
-      aria-invalid={error ? true : undefined}
-      aria-describedby={error ? `${fieldId}-error` : undefined}
-      onChange={(e) => {
-        if (face && e.target.value === '' && e.target.validity.badInput) return;
-        onChange(e.target.value);
-      }}
-      onClick={face ? (e) => openPicker(e.currentTarget) : undefined}
-      onBlur={onBlur}
-    />
+  const fixed = readOnly || disabled;
+  const described = [hint ? `${fieldId}-hint` : '', error ? `${fieldId}-error` : ''].filter(Boolean).join(' ');
+  const box = (
+    <div className="date-face">
+      <span className="date-face-text" aria-hidden="true">{face && value !== '' ? showDate(value) : dayWords(value)}</span>
+      {!face && !fixed && icons.chevron}
+      <input
+        id={fieldId}
+        type="date"
+        name={name}
+        form={form}
+        value={value}
+        min={min || undefined}
+        max={max || undefined}
+        readOnly={readOnly}
+        disabled={disabled}
+        aria-required={required || undefined}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={described || undefined}
+        onChange={(e) => {
+          if (e.target.value === '' && e.target.validity.badInput) return;
+          onChange(e.target.value, e);
+        }}
+        onClick={fixed ? undefined : (e) => openPicker(e.currentTarget)}
+        onBlur={onBlur}
+      />
+    </div>
   );
   return (
-    <div className={`date-field${face ? ' date-field-face' : ''}${row !== undefined ? ' date-field-row' : ''}`}>
-      <div className="date-field-head">
-        <label htmlFor={fieldId}>{label}</label>
-        {value === '' && !face && <span className="date-field-empty" aria-hidden="true">No day chosen</span>}
-      </div>
+    <div className={`date-field${face ? '' : ' date-field-day'}${fixed ? ' date-field-fixed' : ''}`}>
       {face ? (
-        <div className="date-face">
-          <span className="date-face-text" aria-hidden="true">{row ?? (value === '' ? 'No day chosen' : showDate(value))}</span>
-          {row !== undefined && icons.chevron}
-          {input}
-        </div>
+        <>
+          <div className="date-field-head"><label htmlFor={fieldId}>{label}</label></div>
+          {box}
+        </>
       ) : (
-        input
+        <div className="date-field-row">
+          <label htmlFor={fieldId}>{label}</label>
+          {box}
+        </div>
       )}
+      {hint && <p className="field-hint" id={`${fieldId}-hint`}>{hint}</p>}
       {error && (
         <span className="field-error date-field-error" id={`${fieldId}-error`} role="alert">
           {icons.error}
@@ -132,8 +152,8 @@ export function DateRangeFields({ id, from, to, onFrom, onTo, fromMin, fromMax, 
   const base = id ?? own;
   return (
     <div className="date-range-fields" data-tour={tour}>
-      <DateField id={`${base}-from`} label={fromLabel} value={from} min={fromMin} max={(linked && to) || fromMax} required={required} onChange={onFrom} face={face} error={fromError} onBlur={onLeave} />
-      <DateField id={`${base}-to`} label={toLabel} value={to} min={(linked && from) || toMin} max={toMax} required={required} onChange={onTo} face={face} error={toError} onBlur={onLeave} />
+      <DateField id={`${base}-from`} label={fromLabel} value={from} min={fromMin} max={(linked && to) || fromMax} required={required} onChange={onFrom} face={face} error={fromError} onBlur={onLeave && (() => onLeave())} />
+      <DateField id={`${base}-to`} label={toLabel} value={to} min={(linked && from) || toMin} max={toMax} required={required} onChange={onTo} face={face} error={toError} onBlur={onLeave && (() => onLeave())} />
     </div>
   );
 }

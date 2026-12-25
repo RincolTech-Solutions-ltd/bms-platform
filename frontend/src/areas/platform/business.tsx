@@ -58,6 +58,7 @@ import {
   todayInKampala,
   withAddon,
 } from './operator-state';
+import { DateField } from '../../app/ui/DateField';
 import { AddonSection } from './addon';
 
 // The Business page (issue #407): one tenant's details and owner, its modules, its subscription (status, plan, free month and paid
@@ -274,9 +275,7 @@ export function PaymentFormView({ business, form, problems, onChange, onReview, 
         {problem('reference')}
       </div>
       <div>
-        <label htmlFor="pay-on">Day the money came in</label>
-        <input id="pay-on" type="date" value={form.paidOn} onChange={(e) => set({ paidOn: e.target.value })} {...field('paidOn')} />
-        {problem('paidOn')}
+        <DateField id="pay-on" label="Day the money came in" value={form.paidOn} onChange={(paidOn) => set({ paidOn })} error={problems.paidOn} />
       </div>
       <div>
         <label htmlFor="pay-note">Note (optional)</label>
@@ -661,8 +660,7 @@ export function BusinessScreen({ tenantId }: { tenantId: string }) {
                 onCancel={close}
               >
                 <div>
-                  <label htmlFor="date-pick">{open.action === 'trial' ? 'Last day of the free month' : 'Last day paid for'}</label>
-                  <input id="date-pick" type="date" value={datePick} disabled={clearDate} onChange={(e) => setDatePick(e.target.value)} />
+                  <DateField id="date-pick" label={<>{open.action === 'trial' ? 'Last day of the free month' : 'Last day paid for'}</>} value={datePick} disabled={clearDate} onChange={setDatePick} />
                 </div>
                 <label>
                   <input type="checkbox" checked={clearDate} onChange={(e) => setClearDate(e.target.checked)} />

@@ -10,6 +10,7 @@ import { businessToday } from '../../../api/retail';
 import { isIsoDate, money, onToday, words } from './loan-state';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { DateReset, SentBefore, sentMax } from './actions';
+import { DateField } from '../../../app/ui/DateField';
 import { Amounts } from '../../../components/Amounts';
 
 // The forms of the investment page: funding, return payout, maturity payout, rollover, early
@@ -82,8 +83,7 @@ export function FundForm({ inv }: { inv: Investment }) {
         Receives <Amounts>{money(inv.principal_minor, inv.currency)}</Amounts> from the member. Above the business's approval limit a checker
         approves it first.
       </p>
-      <label htmlFor="fund-date">Date received</label>
-      <input id="fund-date" type="date" max={sentMax(today, sentDraft?.date)} value={draft.date} onChange={(e) => { update({ date: e.target.value }); unmend(); }} />
+      <DateField id="fund-date" label="Date received" max={sentMax(today, sentDraft?.date)} value={draft.date} onChange={(date) => { update({ date }); unmend(); }} />
       {mended && <DateReset />}
       <MethodChoice name="fund-method" value={draft.method} onChange={(m) => update({ method: m })} />
       <label htmlFor="fund-ref">Reference (optional)</label>

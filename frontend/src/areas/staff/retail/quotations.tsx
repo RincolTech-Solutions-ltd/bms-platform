@@ -30,6 +30,7 @@ import { useBackCloses } from '../../../app/back';
 import { RecordHeader, RecordLines, ListFoot, ListPending, chipsFor, keepWithin, useShutWhenGone } from './phone-list';
 import { ContactLinks } from './contact-links';
 import { ReasonField, reasonGiven, useChangeReasons } from './change-reasons';
+import { DateField } from '../../../app/ui/DateField';
 import { Amounts } from '../../../components/Amounts';
 
 // Quotations (documents capability, ADR-033, issue #197): prices offered to a buyer until a date. A quotation reserves no stock and
@@ -62,8 +63,7 @@ export function ConvertPanel({ form, hasTerms, busy, onChange, onConvert }: { fo
       </select>
       {form.method === 'credit' && (
         <>
-          <label htmlFor="convert-due">Buyer will pay by{hasTerms ? ' (leave empty to use their terms)' : ''}</label>
-          <input id="convert-due" type="date" value={form.dueDate} onChange={(e) => onChange({ ...form, dueDate: e.target.value })} />
+          <DateField id="convert-due" label={<>Buyer will pay by{hasTerms ? ' (leave empty to use their terms)' : ''}</>} value={form.dueDate} onChange={(dueDate) => onChange({ ...form, dueDate })} />
         </>
       )}
       <label className="check">
@@ -269,8 +269,7 @@ export function QuotationForm({ branchId, onSaved }: { branchId: string; onSaved
             <input id="quote-contact" inputMode="tel" value={draft.buyerContact} maxLength={100} onChange={(e) => update({ buyerContact: e.target.value })} />
           </>
         )}
-        <label htmlFor="quote-valid">Prices are offered until</label>
-        <input id="quote-valid" type="date" min={today} value={draft.validUntil} onChange={(e) => update({ validUntil: e.target.value })} />
+        <DateField id="quote-valid" label="Prices are offered until" min={today} value={draft.validUntil} onChange={(validUntil) => update({ validUntil })} />
         <label htmlFor="quote-notes">Notes (optional, printed on the quotation)</label>
         <input id="quote-notes" value={draft.notes} maxLength={300} onChange={(e) => update({ notes: e.target.value })} />
       </fieldset>

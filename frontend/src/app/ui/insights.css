@@ -418,17 +418,8 @@ line.iv-grid {
   margin: 0;
 }
 
-.rp-field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  font-size: var(--text-sm);
-  color: var(--color-text-muted);
+.rp-pack .date-field-day {
   max-width: 20rem;
-}
-
-.rp-field input {
-  min-height: var(--tap);
 }
 
 .rp-pack .btn-primary {

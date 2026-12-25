@@ -8,6 +8,7 @@ import { businessToday } from '../../../api/retail';
 import { allocationSummary, isIsoDate, money, onToday, parseAmount, words } from './loan-state';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { showDate } from '../../../app/ui/PeriodPicker';
+import { DateField } from '../../../app/ui/DateField';
 import { Amounts } from '../../../components/Amounts';
 
 // The money-moving forms of the loan page: repayment, disbursement, reversal and write-off, plus
@@ -151,8 +152,7 @@ export function RepaymentForm({ loan, onDone }: { loan: Loan; onDone: (r: Repaym
       <p id="repay-amount-hint" className="field-hint">
         <Amounts>{amountMinor !== null ? `Will record ${money(amountMinor, loan.currency)}` : 'Enter an amount above zero.'}</Amounts>
       </p>
-      <label htmlFor="repay-date">Date paid</label>
-      <input id="repay-date" type="date" max={sentMax(today, sentDraft?.valueDate)} value={draft.valueDate} onChange={(e) => { update({ valueDate: e.target.value }); unmend(); }} />
+      <DateField id="repay-date" label="Date paid" max={sentMax(today, sentDraft?.valueDate)} value={draft.valueDate} onChange={(valueDate) => { update({ valueDate }); unmend(); }} />
       {mended && <DateReset />}
       <MethodChoice name="repay-method" value={draft.method} onChange={(m) => update({ method: m })} />
       <ReferenceInput id="repay-ref" value={draft.reference} onChange={(v) => update({ reference: v })} />
@@ -206,8 +206,7 @@ export function DisburseForm({ loan }: { loan: Loan }) {
       <p>
         Pays out <Amounts>{money(loan.approved_principal_minor, loan.currency)}</Amounts> to the member.
       </p>
-      <label htmlFor="disburse-date">Disbursement date</label>
-      <input id="disburse-date" type="date" max={sentMax(today, sentDraft?.date)} value={draft.date} onChange={(e) => { update({ date: e.target.value }); unmend(); }} />
+      <DateField id="disburse-date" label="Disbursement date" max={sentMax(today, sentDraft?.date)} value={draft.date} onChange={(date) => { update({ date }); unmend(); }} />
       {mended && <DateReset />}
       <MethodChoice name="disburse-method" value={draft.method} onChange={(m) => update({ method: m })} />
       <ReferenceInput id="disburse-ref" value={draft.reference} onChange={(v) => update({ reference: v })} />
@@ -231,8 +230,7 @@ export function PayoffQuotePanel({ loan }: { loan: Loan }) {
   const c = q?.currency ?? loan.currency;
   return (
     <section aria-label="Payoff quote">
-      <label htmlFor="payoff-date">Pay off on</label>
-      <input id="payoff-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+      <DateField id="payoff-date" label="Pay off on" value={date} onChange={setDate} />
       {quote.isFetching && <p className="loading">Working out the payoff</p>}
       <Problem error={quote.error} />
       {q && (

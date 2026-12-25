@@ -12,7 +12,7 @@ import {
 import { BranchField, Star, SupplierField, useSuppliers, type SupplierOption } from './purchasing-ui';
 import { showDate } from './transfers';
 import { Gate, Problem, Money, money, useIsPhone } from './ui';
-import { dayRow, useLeftBox } from './cash-ui';
+import { useLeftBox } from './cash-ui';
 import { ActionBar } from '../../../app/ui/ActionBar';
 import { DateField } from '../../../app/ui/DateField';
 import { BusyButton } from '../../../app/ui/BusyButton';
@@ -90,7 +90,7 @@ export function PaymentFormView({ form, suppliers, branches, items, owed, loadin
           {PAYMENT_METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
         </select>
         {!phone && amount}
-        <DateField id="pay-date" label={<>Date paid<Star /></>} required max={today} value={paidOnOf(form)} row={phone ? dayRow(paidOnOf(form), today) : undefined}
+        <DateField id="pay-date" label={<>Date paid<Star /></>} required max={today} value={paidOnOf(form)}
           onChange={(day) => onChange({ ...form, paidOn: day === today ? '' : day, amounts: {} })} />
         <p className="hint">Today or an earlier day; it pays what was owed that day.</p>
       </div>

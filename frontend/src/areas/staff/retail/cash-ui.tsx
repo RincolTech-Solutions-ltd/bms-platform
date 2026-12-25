@@ -18,7 +18,7 @@ import { CASH_NAMES, CASH_ORDER, CASH_PLURALS, cashLevelsFor, listUser, pathOf, 
 import { ALL_KEY } from './drill-ui';
 import { BACKDATE, CASHBOOK_VOID, branchesWhere, holds, holdsAt } from './permissions';
 import { periodTitle } from './sales-grouped-state';
-import { Money, Problem, useBranchName, useBranchView, useIsPhone } from './ui';
+import { Money, Problem, useBranchName, useBranchView } from './ui';
 import { PageDays } from '../../../app/ui/ReportHead';
 
 // Pieces shared by the cash book screens (ADR-022): a date field that cannot be in the future, the
@@ -54,26 +54,20 @@ function dayWord(day: string, today: string): string {
   return new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' });
 }
 
-/** The day on a phone's one row: "Today", "Yesterday", else the date. */
-export function dayRow(day: string, today: string): string {
-  return day === today ? 'Today' : day === daysBefore(today, 1) ? 'Yesterday' : showDate(day);
-}
-
 /**
  * The date of a new entry, never after today. The owner chooses any earlier day with a reason (ADR-120); for an expense or savings
  * (`entry.reasonAsked` false, ADR-137) anyone chooses today or one of the last 7 days with no reason. The line under the box says
  * which day the entry is for, and what is refused. The app dates the entry today for every other form.
  */
 export function DateField({ id, label, entry, value, reason, onChange, onReason, min, chosen }: { id: string; label: string; entry: EntryDate; value: string; reason: string | undefined; onChange: (value: string) => void; onReason: (value: string) => void; min?: string; chosen?: string }) {
-  const phone = useIsPhone();
   if (!entry.mayChoose) return null;
   const today = businessToday();
-  // Issue #1407: on a phone the day is one row, "Today", and the lines about it show once another day is chosen.
-  const folded = phone && !entry.earlier && (!chosen || chosen === entry.day);
+  // Issue #1407: the day is one row, "Today", and the lines about it show once another day is chosen.
+  const folded = !entry.earlier && (!chosen || chosen === entry.day);
   const lowest = [min, entry.oldest].filter((m): m is string => m !== undefined).sort().pop();
   return (
     <>
-      <DayField id={id} label={label} value={value} min={lowest} max={today} onChange={onChange} row={phone ? dayRow(entry.day, today) : undefined} />
+      <DayField id={id} label={label} value={value} min={lowest} max={today} onChange={onChange} />
       <p className={folded ? 'visually-hidden' : 'entry-for'} role="status" aria-live="polite" data-testid={`${id}-for`}>
         <strong>Entry for {showDate(entry.day)}</strong> ({dayWord(entry.day, today)})
       </p>

@@ -34,6 +34,7 @@ import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { EmptyChoice } from '../../../app/ui/EmptyChoice';
 import { ReasonField, reasonToSend, useChangeReasons } from './change-reasons';
 import { Amounts } from '../../../components/Amounts';
+import { DateField } from '../../../app/ui/DateField';
 import { RetailRefused } from '../switched-off';
 
 // One credit buyer's account (customer_accounts capability, ADR-033, issue #196): the limit and the terms, what is owed,
@@ -191,8 +192,7 @@ export function PaymentPanel({ form, open, branches, today, busy, error, onChang
           <select id="pay-method" value={form.method} onChange={(e) => onChange({ ...form, method: e.target.value as PaymentForm['method'] })}>
             {METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
           </select>
-          <label htmlFor="pay-date">Date received</label>
-          <input id="pay-date" type="date" value={shown.paidOn} min={todayOnly ? today : undefined} max={today} readOnly={todayOnly} onChange={(e) => onChange({ ...form, paidOn: e.target.value })} />
+          <DateField id="pay-date" label="Date received" value={shown.paidOn} min={todayOnly ? today : undefined} max={today} readOnly={todayOnly} onChange={(paidOn) => onChange({ ...form, paidOn })} />
           {todayOnly && <p className="hint" data-testid="account-pay-today-only">A payment is dated today. If you took the money earlier, ask your administrator.</p>}
           <label className="check">
             <input type="checkbox" style={{ width: 'auto', minHeight: 24, marginRight: 8 }} checked={form.manual} onChange={(e) => onChange({ ...form, manual: e.target.checked, rows: [] })} />

@@ -905,30 +905,15 @@ button.list-row:focus-visible {
   overflow-wrap: anywhere;
 }
 
-.date-field-empty {
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
-}
-
-/* iOS Safari draws a date input at its own intrinsic width, and an empty one collapses and slides under the field beside it
-   (issue #988, seen on an iPhone). So in every browser, not only behind an iOS test, the field is a block the full width of
-   its column, never narrower or wider, 48px tall, with the native look dropped, at 16px so iOS does not zoom in on focus.
-   The day reads from the start of the box. An empty field is the bordered 48px box, and its head says No day chosen. */
+/* iOS Safari draws a date input at its own width, and an empty one collapses and slides under the field beside it (issue #988, seen
+   on an iPhone), so in every browser the native look is dropped, and at 16px iOS does not zoom in on focus. */
 .date-field input[type='date'] {
   display: block;
-  width: 100%;
   min-width: 0;
-  max-width: 100%;
-  min-height: var(--tap);
   box-sizing: border-box;
-  margin-top: 6px;
   font-size: var(--text-base);
   -webkit-appearance: none;
   appearance: none;
-}
-
-.date-field input[type='date']::-webkit-date-and-time-value {
-  text-align: start;
 }
 
 /* The day in words on its box (issue #1249, DateField `face`): the label stays above, the box reads "1 Dec 2026", and the date
@@ -953,7 +938,7 @@ button.list-row:focus-visible {
   outline-offset: 2px;
 }
 
-.date-field-face .date-face input[type='date'] {
+.date-face input[type='date'] {
   position: absolute;
   /* Over the box's 1px border too, so the whole box, edge to edge, is the tap target. */
   inset: -1px;
@@ -965,8 +950,20 @@ button.list-row:focus-visible {
   cursor: pointer;
 }
 
-/* The day of a phone's entry form folded to one row (issue #1407, DateField `row`): "Date" at the left, "Today" at the right, the
-   date input unseen over the whole row, so one tap opens the calendar. */
+/* A form's date is one row (issues #1407 and #1507): "Date" at the left, "Today" at the right, the date input unseen over the whole
+   row, so one tap opens the calendar. A long name takes the line above, and the day stays at the right. */
+.date-field-day {
+  margin: var(--space-3) 0;
+}
+
+form > .date-field-day:first-child {
+  margin-top: 0;
+}
+
+.stack > .date-field-day {
+  margin: 0;
+}
+
 .date-field-row {
   position: relative;
   display: flex;
@@ -975,30 +972,23 @@ button.list-row:focus-visible {
   justify-content: space-between;
   gap: 0 var(--space-3);
   min-height: var(--tap);
-  margin: var(--space-3) 0;
-  padding: 0 var(--space-4);
+  padding: var(--space-1) var(--space-4);
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-control);
   background: var(--color-surface);
 }
 
-form > .date-field-row:first-child {
-  margin-top: 0;
-}
-
-.stack > .date-field-row {
-  margin: 0;
-}
-
 .date-field-row label {
+  min-width: 0;
   margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .date-field-row .date-face {
   position: static;
   gap: var(--space-2);
   min-height: 0;
-  margin: 0;
+  margin: 0 0 0 auto;
   padding: 0;
   border: 0;
   background: none;
@@ -1015,10 +1005,23 @@ form > .date-field-row:first-child {
   outline-offset: 2px;
 }
 
+/* A day that cannot be changed now: a plain line, with no arrow and no hand. */
+.date-field-fixed .date-field-row {
+  background: var(--color-surface-muted);
+}
+
+.date-field-fixed .date-face input[type='date'] {
+  cursor: default;
+}
+
 .date-field-row .date-face > svg {
   flex: none;
   width: 16px;
   height: 16px;
+}
+
+.date-field-day > :is(.field-hint, .date-field-error) {
+  margin-top: 6px;
 }
 
 .date-field-error {

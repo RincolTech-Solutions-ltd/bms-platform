@@ -19,6 +19,7 @@ import { BusyButton } from '../../../app/ui/BusyButton';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { Hint } from '../../../app/ui/Hint';
 import { ReasonField, useChangeReasons } from './change-reasons';
+import { DateField } from '../../../app/ui/DateField';
 import { Amounts } from '../../../components/Amounts';
 
 // The supplier credit note form (the purchasing capability, issue #199). Choose the supplier invoice the credit note is against, say
@@ -134,8 +135,7 @@ export function CreditFormView({ form, bill, loadingLines, busy, error, onChange
       {used.length > 0 && <p className="hint" data-testid="credit-lines-total">The lines come to <Amounts>{money(creditTotal(form))}</Amounts>.</p>}
       <label htmlFor="credit-ref">Supplier&apos;s credit note number</label>
       <input id="credit-ref" value={form.supplierRef} maxLength={60} onChange={(e) => onChange({ ...form, supplierRef: e.target.value })} />
-      <label htmlFor="credit-date">Date of the credit note</label>
-      <input id="credit-date" type="date" value={form.creditDate} onChange={(e) => onChange({ ...form, creditDate: e.target.value })} />
+      <DateField id="credit-date" label="Date of the credit note" value={form.creditDate} onChange={(creditDate) => onChange({ ...form, creditDate })} />
       <ReasonField id="credit-reason" label={`Why is it given? (at least ${MIN_REASON} characters)`} value={form.reason} onChange={(reason) => onChange({ ...form, reason })} asked={reasonsAsked} />
       <label htmlFor="credit-total">Credit total, as printed</label>
       <MoneyAmountInput id="credit-total" value={form.total} onChange={(v) => onChange({ ...form, total: v })} />

@@ -19,6 +19,7 @@ import { BusyButton } from '../../../app/ui/BusyButton';
 import { AddItemBelow } from '../../../app/ui/ItemCombobox';
 import { Hint } from '../../../app/ui/Hint';
 import { Field } from '../../../app/ui/Field';
+import { DateField } from '../../../app/ui/DateField';
 import { Amounts } from '../../../components/Amounts';
 
 // The purchase order form (the purchasing capability, ADR-033, issue #198): the supplier, the date it is expected, and the items
@@ -91,8 +92,7 @@ export function OrderFormView({ form, suppliers, branches, picker, busy, error, 
         <SupplierField id="order-supplier" value={form.supplierId} suppliers={suppliers} onChange={(supplierId) => onChange({ ...form, supplierId })} />
         {branches.length > 0 && <BranchField id="order-branch" label="Goods are expected at" value={form.branchId} branches={branches} onChange={(branchId) => onChange({ ...form, branchId })} />}
       </div>
-      <label htmlFor="order-expected">Expected on (optional)</label>
-      <input id="order-expected" type="date" value={form.expectedOn} onChange={(e) => onChange({ ...form, expectedOn: e.target.value })} />
+      <DateField id="order-expected" label="Expected on (optional)" value={form.expectedOn} onChange={(expectedOn) => onChange({ ...form, expectedOn })} />
       <label htmlFor="order-note">Note (optional)</label>
       <input id="order-note" value={form.note} maxLength={300} onChange={(e) => onChange({ ...form, note: e.target.value })} />
       <div data-tour="order-items">{picker}</div>

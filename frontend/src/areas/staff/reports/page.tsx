@@ -23,6 +23,7 @@ import { holdsReports, maySwitchReportsOn, showReports } from './permissions';
 import { Card, ListRow, RowList } from '../../../app/ui/ListRow';
 import { showPerformance } from '../lending/permissions';
 import type { Me } from '../../../api/client';
+import { DateField } from '../../../app/ui/DateField';
 import { RefusedPage, lendingOff } from '../switched-off';
 
 // The report centre (extras slices D1 and D5, issues #214 and #229; ADR-038): the monthly pack first, then every report this
@@ -260,10 +261,7 @@ export function PackCard({ entry, branchIds, onQueued }: { entry: ReportCatalogu
     <form className="card rp-pack" onSubmit={submit} aria-label={entry.title} data-tour="reports-pack">
       <h2 className="card-title">{entry.title}</h2>
       <p className="ln-muted">{entry.description}</p>
-      <label className="rp-field">
-        Period end
-        <input type="date" value={periodEnd} onChange={(ev) => setPeriodEnd(ev.target.value)} />
-      </label>
+      <DateField label="Period end" value={periodEnd} onChange={setPeriodEnd} />
       <p className="ln-muted rp-hint">Leave it empty for today. For a closed month, choose its last day.</p>
       <BusyButton type="submit" className="btn-primary" busy={queue.isPending}>Run the pack</BusyButton>
       <Problem error={queue.error} />

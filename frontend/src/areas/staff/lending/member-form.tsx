@@ -314,7 +314,7 @@ export function MemberForm({ member: loaded, onSaved }: { member?: MemberRecord;
       <DuplicateList candidates={candidates} phoneShared={phoneShared} hold={hold} confirmed={draft.confirmedNotDuplicate} onConfirm={(yes) => set('confirmedNotDuplicate', yes)} />
       {checking && candidates.length === 0 && <p className="field-hint" role="status">Checking whether this member is already registered</p>}
       <Group title="About the member">
-        <TextField name="date_of_birth" label="Date of birth" form={form} type="date" value={draft.dateOfBirth} onChange={(v) => set('dateOfBirth', v)} max={businessToday()} />
+        <TextField name="date_of_birth" label="Date of birth" form={form} type="day" value={draft.dateOfBirth} onChange={(v) => set('dateOfBirth', v)} max={businessToday()} />
         <SelectField name="gender" label="Gender" form={form} value={draft.gender} onChange={(v) => set('gender', v)} options={GENDERS} />
         <SelectField name="marital_status" label="Marital status" form={form} value={draft.maritalStatus} onChange={(v) => set('maritalStatus', v)} options={MARITAL} />
         <TextField name="occupation" label="Work or business" form={form} value={draft.occupation} onChange={(v) => set('occupation', v)} maxLength={120} />

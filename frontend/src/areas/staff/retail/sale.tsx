@@ -63,6 +63,7 @@ import { SELL_COUNT_NOTE, savingCount, unfinishedKey } from './unfinished-counts
 import { icons } from '../../../components/icons';
 import { LocationAskAfterSale, useWhereNow } from './entry-location';
 import { ReceiptPhotoChoice, sendReceiptPhotoAfter } from './receipt-photo';
+import { DateField } from '../../../app/ui/DateField';
 import { Amounts, BigAmount } from '../../../components/Amounts';
 
 // Record a sale (FR-RET-04, FR-RET-05). One idempotency key per draft, kept with the draft in this
@@ -948,8 +949,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
               </button>
             </>
           )}
-          <label htmlFor="due">Customer will pay by{accountsOn && buyerRow?.terms_days !== undefined ? ' (leave empty to use their terms)' : ''}</label>
-          <input id="due" type="date" value={draft.dueDate} onChange={(e) => update({ dueDate: e.target.value })} />
+          <DateField id="due" label={<>Customer will pay by{accountsOn && buyerRow?.terms_days !== undefined ? ' (leave empty to use their terms)' : ''}</>} value={draft.dueDate} onChange={(dueDate) => update({ dueDate })} />
         </fieldset>
       )}
 

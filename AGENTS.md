@@ -2305,6 +2305,8 @@ and delete it later: a commit is permanent.
   still have one are in `PICKER_ALLOWLIST` with their area (`docs/specs/picker-audit.md`); a pull request that
   converts one removes its line (a second offender of a kind in a file is `... #2`, by position, so delete the highest number) and lowers `PICKER_ALLOWLIST_CEILING` (exact, not a maximum), and the test fails if a listed offender is
   gone and its line is still there.
+- **A date in a form is `DateField` (issue #1507, rule 22).** One row, "Date" and "Today", on every width; `Field day` and `TextField type="day"`
+  with a form's errors. Never `type="date"` on a screen: `design-guard.test.ts` has no exception.
 - **Never autofocus a native date input (issue #1249, `docs/ui-rules.md` rule 22).** iOS opens its own calendar over the
   screen the moment a date input takes focus, hiding the labels, so the person cannot tell From from To. No `autoFocus`
   on `DateField` or `DateRangeFields`, and no code `.focus()` into one; `Sheet` skips a date input when it picks its first

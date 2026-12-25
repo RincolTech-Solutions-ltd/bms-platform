@@ -231,6 +231,6 @@ report "Loan portfolio outstanding" beside "Portfolio at risk and ageing".
   it does nothing for the first second after the answer is drawn (`aria-disabled`, so it keeps the focus).
 - An answer is kept with the request it was given for: figures changed since, also while the check was out, take Record away, and Record sends
   the request that was checked. What the server said of an earlier try goes when the next one starts.
-- The day of an old loan is never folded to Today: it is always an earlier one.
+- The day of an old loan is the one date row (ui-rules rule 22): it reads No day chosen until a day is taken from the register.
 - What is wrong shows under its own box, a server's refusal too. A repayment row left blank is not sent, so the server's row number is mapped back
   to the row on the screen (`onScreenRows`), by the row's own `id`, so removing a repayment takes its words with it.

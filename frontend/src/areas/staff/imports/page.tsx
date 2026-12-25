@@ -286,7 +286,7 @@ function ReconciliationScreen({ runId, onBack }: { runId: string; onBack: () => 
           <Field
             label="Today's date"
             required
-            type="date"
+            day
             value={date}
             onChange={(e) => setDate(e.target.value)}
             error={date !== today ? `Type today's date, ${showDate(today)}.` : null}

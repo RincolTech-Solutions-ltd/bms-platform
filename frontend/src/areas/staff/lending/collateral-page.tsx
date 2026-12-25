@@ -148,7 +148,7 @@ function Valuations({ id, currency, valuations, canAdd }: { id: string; currency
         <form onSubmit={(e) => void submit(e)} noValidate aria-label="Add a valuation" className="mf">
           <FieldsNeededNote />
           <Group title="Add a valuation">
-            <TextField name="valued_on" label="Date of the valuation" form={form} required type="date" value={d.valuedOn} onChange={(v) => setD((x) => ({ ...x, valuedOn: v }))} max={today} />
+            <TextField name="valued_on" label="Date of the valuation" form={form} required type="day" value={d.valuedOn} onChange={(v) => setD((x) => ({ ...x, valuedOn: v }))} max={today} />
             <TextField name="valuer" label="Who valued it" form={form} value={d.valuer} onChange={(v) => setD((x) => ({ ...x, valuer: v }))} maxLength={200} />
             <TextField name="market_value_minor" label={`Market value (${unit})`} form={form} required inputMode={exponentOf(unit) ? 'decimal' : 'numeric'} value={d.market} onChange={(v) => setD((x) => ({ ...x, market: v }))} />
             <TextField name="forced_sale_value_minor" label={`Value in a quick sale (${unit}, if known)`} form={form} inputMode={exponentOf(unit) ? 'decimal' : 'numeric'} value={d.forcedSale} onChange={(v) => setD((x) => ({ ...x, forcedSale: v }))}
