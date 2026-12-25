@@ -4,6 +4,7 @@
 
 Accepted (2026-12-18, issue #1286, FR-RET-134). Builds on ADR-039 (search on every screen, the kernel `Search` and its rank)
 and ADR-070 (barcodes, the shape this table copies); it supersedes neither. Migration V182, no new permission.
+Amended 2026-12-26 (issue #1548): the ranks of decision 3 are those of ADR-039 decision 10; another name still comes last (4).
 
 ## Context
 

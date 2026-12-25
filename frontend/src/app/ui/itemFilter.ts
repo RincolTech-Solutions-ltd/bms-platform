@@ -13,8 +13,14 @@ import { normaliseSearch } from './useLiveSearch';
 interface Folded { words: string; name: string; code: string; others: string }
 const folded = new WeakMap<object, Folded>();
 
-/** A letter or a digit: a typed word may start only after a character that is neither. */
-const WORD_CHAR = /[\p{L}\p{N}]/u;
+/** The most different words looked at; the rest of the text is ignored. The server has the same number (Search.MAX_ITEM_WORDS). */
+export const MAX_ITEM_WORDS = 12;
+
+/**
+ * A letter or a digit: a typed word may start only after a character that is neither. A fraction or a raised digit is neither, so
+ * "inch" finds "½inch Pipe": this is what the database's own letters and digits are ([:alnum:], in Search.java).
+ */
+const WORD_CHAR = /[\p{Alphabetic}\p{Nd}]/u;
 
 /** Whether `word` starts a word of `text` (folded both): at its start, or after a space or punctuation. */
 function startsWord(text: string, word: string): boolean {
@@ -45,10 +51,10 @@ const foldCode = (code: string): string => foldText(normaliseSearch(code));
 /** A digit or a dash: typed text with one looks like a code, so the start of a code finds an item too (issue #1546). */
 const CODE_LIKE = /[\p{N}-]/u;
 
-/** The folded typed text, its words, and whether it looks like a code. */
+/** The folded typed text, its first different words (MAX_ITEM_WORDS), and whether it looks like a code. */
 function typedWords(text: string): { typed: string; words: string[]; codeLike: boolean } {
   const typed = foldText(normaliseSearch(text));
-  return { typed, words: typed.split(' ').filter(Boolean), codeLike: CODE_LIKE.test(typed) };
+  return { typed, words: [...new Set(typed.split(' ').filter(Boolean))].slice(0, MAX_ITEM_WORDS), codeLike: CODE_LIKE.test(typed) };
 }
 
 /** Where every word starts a word: 'own' in the name or the extra texts, 'others' only with the other names too, else null. */
