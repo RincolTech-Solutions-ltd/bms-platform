@@ -106,7 +106,10 @@ matching lives, how a ranked order pages, and how a search stays inside what the
    - One file of cases, `frontend/src/app/ui/itemFilter.cases.json`, is run against the phone's filter and against the database, so a
      change on one side alone fails a test.
 
-   It is still a filter over the tenant's rows (decision 7): no migration and no index. People, documents and other lists keep
+   It is still a filter over the tenant's rows (decision 7): no migration and no index. A pattern costs more than `LIKE`: in CI
+   (`SearchScaleIT`, 6,000 items, through the API as `bms_app`) a search that finds nothing went from 10 to 27 ms and one of three
+   words from 17 to 45 ms, the second figures with two other names on every item, which the first had not; the slowest item search
+   took 57 ms. People, documents and other lists keep
    decisions 2 and 4, where a part of a name or a number is what is typed. The "is this item here already?" hints of the item form
    (`EntryChecksRepository`) stay wide on purpose: they must find a name written another way.
    Typed text is now split at every kind of space and its loose accents are composed for every list, as the browser already did.

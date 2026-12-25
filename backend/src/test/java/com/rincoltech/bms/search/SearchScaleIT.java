@@ -149,7 +149,7 @@ class SearchScaleIT extends IntegrationTest {
         // products, 6,000, and the credit buyers
         all.add(median("/api/v1/retail/products", "query", "zzzz qqqq", admin, 0));
         all.add(median("/api/v1/retail/products", "query", "item number 5999", admin, 1));
-        // the item rule (issue #1548): every item matches and is ranked, the start of a code, an other name, letters in a word
+        // the item rule (issue #1548): every item ranked, the start of a code, an other name, letters in a word
         all.add(median("/api/v1/retail/products", "query", "scale item", admin, 50));
         all.add(median("/api/v1/retail/products", "query", "sc-59", admin, 50));
         all.add(median("/api/v1/retail/products", "query", "local", admin, 50));

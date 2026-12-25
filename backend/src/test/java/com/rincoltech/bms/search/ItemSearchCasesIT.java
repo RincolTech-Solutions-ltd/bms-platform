@@ -181,8 +181,9 @@ class ItemSearchCasesIT extends IntegrationTest {
         for (String code : items.keySet()) {
             UUID product = item(code, items.get(code), "Zz Shelf", null, unit);
             TestDatabase.owner()
-                    .sql("INSERT INTO retail_price_list_items (id, tenant_id, price_list_id, product_id, unit_id, min_qty,"
-                            + " price_minor, valid_from) VALUES (?, ?, ?, ?, ?, 0, 300, DATE '2026-01-01')")
+                    .sql(
+                            "INSERT INTO retail_price_list_items (id, tenant_id, price_list_id, product_id, unit_id, min_qty,"
+                                    + " price_minor, valid_from) VALUES (?, ?, ?, ?, ?, 0, 300, DATE '2026-01-01')")
                     .params(UUID.randomUUID(), t.tenantId(), list, product, unit)
                     .update();
         }

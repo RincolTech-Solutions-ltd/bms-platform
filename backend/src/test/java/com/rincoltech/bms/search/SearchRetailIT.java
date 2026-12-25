@@ -139,7 +139,7 @@ class SearchRetailIT extends IntegrationTest {
 
     @Test
     void productsRankTheNameStartThenAWordStartThenTheStartOfACode() {
-        // "Ledger book" starts with the term, "Cable ledwire" has a word that starts with it; plain letters find no code
+        // "Ledger book" starts with the term, "Cable ledwire" has a word that starts with it; letters find no code
         assertThat(codes("led")).containsExactly("LEDGER-1", "CAB-2");
         assertThat(codes("led-")).containsExactly("LED-9W");
         // letters inside a word find nothing (issue #1548)

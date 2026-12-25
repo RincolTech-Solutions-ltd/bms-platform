@@ -208,10 +208,8 @@ class SearchTest {
         assertThatThrownBy(() -> Search.unwrap(kato, "!!not base64!!")).isInstanceOf(ApiException.class);
     }
 
-    static final Search.Fields ITEMS = Search.Fields.of()
-            .names("p.description", "c.name")
-            .codes("p.code")
-            .wordStart();
+    static final Search.Fields ITEMS =
+            Search.Fields.of().names("p.description", "c.name").codes("p.code").wordStart();
 
     /** Issue #1548: a space of any kind is a space, and a loose accent joins its letter, as in the browser. */
     @Test
