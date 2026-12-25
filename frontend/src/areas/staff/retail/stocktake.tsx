@@ -8,7 +8,7 @@ import { useIsPhone } from '../../../components/side-menu';
 import { filterItems } from '../../../app/ui/itemFilter';
 import { Highlight } from '../../../app/ui/SearchBox';
 import { AddItemBelow, ItemCombobox } from '../../../app/ui/ItemCombobox';
-import { matchesSearch, useLiveSearch } from '../../../app/ui/useLiveSearch';
+import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { Hint } from '../../../app/ui/Hint';
 import { CountInput, countChangeHandler, groupedCount } from '../../../app/ui/MoneyInput';
 import { RetailError, businessZone, retail, type Product, type StockRow, type Stocktake, type StocktakeLine } from '../../../api/retail';
@@ -319,7 +319,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
   // Issue #999: on a phone the picker shows the whole sheet before anything is typed and filters it on each key.
   const phone = useIsPhone();
   const found = useMemo(
-    () => (!stock.data ? undefined : phone ? filterItems(stock.data, search.text, (r) => [r.description ?? '', r.code ?? '', r.category ?? '']) : search.term === '' ? undefined : stock.data.filter((r) => matchesSearch(`${r.description ?? ''} ${r.code ?? ''} ${r.category ?? ''}`, search.term))),
+    () => (!stock.data ? undefined : !phone && search.term === '' ? undefined : filterItems(stock.data, phone ? search.text : search.term, (r) => [r.description ?? '', r.code ?? '', r.category ?? ''])),
     [stock.data, phone, search.text, search.term],
   );
   // Issue #1476: on a phone the item being counted stands alone, so no count goes to the item above or below it. `scan`: it was opened by

@@ -208,6 +208,54 @@ class SearchTest {
         assertThatThrownBy(() -> Search.unwrap(kato, "!!not base64!!")).isInstanceOf(ApiException.class);
     }
 
+    static final Search.Fields ITEMS = Search.Fields.of()
+            .names("p.description", "c.name")
+            .codes("p.code")
+            .wordStart();
+
+    /** Issue #1548: a space of any kind is a space, and a loose accent joins its letter, as in the browser. */
+    @Test
+    void textIsSplitAndComposedAsTheBrowserDoes() {
+        assertThat(Search.parse("\u00a0 \ufeff")).isNull();
+        assertThat(Search.parse("led\u00a0bulb\u2003e").words()).containsExactly("led", "bulb", "e");
+        assertThat(Search.parse("cafe\u0301").words()).containsExactly("caf\u00e9");
+    }
+
+    @Test
+    void anItemWordIsAPatternAtTheStartOfAWordWithItsOwnCharactersEscaped() {
+        Search.Match m = Search.parse("a.b*c (50%) \\d").match(ITEMS);
+        assertThat(m.params())
+                .containsEntry("iw0", "(^|[^[:alnum:]])a\\.b\\*c")
+                .containsEntry("iw1", "(^|[^[:alnum:]])\\(50%\\)")
+                .containsEntry("iw2", "(^|[^[:alnum:]])\\\\d")
+                .containsEntry("icode", "a.b*c (50%) \\d")
+                .containsEntry("ifirst", "a.b*c");
+        // the typed text is only ever a parameter
+        assertThat(m.where() + m.rank()).doesNotContain("a.b").doesNotContain("50%");
+    }
+
+    @Test
+    void theStartOfAnItemCodeCountsOnlyForATextWithADigitOrADash() {
+        assertThat(Search.parse("bln").match(ITEMS).where()).doesNotContain("starts_with");
+        assertThat(Search.parse("bln-").match(ITEMS).where()).contains("starts_with");
+        assertThat(Search.parse("aa1").match(ITEMS).where()).contains("starts_with");
+    }
+
+    /** The other lists look at six words; an item search looks at every one, as the phone does. */
+    @Test
+    void anItemSearchUsesEveryWord() {
+        Search.Query q = Search.parse("a b c d e f g h");
+        assertThat(q.match(ITEMS).params()).containsKey("iw7");
+        assertThat(q.fingerprint()).isNotEqualTo(Search.parse("a b c d e f x").fingerprint());
+    }
+
+    @Test
+    void anItemSearchNeedsANameFirstAndTakesNoPhone() {
+        assertThatThrownBy(() -> Search.Fields.of().codes("p.code").wordStart())
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(NAME_AND_PHONE::wordStart).isInstanceOf(IllegalArgumentException.class);
+    }
+
     @Test
     void secondaryColumnsMatchButNeverRaiseTheRank() {
         Search.Fields withOther = Search.Fields.of()

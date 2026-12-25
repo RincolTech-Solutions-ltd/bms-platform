@@ -61,10 +61,14 @@ describe('the catalogue copy', () => {
     expect(await store.catalogue(scope)).toEqual(first);
   });
 
-  it('is searched by code, name or category, any case', () => {
+  it('is searched by code, name or category, any case, by the one item rule (issue #1548)', () => {
     const c = { pricesAsOf: '2026-10-22T09:14:00Z', products: { b1: [cable, bulb] }, customers: [] };
     expect(searchCatalogue(c, 'b1', 'cable').map((p) => p.id)).toEqual(['p1']);
-    expect(searchCatalogue(c, 'b1', 'blb').map((p) => p.id)).toEqual(['p2']);
+    expect(searchCatalogue(c, 'b1', 'blb-9').map((p) => p.id)).toEqual(['p2']);
+    expect(searchCatalogue(c, 'b1', 'blb-').map((p) => p.id)).toEqual(['p2']);
+    // Part of a code in plain letters, or letters inside a word, find nothing.
+    expect(searchCatalogue(c, 'b1', 'blb')).toEqual([]);
+    expect(searchCatalogue(c, 'b1', 'able')).toEqual([]);
     expect(searchCatalogue(c, 'b1', 'test lighting').map((p) => p.id)).toEqual(['p2']);
     expect(searchCatalogue(c, 'b2', 'cable')).toEqual([]);
   });

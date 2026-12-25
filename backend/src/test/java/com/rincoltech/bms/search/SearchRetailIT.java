@@ -26,7 +26,8 @@ import tools.jackson.databind.JsonNode;
  * One matching convention on every retail list (ADR-039, docs/specs/search.md): products, stock,
  * credit buyers, sales and cash parties match case and accent insensitively, as an AND of terms,
  * with phone numbers in any written form and LIKE characters literal, rank prefix matches first and
- * never reach a row outside the caller's branches. All data fabricated.
+ * never reach a row outside the caller's branches. Products and stock follow the item rule of the phone instead (issue
+ * #1548): its cases are in ItemSearchCasesIT, these are what it means for this list. All data fabricated.
  */
 class SearchRetailIT extends IntegrationTest {
 
@@ -111,10 +112,12 @@ class SearchRetailIT extends IntegrationTest {
 
     @Test
     void productsMatchAcrossCodeDescriptionAndCategoryAsAnAndOfTerms() {
-        assertThat(codes("led screw bulb")).containsExactly("LED-9W");
-        assertThat(codes("bulb led")).containsExactly("LED-9W");
+        assertThat(codes("screw bulb")).containsExactly("LED-9W");
+        assertThat(codes("bulb lighting")).containsExactly("LED-9W");
         assertThat(codes("lighting")).containsExactly("LED-9W");
         assertThat(codes("lighting ledger")).isEmpty();
+        // a word is never looked for in the code (issue #1548)
+        assertThat(codes("bulb led")).isEmpty();
         assertThat(codes("stationery book")).containsExactly("LEDGER-1");
     }
 
@@ -128,18 +131,20 @@ class SearchRetailIT extends IntegrationTest {
     @Test
     void productsTakeLikeCharactersLiterally() {
         assertThat(codes("100%")).containsExactly("PCT-100");
-        assertThat(codes("%")).containsExactly("PCT-100");
+        // the percent sign follows a digit in "100%", so it starts no word
+        assertThat(codes("%")).isEmpty();
         assertThat(codes("_")).isEmpty();
         assertThat(codes("\\")).isEmpty();
     }
 
     @Test
-    void productsRankPrefixThenWordStartThenSubstring() {
-        // LED-9W and LEDGER-1 start with the term, "Cable ledwire" has a word that starts with it
-        assertThat(codes("led")).containsExactly("LED-9W", "LEDGER-1", "CAB-2");
-        // a substring inside a word ranks last
-        assertThat(codes("edge")).containsExactly("LEDGER-1");
-        assertThat(codes("wire")).containsExactly("CAB-2");
+    void productsRankTheNameStartThenAWordStartThenTheStartOfACode() {
+        // "Ledger book" starts with the term, "Cable ledwire" has a word that starts with it; plain letters find no code
+        assertThat(codes("led")).containsExactly("LEDGER-1", "CAB-2");
+        assertThat(codes("led-")).containsExactly("LED-9W");
+        // letters inside a word find nothing (issue #1548)
+        assertThat(codes("edge")).isEmpty();
+        assertThat(codes("wire")).isEmpty();
     }
 
     @Test
@@ -162,11 +167,12 @@ class SearchRetailIT extends IntegrationTest {
     @Test
     void stockListsUseTheSameMatching() {
         String hq = t.headOffice().toString();
-        assertThat(stockCodes("/stock", "led screw bulb", hq)).containsExactly("LED-9W");
+        assertThat(stockCodes("/stock", "screw bulb", hq)).containsExactly("LED-9W");
+        assertThat(stockCodes("/stock", "led-9w", hq)).containsExactly("LED-9W");
         assertThat(stockCodes("/stock", "cafe", hq)).containsExactly("TBL-1");
-        assertThat(stockCodes("/stock", "led", hq)).containsExactly("LED-9W", "LEDGER-1", "CAB-2");
+        assertThat(stockCodes("/stock", "led", hq)).containsExactly("LEDGER-1", "CAB-2");
         assertThat(stockCodes("/stock", "100%", hq)).containsExactly("PCT-100");
-        assertThat(stockCodes("/stock/all-branches", "led", null)).containsExactly("LED-9W", "LEDGER-1", "CAB-2");
+        assertThat(stockCodes("/stock/all-branches", "led", null)).containsExactly("LEDGER-1", "CAB-2");
         assertThat(stockCodes("/stock/all-branches", "cafe", null)).containsExactly("TBL-1");
         // paged, the ranked order holds
         List<String> paged = new ArrayList<>();
@@ -181,7 +187,7 @@ class SearchRetailIT extends IntegrationTest {
                 break;
             }
         }
-        assertThat(paged).containsExactly("LED-9W", "LEDGER-1", "CAB-2");
+        assertThat(paged).containsExactly("LEDGER-1", "CAB-2");
     }
 
     List<String> stockCodes(String path, String q, String branch) {

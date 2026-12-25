@@ -64,6 +64,12 @@ class SearchScaleIT extends IntegrationTest {
                                100, 200, 'UGX'
                           FROM generate_series(1, 6000) n
                         """).params(t.tenantId(), category, unit).update();
+        // Two other names on every item (issue #1286), more than any shop keeps, for the item rule of issue #1548.
+        owner.sql("""
+                        INSERT INTO retail_product_names (id, tenant_id, product_id, name)
+                        SELECT gen_random_uuid(), p.tenant_id, p.id, 'Local ' || k || ' name of ' || p.code
+                          FROM retail_products p CROSS JOIN generate_series(1, 2) k WHERE p.tenant_id = ?
+                        """).params(t.tenantId()).update();
         owner.sql("""
                         INSERT INTO retail_customers (id, tenant_id, name, contact)
                         SELECT gen_random_uuid(), ?, 'Buyer ' || n || ' ' || (ARRAY['Kato','Mukasa','Nabirye'])[1 + n % 3],
@@ -143,6 +149,13 @@ class SearchScaleIT extends IntegrationTest {
         // products, 6,000, and the credit buyers
         all.add(median("/api/v1/retail/products", "query", "zzzz qqqq", admin, 0));
         all.add(median("/api/v1/retail/products", "query", "item number 5999", admin, 1));
+        // the item rule (issue #1548): every item matches and is ranked, the start of a code, an other name, letters in a word
+        all.add(median("/api/v1/retail/products", "query", "scale item", admin, 50));
+        all.add(median("/api/v1/retail/products", "query", "sc-59", admin, 50));
+        all.add(median("/api/v1/retail/products", "query", "local", admin, 50));
+        all.add(median("/api/v1/retail/products", "query", "umber", admin, 0));
+        all.add(median("/api/v1/retail/stock/all-branches", "query", "zzzz qqqq", admin, 0));
+        all.add(median("/api/v1/retail/stock/all-branches", "query", "item number 5999", admin, 1));
         all.add(median("/api/v1/retail/customers", "query", "zzzz", admin, 0));
         all.add(median("/api/v1/retail/customers", "query", "mukasa", admin, 50));
         assertThat(all).allSatisfy(ms -> assertThat(ms).isLessThan(BOUND_MILLIS));

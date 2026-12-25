@@ -1,0 +1,785 @@
+{
+ "about": "The one item search (issues #1544, #1546, #1548): run against the phone's filterItems by itemFilter.cases.test.ts and against the server's lists by ItemSearchCasesIT. Items are in code order; an item without a category is in Zz Shelf. Fabricated.",
+ "groups": [
+  {
+   "name": "words of the name, and the whole code (issue #999)",
+   "items": [
+    {
+     "code": "GLW-0004",
+     "name": "Warm Glow Strip"
+    },
+    {
+     "code": "TST-0001",
+     "name": "Test Bulb 9W Warm"
+    },
+    {
+     "code": "TST-0002",
+     "name": "Test Lamp 15W"
+    },
+    {
+     "code": "TST-0003",
+     "name": "Test Café Plug"
+    }
+   ],
+   "cases": [
+    {
+     "typed": "",
+     "found": [
+      "GLW-0004",
+      "TST-0001",
+      "TST-0002",
+      "TST-0003"
+     ]
+    },
+    {
+     "typed": "   ",
+     "found": [
+      "GLW-0004",
+      "TST-0001",
+      "TST-0002",
+      "TST-0003"
+     ]
+    },
+    {
+     "typed": " ",
+     "found": [
+      "GLW-0004",
+      "TST-0001",
+      "TST-0002",
+      "TST-0003"
+     ]
+    },
+    {
+     "typed": "warm bulb",
+     "found": [
+      "TST-0001"
+     ]
+    },
+    {
+     "typed": "bulb warm",
+     "found": [
+      "TST-0001"
+     ]
+    },
+    {
+     "typed": "9w test",
+     "found": [
+      "TST-0001"
+     ]
+    },
+    {
+     "typed": "glw-0004",
+     "found": [
+      "GLW-0004"
+     ]
+    },
+    {
+     "typed": "CAFE",
+     "found": [
+      "TST-0003"
+     ]
+    },
+    {
+     "typed": "café",
+     "found": [
+      "TST-0003"
+     ]
+    },
+    {
+     "typed": "  LAMP   15w ",
+     "found": [
+      "TST-0002"
+     ]
+    },
+    {
+     "typed": "lamp 15w",
+     "found": [
+      "TST-0002"
+     ]
+    },
+    {
+     "typed": "bulb lamp",
+     "found": []
+    },
+    {
+     "typed": "bulb bulb",
+     "found": [
+      "TST-0001"
+     ]
+    },
+    {
+     "typed": "test bulb 9w warm test bulb 9w lamp",
+     "found": []
+    },
+    {
+     "typed": "warm",
+     "found": [
+      "GLW-0004",
+      "TST-0001"
+     ]
+    },
+    {
+     "typed": "tst-0002",
+     "found": [
+      "TST-0002"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "the whole code comes above a name match",
+   "items": [
+    {
+     "code": "AA13",
+     "name": "LG Remote"
+    },
+    {
+     "code": "TST-0001",
+     "name": "Test Bulb 9W Warm"
+    },
+    {
+     "code": "TST-0009",
+     "name": "Test Tst-0001 Holder"
+    },
+    {
+     "code": "TST-0202",
+     "name": "Test Aa13 Cover"
+    }
+   ],
+   "cases": [
+    {
+     "typed": "TST-0001",
+     "found": [
+      "TST-0001",
+      "TST-0009"
+     ]
+    },
+    {
+     "typed": "AA13",
+     "found": [
+      "AA13",
+      "TST-0202"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "a word matches only at the start of a word (issue #1544)",
+   "items": [
+    {
+     "code": "AA13",
+     "name": "LG Remote"
+    },
+    {
+     "code": "B3",
+     "name": "PLUTO AA"
+    },
+    {
+     "code": "BLN-0007",
+     "name": "Saachi Blender",
+     "category": "Test Kitchen-Ware"
+    },
+    {
+     "code": "TST-0201",
+     "name": "Testa Cell (AAA) 4-pack"
+    },
+    {
+     "code": "TST-0203",
+     "name": "Test Crème Pot"
+    }
+   ],
+   "cases": [
+    {
+     "typed": "aa",
+     "found": [
+      "B3",
+      "TST-0201"
+     ]
+    },
+    {
+     "typed": "mote",
+     "found": []
+    },
+    {
+     "typed": "aaa",
+     "found": [
+      "TST-0201"
+     ]
+    },
+    {
+     "typed": "pack",
+     "found": [
+      "TST-0201"
+     ]
+    },
+    {
+     "typed": "4-pa",
+     "found": [
+      "TST-0201"
+     ]
+    },
+    {
+     "typed": "aa13",
+     "found": [
+      "AA13"
+     ]
+    },
+    {
+     "typed": "BLN-0007",
+     "found": [
+      "BLN-0007"
+     ]
+    },
+    {
+     "typed": "bln",
+     "found": []
+    },
+    {
+     "typed": "b3",
+     "found": [
+      "B3"
+     ]
+    },
+    {
+     "typed": "remote lg",
+     "found": [
+      "AA13"
+     ]
+    },
+    {
+     "typed": "LG REM",
+     "found": [
+      "AA13"
+     ]
+    },
+    {
+     "typed": "CREM",
+     "found": [
+      "TST-0203"
+     ]
+    },
+    {
+     "typed": "reme",
+     "found": []
+    },
+    {
+     "typed": "ware",
+     "found": [
+      "BLN-0007"
+     ]
+    },
+    {
+     "typed": "itchen",
+     "found": []
+    },
+    {
+     "typed": "blender kitchen",
+     "found": [
+      "BLN-0007"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "other names come after every match of its own name (issue #1286)",
+   "items": [
+    {
+     "code": "TST-0101",
+     "name": "Test Brake Shoe",
+     "category": "",
+     "others": [
+      "Test Mpapula"
+     ]
+    },
+    {
+     "code": "TST-0102",
+     "name": "Test Mpapula Bracket"
+    },
+    {
+     "code": "TST-0103",
+     "name": "Test Chain Cover",
+     "category": "",
+     "others": [
+      "Test Kifuba",
+      "Test Gogo"
+     ]
+    }
+   ],
+   "cases": [
+    {
+     "typed": "mpapula",
+     "found": [
+      "TST-0102",
+      "TST-0101"
+     ]
+    },
+    {
+     "typed": "kifuba",
+     "found": [
+      "TST-0103"
+     ]
+    },
+    {
+     "typed": "gogo test",
+     "found": [
+      "TST-0103"
+     ]
+    },
+    {
+     "typed": "gogo kifuba",
+     "found": [
+      "TST-0103"
+     ]
+    },
+    {
+     "typed": "brake mpapula",
+     "found": [
+      "TST-0101"
+     ]
+    },
+    {
+     "typed": "fuba",
+     "found": []
+    },
+    {
+     "typed": "kif",
+     "found": [
+      "TST-0103"
+     ]
+    },
+    {
+     "typed": "rake",
+     "found": []
+    }
+   ]
+  },
+  {
+   "name": "the start of a code, when the text has a digit or a dash (issue #1546)",
+   "items": [
+    {
+     "code": "AA12",
+     "name": "Master Remote"
+    },
+    {
+     "code": "AA13",
+     "name": "LG Remote"
+    },
+    {
+     "code": "B3",
+     "name": "PLUTO AA"
+    },
+    {
+     "code": "BLN-0006",
+     "name": "Test Blender 6"
+    },
+    {
+     "code": "BLN-0007",
+     "name": "Test Blender 7"
+    },
+    {
+     "code": "BLN-0008",
+     "name": "Test Blender 8"
+    },
+    {
+     "code": "TST-0301",
+     "name": "Test AA1 Pack"
+    }
+   ],
+   "cases": [
+    {
+     "typed": "aa",
+     "found": [
+      "B3",
+      "TST-0301"
+     ]
+    },
+    {
+     "typed": "aa1",
+     "found": [
+      "TST-0301",
+      "AA12",
+      "AA13"
+     ]
+    },
+    {
+     "typed": " AA1 ",
+     "found": [
+      "TST-0301",
+      "AA12",
+      "AA13"
+     ]
+    },
+    {
+     "typed": "bln-0",
+     "found": [
+      "BLN-0006",
+      "BLN-0007",
+      "BLN-0008"
+     ]
+    },
+    {
+     "typed": "bln",
+     "found": []
+    },
+    {
+     "typed": "aa13",
+     "found": [
+      "AA13"
+     ]
+    },
+    {
+     "typed": "a13",
+     "found": []
+    }
+   ]
+  },
+  {
+   "name": "one place for each item",
+   "items": [
+    {
+     "code": "AA13",
+     "name": "LG Remote"
+    },
+    {
+     "code": "AA130",
+     "name": "Test Remote"
+    },
+    {
+     "code": "AA14",
+     "name": "Aa1 Charger"
+    },
+    {
+     "code": "AA19",
+     "name": "Test Cap"
+    },
+    {
+     "code": "TST-0601",
+     "name": "Test Holder",
+     "category": "",
+     "others": [
+      "Aa1 Holder"
+     ]
+    }
+   ],
+   "cases": [
+    {
+     "typed": "aa13",
+     "found": [
+      "AA13",
+      "AA130"
+     ]
+    },
+    {
+     "typed": "aa1",
+     "found": [
+      "AA14",
+      "AA13",
+      "AA130",
+      "AA19",
+      "TST-0601"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "spaces inside a code are one",
+   "items": [
+    {
+     "code": "TST  0401",
+     "name": "Test Spaced"
+    },
+    {
+     "code": "TST-0402",
+     "name": "Test Dashed"
+    }
+   ],
+   "cases": [
+    {
+     "typed": "tst 0401",
+     "found": [
+      "TST  0401"
+     ]
+    },
+    {
+     "typed": "tst   0401",
+     "found": [
+      "TST  0401"
+     ]
+    },
+    {
+     "typed": "tst 04",
+     "found": [
+      "TST  0401"
+     ]
+    },
+    {
+     "typed": "tst-04",
+     "found": [
+      "TST-0402"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "characters that mean something in a pattern are only characters",
+   "items": [
+    {
+     "code": "PCT-100",
+     "name": "Cotton 100% Blend"
+    },
+    {
+     "code": "SYM-1",
+     "name": "Bolt M8 (Zinc) [Box] a.b*c"
+    },
+    {
+     "code": "SYM-2",
+     "name": "Cable 2.5mm"
+    },
+    {
+     "code": "SYM-3",
+     "name": "Cable 2x5mm"
+    },
+    {
+     "code": "SYM-4",
+     "name": "Nut_Cap Men's"
+    },
+    {
+     "code": "SYM-5",
+     "name": "Tape - Wide"
+    },
+    {
+     "code": "SYM-6",
+     "name": "C:\\Disk $5 +Plus a|b"
+    }
+   ],
+   "cases": [
+    {
+     "typed": "100%",
+     "found": [
+      "PCT-100"
+     ]
+    },
+    {
+     "typed": "%",
+     "found": []
+    },
+    {
+     "typed": "_",
+     "found": []
+    },
+    {
+     "typed": "cap",
+     "found": [
+      "SYM-4"
+     ]
+    },
+    {
+     "typed": "men's",
+     "found": [
+      "SYM-4"
+     ]
+    },
+    {
+     "typed": "2.5mm",
+     "found": [
+      "SYM-2"
+     ]
+    },
+    {
+     "typed": "2x5",
+     "found": [
+      "SYM-3"
+     ]
+    },
+    {
+     "typed": "(",
+     "found": [
+      "SYM-1"
+     ]
+    },
+    {
+     "typed": "(zinc)",
+     "found": [
+      "SYM-1"
+     ]
+    },
+    {
+     "typed": "[box]",
+     "found": [
+      "SYM-1"
+     ]
+    },
+    {
+     "typed": "a.b*c",
+     "found": [
+      "SYM-1"
+     ]
+    },
+    {
+     "typed": ".*",
+     "found": []
+    },
+    {
+     "typed": ".",
+     "found": []
+    },
+    {
+     "typed": "^bolt",
+     "found": []
+    },
+    {
+     "typed": "bolt$",
+     "found": []
+    },
+    {
+     "typed": "\\",
+     "found": [
+      "SYM-6"
+     ]
+    },
+    {
+     "typed": "\\d",
+     "found": [
+      "SYM-6"
+     ]
+    },
+    {
+     "typed": "disk",
+     "found": [
+      "SYM-6"
+     ]
+    },
+    {
+     "typed": "$5",
+     "found": [
+      "SYM-6"
+     ]
+    },
+    {
+     "typed": "+plus",
+     "found": [
+      "SYM-6"
+     ]
+    },
+    {
+     "typed": "a|b",
+     "found": [
+      "SYM-6"
+     ]
+    },
+    {
+     "typed": "a|c",
+     "found": []
+    },
+    {
+     "typed": "m8|wide",
+     "found": []
+    },
+    {
+     "typed": "[a-z]",
+     "found": []
+    },
+    {
+     "typed": "a{1}",
+     "found": []
+    },
+    {
+     "typed": "-",
+     "found": [
+      "SYM-5"
+     ]
+    },
+    {
+     "typed": "sym-",
+     "found": [
+      "SYM-1",
+      "SYM-2",
+      "SYM-3",
+      "SYM-4",
+      "SYM-5",
+      "SYM-6"
+     ]
+    },
+    {
+     "typed": "sym-_",
+     "found": []
+    },
+    {
+     "typed": "sym-%",
+     "found": []
+    },
+    {
+     "typed": "\\w",
+     "found": []
+    }
+   ]
+  },
+  {
+   "name": "accents and letters of other alphabets",
+   "items": [
+    {
+     "code": "ACC-1",
+     "name": "Straße Lamp"
+    },
+    {
+     "code": "ACC-2",
+     "name": "Łódź Plug"
+    },
+    {
+     "code": "ACC-3",
+     "name": "José Fan"
+    },
+    {
+     "code": "ACC-4",
+     "name": "Лампа Test"
+    }
+   ],
+   "cases": [
+    {
+     "typed": "strasse",
+     "found": [
+      "ACC-1"
+     ]
+    },
+    {
+     "typed": "STRASSE",
+     "found": [
+      "ACC-1"
+     ]
+    },
+    {
+     "typed": "lodz",
+     "found": [
+      "ACC-2"
+     ]
+    },
+    {
+     "typed": "jose",
+     "found": [
+      "ACC-3"
+     ]
+    },
+    {
+     "typed": "JOSÉ",
+     "found": [
+      "ACC-3"
+     ]
+    },
+    {
+     "typed": "лам",
+     "found": [
+      "ACC-4"
+     ]
+    },
+    {
+     "typed": "ампа",
+     "found": []
+    },
+    {
+     "typed": "odz",
+     "found": []
+    }
+   ]
+  }
+ ]
+}

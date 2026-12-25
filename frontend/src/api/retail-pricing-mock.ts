@@ -1,6 +1,7 @@
 import type {
   Customer, CustomerGroup, PriceFloorCheckResult, PriceList, PriceListItem, ProfitBand, ProfitBandSet, ProfitBands, PriceResolution, ResolvedLine, RetailApi,
 } from './retail';
+import { filterItems } from '../app/ui/itemFilter';
 
 // Fabricated price lists, items and customer groups for VITE_RETAIL_MOCK and for tests (ADR-033, issue #195): the
 // REAL snake_case shapes of docs/sdd/07-api-design.md section 7.11.20, held in memory, with the server's rules in
@@ -127,11 +128,10 @@ export function createPricingMock(env: PricingEnv): PricingMock {
 
     listPriceListItems: (listId, { query, includeEnded }) =>
       gate(() => {
-        const q = (query ?? '').trim().toLowerCase();
         const rows = items
           .filter((i) => i.price_list_id === listId && (includeEnded || statusOf(i) !== 'ended'))
           .map(withStatus)
-          .filter((i) => !q || `${i.description} ${i.code}`.toLowerCase().includes(q))
+          .filter((i) => filterItems([i], query ?? '', (x) => [x.description ?? '', x.code ?? '']).length > 0)
           .sort((a, b) => (a.description ?? '').localeCompare(b.description ?? '') || milli(a.min_qty ?? '0') - milli(b.min_qty ?? '0'));
         return { items: rows };
       }),
