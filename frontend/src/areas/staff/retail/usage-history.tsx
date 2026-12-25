@@ -215,7 +215,7 @@ export function UsageHistoryPage() {
         if (asked.from !== undefined || asked.to !== undefined || asked.kind !== undefined) go('/staff/retail/usage-history', { from: range.from, to: range.to, ...(kindWord ? { kind: kindWord } : {}) }, true);
       }} />
       <div data-tour="usage-history-filters">
-        <SearchBox id="usage-history-item-search" label="Item (type part of its name or code)" search={itemBox} fetching={products.isPlaceholderData || products.isFetching} count={itemSearch !== '' && products.data ? products.data.length : undefined} />
+        <SearchBox id="usage-history-item-search" label="Item (start of a word in its name, or its code)" search={itemBox} fetching={products.isPlaceholderData || products.isFetching} count={itemSearch !== '' && products.data ? products.data.length : undefined} />
         {itemSearch !== '' && (
           <>
             <label htmlFor="usage-history-item">Choose the item</label>

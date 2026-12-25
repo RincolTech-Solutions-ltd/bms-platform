@@ -780,6 +780,125 @@
      "found": []
     }
    ]
+  },
+  {
+   "name": "the first 12 different words count, compared folded, and the rest is ignored",
+   "items": [
+    {
+     "code": "MANY-A",
+     "name": "Aa Bb Cc Dd Éé Ff Gg Hh Ii Jj Kk Ll"
+    },
+    {
+     "code": "MANY-B",
+     "name": "Aa Bb Cc Dd Éé Ff Gg Hh Ii Jj Kk Ll Mm"
+    },
+    {
+     "code": "MANY-C",
+     "name": "Aa Bb Cc Dd Ee Ff Gg Hh Ii Jj Kk"
+    }
+   ],
+   "cases": [
+    {
+     "typed": "aa bb cc dd ee ff gg hh ii jj kk",
+     "found": [
+      "MANY-A",
+      "MANY-B",
+      "MANY-C"
+     ]
+    },
+    {
+     "typed": "aa bb cc dd ee ff gg hh ii jj kk ll",
+     "found": [
+      "MANY-A",
+      "MANY-B"
+     ]
+    },
+    {
+     "typed": "aa bb cc dd ee ff gg hh ii jj kk mm",
+     "found": [
+      "MANY-B"
+     ]
+    },
+    {
+     "typed": "aa bb cc dd ee ff gg hh ii jj kk ll mm",
+     "found": [
+      "MANY-A",
+      "MANY-B"
+     ]
+    },
+    {
+     "typed": "aa bb cc dd ee ff gg hh ii jj kk ll qq",
+     "found": [
+      "MANY-A",
+      "MANY-B"
+     ]
+    },
+    {
+     "typed": "aa AA Aa bb BB cc dd ee éé EE ff gg hh ii jj kk mm",
+     "found": [
+      "MANY-B"
+     ]
+    },
+    {
+     "typed": "aa AA bb cc dd ee ÉÉ ff gg hh ii jj kk qq ll",
+     "found": []
+    }
+   ]
+  },
+  {
+   "name": "a fraction or a raised digit is neither a letter nor a digit",
+   "items": [
+    {
+     "code": "FRA-A",
+     "name": "½inch Pipe"
+    },
+    {
+     "code": "FRA-B",
+     "name": "Cable 10mm²x Test"
+    },
+    {
+     "code": "FRA-C",
+     "name": "Pipe 2inch"
+    }
+   ],
+   "cases": [
+    {
+     "typed": "inch",
+     "found": [
+      "FRA-A"
+     ]
+    },
+    {
+     "typed": "½",
+     "found": [
+      "FRA-A"
+     ]
+    },
+    {
+     "typed": "½inch",
+     "found": [
+      "FRA-A"
+     ]
+    },
+    {
+     "typed": "x",
+     "found": [
+      "FRA-B"
+     ]
+    },
+    {
+     "typed": "10mm²",
+     "found": [
+      "FRA-B"
+     ]
+    },
+    {
+     "typed": "2in",
+     "found": [
+      "FRA-C"
+     ]
+    }
+   ]
   }
  ]
 }

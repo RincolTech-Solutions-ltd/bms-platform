@@ -3,6 +3,10 @@ package com.rincoltech.bms.kernel;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
 /** The parsing and cursor rules of the shared search helper (ADR-039); the SQL is proved in SearchLendingIT and SearchRetailIT. */
@@ -239,12 +243,30 @@ class SearchTest {
         assertThat(Search.parse("aa1").match(ITEMS).where()).contains("starts_with");
     }
 
-    /** The other lists look at six words; an item search looks at every one, as the phone does. */
+    /** The other lists look at six words; an item search looks at the first twelve different ones, as the phone does. */
     @Test
-    void anItemSearchUsesEveryWord() {
-        Search.Query q = Search.parse("a b c d e f g h");
-        assertThat(q.match(ITEMS).params()).containsKey("iw7");
-        assertThat(q.fingerprint()).isNotEqualTo(Search.parse("a b c d e f x").fingerprint());
+    void anItemSearchUsesTheFirstTwelveDifferentWords() {
+        Search.Query q = Search.parse("a A b B caf\u00e9 CAFE d e f g h i j k l m n o p");
+        assertThat(q.itemWords()).containsExactly("a", "b", "caf\u00e9", "d", "e", "f", "g", "h", "i", "j", "k", "l");
+        assertThat(q.match(ITEMS).params()).containsKey("iw11").doesNotContainKey("iw12");
+        assertThat(q.match(ITEMS).params().get("icode")).asString().endsWith("n o p");
+        assertThat(q.fingerprint()).isNotEqualTo(Search.parse("a b c").fingerprint());
+    }
+
+    /** Words are told apart by the folding of the database (bms_fold), whose table is read out of the migration. */
+    @Test
+    void theFoldingTableIsTheOneOfTheDatabase() throws Exception {
+        String sql = Files.readString(Path.of("src/main/resources/db/migration/V40__search_helpers.sql"));
+        Matcher table =
+                Pattern.compile("U&'((?:\\\\[0-9A-F]{4}){20,})',\\s+'([a-z]+)'").matcher(sql);
+        assertThat(table.find()).isTrue();
+        StringBuilder from = new StringBuilder();
+        for (String hex : table.group(1).substring(1).split("\\\\")) {
+            from.append((char) Integer.parseInt(hex, 16));
+        }
+        assertThat(Search.FOLD_FROM).isEqualTo(from.toString());
+        assertThat(Search.FOLD_TO).isEqualTo(table.group(2)).hasSameSizeAs(Search.FOLD_FROM);
+        assertThat(Search.fold("Stra\u00dfe C\u0152UR \u0141\u00d3D\u0179")).isEqualTo("strasse coeur lodz");
     }
 
     @Test

@@ -34,6 +34,9 @@ class SearchScaleIT extends IntegrationTest {
 
     static final long BOUND_MILLIS = 400;
 
+    /** For the most words an item search looks at, on names made to be slow. */
+    static final long MANY_WORDS_BOUND_MILLIS = 2000;
+
     @Autowired
     TestRestTemplate http;
 
@@ -159,5 +162,22 @@ class SearchScaleIT extends IntegrationTest {
         all.add(median("/api/v1/retail/customers", "query", "zzzz", admin, 0));
         all.add(median("/api/v1/retail/customers", "query", "mukasa", admin, 50));
         assertThat(all).allSatisfy(ms -> assertThat(ms).isLessThan(BOUND_MILLIS));
+    }
+
+    /**
+     * Many words on the worst names (review of issue #1548): every item holds every letter and digit as a word, so no word rules an
+     * item out. Without the limit on words 36 of them take more than ten times as long, past the 32 patterns the database keeps ready.
+     */
+    @Test
+    void anItemSearchOfManyWordsStaysWithinItsLimit() {
+        TestDatabase.owner()
+                .sql("UPDATE retail_products SET description = 'a b c d e f g h i j k l m n o p q r s t u v w x y z"
+                        + " 0 1 2 3 4 5 6 7 8 9 ' || code WHERE tenant_id = ?")
+                .params(t.tenantId())
+                .update();
+        String many = "a b c d e f g h i j k l m n o p q r s t u v w x y z 0 1 2 3 4 5 6 7 8 9";
+        for (String path : List.of("/api/v1/retail/products", "/api/v1/retail/stock/all-branches")) {
+            assertThat(median(path, "query", many, RetailTestSupport.ADMIN, 50)).isLessThan(MANY_WORDS_BOUND_MILLIS);
+        }
     }
 }

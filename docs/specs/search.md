@@ -122,7 +122,10 @@ The insights page and the platform sign-up form have no search box.
 the stock by location, the stock summary, the Exports of Items and Stock and the prices of a price list mark their columns
 `Fields.wordStart()` and follow the phone's `itemFilter.ts`: a word matches only at the start of a word of the name, the category or
 another name; the code matches whole or, for a text with a digit or a dash, by its start; the ranks are 0 the whole code, 1 the name
-starts with the first word, 2 its own name or category, 3 the start of a code, 4 another name. Every word counts, not the first six.
+starts with the first word, 2 its own name or category, 3 the start of a code, 4 another name. The first 12 different
+words count (`Search.MAX_ITEM_WORDS`, the same number in `itemFilter.ts`), compared folded, so "Led" and "LED" are one; the rest of the
+text is ignored on both sides. The last digits of a code alone ("0007" for BLN-0007) find nothing. ADR-039 names the few characters
+the two sides still treat differently.
 The cases both sides must pass are in `frontend/src/app/ui/itemFilter.cases.json`.
 
 What each endpoint matches:

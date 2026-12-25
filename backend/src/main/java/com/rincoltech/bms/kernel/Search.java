@@ -9,7 +9,6 @@ import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -58,6 +57,12 @@ public final class Search {
     /** Terms beyond this many are ignored. */
     public static final int MAX_TERMS = 6;
 
+    /**
+     * An item search looks at this many different words, the first ones, and ignores the rest (review of issue #1548): each is a
+     * pattern asked of every item, and PostgreSQL keeps only 32 of them ready. {@code itemFilter.ts} has the same number.
+     */
+    public static final int MAX_ITEM_WORDS = 12;
+
     /** A digit run shorter than this, as typed, is not treated as a phone number. */
     public static final int MIN_PHONE_DIGITS = 4;
 
@@ -66,6 +71,13 @@ public final class Search {
 
     /** A digit or a dash: a typed item text with one looks like a code (issue #1546). */
     private static final Pattern CODE_LIKE = Pattern.compile("[\\p{N}-]");
+
+    /** The table of {@code bms_fold} (migration V40; a test compares them), to tell which typed words are the same word. */
+    static final String FOLD_FROM = "àÀáÁâÂãÃäÄåÅāĀăĂąĄçÇćĆčČďĎđĐèÈéÉêÊëËēĒėĖęĘěĚğĞìÌíÍîÎïÏīĪįĮıIłŁľĽñÑńŃňŇ"
+            + "òÒóÓôÔõÕöÖøØōŌőŐŕŔřŘśŚšŠşŞșȘťŤţŢțȚùÙúÚûÛüÜūŪůŮűŰųŲýÝÿŸźŹżŻžŽ";
+
+    static final String FOLD_TO = "aaaaaaaaaaaaaaaaaaccccccddddeeeeeeeeeeeeeeeeggiiiiiiiiiiiiiillllnnnnnn"
+            + "oooooooooooooooorrrrssssssssttttttuuuuuuuuuuuuuuuuyyyyzzzzzz";
 
     /** What stands before a word: the start of the text, or a character that is neither a letter nor a digit. */
     private static final String WORD_START = "(^|[^[:alnum:]])";
@@ -128,6 +140,22 @@ public final class Search {
         return new PhoneKey(typed, rest);
     }
 
+    /** The text as {@code bms_fold} folds it: ligatures spelled out, Latin accents removed, lower case. */
+    static String fold(String text) {
+        String spelled = text.replace("\u00df", "ss")
+                .replace("\u1e9e", "ss")
+                .replace("\u00e6", "ae")
+                .replace("\u00c6", "ae")
+                .replace("\u0153", "oe")
+                .replace("\u0152", "oe");
+        StringBuilder out = new StringBuilder(spelled.length());
+        for (char c : spelled.toCharArray()) {
+            int at = FOLD_FROM.indexOf(c);
+            out.append(at < 0 ? c : FOLD_TO.charAt(at));
+        }
+        return out.toString().toLowerCase(Locale.ROOT);
+    }
+
     /** Escapes the LIKE metacharacters so the text matches literally. */
     static String escape(String text) {
         return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
@@ -140,7 +168,8 @@ public final class Search {
 
     /**
      * The search text, split into terms. {@code wholePhone} is the key of a multi-word phone-like text, or null.
-     * {@code words} are all its words, also those beyond {@link #MAX_TERMS}: an item search uses every one, as the phone does.
+     * {@code words} are all its words, also those beyond {@link #MAX_TERMS}: an item search uses the first
+     * {@link #MAX_ITEM_WORDS} different ones, as the phone does.
      */
     public record Query(List<String> terms, PhoneKey wholePhone, List<String> words) {
 
@@ -209,7 +238,7 @@ public final class Search {
             List<String> inOwn = new ArrayList<>();
             List<String> inAny = new ArrayList<>();
             int i = 0;
-            for (String word : new LinkedHashSet<>(words)) {
+            for (String word : itemWords()) {
                 String name = "iw" + i++;
                 params.put(name, WORD_START + escapeRegex(word));
                 List<String> arms = wordArms(own, name);
@@ -227,6 +256,13 @@ public final class Search {
                     "CASE WHEN " + whole + " THEN 0 WHEN " + String.join(" AND ", inOwn) + " THEN CASE WHEN "
                             + firstName + " THEN 1 ELSE 2 END WHEN " + start + " THEN 3 ELSE 4 END",
                     params);
+        }
+
+        /** The first {@link #MAX_ITEM_WORDS} different words, compared folded, so "Led" and "LED" are one. */
+        List<String> itemWords() {
+            Map<String, String> different = new LinkedHashMap<>();
+            words.forEach(w -> different.putIfAbsent(fold(w), w));
+            return different.values().stream().limit(MAX_ITEM_WORDS).toList();
         }
 
         private static List<String> wordArms(List<Column> columns, String name) {

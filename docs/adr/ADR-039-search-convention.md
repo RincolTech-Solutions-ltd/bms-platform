@@ -101,8 +101,18 @@ matching lives, how a ranked order pages, and how a search stays inside what the
    - Order: the whole code (rank 0), a name that starts with the first word (1), its own name or category (2), the start of a code
      (3), found only with another name (4). Inside a rank the list keeps its usual order, the code; the phone's held list is in name
      order, so there the two can differ.
-   - Every typed word counts, not the first six. The words are PostgreSQL patterns (`~`) sent as parameters, with each character that
-     means something in a pattern escaped, and folded by `bms_fold`. A name kept with loose accents is composed first.
+   - The first 12 different words count, compared folded, and the rest of the text is ignored, on the phone and the server alike
+     (`Search.MAX_ITEM_WORDS`, `MAX_ITEM_WORDS`). Without a limit a text of 33 or more different words took over 5 s on names made for
+     it, since PostgreSQL keeps 32 patterns ready on a connection, and ten such searches together could hold every connection. The
+     words are PostgreSQL patterns (`~`) sent as parameters, with each character that means something in a pattern escaped, and folded
+     by `bms_fold`. A name kept with loose accents is composed first.
+   - The last digits of a code alone find nothing ("0007" does not find BLN-0007), nor do letters inside a word ("bulb" does not find
+     "Lightbulb"): that is the rule of issue #1544. The whole code, its start or a scan finds the item.
+   - A letter or a digit is what the database calls one (`[:alnum:]`); the phone uses `Alphabetic` and `Nd`, so a fraction or a raised
+     digit is neither on both sides and "inch" finds "½inch Pipe". What still differs, none of it seen in a shop's names: a capital
+     Greek sigma at the end of a word becomes the end form in the browser only, the Turkish capital I with a dot is lowered to two
+     characters there, a capital letter outside the folding table may be lowered by one side and not the other, and a letter of an
+     alphabet newer than the database's letter table counts on the phone only.
    - One file of cases, `frontend/src/app/ui/itemFilter.cases.json`, is run against the phone's filter and against the database, so a
      change on one side alone fails a test.
 

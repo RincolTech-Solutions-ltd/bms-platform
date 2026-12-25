@@ -193,7 +193,7 @@ kernel's one matcher:
   start of a word of the name, the category or another name (a price list: the name), never inside a word and never in the code; the
   whole code always, first; the start of a code only when the text has a digit or a dash. The order is the whole code, names that
   start with the first word, other matches of the item's own name or category, the start of a code, then items found only by another
-  name. Every word counts, up to the 100 characters.
+  name. The first 12 different words count, compared without case and accents; the rest is ignored.
 
 ## 7.7 Errors
 
