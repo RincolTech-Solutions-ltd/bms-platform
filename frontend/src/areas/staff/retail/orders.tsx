@@ -1,3 +1,4 @@
+import { HowPaid, MONEY_WAYS } from '../../../app/ui/HowPaid';
 import { qtyWords } from './units-state';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute } from '@tanstack/react-router';
@@ -15,7 +16,7 @@ import { newIdempotencyKey, usePersistedDraft } from './idempotency';
 import { showDate } from './maths';
 import {
   SOURCES, blankDeliver, blankOrder, buildDeliverRequest, buildOrderRequest, deliverFigures, deliverProblem, feeOf, isOpen, itemsTotal,
-  lookupKey, nextSteps, orderProblem, payChoicesFor, sourceLabel, stepOf, type DeliverForm, type OrderDraft,
+  lookupKey, nextSteps, orderProblem, PAY_CHOICES, payChoicesFor, sourceLabel, stepOf, type DeliverForm, type OrderDraft,
 } from './orders-state';
 import { UNITS, capabilityOn, holdsAt } from './permissions';
 import { newLine, withUnit } from './sale-state';
@@ -30,7 +31,9 @@ import { ListFoot, ListPending, RecordHeader, RecordLines, chipsFor, keepWithin,
 import { ReasonField, reasonGiven, useChangeReasons } from './change-reasons';
 import { useAddressText, useBackCloses } from '../../../app/back';
 import { Figures } from '../../../app/ui/Figures';
+import { DateField } from '../../../app/ui/DateField';
 import { Amounts } from '../../../components/Amounts';
+import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 
 // Customer orders with delivery (issue #385, ADR-052): orders that come by WhatsApp, Instagram, Facebook, a phone call or at the
 // counter. Saving an order keeps its items aside so the till cannot sell them; nothing is paid yet. The order is packed, sent out
@@ -50,6 +53,7 @@ const invalidate = (client: ReturnType<typeof useQueryClient>) => {
 export function DeliverPanel({ order, onDone }: { order: Order; onDone: (d: Delivered) => void }) {
   const client = useQueryClient();
   const [form, setForm] = useState<DeliverForm>(blankDeliver());
+  const today = useBusinessToday();
   const [key, setKey] = useState(newIdempotencyKey);
   // success-screen: OrderActions puts its Delivered, Sale made words in place of the order buttons through onDone
   const deliver = useMutation({
@@ -67,13 +71,10 @@ export function DeliverPanel({ order, onDone }: { order: Order; onDone: (d: Deli
   const later = form.choice === 'part' || form.choice === 'credit' || form.choice === 'account';
   return (
     <fieldset data-testid="deliver-panel">
-      <legend>Delivered: how did the customer pay?</legend>
+      <legend>Delivered</legend>
       <p className="hint">Items <Amounts>{money(order.items_total_minor ?? 0)}</Amounts> and delivery <Amounts>{money(order.delivery_fee_minor ?? 0)}</Amounts>: <strong><Amounts>{money(order.total_minor ?? 0)}</Amounts></strong></p>
-      {payChoicesFor(order).map((c) => (
-        <label key={c.value} className="check">
-          <input type="radio" name={`pay-${order.id}`} checked={form.choice === c.value} onChange={() => setForm({ ...form, choice: c.value })} /> {c.label}
-        </label>
-      ))}
+      <HowPaid id={`pay-${order.id}`} ways={payChoicesFor(order)} value={form.choice} onChange={(choice) => setForm({ ...form, choice })} />
+      <p className="hint" role="status">{PAY_CHOICES.find((c) => c.value === form.choice)?.label}.</p>
       {(form.choice === 'part' || form.choice === 'account') && (
         <>
           <label htmlFor={`paid-${order.id}`}>{form.choice === 'part' ? 'Amount paid now (at least the delivery fee)' : 'Amount paid now for the items (optional)'}</label>
@@ -82,18 +83,12 @@ export function DeliverPanel({ order, onDone }: { order: Order; onDone: (d: Deli
       )}
       {later && (form.choice === 'part' || (form.choice === 'credit' && (order.delivery_fee_minor ?? 0) > 0) || (form.choice === 'account' && (feeOf(form.paidNow) ?? 0) > 0)) && (
         <>
-          <label htmlFor={`paid-how-${order.id}`}>The money taken now was paid by</label>
-          <select id={`paid-how-${order.id}`} value={form.paidNowMethod} onChange={(e) => setForm({ ...form, paidNowMethod: e.target.value as DeliverForm['paidNowMethod'] })}>
-            <option value="cash">Cash</option>
-            <option value="mobile_money">Mobile money</option>
-            <option value="bank">Bank</option>
-          </select>
+          <HowPaid id={`paid-how-${order.id}`} label="How is the money taken now paid?" ways={MONEY_WAYS} value={form.paidNowMethod} onChange={(paidNowMethod) => setForm({ ...form, paidNowMethod })} />
         </>
       )}
       {later && (
         <>
-          <label htmlFor={`due-${order.id}`}>The customer will pay the rest by (optional)</label>
-          <input id={`due-${order.id}`} type="date" min={businessToday()} value={form.dueDate} onChange={(e) => setForm({ ...form, dueDate: e.target.value })} />
+          <DateField id={`due-${order.id}`} label="The customer will pay the rest by (optional)" min={today} value={form.dueDate} onChange={(dueDate) => setForm({ ...form, dueDate })} />
           <p className="hint">The rest goes on credit, like a credit sale: it shows in Credit sales until it is paid.</p>
         </>
       )}
@@ -243,7 +238,7 @@ function OrderCard({ order, branchName }: { order: Order; branchName?: string })
 export function OrderForm({ branchId, onSaved }: { branchId: string; onSaved: (o: Order) => void }) {
   const { me } = useStaff();
   const delivering = (useContext(Delivering)?.id ?? null) !== null;
-  const today = businessToday();
+  const today = useBusinessToday();
   const { key, draft, setDraft, finish, discard } = usePersistedDraft<OrderDraft>(`order:${me.user_id ?? ''}:${branchId}`, blankOrder(branchId, today));
   const unitsOn = capabilityOn(me, 'retail', UNITS);
   const phoneKey = lookupKey(draft.phone);
@@ -328,8 +323,7 @@ export function OrderForm({ branchId, onSaved }: { branchId: string; onSaved: (o
         <legend>Delivery</legend>
         <label htmlFor="order-place">Deliver to (leave empty if the customer collects at the shop)</label>
         <input id="order-place" value={draft.place} maxLength={300} onChange={(e) => update({ place: e.target.value })} />
-        <label htmlFor="order-date">Delivery day</label>
-        <input id="order-date" type="date" min={today} value={draft.deliveryDate} onChange={(e) => update({ deliveryDate: e.target.value })} />
+        <DateField id="order-date" label="Delivery day" min={today} value={draft.deliveryDate} onChange={(deliveryDate) => update({ deliveryDate })} />
         <label htmlFor="order-fee">Delivery fee (paid when the goods arrive)</label>
         <MoneyAmountInput id="order-fee" value={draft.fee} onChange={(v) => update({ fee: v })} />
         <label htmlFor="order-notes">Notes (optional, for example the colour or the time)</label>

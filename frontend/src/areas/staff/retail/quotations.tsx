@@ -1,7 +1,8 @@
+import { HowPaid, MONEY_WAYS, type PaidWay } from '../../../app/ui/HowPaid';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
-import { businessToday, retail, type Converted, type Product, type Quotation, type RetailDocument } from '../../../api/retail';
+import { retail, type Converted, type Product, type Quotation, type RetailDocument } from '../../../api/retail';
 import { NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { EmptyState } from '../../../components/states';
@@ -30,19 +31,16 @@ import { useBackCloses } from '../../../app/back';
 import { RecordHeader, RecordLines, ListFoot, ListPending, chipsFor, keepWithin, useShutWhenGone } from './phone-list';
 import { ContactLinks } from './contact-links';
 import { ReasonField, reasonGiven, useChangeReasons } from './change-reasons';
+import { DateField } from '../../../app/ui/DateField';
 import { Amounts } from '../../../components/Amounts';
 import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
+import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 
 // Quotations (documents capability, ADR-033, issue #197): prices offered to a buyer until a date. A quotation reserves no stock and
 // posts nothing; it is numbered and its PDF stored like every document, and it can be made into a sale (and its invoice) once,
 // while it is valid. It cannot be edited: a change is a new quotation. The server prices the lines as a sale would be priced.
 
-const METHODS: { value: ConvertForm['method']; label: string }[] = [
-  { value: 'cash', label: 'Cash' },
-  { value: 'mobile_money', label: 'Mobile money' },
-  { value: 'bank', label: 'Bank' },
-  { value: 'credit', label: 'Credit (pay later)' },
-];
+const METHODS: PaidWay<ConvertForm['method']>[] = [...MONEY_WAYS, { value: 'credit', label: 'Credit (pay later)', short: 'Credit' }];
 
 /** The words for where a quotation stands. */
 export function quotationState(q: Pick<Quotation, 'status' | 'expired'>): { label: string; tone: 'success' | 'warning' | 'danger' | 'info' } {
@@ -57,14 +55,10 @@ export function ConvertPanel({ form, hasTerms, busy, onChange, onConvert }: { fo
   return (
     <fieldset data-testid="convert-panel">
       <legend>Make it a sale</legend>
-      <label htmlFor="convert-method">How is it paid?</label>
-      <select id="convert-method" value={form.method} onChange={(e) => onChange({ ...form, method: e.target.value as ConvertForm['method'] })}>
-        {METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
-      </select>
+      <HowPaid id="convert-method" ways={METHODS} value={form.method} onChange={(method) => onChange({ ...form, method })} />
       {form.method === 'credit' && (
         <>
-          <label htmlFor="convert-due">Buyer will pay by{hasTerms ? ' (leave empty to use their terms)' : ''}</label>
-          <input id="convert-due" type="date" value={form.dueDate} onChange={(e) => onChange({ ...form, dueDate: e.target.value })} />
+          <DateField id="convert-due" label={<>Buyer will pay by{hasTerms ? ' (leave empty to use their terms)' : ''}</>} value={form.dueDate} onChange={(dueDate) => onChange({ ...form, dueDate })} />
         </>
       )}
       <label className="check">
@@ -205,7 +199,7 @@ export function QuotationCard({ q: listed, branchName, made, onConverted, bare =
  */
 export function QuotationForm({ branchId, onSaved }: { branchId: string; onSaved: (q: Quotation) => void }) {
   const { me } = useStaff();
-  const today = businessToday();
+  const today = useBusinessToday();
   const { key, draft, setDraft, finish, discard } = usePersistedDraft<QuotationDraft>(`quotation:${me.user_id ?? ''}:${branchId}`, blankQuotation(branchId, today));
   const unitsOn = capabilityOn(me, 'retail', UNITS);
   const reasonsAsked = useChangeReasons();
@@ -270,8 +264,7 @@ export function QuotationForm({ branchId, onSaved }: { branchId: string; onSaved
             <input id="quote-contact" inputMode="tel" value={draft.buyerContact} maxLength={100} onChange={(e) => update({ buyerContact: e.target.value })} />
           </>
         )}
-        <label htmlFor="quote-valid">Prices are offered until</label>
-        <input id="quote-valid" type="date" min={today} value={draft.validUntil} onChange={(e) => update({ validUntil: e.target.value })} />
+        <DateField id="quote-valid" label="Prices are offered until" min={today} value={draft.validUntil} onChange={(validUntil) => update({ validUntil })} />
         <label htmlFor="quote-notes">Notes (optional, printed on the quotation)</label>
         <input id="quote-notes" value={draft.notes} maxLength={300} onChange={(e) => update({ notes: e.target.value })} />
       </fieldset>

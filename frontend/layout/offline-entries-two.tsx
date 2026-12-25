@@ -75,7 +75,7 @@ createRoot(document.getElementById('root') as HTMLElement).render(
             <h1>Items</h1>
             <section id="price"><PriceForm product={soap} onSaved={() => undefined} onCancel={() => undefined} /></section>
             <h1>Sale</h1>
-            <section id="pay"><PaySaleAction sale={sale} today={today} /></section>
+            <section id="pay"><PaySaleAction sale={sale} /></section>
           </main></div></div>
         </OfflineProvider>
       </StaffContext.Provider>

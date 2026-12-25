@@ -55,8 +55,8 @@ export default {
       },
     },
     {
-      caption: 'Paid how, and the supplier',
-      say: 'Choose Paid how, here cash. Tap Choose the supplier, type to find it, and tap it.',
+      caption: 'How it is paid, and the supplier',
+      say: 'Tap how it is paid, here cash. Tap Choose the supplier, type to find it, and tap it.',
       async run(d) {
         await d.tap(d.page.getByLabel('Cash', { exact: true }));
         await d.tap(d.page.getByRole('button', { name: /Choose the supplier/ }).first());

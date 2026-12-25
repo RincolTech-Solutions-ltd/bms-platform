@@ -74,7 +74,7 @@ describe('Buy stock asks for the supplier last (issue #1045)', () => {
     const search = screen.getAllByRole('combobox', { name: /Find an item/ })[0] ?? null;
     const items = screen.getByRole('heading', { name: 'Items' });
     const line = document.querySelector('.line-card');
-    const paid = screen.getByRole('group', { name: /Paid how/ });
+    const paid = screen.getByRole('radiogroup', { name: /How is it paid/ });
     const total = screen.getByTestId('restock-total');
     const save = saveButton();
     for (const [a, b] of [[search, items], [items, line], [line, paid], [paid, total], [total, supplier()], [supplier(), save]] as const) expect(before(a, b)).toBe(true);
@@ -205,7 +205,7 @@ describe('Buy stock on a phone starts with the item search (issue #1407)', () =>
   const form = (again = false) => <StaffContext.Provider value={{ me: owner, branch }}><RestockForm draftName={`restock-phone:${again}`} again={again} /></StaffContext.Provider>;
   afterEach(() => vi.unstubAllGlobals());
 
-  it('has the day before Paid how and what saving changes over Save', () => {
+  it('has the day before how it is paid and what saving changes over Save', () => {
     phone(true);
     open(form());
     expect(before(search(), day())).toBe(true);

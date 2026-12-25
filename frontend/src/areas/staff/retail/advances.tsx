@@ -1,3 +1,4 @@
+import { HowPaid, MONEY_WAYS } from '../../../app/ui/HowPaid';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -40,12 +41,6 @@ export const ADVANCES = '/staff/retail/advances';
 export const ADD_ADVANCE = '/staff/retail/advances/new';
 export const REPAY_ADVANCE = '/staff/retail/advances/repay';
 const ADVANCE_KINDS = ['owner', 'staff', 'related_entity'] as const;
-
-const METHODS: { value: 'cash' | 'mobile_money' | 'bank'; label: string }[] = [
-  { value: 'cash', label: 'Cash' },
-  { value: 'mobile_money', label: 'Mobile money' },
-  { value: 'bank', label: 'Bank' },
-];
 
 /** "ADV-000001, Test Owner 01, owes UGX 50,000": how an advance reads in a list. */
 export const advanceLabel = (a: Advance): string => `${a.advance_no ?? 'Advance'}, ${a.party_name ?? 'unknown'}, owes ${money(a.balance_minor ?? 0)}`;
@@ -261,15 +256,7 @@ export function RepaymentForm({ branchId, onSaved, onDone, advanceId }: { branch
       </select>
       </>
       )}
-      <fieldset>
-        <legend>How was it repaid?</legend>
-        {METHODS.map((m) => (
-          <label key={m.value} style={{ fontWeight: 400 }}>
-            <input type="radio" name="repay-method" style={{ width: 'auto', minHeight: 24, marginRight: 8 }} checked={draft.method === m.value} onChange={() => update({ method: m.value })} />
-            {m.label}
-          </label>
-        ))}
-      </fieldset>
+      <HowPaid id="repay-method" ways={MONEY_WAYS} value={draft.method} onChange={(method) => update({ method })} />
       <label htmlFor="repay-amount">Amount repaid</label>
       <MoneyAmountInput id="repay-amount" value={draft.amount} onChange={(v) => update({ amount: v })} {...box} aria-invalid={wrong} data-needed={bad || undefined} />
       {advance && <p className="hint">Still owed on this advance: <Amounts>{money(advance.balance_minor ?? 0)}</Amounts>.</p>}
@@ -332,7 +319,7 @@ export function RepaymentList({ onOpen, window, show }: { onOpen: (id: string) =
           totalWord="Repaid"
           renderRow={(r) => (
             <>
-              <strong>{showDate(r.paid_on)}</strong> <span className="muted"><Amounts>{money(r.amount_minor ?? 0)}</Amounts> by {METHODS.find((m) => m.value === r.method)?.label ?? r.method}</span>
+              <strong>{showDate(r.paid_on)}</strong> <span className="muted"><Amounts>{money(r.amount_minor ?? 0)}</Amounts> by {MONEY_WAYS.find((m) => m.value === r.method)?.label ?? r.method}</span>
               <br />
               {r.party_name}, {r.advance_no}
               <br />
@@ -474,7 +461,7 @@ export function AdvanceDetailView({ advance, contact, onVoided }: { advance: Adv
       <ul style={{ listStyle: 'none', padding: 0 }}>
         {repayments.map((r) => (
           <li key={r.id} className="rt-card">
-            <strong>{showDate(r.paid_on)}</strong> <span className="muted"><Amounts>{money(r.amount_minor ?? 0)}</Amounts> by {METHODS.find((m) => m.value === r.method)?.label ?? r.method}</span>
+            <strong>{showDate(r.paid_on)}</strong> <span className="muted"><Amounts>{money(r.amount_minor ?? 0)}</Amounts> by {MONEY_WAYS.find((m) => m.value === r.method)?.label ?? r.method}</span>
             <p className="hint">
               {enteredBy(r.by_name, r.at)}
               {r.historical && <> <ImportedBadge /></>}

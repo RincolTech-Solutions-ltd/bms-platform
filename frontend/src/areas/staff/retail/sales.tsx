@@ -53,6 +53,7 @@ import { Segmented } from '../../../app/ui/Segmented';
 import { MARGIN_SORTS, type MarginSort } from './sales-margin-state';
 import { showQty } from './maths';
 import { Amounts } from '../../../components/Amounts';
+import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 
 // Credit sales and All sales (#145): the lists the pilot's app has, 'Credit sales' and the sales
 // history, read from the sales list API in the branch chosen at the top of the page (every branch the
@@ -263,7 +264,7 @@ function MoreForSale({ sale, branchName }: { sale: Sale; branchName?: string }) 
       {documents && <FoldedRow label="Invoice or delivery note" tour="sale-documents-row"><SaleDocuments saleId={sale.id ?? ''} status={sale.status} branchId={at} /></FoldedRow>}
       {change && (
         <FoldedRow label="Edit or delete" tour="sale-change">
-          <EditSaleAction sale={sale} today={businessToday()} />
+          <EditSaleAction sale={sale} />
           <VoidSaleAction sale={sale} branchName={branchName} />
         </FoldedRow>
       )}
@@ -292,6 +293,7 @@ export function OpenSale({ id, onClose, page = false, titled = page, leave }: {
 }) {
   const nameOf = useBranchName();
   const { me } = useStaff();
+  const today = useBusinessToday();
   const saleKey = ['retail', 'sale', id];
   const sale = useQuery({ queryKey: saleKey, queryFn: () => retail.getSale(id) });
   const saleHash = useQueryClient().getQueryCache().find({ queryKey: saleKey, exact: true })?.queryHash ?? hashKey(saleKey);
@@ -320,8 +322,8 @@ export function OpenSale({ id, onClose, page = false, titled = page, leave }: {
         !noCopy && <Problem error={shownError(sale)} />
       )}
       {sale.data && (
-        <SaleDetail sale={sale.data} today={businessToday()} branchName={nameOf(sale.data.branch_id)} titled={titled}>
-          {live && <PaySaleAction sale={sale.data} today={businessToday()} />}
+        <SaleDetail sale={sale.data} today={today} branchName={nameOf(sale.data.branch_id)} titled={titled}>
+          {live && <PaySaleAction sale={sale.data} />}
           {live && <ShareReceipt sale={sale.data} folded second={sale.data.status === 'completed' && (sale.data.balance_minor ?? 0) > 0} />}
         </SaleDetail>
       )}
@@ -577,7 +579,7 @@ export function CreditSales() {
           {/* Issue #1319 (ADR-196): the debts on screen, every one, the search masked in the file. */}
           {flat && <ExportButton exportKey="retail.export.credit_sales" what="the credit sales on screen" params={creditExport(undefined, {})} />}
           {flat ? (
-            <DaySales filter={{ ...filter, status: SUMMARY_STATUS }} today={today} credit onOpen={openHere} branchOf={all ? nameOf : undefined} term={search.term} action={(s) => <PaySaleAction compact sale={s} today={today} />} />
+            <DaySales filter={{ ...filter, status: SUMMARY_STATUS }} today={today} credit onOpen={openHere} branchOf={all ? nameOf : undefined} term={search.term} action={(s) => <PaySaleAction compact sale={s} />} />
           ) : (
           <>
             {!nothing && <GroupBy chain={shown} levels={levels} onChange={view.setChain} />}
@@ -585,7 +587,7 @@ export function CreditSales() {
               rootLabel="Credit sales" credit filter={filter} range={{}} chain={chain} view={view} enabled={all || branchId !== null}
               exporting={{ key: 'retail.export.credit_sales', what: 'the credit sales on screen', params: creditExport }}
               empty={search.term ? <NoResults term={search.term} onClear={search.clear} noun="credit sales" /> : undefined}
-              renderSales={(sel) => <DaySales range={sel} filter={salesFor({ ...filter, status: SUMMARY_STATUS }, sel)} today={today} credit onOpen={openHere} branchOf={all ? nameOf : undefined} term={search.term} action={(s) => <PaySaleAction compact sale={s} today={today} />} />}
+              renderSales={(sel) => <DaySales range={sel} filter={salesFor({ ...filter, status: SUMMARY_STATUS }, sel)} today={today} credit onOpen={openHere} branchOf={all ? nameOf : undefined} term={search.term} action={(s) => <PaySaleAction compact sale={s} />} />}
               renderLines={(sel, group, only) => <SaleLines sel={sel} filter={salesFor({ ...filter, status: SUMMARY_STATUS }, sel)} group={group} products={only} onOpen={openHere} />}
             />
           </>
@@ -761,7 +763,7 @@ export function AllSales() {
       }}
       marginSort={marginSort}
       empty={search.term ? <NoResults term={search.term} onClear={search.clear} noun="sales" /> : undefined}
-      renderSales={(sel) => <DaySales range={sel} filter={salesFor(filter, sel)} today={today} onOpen={openSale} branchOf={all ? nameOf : undefined} term={search.term} action={(s) => <PaySaleAction compact sale={s} today={today} />} byAmount={byAmount ? view : undefined} />}
+      renderSales={(sel) => <DaySales range={sel} filter={salesFor(filter, sel)} today={today} onOpen={openSale} branchOf={all ? nameOf : undefined} term={search.term} action={(s) => <PaySaleAction compact sale={s} />} byAmount={byAmount ? view : undefined} />}
       renderLines={byAmount ? undefined : (sel, group, only) => <SaleLines sel={sel} filter={salesFor({ ...filter, status: SUMMARY_STATUS }, sel)} group={group} products={only} onOpen={openSale} profitView={view === 'profit'} />}
     />
   );

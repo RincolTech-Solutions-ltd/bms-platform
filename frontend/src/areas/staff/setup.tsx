@@ -19,6 +19,7 @@ import { Hint } from '../../app/ui/Hint';
 import { SettingRow } from '../../app/ui/SettingRow';
 import { useHashSection } from '../../app/ui/useHashSection';
 import { sayDone } from './retail/toast';
+import { DateField } from '../../app/ui/DateField';
 import { ShopLocationsCard } from './retail/entry-location';
 
 // Business set-up (FR-TEN-08): name, logo, theme colour and receipt footer, with a checklist a new
@@ -115,6 +116,7 @@ export function Setup() {
   const [suggested, setSuggested] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [goLive, setGoLiveTyped] = useState<string | null>(null);
   // A saved logo or colour changes the installed app's icon (ADR-066), so the admin is told how it reaches a phone (issue #453).
   const [iconSaved, setIconSaved] = useState(false);
 
@@ -515,8 +517,7 @@ export function Setup() {
         {(me.modules ?? ['lending']).includes('lending') && (
           <fieldset>
             <legend>Go-live date</legend>
-            <label htmlFor="go-live-date">The day the app became your register (only the Owner of the business changes it)</label>
-            <input id="go-live-date" type="date" disabled={busy} defaultValue={current.go_live_date ?? ''}
+            <DateField id="go-live-date" label="The day the app became your register (only the Owner of the business changes it)" disabled={busy} value={goLive ?? current.go_live_date ?? ''} onChange={setGoLiveTyped}
               onBlur={(e) => { if (e.target.value && e.target.value !== current.go_live_date) setGoLive(e.target.value); }} />
             <Hint full>
               Loans given out before this day can be brought in from your paper register with their real dates. Until it is set, the day an

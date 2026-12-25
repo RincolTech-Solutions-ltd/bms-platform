@@ -1,3 +1,4 @@
+import { HowPaid } from '../../../app/ui/HowPaid';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute } from '@tanstack/react-router';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
@@ -90,12 +91,15 @@ function RepaymentRow({ r, i, form, onChange, onRemove }: {
   onRemove: () => void;
 }) {
   const name = (f: string) => `repayments[${r.id}].${f}`;
+  const wayWrong = form.error(name('payment_method_key'));
   return (
     <fieldset className="rt-card">
       <legend>Repayment {i + 1}</legend>
       <DayBox form={form} name={name('value_date')} label="Date paid" value={r.date} onChange={(date) => onChange({ ...r, date })} />
       <TextField form={form} name={name('amount_minor')} label="Amount paid" required inputMode="decimal" value={r.amount} onChange={(amount) => onChange({ ...r, amount })} />
-      <SelectField form={form} name={name('payment_method_key')} label="How it was paid" value={r.method} onChange={(method) => onChange({ ...r, method })} options={PAYMENT_METHODS} />
+      <HowPaid id={form.idOf(name('payment_method_key'))} ways={PAYMENT_METHODS} value={r.method} onChange={(method) => { form.edited(name('payment_method_key')); onChange({ ...r, method }); }}
+        invalid={wayWrong !== undefined} describedBy={wayWrong ? `${form.idOf(name('payment_method_key'))}-error` : undefined} />
+      {wayWrong && <p id={`${form.idOf(name('payment_method_key'))}-error`} className="field-error" role="alert">{wayWrong}</p>}
       <TextField form={form} name={name('note')} label="Receipt number or note" maxLength={100} value={r.note} onChange={(note) => onChange({ ...r, note })} />
       <button type="button" className="btn-sm btn-ghost" onClick={onRemove}>Remove this repayment</button>
     </fieldset>

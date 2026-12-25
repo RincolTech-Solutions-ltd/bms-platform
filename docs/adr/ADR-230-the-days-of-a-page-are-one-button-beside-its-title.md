@@ -28,7 +28,9 @@ chosen anything. A person had to learn four ways to ask one question.
    Limits are as they were: 366 days where the server has that limit, and no last day on a supplier statement (`openEnd`), since a bill can
    carry a later date.
 5. **Days written into the address while the sheet is open** go into the page's own history step (`useAddress().go` through `writeParams`),
-   never only into the sheet's, so one Back leaves the page and a reload shows the days chosen. A change owed to a step whose sheet a view
+   never only into the sheet's, so a reload shows the days chosen. Only the step the person is on takes them: a level opened before the days
+   were chosen leaves an earlier step under it, and on Past usage opened from a link, Back to that step still finds the old days in its
+   address. A change owed to a step whose sheet a view
    replaced is kept until the history lands on that step again (`app/back.tsx`).
 6. **Choices of one page** (Last 90 days and Last 12 months on Insights) are more rows in the same list (`extra`).
 

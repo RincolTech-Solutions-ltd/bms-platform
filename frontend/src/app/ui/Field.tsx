@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type FocusEvent, type InputHTMLAttributes, type ReactNode } from 'react';
+import { DateField } from './DateField';
 import { icons } from '../../components/icons';
 
 // The one form field (#520, docs/ui-rules.md rule 10): the label above, a hint under it, and the error in place of the hint.
@@ -53,13 +54,15 @@ export type FieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'id'> & {
   showError?: boolean;
   id?: string;
   control?: (props: FieldControlProps) => ReactNode;
+  /** A date: the one date row (DateField, issue #1507), with this field's own rules for when its error is said. */
+  day?: boolean;
   /** Marks the field "(optional)", on a form where most fields are needed. */
   optional?: boolean;
   /** A HelpTip after the label (issue #709), outside the label so it never joins the field's name. */
   tip?: ReactNode;
 };
 
-export function Field({ label, hint, error, showError = false, id, control, onBlur, className, required = false, optional = false, tip, ...input }: FieldProps) {
+export function Field({ label, hint, error, showError = false, id, control, onBlur, className, required = false, optional = false, tip, day = false, ...input }: FieldProps) {
   const own = useId();
   const fieldId = id ?? own;
   const [left, setLeft] = useState(false);
@@ -128,6 +131,17 @@ export function Field({ label, hint, error, showError = false, id, control, onBl
       {optional && <span className="field-optional"> (optional)</span>}
     </label>
   );
+  if (day) {
+    return (
+      <div ref={box} className={className ? `field ${className}` : 'field'} onChange={typed} onInput={typed}>
+        <DateField
+          id={fieldId} label={<>{label}{required && <span className="field-star" aria-hidden="true"> *</span>}{optional && <span className="field-optional"> (optional)</span>}</>}
+          value={String(input.value ?? '')} min={input.min as string | undefined} max={input.max as string | undefined} required={required} disabled={input.disabled} readOnly={input.readOnly}
+          hint={shown ? undefined : hint} invalid={props['aria-invalid'] === true} error={shown} onBlur={props.onBlur} onChange={(_, e) => input.onChange?.(e)}
+        />
+      </div>
+    );
+  }
   return (
     <div ref={box} className={className ? `field ${className}` : 'field'} onChange={typed} onInput={typed}>
       {tip ? <div className="help-tip-heading">{labelled}{tip}</div> : labelled}

@@ -35,7 +35,7 @@ export default {
       },
     },
     {
-      caption: 'Paid how: Credit',
+      caption: 'How is it paid? Credit',
       say: 'Under How is it paid, tap Credit. The customer\'s credit limit and payment terms show under the name.',
       async run(d) {
         await d.tap(d.page.getByLabel('Credit (pay later)', { exact: true }));

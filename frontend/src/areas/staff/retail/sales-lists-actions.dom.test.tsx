@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, configure, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, configure, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { creditByLevels, pickShow, salesByLevels } from '../../../test-utils/sales-levels';
 import type { Sale, SalesSummary, SalesSummaryQuery } from '../../../api/retail';
@@ -17,11 +17,12 @@ vi.setConfig({ testTimeout: 20_000 });
 
 const summary = vi.fn<(q: SalesSummaryQuery) => Promise<SalesSummary>>();
 const listSales = vi.fn();
+const paySale = vi.fn();
 vi.mock('../../../api/retail', async (original) => {
   const real = await original<typeof import('../../../api/retail')>();
   return {
     ...real,
-    retail: { salesSummary: (q: SalesSummaryQuery) => summary(q), listSales: (q: unknown) => listSales(q), listProducts: async () => [] },
+    retail: { salesSummary: (q: SalesSummaryQuery) => summary(q), listSales: (q: unknown) => listSales(q), listProducts: async () => [], paySale: (...sent: unknown[]) => paySale(...sent) },
   };
 });
 
@@ -150,5 +151,59 @@ describe('the grouped lists keep the payment buttons', () => {
     show(<AllSales />);
     await screen.findByRole('button', { name: new RegExp(`^${today.slice(0, 4)} `) });
     expect(document.body.textContent).toMatch(/\b3\b.*(result|sale|match|found)/i);
+  });
+});
+
+// Second review of #1534: the list read the day once and handed it to the payment form, so past midnight the form stood on yesterday.
+describe('a payment form opened from a list and left open past midnight', () => {
+  const opened = new Date('2026-10-28T22:00:00Z');
+  const tomorrow = '2026-10-30';
+  afterEach(() => {
+    paySale.mockReset();
+    vi.setSystemTime(opened);
+  });
+
+  const lists: [string, () => Promise<void>][] = [
+    ['Credit sales, Still owing', async () => {
+      window.history.replaceState(null, '', '/');
+      show(<CreditSales />);
+      pickShow('Who owes', 'Still owing');
+      await screen.findByText('Test Buyer Owing');
+    }],
+    ['All sales', async () => {
+      show(<AllSales />);
+      await openToday();
+      await screen.findByText('Test Buyer Owing');
+    }],
+  ];
+  const openForm = async (list: () => Promise<void>, countedWhenPaid: boolean) => {
+    listSales.mockImplementation(async () => ({ items: [sale('owing', 'Test Buyer Owing', { counted_when_paid: countedWhenPaid })] }));
+    paySale.mockResolvedValue({ sale_balance_minor: 0 });
+    await list();
+    fireEvent.click(screen.getByRole('button', { name: 'Record payment' }));
+    expect(day().parentElement?.textContent).toBe('Today');
+    vi.setSystemTime(new Date('2026-10-29T21:00:30Z')); // half a minute into 30 Oct at the shop
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+  };
+  const day = () => screen.getByLabelText<HTMLInputElement>('Date received');
+  const saveIt = async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Save payment' }));
+    await vi.waitFor(() => expect(paySale).toHaveBeenCalledTimes(1));
+    return (paySale.mock.calls[0]?.[1] as { paid_on?: string }).paid_on;
+  };
+
+  it.each(lists)('%s: a sale counted when the buyer pays is paid today, the new day', async (_name, list) => {
+    await openForm(list, true);
+    expect([day().parentElement?.textContent, day().value, day().readOnly]).toEqual(['Today', tomorrow, true]);
+    expect(await saveIt()).toBe(tomorrow);
+  });
+
+  it.each(lists)('%s: any other credit sale says Yesterday, and takes the new day when it is chosen', async (_name, list) => {
+    await openForm(list, false);
+    expect([day().parentElement?.textContent, day().value, day().max]).toEqual(['Yesterday', today, tomorrow]);
+    fireEvent.change(day(), { target: { value: tomorrow } });
+    expect(day().parentElement?.textContent).toBe('Today');
+    expect(screen.queryByText('The date cannot be in the future.')).toBeNull();
+    expect(await saveIt()).toBe(tomorrow);
   });
 });

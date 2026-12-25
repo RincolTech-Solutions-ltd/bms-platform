@@ -1,3 +1,4 @@
+import { HowPaid } from '../../../app/ui/HowPaid';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { PAYMENT_METHODS, type PaymentMethod } from '../../../api/lending';
@@ -23,20 +24,6 @@ function useRefreshAccount(accountId: string) {
     void queryClient.invalidateQueries({ queryKey: ['savings', 'account', accountId] });
     void queryClient.invalidateQueries({ queryKey: ['savings', 'accounts'] });
   };
-}
-
-function MethodChoice({ name, value, onChange }: { name: string; value: string; onChange: (m: PaymentMethod) => void }) {
-  return (
-    <fieldset>
-      <legend>Payment method</legend>
-      {PAYMENT_METHODS.map((m) => (
-        <label key={m.value}>
-          <input type="radio" name={name} checked={value === m.value} onChange={() => onChange(m.value)} />
-          {m.label}
-        </label>
-      ))}
-    </fieldset>
-  );
 }
 
 /** Who and what the money is for, as the confirmation reads it. */
@@ -159,7 +146,7 @@ export function MoneyForm({ account, kind, onDone }: { account: SavingsAccount; 
       <p id={`${id}-hint`} className="field-hint">
         <Amounts>{kind === 'withdraw' ? `At most ${money(available, account.currency)} can be paid out now.` : 'Enter an amount above zero.'}</Amounts>
       </p>
-      <MethodChoice name={`${id}-method`} value={draft.method} onChange={(m) => update({ method: m })} />
+      <HowPaid id={`${id}-method`} ways={PAYMENT_METHODS} value={draft.method} onChange={(m) => update({ method: m })} />
       <label htmlFor={`${id}-ref`}>Reference (optional)</label>
       <input id={`${id}-ref`} maxLength={100} value={draft.reference} onChange={(e) => update({ reference: e.target.value })} autoComplete="off" />
       <ActionBar>
@@ -225,7 +212,7 @@ export function CloseForm({ account }: { account: SavingsAccount }) {
   }
   return (
     <form aria-label="Close the account" onSubmit={(e) => { e.preventDefault(); setConfirming(true); }}>
-      <MethodChoice name="sv-close-method" value={draft.method} onChange={(m) => setDraft((d) => ({ ...d, method: m }))} />
+      <HowPaid id="sv-close-method" ways={PAYMENT_METHODS} value={draft.method} onChange={(m) => setDraft((d) => ({ ...d, method: m }))} />
       <label htmlFor="sv-close-reason">Reason (optional)</label>
       <textarea id="sv-close-reason" rows={2} maxLength={500} value={draft.reason} onChange={(e) => setDraft((d) => ({ ...d, reason: e.target.value }))} />
       <button type="submit" className="btn-block">Review closure</button>

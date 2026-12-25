@@ -361,8 +361,8 @@ describe('the supplier payment form', () => {
 
   it('offers cash, mobile money and bank', () => {
     render(<Form onSubmit={() => undefined} />);
-    const method = screen.getByLabelText(/Paid how/) as HTMLSelectElement;
-    expect(within(method).getAllByRole('option').map((o) => o.textContent)).toEqual(['Cash', 'Mobile money', 'Bank']);
+    const method = screen.getByRole('radiogroup', { name: 'How is it paid?' });
+    expect(within(method).getAllByRole('radio').map((o) => o.textContent)).toEqual(['Cash', 'Mobile money', 'Bank']);
   });
 });
 
@@ -498,7 +498,7 @@ describe('goods received without an order on a phone (issue #1407)', () => {
     vi.unstubAllGlobals();
     const laptop = run();
     expect(phone).toMatchObject({ itemsFirst: true, row: 'Today' });
-    expect(laptop).toMatchObject({ itemsFirst: false, row: undefined });
+    expect(laptop).toMatchObject({ itemsFirst: false, row: 'Today' });
     expect(phone.boxes).toEqual(laptop.boxes);
     expect(phone.body).toEqual(laptop.body);
     expect(phone.body).toMatchObject({ supplier_id: 's1', branch_id: 'b1', received_on: businessToday(), delivery_ref: 'DN-1', note: 'Test note', hold_for_costing: true });

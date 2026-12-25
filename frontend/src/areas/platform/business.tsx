@@ -1,3 +1,4 @@
+import { HowPaid } from '../../app/ui/HowPaid';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { PageTitle } from '../../app/ui/PageFrame';
 import { createLazyRoute, Link, useParams } from '@tanstack/react-router';
@@ -55,10 +56,12 @@ import {
   statusBadge,
   statusLabel,
   subscriptionLine,
-  todayInKampala,
   withAddon,
 } from './operator-state';
+import { DateField } from '../../app/ui/DateField';
 import { AddonSection } from './addon';
+import { useBusinessToday } from '../../app/ui/useBusinessToday';
+import { RETAIL_ZONE } from '../../api/business-day';
 
 // The Business page (issue #407): one tenant's details and owner, its modules, its subscription (status, plan, free month and paid
 // until), suspend and resume with a reason, a payment received, the owner's sign-in rescue (a one-time reset link, or a lost
@@ -259,14 +262,7 @@ export function PaymentFormView({ business, form, problems, onChange, onReview, 
         {problem('amount')}
       </div>
       <div>
-        <label htmlFor="pay-method">How it was paid</label>
-        <select id="pay-method" value={form.method} onChange={(e) => set({ method: e.target.value })}>
-          {METHODS.map((m) => (
-            <option key={m.key} value={m.key}>
-              {m.label}
-            </option>
-          ))}
-        </select>
+        <HowPaid id="pay-method" ways={METHODS.map((m) => ({ value: m.key, label: m.label }))} value={form.method} onChange={(method) => set({ method })} />
       </div>
       <div>
         <label htmlFor="pay-reference">Transaction reference (optional)</label>
@@ -274,9 +270,7 @@ export function PaymentFormView({ business, form, problems, onChange, onReview, 
         {problem('reference')}
       </div>
       <div>
-        <label htmlFor="pay-on">Day the money came in</label>
-        <input id="pay-on" type="date" value={form.paidOn} onChange={(e) => set({ paidOn: e.target.value })} {...field('paidOn')} />
-        {problem('paidOn')}
+        <DateField id="pay-on" label="Day the money came in" value={form.paidOn} onChange={(paidOn) => set({ paidOn })} error={problems.paidOn} />
       </div>
       <div>
         <label htmlFor="pay-note">Note (optional)</label>
@@ -327,7 +321,7 @@ export function BusinessScreen({ tenantId }: { tenantId: string }) {
   // An invitation link lasts 72 hours, a reset link one hour (ADR-062, ADR-042).
   const [linkIsInvitation, setLinkIsInvitation] = useState(false);
   const key = useRef<string>(newKey());
-  const today = todayInKampala();
+  const today = useBusinessToday(RETAIL_ZONE);
 
   /**
    * A change to the payment form is a new request, so it gets a new Idempotency-Key. Ticking or unticking the box that
@@ -661,8 +655,7 @@ export function BusinessScreen({ tenantId }: { tenantId: string }) {
                 onCancel={close}
               >
                 <div>
-                  <label htmlFor="date-pick">{open.action === 'trial' ? 'Last day of the free month' : 'Last day paid for'}</label>
-                  <input id="date-pick" type="date" value={datePick} disabled={clearDate} onChange={(e) => setDatePick(e.target.value)} />
+                  <DateField id="date-pick" label={<>{open.action === 'trial' ? 'Last day of the free month' : 'Last day paid for'}</>} value={datePick} disabled={clearDate} onChange={setDatePick} />
                 </div>
                 <label>
                   <input type="checkbox" checked={clearDate} onChange={(e) => setClearDate(e.target.checked)} />

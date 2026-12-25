@@ -47,8 +47,8 @@ export default {
       },
     },
     {
-      caption: 'Choose Paid how',
-      say: 'Choose Paid how. This supplier was paid in cash.',
+      caption: 'How is it paid?',
+      say: 'Tap how it is paid. This supplier was paid in cash.',
       async run(d) {
         await d.tap(d.page.getByLabel('Cash', { exact: true }));
       },

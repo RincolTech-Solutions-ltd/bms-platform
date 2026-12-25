@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState, type ReactNode } from 'react';
 import { RouterProvider, createMemoryHistory, createRootRoute, createRouter } from '@tanstack/react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -31,6 +31,10 @@ function Form({ s, onSubmit, back = backOf([]) }: { s: Sale; onSubmit: (form: Re
 }
 
 const type = (label: RegExp | string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+/** The way chosen under the question `name`, and tapping another. */
+const ways = (name: RegExp | string) => within(screen.getByRole('radiogroup', { name }));
+const chosenWay = (name: RegExp | string) => ways(name).getByRole('radio', { checked: true }).getAttribute('aria-label');
+const off = () => ways('Repay by').getByRole<HTMLButtonElement>('radio', { name: 'Take it off what they owe' });
 const save = () => screen.getByRole('button', { name: /^Record the return/ }) as HTMLButtonElement;
 
 describe('a sale made at a store (ADR-048)', () => {
@@ -100,30 +104,49 @@ describe('taking goods back', () => {
     const sent = vi.fn();
     render(<Form s={owing} onSubmit={sent} />);
     type(/Quantity to return/, '5');
-    expect((screen.getByLabelText('Repay by') as HTMLSelectElement).value).toBe('account');
+    expect(chosenWay('Repay by')).toBe('Take it off what they owe');
     expect(save().getAttribute('data-not-ready')).toBe('true');
     expect(screen.getByTestId('return-plan').textContent).toContain('UGX 100 taken off what they owe');
     expect(screen.getByTestId('return-plan').textContent).toContain('UGX 400 paid back');
-    type(/not taken off the balance is paid back by/, 'mobile_money');
+    fireEvent.click(ways(/not taken off the balance is paid back by/).getByRole('radio', { name: 'Mobile money' }));
     expect(save().getAttribute('data-not-ready')).toBeNull();
     fireEvent.click(save());
     expect(buildReturnRequest(owing, sent.mock.calls[0]?.[0] as ReturnForm, backOf([]))).toMatchObject({ refund_method: 'account', money_method: 'mobile_money' });
   });
 
+  it('keeps how the rest is paid back while an arrow key passes over a way, and forgets it once the row is left on another', () => {
+    const owing = sale({ payment_method: 'credit', paid_minor: 900, balance_minor: 100 });
+    const sent = vi.fn();
+    render(<Form s={owing} onSubmit={sent} />);
+    type(/Quantity to return/, '5');
+    const rest = /not taken off the balance is paid back by/;
+    fireEvent.click(ways(rest).getByRole('radio', { name: 'Mobile money' }));
+    fireEvent.click(ways('Repay by').getByRole('radio', { name: 'Pay back in cash' }));
+    expect(screen.queryByRole('radiogroup', { name: rest })).toBeNull();
+    fireEvent.click(off());
+    expect(chosenWay(rest)).toBe('Mobile money');
+    fireEvent.click(ways('Repay by').getByRole('radio', { name: 'Pay back in cash' }));
+    // Not sent while its question is gone, even before the row is left.
+    fireEvent.click(save());
+    expect(buildReturnRequest(owing, sent.mock.calls[0]?.[0] as ReturnForm, backOf([]))).not.toHaveProperty('money_method');
+    fireEvent.blur(ways('Repay by').getByRole('radio', { name: 'Pay back in cash' }));
+    fireEvent.click(off());
+    expect(ways(rest).queryByRole('radio', { checked: true })).toBeNull();
+  });
+
   it('does not offer to take it off the balance for a cash sale', () => {
     render(<Form s={sale()} onSubmit={() => undefined} />);
-    const option = screen.getByRole('option', { name: 'Take it off what they owe' }) as HTMLOptionElement;
-    expect(option.disabled).toBe(true);
+    expect(off().disabled).toBe(true);
   });
 
   it('does not offer to take it off the balance for an imported credit sale or one that is paid up', () => {
     const imported = sale({ payment_method: 'credit', paid_minor: 100, balance_minor: 900, historical: true });
     const { unmount } = render(<Form s={imported} onSubmit={() => undefined} />);
-    expect((screen.getByRole('option', { name: 'Take it off what they owe' }) as HTMLOptionElement).disabled).toBe(true);
-    expect((screen.getByLabelText('Repay by') as HTMLSelectElement).value).toBe('cash');
+    expect(off().disabled).toBe(true);
+    expect(chosenWay('Repay by')).toBe('Pay back in cash');
     unmount();
     render(<Form s={sale({ payment_method: 'credit', paid_minor: 1000, balance_minor: 0 })} onSubmit={() => undefined} />);
-    expect((screen.getByRole('option', { name: 'Take it off what they owe' }) as HTMLOptionElement).disabled).toBe(true);
+    expect(off().disabled).toBe(true);
     expect(screen.getByText(/nothing is owed on this credit sale/i)).toBeTruthy();
   });
 
@@ -254,16 +277,16 @@ describe('the first press of Record the return (issue #1407)', () => {
     render(<Form s={sale({ payment_method: 'credit', paid_minor: 900, balance_minor: 100 })} onSubmit={() => undefined} />);
     type(/Quantity to return/, '5');
     pressSave(save(), el('qty-l1'));
-    expect(document.activeElement).toBe(el('money-method'));
+    expect(el('money-method').contains(document.activeElement)).toBe(true);
     expect(screen.getByRole('alert').textContent).toMatch(/Choose how the other UGX 400/);
   });
 
   it('goes to how the customer is repaid when that way cannot be', () => {
     render(<Form s={sale({ payment_method: 'credit', paid_minor: 100, balance_minor: 900 })} onSubmit={() => undefined} />);
     type(/Quantity to return/, '5');
-    type('Repay by', 'cash');
+    fireEvent.click(ways('Repay by').getByRole('radio', { name: 'Pay back in cash' }));
     pressSave(save(), el('qty-l1'));
-    expect(document.activeElement).toBe(el('refund-choice'));
+    expect(el('refund-choice').contains(document.activeElement)).toBe(true);
     expect(screen.getByRole('alert').textContent).toMatch(/^Only UGX 100/);
   });
 });

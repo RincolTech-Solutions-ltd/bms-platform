@@ -7,6 +7,7 @@ import { Breadcrumbs } from '../../components/breadcrumbs';
 import { parseMinor } from '../../components/money';
 import { ConfirmPanel, TourButton } from './operator-parts';
 import { AddonPriceSection } from './addon';
+import { DateField } from '../../app/ui/DateField';
 import {
   EMPTY_PLAN,
   formatDay,
@@ -22,9 +23,10 @@ import {
   priceProblems,
   priceSentence,
   type Problems,
-  todayInKampala,
   toSavePlan,
 } from './operator-state';
+import { useBusinessToday } from '../../app/ui/useBusinessToday';
+import { RETAIL_ZONE } from '../../api/business-day';
 
 // Plans and prices (issue #407, ADR-056): the price book. A plan holds the limits a business works within and, from a date, its
 // monthly price and the months charged for a year. Nothing here is preset: every plan and every price is typed by the operator,
@@ -200,9 +202,7 @@ export function PriceFormView({ plan, form, problems, onChange, onSubmit, onCanc
         {problem('annualMonths')}
       </div>
       <div>
-        <label htmlFor="price-from">Starts on</label>
-        <input id="price-from" type="date" value={form.from} onChange={(e) => set({ from: e.target.value })} aria-invalid={Boolean(problems.from)} />
-        {problem('from')}
+        <DateField id="price-from" label="Starts on" value={form.from} onChange={(from) => set({ from })} error={problems.from} />
       </div>
       <div className="cluster">
         <button type="submit" className="btn-primary">
@@ -235,7 +235,7 @@ export function PlansScreen() {
   // price more than a quarter away from the one in force. The box must be ticked before the change is sent again.
   const [warning, setWarning] = useState<string | null>(null);
   const [confirmed, setConfirmed] = useState(false);
-  const today = todayInKampala();
+  const today = useBusinessToday(RETAIL_ZONE);
 
   function close() {
     setOpen({ kind: 'none' });

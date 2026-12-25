@@ -1,7 +1,7 @@
 import { chromium, type Browser } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { businessToday, daysBefore } from '../src/api/retail';
-import { openLayout } from './open';
+import { openLayout, settle } from './open';
 
 // The date of a savings entry (issue #1007, ADR-137) in Chromium at 360 and 412 wide: the date field is at least 48px, the line that
 // says which day the entry is for and the rules hint fit, the cash summary link for a past day shows, and the reason picker opens as a
@@ -57,6 +57,26 @@ describe.each([360, 412])('The savings date at %ipx', (width) => {
     await page.getByRole('combobox', { name: 'Reason (optional)' }).fill('slo');
     await page.getByRole('option', { name: 'Slow day' }).click();
     expect(await page.locator('#savings-reason-open').textContent()).toContain('Slow day');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), 'page width').toBeLessThanOrEqual(width);
+    await page.close();
+  });
+});
+
+// Issue #1507: the date is one row at every width, and the unseen date input covers all of it, so a tap anywhere opens the calendar.
+describe.each([[320, 200], [390, 100], [1366, 100], [1920, 100]])('The date row at %ipx with text at %i%', (width, text) => {
+  it('is whole, at least 48px, and its tap area is the whole row', async () => {
+    const page = await browser.newPage({ viewport: { width, height: 915 } });
+    await openLayout(page, 'layout/savings-date.html', page.locator('#savings-date'));
+    await page.evaluate((size) => { document.documentElement.style.fontSize = `${size}%`; }, text);
+    await settle(page.locator('.date-field-row'));
+    const row = (await page.locator('.date-field-row').boundingBox())!;
+    const input = (await page.locator('#savings-date').boundingBox())!;
+    expect(row.height, 'row').toBeGreaterThanOrEqual(48);
+    expect(row.x >= 0 && row.x + row.width <= width, 'row on the screen').toBe(true);
+    for (const side of ['x', 'y', 'width', 'height'] as const) expect(Math.abs(input[side] - row[side]), `tap area ${side}`).toBeLessThanOrEqual(1.5);
+    const name = (await page.locator('.date-field-row label').boundingBox())!;
+    const day = (await page.locator('.date-face-text').boundingBox())!;
+    expect(name.x + name.width <= day.x || name.y + name.height <= day.y + 0.5, 'the name and the day apart').toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth), 'page width').toBeLessThanOrEqual(width);
     await page.close();
   });

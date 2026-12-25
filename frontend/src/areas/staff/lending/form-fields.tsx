@@ -5,6 +5,7 @@ import { BusyButton } from '../../../app/ui/BusyButton';
 import { EmptyChoice, type ChoiceAdd } from '../../../app/ui/EmptyChoice';
 import { HelpTip } from '../../../app/ui/HelpTip';
 import { useSavePress } from '../../../app/ui/save-press';
+import { DateField } from '../../../app/ui/DateField';
 import type { HelpTipKey } from '../../../app/help-tips';
 
 // Accessible form pieces shared by the member and collateral forms (issue #280): a label above every
@@ -113,7 +114,8 @@ function Messages({ id, hint, error }: { id: string; hint?: ReactNode; error?: s
 export function TextField({ name, label, form, hint, required, disabled, value, onChange, type = 'text', inputMode, autoComplete = 'off', maxLength, max, rows }: CommonProps & {
   value: string;
   onChange: (value: string) => void;
-  type?: 'text' | 'tel' | 'date' | 'textarea';
+  /** `day` draws the one date row (DateField, issue #1507). */
+  type?: 'text' | 'tel' | 'day' | 'textarea';
   inputMode?: 'text' | 'tel' | 'numeric' | 'decimal';
   autoComplete?: string;
   maxLength?: number;
@@ -135,6 +137,14 @@ export function TextField({ name, label, form, hint, required, disabled, value, 
     form.edited(name);
     onChange(v);
   };
+  if (type === 'day') {
+    return (
+      <div className="mf-field">
+        <DateField id={id} label={<>{label}{required ? <span className="field-star" aria-hidden="true"> *</span> : null}</>} required={required} disabled={disabled} value={value} max={max}
+          hint={hint} error={error} onBlur={shared.onBlur} onChange={change} />
+      </div>
+    );
+  }
   return (
     <div className="mf-field">
       <label htmlFor={id}>{label}{required ? <span className="field-star" aria-hidden="true"> *</span> : null}</label>

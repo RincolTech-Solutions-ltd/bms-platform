@@ -40,8 +40,8 @@ export type LendingMomoRecord = S['LendingMomoRecord'];
 export const PAYMENT_METHODS = [
   { value: 'cash', label: 'Cash' },
   { value: 'bank', label: 'Bank' },
-  { value: 'mtn_momo', label: 'MTN Mobile Money' },
-  { value: 'airtel_money', label: 'Airtel Money' },
+  { value: 'mtn_momo', label: 'MTN Mobile Money', short: 'MTN' },
+  { value: 'airtel_money', label: 'Airtel Money', short: 'Airtel' },
 ] as const;
 
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number]['value'];

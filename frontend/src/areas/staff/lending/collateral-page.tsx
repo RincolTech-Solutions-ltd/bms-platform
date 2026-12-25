@@ -14,7 +14,6 @@ import {
 } from './collateral-state';
 import { Group, SaveBar, SelectField, TextField, useFormErrors } from './form-fields';
 import { FieldsNeededNote } from '../../../app/ui/Field';
-import { businessToday } from '../../../api/retail';
 import { currencyOf, money } from './loan-state';
 import { exponentOf } from '../../../components/money';
 import { mayManageCollateral, mayReleaseCollateral, showMembers } from './member-permissions';
@@ -23,6 +22,7 @@ import { PhotoQueueControl, usePhotoQueue, type Sender } from './photo-queue';
 import { SaveGuardNotice, useSaveGuard } from './save-guard';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { Amounts } from '../../../components/Amounts';
+import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 
 // One collateral item (FR-COL-01 to FR-COL-04): the facts, the photos and scans, valuations over time, the custody history
 // with the changes that are allowed from where the item is now, and the request to give it back. Giving an item back is not
@@ -95,7 +95,7 @@ function Photos({ id, canAdd }: { id: string; canAdd: boolean }) {
 function Valuations({ id, currency, valuations, canAdd }: { id: string; currency?: string; valuations: { id?: string; valued_on?: string; valuer_name?: string; market_value_minor?: number; forced_sale_value_minor?: number; note?: string }[]; canAdd: boolean }) {
   const api = useCollateralApi();
   const queryClient = useQueryClient();
-  const today = businessToday();
+  const today = useBusinessToday();
   const [open, setOpen] = useState(false);
   const [d, setD] = useState(blankValuation(today));
   const [failure, setFailure] = useState<string | null>(null);
@@ -148,7 +148,7 @@ function Valuations({ id, currency, valuations, canAdd }: { id: string; currency
         <form onSubmit={(e) => void submit(e)} noValidate aria-label="Add a valuation" className="mf">
           <FieldsNeededNote />
           <Group title="Add a valuation">
-            <TextField name="valued_on" label="Date of the valuation" form={form} required type="date" value={d.valuedOn} onChange={(v) => setD((x) => ({ ...x, valuedOn: v }))} max={today} />
+            <TextField name="valued_on" label="Date of the valuation" form={form} required type="day" value={d.valuedOn} onChange={(v) => setD((x) => ({ ...x, valuedOn: v }))} max={today} />
             <TextField name="valuer" label="Who valued it" form={form} value={d.valuer} onChange={(v) => setD((x) => ({ ...x, valuer: v }))} maxLength={200} />
             <TextField name="market_value_minor" label={`Market value (${unit})`} form={form} required inputMode={exponentOf(unit) ? 'decimal' : 'numeric'} value={d.market} onChange={(v) => setD((x) => ({ ...x, market: v }))} />
             <TextField name="forced_sale_value_minor" label={`Value in a quick sale (${unit}, if known)`} form={form} inputMode={exponentOf(unit) ? 'decimal' : 'numeric'} value={d.forcedSale} onChange={(v) => setD((x) => ({ ...x, forcedSale: v }))}

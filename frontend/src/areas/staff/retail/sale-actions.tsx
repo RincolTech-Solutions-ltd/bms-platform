@@ -1,3 +1,4 @@
+import { HowPaid, MONEY_WAYS } from '../../../app/ui/HowPaid';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { OnlineOnly } from '../../../offline/keep-entry';
 import { useEffect, useRef, useState } from 'react';
@@ -8,7 +9,7 @@ import { useStaff } from '../context';
 import { usePersistedDraft } from './idempotency';
 import { CREDIT_WRITE_OFF, SALE_VOID, holdsAt } from './permissions';
 import {
-  IMPORTED_FULL, IMPORTED_SHORT, MIN_REASON, PAY_METHODS, blankPay, buildPayRequest, fullPay, importedAndOwing, keyReused, owedMinor, payFailureWords, payProblem,
+  IMPORTED_FULL, IMPORTED_SHORT, MIN_REASON, blankPay, buildPayRequest, fullPay, importedAndOwing, keyReused, owedMinor, payFailureWords, payProblem,
   saleMovedOn, settledDate, takesPayment, typedAmount, voidBlocked, deleteReasonOf, type PayForm,
   WRITE_OFF_CHECKER, WRITE_OFF_PENDING, canWriteOff, writeOffAlreadyPending, writeOffFailureWords, writeOffMovedOn, writeOffReasonOf, writeOffAmount, writeOffWarning, writeOffWords, } from './sale-actions-state';
 import { Problem, Success, WaitingForApproval, money } from './ui';
@@ -16,7 +17,9 @@ import { useChangeReasons } from './change-reasons';
 import { KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
 import { useOutbox } from '../../../offline/offline-context';
 import { keptWords } from '../../../offline/entries';
+import { DateField } from '../../../app/ui/DateField';
 import { Amounts } from '../../../components/Amounts';
+import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 
 // Two actions on a sale, for a shop owner (issues #326 and #327): take a payment on a credit sale, from the credit sales list and from
 // the sale itself, and void a sale from the sale itself. The API checks every rule again under the sale's lock; the screens only save a
@@ -53,12 +56,8 @@ export function PayFormView({ sale, today, form, full, busy, error, todayOnly, o
       <p className="hint">Still owes <Amounts>{money(owedMinor(sale))}</Amounts>.</p>
       <label htmlFor={`${id}-amount`}>Amount received</label>
       <MoneyAmountInput id={`${id}-amount`} value={shown.amount} readOnly={full} onChange={(v) => onChange({ ...form, amount: v })} />
-      <label htmlFor={`${id}-method`}>Paid by</label>
-      <select id={`${id}-method`} value={form.method} onChange={(e) => onChange({ ...form, method: e.target.value as PayForm['method'] })}>
-        {PAY_METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
-      </select>
-      <label htmlFor={`${id}-date`}>Date received</label>
-      <input id={`${id}-date`} type="date" min={todayOnly ? today : sale.sale_date} max={today} value={todayOnly ? today : form.paidOn} readOnly={todayOnly} onChange={(e) => onChange({ ...form, paidOn: e.target.value })} />
+      <HowPaid id={`${id}-method`} ways={MONEY_WAYS} value={form.method} onChange={(method) => onChange({ ...form, method })} />
+      <DateField id={`${id}-date`} label="Date received" min={todayOnly ? today : sale.sale_date} max={today} value={todayOnly ? today : form.paidOn} readOnly={todayOnly} onChange={(paidOn) => onChange({ ...form, paidOn })} />
       {todayOnly && <p className="hint" data-testid="pay-today-only">A payment is dated today. If you took the money earlier, ask your administrator.</p>}
       {problem && <p role="alert" className="rt-flag"><Amounts>{problem}</Amounts></p>}
       <Problem error={error} />
@@ -74,10 +73,12 @@ export function PayFormView({ sale, today, form, full, busy, error, todayOnly, o
  * Mounted only while the form is open. Each way of paying has its own draft and Idempotency-Key, so "Mark as paid" never reuses the key
  * of an earlier part payment whose answer was lost. A refusal that says the sale moved on reloads it; a reused key resets the form.
  */
-function PayPanel({ sale, today, full, onDone }: { sale: Sale; today: string; full: boolean; onDone: () => void }) {
+function PayPanel({ sale, full, onDone }: { sale: Sale; full: boolean; onDone: () => void }) {
   const { me } = useStaff();
   const queryClient = useQueryClient();
   const saleId = sale.id ?? '';
+  // Read here, not taken from the list that draws it: a list left open past midnight would hand on yesterday (review of #1534).
+  const today = useBusinessToday();
   // The server says a sale is counted when the buyer pays; its payment is then dated today whatever a stored draft holds (ADR-043).
   const todayOnly = sale.counted_when_paid === true;
   const { key, draft, setDraft, discard, name } = usePersistedDraft<PayForm>(`sale-pay:${me.user_id ?? ''}:${saleId}:${full ? 'full' : 'part'}`, blankPay(sale, today));
@@ -153,7 +154,7 @@ function PayPanel({ sale, today, full, onDone }: { sale: Sale; today: string; fu
  * "Mark as paid" shortcut (the old app's words, issue #830: the whole balance, today, in cash unless another way is picked). An imported sale shows a note instead (one short line when `compact`, as in a list row). Nothing shows for
  * anyone else. Only this screen keeps imported sales from being paid; the API does not check it yet.
  */
-export function PaySaleAction({ sale: loaded, today, compact = false }: { sale: Sale; today: string; compact?: boolean }) {
+export function PaySaleAction({ sale: loaded, compact = false }: { sale: Sale; compact?: boolean }) {
   const { me } = useStaff();
   const [mode, setMode] = useState<'part' | 'full' | null>(null);
   // Payments of this sale kept on the phone and not sent yet (issue #1055, review of #1057) come off what it still owes here,
@@ -178,7 +179,7 @@ export function PaySaleAction({ sale: loaded, today, compact = false }: { sale: 
         </p>
       )}
       {takesPayment(sale) && mode !== null && (
-        <PayPanel sale={sale} today={today} full={mode === 'full'} onDone={() => setMode(null)} />
+        <PayPanel sale={sale} full={mode === 'full'} onDone={() => setMode(null)} />
       )}
     </div>
   );

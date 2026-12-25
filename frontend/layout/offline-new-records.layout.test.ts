@@ -116,7 +116,7 @@ async function quickAdd(page: Page) {
   await page.locator('#qa-cost').fill('1200');
   await page.locator('#qa-sell').fill('2000');
   await page.locator(`#qa-qty-${branch}`).fill('3');
-  // Paid with is Cash at first, which needs the internet; stock had before the app at one shop is what the phone keeps.
+  // How is it paid? is Cash at first, which needs the internet; stock had before the app at one shop is what the phone keeps.
   await page.getByRole('radio', { name: 'Stock I had before using the app' }).click();
   await page.locator('form[aria-label="Quick add"]').getByRole('button', { name: 'Add', exact: true }).click();
   await page.waitForFunction(() => (window as unknown as { outbox: () => string[] }).outbox().some((s) => s.startsWith('quick-add:')));

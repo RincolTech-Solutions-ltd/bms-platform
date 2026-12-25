@@ -214,7 +214,7 @@ describe('imports to sign off', () => {
     // The button holds a press for a moment after the last one (BusyButton), as a person's second tap would wait.
     await pause();
     fireEvent.click(screen.getByRole('button', { name: 'Sign the reconciliation' }));
-    expect(await screen.findByText(/Type today's date/, { selector: 'p' })).toBeTruthy();
+    expect(await screen.findByText(/Choose today's date/, { selector: 'p' })).toBeTruthy();
     expect(sent).toHaveLength(0);
 
     const today = businessToday(new Date(), 'Africa/Kampala');

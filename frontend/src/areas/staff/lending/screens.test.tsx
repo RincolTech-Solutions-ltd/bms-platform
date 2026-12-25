@@ -149,7 +149,8 @@ describe('repayment', () => {
     expect(html).toContain('for="repay-ref"');
     for (const m of ['Cash', 'Bank', 'MTN Mobile Money', 'Airtel Money']) expect(html).toContain(m);
     expect(html).toMatch(/id="repay-date" type="date" max="\d{4}-\d{2}-\d{2}" value="\d{4}-\d{2}-\d{2}"/);
-    expect(html).not.toContain('style=');
+    // The one payment choice (Segmented) carries its library's own outline rule; nothing else is styled in line.
+    expect(html.replaceAll('style="outline:none"', '')).not.toContain('style=');
   });
 
   it('says a payment on a written-off loan is a recovery', () => {

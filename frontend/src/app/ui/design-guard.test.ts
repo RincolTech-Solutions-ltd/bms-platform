@@ -97,31 +97,6 @@ const ALLOWED_HEX: Record<string, RegExp> = {
   'areas/staff/setup.tsx': /colour : '#0d5c75'|placeholder="#0D5C75"/,
 };
 
-// The single date fields not yet on DateField (issue #988): how many raw date fields each file may still draw, and what they are;
-// #989 converts them and empties this list. A count pins the file, so a new raw date field in one of them fails too.
-const RAW_DATE_LEFT: Record<string, [count: number, why: string]> = {
-  'areas/platform/business.tsx': [2, 'payment day and paid-up day of a business, single dates (#989)'],
-  'areas/platform/plans.tsx': [1, 'a plan price start day with aria-invalid, a single date (#989)'],
-  'areas/staff/imports/page.tsx': [1, "the import's today's date, a single date (#989)"],
-  'areas/staff/lending/actions.tsx': [3, 'repayment, disbursement and payoff days, single dates (#989)'],
-  'areas/staff/lending/application-form.tsx': [1, 'TextField date with form errors, needs a Field date mode (#989)'],
-  'areas/staff/lending/collateral-page.tsx': [1, 'TextField date with form errors, needs a Field date mode (#989)'],
-  'areas/staff/lending/investment-actions.tsx': [1, 'the day money was received, a single date (#989)'],
-  'areas/staff/lending/member-form.tsx': [1, 'TextField date of birth with form errors, needs a Field date mode (#989)'],
-  'areas/staff/lending/renew.tsx': [1, 'the renewal date, a single date (#989)'],
-  'areas/staff/reports/page.tsx': [1, 'the report date, a single date (#989)'],
-  'areas/staff/retail/account.tsx': [1, 'the day a payment on account came in, a single date (#989)'],
-  'areas/staff/retail/order.tsx': [1, 'the delivery day, a single date (#989)'],
-  'areas/staff/retail/orders.tsx': [2, 'pay-by and delivery days, single dates (#989)'],
-  'areas/staff/retail/purchase-order-form.tsx': [1, 'the expected day, a single date (#989)'],
-  'areas/staff/retail/quotations.tsx': [2, 'pay-by and valid-until days, single dates (#989)'],
-  'areas/staff/retail/sale-actions.tsx': [1, 'the day a payment came in, a single date (#989)'],
-  'areas/staff/retail/sale.tsx': [1, 'the pay-by day of a credit sale, a single date (#989)'],
-  'areas/staff/retail/supplier-credit-new.tsx': [1, 'the credit note date, a single date (#989)'],
-  'areas/staff/setup-helper/setup-helper.tsx': [2, 'Field dates with errors in the setup helper, needs a Field date mode (#989)'],
-  'areas/staff/setup.tsx': [1, 'the go-live day, a single date (#989)'],
-};
-
 describe('design guard', () => {
   it('finds the components and stylesheets it guards', () => {
     expect(components.length).toBeGreaterThan(10);
@@ -582,18 +557,41 @@ describe('design guard, the cross-cutting fixes of the 70-screen audit', () => {
     expect(code('areas/staff/retail/maths.ts')).toMatch(/export \{ showDate \} from '\.\.\/\.\.\/\.\.\/app\/ui\/PeriodPicker'/);
   });
 
+  // Issue #1507 (ADR-231): how money is paid is HowPaid, never a select or radios of a screen's own.
+  it('asks how money is paid in one way (#1507)', () => {
+    const own = /(?:<option[^>]*value=['"{]+(?:cash|mobile_money|mtn_momo)|<select[^>]*id=[^>]*(?:pay|fee|refund|money|convert|paid)[-\w${}.]*(?:method|how)|type="radio"[^>]*name=[^>]*(?:pay|repay|purchase|disburse|fund|close)[-\w${}.]*method)/;
+    // The same drawn from a list of ways, whatever the select or the radios are called (review of #1534). A way to spread a cost over
+    // items is no way to pay, and the Paid by filter of All sales asks for a list, not for money.
+    const listed = /(?<!SPREAD_)(?:METHODS|WAYS|PAY_CHOICES|payChoicesFor\([^)\n]*\))(?:\)?\.\w+\([^\n]{0,80}?\))?\.map\([^]{0,300}?(?:<option|type="radio")|<SelectField\b[^\n]{0,300}options=\{\w*(?:METHODS|WAYS)|<Segmented\b[^]{0,300}?options=\{\w*(?:METHODS|WAYS|PAID_WITH)/;
+    const filter = /<select id="sales-method"[^]*?<\/select>/;
+    for (const file of components.map((f) => relative(SRC, f))) {
+      const source = file === 'areas/staff/retail/sales.tsx' ? code(file).replace(filter, '') : code(file);
+      expect(source.match(own)?.[0] ?? source.match(listed)?.[0] ?? null, file).toBeNull();
+    }
+    // What the forms of this change drew before it.
+    for (const bad of [
+      '{PAYMENT_METHODS.map((m) => (\n<label key={m.value}>\n<input type="radio" name={name} checked={value === m.value} />',
+      '<select id={`method-${receipt.id}`} value={method}>\n{REFUND_METHODS.map((m) => (\n<option key={m.value} value={m.value}>',
+      '<select id={`${id}-method`} value={form.method}>\n{METHODS.map((m) => <option key={m.value} value={m.value}>',
+      '<SelectField form={form} label="How it was paid" onChange={(method) => onChange({ ...r, method })} options={PAYMENT_METHODS} />',
+      '{payChoicesFor(order).map((c) => <option key={c.value} value={c.value}>',
+      '<Segmented label={PAID_WITH_LABEL} options={PAID_WITH_CHOICES} value={paidWith} />',
+    ]) expect(listed.test(bad), bad).toBe(true);
+    for (const fine of ['{SPREAD_METHODS.map((m) => (\n<label><input type="radio" name="spread" />', '<HowPaid ways={PAYMENT_METHODS} value={method} />']) expect(listed.test(fine), fine).toBe(false);
+    for (const bad of ['<option value="cash">', '<select id="pay-method"', '<input type="radio" name="repay-method"']) expect(own.test(bad), bad).toBe(true);
+    // The part draws Sell's own row, and Sell takes it from there.
+    expect(code('app/ui/HowPaid.tsx')).toMatch(/<Segmented<T>[^]*heading[^]*equal/);
+    expect(code('areas/staff/retail/sale.tsx')).toMatch(/<HowPaid tour="sale-payment"/);
+  });
+
   // Issue #988: a second range picker drew two raw date inputs side by side, which iOS collapsed and overlapped. Every date
   // field is DateField (app/ui/DateField.tsx), every From and To pair DateRangeFields or the DaysSheet, so a raw date input, or
-  // type="date" on Field or TextField, fails here. The allow-list holds only the single date fields left for #989.
+  // type="date" on Field or TextField (they have `day`), fails here, with no exception left (#989).
   it('draws every date field with DateField, and no screen its own date input (#988)', () => {
     // A type of date as a JSX prop, a braced string or an object key (spread props, createElement).
     const raw = /type=(?:"date"|'date'|\{\s*['"]date['"]\s*\})|\btype\s*:\s*['"]date['"]/g;
     const counts = new Map(components.map((f) => relative(SRC, f)).filter((f) => f !== 'app/ui/DateField.tsx').map((f) => [f, code(f).match(raw)?.length ?? 0] as const).filter(([, n]) => n > 0));
-    // Every file over its allowance, a file not on the list counting as 0.
-    expect([...counts].filter(([f, n]) => n > (RAW_DATE_LEFT[f]?.[0] ?? 0)).map(([f, n]) => `${f}: ${n}`)).toEqual([]);
-    // Every exemption still in use at its count, so the list only shrinks.
-    expect(Object.entries(RAW_DATE_LEFT).filter(([f, [n]]) => counts.get(f) !== n).map(([f]) => f)).toEqual([]);
-    for (const [file, [, why]] of Object.entries(RAW_DATE_LEFT)) expect(why, file).toMatch(/\(#989\)$/);
+    expect([...counts].map(([f, n]) => `${f}: ${n}`)).toEqual([]);
     // The second picker's own form and styles are gone.
     for (const f of [...components, ...allStylesheets]) expect(readFileSync(f, 'utf8').includes('rc-custom'), relative(SRC, f)).toBe(false);
     expect(code('app/ui/ReportHead.tsx')).toMatch(/<DaysSheet/);

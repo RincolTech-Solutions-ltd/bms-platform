@@ -68,8 +68,8 @@ export default {
         // On a phone a tap on the quotation opens it in a sheet (issue #1402).
         await d.tap(d.page.locator('main').getByText(/^QT-MD-/).first());
         const open = d.page.getByRole('button', { name: 'Make it a sale', exact: true }).first();
-        if (!(await d.shows(d.page.getByLabel('How is it paid?'), 1500))) await d.tap(open);
-        await d.choose(d.page.getByLabel('How is it paid?'), 'Credit (pay later)');
+        if (!(await d.shows(d.page.getByRole('radio', { name: 'Credit (pay later)' }), 1500))) await d.tap(open);
+        await d.tap(d.page.getByRole('radio', { name: 'Credit (pay later)' }));
         const invoice = d.page.getByLabel('Also make the invoice');
         if (!(await invoice.isChecked())) await d.tap(invoice);
       },

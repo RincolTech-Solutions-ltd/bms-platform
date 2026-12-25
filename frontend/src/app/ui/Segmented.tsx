@@ -1,5 +1,5 @@
 import * as ToggleGroup from '@radix-ui/react-toggle-group';
-import { useId, type ReactNode } from 'react';
+import { useId, type KeyboardEvent, type ReactNode } from 'react';
 import { Amounts } from '../../components/Amounts';
 
 // The one "pick one" control (#520, docs/ui-rules.md rule 11): a choice of 2 to 5 options drawn as one tray with the chosen
@@ -11,6 +11,9 @@ import { Amounts } from '../../components/Amounts';
 // Issue #1502 made it the choice of the daily screens: an option may carry a second line (`note`, a price under a unit), be out of
 // reach (`disabled`), and the options may share the row in equal parts (`equal`, the four ways to pay). `heading` draws the
 // group's name above it.
+//
+// The arrow keys only move, as many screens open a report or change the address on a choice, and passing over an option must not.
+// `arrowsChoose` makes them choose too, as they do in a list of radios; HowPaid sets it, since there a choice only fills the form.
 
 export interface SegmentedOption<T extends string> {
   value: T;
@@ -21,11 +24,14 @@ export interface SegmentedOption<T extends string> {
   note?: ReactNode;
   /** Cannot be chosen now; the screen says why beside the control. */
   disabled?: boolean;
+  /** Takes a row of its own under the others: an answer too long to share one (issue #1507). */
+  wide?: boolean;
 }
 
 type SegmentedProps<T extends string> = {
-  /** Names the group for a screen reader ("Show", "View"). */
-  label: string;
+  id?: string;
+  /** Names the group for a screen reader ("Show", "View"); only one drawn as a heading may be more than words. */
+  label: ReactNode;
   options: readonly SegmentedOption<T>[];
   /** The chosen option, or null while none is. */
   value: T | null;
@@ -34,15 +40,39 @@ type SegmentedProps<T extends string> = {
   heading?: boolean;
   /** The options share the width in equal parts, on one row while there is room. An option with a `note` always does. */
   equal?: boolean;
+  /** An arrow key chooses the option it lands on, as native radios do. Only where a choice does nothing but fill the form. */
+  arrowsChoose?: boolean;
+  invalid?: boolean;
+  /** Marks the group needed for a screen reader; the label carries the visible star. */
+  required?: boolean;
+  /** Nothing right is chosen yet: Save takes the person here (`focusFirstMissing`). */
+  needed?: boolean;
+  describedBy?: string;
+  /** The person left the group, not only one option for the next. */
+  onBlur?: () => void;
 } & (
   | { clearable?: false; onChange: (value: T) => void }
   /** A press of the chosen option clears the choice. */
   | { clearable: true; onChange: (value: T | null) => void }
 );
 
+const MOVES = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'];
+
 export function Segmented<T extends string>(props: SegmentedProps<T>) {
   const { label, options, value, tour, heading = false } = props;
   const id = useId();
+  // Radix moves the focus a moment after the key, past the options that cannot be chosen; the option it lands on is then
+  // pressed, so the page counts the choice as unsaved work as it does a tap (page-work.ts).
+  const chooseLanded = (e: KeyboardEvent<HTMLElement>) => {
+    if (!MOVES.includes(e.key) || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    const box = e.currentTarget;
+    const from = document.activeElement;
+    setTimeout(() => {
+      const landed = document.activeElement;
+      if (landed === from || !(landed instanceof HTMLElement) || !box.contains(landed)) return;
+      if (landed.getAttribute('aria-checked') === 'false') landed.click();
+    });
+  };
   const noted = options.some((o) => o.note !== undefined);
   // Radix names "no choice" by the empty string; an option whose value is '' (All items) is told apart by a prefix.
   const key = (v: T) => `o:${v}`;
@@ -50,7 +80,14 @@ export function Segmented<T extends string>(props: SegmentedProps<T>) {
     <ToggleGroup.Root
       type="single"
       className={`segmented${noted || props.equal ? ' segmented-equal' : ''}${noted ? ' segmented-noted' : ''}`}
-      {...(heading ? { 'aria-labelledby': id } : { 'aria-label': label, 'data-tour': tour })}
+      id={props.id}
+      {...(heading ? { 'aria-labelledby': id } : { 'aria-label': String(label), 'data-tour': tour })}
+      aria-invalid={props.invalid || undefined}
+      aria-required={props.required || undefined}
+      aria-describedby={props.describedBy}
+      data-needed={props.needed || undefined}
+      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) props.onBlur?.(); }}
+      onKeyDown={props.arrowsChoose ? chooseLanded : undefined}
       loop
       value={value === null ? '' : key(value)}
       onValueChange={(next) => {
@@ -59,7 +96,7 @@ export function Segmented<T extends string>(props: SegmentedProps<T>) {
       }}
     >
       {options.map((o) => (
-        <ToggleGroup.Item key={o.value} type="button" value={key(o.value)} aria-label={o.ariaLabel} disabled={o.disabled}>
+        <ToggleGroup.Item key={o.value} type="button" value={key(o.value)} className={o.wide ? 'segmented-wide' : undefined} aria-label={o.ariaLabel} disabled={o.disabled}>
           {noted ? (
             <>
               <span>{o.label}</span>
@@ -72,7 +109,7 @@ export function Segmented<T extends string>(props: SegmentedProps<T>) {
   );
   if (!heading) return group;
   return (
-    <div className="field" data-tour={tour}>
+    <div className="field field-choice" data-tour={tour}>
       <span className="field-label" id={id}>{label}</span>
       {group}
     </div>

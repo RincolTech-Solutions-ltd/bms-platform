@@ -23,7 +23,7 @@ import { typeWords } from './collateral-state';
 import { Group, SaveBar, SelectField, TextField, useFormErrors, type FormErrors } from './form-fields';
 import { AskedFor, borrowerOf } from './loan-top';
 import { LendingGate } from './loans';
-import { businessToday, businessZone } from '../../../api/retail';
+import { businessZone } from '../../../api/retail';
 import { amountText, currencyOf, draftsFirst, money, tenantCurrency } from './loan-state';
 import { mayManageCollateral } from './member-permissions';
 import { MemberPicker } from './member-picker';
@@ -31,6 +31,7 @@ import { applicationSteps, mayApply } from './permissions';
 import { SaveGuardNotice, useSaveGuard } from './save-guard';
 import { Amounts } from '../../../components/Amounts';
 import { StepRefused } from './step-refused';
+import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 
 // A loan application (issue #280 slice 3, FR-ORG-01 to FR-ORG-03): the member, the product, how much and for how long, what for,
 // guarantors and the member's collateral, then "Send for appraisal". The same form changes a draft (a send-back returns one). It
@@ -68,7 +69,7 @@ export function ApplicationForm({ loan: loaded, memberId }: Props) {
   const [chose, setChose] = useState<readonly ApplicationField[]>([]);
   const [opened, setOpened] = useState<ApplicationDraft>(() => (loaded ? draftOf(loaded) : blankApplication(memberId)));
   const [gone, setGone] = useState<Gone | null>(null);
-  const today = businessToday();
+  const today = useBusinessToday();
   const editing = base !== undefined;
   // A new application's unfinished form stays on the phone as it is typed (issue #1013, ADR-137); it goes once the draft loan exists.
   const [blank] = useState<{ draft: ApplicationDraft; chosen: ChosenMember | null }>(() => ({ draft: blankApplication(memberId), chosen: null }));
@@ -277,7 +278,7 @@ export function ApplicationForm({ loan: loaded, memberId }: Props) {
         {phone && allows}
         <SelectField name="purpose_category" label="What the loan is for" form={form} required value={draft.purpose} onChange={(v) => set('purpose', v)} options={PURPOSES} blankLabel="Choose" />
         <TextField name="purpose_text" label="More about what it is for" form={form} type="textarea" rows={2} maxLength={300} value={draft.purposeText} onChange={(v) => set('purposeText', v)} />
-        <TextField name="proposed_disbursement_date" label="When the member wants the money" form={form} type="date" value={draft.date} onChange={(v) => set('date', v)}
+        <TextField name="proposed_disbursement_date" label="When the member wants the money" form={form} type="day" value={draft.date} onChange={(v) => set('date', v)}
           hint="Leave empty for the day it is sent for appraisal. The schedule starts from this day." />
       </Group>
 

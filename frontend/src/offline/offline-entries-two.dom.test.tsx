@@ -123,7 +123,7 @@ const FORMS = [
   {
     kind: 'sale-payment', path: '/api/v1/retail/sales/s1/payments', key: 'k-sale-payment', save: 'Save payment', dated: true,
     seed: () => seed(`sale-pay:${uid}:s1:part`, 'k-sale-payment', { amount: '1000', method: 'cash', paidOn: today }),
-    form: () => <PaySaleAction sale={sale} today={today} />,
+    form: () => <PaySaleAction sale={sale} />,
     open: 'Record payment',
     fix: { to: '/staff/retail/sales/s1' },
   },
@@ -165,7 +165,7 @@ describe('the second slice of entries kept on the phone (issue #1055)', () => {
     const yesterday = daysBefore(today, 1);
     seed(`sale-pay:${uid}:s1:part`, 'k-chosen', { amount: '1000', method: 'cash', paidOn: yesterday });
     const offline = testOffline(admin, { online: false });
-    mount(<PaySaleAction sale={sale} today={today} />, offline);
+    mount(<PaySaleAction sale={sale} />, offline);
     fireEvent.click(screen.getByRole('button', { name: 'Record payment' }));
     submit('Save payment');
     await screen.findByTestId('kept-on-phone');
@@ -311,7 +311,7 @@ describe('the second slice of entries kept on the phone (issue #1055)', () => {
   it('counts a sale payment kept on the phone off what the sale still owes there (review of #1057)', async () => {
     seed(`sale-pay:${uid}:s1:full`, 'k-full', { amount: '3000', method: 'cash', paidOn: today });
     const offline = testOffline(admin, { online: false });
-    mount(<PaySaleAction sale={sale} today={today} />, offline);
+    mount(<PaySaleAction sale={sale} />, offline);
     fireEvent.click(screen.getByRole('button', { name: 'Mark as paid' }));
     submit('Mark as paid');
     await waitFor(() => expect(offline?.engine.snapshot().items.length).toBe(1));
@@ -324,7 +324,7 @@ describe('the second slice of entries kept on the phone (issue #1055)', () => {
     seed(`sale-pay:${uid}:s1:part`, 'k-refused', { amount: '1000', method: 'cash', paidOn: today });
     const api = server(() => ({ status: 422, body: { code: 'sale_not_payable', detail: 'Only a completed credit sale takes payments.' } }));
     const offline = testOffline(admin, { online: false, deps: { send: api.send } });
-    mount(<PaySaleAction sale={sale} today={today} />, offline);
+    mount(<PaySaleAction sale={sale} />, offline);
     fireEvent.click(screen.getByRole('button', { name: 'Record payment' }));
     submit('Save payment');
     await screen.findByTestId('sale-payment-waiting');

@@ -1,3 +1,4 @@
+import { HowPaid, MONEY_WAYS } from '../../../app/ui/HowPaid';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { OnlineOnly } from '../../../offline/keep-entry';
 import { useEffect, useRef, useState } from 'react';
@@ -7,7 +8,7 @@ import { Hint } from '../../../app/ui/Hint';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { useStaff } from '../context';
 import {
-  EDIT_ALLOWED, EDIT_METHODS, EDIT_REFUSED, blankEdit, buildEditRequest, editBlocked, editFailureWords, editMovedOn, editProblem, editedWords, floorCheckLines, lineTotal, newTotal, type EditForm, type EditMethod,
+  EDIT_ALLOWED, EDIT_REFUSED, blankEdit, buildEditRequest, editBlocked, editFailureWords, editMovedOn, editProblem, editedWords, floorCheckLines, lineTotal, newTotal, type EditForm,
 } from './edit-sale-state';
 import { usePersistedDraft } from './idempotency';
 import { PRICE_BELOW_COST, SALE_VOID, holdsAt } from './permissions';
@@ -17,6 +18,7 @@ import { Problem, buttonAmount, money } from './ui';
 import { ReasonField, useChangeReasons } from './change-reasons';
 import { Amounts } from '../../../components/Amounts';
 import { ActionBar, ActionWords, Answers } from '../../../app/ui/ActionBar';
+import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 
 // Edit this sale (issue #1010, ADR-044, the sale's counterpart of Edit on a delivery): fix a wrong price or quantity on the same date,
 // without deleting the sale first. Underneath, the server voids the sale and records the corrected one in one call, with the same date,
@@ -101,12 +103,7 @@ export function EditSaleFormView({ sale, form, today, busy, error, floorOk, floo
         );
       })}
       {form.method !== null && (
-        <>
-          <label htmlFor={`${id}-method`}>Paid by</label>
-          <select id={`${id}-method`} value={form.method} onChange={(e) => onChange({ ...form, method: e.target.value as EditMethod })}>
-            {EDIT_METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
-          </select>
-        </>
+        <HowPaid id={`${id}-method`} ways={MONEY_WAYS} value={form.method} onChange={(method) => onChange({ ...form, method })} />
       )}
       <ReasonField id={`${id}-reason`} label="Why is it being changed?" value={form.reason} onChange={(reason) => onChange({ ...form, reason })} asked={reasonsAsked} />
       <p className="num" data-testid="edit-sale-review">
@@ -139,7 +136,8 @@ export function EditSaleFormView({ sale, form, today, busy, error, floorOk, floo
  * returns and customer orders are only known to the server, which refuses with sale_has_returns and sale_from_order. Nothing shows for
  * anyone else. One request however often the button is pressed, and a retry repeats the form's Idempotency-Key.
  */
-export function EditSaleAction({ sale, today }: { sale: Sale; today: string }) {
+export function EditSaleAction({ sale }: { sale: Sale }) {
+  const today = useBusinessToday();
   const { me } = useStaff();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);

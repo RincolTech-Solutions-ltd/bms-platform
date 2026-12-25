@@ -1,3 +1,4 @@
+import { HowPaid } from '../../../app/ui/HowPaid';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { PAYMENT_METHODS, lending, type Loan, type LoanTransaction, type PaymentMethod, type RepaymentResult } from '../../../api/lending';
@@ -8,8 +9,10 @@ import { businessToday } from '../../../api/retail';
 import { allocationSummary, isIsoDate, money, onToday, parseAmount, words } from './loan-state';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { showDate } from '../../../app/ui/PeriodPicker';
+import { DateField } from '../../../app/ui/DateField';
 import { Amounts } from '../../../components/Amounts';
 import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
+import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 
 // The money-moving forms of the loan page: repayment, disbursement, reversal and write-off, plus
 // the payoff quote. Each write keeps its draft and one Idempotency-Key in this tab until the
@@ -22,20 +25,6 @@ function useRefreshLoan(loanId: string) {
     void queryClient.invalidateQueries({ queryKey: ['lending', 'loan', loanId] });
     void queryClient.invalidateQueries({ queryKey: ['lending', 'loans'] });
   };
-}
-
-function MethodChoice({ name, value, onChange }: { name: string; value: string; onChange: (m: PaymentMethod) => void }) {
-  return (
-    <fieldset>
-      <legend>Payment method</legend>
-      {PAYMENT_METHODS.map((m) => (
-        <label key={m.value}>
-          <input type="radio" name={name} checked={value === m.value} onChange={() => onChange(m.value)} />
-          {m.label}
-        </label>
-      ))}
-    </fieldset>
-  );
 }
 
 function ReferenceInput({ id, value, onChange }: { id: string; value: string; onChange: (v: string) => void }) {
@@ -114,7 +103,7 @@ export function RepaymentForm({ loan, onDone }: { loan: Loan; onDone: (r: Repaym
   const { me } = useStaff();
   const loanId = loan.id ?? '';
   const refresh = useRefreshLoan(loanId);
-  const today = businessToday();
+  const today = useBusinessToday();
   const { key, draft, setDraft, finish, discard, sending, mended, unmend, sentBefore, sentDraft } = usePersistedDraft<RepayDraft>(`lending-repay:${me.user_id ?? ''}:${loanId}`, {
     amount: '',
     valueDate: today,
@@ -152,10 +141,9 @@ export function RepaymentForm({ loan, onDone }: { loan: Loan; onDone: (r: Repaym
       <p id="repay-amount-hint" className="field-hint">
         <Amounts>{amountMinor !== null ? `Will record ${money(amountMinor, loan.currency)}` : 'Enter an amount above zero.'}</Amounts>
       </p>
-      <label htmlFor="repay-date">Date paid</label>
-      <input id="repay-date" type="date" max={sentMax(today, sentDraft?.valueDate)} value={draft.valueDate} onChange={(e) => { update({ valueDate: e.target.value }); unmend(); }} />
+      <DateField id="repay-date" label="Date paid" max={sentMax(today, sentDraft?.valueDate)} value={draft.valueDate} onChange={(valueDate) => { update({ valueDate }); unmend(); }} />
       {mended && <DateReset />}
-      <MethodChoice name="repay-method" value={draft.method} onChange={(m) => update({ method: m })} />
+      <HowPaid id="repay-method" ways={PAYMENT_METHODS} value={draft.method} onChange={(m) => update({ method: m })} />
       <ReferenceInput id="repay-ref" value={draft.reference} onChange={(v) => update({ reference: v })} />
       <Problem error={save.error} />
       <ActionBar>
@@ -176,7 +164,7 @@ export function DisburseForm({ loan }: { loan: Loan }) {
   const { me } = useStaff();
   const loanId = loan.id ?? '';
   const refresh = useRefreshLoan(loanId);
-  const today = businessToday();
+  const today = useBusinessToday();
   const { key, draft, setDraft, finish, sending, mended, unmend, sentBefore, sentDraft } = usePersistedDraft<DisburseDraft>(`lending-disburse:${me.user_id ?? ''}:${loanId}`, {
     date: today,
     method: 'cash',
@@ -209,10 +197,9 @@ export function DisburseForm({ loan }: { loan: Loan }) {
       <p>
         Pays out <Amounts>{money(loan.approved_principal_minor, loan.currency)}</Amounts> to the member.
       </p>
-      <label htmlFor="disburse-date">Disbursement date</label>
-      <input id="disburse-date" type="date" max={sentMax(today, sentDraft?.date)} value={draft.date} onChange={(e) => { update({ date: e.target.value }); unmend(); }} />
+      <DateField id="disburse-date" label="Disbursement date" max={sentMax(today, sentDraft?.date)} value={draft.date} onChange={(date) => { update({ date }); unmend(); }} />
       {mended && <DateReset />}
-      <MethodChoice name="disburse-method" value={draft.method} onChange={(m) => update({ method: m })} />
+      <HowPaid id="disburse-method" ways={PAYMENT_METHODS} value={draft.method} onChange={(m) => update({ method: m })} />
       <ReferenceInput id="disburse-ref" value={draft.reference} onChange={(v) => update({ reference: v })} />
       <Problem error={save.error} />
       <ActionBar>
@@ -236,8 +223,7 @@ export function PayoffQuotePanel({ loan }: { loan: Loan }) {
   const c = q?.currency ?? loan.currency;
   return (
     <section aria-label="Payoff quote">
-      <label htmlFor="payoff-date">Pay off on</label>
-      <input id="payoff-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+      <DateField id="payoff-date" label="Pay off on" value={date} onChange={setDate} />
       {quote.isFetching && <p className="loading">Working out the payoff</p>}
       <Problem error={quote.error} />
       {q && (

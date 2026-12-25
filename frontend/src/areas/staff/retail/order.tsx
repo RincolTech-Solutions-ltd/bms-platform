@@ -1,10 +1,11 @@
+import { HowPaid, MONEY_WAYS } from '../../../app/ui/HowPaid';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute, useParams } from '@tanstack/react-router';
 import { useState } from 'react';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { AddItemBelow } from '../../../app/ui/ItemCombobox';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
-import { businessToday, businessZone, retail, type Product } from '../../../api/retail';
+import { businessZone, retail, type Product } from '../../../api/retail';
 import { retailOrders, type Order } from '../../../api/retail-orders';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { useStaff } from '../context';
@@ -19,7 +20,9 @@ import { Gate, Note, Problem, ProductPicker, money, useBranchName } from './ui';
 import { Hint } from '../../../app/ui/Hint';
 import { ReasonField, useChangeReasons } from './change-reasons';
 import { Figures } from '../../../app/ui/Figures';
+import { DateField } from '../../../app/ui/DateField';
 import { Amounts } from '../../../components/Amounts';
+import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 
 // One customer order (issue #385, ADR-052): what was ordered, where it stands, who did what and when, the delivery details that
 // can still change, and, once delivered, the sale it became (with its receipt, payments, returns and void like any sale). Its items
@@ -38,6 +41,7 @@ const STEP_WORDS: Record<string, string> = {
 };
 
 function ChangeDetails({ order }: { order: Order }) {
+  const today = useBusinessToday();
   const client = useQueryClient();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(order.customer_name ?? '');
@@ -73,8 +77,7 @@ function ChangeDetails({ order }: { order: Order }) {
       <input id="change-phone" inputMode="tel" value={phone} maxLength={100} onChange={(e) => setPhone(e.target.value)} />
       <label htmlFor="change-place">Deliver to</label>
       <input id="change-place" value={place} maxLength={300} onChange={(e) => setPlace(e.target.value)} />
-      <label htmlFor="change-date">Delivery day</label>
-      <input id="change-date" type="date" min={businessToday()} value={date} onChange={(e) => setDate(e.target.value)} />
+      <DateField id="change-date" label="Delivery day" min={today} value={date} onChange={setDate} />
       <label htmlFor="change-fee">Delivery fee</label>
       <MoneyAmountInput id="change-fee" value={fee} onChange={setFee} />
       <label htmlFor="change-notes">Notes</label>
@@ -189,12 +192,7 @@ function PayFee({ order }: { order: Order }) {
   return (
     <fieldset>
       <legend>The delivery fee of <Amounts>{money(order.delivery_fee_minor ?? 0)}</Amounts> is on the account</legend>
-      <label htmlFor="fee-method">Paid by</label>
-      <select id="fee-method" value={method} onChange={(e) => setMethod(e.target.value as typeof method)}>
-        <option value="cash">Cash</option>
-        <option value="mobile_money">Mobile money</option>
-        <option value="bank">Bank</option>
-      </select>
+      <HowPaid id="fee-method" ways={MONEY_WAYS} value={method} onChange={setMethod} />
       <Problem error={pay.error} />
       <BusyButton busy={pay.isPending} type="button" onClick={() => pay.mutate()}>Save: the fee is paid</BusyButton>
     </fieldset>

@@ -56,7 +56,7 @@ const SIGN_OFF_REFUSED: Record<string, string> = {
     'The figures changed since you opened them, so nothing was signed. The newest figures are shown now: check them, tick each section and sign again.',
   unitemised_difference: 'A difference is not explained, so nothing was signed. Ask Rincol Tech to find and correct it.',
   sections_not_ticked: 'Not every section was ticked, so nothing was signed. Tick each section and sign again.',
-  sign_off_date_not_today: "The day changed while signing, so nothing was signed. Type today's date and sign again.",
+  sign_off_date_not_today: "The day changed while signing, so nothing was signed. Choose today's date and sign again.",
   sign_off_too_big: 'This import is too big to sign here, and nothing was signed. Ask Rincol Tech to help you sign it.',
   run_not_committed: 'This import can no longer be signed. Nothing was signed.',
   interrupted: 'Signing stopped because the server restarted. Nothing was signed. Sign again.',
@@ -92,6 +92,6 @@ export function signOffProblem(r: Reconciliation, ticked: Set<string>, name: str
   const missing = (r.sections ?? []).filter((s) => !ticked.has(s.key ?? ''));
   if (missing.length > 0) return `Tick every section you have checked. Still to tick: ${missing.map((s) => s.title).join(', ')}.`;
   if (name.trim() === '') return 'Type your name.';
-  if (date !== today) return `Type today's date, ${showDate(today)}.`;
+  if (date !== today) return `Choose today's date, ${showDate(today)}.`;
   return null;
 }

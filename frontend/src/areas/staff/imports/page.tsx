@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute, useRouterState } from '@tanstack/react-router';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
-import { businessToday } from '../../../api/retail';
 import {
   downloadReconciliation,
   reconcileAgain,
@@ -36,6 +35,7 @@ import {
   signing as signOffRunning,
 } from './state';
 import { Amounts } from '../../../components/Amounts';
+import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 
 // Business set-up > Imports to sign off (issue #134, spec sections 3.9 and 3.10, FR-IMP-08). After Rincol Tech imports a
 // business's own sheets, the tenant admin reads the reconciliation: per check what their sheet says, what BMS now holds and
@@ -89,7 +89,7 @@ function ReconciliationScreen({ runId, onBack }: { runId: string; onBack: () => 
   useCrumbTail('Sign off the import', onBack);
   const { me } = useStaff();
   const currency = me.tenant_currency ?? 'UGX';
-  const today = businessToday(new Date(), me.tenant_timezone ?? 'Africa/Kampala');
+  const today = useBusinessToday(me.tenant_timezone ?? 'Africa/Kampala');
   const queryClient = useQueryClient();
   const reconciliation = useQuery({
     queryKey: reconciliationKey(runId),
@@ -286,10 +286,10 @@ function ReconciliationScreen({ runId, onBack }: { runId: string; onBack: () => 
           <Field
             label="Today's date"
             required
-            type="date"
+            day
             value={date}
             onChange={(e) => setDate(e.target.value)}
-            error={date !== today ? `Type today's date, ${showDate(today)}.` : null}
+            error={date !== today ? `Choose today's date, ${showDate(today)}.` : null}
             showError={tried}
           />
           {tried && problem && <p role="alert" className="field-error">{problem}</p>}

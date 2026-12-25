@@ -1,3 +1,4 @@
+import { HowPaid } from '../../../app/ui/HowPaid';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute, useNavigate, useSearch } from '@tanstack/react-router';
 import { useEffect, useRef } from 'react';
@@ -7,20 +8,20 @@ import { usePersistedDraft } from './idempotency';
 import { PAYABLE_MANAGE, branchesWhere } from './permissions';
 import {
   KIND_WORDS, PAYMENT_METHODS, allocatedMinor, blankPayment, buildPaymentRequest, itemAmountProblem, itemKey, lateWords, owedOn, paidOnOf, paymentAmount, paymentProblem, remainingMinor,
-  type PaymentForm, type PaymentMethod,
+  type PaymentForm,
 } from './payables-state';
 import { BranchField, Star, SupplierField, useSuppliers, type SupplierOption } from './purchasing-ui';
 import { showDate } from './transfers';
 import { Gate, Problem, Money, money, useIsPhone, buttonAmount } from './ui';
-import { dayRow, useLeftBox } from './cash-ui';
+import { useLeftBox } from './cash-ui';
 import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
 import { DateField } from '../../../app/ui/DateField';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { FieldsNeededNote } from '../../../app/ui/Field';
 import { WORDS } from '../../../app/glossary';
-import { businessToday } from '../../../api/retail';
 import { Amounts } from '../../../components/Amounts';
+import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 
 // The supplier payment form (ADR-033, issue #198; no capability needed since issue #557): choose the supplier and the branch that
 // pays, how it is paid, the amount and the day it was paid (today or before; it pays only what was owed on that day). By default the payment clears the oldest first (an invoice or a credit restock, by its due date). Choosing
@@ -57,7 +58,7 @@ export function PaymentFormView({ form, suppliers, branches, items, owed, loadin
   const problem = paymentProblem(form, items, owed);
   const left = remainingMinor(form);
   const phone = useIsPhone();
-  const today = businessToday();
+  const today = useBusinessToday();
   const leftBox = useLeftBox(form.amount.trim() !== '');
   // No amount, or more than the supplier is owed: the first press of Save goes to it.
   const paid = paymentAmount(form);
@@ -85,12 +86,9 @@ export function PaymentFormView({ form, suppliers, branches, items, owed, loadin
       <div className="stack" data-tour="payment-amount">
         {phone && amount}
         <BranchField id="pay-branch" required label="Paid from the till or bank of" value={form.branchId} branches={branches} onChange={(branchId) => onChange({ ...form, branchId })} />
-        <label htmlFor="pay-method">{WORDS.paidHow}<Star /></label>
-        <select id="pay-method" aria-required value={form.method} onChange={(e) => onChange({ ...form, method: e.target.value as PaymentMethod })}>
-          {PAYMENT_METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
-        </select>
+        <HowPaid id="pay-method" required ways={PAYMENT_METHODS} value={form.method} onChange={(method) => onChange({ ...form, method })} />
         {!phone && amount}
-        <DateField id="pay-date" label={<>Date paid<Star /></>} required max={today} value={paidOnOf(form)} row={phone ? dayRow(paidOnOf(form), today) : undefined}
+        <DateField id="pay-date" label={<>Date paid<Star /></>} required max={today} value={paidOnOf(form)}
           onChange={(day) => onChange({ ...form, paidOn: day === today ? '' : day, amounts: {} })} />
         <p className="hint">Today or an earlier day; it pays what was owed that day.</p>
       </div>
@@ -158,6 +156,8 @@ export function SupplierPaymentNewPage() {
   }, [wanted, setDraft]);
   const suppliers = useSuppliers(draft.supplierId);
   const open = useQuery({ queryKey: ['retail', 'supplier-open-items', draft.supplierId], queryFn: () => retail.supplierOpenItems(draft.supplierId), enabled: draft.supplierId !== '' });
+  // An untouched day is today, also past midnight, so what is owed is read again for it.
+  useBusinessToday();
   // A payment dated earlier pays only what was bought on or before that day (issue #557).
   const items = draft.supplierId !== '' && open.data?.items ? owedOn(open.data.items, paidOnOf(draft)) : undefined;
   const owed = items?.reduce((sum, i) => sum + (i.open_minor ?? 0), 0);

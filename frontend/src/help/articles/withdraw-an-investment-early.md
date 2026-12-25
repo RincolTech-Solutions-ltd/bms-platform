@@ -11,5 +11,5 @@ A member may take an investment back before it matures when its product allows i
 
 1. Tap **More** at the bottom, then **Investments**, and open the investment.
 2. Tap **Early withdrawal**. The app shows the **Return earned**, the **Penalty** and the **Cash to the member** today.
-3. Choose the **Payment method** and type why the member withdraws early.
+3. Choose how it is paid and type why the member withdraws early.
 4. Tap **Request early withdrawal**. Above your limit, a second person approves it in Approvals.

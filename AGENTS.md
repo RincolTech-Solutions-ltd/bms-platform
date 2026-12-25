@@ -240,7 +240,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   stay behind it). A payment takes `paid_on` (today when absent; never in the future, 422 `future_date`), posts and leaves the till on that
   day, and pays only what was owed on it (422 `after_payment_date`, `payment_exceeds_open`). `GET /retail/suppliers/{id}/statement` (opening,
   each credit restock, invoice, credit note, payment, void and reversal with the running balance, closing; scoped like the payables report).
-  Screens: Paid how on Buy stock (a supplier on every purchase, asked last since issue #1045), What I owe suppliers under the Money tab (total, Pay and Statement per supplier),
+  Screens: How is it paid? on Buy stock (a supplier on every purchase, asked last since issue #1045), What I owe suppliers under the Money tab (total, Pay and Statement per supplier),
   Date paid on Pay a supplier, the supplier statement (`/staff/retail/suppliers/$supplierId/statement`, shared as text; tour
   `page-supplier-statement`; the four payment and payables tours are version 2 for owners without the capability). Tests: `RetailBuyOnCreditIT`,
   `RetailTradePurchasingIT`, `buy-on-credit.dom.test.tsx`, `capabilities.test.tsx`, `tours-retail-purchasing.test.tsx`.
@@ -2029,7 +2029,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   `retail/first-items.tsx`, one catalogue page and one sales page, `bms.firstSale.<user id>` kept once a sale is seen). While that
   step is open the shell neither opens the Business set-up checklist from the main address nor starts a tour by itself
   (`TourProvider` `hold`); Retail leaves out the figures until the first item; Quick add's first item makes Sell it the primary
-  next step (`NextSteps` `first`), and while the shop has no item Paid with starts on Stock I had before using the app (narrows
+  next step (`NextSteps` `first`), and while the shop has no item How is it paid? starts on Stock I had before using the app (narrows
   ADR-174 decision 5 for the empty shop only). The invitation's second step is Your password is set with Go to my shop as the one primary and
   Turn on two-step sign-in plain; no install card while the password is chosen, and the install card's button is plain. Sign-in's
   heading is Sign in. Tour copy no longer says contact us or who to call. Tests: `first-day.dom.test.tsx`, `tour/hold.dom.test.tsx`,
@@ -2316,6 +2316,8 @@ and delete it later: a commit is permanent.
   still have one are in `PICKER_ALLOWLIST` with their area (`docs/specs/picker-audit.md`); a pull request that
   converts one removes its line (a second offender of a kind in a file is `... #2`, by position, so delete the highest number) and lowers `PICKER_ALLOWLIST_CEILING` (exact, not a maximum), and the test fails if a listed offender is
   gone and its line is still there.
+- **A date in a form is `DateField` (issue #1507, rule 22).** One row, "Date" and "Today", on every width; `Field day` and `TextField type="day"`
+  with a form's errors. Never `type="date"` on a screen: `design-guard.test.ts` has no exception.
 - **Never autofocus a native date input (issue #1249, `docs/ui-rules.md` rule 22).** iOS opens its own calendar over the
   screen the moment a date input takes focus, hiding the labels, so the person cannot tell From from To. No `autoFocus`
   on `DateField` or `DateRangeFields`, and no code `.focus()` into one; `Sheet` skips a date input when it picks its first
@@ -2853,7 +2855,7 @@ Accepted (this list is the ADR index):
 - ADR-174 Every item comes in bought (Accepted, #1161, pilot owner): only someone who sees buying prices adds items (403
   `add_item_needs_buying_prices` on every path that makes one), a buying price on every add (422 `cost_required` on Quick add, Add
   many, Add an item and sizes; only a Quick add or a list a phone kept with an older build, whose `offline` block has no `"rules": 2`, is taken without one), Quick add in the owner's order with one box per shop (`shops`, one request, one key, each shop checked, a bought split
-  is one purchase paid from each shop's own till), Paid with (Cash, Mobile money, On credit with `supplier_id`, Stock I had before
+  is one purchase paid from each shop's own till), How is it paid? (Cash, Mobile money, On credit with `supplier_id`, Stock I had before
   using the app) on Quick add and Add many (`paid_from` on the import), Category wording, and `sold_without_cost` on the daily
   profit; amends ADR-101; no migration
 - ADR-175 A mobile money statement is matched by fixed rules and never stored (Accepted, #1147): the pure
@@ -2889,7 +2891,7 @@ Accepted (this list is the ADR index):
   while the shop has none, then Record your first sale, each the one primary on Retail and Home; the set-up checklist (amends
   ADR-132 decision 7) and every self-starting tour (amends ADR-025) wait until the first sale; Sell it leads after the first item;
   the invitation's second step goes to the shop with two-step sign-in a plain choice (ADR-046 policy unchanged); an empty shop's
-  Quick add starts Paid with on Stock I had before using the app (narrows ADR-174 decision 5 for that case only); no migration
+  Quick add starts How is it paid? on Stock I had before using the app (narrows ADR-174 decision 5 for that case only); no migration
 - ADR-181 A new shop's first item and first sale without a detour (Accepted, #1153 slice 2): Quick add's Category optional and
   General by default, as Square, Zoho Inventory and Loyverse let an item go without a category, the server making General
   (#632) so reports, drill-downs and item codes keep a real category; needed only when General is switched off (amends ADR-174
@@ -3071,6 +3073,8 @@ Accepted (this list is the ADR index):
   `ActionBar` on a phone and a laptop, the amount on it when it records money, no round +
 - ADR-230 The days of a page are one button beside its title (Accepted, #1507; amends ADR-134, 168, 169 and 198): `PeriodButton` in the
   page's head, or `PageDays` in a list further down; the bar of Today, Week, Month and Custom is gone and the design guard refuses it.
+- ADR-231 How money is paid is asked in one way (Accepted, #1507): `HowPaid`, "How is it paid?" and the ways in one row, as Sell has it,
+  wherever money comes in or goes out; never a select or a list of radios of ways to pay (the design guard refuses it).
 - ADR-178 Replies on WhatsApp: an inbound relay route and finding the business from the sender's number (#1148; the
   numbers 175 and 177 went to #1147 and #1150, 179 to #1151)
 

@@ -12,6 +12,6 @@ A customer on account often pays for several sales at once. Record the payment o
 
 1. Tap **Retail** at the bottom, then **Customer accounts**.
 2. Find the customer and tap **Open account**.
-3. Under **Take a payment**, choose the **Branch that received the money**, type the **Amount received** and choose **Paid by**.
+3. Under **Take a payment**, choose the **Branch that received the money**, type the **Amount received** and tap how it is paid.
 4. To say which sales it pays, tick **Choose which sales it pays** and type the amount for each. Left alone, it pays the oldest first.
 5. Tap **Save payment**. What the customer owes goes down, and the payment shows under **Payments taken** and on the statement.

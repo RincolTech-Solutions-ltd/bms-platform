@@ -3,7 +3,7 @@ import { createLazyRoute, getRouteApi, useNavigate } from '@tanstack/react-route
 import { useState, type ReactNode } from 'react';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { AddItemBelow } from '../../../app/ui/ItemCombobox';
-import { businessToday, retail, type GoodsReceiptRequest, type Product, type PurchaseOrder } from '../../../api/retail';
+import { retail, type GoodsReceiptRequest, type Product, type PurchaseOrder } from '../../../api/retail';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { SkeletonList } from '../../../components/states';
 import { useOptionalStaff, useStaff } from '../context';
@@ -23,7 +23,6 @@ import { useOrderBranches } from './purchase-order-form';
 import { BranchField, SupplierField, useSuppliers, type SupplierOption } from './purchasing-ui';
 import { showQty } from './maths';
 import { Gate, Problem, ProductPicker, buttonAmount, money, useIsPhone } from './ui';
-import { dayRow } from './cash-ui';
 import { ScanBar } from './scan';
 import { PACK_UNUSABLE, plusOne } from './barcode-state';
 import { hasOwnPrice, mayKeepSize, OWN_PRICE_KEEPS_SIZE, quantityIn, unitWord } from './units-state';
@@ -157,8 +156,7 @@ export function ReceiveFormView({ form, blind, order, suppliers, branches, picke
   const setLine = (i: number, line: ReceiveLineForm) => onChange({ ...form, lines: form.lines.map((l, n) => (n === i ? line : l)) });
   const about = (
     <>
-      <DateField id="receive-date" label="Received on" value={form.receivedOn} onChange={(receivedOn) => onChange({ ...form, receivedOn })}
-        row={phone ? (form.receivedOn === '' ? 'No day chosen' : dayRow(form.receivedOn, businessToday())) : undefined} />
+      <DateField id="receive-date" label="Received on" value={form.receivedOn} onChange={(receivedOn) => onChange({ ...form, receivedOn })} />
       <label htmlFor="receive-ref">Supplier&apos;s delivery note number (optional)</label>
       <input id="receive-ref" value={form.deliveryRef} maxLength={60} onChange={(e) => onChange({ ...form, deliveryRef: e.target.value })} />
     </>

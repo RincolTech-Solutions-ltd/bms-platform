@@ -10,12 +10,6 @@ import { typedAmount } from './sale-actions-state';
 
 export type EditMethod = 'cash' | 'mobile_money' | 'bank';
 
-export const EDIT_METHODS: { value: EditMethod; label: string }[] = [
-  { value: 'cash', label: 'Cash' },
-  { value: 'mobile_money', label: 'Mobile money' },
-  { value: 'bank', label: 'Bank' },
-];
-
 export interface EditLineForm {
   lineNo: number;
   qty: string;

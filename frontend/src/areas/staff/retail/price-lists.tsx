@@ -3,7 +3,7 @@ import { createLazyRoute } from '@tanstack/react-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
-import { RETAIL_CURRENCY, businessToday, retail, type PriceList, type PriceListItem, type Product } from '../../../api/retail';
+import { RETAIL_CURRENCY, retail, type PriceList, type PriceListItem, type Product } from '../../../api/retail';
 import { formatMinor } from '../../../components/money';
 import { useStaff } from '../context';
 import { AddPanel } from './catalogue';
@@ -20,6 +20,7 @@ import { useAddressRecord } from '../../../app/back';
 import { useMedia } from '../../../components/side-menu';
 import { Amounts } from '../../../components/Amounts';
 import { ActionBar } from '../../../app/ui/ActionBar';
+import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 
 // Price lists (ADR-033, issue #195; docs/specs/trade-capabilities.md section 3). A list holds the price of an item in a
 // unit (its base unit or a pack) from a quantity and for a date range. The retail price stays the item's own and is
@@ -206,7 +207,7 @@ function Items({ busyElsewhere = false, list, showCost, startWith }: { /** Anoth
   const [adding, setAdding] = useState(startWith !== undefined);
   const [failure, setFailure] = useState<string | null>(null);
   const query = search.term;
-  const today = businessToday();
+  const today = useBusinessToday();
   const rows = useInfiniteQuery({
     queryKey: ['retail', 'price-list-items', list.id, query, ended],
     queryFn: ({ pageParam, signal }) => retail.listPriceListItems(list.id ?? '', { query, includeEnded: ended, ...(pageParam ? { cursor: pageParam } : {}), signal }),

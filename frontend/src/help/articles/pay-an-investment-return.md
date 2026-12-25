@@ -11,4 +11,4 @@ An investment that pays its return monthly or quarterly shows **Return due** on 
 
 1. Tap **More** at the bottom, then **Investments**. Tap the investment that says Return due.
 2. Under **Balances**, see the **Return earned so far**, the **Return paid** and the **Return due now**.
-3. Tap **Pay return due**, choose the **Payment method** and tap **Pay now**. The app gives a voucher number for the payment.
+3. Tap **Pay return due**, choose how it is paid and tap **Pay now**. The app gives a voucher number for the payment.

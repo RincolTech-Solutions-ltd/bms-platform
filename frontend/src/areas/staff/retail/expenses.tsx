@@ -1,3 +1,4 @@
+import { HowPaid } from '../../../app/ui/HowPaid';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute, useRouter } from '@tanstack/react-router';
 import { useMemo, useRef, useState } from 'react';
@@ -208,8 +209,7 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel, 
         </>
       ) : sources.length > 1 && (
         <>
-          <p className="field-label">Paid from</p>
-          <Segmented label="Paid from" tour="expense-paid-from" options={sources.map((value) => ({ value, label: PAID_FROM_LABELS[value] }))} value={paidFrom} onChange={(value) => update({ paidFrom: value })} />
+          <HowPaid label="Paid from" tour="expense-paid-from" ways={sources.map((value) => ({ value, label: PAID_FROM_LABELS[value] }))} value={paidFrom} onChange={(value) => update({ paidFrom: value })} />
           {paidFrom !== 'cash' && <p className="hint">Leaves the drawer alone and still counts in profit.</p>}
         </>
       )}

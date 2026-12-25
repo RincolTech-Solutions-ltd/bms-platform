@@ -1,3 +1,4 @@
+import { HowPaid, MONEY_WAYS } from '../../../app/ui/HowPaid';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute, getRouteApi } from '@tanstack/react-router';
 import { Fragment, useRef, useState } from 'react';
@@ -8,7 +9,7 @@ import { PageTitle } from '../../../app/ui/PageFrame';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { HeldNote, useClash } from '../../../app/ui/clash';
 import { ChangedByOther, ChangedMeanwhile, alreadyIn, inWords, isStale, useEditForm } from '../../../app/ui/edit-form';
-import { businessToday, retail, type AccountPayment, type CustomerAccount, type OpenSale, type Statement } from '../../../api/retail';
+import { retail, type AccountPayment, type CustomerAccount, type OpenSale, type Statement } from '../../../api/retail';
 import { branchLabel } from '../../../auth/branch';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { SkeletonList } from '../../../components/states';
@@ -34,7 +35,9 @@ import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { EmptyChoice } from '../../../app/ui/EmptyChoice';
 import { ReasonField, reasonToSend, useChangeReasons } from './change-reasons';
 import { Amounts } from '../../../components/Amounts';
+import { DateField } from '../../../app/ui/DateField';
 import { RetailRefused } from '../switched-off';
+import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 
 // One credit buyer's account (customer_accounts capability, ADR-033, issue #196): the limit and the terms, what is owed,
 // payment on account, the payments taken, and the statement. A seller opens it from Credit buyers or Credit control; the
@@ -134,12 +137,6 @@ export function AccountSummary({ account, canManage, busy, error, onSave, onRead
   );
 }
 
-const METHODS: { value: PaymentForm['method']; label: string }[] = [
-  { value: 'cash', label: 'Cash' },
-  { value: 'mobile_money', label: 'Mobile money' },
-  { value: 'bank', label: 'Bank' },
-];
-
 export const blankPayment = (branchId: string, today: string): PaymentForm => ({ branchId, amount: '', method: 'cash', paidOn: today, manual: false, rows: [] });
 
 /**
@@ -187,12 +184,8 @@ export function PaymentPanel({ form, open, branches, today, busy, error, onChang
           )}
           <label htmlFor="pay-amount">Amount received</label>
           <MoneyAmountInput id="pay-amount" value={form.amount} onChange={(v) => onChange({ ...form, amount: v })} />
-          <label htmlFor="pay-method">Paid by</label>
-          <select id="pay-method" value={form.method} onChange={(e) => onChange({ ...form, method: e.target.value as PaymentForm['method'] })}>
-            {METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
-          </select>
-          <label htmlFor="pay-date">Date received</label>
-          <input id="pay-date" type="date" value={shown.paidOn} min={todayOnly ? today : undefined} max={today} readOnly={todayOnly} onChange={(e) => onChange({ ...form, paidOn: e.target.value })} />
+          <HowPaid id="pay-method" ways={MONEY_WAYS} value={form.method} onChange={(method) => onChange({ ...form, method })} />
+          <DateField id="pay-date" label="Date received" value={shown.paidOn} min={todayOnly ? today : undefined} max={today} readOnly={todayOnly} onChange={(paidOn) => onChange({ ...form, paidOn })} />
           {todayOnly && <p className="hint" data-testid="account-pay-today-only">A payment is dated today. If you took the money earlier, ask your administrator.</p>}
           <label className="check">
             <input type="checkbox" style={{ width: 'auto', minHeight: 24, marginRight: 8 }} checked={form.manual} onChange={(e) => onChange({ ...form, manual: e.target.checked, rows: [] })} />
@@ -345,7 +338,7 @@ export function AccountScreen({ customerId, me, branch }: { customerId: string; 
   const queryClient = useQueryClient();
   const { show, toast } = useToast();
   const allowed = canOpenAccount(me);
-  const today = businessToday();
+  const today = useBusinessToday();
   const range = defaultStatementRange();
   const [from, setFrom] = useState(range.from);
   const [to, setTo] = useState(range.to);

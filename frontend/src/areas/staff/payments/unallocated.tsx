@@ -1,3 +1,4 @@
+import { HowPaid } from '../../../app/ui/HowPaid';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
 import { useRef, useState } from 'react';
@@ -115,12 +116,7 @@ export function ReceiptActionForm({ receipt, action, onDone, onCancel }: { recei
         </>
       ) : (
         <>
-          <label htmlFor={`method-${receipt.id}`}>It went back</label>
-          <select id={`method-${receipt.id}`} value={method} onChange={(e) => setMethod(e.target.value)}>
-            {REFUND_METHODS.map((m) => (
-              <option key={m.value} value={m.value}>{m.label}</option>
-            ))}
-          </select>
+          <HowPaid id={`method-${receipt.id}`} label="How did it go back?" ways={REFUND_METHODS} value={method} onChange={setMethod} />
           <label htmlFor={`reference-${receipt.id}`}>Your reference for the refund</label>
           <input id={`reference-${receipt.id}`} value={reference} onChange={(e) => setReference(e.target.value)} autoComplete="off" spellCheck={false} aria-invalid={reference !== '' && referenceProblem(reference) !== null} />
           {reference !== '' && referenceProblem(reference) && <p role="alert" className="field-error">{referenceProblem(reference)}</p>}
