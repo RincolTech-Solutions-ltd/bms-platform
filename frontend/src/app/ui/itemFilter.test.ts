@@ -67,7 +67,6 @@ describe('filterItems word start', () => {
     expect(filterItems(list, 'aa', texts)).toEqual([battery, triple]);
     expect(filterItems([blender], 'aa', texts)).toEqual([]);
     expect(filterItems([remote], 'aa', texts)).toEqual([]);
-    expect(filterItems([remote], 'aa1', texts)).toEqual([]);
     expect(filterItems([remote], 'mote', texts)).toEqual([]);
   });
 
@@ -135,5 +134,58 @@ describe('filterItems with other names', () => {
     expect(otherNameMatched(own(cover), cover.others, 'chain')).toBeNull();
     expect(otherNameMatched(own(bracket), bracket.others, 'mpapula')).toBeNull();
     expect(otherNameMatched(own(cover), cover.others, '')).toBeNull();
+  });
+});
+
+// Issue #1546: typed text with a digit or a dash also finds an item by the start of its code, after the name matches. Fabricated.
+describe('filterItems code prefix', () => {
+  const remote: Item = { name: 'LG Remote', code: 'AA13' };
+  const master: Item = { name: 'Master Remote', code: 'AA12' };
+  const pack: Item = { name: 'Test AA1 Pack', code: 'TST-0301' };
+  const battery: Item = { name: 'PLUTO AA', code: 'b3' };
+  const blenders: Item[] = ['0006', '0007', '0008'].map((n) => ({ name: `Test Blender ${n.slice(-1)}`, code: `BLN-${n}` }));
+  const list = [remote, master, pack, battery, ...blenders];
+
+  it('keeps plain letters off the code', () => {
+    expect(filterItems(list, 'aa', texts)).toEqual([pack, battery]);
+  });
+
+  it('finds codes that start with the typed text, after any name matches', () => {
+    expect(filterItems(list, 'aa1', texts)).toEqual([pack, remote, master]);
+    expect(filterItems(list, ' AA1 ', texts)).toEqual([pack, remote, master]);
+  });
+
+  it('finds every code of a dashed prefix', () => {
+    expect(filterItems(list, 'bln-0', texts)).toEqual(blenders);
+  });
+
+  it('puts the whole code first', () => {
+    expect(filterItems(list, 'aa13', texts)).toEqual([remote]);
+    expect(filterItems([master, remote, { name: 'Test Remote', code: 'AA130' }], 'aa13', texts).map((i) => i.code)).toEqual(['AA13', 'AA130']);
+  });
+
+  it('lists a name match once, in its name bucket', () => {
+    const both: Item = { name: 'Aa1 Charger', code: 'AA14' };
+    expect(filterItems([remote, both], 'aa1', texts)).toEqual([both, remote]);
+  });
+
+  it('compares a stored code trimmed and its spaces collapsed', () => {
+    const spaced: Item = { name: 'Test Spaced', code: '  TST  0401 ' };
+    expect(filterItems([spaced], 'tst 0401', texts)).toEqual([spaced]);
+    expect(filterItems([{ ...spaced }], 'tst 04', texts)).toHaveLength(1);
+    expect(filterItems([{ name: 'Test Spaced', code: ' TST-0402 ' }], 'tst-04', texts)).toHaveLength(1);
+  });
+
+  it('names no other name when the start of the code explains the match', () => {
+    const others = ['Test Aa1 Kifaa'];
+    expect(otherNameMatched([remote.name, remote.code], others, 'aa1')).toBeNull();
+    expect(otherNameMatched([remote.name, 'TST-0501'], others, 'aa1')).toBe('Test Aa1 Kifaa');
+  });
+
+  it('ranks a code prefix before an item found only by another name', () => {
+    const named = { name: 'Test Holder', code: 'TST-0601', also: ['Aa1 Holder'] };
+    const coded = { name: 'Test Cap', code: 'AA19', also: [] as string[] };
+    const t = (i: typeof named) => [i.name, i.code];
+    expect(filterItems([named, coded], 'aa1', t, (i) => i.also)).toEqual([coded, named]);
   });
 });
