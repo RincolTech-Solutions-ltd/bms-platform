@@ -3477,3 +3477,38 @@ td.num.qty-packs {
 .supplier-statement .num {
   white-space: nowrap;
 }
+
+/* An item as one row (issue #1512, StockRows): the name and its prices at the left, how many at the right with a word under it. */
+.stock-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  padding-block: var(--space-2);
+}
+
+/* With large text the quantity goes under the name, at the right, whole. */
+.stock-row > .list-row-text {
+  flex: 1 1 8rem;
+}
+
+.stock-row > .list-row-end {
+  margin-left: auto;
+}
+
+.stock-row > .list-row-chevron {
+  margin-right: 0;
+}
+
+.stock-row-check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+}
+
+.stock-row-check svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+}

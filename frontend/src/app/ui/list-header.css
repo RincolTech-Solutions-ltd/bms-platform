@@ -318,6 +318,13 @@
   display: none;
 }
 
+/* The counts of a list and the filters that are on, one after the other in the one row (issue #1512). */
+.lh-chip-row > :is(.count-chips, .lh-chip-row) {
+  flex: none;
+  margin: 0;
+  overflow: visible;
+}
+
 .lh-found {
   flex: none;
   color: var(--color-text-muted);
