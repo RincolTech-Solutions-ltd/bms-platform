@@ -11,6 +11,7 @@ import { summariseChain } from './retail-chain-mock';
 import { summarisePurchases, summariseStock, summariseUsage } from './retail-grouping-mock';
 import { retailMessage } from './retail-errors';
 import { foldText } from '../app/ui/fold';
+import { filterItems } from '../app/ui/itemFilter';
 import type { Me } from './client';
 import { createCashbookMock } from './retail-cashbook-mock';
 import { createPricingMock } from './retail-pricing-mock';
@@ -572,10 +573,8 @@ export function createMockRetail(): RetailApi {
     if (!p) return refuse(422, 'validation_failed', 'No such product.');
     return p;
   };
-  const matches = (p: MockProduct, query?: string) => {
-    const q = (query ?? '').trim().toLowerCase();
-    return !q || p.description.toLowerCase().includes(q) || p.code.toLowerCase().includes(q) || p.category.toLowerCase().includes(q);
-  };
+  // The server's item rule (issue #1548), without its order. A copy per call: a mock item changes in place and folded texts are kept per object.
+  const matches = (p: MockProduct, query?: string) => filterItems([{ ...p }], query ?? '', (x) => [x.description, x.code, x.category]).length > 0;
   // The tenant forbids negative stock (the default): a sale or usage beyond the balance is refused.
   const guard = (branch: string, productId: string, milli: number) => {
     const p = find(productId);
