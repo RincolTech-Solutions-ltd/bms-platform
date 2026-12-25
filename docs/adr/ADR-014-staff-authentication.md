@@ -364,6 +364,13 @@ same person leaves the page as it is and reads the profile again behind it, once
 another key, so nothing of the last one is shown, and `showsFor` still drops the last one's reads first (issue #1393). A token the
 page cannot read is its own key, as before.
 
-**Consequences.** Rights changed by an administrator still reach the screen at the next renewal at the latest. When that read
+When the profile then shows other rights (`rereadUnderNewRights` in `offline/read-cache.ts`), the page is told, since it is no longer
+built again: with any right lost, every answer read under the old ones is dropped, on screen too, and what is on screen is read
+again (an answer can depend on the rights while its key does not, such as all sellers' sales or one's own, ADR-055, ADR-116); with
+rights only gained it is read again quietly, so a form is never taken away from an owner who has just switched something on.
+
+**Consequences.** Rights changed by an administrator still reach the screen at the next renewal at the latest. A list left open is
+no longer read again at each renewal, which was a side effect of building the page again: it is read again as any other, on coming
+back to the app, on Refresh and by its own polling. When that read
 fails the page goes on with the profile it has, where it showed "Could not load your profile." before; the server checks every
 request itself, so an old profile opens nothing. The operator portal (`areas/platform/route.tsx`) still keeps its profile by token.

@@ -1,9 +1,9 @@
-import { QueryClient, onlineManager, type QueryKey } from '@tanstack/react-query';
-import { afterEach, describe, expect, it } from 'vitest';
+import { QueryClient, onlineManager, type QueryKey, QueryObserver } from '@tanstack/react-query';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { markDropped } from '../api/client';
 import { RetailError, setBusinessZone } from '../api/retail';
 import { mockMe } from '../api/retail-mock';
-import { KEEP_DAYS, accessOf, figuresTime, followConnectivity, keepReads, keptForReading, merged, restore, trimmed, type ReadEntry } from './read-cache';
+import { accessOf, figuresTime, followConnectivity, KEEP_DAYS, keepReads, keptForReading, lostAccess, merged, rereadUnderNewRights, restore, trimmed, type ReadEntry } from './read-cache';
 import { memoryStore, scopeOf } from './store';
 import { testConnectivity } from './test-kit';
 
@@ -344,5 +344,70 @@ describe('offline', () => {
     expect(figuresTime(Date.parse('2026-11-02T11:05:00Z'), NOW, 'Africa/Kampala')).toBe('today at 14:05');
     expect(figuresTime(Date.parse('2026-10-31T06:30:00Z'), NOW, 'Africa/Kampala')).toBe('31 Oct at 09:30');
     expect(figuresTime(Date.parse('2025-11-02T11:05:00Z'), NOW, 'Africa/Kampala')).toBe('2 Nov at 14:05');
+  });
+});
+
+describe('rights changed while the page stays on screen (issue #1537)', () => {
+  const rights = (over: object = {}) => accessOf({
+    permissions: ['retail.sale.read', 'retail.sale.all_sellers'],
+    permission_scopes: { 'retail.sale.read': { all_branches: false, branch_ids: ['b1', 'b2'] } },
+    all_branches: false, branches: [{ id: 'b1' }, { id: 'b2' }], modules: ['retail'], module_capabilities: { retail: ['packs'] }, salespeople_see_savings_amount: true, ...over,
+  } as never);
+
+  it('tells lost rights from gained ones', () => {
+    const now = rights();
+    const scope = (s: object) => rights({ permission_scopes: { 'retail.sale.read': s } });
+    for (const less of [
+      rights({ permissions: ['retail.sale.read'] }), scope({ branch_ids: ['b1'] }), rights({ permission_scopes: {} }), rights({ branches: [{ id: 'b1' }] }),
+      rights({ modules: [] }), rights({ module_capabilities: { retail: [] } }), rights({ salespeople_see_savings_amount: false }),
+    ]) {
+      expect(lostAccess(now, less)).toBe(true);
+      expect(lostAccess(less, now)).toBe(false);
+    }
+    expect(lostAccess(now, now)).toBe(false);
+    // Every shop holds any list of shops, and not the other way round.
+    expect(lostAccess(now, scope({ all_branches: true }))).toBe(false);
+    expect(lostAccess(scope({ all_branches: true }), now)).toBe(true);
+    expect(lostAccess(rights({ all_branches: true }), now)).toBe(true);
+    // One right given while another is taken is a loss; a value nobody can read is treated as one.
+    expect(lostAccess(now, rights({ permissions: ['retail.sale.read', 'retail.sale.create'] }))).toBe(true);
+    expect(lostAccess('?', now)).toBe(true);
+  });
+
+  /** A list on screen and one off it, both answered under the old rights; the next answer waits. */
+  async function onScreen() {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    let asked = 0;
+    let give: (v: string) => void = () => undefined;
+    const seen = new QueryObserver<string>(client, { queryKey: ['retail', 'sales', 'x'], queryFn: () => ((asked += 1) === 1 ? Promise.resolve('everybody') : new Promise((resolve) => { give = resolve; })) });
+    const off = seen.subscribe(() => undefined);
+    client.setQueryData(['retail', 'stock', 'y'], 'old');
+    client.setQueryData(['lending', 'z'], 'old');
+    client.setQueryData(['me', 'u1'], 'profile');
+    await vi.waitFor(() => expect(seen.getCurrentResult().data).toBe('everybody'));
+    return { client, seen, off, asked: () => asked, give: (v: string) => give(v) };
+  }
+
+  it('drops what was read under the old rights at once when one is lost, and reads the screen again', async () => {
+    const { client, seen, off, asked, give } = await onScreen();
+    rereadUnderNewRights(client, rights(), rights({ permissions: ['retail.sale.read'] }));
+    expect(seen.getCurrentResult().data).toBeUndefined();
+    expect(client.getQueryData(['retail', 'stock', 'y'])).toBeUndefined();
+    expect(client.getQueryData(['lending', 'z'])).toBeUndefined();
+    expect(client.getQueryData(['me', 'u1'])).toBe('profile');
+    await vi.waitFor(() => expect(asked()).toBe(2));
+    give('own');
+    await vi.waitFor(() => expect(seen.getCurrentResult().data).toBe('own'));
+    off();
+  });
+
+  it('keeps the screen while it is read again when rights are only gained', async () => {
+    const { client, seen, off, asked, give } = await onScreen();
+    rereadUnderNewRights(client, rights({ permissions: ['retail.sale.read'] }), rights());
+    await vi.waitFor(() => expect(asked()).toBe(2));
+    expect(seen.getCurrentResult().data).toBe('everybody');
+    give('more');
+    await vi.waitFor(() => expect(seen.getCurrentResult().data).toBe('more'));
+    off();
   });
 });

@@ -244,7 +244,9 @@ describe('a renewed sign-in keeps the page (issue #1537)', () => {
   async function open(first: Me) {
     const waiting: ((me: Me) => void)[] = [];
     let asked = 0;
+    let settings = 0;
     vi.spyOn(api, 'GET').mockImplementation(((path: string) => {
+      if (path === '/api/v1/settings') settings += 1;
       if (path !== '/api/v1/me') return new Promise(() => undefined);
       const reply = (me: Me) => ({ data: me, response: new Response(null, { status: 200 }) });
       asked += 1;
@@ -258,7 +260,7 @@ describe('a renewed sign-in keeps the page (issue #1537)', () => {
       </QueryClientProvider>,
     );
     const menu = await screen.findByRole('button', { name: /^Menu for / }, { timeout: 10_000 });
-    return { menu, asked: () => asked, answer: (me: Me) => waiting.splice(0).forEach((w) => w(me)) };
+    return { menu, asked: () => asked, settings: () => settings, answer: (me: Me) => waiting.splice(0).forEach((w) => w(me)) };
   }
 
   it('for the same person: nothing on screen is built again, and the profile is read again behind it', async () => {
@@ -281,5 +283,21 @@ describe('a renewed sign-in keeps the page (issue #1537)', () => {
     await waitFor(() => expect(shop.asked()).toBe(2));
     await act(async () => shop.answer(person(B, 'Test Seller 04')));
     expect((await screen.findByRole('button', { name: /^Menu for / })).getAttribute('aria-label') ?? '').toContain('Test Seller 04');
+  }, 15_000);
+
+  it('with a right taken away meanwhile: what is on screen is read again, and with the same rights it is not', async () => {
+    const manager = (permissions: string[]) => ({ ...person(A, 'Test Seller 02'), permissions }) as Me;
+    const shop = await open(manager(['core.settings.manage', 'lending.loan.read']));
+    await waitFor(() => expect(shop.settings()).toBe(1));
+    act(() => setAccessToken(renewed(A)));
+    await waitFor(() => expect(shop.asked()).toBe(2));
+    await act(async () => shop.answer(manager(['core.settings.manage', 'lending.loan.read'])));
+    expect(shop.settings()).toBe(1);
+
+    act(() => setAccessToken(tokenFor(A)));
+    await waitFor(() => expect(shop.asked()).toBe(3));
+    await act(async () => shop.answer(manager(['core.settings.manage'])));
+    await waitFor(() => expect(shop.settings()).toBe(2));
+    expect(shop.menu.isConnected).toBe(true);
   }, 15_000);
 });
