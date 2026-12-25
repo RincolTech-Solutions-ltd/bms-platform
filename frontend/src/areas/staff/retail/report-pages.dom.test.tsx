@@ -118,7 +118,7 @@ describe('a report on a phone', () => {
     const page = show(<CashSummary />);
     expect(await screen.findByRole('button', { name: 'Days: 19 Oct' })).toBeTruthy();
     expect(asked[0]).toMatchObject({ from: '2026-10-19', to: '2026-10-19' });
-    await waitFor(() => expect(document.querySelector('.covers')?.textContent).toBe('19 Oct 2026'));
+    await waitFor(() => expect(document.querySelector('.covers')?.textContent).toMatch(/, 19 Oct$/));
     page.unmount();
     window.history.replaceState(null, '', '/');
     show(<CashDays rows={(await retail.cashDaily({ from: '2026-10-12', to: '2026-10-19' })).items ?? []} range={{ from: '2026-10-12', to: '2026-10-19' }} />);

@@ -537,8 +537,6 @@
         "cash",
         "cash summary",
         "till",
-        "close the day",
-        "end of day",
         "takings",
         "ssente",
         "sente"
@@ -729,6 +727,30 @@
       "needs": [
         "retail.catalogue.manage",
         "retail.stock.read"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/retail/close-day",
+      "label": "Close the day",
+      "hint": "What is left to do today",
+      "words": [
+        "close",
+        "closing",
+        "close the shop",
+        "end of day",
+        "evening",
+        "till",
+        "left to do",
+        "ggalawo",
+        "okuggalawo"
+      ],
+      "needs": [
+        "retail.cashbook.read",
+        "retail.till.close"
       ],
       "modules": [
         "retail"

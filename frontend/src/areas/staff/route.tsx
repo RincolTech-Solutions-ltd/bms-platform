@@ -536,6 +536,8 @@ function StaffMenuFoot({ me, busy, onSignOut, onHelp }: { me: Me; busy: boolean;
 export function LayoutSwitch({ me }: { me: Me }) {
   const navigate = useNavigate();
   const close = useCloseMenu();
+  // Drawn again after the choice, which is kept on the device: the page may already be the one it opens.
+  const [, chosen] = useState(0);
   if (!showRetail(me)) return null;
   // Named from the choice in force, so it always offers the start the person does not have.
   const other: Layout = currentLayout(me) === 'phone' ? 'office' : 'phone';
@@ -547,6 +549,7 @@ export function LayoutSwitch({ me }: { me: Me }) {
         data-testid="layout-switch"
         onClick={() => {
           saveLayout(me.user_id, other);
+          chosen((n) => n + 1);
           close();
           void navigate({ to: LAYOUT_HOME[other] });
         }}

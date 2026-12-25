@@ -232,7 +232,8 @@ describe('the Home cards (issue #471)', () => {
     expect(await within(lend).findByText('In arrears')).toBeTruthy();
     // Issue #707: In arrears carries its help tip.
     expect(within(lend).getByRole('button', { name: 'More about In arrears' })).toBeTruthy();
-    expect(today()).toBeNull();
+    expect(within(today() as HTMLElement).queryByText('Sold today')).toBeNull();
+    expect(within(today() as HTMLElement).queryByText(/low on stock|orders? (?:is|are) open/)).toBeNull();
     expect(calls.home).not.toHaveBeenCalled();
     expect(calls.approvals).not.toHaveBeenCalled();
     cleanup();
@@ -388,7 +389,7 @@ describe('today on Home (issue #1511)', () => {
   });
 
   it('says a seller their own sales of today, and only the jobs they may do', async () => {
-    const mine = vi.spyOn(retail, 'salesSummary').mockResolvedValue({ items: [{ key: businessToday(), from: businessToday(), to: businessToday(), sale_count: 2, total_minor: 30_000 }] } as never);
+    const mine = vi.spyOn(retail, 'salesSummary').mockResolvedValue({ items: [{ key: businessToday(), from: businessToday(), to: businessToday(), sales_count: 2, total_minor: 30_000 }] } as never);
     show({ ...admin, permissions: ['retail.sale.create', 'retail.sale.read'], permission_scopes: undefined } as unknown as Me);
     const shop = await screen.findByRole('region', { name: 'Your shop today' });
     expect(await within(shop).findByText('You sold today')).toBeTruthy();
@@ -609,8 +610,8 @@ describe('what the cards of Home cover (issue #1401)', () => {
   it('gives a supervisor of one shop the money of that shop by name, and their stock count its own shops', async () => {
     calls.home.mockResolvedValue({ ...HOME, covers: town, stock_covers: every, orders_covers: every });
     show(both, 'all');
-    await waitFor(() => expect(covers('Shop')).toContain('Town Shop'));
-    expect(covers('Shop')).toEqual(['as of 23 Oct 2026', 'Town Shop', 'All shops', 'All shops']);
+    await waitFor(() => expect(document.querySelector('[data-tour="home-sold"] .covers')?.textContent).toBe('Town Shop, as of 23 Oct 2026'));
+    for (const row of [/low on stock/, /orders? (?:is|are) open/]) expect(within(today() as HTMLElement).getByRole('link', { name: row }).textContent).toContain('All shops');
     // A copy saved on the phone names its own day, never today.
     for (const name of ['Takings today', 'Credit owed', 'Top items']) expect(covers(name)).toEqual(['Town Shop, as of 23 Oct 2026']);
   });

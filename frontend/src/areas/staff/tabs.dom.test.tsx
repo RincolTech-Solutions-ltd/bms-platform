@@ -467,7 +467,7 @@ describe('the tabs and their pages, read from /me (issue #539)', () => {
   it('Money lists its pages as rows', () => {
     page(admin, <MoneyPage />);
     const rows = within(screen.getByRole('list', { name: 'Money pages' })).getAllByRole('link').map((a) => a.querySelector('.list-row-title')?.textContent);
-    expect(rows.slice(0, 3)).toEqual(['Cash book', 'Banking', 'Shop savings']);
+    expect(rows.slice(0, 3)).toEqual(['Close the day', 'Cash book', 'Banking']);
     expect(rows).toContain('Customers who owe');
   });
 

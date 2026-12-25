@@ -89,7 +89,7 @@ describe('every total says what it covers', () => {
   // Tried on the real screens, each with its own label taken out (second review of #1416).
   it.each(['retail/margins.tsx', 'retail/cash-summary.tsx', 'retail/sales-chain.tsx', 'retail/savings.tsx'])('would catch %s without its label', (file) => {
     const source = sources.find((s) => s.file === file)?.source ?? '';
-    const label = file === 'retail/savings.tsx' ? /^.*<Covers of=\{g\.covers\}.*$/m : /^.*<Covers\b.*$/m;
+    const label = file === 'retail/savings.tsx' ? /^.*<Covers of=\{g\.covers\}.*$/m : file === 'retail/cash-summary.tsx' ? /^.*<Covers\b.*$/gm : /^.*<Covers\b.*$/m; // the Cash book labels its days, a day and its shops
     expect(source).toMatch(label);
     const without = source.replace(label, '');
     expect(bareTotals(without).length > bareTotals(source).length || (SUMS.test(without) && !without.includes('<Covers'))).toBe(true);

@@ -21,7 +21,7 @@ let sales: { id: string }[] = [];
 const listSales = vi.fn();
 
 vi.mock('./dashboard', () => ({ RetailDashboard: () => <div data-testid="dashboard-marker" /> }));
-vi.mock('./own-sales', () => ({ OwnSales: () => null }));
+vi.mock('./own-sales', () => ({ OwnSales: () => null, useOwnToday: () => ({ day: '', data: undefined }) }));
 vi.mock('../../../api/retail', async (original) => {
   const real = await original<typeof import('../../../api/retail')>();
   return {

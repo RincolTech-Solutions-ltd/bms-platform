@@ -523,11 +523,7 @@ const SHOTS = {
       await button(page, 'Exact').click();
       await tour(page, 'sale-save').click();
       await page.waitForTimeout(2500);
-      // Issue #1511: the cash book opens on today, and with one shop chosen on that shop's day.
       await chooseBranch(page, 'Test Shop Ntinda (NTD)');
-      await spa(page, '/staff/retail/cash-summary');
-      await tour(page, 'cash-day').waitFor();
-      await shoot(page, 'close-the-day-1.webp', tour(page, 'cash-day'));
       // Issue #1142 (ADR-169): each form is on its own page, opened by the button at the list's bottom.
       await spa(page, '/staff/retail/savings/new');
       await shoot(page, 'close-the-day-2.webp', tour(page, 'savings-form'));
