@@ -31,7 +31,8 @@ How it was paid. A person who learned Sell had to learn it again on every other 
    the day always records today.
    *Amended (issue #1551):* a payment on a sale and a payment on account keep a day, and the account form a shop, only when the
    person chose it. Left alone they are today and the shop in use at the moment of save, also past midnight and when the form was
-   only looked at the day before. The other forms are issue #1552.
+   only looked at the day before. After an error that may have been recorded, the next try sends the same day and shop under the same
+   key; after a refusal they follow again. The other forms are issue #1552.
 
 ## Consequences
 

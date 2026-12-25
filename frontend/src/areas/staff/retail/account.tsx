@@ -20,13 +20,13 @@ import {
   MIN_REASON, accountFormOf, accountProblem, accountRequest, allocatableMinor, buildPaymentRequest, defaultStatementRange, settledPayment, splitCountsWhenPaid, kindWords, limitWords, methodWords, oldestFirst,
   BLANK_PAYMENT, paymentFormOf, payableSales, paymentProblem, reversalKeys, termsWords, type AccountForm, type ManualRow, type PaymentDraft, type PaymentForm,
 } from './account-state';
+import { keyReused, payFailureWords } from './sale-actions-state';
 import { draftInProgress, usePersistedDraft, newIdempotencyKey, withChoices } from './idempotency';
-import { lessKept } from './kept-payments';
-import { KeptOnPhone, OfflineFormNote, SentNotRead, isKept, useEntrySave } from '../../../offline/keep-entry';
+import { keptForCustomer, lessKept } from './kept-payments';
+import { KeptOnPhone, OfflineFormNote, SentNotRead, isKept, refusedForCertain, useEntrySave } from '../../../offline/keep-entry';
 import { useOutbox } from '../../../offline/offline-context';
 import { keptWords } from '../../../offline/entries';
-import { keptEntries, notInRead, sumOf } from '../../../offline/kept-money';
-import type { OutboxItem } from '../../../offline/outbox';
+import { keptEntries, notInRead } from '../../../offline/kept-money';
 import { CREDIT_MANAGE, DOCUMENT_ISSUE, SALE_VOID, branchesWhere, canIssueDocuments, canOpenAccount, holds, holdsAt, sellingBranches } from './permissions';
 import { openMadePdf } from './documents-ui';
 import { ContactLinks } from './contact-links';
@@ -225,7 +225,7 @@ export function PaymentPanel({ form, open, branches, today, busy, error, onChang
 export function ReceiptList({ items, canReverse, busy, error, nameOf, onReverse, more = false, waiting }: {
   items: readonly AccountPayment[];
   /** A reversal of this receipt is kept on the phone, not sent yet (issue #1055, review of #1057): it is not offered again. */
-  waiting?: (receiptId: string | undefined) => boolean;
+  waiting?: (receiptId: string | undefined) => 'kept' | 'sent' | undefined;
   /** Older payments exist: the last month's count is of the loaded ones only, so it says "so far" (issue #798). */
   more?: boolean;
   canReverse: (branchId: string | undefined) => boolean;
@@ -259,7 +259,7 @@ export function ReceiptList({ items, canReverse, busy, error, nameOf, onReverse,
             {r.allocation === 'manual' ? ' (chosen by hand)' : ''}
           </p>
           {r.status === 'reversed' && <p className="hint">Reversed: {r.reverse_reason}</p>}
-          {r.status !== 'reversed' && waiting?.(r.id) && <p className="hint" data-testid="reversal-waiting">Reversal saved on this phone. It is sent when the phone is back online.</p>}
+          {r.status !== 'reversed' && waiting?.(r.id) && <p className="hint" data-testid="reversal-waiting">{waiting(r.id) === 'sent' ? 'The reversal is sent. The payments are being loaded again.' : 'Reversal saved on this phone. It is sent when the phone is back online.'}</p>}
           {r.status !== 'reversed' && !waiting?.(r.id) && canReverse(r.branch_id) && reversing !== r.id && (
             <p><button type="button" className="btn-sm" onClick={() => { setReversing(r.id ?? null); setReason(''); }} aria-label={`Reverse payment ${r.receipt_no}`}>Reverse</button></p>
           )}
@@ -361,11 +361,11 @@ export function AccountScreen({ customerId, me, branch }: { customerId: string; 
   // said above the form, since the balance the phone shows is the one it last loaded.
   const outbox = useOutbox();
   // A refused entry is not waiting (third review of #1057): it shows in the bar with Fix, and is not counted here.
-  const ofBuyer = (i: OutboxItem) => i.entry?.path.startsWith(`/api/v1/retail/customers/${customerId}/payments`) === true;
-  const unsent = keptEntries(outbox).filter(ofBuyer);
   // Kept, or sent and not in the list of payments yet: it is not offered again.
-  const reversalWaits = (id: string | undefined) => notInRead(outbox, payments.dataUpdatedAt || undefined).some((i) => ofBuyer(i) && i.entry?.kind === 'payment-reversal' && i.entry.path.endsWith(`/payments/${id ?? ''}/reverse`));
-  const keptPayments = unsent.filter((i) => i.entry?.kind === 'account-payment').reduce((sum, i) => sum + i.totalMinor, 0);
+  const reversalWaits = (id: string | undefined) => {
+    const found = notInRead(outbox, payments).find((i) => i.entry?.kind === 'payment-reversal' && i.entry.path === `/api/v1/retail/customers/${customerId}/payments/${id ?? ''}/reverse`);
+    return found && (found.state === 'sent' ? 'sent' as const : 'kept' as const);
+  };
   const account = useQuery({ queryKey: ['retail', 'account', customerId], queryFn: () => retail.customerAccount(customerId), enabled: allowed });
   const balance = useQuery({ queryKey: ['retail', 'account-balance', customerId], queryFn: () => retail.customerBalance(customerId), enabled: allowed });
   const payments = useInfiniteQuery({
@@ -375,10 +375,14 @@ export function AccountScreen({ customerId, me, branch }: { customerId: string; 
     getNextPageParam: (last) => last.next_cursor || undefined,
     enabled: allowed,
   });
-  // What can be paid is what the server last said, less the payments it did not know of then (ADR-152 decision 7).
-  const unread = notInRead(outbox, balance.dataUpdatedAt || undefined);
-  const open = lessKept(balance.data?.open_sales ?? [], unread, customerId);
-  const sentPayments = sumOf(unread.filter((i) => ofBuyer(i) && i.entry?.kind === 'account-payment')) - keptPayments;
+  // What can be paid is what the server last said, less the payments it did not know of then (ADR-152 decision 7): on the account, and
+  // on one of the sales listed. Both are said, so it is never lower without a word why.
+  const owing = balance.data?.open_sales ?? [];
+  const ids = owing.map((o) => o.sale_id);
+  const unread = notInRead(outbox, balance);
+  const open = lessKept(owing, unread, customerId);
+  const keptPayments = keptForCustomer(keptEntries(outbox), customerId, ids);
+  const sentPayments = keptForCustomer(unread, customerId, ids) - keptPayments;
   const ranged = from !== '' && to !== '' && from <= to;
   const statement = useQuery({ queryKey: ['retail', 'account-statement', customerId, from, to], queryFn: () => retail.customerStatement(customerId, { from, to }), enabled: allowed && ranged });
   // The buyer's phone (issue #817): the account carries no contact, so it is read from the customer list searched by the name,
@@ -406,6 +410,8 @@ export function AccountScreen({ customerId, me, branch }: { customerId: string; 
     onError: (error) => reloadIfStale(error, queryClient),
   });
   const pay = useMutation({
+    // Until the server refuses for certain, a second try sends the same day and shop, also ones nobody chose.
+    onMutate: () => setDraft((d) => ({ ...d, tried: { paidOn: form.paidOn, branchId: form.branchId } })),
     mutationFn: () => {
       const taken = settledPayment(form, open, today);
       const body = buildPaymentRequest(taken);
@@ -421,6 +427,12 @@ export function AccountScreen({ customerId, me, branch }: { customerId: string; 
       discard();
       if (isKept(r)) return;
       done(r.receipt_no ? `Receipt ${r.receipt_no} saved` : 'Payment saved');
+    },
+    onError: (error) => {
+      if (refusedForCertain(error)) setDraft((d) => ({ ...d, tried: undefined }));
+      if (!keyReused(error)) return;
+      discard();
+      void queryClient.invalidateQueries({ queryKey: ['retail'] });
     },
   });
   const reverse = useMutation({
@@ -479,7 +491,7 @@ export function AccountScreen({ customerId, me, branch }: { customerId: string; 
           branches={payBranches}
           today={today}
           busy={pay.isPending}
-          error={pay.error}
+          error={payFailureWords(pay.error, false)}
           onChange={(next) => setDraft((d) => withChoices(d, form, next))}
           onSubmit={() => pay.mutate()}
         />

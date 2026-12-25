@@ -7,7 +7,7 @@ import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { WORDS } from '../../../app/glossary';
 import { parseMinor } from '../../../components/money';
 import { isKept, keptWords } from '../../../offline/entries';
-import { useEntrySave } from '../../../offline/keep-entry';
+import { NotSaved, useEntrySave } from '../../../offline/keep-entry';
 import { useKeptRecords, useOffline, useOnline } from '../../../offline/offline-context';
 import { newIdempotencyKey } from './idempotency';
 import { useStaff } from '../context';
@@ -157,7 +157,7 @@ function NewItemForm({ id, qtyLabel, qtyError, counting, askCost, initial = '', 
   const entries = useEntrySave();
   // Issue #1055 (ADR-151): the temporary id of this new item, made once per form, so the item is made once however often it
   // is sent, and a sale or a delivery kept on the phone can name it before the server has it.
-  const [clientRef] = useState(() => newIdempotencyKey());
+  const [clientRef, setClientRef] = useState(() => newIdempotencyKey());
   const queryClient = useQueryClient();
   const categories = useQuery({ queryKey: ['retail', 'catalogue', 'categories'], queryFn: () => retail.listCategories() });
   const units = useQuery({ queryKey: ['retail', 'catalogue', 'units'], queryFn: () => retail.listUnits() });
@@ -244,6 +244,7 @@ function NewItemForm({ id, qtyLabel, qtyError, counting, askCost, initial = '', 
       else if (photo) void queryClient.invalidateQueries({ queryKey: ['retail', 'catalogue'] });
     },
     onError: (error) => {
+      if (error instanceof NotSaved) setClientRef(newIdempotencyKey());
       const found = existingOf(error);
       if (found) setExists({ ...found, mayAddAnyway: found.mayAddAnyway && canAddAnyway });
       if (unreachable(error)) setOffline(true);

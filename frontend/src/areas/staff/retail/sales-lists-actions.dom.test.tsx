@@ -1,10 +1,13 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, configure, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { creditByLevels, pickShow, salesByLevels } from '../../../test-utils/sales-levels';
 import type { Sale, SalesSummary, SalesSummaryQuery } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
+import { OfflineProvider, type Offline } from '../../../offline/offline-context';
+import { offlineEntry } from '../../../offline/entries';
+import { testOffline } from '../../../offline/test-kit';
 import { StaffContext } from '../context';
 import { chainUser, writeChain } from './sales-chain-state';
 
@@ -63,10 +66,10 @@ const sales = [
   sale('imported', 'Test Buyer Imported', { historical: true }),
 ];
 
-function show(node: React.ReactElement) {
+function show(node: React.ReactElement, offline: Offline | null = null) {
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <StaffContext.Provider value={{ me, branch }}>{node}</StaffContext.Provider>
+      <StaffContext.Provider value={{ me, branch }}><OfflineProvider value={offline}>{node}</OfflineProvider></StaffContext.Provider>
     </QueryClientProvider>,
   );
 }
@@ -151,6 +154,35 @@ describe('the grouped lists keep the payment buttons', () => {
     show(<AllSales />);
     await screen.findByRole('button', { name: new RegExp(`^${today.slice(0, 4)} `) });
     expect(document.body.textContent).toMatch(/\b3\b.*(result|sale|match|found)/i);
+  });
+});
+
+// Review of #1553: the rows did not know when their list was read, so a debt just paid was offered again until it was read again.
+describe('a payment kept on the phone and since sent, on a row of a list', () => {
+  it.each([
+    ['Credit sales, Still owing', async (offline: Offline | null) => { window.history.replaceState(null, '', '/'); show(<CreditSales />, offline); pickShow('Who owes', 'Still owing'); }],
+    ['All sales', async (offline: Offline | null) => { show(<AllSales />, offline); await openToday(); }],
+  ] as const)('%s: comes off until the list is read again', async (_name, list) => {
+    const offline = testOffline(me, { online: true, deps: { send: async () => ({ status: 201, body: { id: 'p1' } }) } });
+    let owes = 3000;
+    let slow: Promise<void> | null = null;
+    listSales.mockImplementation(async () => { const items = [sale('owing', 'Test Buyer Owing', { balance_minor: owes })]; await slow; return { items }; });
+    await offline?.engine.queue(offlineEntry({ kind: 'sale-payment', path: '/api/v1/retail/sales/owing/payments', body: { amount_minor: 1000 }, key: 'k-row', scope: offline.scope, branchId: branch, branchName: 'Test Shop A', amountMinor: 1000, now: new Date() }));
+    await list(offline);
+    await screen.findByText('Test Buyer Owing');
+    expect(within(card('Test Buyer Owing')).getByTestId('sale-payment-waiting').textContent).toContain('1,000');
+    let read: () => void = () => undefined;
+    slow = new Promise((done) => { read = done; });
+    owes = 2000;
+    await act(async () => { await offline?.engine.syncNow(); });
+    expect(within(card('Test Buyer Owing')).getByTestId('payment-sent').textContent).toContain('1,000');
+    fireEvent.click(within(card('Test Buyer Owing')).getByRole('button', { name: 'Record payment' }));
+    const box = () => document.getElementById('pay-owing-amount') as HTMLInputElement;
+    expect(box().value).toBe('2,000');
+    await act(async () => { vi.setSystemTime(new Date(Date.now() + 60_000)); read(); });
+    await waitFor(() => expect(screen.queryByTestId('payment-sent')).toBeNull());
+    expect(box().value).toBe('2,000');
+    vi.setSystemTime(new Date('2026-10-28T22:00:00Z'));
   });
 });
 

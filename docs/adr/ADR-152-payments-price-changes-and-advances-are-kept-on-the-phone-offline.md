@@ -78,9 +78,15 @@ their work on the phone.
      waits for the answer it is on its way, not kept, so it takes nothing off and nothing says it is saved on the phone.
    - *A payment that was sent still comes off until what is owed is read again.* When a payment, a reversal, an advance or a
      repayment is sent, the figures are read again at once; until that read is in, the money is said to be sent and the debt is
-     not offered a second time.
+     not offered a second time, in a row of a sales list too. A read counts only when it *started* after the phone learnt that the
+     payment was sent; one that was on its way before is asked for once more. The order is counted in steps of the app, not by the
+     phone's clock (`offline/read-order.ts`). Only a copy put back from the phone after the app was closed is compared by the clock.
    - *The app never changes an amount somebody typed.* One above what is owed is refused in words. An amount left alone follows
      the balance.
+   - *One key is one entry (issue #1558).* The outbox never writes over an entry. When another entry of the same form is on the
+     phone under the same key (the form was opened again while its first request was on its way), the form says that this one was not
+     saved, names the earlier one, and keeps what was typed under a new key. The same entry saved again stays one entry. This holds
+     for every form that saves through `useEntrySave`.
 
 ## Consequences
 

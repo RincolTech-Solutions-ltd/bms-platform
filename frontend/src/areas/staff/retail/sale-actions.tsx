@@ -15,10 +15,10 @@ import {
   WRITE_OFF_CHECKER, WRITE_OFF_PENDING, canWriteOff, writeOffAlreadyPending, writeOffFailureWords, writeOffMovedOn, writeOffReasonOf, writeOffAmount, writeOffWarning, writeOffWords, } from './sale-actions-state';
 import { Problem, Success, WaitingForApproval, money } from './ui';
 import { useChangeReasons } from './change-reasons';
-import { KeptOnPhone, OfflineFormNote, SentNotRead, isKept, useEntrySave } from '../../../offline/keep-entry';
+import { KeptOnPhone, NotSaved, OfflineFormNote, SentNotRead, isKept, refusedForCertain, useEntrySave } from '../../../offline/keep-entry';
 import { useOutbox } from '../../../offline/offline-context';
 import { keptWords } from '../../../offline/entries';
-import { keptEntries, notInRead } from '../../../offline/kept-money';
+import { keptEntries, notInRead, type Read } from '../../../offline/kept-money';
 import { DateField } from '../../../app/ui/DateField';
 import { Amounts } from '../../../components/Amounts';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
@@ -92,6 +92,8 @@ function PayPanel({ sale, full, onDone }: { sale: Sale; full: boolean; onDone: (
   // A second press before the first request has started must not send a second one: the ref answers at once, the mutation state a render later.
   const sending = useRef(false);
   const send = useMutation({
+    // Until the server refuses for certain, a second try sends the same day, also one nobody chose.
+    onMutate: () => setDraft((d) => ({ ...d, tried: { paidOn: form.paidOn } })),
     mutationFn: () => {
       const taken = settledDate(full ? fullPay(form, sale) : form, todayOnly, today);
       const body = buildPayRequest(taken);
@@ -111,6 +113,7 @@ function PayPanel({ sale, full, onDone }: { sale: Sale; full: boolean; onDone: (
       onDone();
     },
     onError: (error) => {
+      if (refusedForCertain(error)) setDraft((d) => ({ ...d, tried: undefined }));
       if (saleMovedOn(error) || keyReused(error)) void queryClient.invalidateQueries({ queryKey: ['retail'] });
       if (keyReused(error)) discard();
     },
@@ -143,7 +146,7 @@ function PayPanel({ sale, full, onDone }: { sale: Sale; full: boolean; onDone: (
       }}
       onCancel={() => {
         // Keep the draft only when a request went out and its answer may have been lost (the same key then makes the retry safe).
-        if (!(send.error && !(send.error instanceof RetailError))) discard();
+        if (!(send.error && !(send.error instanceof RetailError || send.error instanceof NotSaved))) discard();
         onDone();
       }}
     />
@@ -156,14 +159,14 @@ function PayPanel({ sale, full, onDone }: { sale: Sale; full: boolean; onDone: (
  * "Mark as paid" shortcut (the old app's words, issue #830: the whole balance, today, in cash unless another way is picked). An imported sale shows a note instead (one short line when `compact`, as in a list row). Nothing shows for
  * anyone else. Only this screen keeps imported sales from being paid; the API does not check it yet.
  */
-export function PaySaleAction({ sale: loaded, compact = false, readAt }: { sale: Sale; compact?: boolean; /** When the sale was read (`dataUpdatedAt`): a kept payment sent since comes off it until it is read again. */ readAt?: number }) {
+export function PaySaleAction({ sale: loaded, compact = false, read }: { sale: Sale; compact?: boolean; /** The read the sale came in: a kept payment sent since comes off it until it is read again. */ read: Read }) {
   const { me } = useStaff();
   const [mode, setMode] = useState<'part' | 'full' | null>(null);
   // Payments of this sale kept on the phone and not sent yet (issue #1055, review of #1057) come off what it still owes here,
   // so a second payment kept offline is never more than the balance and refused once sent.
   const outbox = useOutbox();
   const kept = keptOnSale(keptEntries(outbox), loaded.id);
-  const off = keptOnSale(notInRead(outbox, readAt), loaded.id);
+  const off = keptOnSale(notInRead(outbox, read), loaded.id);
   const sale = off > 0 ? { ...loaded, balance_minor: Math.max(0, (loaded.balance_minor ?? 0) - off) } : loaded;
   if (!holdsAt(me, SALE_CREATE, sale.branch_id)) return null;
   const note = importedAndOwing(sale)

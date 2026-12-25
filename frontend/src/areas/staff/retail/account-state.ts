@@ -92,13 +92,19 @@ export interface PaymentForm {
 }
 
 /** What the person typed or chose, as it is kept in the tab. A shop and a day they left alone are not in it, so neither can go stale there. */
-export type PaymentDraft = Omit<PaymentForm, 'branchId' | 'paidOn'> & Partial<PaymentForm>;
+export type PaymentDraft = Omit<PaymentForm, 'branchId' | 'paidOn'> & Partial<PaymentForm> & {
+  /** The day and shop of a try that may have been recorded, though nobody chose them: the next try under the same key sends them again. */
+  tried?: { paidOn: string; branchId: string };
+};
 
 export const BLANK_PAYMENT: PaymentDraft = { amount: '', method: 'cash', manual: false, rows: [] };
 
 /** The form as it is shown and sent: the shop in use, today, unless the person chose another shop or day. */
 export const paymentFormOf = (draft: PaymentDraft, branchId: string, today: string): PaymentForm =>
-  ({ ...draft, branchId: draft.branchId ?? branchId, paidOn: draft.paidOn ?? today });
+  ({
+    amount: draft.amount, method: draft.method, manual: draft.manual, rows: draft.rows,
+    branchId: draft.branchId ?? draft.tried?.branchId ?? branchId, paidOn: draft.paidOn ?? draft.tried?.paidOn ?? today,
+  });
 
 /** What stops the payment being saved, in plain words, or null. The server checks all of it again. */
 export function paymentProblem(form: PaymentForm, open: readonly OpenSale[], today: string): string | null {
