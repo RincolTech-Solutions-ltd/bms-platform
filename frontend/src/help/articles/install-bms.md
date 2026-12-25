@@ -7,7 +7,7 @@ words: install, app, home screen, phone, android, iphone, ipad, download, shortc
 ---
 BMS works in your phone's browser. Installed, it opens like any other app from its icon, starts faster and can tell you when something needs you.
 
-1. On a phone or tablet, BMS asks you to install it after you sign in, once a day. On an Android phone, tap **Install the app** and confirm.
+1. On a phone or tablet, BMS asks you to install it after you sign in, once a day, when the internet is on. On an Android phone, tap **Install the app** and confirm.
 2. On an iPhone or iPad the page shows the taps for the browser you use: **Share**, then **Add to Home Screen**, then **Add**. If you see **Open as Web App**, turn it on first.
 3. If your browser cannot install BMS, the page says which one to open. Tap **Copy the link** and paste it there.
 4. Open BMS from its new icon on your home screen. On an iPhone or iPad, sign in there once more.

@@ -57,20 +57,24 @@ protocol), who may be pushed to and how a device belongs to a person, which even
    - It is **not a block**: "Carry on in the browser", Back and Escape close it.
    - It asks **once a calendar day per device**, on the business's calendar (`bms.install.askedOn`), only as Home opens (where a sign-in lands) and before the
      person has touched it. Never on another address, over typed changes, a half made sale, an open sheet, a tour or one about to
-     start, a shop's first steps or a two-step set-up, nor while something of the person's is unsent. Where the day cannot be
-     remembered it does not ask. While it is up the app's own update waits (ADR-088).
+     start, a shop's first steps or a two-step set-up, nor while something of the person's is unsent. **Never while offline**, and the
+     day is not used up then: the new app could not open or sign in without the internet, nor could another browser. A Not now on the
+     card of the sign-in pages counts as that day's asking. When Home gives way under it (the set-up checklist) the page goes and the
+     day is given back. Where the day cannot be remembered it does not ask. While it is up the app's own update waits (ADR-088).
    - It never shows in the installed app, on a laptop or to a member.
    - **What stays behind is said first.** An app on an iPhone's home screen keeps its own storage, so an unfinished form and entries
      another person left unsent are named on the page, and the person's own unsent entries on the Notifications and app page, with the
      words that they must be finished in this browser. The steps say to sign in once more. Chrome's app on Android shares what Chrome
      keeps, so nothing is said there.
-   - **Installed already?** The browser says so on Android (`appinstalled`); the device remembers it and the page says to open BMS
-     from its icon, until the browser offers the install again. An iPhone never says, so the page only asks "Do you have the BMS icon
+   - **Installed already?** On Android the device remembers an accepted install at once, and the browser confirms it (`appinstalled`);
+     the page then says to open BMS from its icon, once a week and not every day, until the browser offers the install again or the
+     person cannot find the icon. An iPhone never says, so the page only asks "Do you have the BMS icon
      already?" and claims nothing. `getInstalledRelatedApps` is not used: it needs the manifest to name itself as a related app.
    - The steps follow Apple's iPhone User Guide ("Turn a website into an app in Safari": Share, behind the ⋯ button in the newer
      layout, Add to Home Screen, Edit Actions when it is missing, Open as Web App, Add) and Google's Chrome Help (iPhone: Share at the
      right of the address bar; Android: the three dots, Install and create shortcut, Install). View More is what a pilot phone showed;
-     neither guide names it.
+     neither guide names it. Chrome on an iPhone older than iOS 16.4 cannot add to the home screen, so there the page names Safari. A
+     browser that offered the install itself and was refused (Samsung Internet) keeps its own menu, not a way to Chrome.
 3. **Web Push, written on the JDK.** The message encryption (RFC 8291 with the `aes128gcm` coding of RFC 8188, one record) and the
    VAPID proof (RFC 8292, an ES256 token over the push service's origin, valid 12 hours) are about 250 lines in `WebPushCrypto` and
    use only the JDK's EC, ECDH, HMAC and AES-GCM. A library was considered and not taken: the maintained Java ones carry an older
