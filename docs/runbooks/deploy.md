@@ -273,9 +273,10 @@ postgres image or its settings really changed; check `POSTGRES_IMAGE` in `.env` 
 ## Old apps update by themselves; forcing it (ADR-088)
 
 Every API answer carries `Bms-Build` (the `git_sha` of `/version`). A phone whose app is another
-build fetches the new one in the background and reloads by itself at a safe moment, with a short
-"Updating the app…" toast; a cart on Sell or a form with typed changes holds the reload until the
-next move between screens. Nothing to do for a normal deploy.
+build fetches the new one in the background and changes to it by itself: some seconds after it is opened or
+come back to, while nobody has touched it (issue #1519), else when the person leaves the app, comes back or has not touched
+it for 3 minutes. "Updating the app…" covers the change for about a second. A cart on Sell or a form with typed changes holds
+it. Nothing to do for a normal deploy, nor for a rollback: a phone takes the older build the same way.
 Chrome on an iPhone has no service worker: it asks the web server for `/app-build.json` instead (issue #1425). To see which build
 the web server serves, `curl -s https://<tenant host>/app-build.json` names the same id as the `bms-build` mark in the page.
 

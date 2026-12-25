@@ -157,6 +157,8 @@ describe('the installed app opened with the data off, through its real service w
     const shop = await openShop();
     const { context, page } = await newPhone(browser);
     const worker = await firstOnlineVisit(page, shop);
+    // Somebody is at work: an app opened and not touched would start the new version by itself (issue #1519).
+    await page.mouse.click(5, 300);
     shop.root = DIST_NEXT;
     await page.evaluate(async () => {
       await (await navigator.serviceWorker.getRegistration())?.update();
@@ -180,6 +182,8 @@ describe('the installed app opened with the data off, through its real service w
     const worker = await firstOnlineVisit(page, shop);
     await page.goto(`${shop.origin}/staff/retail/sales`);
     await page.getByText(SAVED_SALES).first().waitFor({ timeout: 30_000 });
+    // Somebody is at work: an app opened and not touched would start the new version by itself (issue #1519).
+    await page.mouse.click(5, 300);
     // A deploy: the next build's worker installs and takes over, and the app says a new version is ready (ADR-088).
     shop.nextWorker = '// the next build (issue #1053 test)';
     await page.evaluate(async () => {
