@@ -34,7 +34,7 @@ const BMS_CONFIG_MS = 4000;
 const BMS_SAVE_PARALLEL = 12;
 /** Packs at a time: a visit cut short loses only the ones on their way, and an iPhone's worker holds only these in memory. */
 const BMS_PACK_PARALLEL = 3;
-/** A pack that has not begun to answer by then is given up, and its files are fetched one by one. */
+/** A pack that sends nothing for this long, before its answer or in the middle of it, is given up, and its files are fetched one by one. */
 const BMS_PACK_MS = 10000;
 /** A pack is taken when it costs at most this many times the data of the files the phone misses from it. */
 const BMS_PACK_WORTH = 1.5;
@@ -46,6 +46,10 @@ const BMS_SHELL_AGAIN_MS = 1500;
 /** An earlier build comes back only when the server names it this many times in a row, this far apart: a release really taken back. */
 const BMS_BACK_ASKS = 6;
 const BMS_BACK_AGAIN_MS = 1000;
+/** Questions in all for that: on a weak line some get no answer, which says nothing about the build. */
+const BMS_BACK_TRIES = 15;
+/** How long another worker of this phone may take to say its build; one from before #1541 never does. */
+const BMS_WHICH_MS = 1500;
 const BMS_NOT_PAGES = [/^\/api\//, /^\/healthz/, /^\/readyz/, /^\/version/];
 
 const bmsPause = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -102,39 +106,68 @@ async function bmsHeld(cache) {
   }));
 }
 
-/** Makes room on a full phone: the files of every build but this one and the one in charge. */
+/** The build of another worker of this phone, asked of the worker itself; empty when it does not say. */
+function bmsBuildOf(worker) {
+  return new Promise((resolve) => {
+    const { port1, port2 } = new MessageChannel();
+    const end = (build) => {
+      clearTimeout(timer);
+      port1.close();
+      resolve(build);
+    };
+    const timer = setTimeout(() => end(''), BMS_WHICH_MS);
+    port1.onmessage = (event) => end(typeof event.data === 'string' ? event.data : '');
+    try {
+      worker.postMessage({ type: 'BMS_WHICH_BUILD' }, [port2]);
+    } catch (e) {
+      end('');
+    }
+  });
+}
+
+/**
+ * Makes room on a full phone for the build that is installing: the files of every build go but its own, the one in charge and one that
+ * is installed and waits to take over. Those two say themselves which build they are: a note in a cache may be old, since a full phone
+ * refuses notes too. When one of them does not say, nothing goes and the install fails.
+ */
 async function bmsMakeRoom() {
-  const active = await bmsStatus(BMS_ACTIVE_KEY);
-  if (!active) return;
+  const { active, waiting } = self.registration;
+  const inUse = await Promise.all([active, waiting].filter(Boolean).map(bmsBuildOf));
+  if (inUse.includes('')) return;
+  const keep = new Set([BMS_BUILD, ...inUse]);
   for (const name of await caches.keys()) {
-    if (name.startsWith(BMS_ASSETS) && name !== BMS_OWN && name !== BMS_ASSETS + active.build) await caches.delete(name);
+    if (name.startsWith(BMS_ASSETS) && !keep.has(name.slice(BMS_ASSETS.length))) await caches.delete(name);
+  }
+}
+
+/**
+ * Puts an answer into a cache. When the phone is full, `room` makes room and it is tried once more. Only an install has a `room`: the
+ * worker in charge takes nothing away for its own files, since what it would find is the update that is to replace it.
+ */
+async function bmsPut(cache, path, response, room) {
+  const again = room ? response.clone() : null;
+  try {
+    await cache.put(path, response);
+  } catch (e) {
+    if (!room || !e || e.name !== 'QuotaExceededError') throw e;
+    await room();
+    await cache.put(path, again);
   }
 }
 
 /**
  * Saves every file `cache` misses and returns how many could not be saved: a copy from another build's cache, else from the packs, else
- * by itself, tried twice. A phone with no room left stops asking for more, since what comes could not be kept.
+ * by itself, tried twice. A phone with no room left stops asking for more, since what comes could not be kept. `room` as in bmsPut.
  */
-async function bmsSaveInto(cache, files, packs = []) {
+async function bmsSaveInto(cache, files, packs, room) {
   const held = await bmsHeld(cache);
   let full = false;
-  let madeRoom = false;
   const put = async (file, response) => {
-    const again = response.clone();
     try {
-      await cache.put(file.path, response);
+      await bmsPut(cache, file.path, response, room);
     } catch (e) {
-      if (!e || e.name !== 'QuotaExceededError') return false;
-      if (!madeRoom) {
-        madeRoom = true;
-        await bmsMakeRoom();
-      }
-      try {
-        await cache.put(file.path, again);
-      } catch (e2) {
-        full = true;
-        return false;
-      }
+      if (e && e.name === 'QuotaExceededError') full = true;
+      return false;
     }
     held.add(file.path);
     return true;
@@ -166,13 +199,27 @@ async function bmsSaveInto(cache, files, packs = []) {
   await bmsEach(wanted, BMS_PACK_PARALLEL, async ([name, , from, count]) => {
     if (full) return;
     const giveUp = new AbortController();
-    const timer = setTimeout(() => giveUp.abort(), BMS_PACK_MS);
+    let timer = 0;
+    const patient = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => giveUp.abort(), BMS_PACK_MS);
+    };
+    patient();
     try {
       // Not kept by the browser as well: its files are what the phone keeps.
       const response = await fetch(`/${name}`, { cache: 'no-store', signal: giveUp.signal });
-      clearTimeout(timer);
       if (!bmsKeepable(response, name)) return;
-      const texts = JSON.parse(await response.text());
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let pack = '';
+      for (;;) {
+        patient();
+        const { done, value } = await reader.read();
+        if (done) break;
+        pack += decoder.decode(value, { stream: true });
+      }
+      clearTimeout(timer);
+      const texts = JSON.parse(pack + decoder.decode());
       const encoder = new TextEncoder();
       for (const file of BMS_NEEDED.slice(from, from + count)) {
         if (full) return;
@@ -216,40 +263,41 @@ async function bmsStatus(key) {
   }
 }
 
-async function bmsPutStatus(key, value) {
-  await (await caches.open(BMS_STATUS)).put(key, new Response(JSON.stringify(value)));
+async function bmsPutStatus(key, value, room) {
+  await bmsPut(await caches.open(BMS_STATUS), key, new Response(JSON.stringify(value)), room);
 }
 
 /** Notes this build as the newest one seen, in order, so the worker in charge never removes the files of one still installing. */
-async function bmsNoteNewest(builds) {
+async function bmsNoteNewest(builds, room) {
   if (builds[builds.length - 1] === BMS_BUILD) return;
-  await bmsPutStatus(BMS_BUILDS_KEY, [...builds.filter((b) => b !== BMS_BUILD), BMS_BUILD].slice(-10));
+  await bmsPutStatus(BMS_BUILDS_KEY, [...builds.filter((b) => b !== BMS_BUILD), BMS_BUILD].slice(-10), room);
 }
 
 /**
  * Puts this build's index.html and its list of files into its own cache when they are not there. The page comes from the network, checked
- * to be of this build. False when it could not be had (no network, or the server serves another build now).
+ * to be of this build. False when it could not be had (no network, no room, or the server serves another build now).
  */
-async function bmsEnsureShell(cache, tries, madeRoom = false) {
+async function bmsEnsureShell(cache, tries, room) {
   try {
     if (!(await cache.match('/offline-files.json'))) {
       const { build, shell, required, optional } = BMS_FILES;
-      await cache.put('/offline-files.json', new Response(JSON.stringify({ build, shell, required, optional }), { headers: { 'Content-Type': 'application/json' } }));
+      const list = new Response(JSON.stringify({ build, shell, required, optional }), { headers: { 'Content-Type': 'application/json' } });
+      await bmsPut(cache, '/offline-files.json', list, room);
     }
     if (await cache.match('/index.html')) return true;
     for (let left = tries; left > 0; left--) {
-      const page = await fetch('/index.html', { cache: 'no-cache' });
-      if (bmsKeepable(page, '/index.html') && (await page.clone().text()).includes(`name="bms-build" content="${BMS_BUILD}"`)) {
-        await cache.put('/index.html', page);
+      // One request lost on a weak line is asked again, like the page of another build.
+      const page = await fetch('/index.html', { cache: 'no-cache' }).catch(() => null);
+      const text = bmsKeepable(page, '/index.html') ? await page.clone().text().catch(() => '') : '';
+      if (text.includes(`name="bms-build" content="${BMS_BUILD}"`)) {
+        await bmsPut(cache, '/index.html', page, room);
         return true;
       }
       if (left > 1) await bmsPause(BMS_SHELL_AGAIN_MS);
     }
     return false;
   } catch (e) {
-    if (madeRoom || !e || e.name !== 'QuotaExceededError') return false;
-    await bmsMakeRoom();
-    return bmsEnsureShell(cache, tries, true);
+    return false;
   }
 }
 
@@ -261,15 +309,26 @@ async function bmsComplete(files) {
 
 /**
  * Whether the server serves this build and no other. Asked before the phone goes back to a build it had before a newer one: a release that
- * was taken back says yes every time, the old web server in its last seconds beside the new one does not.
+ * was taken back names it every time, while the old web server in its last seconds beside the new one answers only some of the questions.
+ * An answer that names another build ends it; one that does not come is asked for again.
  */
 async function bmsServedAlone() {
-  for (let i = 0; i < BMS_BACK_ASKS; i++) {
+  let named = 0;
+  for (let i = 0; i < BMS_BACK_TRIES; i++) {
     if (i > 0) await bmsPause(BMS_BACK_AGAIN_MS);
-    const answer = await bmsFetch('/app-build.json', BMS_CONFIG_MS, { cache: 'no-store' });
-    if ((await answer.json()).build !== BMS_BUILD) return false;
+    let build;
+    try {
+      const answer = await bmsFetch('/app-build.json', BMS_CONFIG_MS, { cache: 'no-store' });
+      build = bmsKeepable(answer, '/app-build.json') ? (await answer.json()).build : undefined;
+    } catch (e) {
+      // Asked again.
+    }
+    if (typeof build !== 'string') continue;
+    if (build !== BMS_BUILD) return false;
+    named += 1;
+    if (named === BMS_BACK_ASKS) return true;
   }
-  return true;
+  return false;
 }
 
 // An update's install saves its build's files before it may take over (ADR-150 decision 2). Registered before workbox's own
@@ -279,18 +338,19 @@ self.addEventListener('install', (event) => {
     (async () => {
       const updating = Boolean(self.registration.active);
       const builds = (await bmsStatus(BMS_BUILDS_KEY)) || [];
-      const active = await bmsStatus(BMS_ACTIVE_KEY);
       const ready = (await bmsStatus(BMS_READY_KEY)) || {};
       const before = [...builds.slice(0, -1), ready.previous, ...(ready.older || [])];
-      const goingBack = updating && before.includes(BMS_BUILD) && (!active || active.build !== BMS_BUILD);
+      const goingBack = updating && before.includes(BMS_BUILD) && (await bmsBuildOf(self.registration.active)) !== BMS_BUILD;
       if (goingBack && !(await bmsServedAlone())) throw new Error('an earlier build, and the server names another one too; the build on the phone stays');
       // Before its cache is made, so the worker in charge never finds a cache of a build it does not know.
-      await bmsNoteNewest(builds);
+      let made = null;
+      const room = () => (made = made || bmsMakeRoom());
+      await bmsNoteNewest(builds, room);
       const must = updating ? BMS_NEEDED : BMS_NEEDED.slice(0, BMS_FILES.shell.length);
       // A second round only when files went missing under it: a worker from before #1541 may remove this cache when the network comes back.
       for (let round = 0; round < 2; round++) {
         const cache = await caches.open(BMS_OWN);
-        const [page, missing] = await Promise.all([bmsEnsureShell(cache, BMS_SHELL_TRIES), bmsSaveInto(cache, BMS_NEEDED, bmsPacks(!updating))]);
+        const [page, missing] = await Promise.all([bmsEnsureShell(cache, BMS_SHELL_TRIES, room), bmsSaveInto(cache, BMS_NEEDED, bmsPacks(!updating), room)]);
         if (await bmsComplete(must)) return;
         if (!page || missing > 0) break;
       }
@@ -399,15 +459,16 @@ let bmsSaving = null;
 function bmsSaveForOffline(pageFromNetwork = false) {
   if (bmsSaving) return bmsSaving;
   bmsSaving = (async () => {
-    await bmsPutStatus(BMS_ACTIVE_KEY, { build: BMS_BUILD });
+    const noteActive = () => bmsPutStatus(BMS_ACTIVE_KEY, { build: BMS_BUILD }).then(() => true, () => false);
+    const noted = await noteActive();
     const cache = await caches.open(BMS_OWN);
-    if (!(await bmsEnsureShell(cache, 1))) {
+    if (!(await bmsEnsureShell(cache, 2))) {
       // No network, or the server serves another build: then a newer worker is what the phone needs now.
       self.registration.update().catch(() => {});
       return false;
     }
     const missing = await bmsSaveInto(cache, BMS_NEEDED, bmsPacks(pageFromNetwork));
-    await bmsSaveInto(cache, BMS_OPTIONAL);
+    await bmsSaveInto(cache, BMS_OPTIONAL, []);
     const ready = await bmsStatus(BMS_READY_KEY);
     // The caches first and the builds noted after them: a build is noted before its cache is made, so none is found here unknown.
     const names = await caches.keys();
@@ -420,6 +481,8 @@ function bmsSaveForOffline(pageFromNetwork = false) {
     for (const name of names) {
       if (name.startsWith(BMS_ASSETS) && !keep.has(name.slice(BMS_ASSETS.length))) await caches.delete(name);
     }
+    // A full phone refused the note at first; the tidying above may have made room for it.
+    if (!noted && !(await noteActive())) return false;
     if (missing > 0) return false;
     const savedAt = ready && ready.build === BMS_BUILD ? ready.savedAt : new Date().toISOString();
     // Every build this phone had before, newest first, so a page that slept through several releases still knows itself as old (#1519).
@@ -474,7 +537,10 @@ async function bmsAsset(request) {
   const response = await fetch(request);
   if (own && path.startsWith('/assets/') && bmsKeepable(response, path)) {
     const copy = response.clone();
-    own.put(request, copy).catch(() => {});
+    // A file staff screens need is kept only when it is the one the build made; a later save counts what is here as saved.
+    const file = BMS_NEEDED.find((needed) => needed.path === path) || { path };
+    const keep = async () => (await bmsIsFile(file, await copy.clone().arrayBuffer())) && own.put(request, copy);
+    keep().catch(() => {});
   }
   return response;
 }

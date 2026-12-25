@@ -33,6 +33,8 @@ if (worker) {
   if (checks.length !== needed.length) problems.push('the worker has not one checksum for each needed file');
   let next = 0;
   for (const [name, , from, count] of packs) {
+    // The host deletes these after a day by this name (keep-assets in deploy/compose*.yml).
+    if (!/^assets\/offline-pack-[0-9a-f]{16}\.js$/.test(name)) problems.push(`${name} is not named assets/offline-pack-<hash>.js`);
     const held = JSON.parse(readFileSync(new URL(name, dist), 'utf8'));
     if (from !== next || Object.keys(held).length !== count) problems.push(`${name} does not hold the files the worker expects`);
     for (let i = from; i < from + count; i++) {
@@ -64,7 +66,7 @@ const missing = pictures.filter((name) => !files.optional.some((n) => n.startsWi
 if (pictures.length === 0 || missing.length > 0) problems.push(`offline-files.json misses ${missing.length || 'every'} help picture(s): ${missing.join(', ')}`);
 const articles = new URL('../src/help/articles/', import.meta.url);
 const title = /^title: (.+)$/m.exec(readFileSync(new URL('count-stock.md', articles), 'utf8'))?.[1] ?? '';
-const scripts = readdirSync(new URL('assets/', dist)).filter((n) => n.endsWith('.js') && !/^(pack|offline-worker)-/.test(n));
+const scripts = readdirSync(new URL('assets/', dist)).filter((n) => n.endsWith('.js') && !/^offline-(pack|worker)-/.test(n));
 const holding = scripts.filter((n) => readFileSync(new URL(`assets/${n}`, dist), 'utf8').includes(title));
 const listed = [...files.shell, ...files.required];
 if (title === '' || holding.length === 0 || !holding.every((n) => listed.includes(`assets/${n}`))) {

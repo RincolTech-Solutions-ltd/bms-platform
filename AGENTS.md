@@ -1486,10 +1486,10 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   a laptop); a pick adds the line, scrolls to it and focuses its quantity box. A new screen of this kind draws it too (ui-rules
   rule 36). Tests: `add-item-below.dom.test.tsx`, `layout/add-item-below.layout.test.ts`.
 - **Built (an update reaches a phone in seconds, and one release gives one switch, issue #1541, ADR-150 decisions 10 to 13, ADR-088 decision 8):**
-  no migration, no API change. The build writes the needed files also as about seven packs (`assets/pack-<hash>.js`, JSON) and the worker's code with its
+  no migration, no API change. The build writes the needed files also as about seven packs (`assets/offline-pack-<hash>.js`, JSON) and the worker's code with its
   build's list and checksums as `assets/offline-worker-<hash>.js`, the one script `sw.js` imports (`offlineFiles` in `frontend/vite.config.ts`).
   `public/offline-sw.js` copies, takes packs, then single files; an update cut short is kept; an earlier build comes back only when
-  `/app-build.json` names it six times. `workerTookOver` says nothing for the page's own build. `keep-assets` keeps a pack one day. A new script the
+  `/app-build.json` names it six times; only an install makes room on a full phone, and only after the workers in use said their build. `workerTookOver` says nothing for the page's own build. `keep-assets` keeps a pack one day. A new script the
   worker needs goes into `WORKER_SOURCES`, never into `importScripts`. Tests: `offline/offline-sw.test.ts`, `auto-update.dom.test.tsx`,
   `layout/switch-by-itself.sw.test.ts`, `scripts/check-help-precache.mjs`, `deploy/tests/keep-assets-test.sh`.
 - **Built (the installed app opens with the data off, issue #1053, ADR-150, FR-RET-110, NFR-OFF-01, NFR-OFF-12, for the pilot shop):** PWA

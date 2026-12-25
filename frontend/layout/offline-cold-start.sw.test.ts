@@ -128,7 +128,7 @@ describe('the installed app opened with the data off, through its real service w
     // The deploy: everything of the next build arrives but its Sell screen's file, which never does (the data goes off a few
     // seconds in, review of #1054). Only that file and the packs hang (one of them holds it, issue #1541), so the rest of the install ends.
     const sell = /^\/assets\/sale-[A-Za-z0-9_-]+-next\.js$/;
-    shop.hang = (p) => sell.test(p) || p.startsWith('/assets/pack-');
+    shop.hang = (p) => sell.test(p) || p.startsWith('/assets/offline-pack-');
     shop.root = DIST_NEXT;
     void page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r?.update())).catch(() => undefined);
     await page.waitForTimeout(5000);
@@ -166,7 +166,7 @@ describe('the installed app opened with the data off, through its real service w
     await page.getByText('A new version is ready. It starts when you are not busy.').waitFor({ timeout: 90_000 });
     await page.goto(`${shop.origin}/staff/more`);
     await page.getByText(/^Ready for offline: yes, saved today at \d\d:\d\d\.$/).waitFor({ timeout: 90_000 });
-    const packs = shop.served.filter((p) => p.startsWith('/assets/pack-')).length;
+    const packs = shop.served.filter((p) => p.startsWith('/assets/offline-pack-')).length;
     const single = shop.served.filter((p) => p.endsWith('-next.js')).length;
     await dataOff(context, shop);
     await coldOpen(page, 'Sell on the new build', () => page.goto(`${shop.origin}/staff/retail/sale`), worker);

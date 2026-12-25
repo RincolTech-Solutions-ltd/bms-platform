@@ -60,7 +60,7 @@ export function helpCorpus(): Plugin {
 // open on their phone (the platform console, the member area, the style guide), welcome but never what readiness waits for.
 //
 // Three things a release needs to reach a phone fast and once (issue #1541):
-// - the packs, `assets/pack-<hash>.js`: the text of every needed file by path, in about seven files instead of 350. They are JSON; the
+// - the packs, `assets/offline-pack-<hash>.js`: the text of every needed file by path, in about seven files instead of 350. They are JSON; the
 //   name ends in .js because that is what Cloudflare keeps at its edge by itself, and nothing ever runs one;
 // - the worker's own code with the list of its build in one file named by its content, `assets/offline-worker-<hash>.js`, so sw.js alone
 //   decides which build a worker is: two web containers answering during a release can no longer mix two builds into one worker;
@@ -142,7 +142,7 @@ export function offlineFiles(): Plugin {
           // The shell is a pack of its own: a first visit has its files already, from opening the page.
           if (size < PACK_CHARS && i !== shell.length - 1 && i !== needed.length - 1) continue;
           const source = JSON.stringify(Object.fromEntries(needed.slice(from, i + 1).map((n, k) => [`/${n}`, texts[from + k]])));
-          const fileName = `assets/pack-${sha(source, 16)}.js`;
+          const fileName = `assets/offline-pack-${sha(source, 16)}.js`;
           this.emitFile({ type: 'asset', fileName, source });
           packs.push([fileName, gzipSync(source).length, from, i + 1 - from]);
           from = i + 1;

@@ -192,7 +192,7 @@ that left the live build more than 14 days ago, then copies that build's `/asset
 `/workbox-*.js` without overwriting anything, refreshing the date of names it already holds. It has
 60 seconds before a deploy's switch (`BMS_KEEP_ASSETS_TIMEOUT`) and 20 before a rollback's. A
 failure or a timeout is a warning, never a failed deploy or rollback. The volume is not backed up; losing it costs
-a reload on an old copy, not data. A pack (`assets/pack-*`, the whole build again in a few files for an update, ADR-150 decision 10) is deleted after
+a reload on an old copy, not data. A pack (`assets/offline-pack-*`, the whole build again in a few files for an update, ADR-150 decision 10) is deleted after
 one day, whatever the setting: only the update to that build asks for it.
 
 Issue #1031 (ADR-088 amended, FR-RET-103) asked again for an old build's own screen files to stay servable for at least 7
