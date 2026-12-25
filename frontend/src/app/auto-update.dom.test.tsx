@@ -680,6 +680,51 @@ describe('opened or come back to, with a service worker (#1519)', () => {
     expect(screen.getByText(mod.NOTICE_WORDS)).toBeTruthy();
   });
 
+  // #1541: a release brought a second worker of the build the page had just opened, and the notice showed again for it.
+  /** The worker in charge says this build when it is asked; one from before #1541 (null) says nothing. */
+  const inCharge = (says: string | null) => Object.assign(window.navigator.serviceWorker.controller as object, {
+    postMessage: (asked: { type: string }, [port]: MessagePort[]) => void (asked.type === 'BMS_WHICH_BUILD' && says && port!.postMessage(says)),
+  });
+  /** The answer comes through a real message port, which the fake clock does not move. */
+  const answered = () => act(async () => {
+    vi.useRealTimers();
+    await new Promise((done) => setTimeout(done, 50));
+  });
+
+  it.each([
+    ['of the build on the page: nothing is said and nothing reloads', OLD, false],
+    ['of another build: the notice shows', NEW, true],
+  ])('a new worker %s', async (_, build, told) => {
+    const mod = await start();
+    inCharge(build);
+    document.dispatchEvent(new Event('pointerdown'));
+    void mod.workerTookOver();
+    await answered();
+    expect(screen.queryByText(mod.NOTICE_WORDS) !== null).toBe(told);
+    expect(mod.updater.ready).toBe(told);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('a worker from before that, which does not say its build, is a new version as before', async () => {
+    const mod = await start();
+    inCharge(null);
+    document.dispatchEvent(new Event('pointerdown'));
+    void mod.workerTookOver();
+    await pass(1_600);
+    expect(screen.getByText(mod.NOTICE_WORDS)).toBeTruthy();
+  });
+
+  it('the notice goes when the worker in charge is of the build on the page after all', async () => {
+    const mod = await start();
+    document.dispatchEvent(new Event('pointerdown'));
+    act(() => mod.updater.workerChanged());
+    expect(screen.getByText(mod.NOTICE_WORDS)).toBeTruthy();
+    inCharge(OLD);
+    void mod.workerTookOver();
+    await answered();
+    expect(screen.queryByText(mod.NOTICE_WORDS)).toBeNull();
+  });
+
   it('a clock that stood still with the page in sight (the camera, a photo picker) is no return: it only asks', async () => {
     const mod = await start();
     const update = vi.fn(async () => undefined);

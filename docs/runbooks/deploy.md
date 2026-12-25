@@ -223,7 +223,7 @@ Manual check after a deploy, from any machine (never needed for a normal deploy)
    `curl -s https://<platform host>/ | grep -o '/assets/index-[^"]*\.js'`.
 2. After the deploy, the same command shows a new name, and the old one still loads:
    `curl -sI https://<platform host>/assets/index-<old hash>.js` answers `200` with
-   `cache-control: public, max-age=31536000, immutable`.
+   `cache-control: public, max-age=31536000, immutable`. Only a pack (`assets/pack-*`) goes after a day (ADR-150 decision 10).
 3. `curl -sI https://<platform host>/` and `curl -sI https://<platform host>/sw.js` answer
    `cache-control: no-cache`.
 4. On the host, what is kept: `docker compose --project-name bms -f /opt/bms/compose.yml exec web du -sh /srv/previous`.

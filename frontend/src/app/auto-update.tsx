@@ -4,7 +4,7 @@ import { claimReload, loadFreshApp, loadOnTap, OFFLINE_MESSAGE, reloadClaimState
 import { pageHasWork, watchPageWork } from './page-work';
 import { hasUnsavedWork } from './unsaved-work';
 import { appKnownOffline } from '../offline/connectivity';
-import { replacedByWorker } from '../offline/readiness';
+import { buildInCharge, pageBuild, replacedByWorker } from '../offline/readiness';
 import { coverGone, coverStays } from './update-cover';
 
 // A phone on an old app updates by itself (#576, ADR-088), but never under the person's hands (#1031, ADR-088 amended).
@@ -68,9 +68,10 @@ export const NOTICE_UNREACHABLE_HINT = 'The new version did not load. Try again 
 /** A new version found this soon after the person came back, with nothing touched since, still applies as they come back. */
 export const RETURN_MS = 12_000;
 /**
- * The same with a service worker, also after an opening (#1519). There the new version first has to be saved on the phone: about 1.7 MB
- * in 370 files when every file changed, measured at 17 s on 4G and 46 s on 3G from the opening. A minute and a half covers both. On a
- * weaker link, or for somebody still reading after that, it waits for the next moment as before.
+ * The same with a service worker, also after an opening (#1519). There the new version first has to be saved on the phone: about 1.2 MB
+ * in some seven files when every file changed (#1541), seconds on 4G. File by file, when those cannot be had, it was 17 s on 4G and 46 s
+ * on 3G from the opening, so a minute and a half stays. On a weaker link, or for somebody still reading after that, it waits for the next
+ * moment as before.
  */
 export const ARRIVE_MS = 90_000;
 /** While that moment lasts and something short is on its way (a sale being sent at the start), it is tried again this soon. */
@@ -118,6 +119,8 @@ export interface UpdaterDeps {
   now: () => number;
   /** Shows the persistent "a new version is ready" notice, the moment a new worker has taken over. */
   notify: () => void;
+  /** Takes that notice away: the worker in charge is of this page's own build after all. */
+  forget?: () => void;
   /** (Re)starts the idle clock: `fn` runs once `ms` pass with no further call to this (a touch, a key or a scroll resets it). */
   armIdleTimer: (fn: () => void, ms: number) => void;
 }
@@ -292,6 +295,12 @@ export function createUpdater(deps: UpdaterDeps) {
       if (now && trySoon() === 'applied') return;
       deps.notify();
       if (!now) deps.armIdleTimer(trySoon, IDLE_MS);
+    },
+    /** The worker in charge is of the build this page already runs (#1541): nothing is ready any more, and nothing is said. */
+    sameBuild() {
+      if (!ready || applying) return;
+      ready = false;
+      deps.forget?.();
     },
     /** The tab is shown again after `away` ms: a check, and a safe moment. */
     shownAgain(away: number) {
@@ -472,6 +481,7 @@ export const updater = createUpdater({
   // A preload-error notice already up falls back to this one (review of #1031): without it, a worker taking over while a
   // screen could not open (something unsaved) would never be announced at all, since nothing else revisits that state.
   notify: () => shown.kind !== 'forced' && show({ kind: 'notice' }),
+  forget: () => shown.kind === 'notice' && show({ kind: 'none' }),
   armIdleTimer: (fn, ms) => {
     if (idleHandle !== undefined) clearTimeout(idleHandle);
     idleHandle = setTimeout(fn, ms);
@@ -540,6 +550,16 @@ export function setWorkerRegistration(reg: ServiceWorkerRegistration | undefined
 /** How often the page notes that it is awake, and how long its clock must have stood still for that to be a return. */
 const AWAKE_EVERY_MS = 10_000;
 const SLEPT_MS = 60_000;
+
+/**
+ * A new worker has taken over. Only one of another build than this page's is a new version (#1541): a release can bring a second worker of
+ * the same build, and a notice for it would ask the person to update to what is on the screen.
+ */
+export async function workerTookOver(): Promise<void> {
+  const own = pageBuild();
+  if (own && (await buildInCharge()) === own) updater.sameBuild();
+  else updater.workerChanged();
+}
 
 async function lookForTakeover(): Promise<void> {
   if (!updater.ready && (await replacedByWorker())) updater.workerChanged();

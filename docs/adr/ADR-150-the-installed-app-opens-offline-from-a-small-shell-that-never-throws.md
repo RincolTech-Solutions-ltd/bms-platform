@@ -9,6 +9,10 @@ amends how ADR-009 and ADR-050's generated service worker caches the build and h
 Keeps ADR-088 (safe updates), ADR-078 (previous builds' files), ADR-067, ADR-116, ADR-133 and ADR-146 unchanged. No migration,
 no endpoint, no permission.
 
+**Amended by issue #1541 (25 Dec 2026):** decisions 10 to 13 below are added, and with them decision 1 no longer holds as written: the
+precache holds no file of a build, `offline-build.js` is gone, and an update takes its files from packs. Decision 2's rule, that a build takes
+over only when it is whole, is unchanged and now checked by content. Decision 3's rule is unchanged; the code broke it for an update cut short.
+
 ## Context
 
 ADR-146 made every request carry a deadline and the start-up open the saved profile, and proved it in a real browser, but the
@@ -114,6 +118,48 @@ Three ways were weighed:
    precache holds the shell and nothing else of `assets/` or `help/`, that `sw.js` imports `offline-sw.js` and registers no
    `NavigationRoute`, and that `offline-files.json` names only files of the build, every help picture and the articles' script.
 
+10. **An update comes in packs (added by #1541).** Measured on staging, 25 Dec: a new version took 75 seconds to save. It was 348 files, 4 at a
+    time, a round trip each, and the first phone after a release finds none of them at Cloudflare's edge.
+    - The build also writes the text of every needed file into `assets/pack-<hash>.js`, JSON of text by path, a new one every 600,000
+      characters: seven packs today, the first the shell alone. The name ends in `.js` because Cloudflare keeps that at its edge by itself and
+      not `.json`; nothing runs a pack.
+    - The worker first copies what another build's cache holds, then takes packs, three at a time, then fetches by itself, 12 at a time, what
+      is still missing. A pack that is not there, is the page answered in its place, is cut off, or has not begun to answer in 10 seconds costs
+      only the way it was before.
+    - A pack is taken only when it costs at most 1.5 times the data of the files the phone misses from it, headers counted. A phone that
+      has most files fetches the few others.
+    - An install waits for the needed files only. The fonts, the pictures and the areas staff never open follow once the build is in charge.
+
+    | An update in which every file changed (one build, 348 files) | Questions | Data, gzipped | Time |
+    |---|---|---|---|
+    | Before: file by file, 4 at a time | 348 | 1.41 MB and headers | 60 s with none at the edge, 12 s with all (measured from a computer on a good line) |
+    | Only more at a time, 32 | 348 | the same | 8 to 10 s with none at the edge (scaled up from 64 files, measured in 1.8 s), 2.4 s with all (measured) |
+    | Packs | 7 | 1.23 MB | 3 rounds and 1.23 MB: about 3 s with none at the edge at the same speed (calculated) |
+
+    More at a time alone is most of the gain on a good line, and is what the fallback now does. The packs are chosen because they cost the
+    phone 13% less data and no headers, ask the web server on its small computer 7 questions and not 348 for each address a business has,
+    and need the fewest round trips where a round trip is long.
+    **Not renaming unchanged files was weighed and left out.** Between two releases of 25 Dec that differ in five files of the source, 330 of 348
+    names changed. With the names taken out of the comparison 249 files still differed, because the bundler gives the shared
+    functions new short names whenever one is added. Those 249 are 1.23 MB gzipped, as much as the packs, so stable names would save nothing
+    until those short names were stable too.
+11. **One worker is one build.** `sw.js` imported `offline-build.js`, `offline-sw.js` and `push-sw.js` by fixed names. While a release switches, the
+    old and the new web container both answer (ADR-083), so a phone could get the old `sw.js` with the new `offline-build.js`: a worker of the new
+    build, which took over; the next check then found the new `sw.js` and installed a second worker of the same build, with a second notice. This
+    is worked out from how a browser compares a worker's scripts and fits what was seen, a second worker 5 seconds after the switch; it was not
+    caught in the act.
+    Cloudflare is not the cause: it asks the server each time (`REVALIDATED`). Now `sw.js` imports one script of ours, `assets/offline-worker-<hash>.js`,
+    which holds the code and the whole list of the build, and both containers serve every file under `/assets/`. The page is asked for up to six
+    times, 1.5 seconds apart, while the server answers with another build's.
+    The old container can also answer the check that follows a switch, and its `sw.js` looks like a release taken back. So a worker of a build
+    the phone had before a newer one asks `/app-build.json` six times in five seconds, and installs only when every answer names it.
+12. **A visit cut short goes on.** The worker in charge noted its own build as the newest each time the app opened, and so took the files of the update
+    that was still installing for older ones and deleted them: every visit began from nothing. A build is now noted only when it installs,
+    before its cache is made. An install also looks at its cache once more at the end, and saves again what a worker from before this change took.
+13. **Checked by content.** The worker knows the start of the SHA-256 of every needed file and keeps none that differs, from a pack, from the
+    network or from another build's cache. On a full phone it gives up the files of a build that is neither in charge nor installing, then
+    stops asking for more; the build in charge is never touched.
+
 ## Consequences
 
 **Better:** an update copies the unchanged files from the build before and fetches only what changed, and the first install no
@@ -130,6 +176,12 @@ the background, and More says no meanwhile. Each of the two builds kept has a fu
 How do I...? pictures are saved with the build rather than in the precache. The worker carries code of ours (`offline-sw.js`)
 beside the generated code, which a workbox upgrade must keep working with (the precache cache name prefix `workbox-precache` and
 the revision query on `index.html`, read only for a first install's shell).
+
+**Since #1541, better:** the first phone after a release asks 7 questions and not 348; the second notice for one build is gone; six short visits add up.
+**Worse:** a release that was really taken back reaches a phone five seconds later, and a phone that asks in the seconds in which both
+containers answer gets it only at its next check. A cut-off visit loses the packs on their way, up to three. Each web image is 4.2 MB larger; on
+the host a pack is kept one day and not 14 (`keep-assets`). A proxy that rewrote scripts on the way would keep every update out, since no
+checksum would match: turn on no such setting at Cloudflare for `/assets/`.
 
 **Watch for:** a phone that refuses persistent storage and evicts often (the worker's own page then shows, and the app comes
 back with the next online start); a browser without `indexedDB.databases()` (the worker's page then says nothing is saved

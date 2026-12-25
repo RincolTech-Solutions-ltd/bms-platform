@@ -398,7 +398,8 @@ services:
           ''|*[!0-9]*) echo "BMS_KEEP_ASSETS_DAYS is not a whole number of days: '$${KEEP_DAYS}'" >&2; exit 1 ;;
         esac
         # Prune first, so the copy never raises the peak; -mmin, since -mtime +14 means 15 whole days.
-        find /previous -type f \( -name '*.part' -o -mmin +$$(( KEEP_DAYS * 1440 )) \) -delete
+        # A pack holds a whole build again and only the update to that build takes it (ADR-150), so it goes after a day.
+        find /previous -type f \( -name '*.part' -o -name 'pack-*' -mmin +1440 -o -mmin +$$(( KEEP_DAYS * 1440 )) \) -delete
         find /previous -mindepth 1 -type d -empty -delete
         cd /srv
         { find assets -type f; find . -maxdepth 1 -type f -name 'workbox-*.js' | sed 's|^\./||'; } |

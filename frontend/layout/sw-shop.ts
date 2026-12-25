@@ -82,6 +82,8 @@ export interface Shop {
   nextWorker: string;
   /** The build served now; a deploy switches it. Hashed files of the other build stay servable (ADR-078). */
   root: string;
+  /** Paths that the web container of the other build answers: a release while both run (ADR-083). Files under /assets/ come from either. */
+  other: (path: string) => boolean;
   /** A server in the middle of a release: it names the new build and still answers with the old page (issue #1425). */
   oldPage: boolean;
   /** Refreshes sent with a cookie that was already used: a real server ends the session on one (ADR-014). */
@@ -99,7 +101,7 @@ export async function openShop(dropOnce: (path: string) => boolean = () => false
   const served: string[] = [];
   const dropped = new Set<string>();
   let session = 0;
-  const shop: Pick<Shop, 'hang' | 'slow' | 'nextWorker' | 'root' | 'oldPage' | 'reused' | 'link'> = { hang: (_path: string) => false, slow: (_path: string) => 0, nextWorker: '', root: DIST, oldPage: false, reused: 0, link: null };
+  const shop: Pick<Shop, 'hang' | 'slow' | 'nextWorker' | 'root' | 'other' | 'oldPage' | 'reused' | 'link'> = { hang: (_path: string) => false, slow: (_path: string) => 0, nextWorker: '', root: DIST, other: (_path: string) => false, oldPage: false, reused: 0, link: null };
   // One link for the whole phone: answers wait their turn for its speed, as page, worker and install do on a real one. Done here and
   // not in the browser, whose own throttling leaves the service worker's requests out.
   let free = 0;
@@ -155,7 +157,8 @@ export async function openShop(dropOnce: (path: string) => boolean = () => false
       const file = normalize(join(root, path));
       return file.startsWith(root) && existsSync(file) && statSync(file).isFile() ? file : null;
     };
-    const file = at(shop.root);
+    const root = shop.other(path) ? (shop.root === DIST ? DIST_NEXT : DIST) : shop.root;
+    const file = at(root);
     if (path.startsWith('/assets/') || /^\/workbox-[^/]*\.js$/.test(path)) {
       // The previous build's hashed files stay servable after a deploy (ADR-078, try_files {path} /previous{path}).
       const found = file ?? at(shop.root === DIST ? DIST_NEXT : DIST);
@@ -163,7 +166,7 @@ export async function openShop(dropOnce: (path: string) => boolean = () => false
       else send(res, 404, 'text/plain', 'no-store', '404 Not Found');
       return;
     }
-    const pages = shop.oldPage ? DIST : shop.root;
+    const pages = shop.oldPage ? DIST : root;
     const target = file && path !== '/index.html' ? file : join(pages, 'index.html');
     const body = path === '/sw.js' && shop.nextWorker ? `${readFileSync(target, 'utf8')}\n${shop.nextWorker}\n` : readFileSync(target);
     send(res, 200, TYPES[extname(target)] ?? 'application/octet-stream', 'no-cache', body);

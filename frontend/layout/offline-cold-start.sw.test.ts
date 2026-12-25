@@ -126,9 +126,9 @@ describe('the installed app opened with the data off, through its real service w
     const { context, page } = await newPhone(browser);
     const worker = await firstOnlineVisit(page, shop);
     // The deploy: everything of the next build arrives but its Sell screen's file, which never does (the data goes off a few
-    // seconds in, review of #1054). Only that file hangs, so the rest of the install, workbox's own precache included, ends.
+    // seconds in, review of #1054). Only that file and the packs hang (one of them holds it, issue #1541), so the rest of the install ends.
     const sell = /^\/assets\/sale-[A-Za-z0-9_-]+-next\.js$/;
-    shop.hang = (p) => sell.test(p);
+    shop.hang = (p) => sell.test(p) || p.startsWith('/assets/pack-');
     shop.root = DIST_NEXT;
     void page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r?.update())).catch(() => undefined);
     await page.waitForTimeout(5000);
@@ -166,13 +166,14 @@ describe('the installed app opened with the data off, through its real service w
     await page.getByText('A new version is ready. It starts when you are not busy.').waitFor({ timeout: 90_000 });
     await page.goto(`${shop.origin}/staff/more`);
     await page.getByText(/^Ready for offline: yes, saved today at \d\d:\d\d\.$/).waitFor({ timeout: 90_000 });
-    const nextServed = shop.served.filter((p) => p.endsWith('-next.js')).length;
+    const packs = shop.served.filter((p) => p.startsWith('/assets/pack-')).length;
+    const single = shop.served.filter((p) => p.endsWith('-next.js')).length;
     await dataOff(context, shop);
     await coldOpen(page, 'Sell on the new build', () => page.goto(`${shop.origin}/staff/retail/sale`), worker);
     await page.getByRole('heading', { name: 'Sell', level: 1 }).waitFor({ timeout: OPEN_MS });
     const scripts = await page.evaluate(() => [...document.querySelectorAll('script[src]')].map((s) => s.getAttribute('src') ?? ''));
     expect(scripts.some((src) => src.endsWith('-next.js')), `the page runs the new build: ${scripts.join(', ')}`).toBe(true);
-    console.log(`a deploy with the network on: ${nextServed} files of the new build saved before it took over; Sell opened offline on it`);
+    console.log(`a deploy with the network on: ${packs} packs and ${single} single files fetched since the first visit; Sell opened offline on it`);
     await context.close();
   });
 
@@ -185,7 +186,7 @@ describe('the installed app opened with the data off, through its real service w
     // Somebody is at work: an app opened and not touched would start the new version by itself (issue #1519).
     await page.mouse.click(5, 300);
     // A deploy: the next build's worker installs and takes over, and the app says a new version is ready (ADR-088).
-    shop.nextWorker = '// the next build (issue #1053 test)';
+    shop.root = DIST_NEXT;
     await page.evaluate(async () => {
       await (await navigator.serviceWorker.getRegistration())?.update();
     });

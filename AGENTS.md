@@ -1485,13 +1485,18 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   line of every screen with an item search above its lines and open that screen's own picker (full screen on a phone, a card on
   a laptop); a pick adds the line, scrolls to it and focuses its quantity box. A new screen of this kind draws it too (ui-rules
   rule 36). Tests: `add-item-below.dom.test.tsx`, `layout/add-item-below.layout.test.ts`.
+- **Built (an update reaches a phone in seconds, and one release gives one switch, issue #1541, ADR-150 decisions 10 to 13, ADR-088 decision 8):**
+  no migration, no API change. The build writes the needed files also as about seven packs (`assets/pack-<hash>.js`, JSON) and the worker's code with its
+  build's list and checksums as `assets/offline-worker-<hash>.js`, the one script `sw.js` imports (`offlineFiles` in `frontend/vite.config.ts`).
+  `public/offline-sw.js` copies, takes packs, then single files; an update cut short is kept; an earlier build comes back only when
+  `/app-build.json` names it six times. `workerTookOver` says nothing for the page's own build. `keep-assets` keeps a pack one day. A new script the
+  worker needs goes into `WORKER_SOURCES`, never into `importScripts`. Tests: `offline/offline-sw.test.ts`, `auto-update.dom.test.tsx`,
+  `layout/switch-by-itself.sw.test.ts`, `scripts/check-help-precache.mjs`, `deploy/tests/keep-assets-test.sh`.
 - **Built (the installed app opens with the data off, issue #1053, ADR-150, FR-RET-110, NFR-OFF-01, NFR-OFF-12, for the pilot shop):** PWA
-  only, no migration, no endpoint, no permission. The service worker precaches only the shell (the `offlineFiles` plugin in
-  `frontend/vite.config.ts`: index.html, the entry scripts with their static imports and CSS, icons, the worker's scripts and
-  `offline-files.json`); every other script, style, font and help picture is listed in `offline-files.json` and kept in the
-  build's own cache `bms-assets-<build>` by `frontend/public/offline-sw.js` (imported after `offline-build.js`, which names the
-  worker's build, and before workbox's own routes): an update saves them in its install and fails rather than take over half
-  saved, a first install saves them in the background, any start online repairs a cleared cache; two builds kept. Workbox's `NavigationRoute` is off: `offline-sw.js` answers every page with the precached shell,
+  only, no migration, no endpoint, no permission. Every script, style, font and help picture of a build, its page too, is listed in
+  `offline-files.json` (the `offlineFiles` plugin in `frontend/vite.config.ts`) and kept in the build's own cache `bms-assets-<build>` by
+  `frontend/public/offline-sw.js`, which runs before workbox's own routes: an update saves them in its install and fails rather than take over half
+  saved, a first install saves them in the background, any start online repairs a cleared cache; two builds kept. Workbox's `NavigationRoute` is off: `offline-sw.js` answers every page with the saved shell,
   else the network (6 s), else its own plain "No internet" page naming what IndexedDB holds, so a page never throws. More's You
   card says "Ready for offline: yes, saved today at 14:05." or no (`frontend/src/offline/ready.tsx`, ui-rules rule 37); installed,
   the app asks for persistent storage. The boot always ends: every route's `import()` goes through `screenFile` (15 s, then
@@ -2754,7 +2759,7 @@ Accepted (this list is the ADR index):
   change; rules (permissions, minimum profit, date rules, approvals) never change with it (migration `V159`)
 - ADR-149 Add an item right under the last line opens the same item picker (Accepted, #1048, pilot shop owner)
 - ADR-150 The installed app opens offline from a small shell that never throws (Accepted, #1053, pilot shop owner): the worker
-  precaches only the shell, saves the rest of the build listed in `offline-files.json` at run time (two builds, capped),
+  saves each build in a cache of its own at run time (two builds, capped), an update from a few packs (#1541),
   answers every page itself (shell, network, else its own plain page naming what is saved), and More says Ready for offline
   yes or no with the time; completes ADR-146's scope note (frontend `public/offline-sw.js`, `offline/ready.tsx`, no migration)
 - ADR-151 An item added offline has a temporary id the server resolves (Accepted, #1055, pilot shop owner): the phone keeps a new
