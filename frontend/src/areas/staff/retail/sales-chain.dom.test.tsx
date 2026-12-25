@@ -620,7 +620,7 @@ describe('the default chain, one level at a time', () => {
     }));
     show(<AllSales />);
     await openFilters();
-    const itemSearch = screen.getByLabelText('Item (type part of its name or code)');
+    const itemSearch = screen.getByLabelText('Item (start of a word in its name, or its code)');
     fireEvent.change(itemSearch, { target: { value: 'Cable' } });
     fireEvent.keyDown(itemSearch, { key: 'Enter' });
     // Waits for the resolved option itself, not just the select, since it is empty until the product search answers.
@@ -969,7 +969,7 @@ describe('All sales as bare lists, the full chain, filters out of the way (issue
     await openFilters();
     const filters = screen.getByRole('dialog', { name: 'Filter' });
     expect(within(filters).getByLabelText('Buyer, phone or sale number')).toBeTruthy();
-    expect(within(filters).getByLabelText('Item (type part of its name or code)')).toBeTruthy();
+    expect(within(filters).getByLabelText('Item (start of a word in its name, or its code)')).toBeTruthy();
     fireEvent.change(within(filters).getByLabelText('Paid by'), { target: { value: 'cash' } });
     await shutFilters();
     expect(await screen.findByText('Showing: Paid by Cash')).toBeTruthy();

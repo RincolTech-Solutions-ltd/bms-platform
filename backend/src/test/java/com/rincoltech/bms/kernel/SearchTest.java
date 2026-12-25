@@ -3,6 +3,10 @@ package com.rincoltech.bms.kernel;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
 /** The parsing and cursor rules of the shared search helper (ADR-039); the SQL is proved in SearchLendingIT and SearchRetailIT. */
@@ -206,6 +210,70 @@ class SearchTest {
         assertThatThrownBy(() -> Search.unwrap(kato, Cursor.encode("\u0001x~M000007")))
                 .isInstanceOf(ApiException.class);
         assertThatThrownBy(() -> Search.unwrap(kato, "!!not base64!!")).isInstanceOf(ApiException.class);
+    }
+
+    static final Search.Fields ITEMS =
+            Search.Fields.of().names("p.description", "c.name").codes("p.code").wordStart();
+
+    /** Issue #1548: a space of any kind is a space, and a loose accent joins its letter, as in the browser. */
+    @Test
+    void textIsSplitAndComposedAsTheBrowserDoes() {
+        assertThat(Search.parse("\u00a0 \ufeff")).isNull();
+        assertThat(Search.parse("led\u00a0bulb\u2003e").words()).containsExactly("led", "bulb", "e");
+        assertThat(Search.parse("cafe\u0301").words()).containsExactly("caf\u00e9");
+    }
+
+    @Test
+    void anItemWordIsAPatternAtTheStartOfAWordWithItsOwnCharactersEscaped() {
+        Search.Match m = Search.parse("a.b*c (50%) \\d").match(ITEMS);
+        assertThat(m.params())
+                .containsEntry("iw0", "(^|[^[:alnum:]])a\\.b\\*c")
+                .containsEntry("iw1", "(^|[^[:alnum:]])\\(50%\\)")
+                .containsEntry("iw2", "(^|[^[:alnum:]])\\\\d")
+                .containsEntry("icode", "a.b*c (50%) \\d")
+                .containsEntry("ifirst", "a.b*c");
+        // the typed text is only ever a parameter
+        assertThat(m.where() + m.rank()).doesNotContain("a.b").doesNotContain("50%");
+    }
+
+    @Test
+    void theStartOfAnItemCodeCountsOnlyForATextWithADigitOrADash() {
+        assertThat(Search.parse("bln").match(ITEMS).where()).doesNotContain("starts_with");
+        assertThat(Search.parse("bln-").match(ITEMS).where()).contains("starts_with");
+        assertThat(Search.parse("aa1").match(ITEMS).where()).contains("starts_with");
+    }
+
+    /** The other lists look at six words; an item search looks at the first twelve different ones, as the phone does. */
+    @Test
+    void anItemSearchUsesTheFirstTwelveDifferentWords() {
+        Search.Query q = Search.parse("a A b B caf\u00e9 CAFE d e f g h i j k l m n o p");
+        assertThat(q.itemWords()).containsExactly("a", "b", "caf\u00e9", "d", "e", "f", "g", "h", "i", "j", "k", "l");
+        assertThat(q.match(ITEMS).params()).containsKey("iw11").doesNotContainKey("iw12");
+        assertThat(q.match(ITEMS).params().get("icode")).asString().endsWith("n o p");
+        assertThat(q.fingerprint()).isNotEqualTo(Search.parse("a b c").fingerprint());
+    }
+
+    /** Words are told apart by the folding of the database (bms_fold), whose table is read out of the migration. */
+    @Test
+    void theFoldingTableIsTheOneOfTheDatabase() throws Exception {
+        String sql = Files.readString(Path.of("src/main/resources/db/migration/V40__search_helpers.sql"));
+        Matcher table =
+                Pattern.compile("U&'((?:\\\\[0-9A-F]{4}){20,})',\\s+'([a-z]+)'").matcher(sql);
+        assertThat(table.find()).isTrue();
+        StringBuilder from = new StringBuilder();
+        for (String hex : table.group(1).substring(1).split("\\\\")) {
+            from.append((char) Integer.parseInt(hex, 16));
+        }
+        assertThat(Search.FOLD_FROM).isEqualTo(from.toString());
+        assertThat(Search.FOLD_TO).isEqualTo(table.group(2)).hasSameSizeAs(Search.FOLD_FROM);
+        assertThat(Search.fold("Stra\u00dfe C\u0152UR \u0141\u00d3D\u0179")).isEqualTo("strasse coeur lodz");
+    }
+
+    @Test
+    void anItemSearchNeedsANameFirstAndTakesNoPhone() {
+        assertThatThrownBy(() -> Search.Fields.of().codes("p.code").wordStart())
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(NAME_AND_PHONE::wordStart).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

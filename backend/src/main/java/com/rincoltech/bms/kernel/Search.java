@@ -5,6 +5,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
@@ -43,6 +44,10 @@ import org.springframework.jdbc.core.RowMapper;
  *       orders by rank first and then by its usual key, and the cursor carries the rank and a
  *       fingerprint of the text ({@link #wrap}, {@link #unwrap}).
  * </ul>
+ *
+ * <p>Items are the exception: their columns are marked {@link Fields#wordStart} and follow the rule of the phone's own item
+ * search instead (issue #1548, {@code frontend/src/app/ui/itemFilter.ts}). One file of cases,
+ * {@code frontend/src/app/ui/itemFilter.cases.json}, is run against both.
  */
 public final class Search {
 
@@ -52,10 +57,32 @@ public final class Search {
     /** Terms beyond this many are ignored. */
     public static final int MAX_TERMS = 6;
 
+    /**
+     * An item search looks at this many different words, the first ones, and ignores the rest (review of issue #1548): each is a
+     * pattern asked of every item, and PostgreSQL keeps only 32 of them ready. {@code itemFilter.ts} has the same number.
+     */
+    public static final int MAX_ITEM_WORDS = 12;
+
     /** A digit run shorter than this, as typed, is not treated as a phone number. */
     public static final int MIN_PHONE_DIGITS = 4;
 
-    private static final Pattern WHITE_SPACE = Pattern.compile("\\s+");
+    /** Every space the browser counts as one ({@code \s} there), so both sides split a text into the same words. */
+    private static final Pattern WHITE_SPACE = Pattern.compile("[\\s\\p{Z}\\x{FEFF}]+");
+
+    /** A digit or a dash: a typed item text with one looks like a code (issue #1546). */
+    private static final Pattern CODE_LIKE = Pattern.compile("[\\p{N}-]");
+
+    /** The table of {@code bms_fold} (migration V40; a test compares them), to tell which typed words are the same word. */
+    static final String FOLD_FROM = "àÀáÁâÂãÃäÄåÅāĀăĂąĄçÇćĆčČďĎđĐèÈéÉêÊëËēĒėĖęĘěĚğĞìÌíÍîÎïÏīĪįĮıIłŁľĽñÑńŃňŇ"
+            + "òÒóÓôÔõÕöÖøØōŌőŐŕŔřŘśŚšŠşŞșȘťŤţŢțȚùÙúÚûÛüÜūŪůŮűŰųŲýÝÿŸźŹżŻžŽ";
+
+    static final String FOLD_TO = "aaaaaaaaaaaaaaaaaaccccccddddeeeeeeeeeeeeeeeeggiiiiiiiiiiiiiillllnnnnnn"
+            + "oooooooooooooooorrrrssssssssttttttuuuuuuuuuuuuuuuuyyyyzzzzzz";
+
+    /** What stands before a word: the start of the text, or a character that is neither a letter nor a digit. */
+    private static final String WORD_START = "(^|[^[:alnum:]])";
+
+    private static final Pattern REGEX_META = Pattern.compile("[\\\\.\\[\\](){}*+?^$|]");
     private static final Pattern PHONE_LIKE = Pattern.compile("^\\+?[0-9\\s().-]+$");
     private static final Pattern NOT_DIGIT = Pattern.compile("\\D");
 
@@ -66,21 +93,19 @@ public final class Search {
         if (raw == null) {
             return null;
         }
-        String text = raw.strip();
+        // A letter typed with a combining accent is made one letter, as the browser does and as bms_fold needs.
+        String composed = Normalizer.normalize(raw, Normalizer.Form.NFC);
+        String text = WHITE_SPACE.matcher(composed).replaceAll(" ").strip();
         if (text.length() > MAX_LENGTH) {
             text = text.substring(0, MAX_LENGTH);
         }
         if (text.isEmpty()) {
             return null;
         }
-        List<String> terms = new ArrayList<>();
-        for (String term : WHITE_SPACE.split(text)) {
-            if (!term.isEmpty() && terms.size() < MAX_TERMS) {
-                terms.add(term);
-            }
-        }
+        List<String> words = List.of(text.strip().split(" "));
+        List<String> terms = words.subList(0, Math.min(words.size(), MAX_TERMS));
         PhoneKey whole = terms.size() > 1 ? phoneKey(text) : null;
-        return new Query(List.copyOf(terms), whole);
+        return new Query(terms, whole, words);
     }
 
     /**
@@ -115,19 +140,44 @@ public final class Search {
         return new PhoneKey(typed, rest);
     }
 
+    /** The text as {@code bms_fold} folds it: ligatures spelled out, Latin accents removed, lower case. */
+    static String fold(String text) {
+        String spelled = text.replace("\u00df", "ss")
+                .replace("\u1e9e", "ss")
+                .replace("\u00e6", "ae")
+                .replace("\u00c6", "ae")
+                .replace("\u0153", "oe")
+                .replace("\u0152", "oe");
+        StringBuilder out = new StringBuilder(spelled.length());
+        for (char c : spelled.toCharArray()) {
+            int at = FOLD_FROM.indexOf(c);
+            out.append(at < 0 ? c : FOLD_TO.charAt(at));
+        }
+        return out.toString().toLowerCase(Locale.ROOT);
+    }
+
     /** Escapes the LIKE metacharacters so the text matches literally. */
     static String escape(String text) {
         return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 
-    /** The search text, split into terms. {@code wholePhone} is the key of a multi-word phone-like text, or null. */
-    public record Query(List<String> terms, PhoneKey wholePhone) {
+    /** Escapes the characters that mean something in a PostgreSQL regular expression, so the word matches literally. */
+    static String escapeRegex(String word) {
+        return REGEX_META.matcher(word).replaceAll("\\\\$0");
+    }
+
+    /**
+     * The search text, split into terms. {@code wholePhone} is the key of a multi-word phone-like text, or null.
+     * {@code words} are all its words, also those beyond {@link #MAX_TERMS}: an item search uses the first
+     * {@link #MAX_ITEM_WORDS} different ones, as the phone does.
+     */
+    public record Query(List<String> terms, PhoneKey wholePhone, List<String> words) {
 
         /** A short, stable fingerprint of the text, so a cursor can only be used with the search it came from. */
         public String fingerprint() {
             try {
                 byte[] hash = MessageDigest.getInstance("SHA-256")
-                        .digest(String.join(" ", terms).toLowerCase(Locale.ROOT).getBytes(StandardCharsets.UTF_8));
+                        .digest(String.join(" ", words).toLowerCase(Locale.ROOT).getBytes(StandardCharsets.UTF_8));
                 return HexFormat.of().formatHex(hash, 0, 6);
             } catch (NoSuchAlgorithmException e) {
                 throw new IllegalStateException(e);
@@ -136,6 +186,9 @@ public final class Search {
 
         /** The condition, the rank expression and their parameters for one entity's columns. */
         public Match match(Fields fields) {
+            if (fields.wordStart) {
+                return wordStartMatch(fields);
+            }
             Map<String, Object> params = new LinkedHashMap<>();
             List<String> all = new ArrayList<>();
             for (int i = 0; i < terms.size(); i++) {
@@ -158,6 +211,78 @@ public final class Search {
                         + "))";
             }
             return new Match("(" + where + ")", rank(fields, params), params);
+        }
+
+        /**
+         * The item rule (issue #1548), the same as {@code filterItems} on the phone. A word matches only at the start of a word of
+         * a name; a code matches when it equals the whole text or, when the text has a digit or a dash, starts with it. Rank 0: the
+         * whole code; 1: every word in the item's own names and the first name starts with the first word; 2: every word in
+         * its own names; 3: the start of a code; 4: found only with a secondary name.
+         */
+        private Match wordStartMatch(Fields fields) {
+            Map<String, Object> params = new LinkedHashMap<>();
+            String typed = String.join(" ", words);
+            params.put("icode", typed);
+            List<String> wholeCode = new ArrayList<>();
+            List<String> codeStart = new ArrayList<>();
+            List<Column> own = new ArrayList<>();
+            List<Column> others = new ArrayList<>();
+            for (Column c : fields.columns) {
+                if (c.code) {
+                    wholeCode.add(c.arm(foldedCode(c.sql) + " = bms_fold(:icode)"));
+                    codeStart.add(c.arm("starts_with(" + foldedCode(c.sql) + ", bms_fold(:icode))"));
+                } else {
+                    (c.secondary ? others : own).add(c);
+                }
+            }
+            List<String> inOwn = new ArrayList<>();
+            List<String> inAny = new ArrayList<>();
+            int i = 0;
+            for (String word : itemWords()) {
+                String name = "iw" + i++;
+                params.put(name, WORD_START + escapeRegex(word));
+                List<String> arms = wordArms(own, name);
+                inOwn.add(orFalse(arms));
+                arms.addAll(wordArms(others, name));
+                inAny.add(orFalse(arms));
+            }
+            String whole = orFalse(wholeCode);
+            String start = CODE_LIKE.matcher(typed).find() ? orFalse(codeStart) : "false";
+            Column first = own.getFirst();
+            params.put("ifirst", words.getFirst());
+            String firstName = first.arm("starts_with(" + foldedName(first.sql) + ", bms_fold(:ifirst))");
+            return new Match(
+                    "(" + whole + " OR " + start + " OR (" + String.join(" AND ", inAny) + "))",
+                    "CASE WHEN " + whole + " THEN 0 WHEN " + String.join(" AND ", inOwn) + " THEN CASE WHEN "
+                            + firstName + " THEN 1 ELSE 2 END WHEN " + start + " THEN 3 ELSE 4 END",
+                    params);
+        }
+
+        /** The first {@link #MAX_ITEM_WORDS} different words, compared folded, so "Led" and "LED" are one. */
+        List<String> itemWords() {
+            Map<String, String> different = new LinkedHashMap<>();
+            words.forEach(w -> different.putIfAbsent(fold(w), w));
+            return different.values().stream().limit(MAX_ITEM_WORDS).toList();
+        }
+
+        private static List<String> wordArms(List<Column> columns, String name) {
+            List<String> arms = new ArrayList<>();
+            for (Column c : columns) {
+                arms.add(c.arm(foldedName(c.sql) + " ~ bms_fold(:" + name + ")"));
+            }
+            return arms;
+        }
+
+        /** A name folded as the browser folds it: a letter kept with a combining accent is made one letter first. */
+        private static String foldedName(String sql) {
+            return "bms_fold(CASE WHEN octet_length(" + sql + ") = char_length(" + sql + ") THEN " + sql
+                    + " ELSE normalize(" + sql + ", NFC) END)";
+        }
+
+        /** A code folded, a run of spaces inside it made one; the table keeps none at its ends (migration V14). */
+        private static String foldedCode(String sql) {
+            return "CASE WHEN strpos(" + sql + ", '  ') > 0 THEN regexp_replace(bms_fold(" + sql
+                    + "), ' +', ' ', 'g') ELSE bms_fold(" + sql + ") END";
         }
 
         /**
@@ -241,15 +366,15 @@ public final class Search {
 
     /**
      * What to append to a query. {@code where} is a parenthesised boolean expression, {@code rank} an
-     * integer expression (0 to 3) to select as {@code search_rank} and to order by first.
+     * integer expression (0 to 4) to select as {@code search_rank} and to order by first.
      */
     public record Match(String where, String rank, Map<String, Object> params) {}
 
     /** A column reached through a foreign key: {@code fk IN (SELECT key FROM from WHERE <condition>)}. */
     private record Related(String fk, String from, String key) {}
 
-    /** One searched column: a SQL expression, whether it holds a phone number, an optional guard and an optional relation. */
-    private record Column(String sql, boolean phone, String guard, Related related, boolean secondary) {
+    /** One searched column: a SQL expression, whether it holds a phone number or a code, an optional guard and relation. */
+    private record Column(String sql, boolean phone, boolean code, String guard, Related related, boolean secondary) {
 
         /** The condition inside the relation (a subquery that runs once, not per row) and behind the guard. */
         String arm(String condition) {
@@ -262,8 +387,8 @@ public final class Search {
     }
 
     /**
-     * The columns of one entity: {@code names} and {@code codes} match as folded text (the split is
-     * documentation, both are substring and prefix matched), {@code phones} match as digits. A group
+     * The columns of one entity: {@code names} and {@code codes} match as folded text (both are
+     * substring and prefix matched, and told apart only by {@link #wordStart}), {@code phones} match as digits. A group
      * added with {@link #guarded} matches only where its guard is true, for columns the list does not
      * show and that need a permission of their own (a member's phone and national id on a loan list). A
      * group added with {@link #related} lives in another table, reached through a foreign key; its condition
@@ -274,27 +399,40 @@ public final class Search {
     public static final class Fields {
 
         private final List<Column> columns = new ArrayList<>();
+        private boolean wordStart;
 
         public static Fields of() {
             return new Fields();
         }
 
         public Fields names(String... sql) {
-            return add(false, sql);
+            return add(false, false, sql);
         }
 
         public Fields codes(String... sql) {
-            return add(false, sql);
+            return add(false, true, sql);
         }
 
         public Fields phones(String... sql) {
-            return add(true, sql);
+            return add(true, false, sql);
+        }
+
+        /**
+         * Matches these columns by the item rule (issue #1548): a word only at the start of a word of a name, a code only whole or,
+         * for a text with a digit or a dash, by its start. For lists of items; the first of {@link #names} is the item's name.
+         */
+        public Fields wordStart() {
+            if (hasPhone() || columns.isEmpty() || columns.getFirst().code) {
+                throw new IllegalArgumentException("An item search needs a name first and has no phone.");
+            }
+            wordStart = true;
+            return this;
         }
 
         /** Adds the columns of {@code inner}, each matching only where {@code guard} holds. */
         public Fields guarded(String guard, Fields inner) {
             for (Column c : inner.columns) {
-                columns.add(new Column(c.sql, c.phone, guard, c.related, c.secondary));
+                columns.add(new Column(c.sql, c.phone, c.code, guard, c.related, c.secondary));
             }
             return this;
         }
@@ -305,7 +443,7 @@ public final class Search {
          */
         public Fields related(String fk, String from, String key, Fields inner) {
             for (Column c : inner.columns) {
-                columns.add(new Column(c.sql, c.phone, c.guard, new Related(fk, from, key), c.secondary));
+                columns.add(new Column(c.sql, c.phone, c.code, c.guard, new Related(fk, from, key), c.secondary));
             }
             return this;
         }
@@ -317,7 +455,7 @@ public final class Search {
          */
         public Fields secondary(Fields inner) {
             for (Column c : inner.columns) {
-                columns.add(new Column(c.sql, c.phone, c.guard, c.related, true));
+                columns.add(new Column(c.sql, c.phone, c.code, c.guard, c.related, true));
             }
             return this;
         }
@@ -337,9 +475,9 @@ public final class Search {
             return columns.stream().anyMatch(c -> c.secondary);
         }
 
-        private Fields add(boolean phone, String... sql) {
+        private Fields add(boolean phone, boolean code, String... sql) {
             for (String s : sql) {
-                columns.add(new Column(s, phone, null, null, false));
+                columns.add(new Column(s, phone, code, null, null, false));
             }
             return this;
         }

@@ -118,6 +118,16 @@ The insights page and the platform sign-up form have no search box.
 | Scope | The condition is ANDed with the branch predicate and the other filters; RLS is untouched. |
 | Guarded columns | A member's phone and national id are matched on the loan, savings and investment lists only where the caller holds `lending.members.read` at the member's branch. The members list itself shows both masked, yet it matches them whole or in part for a caller who may read members: that is the same permission that opens the member, so a partial national id or phone is a way to find a member, not a way past a permission. It is noted here because a masked column that can be searched is still disclosure by search for anyone who lacks that permission, and there the search does not match it. |
 
+**Items are the exception (issue #1548, ADR-039 decision 10).** `/retail/products`, `/retail/stock`, `/retail/stock/all-branches`,
+the stock by location, the stock summary, the Exports of Items and Stock and the prices of a price list mark their columns
+`Fields.wordStart()` and follow the phone's `itemFilter.ts`: a word matches only at the start of a word of the name, the category or
+another name; the code matches whole or, for a text with a digit or a dash, by its start; the ranks are 0 the whole code, 1 the name
+starts with the first word, 2 its own name or category, 3 the start of a code, 4 another name. The first 12 different
+words count (`Search.MAX_ITEM_WORDS`, the same number in `itemFilter.ts`), compared folded, so "Led" and "LED" are one; the rest of the
+text is ignored on both sides. The last digits of a code alone ("0007" for BLN-0007) find nothing. ADR-039 names the few characters
+the two sides still treat differently.
+The cases both sides must pass are in `frontend/src/app/ui/itemFilter.cases.json`.
+
 What each endpoint matches:
 
 | Endpoint (param) | Name | Code, number, reference | Phone |
@@ -126,7 +136,8 @@ What each endpoint matches:
 | `GET /lending/loans` (`q`) | member name | loan number, member number; guarded: national id | guarded: member phone, second phone |
 | `GET /lending/savings-accounts` (`q`) | member name | account number, member number; guarded: national id | guarded: member phone, second phone |
 | `GET /lending/investments` (`q`) | member name | account number, member number; guarded: national id | guarded: member phone, second phone |
-| `GET /retail/products`, `/stock`, `/stock/all-branches` (`query`) | description, category name | code | none |
+| `GET /retail/products`, `/stock`, `/stock/all-branches` (`query`), item rule | description, category name, other names | code | none |
+| `GET /retail/price-lists/{id}/items` (`query`), item rule | description | code | none |
 | `GET /retail/customers` (`query`) | name | none | contact |
 | `GET /retail/sales` (`buyer`) | buyer name, linked credit buyer name | sale number | buyer contact, linked credit buyer contact |
 | `GET /retail/cash-parties` (`query`) | name | none | contact |
@@ -143,7 +154,7 @@ rows more than once per row.
 
 ## 4. Decisions, tests and what is left
 
-ADR-039 records the decisions. Tests: `SearchTest` (parsing, escaping, phone digits, cursor rules),
+ADR-039 records the decisions. Tests: `ItemSearchCasesIT` and `itemFilter.cases.test.ts` (the item rule, one file of cases for both sides), `SearchTest` (parsing, escaping, phone digits, cursor rules),
 `SearchLendingIT` and `SearchRetailIT` (phone formats, several terms, accents, literals, ranking and paging, scope,
 guarded columns, cursors tied to their text, the size of a busy tenant in `SearchScaleIT`), `useLiveSearch.test.tsx` (debounce, restart, trim,
 minimum length, paging reset, flush, clear, URL, status words, highlight, markup), `useLiveSearch.dom.test.tsx` (the hook in React: Escape, Enter, unmount clean-up, the URL mirror, a request that has moved on is aborted and its late answer never shown, the previous list stays) and `fold.test.ts` (the browser's folding table equals the one in V40).
