@@ -650,3 +650,8 @@
 .auth-more {
   margin-top: var(--space-5);
 }
+
+.auth-card summary {
+  padding-block: var(--space-3);
+  min-height: var(--tap);
+}

@@ -51,7 +51,7 @@ export function estimateWords(m: Pick<SmsMeasure, 'estimated_cost_minor' | 'curr
 
 export function MeasureView({ measure }: { measure: SmsMeasure }) {
   return (
-    <ul className="stack" aria-label="How it is sent">
+    <ul className="set-list stack" aria-label="How it is sent">
       <li>{encodingWords(measure.encoding)}</li>
       <li>
         {measure.units} characters: {messages(measure.segments)}
@@ -99,7 +99,7 @@ function Placeholders({ list, disabled, onInsert }: { list: SmsPlaceholder[]; di
   return (
     <div className="stack">
       <p className="field-hint">Tap one to put it in your words. It is filled in for each message:</p>
-      <ul className="stack sms-parts" aria-label="What is filled in">
+      <ul className="set-list stack sms-parts" aria-label="What is filled in">
         {list.map((p) => (
           <li key={p.name} className="cluster">
             <button type="button" className="btn-ghost btn-sm" disabled={disabled} onClick={() => onInsert(p.name)}>

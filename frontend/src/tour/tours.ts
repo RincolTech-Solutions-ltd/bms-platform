@@ -829,7 +829,7 @@ export const creditSalesPage: Tour = {
 
 export const setupPage: Tour = {
   id: 'page-setup',
-  version: 2,
+  version: 3,
   audience: isTenantAdmin,
   autoStart: false,
   page: '/staff/setup',

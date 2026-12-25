@@ -15,7 +15,7 @@ scrolled to the bottom when the page is longer than one screen.
 | File prefix | Screen |
 |---|---|
 | `00-landing-platform-host` | The platform host (`localhost`): Rincol Tech logo, console placeholder |
-| `01-landing` | The root route on a tenant host: brand mark, Staff sign-in and Member portal |
+| `01-landing` | The root route on a tenant host: brand mark, Staff sign-in and, for a lender, a quiet link to the member area |
 | `02-accept-invitation`, `02b-...-incomplete-link`, `02c-...-error`, `02d-...-done` | Accept an invitation: the form, a link without its token, a refused password, success |
 | `03-sign-in`, `03b-sign-in-error` | Staff sign-in and a wrong password |
 | `04-mfa-enrolment` | TOTP enrolment: steps, the setup key in a monospace box with Copy, the code field |
@@ -31,7 +31,7 @@ scrolled to the bottom when the page is longer than one screen.
 | `15-stocktake` | Stock-take count list |
 | `16-valuation` | Stock value table |
 | `17-profit` | Daily profit table |
-| `18-member-portal` | Member portal placeholder |
+| `18-member-portal` | The member area, not open yet |
 | `19-tenant-colour-...` | Retail home, sale and landing with a fabricated tenant colour (`#1E6B3A`) set on the set-up screen: the tenant colour replaces the Rincol blue |
 | `24-first-run-...` (issue #86) | The first run after an invitation at 390px: choose a password, the two-step offer ("Recommended, not required", Skip for now), the set-up with the QR code, a wrong code, the recovery codes |
 | `25-tour-...`, `26-tour-...`, `27-help-sheet` (issue #19) | The guided tours: the tenant admin's welcome, a lit logo field, the retail tiles at 1280px, the seller's payment step, and the Help sheet |
@@ -60,8 +60,8 @@ captures above, taken before.
 
 | File | Screen |
 |---|---|
-| `20-landing-retail-only-phone` | The landing on a retail only tenant (#99): sales and stock copy, no Member portal |
-| `20b-landing-lending-and-retail-phone` | Both modules: both module cards, the Members card and the Member portal |
+| `20-landing-retail-only-phone` | The landing on a retail only tenant (#99): sales and stock copy, no link to the member area |
+| `20b-landing-lending-and-retail-phone` | Both modules: both module cards, the Members card and the link to the member area |
 | `20c-landing-tenant-colour-phone` | A tenant colour: the accent family (stripe, tints, bars, primary) follows it |
 | `21-sign-in-polish-phone`, `21b-accept-invitation-incomplete-link-polish-phone` | The sign-in drawing, raised card; the error state panel |
 | `22-approvals-cards-phone`, `22b-approvals-empty-state-phone` | Approvals as cards below 560px; the empty state with its drawing |
