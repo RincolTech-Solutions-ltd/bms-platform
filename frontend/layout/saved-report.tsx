@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query';
 import { RouterContextProvider } from '@tanstack/react-router';
 import { createRoot } from 'react-dom/client';
-import type { Me } from '../src/api/client';
+import { api, type Me } from '../src/api/client';
 import { businessToday, daysBefore } from '../src/api/retail';
 import { mockMe } from '../src/api/retail-mock';
 import { ALL_BRANCHES } from '../src/auth/branch';
@@ -27,6 +27,8 @@ const today = businessToday();
 const from = daysBefore(today, 6);
 const offlineMode = mode !== 'online';
 onlineManager.setOnline(!offlineMode);
+// Back online the copy is always asked for again (#1535): here the server never answers, so the line stays as it is meanwhile.
+if (!offlineMode) api.GET = (() => new Promise(() => undefined)) as never;
 const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
 if (mode !== 'none') {
   const key = ['retail', 'profit', 'all', from, today];
