@@ -15,4 +15,8 @@ const which = query.get('case') ?? 'notice';
 createRoot(document.getElementById('root') as HTMLElement).render(<AutoUpdateLayer />);
 
 if (which === 'preload-error') reportPreloadError();
-else updater.workerChanged();
+else {
+  // Somebody has touched the app: untouched, it would change by itself with no notice (issue #1519).
+  updater.activity();
+  updater.workerChanged();
+}

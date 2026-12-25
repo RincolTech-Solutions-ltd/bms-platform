@@ -302,7 +302,11 @@ back to what opened it.
     `Toast` (rule 15's info tone, never a coloured or blocking dialog) with at most one button, built once in
     `AutoUpdateLayer` (`frontend/src/app/auto-update.tsx`) and never duplicated by a screen of its own. "A new version is
     ready. It starts when you are not busy." shows the moment a new version is ready and stays until it applies, with its one
-    button, Update now; the update itself never applies at a move between screens, only when the tab is hidden or shown again,
+    button, Update now. Opened or come back to with nothing touched since, the app takes a new version by itself, with no notice
+    (issue #1519). The change is always the one cover (`.update-cover`: the page colour, the app's icon, "Updating the app…"), over
+    the old page and the new one alike, so nothing flashes or jumps; over the old page it never stands longer than 5 seconds. Anything
+    typed, chosen or attached on the page and not saved or left (`page-work.ts`) leaves only the notice and Update now, whether or not
+    the form registered it. Otherwise the update never applies at a move between screens, only when the tab is hidden or shown again,
     when 3 minutes pass with no touch, key or scroll and nothing is unsaved, typed or on its way to the server, or when Update
     now is tapped, each gated the same way a save never is interrupted (rule 7, "writes are optimistic" stays true throughout):
     registered unsaved work (`useUnsavedWork`) and a focused field that actually carries typed text are never lost to an

@@ -20,4 +20,15 @@
   root.style.colorScheme = theme;
   var meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', colours[theme]);
+  // The app loads again for a new version (issue #1519): the cover the old page ended on is there from the first paint. It is taken away
+  // by src/app/update-cover.ts, and by itself after 8 seconds should the app's own script never come.
+  try {
+    var at = Number(JSON.parse(window.sessionStorage.getItem('bms.updateCover') || '{}').at);
+    if (at && Math.abs(Date.now() - at) < 30000) {
+      root.setAttribute('data-updating', '');
+      setTimeout(function () {
+        root.removeAttribute('data-updating');
+      }, 8000);
+    }
+  } catch (e) {}
 })();
