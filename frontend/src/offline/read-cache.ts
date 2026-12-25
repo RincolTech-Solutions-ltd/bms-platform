@@ -378,6 +378,54 @@ export function isSavedCopy(query: { queryHash: string; state: { data: unknown; 
   return query.state.data !== undefined && restoredAt.get(query.queryHash) === query.state.dataUpdatedAt;
 }
 
+/** The parts of {@link accessOf}'s "name:list" entries, `*` being every shop. */
+function grants(list: unknown): Map<string, string[]> {
+  return new Map((list as string[]).map((g) => [g.slice(0, g.indexOf(':')), g.slice(g.indexOf(':') + 1).split(',').filter((x) => x !== '')]));
+}
+
+/**
+ * Whether the rights `after` (both of {@link accessOf}) hold less than `before`: a permission, a shop, a module or the savings
+ * switch. The module's features (part 5) are the business's own choices and show nobody's figures to anyone new: one switched off
+ * in Retail settings must not empty the page and what is typed in its other cards (review of #1066).
+ */
+export function lostAccess(before: string, after: string): boolean {
+  try {
+    const [was, is] = [JSON.parse(before) as unknown[], JSON.parse(after) as unknown[]];
+    const fewer = (i: number) => (was[i] as string[]).some((x) => !(is[i] as string[]).includes(x));
+    const narrower = () => {
+      const now = grants(is[1]);
+      return [...grants(was[1])].some(([name, held]) => {
+        const has = now.get(name);
+        return has === undefined || (!has.includes('*') && held.some((x) => !has.includes(x)));
+      });
+    };
+    const off = (i: number) => was[i] === true && is[i] !== true;
+    return fewer(0) || narrower() || off(2) || fewer(3) || fewer(4) || off(6);
+  } catch {
+    return true;
+  }
+}
+
+/** Reads that do not depend on what the person may see: the profile (just read), and the business's name, colours and logo. */
+const NOT_BY_RIGHTS = new Set<unknown>(['me', 'app-config', 'branding', 'branding-logo']);
+
+/**
+ * The person's rights changed while they are signed in (issue #1537). The page stays on screen through a renewed sign-in, so it is
+ * told here. Rights lost: every answer read under the old ones is dropped, on screen too, and what is on screen is read again; an
+ * answer can depend on the rights while its key does not (all sellers' sales, or one's own, ADR-055). Rights only gained: read again
+ * quietly, so a form on screen is never taken away from an owner who has just switched something on.
+ */
+export function rereadUnderNewRights(client: QueryClient, before: string, after: string): void {
+  restoredAt.clear();
+  const byRights = (q: Query) => !NOT_BY_RIGHTS.has(q.queryKey[0]);
+  if (lostAccess(before, after)) {
+    void client.resetQueries({ predicate: byRights });
+    return;
+  }
+  client.removeQueries({ type: 'inactive', predicate: (q) => keptForReading(q.queryKey) });
+  void client.invalidateQueries({ predicate: byRights });
+}
+
 /** Removes every kept read from the query cache: at sign-out, and when the person's rights change (ADR-116 decisions 3 and 5). */
 export function forgetInMemory(client: QueryClient): void {
   restoredAt.clear();

@@ -9,7 +9,7 @@ and PIN, FR-IAM-09) is phase 2 and will reuse the session design below. Amended 
 staff idle limit is 7 days. Amended again 2026-10-28 (issue #647): staff idle 30 days, absolute 90 days, and sign out
 everywhere for oneself and for one staff member. Amended 2026-12-21 (issue #1347): the app refreshes an expired access token
 and sends the request once more, writes included. Amended 2026-12-24 (issue #1489): a refresh whose reply was lost can be
-sent again.
+sent again. Amended 2026-12-25 (issue #1537): a renewed token keeps the page on screen.
 
 ## Context
 
@@ -352,3 +352,25 @@ use is not recorded.
 **Tests.** `LostRefreshReplyIT` (each point and each row of the table but the last, the races of the first use, of the new cookie and of a sign-out against the old cookie, the first use and the sign-out also
 with their order fixed by a held lock, a first use that cannot be written, and an operator), `AuthConcurrencyIT` (one token sent 4 times at once leaves one session,
 8 times ends the family after the fourth answer), `PasswordResetIT` (a reset after a lost reply), `SessionLimitsTest` (both limits), `StaffAuthIT` (reuse as before).
+
+## Amendment of 2026-12-25 (issue #1537): a renewed token keeps the page on screen
+
+**Context.** The staff shell kept the profile (`GET /me`) by access token. Each renewal, every 15 minutes of use, was a key with
+no answer yet, so the shell drew the loader for about 0.4 seconds and built every screen under it again: the keyboard closed, the
+place on the page was lost, and what was typed came back only on a form that keeps itself.
+
+**Decision.** The profile is kept by person, the `sub` of the token (`useProfile` in `areas/staff/route.tsx`). A new token of the
+same person leaves the page as it is and reads the profile again behind it, once, as each new token did before. Another person is
+another key, so nothing of the last one is shown, and `showsFor` still drops the last one's reads first (issue #1393). A token the
+page cannot read is its own key, as before.
+
+When the profile then shows other rights (`rereadUnderNewRights` in `offline/read-cache.ts`), the page is told, since it is no longer
+built again: with any right lost, every answer read under the old ones is dropped, on screen too, and what is on screen is read
+again (an answer can depend on the rights while its key does not, such as all sellers' sales or one's own, ADR-055, ADR-116); with
+rights only gained, or a feature of the business switched on or off, it is read again quietly, so a form is never taken away from an owner who has just switched something on.
+
+**Consequences.** Rights changed by an administrator still reach the screen at the next renewal at the latest. A list left open is
+no longer read again at each renewal, which was a side effect of building the page again: it is read again as any other, on coming
+back to the app, on Refresh and by its own polling. When that read
+fails the page goes on with the profile it has, where it showed "Could not load your profile." before; the server checks every
+request itself, so an old profile opens nothing. The operator portal (`areas/platform/route.tsx`) still keeps its profile by token.
