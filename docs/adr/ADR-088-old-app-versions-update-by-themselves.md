@@ -21,6 +21,11 @@ in `deploy/` changed for this amendment.
 through the service worker, so a browser with none for the app (Chrome on an iPhone, ADR-150) was never told: a tab loaded one
 evening still ran the old app the next morning and said nothing. Decisions 2, 3 and 4 are unchanged.
 
+**Amended by issue #1519 (25 Dec 2026, the product owner):** decision 7 below is added. With a service worker, a version that arrived just
+after the app was opened or come back to only showed the notice, so a person who opens the app several times a day saw the old version
+first almost every time. Opening and coming back now stay a safe moment until the first touch. The toast of decision 2 is the cover
+of decision 7. Decision 2's rule that nothing reloads under a person's hands (#1031) is unchanged.
+
 ## Context
 
 The owner asked that "someone on an old version always gets forced to refresh and get new updates". Phones stayed on old builds
@@ -139,6 +144,48 @@ commit time as well.
    person's, never by itself, and the kept drafts come back. When the phone holds no other build whole, nothing reloads and the
    notice says the phone is offline.
 
+7. **Opened or come back to, it changes by itself (added by #1519).** The phone opens at once on the version saved on it, as before, and
+   asks for a new one two seconds later. When the new worker has taken over, and the app was opened or come back to at most 90 seconds ago
+   and nobody has touched it since, the new version applies at once, without the notice.
+   - **Nothing touched** means no touch, key, scroll, wheel, click, input, change or Back since then. A click or an input that comes alone
+     counts: a screen reader, a switch control, a scanner or an autofill sends only that. The first of them ends the moment, also while
+     the cover shows; the version then applies at the next hide or return, with no tap. Every guard of decision 2 holds as well.
+   - **Why 90 seconds** (`ARRIVE_MS`). The worker first saves every file of the new build, about 1.7 MB in 370 files when all of them
+     changed. Measured from the opening: 16 to 17 seconds on 4G (100 ms, 8 Mbit/s) and 46 seconds on 3G (300 ms, 1.6 Mbit/s). On a weaker link it
+     applies at the next return. Nobody waits for the download: the figures of the saved version are on screen meanwhile.
+   - **Something short on its way**, such as a waiting sale being sent as the app opens or the session being renewed, holds it; it is
+     tried again each second while the moment lasts and nobody touches.
+   - **A hidden page** takes it at once, also when the worker takes over while the page is hidden. The wait before that reload is 0.2 s and
+     not 0.6 s, since an iPhone puts a hidden app to sleep within seconds. A reload it slept through is asked for once more at the
+     return, at once and outside the minute, once per page; with anything unsaved the cover goes instead.
+   - **The cover never stays.** Over the old page it stands for 5 seconds at most (`COVER_MAX_MS`), counted only while somebody can see
+     it. Then it goes, a reload still on its way is stopped with it, and the notice says the version waits. This holds on every path.
+   - **Work on the page** (`page-work.ts`). Once anything was typed, chosen or attached on a page and was neither saved nor left, no moment
+     loads the app again by itself, opening, return, leaving and the three quiet minutes alike: only the notice shows, and Update now
+     stays the person's choice. This covers every form that registers nothing with `useUnsavedWork`. Left is another address. A save
+     that went through releases what is gone from the page or empty again. A registered form with nothing unsaved any more releases its
+     page, so an empty Sell screen updates as before. Searching, and choosing a view on a page with no form, are no work.
+   - **A return no event tells of.** A page restored by the Back button (`pageshow`) counts as come back to. A page whose own clock stood
+     still for a minute or more while it was in sight does not: it may have been behind the phone's camera or photo picker with a form
+     open. It asks for a new version, and one that is ready waits for the next moment.
+   - **Checks.** Coming back asks again unless it asked in the last ten seconds, not in the last minute. A check that got no answer is made
+     once more after three seconds and does not use up the minute.
+   - **Never asked while the page leaves.** WebKit, the browser of every iPhone, never answers `registration.update()` when a page asks it as
+     it goes, and then answers no later one either, also in a new tab: no new version would come any more. Measured in WebKit on CI with a
+     bare worker, 10 rounds each: asked as the page hides, all 10 hung; no question open, one answered late or one never answered before
+     the reload, all 30 were fine. So from `pagehide` until `pageshow` the app asks nothing, whoever loads the page again: the app
+     itself, Refresh, or Load the page again.
+   - **A worker nobody announced.** Two causes were found. Chrome leaves a new worker waiting, for minutes, when the old one was busy at
+     the moment it was installed, as it often is while the app opens; the page now asks it again to take over (`BMS_TAKE_OVER`). And
+     workbox-window stops listening after one worker it did not ask for, so a version after a failed install was never told; the page
+     now also compares its build with the one the worker
+     says were on this phone before it (`replacedByWorker`), all of them, since a page may sleep through more than one release.
+   - **The change itself** is one cover in the app's own colours with its icon and "Updating the app…". The old page ends on it, the new
+     page starts under it from its first paint (`public/theme-init.js`), and it goes when the screen has its figures, after two seconds
+     at most, at the same address and the same place on the page. An ordinary opening never shows it.
+   - **A release taken back** is a new version like any other and comes the same way.
+   - Opening straight on the new version (the parked #1431) was not taken up: it made the first figures wait on the network.
+
 ## Consequences
 
 **Better:**
@@ -154,10 +201,18 @@ commit time as well.
 - One quiet, persistent notice, built once in `AutoUpdateLayer`, covers both "a new version is ready" and "this screen could not
   open": no second overlay system for the app to maintain.
 
+- Opened or come back to after a release, the app is on the new version some seconds later with no tap (#1519).
+
 **Worse:**
 
-- A screen whose form is not registered relies on the typing and write checks alone; a form with typed changes and no focus can
-  be reloaded away. Forms register as they are touched.
+- Somebody who opens the app and only reads sees the old version for some seconds, then the cover for about a second (#1519).
+
+- A page where something was typed and then left standing, a filter for example, keeps the notice until the person goes to another page
+  or taps Update now (#1519). That is the price of never losing a form that registered nothing.
+- A choice made with a button in a form that is no `<form>` and holds no field is not seen as work.
+- A select, a date or a tick outside a `<form>` is not seen as work either: that one choice has to be made again.
+- A field that is gone from the page holds nothing, even when the form keeps its value for a later step. A form with steps must register
+  with `useUnsavedWork`. No form today loses work this way (checked in the review of #1519).
 - Two headers on every request and answer, and one more setting for operations to understand.
 - An update can now wait considerably longer than before (up to 3 minutes of real idle time, or until the person next leaves or
   returns to the tab) if nobody taps Update now; a release that must land everywhere at once still forces itself through

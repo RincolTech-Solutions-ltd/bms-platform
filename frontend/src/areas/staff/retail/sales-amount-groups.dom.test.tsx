@@ -2,6 +2,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, configure, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { openFilters, salesByLevels, shutFilters } from '../../../test-utils/sales-levels';
 import type { Sale, SalesSummary, SalesSummaryGroup, SalesSummaryQuery } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
 import { ALL_BRANCHES } from '../../../auth/branch';
@@ -34,6 +35,7 @@ const none = { count: 0, total_minor: 0 };
 const methods = { cash: none, mobile_money: none, bank: none, credit: none };
 const LEVELS: Record<string, SalesSummaryGroup[]> = {
   branch: [{ key: shop, label: 'Test Shop North', sales_count: 4, total_minor: 70_000, profit_minor: 14_000, voided_count: 0, by_method: methods }],
+  year: [{ key: '2026', label: '2026', from: '2026-01-01', to: '2026-12-31', sales_count: 4, total_minor: 70_000, profit_minor: 14_000, voided_count: 0, by_method: methods }],
   month: [{ key: '2026-10', label: '2026-10', period: '2026-10', from: '2026-10-01', to: '2026-10-31', sales_count: 4, total_minor: 70_000, profit_minor: 14_000, voided_count: 0, by_method: methods }],
 };
 const answer = async (q: SalesSummaryQuery): Promise<SalesSummary> => {
@@ -64,6 +66,7 @@ const amountHeads = () => [...document.querySelectorAll<HTMLButtonElement>('.rt-
 
 beforeEach(() => {
   localStorage.clear();
+  salesByLevels(me);
   summary.mockImplementation(answer);
   listSales.mockImplementation(async () => ({ items: SALES }));
   writeChain(chainUser(me), 'all', ['month']);
@@ -84,8 +87,12 @@ describe('Group by amount on All sales (issue #983)', () => {
 
   it('groups by the sale amount, smallest first, with count and total, and the cards under each header', async () => {
     show(<AllSales />);
+    await openFilters();
     fireEvent.click(screen.getByRole('checkbox', { name: 'Group by amount' }));
+    await shutFilters();
+    await openFilters();
     expect(screen.getByText('The sales under each group are grouped by their sale amount, smallest first.')).toBeTruthy();
+    await shutFilters();
     fireEvent.click(await screen.findByRole('button', { name: /^October 2026 / }));
     await screen.findByText('Test Buyer Alpha');
     expect(amountHeads().map((h) => h.textContent)).toEqual(['UGX 10,000 Total UGX 20,000 2 sales', 'UGX 20,000 Total UGX 20,000 1 sale', 'UGX 30,000 Total UGX 30,000 1 sale']);
@@ -99,9 +106,13 @@ describe('Group by amount on All sales (issue #983)', () => {
 
   it('groups by profit in the profit view, the sales with no profit figure last with no total', async () => {
     show(<AllSales />);
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Group by amount' }));
     fireEvent.click(await screen.findByRole('radio', { name: 'Profit' }));
+    await openFilters();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Group by amount' }));
+    await shutFilters();
+    await openFilters();
     expect(screen.getByText('The sales under each group are grouped by their profit, smallest first.')).toBeTruthy();
+    await shutFilters();
     fireEvent.click(await screen.findByRole('button', { name: /^October 2026 .*UGX 14,000$/ }));
     await screen.findByText('Test Buyer Alpha');
     expect(amountHeads().map((h) => h.textContent)).toEqual(['UGX 2,000 Total UGX 4,000 2 sales', 'UGX 6,000 Total UGX 6,000 1 sale', 'No profit figure 1 sale']);
@@ -109,7 +120,9 @@ describe('Group by amount on All sales (issue #983)', () => {
 
   it('closes and opens one group, and all of them', async () => {
     show(<AllSales />);
+    await openFilters();
     fireEvent.click(screen.getByRole('checkbox', { name: 'Group by amount' }));
+    await shutFilters();
     fireEvent.click(await screen.findByRole('button', { name: /^October 2026 / }));
     await screen.findByText('Test Buyer Alpha');
     const ten = screen.getByRole('button', { name: /^UGX 10,000 / });

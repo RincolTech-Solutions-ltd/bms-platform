@@ -1,6 +1,6 @@
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
-import { retail, type SalesSummaryQuery } from '../../../api/retail';
-import type { DayRange, Level } from './sales-grouped-state';
+import { retail, type SalesSummaryQuery, type SummaryLevel } from '../../../api/retail';
+import type { DayRange } from './sales-grouped-state';
 
 // The top level of the sales lists (issue #328): the search box above the groups shows how many sales the years hold.
 // The groups themselves are in sales-chain.tsx (issue #341).
@@ -8,13 +8,17 @@ import type { DayRange, Level } from './sales-grouped-state';
 /** The list's own filters, passed on to every level. */
 export type GroupedFilter = Omit<SalesSummaryQuery, 'level' | 'from' | 'to' | 'signal'>;
 
-/** The groups of one level in a range, newest first, older ones on request. Callers with the same arguments share one request. */
-function useGroupLevel(level: Level, filter: GroupedFilter, range: DayRange, enabled: boolean) {
+/** The groups of one level in a range, the rest on request: older days by their date, any other level by its place. Callers with the same arguments share one request. */
+export function useGroupLevel(level: SummaryLevel, filter: GroupedFilter, range: DayRange, enabled: boolean) {
+  const time = level === 'year' || level === 'month' || level === 'day';
   const query = useInfiniteQuery({
     queryKey: ['retail', 'sales', 'summary', level, filter, range],
-    queryFn: ({ pageParam, signal }) => retail.salesSummary({ ...filter, level, from: range.from, to: pageParam ?? range.to, signal }),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) => (last.has_more ? last.next_to : undefined),
+    queryFn: ({ pageParam, signal }) => retail.salesSummary({
+      ...filter, level, from: range.from, signal,
+      ...(typeof pageParam === 'number' ? { to: range.to, offset: pageParam } : { to: pageParam ?? range.to }),
+    }),
+    initialPageParam: undefined as string | number | undefined,
+    getNextPageParam: (last) => (last.has_more ? (time ? last.next_to : last.next_offset) : undefined),
     enabled,
     placeholderData: keepPreviousData,
   });
@@ -28,5 +32,7 @@ export function useRootFigures(filter: GroupedFilter, range: DayRange, enabled: 
     fetching: query.isPlaceholderData || (query.isFetching && !query.isFetchingNextPage && query.fetchStatus !== 'idle'),
     count: query.data ? items.reduce((n, g) => n + (g.sales_count ?? 0), 0) : undefined,
     more: query.hasNextPage,
+    /** The server said there is nothing here, not even a deleted sale (never an answer held while the next one loads): nothing to group and no profit to see. */
+    nothing: query.data !== undefined && !query.isPlaceholderData && items.every((g) => !g.sales_count && !g.voided_count),
   };
 }

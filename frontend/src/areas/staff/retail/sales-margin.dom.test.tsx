@@ -2,6 +2,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { openFilters, salesByLevels, shutFilters } from '../../../test-utils/sales-levels';
 import type { SalesSummary, SalesSummaryGroup, SalesSummaryQuery } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
 import { ALL_BRANCHES } from '../../../auth/branch';
@@ -89,6 +90,7 @@ const titles = () => [...document.querySelectorAll('.rt-drill-list .list-row-tit
 
 beforeEach(() => {
   localStorage.clear();
+  salesByLevels(me);
   window.history.replaceState(null, '', '/');
   summary.mockImplementation(answer);
 });
@@ -140,6 +142,7 @@ describe('the margin on every profit row', () => {
   it('sorts the rows by profit, or by margin when asked, with All still first', async () => {
     show();
     fireEvent.click(await screen.findByRole('radio', { name: 'Profit' }));
+    await openFilters();
     const byProfit = await screen.findByRole('radio', { name: 'Sort by profit' });
     expect(byProfit.getAttribute('aria-checked')).toBe('true');
     await waitFor(() => expect(titles()).toEqual(['All', 'Test Branch Gayaza', 'Test Branch Wampewo', 'Test Branch Kasangati', 'Test Branch Empty']));
@@ -155,6 +158,7 @@ describe('the margin on every profit row', () => {
     expect(gayaza.querySelector('.list-row-meta')?.textContent).toBe('4 sales');
     expect(document.querySelector('.rt-margin')).toBeNull();
     expect(screen.queryByRole('meter')).toBeNull();
+    await openFilters();
     expect(screen.queryByRole('radio', { name: 'Sort by margin' })).toBeNull();
   });
 
@@ -172,6 +176,7 @@ describe('the margin on every profit row', () => {
     expect(all.querySelector('.rt-margin')?.textContent).toBe('28% of sales');
     expect(all.querySelector('.rt-margin-tag')).toBeNull();
     expect(titles()).toEqual(['All', '2026', '2025']);
+    await openFilters();
     fireEvent.click(screen.getByRole('radio', { name: 'Sort by margin' }));
     await waitFor(() => expect(titles()).toEqual(['All', '2025', '2026']));
   });
@@ -180,7 +185,9 @@ describe('the margin on every profit row', () => {
     writeChain(chainUser(me), 'all', ['month', 'day']);
     show();
     fireEvent.click(await screen.findByRole('radio', { name: 'Profit' }));
+    await openFilters();
     expect((await screen.findByRole('radio', { name: 'Sort by profit' })).getAttribute('aria-checked')).toBe('true');
+    await shutFilters();
     await waitFor(async () => expect((await row(/^March 2026 /)).querySelector('.rt-margin')?.textContent).toBe('50% of sales'));
     const months = () => titles().filter((t) => t !== 'All');
     expect(months()).toEqual(['March 2026', 'February 2026', 'January 2026']);

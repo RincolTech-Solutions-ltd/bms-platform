@@ -302,7 +302,11 @@ back to what opened it.
     `Toast` (rule 15's info tone, never a coloured or blocking dialog) with at most one button, built once in
     `AutoUpdateLayer` (`frontend/src/app/auto-update.tsx`) and never duplicated by a screen of its own. "A new version is
     ready. It starts when you are not busy." shows the moment a new version is ready and stays until it applies, with its one
-    button, Update now; the update itself never applies at a move between screens, only when the tab is hidden or shown again,
+    button, Update now. Opened or come back to with nothing touched since, the app takes a new version by itself, with no notice
+    (issue #1519). The change is always the one cover (`.update-cover`: the page colour, the app's icon, "Updating the app…"), over
+    the old page and the new one alike, so nothing flashes or jumps; over the old page it never stands longer than 5 seconds. Anything
+    typed, chosen or attached on the page and not saved or left (`page-work.ts`) leaves only the notice and Update now, whether or not
+    the form registered it. Otherwise the update never applies at a move between screens, only when the tab is hidden or shown again,
     when 3 minutes pass with no touch, key or scroll and nothing is unsaved, typed or on its way to the server, or when Update
     now is tapped, each gated the same way a save never is interrupted (rule 7, "writes are optimistic" stays true throughout):
     registered unsaved work (`useUnsavedWork`) and a focused field that actually carries typed text are never lost to an
@@ -741,3 +745,13 @@ back to what opened it.
     A laptop has **one shop picker**, at the top of the side menu, and **one help button**, at the top right; a phone has the shop in its bar
     and the help in its account menu. A page brings neither. The menu always lights one row, on a detail page too (`page-home.ts`): a page
     whose address does not say which page it belongs to is listed there. `page-frame-guard.test.ts` and `shop-here-layout.dom.test.tsx` hold it.
+
+## Lists of money (issue #1509)
+
+68. A list of money opens on its answer (ADR-228): the one big amount for the days or the debts shown (`KeyFigure`, with the count and the
+    days in its `note`), then chips with counts (`CountChips`), then the newest records as rows (`ListRow`), older days as one row each. The
+    amount and the counts are sums the server made for the very filters on screen; rows loaded so far are never added up. While the figures
+    of a new choice are on their way the old ones are not shown under its name. The days are the button beside the title (`PeriodButton`),
+    the other filters are behind Filter, and every other way to group the list is one choice of the Group by button.
+    A record in a list is one row that opens it. What a person does most with an opened record stands right under its amount (Record payment,
+    Share receipt); what is done now and then is a folded row at its end (`FoldedRow`), shown only to whoever may do it.

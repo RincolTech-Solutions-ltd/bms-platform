@@ -1,6 +1,6 @@
 import { RetailError, type Product, type Purchase, type PurchasePayment } from '../../../api/retail';
 import { showQty } from './maths';
-import { unitWords } from './units-state';
+import { qtyWords, unitWords } from './units-state';
 import type { RestockDraft, RestockLine } from './restock';
 
 // Correcting a mistaken restock (issue #351, ADR-044): void it, then enter it again with the right quantity. The rules are the
@@ -93,9 +93,8 @@ export function stateOf(purchase: Purchase): string {
   return purchase.status === 'voided' ? 'Voided' : 'Recorded';
 }
 
-/** The names a restock row shows its quantities in: "10 roll" per line, one branch after another. */
+/** How much of an item was bought, in the unit it was bought in: "10 rolls", "1 carton". */
 export function quantityWords(line: NonNullable<Purchase['lines']>[number]): string {
   const inPack = line.unit_id !== undefined && line.unit_id !== null;
-  const qty = showQty(inPack ? (line.unit_qty_total ?? line.qty_total ?? '0') : (line.qty_total ?? '0'));
-  return `${qty} ${inPack ? (line.unit ?? '') : (line.base_unit ?? '')}`.trim();
+  return inPack ? qtyWords(line.unit_qty_total ?? line.qty_total ?? '0', line.unit) : qtyWords(line.qty_total ?? '0', line.base_unit);
 }

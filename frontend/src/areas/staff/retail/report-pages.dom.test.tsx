@@ -4,6 +4,7 @@ import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanst
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { salesByLevels } from '../../../test-utils/sales-levels';
 import { businessToday, daysBefore, retail } from '../../../api/retail';
 import { retailAnalytics } from '../../../api/retail-analytics';
 import { retailControls } from '../../../api/retail-controls';
@@ -30,6 +31,7 @@ const today = businessToday();
 
 beforeEach(() => {
   localStorage.clear();
+  salesByLevels(me);
   vi.stubGlobal('matchMedia', (media: string) => ({ matches: media === '(max-width: 719px)', media, addEventListener: () => undefined, removeEventListener: () => undefined }));
   vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
 });

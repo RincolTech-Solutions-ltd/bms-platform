@@ -325,6 +325,52 @@
   min-height: var(--tap);
 }
 
+/* The moment of change to a new version (#1519): one plain cover with the app's own icon, drawn by the old page as it leaves
+   (AutoUpdateLayer) and by the new one until its figures are there (index.html), so nothing flashes or jumps in between. */
+.update-cover {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-toast) + 1);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-4);
+  padding: var(--space-6) var(--space-4);
+  background: var(--color-bg);
+  color: var(--color-text);
+  text-align: center;
+  transition: opacity 200ms var(--ease-out);
+}
+
+.update-cover p {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+}
+
+.update-cover-on {
+  animation: update-cover-in 200ms var(--ease-out);
+}
+
+.update-cover[hidden] {
+  display: none;
+}
+
+:root[data-updating] .update-cover[hidden] {
+  display: flex;
+}
+
+:root[data-updating='done'] .update-cover[hidden] {
+  opacity: 0;
+}
+
+@keyframes update-cover-in {
+  from {
+    opacity: 0;
+  }
+}
+
 /* The refresh button in the header (#430): icon only on a phone, the words and the last-loaded time from 720px up. */
 .refresh {
   display: flex;

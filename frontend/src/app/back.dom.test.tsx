@@ -4,6 +4,7 @@ import { RouterProvider, createBrowserHistory, createRouter } from '@tanstack/re
 import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { openFilters, shutFilters } from '../test-utils/sales-levels';
 import type { Sale, SalesSummary, SalesSummaryGroup, SalesSummaryQuery } from '../api/retail';
 
 // Back goes back one step at a time (issue #1075, FR-UXN-17, ADR-159), through the real route tree, the staff layout and the
@@ -91,6 +92,8 @@ const drillParam = () => JSON.parse(new URLSearchParams(window.location.search).
 
 beforeEach(() => {
   localStorage.clear();
+  // All sales by its levels, as a person who chose them in Group by opens it (issue #1509).
+  localStorage.setItem(`bms.report1410.sales.by.${MOCK_USER}`, 'levels');
   writeChain(MOCK_USER, 'all', ['branch', 'year', 'month', 'day', 'category', 'item']);
   // Every shop at the top of the page, so the shop is the drill-down's first level.
   saveBranch(MOCK_USER, ALL_BRANCHES);
@@ -260,9 +263,19 @@ describe('a view parameter of a screen left behind (review of 01ace95)', () => {
     await screen.findByRole('heading', { name: 'Controls' });
     await router.navigate({ to: '/staff/retail/credit-sales', search: { sale: sale.id } as never });
     await at(router, '/staff/retail/credit-sales');
-    fireEvent.click(await screen.findByRole('button', { name: 'Back to the list' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'See all credit sales' }));
     await waitFor(() => expect(new URLSearchParams(window.location.search).get('sale')).toBeNull());
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Back to the list' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'See all credit sales' })).toBeNull());
+  });
+
+  it('has no button to the list on a credit sale tapped there, since Back finds the list as it was (issue #1509)', async () => {
+    const router = app('/staff/retail/credit-sales?show=owing');
+    fireEvent.click(await screen.findByRole('button', { name: /^Open the sale/ }));
+    await screen.findByRole('heading', { level: 1, name: /^Sale S-901075/ });
+    expect(screen.queryByRole('button', { name: 'See all credit sales' })).toBeNull();
+    router.history.back();
+    await screen.findByRole('heading', { level: 1, name: 'Credit sales' });
+    expect(await screen.findByRole('button', { name: 'Show: Still owing' })).toBeTruthy();
   });
 });
 
@@ -430,8 +443,12 @@ describe('a literal Back to All sales whose step still names its views (issue #1
     await at(router, '/staff/retail/sales');
     const rail = async () => within(await screen.findByRole('group', { name: 'Shops' }));
     fireEvent.click(await (await rail()).findByRole('button', { name: /^Test Branch Gayaza/ }));
+    await openFilters();
     fireEvent.click(screen.getByLabelText('Group by amount'));
+    await shutFilters();
+    await openFilters();
     fireEvent.change(screen.getByLabelText('Paid by'), { target: { value: 'cash' } });
+    await shutFilters();
     const views = () => { const p = new URLSearchParams(window.location.search); return [p.get('shop') !== null, p.get('amounts'), p.get('paid')]; };
     await waitFor(() => expect(views()).toEqual([true, 'yes', 'cash']));
     fireEvent.click(await row(/^2026 /));
@@ -445,8 +462,8 @@ describe('a literal Back to All sales whose step still names its views (issue #1
     await at(router, '/staff/retail/sales');
     expect(views()).toEqual([true, 'yes', 'cash']);
     await waitFor(async () => expect((await (await rail()).findByRole('button', { name: /^Test Branch Gayaza/ })).getAttribute('aria-pressed')).toBe('true'));
-    expect((screen.getByLabelText('Group by amount') as HTMLInputElement).checked).toBe(true);
-    expect((screen.getByLabelText('Paid by') as HTMLSelectElement).value).toBe('cash');
+    // Read from the line over the list: the Filter sheet is a step of its own, and opening it would drop the step forward.
+    expect(await screen.findByText(/^Showing: .*Paid by Cash.*Grouped by amount/)).toBeTruthy();
     expect(await trail()).toEqual(['All', '2026', 'October 2026', expect.stringMatching(/19 October 2026/)]);
 
     // Review of 18b8eea: the sale page's handback held the same views, and the list took it on that first Back. Forward to
@@ -456,8 +473,10 @@ describe('a literal Back to All sales whose step still names its views (issue #1
     window.history.back();
     await at(router, '/staff/retail/sales');
     await waitFor(async () => expect((await (await rail()).findByRole('button', { name: /^Test Branch Gayaza/ })).getAttribute('aria-pressed')).toBe('true'));
+    await openFilters();
     expect((screen.getByLabelText('Group by amount') as HTMLInputElement).checked).toBe(true);
     expect((screen.getByLabelText('Paid by') as HTMLSelectElement).value).toBe('cash');
+    await shutFilters();
   });
 });
 
