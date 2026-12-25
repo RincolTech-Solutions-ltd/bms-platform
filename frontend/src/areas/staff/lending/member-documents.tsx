@@ -5,6 +5,7 @@ import { useMembersApi } from '../../../api/lending-context';
 import type { DocKind } from '../../../api/members';
 import { Problem } from '../retail/ui';
 import { PhotoQueueControl, usePhotoQueue, type Sender } from './photo-queue';
+import { showDate } from '../../../app/ui/DateField';
 import { BusyButton } from '../../../app/ui/BusyButton';
 
 // A member's documents (FR-MEM-09): the ID photos, a portrait and anything else. Each upload is checked and shrunk on the phone,
@@ -67,7 +68,7 @@ export function DocumentsSection({ memberId, canAdd, seesIds }: { memberId: stri
         {items.map((d) => (
           <li key={d.document_id} className="rt-card cluster">
             <span>{kindWords(d.doc_kind)}</span>
-            <span className="hint">{d.created_at ? d.created_at.slice(0, 10) : ''}</span>
+            <span className="hint">{d.created_at ? showDate(d.created_at.slice(0, 10)) : ''}</span>
             <OpenButton documentId={d.document_id ?? ''} label={kindWords(d.doc_kind)} />
           </li>
         ))}

@@ -157,6 +157,47 @@ describe.each([
   });
 });
 
+// Issue #1514: the member page opens on what is owed and the next payment, over next of kin and photos, with the payment in the bar.
+describe.each([[390, 844, 1], [412, 915, 1], [320, 640, 1.3], [1366, 768, 1], [1920, 1080, 1]])('the member page at %i by %i, text %f times', (width, height, font) => {
+  it.each(['0', '1', '2'])('says what is owed first, whole, and nothing is wider than the screen: %s loans', async (loans) => {
+    const p = await open('member', width, height, 'Test Borrower 01', `&loans=${loans}&font=${font}`);
+    expect(await p.evaluate(() => document.documentElement.scrollWidth), 'page width').toBeLessThanOrEqual(width);
+    expect(await broken(p)).toEqual([]);
+    const at = async (selector: string) => (await p.locator(selector).first().boundingBox()) ?? { x: -1, y: -1, width: 0, height: 0 };
+    const figure = await at('[data-testid=member-owes] .key-figure-value');
+    const [loanCard, kin] = [await at('[data-tour=member-loans]'), await at('[data-tour=member-kin]')];
+    const bar = await at('.action-bar .rt-primary');
+    console.info(`member at ${width}, ${loans} loans: owed ends ${Math.round(figure.y + figure.height)}px, loans start ${Math.round(loanCard.y)}px, the button ${Math.round(bar.y)}px down`);
+    expect(figure.y).toBeGreaterThan(0);
+    expect(figure.y + figure.height).toBeLessThanOrEqual(height * 0.5);
+    // Under the loans on a phone; beside them on a wide screen.
+    if (width < 1200) expect(kin.y).toBeGreaterThan(loanCard.y + loanCard.height);
+    else expect(kin.x).toBeGreaterThan(loanCard.x + loanCard.width);
+    expect(await p.locator('.action-bar').count()).toBe(1);
+    expect(bar.height).toBeGreaterThanOrEqual(48);
+    expect(bar.y + bar.height).toBeLessThanOrEqual(height);
+    expect(await p.locator('.action-bar').textContent()).toBe(loans === '0' ? 'Start a loan application' : 'Take a payment');
+    if (SHOTS) {
+      await p.emulateMedia({ colorScheme: 'dark' });
+      await p.screenshot({ path: `${SHOTS}/member-${width}-${loans}-dark.png`, fullPage: true });
+    }
+    await p.close();
+  });
+
+  it('asks which loan, then opens the payment under the figure', async () => {
+    const p = await open('member', width, height, 'Test Borrower 01', `&loans=2&font=${font}`);
+    await p.getByRole('button', { name: 'Take a payment' }).click();
+    const sheet = p.getByRole('dialog', { name: 'Which loan is being paid?' });
+    await settle(sheet);
+    await sheet.getByRole('button', { name: /LN000209/ }).click();
+    await p.getByRole('heading', { name: 'Payment on loan LN000209' }).waitFor();
+    await p.getByLabel('Amount (UGX)').fill('38805600');
+    expect(await p.locator('.action-bar').count()).toBe(1);
+    expect(await p.evaluate(() => document.documentElement.scrollWidth), 'page width').toBeLessThanOrEqual(width);
+    await p.close();
+  });
+});
+
 it('keeps the full table on a laptop and on paper, and the rows off both', async () => {
   const wide = await open('loan', 1280, 900);
   expect(await wide.locator('.has-phone-rows table').first().isVisible()).toBe(true);
