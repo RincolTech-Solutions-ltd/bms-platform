@@ -54,7 +54,7 @@ export default {
     },
     {
       caption: 'How many you have',
-      say: 'Type how many pieces you have. Paid with starts on Stock I had before using the app, for goods already on your shelf.',
+      say: 'Type how many pieces you have. How is it paid starts on Stock I had before using the app, for goods already on your shelf.',
       async run(d) {
         await d.type(d.page.getByLabel(/^How many pieces/).first(), '80');
         await d.show(d.page.getByText('Stock I had before using the app', { exact: true }).first());

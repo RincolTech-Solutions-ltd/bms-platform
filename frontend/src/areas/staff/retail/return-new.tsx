@@ -1,3 +1,4 @@
+import { HowPaid, MONEY_WAYS } from '../../../app/ui/HowPaid';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { NeedsInternet } from '../../../offline/keep-entry';
 import { Link, createLazyRoute, getRouteApi } from '@tanstack/react-router';
@@ -11,8 +12,8 @@ import { qtyString, showQty } from './maths';
 import { usePersistedDraft } from './idempotency';
 import { SALE_RETURN, branchesWhere, canOpenAccount, canUse, holdsAt, sellingBranches } from './permissions';
 import {
-  DISPOSITION_WORDS, MONEY_METHODS, NO_QUANTITY, PUT_BACK_WHERE, accountRefundAllowed, REASONS, REFUND_WORDS, backOf, blankReturn, blankRow, buildReturnRequest, lineUnit, plannedLines, refundPlan, remainingMilli,
-  resolved, returnProblem, rowProblem, soldMilli, type Back, type Disposition, type MoneyMethod, type RefundChoice, type ReturnForm, type RowForm,
+  DISPOSITION_WORDS, NO_QUANTITY, PUT_BACK_WHERE, accountRefundAllowed, REASONS, REFUND_WAYS, backOf, blankReturn, blankRow, buildReturnRequest, lineUnit, plannedLines, refundPlan, remainingMilli,
+  resolved, returnProblem, rowProblem, soldMilli, type Back, type Disposition, type ReturnForm, type RowForm,
 } from './returns-state';
 import { showDate } from './transfers';
 import { Problem, Success, money } from './ui';
@@ -175,13 +176,8 @@ export function ReturnFormView({ sale, back, form: chosen, branches, usualIsStor
       </ul>
       <section aria-label="How it is settled" className="rt-card" data-tour="return-refund">
         <h2>How the customer is repaid</h2>
-        <label htmlFor="refund-choice">Repay by</label>
-        <select id="refund-choice" value={form.refund} onChange={(e) => onChange({ ...form, refund: e.target.value as RefundChoice, moneyMethod: '' })}
-          aria-invalid={told && plan.problem !== null} aria-describedby={told && plan.problem !== null ? 'return-problem' : undefined} data-needed={plan.problem !== null || undefined}>
-          {(Object.keys(REFUND_WORDS) as RefundChoice[]).map((m) => (
-            <option key={m} value={m} disabled={m === 'account' && !accountRefundAllowed(sale)}>{REFUND_WORDS[m]}</option>
-          ))}
-        </select>
+        <HowPaid id="refund-choice" label="Repay by" ways={REFUND_WAYS.map((w) => ({ ...w, disabled: w.value === 'account' && !accountRefundAllowed(sale) }))} value={form.refund}
+          onChange={(refund) => onChange({ ...form, refund, moneyMethod: '' })} invalid={told && plan.problem !== null} describedBy={told && plan.problem !== null ? 'return-problem' : undefined} needed={plan.problem !== null} />
         {!accountRefundAllowed(sale) && <p className="hint">{accountWhy(sale)}</p>}
         {plan.moneyMinor > 0 && (tills.length > 1 || (usualIsStore && tills.length > 0)) && (
           <>
@@ -195,12 +191,8 @@ export function ReturnFormView({ sale, back, form: chosen, branches, usualIsStor
         )}
         {plan.needsMoneyMethod && (
           <>
-            <label htmlFor="money-method">The part that is not taken off the balance is paid back by</label>
-            <select id="money-method" value={form.moneyMethod} onChange={(e) => onChange({ ...form, moneyMethod: e.target.value as '' | MoneyMethod })} onBlur={() => leave('money-method')}
-              aria-invalid={askHow && (pressed || left.has('money-method'))} aria-describedby={told && askHow ? 'return-problem' : undefined} data-needed={askHow || undefined}>
-              <option value="">Choose how</option>
-              {MONEY_METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
-            </select>
+            <HowPaid id="money-method" label="The part that is not taken off the balance is paid back by" ways={MONEY_WAYS} value={form.moneyMethod} onChange={(moneyMethod) => onChange({ ...form, moneyMethod })} onBlur={() => leave('money-method')}
+              invalid={askHow && (pressed || left.has('money-method'))} describedBy={told && askHow ? 'return-problem' : undefined} needed={askHow} />
           </>
         )}
         {total > 0 && (

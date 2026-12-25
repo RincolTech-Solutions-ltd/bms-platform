@@ -1,3 +1,4 @@
+import { HowPaid, type PaidWay } from '../../../app/ui/HowPaid';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute, useNavigate, useSearch } from '@tanstack/react-router';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
@@ -40,7 +41,7 @@ import { Amounts } from '../../../components/Amounts';
 // Quick add (issue #632): a shop owner needed nine steps on four screens to add one item and its stock. One form and one tap. Since
 // issue #1161 (ADR-174, the owner's layout of 16 Dec 2026), top to bottom: the name, the Category (General unless chosen, issue #1153, ADR-181), the unit (Piece), the
 // cost per piece and the selling price per piece (both needed: every item comes in bought, so only someone who sees buying prices
-// adds items), how many pieces at each shop this person may stock (one box per shop), Paid with (Cash, Mobile money, On credit with
+// adds items), how many pieces at each shop this person may stock (one box per shop), how it is paid (Cash, Mobile money, On credit with
 // its supplier, or Stock I had before using the app), then optional boxes or cartons and a photo. One request
 // (POST /retail/quick-add, ADR-101) makes the item and adds each shop's pieces; bought, it is one purchase whose share at each
 // shop leaves that shop's own till, or is owed to the supplier. A name already in the list offers to use that item and just add
@@ -69,13 +70,12 @@ const BUY = 'retail.purchase.create';
 const PRICE = 'retail.price.edit';
 /** Issue #1161: how the stock came in; every add with pieces is a purchase unless the shop already had it. */
 export type PaidWith = 'cash' | 'mobile_money' | 'credit' | 'had';
-export const PAID_WITH_LABEL = 'Paid with';
 export const HAD_BEFORE = 'Stock I had before using the app';
-const PAID_WITH: { value: PaidWith; label: string }[] = [
+export const PAID_WITH: PaidWay<PaidWith>[] = [
   { value: 'cash', label: 'Cash' },
   { value: 'mobile_money', label: 'Mobile money' },
   { value: 'credit', label: 'On credit' },
-  { value: 'had', label: HAD_BEFORE },
+  { value: 'had', label: HAD_BEFORE, wide: true },
 ];
 const ACCOUNT: Record<'cash' | 'mobile_money', string> = { cash: 'Cash', mobile_money: 'Mobile money' };
 /** The piece unit a shop may already have, lower case, in the order the server prefers them (the one list, issue #698). */
@@ -173,7 +173,7 @@ export function QuickAddForm({ initialName = '', onSell, firstItem = false, empt
   onSell?: (productId: string, branchId: string) => void;
   /** The shop had no item when the form opened (issue #1153): once added, Sell it is the one primary step. */
   firstItem?: boolean;
-  /** The shop has no item now (issue #1153, ADR-180): Paid with starts on Stock I had before using the app. */
+  /** The shop has no item now (issue #1153, ADR-180): how it is paid starts on Stock I had before using the app. */
   emptyShop?: boolean;
 }) {
   const profit = useProfitAccess();
@@ -216,7 +216,7 @@ function QuickAddFields({ initialName, onSell, firstItem, emptyShop }: { initial
   const [photo, setPhoto] = useState<File | null>(null);
   const mayBuyAny = places.some((b) => holdsAt(me, BUY, b.id ?? ''));
   // Issue #1153 (ADR-180, narrowing ADR-174 decision 5 for an empty shop only): while the shop has no item, what it holds is
-  // opening stock and never leaves the till, so Paid with starts on Stock I had before using the app; once it has an item, Cash
+  // opening stock and never leaves the till, so how it is paid starts on Stock I had before using the app; once it has an item, Cash
   // again. A choice the person made is never changed under them.
   const paidDefault: PaidWith = emptyShop || !mayBuyAny ? 'had' : 'cash';
   const [paidWith, setPaidWith] = useState<PaidWith>(paidDefault);
@@ -658,7 +658,7 @@ function QuickAddFields({ initialName, onSell, firstItem, emptyShop }: { initial
           )}
           {mayBuyAny && (
             <div className="stack" data-testid="qa-paid-with">
-              <Segmented label={PAID_WITH_LABEL} options={PAID_WITH} value={paidWith} onChange={choosePaid} />
+              <HowPaid ways={PAID_WITH} value={paidWith} onChange={choosePaid} />
               {paidWith === 'credit' && (
                 <SupplierField id="qa-supplier" value={supplierId} suppliers={suppliers} required onChange={setSupplierId} />
               )}

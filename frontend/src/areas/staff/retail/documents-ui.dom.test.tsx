@@ -62,7 +62,7 @@ describe('making a quotation into a sale', () => {
     const sent = vi.fn();
     render(<Panel onConvert={sent} />);
     expect(button().getAttribute('data-not-ready')).toBeNull();
-    fireEvent.change(screen.getByLabelText('How is it paid?'), { target: { value: 'credit' } });
+    fireEvent.click(screen.getByRole('radio', { name: 'Credit (pay later)' }));
     expect(button().getAttribute('data-not-ready')).toBe('true');
     expect(screen.getByRole('alert').textContent).toContain('date');
     fireEvent.change(screen.getByLabelText(/Buyer will pay by/), { target: { value: '2026-11-01' } });
@@ -74,7 +74,7 @@ describe('making a quotation into a sale', () => {
 
   it('does not wait for a date when the buyer has terms', () => {
     render(<Panel hasTerms />);
-    fireEvent.change(screen.getByLabelText('How is it paid?'), { target: { value: 'credit' } });
+    fireEvent.click(screen.getByRole('radio', { name: 'Credit (pay later)' }));
     expect(button().getAttribute('data-not-ready')).toBeNull();
   });
 });

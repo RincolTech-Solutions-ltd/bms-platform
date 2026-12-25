@@ -115,7 +115,7 @@ describe('the form', () => {
     expect(screen.getByRole('form', { name: 'Edit this sale' })).toBeTruthy();
     expect((screen.getByLabelText('Quantity') as HTMLInputElement).value).toBe('1');
     expect(price().value).toBe('20,000');
-    expect((screen.getByLabelText('Paid by') as HTMLSelectElement).value).toBe('cash');
+    expect(screen.getByRole('radio', { checked: true }).textContent).toBe('Cash');
     const words = document.querySelector('form')!.textContent ?? '';
     expect(words).toMatch(/keeps its date/);
     expect(words).toMatch(/The money is recorded today, in today's takings and deleted sales, and the totals of the day it was sold stay as they were/);
@@ -159,7 +159,7 @@ describe('the form', () => {
   it('does not offer a way of paying for a credit sale', () => {
     screenOf(admin, <EditSaleAction sale={{ ...gg2, payment_method: 'credit', paid_minor: 0, balance_minor: 20000 }} today={today} />);
     open();
-    expect(screen.queryByLabelText('Paid by')).toBeNull();
+    expect(screen.queryByRole('radiogroup', { name: 'How is it paid?' })).toBeNull();
   });
 
   it('shows the new total, the difference and the days before anything is sent', () => {

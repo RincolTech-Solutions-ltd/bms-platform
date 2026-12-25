@@ -1,3 +1,4 @@
+import { HowPaid, MONEY_WAYS } from '../../../app/ui/HowPaid';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { OnlineOnly } from '../../../offline/keep-entry';
 import { useEffect, useRef, useState } from 'react';
@@ -8,7 +9,7 @@ import { useStaff } from '../context';
 import { usePersistedDraft } from './idempotency';
 import { CREDIT_WRITE_OFF, SALE_VOID, holdsAt } from './permissions';
 import {
-  IMPORTED_FULL, IMPORTED_SHORT, MIN_REASON, PAY_METHODS, blankPay, buildPayRequest, fullPay, importedAndOwing, keyReused, owedMinor, payFailureWords, payProblem,
+  IMPORTED_FULL, IMPORTED_SHORT, MIN_REASON, blankPay, buildPayRequest, fullPay, importedAndOwing, keyReused, owedMinor, payFailureWords, payProblem,
   saleMovedOn, settledDate, takesPayment, typedAmount, voidBlocked, deleteReasonOf, type PayForm,
   WRITE_OFF_CHECKER, WRITE_OFF_PENDING, canWriteOff, writeOffAlreadyPending, writeOffFailureWords, writeOffMovedOn, writeOffReasonOf, writeOffAmount, writeOffWarning, writeOffWords, } from './sale-actions-state';
 import { Problem, Success, WaitingForApproval, money } from './ui';
@@ -54,10 +55,7 @@ export function PayFormView({ sale, today, form, full, busy, error, todayOnly, o
       <p className="hint">Still owes <Amounts>{money(owedMinor(sale))}</Amounts>.</p>
       <label htmlFor={`${id}-amount`}>Amount received</label>
       <MoneyAmountInput id={`${id}-amount`} value={shown.amount} readOnly={full} onChange={(v) => onChange({ ...form, amount: v })} />
-      <label htmlFor={`${id}-method`}>Paid by</label>
-      <select id={`${id}-method`} value={form.method} onChange={(e) => onChange({ ...form, method: e.target.value as PayForm['method'] })}>
-        {PAY_METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
-      </select>
+      <HowPaid id={`${id}-method`} ways={MONEY_WAYS} value={form.method} onChange={(method) => onChange({ ...form, method })} />
       <DateField id={`${id}-date`} label="Date received" min={todayOnly ? today : sale.sale_date} max={today} value={todayOnly ? today : form.paidOn} readOnly={todayOnly} onChange={(paidOn) => onChange({ ...form, paidOn })} />
       {todayOnly && <p className="hint" data-testid="pay-today-only">A payment is dated today. If you took the money earlier, ask your administrator.</p>}
       {problem && <p role="alert" className="rt-flag"><Amounts>{problem}</Amounts></p>}

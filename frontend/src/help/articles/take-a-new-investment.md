@@ -13,6 +13,6 @@ A member's investment is opened first, then funded when the money comes in. The 
 2. Type part of the member's name or number, and tap the member.
 3. Choose the **Product**, type the amount and choose the **Term**. Under **At maturity**, choose what the member wants, or **Decide later**.
 4. Check the **Agreed return** and the **Value at maturity**, then tap **Open the investment**. It opens as **Pending funding**.
-5. When the money is received, tap **Record funding**, choose the **Payment method** and tap **Record funding** again. The investment is active, with its schedule and certificate.
+5. When the money is received, tap **Record funding**, choose how it is paid and tap **Record funding** again. The investment is active, with its schedule and certificate.
 
 > Above the business's approval limit, a second person approves the funding first.

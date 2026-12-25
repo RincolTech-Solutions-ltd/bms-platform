@@ -6,12 +6,6 @@ import { MIN_REASON, reasonOf } from './account-state';
 // before anything is sent. The server decides every one of them again under the sale's lock (payment_exceeds_balance,
 // sale_not_payable, sale_voided, sale_has_payments, sale_has_returns), so these only save a round trip.
 
-export const PAY_METHODS: { value: SalePaymentRequest['method']; label: string }[] = [
-  { value: 'cash', label: 'Cash' },
-  { value: 'mobile_money', label: 'Mobile money' },
-  { value: 'bank', label: 'Bank' },
-];
-
 export { MIN_REASON };
 
 /** An amount as a person types it, with no currency and no grouping: "12000". */

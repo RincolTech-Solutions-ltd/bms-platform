@@ -64,12 +64,14 @@ back to what opened it.
     goes wrong again, so Save finds it too, while its words wait for the leave or the send. A sheet that closes as another opens leaves the focus in the new one, so its empty field
     is never "left" before it is typed in (`Sheet`, the Add a category sheet).
     A field a person settles last stands last, right before the send button, and says it is missing only once the button is
-    pressed: Buy stock's Supplier comes after the items, Paid how and the total, and a press of Save with none chosen shows
+    pressed: Buy stock's Supplier comes after the items, how it is paid and the total, and a press of Save with none chosen shows
     "Choose the supplier." under it and scrolls to it (issue #1045, ADR-084 decision 7). The form gives the field its error
     only once the send button is pressed (or Enter sends it), never on leaving it, and clears that state after a save, so the
     items are entered with no message about the supplier.
 11. Amounts open the numeric keypad (`inputmode="numeric"`), quantities use steppers, and a choice of 2 to 5 options is a
-    segmented control.
+    segmented control. How money is paid is always `HowPaid` (`app/ui/HowPaid.tsx`, issue #1507, ADR-231): "How is it paid?" and the ways in one
+    row, wherever money comes in or goes out; never a select or a list of radios. A form gives its own ways, and its own words only
+    where the question is another one (money paid back, which pocket it leaves). The design guard refuses a select of ways to pay.
 12. Touch targets are at least 48 by 48px. On a phone two targets stand at least 8px apart (`--tap-gap`) and the screen's main
     action is full width in the stuck `ActionBar`; these rules hold in the app's phone layout, under 720px, which holds the
     phone of issue #825 (up to 600px). On a laptop (from 1024px) a button is as wide as its label, never wider than

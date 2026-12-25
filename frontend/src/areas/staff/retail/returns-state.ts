@@ -36,10 +36,12 @@ export const REFUND_WORDS: Record<RefundChoice, string> = {
   account: 'Take it off what they owe',
 };
 
-export const MONEY_METHODS: { value: MoneyMethod; label: string }[] = [
-  { value: 'cash', label: 'Cash' },
-  { value: 'mobile_money', label: 'Mobile money' },
-  { value: 'bank', label: 'Bank' },
+/** The four as the one payment choice shows them (issue #1507). */
+export const REFUND_WAYS: { value: RefundChoice; label: string; short: string }[] = [
+  { value: 'cash', label: REFUND_WORDS.cash, short: 'Cash' },
+  { value: 'mobile_money', label: REFUND_WORDS.mobile_money, short: 'Mobile money' },
+  { value: 'bank', label: REFUND_WORDS.bank, short: 'Bank' },
+  { value: 'account', label: REFUND_WORDS.account, short: 'Off what they owe' },
 ];
 
 export interface RowForm {

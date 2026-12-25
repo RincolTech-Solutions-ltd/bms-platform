@@ -1,3 +1,4 @@
+import { HowPaid } from '../../../app/ui/HowPaid';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { RETAIL_CURRENCY, RetailError, retail, type ImportResult } from '../../../api/retail';
@@ -8,7 +9,6 @@ import { EmptyChoice } from '../../../app/ui/EmptyChoice';
 import { Field } from '../../../app/ui/Field';
 import { Hint } from '../../../app/ui/Hint';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
-import { Segmented } from '../../../app/ui/Segmented';
 import { parseMinor } from '../../../components/money';
 import { EntryState } from '../../../offline/entry-state';
 import { OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
@@ -23,7 +23,7 @@ import { CategoryPicker } from './category-picker';
 import { existsText, type ExistingItem } from './catalogue-names';
 import { newIdempotencyKey, usePersistedDraft } from './idempotency';
 import { branchesWhere, holdsAt } from './permissions';
-import { ADD_NEEDS_COST, HAD_BEFORE, NO_COUNT_HERE, NO_PLACE, PAID_WITH_LABEL, notSureLine, pieceUnit, readLastGroup, refusedForCertain, writeLastGroup, type PaidWith } from './quick-add';
+import { ADD_NEEDS_COST, HAD_BEFORE, NO_COUNT_HERE, NO_PLACE, PAID_WITH, notSureLine, pieceUnit, readLastGroup, refusedForCertain, writeLastGroup, type PaidWith } from './quick-add';
 import { parseCount } from './maths';
 import { SupplierField, useSuppliers } from './purchasing-ui';
 import { Problem, money, useProfitAccess, useStockingBranch } from './ui';
@@ -45,13 +45,6 @@ export const ADD_MANY = 'Add many items';
 const COUNT = 'retail.stocktake.commit';
 const SAVE = 'Save the list';
 const BUY = 'retail.purchase.create';
-/** Issue #1161: as on Quick add, the list's stock is bought unless the shop had it before using the app. */
-const PAID_WITH_CHOICES: { value: PaidWith; label: string }[] = [
-  { value: 'cash', label: 'Cash' },
-  { value: 'mobile_money', label: 'Mobile money' },
-  { value: 'credit', label: 'On credit' },
-  { value: 'had', label: HAD_BEFORE },
-];
 /** Review of #1163: Add to its stock on credit before the supplier is chosen. */
 export const SUPPLIER_FIRST = 'Choose the supplier you owe, then tap Save the list.';
 export const PAID_OFFLINE = 'You are offline. Paying for stock needs the internet. Save the list when the phone is back online, or choose Stock I had before using the app to keep it on this phone.';
@@ -77,7 +70,7 @@ interface ListDraft {
 
 /** One apply: the import file of the rows it carries (by row key), the shop, and the key it goes under. */
 interface Plan { csv: string; branchId?: string; keys: number[]; key: string; paidFrom?: string; supplierId?: string }
-/** Review of #1163: Paid with goes to the import only for a bought list; a list with no quantities carries no paid_from at all. */
+/** Review of #1163: how it is paid goes to the import only for a bought list; a list with no quantities carries no paid_from at all. */
 const paidSent = (plan: Plan) => ({ ...(plan.paidFrom ? { paidFrom: plan.paidFrom } : {}), ...(plan.supplierId ? { supplierId: plan.supplierId } : {}) });
 
 /** The item already in the list under a row's name, for the name it was found for (from the import's check). */
@@ -129,7 +122,7 @@ function AddManyFields() {
   const mayBuy = mayCount && holdsAt(me, BUY, where);
   // Review of #1163 (finding 6): moving Stock goes to a shop where the person may not buy keeps their choice on the screen and
   // says it, and Save waits for Stock I had before using the app or another shop: a list chosen as Cash never goes in as
-  // opening stock unseen. Someone who may buy at no shop sees no Paid with, and their list is stock they had, as before.
+  // opening stock unseen. Someone who may buy at no shop sees no how it is paid, and their list is stock they had, as before.
   const mayBuyAny = places.some((b) => holdsAt(me, BUY, b.id));
   const paidWith: PaidWith = !mayBuyAny ? 'had' : draft.paidWith ?? 'cash';
   const cannotBuyHere = paidWith !== 'had' && !mayBuy;
@@ -363,7 +356,7 @@ function AddManyFields() {
       )}
       {mayBuyAny && (
         <div className="stack" data-testid="am-paid-with">
-          <Segmented label={PAID_WITH_LABEL} options={PAID_WITH_CHOICES} value={paidWith} onChange={(next) => !held && setDraft((d) => ({ ...d, paidWith: next }))} />
+          <HowPaid ways={PAID_WITH} value={paidWith} onChange={(next) => !held && setDraft((d) => ({ ...d, paidWith: next }))} />
           {paidWith === 'credit' && (
             <SupplierField id="am-supplier" value={supplierId} suppliers={suppliers} required disabled={held} onChange={(next) => setDraft((d) => ({ ...d, supplierId: next }))} />
           )}

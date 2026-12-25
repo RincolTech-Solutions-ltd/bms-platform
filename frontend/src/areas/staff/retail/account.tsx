@@ -1,3 +1,4 @@
+import { HowPaid, MONEY_WAYS } from '../../../app/ui/HowPaid';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute, getRouteApi } from '@tanstack/react-router';
 import { Fragment, useRef, useState } from 'react';
@@ -135,12 +136,6 @@ export function AccountSummary({ account, canManage, busy, error, onSave, onRead
   );
 }
 
-const METHODS: { value: PaymentForm['method']; label: string }[] = [
-  { value: 'cash', label: 'Cash' },
-  { value: 'mobile_money', label: 'Mobile money' },
-  { value: 'bank', label: 'Bank' },
-];
-
 export const blankPayment = (branchId: string, today: string): PaymentForm => ({ branchId, amount: '', method: 'cash', paidOn: today, manual: false, rows: [] });
 
 /**
@@ -188,10 +183,7 @@ export function PaymentPanel({ form, open, branches, today, busy, error, onChang
           )}
           <label htmlFor="pay-amount">Amount received</label>
           <MoneyAmountInput id="pay-amount" value={form.amount} onChange={(v) => onChange({ ...form, amount: v })} />
-          <label htmlFor="pay-method">Paid by</label>
-          <select id="pay-method" value={form.method} onChange={(e) => onChange({ ...form, method: e.target.value as PaymentForm['method'] })}>
-            {METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
-          </select>
+          <HowPaid id="pay-method" ways={MONEY_WAYS} value={form.method} onChange={(method) => onChange({ ...form, method })} />
           <DateField id="pay-date" label="Date received" value={shown.paidOn} min={todayOnly ? today : undefined} max={today} readOnly={todayOnly} onChange={(paidOn) => onChange({ ...form, paidOn })} />
           {todayOnly && <p className="hint" data-testid="account-pay-today-only">A payment is dated today. If you took the money earlier, ask your administrator.</p>}
           <label className="check">

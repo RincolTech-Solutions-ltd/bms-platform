@@ -21,11 +21,14 @@ export interface SegmentedOption<T extends string> {
   note?: ReactNode;
   /** Cannot be chosen now; the screen says why beside the control. */
   disabled?: boolean;
+  /** Takes a row of its own under the others: an answer too long to share one (issue #1507). */
+  wide?: boolean;
 }
 
 type SegmentedProps<T extends string> = {
-  /** Names the group for a screen reader ("Show", "View"). */
-  label: string;
+  id?: string;
+  /** Names the group for a screen reader ("Show", "View"); only one drawn as a heading may be more than words. */
+  label: ReactNode;
   options: readonly SegmentedOption<T>[];
   /** The chosen option, or null while none is. */
   value: T | null;
@@ -34,6 +37,12 @@ type SegmentedProps<T extends string> = {
   heading?: boolean;
   /** The options share the width in equal parts, on one row while there is room. An option with a `note` always does. */
   equal?: boolean;
+  invalid?: boolean;
+  /** Nothing right is chosen yet: Save takes the person here (`focusFirstMissing`). */
+  needed?: boolean;
+  describedBy?: string;
+  /** The person left the group, not only one option for the next. */
+  onBlur?: () => void;
 } & (
   | { clearable?: false; onChange: (value: T) => void }
   /** A press of the chosen option clears the choice. */
@@ -50,7 +59,12 @@ export function Segmented<T extends string>(props: SegmentedProps<T>) {
     <ToggleGroup.Root
       type="single"
       className={`segmented${noted || props.equal ? ' segmented-equal' : ''}${noted ? ' segmented-noted' : ''}`}
-      {...(heading ? { 'aria-labelledby': id } : { 'aria-label': label, 'data-tour': tour })}
+      id={props.id}
+      {...(heading ? { 'aria-labelledby': id } : { 'aria-label': String(label), 'data-tour': tour })}
+      aria-invalid={props.invalid || undefined}
+      aria-describedby={props.describedBy}
+      data-needed={props.needed || undefined}
+      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) props.onBlur?.(); }}
       loop
       value={value === null ? '' : key(value)}
       onValueChange={(next) => {
@@ -59,7 +73,7 @@ export function Segmented<T extends string>(props: SegmentedProps<T>) {
       }}
     >
       {options.map((o) => (
-        <ToggleGroup.Item key={o.value} type="button" value={key(o.value)} aria-label={o.ariaLabel} disabled={o.disabled}>
+        <ToggleGroup.Item key={o.value} type="button" value={key(o.value)} className={o.wide ? 'segmented-wide' : undefined} aria-label={o.ariaLabel} disabled={o.disabled}>
           {noted ? (
             <>
               <span>{o.label}</span>
@@ -72,7 +86,7 @@ export function Segmented<T extends string>(props: SegmentedProps<T>) {
   );
   if (!heading) return group;
   return (
-    <div className="field" data-tour={tour}>
+    <div className="field field-choice" data-tour={tour}>
       <span className="field-label" id={id}>{label}</span>
       {group}
     </div>

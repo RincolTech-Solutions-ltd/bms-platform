@@ -557,6 +557,16 @@ describe('design guard, the cross-cutting fixes of the 70-screen audit', () => {
     expect(code('areas/staff/retail/maths.ts')).toMatch(/export \{ showDate \} from '\.\.\/\.\.\/\.\.\/app\/ui\/PeriodPicker'/);
   });
 
+  // Issue #1507 (ADR-231): how money is paid is HowPaid, never a select or radios of a screen's own.
+  it('asks how money is paid in one way (#1507)', () => {
+    const own = /(?:<option[^>]*value=['"{]+(?:cash|mobile_money|mtn_momo)|<select[^>]*id=[^>]*(?:pay|fee|refund|money|convert|paid)[-\w${}.]*(?:method|how)|type="radio"[^>]*name=[^>]*(?:pay|repay|purchase|disburse|fund|close)[-\w${}.]*method)/;
+    for (const file of components.map((f) => relative(SRC, f))) expect(code(file).match(own)?.[0] ?? null, file).toBeNull();
+    for (const bad of ['<option value="cash">', '<select id="pay-method"', '<input type="radio" name="repay-method"']) expect(own.test(bad), bad).toBe(true);
+    // The part draws Sell's own row, and Sell takes it from there.
+    expect(code('app/ui/HowPaid.tsx')).toMatch(/<Segmented<T>[^]*heading[^]*equal/);
+    expect(code('areas/staff/retail/sale.tsx')).toMatch(/<HowPaid tour="sale-payment"/);
+  });
+
   // Issue #988: a second range picker drew two raw date inputs side by side, which iOS collapsed and overlapped. Every date
   // field is DateField (app/ui/DateField.tsx), every From and To pair DateRangeFields or the DaysSheet, so a raw date input, or
   // type="date" on Field or TextField (they have `day`), fails here, with no exception left (#989).

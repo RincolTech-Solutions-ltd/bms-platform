@@ -1,3 +1,4 @@
+import { HowPaid } from '../../app/ui/HowPaid';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { PageTitle } from '../../app/ui/PageFrame';
 import { createLazyRoute, Link, useParams } from '@tanstack/react-router';
@@ -260,14 +261,7 @@ export function PaymentFormView({ business, form, problems, onChange, onReview, 
         {problem('amount')}
       </div>
       <div>
-        <label htmlFor="pay-method">How it was paid</label>
-        <select id="pay-method" value={form.method} onChange={(e) => set({ method: e.target.value })}>
-          {METHODS.map((m) => (
-            <option key={m.key} value={m.key}>
-              {m.label}
-            </option>
-          ))}
-        </select>
+        <HowPaid id="pay-method" ways={METHODS.map((m) => ({ value: m.key, label: m.label }))} value={form.method} onChange={(method) => set({ method })} />
       </div>
       <div>
         <label htmlFor="pay-reference">Transaction reference (optional)</label>

@@ -1,3 +1,4 @@
+import { HowPaid, MONEY_WAYS } from '../../../app/ui/HowPaid';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute, useParams } from '@tanstack/react-router';
 import { useState } from 'react';
@@ -189,12 +190,7 @@ function PayFee({ order }: { order: Order }) {
   return (
     <fieldset>
       <legend>The delivery fee of <Amounts>{money(order.delivery_fee_minor ?? 0)}</Amounts> is on the account</legend>
-      <label htmlFor="fee-method">Paid by</label>
-      <select id="fee-method" value={method} onChange={(e) => setMethod(e.target.value as typeof method)}>
-        <option value="cash">Cash</option>
-        <option value="mobile_money">Mobile money</option>
-        <option value="bank">Bank</option>
-      </select>
+      <HowPaid id="fee-method" ways={MONEY_WAYS} value={method} onChange={setMethod} />
       <Problem error={pay.error} />
       <BusyButton busy={pay.isPending} type="button" onClick={() => pay.mutate()}>Save: the fee is paid</BusyButton>
     </fieldset>

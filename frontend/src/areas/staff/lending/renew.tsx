@@ -1,12 +1,12 @@
+import { HowPaid } from '../../../app/ui/HowPaid';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
-import { PAYMENT_METHODS, lending, type Loan, type PaymentMethod } from '../../../api/lending';
+import { PAYMENT_METHODS, lending, type Loan } from '../../../api/lending';
 import { businessToday } from '../../../api/retail';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { Field, FieldsNeededNote, focusFirstMissing } from '../../../app/ui/Field';
 import { KeyFigure, KeyFigureRow } from '../../../app/ui/KeyFigure';
 import { showDate } from '../../../app/ui/PeriodPicker';
-import { Segmented } from '../../../app/ui/Segmented';
 import { useStaff } from '../context';
 import { usePersistedDraft } from '../retail/idempotency';
 import { Problem } from '../retail/ui';
@@ -225,12 +225,7 @@ export function RenewPanel({ loan, memberName, held, onClose }: { loan: Loan; me
         </p>
       )}
       {takes > 0 && (
-        <Segmented<PaymentMethod>
-          label="Paid by"
-          value={draft.method}
-          onChange={(method) => update({ method })}
-          options={PAYMENT_METHODS.map((m) => ({ value: m.value, label: m.label }))}
-        />
+        <HowPaid ways={PAYMENT_METHODS} value={draft.method} onChange={(method) => update({ method })} />
       )}
       <Field
         label={`New term (${b?.term_unit ?? loan.term_unit ?? 'month'}s)`}

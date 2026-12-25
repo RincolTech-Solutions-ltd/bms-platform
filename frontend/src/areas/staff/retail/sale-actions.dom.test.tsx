@@ -204,7 +204,7 @@ describe('recording a payment', () => {
     screenOf(admin, <PaySaleAction sale={credit} today={today} />);
     fireEvent.click(screen.getByRole('button', { name: 'Record payment' }));
     fireEvent.change(amount(), { target: { value: '4000' } });
-    fireEvent.change(screen.getByLabelText('Paid by'), { target: { value: 'mobile_money' } });
+    fireEvent.click(screen.getByRole('radio', { name: 'Mobile money' }));
     fireEvent.click(save());
     fireEvent.submit(screen.getByRole('form', { name: 'Record a payment' }));
     fireEvent.submit(screen.getByRole('form', { name: 'Record a payment' }));
@@ -248,7 +248,7 @@ describe('recording a payment', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Mark as paid' }));
     expect(amount().readOnly).toBe(true);
     expect(amount().value).toBe('12,000');
-    fireEvent.change(screen.getByLabelText('Paid by'), { target: { value: 'bank' } });
+    fireEvent.click(screen.getByRole('radio', { name: 'Bank' }));
     fireEvent.click(screen.getByRole('button', { name: 'Mark as paid' }));
     await waitFor(() => expect(paySale).toHaveBeenCalledTimes(1));
     expect(paySale.mock.calls[0]?.[1]).toEqual({ amount_minor: 12000, method: 'bank', paid_on: today });
@@ -260,7 +260,7 @@ describe('recording a payment', () => {
     paySale.mockResolvedValue({ payment: { amount_minor: 12000 }, sale_paid_minor: 12000, sale_balance_minor: 0 });
     screenOf(admin, <PaySaleAction sale={unpaid} today={today} />);
     fireEvent.click(screen.getByRole('button', { name: 'Mark as paid' }));
-    expect((screen.getByLabelText('Paid by') as HTMLSelectElement).value).toBe('cash');
+    expect(screen.getByRole('radio', { checked: true }).textContent).toBe('Cash');
     expect((screen.getByLabelText('Date received') as HTMLInputElement).value).toBe(today);
     fireEvent.click(screen.getByRole('button', { name: 'Mark as paid' }));
     await waitFor(() => expect(paySale).toHaveBeenCalledTimes(1));

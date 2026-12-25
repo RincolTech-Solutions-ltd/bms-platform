@@ -1,3 +1,4 @@
+import { HowPaid, MONEY_WAYS, type PaidWay } from '../../../app/ui/HowPaid';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute, useNavigate, useRouterState } from '@tanstack/react-router';
 import { useRef, useState } from 'react';
@@ -236,12 +237,7 @@ function packSizeOf(l: RestockLine): { pack_size?: string; use_from_now_on?: boo
 }
 
 /** Paid how (issue #557, D15): the money left the till, a mobile money account or the bank, or the supplier is owed it. */
-export const METHODS: { value: PurchasePayment; label: string }[] = [
-  { value: 'cash', label: 'Cash' },
-  { value: 'mobile_money', label: 'Mobile money' },
-  { value: 'bank', label: 'Bank' },
-  { value: 'credit', label: `${WORDS.onCredit} (owed to the supplier)` },
-];
+export const METHODS: PaidWay<PurchasePayment>[] = [...MONEY_WAYS, { value: 'credit', label: `${WORDS.onCredit} (owed to the supplier)`, short: WORDS.onCredit }];
 
 /** What a saved purchase does to the prices: at the top of the form on a laptop, over Save on a phone. */
 const pricesChange = (where: 'above' | 'below') => `Saving a purchase changes the buying and selling price of every item ${where} to the values you enter. The change is recorded in the price history.`;
@@ -646,16 +642,10 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
       }} />
 
       {dateLater && boughtOn}
-      <fieldset data-tour="restock-paid">
-        <legend>{WORDS.paidHow}<span className="field-star" aria-hidden="true"> *</span></legend>
-        {METHODS.map((m) => (
-          <label key={m.value} style={{ fontWeight: 400 }}>
-            <input type="radio" name="purchase-method" style={{ width: 'auto', minHeight: 24, marginRight: 8 }} checked={method === m.value} onChange={() => setMethod(m.value)} />
-            {m.label}
-          </label>
-        ))}
+      <div data-tour="restock-paid">
+        <HowPaid id="purchase-method" required ways={METHODS} value={method} onChange={setMethod} />
         {method === 'credit' && <p className="hint">The supplier is owed this. Pay them later from Money, {WORDS.whatIOweSuppliers}.</p>}
-      </fieldset>
+      </div>
 
       {/* Issue #821: who reads profit at every branch on the form sees what the delivery should sell for; anyone else, the total cost as before. */}
       {worthShown ? (

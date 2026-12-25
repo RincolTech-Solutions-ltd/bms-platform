@@ -1,3 +1,4 @@
+import { HowPaid } from '../../../app/ui/HowPaid';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute, useNavigate, useSearch } from '@tanstack/react-router';
 import { useEffect, useRef } from 'react';
@@ -7,7 +8,7 @@ import { usePersistedDraft } from './idempotency';
 import { PAYABLE_MANAGE, branchesWhere } from './permissions';
 import {
   KIND_WORDS, PAYMENT_METHODS, allocatedMinor, blankPayment, buildPaymentRequest, itemAmountProblem, itemKey, lateWords, owedOn, paidOnOf, paymentAmount, paymentProblem, remainingMinor,
-  type PaymentForm, type PaymentMethod,
+  type PaymentForm,
 } from './payables-state';
 import { BranchField, Star, SupplierField, useSuppliers, type SupplierOption } from './purchasing-ui';
 import { showDate } from './transfers';
@@ -85,10 +86,7 @@ export function PaymentFormView({ form, suppliers, branches, items, owed, loadin
       <div className="stack" data-tour="payment-amount">
         {phone && amount}
         <BranchField id="pay-branch" required label="Paid from the till or bank of" value={form.branchId} branches={branches} onChange={(branchId) => onChange({ ...form, branchId })} />
-        <label htmlFor="pay-method">{WORDS.paidHow}<Star /></label>
-        <select id="pay-method" aria-required value={form.method} onChange={(e) => onChange({ ...form, method: e.target.value as PaymentMethod })}>
-          {PAYMENT_METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
-        </select>
+        <HowPaid id="pay-method" required ways={PAYMENT_METHODS} value={form.method} onChange={(method) => onChange({ ...form, method })} />
         {!phone && amount}
         <DateField id="pay-date" label={<>Date paid<Star /></>} required max={today} value={paidOnOf(form)}
           onChange={(day) => onChange({ ...form, paidOn: day === today ? '' : day, amounts: {} })} />

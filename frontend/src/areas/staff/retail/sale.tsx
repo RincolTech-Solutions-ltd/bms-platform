@@ -1,3 +1,4 @@
+import { HowPaid, MONEY_WAYS, type PaidWay } from '../../../app/ui/HowPaid';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute, useNavigate, useSearch } from '@tanstack/react-router';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
@@ -5,7 +6,6 @@ import { BusyButton } from '../../../app/ui/BusyButton';
 import { SEARCH_DELAY_MS, useSettledValue } from '../../../app/ui/useLiveSearch';
 import { FoldedRow, FoldedRows } from '../../../app/ui/FoldedRow';
 import { ListRow } from '../../../app/ui/ListRow';
-import { Segmented } from '../../../app/ui/Segmented';
 import { AddItemBelow } from '../../../app/ui/ItemCombobox';
 import { RetailError, retail, type Product, type Sale, type SalePayment, type SaleRequest } from '../../../api/retail';
 import { droppedConnection } from '../../../api/client';
@@ -70,11 +70,8 @@ import { Amounts, BigAmount } from '../../../components/Amounts';
 // tab until the sale is saved or the draft is cleared: a double tap, a retry after a lost answer or a
 // reload posts once (#77). After saving, the receipt summary replaces the form.
 
-/** `short` is what the row of four shows; `label` is the full name, on the receipt and for a screen reader. */
-const METHODS: { value: SalePayment; label: string; short?: string }[] = [
-  { value: 'cash', label: 'Cash' },
-  { value: 'mobile_money', label: 'Mobile money' },
-  { value: 'bank', label: 'Bank' },
+const METHODS: PaidWay<SalePayment>[] = [
+  ...MONEY_WAYS,
   { value: 'credit', label: 'Credit (pay later)', short: 'Credit' },
 ];
 
@@ -893,15 +890,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
       {/* Issue #1048: add the next item right here, without scrolling back up to the search. */}
       <AddItemBelow picker="sale-search" lines={shown.lines.map((l) => l.product.id ?? '')} focus={(i) => `qty-${i}`} />
 
-      <Segmented<SalePayment>
-        label="How is it paid?"
-        heading
-        equal
-        tour="sale-payment"
-        value={draft.method}
-        onChange={(method) => update({ method })}
-        options={METHODS.map((m) => ({ value: m.value, label: m.short ?? m.label, ariaLabel: m.label, disabled: offlineMode && m.value === 'credit' }))}
-      />
+      <HowPaid tour="sale-payment" value={draft.method} onChange={(method) => update({ method })} ways={METHODS.map((m) => ({ ...m, disabled: offlineMode && m.value === 'credit' }))} />
       {offlineMode && <p className="hint">A credit sale needs the internet.</p>}
 
       {draft.method === 'credit' && (

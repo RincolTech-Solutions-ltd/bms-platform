@@ -38,7 +38,7 @@ export default {
       async run(d) {
         await d.choose(d.page.getByLabel('Branch that received the money'), 'Main Depot (MD)');
         await d.type(d.page.getByLabel('Amount received'), '500000');
-        await d.choose(d.page.getByLabel('Paid by'), 'Mobile money');
+        await d.tap(d.page.getByRole('radio', { name: 'Mobile money' }));
       },
     },
     {

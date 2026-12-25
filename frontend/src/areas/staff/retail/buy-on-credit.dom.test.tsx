@@ -9,7 +9,7 @@ import { WORDS, offendingWords } from '../../../app/glossary';
 import { StaffContext } from '../context';
 
 // Buy stock on credit, see what you owe suppliers, pay a supplier and read the supplier statement (issue #557, owner decision
-// D15, ADR-084), with the purchasing capability off: Paid how on Buy stock (On credit needs a supplier), the list of what each
+// D15, ADR-084), with the purchasing capability off: How is it paid? on Buy stock (On credit needs a supplier), the list of what each
 // supplier is owed with the total, the payment's date (never in the future), and the statement with its running balance and the
 // text that is shared. Names and amounts are fabricated.
 
@@ -61,15 +61,15 @@ const restockDraft = (method: 'cash' | 'mobile_money' | 'bank' | 'credit') => ({
   supplierId: '', purchasedOn: businessToday(), method, lines: [{ product: item, cost: '1000', sell: '1500', qtyByBranch: { [branch]: '5' } }],
 });
 
-describe('Paid how on Buy stock', () => {
+describe('How it is paid on Buy stock', () => {
   it('offers cash, mobile money, bank and on credit, in plain glossary words', () => {
     expect(METHODS.map((m) => m.label)).toEqual(['Cash', 'Mobile money', 'Bank', 'On credit (owed to the supplier)']);
     expect(offendingWords(METHODS.map((m) => m.label).join(' '))).toEqual([]);
     screenOf(<RestockForm initial={restockDraft('cash')} />);
-    const paid = screen.getByRole('group', { name: /Paid how/ });
-    expect(paid.querySelector('legend .field-star')?.textContent?.trim()).toBe('*');
+    const paid = screen.getByRole('radiogroup', { name: /How is it paid/ });
+    expect(paid.closest('.field')?.querySelector('.field-label .field-star')?.textContent?.trim()).toBe('*');
     expect(within(paid).getAllByRole('radio')).toHaveLength(4);
-    expect((within(paid).getByLabelText('Mobile money') as HTMLInputElement).checked).toBe(false);
+    expect(within(paid).getByRole('radio', { checked: true }).textContent).toBe('Cash');
     // The total cost goes through the one money formatter, in tabular figures.
     expect(document.querySelector('.rt-total .num')?.textContent).toMatch(/^UGX /);
   });
@@ -177,9 +177,10 @@ describe('Pay a supplier', () => {
     const sent = vi.fn();
     render(<Form onSubmit={sent} />);
     expect(screen.getByText(/are needed\./)).toBeTruthy();
-    for (const id of ['pay-supplier', 'pay-method', 'pay-amount', 'pay-date']) {
+    for (const id of ['pay-supplier', 'pay-amount', 'pay-date']) {
       expect(document.querySelector(`label[for="${id}"] .field-star`), id).toBeTruthy();
     }
+    expect(screen.getByRole('radiogroup', { name: 'How is it paid?' }).closest('.field')?.querySelector('.field-star')).toBeTruthy();
     const date = screen.getByLabelText(/Date paid/) as HTMLInputElement;
     expect(date.value).toBe(businessToday());
     expect(date.max).toBe(businessToday());

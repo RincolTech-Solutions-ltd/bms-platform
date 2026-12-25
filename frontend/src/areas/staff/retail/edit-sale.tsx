@@ -1,3 +1,4 @@
+import { HowPaid, MONEY_WAYS } from '../../../app/ui/HowPaid';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { OnlineOnly } from '../../../offline/keep-entry';
 import { useEffect, useRef, useState } from 'react';
@@ -7,7 +8,7 @@ import { Hint } from '../../../app/ui/Hint';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { useStaff } from '../context';
 import {
-  EDIT_ALLOWED, EDIT_METHODS, EDIT_REFUSED, blankEdit, buildEditRequest, editBlocked, editFailureWords, editMovedOn, editProblem, editedWords, floorCheckLines, lineTotal, newTotal, type EditForm, type EditMethod,
+  EDIT_ALLOWED, EDIT_REFUSED, blankEdit, buildEditRequest, editBlocked, editFailureWords, editMovedOn, editProblem, editedWords, floorCheckLines, lineTotal, newTotal, type EditForm,
 } from './edit-sale-state';
 import { usePersistedDraft } from './idempotency';
 import { PRICE_BELOW_COST, SALE_VOID, holdsAt } from './permissions';
@@ -100,12 +101,7 @@ export function EditSaleFormView({ sale, form, today, busy, error, floorOk, floo
         );
       })}
       {form.method !== null && (
-        <>
-          <label htmlFor={`${id}-method`}>Paid by</label>
-          <select id={`${id}-method`} value={form.method} onChange={(e) => onChange({ ...form, method: e.target.value as EditMethod })}>
-            {EDIT_METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
-          </select>
-        </>
+        <HowPaid id={`${id}-method`} ways={MONEY_WAYS} value={form.method} onChange={(method) => onChange({ ...form, method })} />
       )}
       <ReasonField id={`${id}-reason`} label="Why is it being changed?" value={form.reason} onChange={(reason) => onChange({ ...form, reason })} asked={reasonsAsked} />
       <p className="num" data-testid="edit-sale-review">

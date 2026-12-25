@@ -359,8 +359,8 @@ describe('the supplier payment form', () => {
 
   it('offers cash, mobile money and bank', () => {
     render(<Form onSubmit={() => undefined} />);
-    const method = screen.getByLabelText(/Paid how/) as HTMLSelectElement;
-    expect(within(method).getAllByRole('option').map((o) => o.textContent)).toEqual(['Cash', 'Mobile money', 'Bank']);
+    const method = screen.getByRole('radiogroup', { name: 'How is it paid?' });
+    expect(within(method).getAllByRole('radio').map((o) => o.textContent)).toEqual(['Cash', 'Mobile money', 'Bank']);
   });
 });
 

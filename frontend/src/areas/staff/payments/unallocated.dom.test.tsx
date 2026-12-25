@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UnallocatedReceipt, UnallocatedReceiptPage } from '../../../api/payments';
 import { mockMe } from '../../../api/retail-mock';
@@ -133,7 +133,7 @@ describe('asking', () => {
     api.refund.mockResolvedValue({ receipt_id: receipt.id, approval_request_id: '66666666-6666-4666-8666-666666666666' });
     shell(CASHIER);
     fireEvent.click(await screen.findByRole('button', { name: 'Record a refund' }));
-    fireEvent.change(screen.getByLabelText('It went back'), { target: { value: 'bank' } });
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'How did it go back?' })).getByRole('radio', { name: 'Bank' }));
     fireEvent.change(screen.getByLabelText('Your reference for the refund'), { target: { value: 'BANK-TEST-77' } });
     fireEvent.change(screen.getByLabelText('Why'), { target: { value: 'Paid twice by mistake' } });
     fireEvent.click(screen.getByRole('button', { name: 'Ask for approval' }));

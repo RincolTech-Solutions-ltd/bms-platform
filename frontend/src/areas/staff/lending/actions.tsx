@@ -1,3 +1,4 @@
+import { HowPaid } from '../../../app/ui/HowPaid';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { PAYMENT_METHODS, lending, type Loan, type LoanTransaction, type PaymentMethod, type RepaymentResult } from '../../../api/lending';
@@ -22,20 +23,6 @@ function useRefreshLoan(loanId: string) {
     void queryClient.invalidateQueries({ queryKey: ['lending', 'loan', loanId] });
     void queryClient.invalidateQueries({ queryKey: ['lending', 'loans'] });
   };
-}
-
-function MethodChoice({ name, value, onChange }: { name: string; value: string; onChange: (m: PaymentMethod) => void }) {
-  return (
-    <fieldset>
-      <legend>Payment method</legend>
-      {PAYMENT_METHODS.map((m) => (
-        <label key={m.value}>
-          <input type="radio" name={name} checked={value === m.value} onChange={() => onChange(m.value)} />
-          {m.label}
-        </label>
-      ))}
-    </fieldset>
-  );
 }
 
 function ReferenceInput({ id, value, onChange }: { id: string; value: string; onChange: (v: string) => void }) {
@@ -154,7 +141,7 @@ export function RepaymentForm({ loan, onDone }: { loan: Loan; onDone: (r: Repaym
       </p>
       <DateField id="repay-date" label="Date paid" max={sentMax(today, sentDraft?.valueDate)} value={draft.valueDate} onChange={(valueDate) => { update({ valueDate }); unmend(); }} />
       {mended && <DateReset />}
-      <MethodChoice name="repay-method" value={draft.method} onChange={(m) => update({ method: m })} />
+      <HowPaid id="repay-method" ways={PAYMENT_METHODS} value={draft.method} onChange={(m) => update({ method: m })} />
       <ReferenceInput id="repay-ref" value={draft.reference} onChange={(v) => update({ reference: v })} />
       <Problem error={save.error} />
       <BusyButton busy={save.isPending} type="submit" className="rt-primary" notReady={!valid}>
@@ -208,7 +195,7 @@ export function DisburseForm({ loan }: { loan: Loan }) {
       </p>
       <DateField id="disburse-date" label="Disbursement date" max={sentMax(today, sentDraft?.date)} value={draft.date} onChange={(date) => { update({ date }); unmend(); }} />
       {mended && <DateReset />}
-      <MethodChoice name="disburse-method" value={draft.method} onChange={(m) => update({ method: m })} />
+      <HowPaid id="disburse-method" ways={PAYMENT_METHODS} value={draft.method} onChange={(m) => update({ method: m })} />
       <ReferenceInput id="disburse-ref" value={draft.reference} onChange={(v) => update({ reference: v })} />
       <Problem error={save.error} />
       <BusyButton busy={save.isPending} type="submit" className="rt-primary" notReady={!isIsoDate(draft.date)}>

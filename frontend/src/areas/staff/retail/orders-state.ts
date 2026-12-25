@@ -203,13 +203,13 @@ export function buildOrderRequest(d: OrderDraft): OrderRequest {
 
 export type PayChoice = 'cash' | 'mobile_money' | 'bank' | 'part' | 'credit' | 'account';
 
-export const PAY_CHOICES: { value: PayChoice; label: string }[] = [
-  { value: 'cash', label: 'Cash, all of it' },
-  { value: 'mobile_money', label: 'Mobile money, all of it' },
-  { value: 'bank', label: 'Bank, all of it' },
-  { value: 'part', label: 'Part now, the rest later' },
-  { value: 'credit', label: 'All later (credit), fee paid now' },
-  { value: 'account', label: 'On the customer account, delivery fee too' },
+export const PAY_CHOICES: { value: PayChoice; label: string; short: string }[] = [
+  { value: 'cash', label: 'Cash, all of it', short: 'Cash' },
+  { value: 'mobile_money', label: 'Mobile money, all of it', short: 'Mobile money' },
+  { value: 'bank', label: 'Bank, all of it', short: 'Bank' },
+  { value: 'part', label: 'Part now, the rest later', short: 'Part now' },
+  { value: 'credit', label: 'All later (credit), fee paid now', short: 'Credit' },
+  { value: 'account', label: 'On the customer account, delivery fee too', short: 'On account' },
 ];
 
 /** The payment choices an order offers: the account, fee included, only for a credit buyer on the list. */

@@ -96,12 +96,12 @@ export const STATUS_FILTERS: { value: 'open' | 'allocated' | 'refunded' | 'rever
   { value: 'all', label: 'All' },
 ];
 
-export const REFUND_METHODS: { value: string; label: string }[] = [
-  { value: 'gateway', label: 'Through the payment provider' },
+export const REFUND_METHODS: { value: string; label: string; short?: string }[] = [
+  { value: 'gateway', label: 'Through the payment provider', short: 'Payment provider' },
   { value: 'bank', label: 'Bank' },
   { value: 'cash', label: 'Cash' },
-  { value: 'mtn_momo', label: 'MTN mobile money' },
-  { value: 'airtel_money', label: 'Airtel money' },
+  { value: 'mtn_momo', label: 'MTN mobile money', short: 'MTN' },
+  { value: 'airtel_money', label: 'Airtel money', short: 'Airtel' },
 ];
 
 export const ALLOCATE_PURPOSES: { value: string; label: string }[] = [

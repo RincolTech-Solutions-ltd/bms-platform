@@ -59,6 +59,11 @@
   line-height: 1.3;
 }
 
+/* An answer too long to share the row takes the next one whole (issue #1507: Stock I had before using the app). */
+.segmented-equal > button.segmented-wide {
+  flex-basis: 100%;
+}
+
 /* A second line under each option: the unit, then its price. */
 .segmented-noted > button {
   flex-basis: 8rem;
@@ -148,6 +153,16 @@
    forms.css), the error led by its icon. A needed field has a red asterisk; "(optional)" is muted. */
 .field {
   margin-bottom: var(--space-4);
+}
+
+/* The question over a row of choices keeps the room a label has over its box (issue #1507), whatever stands before it. */
+.field-choice {
+  margin-top: var(--space-4);
+}
+
+.field-choice:first-child,
+.stack > .field-choice {
+  margin-top: 0;
 }
 
 .field-label {

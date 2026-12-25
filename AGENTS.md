@@ -3060,6 +3060,8 @@ Accepted (this list is the ADR index):
   picker, one help button on a laptop, one lit row of the menu
 - ADR-230 The days of a page are one button beside its title (Accepted, #1507; amends ADR-134, 168, 169 and 198): `PeriodButton` in the
   page's head, or `PageDays` in a list further down; the bar of Today, Week, Month and Custom is gone and the design guard refuses it.
+- ADR-231 How money is paid is asked in one way (Accepted, #1507): `HowPaid`, "How is it paid?" and the ways in one row, as Sell has it,
+  wherever money comes in or goes out; never a select or a list of radios of ways to pay (the design guard refuses it).
 - ADR-178 Replies on WhatsApp: an inbound relay route and finding the business from the sender's number (#1148; the
   numbers 175 and 177 went to #1147 and #1150, 179 to #1151)
 

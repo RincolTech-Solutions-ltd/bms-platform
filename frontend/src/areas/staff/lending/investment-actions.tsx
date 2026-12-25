@@ -1,3 +1,4 @@
+import { HowPaid } from '../../../app/ui/HowPaid';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { PAYMENT_METHODS, type PaymentMethod } from '../../../api/lending';
@@ -25,20 +26,6 @@ function useRefresh(id: string) {
     void queryClient.invalidateQueries({ queryKey: ['lending', 'investment', id] });
     void queryClient.invalidateQueries({ queryKey: ['lending', 'investments'] });
   };
-}
-
-function MethodChoice({ name, value, onChange }: { name: string; value: string; onChange: (m: PaymentMethod) => void }) {
-  return (
-    <fieldset>
-      <legend>Payment method</legend>
-      {PAYMENT_METHODS.map((m) => (
-        <label key={m.value}>
-          <input type="radio" name={name} checked={value === m.value} onChange={() => onChange(m.value)} />
-          {m.label}
-        </label>
-      ))}
-    </fieldset>
-  );
 }
 
 function Waiting({ executed, done }: { executed: boolean; done: string }) {
@@ -85,7 +72,7 @@ export function FundForm({ inv }: { inv: Investment }) {
       </p>
       <DateField id="fund-date" label="Date received" max={sentMax(today, sentDraft?.date)} value={draft.date} onChange={(date) => { update({ date }); unmend(); }} />
       {mended && <DateReset />}
-      <MethodChoice name="fund-method" value={draft.method} onChange={(m) => update({ method: m })} />
+      <HowPaid id="fund-method" ways={PAYMENT_METHODS} value={draft.method} onChange={(m) => update({ method: m })} />
       <label htmlFor="fund-ref">Reference (optional)</label>
       <input id="fund-ref" maxLength={100} value={draft.reference} onChange={(e) => update({ reference: e.target.value })} autoComplete="off" />
       <Problem error={save.error} />
@@ -134,7 +121,7 @@ export function PayForm({ inv, kind }: { inv: Investment; kind: 'pay_return' | '
       <p>
         Pays <strong><Amounts>{money(amount, inv.currency)}</Amounts></strong> to the member today.
       </p>
-      <MethodChoice name={`${kind}-method`} value={draft.method} onChange={(m) => setDraft((d) => ({ ...d, method: m }))} />
+      <HowPaid id={`${kind}-method`} ways={PAYMENT_METHODS} value={draft.method} onChange={(m) => setDraft((d) => ({ ...d, method: m }))} />
       <label htmlFor={`${kind}-ref`}>Reference (optional)</label>
       <input id={`${kind}-ref`} maxLength={100} value={draft.reference} onChange={(e) => setDraft((d) => ({ ...d, reference: e.target.value }))} autoComplete="off" />
       <Problem error={save.error} />
@@ -226,7 +213,7 @@ export function EarlyWithdrawalForm({ inv }: { inv: Investment }) {
         </dl>
       )}
       <p className="field-hint">A checker approves it; the amount is worked out again on the day they approve.</p>
-      <MethodChoice name="early-method" value={draft.method} onChange={(m) => setDraft((d) => ({ ...d, method: m }))} />
+      <HowPaid id="early-method" ways={PAYMENT_METHODS} value={draft.method} onChange={(m) => setDraft((d) => ({ ...d, method: m }))} />
       <label htmlFor="early-reason">Why does the member withdraw early?</label>
       <textarea id="early-reason" rows={2} maxLength={500} value={draft.reason} onChange={(e) => setDraft((d) => ({ ...d, reason: e.target.value }))} />
       <Problem error={save.error} />

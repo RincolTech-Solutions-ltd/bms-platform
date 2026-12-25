@@ -11,4 +11,4 @@ When an item with sizes arrives, record each size and colour you bought as a lin
 1. Open **Buy stock** from the menu. Tap **Find an item**, type the name and the size, and tap the colour.
 2. The prices come from the item. Type how many of that size and colour you bought for each branch.
 3. Add the next size and colour the same way, one line each.
-4. Choose **Paid how** and the supplier, then tap **Save the purchase**. Each size and colour goes up by what you bought.
+4. Tap how it is paid and choose the supplier, then tap **Save the purchase**. Each size and colour goes up by what you bought.
