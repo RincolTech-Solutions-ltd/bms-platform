@@ -36,13 +36,13 @@ const GUTTER = 16;
 const PRIMARY = '.rt-primary, .btn-primary, .btn-brand, .btn-danger';
 
 /**
- * The screens, the selector of the main action of the ones that have one, of a secondary action under it, and of links drawn as
+ * The screens, the selector of the main action of the ones that have one, and of links drawn as
  * buttons that must be found and measured by name (`sized`): an opened stock line's Open the item and Correct.
  */
-const SCREENS: { screen: string; ready: string; main?: string; secondary?: string; sized?: string }[] = [
+const SCREENS: { screen: string; ready: string; main?: string; sized?: string }[] = [
   { screen: 'sell', ready: '.action-bar .rt-primary', main: '.action-bar .rt-primary' },
   { screen: 'stock', ready: '.ps-line, .cat-head', sized: '.ps-detail > :is(a, button)' },
-  { screen: 'buy', ready: 'main .rt-primary', main: 'main .rt-primary', secondary: 'main .action-bar + button' },
+  { screen: 'buy', ready: 'main .rt-primary', main: 'main .rt-primary' },
   { screen: 'money', ready: '.list-row' },
   { screen: 'expenses', ready: '.action-bar .rt-primary', main: '.action-bar .rt-primary' },
   { screen: 'savings', ready: '.action-bar .rt-primary', main: '.action-bar .rt-primary' },
@@ -280,7 +280,7 @@ describe.each([320, 412])('the item search at %ipx wide', (width) => {
   });
 });
 
-describe.each(SCREENS)('the buttons of $screen (#825)', ({ screen, ready, main, secondary, sized }) => {
+describe.each(SCREENS)('the buttons of $screen (#825)', ({ screen, ready, main, sized }) => {
   it('on a phone 412 by 900: every target 48 by 48px and 8px apart, the main action in the bar held above the tabs', async () => {
     const page = await open(screen, ready, PHONE, true);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/${screen}-after-412.png`, fullPage: false });
@@ -298,7 +298,7 @@ describe.each(SCREENS)('the buttons of $screen (#825)', ({ screen, ready, main, 
       }
     }
     // Measured at the top of the page, at its foot, and with the ActionBar put back in the flow of the form, where it stands on a
-    // page short enough not to stick: there its buttons are measured against the page around it (Clear this purchase under it).
+    // page short enough not to stick: there its buttons are measured against the page around it.
     // On a screen with a main action, once more after a press of it while its fields are not ready (Buy: the cost is empty), when
     // the form points at what is missing.
     const passes = main ? (['top', 'foot', 'flow', 'pressed'] as const) : (['top', 'foot', 'flow'] as const);
@@ -368,10 +368,6 @@ describe.each(SCREENS)('the buttons of $screen (#825)', ({ screen, ready, main, 
       expect(stuck.position).toBe('fixed');
       expect(stuck.bottom, 'the main action shows above the bottom tabs').toBeLessThanOrEqual(stuck.tabs + 0.5);
     }
-    if (secondary) {
-      // A secondary action under the bar keeps the width of the form; its distance from the bar is measured above.
-      expect((await page.locator(secondary).first().boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(PHONE.width - 2 * GUTTER - 1);
-    }
     await page.close();
   });
 
@@ -396,15 +392,6 @@ describe.each(SCREENS)('the buttons of $screen (#825)', ({ screen, ready, main, 
       expect(placed.height).toBeGreaterThanOrEqual(TAP);
       expect(placed.scroll, 'the label fits its button').toBeLessThanOrEqual(0);
       expect(Math.abs(placed.formRight - placed.right), 'the main action stands at the right of its form').toBeLessThanOrEqual(1);
-    }
-    if (secondary) {
-      const under = await page.locator(secondary).first().evaluate((el) => {
-        const r = el.getBoundingClientRect();
-        const form = (el.closest('form') ?? el.parentElement) as HTMLElement;
-        return { width: r.width, right: r.right, formRight: form.getBoundingClientRect().right - parseFloat(getComputedStyle(form).paddingRight) };
-      });
-      expect(under.width).toBeLessThanOrEqual(MAX + 0.5);
-      expect(Math.abs(under.formRight - under.right), 'the secondary action stands under the main one, at the right').toBeLessThanOrEqual(1);
     }
     // What is seen matches the Tab order: the buttons of an ActionBar or a sheet run left to right in the order of the page, 8 to
     // 12px apart, the last, the primary, at the right of the bar.

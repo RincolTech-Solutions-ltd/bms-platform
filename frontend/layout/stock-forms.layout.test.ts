@@ -62,6 +62,11 @@ describe.each(FORMS)('$name', ({ page: form, lines, button }) => {
         });
       }));
       expect(await page.locator('.line-card').count()).toBe(2);
+      // Clear is the last folded row, over the bar and never beside or under it.
+      const clear = page.locator('.sale-form button.list-row', { has: page.locator('.list-row-danger') });
+      expect(await clear.textContent()).toMatch(/^Clear this/);
+      expect((await clear.boundingBox())?.height ?? 0, 'Clear').toBeGreaterThanOrEqual(47.5);
+      expect(await clear.evaluate((el) => Boolean(el.compareDocumentPosition(document.querySelector('.action-bar') as Element) & Node.DOCUMENT_POSITION_FOLLOWING)), 'Clear stands before the bar').toBe(true);
       for (const p of parts) {
         // The cross stands 12px out of its line, inside the card (.line-remove).
         expect(p.left, p.what).toBeGreaterThanOrEqual(-0.5);
