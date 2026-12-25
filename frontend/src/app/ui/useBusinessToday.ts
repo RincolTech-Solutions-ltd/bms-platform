@@ -35,7 +35,11 @@ function subscribe(listener: () => void) {
   };
 }
 
-const day = () => businessToday();
-
-/** Today by the shop's own clock (`businessToday`), current for as long as the page is open. */
-export const useBusinessToday = (): string => useSyncExternalStore(subscribe, day, day);
+/**
+ * Today by the shop's own clock (`businessToday`), or by the clock of `zone`, current for as long as the page is open. A form or an
+ * action reads it itself, never from the list or page that draws it, which may have been drawn yesterday.
+ */
+export function useBusinessToday(zone?: string): string {
+  const day = () => businessToday(new Date(), zone);
+  return useSyncExternalStore(subscribe, day, day);
+}

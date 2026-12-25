@@ -93,7 +93,6 @@
   box-shadow: var(--shadow-sm), var(--focus-ring);
 }
 
-/* In a row that already spaces its children (Correct an item puts Close beside it), the row's gap is the only space. */
 /* A wrong or missing choice has the red edge of a wrong box (forms.css). */
 .segmented[aria-invalid='true'] {
   outline: 1px solid var(--color-danger);
@@ -101,6 +100,7 @@
   background: var(--color-danger-tint);
 }
 
+/* In a row that already spaces its children (Correct an item puts Close beside it), the row's gap is the only space. */
 .cluster > .segmented {
   margin: 0;
 }

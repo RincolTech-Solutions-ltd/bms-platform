@@ -2,7 +2,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactElement } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import type { Sale } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
 import { StaffContext } from '../context';
@@ -14,6 +14,10 @@ const ready = (b: unknown) => !(b as HTMLButtonElement).disabled && (b as HTMLEl
 // is pressed, the request that goes out for the gg2 case, and each refusal in plain words. Fabricated names and amounts.
 
 vi.setConfig({ testTimeout: 20000 });
+// The action reads the shop's day itself (review of #1534), so the clock stands on the day of these fabricated records.
+vi.useFakeTimers({ toFake: ['Date'] });
+vi.setSystemTime(new Date('2026-12-04T09:00:00Z'));
+afterAll(() => vi.useRealTimers());
 
 const editSale = vi.fn();
 // Issue #1022: the live floor check is a separate route, mocked on its own so a test controls exactly which line fails.
@@ -78,38 +82,38 @@ const why = () => screen.getByLabelText('Why is it being changed?') as HTMLInput
 
 describe('who is offered Edit this sale', () => {
   it('shows the button to a holder of retail.sale.void and retail.sale.create at the branch, on a completed sale', () => {
-    screenOf(admin, <EditSaleAction sale={gg2} today={today} />);
+    screenOf(admin, <EditSaleAction sale={gg2} />);
     expect(screen.getByRole('button', { name: 'Edit this sale' })).toBeTruthy();
   });
 
   it('shows nothing to a seller, on a deleted sale, or at another branch', () => {
-    screenOf(seller, <EditSaleAction sale={gg2} today={today} />);
+    screenOf(seller, <EditSaleAction sale={gg2} />);
     expect(screen.queryByRole('button', { name: 'Edit this sale' })).toBeNull();
     cleanup();
-    screenOf(admin, <EditSaleAction sale={{ ...gg2, status: 'voided' }} today={today} />);
+    screenOf(admin, <EditSaleAction sale={{ ...gg2, status: 'voided' }} />);
     expect(screen.queryByRole('button', { name: 'Edit this sale' })).toBeNull();
     cleanup();
     const otherBranch = { ...admin, permission_scopes: { ...admin.permission_scopes, 'retail.sale.void': { all_branches: false, branch_ids: ['some-other-branch'] } } };
-    screenOf(otherBranch, <EditSaleAction sale={gg2} today={today} />);
+    screenOf(otherBranch, <EditSaleAction sale={gg2} />);
     expect(screen.queryByRole('button', { name: 'Edit this sale' })).toBeNull();
   });
 
   it('says why a credit sale with a payment, an imported sale and a written-off sale cannot be edited', () => {
-    screenOf(admin, <EditSaleAction sale={{ ...gg2, payment_method: 'credit', paid_minor: 2000 }} today={today} />);
+    screenOf(admin, <EditSaleAction sale={{ ...gg2, payment_method: 'credit', paid_minor: 2000 }} />);
     expect(screen.queryByRole('button', { name: 'Edit this sale' })).toBeNull();
     expect(screen.getByTestId('edit-blocked').textContent).toMatch(/had a payment or a return/);
     cleanup();
-    screenOf(admin, <EditSaleAction sale={{ ...gg2, historical: true }} today={today} />);
+    screenOf(admin, <EditSaleAction sale={{ ...gg2, historical: true }} />);
     expect(screen.getByTestId('edit-blocked').textContent).toMatch(/imported from the old records/);
     cleanup();
-    screenOf(admin, <EditSaleAction sale={{ ...gg2, write_off: { unpaid_minor: 500 } }} today={today} />);
+    screenOf(admin, <EditSaleAction sale={{ ...gg2, write_off: { unpaid_minor: 500 } }} />);
     expect(screen.getByTestId('edit-blocked').textContent).toMatch(/written off/);
   });
 });
 
 describe('the form', () => {
   it('opens on the sale as it was sold and says what is allowed and what is refused', () => {
-    screenOf(admin, <EditSaleAction sale={gg2} today={today} />);
+    screenOf(admin, <EditSaleAction sale={gg2} />);
     expect(screen.queryByRole('form', { name: 'Edit this sale' })).toBeNull();
     open();
     expect(screen.getByRole('form', { name: 'Edit this sale' })).toBeTruthy();
@@ -128,7 +132,7 @@ describe('the form', () => {
   // payload itself (`unit_price_minor`) typed this same stepped way is asserted separately below ("sends the stepped,
   // grouped price..."), not only inferred from the line total here.
   it('groups the price as it is typed, key by key, and keeps the plain integer for the line total (issue #1021)', () => {
-    screenOf(admin, <EditSaleAction sale={gg2} today={today} />);
+    screenOf(admin, <EditSaleAction sale={gg2} />);
     open();
     fireEvent.change(price(), { target: { value: '' } });
     expect(price().value).toBe('');
@@ -145,7 +149,7 @@ describe('the form', () => {
   // asserted directly (`unit_price_minor: 30000`), not only inferred from the displayed total.
   it('sends the digit-only stored price typed key by key, not the grouped display text', async () => {
     editSale.mockResolvedValue({ ...gg2, id: 's2', sale_no: 'RS00000002', total_minor: 30000 });
-    screenOf(admin, <EditSaleAction sale={gg2} today={today} />);
+    screenOf(admin, <EditSaleAction sale={gg2} />);
     open();
     fireEvent.change(price(), { target: { value: '' } });
     for (const key of ['3', '0', '0', '0', '0']) fireEvent.change(price(), { target: { value: price().value + key } });
@@ -158,13 +162,13 @@ describe('the form', () => {
   });
 
   it('does not offer a way of paying for a credit sale', () => {
-    screenOf(admin, <EditSaleAction sale={{ ...gg2, payment_method: 'credit', paid_minor: 0, balance_minor: 20000 }} today={today} />);
+    screenOf(admin, <EditSaleAction sale={{ ...gg2, payment_method: 'credit', paid_minor: 0, balance_minor: 20000 }} />);
     open();
     expect(screen.queryByRole('radiogroup', { name: 'How is it paid?' })).toBeNull();
   });
 
   it('shows the new total, the difference and the days before anything is sent', () => {
-    screenOf(admin, <EditSaleAction sale={gg2} today={today} />);
+    screenOf(admin, <EditSaleAction sale={gg2} />);
     open();
     fireEvent.change(price(), { target: { value: '25000' } });
     expect(screen.getByTestId('edit-line-total-1').textContent).toBe('Line total UGX 25,000');
@@ -174,7 +178,7 @@ describe('the form', () => {
   });
 
   it('keeps the button asking for a change and a reason, and sends nothing until both are there', () => {
-    screenOf(admin, <EditSaleAction sale={gg2} today={today} />);
+    screenOf(admin, <EditSaleAction sale={gg2} />);
     open();
     expect(ready(save())).toBe(false);
     expect(screen.getByRole('alert').textContent).toBe('Change a price, a quantity or how it was paid first.');
@@ -190,7 +194,7 @@ describe('the form', () => {
   });
 
   it('keeps the sale as it is when Keep the sale as it is is pressed', () => {
-    screenOf(admin, <EditSaleAction sale={gg2} today={today} />);
+    screenOf(admin, <EditSaleAction sale={gg2} />);
     open();
     fireEvent.change(price(), { target: { value: '25000' } });
     fireEvent.click(screen.getByRole('button', { name: 'Keep the sale as it is' }));
@@ -205,7 +209,7 @@ describe('saving the correction', () => {
   it('sends the gg2 case once, with the changed price and the reason, and says what replaced what', async () => {
     let finish: (v: unknown) => void = () => undefined;
     editSale.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
-    screenOf(admin, <EditSaleAction sale={gg2} today={today} />);
+    screenOf(admin, <EditSaleAction sale={gg2} />);
     open();
     fireEvent.change(price(), { target: { value: '25000' } });
     fireEvent.change(why(), { target: { value: '  Wrong price typed ' } });
@@ -222,7 +226,7 @@ describe('saving the correction', () => {
 
   it('repeats the Idempotency-Key when a lost answer is sent again', async () => {
     editSale.mockRejectedValueOnce(new Error('network down')).mockResolvedValue({ ...gg2, id: 's2', sale_no: 'RS00000002' });
-    screenOf(admin, <EditSaleAction sale={gg2} today={today} />);
+    screenOf(admin, <EditSaleAction sale={gg2} />);
     open();
     fireEvent.change(price(), { target: { value: '25000' } });
     fireEvent.change(why(), { target: { value: 'Wrong price typed' } });
@@ -238,7 +242,7 @@ describe('saving the correction', () => {
   it('says each refusal in plain words and keeps the form open', async () => {
     const send = () => fireEvent.click(save());
     editSale.mockRejectedValueOnce(refusal('sale_has_returns'));
-    screenOf(admin, <EditSaleAction sale={gg2} today={today} />);
+    screenOf(admin, <EditSaleAction sale={gg2} />);
     open();
     fireEvent.change(price(), { target: { value: '25000' } });
     fireEvent.change(why(), { target: { value: 'Wrong price typed' } });
@@ -257,7 +261,7 @@ describe('saving the correction', () => {
 
   it('shows a refusal of the price rule in the server words, never a cost', async () => {
     editSale.mockRejectedValueOnce(refusal('price_below_cost'));
-    screenOf(admin, <EditSaleAction sale={gg2} today={today} />);
+    screenOf(admin, <EditSaleAction sale={gg2} />);
     open();
     fireEvent.change(price(), { target: { value: '100' } });
     fireEvent.change(why(), { target: { value: 'Wrong price typed' } });
@@ -276,7 +280,7 @@ describe('the minimum profit floor (issue #1022)', () => {
 
   it('shows the message under the price, never the cost, and blocks Save for someone without the permission', async () => {
     checkPriceFloor.mockResolvedValue({ ok: false });
-    screenOf(admin, <EditSaleAction sale={gg2} today={today} />);
+    screenOf(admin, <EditSaleAction sale={gg2} />);
     open();
     fireEvent.change(price(), { target: { value: '100' } });
     fireEvent.change(why(), { target: { value: 'Wrong price typed' } });
@@ -293,7 +297,7 @@ describe('the minimum profit floor (issue #1022)', () => {
   it('a holder of retail.price.below_cost sees the same message but confirms once more before it is sent', async () => {
     checkPriceFloor.mockResolvedValue({ ok: false });
     editSale.mockResolvedValue({ ...gg2, id: 's2', sale_no: 'RS00000002' });
-    screenOf(belowCostHolder, <EditSaleAction sale={gg2} today={today} />);
+    screenOf(belowCostHolder, <EditSaleAction sale={gg2} />);
     open();
     fireEvent.change(price(), { target: { value: '100' } });
     fireEvent.change(why(), { target: { value: 'Wrong price typed' } });
@@ -309,7 +313,7 @@ describe('the minimum profit floor (issue #1022)', () => {
   it('under a band says minimum profit, never the buying price, and confirms in those words (issue #1064)', async () => {
     checkPriceFloor.mockResolvedValue({ ok: false, rule: 'minimum_profit' });
     editSale.mockResolvedValue({ ...gg2, id: 's2', sale_no: 'RS00000002' });
-    screenOf(belowCostHolder, <EditSaleAction sale={gg2} today={today} />);
+    screenOf(belowCostHolder, <EditSaleAction sale={gg2} />);
     open();
     fireEvent.change(price(), { target: { value: '100' } });
     fireEvent.change(why(), { target: { value: 'Wrong price typed' } });
@@ -322,7 +326,7 @@ describe('the minimum profit floor (issue #1022)', () => {
 
   it('names the lowest price allowed when the server sends it (issue #1064)', async () => {
     checkPriceFloor.mockResolvedValue({ ok: false, rule: 'minimum_profit', lowest_price_minor: 12500 });
-    screenOf(admin, <EditSaleAction sale={gg2} today={today} />);
+    screenOf(admin, <EditSaleAction sale={gg2} />);
     open();
     fireEvent.change(price(), { target: { value: '100' } });
     fireEvent.change(why(), { target: { value: 'Wrong price typed' } });
@@ -331,7 +335,7 @@ describe('the minimum profit floor (issue #1022)', () => {
 
   it('shows no message when the check cannot be reached, as an offline clash already behaves', async () => {
     checkPriceFloor.mockRejectedValue(new Error('network down'));
-    screenOf(admin, <EditSaleAction sale={gg2} today={today} />);
+    screenOf(admin, <EditSaleAction sale={gg2} />);
     open();
     fireEvent.change(price(), { target: { value: '100' } });
     fireEvent.change(why(), { target: { value: 'Wrong price typed' } });

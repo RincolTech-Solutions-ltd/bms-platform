@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { createMemoryHistory } from '@tanstack/react-router';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { followPages, pageHasWork, pageSaved, watchPageWork } from './page-work';
 import { DateField } from './ui/DateField';
@@ -41,6 +42,22 @@ describe('work on the page', () => {
       history.back();
       expect(pageHasWork()).toBe(false);
     }
+  });
+
+  it('is a way to pay chosen by an arrow key, as one tapped (review of #1534)', async () => {
+    function Pay() {
+      const [way, setWay] = useState('cash');
+      return <form><HowPaid ways={MONEY_WAYS} value={way} onChange={setWay} /></form>;
+    }
+    render(<Pay />);
+    screen.getByRole('radio', { name: 'Cash' }).focus();
+    expect(pageHasWork()).toBe(false);
+    await act(async () => {
+      fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' });
+      await new Promise((done) => setTimeout(done, 5));
+    });
+    expect(screen.getByRole('radio', { name: 'Mobile money' }).getAttribute('aria-checked')).toBe('true');
+    expect(pageHasWork()).toBe(true);
   });
 
   it('typed words count with no form around them; a choice, a date or a tick there is only another view', () => {

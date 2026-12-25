@@ -12,6 +12,7 @@ import { showDate } from '../../../app/ui/PeriodPicker';
 import { DateField } from '../../../app/ui/DateField';
 import { Amounts } from '../../../components/Amounts';
 import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
+import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 
 // The money-moving forms of the loan page: repayment, disbursement, reversal and write-off, plus
 // the payoff quote. Each write keeps its draft and one Idempotency-Key in this tab until the
@@ -102,7 +103,7 @@ export function RepaymentForm({ loan, onDone }: { loan: Loan; onDone: (r: Repaym
   const { me } = useStaff();
   const loanId = loan.id ?? '';
   const refresh = useRefreshLoan(loanId);
-  const today = businessToday();
+  const today = useBusinessToday();
   const { key, draft, setDraft, finish, discard, sending, mended, unmend, sentBefore, sentDraft } = usePersistedDraft<RepayDraft>(`lending-repay:${me.user_id ?? ''}:${loanId}`, {
     amount: '',
     valueDate: today,
@@ -163,7 +164,7 @@ export function DisburseForm({ loan }: { loan: Loan }) {
   const { me } = useStaff();
   const loanId = loan.id ?? '';
   const refresh = useRefreshLoan(loanId);
-  const today = businessToday();
+  const today = useBusinessToday();
   const { key, draft, setDraft, finish, sending, mended, unmend, sentBefore, sentDraft } = usePersistedDraft<DisburseDraft>(`lending-disburse:${me.user_id ?? ''}:${loanId}`, {
     date: today,
     method: 'cash',

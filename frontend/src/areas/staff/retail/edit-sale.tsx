@@ -18,6 +18,7 @@ import { Problem, buttonAmount, money } from './ui';
 import { ReasonField, useChangeReasons } from './change-reasons';
 import { Amounts } from '../../../components/Amounts';
 import { ActionBar, ActionWords, Answers } from '../../../app/ui/ActionBar';
+import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 
 // Edit this sale (issue #1010, ADR-044, the sale's counterpart of Edit on a delivery): fix a wrong price or quantity on the same date,
 // without deleting the sale first. Underneath, the server voids the sale and records the corrected one in one call, with the same date,
@@ -135,7 +136,8 @@ export function EditSaleFormView({ sale, form, today, busy, error, floorOk, floo
  * returns and customer orders are only known to the server, which refuses with sale_has_returns and sale_from_order. Nothing shows for
  * anyone else. One request however often the button is pressed, and a retry repeats the form's Idempotency-Key.
  */
-export function EditSaleAction({ sale, today }: { sale: Sale; today: string }) {
+export function EditSaleAction({ sale }: { sale: Sale }) {
+  const today = useBusinessToday();
   const { me } = useStaff();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);

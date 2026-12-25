@@ -56,11 +56,12 @@ import {
   statusBadge,
   statusLabel,
   subscriptionLine,
-  todayInKampala,
   withAddon,
 } from './operator-state';
 import { DateField } from '../../app/ui/DateField';
 import { AddonSection } from './addon';
+import { useBusinessToday } from '../../app/ui/useBusinessToday';
+import { RETAIL_ZONE } from '../../api/business-day';
 
 // The Business page (issue #407): one tenant's details and owner, its modules, its subscription (status, plan, free month and paid
 // until), suspend and resume with a reason, a payment received, the owner's sign-in rescue (a one-time reset link, or a lost
@@ -320,7 +321,7 @@ export function BusinessScreen({ tenantId }: { tenantId: string }) {
   // An invitation link lasts 72 hours, a reset link one hour (ADR-062, ADR-042).
   const [linkIsInvitation, setLinkIsInvitation] = useState(false);
   const key = useRef<string>(newKey());
-  const today = todayInKampala();
+  const today = useBusinessToday(RETAIL_ZONE);
 
   /**
    * A change to the payment form is a new request, so it gets a new Idempotency-Key. Ticking or unticking the box that

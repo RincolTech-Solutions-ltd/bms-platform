@@ -23,9 +23,10 @@ import {
   priceProblems,
   priceSentence,
   type Problems,
-  todayInKampala,
   toSavePlan,
 } from './operator-state';
+import { useBusinessToday } from '../../app/ui/useBusinessToday';
+import { RETAIL_ZONE } from '../../api/business-day';
 
 // Plans and prices (issue #407, ADR-056): the price book. A plan holds the limits a business works within and, from a date, its
 // monthly price and the months charged for a year. Nothing here is preset: every plan and every price is typed by the operator,
@@ -234,7 +235,7 @@ export function PlansScreen() {
   // price more than a quarter away from the one in force. The box must be ticked before the change is sent again.
   const [warning, setWarning] = useState<string | null>(null);
   const [confirmed, setConfirmed] = useState(false);
-  const today = todayInKampala();
+  const today = useBusinessToday(RETAIL_ZONE);
 
   function close() {
     setOpen({ kind: 'none' });

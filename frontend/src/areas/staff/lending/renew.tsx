@@ -2,7 +2,6 @@ import { HowPaid } from '../../../app/ui/HowPaid';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { PAYMENT_METHODS, lending, type Loan } from '../../../api/lending';
-import { businessToday } from '../../../api/retail';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { Field, FieldsNeededNote, focusFirstMissing } from '../../../app/ui/Field';
 import { KeyFigure, KeyFigureRow } from '../../../app/ui/KeyFigure';
@@ -13,6 +12,7 @@ import { Problem } from '../retail/ui';
 import { currencyOf, money, onToday } from './loan-state';
 import { bpToPercent, rateWords, renewStep, termWords, type RenewDraft } from './renew-state';
 import { Amounts } from '../../../components/Amounts';
+import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 
 // Renew a loan (issue #918, ADR-128). The borrower pays the interest due and borrows the rest again for a new period. The person
 // says what is collected now (the interest due is filled in), how it was paid, the new term and, if lower, the new rate; then a
@@ -24,7 +24,7 @@ export function RenewPanel({ loan, memberName, held, onClose }: { loan: Loan; me
   const { me } = useStaff();
   const loanId = loan.id ?? '';
   const c = loan.currency;
-  const today = businessToday();
+  const today = useBusinessToday();
   const queryClient = useQueryClient();
   const form = useRef<HTMLDivElement>(null);
   const [reviewing, setReviewing] = useState(false);

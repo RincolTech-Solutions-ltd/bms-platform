@@ -21,6 +21,7 @@ import { useStaff } from '../context';
 import { canUse } from './permissions';
 import { Gate, Problem, money, useToast } from './ui';
 import { Amounts } from '../../../components/Amounts';
+import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 
 // Collect credit (issue #1151, ADR-179, FR-RET-126). The buyers with a record who owe, the one owing most for longest first. For
 // each: what they said about reminders, a reminder our code writes from their real balance and last purchase that the owner reads,
@@ -119,7 +120,10 @@ function Reminder({ buyer, onSend, busy }: { buyer: CollectorBuyer; onSend: (cha
 }
 
 /** What can be done for one buyer: their yes or stop, the reminder, and a promise to pay. */
-export function BuyerActions({ buyer, today }: { buyer: CollectorBuyer; today: string }) {
+export function BuyerActions({ buyer, today: asOf }: { buyer: CollectorBuyer; today: string }) {
+  // The day the list was read, or a later one: a promise is never for a day that has gone.
+  const now = useBusinessToday();
+  const today = now > asOf ? now : asOf;
   const id = buyer.customer_id ?? '';
   const name = buyer.name ?? 'this buyer';
   const queryClient = useQueryClient();

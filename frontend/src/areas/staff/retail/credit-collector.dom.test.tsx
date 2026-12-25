@@ -3,7 +3,7 @@ import { says } from '../../../components/amounts-test-kit';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactElement } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from '../../../api/client';
 import type { Collector } from '../../../api/credit-collector';
 import { mockMe } from '../../../api/retail-mock';
@@ -14,6 +14,10 @@ import { StaffContext } from '../context';
 // (retail.credit.manage). Every name, number and amount is fabricated.
 
 vi.setConfig({ testTimeout: 20000 });
+// The action reads the shop's day itself (review of #1534), so the clock stands on the day after this fabricated list was read.
+vi.useFakeTimers({ toFake: ['Date'] });
+vi.setSystemTime(new Date('2026-12-18T09:00:00Z'));
+afterAll(() => vi.useRealTimers());
 
 const api = { list: vi.fn(), draft: vi.fn(), consent: vi.fn(), remind: vi.fn(), promise: vi.fn(), cancelPromise: vi.fn() };
 

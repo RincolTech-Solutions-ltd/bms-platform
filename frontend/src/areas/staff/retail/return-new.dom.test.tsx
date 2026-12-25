@@ -114,6 +114,26 @@ describe('taking goods back', () => {
     expect(buildReturnRequest(owing, sent.mock.calls[0]?.[0] as ReturnForm, backOf([]))).toMatchObject({ refund_method: 'account', money_method: 'mobile_money' });
   });
 
+  it('keeps how the rest is paid back while an arrow key passes over a way, and forgets it once the row is left on another', () => {
+    const owing = sale({ payment_method: 'credit', paid_minor: 900, balance_minor: 100 });
+    const sent = vi.fn();
+    render(<Form s={owing} onSubmit={sent} />);
+    type(/Quantity to return/, '5');
+    const rest = /not taken off the balance is paid back by/;
+    fireEvent.click(ways(rest).getByRole('radio', { name: 'Mobile money' }));
+    fireEvent.click(ways('Repay by').getByRole('radio', { name: 'Pay back in cash' }));
+    expect(screen.queryByRole('radiogroup', { name: rest })).toBeNull();
+    fireEvent.click(off());
+    expect(chosenWay(rest)).toBe('Mobile money');
+    fireEvent.click(ways('Repay by').getByRole('radio', { name: 'Pay back in cash' }));
+    // Not sent while its question is gone, even before the row is left.
+    fireEvent.click(save());
+    expect(buildReturnRequest(owing, sent.mock.calls[0]?.[0] as ReturnForm, backOf([]))).not.toHaveProperty('money_method');
+    fireEvent.blur(ways('Repay by').getByRole('radio', { name: 'Pay back in cash' }));
+    fireEvent.click(off());
+    expect(ways(rest).queryByRole('radio', { checked: true })).toBeNull();
+  });
+
   it('does not offer to take it off the balance for a cash sale', () => {
     render(<Form s={sale()} onSubmit={() => undefined} />);
     expect(off().disabled).toBe(true);

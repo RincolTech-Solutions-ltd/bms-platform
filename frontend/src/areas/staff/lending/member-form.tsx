@@ -12,7 +12,6 @@ import { sayDone } from '../retail/toast';
 import { Group, SaveBar, SelectField, TextField, useFormErrors } from './form-fields';
 import { FieldsNeededNote } from '../../../app/ui/Field';
 import { BesideSave, TheirsReplaced, alreadyIn, theirWords, isStale, type ChangedByOther, keepMine, saveOver, useOnScreen } from '../../../app/ui/edit-form';
-import { businessToday } from '../../../api/retail';
 import { currencyOf, tenantCurrency } from './loan-state';
 import { exponentOf, parseMinor } from '../../../components/money';
 import { MembersGate } from './member-ui';
@@ -26,6 +25,7 @@ import { KeptFormOffer, useKeptForm } from './kept-form';
 import { PhotoQueueControl, usePhotoQueue, type Sender } from './photo-queue';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { useComeBack } from '../../../app/ui/EmptyChoice';
+import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 
 // Create and edit a member (issue #280, FR-MEM-01 to FR-MEM-04, FR-MEM-09, FR-MEM-10). One column, big inputs, a sticky save
 // bar. Before anything is saved the screen asks the server for likely duplicates by phone, national ID and name and shows
@@ -176,7 +176,8 @@ export function MemberForm({ member: loaded, onSaved }: { member?: MemberRecord;
   const original = useMemo(() => (member ? draftOf(member) : undefined), [member]);
   // Income is typed in the member's currency, or the business's for a new member (issue #289).
   const currency = member ? currencyOf(member.currency) : tenantCurrency(me);
-  const problems = memberProblems(draft, businessToday(), editing, original, currency);
+  const today = useBusinessToday();
+  const problems = memberProblems(draft, today, editing, original, currency);
   const form = useFormErrors(problems, 'mf');
   const mayCheck = !editing || (me.permissions ?? []).includes('lending.members.create');
   const found = useDuplicates(draft, member?.id, mayCheck);
@@ -314,7 +315,7 @@ export function MemberForm({ member: loaded, onSaved }: { member?: MemberRecord;
       <DuplicateList candidates={candidates} phoneShared={phoneShared} hold={hold} confirmed={draft.confirmedNotDuplicate} onConfirm={(yes) => set('confirmedNotDuplicate', yes)} />
       {checking && candidates.length === 0 && <p className="field-hint" role="status">Checking whether this member is already registered</p>}
       <Group title="About the member">
-        <TextField name="date_of_birth" label="Date of birth" form={form} type="day" value={draft.dateOfBirth} onChange={(v) => set('dateOfBirth', v)} max={businessToday()} />
+        <TextField name="date_of_birth" label="Date of birth" form={form} type="day" value={draft.dateOfBirth} onChange={(v) => set('dateOfBirth', v)} max={today} />
         <SelectField name="gender" label="Gender" form={form} value={draft.gender} onChange={(v) => set('gender', v)} options={GENDERS} />
         <SelectField name="marital_status" label="Marital status" form={form} value={draft.maritalStatus} onChange={(v) => set('maritalStatus', v)} options={MARITAL} />
         <TextField name="occupation" label="Work or business" form={form} value={draft.occupation} onChange={(v) => set('occupation', v)} maxLength={120} />

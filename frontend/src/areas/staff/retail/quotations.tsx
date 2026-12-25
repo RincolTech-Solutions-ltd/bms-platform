@@ -2,7 +2,7 @@ import { HowPaid, MONEY_WAYS, type PaidWay } from '../../../app/ui/HowPaid';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
-import { businessToday, retail, type Converted, type Product, type Quotation, type RetailDocument } from '../../../api/retail';
+import { retail, type Converted, type Product, type Quotation, type RetailDocument } from '../../../api/retail';
 import { NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { EmptyState } from '../../../components/states';
@@ -34,6 +34,7 @@ import { ReasonField, reasonGiven, useChangeReasons } from './change-reasons';
 import { DateField } from '../../../app/ui/DateField';
 import { Amounts } from '../../../components/Amounts';
 import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
+import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 
 // Quotations (documents capability, ADR-033, issue #197): prices offered to a buyer until a date. A quotation reserves no stock and
 // posts nothing; it is numbered and its PDF stored like every document, and it can be made into a sale (and its invoice) once,
@@ -198,7 +199,7 @@ export function QuotationCard({ q: listed, branchName, made, onConverted, bare =
  */
 export function QuotationForm({ branchId, onSaved }: { branchId: string; onSaved: (q: Quotation) => void }) {
   const { me } = useStaff();
-  const today = businessToday();
+  const today = useBusinessToday();
   const { key, draft, setDraft, finish, discard } = usePersistedDraft<QuotationDraft>(`quotation:${me.user_id ?? ''}:${branchId}`, blankQuotation(branchId, today));
   const unitsOn = capabilityOn(me, 'retail', UNITS);
   const reasonsAsked = useChangeReasons();

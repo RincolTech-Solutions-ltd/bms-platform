@@ -177,7 +177,9 @@ export function ReturnFormView({ sale, back, form: chosen, branches, usualIsStor
       <section aria-label="How it is settled" className="rt-card" data-tour="return-refund">
         <h2>How the customer is repaid</h2>
         <HowPaid id="refund-choice" label="Repay by" ways={REFUND_WAYS.map((w) => ({ ...w, disabled: w.value === 'account' && !accountRefundAllowed(sale) }))} value={form.refund}
-          onChange={(refund) => onChange({ ...form, refund, moneyMethod: '' })} invalid={told && plan.problem !== null} describedBy={told && plan.problem !== null ? 'return-problem' : undefined} needed={plan.problem !== null} />
+          onChange={(refund) => onChange({ ...form, refund })}
+          // How the rest is paid back is forgotten once the question is gone, not while an arrow key passes over a way; it is never sent then.
+          onBlur={() => { if (!plan.needsMoneyMethod && form.moneyMethod !== '') onChange({ ...form, moneyMethod: '' }); }} invalid={told && plan.problem !== null} describedBy={told && plan.problem !== null ? 'return-problem' : undefined} needed={plan.problem !== null} />
         {!accountRefundAllowed(sale) && <p className="hint">{accountWhy(sale)}</p>}
         {plan.moneyMinor > 0 && (tills.length > 1 || (usualIsStore && tills.length > 0)) && (
           <>

@@ -1,5 +1,5 @@
 import * as ToggleGroup from '@radix-ui/react-toggle-group';
-import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { useId, type KeyboardEvent, type ReactNode } from 'react';
 import { Amounts } from '../../components/Amounts';
 
 // The one "pick one" control (#520, docs/ui-rules.md rule 11): a choice of 2 to 5 options drawn as one tray with the chosen
@@ -61,19 +61,16 @@ const MOVES = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End',
 export function Segmented<T extends string>(props: SegmentedProps<T>) {
   const { label, options, value, tour, heading = false } = props;
   const id = useId();
-  const latest = useRef(props);
-  useEffect(() => { latest.current = props; });
-  // Radix moves the focus a moment after the key, past the options that cannot be chosen; the option it lands on is then chosen.
+  // Radix moves the focus a moment after the key, past the options that cannot be chosen; the option it lands on is then
+  // pressed, so the page counts the choice as unsaved work as it does a tap (page-work.ts).
   const chooseLanded = (e: KeyboardEvent<HTMLElement>) => {
     if (!MOVES.includes(e.key) || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
     const box = e.currentTarget;
     const from = document.activeElement;
     setTimeout(() => {
       const landed = document.activeElement;
-      if (landed === null || landed === from) return;
-      const now = latest.current;
-      const option = now.options[[...box.querySelectorAll('[role="radio"]')].indexOf(landed)];
-      if (option && option.value !== now.value) now.onChange(option.value);
+      if (landed === from || !(landed instanceof HTMLElement) || !box.contains(landed)) return;
+      if (landed.getAttribute('aria-checked') === 'false') landed.click();
     });
   };
   const noted = options.some((o) => o.note !== undefined);

@@ -33,6 +33,7 @@ import { useAddressText, useBackCloses } from '../../../app/back';
 import { Figures } from '../../../app/ui/Figures';
 import { DateField } from '../../../app/ui/DateField';
 import { Amounts } from '../../../components/Amounts';
+import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 
 // Customer orders with delivery (issue #385, ADR-052): orders that come by WhatsApp, Instagram, Facebook, a phone call or at the
 // counter. Saving an order keeps its items aside so the till cannot sell them; nothing is paid yet. The order is packed, sent out
@@ -52,6 +53,7 @@ const invalidate = (client: ReturnType<typeof useQueryClient>) => {
 export function DeliverPanel({ order, onDone }: { order: Order; onDone: (d: Delivered) => void }) {
   const client = useQueryClient();
   const [form, setForm] = useState<DeliverForm>(blankDeliver());
+  const today = useBusinessToday();
   const [key, setKey] = useState(newIdempotencyKey);
   // success-screen: OrderActions puts its Delivered, Sale made words in place of the order buttons through onDone
   const deliver = useMutation({
@@ -86,7 +88,7 @@ export function DeliverPanel({ order, onDone }: { order: Order; onDone: (d: Deli
       )}
       {later && (
         <>
-          <DateField id={`due-${order.id}`} label="The customer will pay the rest by (optional)" min={businessToday()} value={form.dueDate} onChange={(dueDate) => setForm({ ...form, dueDate })} />
+          <DateField id={`due-${order.id}`} label="The customer will pay the rest by (optional)" min={today} value={form.dueDate} onChange={(dueDate) => setForm({ ...form, dueDate })} />
           <p className="hint">The rest goes on credit, like a credit sale: it shows in Credit sales until it is paid.</p>
         </>
       )}
@@ -236,7 +238,7 @@ function OrderCard({ order, branchName }: { order: Order; branchName?: string })
 export function OrderForm({ branchId, onSaved }: { branchId: string; onSaved: (o: Order) => void }) {
   const { me } = useStaff();
   const delivering = (useContext(Delivering)?.id ?? null) !== null;
-  const today = businessToday();
+  const today = useBusinessToday();
   const { key, draft, setDraft, finish, discard } = usePersistedDraft<OrderDraft>(`order:${me.user_id ?? ''}:${branchId}`, blankOrder(branchId, today));
   const unitsOn = capabilityOn(me, 'retail', UNITS);
   const phoneKey = lookupKey(draft.phone);

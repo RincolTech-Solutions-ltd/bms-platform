@@ -5,6 +5,7 @@ import { businessToday, daysBefore, retail, type CapabilitiesRead } from '../../
 import { Problem, changeFailureText, reloadIfStale } from './ui';
 import { Hint } from '../../../app/ui/Hint';
 import { SettingRow } from '../../../app/ui/SettingRow';
+import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 
 // How credit sales count (ADR-043, issue #340): when the sale is made (today's way, the default) or when the buyer pays.
 // A money setting, so a choice is read back in plain words and confirmed before it is saved. The server audits the old and
@@ -80,10 +81,11 @@ export function CreditRecognitionSetting({ read, onSaved }: { read: Capabilities
     },
     onError: (error) => { setReviewing(false); reloadIfStale(error, queryClient); },
   });
-  const sentences = recognitionSentences(saved, choice);
+  const today = useBusinessToday();
+  const sentences = recognitionSentences(saved, choice, startDay(today));
   const since = read.capabilities.credit_recognition_effective_from;
-  const pending = since !== undefined && since > businessToday();
-  const started = ruleStarted(read.capabilities);
+  const pending = since !== undefined && since > today;
+  const started = ruleStarted(read.capabilities, today);
   return (
     <fieldset className="stack" data-tour="retail-credit-recognition">
       <legend>When does a credit sale count as income and profit?</legend>

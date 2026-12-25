@@ -121,7 +121,7 @@ describe.each([0, 150, 500])('a second press %i ms after the question came', (ms
     };
     vi.spyOn(retail, 'checkPriceFloor').mockResolvedValue({ ok: false });
     const edit = vi.spyOn(retail, 'editSale').mockImplementation(() => new Promise(() => undefined));
-    show(<EditSaleAction sale={sale} today={today} />, mayBelowCost);
+    show(<EditSaleAction sale={sale} />, mayBelowCost);
     fireEvent.click(screen.getByRole('button', { name: 'Edit this sale' }));
     fireEvent.change(screen.getByLabelText('Selling price'), { target: { value: '100' } });
     fireEvent.change(screen.getByLabelText(/^Why is it being changed/), { target: { value: 'Wrong price typed' } });
