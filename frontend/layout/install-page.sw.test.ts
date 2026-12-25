@@ -34,6 +34,8 @@ it('a phone browser is asked as Home opens, not on a list, and once that day', a
   await page.getByRole('button', { name: 'Carry on in the browser' }).click();
   await asked.waitFor({ state: 'detached' });
   await page.getByRole('heading', { name: 'Retail', level: 1 }).waitFor();
+  // The page takes its own step off the history a moment after it is gone: an address opened in that same moment is called off.
+  await expect.poll(() => page.evaluate(() => (window.history.state as { overlay?: number } | null)?.overlay ?? 0), { timeout: 10_000 }).toBe(0);
 
   await page.goto(`${shop.origin}/staff?start=main`);
   await page.getByRole('heading', { name: 'Retail', level: 1 }).waitFor({ timeout: 30_000 });

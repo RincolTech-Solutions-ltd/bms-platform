@@ -10,7 +10,7 @@ import { businessToday, daysBefore } from '../api/retail';
 import { mockMe } from '../api/retail-mock';
 import { StaffContext } from '../areas/staff/context';
 import { OfflineProvider, type Offline } from './offline-context';
-import { accessOf, forgetInMemory, keepReads, restore } from './read-cache';
+import { accessOf, forgetInMemory, isSavedCopy, keepReads, restore } from './read-cache';
 import { memoryStore, scopeOf, type OfflineStore } from './store';
 
 // The reports opened offline (issue #976, ADR-133): All sales, Sales analysis, Daily profit and Cash summary are opened once
@@ -218,6 +218,57 @@ describe('the reports with no internet (#976)', () => {
     expect((await screen.findByTestId('saved-report')).textContent).toMatch(/^Saved at .+\. Getting the latest figures\.$/);
     answer({ data: profitReport, response: new Response(null, { status: 200 }) });
     await waitFor(() => expect(screen.queryByTestId('saved-report')).toBeNull());
+    forgetInMemory(client);
+  });
+
+  it('takes the line away on All sales opened again at once with internet, though some reads still count as fresh (#1535)', async () => {
+    const { AllSales } = await import('../areas/staff/retail/sales');
+    const store = memoryStore();
+    const first = newClient();
+    const keeper = keepReads(first, store, SCOPE, accessOf(me), () => Date.now(), 0);
+    show(first, <AllSales />, true);
+    // The sizes and colours level counts as fresh for five minutes: it is the read that was never asked for again.
+    const level = (e: { queryKey: readonly unknown[] }) => e.queryKey.includes('variant-level');
+    await waitFor(async () => expect((await store.readCache(SCOPE))?.entries.some(level)).toBe(true));
+    keeper.stop();
+    cleanup();
+
+    const again = newClient();
+    restore(again, await store.readCache(SCOPE), Date.now(), accessOf(me));
+    show(again, <AllSales />, true);
+    expect((await screen.findByTestId('saved-report')).textContent).toMatch(/Getting the latest figures\.$/);
+    await waitFor(() => expect(screen.queryByTestId('saved-report')).toBeNull());
+    forgetInMemory(again);
+  });
+
+  it('shows no line on All sales when the staff area is left and opened again in the same tab (#1535)', async () => {
+    const { AllSales } = await import('../areas/staff/retail/sales');
+    const store = memoryStore();
+    const client = newClient();
+    const keeper = keepReads(client, store, SCOPE, accessOf(me), () => Date.now(), 0);
+    show(client, <AllSales />, true);
+    const level = (e: { queryKey: readonly unknown[] }) => e.queryKey.includes('variant-level');
+    await waitFor(async () => expect((await store.readCache(SCOPE))?.entries.some(level)).toBe(true));
+    keeper.stop();
+    cleanup();
+
+    // The same query cache, still holding the live answers the copy was made from.
+    restore(client, await store.readCache(SCOPE), Date.now(), accessOf(me));
+    expect(client.getQueryCache().getAll().filter((q) => isSavedCopy(q))).toEqual([]);
+    show(client, <AllSales />, true);
+    expect((await screen.findAllByRole('heading')).length).toBeGreaterThan(0);
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(screen.queryByTestId('saved-report')).toBeNull();
+    forgetInMemory(client);
+  });
+
+  it('keeps the line while a copy put back twice still waits for the server (#1535)', async () => {
+    const { AllSales } = await import('../areas/staff/retail/sales');
+    const store = memoryStore();
+    routes['/api/v1/retail/sales/summary'] = { items: [{ key: '2026', label: '2026', sales_count: 3, total_minor: 150_000 }], has_more: false };
+    const client = await openOffline(<AllSales />, '3 sales', store);
+    restore(client, await store.readCache(SCOPE), Date.now(), accessOf(me));
+    expect((await screen.findByTestId('saved-report')).textContent).toMatch(SAVED);
     forgetInMemory(client);
   });
 
