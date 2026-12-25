@@ -49,7 +49,7 @@ export const ordersReportPage: Tour = {
   autoStart: false,
   page: '/staff/retail/orders-report',
   steps: [
-    retail({ id: 'range', target: 'orders-report-range', title: 'Pick the days', body: 'It opens on the last 30 days. Tap here to choose other days.' }),
+    retail({ id: 'range', target: 'orders-report-range', title: 'Pick the days', body: 'It opens on the last 30 days. Tap here to choose other days, at most 366 of them.' }),
     retail({ id: 'fees', target: 'orders-report-fees', title: 'Delivery fees', body: 'The fees taken on the orders delivered. Group them by day, by where the orders came from, or by who delivered them.' }),
     retail({ id: 'cancelled', target: 'orders-report-cancelled', optional: true, title: 'Cancelled orders', body: 'Each cancelled order with the reason. Tap a number to open the order.' }),
     retail({ id: 'links', target: 'orders-report-links', title: 'The orders and the sales', body: 'Tap Orders for the open orders, or All sales for the sales the delivered orders became.' }),

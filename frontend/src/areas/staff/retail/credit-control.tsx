@@ -17,7 +17,7 @@ import { KeyFigure, KeyFigureRow } from '../../../app/ui/KeyFigure';
 import { ReportToolsSlot, showRange } from '../../../app/ui/PeriodPicker';
 import { Hint } from '../../../app/ui/Hint';
 import { ListFilter } from '../../../app/ui/ListHeader';
-import { NothingIn, PeriodButton } from '../../../app/ui/ReportHead';
+import { NothingIn, usePeriodButton } from '../../../app/ui/ReportHead';
 import { useRemembered, useReportDays } from './remembered';
 import { SaleLink } from './screen-link';
 import { Amounts } from '../../../components/Amounts';
@@ -191,7 +191,8 @@ export function CreditControlPage() {
     </>
   );
   // What is owed is always as of today: the days choose only the payments, so their button stands beside them.
-  const daysButton = <PeriodButton from={from} to={to} onChange={days.set} named={days.name} maxDays={MAX_RANGE_DAYS} tour="credit-range" />;
+  // The button moves there when the report arrives; its sheet is drawn once, below, so it stays open with the days typed.
+  const daysButton = usePeriodButton({ from, to, onChange: days.set, named: days.name, maxDays: MAX_RANGE_DAYS, tour: 'credit-range' });
   const head = !phone ? <ReportToolsSlot /> : <ListFilter tour="credit-sort" on={Number(sort !== 'amount') + Number(top !== 20)} done="Show who owes" onClear={() => { setSort('amount'); setTop(20); }}>{choices}</ListFilter>;
   return (
     <Gate screen="creditControl" title="Credit control" head={head}>
@@ -206,10 +207,11 @@ export function CreditControlPage() {
       <div data-tour="credit-results">
       {report.isPending && !problem && <SkeletonList label="Loading credit control" />}
       {/* The days stand by the part they are for; with no report they stand here, so other days can still be chosen. */}
-      {!report.data && <div className="rh-row">{daysButton}</div>}
+      {!report.data && <div className="rh-row">{daysButton.button}</div>}
       <Problem error={report.error} />
-      {report.data && <CreditControlView data={report.data} nameOf={nameOf} sort={sort} accounts={canOpenAccount(me)} days={daysButton} />}
+      {report.data && <CreditControlView data={report.data} nameOf={nameOf} sort={sort} accounts={canOpenAccount(me)} days={daysButton.button} />}
       </div>
+      {daysButton.sheets}
       <ToCreditCollector />
     </Gate>
   );

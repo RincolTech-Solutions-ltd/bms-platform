@@ -62,33 +62,47 @@ interface DaysProps {
   openStart?: boolean;
   label?: string;
   tour?: string;
+  /** Days after today may be typed too, as on a supplier statement: a bill can carry a later date. */
+  openEnd?: boolean;
   /** Choices only this page has (Last 90 days on Insights), after the ones every page has. */
   extra?: readonly QuickChoice[];
 }
 
 /** The days as one button: a tap on a choice shows it and closes, and More choices has the two dates of any other days. */
-export function PeriodButton({ from, to, onChange, maxDays, openStart = false, label = 'Days', tour, named, extra = [] }: DaysProps) {
+export function PeriodButton(days: DaysProps) {
+  const { button, sheets } = usePeriodButton(days);
+  return <>{button}{sheets}</>;
+}
+
+/**
+ * The days button in two parts, for a page whose button moves when its report arrives (Credit control, Stock health): the page draws
+ * `button` where it stands now and `sheets` in one place that never changes, so an open sheet and the days typed in it stay.
+ */
+export function usePeriodButton({ from, to, onChange, maxDays, openStart = false, openEnd = false, label = 'Days', tour, named, extra = [] }: DaysProps): { button: ReactNode; sheets: ReactNode } {
   const today = businessToday();
   const [open, setOpen] = useState<'choices' | 'dates' | null>(null);
   // Two choices can be the same days (This month and Today on the 1st): the one taken is the one said, while it covers the days.
   const [taken, setTaken] = useState<string>();
   const choices = [...(openStart ? [{ label: 'Every day', from: '', to: today }] : []), ...reportChoices(today), ...extra];
-  const now = choices.find((c) => c.label === (taken ?? named) && c.from === from && c.to === to)?.label ?? periodName(from, to, today);
+  // Back can bring other days than the ones taken last: then the page's own name for them is said (Last 12 months on Insights).
+  const covers = (name: string | undefined) => choices.find((c) => c.label === name && c.from === from && c.to === to)?.label;
+  const now = covers(taken) ?? covers(named) ?? periodName(from, to, today);
   const show = (range: { from: string; to: string }, name?: string) => {
     setOpen(null);
     setTaken(name);
     onChange({ from: range.from, to: range.to }, name);
   };
-  return (
+  const button = <Chosen words={now} label={label} tour={tour} onClick={() => setOpen('choices')} />;
+  const sheets = (
     <>
-      <Chosen words={now} label={label} tour={tour} onClick={() => setOpen('choices')} />
       <Sheet open={open === 'choices'} onClose={() => setOpen(null)} title={label}>
         <PickRows picks={choices.map((c) => ({ value: c.label, label: c.label }))} value={now} onPick={(chosen) => show(choices.find((c) => c.label === chosen) ?? { from, to }, chosen)} />
         <MoreChoices hint="Any other days" onClick={() => setOpen('dates')} />
       </Sheet>
-      <DaysSheet open={open === 'dates'} onClose={() => setOpen(null)} from={from} to={to} today={today} problem={(f, t) => customProblem(f, t, today, maxDays, openStart)} onShow={show} />
+      <DaysSheet open={open === 'dates'} onClose={() => setOpen(null)} from={from} to={to} today={today} openEnd={openEnd} problem={(f, t) => customProblem(f, t, openEnd ? '9999-12-31' : today, maxDays, openStart)} onShow={show} />
     </>
   );
+  return { button, sheets };
 }
 
 /** The days button of a list further down the page, put beside the page's title, with the place of the list's icon buttons after it. */

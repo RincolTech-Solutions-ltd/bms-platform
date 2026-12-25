@@ -34,14 +34,15 @@ export function quickChoices(today: string): QuickChoice[] {
 type Errors = { from: string | null; to: string | null };
 const NONE: Errors = { from: null, to: null };
 
-export function DaysSheet({ open, onClose, from, to, today, problem, onShow }: {
+export function DaysSheet({ open, onClose, from, to, today, openEnd = false, problem, onShow }: {
   open: boolean;
   onClose: () => void;
   /** The days in force, put in the fields each time the sheet opens; an empty day starts as today. */
   from: string;
   to: string;
-  /** No day after it may be chosen. */
+  /** No day after it may be chosen, unless `openEnd`. */
   today: string;
+  openEnd?: boolean;
   problem: (from: string, to: string) => string | null;
   /** The days, with the name of the quick choice they were taken by; none for days picked by hand. */
   onShow: (range: { from: string; to: string }, name?: string) => void;
@@ -110,8 +111,8 @@ export function DaysSheet({ open, onClose, from, to, today, problem, onShow }: {
       <DateRangeFields
         from={draft.from}
         to={draft.to}
-        fromMax={today}
-        toMax={today}
+        fromMax={openEnd ? undefined : today}
+        toMax={openEnd ? undefined : today}
         linked
         face
         fromError={errors.from}
