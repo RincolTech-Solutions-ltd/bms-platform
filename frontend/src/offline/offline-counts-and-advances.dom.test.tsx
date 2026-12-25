@@ -93,7 +93,7 @@ function mount(form: ReactNode, offline: ReturnType<typeof testOffline>, prime?:
 }
 
 const submit = (name: string | RegExp) => {
-  const button = screen.getAllByRole('button', { name }).find((b) => b.getAttribute('type') === 'submit') as HTMLButtonElement;
+  const button = screen.getAllByRole('button', { name: typeof name === 'string' ? new RegExp(`^${name}`) : name }).find((b) => b.getAttribute('type') === 'submit') as HTMLButtonElement;
   fireEvent.click(button);
 };
 

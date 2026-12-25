@@ -117,13 +117,13 @@ describe('the lending money forms say it in a toast only when it went through (#
   it('Disburse that went through says which loan was disbursed, and one that waits says nothing in a toast', async () => {
     calls.disburse.mockResolvedValueOnce({ executed: true, outcome: { executed: true } });
     screenOf(<DisburseForm loan={loan} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Disburse' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Disburse UGX/ }));
     await waitFor(() => expect(successToasts()).toEqual(['Loan LN-000001 disbursed']));
     cleanup();
     sessionStorage.clear();
     calls.disburse.mockResolvedValueOnce({ executed: false, outcome: { executed: false, approval_request_id: 'ap-3' } });
     screenOf(<DisburseForm loan={loan} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Disburse' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Disburse UGX/ }));
     await noSuccessToast(/Sent for approval/);
   });
 });

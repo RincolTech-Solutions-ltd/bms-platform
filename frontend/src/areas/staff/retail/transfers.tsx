@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { OnlineOnly } from '../../../offline/keep-entry';
-import { Link, createLazyRoute } from '@tanstack/react-router';
+import { createLazyRoute } from '@tanstack/react-router';
 import { useState } from 'react';
 import { retail, type Transfer } from '../../../api/retail';
 import { useCrumbTail } from '../../../components/breadcrumbs';
@@ -10,7 +10,7 @@ import { canUse } from './permissions';
 import { TransferDocument } from './documents-ui';
 import { TransferSummary, useBranchLabel } from './transfer';
 import { Gate, Problem, useSingleBranch } from './ui';
-import { BranchLink } from './screen-link';
+import { AddButton, BranchLink } from './screen-link';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { GroupedCards, useCategoryGroups } from './category-groups';
 import { monthLabel } from './cash-state';
@@ -142,7 +142,6 @@ function TransferDetail({ id, onClose }: { id: string; onClose: () => void }) {
 }
 
 export function StockMoves() {
-  const { me } = useStaff();
   const { branchId } = useSingleBranch();
   // Issue #1075 (review of b292d9a): the move opened is in the address, a history step.
   const [open, setOpen, closeMove] = useAddressRecord('move');
@@ -155,7 +154,6 @@ export function StockMoves() {
   const items = page.data?.pages.flatMap((p) => p.items ?? []) ?? [];
   return (
     <Gate screen="transfers" title="Stock moves">
-      {!open && canUse(me, 'transfer') && <p data-tour="transfers-new"><Link className="btn btn-primary" to="/staff/retail/transfer">Move stock to another branch</Link></p>}
       <div data-tour="transfers-list">
       {open ? (
         <TransferDetail id={open} onClose={closeMove} />
@@ -171,6 +169,7 @@ export function StockMoves() {
         </>
       )}
       </div>
+      {!open && <AddButton screen="transfer" to="/staff/retail/transfer" label="Move stock to another branch" tour="transfers-new" />}
     </Gate>
   );
 }

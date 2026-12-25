@@ -158,6 +158,9 @@ export const pause = (page, ms = 600) => page.waitForTimeout(ms);
  */
 export const TEST_PAUSE = 150;
 
+/** What a walkthrough test waits before it presses a button in the bar: the wait of src/app/ui/bar-wait.ts. */
+export const BAR_REST = 600;
+
 /**
  * The driver one video script uses, bound to its page. `mode` is `video` when the recorder films it, `mock` when a walkthrough test
  * runs it on the mock seed and `staging` when it runs against a staging business (ADR-185): a test draws no overlay, pauses only
@@ -274,6 +277,9 @@ export function driver(page, { mode = 'video', run = '' } = {}) {
     /** Taps `target` for real, as a finger does; the ring and the finger go at once, since the screen changes after a tap. */
     async tap(target, opts = {}) {
       await d.point(target, opts);
+      // A main button that has just taken the place of another takes no press for 600 ms (ADR-229 point 8). A person needs longer
+      // than that to read it; a test must wait for it.
+      if (test && (await target.evaluate((el) => el.closest('.action-bar') !== null))) await page.waitForTimeout(BAR_REST);
       await target.click();
       await tidy();
       await pause(page, 250);

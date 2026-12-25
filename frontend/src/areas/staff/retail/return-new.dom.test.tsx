@@ -31,7 +31,7 @@ function Form({ s, onSubmit, back = backOf([]) }: { s: Sale; onSubmit: (form: Re
 }
 
 const type = (label: RegExp | string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
-const save = () => screen.getByRole('button', { name: 'Record the return' }) as HTMLButtonElement;
+const save = () => screen.getByRole('button', { name: /^Record the return/ }) as HTMLButtonElement;
 
 describe('a sale made at a store (ADR-048)', () => {
   const shops = [{ id: 'b1', name: 'Test Branch A', code: 'BR1' }, { id: 'b2', name: 'Test Store B', code: 'ST2', sells_goods: false }];
@@ -80,6 +80,7 @@ describe('taking goods back', () => {
     render(<Form s={sale()} onSubmit={sent} />);
     type(/Quantity to return/, '2');
     type(/Put them back at/, 'b2');
+    expect(save().textContent).toBe('Record the return UGX 200');
     fireEvent.click(save());
     const form = sent.mock.calls[0]?.[0] as ReturnForm;
     expect(buildReturnRequest(sale(), form, backOf([])).lines[0]).toMatchObject({ sale_line_id: 'l1', qty: '2.000', disposition: 'restock', restock_branch_id: 'b2' });

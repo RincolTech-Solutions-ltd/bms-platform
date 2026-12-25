@@ -20,6 +20,7 @@ import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { icons } from '../../../components/icons';
 import { UnitPicker } from './unit-picker';
 import { Amounts } from '../../../components/Amounts';
+import { ActionBar } from '../../../app/ui/ActionBar';
 
 // Items with sizes and colours (issue #384, ADR-051): the owner of a baby clothes shop chooses the sizes and the prints once and
 // every combination becomes a variant with its own code, price and stock. A variant is an item of its own everywhere else (sale,
@@ -265,9 +266,11 @@ export function NewFamilyPage() {
         </section>
         {problem && preview.rows.length > 0 && <p role="note" className="alert alert-warning">{problem}</p>}
         {save.error && <NameTaken error={save.error} busy={save.isPending} onAnyway={(reason) => save.mutate(reason)} />}
-        <BusyButton busy={save.isPending} type="submit" className="rt-primary" data-tour="sizes-save" notReady={!complete}>
-          {preview.rows.length > 0 ? `Make these ${preview.rows.length}` : 'Make them'}
-        </BusyButton>
+        <ActionBar>
+          <BusyButton busy={save.isPending} type="submit" className="rt-primary" data-tour="sizes-save" notReady={!complete}>
+            {preview.rows.length > 0 ? `Make these ${preview.rows.length}` : 'Make them'}
+          </BusyButton>
+        </ActionBar>
       </form>
       {toast}
     </Gate>
@@ -554,9 +557,11 @@ export function JoinPage() {
       </section>
       {problem && rows.length > 0 && <p role="note" className="alert alert-warning">{problem}</p>}
       {save.error && <NameTaken error={save.error} busy={save.isPending} onAnyway={(reason) => save.mutate(reason)} />}
-      <BusyButton busy={save.isPending} type="button" className="rt-primary" data-tour="join-save" notReady={problem !== null} onClick={() => save.mutate(undefined)}>
-        Put them together
-      </BusyButton>
+      <ActionBar>
+        <BusyButton busy={save.isPending} type="button" className="rt-primary" data-tour="join-save" notReady={problem !== null} onClick={() => save.mutate(undefined)}>
+          Put them together
+        </BusyButton>
+      </ActionBar>
       {!target && (
         <p>
           <button type="button" className="btn-ghost btn-sm" onClick={() => setAdding(true)}>Add more sizes to an item that already has sizes</button>

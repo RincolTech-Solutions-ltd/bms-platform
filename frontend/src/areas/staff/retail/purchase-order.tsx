@@ -21,6 +21,7 @@ import { orderCaption } from './reorder-state';
 import { shareOrDownload } from './receipt-share';
 import { Amounts } from '../../../components/Amounts';
 import { RetailRefused } from '../switched-off';
+import { ActionBar } from '../../../app/ui/ActionBar';
 
 // One purchase order (the purchasing capability, ADR-033, issue #198): its lines with ordered, received and (for whoever manages
 // supplier invoices) billed, its status and its receipts, and what may be done next: change a draft, send it, cancel it, or
@@ -137,10 +138,9 @@ export function PurchaseOrderPage() {
         <div className="stack" data-tour="order-actions">
           <p className="cluster">
             {canEditOrder(o) && <Link className="btn-sm" to="/staff/retail/purchase-orders/$orderId/edit" params={{ orderId }}>Change this order</Link>}
-            {canSendOrder(o) && <BusyButton type="button" className="rt-primary" busy={send.isPending} onClick={() => send.mutate()}>Send to the supplier</BusyButton>
-}
-            {canReceiveOrder(o) && <Link className="btn rt-primary" to="/staff/retail/purchase-orders/$orderId/receive" params={{ orderId }}>Receive goods</Link>}
           </p>
+          {canSendOrder(o) && <ActionBar><BusyButton type="button" className="rt-primary" busy={send.isPending} onClick={() => send.mutate()}>Send to the supplier</BusyButton></ActionBar>}
+          {canReceiveOrder(o) && <ActionBar><Link className="btn rt-primary" to="/staff/retail/purchase-orders/$orderId/receive" params={{ orderId }}>Receive goods</Link></ActionBar>}
           {canShareOrder(o) && <ShareOrder order={o} />}
           {canSendOrder(o) && <Hint full>Sending locks the order. A large order needs a second person to approve it first.</Hint>}
           <Problem error={send.error} />

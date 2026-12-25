@@ -13,6 +13,7 @@ import { MemberLink } from './member-ui';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { EmptyChoice } from '../../../app/ui/EmptyChoice';
 import { Amounts } from '../../../components/Amounts';
+import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
 
 // The subscribe form (FR-INV-02): choose the member, the product, the amount and the term, see the
 // return schedule the server works out for them (R-INV-1 to R-INV-4), record the member's maturity
@@ -149,10 +150,12 @@ export function SubscribeForm({ member, products }: { member: { id: string; labe
         </dl>
       )}
       <Problem error={save.error} />
-      <BusyButton busy={save.isPending} type="submit" className="rt-primary btn-block" data-tour="investment-open" notReady={amountMinor === null || !termOk}>
-        Open the investment
-      </BusyButton>
       <p className="field-hint">It opens pending funding; record the money received on the next screen.</p>
+      <ActionBar>
+        <BusyButton busy={save.isPending} type="submit" className="rt-primary" data-tour="investment-open" notReady={amountMinor === null || !termOk}>
+          <ActionWords amount={amountMinor ? money(amountMinor, product?.currency) : undefined}>Open the investment</ActionWords>
+        </BusyButton>
+      </ActionBar>
     </form>
   );
 }

@@ -18,7 +18,7 @@ import { layoutRouter } from './router';
 
 // The page money-pages.layout.test.ts lays out in a real browser (issue #1142, ADR-169): each money list or report page as it
 // opens, `?page=` naming which, with enough records for the list to run past the screen. The page starts with the period, and the
-// round + floats above the bottom tabs. Nothing is fetched: the records are in the query cache. Every name and amount is invented.
+// button that adds stands in the bar above the bottom tabs. Nothing is fetched: the records are in the query cache. Every name and amount is invented.
 
 const me = { ...mockMe('admin'), tours: { 'tours-off': { status: 'dismissed', version: 1 } } } as unknown as Me;
 const branch = me.branches?.[0]?.id ?? '';

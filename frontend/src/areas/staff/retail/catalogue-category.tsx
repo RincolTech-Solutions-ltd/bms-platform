@@ -9,7 +9,7 @@ import { useStaff } from '../context';
 import { Editing, ProductCard, ProductForm, useItemView } from './catalogue-products';
 import { ItemAddedNext } from './next-steps';
 import { ADD_NEEDS_COST, mayAddItems } from './permissions';
-import { ScreenLink } from './screen-link';
+import { AddHere, ScreenLink } from './screen-link';
 import { ScreenToast } from './toast';
 import { Gate, Problem, changeFailureText, requireVersion, useProfitAccess, useToast } from './ui';
 
@@ -123,15 +123,11 @@ export function CategoryPage({ categoryId }: { categoryId: string }) {
           {added && <ItemAddedNext item={added} onAnother={() => setView({ mode: 'new' })} />}
           {category?.active === false && <p><span className="badge badge-warning">Switched off</span></p>}
           <p className="hint" data-tour="category-codes">{category ? codeLine(category) : 'Loading'}</p>
-          {canManage && (
-            <p className="cluster">
-              {category?.active === false
-                ? <span className="hint">Switch this category on to add items to it.</span>
-                // Issue #1161 (ADR-174), review of #1163: only someone who sees buying prices adds items, here as on Items.
-                : !mayAdd ? <span className="hint" data-tour="category-add-item" data-testid="category-needs-cost">{ADD_NEEDS_COST}</span>
-                : <button type="button" className="rt-primary" data-tour="category-add-item" disabled={!category} onClick={() => setView({ mode: 'new' })}>Add an item</button>}
-            </p>
-          )}
+          {canManage && (category?.active === false
+            ? <p className="hint">Switch this category on to add items to it.</p>
+            // Issue #1161 (ADR-174), review of #1163: only someone who sees buying prices adds items, here as on Items.
+            : !mayAdd ? <p className="hint" data-tour="category-add-item" data-testid="category-needs-cost">{ADD_NEEDS_COST}</p>
+            : <AddHere label="Add an item" onClick={() => setView({ mode: 'new' })} tour="category-add-item" disabled={!category} />)}
           {canManage && (category
             ? <PrefixEditor key={category.version} category={category} onSaved={saved} />
             : <button type="button" className="btn-sm" data-tour="category-prefix" disabled>Change the code start</button>)}

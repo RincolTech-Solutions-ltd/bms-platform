@@ -21,6 +21,7 @@ import { money, words } from './loan-state';
 import { holds, COLLATERAL_READ, MEMBERS_READ } from './member-permissions';
 import { applicationSteps, type ApplicationStep } from './permissions';
 import { Amounts } from '../../../components/Amounts';
+import { ActionBar } from '../../../app/ui/ActionBar';
 
 // The application part of the loan page (issue #280 slices 3 and 4): where the application stands, its terms, guarantors and
 // collateral, the latest appraisal, the provisional schedule, and the next step the session may take. The next step sits in a
@@ -331,9 +332,7 @@ export function ApplicationPanel({ loan: l }: { loan: Loan }) {
       <Parties loan={l} />
       <ProvisionalSchedule loan={l} />
       {primary && (
-        <div className="mf-savebar">
-          <div className="mf-savebar-row">{stepControl(primary, 'rt-primary')}</div>
-        </div>
+        <ActionBar>{stepControl(primary, 'rt-primary')}</ActionBar>
       )}
     </>
   );

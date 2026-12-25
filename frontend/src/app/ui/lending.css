@@ -99,6 +99,11 @@
   grid-template-columns: minmax(0, 1fr) auto;
 }
 
+/* More alone, while the main action is in the bar at the bottom of the screen. */
+.ln-actions-more > :only-child {
+  grid-column: 1 / -1;
+}
+
 .ln-actions > button[aria-pressed='true'] {
   border-color: var(--color-accent);
   background: var(--color-accent-tint);
@@ -335,22 +340,7 @@
   }
 }
 
-.mf-savebar {
-  position: sticky;
-  bottom: 0;
-  z-index: 5;
-  padding: var(--space-3) var(--space-4);
-  padding-bottom: calc(var(--space-3) + env(safe-area-inset-bottom));
-  background: var(--color-surface);
-  border-top: 1px solid var(--color-border);
-}
-
-/* Over the phone's bottom tabs (issue #539): the save bar stops on top of them, and they take the home indicator inset. */
-.has-tab-bar .mf-savebar {
-  bottom: var(--tab-bar-offset);
-  padding-bottom: var(--space-3);
-}
-
+/* What stops the save, in words, over the buttons of the bar. */
 .mf-savebar-note:has(> button) {
   display: flex;
   align-items: center;
@@ -363,20 +353,9 @@
 }
 
 .mf-savebar-note {
-  margin: 0 0 var(--space-2);
+  flex: 1 1 100%;
   font-size: var(--text-sm);
   color: var(--color-text-muted);
-}
-
-.mf-savebar-row {
-  display: flex;
-  gap: var(--space-3);
-}
-
-.mf-savebar-row > * {
-  flex: 1;
-  min-height: var(--tap);
-  text-align: center;
 }
 
 /* Loan applications (issue #280 slices 3 and 4): a choice row the size of a thumb, and an appraisal's score. */
@@ -448,12 +427,6 @@
   object-fit: cover;
   border-radius: var(--radius-plain);
   border: 1px solid var(--color-border);
-}
-
-@media (min-width: 720px) {
-  .mf {
-    max-width: 640px;
-  }
 }
 
 /* Waive fee or interest (issue #265): the row's action keeps its 48px target in the schedule, and the review shows the

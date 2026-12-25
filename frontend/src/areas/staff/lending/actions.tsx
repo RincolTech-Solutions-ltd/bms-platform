@@ -9,6 +9,7 @@ import { allocationSummary, isIsoDate, money, onToday, parseAmount, words } from
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { showDate } from '../../../app/ui/PeriodPicker';
 import { Amounts } from '../../../components/Amounts';
+import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
 
 // The money-moving forms of the loan page: repayment, disbursement, reversal and write-off, plus
 // the payoff quote. Each write keeps its draft and one Idempotency-Key in this tab until the
@@ -157,9 +158,11 @@ export function RepaymentForm({ loan, onDone }: { loan: Loan; onDone: (r: Repaym
       <MethodChoice name="repay-method" value={draft.method} onChange={(m) => update({ method: m })} />
       <ReferenceInput id="repay-ref" value={draft.reference} onChange={(v) => update({ reference: v })} />
       <Problem error={save.error} />
-      <BusyButton busy={save.isPending} type="submit" className="rt-primary" notReady={!valid}>
-        Record repayment
-      </BusyButton>
+      <ActionBar>
+        <BusyButton busy={save.isPending} type="submit" className="rt-primary" notReady={!valid}>
+          <ActionWords amount={amountMinor ? money(amountMinor, loan.currency) : undefined}>Record repayment</ActionWords>
+        </BusyButton>
+      </ActionBar>
       {draft.amount !== '' && !save.isPending && (
         <button type="button" onClick={() => { discard(); save.reset(); }}>Clear this form</button>
       )}
@@ -212,9 +215,11 @@ export function DisburseForm({ loan }: { loan: Loan }) {
       <MethodChoice name="disburse-method" value={draft.method} onChange={(m) => update({ method: m })} />
       <ReferenceInput id="disburse-ref" value={draft.reference} onChange={(v) => update({ reference: v })} />
       <Problem error={save.error} />
-      <BusyButton busy={save.isPending} type="submit" className="rt-primary" notReady={!isIsoDate(draft.date)}>
-        Disburse
-      </BusyButton>
+      <ActionBar>
+        <BusyButton busy={save.isPending} type="submit" className="rt-primary" notReady={!isIsoDate(draft.date)}>
+          <ActionWords amount={loan.approved_principal_minor ? money(loan.approved_principal_minor, loan.currency) : undefined}>Disburse</ActionWords>
+        </BusyButton>
+      </ActionBar>
     </form>
   );
 }

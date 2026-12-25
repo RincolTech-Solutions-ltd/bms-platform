@@ -18,6 +18,7 @@ import { showDate } from './maths';
 import { holds } from './permissions';
 import { ScreenLink } from './screen-link';
 import { Gate, Problem, changeFailureText, requireVersion, useToast, reloadIfStale } from './ui';
+import { ActionBar } from '../../../app/ui/ActionBar';
 
 // Suppliers (issue #820, ADR-125, FR-RET-90), as the owner's old app kept them: a name and a phone, and the optional email,
 // address, country, website, payment terms, bank account number, supplier type and notes. The list is searched by name, phone
@@ -178,10 +179,10 @@ export function SupplierForm({ supplier, showBank, busy, onSave, onCancel, saveL
         label={LABELS.notes}
         control={(props) => <textarea {...props} rows={3} maxLength={LENGTHS.notes} value={draft.details.notes} onChange={(e) => set('notes', e.target.value)} />}
       />
-      <p className="cluster">
-        <BusyButton busy={busy} type="submit" className="rt-primary">{saveLabel}</BusyButton>
+      <ActionBar>
         {onCancel && <button type="button" className="btn-ghost" onClick={onCancel}>Cancel</button>}
-      </p>
+        <BusyButton busy={busy} type="submit" className="rt-primary">{saveLabel}</BusyButton>
+      </ActionBar>
     </form>
   );
 }
@@ -245,7 +246,7 @@ export function SuppliersPage() {
       <ExportButton exportKey="retail.export.suppliers" what="the suppliers on screen" params={{ q: query || undefined }} />
       {rows.isPending && <p className="loading">Loading</p>}
       <Problem error={rows.error} />
-      {rows.data && people.length === 0 && (query ? <NoResults term={query} onClear={search.clear} noun="suppliers" /> : <p className="empty-state">No suppliers yet. Add the first one above.</p>)}
+      {rows.data && people.length === 0 && (query ? <NoResults term={query} onClear={search.clear} noun="suppliers" /> : <p className="empty-state">No suppliers yet. Add the first one with Add a supplier.</p>)}
       <div data-tour="person-list">
         <SearchResults fetching={finding}>
           <ul style={{ listStyle: 'none', padding: 0 }}>

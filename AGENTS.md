@@ -1062,6 +1062,11 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   page (`MoneyPage` in `areas/staff/tab-pages.tsx`) opens with Bank cash, Save, Expense and Advance as `Tile`s, from
   `moneyShortcuts` in `areas/staff/tabs.tsx`, each shown by its entry page's `canUse` (`recordBanking`, `recordSavings`,
   `recordExpense`, `recordAdvance`) and opening that page; tour `page-money` v4 (step `shortcuts`). Tests: `tabs.dom.test.tsx`.
+- **Built (one main button at the bottom, issue #1506, part of #1501, ADR-229, FR-UXN-32, ui-rules rule 6):** PWA only, no migration, no
+  API change, no permission. `ActionBar` (`app/ui/ActionBar.tsx`, `.action-bar` in `kit.css`) is held to the bottom of the screen at every
+  width while it is the page's only one; `ActionWords` puts the amount on the button (`buttonAmount` in `areas/staff/retail/ui.tsx`).
+  `AddButton`, `AddLink` and `AddHere` (`retail/screen-link.tsx`) and `SaveBar` (`lending/form-fields.tsx`) draw it. Existing loans keeps
+  Record beside its answer. Tests: `sale-bar.dom.test.tsx`, `layout/amounts-whole.layout.test.ts`, `layout/buttons.layout.test.ts`.
 - **Built (one page frame on laptop and phone, issue #1505, part of #1501, ADR-227, FR-UXN-31, ui-rules rule 67):** PWA only, no
   migration, no API change, no permission added. `app/ui/PageFrame.tsx` (`PageTitle`, `PageFrame`, `PageColumns`) with
   `app/ui/page-frame.css` draws the title and sets the width of every signed in page; `Gate` and the lending gates use it. A laptop has one
@@ -1077,8 +1082,8 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   change, no permission. Both are in `LIST_SCREENS`; `ListBack` draws the arrow on every such list that is
   no tab of the session (`staffTabs`). `ItemLines` and
   `ItemHeadings` (`retail/phone-find.tsx`) draw an item with the columns of `retail/item-lines.tsx`; `BuyersPage` draws `ListRow`s that
-  open `PersonRow` (`bare`) in the kit's Sheet. The round + of Items opens Quick add (`AddButton`), whose page leads to
-  Add an item on a phone; `AddHere` (`screen-link.tsx`) is the round + for a form on the page itself, and
+  open `PersonRow` (`bare`) in the kit's Sheet. The main button of Items opens Quick add (`AddButton`), whose page leads to
+  Add an item on a phone; `AddHere` (`screen-link.tsx`) is that button for a form on the page itself, and
   `retail/phone-list.tsx` holds what these lists share. `ListHeader` leaves the chips row out when there is nothing to filter.
   Tests: `shop-lists-phone.dom.test.tsx`, `layout/shop-lists.layout.test.ts`.
 - **Built (Change an item in one sheet, issue #1472, FR-RET-46, ADR-044 as amended):** PWA only, no migration, no API change, no
@@ -1732,7 +1737,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   period, Group by (Show on Advances) and the drill-down; each form is on its own page (`/staff/retail/expenses/new`,
   `savings/new`, `banking/new`, `withdrawals/new`, `advances/new`, `advances/repay`; screens `recordExpense`, `recordSavings`,
   `recordBanking`, `recordWithdrawal`, `recordAdvance`, `repayAdvance` with their list's or old tab's permissions) behind the
-  round + (`AddButton`, `.add-fab`); Edit on an expense opens `expenses/new?edit=&branch=&day=`. Done is the main button of the
+  main button (`AddButton`, ADR-229); Edit on an expense opens `expenses/new?edit=&branch=&day=`. Done is the main button of the
   done and Saved on this phone screens; Fix of an entry kept before the move goes to the form's page (`fixTarget`). Group by on the cash
   book lists (`RecordsByShop` reads the chain back; expenses `EXPENSE_ORDER` shop, year, month, category, day and
   `EXPENSE_LEVELS` with the item). Tests: `money-group-by.dom.test.tsx`, `edit-expense.dom.test.tsx`, `design-guard.test.ts`,
@@ -2815,7 +2820,7 @@ Accepted (this list is the ADR index):
   amends ADR-022 decisions 8 to 10; no migration
 - ADR-169 A report page is only a report; the owner groups the money lists (Accepted, #1142, owner ask): every list or report
   page is the period, Group by and the drill-down only, its entry form on its own page (`/staff/retail/{expenses,savings,banking,withdrawals,advances}/new`, `advances/repay`)
-  behind one shared round + (`AddButton`); Group by on Expense records, the Expenses report, Savings, Banking and Withdrawals,
+  behind one shared button (`AddButton`; the round + until ADR-229); Group by on Expense records, the Expenses report, Savings, Banking and Withdrawals,
   read back per person and list; expenses usual order shop, year, month, category, day, the item on offer; amends ADR-168
   decisions 1 and 6, ADR-022 and ADR-167 (screens only); no migration, no API change
 - ADR-171 Prices to check after a cost goes up (Accepted, #1145, owner ask of 16 Dec 2026; decisions 3 and 6 settled at the
@@ -3062,6 +3067,8 @@ Accepted (this list is the ADR index):
   api build's Maven files): saved by shard 1 only, read by all shards and `deploy.yml`, never required
 - ADR-227 Every signed in page stands in one frame (Accepted, #1505; amends ADR-086 and ADR-216): one title, one left edge, one shop
   picker, one help button on a laptop, one lit row of the menu
+- ADR-229 One main button, always at the bottom of the screen (Accepted, #1506; amends ADR-169 decision 3): one blue button in
+  `ActionBar` on a phone and a laptop, the amount on it when it records money, no round +
 - ADR-230 The days of a page are one button beside its title (Accepted, #1507; amends ADR-134, 168, 169 and 198): `PeriodButton` in the
   page's head, or `PageDays` in a list further down; the bar of Today, Week, Month and Custom is gone and the design guard refuses it.
 - ADR-178 Replies on WhatsApp: an inbound relay route and finding the business from the sender's number (#1148; the

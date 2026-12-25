@@ -777,10 +777,36 @@ button.list-row:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
-/* ActionBar (issue #526, the sale's bar of #508 made shared): the one primary action. On a phone it sticks full width to the
-   bottom, edge to edge over the page gutter and on top of the bottom tabs, its button full width; from 720px it sits in the form. */
+/* ActionBar (issue #526, the sale's bar of #508 made shared): the one primary action, always in reach at the bottom of the screen. On a
+   phone it is full width, edge to edge over the page gutter and on top of the bottom tabs, its button full width; beside the side menu
+   it is as wide as the page, its button at the page's right edge (issue #1506, ADR-229). */
 .action-bar {
   margin-top: var(--space-4);
+}
+
+/* A BusyButton's status line stays in the page while it is empty, so the live region is there when the words come, but takes no room. */
+.action-bar > .busy-nudge-empty {
+  position: absolute;
+}
+
+/* The amount on the button: the words at its start, the money at its end. */
+.action-bar :is(.rt-primary, .btn-primary):has(> .action-amount) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
+  min-height: 56px;
+}
+
+/* Wider than another button on a laptop, so its words and a large amount stay on one line. */
+.action-bar > :is(.rt-primary, .btn-primary):has(> .action-amount) {
+  max-width: min(100%, 30rem);
+}
+
+.action-amount {
+  font-size: var(--text-xl);
+  font-weight: var(--weight-semibold);
 }
 
 @media (max-width: 719px) {
@@ -788,6 +814,10 @@ button.list-row:focus-visible {
     position: sticky;
     bottom: 0;
     z-index: var(--z-nav);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--tap-gap);
     margin: var(--space-3) calc(-1 * var(--space-4)) 0;
     /* Issue #1407: at most 80px with its one button. */
     padding: var(--space-2) var(--space-4) calc(var(--space-2) + env(safe-area-inset-bottom));
@@ -795,25 +825,21 @@ button.list-row:focus-visible {
     border-top: 1px solid var(--color-border);
   }
 
-  .action-bar > :is(.rt-primary, .btn-primary, .btn-brand, .btn-danger) {
-    display: flex;
-    width: 100%;
-    margin-top: 0;
-  }
-
-  .action-bar .rt-primary {
-    margin-top: 0;
-  }
-
-  /* A bar of more than one button (Barcode labels, #825): each full width, one under the other, --tap-gap apart, the main one
-     last and so nearest the thumb. */
+  /* One row while the words have room (issue #1506): the main button last, nearest the thumb, taking the width the others leave; a line
+     of words over them. */
+  .action-bar > .rt-primary,
   .action-bar > :is(button, .btn) {
-    display: flex;
-    width: 100%;
+    flex: 1 1 auto;
+    width: auto;
+    margin: 0;
   }
 
-  .action-bar > * + :is(button, .btn) {
-    margin-top: var(--tap-gap);
+  .action-bar > :is(.rt-primary, .btn-primary, .btn-brand, .btn-danger) {
+    flex-grow: 100;
+  }
+
+  .action-bar > :not(button, .btn, .rt-primary, .help-tip) {
+    flex: 1 1 100%;
   }
 
   /* The page's one bar stays at the bottom of the screen, above the tabs, on a page too short to scroll as well (issue #1407);
@@ -825,12 +851,8 @@ button.list-row:focus-visible {
   }
 
   /* What follows the bar's form on the page keeps the room the bar gave it. */
-  :root[data-one-bar] :is(form:has(.action-bar) + *, .action-bar + *) {
+  :root[data-one-bar] :is(form:has(.action-bar) + *, form .action-bar + *) {
     margin-top: var(--space-4);
-  }
-
-  :root[data-one-bar] .app-shell {
-    padding-bottom: var(--bottom-bar, 0px);
   }
 
   /* Over the bottom tabs (issue #539): the bar stops on top of them, and they take the home indicator inset. */
@@ -849,9 +871,31 @@ button.list-row:focus-visible {
   }
 }
 
-/* A laptop (issue #825): the bar is a row at the right of the form, each button as wide as its label (buttons.css), in the order
-   of the page with the main action last, so it stands at the far right and what is seen matches the Tab order. */
-@media (min-width: 1024px) {
+/* The page ends with room for its one bar. */
+:root[data-one-bar] .app-shell {
+  padding-bottom: var(--bottom-bar, 0px);
+}
+
+/* Beside the side menu the page's one bar is held to the bottom of the window, in the same place on every page however long it is
+   (issue #1506). Its ground runs from the side menu to the edge of the window, and the room at its right ends its row of buttons where
+   the page ends (--page-width, page-frame.css). */
+@media (min-width: 720px) {
+  :root[data-one-bar] .nav-layout:has(> .side-nav) > .nav-layout-main > main .action-bar {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: var(--side-nav-width, 0px);
+    z-index: var(--z-dropdown);
+    margin: 0;
+    padding: var(--space-2) max(var(--space-5), 100% - var(--side-nav-width, 0px) - var(--page-width) - var(--space-5)) calc(var(--space-2) + env(safe-area-inset-bottom)) var(--space-5);
+    background: var(--color-surface);
+    border-top: 1px solid var(--color-border);
+  }
+}
+
+/* The bar is a row, each button as wide as its label (buttons.css), in the order of the page with the main action last, so it stands at
+   the far right and what is seen matches the Tab order (issue #825). */
+@media (min-width: 720px) {
   .action-bar {
     display: flex;
     flex-wrap: wrap;
@@ -866,15 +910,18 @@ button.list-row:focus-visible {
     margin: 0;
   }
 
-  /* A BusyButton's status line: its own line under the buttons when it has words, out of the row while empty, so it takes no
-     gap; it stays in the page either way, so the live region is there when the words come. */
+  /* A BusyButton's status line: its own line under the buttons when it has words. */
   .action-bar > .busy-nudge {
     flex-basis: 100%;
     text-align: end;
   }
 
-  .action-bar > .busy-nudge-empty {
-    position: absolute;
+}
+
+/* A bar held to the window would stand on every printed page. */
+@media print {
+  .action-bar {
+    display: none;
   }
 }
 

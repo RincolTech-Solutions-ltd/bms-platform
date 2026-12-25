@@ -106,7 +106,7 @@ describe('Edit a delivery (issue #830)', () => {
     screenOf(admin, <Again purchaseId={purchase.id ?? ''} edit onEdited={edited} onSaved={() => undefined} />);
     expect(await screen.findByText(new RegExp(`You are editing delivery ${purchase.purchase_no ?? ''}`))).toBeTruthy();
     fireEvent.change((await screen.findByDisplayValue('4')) as HTMLInputElement, { target: { value: '3' } });
-    fireEvent.click(screen.getByRole('button', { name: /^Save changes/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes UGX 3,000' }));
     await waitFor(() => expect(edited).toHaveBeenCalledTimes(1));
     expect(replaceSpy).toHaveBeenCalledTimes(1);
     expect(replaceSpy.mock.calls[0]?.[0]).toBe(purchase.id);

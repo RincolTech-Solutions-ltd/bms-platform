@@ -75,7 +75,7 @@ describe.each([
     draw(me, <OrderForm branchId={branchId} onSaved={() => undefined} />);
     expect(screen.queryByLabelText(/Why is the price changed/)).toBeNull();
     expect(screen.queryByText(/Give a reason/)).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Save the order' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Save the order/ }));
     await waitFor(() => expect(createOrder).toHaveBeenCalledTimes(1));
     const line = (createOrder.mock.calls[0]?.[0] as { lines: Record<string, unknown>[] }).lines[0];
     expect(line).toMatchObject({ unit_price_minor: 3500 });
@@ -90,7 +90,7 @@ describe.each([
     draw(me, <QuotationForm branchId={branchId} onSaved={() => undefined} />);
     expect(screen.queryByLabelText(/Why is the price changed/)).toBeNull();
     expect(screen.queryByText(/Give a reason/)).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Save quotation' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Save quotation/ }));
     await waitFor(() => expect(createQuotation).toHaveBeenCalledTimes(1));
     const line = (createQuotation.mock.calls[0]?.[0] as { lines: Record<string, unknown>[] }).lines[0];
     expect(line).toMatchObject({ unit_price_minor: 3500 });

@@ -97,7 +97,7 @@ function open(path: string) {
   return router;
 }
 const SLOW = { timeout: 30_000 };
-const submit = (name: RegExp) => screen.getAllByRole('button', { name }).find((b) => b.getAttribute('type') === 'submit') as HTMLButtonElement;
+const submit = (name: RegExp) => screen.getAllByRole('button', { name: typeof name === 'string' ? new RegExp(`^${name}`) : name }).find((b) => b.getAttribute('type') === 'submit') as HTMLButtonElement;
 
 beforeEach(() => {
   device.store = null;

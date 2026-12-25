@@ -28,8 +28,8 @@ createRoot(document.getElementById('root') as HTMLElement).render(
             <SaleLineCard line={line} index={0} unitsOn={false} onQty={() => undefined} onPrice={() => undefined} onUnit={() => undefined} onRemove={() => undefined} />
           </section>
           <SaleBar>
-            <BusyButton type="submit" className="rt-primary sale-bar-action" busy={false} notReady={false}>
-              <span>Record sale</span> <span className="sale-bar-amount">UGX 123,456,700</span>
+            <BusyButton type="submit" className="rt-primary" busy={false} notReady={false}>
+              <span>Record sale</span> <span className="action-amount">UGX 123,456,700</span>
             </BusyButton>
           </SaleBar>
         </form>

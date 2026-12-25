@@ -80,7 +80,7 @@ function open(me = admin) {
 }
 
 const amount = () => screen.getByLabelText(/Amount to save/) as HTMLInputElement;
-const saveButton = () => screen.getByRole('button', { name: 'Save savings' }) as HTMLButtonElement;
+const saveButton = () => screen.getByRole('button', { name: /^Save savings/ }) as HTMLButtonElement;
 
 describe('the savings screen', () => {
   it("shows the day's profit, expenses and what is available to save", async () => {
@@ -159,7 +159,7 @@ describe('the savings screen', () => {
     expect(panel.textContent).toContain('Amount saved: UGX 4,000');
     expect(panel.textContent).toContain(showDate(today));
     expect(screen.getByText('Record another day')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Save savings' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Save savings/ })).toBeNull();
     const records = screen.getByRole('region', { name: 'Savings records' });
     await waitFor(() => expect(records.textContent).toContain('Saved UGX 4,000'));
     expect(records.textContent).not.toContain('No savings recorded in this period.');
@@ -259,7 +259,7 @@ describe('the savings screen for sales staff', () => {
   it('with the switch off has no access and asks nothing of the server', () => {
     open({ ...sales, salespeople_see_savings_amount: false });
     expect(screen.getByRole('heading', { name: 'Shop savings' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Save savings' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Save savings/ })).toBeNull();
     expect(savingsSuggestion).not.toHaveBeenCalled();
     expect(listSavings).not.toHaveBeenCalled();
     expect(savingsGroups).not.toHaveBeenCalled();

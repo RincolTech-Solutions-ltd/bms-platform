@@ -20,6 +20,7 @@ import { Gate, Problem, money, useProfitAccess, useToast, reloadIfStale } from '
 import { WORDS } from '../../../app/glossary';
 import { Hint } from '../../../app/ui/Hint';
 import { Amounts } from '../../../components/Amounts';
+import { ActionBar } from '../../../app/ui/ActionBar';
 
 // The page of an item with sizes and colours (issue #384, FR-RET-51, FR-RET-52): every size and colour with its code, price and
 // stock, the item's stock per shop and store and in all (every variant together, over the branches the person may see), more
@@ -263,8 +264,10 @@ function VariantForm({ product, onSaved, onCancel }: { product: Product; onSaved
       />
       <Hint>A photo here is for this size alone. Without one, it shows the item's photo.</Hint>
       <Problem error={save.error} />
-      <BusyButton busy={save.isPending} type="submit" className="rt-primary" notReady={!ready}>Save changes</BusyButton>
-      <button type="button" className="btn-ghost" onClick={onCancel}>Cancel</button>
+      <ActionBar>
+        <button type="button" className="btn-ghost" onClick={onCancel}>Cancel</button>
+        <BusyButton busy={save.isPending} type="submit" className="rt-primary" notReady={!ready}>Save changes</BusyButton>
+      </ActionBar>
     </form>
   );
 }

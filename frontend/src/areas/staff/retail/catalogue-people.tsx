@@ -23,6 +23,7 @@ import { useStaff } from '../context';
 import { allPlaces } from '../page-scope';
 import { useComeBack } from '../../../app/ui/EmptyChoice';
 import { Amounts } from '../../../components/Amounts';
+import { ActionBar } from '../../../app/ui/ActionBar';
 
 // Suppliers and Credit buyers (#146): a name and a contact, added and edited by the shop. A supplier
 // can be switched off (it stays on its past restocks); a credit buyer is never removed. The contact
@@ -226,6 +227,7 @@ function PeopleList({ noun, plural, queryKey, list, create, update, canAdd, canS
     }
   };
   const closeAdd = () => { setAdding(false); setName(''); setContact(''); };
+  const send = <BusyButton busy={add.isPending} type="submit" className="rt-primary" notReady={name.trim() === ''}>{`Add ${noun}`}</BusyButton>;
   const addForm = (
     <>
         <form onSubmit={(e) => { e.preventDefault(); if (name.trim()) add.mutate(); }}>
@@ -233,7 +235,7 @@ function PeopleList({ noun, plural, queryKey, list, create, update, canAdd, canS
           <input id={`new-${queryKey}-name`} value={name} maxLength={200} onChange={(e) => setName(e.target.value)} autoComplete="off" />
           <label htmlFor={`new-${queryKey}-contact`}>Phone or other contact (optional)</label>
           <input id={`new-${queryKey}-contact`} value={contact} maxLength={100} onChange={(e) => setContact(e.target.value)} autoComplete="off" />
-          <BusyButton busy={add.isPending} type="submit" className="rt-primary" notReady={name.trim() === ''}>{`Add ${noun}`}</BusyButton>
+          {phone ? send : <ActionBar>{send}</ActionBar>}
         </form>
         <Problem error={add.error} />
     </>
@@ -307,7 +309,7 @@ function PeopleList({ noun, plural, queryKey, list, create, update, canAdd, canS
       <Problem error={rows.error} />
       {!phone && searchable && <div data-tour="person-search"><SearchBox {...box} /></div>}
       {!phone && exporting}
-      {rows.data && people.length === 0 && (query ? <NoResults term={query} onClear={search.clear} noun={plural} /> : <p className="empty-state">{phone ? `No ${plural} yet. Tap + to add the first one.` : `No ${plural} yet. Add the first one above.`}</p>)}
+      {rows.data && people.length === 0 && (query ? <NoResults term={query} onClear={search.clear} noun={plural} /> : <p className="empty-state">{`No ${plural} yet. Add the first one with Add a ${noun}.`}</p>)}
       <div data-tour="person-list">
       <SearchResults fetching={finding}>
         {phone ? (

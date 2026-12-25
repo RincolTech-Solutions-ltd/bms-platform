@@ -13,7 +13,7 @@ import { PAYABLE_MANAGE, canUse, holdsAt } from './permissions';
 import { Facts, MoreButton, ReasonPanel, StatusBadge, SupplierOwed, useActionKeys, useCursorList } from './purchasing-ui';
 import { showDate } from './transfers';
 import { Gate, Problem, money, useBranchName, useToast } from './ui';
-import { BranchLink, ItemLink } from './screen-link';
+import { AddLink, BranchLink, ItemLink } from './screen-link';
 import { Hint } from '../../../app/ui/Hint';
 import { Amounts } from '../../../components/Amounts';
 import { RetailRefused } from '../switched-off';
@@ -58,7 +58,6 @@ export function LandedCostsPage() {
         and they are shared over the items, so each item&apos;s cost includes its share. The person you owe is paid like any supplier.
       </Hint>
       <p className="cluster">
-        <Link className="btn rt-primary" to="/staff/retail/landed-costs/new" data-tour="landed-new">New landed cost</Link>
         <Link className="btn-sm" to="/staff/retail/goods-received">Goods received</Link>
         <Link className="btn-sm" to="/staff/retail/supplier-payments">Supplier payments</Link>
       </p>
@@ -80,6 +79,7 @@ export function LandedCostsPage() {
         </SearchResults>
       </div>
       <MoreButton list={list} noun="landed costs" />
+      <AddLink to="/staff/retail/landed-costs/new" label="New landed cost" tour="landed-new" />
     </Gate>
   );
 }

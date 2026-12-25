@@ -102,7 +102,7 @@ const soap = { id: 'p1', code: 'TST-1', description: 'Test Soap', category: 'Tes
 const sale = { id: 's1', sale_no: 'RS-1', branch_id: branch, payment_method: 'credit', status: 'completed', total_minor: 3000, paid_minor: 0, balance_minor: 3000, sale_date: daysBefore(today, 2) } as Sale;
 
 const submit = (name: string | RegExp) => {
-  const button = screen.getAllByRole('button', { name }).find((b) => b.getAttribute('type') === 'submit') as HTMLButtonElement;
+  const button = screen.getAllByRole('button', { name: typeof name === 'string' ? new RegExp(`^${name}`) : name }).find((b) => b.getAttribute('type') === 'submit') as HTMLButtonElement;
   fireEvent.click(button);
 };
 

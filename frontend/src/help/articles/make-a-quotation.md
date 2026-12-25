@@ -10,7 +10,7 @@ words: quotation, quote, quotations, proforma, offer, prices offered, invoice, m
 ---
 A quotation offers prices until a date. It holds no stock and records no sale until the customer says yes.
 
-1. Tap **Retail** at the bottom, then **Quotations**, then **New quotation** (on a phone, the round **+**).
+1. Tap **Retail** at the bottom, then **Quotations**, then **New quotation** at the bottom of the screen.
 2. Choose the customer. The prices come from its price list, and the items and the total show them as you add them.
 3. Find each item, choose the carton or the piece, and type how many.
 4. Tap **Save quotation**. It gets its number, and you can open it as a PDF to send.

@@ -809,8 +809,8 @@ function QuickAddScreen() {
           void navigate({ to: '/staff/retail/sale', search: { item: productId, branch: branchId } as never });
         }}
       />
-      {/* Issue #1407: on a phone the first box comes first and the other ways to add stand after the form. Issue #1402: the + of
-          Items opens this page there, so Add an item is one tap further, here. */}
+      {/* Issue #1407: on a phone the first box comes first and the other ways to add stand after the form. Issue #1402: the button
+          of Items opens this page there, so Add an item is one tap further, here. */}
       {phone && many}
       {phone && <ScreenLink screen="products" to="/staff/retail/catalogue/products" search={{ item: 'new' }}>Add an item with more details</ScreenLink>}
     </Gate>

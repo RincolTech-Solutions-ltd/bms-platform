@@ -1180,24 +1180,6 @@ button.ps-line[aria-expanded='true'] .list-row-chevron > svg {
   margin-top: var(--space-4);
 }
 
-/*
- * The sale's one primary action (#508, docs/ui-rules.md rule 6): the button carries the live total. On a phone the bar sticks full
- * width to the bottom of the screen, edge to edge over the page gutter, and the toast rises above it; from 720px it sits in the form.
- */
-.sale-bar .sale-bar-action {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0 var(--space-3);
-  min-height: 56px;
-}
-
-.sale-bar-amount {
-  font-size: var(--text-xl);
-  font-weight: var(--weight-semibold);
-}
-
 /* ActionBar (the sale's bar) sets --bottom-bar to its measured height while it sticks. A field scrolled into view, by a tap that opens the keyboard
    or by Tab or Next, stops above the bar, and the form ends with room for it, so the bar never covers a field. */
 :root {
@@ -1208,17 +1190,12 @@ button.ps-line[aria-expanded='true'] .list-row-chevron > svg {
   padding-bottom: var(--bottom-bar, 0px);
 }
 
+/* The page makes room for its one bar itself (kit.css). */
+:root[data-one-bar] .sale-form {
+  padding-bottom: 0;
+}
+
 @media (max-width: 719px) {
-  /* The page makes room for its one bar itself (kit.css). */
-  :root[data-one-bar] .sale-form {
-    padding-bottom: 0;
-  }
-
-  /* The label is in the middle, as on every form, until there is an amount to stand on the right (issue #1407). */
-  .sale-bar .sale-bar-action:not(:has(.sale-bar-amount)) {
-    justify-content: center;
-  }
-
   /* No white behind the fields of a form that only locks them: the page shows, as on the other forms. */
   .sale-lock {
     background: none;
@@ -2800,53 +2777,6 @@ td.num.qty-packs {
 
 .count-app-row > p {
   margin: 0;
-}
-
-/* The round + of a list or report page (issue #1142, ADR-169), as in the owner's old app: bottom right, above the bottom tabs
-   (and the home indicator), never at the top of the page. The page keeps room under its last row so the button never covers it. */
-.add-fab,
-.add-fab:hover:not(:disabled) {
-  background: var(--color-primary);
-}
-
-.add-fab {
-  position: fixed;
-  right: var(--space-4);
-  bottom: calc(var(--space-4) + max(var(--tab-bar-offset, 0px), env(safe-area-inset-bottom)));
-  z-index: var(--z-nav);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--space-8);
-  height: var(--space-8);
-  min-width: var(--tap);
-  min-height: var(--tap);
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-control);
-  color: var(--color-on-primary);
-  box-shadow: var(--shadow-lg);
-  text-decoration: none;
-  transition: transform var(--transition);
-  -webkit-tap-highlight-color: transparent;
-}
-
-.add-fab svg {
-  width: var(--space-5);
-  height: var(--space-5);
-}
-
-.add-fab:active {
-  transform: scale(0.96);
-}
-
-.add-fab:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 2px;
-}
-
-main:has(.add-fab) {
-  padding-bottom: calc(var(--space-8) + 2 * var(--space-4));
 }
 
 /* Prices to check (issue #1145, ADR-171): the done screen's one tinted note, its icon, its line and the Check prices button, which

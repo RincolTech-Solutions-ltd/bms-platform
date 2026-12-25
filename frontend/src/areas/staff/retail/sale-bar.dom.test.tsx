@@ -60,7 +60,7 @@ describe('the sale bar', () => {
     await addItem('Test Lamp 15W');
     const action = screen.getByRole('button', { name: 'Record sale UGX 45,000' });
     expect(bar.contains(action)).toBe(true);
-    expect(action.querySelector('.sale-bar-amount')?.textContent).toBe('UGX 45,000');
+    expect(action.querySelector('.action-amount')?.textContent).toBe('UGX 45,000');
     expect(document.querySelectorAll('.rt-primary[type="submit"]')).toHaveLength(1);
   });
 
@@ -222,7 +222,7 @@ describe('the sale screen stylesheet', () => {
   it('draws every amount in tabular figures, and animates only transform and opacity', () => {
     const retail = css('retail.css');
     const amounts = css('base.css').match(/((?:[.\w -]+,\s*)+[.\w -]+) \{\s*font-variant-numeric: tabular-nums;/)?.[1] ?? '';
-    for (const cls of ['.num', '.rt-total', '.sale-bar-amount', '.an-stat-value', '.line-foot']) expect(amounts).toContain(cls);
+    for (const cls of ['.num', '.rt-total', '.action-amount', '.an-stat-value', '.line-foot']) expect(amounts).toContain(cls);
     for (const name of ['rt-line-in', 'rt-count-pop']) {
       const frames = retail.match(new RegExp(`@keyframes ${name} \\{([\\s\\S]*?)\\n\\}`))?.[1] ?? '';
       expect([...frames.matchAll(/([a-z-]+):/g)].map((m) => m[1]).every((p) => p === 'opacity' || p === 'transform')).toBe(true);

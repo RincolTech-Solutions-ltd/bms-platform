@@ -11,6 +11,7 @@ import { COMMIT_COUNT, COUNT_STOCK, holdsAt } from './permissions';
 import { useToast } from './toast';
 import { Problem } from './ui';
 import { useAddressRecord } from '../../../app/back';
+import { ActionBar } from '../../../app/ui/ActionBar';
 
 // Issue #1069, owner requirements of 12 Dec (ADR-158): anyone who may count but not commit at a branch saves the count as
 // Waiting for the owner, and stock does not change. The owner (a holder of retail.stocktake.commit there) sees the counts
@@ -255,12 +256,17 @@ export function WaitingReview({ id, onDone }: { id: string; onDone: (words?: str
           </p>
         </div>
       ) : (
-        <p className="cluster">
-          <BusyButton type="button" className="rt-primary" busy={approve.isPending} notReady={open > 0} aria-describedby={open > 0 ? hintId : undefined}
-            onClick={() => approve.mutate()}>Approve</BusyButton>
-          {!busy && <button type="button" onClick={() => setNoting(true)}>Send back</button>}
-          {!busy && <button type="button" onClick={() => onDone()}>Back to the list</button>}
-        </p>
+        <>
+          <p className="cluster">
+            {!busy && <button type="button" onClick={() => setNoting(true)}>Send back</button>}
+            {!busy && <button type="button" onClick={() => onDone()}>Back to the list</button>}
+          </p>
+          {/* A refusal changes answers under the same Approve, so it is read before it is pressed again. */}
+          <ActionBar step={[...moved].join()}>
+            <BusyButton type="button" className="rt-primary" busy={approve.isPending} notReady={open > 0} aria-describedby={open > 0 ? hintId : undefined}
+              onClick={() => approve.mutate()}>Approve</BusyButton>
+          </ActionBar>
+        </>
       )}
     </section>
   );

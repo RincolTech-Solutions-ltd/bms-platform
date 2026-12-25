@@ -8,6 +8,7 @@ import { money } from './loan-state';
 import { showDate } from '../../../app/ui/DateField';
 import { PhoneRows } from '../../../app/ui/PhoneRows';
 import { Amounts } from '../../../components/Amounts';
+import { ActionBar } from '../../../app/ui/ActionBar';
 
 // The investment certificate and statement (FR-INV-10), laid out to print from the phone's
 // browser: the certificate's terms and the statement of every money event with the balances after
@@ -109,8 +110,8 @@ export function CertificateBody({ investmentId }: { investmentId: string }) {
     <>
       <div className="ln-actions iv-no-print">
         <Link className="btn btn-ghost" to="/staff/lending/investments/$investmentId" params={{ investmentId }} data-tour="certificate-back">Back to the investment</Link>
-        <button type="button" className="rt-primary" data-tour="certificate-print" onClick={() => window.print()}>Print</button>
       </div>
+      <ActionBar><button type="button" className="rt-primary" data-tour="certificate-print" onClick={() => window.print()}>Print</button></ActionBar>
       {cert.isPending && <p className="loading">Loading the certificate</p>}
       <Problem error={cert.error ?? statement.error} />
       {cert.data && <CertificateCard c={cert.data} />}

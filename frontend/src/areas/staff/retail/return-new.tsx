@@ -15,9 +15,9 @@ import {
   resolved, returnProblem, rowProblem, soldMilli, type Back, type Disposition, type MoneyMethod, type RefundChoice, type ReturnForm, type RowForm,
 } from './returns-state';
 import { showDate } from './transfers';
-import { Problem, Success, money } from './ui';
+import { Problem, Success, buttonAmount, money } from './ui';
 import { PageTitle } from '../../../app/ui/PageFrame';
-import { ActionBar } from '../../../app/ui/ActionBar';
+import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { useSavePress } from '../../../app/ui/save-press';
 import { useIsPhone } from '../../../components/side-menu';
@@ -216,7 +216,7 @@ export function ReturnFormView({ sale, back, form: chosen, branches, usualIsStor
       {told && (plan.problem !== null || askHow) && <p id="return-problem" role="alert" className="rt-flag"><Amounts>{problem}</Amounts></p>}
       <Problem error={error} />
       <ActionBar>
-        <BusyButton type="submit" className="rt-primary" busy={busy === true} notReady={problem !== null} data-tour="return-save">Record the return</BusyButton>
+        <BusyButton type="submit" className="rt-primary" busy={busy === true} notReady={problem !== null} data-tour="return-save"><ActionWords amount={buttonAmount(total)}>Record the return</ActionWords></BusyButton>
       </ActionBar>
     </form>
   );

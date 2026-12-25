@@ -74,7 +74,7 @@ describe('adding an expense item in place', () => {
     await waitFor(() => expect(screen.getByTestId('expense-item-chosen').textContent).toBe('Chosen: Soap'));
     expect(createExpenseItem).toHaveBeenCalledWith('c2', { name: 'Soap', reuse_existing: true });
     fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '5000' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save expense' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Save expense/ }));
     await waitFor(() => expect(createExpense).toHaveBeenCalledTimes(1));
     expect(createExpense.mock.calls[0]?.[0]).toMatchObject({ category_id: 'c2', item_id: 'i9', amount_minor: 5000 });
   });

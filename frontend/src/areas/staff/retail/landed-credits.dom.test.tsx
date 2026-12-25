@@ -70,7 +70,9 @@ function mount(path: string, Page: () => JSX.Element, url: string, me: Me = ADMI
 }
 
 const type = (label: RegExp | string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
-const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
+/** A button by its words; the main one may carry the amount after them (issue #1506). */
+const said = (name: string | RegExp) => (typeof name === 'string' ? new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( UGX .*)?$`) : name);
+const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name: said(name) }));
 const wait = { timeout: 4000 };
 const key = () => `k-${Math.random()}`;
 
@@ -129,7 +131,7 @@ describe('the new landed cost page', () => {
     expect(within(review).getByTestId('landed-allocation').textContent).toMatch(/Added to the stock you still have/);
     expect(within(review).getByTestId('landed-allocation').textContent).toMatch(/Cost of one goes from UGX 3,500 to UGX 4,500/);
     expect(await retail.listLandedCosts({})).toMatchObject({ items: [] });
-    click('Save landed cost');
+    click('Save landed cost UGX 10,000');
     await waitFor(() => expect(router.state.location.pathname).toMatch(/\/landed-costs\/[^/]+$/), wait);
     const saved = (await retail.listLandedCosts({})).items ?? [];
     expect(saved).toHaveLength(1);
@@ -177,7 +179,7 @@ describe('the new landed cost page', () => {
     await landedFor(receipt, { supplier_ref: 'FWD-79' });
     click('Review');
     await screen.findByTestId('landed-review', undefined, wait);
-    await waitFor(() => expect(ready(screen.getByRole('button', { name: 'Save landed cost' }))).toBe(true), wait);
+    await waitFor(() => expect(ready(screen.getByRole('button', { name: /^Save landed cost/ }))).toBe(true), wait);
     click('Save landed cost');
     expect((await screen.findByRole('alert', undefined, wait)).textContent).toMatch(/already has an invoice with this number/i);
   });
@@ -293,9 +295,9 @@ describe('the new credit note page', () => {
     // A total that is not the sum of the lines stops the save.
     type('Credit total, as printed', '6000');
     expect(screen.getByTestId('credit-problem').textContent).toMatch(/UGX 6,000 but the lines come to UGX 7,000/);
-    expect((screen.getByRole('button', { name: 'Save credit note' }) as HTMLButtonElement).getAttribute('data-not-ready')).toBe('true');
+    expect((screen.getByRole('button', { name: /^Save credit note/ }) as HTMLButtonElement).getAttribute('data-not-ready')).toBe('true');
     type('Credit total, as printed', '7000');
-    click('Save credit note');
+    click('Save credit note UGX 7,000');
     await waitFor(() => expect(router.state.location.pathname).toMatch(/\/supplier-credits\/[^/]+$/), wait);
     const credits = (await retail.listSupplierCredits({})).items ?? [];
     expect(credits).toHaveLength(1);

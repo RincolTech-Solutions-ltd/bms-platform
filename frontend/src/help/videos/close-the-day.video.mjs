@@ -3,7 +3,7 @@
 // voice and the captions file) and `run`, which really taps and types in the app while they are said; `after` runs between steps
 // and is cut out of the video. The shop, its items and the day's cash sales are the fabricated Demo Shop seed
 // (src/api/retail-mock-demo-shop.ts, and `setup`). Issue #1142 (ADR-169): Savings and Banking are lists; each form opens from the
-// round + at the bottom right, and its done screen's Done goes back to the list, as the article says.
+// button at the bottom, and its done screen's Done goes back to the list, as the article says.
 
 export default {
   article: 'close-the-day',
@@ -60,7 +60,7 @@ export default {
     },
     {
       caption: 'Set aside the savings',
-      say: 'On Savings, tap the round plus at the bottom. Check the amount to set aside for the day. Then tap Save savings.',
+      say: 'On Savings, tap Add savings at the bottom. Check the amount to set aside for the day. Then tap Save savings.',
       async run(d) {
         await d.tap(d.page.getByRole('link', { name: 'Add savings' }));
         await d.scrollTo(d.page.getByText(/^Suggested savings/).first());
@@ -74,7 +74,7 @@ export default {
     },
     {
       caption: 'Open Banking',
-      say: 'On Banking, tap the round plus, and look at the cash expected.',
+      say: 'On Banking, tap Add banking at the bottom, and look at the cash expected.',
       async run(d) {
         await d.tap(d.page.getByRole('link', { name: 'Add banking' }));
         await d.scrollTo(d.page.getByText(/^Expected to bank/).first());

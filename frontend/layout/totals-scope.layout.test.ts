@@ -1,6 +1,6 @@
 import { chromium, type Browser } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { openLayout } from './open';
+import { openLayout, settle } from './open';
 
 // Issue #1401 (docs/ui-rules.md rule 54) on a phone: what a total covers, the shop and the days, stands within 48px of its figure, and
 // the picker of a page that always counts every shop says All shops. The page is layout/totals-scope.html.
@@ -21,6 +21,8 @@ describe.each([[412, 915], [360, 760]])('totals at %s by %s', (width, height) =>
   it.each(['evening', 'collect', 'control', 'evaluation', 'owe', 'oweLate', 'shop', 'home', 'lending'])('%s says what each total covers beside it', async (name) => {
     const page = await browser.newPage({ viewport: { width, height }, hasTouch: true, isMobile: true });
     await openLayout(page, `layout/totals-scope.html?page=${name}`, page.locator('main .covers, main .ev-period'));
+    // The app's own font, not the wider one drawn while it loads (issue #775).
+    await settle(page.locator('main'));
     const seen = await page.evaluate(() => {
       const box = (e: Element) => e.getBoundingClientRect();
       const labels = [...document.querySelectorAll('main .covers, main .ev-period')].filter((e) => box(e).height > 0);
@@ -51,6 +53,7 @@ describe.each([[412, 915], [360, 760]])('totals at %s by %s', (width, height) =>
 it.each([1024, 1366, 1920])('keeps every figure of What my stock is worth inside its card, with large amounts, at %ipx (issue #1505)', async (width) => {
   const page = await browser.newPage({ viewport: { width, height: 850 } });
   await openLayout(page, 'layout/totals-scope.html?page=evaluation', page.locator('.ev-figure').first());
+  await settle(page.locator('main'));
   const past = await page.evaluate(() =>
     [...document.querySelectorAll('.ev-card')].flatMap((card) => {
       const edge = card.getBoundingClientRect().right;

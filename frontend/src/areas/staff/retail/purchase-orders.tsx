@@ -64,6 +64,7 @@ export function PurchaseOrdersPage() {
     </Link>
   );
   const exporting = <ExportButton exportKey="retail.export.purchase_orders" what="the orders on screen" params={{ q: query || undefined, status: status || undefined }} />;
+  const add = <AddButton screen="purchaseOrders" to="/staff/retail/purchase-orders/new" label="New purchase order" tour="purchase-orders-new" />;
   if (phone) {
     const heads: [string, string, string] = ['Status', 'Ordered on', 'Total'];
     return (
@@ -75,7 +76,7 @@ export function PurchaseOrdersPage() {
         {exporting}
         {list.query.isPending && <ListPending paused={list.query.fetchStatus === 'paused'} />}
         <Problem error={list.query.error} />
-        {list.query.data && list.rows.length === 0 && (query ? <NoResults term={query} onClear={search.clear} noun="orders" /> : <p className="empty-state">{status ? 'No orders like that. Tap the chip to see every order.' : 'No purchase orders yet. Tap + to make one.'}</p>)}
+        {list.query.data && list.rows.length === 0 && (query ? <NoResults term={query} onClear={search.clear} noun="orders" /> : <p className="empty-state">{status ? 'No orders like that. Tap the chip to see every order.' : 'No purchase orders yet. Make the first one with New purchase order.'}</p>)}
         <div data-tour="purchase-orders-list">
           <SearchResults fetching={list.finding}>
             <RecordLines
@@ -93,7 +94,7 @@ export function PurchaseOrdersPage() {
           <ScreenLink screen="goodsReceived" to="/staff/retail/goods-received">Goods received</ScreenLink>
           {help}
         </ListFoot>
-        <AddButton screen="purchaseOrders" to="/staff/retail/purchase-orders/new" label="New purchase order" tour="purchase-orders-new" />
+        {add}
       </Gate>
     );
   }
@@ -101,7 +102,6 @@ export function PurchaseOrdersPage() {
     <Gate screen="purchaseOrders" title="Purchase orders">
       {help}
       <p className="cluster">
-        <Link className="btn rt-primary" to="/staff/retail/purchase-orders/new" data-tour="purchase-orders-new">New purchase order</Link>
         <Link className="btn-sm" to="/staff/retail/goods-received">Goods received</Link>
       </p>
       {/* Issue #1150: the items that run out before the next delivery, and one tap to order them. */}
@@ -126,6 +126,7 @@ export function PurchaseOrdersPage() {
         </ul>
       </SearchResults>
       <MoreButton list={list} noun="orders" />
+      {add}
     </Gate>
   );
 }

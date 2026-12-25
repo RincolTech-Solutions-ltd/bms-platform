@@ -152,9 +152,9 @@ function KinRow({ kin, memberId, canChange, onEdit }: { kin: NextOfKin; memberId
   );
 }
 
-export function NextOfKinSection({ memberId, canChange }: { memberId: string; canChange: boolean }) {
+/** `editing`: the next of kin whose form is open, or `new`. The page holds it, since the form's Save has the page's one bar then. */
+export function NextOfKinSection({ memberId, canChange, editing, onEdit: setEditing }: { memberId: string; canChange: boolean; editing: string | null; onEdit: (id: string | null) => void }) {
   const api = useMembersApi();
-  const [editing, setEditing] = useState<string | null>(null);
   const kin = useQuery({ queryKey: ['members', 'kin', memberId], queryFn: () => api.listKin(memberId) });
   const items = kin.data ?? [];
   return (

@@ -13,6 +13,8 @@ import { mayManageProducts, mayOpenAccounts } from './savings-permissions';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { EmptyChoice, showsEmptyChoice } from '../../../app/ui/EmptyChoice';
 import { Amounts } from '../../../components/Amounts';
+import { ActionBar } from '../../../app/ui/ActionBar';
+import { AddHere } from '../retail/screen-link';
 
 // A member's savings tab (FR-SAV-02): every account the member holds (a member may hold several),
 // the total, and opening another one on an active product. Opening moves no money: the first
@@ -55,9 +57,11 @@ function OpenAccount({ memberId }: { memberId: string }) {
         <p className="field-hint">The first deposit must be at least <Amounts>{money(chosen.min_opening_balance_minor, chosen.currency)}</Amounts>.</p>
       )}
       <Problem error={open.error} />
-      <BusyButton busy={open.isPending} type="submit" className="rt-primary btn-block" notReady={!productId}>
-        Open account
-      </BusyButton>
+      <ActionBar>
+        <BusyButton busy={open.isPending} type="submit" className="rt-primary" notReady={!productId}>
+          Open account
+        </BusyButton>
+      </ActionBar>
     </form>
   );
 }
@@ -105,7 +109,7 @@ export function MemberSavingsBody({ memberId }: { memberId: string }) {
             <OpenAccount memberId={memberId} />
           </section>
         ) : (
-          <button type="button" className="rt-primary btn-block" data-tour="member-savings-open" onClick={() => setOpening(true)}>Open a savings account</button>
+          <AddHere label="Open a savings account" onClick={() => setOpening(true)} tour="member-savings-open" />
         ))}
       <MemberSmsControl memberId={memberId} />
       <p><Link to="/staff/lending/savings" className="btn btn-ghost" data-tour="member-savings-back">Back to savings</Link></p>
