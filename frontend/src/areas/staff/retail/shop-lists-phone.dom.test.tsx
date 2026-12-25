@@ -31,7 +31,8 @@ vi.mock('../../../api/retail', async (original) => {
       ...real.retail,
       listCatalogue: (q: unknown) => listCatalogue(q),
       // Which items the server calls low and out (issue #1512).
-      listStock: (q: { level?: string }) => Promise.resolve(q.level === 'out' ? [{ product_id: 'p2' }] : []),
+      // A deleted one (p9) is among them only when those are asked for.
+      listStock: (q: { level?: string; includeInactive?: boolean }) => Promise.resolve(q.level === 'out' ? [{ product_id: 'p2' }, ...(q.includeInactive ? [{ product_id: 'p9' }] : [])] : []),
       listCustomerPage: (q: unknown) => listCustomerPage(q),
       createCustomer: (b: unknown) => createCustomer(b),
       updateCustomer: (id: string, v: number, b: unknown) => updateCustomer(id, v, b),
@@ -123,6 +124,15 @@ describe('Items on a phone', () => {
     await waitFor(() => expect(chips()).toEqual(['+Test Lighting 1', 'Test Cables 9']));
     fireEvent.click(chip(/^Test Lighting/));
     await waitFor(() => expect(last(listCatalogue).categoryId).toBe(''));
+  });
+
+  it('says Out of stock of a deleted item that is finished, not that the shop never had it', async () => {
+    listCatalogue.mockResolvedValue({ items: [...items, { ...items[1], id: 'p9', code: 'LG-9', description: 'Test old bulb', active: false }] });
+    showItems();
+    fireEvent.click(await screen.findByRole('button', { name: 'Filter' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Filter' })).getByRole('radio', { name: 'Deleted only' }));
+    await waitFor(() => expect([...document.querySelectorAll('.stock-row')].find((r) => r.textContent?.includes('Test old bulb'))?.textContent).toContain('Out of stock'));
+    expect(document.body.textContent).not.toContain('None yet');
   });
 
   it('shows the deleted ones from the sheet, and says so on a chip', async () => {

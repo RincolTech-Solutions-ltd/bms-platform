@@ -80,6 +80,19 @@ function show(me: Me = admin, branch: string = hq) {
   );
 }
 
+function showWith() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={client}><StaffContext.Provider value={{ me: admin, branch: hq }}><StockPage /></StaffContext.Provider></QueryClientProvider>);
+  return { client };
+}
+/** The list is read again with these rows, a moment later, while the lists of what is low and out cannot be. */
+async function readAgainWithoutLevels(client: QueryClient, list: StockRow[]) {
+  await new Promise((done) => setTimeout(done, 10));
+  listStock.mockImplementation((q: { level?: string }) => (q.level === undefined ? Promise.resolve(list) : Promise.reject(new Error('Test failure'))));
+  await act(async () => { await client.invalidateQueries({ queryKey: ['retail', 'stock'] }); });
+}
+const tagOf = (name: RegExp) => document.evaluate('.//*[contains(@class,"badge") or contains(@class,"list-row-tag")]', screen.getByRole('button', { name }), null, XPathResult.STRING_TYPE).stringValue;
+
 /** What the page last asked for its rows; the two lists that say what is low and out (issue #1512) are asked after them. */
 const lastList = (fn: ReturnType<typeof vi.fn> = listStock) => fn.mock.calls.map((c) => c[0] as Record<string, unknown>).filter((q) => q.level === undefined).at(-1) as Record<string, unknown>;
 const last = (fn: ReturnType<typeof vi.fn>) => fn.mock.calls.at(-1)?.[0] as Record<string, unknown>;
@@ -185,6 +198,26 @@ describe('the header of My stock on a phone', () => {
     fireEvent.click(level(/^Low/));
     await waitFor(() => expect(document.querySelector('[role="alert"]')).toBeTruthy());
     expect(screen.queryByText('No items found.')).toBeNull();
+  });
+
+  it('says on All too that the levels could not be read, and reads them again when asked', async () => {
+    out = ['p2'];
+    listStock.mockImplementation((q: { level?: string }) => (q.level === undefined ? Promise.resolve(rows) : Promise.reject(new Error('Test failure'))));
+    show();
+    const again = await screen.findByRole('button', { name: 'Check again' });
+    expect(again.closest('[role="alert"]')?.textContent).toContain('We could not check which items are low or out of stock.');
+    answer(rows);
+    fireEvent.click(again);
+    await waitFor(() => expect(levels()).toEqual(['+All 2', 'Low 0', 'Out 1']));
+    expect(screen.queryByRole('button', { name: 'Check again' })).toBeNull();
+  });
+
+  it('shows the failure, not a list that loads for ever, when the items cannot be read with Low chosen', async () => {
+    listStock.mockRejectedValue(new Error('Test failure'));
+    show();
+    fireEvent.click(level(/^Low/));
+    await waitFor(() => expect(document.querySelector('[role="alert"]')).toBeTruthy());
+    expect(screen.queryByText('Loading stock')).toBeNull();
   });
 
   it('keeps every filter in the sheet, each one that is on a chip that takes it off', async () => {
@@ -334,6 +367,16 @@ describe('the header of My stock on a phone', () => {
     expect(await screen.findByText('Test cable 2.5mm')).toBeTruthy();
   });
 
+  it('keeps the counts while the same items are read again behind them', async () => {
+    out = ['p2'];
+    const { client } = showWith();
+    await waitFor(() => expect(levels()).toEqual(['+All 2', 'Low 0', 'Out 1']));
+    listStock.mockImplementation(() => new Promise(() => undefined));
+    act(() => void client.invalidateQueries({ queryKey: ['retail'] }));
+    await waitFor(() => expect(client.isFetching()).toBeGreaterThan(0));
+    expect(levels()).toEqual(['+All 2', 'Low 0', 'Out 1']);
+  });
+
   it('says how many items a search found, on All', async () => {
     show();
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'cable' } });
@@ -354,6 +397,46 @@ describe('the lines of My stock on a phone', () => {
     expect(within(item).getByRole('link', { name: 'Open Test bulb 9W' }).getAttribute('href')).toBe('/staff/retail/items/p2');
     // Change is the first thing in the opened row, as near as before.
     expect(within(item).getAllByRole('button')[1]).toBe(within(item).getByRole('button', { name: 'Change: Test bulb 9W' }));
+  });
+
+  it('never says Out of stock of an item that has come in since, nor counts it, when the levels cannot be read again', async () => {
+    out = ['p1'];
+    const at = (qty: string) => [{ ...rows[0], qty } as StockRow];
+    answer(at('0.000'));
+    const { client } = showWith();
+    await waitFor(() => expect(tagOf(/Test cable/)).toBe('Out of stock'));
+    await readAgainWithoutLevels(client, at('24.000'));
+    await waitFor(() => expect(screen.getByRole('button', { name: /Test cable/ }).textContent).toContain('24'));
+    expect(tagOf(/Test cable/)).toBe('');
+    await screen.findByRole('button', { name: 'Check again' });
+    expect(levels()).toEqual(['+All 1', 'Low', 'Out']);
+    fireEvent.click(level(/^Out/));
+    expect(screen.queryByRole('button', { name: /Test cable/ })).toBeNull();
+  });
+
+  it('never says None yet of an item sold down to 0 since the finished ones were read', async () => {
+    const at = (qty: string) => [{ ...rows[0], qty } as StockRow];
+    answer(at('3.000'));
+    const { client } = showWith();
+    await waitFor(() => expect(levels()).toEqual(['+All 1', 'Low 0', 'Out 0']));
+    await readAgainWithoutLevels(client, at('0.000'));
+    await waitFor(() => expect(tagOf(/Test cable/)).toBe('Out of stock'));
+    expect(levels()).toEqual(['+All 1', 'Low', 'Out']);
+  });
+
+  it('reads the levels again, by itself and once, when a quantity changed', async () => {
+    answer([{ ...rows[0], qty: '3.000' } as StockRow]);
+    const { client } = showWith();
+    await waitFor(() => expect(levels()).toEqual(['+All 1', 'Low 0', 'Out 0']));
+    await new Promise((done) => setTimeout(done, 10));
+    out = ['p1'];
+    answer([{ ...rows[0], qty: '0.000' } as StockRow]);
+    const asked = listStock.mock.calls.length;
+    await act(async () => { await client.invalidateQueries({ queryKey: ['retail', 'stock'] }); });
+    await waitFor(() => expect(levels()).toEqual(['+All 1', 'Low 0', 'Out 1']));
+    await new Promise((done) => setTimeout(done, 30));
+    // The list, then low and out.
+    expect(listStock.mock.calls.length - asked).toBe(3);
   });
 
   it('puts a word in colour only on an item that is low, finished or below zero', async () => {

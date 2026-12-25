@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ItemStock } from '../../../api/item-page';
-import { businessToday, type StockMovement } from '../../../api/retail';
+import { businessToday, retail, type AllBranchesStock, type StockMovement, type StockRow } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
 import { StaffContext } from '../context';
 import { ItemPageLink } from './ui';
@@ -52,14 +52,53 @@ function show(role: 'admin' | 'sales', cost: boolean, branch?: string) {
   );
 }
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+
+describe('the word under how many there are (issue #1512)', () => {
+  /** The item holding these in its two shops; the server's finished items hold it or not. */
+  function holding(one: string, two: string, finished: boolean, moved: StockMovement[], branch?: string) {
+    const total = (Number(one) + Number(two)).toFixed(3);
+    const it: ItemStock = { ...item(false), total_qty: total, shops: (item(false).shops ?? []).map((s, i) => ({ ...s, qty: i === 0 ? one : two, negative: (i === 0 ? one : two).startsWith('-') })) };
+    const answer = finished ? [{ product_id: 'p1' }] : [];
+    const each = vi.spyOn(retail, 'listStock').mockResolvedValue(answer as StockRow[]);
+    const every = vi.spyOn(retail, 'listStockAllBranches').mockResolvedValue({ branches: [], items: answer } as unknown as AllBranchesStock);
+    const me = mockMe('admin');
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    client.setQueryData(movementsKey('p1', branch ?? '', '', ''), { pages: [{ items: moved }], pageParams: [''] });
+    render(
+      <QueryClientProvider client={client}>
+        <StaffContext.Provider value={{ me, branch: me.branches?.[0]?.id ?? '' }}><ItemPageView item={it} productId="p1" branch={branch} /></StaffContext.Provider>
+      </QueryClientProvider>,
+    );
+    return { client, each, every };
+  }
+  const word = (at = 'item-total') => screen.getByTestId(at).querySelector('.badge')?.textContent ?? '';
+
+  it('never says Out of stock when one shop has some and another is as far below zero', () => {
+    holding('4.000', '-4.000', false, moves(false));
+    expect(word()).toBe('Below zero in a shop');
+  });
+
+  it('says Out of stock only when the server does, not because movements are on the page', async () => {
+    const { client, every } = holding('0.000', '0.000', false, moves(false));
+    await waitFor(() => expect(every).toHaveBeenCalledWith(expect.objectContaining({ level: 'out', query: 'TST-0001' })));
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(word()).toBe('');
+  });
+
+  it('says it of the shop in use from that shop\'s own list, also when no movement is shown', async () => {
+    const { each } = holding('0.000', '6.000', true, [], HQ);
+    await waitFor(() => expect(word('item-here')).toBe('Out of stock'));
+    expect(each).toHaveBeenCalledWith(expect.objectContaining({ level: 'out', branchId: HQ }));
+  });
+});
 
 describe('the item page (issue #813)', () => {
   it('shows each shop and every movement newest first with the balance after it', () => {
     show('admin', true);
     const shops = screen.getAllByTestId('item-shop');
     expect(shops.map((s) => within(s).getByText(/Test Shop/).textContent)).toEqual(['Test Shop One', 'Test Shop Two']);
-    expect(screen.getByTestId('item-total').textContent).toMatch(/^All shops ?16 pieces/);
+    expect(screen.getByTestId('item-total').textContent).toMatch(/^In stock in all shops ?16 pieces/);
     const rows = screen.getAllByTestId('item-move');
     expect(rows.map((r) => within(r).getByTestId('item-after').textContent)).toEqual(['10 pieces', '6 pieces', '8 pieces', '20 pieces']);
     const text = rows.map((r) => r.textContent ?? '');

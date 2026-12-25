@@ -1618,11 +1618,15 @@ and showed the sheet of their old AppSheet app: Search, New, the list and Done. 
   shop) is beside the title. How many a search found is the count on All. Change is the first thing in an opened row, and on the page of an
   item it is the button at the bottom.
 - **Low and out come from the server.** The page reads its list, then `stock_level=low` and `stock_level=out` for the same shop, with no search
-  and no category (`useStockLevels`). The chips, their counts and the word on a row use those two lists. There are no counts while the list is
-  grouped, while Not selling is shown, for one item from a link, or while an answer is on its way.
+  and no category (`useStockLevels`), and keeps their ids only. The chips, their counts and the word on a row use those two lists, each only for
+  quantities it is as new as; a changed quantity has them read again. There are no counts while the list is grouped, while Not selling is shown,
+  for one item from a link, while another search is on its way, or while a list is older than a quantity on the screen. A read that fails says
+  "We could not check which items are low or out of stock." with Check again.
+- **What Low holds.** An item at or below its level that sold within the selling window (FR-RET-139). A finished item with no recent sale is in
+  Out only.
 - **The words.** Below zero, Below zero in a shop, Out of stock (red); Low, Low in a shop (amber); None yet (grey) for an item the shop never held.
 - **Items on a phone** has the same row: the category and the selling price in the grey line, or the price at the right when no shop is chosen.
-- **One item.** The quantity at the shop in use is the large figure, with the average buying price under it, All shops in one row, then a line
+- **One item.** The quantity at the shop in use is the large figure, with the average buying price under it, All shops in one row (with no shop in use the figure is In stock in all shops), then a line
   for each other shop. A movement is a row: what it was, its day and shop, and at the right how many and what the shop held after it.
 - **Margins** has the profit as its figure on a laptop too, with the same five rows under it, and the chips All, Below 20%, Price changes, By
   item, By category. **Stock health** has All, To buy now, How long it lasts, Slow movers, Not sold, Used or lost. The part stays when the days change.

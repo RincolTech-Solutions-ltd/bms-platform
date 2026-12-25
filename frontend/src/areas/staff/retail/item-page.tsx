@@ -16,7 +16,7 @@ import { ChangeItem } from './change-item';
 import { canUse } from './permissions';
 import { BranchLink } from './screen-link';
 import { milliOf, showDate } from './maths';
-import { StockTag } from './stock-rows';
+import { StockTag, stockWord, useIsOut, type StockWord } from './stock-rows';
 import { dayOf } from './usage-history';
 import { Gate, Money, Problem, useBranchView } from './ui';
 
@@ -64,24 +64,32 @@ export function inOrOut(m: Pick<StockMovement, 'qty' | 'unit'>): string {
 const withUnit = (qty: string | undefined, unit: string | undefined): string => qtyWords(qty ?? '0', unit);
 
 /** What there is of the item, as the page's one figure: in the shop in use, or in every shop. */
-function HowMany({ shop, total, unit, others, moved }: { /** None: every shop together. */ shop?: ItemShop; total?: string; unit?: string; /** Other shops are listed under it. */ others: boolean; /** Something of it came or went, so none left means finished. */ moved: boolean }) {
+function HowMany({ shop, total, unit, others, word }: { /** None: every shop together. */ shop?: ItemShop; total?: string; unit?: string; /** Other shops are listed under it. */ others: boolean; word: StockWord | null }) {
   const all = withUnit(total, unit);
   const qty = shop ? shop.qty : total;
-  const below = milliOf(qty ?? '0') < 0;
   return (
     <div className="item-here" data-testid={shop ? 'item-here' : 'item-total'}>
       <KeyFigure
-        label={shop ? <>In stock at <span className="target-line"><BranchLink branchId={shop.branch_id}>{shop.name}</BranchLink></span>{shop.closed && ' (closed)'}</> : 'All shops'}
+        label={shop ? <>In stock at <span className="target-line"><BranchLink branchId={shop.branch_id}>{shop.name}</BranchLink></span>{shop.closed && ' (closed)'}</> : 'In stock in all shops'}
         covers="one record"
         value={withUnit(qty, unit)}
         note={shop?.avg_cost_minor != null ? <>Average buying price <Money minor={shop.avg_cost_minor} /> each</> : undefined}
       >
         {shop && others ? <KeyFigureRow label="All shops" value={<span data-testid="item-total">{all}</span>} /> : undefined}
       </KeyFigure>
-      {below && <p><StockTag word={{ words: 'Below zero: count it', tone: 'danger' }} /></p>}
-      {!below && moved && milliOf(qty ?? '0') === 0 && <p><StockTag word={{ words: 'Out of stock', tone: 'danger' }} /></p>}
+      {word && <p><StockTag word={word} /></p>}
     </div>
   );
+}
+
+/** The word under the page's figure. None left is called finished only by the server's own list, never by the movements that happen to be shown. */
+function useFigureWord(item: ItemStock, shop: ItemShop | undefined, id: string, at: number): StockWord | null {
+  const qty = (shop ? shop.qty : item.total_qty) ?? '0';
+  const isOut = useIsOut({ branchId: shop?.branch_id ?? null, code: item.code ?? '', id, qty }, at);
+  if (milliOf(qty) < 0) return { words: 'Below zero: count it', tone: 'danger' };
+  const word = stockWord({ id, qty, shops: shop ? undefined : (item.shops ?? []).map((s) => ({ qty: s.qty ?? '0' })) }, {});
+  if (word?.tone) return word;
+  return isOut ? { words: 'Out of stock', tone: 'danger' } : null;
 }
 
 /** Another shop on one line. */
@@ -115,12 +123,13 @@ function MoveRow({ m, shop }: { m: StockMovement; shop: string }) {
   );
 }
 
-export function ItemPageView({ item, productId, branch }: { item: ItemStock; productId: string; /** The shop the person came from: `?branch=` (issue #336), else the one chosen at the top. It is first and large, and its movements show. */ branch?: string }) {
+export function ItemPageView({ item, productId, branch, readAt = 0 }: { item: ItemStock; productId: string; /** When the item was read. */ readAt?: number; /** The shop the person came from: `?branch=` (issue #336), else the one chosen at the top. It is first and large, and its movements show. */ branch?: string }) {
   const { me } = useStaff();
   const shops = item.shops ?? [];
   const here = shops.find((s) => s.branch_id === branch);
   // The only shop there is, is the one the figure is of.
   const first = here ?? (shops.length === 1 ? shops[0] : undefined);
+  const word = useFigureWord(item, first, productId, readAt);
   const [branchId, setBranchId] = useState(shops.some((s) => s.branch_id === branch) ? (branch ?? '') : '');
   // Every day to start with (an empty first day), as All sales does; the balances are those of the whole history anyway.
   const today = businessToday();
@@ -150,7 +159,7 @@ export function ItemPageView({ item, productId, branch }: { item: ItemStock; pro
           <p className="hint">You see no shop of this item.</p>
         ) : (
           <>
-            <HowMany shop={first} total={item.total_qty} unit={item.unit} others={shops.length > 1} moved={items.length > 0 || from !== '' || to !== today} />
+            <HowMany shop={first} total={item.total_qty} unit={item.unit} others={shops.length > 1} word={word} />
             {shops.length > 1 && (
               <ul className="item-shops">
                 {shops.filter((s) => s !== first).map((s) => <ShopLine key={s.branch_id} shop={s} unit={item.unit} />)}
@@ -219,7 +228,7 @@ export function ItemPage() {
       {item.isPending && <SkeletonList label="Loading the item" />}
       <Problem error={item.error} />
       {/* Keyed on the shop: this page stays mounted when `?branch=` or the shop at the top changes, and the shop is chosen on mount. */}
-      {item.data && <ItemPageView key={branch ?? ''} item={item.data} productId={productId} branch={branch} />}
+      {item.data && <ItemPageView key={branch ?? ''} item={item.data} productId={productId} branch={branch} readAt={item.dataUpdatedAt} />}
     </Gate>
   );
 }

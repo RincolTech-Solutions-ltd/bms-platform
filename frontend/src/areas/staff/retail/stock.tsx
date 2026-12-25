@@ -11,7 +11,7 @@ import { branchLabel } from '../../../auth/branch';
 import { useCrumbTail } from '../../../components/breadcrumbs';
 import { GroupControls, GroupedBodies, sameUnitQty, useCategoryGroups } from './category-groups';
 import { OpenItem, ShopLines, linesOf, useOpenLines, type PriceLine } from './item-lines';
-import { StockRows, StockTag, stockWord, useStockLevels, type Levels } from './stock-rows';
+import { StockRows, StockTag, isLow, isOut, stockWord, useStockLevels, type Levels, type OnScreen } from './stock-rows';
 import { lineTotalMinor, milliOf } from './maths';
 import { packsAndPiecesParts, type PackSize } from './units-state';
 import { EmptyState, SkeletonList } from '../../../components/states';
@@ -80,6 +80,15 @@ function whereElse(r: StockRow, elsewhere: ReadonlyMap<string, Elsewhere> | unde
 const worthOf = (qtys: (string | undefined)[], r: { sell_minor?: number; cost_minor?: number }) => worthWords(qtys, r.sell_minor, r.cost_minor) ?? undefined;
 
 const NO_LEVELS: Levels = {};
+
+type AnyRow = { product_id?: string; qty?: string; total_qty?: string; balances?: { qty?: string }[] };
+const qtyOf = (r: AnyRow) => r.qty ?? r.total_qty ?? '0';
+
+/** A list as the levels are checked against it: over every shop, what each one holds counts too, for an item can be low in one. */
+function onScreen(data: StockRow[] | AllBranchesStock | undefined, at: number): OnScreen {
+  const rows: AnyRow[] | undefined = Array.isArray(data) ? data : data?.items;
+  return { at, rows: rows?.map((r) => ({ id: r.product_id ?? '', qty: [qtyOf(r), ...(r.balances ?? []).map((b) => b.qty ?? '0')].join(' ') })) };
+}
 
 /**
  * My stock on a phone (issue #1395, ADR-216; the row of issue #1512, ADR-235): the name, the prices under it, how many at the right and a
@@ -233,6 +242,9 @@ function LevelTag({ line, levels }: { line: Pick<PriceLine, 'id' | 'qty' | 'shop
   return word?.tone ? <div><StockTag word={word} /></div> : null;
 }
 
+/** Some over every shop, or none, while one shop is below zero: LevelTag says that in full, so the flag is not said twice. */
+const belowInAShop = (r: AllBranchesStock['items'][number]) => milliOf(r.total_qty ?? '0') >= 0 && (r.balances ?? []).some((b) => milliOf(b.qty ?? '0') < 0);
+
 /** The subtotal of a group of all-branches rows: the total quantity and what it holds at the selling price. */
 const totalsSubtotal = (rows: AllBranchesStock['items']) => stockSubtotal(rows.map((r) => ({ qty: r.total_qty, unit: r.unit, sell_minor: r.sell_minor })));
 
@@ -267,7 +279,7 @@ export function AllBranchesTable({ data, showCost: mayCost, showValue: askedValu
   const row = (r: AllBranchesStock['items'][number]) => (
     <tr key={r.product_id}>
       <td>{r.description}{!grouping && <><br /><CategoryLabel category={r.category} /></>}<div><ItemPageLink productId={r.product_id} name={r.description} /></div>{correctable && <div><ChangeItem productId={r.product_id ?? ''} name={r.description ?? ''} branchId={correctable.branchId} /></div>}</td>
-      <td className={r.standard_pack ? 'num qty-packs' : 'num'}><strong><Qty qty={r.total_qty ?? '0'} unit={r.unit} negative={r.negative} pack={r.standard_pack} /></strong><LevelTag line={{ id: r.product_id ?? '', qty: r.total_qty ?? '0', shops: (r.balances ?? []).map((c) => ({ id: c.branch_id ?? '', name: '', qty: c.qty ?? '0', kept: null })) }} levels={levels} />{showValue && <ValueLine qtys={r.balances?.length ? r.balances.map((c) => c.qty) : [r.total_qty]} sell={r.sell_minor} cost={showCost ? r.cost_minor : undefined} />}</td>
+      <td className={r.standard_pack ? 'num qty-packs' : 'num'}><strong><Qty qty={r.total_qty ?? '0'} unit={r.unit} negative={r.negative && !belowInAShop(r)} pack={r.standard_pack} /></strong><LevelTag line={{ id: r.product_id ?? '', qty: r.total_qty ?? '0', shops: (r.balances ?? []).map((c) => ({ id: c.branch_id ?? '', name: '', qty: c.qty ?? '0', kept: null })) }} levels={levels} />{showValue && <ValueLine qtys={r.balances?.length ? r.balances.map((c) => c.qty) : [r.total_qty]} sell={r.sell_minor} cost={showCost ? r.cost_minor : undefined} />}</td>
       {(r.balances ?? []).map((c) => (
         <td key={c.branch_id} className={r.standard_pack ? 'num qty-packs' : 'num'}><Qty qty={c.qty ?? '0'} unit={r.standard_pack ? r.unit : undefined} negative={c.negative} pack={r.standard_pack} />{showValue && <ValueLine qtys={[c.qty]} sell={r.sell_minor} cost={showCost ? r.cost_minor : undefined} />}</td>
       ))}
@@ -344,7 +356,8 @@ function OpenedStock({ sel, filter, all, branchId }: { sel: ListSelection; filte
   const result = branch === null ? many : one;
   // Review of #729: the grouped view says where an item at 0 here is, as the flat list does.
   const elsewhere = useStockElsewhere(branch, one.data, { query: filter.query, categoryId, includeInactive: filter.includeInactive });
-  const { levels } = useStockLevels({ branchId: branch, includeInactive: filter.includeInactive, includeClosed: filter.includeClosed }, result.data !== undefined);
+  const screen = useMemo(() => onScreen(result.data, result.dataUpdatedAt), [result.data, result.dataUpdatedAt]);
+  const { levels } = useStockLevels({ branchId: branch, includeInactive: filter.includeInactive, includeClosed: filter.includeClosed }, screen, result.data !== undefined);
   const key = [branch ?? 'all', filter.query, categoryId, filter.negativeOnly, level ?? ''].join('|');
   return (
     <>
@@ -453,23 +466,35 @@ export function StockPage() {
   const elsewhere = useStockElsewhere(all ? null : branchId, one.data, { query, categoryId, includeInactive: showInactive }, !grouped && chipReady);
   const result = all ? many : one;
   // After the list itself, so the first rows never wait for them.
-  const { levels, reads } = useStockLevels({ branchId: all ? null : branchId, includeInactive: showInactive, includeClosed: showClosed }, !grouped && !quiet && (all || branchId !== null) && result.data !== undefined);
+  const screen = useMemo(() => onScreen(result.data, result.dataUpdatedAt), [result.data, result.dataUpdatedAt]);
+  const { levels, reads } = useStockLevels({ branchId: all ? null : branchId, includeInactive: showInactive, includeClosed: showClosed }, screen, !grouped && !quiet && (all || branchId !== null) && result.data !== undefined);
   const levelRead = level === '' ? undefined : reads[level];
   const finding = result.isPlaceholderData || (result.isFetching && result.fetchStatus !== 'idle');
   // A known barcode shows its own item alone, not the items whose code only begins the same.
   const oneEvery = useMemo(() => onlyMatch(one.data, match, (r) => r.product_id), [one.data, match]);
   const manyEvery = useMemo(() => many.data && (onlyMatch(many.data.items, match, (r) => r.product_id) ?? []), [many.data, match]);
-  const every: { product_id?: string }[] | undefined = all ? manyEvery : oneEvery;
+  const every: AnyRow[] | undefined = all ? manyEvery : oneEvery;
   const keep = level === '' ? undefined : levels[level];
-  const atLevel = useCallback(<T extends { product_id?: string }>(rows: T[] | undefined) => (level === '' ? rows : keep && rows?.filter((r) => keep.has(r.product_id ?? ''))), [level, keep]);
+  const levelFailed = levelRead?.isError === true;
+  // While the lists are read again after a change, a row stays where it is, with no word of its own; it leaves only when it cannot be checked.
+  const atLevel = useCallback(<T extends AnyRow>(rows: T[] | undefined) => (level === '' ? rows : keep && rows?.filter((r) => {
+    const id = r.product_id ?? '';
+    return keep.ids.has(id) && (level !== 'out' || milliOf(qtyOf(r)) <= 0) && !(levelFailed && keep.unsure.has(id));
+  })), [level, keep, levelFailed]);
   const oneRows = useMemo(() => atLevel(oneEvery), [atLevel, oneEvery]);
   const manyData = useMemo(() => {
     const items = atLevel(manyEvery);
     return many.data && items && { ...many.data, items };
   }, [atLevel, many.data, manyEvery]);
   const shown = all ? manyData?.items.length : oneRows?.length;
-  const holding = (of: ReadonlySet<string> | undefined) => of && every?.filter((r) => of.has(r.product_id ?? '')).length;
-  const counts: LevelCounts = grouped || quiet || finding || oneItem ? {} : { '': every?.length, low: holding(levels.low), out: holding(levels.out) };
+  // Counted only when the server's list speaks for every row there is; a read of the same rows behind them leaves the counts standing.
+  const holding = (of: Levels['low'], inIt: (r: AnyRow) => boolean) => (of && !every?.some((r) => of.unsure.has(r.product_id ?? '')) ? every?.filter(inIt).length : undefined);
+  const counts: LevelCounts = grouped || quiet || result.isPlaceholderData || oneItem ? {} : {
+    '': every?.length,
+    low: holding(levels.low, (r) => isLow(r.product_id ?? '', levels)),
+    out: holding(levels.out, (r) => isOut(r.product_id ?? '', qtyOf(r), levels)),
+  };
+  const uncheckedLevels = result.data !== undefined && !result.error && (reads.low.isError || reads.out.isError);
   // The whole-business view is the stock "by location": a last crumb says so (components/breadcrumbs.tsx).
   useCrumbTail(all ? 'By location' : undefined);
   const stockFilter: StockFilter = { query, categoryId, negativeOnly, level, includeClosed: showClosed, includeInactive: showInactive };
@@ -527,7 +552,7 @@ export function StockPage() {
     </>
   );
   const category = (categories.data ?? []).find((c) => c.id === categoryId);
-  const counted = grouped || quiet || finding ? undefined : shown;
+  const counted = grouped || quiet || result.isPlaceholderData ? undefined : shown;
   const items = (n: number) => `${n.toLocaleString('en')} ${n === 1 ? 'item' : 'items'}`;
   // One choice among All, Low and Out, each with its count (issue #1512); Not selling joins them while it is chosen, from the Filter sheet.
   const levelChips = [
@@ -648,8 +673,14 @@ export function StockPage() {
           </div>
         </>
       )}
-      {!quiet && !grouped && (result.isPending || (!shown && levelRead?.isPending)) && (all || branchId !== null) && <ListPending paused={(result.isPending ? result : levelRead ?? result).fetchStatus === 'paused'}><SkeletonList label="Loading stock" /></ListPending>}
-      {!quiet && !grouped && <Problem error={result.error ?? levelRead?.error} />}
+      {!quiet && !grouped && (result.isPending || (result.data !== undefined && levelRead?.isPending)) && (all || branchId !== null) && <ListPending paused={(result.isPending ? result : levelRead ?? result).fetchStatus === 'paused'}><SkeletonList label="Loading stock" /></ListPending>}
+      {!quiet && !grouped && <Problem error={result.error} />}
+      {!quiet && !grouped && uncheckedLevels && (
+        <div role="alert" className="alert alert-info">
+          <p>We could not check which items are low or out of stock.</p>
+          <button type="button" className="btn-sm" onClick={() => { void reads.low.refetch(); void reads.out.refetch(); }}>Check again</button>
+        </div>
+      )}
       {!quiet && !grouped && shown === 0 && search.term && !looking && (
         <NoItem
           term={search.term}

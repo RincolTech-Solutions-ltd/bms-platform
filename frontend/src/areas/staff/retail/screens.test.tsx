@@ -524,6 +524,12 @@ describe('All branches (#144)', () => {
     expect(html).not.toMatch(/cost/i);
   });
 
+  it('says once that an item is below zero in one of the shops (review of #1559)', () => {
+    const total = /<strong>.*?<\/td>/.exec(renderToString(<AllBranchesTable data={data} showCost={false} />))?.[0] ?? '';
+    expect(total).toContain('Below zero in a shop');
+    expect(total).not.toContain('Negative');
+  });
+
   it('shows cost only when asked and the server sent it', () => {
     expect(renderToString(<AllBranchesTable data={data} showCost />)).toContain('UGX 3,500');
     const without: AllBranchesStock = { ...data, items: data.items.map(({ cost_minor: _c, ...r }) => r) };
