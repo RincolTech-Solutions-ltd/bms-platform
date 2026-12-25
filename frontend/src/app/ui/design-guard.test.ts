@@ -1228,7 +1228,7 @@ export const unlisted = (found: string[], ...lists: Record<string, string>[]) =>
 export const stale = (found: string[], ...lists: Record<string, string>[]) => lists.flatMap((list) => Object.keys(list)).filter((key) => !found.includes(key));
 
 /** The lines the allowlist holds, exactly: each conversion pull request lowers it, so a builder cannot add a line to pass. */
-export const PICKER_ALLOWLIST_CEILING = 43;
+export const PICKER_ALLOWLIST_CEILING = 42;
 /** The lines of FIXED_RUN_TIME: a new fixed list is a reviewed change to this number. */
 export const FIXED_RUN_TIME_SIZE = 7;
 

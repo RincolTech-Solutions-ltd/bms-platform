@@ -708,10 +708,11 @@ describe('adding an item quickly (issue #632)', () => {
   const PARTS = [
     ['areas/staff/menu.tsx', 'areas/staff/tabs.tsx', 'areas/staff/retail/permissions.ts', 'areas/staff/retail/first-items.tsx'],
     ['areas/staff/retail/quick-add.tsx', 'app/glossary.ts'],
+    // Issue #695: the packages questions are the shared rows of Add an item; issue #1508: they come before the prices.
+    ['areas/staff/retail/quick-add.tsx', 'areas/staff/retail/new-item-packs.tsx'],
+    ['areas/staff/retail/quick-add.tsx'],
     // Issue #1161: each shop's box and how it is paid.
     ['areas/staff/retail/quick-add.tsx', 'app/ui/HowPaid.tsx'],
-    // Issue #695: the packages questions are the shared rows of Add an item.
-    ['areas/staff/retail/quick-add.tsx', 'areas/staff/retail/new-item-packs.tsx'],
     // Issue #700: the buttons after the add (Add another, Sell it, Count it now) are the Next row in next-steps.tsx.
     ['areas/staff/retail/quick-add.tsx', 'areas/staff/retail/item-photo.tsx', 'areas/staff/retail/next-steps.tsx'],
     ['areas/staff/retail/quick-add.tsx'],
