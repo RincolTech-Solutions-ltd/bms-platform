@@ -178,7 +178,7 @@ describe('expense records, report and lists', () => {
     const client = new QueryClient();
     client.setQueryData(['retail', 'expenses', [branch], daysBefore(today, 29), today], rows);
     const out = page('admin', <ExpensesReportScreen />, client);
-    const picker = out.indexOf('period-picker');
+    const picker = out.indexOf('<button type="button" class="btn-ghost rh-days"');
     const views = out.indexOf('aria-label="Totals"');
     const year = out.indexOf(`list-row-title">${today.slice(0, 4)}<`);
     // Nothing above the period (issue #1142: the h1 alone); then the one small Totals button, then the drill-down opened at the

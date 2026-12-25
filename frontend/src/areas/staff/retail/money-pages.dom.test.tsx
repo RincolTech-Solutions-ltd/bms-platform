@@ -91,8 +91,8 @@ const withOnly = (perms: string[]) => ({ ...me, permissions: perms }) as Me;
 describe('a money list or report page draws no form (issue #1142)', () => {
   it.each(PAGES)('%s holds its records and the round +, and no form', async (_name, path, screen) => {
     const { container } = draw(path, screen());
-    // The page has drawn its list (the period picker and the +), so the check is of the page as it opens, not a loading line.
-    await waitFor(() => expect(container.querySelector('.period-picker')).not.toBeNull());
+    // The page has drawn its list (the days button and the +), so the check is of the page as it opens, not a loading line.
+    await waitFor(() => expect(container.querySelector('.rh-days')).not.toBeNull());
     // A record is drawn: a group row of the drill-down, or a report card.
     expect(container.querySelector('.list-row, .rt-card')).not.toBeNull();
     expect(container.querySelector('.add-fab')).not.toBeNull();
@@ -132,7 +132,7 @@ describe('a money list or report page draws no form (issue #1142)', () => {
     const { container } = draw('/staff/retail/advances', <AdvancesScreen />, withOnly(['retail.advance.create', 'retail.advance.repay']));
     expect(await find.findByRole('link', { name: 'Repay an advance' })).toBeTruthy();
     expect(container.querySelector('.add-fab')).not.toBeNull();
-    expect(container.querySelector('.period-picker')).toBeNull();
+    expect(container.querySelector('.rh-days')).toBeNull();
     noForm(container);
   });
 
@@ -141,11 +141,11 @@ describe('a money list or report page draws no form (issue #1142)', () => {
     expect(await find.findByRole('link', { name: 'Repay an advance' })).toBeTruthy();
     cleanup();
     draw('/staff/retail/advances', <AdvancesScreen />);
-    await waitFor(() => expect(document.querySelector('.period-picker')).not.toBeNull());
+    await waitFor(() => expect(document.querySelector('.rh-days')).not.toBeNull());
     expect(find.queryByRole('link', { name: 'Repay an advance' })).toBeNull();
     // The Cash summary link sits under the list, as on the other money lists, never above the period.
     const summary = find.getByRole('link', { name: 'Cash book' });
-    expect(document.querySelector('.period-picker')?.compareDocumentPosition(summary)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(document.querySelector('.rh-days')?.compareDocumentPosition(summary)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 });
 

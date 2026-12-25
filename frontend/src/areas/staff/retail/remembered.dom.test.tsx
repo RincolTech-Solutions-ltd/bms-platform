@@ -3,7 +3,6 @@ import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-li
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from '../../../api/client';
-import { PeriodPicker } from '../../../app/ui/PeriodPicker';
 import { PeriodButton, periodName, reportChoices } from '../../../app/ui/ReportHead';
 import { StaffContext } from '../context';
 import { useRemembered, useReportDays } from './remembered';
@@ -72,11 +71,6 @@ describe('the days of a report', () => {
     expect(taken).toHaveBeenLastCalledWith({ from: '2026-12-14', to: '2026-12-14' }, 'This week');
     page.rerender(<PeriodButton from="2026-12-14" to="2026-12-14" onChange={taken} />);
     expect(screen.getByRole('button', { name: 'Days: This week' })).toBeTruthy();
-    page.unmount();
-    render(<PeriodPicker from="2026-12-14" to="2026-12-14" onChange={taken} named="This week" />);
-    expect(screen.getByRole('radio', { name: 'This week' }).getAttribute('aria-checked')).toBe('true');
-    fireEvent.click(screen.getByRole('radio', { name: 'This month' }));
-    expect(taken).toHaveBeenLastCalledWith({ from: '2026-12-01', to: '2026-12-14' }, 'This month');
   });
 
   it('are named as they are', () => {

@@ -11,7 +11,7 @@ import { PickMenu } from '../../../app/ui/PickMenu';
 import { KeyFigure, KeyFigureRow } from '../../../app/ui/KeyFigure';
 import { PeriodButton } from '../../../app/ui/ReportHead';
 import { useRemembered, useReportDays } from './remembered';
-import { PeriodPicker, showRange } from '../../../app/ui/PeriodPicker';
+import { showRange } from '../../../app/ui/PeriodPicker';
 import { RowChevron } from '../../../app/ui/ListRow';
 import { Figures } from '../../../app/ui/Figures';
 import { Amounts } from '../../../components/Amounts';
@@ -50,13 +50,12 @@ export function OrdersReportPage() {
     </div>
   );
   const grouping = <Choice id="orders-group" label="Group by" value={groupBy} options={GROUPS} onChange={setGroupBy} />;
-  const head = phone && <PeriodButton from={from} to={to} onChange={days.set} named={days.name} tour="orders-report-range" />;
+  const head = <PeriodButton from={from} to={to} onChange={days.set} named={days.name} tour="orders-report-range" />;
   // On a phone the orders cancelled are a row of the main figure, and their part shows only when there are some (issue #1410).
   const nothingCancelled = phone && cancelled.data !== undefined && !cancelled.isPlaceholderData && (cancelled.data.items ?? []).length === 0;
   return (
     <Gate screen="ordersReport" title="Delivery fees and cancellations" head={head}>
       {!phone && links}
-      {!phone && <PeriodPicker from={from} to={to} label="Which days?" tour="orders-report-range" onChange={days.set} named={days.name} />}
 
       <section aria-label="Delivery fees" data-tour="orders-report-fees">
         {!phone && <h2>Delivery fees taken</h2>}

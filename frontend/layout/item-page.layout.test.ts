@@ -65,7 +65,7 @@ describe.each([1, 2])('The item page at 412px, font scale %i', (font) => {
     const targets = [
       page.locator('#item-shop'),
       page.getByRole('button', { name: 'Show older movements' }),
-      ...(await page.locator('.period-picker button').all()),
+      ...(await page.locator('.rh-days').all()),
     ];
     for (const target of targets) {
       const box = await target.boundingBox();

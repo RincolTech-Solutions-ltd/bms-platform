@@ -3,8 +3,7 @@ import { Link, createLazyRoute, getRouteApi } from '@tanstack/react-router';
 import { useState } from 'react';
 import { retail, type SupplierStatement } from '../../../api/retail';
 import { WORDS } from '../../../app/glossary';
-import { FieldsNeededNote } from '../../../app/ui/Field';
-import { DateRangeFields } from '../../../app/ui/DateField';
+import { PeriodButton } from '../../../app/ui/ReportHead';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { SkeletonList } from '../../../components/states';
 import { Covers, useSaysCovers } from '../covers';
@@ -12,7 +11,6 @@ import { useStaff } from '../context';
 import { defaultStatementRange } from './account-state';
 import { canUse } from './permissions';
 import { statementLineWords, statementText } from './payables-state';
-import { Star } from './purchasing-ui';
 import { showDate } from './transfers';
 import { Gate, Problem, Money } from './ui';
 
@@ -69,25 +67,21 @@ export function SupplierStatementPage() {
   const range = defaultStatementRange();
   const [from, setFrom] = useState(range.from);
   const [to, setTo] = useState(range.to);
-  const ranged = from !== '' && to !== '' && from <= to;
   const statement = useQuery({
     queryKey: ['retail', 'supplier-statement', supplierId, from, to],
     queryFn: () => retail.supplierStatement(supplierId, { from, to }),
-    enabled: canUse(me, 'supplierPayables') && ranged,
+    enabled: canUse(me, 'supplierPayables'),
   });
   useCrumbLabel(statement.data?.supplier_name);
   useSaysCovers(statement.data?.covers);
   const name = statement.data?.supplier_name ?? '';
   return (
-    <Gate screen="supplierPayables" title={name ? `${WORDS.supplierStatement}: ${name}` : WORDS.supplierStatement}>
+    <Gate screen="supplierPayables" title={name ? `${WORDS.supplierStatement}: ${name}` : WORDS.supplierStatement} head={<PeriodButton from={from} to={to} label="Days of the statement" tour="supplier-statement-dates" onChange={(next) => { setFrom(next.from); setTo(next.to); }} />}>
       <p className="cluster" data-tour="supplier-statement-links">
         <Link className="btn btn-sm" to="/staff/retail/supplier-payments/new" search={{ supplier: supplierId } as never}>Pay this supplier</Link>
         <Link className="btn btn-sm" to="/staff/retail/supplier-payables">{WORDS.whatIOweSuppliers}</Link>
       </p>
-      <FieldsNeededNote />
-      <DateRangeFields id="sst" tour="supplier-statement-dates" from={from} to={to} onFrom={setFrom} onTo={setTo} fromLabel={<>From<Star /></>} toLabel={<>To<Star /></>} required />
-      {!ranged && <p role="alert" className="rt-flag">The start date must not be after the end date.</p>}
-      {statement.isPending && ranged && <SkeletonList label="Loading the statement" />}
+      {statement.isPending && <SkeletonList label="Loading the statement" />}
       <Problem error={statement.error} />
       {statement.data && (
         <>

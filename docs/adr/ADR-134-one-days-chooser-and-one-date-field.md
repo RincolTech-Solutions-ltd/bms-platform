@@ -4,7 +4,8 @@
 
 Accepted (issue #988, found by the owner on a real iPhone on staging on 30 Nov 2026: on Home, Sold, Last 30 days, Choose days
 put From and To side by side and the empty To over From, "date picker still bogus.. i thought you have the same reusable
-component"). Amends docs/ui-rules.md rule 22. No migration, no endpoint, no permission.
+component"). Amends docs/ui-rules.md rule 22. No migration, no endpoint, no permission. Since ADR-230 (issue #1507) the PeriodPicker is
+gone: the days button opens this sheet under More choices, on Insights and a supplier's statement too.
 
 ## Context
 

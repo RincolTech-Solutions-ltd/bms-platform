@@ -19,7 +19,7 @@ import { ALL_KEY } from './drill-ui';
 import { BACKDATE, CASHBOOK_VOID, branchesWhere, holds, holdsAt } from './permissions';
 import { periodTitle } from './sales-grouped-state';
 import { Money, Problem, useBranchName, useBranchView, useIsPhone } from './ui';
-import { PeriodPicker } from '../../../app/ui/PeriodPicker';
+import { PageDays } from '../../../app/ui/ReportHead';
 
 // Pieces shared by the cash book screens (ADR-022): a date field that cannot be in the future, the
 // date window of a list or report, the success message, the Void action and the records grouped by
@@ -96,7 +96,7 @@ export function useReadScope(): string[] | undefined {
 }
 
 /** The date window of a list or report: the last `days` days, today one of them, in the business zone (issue #1438). */
-export function useWindow(days: number = 30, day?: string): { from: string; to: string; setFrom: (v: string) => void; setTo: (v: string) => void; query: { from: string; to: string } } {
+export function useWindow(days: number = 30, day?: string): { from: string; to: string; setFrom: (v: string) => void; setTo: (v: string) => void; name?: string; query: { from: string; to: string } } {
   // `day` (issue #1001): a link that names one day opens the list on that day alone.
   const [from, setFrom] = useState(() => day ?? lastDays(days).from);
   const [to, setTo] = useState(() => day ?? businessToday());
@@ -104,15 +104,17 @@ export function useWindow(days: number = 30, day?: string): { from: string; to: 
   useEffect(() => {
     if (day) { setFrom(day); setTo(day); }
   }, [day]);
-  return { from, to, setFrom, setTo, query: { from, to } };
+  return { from, to, setFrom, setTo, name: day ? undefined : `Last ${days} days`, query: { from, to } };
 }
 
-/** The days of a list or report: the one PeriodPicker (issue #526), Today, Week, Month or Custom (issue #1159). */
-export function WindowFields({ window, tools }: { id?: string; window: ReturnType<typeof useWindow>; tools?: ReactNode }) {
+/** The days of a list or report: the days button beside the page's title (issue #1507), wherever the list stands. */
+export function WindowFields({ window, tools, tour }: { window: ReturnType<typeof useWindow>; tools?: ReactNode; tour?: string }) {
   return (
-    <PeriodPicker
+    <PageDays
       from={window.from}
       to={window.to}
+      named={window.name}
+      tour={tour}
       tools={tools}
       onChange={(range) => {
         window.setFrom(range.from);

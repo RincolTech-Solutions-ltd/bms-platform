@@ -138,7 +138,8 @@ export const savingsAccountPage: Tour = {
 
 export const savingsStatementPage: Tour = {
   id: 'page-savings-statement',
-  version: 1,
+  // Version 2: the days are one button beside the title (issue #1507).
+  version: 2,
   audience: (me) => lendingTenant(me) && held(me, SAVINGS_READ),
   autoStart: false,
   page: '/staff/lending/savings/accounts/$accountId/statement',
@@ -147,8 +148,8 @@ export const savingsStatementPage: Tour = {
       id: 'range',
       target: 'statement-range',
       module: 'lending',
-      title: 'Pick the dates',
-      body: 'It opens on the last three months. Change From and To to see another period.',
+      title: 'Pick the days',
+      body: 'It opens on the last three months. Tap here to choose other days.',
     },
     {
       id: 'back',
@@ -609,17 +610,25 @@ export const approvalsPage: Tour = {
 export const insightsPage: Tour = {
   id: 'page-insights',
   // Version 2 adds Ask your business (issue #1393).
-  version: 2,
+  // Version 3: the days are one button beside the title (issue #1507).
+  version: 3,
   audience: (me) => lendingTenant(me) && held(me, INSIGHTS_READ),
   autoStart: false,
   page: '/staff/insights',
   steps: [
     {
+      id: 'days',
+      target: 'insights-range',
+      module: 'lending',
+      title: 'Choose the days',
+      body: 'Tap here to choose the days, such as This month or Last 30 days. We remember your choice.',
+    },
+    {
       id: 'filters',
       target: 'insights-filters',
       module: 'lending',
-      title: 'Choose the dates',
-      body: 'Pick a range such as This month or Last 30 days. You can also narrow to one product or one officer.',
+      title: 'See less at a time',
+      body: 'Choose one product or one officer, or how the days are grouped.',
     },
     {
       id: 'tabs',

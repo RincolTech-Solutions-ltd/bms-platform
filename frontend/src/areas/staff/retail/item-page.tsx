@@ -6,7 +6,7 @@ import { type ItemShop, type ItemStock, itemPageApi } from '../../../api/item-pa
 import { businessToday, type StockMovement } from '../../../api/retail';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { EmptyState } from '../../../app/ui/EmptyState';
-import { PeriodPicker } from '../../../app/ui/PeriodPicker';
+import { PeriodButton } from '../../../app/ui/ReportHead';
 import { Hint } from '../../../app/ui/Hint';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { SkeletonList } from '../../../components/states';
@@ -156,7 +156,7 @@ export function ItemPageView({ item, productId, branch }: { item: ItemStock; pro
               </select>
             </div>
           )}
-          <PeriodPicker from={from} to={to} openStart label="Days of the movements" onChange={(range) => { setFrom(range.from); setTo(range.to); }} />
+          <div className="rh-row"><PeriodButton from={from} to={to} openStart label="Days of the movements" onChange={(range) => { setFrom(range.from); setTo(range.to); }} /></div>
         </div>
         {moves.isPending && <SkeletonList label="Loading the movements" />}
         <Problem error={moves.error} />

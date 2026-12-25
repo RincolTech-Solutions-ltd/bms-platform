@@ -4,14 +4,14 @@ import { Link, createLazyRoute } from '@tanstack/react-router';
 import { retailAnalytics, type MarginRow, type Margins, type PriceChangeImpact } from '../../../api/retail-analytics';
 import { RowChevron } from '../../../app/ui/ListRow';
 import { SkeletonList } from '../../../components/states';
-import { showRange } from '../../../app/ui/PeriodPicker';
+import { ReportToolsSlot, showRange } from '../../../app/ui/PeriodPicker';
 import { ListFilter } from '../../../app/ui/ListHeader';
 import { KeyFigure, KeyFigureRow } from '../../../app/ui/KeyFigure';
 import { NothingIn, PeriodButton } from '../../../app/ui/ReportHead';
 import { useRemembered, useReportDays } from './remembered';
 import { useStaff } from '../context';
 import { Covers } from '../covers';
-import { Choice, DateRange, Empty, MAX_RANGE_DAYS, Section, ToSales, ToStock, percentOrNone, rangeProblem } from './analytics-ui';
+import { Choice, Empty, MAX_RANGE_DAYS, Section, ToSales, ToStock, percentOrNone, rangeProblem } from './analytics-ui';
 import { showPercent, showQty } from './maths';
 import { qtyWords } from './units-state';
 import { PRICES_TO_CHECK, canUse } from './permissions';
@@ -229,15 +229,14 @@ export function MarginsPage() {
       <Choice id="mg-top" label="Rows to show" value={top} options={TOPS} onChange={setTop} />
     </>
   );
-  const head = phone && (
+  const head = (
     <>
       <PeriodButton from={from} to={to} onChange={days.set} named={days.name} maxDays={MAX_RANGE_DAYS} tour="margins-range" />
-      <ListFilter tour="margins-target" on={Number(target !== 20) + Number(top !== 10)} done="Show the margins" onClear={() => { setTarget(20); setTop(10); }}>{choices}</ListFilter>
+      {!phone ? <ReportToolsSlot /> : <ListFilter tour="margins-target" on={Number(target !== 20) + Number(top !== 10)} done="Show the margins" onClear={() => { setTarget(20); setTop(10); }}>{choices}</ListFilter>}
     </>
   );
   return (
     <Gate screen="margins" title="Margins" head={head}>
-      {!phone && <div data-tour="margins-range"><DateRange from={from} to={to} onChange={days.set} named={days.name} /></div>}
       {!phone && <div className="rt-row" data-tour="margins-target">{choices}</div>}
       {/* Issue #1243 slice 2 (ADR-196): Export takes the days, shop and target on screen, every item, not only the top ones. */}
       <ExportButton exportKey="retail.export.margins" what="the margins on screen" params={{ branch_id: !all && branchId ? [branchId] : undefined, from, to, target_bp: target * 100 }} />

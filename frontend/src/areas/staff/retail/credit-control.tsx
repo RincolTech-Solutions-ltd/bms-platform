@@ -7,14 +7,14 @@ import { SkeletonList } from '../../../components/states';
 import { Covers, useSaysCovers } from '../covers';
 import { asOf } from '../covers-words';
 import { useStaff } from '../context';
-import { Bars, Choice, DateRange, Empty, MAX_RANGE_DAYS, Section, ToSales, rangeProblem } from './analytics-ui';
+import { Bars, Choice, Empty, MAX_RANGE_DAYS, Section, ToSales, rangeProblem } from './analytics-ui';
 import { oldestLateWords } from './account-state';
 import { canOpenAccount, canUse } from './permissions';
 import { RowChevron } from '../../../app/ui/ListRow';
 import { Gate, Problem, money, useBranchName, useBranchView, useIsPhone } from './ui';
 import { showDate } from './maths';
 import { KeyFigure, KeyFigureRow } from '../../../app/ui/KeyFigure';
-import { showRange } from '../../../app/ui/PeriodPicker';
+import { ReportToolsSlot, showRange } from '../../../app/ui/PeriodPicker';
 import { Hint } from '../../../app/ui/Hint';
 import { ListFilter } from '../../../app/ui/ListHeader';
 import { NothingIn, PeriodButton } from '../../../app/ui/ReportHead';
@@ -45,7 +45,7 @@ const methodName = (m?: string) => METHODS[m ?? ''] ?? m ?? '';
  * with a limit, shows it, and says so when the server says what they owe is above it (`over_limit`, sent only for a report
  * over every branch: the limit is measured across all of them, so a branch's share is never compared with it). Off, the table is what it was.
  */
-export function CreditControlView({ data, nameOf, sort, accounts = false, days }: { data: CreditControl; nameOf: (id: string | undefined) => string; sort: 'amount' | 'age'; accounts?: boolean; /** On a phone, the button of the days, beside the payments they are for. */ days?: ReactNode }) {
+export function CreditControlView({ data, nameOf, sort, accounts = false, days }: { data: CreditControl; nameOf: (id: string | undefined) => string; sort: 'amount' | 'age'; accounts?: boolean; /** The button of the days, beside the payments they are for. */ days?: ReactNode }) {
   const phone = useIsPhone();
   // The names of the session are of open shops; a closed one still owed money is named by the answer (issue #1401).
   const closed = new Map((data.closed_shops ?? []).map((c) => [c.branch_id, `${c.name} (closed)`]));
@@ -190,14 +190,14 @@ export function CreditControlPage() {
       <Choice id="cc-top" label="Rows to show" value={top} options={TOPS} onChange={setTop} />
     </>
   );
-  // What is owed is always as of today: the days choose only the payments, so on a phone their button stands beside them.
-  const head = phone && <ListFilter tour="credit-sort" on={Number(sort !== 'amount') + Number(top !== 20)} done="Show who owes" onClear={() => { setSort('amount'); setTop(20); }}>{choices}</ListFilter>;
+  // What is owed is always as of today: the days choose only the payments, so their button stands beside them.
+  const daysButton = <PeriodButton from={from} to={to} onChange={days.set} named={days.name} maxDays={MAX_RANGE_DAYS} tour="credit-range" />;
+  const head = !phone ? <ReportToolsSlot /> : <ListFilter tour="credit-sort" on={Number(sort !== 'amount') + Number(top !== 20)} done="Show who owes" onClear={() => { setSort('amount'); setTop(20); }}>{choices}</ListFilter>;
   return (
     <Gate screen="creditControl" title="Credit control" head={head}>
       {!phone && (
         <>
           <Hint>The dates choose which payments are listed. What is owed is always as of today.</Hint>
-          <div data-tour="credit-range"><DateRange from={from} to={to} onChange={days.set} named={days.name} /></div>
           <div className="rt-row" data-tour="credit-sort">{choices}</div>
         </>
       )}
@@ -205,8 +205,10 @@ export function CreditControlPage() {
       <ExportButton exportKey="retail.export.credit_control" what="credit control on screen" params={{ branch_id: !all && branchId ? [branchId] : undefined, from, to, sort }} />
       <div data-tour="credit-results">
       {report.isPending && !problem && <SkeletonList label="Loading credit control" />}
+      {/* The days stand by the part they are for; with no report they stand here, so other days can still be chosen. */}
+      {!report.data && <div className="rh-row">{daysButton}</div>}
       <Problem error={report.error} />
-      {report.data && <CreditControlView data={report.data} nameOf={nameOf} sort={sort} accounts={canOpenAccount(me)} days={phone ? <PeriodButton from={from} to={to} onChange={days.set} named={days.name} maxDays={MAX_RANGE_DAYS} tour="credit-range" /> : undefined} />}
+      {report.data && <CreditControlView data={report.data} nameOf={nameOf} sort={sort} accounts={canOpenAccount(me)} days={daysButton} />}
       </div>
       <ToCreditCollector />
     </Gate>

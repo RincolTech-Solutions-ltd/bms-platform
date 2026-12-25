@@ -22,6 +22,7 @@ import { ProductsPage } from './catalogue-products';
 import { AllSales, CreditSales } from './sales';
 import { SaleLink } from './screen-link';
 import { StockPage } from './stock';
+import { takeDays } from '../../../app/ui/days-kit';
 
 // Screens that open one record have a stable address (issue #336), so a sale number, an item or a branch name elsewhere opens
 // that record: `/staff/retail/sales/<id>`, `/staff/retail/items/<id>` and `/staff/retail/branches/<id>` (the record pages
@@ -133,7 +134,7 @@ describe('a used or damaged count on Stock health opens the records behind it (#
   it('keeps the days chosen in the address, so a reload keeps them', async () => {
     const router = show(<UsageHistoryPage />, '/staff/retail/usage-history?from=2026-10-01&to=2026-10-31&kind=used');
     await screen.findByTestId('one-kind');
-    fireEvent.click(screen.getByRole('radio', { name: 'Today' }));
+    takeDays('Today');
     const today = businessToday();
     await waitFor(() => expect(router.state.location.search).toEqual({ from: today, to: today, kind: 'used' }));
   });

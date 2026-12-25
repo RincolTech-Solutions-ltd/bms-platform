@@ -131,10 +131,10 @@ export const RETAIL_PURCHASING_TOURS: readonly Tour[] = [
   ], 2),
   page('supplier-statement', 'suppliers/$supplierId/statement', owner, [
     step('links', 'supplier-statement-links', 'Pay from here', 'Tap Pay this supplier to record a payment to them.'),
-    step('dates', 'supplier-statement-dates', 'Pick the dates', 'Choose the first and last day. The last 90 days show at first.'),
+    step('dates', 'supplier-statement-dates', 'Pick the days', 'It opens on the last 90 days. Tap here to choose other days.'),
     step('lines', 'supplier-statement-lines', 'What happened', 'Each purchase on credit and each payment, with what was owed after it.'),
     step('share', 'supplier-statement-share', 'Send it', 'Tap Share the statement to send it to the supplier, on WhatsApp or another app.'),
-  ]),
+  ], 2),
   page('landed-cost-new', 'landed-costs/new', payer, [
     step('who', 'landed-who', 'Who is owed', 'Choose the forwarder, carrier or agent, and type their invoice number and the dates.'),
     step('charges', 'landed-charges', 'The charges', 'Add each charge: freight, duty, clearing or insurance. Type the invoice total as printed.'),

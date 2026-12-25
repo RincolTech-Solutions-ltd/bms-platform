@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openFilters, shutFilters } from '../test-utils/sales-levels';
 import type { Sale, SalesSummary, SalesSummaryGroup, SalesSummaryQuery } from '../api/retail';
+import { takeDays } from './ui/days-kit';
 
 // Back goes back one step at a time (issue #1075, FR-UXN-17, ADR-159), through the real route tree, the staff layout and the
 // browser's own history: the header's back arrow walks the sales drill-down up one level per press (item, category, day,
@@ -198,7 +199,7 @@ describe('the drill-down level stays in the address (review of b292d9a)', () => 
     fireEvent.click(rows()[0] as HTMLButtonElement);
     await waitFor(() => expect(drillParam()).toHaveLength(1));
     const level = drillParam();
-    fireEvent.click(screen.getByRole('radio', { name: 'This week' }));
+    takeDays('This week');
     await waitFor(() => expect(new URLSearchParams(window.location.search).get('from')).not.toBe('2026-10-01'));
     expect(router.state.location.pathname).toBe('/staff/retail/usage-history');
     expect(drillParam()).toEqual(level);

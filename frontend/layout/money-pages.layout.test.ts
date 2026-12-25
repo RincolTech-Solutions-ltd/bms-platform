@@ -24,11 +24,11 @@ describe.each(['expenses', 'report', 'savings', 'banking', 'bankingReport', 'wit
     const page = await browser.newPage({ viewport: { width: WIDTH, height: HEIGHT }, hasTouch: true, isMobile: true });
     await openLayout(page, `layout/money-pages.html?page=${name}`, page.locator('.add-fab'));
 
-    // Nothing between the title and the period picker: the page starts with the period, then the list.
+    // Nothing between the title and the days button beside it: the page starts with the period, then the list.
     const between = await page.evaluate(() => {
       const h1 = document.querySelector('main h1');
-      const picker = document.querySelector('main .period-picker');
-      if (!h1 || !picker) return ['missing title or picker'];
+      const picker = document.querySelector('main .page-title .rh-days');
+      if (!h1 || !picker) return ['missing title or days'];
       const out: string[] = [];
       const walker = document.createTreeWalker(document.querySelector('main') as HTMLElement, NodeFilter.SHOW_ELEMENT);
       let started = false;
@@ -42,7 +42,7 @@ describe.each(['expenses', 'report', 'savings', 'banking', 'bankingReport', 'wit
       }
       return out;
     });
-    expect(between, 'nothing above the period picker').toEqual([]);
+    expect(between, 'nothing between the title and the days').toEqual([]);
 
     const fab = page.locator('.add-fab');
     expect(await fab.getAttribute('aria-label'), 'the + is named for a screen reader').toMatch(/^(Add|New) /);

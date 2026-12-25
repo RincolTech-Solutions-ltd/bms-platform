@@ -28,7 +28,7 @@ import { openMadePdf } from './documents-ui';
 import { ContactLinks } from './contact-links';
 import { Problem, changeFailureText, money, reloadIfStale, useToast } from './ui';
 import { showDate } from './maths';
-import { PeriodPicker } from '../../../app/ui/PeriodPicker';
+import { PeriodButton } from '../../../app/ui/ReportHead';
 import { Hint } from '../../../app/ui/Hint';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { EmptyChoice } from '../../../app/ui/EmptyChoice';
@@ -501,7 +501,7 @@ export function AccountScreen({ customerId, me, branch }: { customerId: string; 
       </section>
       <section aria-label="Statement" data-tour="account-statement">
         <h2>Statement</h2>
-        <PeriodPicker from={from} to={to} label="Days of the statement" onChange={(range) => { setFrom(range.from); setTo(range.to); }} />
+        <div className="rh-row"><PeriodButton from={from} to={to} label="Days of the statement" onChange={(range) => { setFrom(range.from); setTo(range.to); }} /></div>
         {!ranged && <p role="alert" className="rt-flag">The start date must not be after the end date.</p>}
         {statement.isPending && ranged && <SkeletonList label="Loading the statement" />}
         <Problem error={statement.error} />

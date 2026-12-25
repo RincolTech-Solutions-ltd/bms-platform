@@ -1,7 +1,7 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { Link, createLazyRoute } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
-import { PageTitle } from '../../../app/ui/PageFrame';
+import { PlacedTitle, ReportToolsPlace } from '../../../app/ui/PeriodPicker';
 import { ExportButton } from '../../../app/ui/ExportButton';
 import { Highlight, NoResults, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
@@ -51,9 +51,12 @@ export function SavingsGate({ title, children }: { title: string; children: Reac
   if (!showSavings(me)) return <RefusedPage title={title} off={lendingOff(me, showSavings)} className="rt ln" />;
   return (
     <main className="rt ln">
-      <PageTitle title={title} />
-      <SavingsNav me={me} />
-      {children}
+      {/* The statement puts its days beside the title (issue #1507). */}
+      <ReportToolsPlace>
+        <PlacedTitle title={title} />
+        <SavingsNav me={me} />
+        {children}
+      </ReportToolsPlace>
     </main>
   );
 }

@@ -3,7 +3,7 @@ import { createLazyRoute } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
 import { retailAnalytics, type CoverRow, type StockHealth } from '../../../api/retail-analytics';
 import { SkeletonList } from '../../../components/states';
-import { Choice, DateRange, Empty, MAX_RANGE_DAYS, Section, ToStock, ToUsage, moneyOrNone, plural, rangeProblem } from './analytics-ui';
+import { Choice, Empty, MAX_RANGE_DAYS, Section, ToStock, ToUsage, moneyOrNone, plural, rangeProblem } from './analytics-ui';
 import { showQty } from './maths';
 import { qtyWords } from './units-state';
 import { StockMinimumEditor } from './stock-minimum';
@@ -12,6 +12,7 @@ import { DamageShareSection } from './damage-share';
 import { Gate, Problem, money, useBranchName, useBranchView, useIsPhone } from './ui';
 import { Hint } from '../../../app/ui/Hint';
 import { ListFilter } from '../../../app/ui/ListHeader';
+import { ReportToolsSlot } from '../../../app/ui/PeriodPicker';
 import { NothingIn, PeriodButton } from '../../../app/ui/ReportHead';
 import { useRemembered, useReportDays } from './remembered';
 import { ExportButton } from '../../../app/ui/ExportButton';
@@ -91,7 +92,7 @@ function CoverTable({ rows, nameOf, reorder }: { rows: CoverRow[]; nameOf: NameO
 }
 
 /** `range` is the page's days: a used or damaged count opens Past usage and damage on them, for that branch (issue #798). */
-export function StockHealthView({ data, nameOf, range = {}, days }: { data: StockHealth; nameOf: NameOf; range?: { from?: string; to?: string }; /** On a phone, the button of the days, beside the one part they are for. */ days?: ReactNode }) {
+export function StockHealthView({ data, nameOf, range = {}, days }: { data: StockHealth; nameOf: NameOf; range?: { from?: string; to?: string }; /** The button of the days, beside the one part they are for. */ days?: ReactNode }) {
   const phone = useIsPhone();
   const dead = data.dead_stock;
   const withCost = data.profit_visible === true || (dead?.branches ?? []).some((b) => b.value_at_cost_minor !== undefined);
@@ -233,17 +234,19 @@ export function StockHealthPage() {
       <Choice id="sh-top" label="Rows to show" value={top} options={TOPS} onChange={setTop} />
     </>
   );
-  // The days choose only what was used, damaged and found missing, so on a phone their button stands there, not over the list.
-  const head = phone && <ListFilter tour="health-buy" on={Number(lead !== 14) + Number(cover !== 30) + Number(top !== 10)} done="Show the stock" onClear={() => { setLead(14); setCover(30); setTop(10); }}>{choices}</ListFilter>;
+  // The days choose only what was used, damaged and found missing, so their button stands there, not over the list.
+  const daysButton = <PeriodButton from={from} to={to} onChange={days.set} named={days.name} maxDays={MAX_RANGE_DAYS} tour="health-range" />;
+  const head = !phone ? <ReportToolsSlot /> : <ListFilter tour="health-buy" on={Number(lead !== 14) + Number(cover !== 30) + Number(top !== 10)} done="Show the stock" onClear={() => { setLead(14); setCover(30); setTop(10); }}>{choices}</ListFilter>;
   return (
     <Gate screen="stockHealth" title="Stock health" head={head}>
-      {!phone && <div data-tour="health-range"><DateRange from={from} to={to} onChange={days.set} named={days.name} /></div>}
       {!phone && <div className="rt-row" data-tour="health-buy">{choices}</div>}
       {!problem && <ExportButton exportKey="retail.export.stock_health" what="the stock health on screen, every row" params={{ branch_id: !all && branchId ? [branchId] : undefined, from, to, lead_days: lead, cover_days: Math.max(cover, lead) }} />}
       <div data-tour="health-results">
       {report.isPending && !problem && <SkeletonList label="Loading stock health" />}
+      {/* The days stand by the part they are for; with no report they stand here, so other days can still be chosen. */}
+      {!report.data && <div className="rh-row">{daysButton}</div>}
       <Problem error={report.error} />
-      {report.data && <StockHealthView data={report.data} nameOf={nameOf} range={{ from, to }} days={phone ? <PeriodButton from={from} to={to} onChange={days.set} named={days.name} maxDays={MAX_RANGE_DAYS} tour="health-range" /> : undefined} />}
+      {report.data && <StockHealthView data={report.data} nameOf={nameOf} range={{ from, to }} days={daysButton} />}
       </div>
       <DamageShareSection nameOf={nameOf} />
     </Gate>

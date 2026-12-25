@@ -6,7 +6,7 @@ import { RangePicker } from './range-ui';
 import type { RangeChoice } from './range-state';
 
 // The range picker of the shop Home (issue #988): its chips are its own, and Choose days opens the one days chooser, the same
-// Choose the days sheet as the PeriodPicker, with From above To and no raw date field of its own. Fabricated days.
+// Choose the days sheet as the days button, with From above To and no raw date field of its own. Fabricated days.
 
 afterEach(cleanup);
 

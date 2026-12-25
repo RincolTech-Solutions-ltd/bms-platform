@@ -1,15 +1,15 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { businessToday, daysBefore, lastDays } from '../../api/retail';
 import { icons } from '../../components/icons';
 import { DateField, showDate } from './DateField';
 import { DaysSheet, type QuickChoice } from './DaysSheet';
-import { customProblem, presetRange, showRange } from './PeriodPicker';
+import { BesideTitle, ReportToolsSlot, customProblem, presetRange, showRange } from './PeriodPicker';
 import { PickRows } from './PickMenu';
 import { Sheet } from './Sheet';
 
-// What stands beside a report's title on a phone (issue #1410, docs/ui-rules.md rule 59; the title itself is PageTitle, PageFrame.tsx):
-// the days as one button that says them in words, and the Filter button of ListHeader for every other choice. The main figure stands
-// right under it. A laptop keeps the period picker and the choices as they are.
+// What stands beside a page's title (issues #1410 and #1507, docs/ui-rules.md rule 59; the title itself is PageTitle, PageFrame.tsx):
+// the days as one button that says them in words, on a phone and on a laptop, and on a phone the Filter button of ListHeader for every
+// other choice. The main figure stands right under it. A part of a page with days of its own has the same button under its heading.
 
 /** The days a report is asked for most, both ends counted, none after `today`, one tap each. */
 export function reportChoices(today: string): QuickChoice[] {
@@ -50,8 +50,7 @@ function Chosen({ words, label, tour, onClick }: { words: string; label: string;
   );
 }
 
-/** The days as one button: a tap on a choice shows it and closes, and More choices has the two dates of any other days. */
-export function PeriodButton({ from, to, onChange, maxDays, openStart = false, label = 'Days', tour, named }: {
+interface DaysProps {
   from: string;
   to: string;
   /** `name`: the choice the days were taken by ("This month"); none for days picked by hand. */
@@ -63,12 +62,17 @@ export function PeriodButton({ from, to, onChange, maxDays, openStart = false, l
   openStart?: boolean;
   label?: string;
   tour?: string;
-}) {
+  /** Choices only this page has (Last 90 days on Insights), after the ones every page has. */
+  extra?: readonly QuickChoice[];
+}
+
+/** The days as one button: a tap on a choice shows it and closes, and More choices has the two dates of any other days. */
+export function PeriodButton({ from, to, onChange, maxDays, openStart = false, label = 'Days', tour, named, extra = [] }: DaysProps) {
   const today = businessToday();
   const [open, setOpen] = useState<'choices' | 'dates' | null>(null);
   // Two choices can be the same days (This month and Today on the 1st): the one taken is the one said, while it covers the days.
   const [taken, setTaken] = useState<string>();
-  const choices = [...(openStart ? [{ label: 'Every day', from: '', to: today }] : []), ...reportChoices(today)];
+  const choices = [...(openStart ? [{ label: 'Every day', from: '', to: today }] : []), ...reportChoices(today), ...extra];
   const now = choices.find((c) => c.label === (taken ?? named) && c.from === from && c.to === to)?.label ?? periodName(from, to, today);
   const show = (range: { from: string; to: string }, name?: string) => {
     setOpen(null);
@@ -85,6 +89,11 @@ export function PeriodButton({ from, to, onChange, maxDays, openStart = false, l
       <DaysSheet open={open === 'dates'} onClose={() => setOpen(null)} from={from} to={to} today={today} problem={(f, t) => customProblem(f, t, today, maxDays, openStart)} onShow={show} />
     </>
   );
+}
+
+/** The days button of a list further down the page, put beside the page's title, with the place of the list's icon buttons after it. */
+export function PageDays({ tools, ...days }: DaysProps & { /** The page's own icon button (Totals). */ tools?: ReactNode }) {
+  return <BesideTitle><PeriodButton {...days} /><ReportToolsSlot>{tools}</ReportToolsSlot></BesideTitle>;
 }
 
 /** The quiet last line of the one-tap choices, as Group by has it (group-pick.tsx). */

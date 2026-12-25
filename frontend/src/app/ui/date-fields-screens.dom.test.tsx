@@ -5,12 +5,13 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { useState, type ReactElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from '../../api/client';
-import { businessToday, retail } from '../../api/retail';
+import { businessToday, lastDays, retail } from '../../api/retail';
 import { createMockRetail, mockMe } from '../../api/retail-mock';
 import { router as appRouter } from '../router';
 import { StaffContext } from '../../areas/staff/context';
 import { blankLanded, buildLandedRequest, type LandedForm } from '../../areas/staff/retail/landed-state';
 import { blankBill, buildBillRequest, type BillForm } from '../../areas/staff/retail/payables-state';
+import { otherDays, takeDays } from './days-kit';
 
 // The screens issue #988 moved onto the shared DateField and DateRangeFields (review of #990): each keeps its labels, the limits
 // it had before and nothing more, its required marks, and sends the same days. Every name, number and day is invented.
@@ -62,51 +63,60 @@ async function shell(ui: ReactElement, url = '/staff', me: Me = ADMIN) {
 }
 
 describe('the screens on the shared date fields (#988)', () => {
-  it('insights: From and To stacked, To up to today, From up to To and To from From, as before', async () => {
+  it('insights: the days button asks for the days, up to today, its two long choices among them (#1507)', async () => {
     await shell(<Insights />, '/staff/insights', { ...ADMIN, permissions: [...(ADMIN.permissions ?? []), 'lending.insights.read'] } as Me);
-    const filters = await screen.findByRole('form', { name: 'Filters' });
-    const pair = filters.querySelector('.date-range-fields') as HTMLElement;
-    const [from, to] = [input('From', pair), input('To', pair)];
-    expect(limits(to)).toMatchObject({ type: 'date', max: businessToday() });
-    fireEvent.change(from, { target: { value: '2026-10-01' } });
-    fireEvent.change(to, { target: { value: '2026-10-20' } });
-    expect(limits(from).max).toBe('2026-10-20');
-    expect(limits(to).min).toBe('2026-10-01');
+    await screen.findByRole('button', { name: 'Days: This month' });
+    const sheet = otherDays();
+    expect(limits(input('To', sheet))).toMatchObject({ type: 'date', max: businessToday() });
+    fireEvent.change(input('From', sheet), { target: { value: '2026-10-01' } });
+    fireEvent.change(input('To', sheet), { target: { value: '2026-10-20' } });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Show these days' }));
     await waitFor(() => expect(insights.brief).toHaveBeenLastCalledWith(expect.objectContaining({ from: '2026-10-01', to: '2026-10-20' })));
+    // Any other days are for now only; a choice Insights knows by its name opens the page next time.
+    expect(Object.values(localStorage)).not.toContain('custom');
+    for (const [words, kept, days] of [['Last 90 days', 'quarter', 90], ['Last 12 months', 'year', 365]] as const) {
+      takeDays(words);
+      expect(screen.getByRole('button', { name: `Days: ${words}` })).toBeTruthy();
+      await waitFor(() => expect(insights.brief).toHaveBeenLastCalledWith(expect.objectContaining(lastDays(days))));
+      expect(Object.values(localStorage)).toContain(kept);
+    }
+    localStorage.clear();
   });
 
   it('insights: the range and Group by are in the address, each a history step Back undoes (issue #1075, review of 3b52dde)', async () => {
     window.history.replaceState({ __TSR_index: 0 }, '', '/staff/insights');
     await shell(<Insights />, '/staff/insights', { ...ADMIN, permissions: [...(ADMIN.permissions ?? []), 'lending.insights.read'] } as Me);
     const filters = await screen.findByRole('form', { name: 'Filters' });
-    const pair = filters.querySelector('.date-range-fields') as HTMLElement;
-    fireEvent.change(input('From', pair), { target: { value: '2026-10-01' } });
+    const sheet = otherDays();
+    fireEvent.change(input('From', sheet), { target: { value: '2026-10-01' } });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Show these days' }));
     expect(new URLSearchParams(window.location.search).get('range')).toBe(`custom~2026-10-01~${businessToday()}`);
     fireEvent.change(within(filters).getByLabelText('Group by'), { target: { value: 'week' } });
     expect(new URLSearchParams(window.location.search).get('grain')).toBe('week');
     window.history.back();
     await waitFor(() => expect((within(filters).getByLabelText('Group by') as HTMLSelectElement).value).toBe(''));
-    expect(input('From', pair).value).toBe('2026-10-01');
+    expect(screen.getByRole('button', { name: /^Days: 1 Oct/ })).toBeTruthy();
     window.history.back();
     await waitFor(() => expect(new URLSearchParams(window.location.search).get('range')).toBeNull());
     window.history.replaceState(null, '', '/');
   });
 
-  it('supplier statement: From and To both needed, no limit added, and the days asked for', async () => {
+  it('supplier statement: opens on the last 90 days with nothing to fill in, and asks for the days chosen (#1507)', async () => {
     const statement = vi.fn(async () => ({ supplier_id: SUPPLIER, supplier_name: 'Test Supplier 01', from: '', to: '', opening_minor: 0, closing_minor: 0, lines: [] }));
     Object.assign(retail, createMockRetail(), { supplierStatement: statement });
     await shell(<SupplierStatementPage />, `/staff/retail/suppliers/${SUPPLIER}/statement`, { ...ADMIN, module_capabilities: { retail: ['purchasing'] } } as Me);
-    const pair = (await screen.findAllByLabelText(/^From/))[0]!.closest('.date-range-fields') as HTMLElement;
-    expect(pair.getAttribute('data-tour')).toBe('supplier-statement-dates');
-    const [from, to] = [pair.querySelector('#sst-from') as HTMLInputElement, pair.querySelector('#sst-to') as HTMLInputElement];
-    expect(limits(from)).toEqual({ type: 'date', min: null, max: null, required: 'true' });
-    expect(limits(to)).toEqual({ type: 'date', min: null, max: null, required: 'true' });
-    fireEvent.change(from, { target: { value: '2026-09-01' } });
-    fireEvent.change(to, { target: { value: '2026-09-30' } });
+    const label = 'Days of the statement';
+    await screen.findByRole('button', { name: new RegExp(`^${label}: `) });
+    await waitFor(() => expect(statement).toHaveBeenLastCalledWith(SUPPLIER, lastDays(90)));
+    expect(document.querySelector('main input')).toBeNull();
+    const sheet = otherDays(label);
+    fireEvent.change(input('From', sheet), { target: { value: '2026-10-05' } });
+    fireEvent.change(input('To', sheet), { target: { value: '2026-09-30' } });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Show these days' }));
+    expect(within(sheet).getByText('From must not be after To.')).toBeTruthy();
+    fireEvent.change(input('From', sheet), { target: { value: '2026-09-01' } });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Show these days' }));
     await waitFor(() => expect(statement).toHaveBeenLastCalledWith(SUPPLIER, { from: '2026-09-01', to: '2026-09-30' }));
-    // A start after the end still reaches the screen's own words, as no browser limit stops it first.
-    fireEvent.change(from, { target: { value: '2026-10-05' } });
-    expect(screen.getByText('The start date must not be after the end date.')).toBeTruthy();
   });
 
   it('platform add-on: Starts on keeps no limit and is sent as effective_from', async () => {

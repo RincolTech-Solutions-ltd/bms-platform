@@ -41,7 +41,7 @@ export function daysBetween(from: string, to: string): number {
 
 /**
  * Why two typed days are not a range, or null when they are: the one check of the days sheet (customProblem of the
- * PeriodPicker, issue #988 review), with the 366 days and, when it is known, no day after today. A stored choice is read back
+ * days button, issue #988 review), with the 366 days and, when it is known, no day after today. A stored choice is read back
  * through it too, so the Home and the sheet never disagree on what may be chosen.
  */
 export function customProblem(from: string, to: string, today?: string): string | null {

@@ -8,6 +8,7 @@ import { mockMe } from '../../../api/retail-mock';
 import { ALL_BRANCHES } from '../../../auth/branch';
 import { StaffContext } from '../context';
 import { CashDays, CashSummary } from './cash-summary';
+import { otherDays } from '../../../app/ui/days-kit';
 
 // Issue #1164 (ADR-168 as amended): the Cash summary is the drill-down of the other reports, shop, year, month, day, then the
 // day's lines, with the totals of each level on its row (cash in, cash out, closing, expected), the open level in the address
@@ -212,7 +213,7 @@ describe('the Cash summary page (issue #1164)', () => {
     expect(trailNames().at(-1)).toBe('Monday 5 October 2026');
   });
 
-  // Issue #1166: Custom tapped while the days are still loading. The days used to push their newest levels over the sheet's own
+  // Issue #1166: the days tapped while the days are still loading. The days used to push their newest levels over the sheet's own
   // history step when they arrived, which took the step's place and shut the sheet under the person's finger.
   // JUSTIFICATION-A3: a new regression test for the sheet that shut itself; no existing test covers a sheet open on arrival.
   it('keeps the Choose the days sheet open when the days arrive under it, and writes the newest level once it is closed', async () => {
@@ -225,7 +226,7 @@ describe('the Cash summary page (issue #1164)', () => {
       </QueryClientProvider>,
     );
     expect(screen.getByText('Loading')).toBeTruthy();
-    fireEvent.click([...document.querySelectorAll('.period-picker .segmented > button')].find((el) => el.textContent === 'Custom') as HTMLElement);
+    otherDays();
     expect(await screen.findByRole('dialog')).toBeTruthy();
     const today = businessToday();
     await act(async () => answer({ currency: 'UGX', from: today, to: today, items: [day(a, today)] }));

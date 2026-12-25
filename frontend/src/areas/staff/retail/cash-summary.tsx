@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, createLazyRoute } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
 import { businessToday, retail, type CashDailyRow } from '../../../api/retail';
-import { ReportToolsSlot, showRange } from '../../../app/ui/PeriodPicker';
+import { showRange } from '../../../app/ui/PeriodPicker';
 import { useStaff } from '../context';
 import { Covers } from '../covers';
 import { ImportedBadge, WindowFields, startOpen, useReadScope, useWindow } from './cash-ui';
@@ -14,7 +14,6 @@ import { WhyLink } from './cash-why';
 import { canUse, type RetailScreen } from './permissions';
 import { periodTitle } from './sales-grouped-state';
 import { Gate, Money, Problem, money, useBranchName, useBranchView, useIsPhone } from './ui';
-import { PeriodButton } from '../../../app/ui/ReportHead';
 import { showDate } from './transfers';
 import { NothingSaved, SavedReportNotice, nothingSaved, shownError, useReportOffline } from '../../../offline/saved-report';
 import { Amounts } from '../../../components/Amounts';
@@ -239,17 +238,10 @@ export function CashSummary() {
     banked: reach('bankingReport', '/staff/retail/banking-report'),
     savings: reach('savings', '/staff/retail/savings'),
   };
-  const phone = useIsPhone();
-  const head = phone && (
-    <>
-      <PeriodButton from={window.from} to={window.to} named="Last 7 days" tour="cash-window" onChange={(range) => { window.setFrom(range.from); window.setTo(range.to); }} />
-      <ReportToolsSlot />
-    </>
-  );
   return (
-    <Gate screen="cashSummary" title="Cash book" head={head}>
+    <Gate screen="cashSummary" title="Cash book">
+      <WindowFields window={window} tour="cash-window" />
       <SavedReportNotice report="cash" />
-      {!phone && <div data-tour="cash-window"><WindowFields id="cash-summary" window={window} /></div>}
       {nothingSaved(report, offline) ? <NothingSaved /> : (
         <>
           {report.isError && <Problem error={shownError(report)} />}

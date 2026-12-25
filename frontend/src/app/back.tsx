@@ -403,11 +403,24 @@ const overlayDepth = (): number => {
 export const overlayOpen = (): boolean => overlayDepth() > 0;
 
 /**
+ * The mark of an overlay that has just closed and whose step is not off yet. One sheet that gives way to the next (the days'
+ * choices and their two dates, issue #1507) hands its step over: pushed on top of it, the next one's would leave a step under it
+ * that goes nowhere, and Back would have to be pressed twice.
+ */
+let leaving: string | null = null;
+
+/**
  * Pushes an overlay's own history step, one deeper than the step it opens over, tagged with `tag` (the router's index and key
  * are kept, so it reads as the same place). Returns the overlay's depth: a Back that lands below it closes it, so one Back
  * closes only the overlay on top when two are stacked (a picker over a sheet), never both (review of b292d9a).
  */
 export function pushOverlayStep(tag: Record<string, unknown>): number {
+  const state = window.history.state as { backCloses?: string } | null;
+  if (leaving !== null && state?.backCloses === leaving) {
+    leaving = null;
+    window.history.replaceState({ ...state, ...tag }, '');
+    return overlayDepth();
+  }
   const depth = overlayDepth() + 1;
   window.history.pushState({ ...((window.history.state ?? {}) as Record<string, unknown>), ...tag, overlay: depth }, '');
   return depth;
@@ -443,7 +456,11 @@ export function useBackCloses(open: boolean, onClose: () => void, place?: string
     return () => {
       window.removeEventListener('popstate', onPop);
       window.removeEventListener(DRILL_EVENT, onDrill);
-      takeOwnStepOff(() => (window.history.state as { backCloses?: string } | null)?.backCloses === mark);
+      leaving = mark;
+      takeOwnStepOff(() => {
+        if (leaving === mark) leaving = null;
+        return (window.history.state as { backCloses?: string } | null)?.backCloses === mark;
+      });
     };
     // `place` (the tour's screen): a new screen the overlay moved to gets the overlay's step again, on top of that screen.
   }, [open, id, place]);

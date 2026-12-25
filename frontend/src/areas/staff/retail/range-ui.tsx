@@ -9,7 +9,7 @@ import { Amounts } from '../../../components/Amounts';
 // CSP refuses inline styles): a line of the range and, dashed, the same steps of the period before. Hover, tap or the arrow keys
 // pick a step, and its value is read out under the chart.
 
-// Choose days opens the one days chooser, DaysSheet (issue #988), the same sheet as the PeriodPicker of lists and reports: this
+// Choose days opens the one days chooser, DaysSheet (issue #988), the same sheet as the days button of lists and reports: this
 // picker keeps its own chips and RangeChoice values, and only the days are chosen there.
 export function RangePicker({ value, onChange, today }: { value: RangeChoice; onChange: (choice: RangeChoice) => void; /** The business's day: no range may end after it. */ today?: string }) {
   const [open, setOpen] = useState(false);

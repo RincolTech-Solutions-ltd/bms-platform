@@ -2,7 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { businessToday } from '../../../api/retail';
 import { retailAnalytics, type DamageShare, type DamageShareItem } from '../../../api/retail-analytics';
-import { PeriodPicker, presetRange } from '../../../app/ui/PeriodPicker';
+import { ReportToolsPlace, ReportToolsSlot, presetRange } from '../../../app/ui/PeriodPicker';
+import { PeriodButton } from '../../../app/ui/ReportHead';
 import { ExportButton } from '../../../app/ui/ExportButton';
 import { SkeletonList } from '../../../components/states';
 import { useStaff } from '../context';
@@ -77,7 +78,7 @@ export function DamageShareView({ data, nameOf }: { data: DamageShare; nameOf: N
 }
 
 /**
- * The section of Stock health, with its own period picker on This month; nothing at all without retail.profit.read at the shop
+ * The section of Stock health, with its own days button on This month; nothing at all without retail.profit.read at the shop
  * chosen (any shop when all are chosen, and the server then answers only those where it is held). A manager with it at one shop
  * looking at another sees no section, not a refusal (issue #854).
  */
@@ -95,9 +96,14 @@ export function DamageShareSection({ nameOf }: { nameOf: NameOf }) {
   return (
     <Section title="Damage and use as a share of stock" hint={BASE_HINT}>
       <div data-tour="health-damage-share">
-        <PeriodPicker from={days.from} to={days.to} label="Days of damage and use" maxDays={366} onChange={setDays} />
-        {/* Issue #1316 (ADR-196): Export takes this section's days and the shop on screen, every item. */}
-        <ExportButton exportKey="retail.export.damage_share" what="the damage and use on screen, every item" params={{ branch_id: !all && branchId ? [branchId] : undefined, from: days.from, to: days.to }} />
+        <ReportToolsPlace>
+          <div className="rh-row">
+            <PeriodButton from={days.from} to={days.to} named="This month" label="Days of damage and use" maxDays={366} onChange={setDays} />
+            <ReportToolsSlot />
+          </div>
+          {/* Issue #1316 (ADR-196): Export takes this section's days and the shop on screen, every item. */}
+          <ExportButton exportKey="retail.export.damage_share" what="the damage and use on screen, every item" params={{ branch_id: !all && branchId ? [branchId] : undefined, from: days.from, to: days.to }} />
+        </ReportToolsPlace>
         {report.isPending && <SkeletonList label="Loading damage and use" />}
         <Problem error={report.error} />
         {report.data && <DamageShareView data={report.data} nameOf={nameOf} />}
