@@ -40,7 +40,7 @@ describe('the Cash summary opened on a day', () => {
     expect(daily).toHaveBeenCalledWith(expect.objectContaining({ from: day, to: day }));
   });
 
-  it('keeps the last 7 days without it, and ignores a day that is not a day or is in the future', async () => {
+  it('opens on today without it (issue #1511), and ignores a day that is not a day or is in the future', async () => {
     const today = businessToday();
     for (const bad of ['', 'not-a-day', daysBefore(today, -3)]) {
       cleanup();
@@ -48,7 +48,7 @@ describe('the Cash summary opened on a day', () => {
       const daily = vi.spyOn(retail, 'cashDaily');
       open();
       await waitFor(() => expect(daily).toHaveBeenCalled());
-      expect(daily).toHaveBeenLastCalledWith(expect.objectContaining({ from: daysBefore(today, 6), to: today }));
+      expect(daily).toHaveBeenCalledWith(expect.objectContaining({ from: today, to: today }));
       daily.mockRestore();
     }
     expect(screen).toBeTruthy();
