@@ -233,12 +233,40 @@ describe('with customer accounts on', () => {
     tapBar();
     const said = await screen.findByTestId('paid-otherwise');
     expect(said.textContent).toMatch(/RS-old.*UGX 300.*RS-new.*UGX 600/);
-    expect(document.activeElement?.textContent).toBe('The payment is saved, on other sales than shown');
+    expect(document.activeElement?.textContent).toBe('The payment is saved');
+    expect(said.textContent).not.toContain('changed');
     expect(screen.queryByLabelText('Amount received')).toBeNull();
     await later(650);
     tapBar();
     await screen.findByText('The list');
     expect(payOnAccount).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([['with customer accounts', true], ['without them', false]])('%s, waits for the new figures when it is opened again before they are read, but not offline', async (_name, on) => {
+    const me = on ? withAccounts(admin) : admin;
+    owed = [sale('one', '2026-02-05', 1000)];
+    payOnAccount.mockImplementation(async (_id: string, body: { amount_minor: number }) => { await paySale('one', body); return { receipt_no: 'RC1', amount_minor: body.amount_minor }; });
+    const offline = testOffline(me, { online: true });
+    const router = mount(me, offline);
+    await type('400');
+    const answers: (() => void)[] = [];
+    const slow = <T,>(answer: () => T) => () => new Promise<T>((done) => { answers.push(() => done(answer())); });
+    const balance = () => ({ customer_id: 'c1', currency: 'UGX', balance_minor: owed[0]?.balance_minor ?? 0, open_sales: owed.map(openOf) });
+    vi.mocked(retail.customerBalance).mockImplementation(slow(balance) as never);
+    vi.mocked(retail.listSales).mockImplementation(slow(() => ({ items: owed })) as never);
+    tapBar();
+    await screen.findByText('The list');
+    act(() => { void router.navigate({ to: '/staff/retail/credit-sales/pay/c1' } as never); });
+    await screen.findByText('Record payment');
+    expect(screen.queryByLabelText('Amount received')).toBeNull();
+    act(() => offline?.connectivity.set(false));
+    await amount();
+    act(() => offline?.connectivity.set(true));
+    await waitFor(() => expect(screen.queryByLabelText('Amount received')).toBeNull());
+    await act(async () => { vi.setSystemTime(new Date(Date.now() + 60_000)); answers.forEach((a) => a()); });
+    await amount();
+    expect(screen.getByRole('form', { name: 'Record a payment' }).textContent).toContain('600');
+    expect(document.querySelector('.key-figure')?.textContent).toContain('UGX 600');
   });
 
   it('leaves at once when the server paid the sales shown', async () => {
@@ -381,6 +409,26 @@ describe('without customer accounts, where the server pays one sale at a time', 
     if (balance) vi.mocked(retail.customerBalance).mockImplementation(balance);
     await act(async () => { vi.setSystemTime(new Date(Date.now() + 60_000)); read(); });
     expect((await rowNames())[0]).toContain('600');
+  });
+
+  it('does not take a sent payment off again from what the server answered after it', async () => {
+    const take = (minor: number) => { owed = owed.map((s) => (s.id === 'old' ? { ...s, balance_minor: (s.balance_minor ?? 0) - minor } : s)); };
+    const offline = testOffline(admin, { online: false, deps: { send: async (item: { totalMinor: number }) => { take(item.totalMinor); return { status: 201, body: { id: 'p1' } }; } } });
+    mount(admin, offline);
+    fireEvent.click(await screen.findByRole('button', { name: /Test item old/ }));
+    await type('400');
+    await later(650);
+    tapBar();
+    fireEvent.click(await screen.findByRole('button', { name: 'Done' }));
+    vi.mocked(retail.listSales).mockImplementation(() => new Promise(() => undefined));
+    offline?.connectivity.set(true);
+    await act(async () => { await offline?.engine.syncNow(); });
+    fireEvent.click(await screen.findByRole('button', { name: /Test item old/ }));
+    await type('200');
+    await later(650);
+    tapBar();
+    await waitFor(() => expect(paySale).toHaveBeenCalledTimes(1));
+    expect((await rowNames())[0]).toMatch(/Test item old.*400/);
   });
 
   it('is a step of its own: Back returns to the list, and the focus goes with what is shown', async () => {

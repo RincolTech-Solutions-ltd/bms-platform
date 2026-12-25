@@ -31,6 +31,11 @@ function sentAfter(outbox: SyncSnapshot, item: OutboxItem, read: Read): boolean 
  * What comes off what was read: the entries kept, and those sent since that read started, which it cannot know of yet. Without it a debt
  * just paid would be offered again until it is read again.
  */
-export const notInRead = (outbox: SyncSnapshot, read: Read): OutboxItem[] => [...keptEntries(outbox), ...outbox.items.filter((i) => sentAfter(outbox, i, read))];
+export function notInRead(outbox: SyncSnapshot, read: Read): OutboxItem[] {
+  // Read before anything else, though not always used: React Query draws a screen again only for what it read, and a new answer with the
+  // same figures changes this alone. Without it a sent payment would stay off after the read that knows of it.
+  void read.dataUpdatedAt;
+  return [...keptEntries(outbox), ...outbox.items.filter((i) => sentAfter(outbox, i, read))];
+}
 
 export const sumOf = (items: readonly OutboxItem[]): number => items.reduce((sum, i) => sum + i.totalMinor, 0);

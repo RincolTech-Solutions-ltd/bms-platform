@@ -31,11 +31,12 @@ payment over several sales, the oldest first or as the person chooses. Without i
    where a page knows that none of it can be paid by this person, Record payment is not there. The server checks all of it again.
 5. **Never twice.** One request at a time and one key for each payment, as before. A request that failed is sent again with the same amount and the
    same key. After a payment on one of several sales the list of the sales is shown again, with what the server answered is left of the
-   sale just paid while the sales are read again. The next sale is never opened by itself, so a hurried second press pays nothing.
+   sale just paid while the sales are read again. Opened again before the new figures are read, the page waits for them while online. The next sale is never opened by itself, so a hurried second press pays nothing.
    A sale tapped is a step of its own: Back returns to the list, and the focus goes with what is shown.
-6. **What was paid is what is said.** The page shows which sales the money will pay from what it last read. When the server answers that
-   it paid other sales or other amounts, because what was owed changed in between, the page says so and lists them before the person
-   leaves.
+6. **What was paid is what is said.** The page shows which sales the money will pay from what it last read. When a payment is
+   saved online and the server answers that it paid other sales or other amounts, the page lists what was paid before the person leaves.
+   It gives no reason, since it does not know one. A payment kept on the phone and sent later says nothing: the page is gone by then, and
+   the account shows which sales it paid.
 7. **A day or a shop nobody chose is not kept.** Left alone they are today and the shop in use when the payment is saved (ADR-231, point 6
    as amended). The amount and the way of paying are kept with them once the person has changed something.
 8. **Every page of what customers owe lights the same tab** (Money): Credit sales, Record payment, Customers who owe, Credit control,

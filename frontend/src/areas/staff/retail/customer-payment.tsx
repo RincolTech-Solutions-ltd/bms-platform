@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { createLazyRoute, getRouteApi } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
 import { RETAIL_CURRENCY, retail, type AccountPayment as SavedPayment, type OpenSale, type Sale } from '../../../api/retail';
@@ -146,14 +146,14 @@ export function PaymentPanel({ form, open, branches, today, busy, error, shopOf,
   );
 }
 
-/** The server shared the money over other sales than the ones shown, because what was owed changed in between: said before the person leaves. */
+/** The server shared the money over other sales than the ones shown, or not in the way shown: said before the person leaves. */
 function SharedOtherwise({ parts, shopOf, onDone }: { parts: readonly AccountAllocation[]; shopOf: (branchId: string | undefined) => string; onDone: () => void }) {
   const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => title.current?.focus(), []);
   return (
     <section className="stack" aria-label="Which sales were paid" data-testid="paid-otherwise">
-      <h2 ref={title} tabIndex={-1}>The payment is saved, on other sales than shown</h2>
-      <p>What this customer owes changed before the payment was saved. The money paid these sales:</p>
+      <h2 ref={title} tabIndex={-1}>The payment is saved</h2>
+      <p>The money paid these sales:</p>
       <ul>
         {parts.map((p) => <li key={p.sale_id}>{p.sale_no}, {shopOf(p.branch_id)}: <Amounts>{money(p.amount_minor ?? 0)}</Amounts></li>)}
       </ul>
@@ -250,14 +250,16 @@ function SalePayment({ sales, read, nothing, onDone }: {
   const outbox = useOutbox();
   const counted = notInRead(outbox, read);
   // What the server answered a sale still owes, until the sales are read again: a sale just paid is never offered at its old balance.
-  const [answered, setAnswered] = useState<Record<string, { left: number; readAt: number }>>({});
+  const [answered, setAnswered] = useState<Record<string, { left: number; readAt: number; counted: readonly string[] }>>({});
   const owes = (s: Sale) => {
     const after = answered[s.id ?? ''];
-    return after && after.readAt === read.dataUpdatedAt ? Math.min(after.left, s.balance_minor ?? 0) : s.balance_minor ?? 0;
+    if (after?.readAt !== read.dataUpdatedAt) return (s.balance_minor ?? 0) - keptOnSale(counted, s.id);
+    // Kept payments sent before that answer are in it already.
+    return Math.min(after.left, s.balance_minor ?? 0) - keptOnSale(counted.filter((i) => !after.counted.includes(i.id)), s.id);
   };
   const payable = [...sales]
     .sort((a, b) => (a.sale_date ?? '').localeCompare(b.sale_date ?? '') || (a.created_at ?? '').localeCompare(b.created_at ?? ''))
-    .map((s) => ({ ...s, balance_minor: Math.max(0, owes(s) - keptOnSale(counted, s.id)) }))
+    .map((s) => ({ ...s, balance_minor: Math.max(0, owes(s)) }))
     .filter((s) => takesPayment(s) && holdsAt(me, SALE_CREATE, s.branch_id));
   // A sale tapped is a step of its own, so Back on a phone returns to the list. The only sale is open as the page opens; after a payment
   // the next one is never opened by itself, or a hurried second press would pay it.
@@ -290,7 +292,7 @@ function SalePayment({ sales, read, nothing, onDone }: {
           key={sale.id} sale={sale} full={false} bar
           onDone={back}
           onPaid={(left) => {
-            if (left !== undefined) setAnswered((a) => ({ ...a, [sale.id ?? '']: { left, readAt: read.dataUpdatedAt } }));
+            if (left !== undefined) setAnswered((a) => ({ ...a, [sale.id ?? '']: { left, readAt: read.dataUpdatedAt, counted: outbox.items.filter((i) => i.state === 'sent').map((i) => i.id) } }));
             back();
           }}
         />
@@ -311,6 +313,22 @@ function SalePayment({ sales, read, nothing, onDone }: {
   );
 }
 
+/**
+ * The page was opened on figures from before something was saved, a payment perhaps, and the read that knows of it has not come. Only as
+ * the page opens: a read that starts while a form is on screen never takes the form away.
+ */
+function useOpenedTooSoon(queryKey: QueryKey, read: { isFetching: boolean; dataUpdatedAt: number }): boolean {
+  const client = useQueryClient();
+  const [from] = useState(() => {
+    const at = client.getQueryState(queryKey);
+    return at?.isInvalidated ? at.dataUpdateCount : null;
+  });
+  // Read so that the page is drawn again when the answer comes, also one with the same figures.
+  void read.isFetching;
+  void read.dataUpdatedAt;
+  return from !== null && client.getQueryState(queryKey)?.dataUpdateCount === from;
+}
+
 export function CustomerPaymentScreen({ customerId }: { customerId: string }) {
   const { me } = useStaff();
   const offline = useReportOffline();
@@ -320,18 +338,23 @@ export function CustomerPaymentScreen({ customerId }: { customerId: string }) {
   const accounts = canOpenAccount(me);
   const balance = useQuery({ queryKey: ['retail', 'account-balance', customerId], queryFn: () => retail.customerBalance(customerId), enabled: allowed });
   const account = useQuery({ queryKey: ['retail', 'account', customerId], queryFn: () => retail.customerAccount(customerId), enabled: allowed && accounts });
+  const owingSales = { customerId, paymentMethod: 'credit', status: 'completed', owing: 'open' } as const;
   // Each sale as a sale: the server's own list of what this customer still owes, read whole before one is chosen.
-  const { query: sales, items } = useSales({ customerId, paymentMethod: 'credit', status: 'completed', owing: 'open' }, allowed && !accounts);
+  const { query: sales, items } = useSales(owingSales, allowed && !accounts);
   const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = sales;
   useEffect(() => {
     if (hasNextPage && !isFetchingNextPage && !isFetchNextPageError) void fetchNextPage();
   }, [hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
+  const balanceOld = useOpenedTooSoon(['retail', 'account-balance', customerId], balance);
+  const salesOld = useOpenedTooSoon(['retail', 'sales', owingSales], sales);
+  // With no network there is no later read to wait for: the last loaded figures stand, and the server checks the payment when it is sent.
+  const wait = !offline && (balanceOld || (!accounts && salesOld));
   useSaysCovers(account.data?.covers);
   if (!allowed) return <RetailRefused title="Record payment" screen="creditSales" may={canTakePayments} />;
 
   const reads = accounts ? [balance, account] : [balance, sales];
   const listed = accounts || (sales.data !== undefined && !sales.isPlaceholderData && !hasNextPage);
-  const ready = balance.data && listed && (!accounts || account.data);
+  const ready = !wait && balance.data && listed && (!accounts || account.data);
   const failed = shownError({ data: undefined, error: balance.error ?? (accounts ? account.error : sales.error) });
   const open = balance.data?.open_sales ?? [];
   const name = account.data?.name ?? items[0]?.buyer_name;
@@ -374,7 +397,8 @@ export function CustomerPaymentScreen({ customerId }: { customerId: string }) {
 const route = getRouteApi('/staff/retail/credit-sales/pay/$customerId');
 
 export function CustomerPaymentPage() {
-  return <CustomerPaymentScreen customerId={route.useParams().customerId} />;
+  const { customerId } = route.useParams();
+  return <CustomerPaymentScreen key={customerId} customerId={customerId} />;
 }
 
 export const Route = createLazyRoute('/staff/retail/credit-sales/pay/$customerId')({ component: CustomerPaymentPage });

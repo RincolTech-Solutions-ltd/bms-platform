@@ -465,4 +465,83 @@ describe('a repayment of an advance', () => {
     await act(async () => slow.answer());
     await waitFor(() => expect(owed()).toContain('200'));
   });
+
+  it('keeps one repayment of an earlier day when it is saved again offline, and says so when the day is another', async () => {
+    for (const day of ['2026-04-08', '2026-04-07']) {
+      const first = held<never>();
+      repay.mockReturnValueOnce(first.promise);
+      const offline = kit(true);
+      await open(offline);
+      type('repay-amount', '400');
+      type('repay-date', '2026-04-08');
+      if (box('repay-date-reason')) type('repay-date-reason', 'Test reason');
+      press(/^Save repayment/);
+      await inFlight(offline);
+      expect(repay.mock.calls.at(-1)?.[1]).toMatchObject({ paid_on: '2026-04-08' });
+      cleanup();
+      await open(offline);
+      type('repay-date', day);
+      offline.connectivity.set(false);
+      await act(async () => first.fail(markDropped(new TypeError('Failed to fetch'))));
+      await waitFor(() => expect(offline.engine.snapshot().formHeld).toHaveLength(0));
+      press(/^Save repayment/);
+      if (day === '2026-04-08') await screen.findByTestId('kept-on-phone');
+      else await screen.findByText(/^Not saved/);
+      expect(offline.engine.snapshot().items).toHaveLength(1);
+      cleanup();
+      sessionStorage.clear();
+    }
+  });
+});
+
+describe('a payment the server had already, its answer lost', () => {
+  /** The outbox sends it again under its key: the server gives the same record, and what is owed does not change. */
+  const again = () => testOffline(admin, { online: false, deps: { send: async () => ({ status: 201, body: { id: 'p1' } }) } }) as Kit;
+  /** Sends it, and answers the read that follows only once the sync is over, with the figures the screen has already. */
+  const sentThenRead = async (offline: Kit) => {
+    const slow = held<void>();
+    slowRead = slow.promise;
+    const before = reads;
+    offline.connectivity.set(true);
+    await act(async () => { await offline.engine.syncNow(); });
+    await waitFor(() => expect(reads).toBeGreaterThan(before));
+    expect(screen.getByTestId('payment-sent').textContent).toContain('300');
+    await later();
+    await act(async () => slow.answer());
+    await waitFor(() => expect(screen.queryByTestId('payment-sent')).toBeNull());
+  };
+
+  it('comes off once on a sale', async () => {
+    const offline = again();
+    mount(<SaleOnScreen />, offline);
+    fireEvent.click(await screen.findByRole('button', { name: 'Record payment' }));
+    type('pay-s1-amount', '300');
+    press(/^Save payment/);
+    fireEvent.click(await screen.findByRole('button', { name: 'Done' }));
+    await sentThenRead(offline);
+    fireEvent.click(screen.getByRole('button', { name: 'Record payment' }));
+    expect(box('pay-s1-amount').value).toBe('1,000');
+  });
+
+  it('comes off once on an account', async () => {
+    const offline = again();
+    await openAccountPay(offline);
+    type('pay-amount', '300');
+    press(/^Save payment/);
+    fireEvent.click(await screen.findByRole('button', { name: 'Take another payment' }));
+    await sentThenRead(offline);
+    expect(screen.getByText(/^Up to/).textContent).toContain('1,000');
+  });
+
+  it('comes off once on an advance', async () => {
+    const offline = again();
+    mount(<RepaymentForm branchId={A} advanceId="a1" />, offline);
+    await screen.findByText(/Still owed on this advance/);
+    type('repay-amount', '300');
+    press(/^Save repayment/);
+    fireEvent.click(await screen.findByRole('button', { name: 'Record another' }));
+    fireEvent.change(box('repay-advance'), { target: { value: 'a1' } });
+    await sentThenRead(offline);
+    expect(screen.getByText(/Still owed on this advance/).textContent).toContain('1,000');
+  });
 });

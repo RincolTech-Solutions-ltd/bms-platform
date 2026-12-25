@@ -50,11 +50,14 @@ export function refusedForCertain(error: unknown): boolean {
     && !IDEMPOTENCY_UNSURE_CODES.includes(error.code ?? ''));
 }
 
-/** Two entries the server would take for one request. The days and the offline block may stand in one of them alone (entries.ts). */
+/** The day an entry is for: the one it sends, else the one its form holds, which a repayment does not send offline nor for today. */
+const paidOn = (item: OutboxItem): unknown => item.entry?.body.paid_on ?? (item.entry?.fix?.draft as { date?: unknown } | undefined)?.date;
+
+/** Two entries that are one. The days and the offline block may stand in one of them alone (entries.ts). */
 function sameEntry(a: OutboxItem, b: OutboxItem): boolean {
   const mine = a.entry?.body ?? {};
   const theirs = b.entry?.body ?? {};
-  const same = (field: string) => field === 'offline' || JSON.stringify(mine[field]) === JSON.stringify(theirs[field])
+  const same = (field: string) => field === 'offline' || (field === 'paid_on' && paidOn(a) === paidOn(b)) || JSON.stringify(mine[field]) === JSON.stringify(theirs[field])
     || (DATE_FIELDS.includes(field) && (mine[field] === undefined || theirs[field] === undefined));
   return a.entry?.path === b.entry?.path && Object.keys({ ...mine, ...theirs }).every(same);
 }
