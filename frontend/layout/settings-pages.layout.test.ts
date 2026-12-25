@@ -31,8 +31,8 @@ function look() {
   };
   const say = (e: Element) => `${e.tagName}.${e.className} ${(e.textContent ?? '').slice(0, 40)}`;
   const main = document.querySelector('main') as HTMLElement;
-  // A control's own edge, a label pill and a notice are no box of the page.
-  const control = 'input, select, textarea, button, a, [role=radiogroup], .segmented, .badge, .alert, dialog';
+  // A control's own edge, a label pill and a notice are no box of the page. A date is one row, its edge the control's (issue #1507).
+  const control = 'input, select, textarea, button, a, [role=radiogroup], .segmented, .date-field-row, .badge, .alert, dialog';
   const boxes = [...main.querySelectorAll('*')].filter((e) => !e.closest(control) && edged(e));
   return {
     nested: boxes.filter((e) => boxes.some((o) => o !== e && o.contains(e))).map(say),
