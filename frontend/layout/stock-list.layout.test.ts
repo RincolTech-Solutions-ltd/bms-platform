@@ -43,7 +43,8 @@ describe.each(SIZES)('My stock at $width by $height', ({ width, height, least })
     await shot(page, `${who.replaceAll(' ', '-')}-scrolled-${width}`);
     const m = await measure(page);
     expect(m.where.text).toBe(params.includes('shop=one') ? 'Another test shop with a rather long name on the main road (BR1)' : 'All shops');
-    expect(m.headings).toEqual(params.includes('sales') ? ['In stock', 'Selling price'] : [params.includes('shop=one') ? 'In stock' : 'In all shops', 'Buying price', 'Selling price']);
+    // Issue #1512: a row says its own prices, so there are no headings over the list.
+    expect(m.headings).toEqual([]);
     await page.close();
   });
 
@@ -80,16 +81,17 @@ describe.each(SIZES)('My stock at $width by $height', ({ width, height, least })
     await sheet.getByRole('button', { name: /^Test Lighting/ }).click();
     await sheet.getByRole('button', { name: 'Show 13 items' }).waitFor();
     await sheet.getByRole('radio', { name: 'Low stock' }).click();
-    await sheet.getByRole('button', { name: 'Show 5 items' }).waitFor();
+    await sheet.getByRole('button', { name: 'Show 9 items' }).waitFor();
     await shot(page, `filter-sheet-${width}`);
     expect(await sheet.locator('.sheet-body').evaluate((s) => s.scrollWidth - s.clientWidth), 'the sheet scrolls sideways').toBeLessThanOrEqual(0);
-    await sheet.getByRole('button', { name: 'Show 5 items' }).click();
+    await sheet.getByRole('button', { name: 'Show 9 items' }).click();
     await sheet.waitFor({ state: 'hidden' });
-    expect(await page.locator('.ps-line').count()).toBe(5);
+    expect(await page.locator('.ps-line').count()).toBe(9);
     await page.getByRole('button', { name: 'Filter, 2 on' }).waitFor();
     // Each filter comes off with a tap on its chip.
     await page.locator('.lh-chip', { hasText: 'Test Lighting' }).click();
-    await page.locator('.lh-chip[aria-pressed="true"]', { hasText: 'Low stock' }).click();
+    expect(await page.locator('.count-chip').allTextContents()).toEqual(['All 300', 'Low 20', 'Out 2']);
+    await page.locator('.count-chip', { hasText: 'All' }).click();
     await page.getByRole('button', { name: 'Filter', exact: true }).waitFor();
     await page.close();
   });
@@ -155,13 +157,13 @@ it.each([[412, 915], [393, 760]])('opens the grouped list as high, and names the
   await shot(page, `grouped-items-scrolled-${width}`);
   // The picker says All branches; the figures are of one shop, and the header says which.
   expect(m.where).toMatchObject({ text: 'Test Shop One, Test category 2', shown: true });
-  expect(m.headings).toEqual(['In stock', 'Buying price', 'Selling price']);
+  expect(m.headings).toEqual([]);
   expect(m.items).toBeGreaterThanOrEqual(9);
   expect(m.fixed).toBeLessThanOrEqual(100);
   await page.close();
 });
 
-it('says it is offline in the bar while it shows, and over the headings after a scroll', async () => {
+it('says it is offline in the bar while it shows, and under the search after a scroll', async () => {
   const page = await open(browser, { width: 393, height: 760 }, 'offline=1');
   expect(await page.locator('.sync-button').getAttribute('aria-label')).toBe('Offline, 1 waiting to sync');
   await shot(page, 'offline-393');
@@ -213,6 +215,44 @@ it.each([360, 412])('fits large text at %ipx, each figure on a line of its own',
   const m = await measure(page);
   expect(m.where.shown).toBe(true);
   expect(m.gap).toBeLessThanOrEqual(1);
+  await page.close();
+});
+
+// Issue #1512 (ADR-235): a colour stands on a row only where the item is low, finished or below zero, with its word; nothing is cut.
+it.each([[320, 640, 2, 'light'], [320, 640, 1, 'dark'], [390, 844, 1, 'light'], [390, 844, 1, 'dark'], [390, 844, 2, 'light']])('says how many of each item at the right, whole, and colours only what is low or finished: %i by %i, text %i times, %s', async (width, height, font, theme) => {
+  const page = await open(browser, { width, height }, `shop=one&font=${font}&theme=${theme}`);
+  const m = await measure(page);
+  expect(m.sideways, m.past).toBeLessThanOrEqual(0);
+  expect((await page.locator('.count-chip').allTextContents()).slice(0, 3)).toEqual(['All 300', 'Low 20', 'Out 2']);
+  const rows = await page.locator('.stock-row').evaluateAll((all) => all.slice(0, 7).map((r) => {
+    const own = r.getBoundingClientRect();
+    const end = r.querySelector('.list-row-end');
+    const amount = r.querySelector<HTMLElement>('.list-row-amount');
+    return {
+      tag: r.querySelector('.badge')?.textContent ?? '',
+      tone: r.querySelector('.badge')?.className ?? '',
+      inside: (end?.getBoundingClientRect().right ?? Infinity) <= own.right && [...r.querySelectorAll('*:not(.visually-hidden)')].every((e) => e.closest('.visually-hidden') !== null || e.getBoundingClientRect().right <= own.right + 0.5),
+      cut: (amount?.scrollWidth ?? 1) - (amount?.clientWidth ?? 0),
+      tall: own.height,
+    };
+  }));
+  expect(rows.map((r) => r.tag)).toEqual(['', '', 'Out of stock', 'Below zero', 'Low', 'Low', 'Low']);
+  expect(rows.map((r) => r.tone.replace('badge badge-', ''))).toEqual(['', '', 'danger', 'danger', 'warning', 'warning', 'warning']);
+  for (const r of rows) {
+    expect(r.inside, r.tag).toBe(true);
+    expect(r.cut, r.tag).toBeLessThanOrEqual(1);
+    expect(r.tall).toBeGreaterThanOrEqual(47.5);
+  }
+  await page.close();
+});
+
+it.each([[1366, 768, 'light'], [1366, 768, 'dark'], [1920, 1080, 'light'], [1920, 1080, 'dark']])('has the same counts over the table of a laptop, a colour only on what is low or finished: %i by %i, %s', async (width, height, theme) => {
+  const page = await browser.newPage({ viewport: { width, height } });
+  await openLayout(page, `layout/stock-list.html?theme=${theme}&shop=one&count=30`, page.locator('main table'));
+  expect(await page.locator('.count-chip').allTextContents()).toEqual(['All items 30', 'Low stock 20', 'Out of stock 2', 'Not selling']);
+  expect(await page.locator('main table .badge-warning').count()).toBe(20);
+  expect(await page.locator('main table .badge-danger').count()).toBe(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   await page.close();
 });
 

@@ -82,7 +82,7 @@ const worthOf = (qtys: (string | undefined)[], r: { sell_minor?: number; cost_mi
 const NO_LEVELS: Levels = {};
 
 /**
- * My stock on a phone (issue #1395, ADR-216; the row of issue #1512, ADR-232): the name, the prices under it, how many at the right and a
+ * My stock on a phone (issue #1395, ADR-216; the row of issue #1512, ADR-235): the name, the prices under it, how many at the right and a
  * word in colour when it is low or finished. A row opens in place: Change, the category, each shop's quantity and the item's own page.
  */
 export function StockLines({ data, showCost, showValue = false, correctable, elsewhere, first, levels = NO_LEVELS }: {
@@ -434,7 +434,7 @@ export function StockPage() {
   useEffect(() => {
     if (typed && oneItem) go('/staff/retail/stock', {}, true);
   }, [typed, oneItem, go]);
-  // Issue #1512 (ADR-232): the list is read whole, every level, and Low and Out narrow it by the two lists the server answers for them, so a
+  // Issue #1512 (ADR-235): the list is read whole, every level, and Low and Out narrow it by the two lists the server answers for them, so a
   // chip answers at once, also with no internet, and its count is of the very rows it shows.
   const one = useQuery({
     queryKey: ['retail', 'stock', branchId, query, categoryId, negativeOnly, '', showInactive],

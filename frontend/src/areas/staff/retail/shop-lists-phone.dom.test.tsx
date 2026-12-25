@@ -30,6 +30,8 @@ vi.mock('../../../api/retail', async (original) => {
     retail: {
       ...real.retail,
       listCatalogue: (q: unknown) => listCatalogue(q),
+      // Which items the server calls low and out (issue #1512).
+      listStock: (q: { level?: string }) => Promise.resolve(q.level === 'out' ? [{ product_id: 'p2' }] : []),
       listCustomerPage: (q: unknown) => listCustomerPage(q),
       createCustomer: (b: unknown) => createCustomer(b),
       updateCustomer: (id: string, v: number, b: unknown) => updateCustomer(id, v, b),
@@ -107,7 +109,7 @@ describe('Items on a phone', () => {
     showItems();
     await screen.findByRole('button', { name: /Test cable 2\.5mm/ });
     await waitFor(() => expect(chips()).toEqual(['Test Cables 9', 'Test Lighting 4']));
-    expect(headings()).toEqual(['Category', 'In stock', 'Selling price']);
+    expect(headings()).toEqual([]);
     for (const gone of ['Count stock', 'Buy stock', 'Add an item', 'Add many items']) expect(screen.queryByRole('link', { name: gone })).toBeNull();
     expect(screen.queryByRole('combobox')).toBeNull();
   });
@@ -164,12 +166,11 @@ describe('Items on a phone', () => {
     listCatalogue.mockResolvedValue({ items: items.map(({ sell_minor: _sell, ...p }) => p) });
     showItems();
     await screen.findByRole('button', { name: /Test cable 2\.5mm/ });
-    expect(headings()).toEqual(['Category', 'In stock']);
     expect(document.querySelector('.ps-list')?.textContent).not.toContain('price');
     cleanup();
     listCatalogue.mockResolvedValue({ items: [{ ...items[0], sell_minor: 0 }] });
     showItems();
-    expect((await screen.findByRole('button', { name: /Test cable 2\.5mm/ })).textContent).toContain('No price yet');
+    expect((await screen.findByRole('button', { name: /Test cable 2\.5mm/ })).textContent).toContain('No selling price yet');
   });
 
   it('does not call an item out of stock before its stock is read', async () => {
@@ -198,8 +199,8 @@ describe('Items on a phone', () => {
     listCatalogue.mockResolvedValue({ items: items.map(({ qty: _qty, ...p }) => p) });
     showItems(admin, ALL_BRANCHES);
     await screen.findByRole('button', { name: /Test cable 2\.5mm/ });
-    expect(headings()).toEqual(['Category', 'Selling price']);
-    expect(document.querySelector('.ps-list')?.textContent).not.toContain('Out of stock');
+    expect(screen.getByRole('button', { name: /Test cable 2\.5mm/ }).textContent).toContain('UGX 230,000');
+    expect(document.querySelector('.ps-list')?.textContent).not.toMatch(/Out of stock|None yet|Not known/);
   });
 
   it('offers no + to someone who may not add, and tells them why', async () => {

@@ -8,8 +8,8 @@ import { mockMe } from '../../../api/retail-mock';
 import { StaffContext } from '../context';
 import { StockLines, StockTable } from './stock';
 
-// Issues #680 and #1395: My stock on a phone is a line per item, as on Prices and stock: the name, then "8 pieces" (a unit stored as
-// "pc" too) and the two prices in columns; a tap opens the category, the item and Correct. A wide screen keeps the table with the new headers. Every name is invented.
+// Issues #680 and #1395: My stock on a phone is a line per item, as on Prices and stock: the name, the two prices
+// under it and how many at the right (issue #1512); a tap opens Change, the category and the item. A wide screen keeps the table with the new headers. Every name is invented.
 
 vi.mock('@tanstack/react-router', async (original) => ({
   ...(await original<typeof import('@tanstack/react-router')>()),
@@ -39,14 +39,15 @@ afterEach(() => {
 });
 
 describe('My stock on a phone (issue #680)', () => {
-  it('shows each item as a line, its figures named, that opens its category, the item and Change', () => {
+  it('shows each item as a row with its prices and how many, that opens Change first, its category and the item', () => {
     screenAt(true);
     show(<StockLines data={rows} showCost correctable={{ branchId: 'b1' }} />);
     expect(screen.queryByRole('table')).toBeNull();
     const line = screen.getByRole('button', { name: /Test extension cable 4 way/ });
-    expect(line.textContent).toContain('In stock 8 pieces');
-    expect(line.textContent).toContain('Buying price UGX 6,000');
-    expect(line.textContent).toContain('Selling price UGX 8,000');
+    expect(line.textContent).toContain('8 pieces');
+    expect(line.textContent).toContain('Buy UGX 6,000, sell UGX 8,000');
+    // Nothing is wrong with it, so nothing on the row has a colour.
+    expect(line.querySelector('.badge')).toBeNull();
     expect(screen.queryByRole('button', { name: /^Change: / })).toBeNull();
     fireEvent.click(line);
     expect(line.getAttribute('aria-expanded')).toBe('true');
@@ -54,6 +55,7 @@ describe('My stock on a phone (issue #680)', () => {
     expect(within(item).getByText('Extensions')).toBeTruthy();
     expect(within(item).getByRole('link', { name: 'Open Test extension cable 4 way' })).toBeTruthy();
     const change = within(item).getByRole('button', { name: 'Change: Test extension cable 4 way' });
+    expect(within(item).getAllByRole('button')[1]).toBe(change);
     fireEvent.click(change);
     expect(screen.getByRole('dialog', { name: 'Change Test extension cable 4 way' })).toBeTruthy();
   });
@@ -61,15 +63,15 @@ describe('My stock on a phone (issue #680)', () => {
   it('says a short unit code in full words, and one of a unit in the singular', () => {
     screenAt(true);
     show(<StockLines data={[{ ...rows[0], unit: 'pc' }, { ...rows[0], product_id: 'p2', description: 'Test plug', qty: '1.000' }]} showCost={false} />);
-    expect(screen.getAllByRole('button').map((l) => /In stock (\d+ pieces?)/.exec(l.textContent ?? '')?.[1])).toEqual(['8 pieces', '1 piece']);
+    expect(screen.getAllByRole('button').map((l) => /(\d+ pieces?)/.exec(l.textContent ?? '')?.[1])).toEqual(['8 pieces', '1 piece']);
   });
 
   it('shows only the selling price to a seller who may not see buying prices, and no Change', () => {
     screenAt(true);
     show(<StockLines data={[{ ...rows[0], cost_minor: undefined } as StockRow]} showCost={false} />);
     const line = screen.getByRole('button', { name: /Test extension cable/ });
-    expect(line.textContent).toContain('Selling price UGX 8,000');
-    expect(line.textContent).not.toContain('Buying');
+    expect(line.textContent).toContain('Sell UGX 8,000');
+    expect(line.textContent).not.toMatch(/buy/i);
     fireEvent.click(line);
     expect(screen.queryByRole('button', { name: /^Change: / })).toBeNull();
   });

@@ -22,6 +22,12 @@ const listStockAllBranches = vi.fn();
 const waitingStocktakes = vi.fn();
 const stockSummary = vi.fn();
 let closed = 0;
+/** The items the server calls low and out (issue #1512), by id. */
+let low: string[] = [];
+let out: string[] = [];
+const atLevel = (level: string | undefined) => (level === 'low' ? low : level === 'out' ? out : []);
+/** What the shop's list answers: these rows, and of them the low or the finished ones where those are asked for. */
+const answer = (list: StockRow[]) => listStock.mockImplementation((q: { level?: string }) => Promise.resolve(q.level === undefined ? list : list.filter((r) => atLevel(q.level).includes(r.product_id ?? ''))));
 
 vi.mock('@tanstack/react-router', async (original) => ({
   ...(await original<typeof import('@tanstack/react-router')>()),
@@ -74,8 +80,15 @@ function show(me: Me = admin, branch: string = hq) {
   );
 }
 
+/** What the page last asked for its rows; the two lists that say what is low and out (issue #1512) are asked after them. */
+const lastList = (fn: ReturnType<typeof vi.fn> = listStock) => fn.mock.calls.map((c) => c[0] as Record<string, unknown>).filter((q) => q.level === undefined).at(-1) as Record<string, unknown>;
 const last = (fn: ReturnType<typeof vi.fn>) => fn.mock.calls.at(-1)?.[0] as Record<string, unknown>;
-const chips = () => within(screen.getByRole('group', { name: 'Filters' })).getAllByRole('button').map((b) => `${b.getAttribute('aria-pressed') === 'true' ? '+' : ''}${b.textContent}`);
+const levelRow = () => screen.getByRole('group', { name: 'How much is left' });
+/** All, Low and Out with their counts, the chosen one marked. */
+const levels = () => within(levelRow()).getAllByRole('radio').map((b) => `${b.getAttribute('aria-checked') === 'true' ? '+' : ''}${b.textContent}`);
+const level = (name: RegExp) => within(levelRow()).getByRole('radio', { name });
+/** The other filters that are on; there is no such row while none is. */
+const chips = () => [...document.querySelectorAll('[role="group"][aria-label="Filters"] button')].map((b) => `${b.getAttribute('aria-pressed') === 'true' ? '+' : ''}${b.textContent}`);
 const chip = (name: RegExp) => within(screen.getByRole('group', { name: 'Filters' })).getByRole('button', { name });
 const openFilter = () => fireEvent.click(screen.getByRole('button', { name: /^Filter/ }));
 const sheet = () => screen.getByRole('dialog', { name: 'Filter' });
@@ -85,8 +98,10 @@ const filterName = () => document.querySelector('.lh-filter')?.getAttribute('ari
 beforeEach(() => {
   localStorage.clear();
   closed = 0;
-  listStock.mockResolvedValue(rows);
-  listStockAllBranches.mockImplementation(() => Promise.resolve(everywhere()));
+  low = [];
+  out = [];
+  answer(rows);
+  listStockAllBranches.mockImplementation((q: { level?: string }) => Promise.resolve(q.level === undefined ? everywhere() : { ...everywhere(), items: everywhere().items.filter((i) => atLevel(q.level).includes(i.product_id ?? '')) }));
   waitingStocktakes.mockResolvedValue([]);
   stockSummary.mockResolvedValue({ group_by: 'category', levels: ['category'], currency: 'UGX', has_more: false, items: [{ key: 'c1', label: 'Test Cables', items_count: 2 }] } as unknown as StockSummary);
   vi.stubGlobal('matchMedia', (media: string) => ({ matches: media === '(max-width: 719px)', media, addEventListener: () => undefined, removeEventListener: () => undefined }));
@@ -101,16 +116,18 @@ afterEach(() => {
 });
 
 describe('the header of My stock on a phone', () => {
-  it('has one search that counts the items, and the two filters used most', async () => {
+  it('has one search that counts the items, and how many are low and out', async () => {
     show();
     const box = screen.getByRole('searchbox', { name: 'Search by name, code, barcode or category' });
     await waitFor(() => expect(box.getAttribute('placeholder')).toBe('Search 2 items'));
     expect(screen.getAllByRole('searchbox')).toHaveLength(1);
-    expect(chips()).toEqual(['Low stock', 'Out of stock']);
+    // Issue #1512: one choice among All, Low and Out, each with how many it holds.
+    await waitFor(() => expect(levels()).toEqual(['+All 2', 'Low 0', 'Out 0']));
+    expect(chips()).toEqual([]);
     expect(screen.getByRole('button', { name: 'Filter' })).toBeTruthy();
     // The checkboxes, the switches and the category row wait in the sheet.
     expect(screen.queryByRole('checkbox')).toBeNull();
-    expect(screen.queryByRole('radio')).toBeNull();
+    expect(screen.getAllByRole('radio')).toHaveLength(3);
     // The title is in sight, as on every page (issue #1505).
     expect(screen.getByRole('heading', { level: 1, name: 'My stock' }).className).toBe('');
   });
@@ -122,18 +139,52 @@ describe('the header of My stock on a phone', () => {
     expect(await screen.findByText('This list is not on this phone yet. It shows when you are online.')).toBeTruthy();
   });
 
-  it('turns Low stock on and off by its chip, and says on Filter that one is on', async () => {
+  it('shows the low or the finished items by their chip, whose count is the rows it shows, and asks the server nothing more', async () => {
+    low = ['p1', 'p2'];
+    out = ['p2'];
     show();
-    fireEvent.click(chip(/^Low stock/));
-    await waitFor(() => expect(last(listStock).level).toBe('low'));
-    expect(chips()).toEqual(['+Low stock', 'Out of stock']);
+    await waitFor(() => expect(levels()).toEqual(['+All 2', 'Low 2', 'Out 1']));
+    const asked = listStock.mock.calls.length;
+    fireEvent.click(level(/^Out/));
+    expect(screen.queryByText('Test cable 2.5mm')).toBeNull();
+    expect(screen.getByText('Test bulb 9W')).toBeTruthy();
+    expect(levels()).toEqual(['All 2', 'Low 2', '+Out 1']);
     expect(filterName()).toBe('Filter, 1 on');
-    fireEvent.click(chip(/^Out of stock/));
-    await waitFor(() => expect(last(listStock).level).toBe('out'));
-    expect(chips()).toEqual(['Low stock', '+Out of stock']);
-    fireEvent.click(chip(/^Out of stock/));
-    await waitFor(() => expect(last(listStock).level).toBeUndefined());
+    fireEvent.click(level(/^Low/));
+    expect(document.querySelectorAll('.stock-row')).toHaveLength(2);
+    fireEvent.click(level(/^All/));
     expect(filterName()).toBe('Filter');
+    expect(listStock.mock.calls).toHaveLength(asked);
+  });
+
+  it('counts within what is searched, and keeps the chip that was chosen', async () => {
+    low = ['p1', 'p2'];
+    show();
+    await waitFor(() => expect(levels()).toEqual(['+All 2', 'Low 2', 'Out 0']));
+    fireEvent.click(level(/^Low/));
+    listStock.mockImplementation((q: { level?: string }) => Promise.resolve(q.level === 'out' ? [] : q.level === 'low' ? rows : rows.slice(0, 1)));
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'cable' } });
+    await waitFor(() => expect(levels()).toEqual(['All 1', '+Low 1', 'Out 0']));
+  });
+
+  it('works by the chips with no internet, from what the phone keeps', async () => {
+    out = ['p2'];
+    show();
+    await waitFor(() => expect(levels()).toEqual(['+All 2', 'Low 0', 'Out 1']));
+    onlineManager.setOnline(false);
+    fireEvent.click(level(/^Out/));
+    expect(await screen.findByText('Test bulb 9W')).toBeTruthy();
+    expect(screen.queryByText('Test cable 2.5mm')).toBeNull();
+  });
+
+  it('says so when the low items could not be read, never that there are none', async () => {
+    listStock.mockImplementation((q: { level?: string }) => (q.level === undefined ? Promise.resolve(rows) : Promise.reject(new Error('Test failure'))));
+    show();
+    await screen.findByText('Test bulb 9W');
+    expect(levels()).toEqual(['+All 2', 'Low', 'Out']);
+    fireEvent.click(level(/^Low/));
+    await waitFor(() => expect(document.querySelector('[role="alert"]')).toBeTruthy());
+    expect(screen.queryByText('No items found.')).toBeNull();
   });
 
   it('keeps every filter in the sheet, each one that is on a chip that takes it off', async () => {
@@ -143,27 +194,27 @@ describe('the header of My stock on a phone', () => {
     fireEvent.click(await within(sheet()).findByRole('button', { name: /^Test Cables/ }));
     fireEvent.click(within(sheet()).getByRole('checkbox', { name: 'Show only negative stock' }));
     fireEvent.click(within(sheet()).getByRole('checkbox', { name: 'Show inactive items' }));
-    await waitFor(() => expect(last(listStock)).toMatchObject({ categoryId: 'c1', negativeOnly: true, includeInactive: true }));
+    await waitFor(() => expect(lastList()).toMatchObject({ categoryId: 'c1', negativeOnly: true, includeInactive: true }));
     expect(filterName()).toBe('Filter, 3 on');
     fireEvent.click(await within(sheet()).findByRole('button', { name: 'Show 2 items' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(chips()).toEqual(['+Test Cables 2', '+Negative only', '+With inactive', 'Low stock', 'Out of stock']);
+    expect(chips()).toEqual(['+Test Cables', '+Negative only', '+With inactive']);
     fireEvent.click(chip(/^Test Cables/));
     fireEvent.click(chip(/^Negative only/));
     fireEvent.click(chip(/^With inactive/));
-    await waitFor(() => expect(last(listStock)).toMatchObject({ categoryId: '', negativeOnly: false, includeInactive: false }));
-    expect(chips()).toEqual(['Low stock', 'Out of stock']);
+    await waitFor(() => expect(lastList()).toMatchObject({ categoryId: '', negativeOnly: false, includeInactive: false }));
+    expect(chips()).toEqual([]);
   });
 
   it('clears them all at once from the sheet', async () => {
     show();
-    fireEvent.click(chip(/^Low stock/));
+    fireEvent.click(level(/^Low/));
     openFilter();
     fireEvent.click(within(sheet()).getByRole('checkbox', { name: 'Show only negative stock' }));
     fireEvent.click(within(sheet()).getByRole('button', { name: 'Clear all' }));
     await waitFor(() => expect(filterName()).toBe('Filter'));
     expect(within(sheet()).queryByRole('button', { name: 'Clear all' })).toBeNull();
-    expect(last(listStock)).toMatchObject({ negativeOnly: false });
+    expect(lastList()).toMatchObject({ negativeOnly: false });
   });
 
   it('gives the focus back to Filter when the sheet closes', async () => {
@@ -203,7 +254,8 @@ describe('the header of My stock on a phone', () => {
     expect(document.querySelector('.sw-said')?.textContent).toBe('1 item has no buying price, so you paid more than this.');
     expect([...document.querySelectorAll('.lh-heads .ps-headings > span')].map((h) => h.textContent)).toEqual(['Worth, UGX', 'You paid', 'Sells for']);
     expect(document.querySelector('.sw-title')).toBeNull();
-    expect(chips()).toEqual(['Low stock', 'Out of stock']);
+    // Grouped, no list of items is on screen to count.
+    expect(levels()).toEqual(['+All', 'Low', 'Out']);
     expect(filterName()).toBe('Filter');
     await way(/^Item by item/);
     expect(await screen.findByText('Test bulb 9W')).toBeTruthy();
@@ -243,7 +295,7 @@ describe('the header of My stock on a phone', () => {
     show();
     await way(/^By category/);
     await screen.findByRole('list', { name: 'Categories' });
-    fireEvent.click(chip(/^Low stock/));
+    fireEvent.click(level(/^Low/));
     expect(document.querySelector('.lh-filter-count')).toBeNull();
     expect(screen.queryByRole('button', { name: /^Search the/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Export' }));
@@ -254,21 +306,11 @@ describe('the header of My stock on a phone', () => {
     expect(within(files).getAllByRole('button').map((b) => b.textContent)).toEqual(['', 'XLSExcel To work with the numbers', 'PDFPDF To print or send']);
   });
 
-  it('counts on the category chip the lines shown, not the whole category', async () => {
-    show();
-    await screen.findByText('Test bulb 9W');
-    openFilter();
-    listStock.mockResolvedValue(rows.slice(0, 1));
-    fireEvent.click(await within(sheet()).findByRole('button', { name: /^Test Cables/ }));
-    fireEvent.click(await within(sheet()).findByRole('button', { name: 'Show 1 item' }));
-    await waitFor(() => expect(chips()[0]).toBe('+Test Cables 1'));
-  });
-
   it('goes to the top of the list and says how many items are left once a filter is chosen', async () => {
     show();
     await screen.findByText('Test bulb 9W');
     const top = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
-    listStock.mockResolvedValue(rows.slice(0, 1));
+    answer(rows.slice(0, 1));
     openFilter();
     fireEvent.click(within(sheet()).getByRole('checkbox', { name: 'Show only negative stock' }));
     expect(top).toHaveBeenCalledWith(0, 0);
@@ -282,20 +324,21 @@ describe('the header of My stock on a phone', () => {
     const at = (branch: string) => <QueryClientProvider client={client}><StaffContext.Provider value={{ me: admin, branch }}><StockPage /></StaffContext.Provider></QueryClientProvider>;
     const { rerender } = render(at(hq));
     await screen.findByText('Test bulb 9W');
-    let answer: (r: StockRow[]) => void = () => undefined;
-    listStock.mockImplementation(() => new Promise((done) => { answer = done; }));
+    let send: (r: StockRow[]) => void = () => undefined;
+    listStock.mockImplementation((q: { level?: string }) => (q.level === undefined ? new Promise((done) => { send = done; }) : Promise.resolve([])));
     rerender(at(admin.branches?.[1]?.id ?? ''));
     expect(screen.queryByText('Test bulb 9W')).toBeNull();
     expect(document.querySelector('.lh-where')?.textContent).toBe('Test Branch B (BR2)');
     expect(screen.getByText('Loading stock')).toBeTruthy();
-    await act(async () => answer(rows.slice(0, 1)));
+    await act(async () => send(rows.slice(0, 1)));
     expect(await screen.findByText('Test cable 2.5mm')).toBeTruthy();
   });
 
-  it('says how many items a search found', async () => {
+  it('says how many items a search found, on All', async () => {
     show();
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'cable' } });
-    expect(await screen.findByText('2 found')).toBeTruthy();
+    await waitFor(() => expect(levels()[0]).toBe('+All 2'));
+    await waitFor(() => expect([...document.querySelectorAll('.lh-search [role="status"]')].map((s) => s.textContent).join(' ')).toMatch(/2/));
   });
 });
 
@@ -303,22 +346,35 @@ describe('the lines of My stock on a phone', () => {
   it('opens a line onto its category, its item and Change, for someone who may change it', async () => {
     show();
     const line = await screen.findByRole('button', { name: /Test bulb 9W/ });
-    expect(line.textContent).toContain('Stock is below zero');
-    expect(line.textContent).toContain('UGX 4,000');
+    expect(line.textContent).toContain('Below zero');
+    expect(line.textContent).toContain('Buy UGX 4,000, sell UGX 6,000');
     fireEvent.click(line);
     const item = line.closest('li') as HTMLElement;
     expect(within(item).getByText('Test Lighting')).toBeTruthy();
     expect(within(item).getByRole('link', { name: 'Open Test bulb 9W' }).getAttribute('href')).toBe('/staff/retail/items/p2');
-    expect(within(item).getByRole('button', { name: 'Change: Test bulb 9W' })).toBeTruthy();
+    // Change is the first thing in the opened row, as near as before.
+    expect(within(item).getAllByRole('button')[1]).toBe(within(item).getByRole('button', { name: 'Change: Test bulb 9W' }));
+  });
+
+  it('puts a word in colour only on an item that is low, finished or below zero', async () => {
+    const more = [['p3', '3.000'], ['p4', '0.000'], ['p5', '0.000'], ['p6', '9.000']].map(([id, qty]) => ({ ...rows[0], product_id: id, code: id, description: `Test item ${id}`, qty }) as StockRow);
+    low = ['p3'];
+    out = ['p2', 'p4'];
+    answer([...rows, ...more]);
+    show();
+    await waitFor(() => expect(levels()).toEqual(['+All 6', 'Low 1', 'Out 2']));
+    const said = [...document.querySelectorAll('.stock-row .list-row-end')].map((e) => [e.querySelector('.badge')?.className.replace('badge badge-', '') ?? '', e.querySelector('.badge, .list-row-tag')?.textContent ?? '']);
+    // An item the shop never held is not finished: it says None yet, in grey.
+    expect(said).toEqual([['', ''], ['danger', 'Below zero'], ['warning', 'Low'], ['danger', 'Out of stock'], ['', 'None yet'], ['', '']]);
   });
 
   it('shows a seller no buying price, no Change, no value and no counts to approve', async () => {
-    listStock.mockResolvedValue(rows.map(({ cost_minor: _cost, ...r }) => r));
+    answer(rows.map(({ cost_minor: _cost, ...r }) => r));
     show(sales);
     const line = await screen.findByRole('button', { name: /Test cable/ });
     fireEvent.click(line);
-    expect(document.querySelector('.lh-heads')?.textContent).not.toContain('Buying price');
-    expect(document.querySelector('.ps-list')?.textContent).not.toContain('Buying price');
+    expect(document.querySelector('.ps-list')?.textContent).toContain('Sell UGX 230,000 a roll');
+    expect(document.querySelector('.ps-list')?.textContent).not.toMatch(/buy/i);
     expect(screen.queryByRole('button', { name: /^Change: / })).toBeNull();
     openFilter();
     expect(within(sheet()).queryByRole('checkbox', { name: 'Show value' })).toBeNull();
@@ -326,11 +382,13 @@ describe('the lines of My stock on a phone', () => {
     expect(waitingStocktakes).not.toHaveBeenCalled();
   });
 
-  it('shows a storekeeper the quantity alone, with no empty price column', async () => {
-    listStock.mockResolvedValue(rows.map(({ cost_minor: _cost, sell_minor: _sell, ...r }) => r));
+  it('shows a storekeeper the quantity alone, and where it belongs in place of a price', async () => {
+    answer(rows.map(({ cost_minor: _cost, sell_minor: _sell, ...r }) => r));
     show({ ...sales, permissions: ['retail.stock.read'] } as Me);
-    await screen.findByRole('button', { name: /Test cable/ });
-    expect([...document.querySelectorAll('.lh-heads .ps-headings > span')].map((h) => h.textContent)).toEqual(['In stock']);
+    const line = await screen.findByRole('button', { name: /Test cable/ });
+    expect(line.textContent).toContain('4 rolls');
+    expect(line.querySelector('.ps-note')?.textContent).toBe('Test Cables');
+    expect(document.querySelector('.ps-list')?.textContent).not.toMatch(/buy|sell|UGX/i);
   });
 });
 
@@ -347,10 +405,10 @@ describe('every shop, on a phone', () => {
   it('says stock in closed shops is left out, and brings it in by the chip', async () => {
     closed = 2;
     show(admin, ALL_BRANCHES);
-    await waitFor(() => expect(chips()).toEqual(['Low stock', 'Out of stock', '2 closed shops hidden']));
+    await waitFor(() => expect(chips()).toEqual(['2 closed shops hidden']));
     fireEvent.click(chip(/closed shops hidden/));
-    await waitFor(() => expect(last(listStockAllBranches).includeClosed).toBe(true));
-    expect(chips()).toEqual(['+With closed shops', 'Low stock', 'Out of stock']);
+    await waitFor(() => expect(lastList(listStockAllBranches).includeClosed).toBe(true));
+    expect(chips()).toEqual(['+With closed shops']);
   });
 
   it('names over the headings the shop the figures are of', async () => {

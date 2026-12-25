@@ -28,7 +28,7 @@ const pageWidth = (page: Page) => page.evaluate(() => document.documentElement.s
 
 async function cards(page: Page) {
   return page.evaluate(() =>
-    [...document.querySelectorAll<HTMLElement>('[data-testid="item-here"], [data-testid="item-move"]')].map((card) => {
+    [...document.querySelectorAll<HTMLElement>('[data-testid="item-here"] .key-figure, [data-testid="item-move"] > .stock-row')].map((card) => {
       const box = card.getBoundingClientRect();
       const style = getComputedStyle(card);
       return {
@@ -89,10 +89,10 @@ describe.each([1, 2])('The item page at 412px, font scale %i', (font) => {
 });
 
 // Issue #1472: the shop in use first, the others on a line each; and Change, whose four things and Save stand on one screen.
-it.each([[360, 760], [412, 915]])('shows the shop in use large and the others on one line each, with Change above them, at %i by %i', async (width, height) => {
+it.each([[360, 760], [412, 915]])('shows the shop in use large and the others on one line each, with Change in the bar at the foot, at %i by %i', async (width, height) => {
   const page = await browser.newPage({ viewport: { width, height }, hasTouch: true, isMobile: true });
   await openLayout(page, 'layout/item-page.html?', page.getByTestId('item-here'));
-  const here = await page.locator('.item-here-qty').evaluate((q) => ({ text: q.textContent, size: Number.parseFloat(getComputedStyle(q).fontSize) }));
+  const here = await page.locator('.key-figure-value').evaluate((q) => ({ text: q.textContent, size: Number.parseFloat(getComputedStyle(q).fontSize) }));
   expect(here.text).toBe('1234560 pieces');
   expect(here.size).toBeGreaterThanOrEqual(28);
   expect(await page.getByTestId('item-shop').allTextContents()).toEqual(['Test Back Store7.5 pieces', 'Test Old Kiosk (closed)-1 piece, below zero']);
@@ -100,6 +100,18 @@ it.each([[360, 760], [412, 915]])('shows the shop in use large and the others on
   const total = await page.getByTestId('item-total').boundingBox();
   expect((total?.y ?? Infinity) + (total?.height ?? 0), 'the total is on the first screen').toBeLessThanOrEqual(height);
   expect(await pageWidth(page)).toBeLessThanOrEqual(width);
+  // Issue #1512: the one main button is in the bar, on the first screen before any scroll.
+  const change = await page.locator('.action-bar .rt-primary').boundingBox();
+  expect(change?.height ?? 0).toBeGreaterThanOrEqual(47.5);
+  expect((change?.y ?? Infinity) + (change?.height ?? 0)).toBeLessThanOrEqual(height);
+  await page.close();
+});
+
+it.each([[320, 640, 2], [390, 844, 1], [1366, 768, 1], [1920, 1080, 1]])('keeps the figure, the shops and the movements inside the page at %i by %i, text %i times', async (width, height, font) => {
+  const page = await browser.newPage({ viewport: { width, height }, ...(width < 720 ? { hasTouch: true, isMobile: true } : {}) });
+  await openLayout(page, `layout/item-page.html?font=${font}`, page.getByTestId('item-here'));
+  expect(await pageWidth(page)).toBeLessThanOrEqual(width);
+  for (const card of await cards(page)) expect(card.over, 'nothing past the card').toEqual([]);
   await page.close();
 });
 

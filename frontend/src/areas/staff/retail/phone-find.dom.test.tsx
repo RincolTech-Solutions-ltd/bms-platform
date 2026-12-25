@@ -42,7 +42,7 @@ vi.mock('../../../api/retail', async (original) => {
     ...real,
     retail: {
       ...real.retail,
-      listStock: (q: unknown) => { listStock(q); return Promise.resolve(stockRows); },
+      listStock: (q: unknown) => { listStock(q); return Promise.resolve((q as { level?: string }).level === undefined ? stockRows : []); },
       listCatalogue: (q: unknown) => { listCatalogue(q); return Promise.resolve({ items: catalogue }); },
       getProduct: (id: string) => getProduct(id),
       findByBarcode: (code: string) => findByBarcode(code),
@@ -77,6 +77,8 @@ function phoneWidth(phone: boolean) {
 
 const LABEL = 'Search by name, code, barcode or category';
 const chip = (name: string) => within(screen.getByRole('group', { name: 'Categories' })).getByRole('button', { name: new RegExp(`^${name}( |$)`) });
+/** What My stock last asked for its rows: the two lists that say what is low and out (issue #1512) are asked after them. */
+const lastList = () => listStock.mock.calls.map((c) => c[0] as Record<string, unknown>).filter((q) => q.level === undefined).at(-1) as Record<string, unknown>;
 const lastQuery = (fn: ReturnType<typeof vi.fn>) => fn.mock.calls.at(-1)?.[0] as Record<string, unknown>;
 const type = (text: string) => fireEvent.change(screen.getByLabelText(LABEL), { target: { value: text } });
 
@@ -110,7 +112,7 @@ describe('My stock', () => {
     expect(chip('All').textContent).toBe('All');
     expect(chip('Test Cables').textContent).toBe('Test Cables 2');
     fireEvent.click(chip('Test Cables'));
-    await waitFor(() => expect(lastQuery(listStock).categoryId).toBe('c1'));
+    await waitFor(() => expect(lastList().categoryId).toBe('c1'));
     expect(chip('Test Cables').getAttribute('aria-pressed')).toBe('true');
     expect(localStorage.getItem('bms.findChip.stock')).toBe('c1');
     // Items keeps its own chip.
@@ -120,9 +122,9 @@ describe('My stock', () => {
     listStock.mockReset();
     show(<StockPage />);
     await waitFor(() => expect(chip('Test Cables').getAttribute('aria-pressed')).toBe('true'));
-    expect(lastQuery(listStock).categoryId).toBe('c1');
+    expect(lastList().categoryId).toBe('c1');
     fireEvent.click(chip('All'));
-    await waitFor(() => expect(lastQuery(listStock).categoryId).toBe(''));
+    await waitFor(() => expect(lastList().categoryId).toBe(''));
     expect(localStorage.getItem('bms.findChip.stock')).toBeNull();
   });
 
@@ -131,7 +133,7 @@ describe('My stock', () => {
     show(<StockPage />);
     await waitFor(() => expect(chip('Test Cables')).toBeTruthy());
     expect(chip('All').getAttribute('aria-pressed')).toBe('true');
-    await waitFor(() => expect(lastQuery(listStock).categoryId).toBe(''));
+    await waitFor(() => expect(lastList().categoryId).toBe(''));
     expect(listStock.mock.calls.map((c) => (c[0] as { categoryId?: string }).categoryId)).not.toContain('gone');
     expect(localStorage.getItem('bms.findChip.stock')).toBeNull();
   });
@@ -143,7 +145,7 @@ describe('My stock', () => {
     try {
       show(<StockPage />);
       await waitFor(() => expect(listStock).toHaveBeenCalled());
-      expect(lastQuery(listStock).categoryId).toBe('');
+      expect(lastList().categoryId).toBe('');
     } finally {
       categoriesFail.on = false;
     }
@@ -169,7 +171,7 @@ describe('My stock', () => {
     expect(screen.queryByText(/Add it/)).toBeNull();
     stockRows = [{ product_id: 'p2', code: 'LG-0001', description: 'Test bulb 9W', category: 'Test Lighting', unit: 'pc', qty: '3.000', sell_minor: 6000 }];
     fireEvent.click(screen.getByRole('button', { name: 'Search all categories' }));
-    await waitFor(() => expect(lastQuery(listStock)).toMatchObject({ query: 'LG-0001', categoryId: '', includeInactive: true }));
+    await waitFor(() => expect(lastList()).toMatchObject({ query: 'LG-0001', categoryId: '', includeInactive: true }));
     expect(await screen.findByText('Test bulb 9W')).toBeTruthy();
   });
 
@@ -181,7 +183,7 @@ describe('My stock', () => {
     ];
     show(<StockPage />);
     type('6001234567890');
-    await waitFor(() => expect(lastQuery(listStock).query).toBe('CB-0001'));
+    await waitFor(() => expect(lastList().query).toBe('CB-0001'));
     await waitFor(() => expect(screen.queryByText('Test cable 10mm')).toBeNull());
     expect(screen.getByText('Test cable 2.5mm')).toBeTruthy();
   });
@@ -192,7 +194,7 @@ describe('My stock', () => {
     type('bulb');
     expect(await screen.findByText('No item called "bulb".')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Add bulb' }).getAttribute('href')).toBe('/staff/retail/quick-add?name=bulb');
-    expect(lastQuery(listStock).query).toBe('bulb');
+    expect(lastList().query).toBe('bulb');
     const none = screen.getByText('No item called "bulb".').parentElement as HTMLElement;
     fireEvent.click(within(none).getByRole('button', { name: 'Clear search' }));
     await waitFor(() => expect(screen.queryByText('No item called "bulb".')).toBeNull());
@@ -208,7 +210,7 @@ describe('My stock', () => {
     expect(screen.queryByRole('link', { name: 'Add bulb' })).toBeNull();
     stockRows = [{ product_id: 'p2', code: 'LG-0001', description: 'Test bulb 9W', category: 'Test Lighting', unit: 'pc', qty: '3.000', sell_minor: 6000 }];
     fireEvent.click(screen.getByRole('button', { name: 'Search all categories' }));
-    await waitFor(() => expect(lastQuery(listStock)).toMatchObject({ query: 'bulb', categoryId: '' }));
+    await waitFor(() => expect(lastList()).toMatchObject({ query: 'bulb', categoryId: '' }));
     expect(await screen.findByText('Test bulb 9W')).toBeTruthy();
     expect(chip('All').getAttribute('aria-pressed')).toBe('true');
   });
@@ -222,7 +224,7 @@ describe('My stock', () => {
     expect(screen.queryByRole('link', { name: 'Add bulb' })).toBeNull();
     stockRows = [{ product_id: 'p2', code: 'LG-0001', description: 'Test bulb 9W', category: 'Test Lighting', unit: 'pc', qty: '3.000', sell_minor: 6000 }];
     fireEvent.click(screen.getByRole('button', { name: 'Search all categories' }));
-    await waitFor(() => expect(lastQuery(listStock)).toMatchObject({ query: 'bulb', categoryId: '', level: undefined, negativeOnly: false, includeInactive: true }));
+    await waitFor(() => expect(lastList()).toMatchObject({ query: 'bulb', categoryId: '', level: undefined, negativeOnly: false, includeInactive: true }));
     expect(await screen.findByText('Test bulb 9W')).toBeTruthy();
     expect(screen.getByRole('radio', { name: 'All items' }).getAttribute('aria-checked')).toBe('true');
   });
@@ -231,7 +233,7 @@ describe('My stock', () => {
     findByBarcode.mockResolvedValue({ product: { id: 'p1', code: 'CB-0001', description: 'Test cable 2.5mm' } });
     show(<StockPage />);
     type('6001234567890');
-    await waitFor(() => expect(lastQuery(listStock).query).toBe('CB-0001'));
+    await waitFor(() => expect(lastList().query).toBe('CB-0001'));
     expect(findByBarcode).toHaveBeenCalledWith('6001234567890');
     expect(await screen.findByText('Test cable 2.5mm')).toBeTruthy();
   });
@@ -249,7 +251,7 @@ describe('My stock', () => {
     phoneWidth(true);
     show(<StockPage />);
     const line = (await screen.findByText('Test cable 2.5mm')).closest('li') as HTMLElement;
-    expect(line.textContent).toContain('In stock 4 rolls');
+    expect(line.textContent).toContain('4 rolls');
     // The category filter stands for the groups.
     expect(screen.queryByRole('checkbox', { name: 'Group by category' })).toBeNull();
   });
@@ -279,9 +281,8 @@ describe('Items', () => {
     show(<ProductsPage />);
     const row = await screen.findByRole('button', { name: /Test cable 2\.5mm/ });
     expect(row.textContent).toContain('2 cartons and 3 pieces');
-    expect(row.textContent).toContain('Category Test Cables');
-    expect(row.textContent).toContain('In stock 27 pieces');
-    expect(row.textContent).toContain('Selling price UGX 4,500');
+    expect(row.textContent).toContain('Test Cables. Sell UGX 4,500');
+    expect(row.textContent).toContain('27 pieces');
     expect(screen.queryByRole('button', { name: 'Edit Test cable 2.5mm' })).toBeNull();
     fireEvent.click(row);
     await waitFor(() => expect(getProduct).toHaveBeenCalledWith('p1'));

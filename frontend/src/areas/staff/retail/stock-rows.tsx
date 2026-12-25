@@ -9,7 +9,7 @@ import { allBranchesKey } from './stock-elsewhere';
 import { money } from './ui';
 import { qtyWords, unitWord } from './units-state';
 
-// An item as one row (issue #1512, ADR-232): its name, one grey line with its prices, how many there are at the right and, only when
+// An item as one row (issue #1512, ADR-235): its name, one grey line with its prices, how many there are at the right and, only when
 // it is low or finished, a word in colour under that. My stock draws it on a phone; the word is also on My stock's table and on Items.
 //
 // Which items are low or finished is the server's to say (ADR-077, ADR-203): the two lists it answers for `stock_level`, the same the
@@ -53,8 +53,9 @@ export function stockWord({ id, qty, shops }: Pick<PriceLine, 'id' | 'qty' | 'sh
   if (shops?.some((s) => milliOf(s.qty) < 0)) return { words: 'Below zero in a shop', tone: 'danger' };
   if (out?.has(id)) return { words: 'Out of stock', tone: 'danger' };
   if (low?.has(id)) return { words: shops && shops.length > 1 ? 'Low in a shop' : 'Low', tone: 'warning' };
-  // An item no shop ever had is not finished (ADR-077).
-  return out && milliOf(qty) === 0 ? { words: 'None yet' } : null;
+  if (milliOf(qty) !== 0) return null;
+  // An item no shop ever had is not finished (ADR-077). Until the server's list is here a 0 is said plainly, with no colour.
+  return { words: out ? 'None yet' : 'Out of stock' };
 }
 
 /** The word under a quantity: a tint and words when it is low or finished, else plain grey. */

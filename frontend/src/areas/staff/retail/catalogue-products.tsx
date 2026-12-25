@@ -36,11 +36,12 @@ import { Star } from './purchasing-ui';
 import { ADD_NEEDS_COST, PRICES_AND_PACKS, UNITS, canUse, capabilityOn, holds, holdsAt, mayAddItems, mayAddPacks } from './permissions';
 import { NewItemPackages, UsualLevel, answeredPieces, forSmallest, newPackageRow, packErrorOf, packageAsUnit, oneOf, packsToSend, piecePriceOf, rowPieces, rowProblem, withPackages, type PackageRow, type UsualAnswer } from './new-item-packs';
 import { StockMinimumEditor } from './stock-minimum';
+import { useStockLevels } from './stock-rows';
 import { ItemElsewhere } from './stock-elsewhere';
 import { UnitPicker } from './unit-picker';
 import { GroupControls, GroupedCards, useCategoryGroups } from './category-groups';
 import { CategoryPicker } from './category-picker';
-import { CategoryChips, FindBar, ItemHeadings, ItemLines, NoItem, onlyMatch, useChosenChip, useFindTerm } from './phone-find';
+import { CategoryChips, FindBar, ItemLines, NoItem, onlyMatch, useChosenChip, useFindTerm } from './phone-find';
 import { chipsOf } from './phone-find-state';
 import { Folded } from '../../../app/ui/Folded';
 import { ListChips, ListFilter, ListHeader, type ListChip } from '../../../app/ui/ListHeader';
@@ -885,6 +886,8 @@ export function ProductList({ onEdit, onPrice, onAdd, added }: { onEdit: (id: st
     ? [listed.find((p) => p.id === added.id) ?? added, ...listed.filter((p) => p.id !== added.id)]
     : listed;
   const columns = { stock: stockAt !== '', price: items.some((p) => p.sell_minor !== undefined) };
+  // Which are low or finished, as My stock has them, read after the list and only where a row says its stock.
+  const { levels } = useStockLevels({ branchId: stockAt, includeInactive: false, includeClosed: false }, phone && stockAt !== '' && page.data !== undefined);
   const canPrice = (me.permissions ?? []).includes(PRICE);
   const g = useCategoryGroups({ screen: 'items', items, categoryOf: (p) => p.category, resetKey: [query, categoryId, shownUnit, activeFilter].join('|'), searching: query !== '', pending: page.isPlaceholderData });
   const card = (p: Product) => <ProductCard key={p.id} product={p} showCost={profit} canPrice={canPrice} onEdit={() => onEdit(p.id ?? '')} onPrice={() => onPrice(p.id ?? '')} extra={<><ScreenLink screen="stock" to="/staff/retail/stock" search={p.id ? { item: p.id } : undefined} label={`See the stock of ${p.description}`}>Stock</ScreenLink> <ItemPageLink productId={p.id} name={p.description} /></>} />;
@@ -938,7 +941,6 @@ export function ProductList({ onEdit, onPrice, onAdd, added }: { onEdit: (id: st
         chips={<ListChips chips={chips} found={search.term !== '' && counted !== undefined ? `${counted} found` : undefined} />}
         tools={<ReportToolsSlot />}
         where={<ShopNow name={all ? allOf(placesWord(me)) : branchName} />}
-        heads={items.length > 0 && <ItemHeadings columns={columns} />}
       />
       {exporting}
     </>
@@ -998,7 +1000,7 @@ export function ProductList({ onEdit, onPrice, onAdd, added }: { onEdit: (id: st
       <div data-tour="product-list">
         <SearchResults fetching={finding}>
           {phone ? (
-            items.length > 0 && <ItemLines items={items} columns={columns} onOpen={onEdit} />
+            items.length > 0 && <ItemLines items={items} columns={columns} levels={levels} onOpen={onEdit} />
           ) : (
             <>
               {items.length > 0 && <GroupControls state={g} paged={page.hasNextPage} />}
