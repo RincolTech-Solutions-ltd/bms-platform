@@ -18,10 +18,10 @@ describe('filterItems', () => {
     expect(filterItems(items, '   ', texts)).toEqual(items);
   });
 
-  it('matches words in any order, on the name and on the code', () => {
+  it('matches words in any order on the name, and the whole code', () => {
     expect(filterItems(items, 'warm bulb', texts).map((i) => i.code)).toEqual(['TST-0001']);
     expect(filterItems(items, 'bulb warm', texts).map((i) => i.code)).toEqual(['TST-0001']);
-    expect(filterItems(items, '9w tst', texts).map((i) => i.code)).toEqual(['TST-0001']);
+    expect(filterItems(items, '9w test', texts).map((i) => i.code)).toEqual(['TST-0001']);
     expect(filterItems(items, 'glw-0004', texts).map((i) => i.name)).toEqual(['Warm Glow Strip']);
   });
 
@@ -39,6 +39,11 @@ describe('filterItems', () => {
     expect(filterItems(items, 'tst-0002', texts).map((i) => i.code)).toEqual(['TST-0002']);
   });
 
+  it('puts the item whose code is the whole typed text above every name match', () => {
+    const coded: Item[] = [{ name: 'Test Tst-0001 Holder', code: 'TST-0009' }, ...items];
+    expect(filterItems(coded, 'TST-0001', texts).map((i) => i.code)).toEqual(['TST-0001', 'TST-0009']);
+  });
+
   it('filters 5,000 items in a few milliseconds a key', () => {
     const many: Item[] = Array.from({ length: 5000 }, (_, i) => ({ name: `Test item number ${i} blue`, code: `TST-${String(i).padStart(4, '0')}` }));
     filterItems(many, 'warm up', texts);
@@ -46,6 +51,51 @@ describe('filterItems', () => {
     for (const typed of ['t', 'te', 'tes', 'test', 'test b', 'test bl', 'test blue 49']) filterItems(many, typed, texts);
     expect((performance.now() - start) / 7).toBeLessThan(25);
     expect(filterItems(many, 'blue 4999', texts)).toHaveLength(1);
+  });
+});
+
+// Issue #1544: a typed word matches only the start of a word of the name, never letters inside a word, and the code only whole.
+// Fabricated items.
+describe('filterItems word start', () => {
+  const blender: Item = { name: 'Saachi Blender', code: 'BLN-0007' };
+  const battery: Item = { name: 'PLUTO AA', code: 'b3' };
+  const remote: Item = { name: 'LG Remote', code: 'AA13' };
+  const triple: Item = { name: 'Testa Cell (AAA) 4-pack', code: 'TST-0201' };
+  const list = [blender, battery, remote, triple];
+
+  it('finds a word by its start, not letters inside a word or in the code', () => {
+    expect(filterItems(list, 'aa', texts)).toEqual([battery, triple]);
+    expect(filterItems([blender], 'aa', texts)).toEqual([]);
+    expect(filterItems([remote], 'aa', texts)).toEqual([]);
+    expect(filterItems([remote], 'aa1', texts)).toEqual([]);
+    expect(filterItems([remote], 'mote', texts)).toEqual([]);
+  });
+
+  it('starts a word after punctuation', () => {
+    expect(filterItems(list, 'aaa', texts)).toEqual([triple]);
+    expect(filterItems(list, 'pack', texts)).toEqual([triple]);
+    expect(filterItems(list, '4-pa', texts)).toEqual([triple]);
+  });
+
+  it('finds an item by its whole code, at the top', () => {
+    expect(filterItems(list, 'aa13', texts)).toEqual([remote]);
+    expect(filterItems([...list, { name: 'Test Aa13 Cover', code: 'TST-0202' }], 'AA13', texts)[0]).toBe(remote);
+    expect(filterItems(list, 'BLN-0007', texts)).toEqual([blender]);
+    expect(filterItems(list, 'bln', texts)).toEqual([]);
+  });
+
+  it('takes words in any order, case and accents folded', () => {
+    expect(filterItems(list, 'remote lg', texts)).toEqual([remote]);
+    expect(filterItems(list, 'LG REM', texts)).toEqual([remote]);
+    expect(filterItems([{ name: 'Test Crème Pot', code: 'TST-0203' }], 'CREM', texts)).toHaveLength(1);
+    expect(filterItems([{ name: 'Test Crème Pot', code: 'TST-0203' }], 'reme', texts)).toEqual([]);
+  });
+
+  it('finds an extra text (a category) by the start of its words', () => {
+    const three = (i: Item) => [i.name, i.code, 'Test Kitchen-Ware'];
+    const fresh = { ...blender }; // its own object: the folded texts are kept per object
+    expect(filterItems([fresh], 'ware', three)).toEqual([fresh]);
+    expect(filterItems([fresh], 'itchen', three)).toEqual([]);
   });
 });
 
@@ -70,6 +120,14 @@ describe('filterItems with other names', () => {
 
   it('finds nothing by other names when none are passed', () => {
     expect(filterItems([{ ...cover }], 'kifuba', own)).toEqual([]);
+  });
+
+  it('matches other names by the start of a word only (issue #1544)', () => {
+    expect(filterItems(list, 'fuba', own, others)).toEqual([]);
+    expect(filterItems(list, 'kif', own, others)).toEqual([cover]);
+    expect(otherNameMatched(own(cover), cover.others, 'fuba')).toBeNull();
+    expect(otherNameMatched(own(cover), cover.others, 'KIF')).toBe('Test Kifuba');
+    expect(otherNameMatched(own(cover), cover.others, 'tst-0103')).toBeNull();
   });
 
   it('names the other name only when the own texts do not explain the match', () => {
