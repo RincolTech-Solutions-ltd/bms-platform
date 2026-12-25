@@ -209,7 +209,7 @@ export const PAY_CHOICES: { value: PayChoice; label: string; short: string }[] =
   { value: 'bank', label: 'Bank, all of it', short: 'Bank' },
   { value: 'part', label: 'Part now, the rest later', short: 'Part now' },
   { value: 'credit', label: 'All later (credit), fee paid now', short: 'Credit' },
-  { value: 'account', label: 'On the customer account, delivery fee too', short: 'On account' },
+  { value: 'account', label: 'On account, delivery fee too', short: 'On account' },
 ];
 
 /** The payment choices an order offers: the account, fee included, only for a credit buyer on the list. */

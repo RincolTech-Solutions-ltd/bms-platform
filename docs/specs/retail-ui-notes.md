@@ -1009,7 +1009,7 @@ screen: dup"), so a void always has a full reason.
 - **Edit this sale** (issue #1010, ADR-044 decision 7; `EditSaleAction` and `EditSaleFormView` in `edit-sale.tsx`, rules in `edit-sale-state.ts`),
   on an opened completed sale, above Delete this sale, for a holder of `retail.sale.void` and `retail.sale.create` at the sale's branch (the
   owner and the administrators). It shows a note instead of the button for an imported sale, a written-off sale and a credit sale that has had a
-  payment. The form lists each line with its Quantity and Selling price (the pack the line was sold in, when it has one), Paid by (not for a credit
+  payment. The form lists each line with its Quantity and Selling price (the pack the line was sold in, when it has one), How is it paid? (not for a credit
   sale), and Why is it being changed? (at least five characters, required). A review line reads "Total was X, will be Y (up Z). Dated 3 Dec 2026; the
   money is recorded today, 4 Dec 2026, in today's takings and deleted sales; that day's totals stay as they were." Two Hints say, in plain words, what an edit may change (price, quantity, how it was paid), that the
   sale keeps its date so that day shows the right sales and profit, that the money is recorded today, in today's takings and deleted sales, while the totals of the day it was sold stay as they were (there is no separate corrections line), and what is refused (a
@@ -1518,7 +1518,7 @@ own: the order is copied from the chat, so the form asks for the phone first and
   search (with the shop's stock) and the sale's line cards (packs, a changed price); the place (empty: collects at the shop), the day, the fee
   and notes; the totals. Saving keeps the items aside; the draft and its Idempotency-Key survive a reload.
 - **Delivered**: How is it paid?, in one row since issue #1507 with the full words of the way chosen on a line under it: Cash, all of it; Mobile money, all of it; Bank, all of it; Part now, the rest later (the amount, at least
-  the fee, and how it was paid); All later (credit), fee paid now; and, for a credit buyer on the list, On the customer account, delivery
+  the fee, and how it was paid); All later (credit), fee paid now; and, for a credit buyer on the list, On account, delivery
   fee too (an optional amount paid now for the items). The figures show what is paid now and what goes on credit. Offered only to whoever
   may sell at the order's shop. The success line names the sale. A fee left on the account shows on the order with a Save: the fee is paid
   form.

@@ -18,10 +18,17 @@ How it was paid. A person who learned Sell had to learn it again on every other 
 2. **One wording.** "How is it paid?" everywhere. Only another question has its own words: how money goes back (Repay by, How is it paid
    back?, How did it go back?), the part paid now at a delivery, and Paid from on an expense, which asks which pocket the money leaves.
 3. **The ways stay each form's own.** Which ways a form offers, which is chosen first and what is sent to the server do not change. A
-   long way shows its short name (Credit, MTN, Airtel) and keeps the full one for a screen reader; a delivery says the full words of the
-   way chosen on a line under the row.
-4. **Guarded.** The design guard refuses a select or radios of ways to pay outside the part. Filters of a list (Paid by on All sales) are
+   long way shows its short name (Credit, MTN, Airtel) and keeps the full one for a screen reader; the full name holds the short one, so
+   a person who speaks what they read is understood. A delivery says the full words of the way chosen on a line under the row.
+4. **Guarded.** The design guard refuses a select or radios of ways to pay outside the part, named so or drawn from a list of ways. Filters of a list (Paid by on All sales) are
    not this question and stay as they are.
+5. **The arrow keys choose.** Left, right, up and down choose the way they land on and pass over one that cannot be chosen, as the radios
+   they replace did (`arrowsChoose` on `Segmented`). Every other `Segmented` keeps arrows that only move, and Space or Enter to choose:
+   many of them open a report, change the address or empty part of a form, which passing over an option must not do.
+6. **A form's date is the date shown.** The date row beside the payment follows the shop's day (`useBusinessToday`): in a form left open
+   past midnight the day it was opened on reads Yesterday, and that day is what is sent. Where today is sent as no day at all, the form
+   is worked out again at midnight, so it sends the day it shows, with the reason an earlier day asks for. A person who may not choose
+   the day always records today.
 
 ## Consequences
 

@@ -9,7 +9,7 @@ import { PageTitle } from '../../../app/ui/PageFrame';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { HeldNote, useClash } from '../../../app/ui/clash';
 import { ChangedByOther, ChangedMeanwhile, alreadyIn, inWords, isStale, useEditForm } from '../../../app/ui/edit-form';
-import { businessToday, retail, type AccountPayment, type CustomerAccount, type OpenSale, type Statement } from '../../../api/retail';
+import { retail, type AccountPayment, type CustomerAccount, type OpenSale, type Statement } from '../../../api/retail';
 import { branchLabel } from '../../../auth/branch';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { SkeletonList } from '../../../components/states';
@@ -37,6 +37,7 @@ import { ReasonField, reasonToSend, useChangeReasons } from './change-reasons';
 import { Amounts } from '../../../components/Amounts';
 import { DateField } from '../../../app/ui/DateField';
 import { RetailRefused } from '../switched-off';
+import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 
 // One credit buyer's account (customer_accounts capability, ADR-033, issue #196): the limit and the terms, what is owed,
 // payment on account, the payments taken, and the statement. A seller opens it from Credit buyers or Credit control; the
@@ -337,7 +338,7 @@ export function AccountScreen({ customerId, me, branch }: { customerId: string; 
   const queryClient = useQueryClient();
   const { show, toast } = useToast();
   const allowed = canOpenAccount(me);
-  const today = businessToday();
+  const today = useBusinessToday();
   const range = defaultStatementRange();
   const [from, setFrom] = useState(range.from);
   const [to, setTo] = useState(range.to);

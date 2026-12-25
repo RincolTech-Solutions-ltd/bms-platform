@@ -137,7 +137,7 @@ export function Field({ label, hint, error, showError = false, id, control, onBl
         <DateField
           id={fieldId} label={<>{label}{required && <span className="field-star" aria-hidden="true"> *</span>}{optional && <span className="field-optional"> (optional)</span>}</>}
           value={String(input.value ?? '')} min={input.min as string | undefined} max={input.max as string | undefined} required={required} disabled={input.disabled} readOnly={input.readOnly}
-          hint={shown ? undefined : hint} error={shown} onBlur={props.onBlur} onChange={(_, e) => input.onChange?.(e)}
+          hint={shown ? undefined : hint} invalid={props['aria-invalid'] === true} error={shown} onBlur={props.onBlur} onChange={(_, e) => input.onChange?.(e)}
         />
       </div>
     );

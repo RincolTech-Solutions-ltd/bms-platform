@@ -31,13 +31,22 @@ describe.each([360, 412])('Edit this sale at %ipx (#1010)', (width) => {
     for (const selector of ['form[aria-label="Edit this sale"]', '[data-testid="edit-line-1"]', '[data-testid="edit-line-2"]', '[data-testid="edit-sale-review"]']) {
       await inside(page, selector, width);
     }
-    for (const label of ['Quantity', 'Selling price', 'Why is it being changed?', 'Paid by']) {
+    for (const label of ['Quantity', 'Selling price', 'Why is it being changed?']) {
       const fields = page.getByLabel(label, { exact: true });
+      expect(await fields.count(), label).toBeGreaterThan(0);
       for (let i = 0; i < (await fields.count()); i++) {
         const box = await fields.nth(i).boundingBox();
         expect(box && box.x >= 0 && box.x + box.width <= width, label).toBe(true);
         expect(box!.height, label).toBeGreaterThanOrEqual(48);
       }
+    }
+    // How it is paid is one row of choices (issue #1507), each one big enough to tap.
+    const ways = page.getByRole('radiogroup', { name: 'How is it paid?', exact: true }).getByRole('radio');
+    expect(await ways.count(), 'ways to pay').toBe(3);
+    for (const way of await ways.all()) {
+      const box = await way.boundingBox();
+      expect(box && box.x >= 0 && box.x + box.width <= width, 'a way to pay').toBe(true);
+      expect(box!.height, 'a way to pay').toBeGreaterThanOrEqual(48);
     }
     // Issue #1021 point 5, a later review's must-fix 1: line 2's price shows grouped, the same nine-figure stress
     // value sale-money.layout.test.ts checks for the Sell screen, not only that the field's box fits.

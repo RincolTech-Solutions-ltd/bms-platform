@@ -94,6 +94,13 @@
 }
 
 /* In a row that already spaces its children (Correct an item puts Close beside it), the row's gap is the only space. */
+/* A wrong or missing choice has the red edge of a wrong box (forms.css). */
+.segmented[aria-invalid='true'] {
+  outline: 1px solid var(--color-danger);
+  outline-offset: -1px;
+  background: var(--color-danger-tint);
+}
+
 .cluster > .segmented {
   margin: 0;
 }
@@ -1065,6 +1072,13 @@ form > .date-field-day:first-child {
 .date-field-row:focus-within {
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;
+}
+
+/* A wrong day has the red edge of a wrong box (forms.css); its input is unseen, so the row or the box shows it. */
+.date-field-row:has(input[aria-invalid='true']),
+.date-field:not(.date-field-day) > .date-face:has(input[aria-invalid='true']) {
+  border-color: var(--color-danger);
+  background: var(--color-danger-tint);
 }
 
 /* A day that cannot be changed now: a plain line, with no arrow and no hand. */

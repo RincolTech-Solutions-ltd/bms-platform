@@ -44,7 +44,7 @@ describe('words', () => {
     expect(signOffProblem({ ...r, signable: false }, new Set(), '', '', today)).toMatch(/cannot be signed yet/);
     expect(signOffProblem(r, new Set(['counts']), 'A', today, today)).toMatch(/Still to tick: Journals and trial balance/);
     expect(signOffProblem(r, new Set(['counts', 'ledger']), ' ', today, today)).toBe('Type your name.');
-    expect(signOffProblem(r, new Set(['counts', 'ledger']), 'Fabricated Signer', '2026-10-01', today)).toBe("Type today's date, 2 Oct 2026.");
+    expect(signOffProblem(r, new Set(['counts', 'ledger']), 'Fabricated Signer', '2026-10-01', today)).toBe("Choose today's date, 2 Oct 2026.");
     expect(signOffProblem(r, new Set(['counts', 'ledger']), 'Fabricated Signer', today, today)).toBeNull();
   });
 });

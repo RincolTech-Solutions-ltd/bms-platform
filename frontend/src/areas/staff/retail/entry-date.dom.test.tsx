@@ -357,3 +357,43 @@ describe('an amount is wrong only once the person has left the box (issue #1407)
     });
   });
 });
+
+// Issue #1507 (review of #1534): today is sent as no day at all, so a form left open past midnight would be saved on a day its row
+// does not show. Each form is worked out again when the day changes.
+describe('a form left open past midnight', () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  it.each<[string, string, () => ReactElement]>([
+    ['banking', 'banking-date', () => <BankingForm branchId={branch} />],
+    ['withdrawals', 'withdrawal-date', () => <WithdrawalForm branchId={branch} />],
+    ['advances', 'advance-date', () => <AdvanceForm branchId={branch} />],
+    ['repayments', 'repay-date', () => <RepaymentForm branchId={branch} />],
+    ['Buy stock', 'bought-on', () => <RestockForm />],
+    ['Move stock', 'transfer-date', () => <TransferForm fromBranchId={branch} />],
+  ])('%s: the row says Yesterday, and the owner is asked why, as for any earlier day', async (_name, id, form) => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-24T20:59:30Z')); // 23:59:30 at the shop
+    open(owner, form());
+    const said = () => box(id)?.parentElement?.textContent;
+    expect(said()).toBe('Today');
+    expect(screen.queryByText(/^Why an earlier date/)).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(31_000); });
+    expect(said()).toBe('Yesterday');
+    expect((box(id) as HTMLInputElement).value).toBe('2026-12-24');
+    expect(screen.getByText(/^Why an earlier date/)).toBeTruthy();
+  });
+
+  it('a withdrawal is saved on the day shown', async () => {
+    const create = vi.spyOn(retail, 'createWithdrawal');
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    vi.setSystemTime(new Date('2026-12-24T20:59:30Z'));
+    open(owner, <WithdrawalForm branchId={branch} />);
+    type('withdrawal-amount', '5000');
+    await act(async () => { await vi.advanceTimersByTimeAsync(31_000); });
+    type('withdrawal-date-reason', 'Closed after midnight');
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+    fireEvent.click(screen.getByRole('button', { name: /^Save withdrawal/ }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+    expect(create.mock.calls[0]?.[0]).toMatchObject({ business_date: '2026-12-24', date_reason: 'Closed after midnight' });
+  });
+});

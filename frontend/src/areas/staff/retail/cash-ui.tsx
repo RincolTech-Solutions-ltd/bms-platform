@@ -20,6 +20,7 @@ import { BACKDATE, CASHBOOK_VOID, branchesWhere, holds, holdsAt } from './permis
 import { periodTitle } from './sales-grouped-state';
 import { Money, Problem, useBranchName, useBranchView } from './ui';
 import { PageDays } from '../../../app/ui/ReportHead';
+import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 
 // Pieces shared by the cash book screens (ADR-022): a date field that cannot be in the future, the
 // date window of a list or report, the success message, the Void action and the records grouped by
@@ -32,7 +33,7 @@ import { PageDays } from '../../../app/ui/ReportHead';
 export function useEntryDate(branchId: string | null | undefined, chosen: string | undefined, reason: string | undefined, recent = false): EntryDate {
   const { me } = useStaff();
   const reasonsRequired = useChangeReasons();
-  return entryDate(holdsAt(me, BACKDATE, branchId), chosen, reason, businessToday(), recent, reasonsRequired);
+  return entryDate(holdsAt(me, BACKDATE, branchId), chosen, reason, useBusinessToday(), recent, reasonsRequired);
 }
 
 /**
@@ -60,8 +61,8 @@ function dayWord(day: string, today: string): string {
  * which day the entry is for, and what is refused. The app dates the entry today for every other form.
  */
 export function DateField({ id, label, entry, value, reason, onChange, onReason, min, chosen }: { id: string; label: string; entry: EntryDate; value: string; reason: string | undefined; onChange: (value: string) => void; onReason: (value: string) => void; min?: string; chosen?: string }) {
+  const today = useBusinessToday();
   if (!entry.mayChoose) return null;
-  const today = businessToday();
   // Issue #1407: the day is one row, "Today", and the lines about it show once another day is chosen.
   const folded = !entry.earlier && (!chosen || chosen === entry.day);
   const lowest = [min, entry.oldest].filter((m): m is string => m !== undefined).sort().pop();

@@ -33,6 +33,7 @@ import { useOutbox } from '../../../offline/offline-context';
 import { newItemsOf } from '../../../offline/catalogue';
 import { useChangeReasons } from './change-reasons';
 import { Amounts } from '../../../components/Amounts';
+import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 
 // Move stock to another branch (FR-RET-16). The branch chosen at the top of the page is the one the
 // stock leaves; it moves at cost, so nothing is gained or lost. One idempotency key per draft, kept
@@ -77,7 +78,8 @@ export function TransferForm({ fromBranchId, onSaved, prefill }: { fromBranchId:
   const entries = useEntrySave();
   const outbox = useOutbox();
   const reasonsRequired = useChangeReasons();
-  const dated = entryDate(ownersHere, entries.offlineMode ? businessToday() : draft.transferDate, draft.dateReason, businessToday(), false, reasonsRequired);
+  const today = useBusinessToday();
+  const dated = entryDate(ownersHere, entries.offlineMode ? today : draft.transferDate, draft.dateReason, today, false, reasonsRequired);
   const body = { ...buildTransfer(fromBranchId, { ...draft, transferDate: dated.sent?.date ?? '' }), ...dateFields(dated, 'transfer_date') };
   // success-screen: Move stock shows the summary of the move in place of the form, and the toast says it too (#824)
   const save = useMutation({

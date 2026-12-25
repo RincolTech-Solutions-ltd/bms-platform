@@ -1,6 +1,7 @@
-import { useId, type ChangeEvent, type FocusEvent, type ReactNode } from 'react';
+import { useId, useState, type ChangeEvent, type FocusEvent, type ReactNode } from 'react';
 import { businessToday, daysBefore } from '../../api/business-day';
 import { icons } from '../../components/icons';
+import { useBusinessToday } from './useBusinessToday';
 
 // The one date field (issues #988, #989 and #1507, docs/ui-rules.md rule 22): every day a person types is chosen here, and every From
 // and To pair is DateRangeFields, so no screen draws a raw <input type="date"> (the design guard holds it). In a form it is one row,
@@ -12,7 +13,8 @@ import { icons } from '../../components/icons';
 // given by the screen on leave or send, never on each change.
 // Desktop Chrome and Edge open the calendar only from its own icon, which is unseen here, so a click with a mouse or trackpad opens
 // it by showPicker (openPicker). A touch tap is left to the browser, which opens it already. While a day is half typed the browser
-// reports an empty value with badInput set; that is not passed on, so the row keeps its day.
+// reports an empty value with badInput set; that is not passed on, so the row keeps its day, and the input is left as it is, so the
+// parts already typed stay. Left half typed, it goes back to the day the row says. The words follow the day past midnight.
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -60,39 +62,60 @@ export interface DateFieldProps {
   disabled?: boolean;
   /** One quiet line under the row. */
   hint?: ReactNode;
+  /** Marks the day wrong while its words wait, as `Field` does; an `error` marks it too. */
+  invalid?: boolean;
   /** Plain words under the field when the day cannot be used, set by the screen on leave or send. */
   error?: string | null;
   onBlur?: (e: FocusEvent<HTMLInputElement>) => void;
 }
 
-export function DateField({ id, label, value, onChange, min, max, required = false, name, form, face = false, readOnly = false, disabled = false, hint, error, onBlur }: DateFieldProps) {
+export function DateField({ id, label, value, onChange, min, max, required = false, name, form, face = false, readOnly = false, disabled = false, hint, invalid = false, error, onBlur }: DateFieldProps) {
   const own = useId();
   const fieldId = id ?? own;
   const fixed = readOnly || disabled;
+  const today = useBusinessToday();
+  // The day in force while another is half typed. React would write it back over the parts typed so far, so the input is empty to it.
+  const [halfTypedOver, setHalfTypedOver] = useState<string | null>(null);
+  const halfTyped = halfTypedOver === value;
   const described = [hint ? `${fieldId}-hint` : '', error ? `${fieldId}-error` : ''].filter(Boolean).join(' ');
   const box = (
     <div className="date-face">
-      <span className="date-face-text" aria-hidden="true">{face && value !== '' ? showDate(value) : dayWords(value)}</span>
+      <span className="date-face-text" aria-hidden="true">{face && value !== '' ? showDate(value) : dayWords(value, today)}</span>
       {!face && !fixed && icons.chevron}
       <input
         id={fieldId}
         type="date"
         name={name}
         form={form}
-        value={value}
+        value={halfTyped ? '' : value}
         min={min || undefined}
         max={max || undefined}
         readOnly={readOnly}
         disabled={disabled}
         aria-required={required || undefined}
-        aria-invalid={error ? true : undefined}
+        aria-invalid={invalid || error ? true : undefined}
         aria-describedby={described || undefined}
         onChange={(e) => {
-          if (e.target.value === '' && e.target.validity.badInput) return;
+          if (e.target.value === '' && e.target.validity.badInput) {
+            setHalfTypedOver(value);
+            return;
+          }
+          setHalfTypedOver(null);
           onChange(e.target.value, e);
         }}
+        // The last part cleared: the browser says nothing, as the value was empty already, so the row is told here.
+        onKeyUp={(e) => {
+          const input = e.currentTarget;
+          if (!halfTyped || input.value !== '' || input.validity.badInput) return;
+          setHalfTypedOver(null);
+          if (value !== '') onChange('', { ...e, target: input, currentTarget: input } as unknown as ChangeEvent<HTMLInputElement>);
+        }}
         onClick={fixed ? undefined : (e) => openPicker(e.currentTarget)}
-        onBlur={onBlur}
+        onBlur={(e) => {
+          if (e.currentTarget.validity.badInput) e.currentTarget.value = value;
+          setHalfTypedOver(null);
+          onBlur?.(e);
+        }}
       />
     </div>
   );

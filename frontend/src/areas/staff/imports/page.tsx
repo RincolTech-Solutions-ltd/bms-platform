@@ -289,7 +289,7 @@ function ReconciliationScreen({ runId, onBack }: { runId: string; onBack: () => 
             day
             value={date}
             onChange={(e) => setDate(e.target.value)}
-            error={date !== today ? `Type today's date, ${showDate(today)}.` : null}
+            error={date !== today ? `Choose today's date, ${showDate(today)}.` : null}
             showError={tried}
           />
           {tried && problem && <p role="alert" className="field-error">{problem}</p>}

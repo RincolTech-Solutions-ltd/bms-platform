@@ -4,7 +4,8 @@ import { Segmented } from './Segmented';
 // The one payment choice (issue #1507, ADR-231, docs/ui-rules.md rule 11): "How is it paid?" with the ways in one row, one tap each,
 // as Sell asks it, wherever money comes in or goes out. A screen gives its own ways (a purchase has On credit, lending its two mobile
 // money companies) and, where the question is another one (money paid back), its own words; never a select or a list of radios. A long
-// way shows by its short name and keeps the full one for a screen reader.
+// way shows by its short name and keeps the full one for a screen reader, which must hold the short one, so a person who says what
+// they read is understood. The arrow keys choose, as they do in a list of radios.
 
 export const HOW_PAID = 'How is it paid?';
 
@@ -36,7 +37,7 @@ export function HowPaid<T extends string>({ id, label = HOW_PAID, ways, value, o
   value: T | '';
   onChange: (value: T) => void;
   tour?: string;
-  /** Draws the red star of a needed field. */
+  /** Draws the red star of a needed field, and says it to a screen reader. */
   required?: boolean;
   invalid?: boolean;
   /** Nothing right is chosen yet: Save takes the person here (`focusFirstMissing`). */
@@ -50,6 +51,8 @@ export function HowPaid<T extends string>({ id, label = HOW_PAID, ways, value, o
       label={required ? <>{label}<span className="field-star" aria-hidden="true"> *</span></> : label}
       heading
       equal
+      arrowsChoose
+      required={required}
       tour={tour}
       value={value === '' ? null : value}
       onChange={onChange}

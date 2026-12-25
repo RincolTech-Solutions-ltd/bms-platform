@@ -42,6 +42,7 @@ import { RECEIPT_LATER, ReceiptPhotoChoice, bounded, sendReceiptPhotoAfter } fro
 import { useChangeReasons } from './change-reasons';
 import { PricesToCheckNote } from './prices-to-check';
 import { Amounts } from '../../../components/Amounts';
+import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 
 // Restock (FR-RET-06): lines with cost, sell price and a quantity per branch, then the supplier last (issue #1045). Saving sets
 // the product's cost and sell price in the same transaction and leaves a price history row.
@@ -236,7 +237,7 @@ function packSizeOf(l: RestockLine): { pack_size?: string; use_from_now_on?: boo
   return { pack_size: factor, ...(l.fromNowOn && !sameFactor(factor, usual) ? { use_from_now_on: true } : {}) };
 }
 
-/** Paid how (issue #557, D15): the money left the till, a mobile money account or the bank, or the supplier is owed it. */
+/** How is it paid? (issue #557, D15): the money left the till, a mobile money account or the bank, or the supplier is owed it. */
 export const METHODS: PaidWay<PurchasePayment>[] = [...MONEY_WAYS, { value: 'credit', label: `${WORDS.onCredit} (owed to the supplier)`, short: WORDS.onCredit }];
 
 /** What a saved purchase does to the prices: at the top of the form on a laptop, over Save on a phone. */
@@ -332,7 +333,8 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
   // phone dates it and no date box shows, so a draft's earlier day never holds the save (second review of #839).
   const entries = useEntrySave();
   const reasonsRequired = useChangeReasons();
-  const dated = entryDate(into.every((b) => holdsAt(me, BACKDATE, b)) && holdsAt(me, BACKDATE, undefined), entries.offlineMode ? businessToday() : purchasedOn, draft.dateReason, businessToday(), false, reasonsRequired);
+  const today = useBusinessToday();
+  const dated = entryDate(into.every((b) => holdsAt(me, BACKDATE, b)) && holdsAt(me, BACKDATE, undefined), entries.offlineMode ? today : purchasedOn, draft.dateReason, today, false, reasonsRequired);
   // Issue #819: the optional receipt photo goes after the delivery is saved and said, never holding the form, and never with one
   // kept on the phone; it is cleared on every save, so it never goes with the next delivery.
   const [receipt, setReceipt] = useState<File | null>(null);

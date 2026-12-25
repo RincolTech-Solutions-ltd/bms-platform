@@ -20,8 +20,8 @@ import { BusyButton } from '../../../app/ui/BusyButton';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { FieldsNeededNote } from '../../../app/ui/Field';
 import { WORDS } from '../../../app/glossary';
-import { businessToday } from '../../../api/retail';
 import { Amounts } from '../../../components/Amounts';
+import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 
 // The supplier payment form (ADR-033, issue #198; no capability needed since issue #557): choose the supplier and the branch that
 // pays, how it is paid, the amount and the day it was paid (today or before; it pays only what was owed on that day). By default the payment clears the oldest first (an invoice or a credit restock, by its due date). Choosing
@@ -58,7 +58,7 @@ export function PaymentFormView({ form, suppliers, branches, items, owed, loadin
   const problem = paymentProblem(form, items, owed);
   const left = remainingMinor(form);
   const phone = useIsPhone();
-  const today = businessToday();
+  const today = useBusinessToday();
   const leftBox = useLeftBox(form.amount.trim() !== '');
   // No amount, or more than the supplier is owed: the first press of Save goes to it.
   const paid = paymentAmount(form);
@@ -156,6 +156,8 @@ export function SupplierPaymentNewPage() {
   }, [wanted, setDraft]);
   const suppliers = useSuppliers(draft.supplierId);
   const open = useQuery({ queryKey: ['retail', 'supplier-open-items', draft.supplierId], queryFn: () => retail.supplierOpenItems(draft.supplierId), enabled: draft.supplierId !== '' });
+  // An untouched day is today, also past midnight, so what is owed is read again for it.
+  useBusinessToday();
   // A payment dated earlier pays only what was bought on or before that day (issue #557).
   const items = draft.supplierId !== '' && open.data?.items ? owedOn(open.data.items, paidOnOf(draft)) : undefined;
   const owed = items?.reduce((sum, i) => sum + (i.open_minor ?? 0), 0);

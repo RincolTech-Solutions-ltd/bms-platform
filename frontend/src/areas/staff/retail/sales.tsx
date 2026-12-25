@@ -53,6 +53,7 @@ import { Segmented } from '../../../app/ui/Segmented';
 import { MARGIN_SORTS, type MarginSort } from './sales-margin-state';
 import { showQty } from './maths';
 import { Amounts } from '../../../components/Amounts';
+import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 
 // Credit sales and All sales (#145): the lists the pilot's app has, 'Credit sales' and the sales
 // history, read from the sales list API in the branch chosen at the top of the page (every branch the
@@ -292,6 +293,7 @@ export function OpenSale({ id, onClose, page = false, titled = page, leave }: {
 }) {
   const nameOf = useBranchName();
   const { me } = useStaff();
+  const today = useBusinessToday();
   const saleKey = ['retail', 'sale', id];
   const sale = useQuery({ queryKey: saleKey, queryFn: () => retail.getSale(id) });
   const saleHash = useQueryClient().getQueryCache().find({ queryKey: saleKey, exact: true })?.queryHash ?? hashKey(saleKey);
@@ -320,8 +322,8 @@ export function OpenSale({ id, onClose, page = false, titled = page, leave }: {
         !noCopy && <Problem error={shownError(sale)} />
       )}
       {sale.data && (
-        <SaleDetail sale={sale.data} today={businessToday()} branchName={nameOf(sale.data.branch_id)} titled={titled}>
-          {live && <PaySaleAction sale={sale.data} today={businessToday()} />}
+        <SaleDetail sale={sale.data} today={today} branchName={nameOf(sale.data.branch_id)} titled={titled}>
+          {live && <PaySaleAction sale={sale.data} today={today} />}
           {live && <ShareReceipt sale={sale.data} folded second={sale.data.status === 'completed' && (sale.data.balance_minor ?? 0) > 0} />}
         </SaleDetail>
       )}
