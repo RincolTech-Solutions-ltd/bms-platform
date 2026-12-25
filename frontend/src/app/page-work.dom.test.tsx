@@ -3,6 +3,8 @@ import { createMemoryHistory } from '@tanstack/react-router';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { followPages, pageHasWork, pageSaved, watchPageWork } from './page-work';
+import { DateField } from './ui/DateField';
+import { HowPaid, MONEY_WAYS } from './ui/HowPaid';
 import { PeriodButton } from './ui/ReportHead';
 import { setUnsavedWork } from './unsaved-work';
 
@@ -82,6 +84,17 @@ describe('work on the page', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Yesterday' }));
     typeIn('From', '2026-01-05');
     expect(pageHasWork()).toBe(false);
+  });
+
+  it('is a date and how it is paid in a form (issue #1507)', () => {
+    render(<form><DateField label="Date" value="2026-12-25" onChange={() => {}} /><HowPaid ways={MONEY_WAYS} value="cash" onChange={() => {}} /></form>);
+    typeIn('Date', '2026-12-24');
+    expect(pageHasWork()).toBe(true);
+    history.push('/staff/other');
+    history.back();
+    expect(pageHasWork()).toBe(false);
+    fireEvent.click(screen.getByRole('radio', { name: 'Bank' }));
+    expect(pageHasWork()).toBe(true);
   });
 
   it('a choice in a sheet is work when a form opened the sheet, and still is once the sheet closed', () => {
