@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react';
 import type { CollateralDetail, CollateralItem } from '../../../api/collateral';
 import { asFormError, openInNewTab, unknownOutcome } from '../../../api/lending-forms';
 import { useCollateralApi } from '../../../api/lending-context';
+import { showDate } from '../../../app/ui/DateField';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { useStaff } from '../context';
 import { Problem } from '../retail/ui';
