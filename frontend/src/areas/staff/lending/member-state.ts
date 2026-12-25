@@ -340,3 +340,32 @@ export function mendMember(raw: unknown): MemberDraft | null {
     occupation: text('occupation'), monthlyIncome: text('monthlyIncome'), confirmedNotDuplicate: false,
   };
 }
+
+/**
+ * The one main button of a member's page (issue #1514): take a payment on a running loan, else what stops the member from going on
+ * (their details to check, or something missing), else the application already begun, else a new one. `wait` while the loans are not
+ * read yet and this person could take a payment, so no other button stands where the payment's will be.
+ */
+export type MemberStep = 'wait' | 'pay' | 'check' | 'complete' | 'application' | 'apply' | 'none';
+
+export function memberStep(s: {
+  /** Whether the loans are read; `none` for a person who may not read them, `unread` when they could not be. */
+  loans: 'reading' | 'known' | 'unread' | 'none';
+  /** This person may record payments at all, whether or not a loan is running. */
+  couldPay: boolean;
+  mayPay: boolean;
+  mayCheck: boolean;
+  /** Something is missing, or was refused, that this person can put right. */
+  toComplete: boolean;
+  begun: boolean;
+  mayApply: boolean;
+}): MemberStep {
+  // The list alone is enough to take a payment; the sum is only shown.
+  if (s.mayPay) return 'pay';
+  if (s.loans === 'reading' && s.couldPay) return 'wait';
+  if (s.mayCheck) return 'check';
+  if (s.toComplete) return 'complete';
+  // What could not be read is no reason to start another loan.
+  if (s.loans !== 'known') return 'none';
+  return s.begun ? 'application' : s.mayApply ? 'apply' : 'none';
+}
