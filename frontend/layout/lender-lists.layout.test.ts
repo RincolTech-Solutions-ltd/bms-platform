@@ -41,6 +41,22 @@ describe.each([
     // The page's name stands over the list since issue #1505. On the smallest phone the bar of the
     // main button takes a row or two (issue #1506): Savings and Investments have none, and a pledge or a long name is a taller row.
     expect(first.items, `whole rows, heights ${first.heights.join(' ')}, under ${first.fixed}px`).toBeGreaterThanOrEqual(width === 360 ? LEAST_AT_360[page] ?? 7 : 7);
+    // What the bar of the main button costs (issue #1506): it is no taller than its button and 8px on each side of it, and the rows
+    // it takes are the ones that stood between its top and the tabs.
+    const cost = await p.evaluate(() => {
+      const top = (e: Element | null) => e?.getBoundingClientRect().top ?? 0;
+      const height = (e: Element | null) => e?.getBoundingClientRect().height ?? 0;
+      const rows = [...document.querySelectorAll('.ps-line')].map((r) => r.getBoundingClientRect()).filter((r) => r.height > 0);
+      const tabs = top(document.querySelector('.tab-bar'));
+      const bar = document.querySelector('main .action-bar');
+      return {
+        bar: height(bar), button: height(bar?.querySelector('.rt-primary') ?? null), tabBar: height(document.querySelector('.tab-bar')), tabs,
+        barTop: bar ? top(bar) : tabs, firstRow: rows[0]?.top ?? 0, heights: rows.slice(0, 9).map((r) => Math.round(r.height)), overTabs: rows.filter((r) => r.bottom <= tabs + 1).length,
+        ends: rows.slice(0, 9).map((r) => Math.round(r.bottom)), room: parseFloat(getComputedStyle(document.querySelector('.app-shell') as Element).paddingBottom),
+      };
+    });
+    console.info(`${page} at ${width}, the bar: ${JSON.stringify(cost)}`);
+    expect(cost.bar, 'the bar is its button and 8px over and under it').toBeLessThanOrEqual(cost.button === 0 ? 0 : cost.button + 18);
     const broken = await p.locator('.ll-amount').evaluateAll((all) => all.filter((a) => a.getClientRects().length > 1).map((a) => a.textContent));
     expect(broken, 'amounts over two lines').toEqual([]);
     await scrollTo(p, 1200);
