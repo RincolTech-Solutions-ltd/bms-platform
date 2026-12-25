@@ -198,12 +198,18 @@ describe('a payment form opened from a list and left open past midnight', () => 
     expect(await saveIt()).toBe(tomorrow);
   });
 
-  it.each(lists)('%s: any other credit sale says Yesterday, and takes the new day when it is chosen', async (_name, list) => {
+  // Issue #1551: nobody chose the day before, so the form does not stay on it.
+  it.each(lists)('%s: any other credit sale follows to the new day too, when nobody chose one', async (_name, list) => {
     await openForm(list, false);
-    expect([day().parentElement?.textContent, day().value, day().max]).toEqual(['Yesterday', today, tomorrow]);
-    fireEvent.change(day(), { target: { value: tomorrow } });
-    expect(day().parentElement?.textContent).toBe('Today');
+    expect([day().parentElement?.textContent, day().value, day().max, day().readOnly]).toEqual(['Today', tomorrow, tomorrow, false]);
     expect(screen.queryByText('The date cannot be in the future.')).toBeNull();
     expect(await saveIt()).toBe(tomorrow);
+  });
+
+  it.each(lists)('%s: any other credit sale can still be dated the day before', async (_name, list) => {
+    await openForm(list, false);
+    fireEvent.change(day(), { target: { value: today } });
+    expect(day().parentElement?.textContent).toBe('Yesterday');
+    expect(await saveIt()).toBe(today);
   });
 });
