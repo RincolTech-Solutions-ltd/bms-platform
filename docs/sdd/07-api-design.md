@@ -188,6 +188,12 @@ kernel's one matcher:
   only with the same text. A cursor from another text, from a list without a search text, or the reverse, is 400
   `malformed_request` ("restart the list"). Change the text, restart the list.
 - A blank text is no search. Matching and paging never change the response shape.
+- **Items have their own rule (issue #1548).** `/retail/products`, `/retail/stock`, `/retail/stock/all-branches`,
+  `/retail/stock/summary` and `/retail/price-lists/{id}/items` match as the phone's own item list does: each typed word only at the
+  start of a word of the name, the category or another name (a price list: the name), never inside a word and never in the code; the
+  whole code always, first; the start of a code only when the text has a digit or a dash. The order is the whole code, names that
+  start with the first word, other matches of the item's own name or category, the start of a code, then items found only by another
+  name. The first 12 different words count, compared without case and accents; the rest is ignored.
 
 ## 7.7 Errors
 

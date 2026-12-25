@@ -1,5 +1,6 @@
 import type { Me } from '../api/client';
 import type { Customer, Product, SaleRequest } from '../api/retail';
+import { filterItems } from '../app/ui/itemFilter';
 import { qtyString } from '../areas/staff/retail/maths';
 import { branchesWhere, sellingBranches } from '../areas/staff/retail/permissions';
 import { baseQtyMilli, chosenPack } from '../areas/staff/retail/units-state';
@@ -97,17 +98,10 @@ export function serverIso(date: string | null | undefined): string | undefined {
   return Number.isNaN(at) ? undefined : new Date(at).toISOString();
 }
 
-/** The items of a branch matching the words, as the server's search does: code, name, category or an other name (#1286), any case. */
+/** The items of a branch found by the one item search (`filterItems`, issue #1548), the server's rule too: name, category, other names, code. */
 export function searchCatalogue(catalogue: Catalogue | null, branchId: string, term: string, limit = 50): Product[] {
   const rows = catalogue?.products[branchId] ?? [];
-  const words = term.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  if (words.length === 0) return rows.slice(0, limit);
-  return rows
-    .filter((p) => {
-      const text = `${p.code ?? ''} ${p.description ?? ''} ${p.category ?? ''} ${(p.also_called ?? []).join(' ')}`.toLowerCase();
-      return words.every((w) => text.includes(w));
-    })
-    .slice(0, limit);
+  return filterItems(rows, term, (p) => [p.description ?? '', p.code ?? '', p.category ?? ''], (p) => p.also_called).slice(0, limit);
 }
 
 /**

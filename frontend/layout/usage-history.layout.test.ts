@@ -84,7 +84,7 @@ describe.each([1, 2])('Past usage and damage at 412px, font scale %i', (font) =>
 
   it('keeps the page inside the phone with the item list open on long names', async () => {
     const page = await open(font);
-    await page.getByLabel('Item (type part of its name or code)').fill('Test');
+    await page.getByLabel('Item (start of a word in its name, or its code)').fill('Test');
     await page.locator('#usage-history-item').waitFor();
     expect(await pageWidth(page), 'page width').toBeLessThanOrEqual(WIDTH);
     const select = await page.locator('#usage-history-item').boundingBox();

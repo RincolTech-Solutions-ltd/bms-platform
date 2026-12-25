@@ -162,9 +162,9 @@ class PriceListRepository {
                 .optional();
     }
 
-    /** What an item search matches (ADR-039): the product's code and description. */
+    /** What an item search matches (ADR-039): the product's code and description, by the item rule (issue #1548). */
     static final Search.Fields ITEM_SEARCH =
-            Search.Fields.of().names("p.description").codes("p.code");
+            Search.Fields.of().names("p.description").codes("p.code").wordStart();
 
     /**
      * By product description, then id, or by match rank and then description when {@code query} is given; ended

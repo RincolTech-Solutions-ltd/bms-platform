@@ -2275,6 +2275,16 @@ route: My details is a sheet, and the Users page gains one action. The server ke
   stays once, in its name place. Plain letters never match part of a code. Last come items found only by another name (#1286, same
   rule, and the "Also called" line follows it, not shown when the code explains the match). DataPicker's second line
   is a description, matched by word start like the name. Tests: `itemFilter.test.ts`, `item-screen-all.dom.test.tsx`.
+- **One item search on both sides (issue #1548, ADR-039 decision 10).** The server's item search follows the same rule, so it no
+  longer matters whether the phone or the server answers: a text the phone's list does not find is confirmed by the server with the
+  same rule ("rake" finds no brake pads, "CBL" lists no cables by code), and a laptop's pickers, Items, Stock, Stock by location and
+  the prices of a price list answer the same. On a laptop Count stock and the offline sale, which look in the list they hold, use
+  `filterItems` too. The first 12 different words count on both sides, the rest is
+  ignored. The last digits of a code alone ("0007") no longer find BLN-0007: type the start of the code, the whole code, or scan it.
+  The boxes, tours and help say "the start of a word in the name, or the code". A few characters still differ (ADR-039 decision 10).
+  Inside a rank the server keeps code order and the phone name order. The search box over the rows of a sales or
+  stock report keeps finding any part of a row's title, since its rows are shops, days and people as well as items. Tests:
+  `itemFilter.cases.json`, run by `itemFilter.cases.test.ts` and by `ItemSearchCasesIT` in the database.
 - **Full item names in every search (issue #1068, ADR-156, FR-UXN-16).** An item search row never cuts the name: the name and code
   wrap onto as many lines as they need and the row grows to fit, so "... Sunbird Flex Coil - Black" and "... - Yellow Green" read
   apart. The phone's windowed list measures each drawn row and lays the window out from those heights, so a two line name never
