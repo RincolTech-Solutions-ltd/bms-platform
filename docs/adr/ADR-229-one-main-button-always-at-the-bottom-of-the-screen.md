@@ -30,7 +30,8 @@ screen. A person had to look for the one thing the page is for, in a new place o
 ## Consequences
 
 - The main button is in the same place on every page, and nobody scrolls to save.
-- A list on a phone has a bar of one row over the tabs where a circle floated; its first screen shows about one row less, and nothing lies
-  over the last row.
+- A list on a phone has a bar of one row over the tabs where a circle floated; its first screen shows a row or two less, and nothing lies
+  over the last row. On a phone of 360 by 760 that is 6 whole rows on Items, Customers who owe and Members, and 5 on Loans and Collateral,
+  where ADR-216 and ADR-219 asked for 7 (6 on Collateral since ADR-227). At 412 by 915 all of them still show 7 or more.
 - A person who knew the + reads the name of the button now. The page tours that pointed at it say so and show once more.
 - A new page puts its button in `ActionBar`. A second bar on a page is seen at once: neither is held to the bottom of the screen.

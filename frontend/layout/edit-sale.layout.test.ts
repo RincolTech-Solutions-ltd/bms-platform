@@ -42,10 +42,11 @@ describe.each([360, 412])('Edit this sale at %ipx (#1010)', (width) => {
     // Issue #1021 point 5, a later review's must-fix 1: line 2's price shows grouped, the same nine-figure stress
     // value sale-money.layout.test.ts checks for the Sell screen, not only that the field's box fits.
     expect(await page.getByLabel('Selling price', { exact: true }).nth(1).inputValue()).toBe('123,456,700');
-    for (const name of ['Save the corrected sale', 'Keep the sale as it is']) {
-      const box = await page.getByRole('button', { name, exact: true }).boundingBox();
-      expect(box && box.x >= 0 && box.x + box.width <= width, name).toBe(true);
-      expect(box!.height, name).toBeGreaterThanOrEqual(48);
+    // The main button carries the new total after its words (issue #1506).
+    for (const name of [/^Save the corrected sale/, /^Keep the sale as it is$/]) {
+      const box = await page.getByRole('button', { name }).boundingBox();
+      expect(box && box.x >= 0 && box.x + box.width <= width, String(name)).toBe(true);
+      expect(box!.height, String(name)).toBeGreaterThanOrEqual(48);
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth), 'page width').toBeLessThanOrEqual(width);
     await page.close();
