@@ -740,6 +740,10 @@ back to what opened it.
     or the saved item, never from a sum made in the browser. A price that is not known is said in words with a way to ask again, never
     drawn as another price, and the total with it is left out. A choice from a list the shop makes itself is a `PickOne`: up to three in
     sight, more in a sheet. The total of a form with a stuck save button is on that button, once; a live line says it to a screen reader.
+    Buy stock, Move stock and Usage follow it (issue #1508, ADR-233): class `sale-form`, `LinesTitle` over the lines, one `.line-cards` card
+    with a `LineHead` on each line (`areas/staff/retail/entry-lines.tsx`), and `FoldedRows` with Clear last. Every item search says the price
+    and what the branch holds, and never a stock the person may not see: a blind counter reads the price alone. How an item is packed is
+    asked before its price, its stock and the payment, and the question names boxes, cartons and rolls.
 
 ## One page frame (issue #1505)
 

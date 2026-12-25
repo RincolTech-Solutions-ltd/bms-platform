@@ -675,6 +675,29 @@ describe('the app number on the count sheet', () => {
     expect(appWords(1_500, 2_000)).toBe('0.5 fewer than the app');
   });
 
+  // Issue #1508: the search is Sell's, but what the app holds stays hidden from whoever counts blind, an item that is out included.
+  it('says the price in the search to everyone, and the stock only to whoever sees the app number', async () => {
+    const box = async () => {
+      const boxes = await screen.findAllByRole('combobox', { name: 'Find an item by name, code or category' });
+      fireEvent.change(boxes[boxes.length - 1] as HTMLElement, { target: { value: 'Test S' } });
+    };
+    listStock.mockResolvedValue([soap, row('T-1', 'Test Salt', '0.000')]);
+    openAs(blind());
+    await screen.findByText(EMPTY);
+    await box();
+    const salt = await screen.findByRole('option', { name: /^Test Salt/ });
+    expect(salt.textContent).toContain('UGX 1,500');
+    expect(salt.textContent).not.toMatch(/in stock|out of stock|piece/i);
+    expect(screen.getByRole('option', { name: /^Test Soap/ }).textContent).not.toContain('12');
+    cleanup();
+    stocktakeExpected.mockResolvedValue([{ product_id: 'S-1', expected_qty: '12.000' }]);
+    openAs(holder());
+    await screen.findByTestId('count-app-S-1');
+    await box();
+    expect((await screen.findByRole('option', { name: /^Test Soap/ })).textContent).toContain('in stock here: 12 pieces');
+    expect(screen.getByRole('option', { name: /^Test Salt/ }).textContent).toContain('Out of stock');
+  });
+
   it('shows the owner In the app beside each item, then the difference and the two choices once a count differs', async () => {
     listStock.mockResolvedValue([soap, salt]);
     stocktakeExpected.mockResolvedValue([{ product_id: 'S-1', expected_qty: '12.000' }, { product_id: 'T-1', expected_qty: '1.000' }]);

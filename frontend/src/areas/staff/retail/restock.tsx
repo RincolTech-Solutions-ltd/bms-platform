@@ -677,6 +677,15 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
       ) : (
         <p className="visually-hidden" aria-live="polite" data-testid="restock-total">Total cost <Money minor={restockTotal(lines)} /></p>
       )}
+      {/* Issue #1508: what a purchase may need is one row each, as on Sell; the Supplier stays last, right before Save (issue #1045). */}
+      <FoldedRows label="More about this purchase">
+        <FoldedRow label="Receipt photo" forced={photoRefused} value={entries.offlineMode ? 'Needs the internet' : receipt ? 'Added' : 'None'}>
+          <ReceiptPhotoChoice id="restock-receipt" file={receipt} onChange={setReceipt} onRefused={setPhotoRefused} />
+        </FoldedRow>
+        {lines.length > 0 && !save.isPending && (
+          <ListRow title="Clear this purchase" tone="danger" chevron={false} onClick={() => { discard(); setReceipt(null); setPhotoRefused(false); setTried(false); setLeftLines(new Set()); save.reset(); }} />
+        )}
+      </FoldedRows>
       <div data-tour="restock-supplier">
       {/* Issue #1045: the supplier comes last, after the items, just before Save; it is asked for only once Save is pressed.
           Issue #1049 (ADR-138): it is the shared data picker, every supplier A to Z, typed filters, "+ Add a supplier" last. */}
@@ -735,15 +744,6 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
         )}
       />
       </div>
-      {/* Issue #1508: what a purchase may need is one row each, as on Sell. */}
-      <FoldedRows label="More about this purchase">
-        <FoldedRow label="Receipt photo" forced={photoRefused} value={entries.offlineMode ? 'Needs the internet' : receipt ? 'Added' : 'None'}>
-          <ReceiptPhotoChoice id="restock-receipt" file={receipt} onChange={setReceipt} onRefused={setPhotoRefused} />
-        </FoldedRow>
-        {lines.length > 0 && !save.isPending && (
-          <ListRow title="Clear this purchase" tone="danger" chevron={false} onClick={() => { discard(); setReceipt(null); setPhotoRefused(false); setTried(false); setLeftLines(new Set()); save.reset(); }} />
-        )}
-      </FoldedRows>
       {/* What saving does to the prices, never cut: on a phone right over Save (issue #1407). */}
       {phone && <Hint full>{pricesChange('above')}</Hint>}
       <Problem error={save.error} />

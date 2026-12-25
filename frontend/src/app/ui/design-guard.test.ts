@@ -691,7 +691,6 @@ const ADD_IN_PLACE_EXEMPT: Record<string, string> = {
   'areas/staff/retail/catalogue-barcodes.tsx packs': ITEM_PACK,
   'areas/staff/retail/goods-receive.tsx line.packs': ITEM_PACK,
   'areas/staff/retail/purchase-order-form.tsx line.packs': ITEM_PACK,
-  'areas/staff/retail/restock.tsx packs': ITEM_PACK,
   'areas/staff/retail/unit-usual-pack.tsx choices': 'It holds sits in the Usual pack sheet of the Units page, so a second sheet is not opened over it; with no unit to hold it adds one in place',
   'areas/staff/retail/new-item-packs.tsx choices': 'the levels of the ladder being typed on this form (issue #699), whose packages are added right above it',
   'areas/staff/retail/price-lists.tsx units': "the item's own unit and its packs, not the list of units; a pack is added on the item's page",
@@ -1119,7 +1118,6 @@ export const PICKER_ALLOWLIST: Record<string, string> = {
   'areas/staff/retail/transfer.tsx select destinations': 'branches',
   'areas/staff/lending/member-form.tsx SelectField allowed.map((b) => ({ value: b.id ?? \'\', label: branchLabel(': 'branches',
   // Area 3, packs and units of an item.
-  'areas/staff/retail/restock.tsx select packs': 'packs',
   'areas/staff/retail/goods-receive.tsx select line.packs': 'packs',
   'areas/staff/retail/purchase-order-form.tsx select line.packs': 'packs',
   'areas/staff/retail/catalogue-barcodes.tsx select packs': 'packs',

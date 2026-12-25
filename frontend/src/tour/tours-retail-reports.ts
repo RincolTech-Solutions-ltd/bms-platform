@@ -68,16 +68,18 @@ export const usagePage: Tour = {
   id: 'page-usage',
   // Version 2 words the Add the items step for the picker that lists items only while you type (issue #534).
   // Version 3 adds the link to Past usage and damage (issue #145).
-  version: 3,
+  // Version 4 adds the items before the reason, adds Scan here and names the button for what it records (issue #1508).
+  version: 4,
   audience: (me) => held(me, USAGE),
   autoStart: false,
   page: '/staff/retail/usage',
   steps: [
     retail({ id: 'past', target: 'usage-past', needs: [STOCK_READ], optional: true, title: 'What was used before', body: 'Tap Past usage and damage to see what was used or damaged, by day, branch and item.' }),
     retail({ id: 'kind', target: 'usage-kind', title: 'What happened', body: 'Choose Used in the shop, or Damaged or lost.' }),
+    retail({ id: 'search', target: 'usage-search', title: 'Add the items', body: 'Type part of the name or code, and tap the item in the list under the box. It says the price and what is left. Then set the quantity for each item.' }),
+    retail({ id: 'scan', target: 'scan-bar', title: 'Scan here', body: 'Or scan each item: with the barcode button in the search on a phone, or in the Scan box. A second scan adds one more.' }),
     retail({ id: 'reason', target: 'usage-reason', title: 'Say why', body: 'Type a short reason. It is kept with the record.' }),
-    retail({ id: 'search', target: 'usage-search', title: 'Add the items', body: 'Type part of the name or code, and tap the item in the list under the box. Then type the quantity for each item.' }),
-    retail({ id: 'save', target: 'usage-save', title: 'Save', body: 'Tap Save. The items leave your stock.' }),
+    retail({ id: 'save', target: 'usage-save', title: 'Record it', body: 'Tap Record usage, or Record damage. The items leave your stock.' }),
   ],
 };
 
