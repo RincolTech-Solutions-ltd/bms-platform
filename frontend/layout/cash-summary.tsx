@@ -35,6 +35,8 @@ const rows: CashDailyRow[] = [
   day(b, daysBefore(today, 2), { banking_flag: 'surplus', banked_minor: 990000000, banking_difference_minor: 15691300 }),
 ];
 const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+// It opens on today, one shop's day (issue #1511); the test then takes the last 7 days.
+client.setQueryData(['retail', 'cash-daily', undefined, today, today], { currency: 'UGX', from: today, to: today, items: rows.slice(0, 1) });
 client.setQueryData(['retail', 'cash-daily', undefined, daysBefore(today, 6), today], { currency: 'UGX', from: daysBefore(today, 6), to: today, items: rows });
 
 createRoot(document.getElementById('root') as HTMLElement).render(

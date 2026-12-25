@@ -6,6 +6,7 @@ import { AddBankingScreen, BankingReportScreen, BankingScreen } from '../areas/s
 import { BranchRoles } from '../areas/staff/retail/branch-roles';
 import { CashSummary } from '../areas/staff/retail/cash-summary';
 import { CashWhyScreen } from '../areas/staff/retail/cash-why';
+import { CloseDayScreen } from '../areas/staff/retail/close-day';
 import { ImportPage } from '../areas/staff/retail/catalogue-import';
 import { LabelsPage } from '../areas/staff/retail/labels';
 import { CategoriesPage, UnitsPage } from '../areas/staff/retail/catalogue-lists';
@@ -66,6 +67,7 @@ function screen(path: string): ReactElement {
     case '/staff/retail/advances/new': return <AddAdvanceScreen />;
     case '/staff/retail/advances/repay': return <RepayAdvanceScreen />;
     case '/staff/retail/cash-summary': return <CashSummary />;
+    case '/staff/retail/close-day': return <CloseDayScreen />;
     case '/staff/retail/cash-summary/why': return <CashWhyScreen />;
     case '/staff/retail/cash-summary/momo': return <MomoMatchScreen />;
     case '/staff/retail/savings': return <SavingsScreen />;
@@ -108,6 +110,7 @@ describeTours(
     'page-advance-add': [ADMIN],
     'page-advance-repay': [ADMIN, REPAYER],
     'page-cash-summary': [ADMIN, SELLER],
+    'page-close-day': [ADMIN, SELLER],
     'page-cash-why': [ADMIN],
     'page-momo-match': [ADMIN, SELLER],
     'page-savings': [ADMIN, SELLER],

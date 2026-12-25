@@ -356,7 +356,7 @@ export const adminWelcome: Tour = {
       needs: ['retail.profit.read'],
       optional: true,
       title: 'When a credit sale counts as profit',
-      body: 'A credit sale can wait to count until the buyer pays. Then the home page shows Sold, Received and On credit apart. The daily savings use only the profit of money received. You choose this in Retail settings, and it starts the next day and is not switched off again.',
+      body: 'A credit sale can wait to count until the buyer pays. Then the Retail page shows Sold, Received and On credit apart. The daily savings use only the profit of money received. You choose this in Retail settings, and it starts the next day and is not switched off again.',
     },
     {
       id: 'write-off',

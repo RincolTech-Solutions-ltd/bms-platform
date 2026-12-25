@@ -2,8 +2,8 @@
 // src/help/articles/close-the-day.md. Each step has a short `caption` (the bar at the top, with its number), the words `say` (the
 // voice and the captions file) and `run`, which really taps and types in the app while they are said; `after` runs between steps
 // and is cut out of the video. The shop, its items and the day's cash sales are the fabricated Demo Shop seed
-// (src/api/retail-mock-demo-shop.ts, and `setup`). Issue #1142 (ADR-169): Savings and Banking are lists; each form opens from the
-// button at the bottom, and its done screen's Done goes back to the list, as the article says.
+// (src/api/retail-mock-demo-shop.ts, and `setup`). Issue #1511 (ADR-233): the day is closed from one page, Close
+// the day; each form opens from the button at its bottom, and its done screen's Done goes to the form's own list.
 
 export default {
   article: 'close-the-day',
@@ -24,43 +24,26 @@ export default {
   },
   steps: [
     {
-      caption: 'Open Cash book',
-      say: 'At the end of the day, check the cash, set aside the savings, and record the cash you bank. Open the menu, and tap Cash book, under Money.',
+      caption: 'Open Close the day',
+      say: 'At the end of the day, one page says what is left to do. Open the menu, and tap Close the day, under Money.',
       async run(d) {
         await d.pause(900);
         await d.tap(d.page.getByRole('button', { name: 'Menu', exact: true }), { scroll: false });
-        await d.tap(d.page.locator('.side-menu-drawer, .side-menu').getByRole('link', { name: 'Cash book', exact: true }).first());
-      },
-      async after(d) {
-        // Issue #1164: `?day=` today, so a freshly opened summary shows only today (the business day in the app's zone, as
-        // businessToday works it); the next step taps down to the day's card in any case.
-        const today = await d.page.evaluate(() => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Kampala', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()));
-        await d.go(`/staff/retail/cash-summary?day=${today}`);
+        await d.tap(d.page.locator('.side-menu-drawer, .side-menu').getByRole('link', { name: 'Close the day', exact: true }).first());
       },
     },
     {
-      caption: 'The cash summary',
-      say: 'The cash summary goes shop, year, month, then day, each row with its cash in, cash out and closing cash. The day opens onto every line, from the opening cash to the closing cash.',
+      caption: 'What is left to do',
+      say: 'The top says how many things are left today. Each one is a row you can tap.',
       async run(d) {
-        // The day's card is the lines level of the drill-down (#1164 after #1162), so tap down from whatever level the page opens
-        // on (a `?day=` the open page never read leaves it on the newest month's days): the first row below All, at most shop,
-        // year, month and day, until the card shows.
-        const days = d.page.locator('[data-tour="cash-days"]');
-        const card = days.locator('.rt-card').first();
-        const row = days.locator('.rt-drill-list > li > .list-row').filter({ hasNotText: /^\s*All\b/ }).first();
-        await card.or(row).first().waitFor({ state: 'visible' });
-        for (let step = 0; step < 4 && !(await card.isVisible()); step++) await d.tap(row);
-        await d.scrollTo(card);
+        await d.scrollTo(d.page.locator('[data-tour="close-day-left"]'));
         await d.hide();
         await d.pause(900);
-      },
-      async after(d) {
-        await d.go('/staff/retail/savings');
       },
     },
     {
       caption: 'Set aside the savings',
-      say: 'On Savings, tap Add savings at the bottom. Check the amount to set aside for the day. Then tap Save savings.',
+      say: 'Tap Add savings at the bottom. Check the amount to set aside for the day. Then tap Save savings.',
       async run(d) {
         await d.tap(d.page.getByRole('link', { name: 'Add savings' }));
         await d.scrollTo(d.page.getByText(/^Suggested savings/).first());
@@ -69,12 +52,12 @@ export default {
         await d.hide();
       },
       async after(d) {
-        await d.go('/staff/retail/banking');
+        await d.go('/staff/retail/close-day');
       },
     },
     {
-      caption: 'Open Banking',
-      say: 'On Banking, tap Add banking at the bottom, and look at the cash expected.',
+      caption: 'Bank the cash',
+      say: 'Back on Close the day, the savings are done and the banking is next. Tap Add banking at the bottom, and look at the cash expected.',
       async run(d) {
         await d.tap(d.page.getByRole('link', { name: 'Add banking' }));
         await d.scrollTo(d.page.getByText(/^Expected to bank/).first());
@@ -92,12 +75,26 @@ export default {
     },
     {
       caption: 'Banking saved',
-      say: 'The banking is saved, and it says it matches what was expected. Tap Done to go back to the list.',
+      say: 'The banking is saved, and it says it matches what was expected. Tap Done.',
       async run(d) {
         await d.scrollTo(d.page.getByText('Banking recorded').first());
         await d.pause(900);
         await d.tap(d.page.getByRole('button', { name: 'Done', exact: true }));
         await d.page.getByRole('region', { name: 'Banking records' }).waitFor({ state: 'visible' });
+        await d.pause(900);
+      },
+      async after(d) {
+        await d.go('/staff/retail/cash-summary');
+      },
+    },
+    {
+      caption: 'Count the cash',
+      say: 'Last, open the Cash book. It opens on today. The big figure is the cash that should be in the shop. Count the cash and see that it agrees.',
+      async run(d) {
+        const day = d.page.locator('[data-tour="cash-day-answer"]').first();
+        await day.waitFor({ state: 'visible' });
+        await d.scrollTo(day);
+        await d.hide();
         await d.pause(900);
       },
     },
