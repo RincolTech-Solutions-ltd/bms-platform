@@ -1,4 +1,4 @@
-import { useCallback, useState, type ReactNode } from 'react';
+import { useCallback, useLayoutEffect, useState, type ReactNode } from 'react';
 import { droppedConnection } from '../api/client';
 import { RetailError } from '../api/retail';
 import { IDEMPOTENCY_UNSURE_CODES } from '../api/retail-errors';
@@ -211,6 +211,16 @@ export function EditNeedsInternet() {
       You are offline. Changing a saved entry needs the internet. Your change is not kept on this phone.
     </p>
   );
+}
+
+/** Tells the page around a form while "Saved on this phone" stands in its place, so the page never takes it away before Done is pressed. */
+export function useKeptShown(shown: boolean, tell?: (shown: boolean) => void): void {
+  // Before anything else is drawn: the network may come back in the same moment.
+  useLayoutEffect(() => {
+    if (!shown || !tell) return undefined;
+    tell(true);
+    return () => tell(false);
+  }, [shown, tell]);
 }
 
 /** Kept payments that were sent after the figures on screen were read: said until those are read again, so the money never looks lost. */

@@ -16,7 +16,7 @@ import { branchLabel } from '../../../auth/branch';
 import { Amounts } from '../../../components/Amounts';
 import { parseMinor } from '../../../components/money';
 import { SkeletonList } from '../../../components/states';
-import { KeptOnPhone, OfflineFormNote, SentNotRead, isKept, refusedForCertain, useEntrySave } from '../../../offline/keep-entry';
+import { KeptOnPhone, OfflineFormNote, SentNotRead, isKept, refusedForCertain, useEntrySave, useKeptShown } from '../../../offline/keep-entry';
 import { keptWords } from '../../../offline/entries';
 import { keptEntries, notInRead, type Read } from '../../../offline/kept-money';
 import { useOutbox } from '../../../offline/offline-context';
@@ -163,7 +163,7 @@ function SharedOtherwise({ parts, shopOf, onDone }: { parts: readonly AccountAll
 }
 
 /** With customer accounts on: the payment on account, over the sales of every shop where the person may take payments, as the server shares it. */
-function AccountPayment({ customerId, name, open, read, nothing, onDone }: { customerId: string; name?: string; open: readonly OpenSale[]; /** The read `open` came with. */ read: Read; /** What to say when no sale can be paid here. */ nothing: string; onDone: () => void }) {
+function AccountPayment({ customerId, name, open, read, nothing, onKept, onDone }: { customerId: string; name?: string; open: readonly OpenSale[]; /** The read `open` came with. */ read: Read; /** What to say when no sale can be paid here. */ nothing: string; onKept: (shown: boolean) => void; onDone: () => void }) {
   const { me, branch } = useStaff();
   const queryClient = useQueryClient();
   const shopOf = useBranchName();
@@ -177,6 +177,7 @@ function AccountPayment({ customerId, name, open, read, nothing, onDone }: { cus
   const form = paymentFormOf(draft, first, today);
   // Issue #1055 (ADR-152): offline, or when the network drops, the payment is kept on the phone and keeps the day it was taken.
   const entries = useEntrySave();
+  useKeptShown(entries.kept !== null, onKept);
   const outbox = useOutbox();
   const mine = lessKept(open.filter((s) => reachesAt(me, SALE_CREATE, s.branch_id)), notInRead(outbox, read), customerId);
   const [otherwise, setOtherwise] = useState<readonly AccountAllocation[] | null>(null);
@@ -237,11 +238,12 @@ function AccountPayment({ customerId, name, open, read, nothing, onDone }: { cus
 }
 
 /** Without customer accounts the server takes a payment on one sale: the person taps the sale, the oldest first. A lone one is open at once. */
-function SalePayment({ sales, read, nothing, onDone }: {
+function SalePayment({ sales, read, nothing, onKept, onDone }: {
   sales: readonly Sale[];
   /** The read the sales came with. */
   read: Read;
   nothing: string;
+  onKept: (shown: boolean) => void;
   onDone: () => void;
 }) {
   const { me } = useStaff();
@@ -251,10 +253,12 @@ function SalePayment({ sales, read, nothing, onDone }: {
   const counted = notInRead(outbox, read);
   // What the server answered a sale still owes, until the sales are read again: a sale just paid is never offered at its old balance.
   const [answered, setAnswered] = useState<Record<string, { left: number; readAt: number; counted: readonly string[] }>>({});
+  const sentBefore = useRef<Record<string, readonly string[]>>({});
   const owes = (s: Sale) => {
     const after = answered[s.id ?? ''];
     if (after?.readAt !== read.dataUpdatedAt) return (s.balance_minor ?? 0) - keptOnSale(counted, s.id);
-    // Kept payments sent before that answer are in it already.
+    // Kept payments sent before that payment left are in its answer already. One sent while it was on its way may not be, so it comes off
+    // until the sales are read again: too little is offered for a moment, never too much.
     return Math.min(after.left, s.balance_minor ?? 0) - keptOnSale(counted.filter((i) => !after.counted.includes(i.id)), s.id);
   };
   const payable = [...sales]
@@ -291,8 +295,10 @@ function SalePayment({ sales, read, nothing, onDone }: {
         <PayPanel
           key={sale.id} sale={sale} full={false} bar
           onDone={back}
+          onKept={onKept}
+          onFirstTry={() => { sentBefore.current[sale.id ?? ''] = outbox.items.filter((i) => i.state === 'sent').map((i) => i.id); }}
           onPaid={(left) => {
-            if (left !== undefined) setAnswered((a) => ({ ...a, [sale.id ?? '']: { left, readAt: read.dataUpdatedAt, counted: outbox.items.filter((i) => i.state === 'sent').map((i) => i.id) } }));
+            if (left !== undefined) setAnswered((a) => ({ ...a, [sale.id ?? '']: { left, readAt: read.dataUpdatedAt, counted: sentBefore.current[sale.id ?? ''] ?? [] } }));
             back();
           }}
         />
@@ -347,8 +353,11 @@ export function CustomerPaymentScreen({ customerId }: { customerId: string }) {
   }, [hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
   const balanceOld = useOpenedTooSoon(['retail', 'account-balance', customerId], balance);
   const salesOld = useOpenedTooSoon(['retail', 'sales', owingSales], sales);
-  // With no network there is no later read to wait for: the last loaded figures stand, and the server checks the payment when it is sent.
-  const wait = !offline && (balanceOld || (!accounts && salesOld));
+  // With no network there is no later read to wait for: the last loaded figures stand, the page says that they may be too high, and the
+  // server checks the payment when it is sent. "Saved on this phone" stays until Done is pressed, also when the network is back.
+  const old = balanceOld || (!accounts && salesOld);
+  const [keptShown, setKeptShown] = useState(false);
+  const wait = !offline && old && !keptShown;
   useSaysCovers(account.data?.covers);
   if (!allowed) return <RetailRefused title="Record payment" screen="creditSales" may={canTakePayments} />;
 
@@ -385,9 +394,10 @@ export function CustomerPaymentScreen({ customerId }: { customerId: string }) {
           <NotHereNote {...notHere} />
           {kept > 0 && <p className="hint" data-testid="payments-waiting"><Amounts>{money(kept)}</Amounts> from this customer is saved on this phone and not sent yet. What they owe above is as last loaded.</p>}
           {sent > 0 && <SentNotRead minor={sent} />}
+          {offline && old && <p className="hint" data-testid="saved-since">Something was saved after these figures were loaded, such as a payment. They may owe less now, so check before you take more.</p>}
           {accounts
-            ? <AccountPayment key={customerId} customerId={customerId} name={name} open={open} read={balance} nothing={nothing} onDone={leave} />
-            : <SalePayment key={customerId} sales={items} read={sales} nothing={nothing} onDone={leave} />}
+            ? <AccountPayment key={customerId} customerId={customerId} name={name} open={open} read={balance} nothing={nothing} onKept={setKeptShown} onDone={leave} />
+            : <SalePayment key={customerId} sales={items} read={sales} nothing={nothing} onKept={setKeptShown} onDone={leave} />}
         </>
       )}
     </main>

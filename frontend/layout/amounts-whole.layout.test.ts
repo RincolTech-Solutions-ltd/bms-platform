@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { helpCorpus } from '../vite.config';
 import { largeTextOffenders, offenders } from './amount-checks';
 import { openLayout, settle } from './open';
+import { SHOP_CAPS } from './shop-caps';
 
 // Issue #1409 (docs/ui-rules.md rule 58): an amount never breaks over two lines. The whole shop runs here on the retail mock, and the
 // test opens every list and report of the router, then one record of each kind those pages link to. On each it writes UGX 999,999,999
@@ -17,7 +18,7 @@ import { openLayout, settle } from './open';
 
 let browser: Browser;
 let server: ViteDevServer;
-const MOCK = { VITE_RETAIL_MOCK: '1', VITE_RETAIL_MOCK_CAPS: 'units,price_lists,customer_accounts,documents,purchasing,returns,orders,branch_roles,transfer_receipt' };
+const MOCK = { VITE_RETAIL_MOCK: '1', VITE_RETAIL_MOCK_CAPS: SHOP_CAPS };
 
 beforeAll(async () => {
   Object.assign(process.env, MOCK);

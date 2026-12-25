@@ -15,7 +15,7 @@ import {
   WRITE_OFF_CHECKER, WRITE_OFF_PENDING, canWriteOff, writeOffAlreadyPending, writeOffFailureWords, writeOffMovedOn, writeOffReasonOf, writeOffAmount, writeOffWarning, writeOffWords, } from './sale-actions-state';
 import { Problem, Success, WaitingForApproval, buttonAmount, money } from './ui';
 import { useChangeReasons } from './change-reasons';
-import { KeptOnPhone, NotSaved, OfflineFormNote, SentNotRead, isKept, refusedForCertain, useEntrySave } from '../../../offline/keep-entry';
+import { KeptOnPhone, NotSaved, OfflineFormNote, SentNotRead, isKept, refusedForCertain, useEntrySave, useKeptShown } from '../../../offline/keep-entry';
 import { useOutbox } from '../../../offline/offline-context';
 import { keptWords } from '../../../offline/entries';
 import { keptEntries, notInRead, type Read } from '../../../offline/kept-money';
@@ -76,7 +76,7 @@ export function PayFormView({ sale, today, form, full, bar = false, busy, error,
  * Mounted only while the form is open. Each way of paying has its own draft and Idempotency-Key, so "Mark as paid" never reuses the key
  * of an earlier part payment whose answer was lost. A refusal that says the sale moved on reloads it; a reused key resets the form.
  */
-export function PayPanel({ sale, full, bar = false, onDone, onPaid = onDone }: { sale: Sale; full: boolean; bar?: boolean; onDone: () => void; /** Once the payment is saved, here or on the phone, where that is not the same as Cancel. */ onPaid?: (/** What the sale still owes, as the server answered; none for a payment kept on the phone. */ left?: number) => void }) {
+export function PayPanel({ sale, full, bar = false, onDone, onPaid = onDone, onFirstTry, onKept }: { sale: Sale; full: boolean; bar?: boolean; onDone: () => void; /** Once the payment is saved, here or on the phone, where that is not the same as Cancel. */ onPaid?: (/** What the sale still owes, as the server answered; none for a payment kept on the phone. */ left?: number) => void; /** Just before a payment is sent for the first time. Not on a second try: the server may answer that with what it said to the first. */ onFirstTry?: () => void; /** Whether "Saved on this phone" is shown in the form's place. */ onKept?: (shown: boolean) => void }) {
   const { me } = useStaff();
   const queryClient = useQueryClient();
   const saleId = sale.id ?? '';
@@ -92,9 +92,13 @@ export function PayPanel({ sale, full, bar = false, onDone, onPaid = onDone }: {
   const entries = useEntrySave();
   // A second press before the first request has started must not send a second one: the ref answers at once, the mutation state a render later.
   const sending = useRef(false);
+  useKeptShown(entries.kept !== null, onKept);
   const send = useMutation({
     // Until the server refuses for certain, a second try sends the same day, also one nobody chose.
-    onMutate: () => setDraft((d) => ({ ...d, tried: { paidOn: form.paidOn } })),
+    onMutate: () => {
+      if (!draft.tried) onFirstTry?.();
+      setDraft((d) => ({ ...d, tried: { paidOn: form.paidOn } }));
+    },
     mutationFn: () => {
       const taken = settledDate(full ? fullPay(form, sale) : form, todayOnly, today);
       const body = buildPayRequest(taken);

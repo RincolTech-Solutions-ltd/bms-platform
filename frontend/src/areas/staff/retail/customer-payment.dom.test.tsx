@@ -9,6 +9,8 @@ import { createMockRetail, mockMe } from '../../../api/retail-mock';
 import { OfflineProvider } from '../../../offline/offline-context';
 import { testOffline } from '../../../offline/test-kit';
 import { barButton, later, openedFromElsewhere, tapBar } from '../../../test-utils/bar-press';
+import { owingCustomer } from '../../../../layout/mock-shop';
+import { SHOP_CAPS } from '../../../../layout/shop-caps';
 import { StaffContext } from '../context';
 import { CustomerPaymentPage } from './customer-payment';
 import { canPay } from './permissions';
@@ -246,7 +248,10 @@ describe('with customer accounts on', () => {
     const me = on ? withAccounts(admin) : admin;
     owed = [sale('one', '2026-02-05', 1000)];
     payOnAccount.mockImplementation(async (_id: string, body: { amount_minor: number }) => { await paySale('one', body); return { receipt_no: 'RC1', amount_minor: body.amount_minor }; });
-    const offline = testOffline(me, { online: true });
+    const offline = testOffline(me, { online: true, deps: { send: async (item: { totalMinor: number }) => {
+      owed = owed.map((x) => ({ ...x, balance_minor: (x.balance_minor ?? 0) - item.totalMinor }));
+      return { status: 201, body: { id: 'p1' } };
+    } } });
     const router = mount(me, offline);
     await type('400');
     const answers: (() => void)[] = [];
@@ -261,12 +266,41 @@ describe('with customer accounts on', () => {
     expect(screen.queryByLabelText('Amount received')).toBeNull();
     act(() => offline?.connectivity.set(false));
     await amount();
+    expect(screen.getByTestId('saved-since').textContent).toContain('may owe less now');
     act(() => offline?.connectivity.set(true));
     await waitFor(() => expect(screen.queryByLabelText('Amount received')).toBeNull());
-    await act(async () => { vi.setSystemTime(new Date(Date.now() + 60_000)); answers.forEach((a) => a()); });
+    // Kept offline, it says so until Done is pressed, also when the network is back before the figures are.
+    act(() => offline?.connectivity.set(false));
+    await type('100');
+    await later(650);
+    tapBar();
+    await screen.findByTestId('kept-on-phone');
+    act(() => offline?.connectivity.set(true));
+    await later(50);
+    expect(screen.getByTestId('kept-on-phone')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    await screen.findByText('The list');
+    act(() => { void router.navigate({ to: '/staff/retail/credit-sales/pay/c1' } as never); });
+    await screen.findByText('Record payment');
+    expect(screen.queryByLabelText('Amount received')).toBeNull();
+    await act(async () => { await offline?.engine.syncNow(); });
+    // Every read is answered from here on: 1,000 less the 400 paid online and the 100 kept and sent.
+    await waitFor(async () => {
+      await act(async () => { vi.setSystemTime(new Date(Date.now() + 1000)); answers.splice(0).forEach((a) => a()); });
+      expect(screen.getByRole('form', { name: 'Record a payment' }).textContent).toContain('UGX 500');
+      expect(document.querySelector('.key-figure')?.textContent).toContain('UGX 500');
+    });
+  });
+
+  it('opens with its bar in the made up shop the layout test walks, for the person signed in there', async () => {
+    const shop = createMockRetail();
+    const id = await owingCustomer(shop, A);
+    vi.mocked(retail.customerBalance).mockImplementation(() => shop.customerBalance(id));
+    vi.mocked(retail.customerAccount).mockImplementation(() => shop.customerAccount(id));
+    mount({ ...admin, module_capabilities: { retail: SHOP_CAPS.split(',') } } as Me);
     await amount();
-    expect(screen.getByRole('form', { name: 'Record a payment' }).textContent).toContain('600');
-    expect(document.querySelector('.key-figure')?.textContent).toContain('UGX 600');
+    expect(document.querySelectorAll('.action-bar')).toHaveLength(1);
+    expect(screen.getByText(/^Up to/).textContent).toContain('UGX 50,000');
   });
 
   it('leaves at once when the server paid the sales shown', async () => {
@@ -333,18 +367,6 @@ describe('without customer accounts, where the server pays one sale at a time', 
     tapBar();
     await screen.findByText('The list');
     expect(paySale).toHaveBeenCalledTimes(1);
-  });
-
-  it('opens with its bar in the made up shop of the app, which the layout test walks', async () => {
-    const shop = createMockRetail();
-    const [item] = await shop.listProducts({});
-    const [buyer] = await shop.listCustomers();
-    await shop.createSale({ branch_id: A, payment_method: 'credit', customer_id: buyer?.id, lines: [{ product_id: item?.id ?? '', qty: '1', unit_price_minor: 50_000 }] }, 'k1');
-    vi.mocked(retail.customerBalance).mockImplementation(() => shop.customerBalance(buyer?.id ?? ''));
-    vi.mocked(retail.listSales).mockImplementation((q) => shop.listSales({ ...q, customerId: buyer?.id }));
-    mount(admin);
-    await amount();
-    expect(barButton().textContent).toBe('Save payment UGX 50,000');
   });
 
   it('never opens the last sale left by itself after a payment', async () => {
@@ -441,6 +463,46 @@ describe('without customer accounts, where the server pays one sale at a time', 
     tapBar();
     await waitFor(() => expect(paySale).toHaveBeenCalledTimes(1));
     expect((await rowNames())[0]).toMatch(/Test item old.*400/);
+  });
+
+  it.each([
+    ['recorded after it but answered before it', 'first', 400],
+    ['recorded before it and answered while it was on its way', 'second', 0],
+  ])('takes off a kept payment sent while another was on its way, %s', async (_name, order, offered) => {
+    const take = (minor: number) => { owed = owed.map((s) => (s.id === 'old' ? { ...s, balance_minor: (s.balance_minor ?? 0) - minor } : s)); return owed.find((s) => s.id === 'old')?.balance_minor ?? 0; };
+    let sent: () => void = () => undefined;
+    const offline = testOffline(admin, { online: false, deps: { send: (item: { totalMinor: number }) => new Promise((done) => { sent = () => { take(item.totalMinor); done({ status: 201, body: { id: 'p1' } }); }; }) } });
+    mount(admin, offline);
+    fireEvent.click(await screen.findByRole('button', { name: /Test item old/ }));
+    await type('400');
+    await later(650);
+    tapBar();
+    fireEvent.click(await screen.findByRole('button', { name: 'Done' }));
+    const reads: (() => void)[] = [];
+    vi.mocked(retail.listSales).mockImplementation(() => new Promise((done) => { reads.push(() => done({ items: owed })); }));
+    let answer: () => void = () => undefined;
+    let left = 0;
+    paySale.mockImplementationOnce(() => new Promise((done) => {
+      if (order === 'first') left = take(200);
+      answer = () => { if (order === 'second') left = take(200); done({ sale_balance_minor: left, payment: { amount_minor: 200 } }); };
+    }));
+    offline?.connectivity.set(true);
+    let sync: Promise<unknown> | undefined;
+    act(() => { sync = offline?.engine.syncNow(); });
+    fireEvent.click(await screen.findByRole('button', { name: /Test item old/ }));
+    await type('200');
+    await later(650);
+    tapBar();
+    await waitFor(() => expect(paySale).toHaveBeenCalledTimes(1));
+    await act(async () => { sent(); await sync; });
+    await act(async () => answer());
+    // The server says 400 in both. Where it cannot be known, too little is offered until the sales are read again, never too much.
+    expect(owed.find((s) => s.id === 'old')?.balance_minor).toBe(400);
+    const oldRow = async () => (await rowNames()).find((r) => r.includes('Test item old'));
+    if (offered > 0) expect(await oldRow()).toContain(`UGX ${offered}`);
+    else expect(await oldRow()).toBeUndefined();
+    await act(async () => { vi.setSystemTime(new Date(Date.now() + 60_000)); reads.forEach((r) => r()); });
+    await waitFor(async () => expect(await oldRow()).toContain('UGX 400'));
   });
 
   it('is a step of its own: Back returns to the list, and the focus goes with what is shown', async () => {
