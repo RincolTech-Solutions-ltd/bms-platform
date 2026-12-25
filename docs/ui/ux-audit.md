@@ -3,7 +3,7 @@
 The audit of every staff route against the three rules of `docs/ui/ux-rules.md`: (1) show little, let people open more;
 (2) every name opens its record, breadcrumbs always; (3) no training needed. It was in `docs/specs/retail-ui-notes.md`
 ("Navigation and tour coverage" and "The three rules, screen by screen"), where it began on 2026-10-20 with 105 routes; it
-moved here on 2026-11-14 and now covers all 167 staff routes in `frontend/src/app/router.tsx` (the sign-in, sign-up,
+moved here on 2026-11-14 and now covers all 168 staff routes in `frontend/src/app/router.tsx` (the sign-in, sign-up,
 platform console, member area and style routes are not staff screens). A new screen adds its row here.
 
 ## How to read it
@@ -203,6 +203,7 @@ No backend change: every record already had its id endpoint (`GET /retail/sales/
 | `/staff/retail` | Retail | `page-retail-home` v5 | meets: summary cards | meets: each shop row opens the branch page (this change) | meets: no paragraph under the title; a new shop opens on its one next step, Add your first item then Record your first sale, and the figures wait for the first item (#1153, ADR-180) |
 | `/staff/retail/accounts` | Customer accounts | `page-accounts` v1 | meets: paged | meets: each buyer opens the account | meets |
 | `/staff/retail/accounts/$customerId` | Customer account | `page-account` v1 | meets: payments paged by month (#798) | meets: sales and delivery fees open the sale; the branch of a payment opens the branch (this change) | meets |
+| `/staff/retail/credit-sales/pay/$customerId` | Record payment | `page-customer-payment` v1 | meets: one form (#1510) | meets: a delivery fee opens its order | meets |
 | `/staff/retail/advances` | Advances | `page-advances` v3 | meets: only the list, the period first, Show as its one control (#1142) | meets: the button at the bottom (#1506) opens New advance; Repay on an advance opens Repay an advance | meets |
 | `/staff/retail/advances/new` | New advance | `page-advance-add` v1 | meets: one form (#1142) | meets: the saved summary's branch opens the branch page | meets |
 | `/staff/retail/advances/repay` | Repay an advance | `page-advance-repay` v1 | meets: one form (#1142) | meets: the receiving branch opens the branch page | meets |

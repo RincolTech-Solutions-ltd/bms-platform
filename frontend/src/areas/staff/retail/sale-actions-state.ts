@@ -1,6 +1,6 @@
 import { RETAIL_CURRENCY, RetailError, type Sale, type SalePaymentRequest, type WriteOffOutcome } from '../../../api/retail';
 import { formatMinor, parseMinor } from '../../../components/money';
-import { MIN_REASON, reasonOf } from './account-state';
+import { MIN_REASON, reasonOf, type PaymentForm } from './account-state';
 
 // Recording a payment on a credit sale (issue #326) and voiding a sale (issue #327): the pure rules the two forms show
 // before anything is sent. The server decides every one of them again under the sale's lock (payment_exceeds_balance,
@@ -25,7 +25,7 @@ export const importedAndOwing = (sale: Pick<Sale, 'payment_method' | 'status' | 
 
 export interface PayForm {
   amount: string;
-  method: SalePaymentRequest['method'];
+  method: PaymentForm['method'];
   paidOn: string;
 }
 

@@ -17,6 +17,7 @@ const capable = (me: Me, capability: string) => (me.module_capabilities?.['retai
 /** Who may open the page: the permissions it checks, and the capability that switches it on. */
 const returner = (me: Me) => held(me, SALE_RETURN) && held(me, SALE_READ) && capable(me, 'returns');
 const accountant = (me: Me) => held(me, SALE_READ) && capable(me, 'customer_accounts');
+const taker = (me: Me) => held(me, SALE_READ) && held(me, 'retail.sale.create');
 const purchaser = (me: Me) => held(me, PURCHASE_CREATE) && capable(me, 'purchasing');
 const payer = (me: Me) => held(me, PAYABLE_MANAGE) && capable(me, 'purchasing');
 /** Paying suppliers, what is owed and the statement need no capability (issue #557, ADR-084). */
@@ -48,10 +49,20 @@ export const RETAIL_PURCHASING_TOURS: readonly Tour[] = [
   ]),
   page('account', 'accounts/$customerId', accountant, [
     step('summary', 'account-summary', 'What they owe', 'This shows what the buyer owes, their credit limit and their payment terms. An administrator can change the limit and terms here.', { optional: true }),
-    step('pay', 'account-pay', 'Take a payment', 'Type the amount and tap Save payment. The oldest sales are paid first, or tick the box to choose which sales it pays.', { optional: true, needs: ['retail.sale.create'] }),
+    step('pay', 'account-pay', 'Take a payment', 'Tap Record payment, type the amount and tap Save payment.', { optional: true, needs: ['retail.sale.create'] }),
     step('payments', 'account-payments', 'Payments taken', 'Every payment taken on this account is listed here. A wrong one can be reversed, with a reason.'),
     step('statement', 'account-statement', 'The statement', 'Tap the days to choose others. You see everything that happened on the account in them, with the running balance.'),
-  ], 2),
+    // Version 3: Record payment opens a page of its own (issue #1510).
+  ], 3),
+  page('customer-payment', 'credit-sales/pay/$customerId', taker, [
+    step('owed', 'customer-pay-owed', 'What they owe', 'This is what the customer owes, and in which shops. Money that cannot be paid here is said under it, with the reason.'),
+    step('pay', 'customer-pay-form', 'Take the payment', 'With more than one sale, tap the one the money is for first. Then type the amount, tap how it was paid and tap Save payment.', {
+      optional: true,
+      bodyFor: (me) => (capable(me, 'customer_accounts')
+        ? 'Type the amount, tap how it was paid and tap Save payment. The oldest sales are paid first, or tick the box to choose which sales it pays.'
+        : 'With more than one sale, tap the one the money is for first. Then type the amount, tap how it was paid and tap Save payment.'),
+    }),
+  ]),
   page('purchase-order-new', 'purchase-orders/new', purchaser, [
     step('supplier', 'order-supplier', 'Who and where', 'Choose the supplier and the branch the goods are going to.'),
     step('items', 'order-items', 'Add the items', 'Type part of an item name and tap it to add it. Then type how many you want and what one costs.'),

@@ -1,24 +1,25 @@
-import { HowPaid, MONEY_WAYS } from '../../../app/ui/HowPaid';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { OnlineOnly } from '../../../offline/keep-entry';
 import { useEffect, useRef, useState } from 'react';
-import { RetailError, isWaiting, retail, type Sale } from '../../../api/retail';
+import { RETAIL_CURRENCY, RetailError, isWaiting, retail, type Sale } from '../../../api/retail';
+import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
 import { BusyButton } from '../../../app/ui/BusyButton';
-import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { useStaff } from '../context';
 import { usePersistedDraft } from './idempotency';
+import { keptOnSale } from './kept-payments';
+import { PaymentFields } from './payment-fields';
 import { CREDIT_WRITE_OFF, SALE_VOID, holdsAt } from './permissions';
 import {
   IMPORTED_FULL, IMPORTED_SHORT, MIN_REASON, blankPay, buildPayRequest, fullPay, importedAndOwing, keyReused, owedMinor, payFailureWords, payProblem,
   saleMovedOn, settledDate, takesPayment, typedAmount, voidBlocked, deleteReasonOf, type PayForm,
   WRITE_OFF_CHECKER, WRITE_OFF_PENDING, canWriteOff, writeOffAlreadyPending, writeOffFailureWords, writeOffMovedOn, writeOffReasonOf, writeOffAmount, writeOffWarning, writeOffWords, } from './sale-actions-state';
-import { Problem, Success, WaitingForApproval, money } from './ui';
+import { Problem, Success, WaitingForApproval, buttonAmount, money } from './ui';
 import { useChangeReasons } from './change-reasons';
 import { KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
 import { useOutbox } from '../../../offline/offline-context';
 import { keptWords } from '../../../offline/entries';
-import { DateField } from '../../../app/ui/DateField';
 import { Amounts } from '../../../components/Amounts';
+import { parseMinor } from '../../../components/money';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 
 // Two actions on a sale, for a shop owner (issues #326 and #327): take a payment on a credit sale, from the credit sales list and from
@@ -27,14 +28,15 @@ import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 
 const SALE_CREATE = 'retail.sale.create';
 
-/** The payment form: amount (the balance to start with), how it was paid and the date. `full` fixes the amount at the whole balance. */
-export function PayFormView({ sale, today, form, full, busy, error, todayOnly, onChange, onSubmit, onCancel }: {
+/** The payment form: amount (the balance to start with), how it was paid and the date. `full` fixes the amount at the whole balance; `bar`: the form of its page, so its button is in the bar at the bottom. */
+export function PayFormView({ sale, today, form, full, bar = false, busy, error, todayOnly, onChange, onSubmit, onCancel }: {
   sale: Sale;
   today: string;
   /** Under the rule "when the buyer pays" a payment counts on the day it is entered, so it is dated today (ADR-043). */
   todayOnly?: boolean;
   form: PayForm;
   full: boolean;
+  bar?: boolean;
   busy?: boolean;
   error?: unknown;
   onChange: (form: PayForm) => void;
@@ -44,6 +46,13 @@ export function PayFormView({ sale, today, form, full, busy, error, todayOnly, o
   const id = `pay-${sale.id ?? ''}`;
   const shown = settledDate(full ? fullPay(form, sale) : form, todayOnly === true, today);
   const problem = payProblem(shown, sale, today);
+  const save = full ? 'Mark as paid' : 'Save payment';
+  const cancel = <button type="button" /* busy-exempt: cancel waits for the payment */ className="btn-ghost" disabled={busy} onClick={onCancel}>Cancel</button>;
+  const send = (
+    <BusyButton type="submit" className="rt-primary" busy={busy === true} notReady={problem !== null}>
+      {bar ? <ActionWords amount={buttonAmount(parseMinor(shown.amount, RETAIL_CURRENCY))}>{save}</ActionWords> : save}
+    </BusyButton>
+  );
   return (
     <form
       className="stack"
@@ -54,17 +63,10 @@ export function PayFormView({ sale, today, form, full, busy, error, todayOnly, o
       }}
     >
       <p className="hint">Still owes <Amounts>{money(owedMinor(sale))}</Amounts>.</p>
-      <label htmlFor={`${id}-amount`}>Amount received</label>
-      <MoneyAmountInput id={`${id}-amount`} value={shown.amount} readOnly={full} onChange={(v) => onChange({ ...form, amount: v })} />
-      <HowPaid id={`${id}-method`} ways={MONEY_WAYS} value={form.method} onChange={(method) => onChange({ ...form, method })} />
-      <DateField id={`${id}-date`} label="Date received" min={todayOnly ? today : sale.sale_date} max={today} value={todayOnly ? today : form.paidOn} readOnly={todayOnly} onChange={(paidOn) => onChange({ ...form, paidOn })} />
-      {todayOnly && <p className="hint" data-testid="pay-today-only">A payment is dated today. If you took the money earlier, ask your administrator.</p>}
+      <PaymentFields id={id} value={shown} today={today} from={sale.sale_date} todayOnly={todayOnly} fixedAmount={full} noteId="pay-today-only" onChange={(change) => onChange({ ...form, ...change })} />
       {problem && <p role="alert" className="rt-flag"><Amounts>{problem}</Amounts></p>}
       <Problem error={error} />
-      <p className="cluster">
-        <BusyButton type="submit" className="rt-primary" busy={busy === true} notReady={problem !== null}>{full ? 'Mark as paid' : 'Save payment'}</BusyButton>
-        <button type="button" /* busy-exempt: cancel waits for the payment */ className="btn-ghost" disabled={busy} onClick={onCancel}>Cancel</button>
-      </p>
+      {bar ? <ActionBar>{cancel}{send}</ActionBar> : <p className="cluster">{send}{cancel}</p>}
     </form>
   );
 }
@@ -73,7 +75,7 @@ export function PayFormView({ sale, today, form, full, busy, error, todayOnly, o
  * Mounted only while the form is open. Each way of paying has its own draft and Idempotency-Key, so "Mark as paid" never reuses the key
  * of an earlier part payment whose answer was lost. A refusal that says the sale moved on reloads it; a reused key resets the form.
  */
-function PayPanel({ sale, full, onDone }: { sale: Sale; full: boolean; onDone: () => void }) {
+export function PayPanel({ sale, full, bar = false, onDone, onPaid = onDone }: { sale: Sale; full: boolean; bar?: boolean; onDone: () => void; /** Once the payment is saved, here or on the phone, where that is not the same as Cancel. */ onPaid?: () => void }) {
   const { me } = useStaff();
   const queryClient = useQueryClient();
   const saleId = sale.id ?? '';
@@ -102,7 +104,7 @@ function PayPanel({ sale, full, onDone }: { sale: Sale; full: boolean; onDone: (
       discard();
       if (isKept(result)) return;
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
-      onDone();
+      onPaid();
     },
     onError: (error) => {
       if (saleMovedOn(error) || keyReused(error)) void queryClient.invalidateQueries({ queryKey: ['retail'] });
@@ -121,7 +123,7 @@ function PayPanel({ sale, full, onDone }: { sale: Sale; full: boolean; onDone: (
   useEffect(() => {
     setDraft((d) => ((Number(d.amount.replace(/,/g, '')) || 0) > owed ? { ...d, amount: typedAmount(owed) } : d));
   }, [owed, setDraft]);
-  if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={() => { entries.another(); onDone(); }} newLabel="Done" />;
+  if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={() => { entries.another(); onPaid(); }} newLabel="Done" />;
   return (
     <>
     {entries.offlineMode && <OfflineFormNote what="payment" />}
@@ -130,6 +132,7 @@ function PayPanel({ sale, full, onDone }: { sale: Sale; full: boolean; onDone: (
       today={today}
       form={draft}
       full={full}
+      bar={bar}
       todayOnly={todayOnly}
       busy={send.isPending}
       error={payFailureWords(send.error, full)}
@@ -160,9 +163,7 @@ export function PaySaleAction({ sale: loaded, compact = false }: { sale: Sale; c
   // Payments of this sale kept on the phone and not sent yet (issue #1055, review of #1057) come off what it still owes here,
   // so a second payment kept offline is never more than the balance and refused once sent.
   const outbox = useOutbox();
-  const kept = outbox.items
-    .filter((i) => i.state !== 'sent' && i.state !== 'discarded' && i.state !== 'failed' && i.entry?.kind === 'sale-payment' && i.entry.path === `/api/v1/retail/sales/${loaded.id ?? ''}/payments`)
-    .reduce((sum, i) => sum + i.totalMinor, 0);
+  const kept = keptOnSale(outbox.items, loaded.id);
   const sale = kept > 0 ? { ...loaded, balance_minor: Math.max(0, (loaded.balance_minor ?? 0) - kept) } : loaded;
   if (!holdsAt(me, SALE_CREATE, sale.branch_id)) return null;
   const note = importedAndOwing(sale)

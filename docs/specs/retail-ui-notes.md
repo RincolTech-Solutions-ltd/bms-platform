@@ -14,6 +14,7 @@ draft: names are snake_case and the client is typed by the generated `src/api/sc
 | `/staff/retail/sale` | Sell, then the receipt summary; a shop with no items starts with the card Get your shop ready (Quick add an item, the one primary action, then Set up your shop, Add your first items and Import a list, or Ask the owner to add the items first), and a search that finds nothing offers Not in the list? Add it here with what was typed and How many you have here (more than 0), the new item counted and going on the sale; an existing item chosen with Use this item is never counted (issue #615) | `retail.sale.create` (Add it here: `retail.catalogue.manage`, others read Ask the owner to add it; the count: `retail.stocktake.commit` at the branch) |
 | `/staff/retail/restock` | Buy stock: (on a phone the item search first, the date before how it is paid, what saving does to the prices over Save and Past purchases after the form, issue #1407) the lines and their per-branch quantities first, then How is it paid? (`HowPaid`, ADR-231) and the total, then the Supplier last (the shared data picker since issue #1049, FR-RET-119, ADR-138 as amended: a tap opens every supplier A to Z, full screen on a phone in 48px rows, typing filters, + Add a supplier last in the same add sheet, nothing chosen at open; offline it lists the copy the phone kept; `supplier-picker.dom.test.tsx`), right before Save the purchase, which carries the live total like the Sell button, for example "Save the purchase UGX 540,000" (issue #1045, ADR-084 decisions 6 to 8, FR-RET-107: one supplier for the whole purchase, needed on every purchase whatever the payment, never filled in from the last purchase; a press of Save or Enter with none chosen sends nothing, says "Choose the supplier." under the field and scrolls to and focuses it; kept in the draft and in a delivery kept on the phone; `layout/supplier-last.layout.test.ts` at 360 and 412px); under the item search, Not in the list? Add it here (issue #505): Item code shown as text, made by the app from the category (never typed, issue #562), Category, Description, Counted in, Buying price, Selling price and the quantity at this branch, one Save that makes the item and puts it on the purchase; a line bought in a pack asks How many pieces in each carton? (issue #554, ADR-082: required, filled with the usual size or by a scanned carton barcode, and Use 30 from now on for a different size, offered with `retail.catalogue.manage`); under the lines, in the total's box, Total cost, Should sell for and Expected profit (Expected loss when below the cost), updated as the lines change, for someone who reads profit at every branch on the form, and the same three under each row's lines on Past purchases, from the server's `sell_worth_minor` (issue #821, ADR-126); anyone else sees Total cost alone, as before; under each branch quantity (with minus and plus, issue #967, FR-RET-94) In stock now and after this, live, for a branch whose stock the person reads, and the Amount for that branch and the expected profit on cost in the total's box for a profit reader | `retail.purchase.create` (the three figures, the amount per branch and the profit on cost: `retail.profit.read`; the stock now and after: `retail.stock.read` at that branch; Add it here: `retail.catalogue.manage`, others read Ask your manager to add this item) |
 | `/staff/retail/usage` | Usage and damage | `retail.usage.report` |
+| `/staff/retail/credit-sales/pay/$customerId` | Record payment from one customer (issue #1510, ADR-232), opened from Customers who owe, Collect credit, the customer in Credit sales and the account | `retail.sale.create` and `retail.sale.read` |
 | `/staff/retail/credit-sales` | Credit sales, grouped by a chain of levels the user chooses (issues #328, #341): buyer, date, amount, due date, state; open a sale | `retail.sale.read` |
 | `/staff/retail/sales` | All sales, grouped by a chain of levels the user chooses (issues #328, #341): filters by dates, buyer, paid by and item; open a sale | `retail.sale.read` |
 | `/staff/retail/stock` | Stock per branch or All branches, search, category filter, Out of stock and Low stock tabs, negative flag | `retail.stock.read` |
@@ -634,7 +635,7 @@ they owe, the limit and the terms, and Open account. A seller reaches the same a
 Open account link) and from **Credit control** (the buyer's name links to the account, a Limit column appears, and a buyer is marked above the limit only when the
 server sends `over_limit`, which it does for a report over every branch, because the limit is measured across all of them; a branch's share is never compared with it). **The account** (`/staff/retail/accounts/$customerId`, crumb "Account", named after the buyer) is open to whoever reads sales: the summary (what
 is owed over the branches the caller may read, the limit with what is left when the caller sees every branch, the terms, and for `retail.credit.manage` a
-form to change the limit and terms under `If-Match`), **Take a payment** (branch that received the money, amount, method, date; the oldest sales are paid
+form to change the limit and terms under `If-Match`), **Record payment** (on a page of its own since issue #1510, see the last section: branch that received the money, amount, method, date; the oldest sales are paid
 first and the form lists where the money would go before anything is saved; "Choose which sales it pays" lists the sales with an amount box each; imported
 sales are never offered), **Payments taken** (fifty at a time under one header per month with its count, then "These are the latest payments. Older ones are not shown yet." and Show older payments, #798; each receipt with its allocations, each sale number opening that sale; Reverse, with a reason of at least five characters once trimmed, the rule the server applies too, for
 `retail.sale.void`; each receipt has its own Idempotency-Key, repeated only on a retry of that receipt with the same reason; to allocate differently, reverse and take it again) and the **Statement** (From and To, 90 days by default ending today in the business
@@ -2725,7 +2726,7 @@ wrapped hint keep every line the height it landed with).
   opened from a saved list offline still offers no Record payment (ADR-133): with no network at all, take the payment on the
   buyer's account.
 - **A customer's account, offline:** the account, what they owe and the payments taken show as last loaded; the same note sits
-  above Payment on account; Save payment keeps it and shows Saved on this phone with Take another payment. Reverse on a payment
+  above the form on Record payment (its own page since issue #1510); Save payment keeps it and shows Saved on this phone with Take another payment. Reverse on a payment
   taken keeps the reversal on the phone and says so in a toast ("Payment reversal, RC00000001, Test Buyer 01 saved on this
   phone. It is sent when the phone is back online."). Above the payments taken, offline: "You are offline. A reversal is kept on
   this phone and checked against this account when it is sent: if the payment was reversed or changed since, it is refused and
@@ -2950,3 +2951,28 @@ lead widened it the same day: no page cluttered, a report is a report. Now:
   a red alert ("It changed while you were looking") and listed again with its new suggestion; any other refusal shows the
   server's own words after the item's name. Empty: "No prices to check. Every item sells above its cost and minimum profit."
   Tour `page-prices-to-check` (the list, then Update).
+
+## Record payment where the customer is (issue #1510, ADR-232, FR-RET-145)
+
+- **The button.** Record payment is on a customer who owes: their card in Customers who owe (on a phone, in the sheet their row opens),
+  first under an opened buyer in Collect credit, under the amount of a customer opened in Credit sales, and under what is owed on their
+  account. It shows only to a person who may record a payment and read sales. A buyer who is only a name typed in with a sale has no
+  page: the payment is taken on the sale. `RecordPaymentLink`.
+- **The page** (`customer-payment.tsx`, title Record payment, crumb under Credit sales): "Test Buyer 01 owes", the shops counted, the
+  amount. Delivery fees are in the amount and on a line of their own, with a row to each order, where they are paid. A person who sees only
+  their own sales elsewhere reads "Sales other people made count too".
+- **What cannot be paid here** is said under the amount: "UGX 300 is on sales brought in from the old records. Ask your accountant to
+  record a payment on those." and "UGX 1,000 is on sales of a shop where you may not take payments."
+- **With customer accounts on:** Up to how much, Branch that received the money, Amount received, How is it paid?, Date received, Choose
+  which sales it pays. The sales it pays show before it is saved, with the shop of each where the customer owes in more than one.
+- **Without customer accounts:** Which sale is it for?, the open sales as rows, the oldest first; one tap opens the form of that sale with
+  the whole balance typed in. A lone sale is open at once. After a payment the rows show again while something is left.
+- **The button in the bar** says Save payment and the amount. After it a toast says what was saved, and the person is back on the page they
+  came from (Credit sales when the page was opened by a link).
+- **Offline** the payment is kept on the phone (Saved on this phone, Done), said under the amount, and taken off what may be paid next.
+  Without customer accounts the open sales must have been loaded on this phone before, else the page says nothing is saved.
+- **One tab.** Credit sales, Record payment, Customers who owe, Credit control, Collect credit, Customer accounts, one account and Customer
+  ageing all light Money on a phone. In the side menu a page with a row of its own keeps it; one without lights Credit sales.
+- **Totals.** Customers who owe and Customer accounts say the shops after each amount ("Owes UGX 1,000, all shops."); a customer opened in
+  Credit sales says the shop chosen at the top.
+- Tour `page-customer-payment`. Pages `page-account`, `page-buyers`, `page-credit-sales` and `page-credit-collector` say Record payment.

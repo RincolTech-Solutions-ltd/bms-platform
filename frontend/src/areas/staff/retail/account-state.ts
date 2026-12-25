@@ -133,6 +133,10 @@ export function splitCountsWhenPaid(form: PaymentForm, open: readonly OpenSale[]
 export const settledPayment = (form: PaymentForm, open: readonly OpenSale[], today: string): PaymentForm =>
   splitCountsWhenPaid(form, open) ? { ...form, paidOn: today } : form;
 
+/** Refusals that mean what the buyer owes changed since the form read it: someone else took a payment, or a sale was deleted. */
+export const paymentMovedOn = (error: unknown): boolean =>
+  error instanceof RetailError && ['payment_exceeds_allocatable', 'allocations_must_equal_amount', 'validation_failed'].includes(error.code ?? '');
+
 /** The request for a valid form: no allocations for oldest first, the chosen sales and amounts otherwise. */
 export function buildPaymentRequest(form: PaymentForm): AccountPaymentRequest {
   const amount = parseMinor(form.amount, RETAIL_CURRENCY);

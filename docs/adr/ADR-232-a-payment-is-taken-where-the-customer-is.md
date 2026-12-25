@@ -1,0 +1,47 @@
+# ADR-232: A payment is taken where the customer is
+
+## Status: Accepted
+
+Issue #1510, part of #1501. Amends ADR-228 (point 4: Record payment is on the customer too, not only on the sale) and ADR-033 (the form
+of a payment on account leaves the account page). No migration, no endpoint, no permission.
+
+## Context
+
+Customers who owe and Collect credit could call and remind, but a person with the customer's money in hand had to leave, find the sale in
+Credit sales and pay it there. With customer accounts on, the account had a form of its own, with the same three questions drawn a second
+time. The pages of what customers owe lit two different tabs.
+
+The server has two ways to take the money. With the `customer_accounts` capability on, `POST /retail/customers/{id}/payments` shares one
+payment over several sales, the oldest first or as the person chooses. Without it, `POST /retail/sales/{id}/payments` pays one sale.
+
+## Decision
+
+1. **One page takes the payment:** `/staff/retail/credit-sales/pay/$customerId`, named Record payment. The button opens it from Customers
+   who owe, Collect credit, the customer opened in Credit sales, and the account. It shows for a person who may record a payment
+   (`retail.sale.create`) and read what is owed (`retail.sale.read`), while something is owed. Its Save payment is in the bar at the bottom
+   with the amount (ADR-229), and after it the person is back where they were.
+2. **No new rule for money.** With customer accounts on, the page is the payment on account, and the page shows which sales the money pays
+   before it is saved. Without them the person taps the sale the money is for, the oldest first, and pays that one with the form of the
+   sale. The app never splits one amount over several sales by itself: several requests could stop half way.
+3. **One set of questions.** The amount, How is it paid? and Date received are one part (`PaymentFields`), drawn by the payment on one sale
+   and by the payment on account.
+4. **Never more than can be paid.** The most that may be paid counts only the shops where the person may take payments, leaves out sales
+   brought in from the old records, and takes off payments that still wait on the phone. What is left out is said with its reason. The
+   server checks all of it again.
+5. **Never twice.** One request at a time and one key for each payment, as before. After a payment on one of several sales the list of the
+   sales is shown again; the next sale is never opened by itself, so a hurried second press pays nothing.
+6. **Every page of what customers owe lights the same tab** (Money): Credit sales, Record payment, Customers who owe, Credit control,
+   Collect credit, Customer accounts, one account and Customer ageing (`page-home.ts`). A page with a row of its own in the side menu keeps
+   that row lit.
+7. **A total says its shops** on each of these pages. A customer opened in Credit sales counts the shop chosen at the top; Record payment
+   counts every shop the person may read, and both say so.
+
+## Consequences
+
+- Money is taken in two taps from any list of customers who owe.
+- On the account the form is one tap further away than it was. The account opens on what is owed, with Record payment under it.
+- A payment kept on the phone before this change and refused later opens its form on the new page (`fixTarget`).
+- Without customer accounts a customer who pays for three sales at once is three payments. A business that wants one turns customer
+  accounts on.
+- A buyer who is only a name typed in with a sale has no customer record, so there is no page to open: the payment is taken on the sale,
+  one tap from their name in Credit sales.

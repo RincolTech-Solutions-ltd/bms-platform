@@ -5,6 +5,8 @@ import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { retail, type Customer } from '../../../api/retail';
 import { limitWords, termsWords } from './account-state';
 import { ContactLinks } from './contact-links';
+import { useStaff } from '../context';
+import { placesInText } from '../page-scope';
 import { Gate, Problem, money } from './ui';
 import { Hint } from '../../../app/ui/Hint';
 import { Amounts } from '../../../components/Amounts';
@@ -14,12 +16,12 @@ import { Amounts } from '../../../components/Amounts';
 // The search is the shared live search: the term is never put in the address.
 
 /** One buyer: what is owed over the branches the session may read, the limit and terms, and the way to the account. */
-export function AccountRow({ row }: { row: Customer }) {
+export function AccountRow({ row, over = 'all your branches' }: { row: Customer; /** The shops what is owed is counted over. */ over?: string }) {
   const owed = row.balance_minor ?? 0;
   return (
     <li className="rt-card" data-testid={`account-${row.id}`}>
       <p><strong>{row.name}</strong></p>
-      <p>{owed > 0 ? <>Owes <strong><Amounts>{money(owed)}</Amounts></strong>.</> : 'Owes nothing.'}</p>
+      <p>{owed > 0 ? <>Owes <strong><Amounts>{money(owed)}</Amounts></strong>, {over}.</> : `Owes nothing, ${over}.`}</p>
       <p className="hint"><Amounts>{limitWords({ credit_limit_minor: row.credit_limit_minor }, money)}</Amounts> {termsWords(row.terms_days)}</p>
       {row.contact && <p className="hint">{row.contact}</p>}
       <ContactLinks contact={row.contact} name={row.name} />
@@ -31,6 +33,7 @@ export function AccountRow({ row }: { row: Customer }) {
 }
 
 function AccountsPage() {
+  const over = placesInText(useStaff().me);
   const search = useLiveSearch();
   const query = search.term;
   const rows = useInfiniteQuery({
@@ -52,7 +55,7 @@ function AccountsPage() {
       {rows.data && people.length === 0 && (query ? <NoResults term={query} onClear={search.clear} noun="customers who owe" /> : <p className="empty-state">No customers who owe yet. A buyer appears here after a sale on credit.</p>)}
       <SearchResults fetching={finding}>
         <ul style={{ listStyle: 'none', padding: 0 }} data-tour="accounts-list">
-          {people.map((r) => <AccountRow key={r.id} row={r} />)}
+          {people.map((r) => <AccountRow key={r.id} row={r} over={over} />)}
         </ul>
       </SearchResults>
       {rows.hasNextPage && (

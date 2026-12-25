@@ -15,10 +15,12 @@ import { Amounts } from '../../../components/Amounts';
 import { NothingSaved, nothingSaved, shownError, useReportOffline } from '../../../offline/saved-report';
 import { useStaff } from '../context';
 import { Covers } from '../covers';
+import type { FiguresCover } from '../covers-words';
 import { ContactLinks } from './contact-links';
 import { customersWord, daysTo, dueWords, salesOf } from './credit-buyers-state';
 import { DrillTrail, useMissingChoice } from './drill-ui';
 import { canOpenAccount } from './permissions';
+import { RecordPaymentLink } from './record-payment-link';
 import { SaleRow } from './sale-row';
 import { useSales } from './sales-data';
 import { salesWord } from './sales-grouped-state';
@@ -26,7 +28,7 @@ import { Problem, money } from './ui';
 
 // What customers owe, buyer by buyer (issue #1509): the total as the one big amount, how much of it is late, then the buyers whose debt is
 // late and the others, the first due first. Every total and count is the server's (GET /retail/sales/credit-buyers), so a list cut into
-// pages never changes one. A buyer opens on their sales still owing, and a sale on its own view, where Record payment is first.
+// pages never changes one. A buyer opens on Record payment and their sales still owing, and a sale on its own view (issue #1510).
 
 export type DueChoice = CreditDue | 'all';
 const PARTS: { value: CreditDue; label: string; when: string }[] = [
@@ -49,7 +51,7 @@ function BuyerRow({ buyer, onOpen }: { buyer: CreditDebtor; onOpen: (key: string
 }
 
 /** One buyer: what they owe, how to reach them, and each sale that still owes. */
-function OneBuyer({ buyer, branchId, own, onOpen, branchOf }: { buyer: CreditDebtor; branchId?: string; /** Only this person's own sales are in the total, so only those are listed. */ own: boolean; onOpen: (id: string) => void; branchOf?: (id: string | undefined) => string }) {
+function OneBuyer({ buyer, covers, branchId, own, onOpen, branchOf }: { buyer: CreditDebtor; /** The shops the answer counted what they owe over. */ covers?: FiguresCover; branchId?: string; /** Only this person's own sales are in the total, so only those are listed. */ own: boolean; onOpen: (id: string) => void; branchOf?: (id: string | undefined) => string }) {
   const { me } = useStaff();
   const today = businessToday();
   const offline = useReportOffline();
@@ -67,8 +69,9 @@ function OneBuyer({ buyer, branchId, own, onOpen, branchOf }: { buyer: CreditDeb
   const fee = buyer.delivery_fee_minor ?? 0;
   return (
     <>
-      <KeyFigure label={`${buyer.name || 'This buyer'} owes`} covers="one record" value={money(buyer.owed_minor ?? 0)} note={(buyer.late_minor ?? 0) > 0 ? <span className="words-late"><Amounts>{`${money(buyer.late_minor ?? 0)} is late`}</Amounts></span> : 'Nothing is late'} />
+      <KeyFigure label={`${buyer.name || 'This buyer'} owes`} covers={<Covers of={covers} />} value={money(buyer.owed_minor ?? 0)} note={(buyer.late_minor ?? 0) > 0 ? <span className="words-late"><Amounts>{`${money(buyer.late_minor ?? 0)} is late`}</Amounts></span> : 'Nothing is late'} />
       {fee > 0 && <p className="hint"><Amounts>{`${money(fee)} of this is a delivery fee, paid on its order.`}</Amounts></p>}
+      <RecordPaymentLink customerId={buyer.customer_id} name={buyer.name} owed={(buyer.owed_minor ?? 0) - fee} main />
       <ContactLinks contact={buyer.contact} name={buyer.name} />
       {missing ? <NothingSaved /> : error && !query.data ? (
         <><Problem error={error} /><button type="button" onClick={() => void query.refetch()}>Try again</button></>
@@ -135,7 +138,7 @@ export function CreditBuyers({ branchId, enabled, search, due, onDue, who, onWho
     return (
       <>
         <DrillTrail crumbs={[{ key: who, label: chosen?.name || 'Buyer' }]} onRoot={() => onWho('')} onJump={() => undefined} backButton={false} />
-        {chosen ? <OneBuyer buyer={chosen} branchId={branchId} own={own} onOpen={onOpen} branchOf={branchOf} /> : <p className="loading">Loading</p>}
+        {chosen ? <OneBuyer buyer={chosen} covers={answer?.covers} branchId={branchId} own={own} onOpen={onOpen} branchOf={branchOf} /> : <p className="loading">Loading</p>}
       </>
     );
   }

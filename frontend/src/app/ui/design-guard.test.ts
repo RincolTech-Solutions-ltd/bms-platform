@@ -683,7 +683,7 @@ const RECORD_LIST = /categor|unit|supplier|customer|buyer|brand|pack|branch|plac
 const BRANCH = 'a branch is set up on the Branches screen with its own checks, never in the middle of this form';
 const ITEM_PACK = "an item's pack needs its size, use and price, so it is added on the item's page, whose pack form adds a unit in place";
 const ADD_IN_PLACE_EXEMPT: Record<string, string> = {
-  'areas/staff/retail/account.tsx branches': BRANCH,
+  'areas/staff/retail/customer-payment.tsx branches': BRANCH,
   'areas/staff/retail/purchasing-ui.tsx branches': BRANCH,
   'areas/staff/retail/return-new.tsx branches.filter((b) => b.stocks_goods !== false)': BRANCH,
   // Issue #728: Quick add's Where became AddsTo, the shop beside How many with Change, shared with Add an item.
@@ -1110,7 +1110,7 @@ export const PICKER_ALLOWLIST: Record<string, string> = {
   'areas/staff/branch-picker.tsx select places': 'branches',
   'areas/staff/branch-picker.tsx select BranchOptions': 'branches',
   'areas/staff/top-bar.tsx select BranchOptions': 'branches',
-  'areas/staff/retail/account.tsx select branches': 'branches',
+  'areas/staff/retail/customer-payment.tsx select branches': 'branches',
   'areas/staff/retail/purchasing-ui.tsx select branches': 'branches',
   'areas/staff/retail/return-new.tsx select branches.filter((b) => b.stocks_goods !== false)': 'branches',
   'areas/staff/retail/return-new.tsx select tills': 'branches',
