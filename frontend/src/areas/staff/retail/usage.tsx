@@ -89,19 +89,22 @@ export function UsageForm({ branchId, onSaved }: { branchId: string; onSaved?: (
     land(p, scanInto(current.current, p, undefined, (l) => ({ ...l, qty: plusOne(l.qty, step) }), () => ({ product: p, qty: plusOne('', step) })));
     return undefined;
   };
-  // Issue #1508: a hand scanner with the cursor in a quantity types the barcode there. As on Count stock, the quantity goes back to what
-  // it was and the barcode is looked up as if scanned into the box. Enter in a quantity never saves the form.
+  // Issue #1508: a hand scanner with the cursor in a quantity or in Reason types the barcode there, and with a button of a line in focus
+  // its Enter would press that. As on Count stock, the form goes back to what it was and the barcode is looked up as if scanned into
+  // the box. Enter in those boxes never saves the form.
   const [scannedHere, setScannedHere] = useState<ScannedElsewhere | null>(null);
-  const beforeScan = useRef<Line[]>(lines);
-  const [heard] = useState(() => scannerTyping(() => { beforeScan.current = current.current; }));
-  const keyInLine = (e: KeyboardEvent) => {
-    if (!(e.target instanceof HTMLInputElement)) return;
+  const beforeScan = useRef({ lines, reason });
+  const reasonNow = useRef(reason);
+  reasonNow.current = reason;
+  const [heard] = useState(() => scannerTyping(() => { beforeScan.current = { lines: current.current, reason: reasonNow.current }; }));
+  const scannedOver = (e: KeyboardEvent) => {
     const code = heard(e);
-    if (e.key === 'Enter' || code !== null) e.preventDefault();
+    if ((e.key === 'Enter' && e.target instanceof HTMLInputElement) || code !== null) e.preventDefault();
     if (code === null) return;
     e.stopPropagation();
-    current.current = beforeScan.current;
-    setLines(() => beforeScan.current);
+    const before = beforeScan.current;
+    current.current = before.lines;
+    setDraft((d) => ({ ...d, ...before }));
     setScannedHere({ code, onFound: scanAdd });
   };
   // ADR-122: where the phone is goes with the entry when it says; nothing waits for it.
@@ -157,7 +160,7 @@ export function UsageForm({ branchId, onSaved }: { branchId: string; onSaved?: (
 
       <LinesTitle count={lines.length} on="on the list" />
       {lines.length === 0 && <EmptyState title="No items yet.">Search or scan to add.</EmptyState>}
-      {lines.length > 0 && <div className="line-cards" onKeyDownCapture={keyInLine}>
+      {lines.length > 0 && <div className="line-cards" onKeyDownCapture={scannedOver}>
       {lines.map((l, i) => (
         <div key={l.product.id} className="rt-card line-card">
           {flashOf(l.product.id ?? '')}
@@ -171,7 +174,7 @@ export function UsageForm({ branchId, onSaved }: { branchId: string; onSaved?: (
       {/* Issue #1048: the next item is added right here. */}
       <AddItemBelow picker="usage-search" lines={lines.map((l) => l.product.id ?? '')} focus={(i) => `uq-${i}`} />
 
-      <div data-tour="usage-reason">
+      <div data-tour="usage-reason" onKeyDownCapture={scannedOver}>
       <ReasonField id="usage-reason" label="Reason" value={reason} onChange={setReason} asked={reasonsAsked} />
       </div>
 

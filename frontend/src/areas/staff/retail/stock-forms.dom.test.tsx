@@ -160,6 +160,24 @@ describe('the search on the stock forms (issue #1508)', () => {
   });
 });
 
+let clock = 5000;
+/** As a hand scanner does over the field or button in focus: each key and what it types, 10 ms apart, then Enter. True when that Enter was taken. */
+function scanOver(at: () => HTMLElement, code: string): boolean {
+  clock += 1000;
+  const key = (k: string) => {
+    const down = createEvent.keyDown(at(), { key: k });
+    Object.defineProperty(down, 'timeStamp', { value: (clock += 10) });
+    fireEvent(at(), down);
+    return down.defaultPrevented;
+  };
+  for (const k of code) {
+    key(k);
+    const field = at();
+    if (field instanceof HTMLInputElement) fireEvent.change(field, { target: { value: field.value + k } });
+  }
+  return key('Enter');
+}
+
 describe('a line of the stock forms (issue #1508)', () => {
   it('chooses the unit a purchase was bought in as Sell does, with the last buying price of each', async () => {
     const unit = (await retail.createUnit('Test Roll')).id ?? '';
@@ -216,18 +234,7 @@ describe('a line of the stock forms (issue #1508)', () => {
     await pickItem(BULB);
     const qty = () => document.getElementById('uq-0') as HTMLInputElement;
     fireEvent.change(qty(), { target: { value: '3' } });
-    let time = 5000;
-    const key = (k: string) => {
-      const down = createEvent.keyDown(qty(), { key: k });
-      Object.defineProperty(down, 'timeStamp', { value: (time += 10) });
-      fireEvent(qty(), down);
-      return down;
-    };
-    for (const k of '96385074') {
-      key(k);
-      fireEvent.change(qty(), { target: { value: qty().value + k } });
-    }
-    expect(key('Enter').defaultPrevented).toBe(true);
+    expect(scanOver(qty, '96385074')).toBe(true);
     // The quantity it had, and one more for the item that was scanned.
     await waitFor(() => expect(qty().value).toBe('4'));
     expect(create).not.toHaveBeenCalled();
@@ -241,6 +248,32 @@ describe('a line of the stock forms (issue #1508)', () => {
     fireEvent.change(qty(), { target: { value: '' } });
     fireEvent.click(screen.getByRole('button', { name: `One more ${BULB}` }));
     expect(qty().value).toBe('1');
+  });
+
+  it('looks up a barcode scanned over Reason or a button of a line, and saves and presses nothing (second review of #1556)', async () => {
+    await retail.addBarcode(LAMP, { code: '96385074' });
+    const create = vi.spyOn(retail, 'createUsage');
+    open(<UsageForm branchId={BRANCH} />, { ...ADMIN, require_change_reasons: true } as Me);
+    await pickItem(BULB);
+    const qty = () => (document.getElementById('uq-0') as HTMLInputElement).value;
+    const reason = () => screen.getByLabelText('Reason') as HTMLInputElement;
+    fireEvent.change(reason(), { target: { value: 'Test breakage' } });
+    expect(scanOver(reason, '96385074')).toBe(true);
+    // One more for the item that was scanned, and the reason as it was.
+    await waitFor(() => expect(qty()).toBe('2'));
+    expect(reason().value).toBe('Test breakage');
+    // Enter by hand there does not save either.
+    const enter = createEvent.keyDown(reason(), { key: 'Enter' });
+    fireEvent(reason(), enter);
+    expect(enter.defaultPrevented).toBe(true);
+    // The Enter of a scan never presses the button in focus; an Enter by hand still does.
+    const plus = () => screen.getByRole('button', { name: `One more ${BULB}` });
+    expect(scanOver(plus, '96385074')).toBe(true);
+    await waitFor(() => expect(qty()).toBe('3'));
+    const pressed = createEvent.keyDown(plus(), { key: 'Enter' });
+    fireEvent(plus(), pressed);
+    expect(pressed.defaultPrevented).toBe(false);
+    expect(create).not.toHaveBeenCalled();
   });
 
   it('names the button of Usage for what it records, and sends the kind that was chosen', async () => {

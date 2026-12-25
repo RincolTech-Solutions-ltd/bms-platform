@@ -2,8 +2,7 @@
 
 ## Status
 
-Accepted (issue #1508, part of #1501). Amends ADR-174 decision 3 (the place of the package question on Quick add,
-and what a press of Buying price per does to a price already typed) and the words of the
+Accepted (issue #1508, part of #1501). Amends ADR-174 decision 3 (the place of the package question on Quick add) and the words of the
 package question in ADR-106. No migration and no change on the server.
 
 ## Context
@@ -31,14 +30,16 @@ could take a carton, and then had to go back. A shop that buys cable or cloth by
    for whoever reads buying prices.
 5. **Packages before prices.** Quick add asks "Do you also buy or sell it in boxes, cartons or rolls?" right after the single unit and
    before the prices, the stock and the payment, so the buying price is asked in the unit the person buys in:
-   Buying price per (the piece or the package) stands before the price. Pressing it keeps what was typed and says what it is now for;
-   ADR-174 cleared it. A price whose package is removed or turns into another one is still cleared. The stock is counted in single units. Every package question names rolls.
+   Buying price per (the piece or the package) stands before the price, with its title in sight.
+   Pressing it once a price is typed clears that price and says so (ADR-174), as the form cannot tell which unit it was right for. The
+   stock is counted in single units. Every package question names rolls.
    What is sent, and how a carton price becomes a piece cost, is unchanged (ADR-174).
 6. **What is needed now and then is folded.** The receipt photo, the note of a move and Clear are one row each under the payment
    (`FoldedRows`, ui-rules rule 66). On Buy stock the Supplier stays the last field before Save (ADR-084).
 7. **The button says what it does.** Quick add's button carries the amount that is paid, and Usage says Record usage or Record damage.
 8. **A barcode is never a quantity.** Usage takes scans now, so a barcode a hand scanner types into a quantity is looked up and the
-   quantity goes back to what it was, as on Count stock. Enter there never saves, and a number of eight digits or more is refused.
+   quantity goes back to what it was, as on Count stock. So is one scanned with the cursor in Reason or on a button of a line, which is
+   then not pressed. Enter in a quantity or in Reason never saves, and a number of eight digits or more is refused.
    Plus on an empty quantity gives 1 on every form.
 
 Count stock, Move stock and Usage take no money, so they have no question about payment.
