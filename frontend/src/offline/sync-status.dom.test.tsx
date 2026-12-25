@@ -7,7 +7,7 @@ import { mockMe } from '../api/retail-mock';
 import { OfflineProvider, isAdmin } from './offline-context';
 import { provisionalNumber, type OutboxItem } from './outbox';
 import { SignOutWarning, waitingSentence } from './sign-out-warning';
-import { OthersWaitingNote, SyncStatus, discardReady, dotState, ownSaleRule, statusWords } from './sync-status';
+import { OthersWaitingNote, SyncStatus, discardReady, dotState, openWaiting, ownSaleRule, statusWords } from './sync-status';
 import { testOffline } from './test-kit';
 
 // The status in the staff bar and sign-out with sales waiting (issue #458, ADR-067 decisions 9 and 10; NFR-OFF-05,
@@ -71,6 +71,15 @@ describe('the status dot', () => {
     expect(screen.queryByTestId('sync-dot')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Online' })).toBeNull();
     expect(screen.queryByText(/^\d+ waiting to sync$/)).toBeNull();
+  });
+
+  it('opens its list for a page that counts what waits (Close the day, issue #1511)', async () => {
+    const offline = testOffline(seller, { online: true });
+    const { container } = show(offline);
+    await act(async () => undefined);
+    expect(container.querySelector('dialog')?.open).toBeFalsy();
+    act(() => openWaiting());
+    expect(container.querySelector('dialog')?.open).toBe(true);
   });
 
   it('is green online, with the state in words, while a sale waits', async () => {

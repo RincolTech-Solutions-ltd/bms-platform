@@ -307,7 +307,8 @@ export function HomeCards() {
   const parts = homeParts(me, branch);
   // Everything about today is nothing while the shop has no item: its one next step stands alone (first-items.tsx, ADR-180).
   const noItems = useNoItemsYet();
-  const shop = (parts.summary || parts.orders || canUse(me, 'sale')) && showRetail(me) && !noItems;
+  // Whoever works in the shop has it, a storekeeper or till staff too: their own buttons, Close the day and Open the shop (ADR-236).
+  const shop = showRetail(me) && !noItems;
   const lendingCard = parts.loans || parts.approvals || parts.performance;
   // The shop's AI assistant card (issue #422): absent when the assistant is off for the business (the server answers 204).
   const brief = canUseRetailAdvisor(me);

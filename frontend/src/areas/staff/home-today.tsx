@@ -73,11 +73,11 @@ function SoldToday({ parts, home }: { parts: Parts; home: Summary }) {
       />
     );
   }
-  if (!own.data) return null;
+  if (!parts.summary) return null;
   return (
     <KeyFigure
-      label="You sold today" tour="home-sold" covers={<Covers of={own.data.covers} days={asOf(own.day)} />}
-      value={money(own.data.total)} note={own.data.count ? `${plural(own.data.count, 'sale', 'sales')} so far` : 'No sales yet'}
+      label="You sold today" tour="home-sold" covers={<Covers of={own.data?.covers} days={asOf(own.day)} />}
+      value={own.data ? money(own.data.total) : own.failed ? 'Could not load' : 'Loading'} note={own.data && (own.data.count ? `${plural(own.data.count, 'sale', 'sales')} so far` : 'No sales yet')}
     />
   );
 }
@@ -110,8 +110,9 @@ function NeedsYou({ parts, home }: { parts: Parts; home: Summary }) {
   const waiting = approvals.data?.items?.length ?? 0;
   const closes = canUse(me, 'closeDay');
   const nothing = !late && low === 0 && orders === 0 && waiting === 0;
-  const loading = reads.some((q) => q.isPending && q.fetchStatus !== 'idle');
-  const failed = reads.some((q) => q.isError);
+  // Nothing needs you is said only once every read has answered now, never from an old copy or while offline (review of #1557).
+  const loading = reads.some((q) => (q.isPending || nothing) && q.fetchStatus === 'fetching');
+  const failed = reads.some((q) => q.isError || q.failureCount > 0 || (nothing && q.fetchStatus === 'paused'));
   if (reads.length === 0 && !closes) return null;
   return (
     <div data-tour="home-needs">

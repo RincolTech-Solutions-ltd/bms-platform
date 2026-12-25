@@ -121,13 +121,13 @@ async function pages(level: OwnLevel, from: string | undefined, to: string): Pro
 }
 
 /** What the person sold today, for the top of Home (issue #1511): the very read OwnSales makes for Today, so both say the same. */
-export function useOwnToday(wanted: boolean): { day: string; data?: { total: number; count: number; covers?: FiguresCover } } {
+export function useOwnToday(wanted: boolean): { day: string; failed: boolean; data?: { total: number; count: number; covers?: FiguresCover } } {
   const { me } = useStaff();
   const day = useBusinessToday(me?.tenant_timezone || undefined);
   const now = useQuery({ queryKey: ['retail', 'own-sales', 'day', day, day], queryFn: () => ownGroups('day', day, day), enabled: wanted });
-  if (!now.data) return { day };
+  if (!now.data) return { day, failed: now.isError };
   const { total, count } = ownFigures(now.data.items);
-  return { day, data: { total, count, covers: now.data.covers } };
+  return { day, failed: now.isError, data: { total, count, covers: now.data.covers } };
 }
 
 const BEST: Record<OwnLevel, string> = { day: 'Your best day', month: 'Your best month', year: 'Your best year' };

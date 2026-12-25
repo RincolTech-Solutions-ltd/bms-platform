@@ -400,6 +400,48 @@ describe('today on Home (issue #1511)', () => {
   });
 });
 
+describe('Home for every seeded shop role, alone and together (review of #1557)', () => {
+  const MAY: Record<string, string[]> = {
+    retail_sales: ['Expense', 'Count', 'Sell'],
+    retail_till: ['Expense', 'Close the day'],
+    retail_storekeeper: ['Count'],
+    retail_purchasing: ['Buy stock'],
+    retail_supervisor: ['Count'],
+  };
+  const PAIRS = [['retail_sales', 'retail_till'], ['retail_sales', 'retail_storekeeper'], ['retail_storekeeper', 'retail_purchasing'], ['retail_storekeeper', 'retail_till'], ['retail_supervisor', 'retail_till'], ['retail_sales', 'retail_supervisor']];
+
+  it('knows every shop role the migrations grant', () => {
+    const sql = readdirSync(join(BACKEND, 'resources/db/migration')).filter((f) => f.endsWith('.sql')).map((f) => readFileSync(join(BACKEND, 'resources/db/migration', f), 'utf8')).join('\n');
+    expect([...new Set([...sql.matchAll(/\('(retail_[a-z_]+)',\s*'retail\.[a-z_.]+'\)/g)].map((m) => m[1]))].sort()).toEqual(Object.keys(MAY).sort());
+  });
+
+  it.each([...Object.keys(MAY).map((r) => [r]), ...PAIRS])('%s %s has its own jobs on Home and the way to the shop', async (...roles) => {
+    const named = roles.filter((r): r is string => typeof r === 'string' && r in MAY);
+    vi.spyOn(retail, 'salesSummary').mockResolvedValue({ items: [] } as never);
+    show({ ...admin, permissions: [...new Set(named.flatMap(seeded))], permission_scopes: undefined } as unknown as Me);
+    const shop = await screen.findByRole('region', { name: 'Your shop today' });
+    const links = () => within(shop).getAllByRole('link').map((l) => l.textContent ?? '');
+    await waitFor(() => { for (const job of new Set(named.flatMap((r) => MAY[r] ?? []))) expect(links().some((l) => l.startsWith(job)), job).toBe(true); });
+    expect(within(shop).getByRole('list', { name: 'Quick buttons' })).toBeTruthy();
+    expect(within(shop).getByRole('link', { name: /^Open the shop/ }).getAttribute('href')).toBe('/staff/retail');
+    // Nothing they may not do is offered.
+    if (!named.includes('retail_till')) expect(links().some((l) => l.startsWith('Close the day'))).toBe(false);
+    if (!named.includes('retail_purchasing')) expect(links().some((l) => l.startsWith('Buy stock'))).toBe(false);
+  });
+
+  it('says that the figure of a seller is loading, or could not be loaded', async () => {
+    const seller = { ...admin, permissions: seeded('retail_sales'), permission_scopes: undefined } as unknown as Me;
+    const read = vi.spyOn(retail, 'salesSummary').mockReturnValue(new Promise(() => undefined));
+    show(seller);
+    const at = { selector: '.key-figure-value' };
+    expect(await screen.findByText('Loading', at)).toBeTruthy();
+    cleanup();
+    read.mockRejectedValue(new Error('down'));
+    show(seller);
+    expect(await screen.findByText('Could not load', at)).toBeTruthy();
+  });
+});
+
 describe('the shop summary cards (issue #485)', () => {
   const text = (name: string) => (card(name) as HTMLElement).textContent ?? '';
 

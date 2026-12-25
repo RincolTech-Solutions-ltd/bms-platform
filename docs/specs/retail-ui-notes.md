@@ -2956,7 +2956,7 @@ lead widened it the same day: no page cluttered, a report is a report. Now:
 
 ## Today first: Home, the Cash book, the Banking report and Close the day (issues #1511 and #1406, ADR-236, FR-UXN-38)
 
-- **Home** (`home-today.tsx`). Sold today with the number of sales (You sold today for a seller who sees only their own), then Sell, Buy
+- **Home** (`home-today.tsx`). Sold today with the number of sales (You sold today for a seller who sees only their own, with Loading and Could not load in words), then Sell, Buy
   stock, Expense and Count, one tap each, then Needs your attention: customers late to pay, items low on stock, open orders and approvals
   waiting, each only when there is one, and Close the day as the last row. Then the line that Sell works offline and Open the shop. The
   other cards of ADR-076 stand under it on a phone and beside it from 1200px, then the assistant's cards and Lending. All of it is hidden while the
@@ -2969,11 +2969,21 @@ lead widened it the same day: no page cluttered, a report is a report. Now:
   which day that is, with Yesterday and Last 7 days. More than one day: the rows of ADR-168 with In, Out and In the shop at most. Below
   zero: "Below zero: something was entered wrongly." on the row, and on the day the way to the likely causes.
 - **Why the cash looks wrong.** The amount stands on top. A day with no cause found says so in one line.
-- **Banking report.** Still to bank first, then one row for each day: To bank, banked, and at the end Still to bank with the amount, or All
-  banked. A row opens in place on its figures and records. A day with nothing banked shows no difference: it is only not banked yet.
+- **Banking report.** Still to bank first, with the shops counted and those with no record in the days, each shop at zero or more. Then one
+  row for each day: To bank, banked, a shortfall in words, and at the end, on the shop's last day, Still to bank with the amount or All
+  banked. An earlier day says Unbanked by then or All banked by then, since it may have been banked later; so does the figure when the
+  days end before today. A row opens in place on its figures and records. A day with nothing banked shows no difference: it is only not banked yet.
 - **Close the day** (`close-day.tsx`, the steps in `close-day-state.ts`). One shop, today. Left to do today with the number, then To do, If
   you want, Done and Before you lock up (count the cash, expenses, the evening report). The button at the bottom is the next step, Add
   savings and then Add banking, and Done on the form comes back. Reached from Home, Money, search and the Cash book; the side menu keeps its rows.
-- **Shared part.** `FoldedRow` takes an optional `meta`, one muted line under its name, as `ListRow` has.
+- **When it says Nothing.** `justRead` in `close-day-state.ts`: every read answered, idle, no failed try, no copy kept on the phone, read
+  less than 5 minutes ago and today. Else it says Checking, or Not sure offline and after a failed read. The page asks again each time
+  it opens and every 4 minutes. Without the right to the savings or the banking it says Nothing for you; what was not checked is named.
+- **Earlier days.** Cash up to a day is not all banked, with the amount, opens that day in the Cash book: the cash book's own running
+  total on the last day before today, less what today's banking took off it. Closing late? See yesterday is always there. Not banked for
+  days (`unbanked_growing`) is this row, never The cash looks wrong.
+- **Entries not sent.** The person's own, with how many did not go through, and other people's apart. Both open the bar's own waiting list
+  (`openWaiting` in `sync-status.tsx`) and say that every shop's entries are counted.
+- **Shared part.** `SyncStatus` opens its sheet on `openWaiting()`. `FoldedRow` takes an optional `meta`, one muted line under its name, as `ListRow` has.
 - **Tours.** `page-staff-home` v9, `page-cash-summary` v6, `page-banking-report` v6, new `page-close-day` v1. The article and the video
   script Close the day start from the new page.

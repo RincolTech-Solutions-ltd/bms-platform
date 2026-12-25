@@ -52,7 +52,7 @@ const day = (i: number): CashDailyRow => ({
   expected_to_bank_minor: 11_000_000, unbanked_running_minor: 11_000_000, daily_profit_minor: 3_000_000, banking_flag: i % 2 ? 'ok' : 'not_banked', checks: below && i % 3 === 0 ? ['opening_below_zero'] : [],
 } as CashDailyRow);
 const between = (from: string, to: string) => [0, 1, 2, 3, 4, 5, 6].map(day).filter((d) => (d.business_date ?? '') >= from && (d.business_date ?? '') <= to);
-const banking = Array.from({ length: 12 }, (_, i): BankingDay => ({ branch_id: shop, business_date: back(i), cash_expected_minor: BIG, expected_minor: BIG, banked_minor: i % 2 ? BIG : 0, entries: [] }));
+const banking = Array.from({ length: 12 }, (_, i): BankingDay => ({ branch_id: shop, business_date: back(i), cash_expected_minor: BIG, expected_minor: BIG, banked_minor: i % 2 ? BIG : 0, unbanked_running_minor: i % 2 ? 0 : BIG, flag: i % 2 ? 'ok' : 'not_banked', entries: [] }));
 
 Object.assign(retail, {
   cashDaily: ({ from, to }: { from: string; to: string }) => Promise.resolve({ currency: 'UGX', covers, from, to, items: between(from, to) }),

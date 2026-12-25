@@ -308,7 +308,7 @@ export const bankingReportPage: Tour = {
   page: '/staff/retail/banking-report',
   steps: [
     step({ id: 'window', target: 'banking-report-window', title: 'Choose the days', body: 'It opens on the last 30 days. Tap here to choose other days.' }),
-    step({ id: 'days', target: 'banking-report-days', title: 'One line for each day', body: 'Each line says the cash to bank, what was banked and what is still to bank. A day with a gap is marked. Tap a day to see its records.' }),
+    step({ id: 'days', target: 'banking-report-days', title: 'One line for each day', body: 'Each line says the cash to bank, what was banked and, in words, a shortfall. The last day says what is still to bank; an earlier day says what was unbanked by then. Tap a day to see its records.' }),
     step({ id: 'record', target: 'banking-report-add', needs: [BANKING], optional: true, title: 'Add banking', body: 'Tap Add banking when you have banked more cash.' }),
   ],
 };
@@ -495,8 +495,8 @@ export const closeDayPage: Tour = {
   autoStart: false,
   page: '/staff/retail/close-day',
   steps: [
-    step({ id: 'left', target: 'close-day-left', title: 'What is left to do today', body: 'It counts what is still to do in this shop today, such as savings to set aside or cash to bank. Each thing is a row under it: tap it to do it. What is done moves to Done.' }),
-    step({ id: 'next', target: 'close-day-next', optional: true, title: 'Start with the next one', body: 'This button opens the form for the next thing. When you have saved it, come back here for the rest.' }),
+    step({ id: 'left', target: 'close-day-left', title: 'What is left to do today', body: 'It counts what is still to do in this shop today, such as savings to set aside or cash to bank, and cash left from an earlier day. Each thing is a row under it: tap it to do it. It says Nothing only when it could check everything you may see.' }),
+    step({ id: 'next', target: 'close-day-next', optional: true, title: 'Start with the next one', body: 'This button opens the form for the next thing. Tap Done after saving and you are back here for the rest.' }),
   ],
 };
 

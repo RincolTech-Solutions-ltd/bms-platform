@@ -15,7 +15,7 @@ import { alreadyBankedLabel, bankingPrefill } from './banking-state';
 import { amountOrNull, clockTime, dateFields, flagWords, groupByShopMonth, warningWords, type BankingFlag } from './cash-state';
 import { cashExport, DateField, ImportedBadge, RecordsByShop, Saved, Warnings, WindowFields, useEntryDate, useLeave, useLeftBox, useReadScope, useSavedFor, useWindow } from './cash-ui';
 import { usePersistedDraft } from './idempotency';
-import { CASHBOOK_READ, holds, needsOf } from './permissions';
+import { CASHBOOK_READ, branchesWhere, holds, needsOf } from './permissions';
 import { AddButton, BranchLink, ScreenLink } from './screen-link';
 import { useToast } from './toast';
 import { WhyLink } from './cash-why';
@@ -244,8 +244,12 @@ export const AddRoute = createLazyRoute(ADD_BANKING)({ component: AddBankingScre
 // caller with retail.profit.read; everyone else sees the cash expected and the cash banked. Days imported
 // from the pilot app are listed apart and are not part of the running total.
 
-/** The three words of a day (issue #1406): to bank and banked under its name, still to bank at the right; the rest opens under it. */
-export function BankingDayRow({ day }: { day: BankingDay }) {
+/**
+ * The words of a day (issue #1406): to bank and banked under its name, with a shortfall in words, and at the right what was not banked.
+ * The running total is the one at the end of that day, so only the shop's last day (`now`) says what is still to bank; an earlier day
+ * says what was unbanked by then, which may have been banked since.
+ */
+export function BankingDayRow({ day, now = true }: { day: BankingDay; now?: boolean }) {
   const today = useBusinessToday();
   const date = day.business_date ?? '';
   const toBank = day.expected_minor;
@@ -253,11 +257,12 @@ export function BankingDayRow({ day }: { day: BankingDay }) {
   const banked = money(day.banked_minor ?? 0);
   // Nothing was banked: the difference is only the amount to bank again, so it is said as that, never as an amount below zero.
   const none = (day.banked_minor ?? 0) === 0;
+  const short = day.flag === 'shortfall' && !none ? `. ${flagWords('shortfall', day.difference_minor, money)}` : '';
   return (
     <FoldedRow
       label={shortRange(date, date, today)}
-      meta={toBank === undefined ? `Cash expected ${money(day.cash_expected_minor ?? 0)}` : `To bank ${money(toBank)}, banked ${banked}`}
-      value={waits === undefined ? `Banked ${banked}` : waits > 0 ? `Still to bank ${money(waits)}` : 'All banked'}
+      meta={toBank === undefined ? `Cash expected ${money(day.cash_expected_minor ?? 0)}` : `To bank ${money(toBank)}, banked ${banked}${short}`}
+      value={waits === undefined ? `Banked ${banked}` : waits > 0 ? `${now ? 'Still to bank' : 'Unbanked by then'} ${money(waits)}` : now ? 'All banked' : 'All banked by then'}
     >
       <Figures
         label={`Banking of ${showDate(date)}`}
@@ -283,16 +288,26 @@ export function BankingDayRow({ day }: { day: BankingDay }) {
   );
 }
 
-/** What waits to be banked now (issue #1511): each shop's own running total on its last day, added across the shops. */
-export function stillToBank(days: BankingDay[]): number | undefined {
+/** Each shop's last day among `days`: the one whose running total stands now. */
+function lastDaysOf(days: BankingDay[]): Map<string, BankingDay> {
   const last = new Map<string, BankingDay>();
   for (const d of days) if ((d.business_date ?? '') > (last.get(d.branch_id ?? '')?.business_date ?? '')) last.set(d.branch_id ?? '', d);
-  const sums = [...last.values()].map((d) => d.unbanked_running_minor);
-  return sums.length > 0 && sums.every((v) => v !== undefined) ? sums.reduce<number>((s, v) => s + (v ?? 0), 0) : undefined;
+  return last;
 }
 
-export function BankingDays({ days }: { days: BankingDay[] }) {
+/**
+ * What waits to be banked (issue #1511): each shop's own running total on its last day, added across the shops. A shop that banked more
+ * than was expected counts as nothing, so it never hides the cash that waits in another.
+ */
+export function stillToBank(days: BankingDay[]): number | undefined {
+  const sums = [...lastDaysOf(days).values()].map((d) => d.unbanked_running_minor);
+  return sums.length > 0 && sums.every((v) => v !== undefined) ? sums.reduce<number>((s, v) => s + Math.max(0, v ?? 0), 0) : undefined;
+}
+
+/** `current`: the days run up to today, so each shop's last one says what is still to bank. */
+export function BankingDays({ days, current = true }: { days: BankingDay[]; current?: boolean }) {
   const shopName = useBranchName();
+  const last = lastDaysOf(days);
   const groups = groupByShopMonth(days, shopName);
   return (
     <>
@@ -300,7 +315,7 @@ export function BankingDays({ days }: { days: BankingDay[] }) {
         <section key={shop.branchId} aria-label={shop.shop}>
           <h2>{shop.shop}</h2>
           <FoldedRows label={`Days of ${shop.shop}`}>
-            {shop.months.flatMap((m) => m.rows).map((day) => <BankingDayRow key={`${day.branch_id}-${day.business_date}`} day={day} />)}
+            {shop.months.flatMap((m) => m.rows).map((day) => <BankingDayRow key={`${day.branch_id}-${day.business_date}`} day={day} now={current && last.get(day.branch_id ?? '') === day} />)}
           </FoldedRows>
         </section>
       ))}
@@ -308,13 +323,13 @@ export function BankingDays({ days }: { days: BankingDay[] }) {
   );
 }
 
-export function BankingReportView({ days }: { days: BankingDay[] }) {
+export function BankingReportView({ days, current = true }: { days: BankingDay[]; current?: boolean }) {
   const live = days.filter((d) => !d.historical);
   const imported = days.filter((d) => d.historical);
   return (
     <>
       {days.length === 0 && <p className="empty-state">No cash to bank or banked in this period.</p>}
-      {live.length > 0 && <BankingDays days={live} />}
+      {live.length > 0 && <BankingDays days={live} current={current} />}
       {imported.length > 0 && (
         <section aria-label="Imported days">
           <h2>Days imported from the old app <ImportedBadge /></h2>
@@ -327,6 +342,8 @@ export function BankingReportView({ days }: { days: BankingDay[] }) {
 }
 
 export function BankingReportScreen() {
+  const { me } = useStaff();
+  const today = useBusinessToday();
   const scope = useReadScope();
   const window = useWindow();
   const report = useQuery({
@@ -338,14 +355,22 @@ export function BankingReportScreen() {
   const shopName = useBranchName();
   // The answer does not say its shops, so the line says the ones its days are of.
   const shops = [...new Set(live.map((d) => d.branch_id))];
+  // A shop with no record in these days may still have cash waiting, so it is named as not counted, never passed over.
+  const out = (scope ?? branchesWhere(me, CASHBOOK_READ).map((b) => b.id)).filter((id) => !shops.includes(id));
+  const current = window.to >= today;
   return (
     <Gate screen="bankingReport" title="Banking report">
       <WindowFields window={window} tour="banking-report-window" />
       {report.isError && <Problem error={report.error} />}
       {report.isPending && <p className="loading">Loading</p>}
-      {waits !== undefined && <KeyFigure label="Still to bank" covers={<Covers place={shops.length === 1 ? shopName(shops[0]) : `${shops.length} shops`} days={asOf(window.to)} />} value={money(Math.max(0, waits))} />}
+      {waits !== undefined && (
+        <KeyFigure
+          label={current ? 'Still to bank' : 'Unbanked by then'} covers={<Covers place={shops.map((id) => shopName(id)).join(', ')} days={asOf(window.to)} />} value={money(waits)}
+          note={out.length > 0 ? `Not counted, no records in these days: ${out.map((id) => shopName(id)).join(', ')}` : undefined}
+        />
+      )}
       <div data-tour="banking-report-days">
-        {report.data && <BankingReportView days={report.data.items ?? []} />}
+        {report.data && <BankingReportView days={report.data.items ?? []} current={current} />}
       </div>
       <AddButton screen="recordBanking" to={ADD_BANKING} label="Add banking" tour="banking-report-add" />
     </Gate>

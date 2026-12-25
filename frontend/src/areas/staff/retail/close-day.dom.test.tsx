@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from '../../../api/client';
-import { businessToday, retail, type CashDailyRow } from '../../../api/retail';
+import { businessToday, daysBefore, lastDays, retail, type CashDailyRow } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
 import { ALL_BRANCHES } from '../../../auth/branch';
 import { StaffContext } from '../context';
+import { BankingReportScreen } from './banking';
 import { CashSummary } from './cash-summary';
 import { CashWhyScreen } from './cash-why';
 import { CloseDayScreen } from './close-day';
@@ -31,14 +32,22 @@ const day = (over: Partial<CashDailyRow> = {}): CashDailyRow => ({
 });
 const book = (items: CashDailyRow[]) => vi.spyOn(retail, 'cashDaily').mockResolvedValue({ currency: 'UGX', from: today, to: today, items });
 
-function show(page: 'close' | 'book' | 'why', { me = admin as Me, branch = a as string } = {}) {
+const fresh = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function show(page: 'close' | 'book' | 'why' | 'banking', { me = admin as Me, branch = a as string, client = fresh() } = {}) {
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <StaffContext.Provider value={{ me, branch }}>{page === 'close' ? <CloseDayScreen /> : page === 'book' ? <CashSummary /> : <CashWhyScreen />}</StaffContext.Provider>
+    <QueryClientProvider client={client}>
+      <StaffContext.Provider value={{ me, branch }}>{page === 'close' ? <CloseDayScreen /> : page === 'book' ? <CashSummary /> : page === 'banking' ? <BankingReportScreen /> : <CashWhyScreen />}</StaffContext.Provider>
     </QueryClientProvider>,
   );
 }
 const figure = () => document.querySelector('.key-figure-value')?.textContent;
+const note = () => document.querySelector('.key-figure-note')?.textContent;
+/** Both forms' answers once everything of today is recorded. */
+function recorded() {
+  vi.spyOn(retail, 'savingsSuggestion').mockResolvedValue({ suggestion_token: 't', total_sold_minor: 90_000, existing_id: 's', existing_amount_minor: 12_000 });
+  vi.spyOn(retail, 'bankingExpected').mockResolvedValue({ expected_minor: 58_000, banked_so_far_minor: 58_000 });
+}
+const without = (...gone: string[]) => ({ ...admin, permissions: (admin.permissions ?? []).filter((p) => !gone.includes(p)) }) as Me;
 
 beforeEach(() => {
   book([day()]);
@@ -79,6 +88,68 @@ describe('Close the day', () => {
     show('close');
     expect(await screen.findByRole('alert')).toBeTruthy();
     expect(screen.queryByText('Nothing')).toBeNull();
+    // It says that it does not know, not only an error (ADR-236 decision 5).
+    expect(figure()).toBe('Not sure');
+    expect(note()).toBe('Not everything could be checked. There may be more.');
+  });
+
+  it('says it is checking, never Nothing, over an old copy whose reads have not answered yet', async () => {
+    const client = fresh();
+    const old = { updatedAt: Date.now() - 8 * 3_600_000 };
+    client.setQueryData(['retail', 'savings-suggestion', a, today], { suggestion_token: 't', total_sold_minor: 0, suggested_minor: 0 }, old);
+    client.setQueryData(['retail', 'banking-expected', a, today], { expected_minor: 0, banked_so_far_minor: 0 }, old);
+    client.setQueryData(['retail', 'cash-daily', [a], lastDays(7, today).from, today], { items: [day({ expected_to_bank_minor: 0, unbanked_running_minor: 0 })] }, old);
+    let answer: (v: never) => void = () => undefined;
+    vi.spyOn(retail, 'bankingExpected').mockReturnValue(new Promise((done) => { answer = done; }));
+    vi.spyOn(retail, 'savingsSuggestion').mockResolvedValue({ suggestion_token: 't', total_sold_minor: 0, suggested_minor: 0 });
+    show('close', { client });
+    await waitFor(() => expect(client.isFetching()).toBe(1));
+    expect(figure()).toBe('Checking');
+    expect(note()).toBe('Checking the latest. There may be more.');
+    expect(document.body.textContent).not.toMatch(/Nothing|is done|No cash to bank/);
+    answer({ expected_minor: 70_000, banked_so_far_minor: 0 } as never);
+    expect(await screen.findByText('1 thing')).toBeTruthy();
+  });
+
+  it('after midnight names the day whose cash is not banked, with the way to it, and does not say all is done', async () => {
+    vi.spyOn(retail, 'savingsSuggestion').mockResolvedValue({ suggestion_token: 't', total_sold_minor: 0, suggested_minor: 0 });
+    vi.spyOn(retail, 'bankingExpected').mockResolvedValue({ expected_minor: 0, banked_so_far_minor: 0 });
+    const last = daysBefore(today, 1);
+    book([day({ business_date: last })]);
+    show('close');
+    expect(await screen.findByText('1 thing')).toBeTruthy();
+    const row = within(screen.getByRole('list', { name: 'To do' })).getByRole('link');
+    expect(row.textContent).toMatch(/^Cash up to \d+ \w+ is not all banked.*UGX 70,000/);
+    expect(row.getAttribute('href')).toBe(`/staff/retail/cash-summary?day=${last}`);
+    expect(document.body.textContent).not.toContain('is done');
+  });
+
+  it('offers yesterday, and says earlier days were not checked, to a person not sent the profit figures', async () => {
+    recorded();
+    const { unbanked_running_minor, closing_minor, ...sent } = day();
+    void [unbanked_running_minor, closing_minor];
+    book([sent]);
+    show('close', { me: without('retail.profit.read') });
+    expect(await screen.findByText('Nothing')).toBeTruthy();
+    expect(note()).toContain('Not checked here: cash left from earlier days.');
+    expect(screen.getByRole('link', { name: /^Closing late\? See yesterday/ }).getAttribute('href')).toBe(`/staff/retail/cash-summary?day=${daysBefore(today, 1)}`);
+  });
+
+  it('never calls the day done for a person who may not see the savings and the banking', async () => {
+    show('close', { me: without('retail.savings.record', 'retail.banking.record') });
+    expect(await screen.findByText('Nothing for you')).toBeTruthy();
+    expect(note()).toBe('You have nothing left to do for today. Not checked here: the savings and the banking. Ask the person who sees them.');
+    expect(document.body.textContent).not.toContain('is done');
+  });
+
+  it('says that nothing else must be done when only savings the shop does not usually make are open', async () => {
+    recorded();
+    vi.spyOn(retail, 'savingsSuggestion').mockResolvedValue({ suggestion_token: 't', total_sold_minor: 90_000, suggested_minor: 12_000 });
+    book([day(), ...[1, 2, 3].map((n) => day({ business_date: daysBefore(today, n), unbanked_running_minor: 0 }))].map((d) => ({ ...d, ...(d.business_date === today ? { unbanked_running_minor: 0, banked_minor: 70_000 } : {}) })));
+    show('close');
+    expect(await screen.findByText('Nothing')).toBeTruthy();
+    expect(note()).toContain('Everything that must be done for today is done.');
+    expect(screen.getByRole('list', { name: 'If you want' })).toBeTruthy();
   });
 
   it('asks which shop first, and is refused to a person without the cash book', async () => {
@@ -88,6 +159,29 @@ describe('Close the day', () => {
     show('close', { me: mockMe('sales') });
     expect(screen.queryByText('Left to do today')).toBeNull();
     expect(screen.queryByText('Choose a branch to continue:')).toBeNull();
+  });
+});
+
+describe('the Banking report', () => {
+  const banked = (branch_id: string | undefined, unbanked_running_minor: number) => ({ branch_id, business_date: today, cash_expected_minor: 90_000, expected_minor: 90_000, banked_minor: 0, unbanked_running_minor, entries: [] });
+  const report = (items: ReturnType<typeof banked>[]) => vi.spyOn(retail, 'bankingReport').mockResolvedValue({ currency: 'UGX', from: today, to: today, items });
+
+  it('adds what waits in each shop, takes nothing off for a shop that banked too much, and names the shops', async () => {
+    report([banked(a, 100_000), banked(b, -50_000)]);
+    show('banking', { branch: ALL_BRANCHES });
+    await waitFor(() => expect(figure()).toBe('UGX 100,000'));
+    const names = (admin.branches ?? []).map((x) => x.name ?? '');
+    const covers = document.querySelector('.key-figure .covers')?.textContent ?? '';
+    for (const name of names.slice(0, 2)) expect(covers).toContain(name);
+    expect(covers).toContain('as of today');
+  });
+
+  it('names a shop with no record in the days as not counted', async () => {
+    report([banked(a, 100_000)]);
+    show('banking', { branch: ALL_BRANCHES });
+    await waitFor(() => expect(figure()).toBe('UGX 100,000'));
+    expect(note()).toMatch(/^Not counted, no records in these days: /);
+    expect(note()).toContain(admin.branches?.[1]?.name);
   });
 });
 
