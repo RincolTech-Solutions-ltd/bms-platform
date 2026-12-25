@@ -1,6 +1,6 @@
 import { chromium, type Browser } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { openLayout } from './open';
+import { openLayout, settle } from './open';
 
 // Issue #1142 (ADR-169, docs/ui-rules.md rule 49) on a phone 412 wide: a money list or report page is only the list. Nothing sits
 // between the page title and the period picker; the button that adds stands in the bar over the bottom tabs, its words on it (issue
@@ -23,6 +23,8 @@ describe.each(['expenses', 'report', 'savings', 'banking', 'bankingReport', 'wit
   it('starts with the period, keeps the button that adds above the tabs and never hides the last row under it', async () => {
     const page = await browser.newPage({ viewport: { width: WIDTH, height: HEIGHT }, hasTouch: true, isMobile: true });
     await openLayout(page, `layout/money-pages.html?page=${name}`, page.locator('.action-bar .rt-primary'));
+    // The app's own font, not the wider one drawn while it loads (issue #775).
+    await settle(page.locator('main'));
 
     // Nothing between the title and the period picker: the page starts with the period, then the list.
     const between = await page.evaluate(() => {

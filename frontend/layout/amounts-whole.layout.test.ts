@@ -109,6 +109,7 @@ describe.each([[390, 844], [1366, 768], [1920, 1080]])('the main button at %s by
     for (const at of MAIN) {
       await go(page, at);
       await page.locator('.action-bar').first().waitFor({ timeout: 8000 }).catch(() => undefined);
+      await settle(page.locator('main'));
       const seen = await page.evaluate(() => {
         const box = (el: Element) => {
           const r = el.getBoundingClientRect();

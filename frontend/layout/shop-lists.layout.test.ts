@@ -49,6 +49,7 @@ describe.each(LISTS)('$name', ({ name, params, empty, small }) => {
     it('says on the first screen that an empty list is empty', async () => {
       const page = await browser.newPage({ viewport: { width, height }, hasTouch: true, isMobile: true });
       await openLayout(page, `layout/shop-lists.html?${params}&count=0`, page.getByText(empty));
+      await settle(page.locator('main'));
       const box = await page.getByText(empty).boundingBox();
       const tabs = await page.locator('.tab-bar').boundingBox();
       expect((box?.y ?? Infinity) + (box?.height ?? 0)).toBeLessThanOrEqual(tabs?.y ?? 0);
@@ -123,6 +124,7 @@ it.each(['documents', 'purchases', 'bills', 'return', 'receive'])('says a switch
   for (const [width, height] of [[412, 915], [360, 760]] as const) {
     const page = await browser.newPage({ viewport: { width, height }, hasTouch: true, isMobile: true });
     await openLayout(page, `layout/shop-lists.html?page=${list}&access=none`, page.getByText(/ switched off for this business\.$/));
+    await settle(page.locator('main'));
     expect(await page.getByText('You do not have access').count()).toBe(0);
     const title = await page.getByRole('heading', { level: 1 }).boundingBox();
     const bar = await page.locator('.staff-bar').boundingBox();
@@ -405,6 +407,7 @@ describe.each(FORMS)('$name', ({ name, page: form, amount, file = 'shop-lists' }
 it.each(['buy', 'count', 'sell', 'move', 'receive'])('stands a 48px scan button inside the end of the item search: %s', async (form) => {
   const page = await browser.newPage({ viewport: { width: 360, height: 760 }, hasTouch: true, isMobile: true });
   await openLayout(page, `layout/shop-lists.html?page=${form}`, page.locator('.ip-scan'));
+  await settle(page.locator('main'));
   const scan = await page.locator('.ip-scan').boundingBox();
   const field = await page.locator('.ip-field').boundingBox();
   expect(Math.min(scan?.width ?? 0, scan?.height ?? 0)).toBeGreaterThanOrEqual(47.5);
