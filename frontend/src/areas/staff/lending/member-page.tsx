@@ -1,32 +1,36 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute, getRouteApi } from '@tanstack/react-router';
 import { useState } from 'react';
-import { lending } from '../../../api/lending';
+import type { LoanListItem } from '../../../api/lending';
 import { useCollateralApi, useMembersApi } from '../../../api/lending-context';
 import type { MemberRecord } from '../../../api/members';
 import { branchLabel } from '../../../auth/branch';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { useStaff } from '../context';
 import { Problem } from '../retail/ui';
-import { LoanRows } from './loans';
-import { draftsFirst, money, words } from './loan-state';
+import { CallButton } from './loan-top';
+import { money, words } from './loan-state';
+import { ChooseLoan, MemberInvestmentsCard, MemberLoans, MemberOwes, MemberSavingsCard, TakePayment, useMemberLoans } from './member-money';
 import { MemberSmsControl } from './member-sms';
 import { DocumentsSection } from './member-documents';
 import { NextOfKinSection } from './member-kin';
 import { holds, mayEditMember, mayVerifyKyc, showCollateral, MEMBERS_VERIFY } from './member-permissions';
-import { kycBadge, kycMissing, kycWords, relationshipWords, showPhone } from './member-state';
+import { kycBadge, kycMissing, kycWords, memberStep, relationshipWords, showPhone } from './member-state';
 import { showInvestments } from './investment-state';
 import { showSavings } from './savings-permissions';
 import { MembersGate } from './member-ui';
-import { LOANS_CREATE, mayApply } from './permissions';
+import { LOANS_CREATE, LOANS_READ, mayApply, mayDo } from './permissions';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { HelpTip } from '../../../app/ui/HelpTip';
 import { Amounts } from '../../../components/Amounts';
 import { ActionBar } from '../../../app/ui/ActionBar';
+import { showDate } from '../../../app/ui/DateField';
+import { PageColumns } from '../../../app/ui/PageFrame';
 
-// A member's page (FR-MEM-05, FR-MEM-08, FR-MEM-09, FR-MEM-10): who they are, what is missing before their details can be
-// checked, the check itself for staff who may do it, next of kin, documents, the relationship panel, their loans, savings and
-// collateral, and the text-message choice. Everything shown is the server's, in the member's branch scope.
+// A member's page (FR-MEM-05, FR-MEM-08, FR-MEM-09, FR-MEM-10). Issue #1514: it opens on what the member still owes and the next
+// payment, its one main button takes a payment or starts what is needed, then their loans, savings, investments and collateral. Who
+// they are, the check of their details, next of kin, photos and the text-message choice stand under that, beside it on a laptop. The
+// check goes to the top while it is what the page waits for. Everything shown is the server's, in the member's branch scope.
 
 /** The ID number is shown in full only to staff who change or check members; others see the last four characters. */
 const maskUnless = (may: boolean, value: string | undefined): string | undefined => (may || !value ? value : `${'*'.repeat(Math.max(0, value.length - 4))}${value.slice(-4)}`);
@@ -41,7 +45,7 @@ function Line({ label, value }: { label: string; value?: string | number | null 
   );
 }
 
-function KycPanel({ member, kinCount, hasIdFront, aside }: { member: MemberRecord; kinCount: number; hasIdFront: boolean; /** A next of kin form is open and has the bar. */ aside: boolean }) {
+function KycPanel({ member, kinCount, hasIdFront, aside }: { member: MemberRecord; kinCount: number; hasIdFront: boolean; /** Something else on the page has the bar. */ aside: boolean }) {
   const { me } = useStaff();
   const api = useMembersApi();
   const queryClient = useQueryClient();
@@ -111,19 +115,6 @@ function Relationships({ memberId }: { memberId: string }) {
   );
 }
 
-function MemberLoans({ memberId, canApply }: { memberId: string; canApply: boolean }) {
-  const loans = useQuery({ queryKey: ['lending', 'loans', 'member', memberId], queryFn: () => lending.listLoans({ memberId, collect: true }) });
-  return (
-    <section className="rt-card stack" aria-labelledby="loans-title" data-tour="member-loans">
-      <h2 id="loans-title">Loans</h2>
-      {loans.isPending && <p className="loading">Loading loans</p>}
-      <Problem error={loans.error} />
-      {loans.data && ((loans.data.items ?? []).length === 0 ? <p className="empty-state">No loans yet.</p> : <LoanRows items={draftsFirst(loans.data.items ?? [])} headed />)}
-      {canApply && <Link to="/staff/lending/applications/new" search={{ memberId }} className="btn btn-block" data-tour="member-apply">Start a loan application</Link>}
-    </section>
-  );
-}
-
 export function MemberCollateral({ memberId, currency, canAdd }: { memberId: string; currency?: string; canAdd: boolean }) {
   const api = useCollateralApi();
   const items = useQuery({ queryKey: ['collateral', 'member', memberId], queryFn: () => api.list({ memberId }) });
@@ -151,6 +142,15 @@ export function MemberCollateral({ memberId, currency, canAdd }: { memberId: str
   );
 }
 
+/** Takes the person to a part further down the page. */
+const goTo = (selector: string) => requestAnimationFrame(() => {
+  const el = document.querySelector<HTMLElement>(selector);
+  el?.scrollIntoView?.({ block: 'center' });
+  el?.focus({ preventScroll: true });
+});
+
+const BEGUN = ['draft', 'submitted', 'appraised', 'approved', 'brought_in'];
+
 export function MemberView({ member }: { member: MemberRecord }) {
   const { me } = useStaff();
   const api = useMembersApi();
@@ -159,42 +159,97 @@ export function MemberView({ member }: { member: MemberRecord }) {
   const docs = useQuery({ queryKey: ['members', 'documents', id], queryFn: () => api.listDocuments(id) });
   const edit = mayEditMember(me, member.branch_id);
   const seesIds = holds(me, MEMBERS_VERIFY, member.branch_id);
+  const readsLoans = holds(me, LOANS_READ);
+  const loans = useMemberLoans(id, readsLoans);
   const [kinOpen, setKinOpen] = useState<string | null>(null);
+  const [paying, setPaying] = useState<LoanListItem | null>(null);
+  const [choosing, setChoosing] = useState(false);
   const branch = branchLabel((me.branches ?? []).find((b) => b.id === member.branch_id));
   // The member's own currency, else the business's (issue #289), never UGX by default.
   const currency = member.currency ?? me.tenant_currency;
-  return (
+
+  // A payment on a written off loan is a recovery; it is offered here when no loan is running.
+  const payable = (loans.running.length > 0 ? loans.running : loans.writtenOff).filter((l) => mayDo(me, 'repay', l.branch_id));
+  const begun = loans.items.find((l) => BEGUN.includes(l.status ?? ''));
+  const canApply = member.status === 'active' && readsLoans && mayApply(me) && holds(me, LOANS_CREATE, member.branch_id);
+  const hasIdFront = (docs.data ?? []).some((d) => d.doc_kind === 'id_front') || !seesIds;
+  // Only once the next of kin and the photos are read is it known what is missing.
+  const missing = kin.data && docs.data ? kycMissing(member, kin.data.length, hasIdFront) : [];
+  const mayCheck = member.kyc_status === 'pending_verification' && mayVerifyKyc(me, member.branch_id);
+  const step = memberStep({
+    loans: !readsLoans ? 'none' : loans.known ? 'known' : loans.unread ? 'unread' : 'reading',
+    couldPay: mayDo(me, 'repay'),
+    mayPay: payable.length > 0,
+    mayCheck,
+    toComplete: edit && (member.kyc_status === 'rejected' || (member.kyc_status === 'incomplete' && missing.length > 0)),
+    begun: begun !== undefined,
+    // Still in the Loans card for whoever may, but not what the page leads with.
+    mayApply: canApply && !member.is_blacklisted && loans.writtenOff.length === 0,
+  });
+  // One main button at a time: an open form has the bar.
+  const busy = kinOpen !== null || paying !== null;
+  const openKin = (k: string | null) => { setPaying(null); setKinOpen(k); };
+  const pay = (l: LoanListItem) => { setChoosing(false); setPaying(l); };
+  // For the person who checks, the card has one place from the start: moved as the loans arrive, it would lose the reason being typed.
+  const checkFirst = mayCheck || step === 'complete';
+  const check = <KycPanel member={member} kinCount={(kin.data ?? []).length} hasIdFront={hasIdFront} aside={busy || step !== 'check'} />;
+
+  const main = () => {
+    if (step === 'pay') {
+      return <button type="button" className="rt-primary" onClick={() => (payable.length === 1 && payable[0] ? pay(payable[0]) : setChoosing(true))}>Take a payment</button>;
+    }
+    if (step === 'complete') {
+      const first = member.kyc_status === 'rejected' ? undefined : missing[0];
+      if (first === 'a next of kin') return <button type="button" className="rt-primary" onClick={() => { openKin('new'); goTo('#nk-new-full-name'); }}>Add the next of kin</button>;
+      if (first === 'a photo of the front of the ID') return <button type="button" className="rt-primary" onClick={() => goTo('#doc-kind')}>Add a photo of the ID</button>;
+      return <Link to="/staff/lending/members/$memberId/edit" params={{ memberId: id }} className="btn rt-primary">{first ? 'Add what is missing' : 'Correct the details'}</Link>;
+    }
+    if (step === 'application') return <Link to="/staff/lending/loans/$loanId" params={{ loanId: begun?.id ?? '' }} className="btn rt-primary">{begun?.status === 'approved' ? 'Open the approved loan' : 'Open the application'}</Link>;
+    if (step === 'apply') return <Link to="/staff/lending/applications/new" search={{ memberId: id }} className="btn rt-primary" data-tour="member-apply">Start a loan application</Link>;
+    return null;
+  };
+  const button = busy ? null : main();
+
+  const facts = (
     <>
-      <section className="rt-card ln-head" aria-label="Member" data-tour="member-header">
-        <p className="ln-item-head">
-          <span>Member {member.member_no}{member.status && member.status !== 'active' ? `, ${words(member.status).toLowerCase()}` : ''}{member.is_blacklisted ? ', blacklisted' : ''}</span>
-          <span className={kycBadge(member.kyc_status)}>{kycWords(member.kyc_status)}</span>
-        </p>
-        {member.is_blacklisted && member.blacklist_reason && <p className="alert alert-danger">Blacklisted: {member.blacklist_reason}</p>}
+      {!checkFirst && check}
+      <section className="rt-card ln-head" aria-labelledby="about-title" data-tour="member-header">
+        <h2 id="about-title">About the member</h2>
         <dl className="ln-facts">
           <Line label="Phone" value={showPhone(member.phone_e164)} />
           <Line label="Other phone" value={member.alt_phone_e164 ? showPhone(member.alt_phone_e164) : undefined} />
           <Line label="ID" value={maskUnless(edit || mayVerifyKyc(me, member.branch_id), member.id_type === 'nin' ? member.national_id : member.other_id_number)} />
-          <Line label="Date of birth" value={member.date_of_birth} />
+          <Line label="Date of birth" value={member.date_of_birth ? showDate(member.date_of_birth) : undefined} />
           <Line label="Work" value={member.occupation} />
           <Line label="Usual income a month" value={member.monthly_income_minor != null ? money(member.monthly_income_minor, currency) : undefined} />
           <Line label="Lives in" value={[member.village, member.sub_county, member.district, member.location].filter(Boolean).join(', ')} />
           <Line label="Branch" value={branch} />
         </dl>
-        <p className="cluster" data-tour="member-actions">
-          {/* Plain, not blue: the page's one main button is in the bar (issue #1506). */}
-          {edit && <Link to="/staff/lending/members/$memberId/edit" params={{ memberId: id }} className="btn">Change details</Link>}
-          {showSavings(me) && <Link to="/staff/lending/members/$memberId/savings" params={{ memberId: id }} className="btn btn-ghost">Savings</Link>}
-          {showInvestments(me) && <Link to="/staff/lending/investments/member/$memberId" params={{ memberId: id }} className="btn btn-ghost">Investments</Link>}
-        </p>
+        {/* Plain, not blue: the page's one main button is in the bar (issue #1506). */}
+        {edit && <p className="cluster" data-tour="member-actions"><Link to="/staff/lending/members/$memberId/edit" params={{ memberId: id }} className="btn">Change details</Link></p>}
       </section>
-      <KycPanel member={member} kinCount={(kin.data ?? []).length} hasIdFront={(docs.data ?? []).some((d) => d.doc_kind === 'id_front') || !seesIds} aside={kinOpen !== null} />
-      <NextOfKinSection memberId={id} canChange={edit} editing={kinOpen} onEdit={setKinOpen} />
+      <NextOfKinSection memberId={id} canChange={edit} editing={kinOpen} onEdit={openKin} />
       <DocumentsSection memberId={id} canAdd={edit} seesIds={seesIds} />
       <Relationships memberId={id} />
-      {(me.permissions ?? []).includes('lending.loans.read') && <MemberLoans memberId={id} canApply={member.status === 'active' && mayApply(me) && holds(me, LOANS_CREATE, member.branch_id)} />}
-      {showCollateral(me) && <MemberCollateral memberId={id} currency={currency} canAdd={holds(me, 'lending.collateral.manage', member.branch_id)} />}
       <MemberSmsControl memberId={id} />
+    </>
+  );
+
+  return (
+    <>
+      <p className="ln-muted">Member {member.member_no}{member.status && member.status !== 'active' ? `, ${words(member.status).toLowerCase()}` : ''}{member.is_blacklisted ? ', blacklisted' : ''}</p>
+      {member.is_blacklisted && member.blacklist_reason && <p className="alert alert-danger">Blacklisted: {member.blacklist_reason}</p>}
+      <PageColumns label="About this member" facts={facts}>
+        {readsLoans && <MemberOwes loans={loans} currency={currency} />}
+        {paying ? <TakePayment key={paying.id} loan={paying} onClose={() => setPaying(null)} /> : <CallButton phone={member.phone_e164} name={member.full_name ?? 'the member'} />}
+        {checkFirst && check}
+        {readsLoans && <MemberLoans loans={loans} applyTo={canApply && step !== 'apply' ? id : undefined} />}
+        {showSavings(me) && <MemberSavingsCard memberId={id} />}
+        {showInvestments(me) && <MemberInvestmentsCard memberId={id} />}
+        {showCollateral(me) && <MemberCollateral memberId={id} currency={currency} canAdd={holds(me, 'lending.collateral.manage', member.branch_id)} />}
+      </PageColumns>
+      {button && <ActionBar>{button}</ActionBar>}
+      <ChooseLoan open={choosing} loans={payable} onClose={() => setChoosing(false)} onChoose={pay} />
     </>
   );
 }
@@ -210,7 +265,8 @@ function MemberPage() {
     <MembersGate title={member.data?.full_name ?? 'Member'} tourId="member-page">
       {member.isPending && <p className="loading">Loading the member</p>}
       <Problem error={member.error} />
-      {member.data && <MemberView member={member.data} />}
+      {/* Another member is another page: no form opened on one stays over the next, whose name would then stand above it. */}
+      {member.data && <MemberView key={memberId} member={member.data} />}
       <p><Link to="/staff/lending/members" className="btn btn-ghost">Back to members</Link></p>
     </MembersGate>
   );
