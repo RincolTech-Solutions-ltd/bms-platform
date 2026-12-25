@@ -104,10 +104,10 @@ describe('a line of the stock forms (issue #1508)', () => {
     open(<RestockForm />, { ...ADMIN, module_capabilities: { retail: ['units'] } });
     await pickItem(BULB);
     const units = within(await screen.findByRole('radiogroup', { name: `Bought by, ${BULB}` }));
-    const roll = units.getByRole('radio', { name: /^By the test roll \(24 / });
+    const roll = units.getByRole('radio', { name: /^By the test roll \(24 /i });
     expect(roll.textContent).toContain(`UGX ${((lamp?.cost_minor ?? 0) * 24).toLocaleString('en-US')}`);
     fireEvent.click(roll);
-    expect(await screen.findByLabelText(/^How many .* in each test roll/)).toBeTruthy();
+    expect(await screen.findByLabelText(/^How many .* in each test roll/i)).toBeTruthy();
     expect((document.getElementById('cost-0') as HTMLInputElement).value).toBe(((lamp?.cost_minor ?? 0) * 24).toLocaleString('en-US'));
   });
 

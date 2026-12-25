@@ -136,7 +136,7 @@ describe('a form with a receipt photo', () => {
     mount(<UsageForm branchId={branch} onSaved={saved} />);
     const file = photo();
     choose('Add receipt photo', file);
-    fireEvent.click(screen.getAllByRole('button', { name: 'Record usage' }).find((b) => b.getAttribute('type') === 'submit') as HTMLButtonElement);
+    fireEvent.click(screen.getAllByRole('button', { name: /^Record (usage|damage)$/ }).find((b) => b.getAttribute('type') === 'submit') as HTMLButtonElement);
     await waitFor(() => expect(saved).toHaveBeenCalled());
     await waitFor(() => expect(calls.mock.calls.map((c) => c[0])).toEqual(['createUsage', 'addReceiptPhoto']));
     expect(calls.mock.calls[1]?.slice(1, 4)).toEqual(['usage', 'u1', file]);
@@ -151,7 +151,7 @@ describe('a form with a receipt photo', () => {
     const saved = vi.fn();
     mount(<UsageForm branchId={branch} onSaved={saved} />);
     choose('Add receipt photo', photo());
-    fireEvent.click(screen.getAllByRole('button', { name: 'Record usage' }).find((b) => b.getAttribute('type') === 'submit') as HTMLButtonElement);
+    fireEvent.click(screen.getAllByRole('button', { name: /^Record (usage|damage)$/ }).find((b) => b.getAttribute('type') === 'submit') as HTMLButtonElement);
     await waitFor(() => expect(saved).toHaveBeenCalled());
     // The form is free and its photo cleared at once, though the photo has not answered.
     expect(screen.queryByRole('img', { name: 'The receipt photo chosen' })).toBeNull();
@@ -212,7 +212,7 @@ describe('a form with a receipt photo', () => {
     choose('Add receipt photo', photo());
     expect(screen.getByRole('img', { name: 'The receipt photo chosen' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Receipt photo Added' })).toBeTruthy();
-    fireEvent.click(screen.getAllByRole('button', { name: 'Record usage' }).find((b) => b.getAttribute('type') === 'submit') as HTMLButtonElement);
+    fireEvent.click(screen.getAllByRole('button', { name: /^Record (usage|damage)$/ }).find((b) => b.getAttribute('type') === 'submit') as HTMLButtonElement);
     await screen.findByTestId('kept-on-phone');
     fireEvent.click(screen.getByRole('button', { name: 'Record another' }));
     expect(screen.getByLabelText('Add receipt photo')).toBeTruthy();
@@ -224,7 +224,7 @@ describe('a form with a receipt photo', () => {
     sessionStorage.setItem(`retail-draft:usage:${uid}:${branch}`, JSON.stringify({ key: 'k-off', draft: { kind: 'used', reason: 'Test fitting', lines: [{ product: cable, qty: '2' }] } }));
     mount(<UsageForm branchId={branch} />, false);
     expect(screen.getByTestId('usage-receipt-offline').textContent).toBe(RECEIPT_OFFLINE);
-    fireEvent.click(screen.getAllByRole('button', { name: 'Record usage' }).find((b) => b.getAttribute('type') === 'submit') as HTMLButtonElement);
+    fireEvent.click(screen.getAllByRole('button', { name: /^Record (usage|damage)$/ }).find((b) => b.getAttribute('type') === 'submit') as HTMLButtonElement);
     await screen.findByTestId('kept-on-phone');
     expect(calls).not.toHaveBeenCalled();
   });

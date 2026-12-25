@@ -22,6 +22,8 @@ import { ScanBar } from './scan';
 import { useItemAdded } from './toast';
 import { chosenPack } from './units-state';
 import { KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
+import { newItemsOf } from '../../../offline/catalogue';
+import { useOutbox } from '../../../offline/offline-context';
 import { ReceiptPhotoChoice, sendReceiptPhotoAfter } from './receipt-photo';
 import { ReasonField, reasonGiven, useChangeReasons } from './change-reasons';
 
@@ -62,7 +64,10 @@ export function UsageForm({ branchId, onSaved }: { branchId: string; onSaved?: (
     setLines(() => next);
     added(p.id ?? '', p.description, next.find((l) => l.product.id === p.id)?.qty);
   };
-  const add = (p: Product) => {
+  const outbox = useOutbox();
+  const add = (picked: Product) => {
+    // As on Move stock (ADR-154): what a new item added on this phone holds is not known here, so nothing is said of its stock.
+    const p = newItemsOf(outbox.items).some((n) => n.id === picked.id) ? { ...picked, qty: undefined } : picked;
     if (current.current.some((l) => l.product.id === p.id)) return already(`${p.description} is already on the list. Change its quantity below.`);
     land(p, [...current.current, { product: p, qty: '1' }]);
   };

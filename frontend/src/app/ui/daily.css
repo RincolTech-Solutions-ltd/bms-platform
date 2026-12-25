@@ -149,7 +149,8 @@
 }
 
 .sale-form > .sale-lock > .field,
-.sale-form > .field {
+.sale-form > .field,
+.sale-form > [data-tour] > .field {
   margin-block: var(--space-3) 0;
 }
 
