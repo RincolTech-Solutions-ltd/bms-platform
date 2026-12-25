@@ -109,6 +109,8 @@ export interface UpdaterDeps {
   kept?: () => boolean;
   /** Whether nobody can see the page now (another app or tab is in front). */
   hidden?: () => boolean;
+  /** Whether the page is on its way out, whoever asked for that: Refresh, a link, or the app itself. */
+  leaving?: () => boolean;
   /** Shows the cover, then runs `then` a moment later. */
   announce: (then: () => void) => void;
   /** Takes the cover away again when the reload is called off: the notice stays, since the update still waits for a safe moment. */
@@ -149,7 +151,7 @@ export function createUpdater(deps: UpdaterDeps) {
     const now = deps.now();
     // Never while this page is on its way out (#1519): WebKit, the browser of every iPhone, leaves a question asked then unanswered, and
     // with it every later one, so no new version came any more. The page that opens asks for itself.
-    if (applying || !deps.online() || now - lastCheck < CHECK_QUIET_MS) return;
+    if (applying || deps.leaving?.() || !deps.online() || now - lastCheck < CHECK_QUIET_MS) return;
     lastCheck = now;
     const answer = deps.update().catch(() => {
       // It asked nobody: the next answer naming another build may ask at once.
@@ -392,6 +394,8 @@ let registration: ServiceWorkerRegistration | undefined;
 export const hasWorker = (reg: ServiceWorkerRegistration | undefined): boolean =>
   [reg?.active, reg?.waiting, reg?.installing].some((worker) => worker && worker.state !== 'redundant');
 let idleHandle: ReturnType<typeof setTimeout> | undefined;
+/** From `pagehide` until the page is shown again. The browser can still report a visibility change in between (#1519). */
+let leaving = false;
 
 /** What without-worker.ts gives the updater for a browser with no service worker (#1425). */
 export interface WithoutWorker {
@@ -431,7 +435,7 @@ export const updater = createUpdater({
       await registration?.update();
     } catch {
       await new Promise((done) => setTimeout(done, CHECK_AGAIN_MS));
-      await registration?.update();
+      if (!leaving) await registration?.update();
     }
   },
   ask: () => withoutWorker?.ask() ?? null,
@@ -450,6 +454,7 @@ export const updater = createUpdater({
   claim: () => claimReload(),
   claimState: () => reloadClaimState(),
   online: isOnline,
+  leaving: () => leaving,
   typing: () => isTyping() || busy(),
   hidden: () => typeof document !== 'undefined' && document.visibilityState === 'hidden',
   announce: (then) => {
@@ -572,7 +577,11 @@ export function startAutoUpdate(renewing: () => boolean = () => false): () => vo
     letTakeOver();
     void lookForTakeover();
   };
-  window.addEventListener('pageshow', (event) => event.persisted && back(Number.POSITIVE_INFINITY), { signal });
+  window.addEventListener('pagehide', () => void (leaving = true), { signal });
+  window.addEventListener('pageshow', (event) => {
+    leaving = false;
+    if (event.persisted) back(Number.POSITIVE_INFINITY);
+  }, { signal });
   window.addEventListener('focus', wake, { signal });
   const ticks = [setInterval(wake, AWAKE_EVERY_MS), setInterval(updater.check, CHECK_EVERY_MS)];
   // A worker that took over while nobody was told: the page was asleep or still loading, or an earlier install had failed, after which

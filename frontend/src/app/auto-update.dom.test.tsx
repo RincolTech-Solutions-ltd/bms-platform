@@ -701,6 +701,24 @@ describe('opened or come back to, with a service worker (#1519)', () => {
     act(() => void document.dispatchEvent(new Event('visibilitychange')));
   };
 
+  // WebKit answers no later question once one was asked by a page that is leaving, so whoever reloads, that page asks nothing.
+  it('asks nothing from pagehide on, also when the last visibility change says visible, and asks again once the page is shown', async () => {
+    const mod = await start();
+    const update = vi.fn(async () => undefined);
+    mod.setWorkerRegistration({ active: { state: 'activated' }, update } as unknown as ServiceWorkerRegistration);
+    await pass(10_000);
+    const asked = update.mock.calls.length;
+    window.dispatchEvent(new Event('pagehide'));
+    vi.setSystemTime(Date.now() + 9 * 3_600_000);
+    see('visible');
+    act(() => void window.dispatchEvent(new Event('online')));
+    await pass(1_000);
+    expect(update).toHaveBeenCalledTimes(asked);
+    window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
+    await pass(1_000);
+    expect(update).toHaveBeenCalledTimes(asked + 1);
+  });
+
   // The phone sleeps through the reload: the page is still there, cover and all, when the person comes back.
   it.each([5_000, 20_000, 50_000, 9 * 3_600_000])('a reload the phone slept through, back after %i ms: asked for once more at once, and the cover never stays', async (away) => {
     const mod = await start();

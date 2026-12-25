@@ -170,6 +170,11 @@ commit time as well.
      open. It asks for a new version, and one that is ready waits for the next moment.
    - **Checks.** Coming back asks again unless it asked in the last ten seconds, not in the last minute. A check that got no answer is made
      once more after three seconds and does not use up the minute.
+   - **Never asked while the page leaves.** WebKit, the browser of every iPhone, never answers `registration.update()` when a page asks it as
+     it goes, and then answers no later one either, also in a new tab: no new version would come any more. Measured in WebKit on CI with a
+     bare worker, 10 rounds each: asked as the page hides, all 10 hung; no question open, one answered late or one never answered before
+     the reload, all 30 were fine. So from `pagehide` until `pageshow` the app asks nothing, whoever loads the page again: the app
+     itself, Refresh, or Load the page again.
    - **A worker nobody announced.** Two causes were found. Chrome leaves a new worker waiting, for minutes, when the old one was busy at
      the moment it was installed, as it often is while the app opens; the page now asks it again to take over (`BMS_TAKE_OVER`). And
      workbox-window stops listening after one worker it did not ask for, so a version after a failed install was never told; the page
