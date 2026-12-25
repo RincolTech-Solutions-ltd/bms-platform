@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { useEffect } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api, type Me } from '../../api/client';
@@ -228,5 +228,58 @@ describe('the real StaffLayout gate gets past opening too, not only profileNow a
       </QueryClientProvider>,
     );
     expect(await screen.findByText(PATIENT_SIGNING_OUT_LABEL, {}, { timeout: 10_000 })).toBeTruthy();
+  }, 15_000);
+});
+
+describe('a renewed sign-in keeps the page (issue #1537)', () => {
+  const A = '00000000-0000-4000-8000-0000000000a1';
+  const B = '00000000-0000-4000-8000-0000000000b1';
+  const person = (user_id: string, full_name: string): Me => ({
+    user_id, full_name, kind: 'staff', permissions: [], modules: ['lending'], branches: [], tours: { 'tours-off': { status: 'dismissed', version: 1 } },
+  } as unknown as Me);
+  /** Another token of the same person: what a renewal gives. */
+  const renewed = (userId: string) => tokenFor(userId).replace(/sig$/, 'sig2');
+
+  /** Opens the staff area as `first`; every later read of the profile waits until `answer` is called. */
+  async function open(first: Me) {
+    const waiting: ((me: Me) => void)[] = [];
+    let asked = 0;
+    vi.spyOn(api, 'GET').mockImplementation(((path: string) => {
+      if (path !== '/api/v1/me') return new Promise(() => undefined);
+      const reply = (me: Me) => ({ data: me, response: new Response(null, { status: 200 }) });
+      asked += 1;
+      return asked === 1 ? Promise.resolve(reply(first)) : new Promise((resolve) => waiting.push((me) => resolve(reply(me))));
+    }) as never);
+    setAccessToken(tokenFor(first.user_id ?? ''));
+    const router = createRouter({ routeTree: appRouter.routeTree, history: createMemoryHistory({ initialEntries: ['/staff'] }) });
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    const menu = await screen.findByRole('button', { name: /^Menu for / }, { timeout: 10_000 });
+    return { menu, asked: () => asked, answer: (me: Me) => waiting.splice(0).forEach((w) => w(me)) };
+  }
+
+  it('for the same person: nothing on screen is built again, and the profile is read again behind it', async () => {
+    const shop = await open(person(A, 'Test Seller 02'));
+    act(() => setAccessToken(renewed(A)));
+    // The new read has no answer yet: the very same button is still on the page.
+    await waitFor(() => expect(shop.asked()).toBe(2));
+    expect(shop.menu.isConnected).toBe(true);
+    await act(async () => shop.answer(person(A, 'Test Seller 03')));
+    await waitFor(() => expect(shop.menu.getAttribute('aria-label') ?? shop.menu.textContent).toContain('Test Seller 03'));
+    expect(shop.menu.isConnected).toBe(true);
+    expect(shop.asked()).toBe(2);
+  }, 15_000);
+
+  it('for another person: the last one is gone at once, before the new profile has answered', async () => {
+    const shop = await open(person(A, 'Test Seller 02'));
+    act(() => setAccessToken(tokenFor(B)));
+    expect(shop.menu.isConnected).toBe(false);
+    expect(document.body.textContent).not.toContain('Test Seller 02');
+    await waitFor(() => expect(shop.asked()).toBe(2));
+    await act(async () => shop.answer(person(B, 'Test Seller 04')));
+    expect((await screen.findByRole('button', { name: /^Menu for / })).getAttribute('aria-label') ?? '').toContain('Test Seller 04');
   }, 15_000);
 });
