@@ -243,6 +243,22 @@ describe('counting the sheet', () => {
     expect(screen.queryByTestId('count-not-done')).toBeNull();
   });
 
+  it('finds an item on a laptop by the one item rule (issue #1548): the start of a word, never letters inside one or a part of a code', async () => {
+    listStock.mockResolvedValue([...active, inactiveHeld]);
+    open();
+    await screen.findByText(EMPTY);
+    const type = (value: string) => fireEvent.change(box(), { target: { value } });
+    type('hel');
+    expect(await screen.findByRole('option', { name: /^Test Lamp Inactive Held/ })).toBeTruthy();
+    for (const missed of ['eld', '1']) {
+      type(missed);
+      await waitFor(() => expect(screen.getAllByText(`No item matches "${missed}".`).length).toBeGreaterThan(0));
+      expect(screen.queryAllByRole('option')).toHaveLength(0);
+    }
+    type('a-1');
+    expect(await screen.findAllByRole('option')).toHaveLength(1);
+  });
+
   it('says so when no item matches', async () => {
     listStock.mockResolvedValue(active);
     open();

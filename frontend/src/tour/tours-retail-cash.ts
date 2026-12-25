@@ -87,7 +87,7 @@ export const sizesJoinPage: Tour = {
   autoStart: false,
   page: '/staff/retail/catalogue/products/sizes/join',
   steps: [
-    step({ id: 'pick', target: 'join-pick', title: '1. Pick the items', body: 'Type part of a name and tick each item that is one size. Tick 2 or more.' }),
+    step({ id: 'pick', target: 'join-pick', title: '1. Pick the items', body: 'Type the start of a word in a name and tick each item that is one size. Tick 2 or more.' }),
     step({ id: 'name', target: 'join-name', title: '2. Name the item', body: 'The app suggests the words the items share, such as Twin cable. Change it if customers call it something else.' }),
     step({ id: 'list', target: 'join-list', title: '3. Check the sizes', body: 'Each item shows the size the app found in its name. Change any that are wrong.' }),
     step({ id: 'save', target: 'join-save', title: 'Put them together', body: 'Tap here. They now show together as one item, and sell and buy as before.' }),
@@ -262,7 +262,7 @@ export const labelsPage: Tour = {
   autoStart: false,
   page: '/staff/retail/catalogue/labels',
   steps: [
-    step({ id: 'pick', target: 'labels-pick', title: 'Choose the items', body: 'Type part of the name of each item and tap it in the list under the box. Set how many labels you want of each.' }),
+    step({ id: 'pick', target: 'labels-pick', title: 'Choose the items', body: 'Type the start of a word in the name of each item and tap it in the list under the box. Set how many labels you want of each.' }),
     step({ id: 'make', target: 'labels-make', title: 'Items without a barcode', body: 'An item with no barcode gets one made for it when you tap Make the labels. A scan then finds it.' }),
     step({ id: 'print', target: 'labels-print', title: 'Print', body: 'Tap Print and choose A4. The sheet has 24 labels, each with the name, the price and the barcode.' }),
   ],
