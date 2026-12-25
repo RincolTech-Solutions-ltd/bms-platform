@@ -1,8 +1,11 @@
 import { useSyncExternalStore } from 'react';
 import { Toast } from '../areas/staff/retail/toast';
 import { claimReload, loadFreshApp, loadOnTap, OFFLINE_MESSAGE, reloadClaimState, reloadOnce } from './stale-app';
+import { pageHasWork, watchPageWork } from './page-work';
 import { hasUnsavedWork } from './unsaved-work';
 import { appKnownOffline } from '../offline/connectivity';
+import { replacedByWorker } from '../offline/readiness';
+import { coverGone, coverStays } from './update-cover';
 
 // A phone on an old app updates by itself (#576, ADR-088), but never under the person's hands (#1031, ADR-088 amended).
 // Android keeps the app's tab alive for days, and a new service worker that takes over leaves the old JavaScript running until
@@ -13,6 +16,8 @@ import { appKnownOffline } from '../offline/connectivity';
 //    when the person leaves the app or comes back (a visibilitychange, either way), when 3 minutes pass with no touch, key or
 //    scroll and nothing is unsaved, typed or on its way to the server, or when the person taps Update now on the notice. It is
 //    never applied at a move between screens any more: that used to reload mid-tap and is why #1031 was raised.
+//    Opening the app and coming back to it stay a safe moment until the first touch (#1519): the new worker needs some seconds to
+//    save its files, and a version that arrives within ARRIVE_MS, with nothing touched, applies by itself, with no notice first.
 // 3. is made to: an API answer 426 app_too_old (BMS_MIN_CLIENT_BUILD on the server) covers the app with "A new version of the app
 //    is ready. Updating…" and loads the new app as "Load the page again" does (#543).
 // A browser with no service worker for the app (Chrome on an iPhone, #1425) has nothing that takes over: there the checks of step 1 ask
@@ -34,9 +39,15 @@ export function clientBuildHeader(build = CLIENT_BUILD, built = CLIENT_BUILT): s
 export const CHECK_EVERY_MS = 15 * 60_000;
 /** Asking for a new worker more often than this, because many answers in a row name another build, only repeats the question. */
 const CHECK_QUIET_MS = 60_000;
-/** How long the "Updating the app…" toast shows before the page reloads. */
-export const TOAST_LEAD_MS = 1_200;
-export const UPDATING_TOAST = 'Updating the app…';
+/** Coming back is asked for on purpose, so it is held back only by a check made this short a while ago (#1519). */
+const RETURN_QUIET_MS = 10_000;
+/** A check that failed (a phone that just woke has no network yet) is made once more after this. */
+const CHECK_AGAIN_MS = 3_000;
+/** How long the update cover shows before the page reloads: long enough to be read as one calm step, short enough not to be a wait. */
+export const COVER_LEAD_MS = 600;
+/** The same with nobody looking: an iPhone puts a hidden app to sleep within seconds, so only time for a write to the phone to end. */
+export const HIDDEN_LEAD_MS = 200;
+export const UPDATING_WORDS = 'Updating the app…';
 /** The third safe moment (#1031): no touch, key or scroll for this long, with nothing unsaved, typed or on its way. */
 export const IDLE_MS = 3 * 60_000;
 export const NOTICE_WORDS = 'A new version is ready. It starts when you are not busy.';
@@ -56,6 +67,23 @@ export const NOTICE_WAITING_HINT = 'Something is still being sent. The new versi
 export const NOTICE_UNREACHABLE_HINT = 'The new version did not load. Try again in a minute.';
 /** A new version found this soon after the person came back, with nothing touched since, still applies as they come back. */
 export const RETURN_MS = 12_000;
+/**
+ * The same with a service worker, also after an opening (#1519). There the new version first has to be saved on the phone: about 1.7 MB
+ * in 370 files when every file changed, measured at 17 s on 4G and 46 s on 3G from the opening. A minute and a half covers both. On a
+ * weaker link, or for somebody still reading after that, it waits for the next moment as before.
+ */
+export const ARRIVE_MS = 90_000;
+/** While that moment lasts and something short is on its way (a sale being sent at the start), it is tried again this soon. */
+const MOMENT_AGAIN_MS = 1_000;
+/** A reload waits this long at most for the browser to answer the last question for a new version, inside the cover's own limit. */
+export const UNANSWERED_MS = 2_500;
+/**
+ * The longest the cover may stand over the old page, counted only while somebody can see it. Nothing but the reload it announces may
+ * need it, and that takes well under this; whatever else went wrong, the app is usable again after it.
+ */
+export const COVER_MAX_MS = 5_000;
+/** The same with no service worker, where the new page comes over the network and not from the phone (#1425): a slow link needs longer. */
+export const COVER_NETWORK_MAX_MS = 15_000;
 
 export interface UpdaterDeps {
   /** With no service worker (#1425): asks the server for the new page before anything shows; null where a worker has it already. */
@@ -68,6 +96,8 @@ export interface UpdaterDeps {
   update: () => Promise<unknown>;
   /** Loads the page again. */
   reload: () => void;
+  /** Gives up a reload that was asked for and has not happened, so it cannot come later under the person's hands. */
+  stop?: () => void;
   /** The #543 one-reload-a-minute claim. */
   claim: () => boolean;
   /** Whether the claim would succeed now, without claiming: 'free', 'wait' (a reload this minute) or 'never' (cannot count). */
@@ -75,9 +105,15 @@ export interface UpdaterDeps {
   online: () => boolean;
   /** Whether a text field has the focus. */
   typing: () => boolean;
-  /** Shows the toast, then runs `then` a moment later. */
+  /** Whether something typed, chosen or attached on this page, registered or not, is neither saved nor left (page-work.ts). */
+  kept?: () => boolean;
+  /** Whether nobody can see the page now (another app or tab is in front). */
+  hidden?: () => boolean;
+  /** Whether the page is on its way out, whoever asked for that: Refresh, a link, or the app itself. */
+  leaving?: () => boolean;
+  /** Shows the cover, then runs `then` a moment later. */
   announce: (then: () => void) => void;
-  /** Takes the toast away again when the reload is called off: the notice stays, since the update still waits for a safe moment. */
+  /** Takes the cover away again when the reload is called off: the notice stays, since the update still waits for a safe moment. */
   hide: (why: 'busy' | 'later' | PageAnswer) => void;
   now: () => number;
   /** Shows the persistent "a new version is ready" notice, the moment a new worker has taken over. */
@@ -101,38 +137,69 @@ export function createUpdater(deps: UpdaterDeps) {
   let touches = 0;
   let attempt = 0;
   let asking = false;
-  let cameBack: { at: number; touches: number } | null = null;
+  // This page asked to be loaded again and is still here; `twice` once it has asked a second time.
+  let reloading = false;
+  let twice = false;
+  /** The question for a new version that the browser has not answered yet. */
+  let unanswered: Promise<void> | null = null;
+  // The last opening or return, and the touches there had been by then (#1519).
+  let moment = { at: deps.now(), touches: 0 };
+  /** The app was just opened or come back to, and nobody has touched it since. */
+  const untouchedSince = (ms: number) => moment.touches === touches && deps.now() - moment.at <= ms;
 
   const check = () => {
     const now = deps.now();
-    if (!deps.online() || now - lastCheck < CHECK_QUIET_MS) return;
+    // Never while this page is on its way out (#1519): WebKit, the browser of every iPhone, leaves a question asked then unanswered, and
+    // with it every later one, so no new version came any more. The page that opens asks for itself.
+    if (applying || deps.leaving?.() || !deps.online() || now - lastCheck < CHECK_QUIET_MS) return;
     lastCheck = now;
-    void deps.update().catch(() => undefined);
+    const answer = deps.update().catch(() => {
+      // It asked nobody: the next answer naming another build may ask at once.
+      if (lastCheck === now) lastCheck = Number.NEGATIVE_INFINITY;
+    }).then(() => {
+      if (unanswered === answer) unanswered = null;
+    });
+    unanswered = answer;
   };
+  /** Runs `then` once the browser has answered the last question, or after UNANSWERED_MS: a page that leaves in between could block it. */
+  const afterAnswer = (then: () => void) => {
+    if (!unanswered) return then();
+    let done = false;
+    const go = () => {
+      if (done) return;
+      done = true;
+      then();
+    };
+    setTimeout(go, UNANSWERED_MS);
+    void unanswered.then(go);
+  };
+  /** Looks again when the moment of opening or coming back may still take it, else after three quiet minutes. A touch starts the three minutes over. */
+  const later = () => deps.armIdleTimer(trySoon, untouchedSince(ARRIVE_MS) && !safe() ? MOMENT_AGAIN_MS : IDLE_MS);
   // Every safe moment, with no exception (#1031): no form holds unsaved work, no save is on its way, nobody is typing.
   // `typing()` itself only counts a focused field that actually carries text (review of #1031), so a field that merely
   // kept the focus with nothing typed into it (a barcode scanner's search box after a scan) never blocks anything, while
   // one with real typed text in it, registered with useUnsavedWork or not, blocks every moment the same way.
   const safe = () => writes === 0 && !hasUnsavedWork() && !deps.typing();
   /**
-   * Shows the toast and reloads a moment later. The toast shows only when the reload could be claimed (a peek, so a refused reload
+   * Shows the cover and reloads a moment later. The cover shows only when the reload could be claimed (a peek, so a refused reload
    * never flashes it), and everything is checked again when the moment comes, since the person can start typing or saving while the
-   * toast shows; the reload is claimed only then. If anything says no, the toast goes, the notice stays, and the update waits for
+   * cover shows; the reload is claimed only then. If anything says no, the cover goes, the notice stays, and the update waits for
    * the next safe moment.
    */
-  const apply = (): boolean => {
+  const apply = (tapped: boolean): boolean => {
     if (applying && !asking) return true;
     if (!deps.online() || claimBroken) return false;
     if (deps.claimState() !== 'free') return false;
     applying = true;
     const asked = deps.ask?.() ?? null;
+    const since = touches;
+    const untouched = () => touches === since;
     if (!asked) {
-      announce(() => true);
+      // Asked for with Update now, a second tap calls nothing off; by itself, any touch does (#1519).
+      announce(tapped ? () => true : untouched);
       return true;
     }
     const mine = ++attempt;
-    const since = touches;
-    const untouched = () => touches === since;
     asking = true;
     void asked.then((answer) => {
       if (mine !== attempt) return;
@@ -140,25 +207,30 @@ export function createUpdater(deps: UpdaterDeps) {
       if (answer === 'ready' && untouched() && safe() && deps.online() && deps.claimState() === 'free') return announce(untouched);
       applying = false;
       deps.hide(answer !== 'ready' ? answer : untouched() && safe() ? 'later' : 'busy');
-      deps.armIdleTimer(trySoon, IDLE_MS);
+      later();
     });
     return true;
   };
   const announce = (untouched: () => boolean) => {
-    deps.announce(() => {
-      if (untouched() && safe() && deps.online() && deps.claim()) return deps.reload();
+    deps.announce(() => afterAnswer(() => {
+      // The cover's own limit may have passed meanwhile.
+      if (!applying) return;
+      if (untouched() && safe() && deps.online() && deps.claim()) {
+        reloading = true;
+        return deps.reload();
+      }
       applying = false;
       deps.hide(untouched() && safe() ? 'later' : 'busy');
-      // Called off (a save or typing started during the toast's second, or a reload elsewhere took the minute): re-armed
+      // Called off (a save or typing started during the cover's moment, or a reload elsewhere took the minute): re-armed
       // the same as any other unsafe moment, since nothing else would wake a held update that was this close (review of
       // #1031). A refused claim here never retries itself blindly a minute later any more (review of #1031): that was a
       // fourth, unlisted safe moment, applying mid-tap the moment the minute happened to be up, whatever the person was
       // doing right then. The next genuine safe moment (the idle clock, just re-armed) finds the minute over by itself.
-      deps.armIdleTimer(trySoon, IDLE_MS);
+      later();
       // A claim refused here with the minute already free again means reloads cannot be counted at all on this page
       // (a storage that forgets what it is given, or refuses a write when full): never try to claim again this session.
       if (untouched() && safe() && deps.online() && deps.claimState() !== 'wait') claimBroken = true;
-    });
+    }));
   };
   /**
    * Tried at every safe moment: the tab hidden or shown again, the idle clock, and the notice's Update now button, all
@@ -169,24 +241,43 @@ export function createUpdater(deps: UpdaterDeps) {
    * the person to finish a sale they do not have would be wrong. Either way the idle clock is re-armed, since nothing
    * else would look again until the next touch, key or scroll, the next hide or reopen, or another Update now tap.
    */
-  const trySoon = (tapped?: boolean): 'applied' | 'busy' | 'later' => {
+  function trySoon(tapped?: boolean): 'applied' | 'busy' | 'later' {
     if (!ready) return 'later';
     if (tapped !== true && deps.tried?.()) {
       deps.armIdleTimer(trySoon, IDLE_MS);
       return 'later';
     }
-    if (!safe()) {
+    // Work on the page that no form registered (#1519): only the person's own Update now loads the page again over it.
+    if (tapped !== true && deps.kept?.()) {
       deps.armIdleTimer(trySoon, IDLE_MS);
       return 'busy';
     }
-    if (apply()) return 'applied';
+    if (!safe()) {
+      later();
+      return 'busy';
+    }
+    if (apply(tapped === true)) return 'applied';
     deps.armIdleTimer(trySoon, IDLE_MS);
     return 'later';
+  }
+
+  /** The cover goes and the app is usable again, whatever became of the reload. */
+  const giveUp = () => {
+    if (!applying) return;
+    if (reloading) deps.stop?.();
+    reloading = false;
+    applying = false;
+    asking = false;
+    attempt++;
+    deps.hide('later');
+    deps.armIdleTimer(trySoon, IDLE_MS);
   };
 
   return {
     check,
     trySoon,
+    /** The cover has been in front of the person for COVER_MAX_MS and the page is still here. */
+    coverTooLong: giveUp,
     /** An API answer's Bms-Build: another build than this app's means a new app is out. */
     serverBuild(build: string | null) {
       if (deps.build && build && build !== 'unknown' && build !== deps.build) check();
@@ -195,18 +286,35 @@ export function createUpdater(deps: UpdaterDeps) {
     workerChanged(withoutWorker = false) {
       if (ready) return;
       ready = true;
+      // Opened or come back to, and nothing touched since: that is still the safe moment (#1425, and #1519 with a worker). So is a page
+      // nobody can see. A notice first would only flash.
+      const now = untouchedSince(withoutWorker ? RETURN_MS : ARRIVE_MS) || deps.hidden?.() === true;
+      if (now && trySoon() === 'applied') return;
       deps.notify();
-      deps.armIdleTimer(trySoon, IDLE_MS);
-      // Found by the very check the return made (#1425): coming back is the safe moment, while nothing was touched since.
-      if (withoutWorker && cameBack && cameBack.touches === touches && deps.now() - cameBack.at <= RETURN_MS) trySoon();
+      if (!now) deps.armIdleTimer(trySoon, IDLE_MS);
     },
     /** The tab is shown again after `away` ms: a check, and a safe moment. */
     shownAgain(away: number) {
-      cameBack = { at: deps.now(), touches };
+      moment = { at: deps.now(), touches };
+      if (reloading) {
+        // The phone slept through the reload (an iPhone, seconds after the app was left). It is asked for once more at once, however
+        // short the time away and whatever the minute says: the person sees the cover end on the new version. Once only, so it cannot
+        // go round; after that, or with anything in the way, the cover goes.
+        if (!twice && safe() && !deps.kept?.() && deps.online()) {
+          twice = true;
+          return deps.reload();
+        }
+        giveUp();
+      }
       // The 15-minute check of a phone that just woke may have run with no network yet: it does not count.
-      if (away >= CHECK_QUIET_MS) lastCheck = Number.NEGATIVE_INFINITY;
+      if (away >= CHECK_QUIET_MS || deps.now() - lastCheck >= RETURN_QUIET_MS) lastCheck = Number.NEGATIVE_INFINITY;
+      // A version that is ready is applied first, and then there is nothing to ask: the page it opens does.
+      if (trySoon() !== 'applied') check();
+    },
+    /** The page's clock stood still with nobody leaving it (a camera, a photo picker, a phone that woke): it asks, and starts nothing. */
+    woke() {
+      lastCheck = Number.NEGATIVE_INFINITY;
       check();
-      trySoon();
     },
     /** A touch, a key or a scroll: the idle clock starts over, since the person is still there. */
     activity() {
@@ -235,12 +343,12 @@ export function createUpdater(deps: UpdaterDeps) {
   };
 }
 
-// The layer the app draws over everything: the quiet notice once an update is ready, the toast while it reloads by itself, the
+// The layer the app draws over everything: the quiet notice once an update is ready, the cover while it reloads by itself, the
 // full screen when the server says it is too old, and the plain notice when a screen's own file could not load (#1031).
 type Shown =
   | { kind: 'none' }
   | { kind: 'notice'; hint?: string }
-  | { kind: 'toast' }
+  | { kind: 'updating' }
   | { kind: 'forced'; state: 'updating' | 'offline' | 'stuck' }
   | { kind: 'preload-error'; hint?: string; busy?: boolean };
 let shown: Shown = { kind: 'none' };
@@ -279,11 +387,15 @@ const isTyping = () => {
 // stays true, and an update applied when the person leaves or comes back would reload into no network at all.
 const isOnline = () => (typeof navigator === 'undefined' || navigator.onLine !== false) && !appKnownOffline();
 
+/** Whether the session is being renewed (auth/session.ts, handed in by main.tsx): a page left then could lose the new cookie. */
+let busy = () => false;
 let registration: ServiceWorkerRegistration | undefined;
 /** Whether a registration has a worker in it at all: one whose first install failed, or that was removed, has none left. */
 export const hasWorker = (reg: ServiceWorkerRegistration | undefined): boolean =>
   [reg?.active, reg?.waiting, reg?.installing].some((worker) => worker && worker.state !== 'redundant');
 let idleHandle: ReturnType<typeof setTimeout> | undefined;
+/** From `pagehide` until the page is shown again. The browser can still report a visibility change in between (#1519). */
+let leaving = false;
 
 /** What without-worker.ts gives the updater for a browser with no service worker (#1425). */
 export interface WithoutWorker {
@@ -299,26 +411,60 @@ export const setWithoutWorker = (own: WithoutWorker): void => void (withoutWorke
 let tapped = false;
 const HINTS = { busy: NOTICE_BUSY_HINT, later: NOTICE_LATER_HINT, ready: NOTICE_LATER_HINT, waiting: NOTICE_WAITING_HINT, unreachable: NOTICE_UNREACHABLE_HINT };
 
+let coverTimer: ReturnType<typeof setInterval> | undefined;
+const COVER_TICK_MS = 250;
+/** The cover's own limit, by a clock that runs only while the page is seen: a page that sleeps does not use it up. */
+function limitCover(most = COVER_MAX_MS): void {
+  clearInterval(coverTimer);
+  let left = most;
+  coverTimer = setInterval(() => {
+    if (document.visibilityState !== 'hidden') left -= COVER_TICK_MS;
+    if (left > 0) return;
+    clearInterval(coverTimer);
+    updater.coverTooLong();
+    if (shown.kind === 'updating') show({ kind: 'notice' });
+  }, COVER_TICK_MS);
+}
+
 /** The app's one updater. */
 export const updater = createUpdater({
   build: CLIENT_BUILD,
-  update: async () => (hasWorker(registration) ? registration?.update() : withoutWorker?.look()),
+  update: async () => {
+    if (!hasWorker(registration)) return withoutWorker?.look();
+    try {
+      await registration?.update();
+    } catch {
+      await new Promise((done) => setTimeout(done, CHECK_AGAIN_MS));
+      if (!leaving) await registration?.update();
+    }
+  },
   ask: () => withoutWorker?.ask() ?? null,
   tried: () => withoutWorker?.tried() ?? false,
   reload: () => {
     withoutWorker?.trying();
+    coverStays();
+    limitCover(navigator.serviceWorker?.controller ? COVER_MAX_MS : COVER_NETWORK_MAX_MS);
     location.reload();
   },
+  stop: () => {
+    coverGone();
+    window.stop?.();
+  },
+  kept: pageHasWork,
   claim: () => claimReload(),
   claimState: () => reloadClaimState(),
   online: isOnline,
-  typing: isTyping,
+  leaving: () => leaving,
+  typing: () => isTyping() || busy(),
+  hidden: () => typeof document !== 'undefined' && document.visibilityState === 'hidden',
   announce: (then) => {
-    show({ kind: 'toast' });
-    setTimeout(then, TOAST_LEAD_MS);
+    show({ kind: 'updating' });
+    limitCover();
+    setTimeout(then, document.visibilityState === 'hidden' ? HIDDEN_LEAD_MS : COVER_LEAD_MS);
   },
   hide: (why) => {
-    if (shown.kind === 'toast') show({ kind: 'notice' });
+    clearInterval(coverTimer);
+    if (shown.kind !== 'forced' && shown.kind !== 'notice') show({ kind: 'notice' });
     if (tapped) flashHint('notice', HINTS[why]);
     tapped = false;
   },
@@ -362,36 +508,112 @@ export function reportPreloadError(): void {
   if (shown.kind !== 'forced') show({ kind: 'preload-error' });
 }
 
+/**
+ * A new worker takes over by itself when it is installed, but Chrome leaves it waiting, for minutes, when the old one was busy at that
+ * very moment, as it often is while the app opens (#1519, seen in the browser test of a release taken back). Asked again, it takes over.
+ */
+function letTakeOver(tries = 10): void {
+  if (tries === 0) return;
+  setTimeout(() => {
+    const waiting = registration?.waiting;
+    if (!waiting) return;
+    waiting.postMessage({ type: 'BMS_TAKE_OVER' });
+    letTakeOver(tries - 1);
+  }, TAKE_OVER_MS);
+}
+const TAKE_OVER_MS = 1_000;
+const OPENING_CHECK_MS = 2_000;
+
 /** The service worker's registration, once the browser has made it; until then a check asks nothing. */
 export function setWorkerRegistration(reg: ServiceWorkerRegistration | undefined): void {
   registration = reg;
+  reg?.addEventListener?.('updatefound', () => {
+    const next = reg.installing;
+    next?.addEventListener('statechange', () => next.state === 'installed' && letTakeOver());
+  });
+  letTakeOver();
+  // Registering a worker the browser already has asks the server nothing, and not every browser asks by itself: the opening does (#1519),
+  // once the screen's own requests have had the link to themselves.
+  if (hasWorker(reg)) setTimeout(updater.check, OPENING_CHECK_MS);
+}
+
+/** How often the page notes that it is awake, and how long its clock must have stood still for that to be a return. */
+const AWAKE_EVERY_MS = 10_000;
+const SLEPT_MS = 60_000;
+
+async function lookForTakeover(): Promise<void> {
+  if (!updater.ready && (await replacedByWorker())) updater.workerChanged();
 }
 
 /** Wires the updater to the browser: the checks, the idle clock and the tab's visibility. No router wiring any more (#1031): a
  * move between screens never becomes a reload. */
-export function startAutoUpdate(): void {
+export function startAutoUpdate(renewing: () => boolean = () => false): () => void {
+  busy = renewing;
+  const over = new AbortController();
+  const { signal } = over;
+  const unwatch = watchPageWork();
   // Either way counts as a safe moment (#1031): the person left, or came back.
   let hiddenAt = Date.now();
+  let awake = Date.now();
+  const back = (away: number) => {
+    awake = Date.now();
+    updater.shownAgain(away);
+    letTakeOver();
+    void lookForTakeover();
+  };
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') return updater.shownAgain(Date.now() - hiddenAt);
+    if (document.visibilityState === 'visible') return back(Date.now() - hiddenAt);
     hiddenAt = Date.now();
     updater.trySoon();
-  });
+  }, { signal });
+  // A page restored by the Back button says so itself. A page that finds its own clock stood still, at its next tick or when the window
+  // gets the focus, only asks for a new version: it was in sight all along, so the person may be back from the phone's camera or photo
+  // picker with a form open, and that is no return (#1519).
+  const wake = () => {
+    const slept = Date.now() - awake;
+    awake = Date.now();
+    if (slept < SLEPT_MS || document.visibilityState !== 'visible') return;
+    updater.woke();
+    letTakeOver();
+    void lookForTakeover();
+  };
+  window.addEventListener('pagehide', () => void (leaving = true), { signal });
+  window.addEventListener('pageshow', (event) => {
+    leaving = false;
+    if (event.persisted) back(Number.POSITIVE_INFINITY);
+  }, { signal });
+  window.addEventListener('focus', wake, { signal });
+  const ticks = [setInterval(wake, AWAKE_EVERY_MS), setInterval(updater.check, CHECK_EVERY_MS)];
+  // A worker that took over while nobody was told: the page was asleep or still loading, or an earlier install had failed, after which
+  // the plugin hears of no other (#1519). Each worker says when its build is saved.
+  if (typeof navigator !== 'undefined') {
+    navigator.serviceWorker?.addEventListener?.('message', (event: MessageEvent<{ type?: string } | null>) => {
+      if (event.data?.type === 'BMS_OFFLINE_SAVED') void lookForTakeover();
+    }, { signal });
+  }
   window.addEventListener('online', () => {
     updater.check();
     updater.trySoon();
     if (shown.kind === 'forced' && shown.state === 'offline') forceUpdate();
-  });
-  setInterval(updater.check, CHECK_EVERY_MS);
+  }, { signal });
   const onActivity = (event: Event) => {
     // A second tap on the notice itself is no work to protect: it must not call off the update it asks for (#1425).
     const pill = event.target instanceof Element ? event.target.closest('.toast') : null;
     if (shown.kind === 'notice' && pill?.querySelector('.toast-action')?.textContent === UPDATE_NOW) return;
     updater.activity();
   };
-  for (const type of ['touchstart', 'keydown', 'scroll', 'pointerdown', 'mousedown'] as const) {
-    document.addEventListener(type, onActivity, { passive: true, capture: true });
+  // A screen reader or a switch control may send only a click, a scanner or an autofill only an input (#1519).
+  for (const type of ['touchstart', 'keydown', 'scroll', 'pointerdown', 'mousedown', 'wheel', 'click', 'input', 'change'] as const) {
+    document.addEventListener(type, onActivity, { passive: true, capture: true, signal });
   }
+  window.addEventListener('popstate', onActivity, { signal });
+  // For the tests: the app itself runs until its page goes.
+  return () => {
+    over.abort();
+    unwatch();
+    ticks.forEach(clearInterval);
+    clearInterval(coverTimer);
+  };
 }
 
 /** The preload-error notice's button. Offline it goes to the build saved whole on the phone, when that is another one, else says why not. */
@@ -403,7 +625,7 @@ function loadAgain(): void {
   void loadOnTap().then((r) => r === 'offline' && flashHint('preload-error', PRELOAD_OFFLINE_HINT));
 }
 
-/** The notice, the toast and the full screen of the update. Drawn once, beside the router. */
+/** The notice, the cover and the full screen of the update. Drawn once, beside the router. */
 export function AutoUpdateLayer() {
   const now = useSyncExternalStore(
     (w) => {
@@ -412,7 +634,14 @@ export function AutoUpdateLayer() {
     },
     () => shown,
   );
-  if (now.kind === 'toast') return <Toast message={UPDATING_TOAST} tone="info" />;
+  if (now.kind === 'updating') {
+    return (
+      <div className="update-cover update-cover-on" role="status">
+        <img src="/icon.svg" alt="" width={72} height={72} />
+        <p>{UPDATING_WORDS}</p>
+      </div>
+    );
+  }
   if (now.kind === 'notice') {
     return (
       <Toast
