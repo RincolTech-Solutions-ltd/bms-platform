@@ -221,6 +221,26 @@ describe('the reports with no internet (#976)', () => {
     forgetInMemory(client);
   });
 
+  it('takes the line away on All sales opened again at once with internet, though some reads still count as fresh (#1535)', async () => {
+    const { AllSales } = await import('../areas/staff/retail/sales');
+    const store = memoryStore();
+    const first = newClient();
+    const keeper = keepReads(first, store, SCOPE, accessOf(me), () => Date.now(), 0);
+    show(first, <AllSales />, true);
+    // The sizes and colours level counts as fresh for five minutes: it is the read that was never asked for again.
+    const level = (e: { queryKey: readonly unknown[] }) => e.queryKey.includes('variant-level');
+    await waitFor(async () => expect((await store.readCache(SCOPE))?.entries.some(level)).toBe(true));
+    keeper.stop();
+    cleanup();
+
+    const again = newClient();
+    restore(again, await store.readCache(SCOPE), Date.now(), accessOf(me));
+    show(again, <AllSales />, true);
+    expect((await screen.findByTestId('saved-report')).textContent).toMatch(/Getting the latest figures\.$/);
+    await waitFor(() => expect(screen.queryByTestId('saved-report')).toBeNull());
+    forgetInMemory(again);
+  });
+
   it('keeps a saved list read only: no Record payment under a sale offline', async () => {
     const { CreditSales } = await import('../areas/staff/retail/sales');
     const sale = { id: 's-1', sale_no: 'S-000101', branch_id: branch, sale_date: TODAY, status: 'completed', payment_method: 'credit', total_minor: 50_000, paid_minor: 10_000, balance_minor: 40_000, lines: [] };

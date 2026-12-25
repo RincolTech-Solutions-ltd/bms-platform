@@ -47,6 +47,9 @@ Three ways were weighed:
    28 Nov 2026 14:05. Getting the latest figures." and goes only once the server's answer has replaced the copy; when that
    read fails it says "Saved at 28 Nov 2026 14:05. The latest figures could not be loaded, so these may be old." instead. The memory is
    cleared with the kept reads at sign-out and when the rights change.
+   *Since #1535:* a read put back is always asked for again when a screen uses it with internet, however young the copy is.
+   Reads that count as fresh for some minutes were not, so the line on All sales never went away when the app was opened
+   again within that time.
 5. **Read only.** Offline, no sale listed anywhere (`SaleList`, on every path) carries Record payment or Mark as paid, and a
    sale opened offline offers no payment, Delete, Write off, Return goods, document or receipt to share (a receipt from a
    saved copy would reach the customer with a balance that may be old). Online, a sale or a list of sales still showing the

@@ -244,7 +244,10 @@ export function restore(client: QueryClient, cache: ReadCache | null, now: numbe
   if (!usable(cache, access)) return [];
   const entries = entriesUnder(cache, access).filter((e) => keptForReading(e.queryKey) && now - e.state.dataUpdatedAt <= KEEP_DAYS * DAY_MS);
   entries.forEach((e) => restoredAt.set(e.queryHash, e.state.dataUpdatedAt));
-  if (entries.length > 0) hydrate(client, { mutations: [], queries: entries }, { defaultOptions: { queries: { gcTime: Infinity } } });
+  // Each is marked to be asked for again, however young it is (#1535): a read that counts as fresh for some minutes would
+  // otherwise never be asked for, and the Saved at line would wait for ever for an answer nobody requested. Offline it waits.
+  const queries = entries.map((e) => ({ ...e, state: { ...e.state, isInvalidated: true } }));
+  if (entries.length > 0) hydrate(client, { mutations: [], queries }, { defaultOptions: { queries: { gcTime: Infinity } } });
   return entries;
 }
 
