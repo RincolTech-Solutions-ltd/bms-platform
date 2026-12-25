@@ -1,6 +1,7 @@
 import { Outlet, createRootRoute, createRoute, createRouter, useRouterState } from '@tanstack/react-router';
 import { PLATFORM_BRAND, useShellBrand } from './branding';
 import { Landing } from './landing';
+import { NotFound } from './not-found';
 import { RefreshButton } from './refresh-button';
 import { Shell } from './shell';
 import { RouteError, screenFile } from './stale-app';
@@ -687,6 +688,8 @@ export const router = createRouter({
   ]),
   // A phone on the app from before a deploy reloads itself instead of showing the raw error.
   defaultErrorComponent: RouteError,
+  // An address with no page (issue #1515): plain words and a way back, inside the staff area under its own bar and menu.
+  defaultNotFoundComponent: NotFound,
 });
 
 declare module '@tanstack/react-router' {

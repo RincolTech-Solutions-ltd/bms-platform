@@ -3,6 +3,8 @@ import { createLazyRoute } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
 import { businessZone } from '../../../api/retail';
 import { SmsError, sms, type SmsSettings, type SmsSettingsChange } from '../../../api/sms';
+import { ActionBar } from '../../../app/ui/ActionBar';
+import { FoldedRow, FoldedRows } from '../../../app/ui/FoldedRow';
 import { SettingRow } from '../../../app/ui/SettingRow';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { useStaff } from '../context';
@@ -12,12 +14,14 @@ import {
   changeOf,
   draftOf,
   isChange,
+  lends,
   mayManageSettings,
   mayReadSettings,
   modeNote,
   problemsOf,
   type Draft,
 } from './state';
+import { useUnsavedWork } from '../../../app/unsaved-work';
 import { DataPicker } from '../../../app/ui/DataPicker';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { Hint } from '../../../app/ui/Hint';
@@ -67,7 +71,7 @@ export function SwitchPanel({ saved, canManage, busy, error, onChange }: {
       <h2 id="sms-switch">Send text messages (SMS)</h2>
       <p>
         {saved.enabled ? <span className="badge badge-success">On</span> : <span className="badge">Off</span>}{' '}
-        {saved.enabled ? 'Your business sends text messages to members.' : 'Your business does not send text messages.'}
+        {saved.enabled ? 'Your business sends text messages.' : 'Your business does not send text messages.'}
       </p>
       {note && <p role="note" className="alert alert-info">{note}</p>}
       {saved.enabled && saved.acknowledged_at && (
@@ -118,7 +122,7 @@ export function SwitchPanel({ saved, canManage, busy, error, onChange }: {
 
 export interface Notice { kind: 'success' | 'warning'; text: string }
 
-function Editor({ saved, canManage, notice, setNotice }: { saved: SmsSettings; canManage: boolean; notice: Notice | null; setNotice: (notice: Notice | null) => void }) {
+function Editor({ saved, canManage, lender, notice, setNotice }: { saved: SmsSettings; canManage: boolean; /** The business lends, so it has members and savings receipts. */ lender: boolean; notice: Notice | null; setNotice: (notice: Notice | null) => void }) {
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<Draft>(draftOf(saved));
   const problems = problemsOf(saved, draft);
@@ -153,6 +157,14 @@ function Editor({ saved, canManage, notice, setNotice }: { saved: SmsSettings; c
   const fieldError = (name: string, local?: string) => local ?? failure.fields[name];
   const submitted = isChange(change) && Object.keys(problems).length === 0;
   const sender = saved.sender_id;
+  const people = lender ? 'members' : 'customers';
+  // What is typed and not saved yet, right or wrong: the button stands at the bottom only then (issue #1515).
+  const typed = JSON.stringify(draft) !== JSON.stringify(draftOf(saved));
+  useUnsavedWork(typed);
+  const windowError = problems.window ?? failure.fields.window_start ?? failure.fields.window_end;
+  const dailyError = fieldError('daily_cap', problems.daily_cap);
+  const monthlyError = fieldError('monthly_cap', problems.monthly_cap);
+  const zero = [[draft.dailyCap, saved.daily_ceiling], [draft.monthlyCap, saved.monthly_ceiling]].some(([text, ceiling]) => String(text).trim() === '0' && capProblem(String(text), Number(ceiling)) === null);
 
   return (
     <div className="stack settings-page">
@@ -167,16 +179,15 @@ function Editor({ saved, canManage, notice, setNotice }: { saved: SmsSettings; c
 
       <form
         aria-label="SMS settings"
-        className="rt-card form-stack"
+        className="stack"
         onSubmit={(e) => {
           e.preventDefault();
           if (submitted && !save.isPending) save.mutate(change);
         }}
       >
-        <h2>Settings</h2>
-        {!canManage && <Hint full>You can look at these settings. Only a business administrator can change them.</Hint>}
-
-        <div data-tour="sms-sender">
+        <section className="rt-card stack" aria-labelledby="sms-how" data-tour="sms-sender">
+          <h2 id="sms-how">How they are sent</h2>
+          {!canManage && <Hint full>You can look at these settings. Only a business administrator can change them.</Hint>}
           <DataPicker
             id="sms-sender"
             label="Sender name"
@@ -189,22 +200,23 @@ function Editor({ saved, canManage, notice, setNotice }: { saved: SmsSettings; c
             value={draft.senderId}
             blank="The shared sender (default)"
             disabled={!canManage}
-            hint="The name members see. It must be one the platform approved for your business. Without one, messages come from the provider's shared sender. To get a name approved, ask the platform."
+            hint={`The name ${people} see. It must be one approved for your business. Without one, messages come from a shared sender. To get a name approved, ask Rincol Tech.`}
             error={fieldError('sender_id')}
             onChange={(id) => set('senderId', id)}
           />
-        </div>
-        {saved.sender_status === 'withdrawn' && (
-          <p role="alert" className="alert alert-warning">
-            The platform withdrew the sender name {sender}. Messages now go from the shared sender until you choose another.
-          </p>
-        )}
+          {saved.sender_status === 'withdrawn' && (
+            <p role="alert" className="alert alert-warning">
+              Rincol Tech withdrew the sender name {sender}. Messages now go from the shared sender until you choose another.
+            </p>
+          )}
+        </section>
 
-        <fieldset className="stack" aria-describedby="sms-window-hint" data-tour="sms-window">
-          <legend>Sending window</legend>
+        <FoldedRows label="Hours and limits">
+        <FoldedRow label="Sending hours" value={`${draft.windowStart} to ${draft.windowEnd}`} forced={Boolean(windowError)} tour="sms-window">
+        <div className="stack">
           <p id="sms-window-hint" className="field-hint">
-            Reminders and arrears notices are sent only inside this window, on {saved.window_zone} time, between {saved.window_earliest} and{' '}
-            {saved.window_latest}, and for at least {saved.window_min_minutes} minutes. Receipts are not held by it.
+            Reminders are sent only between these hours, {saved.window_zone} time. Choose from {saved.window_earliest} to{' '}
+            {saved.window_latest}, at least {saved.window_min_minutes} minutes apart. Receipts go at any hour.
           </p>
           <div className="cluster">
             <label htmlFor="sms-window-start">From</label>
@@ -212,22 +224,21 @@ function Editor({ saved, canManage, notice, setNotice }: { saved: SmsSettings; c
             <label htmlFor="sms-window-end">To</label>
             <input id="sms-window-end" type="time" value={draft.windowEnd} disabled={!canManage} onChange={(e) => set('windowEnd', e.target.value)} aria-invalid={problems.window !== undefined} />
           </div>
-          {(problems.window ?? failure.fields.window_start ?? failure.fields.window_end) && (
-            <p role="alert" className="field-error">{problems.window ?? failure.fields.window_start ?? failure.fields.window_end}</p>
-          )}
-        </fieldset>
+          {windowError && <p role="alert" className="field-error">{windowError}</p>}
+        </div>
+        </FoldedRow>
 
-        <fieldset className="stack" data-tour="sms-limits">
-          <legend>Limits</legend>
+        <FoldedRow label="Limits" value={`${saved.effective_daily_cap} a day, ${saved.effective_monthly_cap} a month`} forced={Boolean(dailyError ?? monthlyError) || zero} tour="sms-limits">
+        <div className="stack">
           <p className="field-hint">
-            The platform sets the most your business can send: {saved.daily_ceiling} a day and {saved.monthly_ceiling} a month. You can lower these, not raise them. Leave a box
-            empty to use the platform limit. <strong>0 stops every message</strong>, receipts included.
+            The most your business can send is {saved.daily_ceiling} a day and {saved.monthly_ceiling} a month. You can set less, not more. Leave a box
+            empty to use that limit. <strong>0 stops every message</strong>, receipts included.
           </p>
           <Field
             id="sms-daily-cap"
             label="Most messages a day"
             hint={`Now: ${capWords(saved.effective_daily_cap, 'day')}. Sent today: ${saved.used_today}.`}
-            error={fieldError('daily_cap', problems.daily_cap)}
+            error={dailyError}
           >
             <input id="sms-daily-cap" inputMode="numeric" autoComplete="off" value={draft.dailyCap} placeholder={String(saved.daily_ceiling)} disabled={!canManage} onChange={(e) => set('dailyCap', e.target.value)} aria-invalid={problems.daily_cap !== undefined} />
           </Field>
@@ -235,36 +246,33 @@ function Editor({ saved, canManage, notice, setNotice }: { saved: SmsSettings; c
             id="sms-monthly-cap"
             label="Most messages a month"
             hint={`Now: ${capWords(saved.effective_monthly_cap, 'month')}. Sent this month: ${saved.used_this_month}.`}
-            error={fieldError('monthly_cap', problems.monthly_cap)}
+            error={monthlyError}
           >
             <input id="sms-monthly-cap" inputMode="numeric" autoComplete="off" value={draft.monthlyCap} placeholder={String(saved.monthly_ceiling)} disabled={!canManage} onChange={(e) => set('monthlyCap', e.target.value)} aria-invalid={problems.monthly_cap !== undefined} />
           </Field>
-          {(capProblem(draft.dailyCap, saved.daily_ceiling) === null && draft.dailyCap.trim() === '0') ||
-          (capProblem(draft.monthlyCap, saved.monthly_ceiling) === null && draft.monthlyCap.trim() === '0') ? (
-            <p role="alert" className="alert alert-warning">A limit of 0 stops every message, receipts included. Nothing is sent until you raise it.</p>
-          ) : null}
-        </fieldset>
+          {zero && <p role="alert" className="alert alert-warning">A limit of 0 stops every message, receipts included. Nothing is sent until you raise it.</p>}
+        </div>
+        </FoldedRow>
+        </FoldedRows>
 
-        <fieldset className="stack">
-          <legend>Savings receipts</legend>
+        {lender && <section className="rt-card stack" aria-labelledby="sms-savings">
+          <h2 id="sms-savings">Savings receipts</h2>
           <SettingRow title="Show the account balance in a savings receipt" checked={draft.includeBalance} disabled={!canManage} onChange={(e) => set('includeBalance', e.target.checked)} />
           <p className="field-hint">
             Off by default. A phone is often shared in a household, so a balance tells everyone who sees the message what a member holds. The wording you write yourself never carries a balance.
           </p>
-        </fieldset>
+        </section>}
 
-        {canManage && (
-          <p className="cluster">
+        {canManage && typed && (
+          <ActionBar>
+            <button type="button" /* busy-exempt: cancel waits for the request */ className="btn-ghost" disabled={save.isPending} onClick={() => { save.reset(); setDraft(draftOf(saved)); }}>
+              Undo
+            </button>
             {/* While SMS is off, Switch SMS on is the one brand button (rule 3, issue #798). */}
             <BusyButton type="submit" className={saved.enabled ? 'rt-primary' : undefined} busy={save.isPending} disabled={!submitted}>
               Save changes
             </BusyButton>
-            {isChange(change) && (
-              <button type="button" /* busy-exempt: cancel waits for the request */ className="btn-ghost" disabled={save.isPending} onClick={() => { save.reset(); setDraft(draftOf(saved)); }}>
-                Undo
-              </button>
-            )}
-          </p>
+          </ActionBar>
         )}
       </form>
     </div>
@@ -282,7 +290,7 @@ export function SmsSettingsScreen() {
     return <p role="alert" className="alert alert-danger">{settings.error instanceof Error ? settings.error.message : 'Could not load the SMS settings.'}</p>;
   }
   // Keyed by the version, so a fresh read after someone else's change starts from what is saved.
-  return <Editor key={settings.data.version} saved={settings.data} canManage={mayManageSettings(me)} notice={notice} setNotice={setNotice} />;
+  return <Editor key={settings.data.version} saved={settings.data} canManage={mayManageSettings(me)} lender={lends(me.modules)} notice={notice} setNotice={setNotice} />;
 }
 
 export const Route = createLazyRoute('/staff/sms/')({ component: SmsSettingsScreen });

@@ -62,9 +62,9 @@ export function ForgotPassword({ initial = 'form' }: { initial?: 'form' | 'sent'
           Send me a link
         </BusyButton>
       </form>
-      <p>
-        <Link to="/sign-in">Back to sign-in</Link>
-      </p>
+      <ul className="auth-links">
+        <li><Link to="/sign-in">Back to sign-in</Link></li>
+      </ul>
       <InstallPrompt />
     </main>
   );

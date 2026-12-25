@@ -156,3 +156,20 @@
 .settings-page :is(li, fieldset, section, legend)[id] {
   scroll-margin-top: 5.5rem;
 }
+
+/* Business set-up (issue #1515): the cards between two groups of rows keep the width of a form, and the bottom of a receipt is shown on a
+   plain tint, never a box in a box. */
+.set-column {
+  max-width: 40rem;
+}
+
+.footer-preview {
+  max-width: 320px;
+  margin-top: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-plain);
+  background: var(--color-surface-muted);
+  font-family: monospace;
+  text-align: center;
+  white-space: pre-wrap;
+}

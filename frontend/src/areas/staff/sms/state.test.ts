@@ -64,7 +64,7 @@ describe('a cap as typed', () => {
 
   it('allows a cap up to the ceiling and refuses one above it, naming the ceiling', () => {
     expect(capProblem('300', 300)).toBeNull();
-    expect(capProblem('301', 300)).toBe('At most 300. A cap can be lowered, not raised.');
+    expect(capProblem('301', 300)).toBe('At most 300. You can lower this limit, not raise it.');
     expect(capProblem('0', 300)).toBeNull();
     expect(capProblem('', 300)).toBeNull();
   });

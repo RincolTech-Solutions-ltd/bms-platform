@@ -5,7 +5,7 @@ import { showSms } from './state';
 import { PageTitle } from '../../../app/ui/PageFrame';
 import { NoAccess } from '../../../app/ui/EmptyState';
 
-// The SMS pages (extras slice B3, issue #218): settings, the opt-out list and the wording, under one heading with a small
+// The SMS pages (extras slice B3, issue #218): settings, the numbers that get no texts (the opt-out list) and the wording, under one heading with a small
 // menu. Who sees what is decided by the server; the menu only hides what the session cannot open.
 
 /** The heading and the small menu round one of the three pages. Only Settings is plain rows (`settings-page`, in settings.tsx): the preview
@@ -26,7 +26,7 @@ export function SmsShell({ children }: { children: ReactNode }) {
       <nav className="sv-nav" aria-label="Text message pages">
         <Link to="/staff/sms" activeOptions={{ exact: true }}>Settings</Link>
         <Link to="/staff/sms/wording">Wording</Link>
-        <Link to="/staff/sms/opt-outs">Opt-outs</Link>
+        <Link to="/staff/sms/opt-outs">No texts to</Link>
       </nav>
       {children}
     </main>

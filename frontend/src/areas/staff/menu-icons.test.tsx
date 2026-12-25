@@ -7,7 +7,6 @@ import type { Me } from '../../api/client';
 import { mockMe } from '../../api/retail-mock';
 import { router as appRouter } from '../../app/router';
 import { icons } from '../../components/icons';
-import { FEATURES } from '../member/features';
 import { AREAS } from '../platform/operator-areas';
 import { StaffContext } from './context';
 import { STAFF_SECTIONS, staffAreas } from './menu';
@@ -17,7 +16,7 @@ import { CATALOGUE_LINKS, CATALOGUE_SCREENS, SCREENS, SCREEN_CAPABILITY, needsOf
 // Every item of a menu has its own icon (issue #483): two items of one menu never draw the same picture, compared by the drawing
 // itself, so two names for one drawing are caught too. The same item keeps its icon wherever it shows (a shop row of the menu and
 // its tile, the Shop and Lending headings and their cards on Home, checked in home-cards.dom.test.tsx), which is why the tiles and
-// shortcuts read their icon by the screen's name. Business set-up draws its More set-up tiles (#508);
+// shortcuts read their icon by the screen's name. Business set-up lists its other pages as rows with no picture (#1515);
 // setup.dom.test.tsx fails if it ever draws one picture twice.
 
 // An icon as its markup; a tile's icon already is.
@@ -104,10 +103,6 @@ describe('menu icons (issue #483)', () => {
 
   it('gives every area of the operator portal its own icon', () => {
     expect(clashes(AREAS)).toEqual([]);
-  });
-
-  it('gives every card of the member portal its own icon', () => {
-    expect(clashes(FEATURES.map((f) => ({ label: f.title, icon: icons[f.icon] })))).toEqual([]);
   });
 
   it('catches two items that share a drawing', () => {

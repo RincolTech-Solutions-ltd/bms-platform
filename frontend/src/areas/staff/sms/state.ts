@@ -1,10 +1,27 @@
 import type { Me } from '../../../api/client';
-import type { SmsSettings, SmsSettingsChange } from '../../../api/sms';
+import type { SmsSettings, SmsSettingsChange, SmsTemplate } from '../../../api/sms';
 
 // The tenant SMS settings screen's logic (extras slice B3, issue #218), apart from the screen so it can be tested: the draft the
 // form edits, the problems it can see before asking the server (which decides, and says the same), and the partial change
 // to send. The one rule to keep in mind is that a cap of 0 means stop: it is a number, never "empty", and never read as
 // "no cap of my own". An empty cap box means "no cap of my own" and nothing else.
+
+/** Whether the business lends: a shop is shown no word about loans, members or their savings (issue #1515). An older /me without the list may. */
+export const lends = (modules: Me['modules'] | null): boolean => !modules || modules.includes('lending');
+
+/** The messages by what they are about, from their event key, in the order a lender meets them. */
+const GROUPS: { start: string; title: string }[] = [
+  { start: 'loan.', title: 'Loans' },
+  { start: 'savings.', title: 'Savings' },
+  { start: 'investment.', title: 'Investments' },
+];
+
+/** The messages a business sends, in groups; those of lending only for a business that lends. A key nobody has grouped is still shown. */
+export function groupMessages(list: SmsTemplate[], modules: Me['modules'] | null): { title: string; items: SmsTemplate[] }[] {
+  const known = GROUPS.map((g) => ({ title: g.title, items: lends(modules) ? list.filter((t) => t.event_key.startsWith(g.start)) : [] }));
+  const other = { title: 'Other messages', items: list.filter((t) => !GROUPS.some((g) => t.event_key.startsWith(g.start))) };
+  return [...known, other].filter((g) => g.items.length > 0);
+}
 
 export interface Draft {
   senderId: string;
@@ -39,7 +56,7 @@ export function capProblem(text: string, ceiling: number): string | null {
   const cap = parseCap(text);
   if (cap === null) return null;
   if (cap === 'invalid') return 'Use a whole number. 0 stops every message.';
-  if (cap > ceiling) return `At most ${ceiling}. A cap can be lowered, not raised.`;
+  if (cap > ceiling) return `At most ${ceiling}. You can lower this limit, not raise it.`;
   return null;
 }
 
@@ -107,13 +124,13 @@ export function capWords(effective: number, noun: string): string {
 /** What this system does with a message, in words for the administrator. */
 export function modeNote(settings: Pick<SmsSettings, 'mode' | 'operator_enabled' | 'enabled'>): string | null {
   if (!settings.operator_enabled) {
-    return 'The platform has not switched SMS on for your business yet. Your choices here are saved, and nothing is sent until it does.';
+    return 'Rincol Tech has not switched text messages on for your business yet. Your choices here are saved, and nothing is sent until it does.';
   }
   switch (settings.mode) {
     case 'off':
-      return 'SMS is switched off on this system, so nothing is sent whatever you choose here.';
+      return 'Text messages are switched off on this system, so nothing is sent whatever you choose here.';
     case 'sink':
-      return 'This is a test system: messages are recorded but never leave the platform.';
+      return 'This is a test system: messages are recorded and never sent.';
     case 'allowlist':
       return 'This is a test system: only a few listed numbers receive messages.';
     default:

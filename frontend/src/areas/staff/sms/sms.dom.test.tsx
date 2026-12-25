@@ -137,11 +137,11 @@ describe('switching SMS on', () => {
   it('says when the platform has not switched SMS on and when this is a test system', async () => {
     api.settings.mockResolvedValue({ ...saved, operator_enabled: false });
     shell(<SmsSettingsScreen />);
-    expect(await screen.findByText(/platform has not switched SMS on for your business yet/)).toBeTruthy();
+    expect(await screen.findByText(/Rincol Tech has not switched text messages on for your business yet/)).toBeTruthy();
     cleanup();
     api.settings.mockResolvedValue({ ...saved, mode: 'sink' });
     shell(<SmsSettingsScreen />);
-    expect(await screen.findByText(/messages are recorded but never leave the platform/)).toBeTruthy();
+    expect(await screen.findByText(/messages are recorded and never sent/)).toBeTruthy();
   });
 });
 
@@ -169,7 +169,7 @@ describe('the settings form', () => {
     api.settings.mockResolvedValue({ ...saved, enabled: true });
     shell(<SmsSettingsScreen />);
     fireEvent.change(await screen.findByLabelText('Most messages a day'), { target: { value: '301' } });
-    expect(screen.getByText('At most 300. A cap can be lowered, not raised.')).toBeTruthy();
+    expect(screen.getByText('At most 300. You can lower this limit, not raise it.')).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Save changes' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(screen.getByLabelText('Most messages a day'), { target: { value: '2.5' } });
     expect(screen.getByText(/Use a whole number/)).toBeTruthy();
@@ -263,7 +263,7 @@ describe('the wording', () => {
     await waitFor(() => expect(preview.textContent).toBe('<b>A & B</b> "Sacco": paid 50,000'));
     // Shown as text, never as markup.
     expect(preview.querySelector('b')).toBeNull();
-    expect(screen.getByText(/Unicode \(UCS-2\)/)).toBeTruthy();
+    expect(screen.getByText(/It has a special letter or sign/)).toBeTruthy();
     expect(screen.getByText(/33 characters: 1 text message/)).toBeTruthy();
     expect(screen.getByText(/up to 3 if a name is long/)).toBeTruthy();
     expect(screen.getByText(says('About UGX 32 for this message, from what your messages cost in the last 30 days.'))).toBeTruthy();
@@ -319,9 +319,9 @@ describe('the wording', () => {
     const box = (await screen.findByLabelText('Message')) as HTMLTextAreaElement;
     fireEvent.change(box, { target: { value: 'Paid ' } });
     box.setSelectionRange(5, 5);
-    fireEvent.click(screen.getByRole('button', { name: 'Insert {amount}' }));
+    fireEvent.click(screen.getByRole('button', { name: 'The amount of this transaction' }));
     await waitFor(() => expect((screen.getByLabelText('Message') as HTMLTextAreaElement).value).toBe('Paid {amount}'));
-    expect(screen.queryByRole('button', { name: 'Insert {balance}' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /balance/ })).toBeNull();
   });
 
   it('goes back to the default words only after a second click', async () => {
@@ -329,9 +329,9 @@ describe('the wording', () => {
     api.previewTemplate.mockResolvedValue({ text: 'x', measure });
     api.revertTemplate.mockResolvedValue(template());
     shell(<WordingScreen />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Go back to the default words' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Go back to the usual words' }));
     expect(api.revertTemplate).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Yes, use the default words' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, use the usual words' }));
     await waitFor(() => expect(api.revertTemplate).toHaveBeenCalledWith('savings.deposit', 2));
   });
 
@@ -343,7 +343,7 @@ describe('the wording', () => {
     fireEvent.change(await screen.findByLabelText('Phone number'), { target: { value: '0700000611' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send a test message' }));
     expect(await screen.findByText('Test message recorded')).toBeTruthy();
-    expect(screen.queryByText('Recorded by the test sink for +256*****0611. Nothing left the platform.')).toBeNull();
+    expect(screen.queryByText('Recorded as a test for +256*****0611. Nothing was sent.')).toBeNull();
     expect(api.testMessage).toHaveBeenCalledWith('savings.deposit', template().default_text, '0700000611');
   });
 
@@ -391,8 +391,8 @@ describe('the opt-out list', () => {
     expect(await screen.findByText('+256*****0601')).toBeTruthy();
     expect(screen.getByText('Any number')).toBeTruthy();
     const table = within(screen.getByRole('table'));
-    expect(table.getByText('Reminders and arrears notices')).toBeTruthy();
-    expect(table.getByText('Every text message, receipts too')).toBeTruthy();
+    expect(table.getByText('Reminders only')).toBeTruthy();
+    expect(table.getByText('Every message, receipts too')).toBeTruthy();
     expect(api.optOuts.mock.calls[0]?.[0]).toEqual({ q: undefined, scope: undefined, kind: undefined, cursor: undefined });
 
     api.optOuts.mockResolvedValue({ items: [row()], next_cursor: null });

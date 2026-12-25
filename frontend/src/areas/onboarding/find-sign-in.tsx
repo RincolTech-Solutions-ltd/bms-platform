@@ -10,7 +10,8 @@ import { ErrorLine, StepHeader } from '../auth/steps';
 // "Staff of a business? Find your sign-in page" (issue #383), on the platform home. Staff sign in on their own business's address, so a
 // person who lands here with only the platform address types the work email they were invited with and we email them the sign-in page
 // of each business where it is an active staff address. The answer is the same words for every address: this page cannot be used to find
-// out who works where. The spotlight tour works without a signed-in user, and nothing about it is saved.
+// out who works where. The spotlight tour works without a signed-in user, and nothing about it is saved. No tour starts here by itself
+// (`hold`): the welcome tour of the staff area lay over the form (issue #1515).
 
 /** ASCII only, as the API: an address that needs SMTPUTF8 could never be sent to. */
 const EMAIL = /^[\x21-\x3F\x41-\x7E]+@[\x21-\x3F\x41-\x7E]+\.[\x21-\x3F\x41-\x7E]+$/;
@@ -53,7 +54,7 @@ export function FindSignIn({ initial = 'form' }: { initial?: 'form' | 'sent' }) 
   }
 
   return (
-    <TourProvider me={{}} saveProgress={false}>
+    <TourProvider me={{}} saveProgress={false} hold>
       <main className="card auth-card">
         <Breadcrumbs items={[{ label: 'Home', to: '/' }, { label: 'Find your sign-in page' }]} />
         {sent ? (
