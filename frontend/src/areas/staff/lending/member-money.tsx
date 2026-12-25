@@ -69,7 +69,12 @@ function LoanDue({ loan: l, only }: { loan: LoanListItem; only: boolean }) {
 }
 
 /** The big answer of the page: what the member still owes, what is late and the next payment. */
-export function MemberOwes({ loans, currency }: { loans: MemberLoansRead; currency: string | undefined }) {
+export function MemberOwes(props: { loans: MemberLoansRead; currency: string | undefined }) {
+  // The tour finds its place while the figure is still being read.
+  return <div data-tour="member-owes"><OwesFigure {...props} /></div>;
+}
+
+function OwesFigure({ loans, currency }: { loans: MemberLoansRead; currency: string | undefined }) {
   const { me } = useStaff();
   if (!loans.known) {
     if (!loans.unread) return <p className="loading">Checking what this member owes</p>;
@@ -85,7 +90,7 @@ export function MemberOwes({ loans, currency }: { loans: MemberLoansRead; curren
   const where = limited ? ', in the branches you may read' : '';
   const owed = loans.owed ?? [];
   return (
-    <div className="mb-owes" data-tour="member-owes" data-testid="member-owes">
+    <div className="mb-owes" data-testid="member-owes">
       {owed.length === 0 && (
         <KeyFigure label="Still to pay" covers="one record" value={<BigAmount>{money(0, currency)}</BigAmount>} note={`No loan is running${where}`} />
       )}

@@ -187,9 +187,12 @@ describe('the one main button', () => {
     expect(primary()).toEqual(['Save']);
   });
 
-  const state = { loans: 'known', mayPay: false, mayCheck: false, toComplete: false, begun: false, mayApply: false } as const;
+  const state = { loans: 'known', couldPay: true, mayPay: false, mayCheck: false, toComplete: false, begun: false, mayApply: false } as const;
   it.each([
     [{ ...state, loans: 'reading', mayCheck: true, mayApply: true } as const, 'wait'],
+    // Someone who may not record a payment does not wait for the loans.
+    [{ ...state, loans: 'reading', couldPay: false, mayCheck: true, mayApply: true } as const, 'check'],
+    [{ ...state, loans: 'reading', couldPay: false, mayApply: true } as const, 'none'],
     [{ ...state, mayPay: true, mayCheck: true, toComplete: true, begun: true, mayApply: true }, 'pay'],
     [{ ...state, mayCheck: true, begun: true, mayApply: true }, 'check'],
     [{ ...state, toComplete: true, begun: true, mayApply: true }, 'complete'],

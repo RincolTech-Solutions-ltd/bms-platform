@@ -176,6 +176,7 @@ export function MemberView({ member }: { member: MemberRecord }) {
   const missing = kin.data && docs.data ? kycMissing(member, kin.data.length, hasIdFront) : [];
   const step = memberStep({
     loans: !readsLoans ? 'none' : loans.known ? 'known' : loans.unread ? 'unread' : 'reading',
+    couldPay: mayDo(me, 'repay'),
     mayPay: payable.length > 0,
     mayCheck: member.kyc_status === 'pending_verification' && mayVerifyKyc(me, member.branch_id),
     toComplete: edit && (member.kyc_status === 'rejected' || (member.kyc_status === 'incomplete' && missing.length > 0)),
@@ -243,7 +244,7 @@ export function MemberView({ member }: { member: MemberRecord }) {
         {showInvestments(me) && <MemberInvestmentsCard memberId={id} />}
         {showCollateral(me) && <MemberCollateral memberId={id} currency={currency} canAdd={holds(me, 'lending.collateral.manage', member.branch_id)} />}
       </PageColumns>
-      {button && <ActionBar tour="member-main">{button}</ActionBar>}
+      {button && <ActionBar>{button}</ActionBar>}
       <ChooseLoan open={choosing} loans={payable} onClose={() => setChoosing(false)} onChoose={pay} />
     </>
   );

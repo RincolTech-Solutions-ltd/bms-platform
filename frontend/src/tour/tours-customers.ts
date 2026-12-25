@@ -13,6 +13,8 @@ const COLLATERAL_READ = 'lending.collateral.read';
 const COLLATERAL_MANAGE = 'lending.collateral.manage';
 const COLLATERAL_RELEASE = 'lending.collateral.release_request';
 const LOANS = 'lending.loans.read';
+const SAVINGS = 'lending.savings.read';
+const INVESTMENTS = 'lending.investments.read';
 
 /** The one plain sentence on what a member needs before the check (issue #155, FR-MEM-05), wherever members are met. */
 export const KYC_SENTENCE =
@@ -108,15 +110,7 @@ export const memberPage: Tour = {
       needs: [LOANS],
       optional: true,
       title: 'What they owe',
-      body: 'What the member still has to pay, what is late, and the next payment with its day.',
-    },
-    {
-      id: 'main',
-      target: 'member-main',
-      module: 'lending',
-      optional: true,
-      title: 'The next thing to do',
-      body: 'Take a payment while a loan is running. When no loan is running, this button starts what the member needs next.',
+      body: 'What the member still has to pay, what is late, and the next payment with its day. The button at the bottom takes a payment while a loan is running. When none is running, it starts what the member needs next.',
     },
     {
       id: 'loans',
@@ -131,6 +125,7 @@ export const memberPage: Tour = {
       id: 'savings',
       target: 'member-savings',
       module: 'lending',
+      needs: [SAVINGS],
       optional: true,
       title: 'Their savings',
       body: 'Each savings account with its balance. Tap All savings to open another account.',
@@ -139,6 +134,7 @@ export const memberPage: Tour = {
       id: 'investments',
       target: 'member-investments',
       module: 'lending',
+      needs: [INVESTMENTS],
       optional: true,
       title: 'Their investments',
       body: 'Each investment with its amount and the day it ends. Tap All investments to add one.',
@@ -147,6 +143,7 @@ export const memberPage: Tour = {
       id: 'actions',
       target: 'member-actions',
       module: 'lending',
+      needs: [MEMBERS_UPDATE],
       optional: true,
       title: 'Change the details',
       body: 'Tap Change details for a new phone number, address or income.',

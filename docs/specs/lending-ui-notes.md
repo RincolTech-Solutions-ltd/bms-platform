@@ -244,7 +244,7 @@ report "Loan portfolio outstanding" beside "Portfolio at risk and ageing".
 - **One main button**, in the bar (`memberStep` in `member-state.ts`), the first of these that holds: **Take a payment** (a loan is running in a
   branch where the person may record one), **Details are correct** (the details wait for this person's check), **what is missing** (the next of
   kin, the ID photo, or the details to correct), **Open the application** (or the approved loan), **Start a loan application**. While the loans
-  are being read there is none, so no other button stands where the payment's will be. When they could not be read, none starts a loan.
+  are being read there is none for a person who may record payments, so no other button stands where the payment's will be. When they could not be read, none starts a loan.
 - **Take a payment** opens the loan page's own form (`RepaymentForm`) under the figure, with the same draft and the same key, so what was typed
   here is there too and one payment is never saved twice. With several loans running it first asks which one. The receipt ends with Done.
 - **Then the lists**, as rows: loans (drafts on top, ended ones behind Show ended loans while there are others), savings accounts, investments,
