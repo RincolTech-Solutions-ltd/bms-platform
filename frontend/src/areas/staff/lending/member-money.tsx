@@ -153,7 +153,7 @@ function LoanRow({ loan: l, onClick }: { loan: LoanListItem; onClick?: () => voi
   }
   const days = lateDays(l);
   return (
-    <ListRow {...opens} title={title} meta={l.next_due_date ? `Due ${showDate(l.next_due_date)}` : 'Running'} amount={money(l.total_outstanding_minor ?? 0, l.currency)}
+    <ListRow {...opens} title={title} meta={l.next_due_date ? <span className="nowrap">Due {showDate(l.next_due_date)}</span> : 'Running'} amount={money(l.total_outstanding_minor ?? 0, l.currency)}
       tag={days > 0 ? daysLate(days) : 'Still to pay'} tone={days > 0 ? 'warning' : undefined} />
   );
 }
@@ -212,7 +212,7 @@ export function MemberSavingsCard({ memberId }: { memberId: string }) {
   );
 }
 
-const endsOn = (i: Investment) => (i.maturity_date ? `ends ${showDate(i.maturity_date)}` : 'not started');
+const endsOn = (i: Investment) => (i.maturity_date ? <span className="nowrap">ends {showDate(i.maturity_date)}</span> : 'not started');
 
 /** The member's investments, each with its amount and the day it ends. */
 export function MemberInvestmentsCard({ memberId }: { memberId: string }) {
@@ -226,7 +226,7 @@ export function MemberInvestmentsCard({ memberId }: { memberId: string }) {
         {items.length > 0 && (
           <RowList label="Investments">
             {items.map((i) => (
-              <ListRow key={i.id} to={`/staff/lending/investments/${i.id ?? ''}`} title={i.product_name ?? 'Investment'} meta={`${i.account_no ?? ''}, ${endsOn(i)}`}
+              <ListRow key={i.id} to={`/staff/lending/investments/${i.id ?? ''}`} title={i.product_name ?? 'Investment'} meta={<>{i.account_no ?? ''}, {endsOn(i)}</>}
                 amount={money(i.principal_minor, i.currency)} tag={(i.return_available_minor ?? 0) > 0 ? 'Return due' : i.status === 'active' ? 'Running' : words(i.status)}
                 tone={(i.return_available_minor ?? 0) > 0 ? 'warning' : undefined} />
             ))}

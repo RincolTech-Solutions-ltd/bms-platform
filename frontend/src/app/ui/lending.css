@@ -800,10 +800,6 @@
   white-space: normal;
 }
 
-.mb-owes .nowrap {
-  white-space: nowrap;
-}
-
 .page-work > .ln-call {
   margin-bottom: var(--space-4);
 }

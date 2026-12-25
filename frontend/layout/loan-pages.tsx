@@ -54,9 +54,11 @@ const BIG = 38_805_600;
 const me = {
   user_id: 'u9', full_name: 'Test Manager 01', kind: 'staff', all_branches: true, modules: ['lending', 'retail'], branches: [{ id: 'b1', code: 'BR1', name: 'Test Branch A' }, { id: 'b2', code: 'BR2', name: 'Test Branch B' }],
   tours: { 'tours-off': { status: 'dismissed', version: 1 } },
-  permissions: ['lending.loans.read', 'lending.members.read', 'lending.loans.approve', 'lending.loans.appraise', 'lending.loans.create', 'lending.repayments.create', 'lending.loans.renew_request', 'lending.loans.write_off_request', 'core.payments.collect', 'lending.charges.waive_request', 'lending.insights.read', 'lending.collateral.read', 'lending.collateral.manage', 'lending.loans.bring_in', 'lending.savings.read', 'lending.investments.read', 'lending.members.update'],
+  permissions: ['lending.loans.read', 'lending.members.read', 'lending.loans.approve', 'lending.loans.appraise', 'lending.loans.create', 'lending.repayments.create', 'lending.loans.renew_request', 'lending.loans.write_off_request', 'core.payments.collect', 'lending.charges.waive_request', 'lending.insights.read', 'lending.collateral.read', 'lending.collateral.manage', 'lending.loans.bring_in'],
 } as unknown as Me;
 
+// The member page draws savings, investments and what an officer may change as well (issue #1514).
+if (page === 'member') me.permissions = [...(me.permissions ?? []), 'lending.savings.read', 'lending.investments.read', 'lending.members.update'];
 // ?page=pay-out: an approved loan and a person who may pay it out, for the double tap (issue #1506).
 if (page === 'pay-out') me.permissions = [...(me.permissions ?? []), 'lending.disbursements.request'];
 if (longest) me.permission_scopes = Object.fromEntries((me.permissions ?? []).map((p) => [p, { all_branches: false, branch_ids: ['b1'] }])) as Me['permission_scopes'];
@@ -149,13 +151,15 @@ client.setQueryData(['lending', 'loan', 'l1', 'transactions'], []);
 const running = (id: string, no: string, late: number) => ({ id, loan_no: no, branch_id: 'b1', member_id: 'm1', status: 'active', currency: 'UGX', approved_principal_minor: BIG, total_outstanding_minor: BIG, days_late_now: late, next_due_date: day(late > 0 ? -late : 18) });
 const some = new URLSearchParams(window.location.search).get('loans') ?? '2';
 const memberLoans = some === '0' ? [] : [running('l1', 'LN000207', 132), ...(some === '1' ? [] : [running('l2', 'LN000209', 0)]), { id: 'l3', loan_no: 'LN000210', branch_id: 'b1', member_id: 'm1', status: 'submitted', currency: 'UGX', requested_principal_minor: BIG }, { id: 'l4', loan_no: 'LN000101', branch_id: 'b1', member_id: 'm1', status: 'closed', currency: 'UGX', approved_principal_minor: BIG }];
-client.setQueryData(['lending', 'loans', 'member', 'm1'], { items: memberLoans });
-client.setQueryData(['lending', 'loans', 'positions', ['m1']], some === '0' ? [] : [{ member_id: 'm1', currency: 'UGX', loans: Number(some), owed_minor: Number(some) * BIG, days_past_due: 132 }]);
-client.setQueryData(['lending', 'loan', 'l1'], loan('active'));
-client.setQueryData(['lending', 'loan', 'l2'], { ...loan('active'), id: 'l2', loan_no: 'LN000209', balances: { ...loan('active').balances, arrears_minor: 0, days_past_due: 0 } });
-client.setQueryData(['lending', 'loan', 'l2', 'schedule'], { currency: 'UGX', items: [{ no: 1, due_date: day(18), outstanding_minor: 1_164_168, total_due_minor: 1_164_168, status: 'pending' }] });
-client.setQueryData(['savings', 'accounts', 'member', 'm1'], { items: [{ id: 's1', account_no: 'SV000101', product_name: 'Test savings', status: 'active', balance_minor: BIG, currency: 'UGX' }] });
-client.setQueryData(['lending', 'investments', 'member', 'm1'], { items: [{ id: 'i1', account_no: 'IV000101', product_name: 'Test fixed investment', status: 'active', principal_minor: BIG, return_available_minor: 1_164_168, maturity_date: day(90), currency: 'UGX' }] });
+if (page === 'member') {
+  client.setQueryData(['lending', 'loans', 'member', 'm1'], { items: memberLoans });
+  client.setQueryData(['lending', 'loans', 'positions', ['m1']], some === '0' ? [] : [{ member_id: 'm1', currency: 'UGX', loans: Number(some), owed_minor: Number(some) * BIG, days_past_due: 132 }]);
+  client.setQueryData(['lending', 'loan', 'l1'], loan('active'));
+  client.setQueryData(['lending', 'loan', 'l2'], { ...loan('active'), id: 'l2', loan_no: 'LN000209', balances: { ...loan('active').balances, arrears_minor: 0, days_past_due: 0 } });
+  client.setQueryData(['lending', 'loan', 'l2', 'schedule'], { currency: 'UGX', items: [{ no: 1, due_date: day(18), outstanding_minor: 1_164_168, total_due_minor: 1_164_168, status: 'pending' }] });
+  client.setQueryData(['savings', 'accounts', 'member', 'm1'], { items: [{ id: 's1', account_no: 'SV000101', product_name: 'Test savings', status: 'active', balance_minor: BIG, currency: 'UGX' }] });
+  client.setQueryData(['lending', 'investments', 'member', 'm1'], { items: [{ id: 'i1', account_no: 'IV000101', product_name: 'Test fixed investment', status: 'active', principal_minor: BIG, return_available_minor: 1_164_168, maturity_date: day(90), currency: 'UGX' }] });
+}
 
 // The pages of one loan and one member stand under the staff area's own bar (issue #1432); the rest are drawn alone, as before.
 const AT: Record<string, string> = { decide: 'loans/l1/decide', appraise: 'loans/l1/appraise', edit: 'loans/l1/edit', application: 'loans/l1', loan: 'loans/l1', 'pay-out': 'loans/l1', member: 'members/m1', existing: 'existing-loans', 'new-application': 'applications/new', 'new-collateral': 'collateral/new' };
@@ -172,7 +176,10 @@ function Page() {
   if (!at) return <div className="app-content">{body}</div>;
   return (
     <TourProvider me={me} saveProgress={false}>
-      <div className="app-shell"><div className="app-content"><div className="nav-layout"><div className="nav-layout-main">
+      <div className="app-shell"><div className="app-content"><div className="nav-layout">
+        {/* On a laptop the side menu takes its room, and the bar is held to the bottom of the window beside it. */}
+        {page === 'member' && window.innerWidth >= 720 && <div className="side-nav" />}
+        <div className="nav-layout-main">
         <StaffBar me={me} branch="b1" onBranch={ignore} onSignOut={ignore} />
         {body}
       </div></div></div></div>
