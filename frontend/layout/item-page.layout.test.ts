@@ -107,6 +107,27 @@ it.each([[360, 760], [412, 915]])('shows the shop in use large and the others on
   await page.close();
 });
 
+// Change is fixed at the foot of a phone, so the page scrolls under it: each target of the page must come clear of it, the last too.
+it.each([[412, 915, 1], [320, 640, 2]])('brings every link and button of the page clear of the bar with Change at %i by %i, text %i times', async (width, height, font) => {
+  const page = await browser.newPage({ viewport: { width, height }, hasTouch: true, isMobile: true });
+  await openLayout(page, `layout/item-page.html?font=${font}`, page.getByTestId('item-here'));
+  const met = await page.evaluate(() => {
+    const bar = document.querySelector('.action-bar') as HTMLElement;
+    const all = [...document.querySelectorAll<HTMLElement>('.app-shell :is(a[href], button, select)')].filter((el) => !bar.contains(el) && el.getBoundingClientRect().height > 0);
+    const under = all.filter((el) => {
+      el.scrollIntoView({ block: 'center' });
+      const r = el.getBoundingClientRect();
+      const b = bar.getBoundingClientRect();
+      return r.bottom > b.top && r.top < b.bottom;
+    });
+    return { fixed: getComputedStyle(bar).position, targets: all.length, under: under.map((el) => el.textContent) };
+  });
+  expect(met.fixed).toBe('fixed');
+  expect(met.targets).toBeGreaterThan(4);
+  expect(met.under).toEqual([]);
+  await page.close();
+});
+
 it.each([[320, 640, 2], [390, 844, 1], [1366, 768, 1], [1920, 1080, 1]])('keeps the figure, the shops and the movements inside the page at %i by %i, text %i times', async (width, height, font) => {
   const page = await browser.newPage({ viewport: { width, height }, ...(width < 720 ? { hasTouch: true, isMobile: true } : {}) });
   await openLayout(page, `layout/item-page.html?font=${font}`, page.getByTestId('item-here'));
