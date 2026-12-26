@@ -211,7 +211,8 @@ export function MemberLoans({ loans, applyTo }: { loans: MemberLoansRead; /** Th
           </RowList>
         )}
         {loans.more && <p className="ln-muted">These are the first {loans.items.length}. Search the member's number on Loans for the rest.</p>}
-        {applyTo && <Link to="/staff/lending/applications/new" search={{ memberId: applyTo }} className="btn btn-block" data-tour="member-apply">Start a loan application</Link>}
+        {/* In a box of its own: the card puts a margin on what it holds, and a full width button would run past the edge by it (issue #1569). */}
+        {applyTo && <div><Link to="/staff/lending/applications/new" search={{ memberId: applyTo }} className="btn btn-block" data-tour="member-apply">Start a loan application</Link></div>}
       </Card>
     </div>
   );

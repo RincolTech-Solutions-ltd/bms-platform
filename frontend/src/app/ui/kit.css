@@ -266,14 +266,6 @@
   margin: var(--space-4);
 }
 
-/* A full width button in a card is as wide as the card less that margin. At 100% it ran past the right edge, which the card cuts
-   off. From 1024px a button is as wide as its label (buttons.css). */
-@media (max-width: 1023px) {
-  .ui-card > .btn-block {
-    width: calc(100% - 2 * var(--space-4));
-  }
-}
-
 /* ListRow: title and one muted line on the left, the amount on the right, rows parted by a hairline. The whole row is the
    target, at least 64px tall, and a press tints it at once. */
 .row-list {

@@ -178,8 +178,8 @@ describe.each([[390, 844, 1], [412, 915, 1], [320, 640, 1.3], [1366, 768, 1], [1
     expect(bar.y + bar.height).toBeLessThanOrEqual(height);
     expect(await p.locator('.action-bar').textContent()).toBe(loans === '0' ? 'Start a loan application' : 'Take a payment');
     // A card cuts off what runs past its edge, so the page width above cannot show it: measure each button against its card.
-    if (loans !== '0') expect(await p.locator('[data-tour=member-loans] .ui-card > .btn-block').count(), 'the application in the card').toBe(1);
-    const past = await p.locator('.ui-card > .btn-block').evaluateAll((all) =>
+    if (loans !== '0') expect(await p.locator('[data-tour=member-loans] .ui-card .btn-block').count(), 'the application in the card').toBe(1);
+    const past = await p.locator('.ui-card .btn-block').evaluateAll((all) =>
       all.flatMap((b) => {
         const [r, c] = [b.getBoundingClientRect(), (b.closest('.ui-card') as HTMLElement).getBoundingClientRect()];
         return r.left >= c.left + 8 && r.right <= c.right - 8 ? [] : [`${b.textContent}: ${r.left} to ${r.right} in ${c.left} to ${c.right}`];

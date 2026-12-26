@@ -111,7 +111,7 @@ export const memberPage: Tour = {
       needs: [LOANS],
       optional: true,
       title: 'What they owe',
-      body: 'What the member still has to pay, what is late, and the next payment with its day. The button at the bottom takes a payment on a loan that is running or written off. When there is none, it starts what the member needs next.',
+      body: 'What the member still has to pay, what is late, and the next payment with its day. The button at the bottom takes a payment on a running loan, or on a written off one when none is running. With neither, it starts what the member needs next.',
     },
     {
       id: 'loans',
