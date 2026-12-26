@@ -7,10 +7,10 @@ import { icons } from '../../components/icons';
 // Home and End still move the caret. At an end the button is aria-disabled, not disabled, so it keeps focus. The field keeps its
 // own id and label, so a screen's tests and tours still find it. The look is .stepper in src/app/ui/kit.css.
 
-/** The value moved by `delta`, kept within the bounds; an empty or unreadable value counts as `min`. */
+/** The value moved by `delta`, kept within the bounds; an empty or unreadable value counts as nothing, so plus gives the first one. */
 export function stepped(value: string, delta: number, min: number, max?: number): string {
   const now = Number(value.trim());
-  const from = value.trim() === '' || !Number.isFinite(now) ? min : now;
+  const from = value.trim() === '' || !Number.isFinite(now) ? 0 : now;
   // Rounded to 6 places so 0.1 steps do not drift (0.30000000000000004).
   const next = Math.round((from + delta) * 1e6) / 1e6;
   return String(Math.min(max ?? Infinity, Math.max(min, next)));
