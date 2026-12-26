@@ -1,7 +1,7 @@
 import { QueryClientContext, keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { OnlineOnly } from '../../../offline/keep-entry';
 import { Link } from '@tanstack/react-router';
-import { useContext, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useContext, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { retail, type Supplier } from '../../../api/retail';
 import { AddByName, EmptyChoice } from '../../../app/ui/EmptyChoice';
 import { PickerWithAdd } from '../../../app/ui/PickerWithAdd';
@@ -103,6 +103,8 @@ export function ReasonPanel({ openLabel, question, hint, confirmLabel, busy, err
   );
 }
 
+const SUPPLIERS = ['retail', 'suppliers'];
+
 export interface SupplierOption { id?: string; name?: string; active?: boolean }
 
 /** The suppliers a form may choose: the active ones, and one already chosen even if it was switched off since. */
@@ -127,7 +129,9 @@ export function SupplierField({ id, label = 'Supplier', value, suppliers, disabl
   // The form's own read of the suppliers, looked up in the cache without a second request: the empty line waits until it has
   // answered. A form drawn without a query client (a test) never shows it.
   const queryClient = useContext(QueryClientContext);
-  const read = queryClient?.getQueryState(['retail', 'suppliers']);
+  // Watched here: the form's own read tells the form only of its data, so a read that failed never drew this field again (issue #1584).
+  const watch = useCallback((notify: () => void) => queryClient?.getQueryCache().subscribe(notify) ?? (() => undefined), [queryClient]);
+  const read = useSyncExternalStore(watch, () => queryClient?.getQueryState(SUPPLIERS));
   const failed = read?.status === 'error';
   // Issue #1348: the name typed in the add sheet survives a sign-in, for this person in this tab.
   const keepAdd = me?.user_id ? `supplier:${me.user_id}:${id}` : undefined;
@@ -144,7 +148,7 @@ export function SupplierField({ id, label = 'Supplier', value, suppliers, disabl
       disabled={disabled}
       canAdd={!disabled && !!me && canUse(me, 'suppliers')}
       required={required}
-      loading={!failed && read?.data === undefined}
+      loading={!failed && suppliers.length === 0 && read?.data === undefined}
       load={{ isError: failed, refetch: () => queryClient?.refetchQueries({ queryKey: ['retail', 'suppliers'] }) }}
       empty="No suppliers yet."
       ask="Ask the owner to add your suppliers first."
@@ -154,7 +158,7 @@ export function SupplierField({ id, label = 'Supplier', value, suppliers, disabl
           label: 'Add a supplier', name: 'Name of the new supplier', send: 'Add supplier', maxLength: 120,
           create: (name) => retail.createSupplier({ name }),
           onAdded: (supplier: Supplier) => {
-            queryClient?.setQueryData<Supplier[]>(['retail', 'suppliers'], (was) => [...(was ?? []).filter((s) => s.id !== supplier.id), supplier]);
+            queryClient?.setQueryData<Supplier[]>(['retail', 'suppliers'], (was) => was && [...was.filter((s) => s.id !== supplier.id), supplier]);
             void queryClient?.invalidateQueries({ queryKey: ['retail', 'suppliers'] });
             done({ value: supplier.id ?? '', label: supplier.name ?? '' });
           },

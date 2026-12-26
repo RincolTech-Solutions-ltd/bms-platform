@@ -1,5 +1,7 @@
+import { onlineManager } from '@tanstack/react-query';
 import { Link, useRouter } from '@tanstack/react-router';
-import { useState, type ReactNode } from 'react';
+import { useState, useSyncExternalStore, type ReactNode } from 'react';
+import { askConnection } from '../../offline/connectivity';
 import { BusyButton } from './BusyButton';
 import { Field } from './Field';
 
@@ -12,6 +14,17 @@ import { Field } from './Field';
 
 /** What a field says when the list it needs could not be read. */
 export const LOAD_FAILED = 'This list could not be loaded. Check the connection.';
+
+/** What a field says while the list it needs is on its way (issue #1584): "Loading your units". Never an empty list to choose from. */
+export const loadingWords = (things: string) => `Loading your ${things}`;
+
+/** What a field says when its list was never read on this phone and there is no internet (issue #1584). */
+export const noInternetWords = (things: string) => `No internet, so your ${things} cannot be loaded yet. Nothing is deleted.`;
+
+/** Whether reads can reach the server now, as React Query takes it (followConnectivity in offline/read-cache.ts). */
+export function useNetworkUp(): boolean {
+  return useSyncExternalStore((notify) => onlineManager.subscribe(notify), () => onlineManager.isOnline(), () => true);
+}
 
 /** True when a form shows the EmptyChoice for a list: it answered with none, or its read failed. Never while it loads. */
 export const showsEmptyChoice = (load: { isError: boolean; data?: readonly unknown[] }, rows = load.data): boolean =>
@@ -217,7 +230,7 @@ export function AddByName<T>({ id, title, add, onCancel, keep }: {
  * session may add one, or else `ask` ("Ask the owner to add a unit first."). A `required` field's action is what Save takes the
  * person to (focusFirstMissing reads `data-needed`).
  */
-export function EmptyChoice<T>({ id, label, text, ask, add, required = false, load }: {
+export function EmptyChoice<T>({ id, label, text, ask, add, required = false, load, noInternet }: {
   id: string;
   label?: ReactNode;
   /**
@@ -225,6 +238,8 @@ export function EmptyChoice<T>({ id, label, text, ask, add, required = false, lo
    * Try again, never "No units yet." and a way to add one that may already exist (review of #619).
    */
   load?: { isError: boolean; refetch: () => unknown };
+  /** The list was never read here and there is no internet (issue #1584): these words with Try again, whatever `load` says. */
+  noInternet?: string;
   text: string;
   /** Who to ask, for a session that may not add one; left out where everyone may add one. */
   ask?: string;
@@ -232,6 +247,7 @@ export function EmptyChoice<T>({ id, label, text, ask, add, required = false, lo
   required?: boolean;
 }) {
   const [adding, setAdding] = useState(false);
+  const [asking, setAsking] = useState(false);
   const needed = required ? { 'data-needed': '' } : {};
   if (add && isInline(add) && adding) {
     return <AddByName id={id} title={add.label} add={{ ...add, onAdded: (row) => { setAdding(false); add.onAdded(row); } }} onCancel={() => setAdding(false)} />;
@@ -244,7 +260,24 @@ export function EmptyChoice<T>({ id, label, text, ask, add, required = false, lo
           {required && <span className="field-star" aria-hidden="true"> *</span>}
         </span>
       )}
-      {load?.isError ? (
+      {noInternet !== undefined ? (
+        <>
+          <p role="status">{noInternet}</p>
+          <BusyButton
+            type="button"
+            id={id}
+            {...needed}
+            busy={asking}
+            onClick={() => {
+              setAsking(true);
+              // The ping first: with no internet a read only waits, and says nothing.
+              void askConnection().then(() => { setAsking(false); void load?.refetch(); });
+            }}
+          >
+            Try again
+          </BusyButton>
+        </>
+      ) : load?.isError ? (
         <>
           <p role="alert">{LOAD_FAILED}</p>
           <button type="button" id={id} {...needed} onClick={() => void load.refetch()}>Try again</button>
