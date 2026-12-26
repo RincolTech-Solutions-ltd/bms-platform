@@ -720,7 +720,8 @@ back to what opened it.
     (`Gate`'s `settings`), which gives any older field on it the same look (`app/ui/settings.css`). What a switch does, the review step before it is
     saved, and landing on a switch a link named (rule 63) are the page's own and stay.
     What is typed (a name, a colour, hours, a limit, the words of a message) is a `FoldedRow` that says what is set now and opens in place, and
-    Undo and Save stand in the `ActionBar` only while something is typed (issue #1515, ADR-238). A business sees only the words of the modules it has on.
+    Undo and Save stand in the `ActionBar` only while something is typed (issue #1515, ADR-238); the row then says Not saved yet. A refused Save is told right above the bar (`BesideSave`), a refused
+    switch or date in its own row: never only at the top of the page. A test of a message checks that it is in sight, since a query also finds what is folded. A business sees only the words of the modules it has on.
     `layout/settings-pages.layout.test.ts` measures every settings page at 412, 390, 360 and 320 px, with larger text, and set-up and messages on a laptop. What is no setting on
     such a page keeps its own shape: the message a member will get (SMS, Wording) stands in a frame.
 

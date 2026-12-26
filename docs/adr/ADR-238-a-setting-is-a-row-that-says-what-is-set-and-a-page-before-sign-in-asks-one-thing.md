@@ -18,7 +18,8 @@ sign-in, a tour covered the form of Find your sign-in page, and an address with 
 1. **A setting is a row.** What is typed (name, colour, footer, hours, limits, the words of a message) is a `FoldedRow` that says what is set now
    and opens in place. A switch stays a `SettingRow` (rule 64). A row whose value the page refuses stays open, so the reason is in sight.
 2. **What is typed waits for the bar.** Undo and Save stand in the `ActionBar` only while something is typed and not saved. A switch, the
-   logo and a date save at once, as before. The version rules of ADR-221 and the notice to accept before SMS are untouched.
+   logo and a date save at once, as before. A row with something typed says Not saved yet. What goes wrong is told in sight: a refused Save
+   right above the bar, with the focus (`BesideSave`), a refused switch, date or logo in its own row or line. The version rules of ADR-221 and the notice to accept before SMS are untouched.
 3. **A shop sees no lending words.** SMS wording lists the messages of a module only when that module is on, and the savings receipt and the
    member filter show only to a lender. A message no group knows is still listed, under Other messages, so nothing disappears unseen.
 4. **A preview is asked only after typing.** The list already carries the sample and its measure of the saved words.
