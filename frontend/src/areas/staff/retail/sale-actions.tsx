@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import { RETAIL_CURRENCY, RetailError, isWaiting, retail, type Sale } from '../../../api/retail';
 import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { useWhileHere } from '../../../app/ui/still-here';
 import { useStaff } from '../context';
 import { draftInProgress, usePersistedDraft, withChoices } from './idempotency';
 import { MaybeSaved } from './clear-form';
@@ -77,7 +78,7 @@ export function PayFormView({ sale, today, form, full, bar = false, busy, error,
  * Mounted only while the form is open. Each way of paying has its own draft and Idempotency-Key, so "Mark as paid" never reuses the key
  * of an earlier part payment whose answer was lost. A refusal that says the sale moved on reloads it; a reused key resets the form.
  */
-export function PayPanel({ sale, full, bar = false, onDone, onPaid = onDone, onFirstTry, onKept }: { sale: Sale; full: boolean; bar?: boolean; onDone: () => void; /** Once the payment is saved, here or on the phone, where that is not the same as Cancel. */ onPaid?: (/** What the sale still owes, as the server answered; none for a payment kept on the phone. */ left?: number) => void; /** Just before a payment is sent for the first time. Not on a second try: the server may answer that with what it said to the first. */ onFirstTry?: () => void; /** Whether "Saved on this phone" is shown in the form's place. */ onKept?: (shown: boolean) => void }) {
+export function PayPanel({ sale, full, bar = false, onDone, onPaid, onFirstTry, onKept }: { sale: Sale; full: boolean; bar?: boolean; /** Closes the form: cancelled, or paid while it is still on the screen. */ onDone: () => void; /** Once the server has saved the payment, also when the form has left the screen since (issue #1568). */ onPaid?: (/** What the sale still owes, as the server answered. */ left?: number) => void; /** Just before a payment is sent for the first time. Not on a second try: the server may answer that with what it said to the first. */ onFirstTry?: () => void; /** Whether "Saved on this phone" is shown in the form's place. */ onKept?: (shown: boolean) => void }) {
   const { me } = useStaff();
   const queryClient = useQueryClient();
   const saleId = sale.id ?? '';
@@ -94,6 +95,7 @@ export function PayPanel({ sale, full, bar = false, onDone, onPaid = onDone, onF
   // A second press before the first request has started must not send a second one: the ref answers at once, the mutation state a render later.
   const sending = useRef(false);
   useKeptShown(entries.kept !== null, onKept);
+  const whileHere = useWhileHere();
   const send = useMutation({
     // Until the server refuses for certain, a second try sends the same day, also one nobody chose.
     onMutate: () => {
@@ -116,7 +118,8 @@ export function PayPanel({ sale, full, bar = false, onDone, onPaid = onDone, onF
       discard();
       if (isKept(result)) return;
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
-      onPaid(result.sale_balance_minor);
+      onPaid?.(result.sale_balance_minor);
+      whileHere(onDone);
     },
     onError: (error) => {
       const settled = mayForget(error, key);
@@ -131,11 +134,12 @@ export function PayPanel({ sale, full, bar = false, onDone, onPaid = onDone, onF
         isKept(result) ? keptWords(result.kept) : (result.sale_balance_minor ?? 0) <= 0
           ? `${sale.sale_no ? `Sale ${sale.sale_no}` : 'Sale'} paid in full`
           : `${result.payment?.amount_minor !== undefined ? `Payment of ${money(result.payment.amount_minor)}` : 'Payment'} recorded${sale.sale_no ? ` on sale ${sale.sale_no}` : ''}`,
+      what: `The payment on ${sale.sale_no ? `sale ${sale.sale_no}` : 'the sale'}`,
     },
   });
   const settled = !draft.tried && mayForget(send.error, key);
   // An amount that was typed is never changed here, whatever the balance does: one above it is refused in words (`payProblem`).
-  if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={() => { entries.another(); onPaid(); }} newLabel="Done" />;
+  if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={() => { entries.another(); onDone(); }} newLabel="Done" />;
   return (
     <>
     {entries.offlineMode && <OfflineFormNote what="payment" />}
@@ -338,7 +342,7 @@ export function WriteOffSaleAction({ sale }: { sale: Sale }) {
   // success-screen: the write off words replace the form; one sent for approval says so there and raises no toast
   const send = useMutation({
     mutationFn: (reason: string) => retail.writeOffSale(saleId, reason, key),
-    meta: { success: (outcome: { executed?: boolean }) => (outcome?.executed === true ? 'Debt written off' : null) },
+    meta: { success: (outcome: { executed?: boolean }) => (outcome?.executed === true ? 'Debt written off' : null), what: `The write off of ${sale.sale_no ? `sale ${sale.sale_no}` : 'the debt'}` },
     onSuccess: (outcome) => {
       discard();
       setOpen(false);

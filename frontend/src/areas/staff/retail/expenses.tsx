@@ -118,7 +118,7 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel, 
         () => retail.createExpense(request, key),
       );
     },
-    meta: { success: (saved: Expense) => (isWaiting(saved) ? null : withPhotoNote(`Expense${saved.amount_minor != null ? ` of ${money(saved.amount_minor)}` : ''} ${replaces ? 'updated' : 'saved'}`, photoNote.current)) },
+    meta: { success: (saved: Expense) => (isWaiting(saved) ? null : withPhotoNote(`Expense${saved.amount_minor != null ? ` of ${money(saved.amount_minor)}` : ''} ${replaces ? 'updated' : 'saved'}`, photoNote.current)), what: replaces ? 'The change to the expense' : `The expense${detail ? ` for ${detail}` : ''}` },
     onSuccess: (saved) => {
       setReceipt(null);
       sentReceipt.current = null;
@@ -286,6 +286,7 @@ function DeleteExpense({ row, onDeleted, onClose }: { row: Expense; onDeleted?: 
   const key = useRef(newIdempotencyKey());
   // toast-exempt: the Expenses screen says it through onDeleted (show with success)
   const remove = useMutation({
+    meta: { what: `The deletion of the expense${row.item_name ? ` for ${row.item_name}` : ''}` },
     mutationFn: () => retail.voidExpense(row.id ?? '', deleteExpenseReason(reason), key.current),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['retail'] });

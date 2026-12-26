@@ -23,6 +23,7 @@ import { FoldedRow } from '../../../app/ui/FoldedRow';
 import { Card, RowList } from '../../../app/ui/ListRow';
 import { PageDays } from '../../../app/ui/ReportHead';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
+import { useWhileHere } from '../../../app/ui/still-here';
 
 // Pieces shared by the cash book screens (ADR-022): a date field that cannot be in the future, the
 // date window of a list or report, the success message, the Void action and the records grouped by
@@ -123,14 +124,16 @@ export function WindowFields({ window, tools, tour }: { window: ReturnType<typeo
 
 /**
  * Issue #1142 (ADR-169): an entry form has its own page. Done, Cancel or a saved edit goes back to the page the person came from
- * (the list), or to `list` when the form page was opened on its own (a shared link, a reload in a new tab).
+ * (the list), or to `list` when the form page was opened on its own (a shared link, a reload in a new tab). A saved edit whose answer comes
+ * after the form was left goes nowhere (issue #1568).
  */
 export function useLeave(list: string): () => void {
   const router = useRouter({ warn: false });
-  return () => {
+  const whileHere = useWhileHere();
+  return () => whileHere(() => {
     if (hasEarlierStep()) window.history.back();
     else void router?.navigate({ to: list as never });
-  };
+  });
 }
 
 /** A day or record moved across from the pilot app: shown apart and labelled, never mixed into the live figures. */
@@ -193,6 +196,7 @@ export function VoidAction({ what, run, onVoided, day, landsOn, from, onClose }:
   const id = useId();
   // toast-exempt: said elsewhere: each screen says it through onVoided (Expenses, Banking, Savings, Withdrawals and Advances call show with success)
   const void_ = useMutation({
+    meta: { what: `The void of the ${what}${day ? ` of ${showDate(day)}` : ''}` },
     mutationFn: () => run(reason.trim(), key.current),
     onSuccess: () => {
       key.current = newIdempotencyKey();

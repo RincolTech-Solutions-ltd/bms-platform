@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
-import { createLazyRoute, getRouteApi, useNavigate } from '@tanstack/react-router';
+import { createLazyRoute, getRouteApi } from '@tanstack/react-router';
 import { useState } from 'react';
 import { Highlight, NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
@@ -14,6 +14,7 @@ import { BusyButton } from '../../../app/ui/BusyButton';
 import { EmptyChoice } from '../../../app/ui/EmptyChoice';
 import { Amounts } from '../../../components/Amounts';
 import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
+import { useNavigateHere } from '../../../app/ui/still-here';
 
 // The subscribe form (FR-INV-02): choose the member, the product, the amount and the term, see the
 // return schedule the server works out for them (R-INV-1 to R-INV-4), record the member's maturity
@@ -62,7 +63,7 @@ function MemberPicker({ onPick }: { onPick: (m: MemberListItem) => void }) {
 }
 
 export function SubscribeForm({ member, products }: { member: { id: string; label: string }; products: InvestmentProduct[] }) {
-  const navigate = useNavigate();
+  const navigate = useNavigateHere();
   const { me } = useStaff();
   const active = products.filter((p) => p.status === 'active');
   const [productId, setProductId] = useState(active[0]?.id ?? '');
@@ -91,7 +92,7 @@ export function SubscribeForm({ member, products }: { member: { id: string; labe
     meta: { success: (inv: { account_no?: string; principal_minor?: number }) => {
       const amount = inv?.principal_minor ?? amountMinor;
       return `${inv?.account_no ? `Investment ${inv.account_no}` : 'Investment'}${amount != null ? ` of ${money(amount, product?.currency)}` : ''} opened`;
-    } },
+    }, what: `The new investment of ${member.label}` },
   });
   if (active.length === 0) {
     return (

@@ -103,7 +103,7 @@ export function CollectForm({ target }: { target: CollectTarget }) {
     meta: { success: (made: PaymentIntent) => {
       const amount = made?.amount_minor ?? amountMinor;
       return amount != null ? `Payment link for ${money(amount, made?.currency ?? target.currency)} made` : 'Payment link made';
-    } },
+    }, what: `The payment link for ${target.intro}` },
   });
 
   if (intent) {

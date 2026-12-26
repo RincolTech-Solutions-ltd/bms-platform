@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, createLazyRoute, getRouteApi, useNavigate } from '@tanstack/react-router';
+import { Link, createLazyRoute, getRouteApi } from '@tanstack/react-router';
 import { useState, type FormEvent } from 'react';
 import type { Loan } from '../../../api/lending';
 import { asFormError } from '../../../api/lending-forms';
@@ -8,7 +8,7 @@ import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { exponentOf } from '../../../components/money';
 import { useStaff } from '../context';
 import { Problem } from '../retail/ui';
-import { sayDone } from '../retail/toast';
+import { failureTeller, notSavedWords, sayDone } from '../retail/toast';
 import { APPRAISAL_ORDER, appraisalBody, appraisalProblems, type AppraisalDraft } from './application-state';
 import { ApplicationFacts } from './application-view';
 import { AskedFor, borrowerOf } from './loan-top';
@@ -19,6 +19,8 @@ import { holds, MEMBERS_READ } from './member-permissions';
 import { applicationSteps } from './permissions';
 import { Amounts } from '../../../components/Amounts';
 import { StepRefused } from './step-refused';
+import { useNavigateHere } from '../../../app/ui/still-here';
+import { useOnScreen } from '../../../app/ui/edit-form';
 
 // Appraise an application (issue #280 slice 4, FR-ORG-04, FR-ORG-05): the member's income and what they already pay each month,
 // and notes from the visit. The server scores the loan with the business's weights, looks at the member's other loans, the loans
@@ -29,7 +31,8 @@ export function AppraiseForm({ loan }: { loan: Loan }) {
   const { me } = useStaff();
   const api = useApplicationsApi();
   const members = useMembersApi();
-  const navigate = useNavigate();
+  const navigate = useNavigateHere();
+  const onScreen = useOnScreen();
   const queryClient = useQueryClient();
   const currency = currencyOf(loan.currency);
   const [draft, setDraft] = useState<AppraisalDraft>({ income: '', obligations: '', notes: '' });
@@ -51,6 +54,7 @@ export function AppraiseForm({ loan }: { loan: Loan }) {
     if (busy || !form.attempt(APPRAISAL_ORDER)) return;
     setBusy(true);
     setFailure(null);
+    const tell = failureTeller();
     try {
       await api.appraise(loan.id ?? '', loan.version ?? 0, appraisalBody(draft, currency));
       sayDone(`Appraisal of ${loan.loan_no ? `loan ${loan.loan_no}` : 'the loan'} saved`);
@@ -58,6 +62,7 @@ export function AppraiseForm({ loan }: { loan: Loan }) {
       void navigate({ to: '/staff/lending/loans/$loanId', params: { loanId: loan.id ?? '' } });
     } catch (raw) {
       const error = asFormError(raw);
+      if (!onScreen()) tell(notSavedWords(`The appraisal of ${loan.loan_no ? `loan ${loan.loan_no}` : 'the loan'}`, error));
       form.refuse(error.fields, APPRAISAL_ORDER);
       setFailure(Object.keys(error.fields).length > 0 ? null : error.message);
       // A newer version (someone else appraised, or a lost answer that did save): read the loan again for the next press.

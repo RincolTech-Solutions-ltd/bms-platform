@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, createLazyRoute, getRouteApi, useNavigate } from '@tanstack/react-router';
+import { Link, createLazyRoute, getRouteApi } from '@tanstack/react-router';
 import { useRef, useState, type FormEvent } from 'react';
 import { reorder, type Reorder, type ReorderBuildLine, type ReorderBuilt, type ReorderLeadDays, type ReorderSupplier } from '../../../api/reorder';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
@@ -16,6 +16,7 @@ import { canUse } from './permissions';
 import { ALL, DEFAULT_LEAD_DAYS, buildLines, fitsOneTap, leadDaysChanged, leadDaysProblem, leadDaysValue, lineFacts, lineKey, madeHides, orderCount, pressKey, runsOutWords, suggestionWords, type MadeOrders, type MakePress, type MakeScope } from './reorder-state';
 import { ItemLink } from './screen-link';
 import { Gate, Money, Problem } from './ui';
+import { useNavigateHere } from '../../../app/ui/still-here';
 
 // Running out (issue #1150, ADR-177, FR-RET-125): the items that will run out before the next delivery, judged by the selling
 // pace the evening report uses (#1144), grouped by the supplier each was last bought from at that shop, each with a suggested
@@ -178,7 +179,7 @@ const leadRoute = getRouteApi('/staff/retail/reorder/suppliers/$supplierId');
  */
 function LeadDaysForm({ supplierId, supplier }: { supplierId: string; supplier: ReorderLeadDays }) {
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
+  const navigate = useNavigateHere();
   const name = supplier.supplier_name ?? 'this supplier';
   const [days, setDays] = useState(supplier.lead_days === undefined ? '' : String(supplier.lead_days));
   const [tried, setTried] = useState(false);
@@ -190,7 +191,7 @@ function LeadDaysForm({ supplierId, supplier }: { supplierId: string; supplier: 
       void queryClient.invalidateQueries({ queryKey: ['retail', 'reorder'] });
       back();
     },
-    meta: { success: () => `Delivery days of ${name} saved` },
+    meta: { success: () => `Delivery days of ${name} saved`, what: `The delivery days of ${name}` },
   });
   const submit = (e: FormEvent) => {
     e.preventDefault();

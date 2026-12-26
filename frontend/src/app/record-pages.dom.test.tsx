@@ -648,7 +648,7 @@ describe('Record payment from a customer', () => {
     const seller = { ...me, module_capabilities: { retail: [] as string[] } } as Me;
     const one = '/staff/retail/credit-sales/pay/a';
     const { go } = await open(path, CustomerPaymentRoute.options.component, `${one}?sale=a1`, { me: seller, browser: true, straight: true });
-    // As a tap in the list and Back do: no link of the app opens this page on a sale.
+    // As a tap in the list and Back do.
     const show = (id: string) => act(() => writeParams({ sale: id }, true));
     expect((await screen.findByTestId('paying-sale')).textContent).toContain('RS-a1');
     fireEvent.change(await amount(), { target: { value: '45000' } });
@@ -669,6 +669,10 @@ describe('Record payment from a customer', () => {
     expect([first?.[0], second?.[0]]).toEqual(['a1', 'a2']);
     expect(second?.[1]).toMatchObject({ amount_minor: 7000 });
     expect(second?.[2]).not.toBe(first?.[2]);
+    // By a link that changes only the sale.
+    await go(`${one}?sale=a2`);
+    await waitFor(() => expect(screen.getByTestId('paying-sale').textContent).toContain('RS-a2'));
+    expect((await amount()).value).toBe('7,000');
     // A sale of this customer is not opened over the next one.
     await go('/staff/retail/credit-sales/pay/b?sale=a1');
     expect(await screen.findByText('Which sale is it for?')).toBeTruthy();

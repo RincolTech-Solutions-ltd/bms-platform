@@ -42,8 +42,21 @@ back to it, where the form keeps a draft.
 **Worse:** a form without a draft (a member's details, an appraisal, a decision) loses what was typed when the person goes to another record. It
 did not belong to that record. Clear this form on a supplier payment keeps the supplier the address names.
 
-**Not settled here (#1568):** a save still on its way when the page moves on keeps its own record, draft and key, but its answer may take the
-person off the record they are now on, and a failure that comes that late is shown nowhere. Both were so before this.
+## A save answered after the page moved on (issue #1568)
+
+A save still on its way when the page moves on keeps its own record, draft and key. Its answer used to take the person off the record they were
+now on, and a failure that came that late was shown nowhere.
+
+7. **A late answer leaves the page alone.** A form goes to what it saved, back to its list, or closes what is open in place only while it is still
+   on the screen and the person is not already on the way elsewhere: `useNavigateHere` and `useWhileHere` (`app/ui/still-here.ts`), also inside
+   `useLeave` and `useComeBack`. A count or an item saved in place closes only itself, never another one opened since.
+8. **A late failure is told where the person is.** A mutation names what it writes and its record in `meta.what`. When it fails and no form on the
+   screen shows it any more, the app's one toast says it, for twice as long as a success. With the form still there, the form alone says it. The
+   lending forms that save without a mutation do the same with `failureTeller`.
+9. **A lost answer is not called a failure.** Only a clear refusal by the server is "not saved"; otherwise the toast says that it may be saved
+   and to check. An application whose last answer was lost is looked up first. Nothing one person sent is told to the next at a shared phone.
+
+**Worse:** the toast goes away by itself, so a failure can still be missed. The draft and the key, where the form has them, are kept.
 
 **Watch for:** `record-pages.dom.test.tsx` holds the list of every name a route or a page reads from the query, each declared as a record or not,
 and fails on a new one. It reads the ways of asking for the query that the app uses today; a page that asks in a new way is not seen. A record

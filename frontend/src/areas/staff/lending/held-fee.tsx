@@ -36,7 +36,7 @@ export function HeldFeePanel({ loan, held }: { loan: Loan; held: number }) {
   );
   // success-screen: the loan reloads, the task goes with the amount, and the receipt is on the loan's transactions
   const save = useMutation({
-    meta: { success: () => `${amount} handed back to the member` },
+    meta: { success: () => `${amount} handed back to the member`, what: `The fee handed back on ${loan.loan_no ? `loan ${loan.loan_no}` : 'the loan'}` },
     mutationFn: () => {
       sending();
       return lending.refundRenewalFee(loanId, { value_date: businessToday(), payment_method_key: draft.method }, key);

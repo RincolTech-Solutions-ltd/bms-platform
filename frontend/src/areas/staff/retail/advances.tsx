@@ -121,7 +121,7 @@ export function AdvanceForm({ branchId, onSaved, onDone }: { branchId: string; o
       if (isKept(saved)) return keptWords(saved.kept);
       const amount = saved?.principal_minor ?? minor;
       return `Advance${amount != null ? ` of ${money(amount)}` : ''}${saved?.party_name ? ` to ${saved.party_name}` : ''} saved`;
-    } },
+    }, what: `The advance to ${partyName ?? 'the person'}` },
     mutationFn: () => entries.save(
       {
         kind: 'advance', body, key, branchId, detail: partyName, amountMinor: body.principal_minor, fix: { to: ADD_ADVANCE, draftName: name, draft: { ...draft, clientRef: ref } },
@@ -218,7 +218,7 @@ export function RepaymentForm({ branchId, onSaved, onDone, advanceId, goTo }: { 
       if (isKept(saved)) return keptWords(saved.kept);
       const amount = saved?.amount_minor ?? amountOrNull(draft.amount);
       return `Repayment${amount != null ? ` of ${money(amount)}` : ''}${advance?.party_name ? ` from ${advance.party_name}` : ''} saved`;
-    } },
+    }, what: `The repayment${advance ? ` on ${advance.advance_no ?? 'the advance'} of ${advance.party_name ?? ''}`.trimEnd() : ''}` },
     mutationFn: () => {
       sending();
       const body = { branch_id: branchId, amount_minor: amountOrNull(draft.amount) ?? 0, method: draft.method, ...(entries.offlineMode ? {} : dateFields(entry, 'paid_on')) };

@@ -805,3 +805,6 @@ back to what opened it.
     be chosen in the form itself, use `useRecordAddress` and `handTo`, so the typed work and its key go along, and switch
     the choice off while the form is saving. A form that takes its record from the router's location has it in its `key` too: the location moves
     before the page does. `record-pages.dom.test.tsx` fails on a name read from the query that nobody declared.
+    A save may be answered after the page went to another record (issue #1568): leave the page with `useNavigateHere`, or `useWhileHere` for
+    anything else, and name the write and its record in `meta.what`, such as 'The payment to Test Supplier 01', so a late failure is told in the
+    app's toast. `late-answers.dom.test.tsx` fails a form that goes on without asking.

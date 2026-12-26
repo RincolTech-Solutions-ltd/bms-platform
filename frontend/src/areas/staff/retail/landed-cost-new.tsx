@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { createLazyRoute, useNavigate, useSearch } from '@tanstack/react-router';
+import { createLazyRoute, useSearch } from '@tanstack/react-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { DateField } from '../../../app/ui/DateField';
@@ -23,6 +23,7 @@ import { Gate, Problem, buttonAmount, money } from './ui';
 import { Hint } from '../../../app/ui/Hint';
 import { Amounts } from '../../../components/Amounts';
 import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
+import { useNavigateHere } from '../../../app/ui/still-here';
 
 // The landed cost form (the purchasing capability, issue #199). Choose who is owed (the forwarder or agent, one of your supplier
 // rows) and their invoice, type the charges and the total printed on the invoice, choose how to share them over the goods, find the
@@ -222,7 +223,7 @@ export function ReviewPanel({ form, payee, preview, busy, error, onBack, onSave 
 export function LandedCostNewPage() {
   const { me } = useStaff();
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
+  const navigate = useNavigateHere();
   const [reviewing, setReviewing] = useState(false);
   const { key, draft, setDraft, finish, discard } = usePersistedDraft<LandedForm>(`landed-cost:${me.user_id ?? ''}`, blankLanded(businessToday()));
   // "Add landed cost" on a delivery arrives with that delivery already chosen.
@@ -249,7 +250,7 @@ export function LandedCostNewPage() {
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
       void navigate({ to: '/staff/retail/landed-costs/$landedCostId', params: { landedCostId: made.id ?? '' } });
     },
-    meta: { success: (made: { landed_no?: string }) => (made?.landed_no ? `Landed cost ${made.landed_no} saved` : 'Landed cost saved') },
+    meta: { success: (made: { landed_no?: string }) => (made?.landed_no ? `Landed cost ${made.landed_no} saved` : 'Landed cost saved'), what: 'The landed cost' },
   });
   const picker = <GoodsPicker chosen={draft.receipts.map((r) => r.id)} onAdd={(receipt) => setDraft((d) => addReceipt(d, receipt))} />;
   return (

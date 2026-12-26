@@ -58,6 +58,7 @@ import { ReasonField, reasonGiven, useChangeReasons } from './change-reasons';
 import { useAddressOpen } from '../../../app/back';
 import { Amounts } from '../../../components/Amounts';
 import { ActionBar } from '../../../app/ui/ActionBar';
+import { useWhileHere } from '../../../app/ui/still-here';
 
 // Items (#146): list with search, category and active filters; add and edit an item's
 // description, category, unit and whether it is on sale (issue #493: added inside a category, the item
@@ -342,6 +343,7 @@ function ProductFields({ product, live = product, edit, category: fixed, onSaved
   // A second press before the first request has started must not send another: the ref answers at once, the mutation state a render later.
   const sending = useRef(false);
   const save = useMutation({
+    meta: { what: product ? `The change to ${product.description ?? 'the item'}` : `The new item ${description.trim()}` },
     mutationFn: async (duplicateReason?: string): Promise<{ saved: Product; made?: number; photoNote: string | null; kept?: string }> => {
       const reason = duplicateReason ? { duplicate_reason: duplicateReason } : {};
       if (product) return { saved: await edit.save({ send: (version) => retail.updateProduct(product.id ?? '', version, { ...changes, ...reason }), read: () => retail.getProduct(product.id ?? ''), fields: itemFields }, yours), photoNote: null };
@@ -721,6 +723,7 @@ function PriceFields({ product, edit, onSaved, onCancel }: PriceFormProps & { ed
   };
   const yours = inWords(sellChanged && `selling price ${money(sellMinor ?? 0)}`, costChanged && `last paid ${money(costMinor ?? 0)}`);
   const save = useMutation({
+    meta: { what: `The price of ${product.description ?? 'the item'}` },
     // Offline, or when the network drops, the change is kept on the phone and sent with the version it was made against: a
     // price changed by someone else since is refused, and Fix opens this form on the item again (issue #1055, ADR-152).
     mutationFn: () => edit.save({
@@ -784,6 +787,22 @@ export function useItemView(): [View, (next: View, options?: { push?: boolean })
     return (mode === 'edit' || mode === 'price') && id ? { mode, id } : undefined;
   });
   return [opened ?? { mode: 'list' }, (next, options) => (next.mode === 'list' ? close() : open(next, options))];
+}
+
+/**
+ * Issue #1568: closes the item just saved, unless another one was opened since, or the person went to another page, while the answer was on its
+ * way. `also` runs with it.
+ */
+export function useCloseSaved(view: View, back: () => void): (also: () => void) => void {
+  const now = useRef(view);
+  now.current = view;
+  const whileHere = useWhileHere();
+  const same = (a: View, b: View) => a.mode === b.mode && ('id' in a ? a.id : '') === ('id' in b ? b.id : '');
+  return (also) => whileHere(() => {
+    if (!same(now.current, view)) return;
+    also();
+    back();
+  });
 }
 
 export function Editing({ id, mode, onSaved, onCancel, onOpen }: { id: string; mode: 'edit' | 'price'; onSaved: (text: string) => void; onCancel: () => void; onOpen: (id: string) => void }) {
@@ -1047,7 +1066,8 @@ export function ProductsPage() {
   const { show, toast } = useToast();
   const back = () => setView({ mode: 'list' });
   const open = (id: string) => { setAdded(undefined); setView({ mode: 'edit', id }); };
-  const saved = (text: string, item?: Product) => { setAdded(item); show(text, 'success'); back(); };
+  const closeSaved = useCloseSaved(view, back);
+  const saved = (text: string, item?: Product) => { closeSaved(() => setAdded(item)); show(text, 'success'); };
   return (
     <Gate screen="products" title={title}>
       {/* Issue #700: once Add an item saves, its next steps lead the list until another item is saved or opened. */}

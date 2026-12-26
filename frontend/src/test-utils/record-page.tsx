@@ -6,6 +6,7 @@ import { expect } from 'vitest';
 import type { Me } from '../api/client';
 import { router as app } from '../app/router';
 import { StaffContext } from '../areas/staff/context';
+import { DoneToast, doneToasts } from '../areas/staff/retail/toast';
 
 // A real page at the app's own address for it, under the app's own rule for when a page is drawn anew (ADR-239), so a test can go from one
 // record to another as a person does. The page around it follows the address and hands on a new context each time it is drawn, as the staff
@@ -20,16 +21,18 @@ interface Options {
   browser?: boolean;
   seed?: (client: QueryClient) => void;
   wrap?: (page: ReactNode) => ReactNode;
+  /** With the app's own toast beside the page, as main.tsx draws it: what a save says when it is through. */
+  toast?: boolean;
 }
 
 /** Opens `component` at `address`, whose word RECORD stands for the record's id: on record a. */
-export async function openRecord(path: string, component: RouteComponent | undefined, address: string, { me, branch, straight, browser, seed, wrap = (page) => page }: Options) {
+export async function openRecord(path: string, component: RouteComponent | undefined, address: string, { me, branch, straight, browser, seed, wrap = (page) => page, toast }: Options) {
   const at = (record: string) => address.replace('RECORD', record);
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+  const client = new QueryClient({ ...(toast ? { mutationCache: doneToasts() } : {}), defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   seed?.(client);
   function Shell() {
     useRouterState({ select: (state) => state.location });
-    return <QueryClientProvider client={client}><StaffContext.Provider value={{ me, branch }}>{wrap(<Outlet />)}</StaffContext.Provider></QueryClientProvider>;
+    return <QueryClientProvider client={client}><StaffContext.Provider value={{ me, branch }}>{wrap(<Outlet />)}{toast && <DoneToast />}</StaffContext.Provider></QueryClientProvider>;
   }
   const root = createRootRoute({ component: Shell });
   const own = (app.routesById as unknown as Record<string, { options: { validateSearch?: never } }>)[path];

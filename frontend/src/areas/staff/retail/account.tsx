@@ -304,11 +304,13 @@ export function AccountScreen({ customerId, me }: { customerId: string; me: Retu
   useCrumbLabel(account.data?.name);
   const done = (text: string) => { show(text, 'success'); void queryClient.invalidateQueries({ queryKey: ['retail'] }); };
   const save = useMutation({
+    meta: { what: `The credit limit and terms of ${account.data?.name ?? 'the customer'}` },
     mutationFn: ({ form, version }: { form: AccountForm; version: number }) => retail.setCustomerAccount(customerId, version, accountRequest(form)),
     onSuccess: () => done('Credit limit and terms saved'),
     onError: (error) => reloadIfStale(error, queryClient),
   });
   const reverse = useMutation({
+    meta: { what: (v: { receipt: AccountPayment }) => `The reversal of ${v.receipt.receipt_no ? `receipt ${v.receipt.receipt_no}` : 'the payment'}` },
     mutationFn: (v: { receipt: AccountPayment; reason: string }) => {
       const id = v.receipt.id ?? '';
       const reverseKey = reverseKeys.current.keyFor(id, v.reason);

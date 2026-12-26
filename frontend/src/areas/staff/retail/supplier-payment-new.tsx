@@ -1,6 +1,6 @@
 import { HowPaid } from '../../../app/ui/HowPaid';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, createLazyRoute, useNavigate, useSearch } from '@tanstack/react-router';
+import { Link, createLazyRoute, useSearch } from '@tanstack/react-router';
 import { retail, type SupplierOpenItem } from '../../../api/retail';
 import { useStaff } from '../context';
 import { ClearForm } from './clear-form';
@@ -23,6 +23,7 @@ import { FieldsNeededNote } from '../../../app/ui/Field';
 import { WORDS } from '../../../app/glossary';
 import { Amounts } from '../../../components/Amounts';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
+import { useNavigateHere } from '../../../app/ui/still-here';
 
 // The supplier payment form (ADR-033, issue #198; no capability needed since issue #557): choose the supplier and the branch that
 // pays, how it is paid, the amount and the day it was paid (today or before; it pays only what was owed on that day). By default the payment clears the oldest first (an invoice or a credit restock, by its due date). Choosing
@@ -141,7 +142,7 @@ export function PaymentFormView({ form, suppliers, branches, items, owed, loadin
 export function SupplierPaymentNewPage() {
   const { me, branch } = useStaff();
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
+  const navigate = useNavigateHere();
   const params = useSearch({ strict: false }) as { supplier?: string };
   const branches = branchesWhere(me, PAYABLE_MANAGE).filter((b) => b.id);
   const defaultBranch = branches.find((b) => b.id === branch)?.id ?? (branches.length === 1 ? (branches[0]?.id ?? '') : '');
@@ -173,7 +174,7 @@ export function SupplierPaymentNewPage() {
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
       void navigate({ to: '/staff/retail/supplier-payments/$paymentId', params: { paymentId: payment.id ?? '' } });
     },
-    meta: { success: (payment: { payment_no?: string; amount_minor?: number }) => `${payment?.payment_no ? `Supplier payment ${payment.payment_no}` : 'Supplier payment'}${payment?.amount_minor !== undefined ? ` of ${money(payment.amount_minor)}` : ''} recorded` },
+    meta: { success: (payment: { payment_no?: string; amount_minor?: number }) => `${payment?.payment_no ? `Supplier payment ${payment.payment_no}` : 'Supplier payment'}${payment?.amount_minor !== undefined ? ` of ${money(payment.amount_minor)}` : ''} recorded`, what: `The payment to ${suppliers.find((s) => s.id === draft.supplierId)?.name ?? 'the supplier'}` },
   });
   // Issue #1407: on a phone the supplier comes first and the ways to other pages stand after the form.
   const phone = useIsPhone();

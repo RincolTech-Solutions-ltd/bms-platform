@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, createLazyRoute, getRouteApi, useNavigate } from '@tanstack/react-router';
+import { Link, createLazyRoute, getRouteApi } from '@tanstack/react-router';
 import { useMemo, useState, type FormEvent } from 'react';
 import type { CollateralItem } from '../../../api/collateral';
 import { asFormError, unknownOutcome } from '../../../api/lending-forms';
@@ -7,7 +7,7 @@ import { useCollateralApi, useMembersApi } from '../../../api/lending-context';
 import { useStaff } from '../context';
 import { newIdempotencyKey } from '../retail/idempotency';
 import { Problem } from '../retail/ui';
-import { sayDone } from '../retail/toast';
+import { failureTeller, notSavedWords, sayDone } from '../retail/toast';
 import { blankCollateral, collateralProblems, createBody, CUSTODY, draftOf, OWNERS, referenceLabel, TYPES, updateBody, type CollateralDraft } from './collateral-state';
 import { CollateralGate } from './member-ui';
 import { Group, SaveBar, SelectField, TextField, useFormErrors } from './form-fields';
@@ -21,6 +21,7 @@ import { NoAccess } from '../../../app/ui/EmptyState';
 import { currencyOf, tenantCurrency } from './loan-state';
 import { exponentOf, parseMinor } from '../../../components/money';
 import { useIsPhone } from '../../../components/side-menu';
+import { useNavigateHere } from '../../../app/ui/still-here';
 
 // Register or change a collateral item (issue #280, FR-COL-01, FR-COL-05): the member it belongs to (found by searching), the
 // kind, a description, the title, logbook or plate number, who owns it, what it is worth, whether the owner keeps it or we
@@ -46,7 +47,7 @@ export function CollateralForm({ item: loaded, memberId }: { item?: CollateralIt
   const phone = useIsPhone();
   const api = useCollateralApi();
   const members = useMembersApi();
-  const navigate = useNavigate();
+  const navigate = useNavigateHere();
   const queryClient = useQueryClient();
   const [item, setBase] = useState(loaded);
   const editing = item !== undefined;
@@ -108,6 +109,7 @@ export function CollateralForm({ item: loaded, memberId }: { item?: CollateralIt
     return list.items?.find((c) => c.collateral_type === draft.type && c.description?.trim() === draft.description.trim()) ?? null;
   };
 
+  const late = item ? `The change to collateral ${item.description ?? ''}`.trim() : `The collateral ${draft.description}`;
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (busy || guard.blocked || photos.busy) return;
@@ -115,6 +117,7 @@ export function CollateralForm({ item: loaded, memberId }: { item?: CollateralIt
     setTried(true);
     if (!form.attempt(ORDER)) return;
     setBusy(true);
+    const tell = failureTeller();
     try {
       if (item) {
         const body = updateBody(item, draft);
@@ -125,16 +128,20 @@ export function CollateralForm({ item: loaded, memberId }: { item?: CollateralIt
       setPhotosFor(created);
       if (photos.waiting === 0) done(created);
       else if ((await photos.sendAll(sender(created.id ?? ''))).failed === 0) done(created);
+      // Gone from the screen (issue #1568): the screen that sends a photo again is not there to say it.
+      else if (!onScreen()) tell(`Collateral ${created.description ?? draft.description} is registered, but a photo did not go through. Open it to add the photo again.`);
     } catch (raw) {
       // Said right above Save, with Use their changes and keep mine.
       if (isStale(raw)) {
         const now = (raw as ChangedByOther<CollateralItem>).now;
         // An own save whose answer was lost: it is in there already, so there is nothing to blame on anybody.
         if (item && now && alreadyIn(draftOf(item), typedOver(item), draftOf(now), itemValue(now))) return done(now);
+        if (!onScreen()) return tell(notSavedWords(late, raw));
         setRefusals((n) => n + 1);
         return setStale(true);
       }
       const error = asFormError(raw);
+      if (!onScreen()) return tell(notSavedWords(late, error));
       form.refuse(error.fields, ORDER);
       setFailure(Object.keys(error.fields).length > 0 ? null : error.message);
       // The answer may have been lost, and an item with no reference number has nothing on the server to stop a second one:

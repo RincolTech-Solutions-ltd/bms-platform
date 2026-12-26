@@ -63,7 +63,7 @@ export function RenewPanel({ loan, memberName, held, onClose }: { loan: Loan; me
   });
   // success-screen: the Sent screen replaces the form in the panel; the money taken shows on the loan's transactions
   const save = useMutation({
-    meta: { success: () => `Renewal of ${loan.loan_no ? `loan ${loan.loan_no}` : 'the loan'} sent for approval` },
+    meta: { success: () => `Renewal of ${loan.loan_no ? `loan ${loan.loan_no}` : 'the loan'} sent for approval`, what: `The renewal of ${loan.loan_no ? `loan ${loan.loan_no}` : 'the loan'}` },
     mutationFn: () => {
       sending();
       return lending.renew(

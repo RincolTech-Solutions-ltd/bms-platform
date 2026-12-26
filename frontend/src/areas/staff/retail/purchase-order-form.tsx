@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { createLazyRoute, getRouteApi, useNavigate } from '@tanstack/react-router';
+import { createLazyRoute, getRouteApi } from '@tanstack/react-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { retail, type Product } from '../../../api/retail';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
@@ -23,6 +23,7 @@ import { Field } from '../../../app/ui/Field';
 import { DateField } from '../../../app/ui/DateField';
 import { Amounts } from '../../../components/Amounts';
 import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
+import { useNavigateHere } from '../../../app/ui/still-here';
 
 // The purchase order form (the purchasing capability, ADR-033, issue #198): the supplier, the date it is expected, and the items
 // with how many and what one costs. Saving makes a DRAFT; nothing is ordered and no stock moves until the order is sent. The cost
@@ -143,7 +144,7 @@ function useItemPicker(onAdd: (line: OrderLineForm) => void): ReactNode {
 export function PurchaseOrderNewPage() {
   const { me } = useStaff();
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
+  const navigate = useNavigateHere();
   const { branches, defaultBranch } = useOrderBranches();
   const { key, draft, setDraft, finish, discard } = usePersistedDraft<OrderForm>(`purchase-order:${me.user_id ?? ''}`, blankOrder(defaultBranch));
   const suppliers = useSuppliers(draft.supplierId);
@@ -154,7 +155,7 @@ export function PurchaseOrderNewPage() {
       void queryClient.invalidateQueries({ queryKey: ['retail', 'purchase-orders'] });
       void navigate({ to: '/staff/retail/purchase-orders/$orderId', params: { orderId: order.id ?? '' } });
     },
-    meta: { success: (order: { order_no?: string }) => (order?.order_no ? `Purchase order ${order.order_no} saved` : 'Purchase order saved') },
+    meta: { success: (order: { order_no?: string }) => (order?.order_no ? `Purchase order ${order.order_no} saved` : 'Purchase order saved'), what: `The purchase order${suppliers.find((s) => s.id === draft.supplierId)?.name ? ` to ${suppliers.find((s) => s.id === draft.supplierId)?.name}` : ''}` },
   });
   const picker = useItemPicker((line) => setDraft((d) => ({ ...d, lines: [...d.lines, line] })));
   return (
@@ -172,7 +173,7 @@ export function PurchaseOrderEditPage() {
   const { orderId } = editRoute.useParams();
   const { me } = useStaff();
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
+  const navigate = useNavigateHere();
   const { branches } = useOrderBranches();
   const allowed = canUse(me, 'purchaseOrders');
   const order = useQuery({ queryKey: ['retail', 'purchase-order', orderId], queryFn: () => retail.getPurchaseOrder(orderId), enabled: allowed });
@@ -209,7 +210,7 @@ export function PurchaseOrderEditPage() {
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
       void navigate({ to: '/staff/retail/purchase-orders/$orderId', params: { orderId } });
     },
-    meta: { success: () => `Changes to ${order.data?.order_no ? `purchase order ${order.data.order_no}` : 'the purchase order'} saved` },
+    meta: { success: () => `Changes to ${order.data?.order_no ? `purchase order ${order.data.order_no}` : 'the purchase order'} saved`, what: `The change to ${order.data?.order_no ? `purchase order ${order.data.order_no}` : 'the purchase order'}` },
   });
   const picker = useItemPicker((line) => setForm((f) => (f ? { ...f, lines: [...f.lines, line] } : f)));
   return (

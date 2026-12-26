@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, createLazyRoute, useNavigate } from '@tanstack/react-router';
+import { Link, createLazyRoute } from '@tanstack/react-router';
 import { useRef, useState } from 'react';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { RETAIL_CURRENCY, businessToday, retail, type Product, type VariantLine } from '../../../api/retail';
@@ -21,6 +21,7 @@ import { icons } from '../../../components/icons';
 import { UnitPicker } from './unit-picker';
 import { Amounts } from '../../../components/Amounts';
 import { ActionBar } from '../../../app/ui/ActionBar';
+import { useNavigateHere } from '../../../app/ui/still-here';
 
 // Items with sizes and colours (issue #384, ADR-051): the owner of a baby clothes shop chooses the sizes and the prints once and
 // every combination becomes a variant with its own code, price and stock. A variant is an item of its own everywhere else (sale,
@@ -191,7 +192,7 @@ export function OptionBoxes({ sizes, colours, onSizes, onColours, prefix }: { si
 export function NewFamilyPage() {
   const profit = useProfitAccess();
   const { show, toast } = useToast();
-  const navigate = useNavigate();
+  const navigate = useNavigateHere();
   const queryClient = useQueryClient();
   const categories = useQuery({ queryKey: ['retail', 'catalogue', 'categories'], queryFn: () => retail.listCategories() });
   const units = useQuery({ queryKey: ['retail', 'catalogue', 'units'], queryFn: () => retail.listUnits() });
@@ -227,6 +228,7 @@ export function NewFamilyPage() {
         const n = family?.variants?.length ?? preview.rows.length;
         return `Item ${family?.name ?? name.trim()} added with ${n} ${n === 1 ? 'size or colour' : 'sizes and colours'}`;
       },
+      what: `The new item ${name.trim()}`,
     },
   });
   const submit = () => {
@@ -283,7 +285,7 @@ export function NewFamilyPage() {
  */
 export function MakeFamilyPanel({ product }: { product: Product }) {
   const { me } = useStaff();
-  const navigate = useNavigate();
+  const navigate = useNavigateHere();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [size, setSize] = useState('');
@@ -302,7 +304,7 @@ export function MakeFamilyPanel({ product }: { product: Product }) {
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
       void navigate({ to: familyPath(family.id ?? '') as never });
     },
-    meta: { success: `Sizes and colours added to ${product.description ?? 'the item'}` },
+    meta: { success: `Sizes and colours added to ${product.description ?? 'the item'}`, what: `Sizes and colours of ${product.description ?? 'the item'}` },
   });
   if (!canManage || product.variant) return null;
   if (!open) return <p><button type="button" onClick={() => setOpen(true)}>Give this item sizes and colours</button></p>;
