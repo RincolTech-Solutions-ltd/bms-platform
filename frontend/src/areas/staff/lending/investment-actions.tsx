@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { PAYMENT_METHODS, type PaymentMethod } from '../../../api/lending';
 import { investments, type Investment, type InvestmentTransaction, type TransactionResult } from '../../../api/investments';
 import { useStaff } from '../context';
+import { UnsureEntry } from '../retail/clear-form';
 import { usePersistedDraft } from '../retail/idempotency';
 import { Problem } from '../retail/ui';
 import { instructionWords, investmentTxnWords, percent } from './investment-state';
@@ -44,7 +45,7 @@ export function FundForm({ inv }: { inv: Investment }) {
   const id = inv.id ?? '';
   const refresh = useRefresh(id);
   const today = useBusinessToday();
-  const { key, draft, setDraft, finish, sending, mended, unmend, sentBefore, sentDraft } = usePersistedDraft<FundDraft>(`invest-fund:${me.user_id ?? ''}:${id}`, {
+  const { key, draft, setDraft, finish, discard, sending, mended, unmend, sentBefore, sentDraft } = usePersistedDraft<FundDraft>(`invest-fund:${me.user_id ?? ''}:${id}`, {
     date: today,
     method: 'cash',
     reference: '',
@@ -77,6 +78,7 @@ export function FundForm({ inv }: { inv: Investment }) {
       <label htmlFor="fund-ref">Reference (optional)</label>
       <input id="fund-ref" maxLength={100} value={draft.reference} onChange={(e) => update({ reference: e.target.value })} autoComplete="off" />
       <Problem error={save.error} />
+      <UnsureEntry save={save} formKey={key} onClear={() => { discard(); save.reset(); }} />
       <BusyButton busy={save.isPending} type="submit" className="rt-primary" notReady={!isIsoDate(draft.date)}>
         Record funding
       </BusyButton>
@@ -89,7 +91,7 @@ export function PayForm({ inv, kind }: { inv: Investment; kind: 'pay_return' | '
   const { me } = useStaff();
   const id = inv.id ?? '';
   const refresh = useRefresh(id);
-  const { key, draft, setDraft, finish } = usePersistedDraft<{ method: PaymentMethod; reference: string }>(
+  const { key, draft, setDraft, finish, discard } = usePersistedDraft<{ method: PaymentMethod; reference: string }>(
     `invest-${kind}:${me.user_id ?? ''}:${id}`,
     { method: 'cash', reference: '' },
   );
@@ -126,6 +128,7 @@ export function PayForm({ inv, kind }: { inv: Investment; kind: 'pay_return' | '
       <label htmlFor={`${kind}-ref`}>Reference (optional)</label>
       <input id={`${kind}-ref`} maxLength={100} value={draft.reference} onChange={(e) => setDraft((d) => ({ ...d, reference: e.target.value }))} autoComplete="off" />
       <Problem error={save.error} />
+      <UnsureEntry save={save} formKey={key} onClear={() => { discard(); save.reset(); }}>This is a new payment</UnsureEntry>
       <BusyButton busy={save.isPending} type="submit" className="rt-primary">
         Pay now
       </BusyButton>
@@ -137,7 +140,7 @@ export function RolloverForm({ inv, onDone }: { inv: Investment; onDone: (nextId
   const { me } = useStaff();
   const id = inv.id ?? '';
   const refresh = useRefresh(id);
-  const { key, draft, setDraft, finish } = usePersistedDraft<'rollover_principal' | 'rollover_all'>(
+  const { key, draft, setDraft, finish, discard } = usePersistedDraft<'rollover_principal' | 'rollover_all'>(
     `invest-rollover:${me.user_id ?? ''}:${id}`,
     'rollover_all',
   );
@@ -168,6 +171,7 @@ export function RolloverForm({ inv, onDone }: { inv: Investment; onDone: (nextId
         </label>
       </fieldset>
       <Problem error={save.error} />
+      <UnsureEntry save={save} formKey={key} onClear={() => { discard(); save.reset(); }} />
       <BusyButton busy={save.isPending} type="submit" className="rt-primary">
         Roll over
       </BusyButton>
@@ -182,7 +186,7 @@ export function EarlyWithdrawalForm({ inv }: { inv: Investment }) {
   const id = inv.id ?? '';
   const refresh = useRefresh(id);
   const quote = useQuery({ queryKey: ['lending', 'investment', id, 'early-quote'], queryFn: () => investments.earlyQuote(id) });
-  const { key, draft, setDraft, finish } = usePersistedDraft<EarlyDraft>(`invest-early:${me.user_id ?? ''}:${id}`, { method: 'cash', reason: '' });
+  const { key, draft, setDraft, finish, discard } = usePersistedDraft<EarlyDraft>(`invest-early:${me.user_id ?? ''}:${id}`, { method: 'cash', reason: '' });
   // success-screen: the Withdrawn screen replaces the form; one sent for approval raises no toast
   const save = useMutation({
     meta: { success: (r: { executed?: boolean }) => (r?.executed ? `${inv.account_no ? `Investment ${inv.account_no}` : 'Investment'} withdrawn early` : null), what: `The early withdrawal of ${inv.account_no ? `investment ${inv.account_no}` : 'the investment'}`, key },
@@ -220,6 +224,7 @@ export function EarlyWithdrawalForm({ inv }: { inv: Investment }) {
       <label htmlFor="early-reason">Why does the member withdraw early?</label>
       <textarea id="early-reason" rows={2} maxLength={500} value={draft.reason} onChange={(e) => setDraft((d) => ({ ...d, reason: e.target.value }))} />
       <Problem error={save.error} />
+      <UnsureEntry save={save} formKey={key} onClear={() => { discard(); save.reset(); }} />
       <BusyButton busy={save.isPending} type="submit" className="btn-danger btn-block" disabled={!q || draft.reason.trim() === ''}>
         Request early withdrawal
       </BusyButton>
@@ -264,7 +269,7 @@ export function ReverseForm({ inv, txn }: { inv: Investment; txn: InvestmentTran
   const { me } = useStaff();
   const id = inv.id ?? '';
   const refresh = useRefresh(id);
-  const { key, draft, setDraft, finish } = usePersistedDraft<string>(`invest-reverse:${me.user_id ?? ''}:${txn.id ?? ''}`, '');
+  const { key, draft, setDraft, finish, discard } = usePersistedDraft<string>(`invest-reverse:${me.user_id ?? ''}:${txn.id ?? ''}`, '');
   // success-screen: the Reversed screen replaces the form; one sent for approval raises no toast
   const save = useMutation({
     meta: { success: (r: { executed?: boolean }) => (r?.executed ? `${money(txn.amount_minor, inv.currency)} reversed on ${inv.account_no ? `investment ${inv.account_no}` : 'the investment'}` : null), what: `The reversal on ${inv.account_no ? `investment ${inv.account_no}` : 'the investment'}`, key },
@@ -280,6 +285,7 @@ export function ReverseForm({ inv, txn }: { inv: Investment; txn: InvestmentTran
       <label htmlFor={`reverse-${txn.id ?? ''}`}>Why reverse this {investmentTxnWords(txn.txn_type).toLowerCase()}?</label>
       <textarea id={`reverse-${txn.id ?? ''}`} rows={2} maxLength={500} value={draft} onChange={(e) => setDraft(e.target.value)} />
       <Problem error={save.error} />
+      <UnsureEntry save={save} formKey={key} onClear={() => { discard(); save.reset(); }} />
       <BusyButton busy={save.isPending} type="submit" className="btn-danger btn-block" disabled={draft.trim() === ''}>
         Request reversal
       </BusyButton>

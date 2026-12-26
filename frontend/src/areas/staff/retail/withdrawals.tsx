@@ -6,6 +6,9 @@ import { useStaff } from '../context';
 import { amountOrNull, dateFields, voidOffered, warningWords } from './cash-state';
 import { cashExport, DateField, Saved, VoidRow, Warnings, useEntryDate, useLeftBox, useLeave, useMayVoid, useReadScope, useSavedFor } from './cash-ui';
 import { CashRecords, useCashDays } from './cash-records';
+import { useBusinessToday } from '../../../app/ui/useBusinessToday';
+import { keepSent, sentAs } from '../../../api/sent-keys';
+import { UnsureEntry, dayNote } from './clear-form';
 import { usePersistedDraft } from './idempotency';
 import { CASHBOOK_READ, holds, needsOf } from './permissions';
 import { AddButton, BranchLink, ScreenLink } from './screen-link';
@@ -29,6 +32,7 @@ export function WithdrawalForm({ branchId, onSaved, onDone }: { branchId: string
   const queryClient = useQueryClient();
   const { me } = useStaff();
   const { key, draft, setDraft, finish, discard, name } = usePersistedDraft<WithdrawalDraft>(`withdrawal:${me.user_id ?? ''}:${branchId}`, { date: businessToday(), amount: '', purpose: '' });
+  const today = useBusinessToday();
   const minor = amountOrNull(draft.amount);
   const { left, box, form } = useLeftBox(draft.amount.trim() !== '');
   const bad = draft.amount.trim() !== '' && minor === null;
@@ -36,9 +40,13 @@ export function WithdrawalForm({ branchId, onSaved, onDone }: { branchId: string
   const entry = useEntryDate(branchId, draft.date, draft.dateReason);
   // Issue #812: offline, or when the network drops, the withdrawal is kept on the phone.
   const entries = useEntrySave();
-  const body = { branch_id: branchId, ...dateFields(entry), amount_minor: minor ?? 0, ...(draft.purpose.trim() ? { purpose: draft.purpose.trim() } : {}) };
+  const built = { branch_id: branchId, ...dateFields(entry), amount_minor: minor ?? 0, ...(draft.purpose.trim() ? { purpose: draft.purpose.trim() } : {}) };
+  // Sent again while it may be recorded, it goes as it first went: after midnight the day would be in it too (issue #1576).
+  const again = sentAs<typeof built>(key, draft);
+  const body = again ?? built;
   // success-screen: the Saved panel replaces the form
   const save = useMutation({
+    onMutate: () => keepSent(key, draft, body),
     mutationFn: () => entries.save(
       { kind: 'withdrawal', body, key, branchId, detail: draft.purpose.trim() || undefined, amountMinor: body.amount_minor, fix: { to: ADD_WITHDRAWAL, draftName: name, draft } },
       () => retail.createWithdrawal(body, key),
@@ -58,7 +66,7 @@ export function WithdrawalForm({ branchId, onSaved, onDone }: { branchId: string
     },
   });
   // Offline the date is the phone's (issue #812), so the owner's earlier day and its reason are not asked.
-  const blocked = minor === null || (entry.reasonMissing && !entries.offlineMode) || save.isPending;
+  const blocked = minor === null || (entry.reasonMissing && !again && !entries.offlineMode) || save.isPending;
   if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} onDone={onDone} />;
   return (
     <form {...form} onSubmit={(e) => { e.preventDefault(); if (!blocked) save.mutate(); }}>
@@ -71,6 +79,7 @@ export function WithdrawalForm({ branchId, onSaved, onDone }: { branchId: string
       <input id="withdrawal-purpose" maxLength={200} value={draft.purpose} onChange={(e) => setDraft((d) => ({ ...d, purpose: e.target.value }))} />
       <p className="hint">The cash goes into this shop's till.</p>
       <Problem error={save.error} />
+      <UnsureEntry save={save} formKey={key} onClear={() => { discard(); save.reset(); }} note={dayNote(body, draft.date, today, entries.offlineMode)}>This is a new withdrawal</UnsureEntry>
       <ActionBar>
         <BusyButton type="submit" className="rt-primary" busy={save.isPending} notReady={blocked}>
           <ActionWords amount={buttonAmount(minor)}>Save withdrawal</ActionWords>

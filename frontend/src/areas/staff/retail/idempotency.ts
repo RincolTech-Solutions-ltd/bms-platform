@@ -154,6 +154,11 @@ export function usePersistedDraft<T>(
    * server refused for certain goes along.
    */
   handTo: (other: string, next: T) => void;
+  /**
+   * Changes the draft after a save was refused, also when the person has left the form since: then the draft kept in the tab is changed, or
+   * what the form filled in as it was sent would come back later as if it had been typed (issue #1576).
+   */
+  putBack: (next: (draft: T) => T) => void;
   mended: boolean; unmend: () => void; sent: boolean; sentBefore: string | null; sentDraft: T | null;
   /** The draft's name, so an entry kept on the phone can put its draft back here to be fixed (issue #812). */
   name: string;
@@ -242,6 +247,21 @@ export function usePersistedDraft<T>(
     finishedAs.current = JSON.stringify(latest.current);
     dropDraft(store, name);
   }, [store, name]);
+  const here = useRef(false);
+  useEffect(() => {
+    here.current = true;
+    return () => void (here.current = false);
+  }, []);
+  const putBack = useCallback((next: (d: T) => T) => {
+    if (here.current) return setDraft(next);
+    const left = loadDraft<T | null>(store, name, null);
+    if (left.key !== current.current.key || left.draft === null) return;
+    const draft = next(left.draft);
+    saveDraft(store, name, { ...left, draft });
+    markInProgress(store, name, JSON.stringify(draft) !== JSON.stringify(blank));
+    // The form may have been opened again before the refusal came.
+    if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(DRAFT_RESTORED, { detail: name }));
+  }, [store, name, blank, setDraft]);
   const finish = useCallback(() => {
     done.current = true;
     finishedAs.current = JSON.stringify(latest.current);
@@ -261,7 +281,7 @@ export function usePersistedDraft<T>(
     setSaved({ key: newIdempotencyKey(), draft: blank });
   }, [store, name, blank]);
   return {
-    key: saved.key, draft: saved.draft, setDraft, finish, discard, sending, handTo, mended, unmend, sent: saved.sent !== undefined, sentBefore,
+    key: saved.key, draft: saved.draft, setDraft, finish, discard, sending, handTo, putBack, mended, unmend, sent: saved.sent !== undefined, sentBefore,
     sentDraft, name,
   };
 }

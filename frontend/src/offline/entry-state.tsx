@@ -1,6 +1,8 @@
 import { useRouter } from '@tanstack/react-router';
 import { useState } from 'react';
 import { RETAIL_CURRENCY } from '../api/retail';
+import { retailMessage } from '../api/retail-errors';
+import { Answers } from '../app/ui/ActionBar';
 import { Field } from '../app/ui/Field';
 import { MoneyAmountInput } from '../app/ui/MoneyInput';
 import { WORDS } from '../app/glossary';
@@ -16,6 +18,9 @@ import { GAVE_UP_CODE, IN_PROGRESS_CODES, RENAMED_KINDS, VERSION_CONFLICT, heldW
 /** Issue #1161 (ADR-174): the server's 403 for a new item from someone who does not see buying prices. */
 export const ADD_NEEDS_COST_CODE = 'add_item_needs_buying_prices';
 
+/** The first entry under the key is saved and this one is not (issue #1576): the server's own words for it say nothing to a shopkeeper. */
+export const KEY_REUSED_CODE = 'idempotency_key_reused';
+
 /**
  * Waiting, sending, sent (or sent and waiting for an administrator, ADR-091), not recorded, or held for its maker (issue
  * #852, `name` theirs when known), in plain words.
@@ -23,6 +28,7 @@ export const ADD_NEEDS_COST_CODE = 'add_item_needs_buying_prices';
 export function entryStateWords(item: OutboxItem, name?: string): string {
   if (item.state === 'held') return heldWords(name);
   if (item.state === 'sent') return item.recorded?.waiting ? 'Sent. It waits for an administrator to approve it.' : 'Sent. It is recorded.';
+  if (item.state === 'failed' && item.error?.code === KEY_REUSED_CODE) return retailMessage({ code: KEY_REUSED_CODE }, 422);
   if (item.state === 'failed') return `Not recorded: ${item.error?.message ?? ''}`;
   if (item.state === 'sending') return 'Sending';
   return item.attempts > 0 ? `Waiting to try again: ${item.error?.message ?? ''}` : 'Waiting to be sent';
@@ -66,6 +72,7 @@ export function EntryState({ item }: { item: OutboxItem }) {
   const outbox = useOutbox();
   const router = useRouter({ warn: false });
   const [asking, setAsking] = useState(false);
+  const [askingNew, setAskingNew] = useState(false);
   const [formInUse, setFormInUse] = useState(false);
   const [fixing, setFixing] = useState(false);
   const online = useOnline();
@@ -84,10 +91,13 @@ export function EntryState({ item }: { item: OutboxItem }) {
   // review of #839; Fix and Discard come back once the server has refused that key). An entry sent online first whose
   // answer was lost may still be recorded by that first request after a refusal of the outbox's try, so it is Fixed only
   // once the server has refused its key again, after Send again (the lead's decision on the fourth review).
-  const maybeRecorded =
+  // A key already used is a certain answer (issue #1576): the first entry is there. Sent again it is refused again, and Fix would record the
+  // same money twice without a word, so it opens as a new entry only after a question.
+  const reused = item.error?.code === KEY_REUSED_CODE;
+  const maybeRecorded = !reused && (
     item.error?.code === GAVE_UP_CODE ||
     IN_PROGRESS_CODES.includes(item.error?.code ?? '') ||
-    (item.entry?.lost === true && (item.refusals ?? 0) < 2);
+    (item.entry?.lost === true && (item.refusals ?? 0) < 2));
   // A price change refused because the price moved on (fourth review of #1057): sent again it is refused again, so Send again
   // is not offered, and Fix opens the price as the server has it, so only online.
   const stalePrice = item.entry?.kind === 'price' && item.error?.code === VERSION_CONFLICT;
@@ -95,7 +105,7 @@ export function EntryState({ item }: { item: OutboxItem }) {
   // Issue #1161 (ADR-174): a new item refused because its maker does not see buying prices cannot be fixed on this phone: it
   // says who adds it, and only Discard is offered.
   const noCostAccess = item.error?.code === ADD_NEEDS_COST_CODE;
-  const fixHere = !maybeRecorded && !noCostAccess && newItemRef(item) !== undefined && RENAMED_KINDS.includes(item.entry?.kind ?? 'item');
+  const fixHere = !maybeRecorded && !reused && !noCostAccess && newItemRef(item) !== undefined && RENAMED_KINDS.includes(item.entry?.kind ?? 'item');
   const fixIt = async () => {
     if (fixHere) return setFixing(true);
     if (!fix) return;
@@ -106,12 +116,14 @@ export function EntryState({ item }: { item: OutboxItem }) {
     }
     // A refused advance stays in the outbox while it is fixed (ADR-154), so a repayment kept after it keeps waiting; its form
     // saves the fixed one under the same temporary id and takes this one off then.
-    if (item.entry?.kind !== 'advance') {
+    if (item.entry?.kind !== 'advance' || reused) {
       const back = await offline?.engine.takeBack(item.id);
       if (!back) return;
     }
     // A count brings the server's words back with its counts, so Count stock names the items to check (review of #1059).
-    restoreDraft(fix.draftName, item.entry?.kind === 'stocktake' ? { ...(fix.draft as object), why: item.error?.message } : fix.draft);
+    // A new advance gets a temporary id of its own: the first one is saved under the old one, which the server makes once.
+    const draft = reused && item.entry?.kind === 'advance' ? { ...(fix.draft as object), clientRef: undefined } : fix.draft;
+    restoreDraft(fix.draftName, item.entry?.kind === 'stocktake' ? { ...(fix.draft as object), why: reused ? entryStateWords(item) : item.error?.message } : draft);
     const target = fixTarget(fix);
     void router?.navigate({ to: target.to, ...(target.search ? { search: target.search } : {}) });
   };
@@ -120,18 +132,27 @@ export function EntryState({ item }: { item: OutboxItem }) {
       {maybeRecorded ? (
         <>
           <p className="sync-reason">This may already be recorded. Send again to check; it is never recorded twice.</p>
-          <p className="muted">{item.error?.message}</p>
+          {/* The server's words, less a "Tap Fix ...": there is no Fix yet. */}
+          <p className="muted">{item.error?.message.replace(/ Tap Fix .*$/, '')}</p>
         </>
       ) : (
         <p className="sync-reason">{entryStateWords(item)}</p>
       )}
-      {noCostAccess && <p className="muted" data-testid="needs-cost-discard">Ask the owner to add this item, then Discard it here.</p>}
-      {stalePrice && !online && <p className="muted" data-testid="stale-price-online">Fix it when the phone is back online: the price is then read again.</p>}
-      {formInUse && <p role="alert">That form has other work in it. Save or clear it first, then tap Fix again.</p>}
-      {asking ? (
+      {noCostAccess && !maybeRecorded && <p className="muted" data-testid="needs-cost-discard">Ask the owner to add this item, then Discard it here.</p>}
+      {stalePrice && !maybeRecorded && !online && <p className="muted" data-testid="stale-price-online">Fix it when the phone is back online: the price is then read again.</p>}
+      {formInUse && <p role="alert">That form has other work in it. Save or clear it first, then tap {reused ? 'This is a new entry' : 'Fix'} again.</p>}
+      {askingNew ? (
+        <div role="alert" className="alert alert-warning" data-testid="confirm-new">
+          <p>The first one is saved. If this is the same one, it is recorded twice. Open it as a new entry?</p>
+          <Answers>
+            <button type="button" className="btn-danger" onClick={() => { setAskingNew(false); void fixIt(); }}>Open it as new</button>
+            <button type="button" onClick={() => setAskingNew(false)}>Keep it here</button>
+          </Answers>
+        </div>
+      ) : asking ? (
         <div className="stack">
           <p>Discard this entry? It is not recorded and is not sent again.</p>
-          {users > 0 && <p data-testid="discard-users">{users === 1 ? `1 sale or entry uses this ${recordNoun(item)}: the server refuses it too.` : `${users} sales and entries use this ${recordNoun(item)}: the server refuses them too.`}</p>}
+          {users > 0 && !reused && <p data-testid="discard-users">{users === 1 ? `1 sale or entry uses this ${recordNoun(item)}: the server refuses it too.` : `${users} sales and entries use this ${recordNoun(item)}: the server refuses them too.`}</p>}
           <div className="cluster">
             <button type="button" className="btn-danger btn-sm" onClick={() => void offline?.engine.takeBack(item.id)}>
               Discard
@@ -144,11 +165,12 @@ export function EntryState({ item }: { item: OutboxItem }) {
       ) : (
         <div className="cluster">
           {(fix || fixHere) && !noCostAccess && (
-            <button type="button" className="btn-sm" onClick={() => void fixIt()}>
-              Fix
+            <button type="button" className="btn-sm" onClick={() => (reused ? setAskingNew(true) : void fixIt())}>
+              {reused ? 'This is a new entry' : 'Fix'}
             </button>
           )}
-          {!stalePrice && !noCostAccess && (
+          {/* While it may be recorded this is the only button there is, so no refusal takes it away: the next answer brings the others back. */}
+          {(maybeRecorded || (!stalePrice && !noCostAccess && !reused)) && (
             <button type="button" className="btn-sm" onClick={() => void offline?.engine.sendAgain(item.id)}>
               Send again
             </button>

@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { PAYMENT_METHODS, lending, type Loan, type LoanTransaction, type PaymentMethod, type RepaymentResult } from '../../../api/lending';
 import { useStaff } from '../context';
-import { ClearForm } from '../retail/clear-form';
+import { ClearForm, UnsureEntry } from '../retail/clear-form';
 import { usePersistedDraft } from '../retail/idempotency';
 import { Problem } from '../retail/ui';
 import { businessToday } from '../../../api/retail';
@@ -166,7 +166,7 @@ export function DisburseForm({ loan }: { loan: Loan }) {
   const loanId = loan.id ?? '';
   const refresh = useRefreshLoan(loanId);
   const today = useBusinessToday();
-  const { key, draft, setDraft, finish, sending, mended, unmend, sentBefore, sentDraft } = usePersistedDraft<DisburseDraft>(`lending-disburse:${me.user_id ?? ''}:${loanId}`, {
+  const { key, draft, setDraft, finish, discard, sending, mended, unmend, sentBefore, sentDraft } = usePersistedDraft<DisburseDraft>(`lending-disburse:${me.user_id ?? ''}:${loanId}`, {
     date: today,
     method: 'cash',
     reference: '',
@@ -203,6 +203,7 @@ export function DisburseForm({ loan }: { loan: Loan }) {
       <HowPaid id="disburse-method" ways={PAYMENT_METHODS} value={draft.method} onChange={(m) => update({ method: m })} />
       <ReferenceInput id="disburse-ref" value={draft.reference} onChange={(v) => update({ reference: v })} />
       <Problem error={save.error} />
+      <UnsureEntry save={save} formKey={key} onClear={() => { discard(); save.reset(); }} />
       <ActionBar>
         <BusyButton busy={save.isPending} type="submit" className="rt-primary" notReady={!isIsoDate(draft.date)}>
           <ActionWords amount={loan.approved_principal_minor ? money(loan.approved_principal_minor, loan.currency) : undefined}>Disburse</ActionWords>
@@ -259,7 +260,7 @@ function ReasonForm({ id, label, submit, toastWords, what, draftName, send }: {
   draftName: string;
   send: (reason: string, key: string) => Promise<{ executed: boolean }>;
 }) {
-  const { key, draft, setDraft, finish } = usePersistedDraft<string>(draftName, '');
+  const { key, draft, setDraft, finish, discard } = usePersistedDraft<string>(draftName, '');
   const save = useMutation({ mutationFn: () => send(draft.trim(), key), onSuccess: finish, meta: { success: (r: { executed: boolean }) => (r.executed ? toastWords : null), what, key } });
   if (save.data) {
     return save.data.executed ? null : (
@@ -271,6 +272,7 @@ function ReasonForm({ id, label, submit, toastWords, what, draftName, send }: {
       <label htmlFor={id}>{label}</label>
       <textarea id={id} rows={2} maxLength={500} value={draft} onChange={(e) => setDraft(e.target.value)} />
       <Problem error={save.error} />
+      <UnsureEntry save={save} formKey={key} onClear={() => { discard(); save.reset(); }} />
       <BusyButton busy={save.isPending} type="submit" className="btn-danger btn-block" disabled={draft.trim() === ''}>
         {submit}
       </BusyButton>

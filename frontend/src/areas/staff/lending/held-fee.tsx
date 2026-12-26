@@ -2,8 +2,10 @@ import { HowPaid } from '../../../app/ui/HowPaid';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { PAYMENT_METHODS, lending, type Loan, type PaymentMethod } from '../../../api/lending';
 import { businessToday } from '../../../api/retail';
+import { keepSent, sentAs } from '../../../api/sent-keys';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { useStaff } from '../context';
+import { UnsureEntry } from '../retail/clear-form';
 import { usePersistedDraft } from '../retail/idempotency';
 import { Problem } from '../retail/ui';
 import { money } from './loan-state';
@@ -30,7 +32,7 @@ export function HeldFeePanel({ loan, held }: { loan: Loan; held: number }) {
   const loanId = loan.id ?? '';
   const queryClient = useQueryClient();
   const amount = money(held, loan.currency);
-  const { key, draft, setDraft, finish, sending } = usePersistedDraft<{ method: PaymentMethod }>(
+  const { key, draft, setDraft, finish, discard, sending } = usePersistedDraft<{ method: PaymentMethod }>(
     `lending-fee-back:${me.user_id ?? ''}:${loanId}`,
     { method: 'cash' },
   );
@@ -39,7 +41,10 @@ export function HeldFeePanel({ loan, held }: { loan: Loan; held: number }) {
     meta: { success: () => `${amount} handed back to the member`, what: `The fee handed back on ${loan.loan_no ? `loan ${loan.loan_no}` : 'the loan'}`, key },
     mutationFn: () => {
       sending();
-      return lending.refundRenewalFee(loanId, { value_date: businessToday(), payment_method_key: draft.method }, key);
+      // Sent again while it may be recorded, it goes with the day it first went with (issue #1576).
+      const body = sentAs<Parameters<typeof lending.refundRenewalFee>[1]>(key, draft) ?? { value_date: businessToday(), payment_method_key: draft.method };
+      keepSent(key, draft, body);
+      return lending.refundRenewalFee(loanId, body, key);
     },
     onSuccess: () => {
       finish();
@@ -56,6 +61,7 @@ export function HeldFeePanel({ loan, held }: { loan: Loan; held: number }) {
       </p>
       <HowPaid label="How is it paid back?" ways={PAYMENT_METHODS} value={draft.method} onChange={(method) => setDraft({ method })} />
       <Problem error={save.error} />
+      <UnsureEntry save={save} formKey={key} onClear={() => { discard(); save.reset(); }} />
       <BusyButton busy={save.isPending} type="button" className="rt-primary" onClick={() => save.mutate()}>
         <span>Hand back <Amounts>{amount}</Amounts></span>
       </BusyButton>
