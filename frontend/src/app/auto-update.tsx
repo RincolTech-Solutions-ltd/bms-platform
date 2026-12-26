@@ -358,8 +358,8 @@ type Shown =
   | { kind: 'none' }
   | { kind: 'notice'; hint?: string }
   | { kind: 'updating' }
-  /** Load the page again was tapped on the preload-error notice: the new app is on its way (#1594). */
-  | { kind: 'getting' }
+  /** A screen's own file is gone, or Load the page again was tapped on its notice: the new app is on its way (#1594). */
+  | { kind: 'getting'; failed?: boolean }
   /** `begun`: this page was already getting the new app when the network went, so it goes on without a new claim. */
   | { kind: 'forced'; state: 'updating' | 'offline' | 'stuck'; begun?: boolean }
   | { kind: 'preload-error'; hint?: string; busy?: boolean };
@@ -662,26 +662,42 @@ export function startAutoUpdate(renewing: () => boolean = () => false): () => vo
 
 /** The preload-error notice's button. Offline it goes to the build saved whole on the phone, when that is another one, else says why not. */
 function loadAgain(): void {
-  if (reloadOnce(undefined, undefined, getForNotice)) return;
+  if (reloadOnce(undefined, undefined, () => getNow(PRELOAD_NOTICE))) return;
   if (isOnline()) return flashHint('preload-error', PRELOAD_RETRY_HINT);
   // Every saved file is looked at first, a moment on a slow phone: the button says it is working.
   show({ kind: 'preload-error', busy: true });
   void loadOnTap().then((r) => r === 'offline' && flashHint('preload-error', PRELOAD_OFFLINE_HINT));
 }
 
-/** The new app on that tap, under the update screen (#1594); the notice comes back should the page not go. */
-function getForNotice(): void {
+const PRELOAD_NOTICE: Shown = { kind: 'preload-error' };
+
+/**
+ * The new app under the update screen (#1594), then `after` should the page not go: the notice where something is unsaved, else the
+ * screen's own Try again. Offline the page itself comes back, since what is saved on the phone can still be used.
+ */
+function getNow(after: Shown): void {
   show({ kind: 'getting' });
   const mine = shown;
-  const back = () => shown === mine && show({ kind: 'preload-error' });
+  const back = (to: Shown) => shown === mine && show(to);
   void loadFreshApp().then((r) => {
     if (r === 'reloaded') {
-      setTimeout(back, LEAVE_MS);
+      setTimeout(back, LEAVE_MS, after);
     } else {
-      back();
+      back(after.kind === 'getting' ? { kind: 'none' } : after);
       flashHint('preload-error', PRELOAD_OFFLINE_HINT);
     }
-  }, back);
+  }, () => back(after));
+}
+
+/**
+ * Vite could not preload a screen's own file, as after a deploy that replaced it. With nothing unsaved the new app loads once, under the
+ * update screen: this is how most people meet a missing file, before the router hears of it. With a cart or a form in progress nothing
+ * reloads by itself (#1031) and the notice shows. The event is never prevented: Vite would then resolve the import to undefined, and
+ * RouteError, which stands under the update screen, could not tell a stale screen from a broken one.
+ */
+export function screenFileGone(): void {
+  if (hasUnsavedWork()) reportPreloadError();
+  else if (!screenStands()) reloadOnce(undefined, undefined, () => getNow({ kind: 'getting', failed: true }));
 }
 
 /** The notice, the cover and the full screen of the update. Drawn once, beside the router. */
@@ -732,7 +748,7 @@ export function AutoUpdateLayer() {
       />
     );
   }
-  if (now.kind === 'getting') return <UpdatingScreen />;
+  if (now.kind === 'getting') return <UpdatingScreen state={now.failed ? 'failed' : 'getting'} onTry={() => getNow({ kind: 'getting', failed: true })} />;
   if (now.kind !== 'forced') return null;
   return <UpdatingScreen state={now.state === 'stuck' ? 'failed' : now.state === 'offline' ? 'offline' : 'getting'} onTry={() => getNewApp()} />;
 }

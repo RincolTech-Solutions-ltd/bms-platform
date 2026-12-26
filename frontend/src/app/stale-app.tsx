@@ -376,6 +376,13 @@ export function RouteError({ error }: ErrorComponentProps) {
     window.addEventListener('online', back, { once: true });
     return () => window.removeEventListener('online', back);
   }, [offline, unsaved, getting, load]);
+  // The network went while the update screen of the missing file stood over this one (auto-update.tsx): it says so and goes on, as above.
+  useEffect(() => {
+    if (!stale || unsaved) return;
+    const gone = () => setOffline(true);
+    window.addEventListener('offline', gone);
+    return () => window.removeEventListener('offline', gone);
+  }, [stale, unsaved]);
   if (unsaved) return null;
   if (getting) return <UpdatingScreen state={getting} onTry={() => load(loadOnTap)} />;
   return (

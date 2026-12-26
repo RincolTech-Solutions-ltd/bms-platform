@@ -611,17 +611,78 @@ describe('a screen file could not load, with something unsaved (#1031)', () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
-  it('main.tsx reloads at once with nothing unsaved, but reports it instead with something unsaved', () => {
-    // main.tsx has no test of its own (it runs registerSW on import); this reads its wiring as "the plugin leaves the reload
-    // to the app" above already does for onNeedReload. import.meta.url does not resolve to a real file under the jsdom
-    // environment's Vite transform, so this reads relative to the package root like SuccessScreen.dom.test.tsx does.
-    const source = readFileSync(join(process.cwd(), 'src/main.tsx'), 'utf8');
-    expect(source).toMatch(/if \(hasUnsavedWork\(\)\) \{[\s\S]*?reportPreloadError\(\)/);
-    expect(source).toMatch(/if \(reloadOnce\(\)\) event\.preventDefault\(\)/);
-    // The unsaved branch must never prevent the default (review verdict on #1031): doing so resolves the broken import to
-    // undefined instead of rejecting it, which RouteError could then no longer recognise as a stale screen.
-    const unsavedBranch = source.match(/if \(hasUnsavedWork\(\)\) \{([\s\S]*?)\}/)?.[1] ?? '';
-    expect(unsavedBranch).not.toMatch(/preventDefault/);
+  // main.tsx has no test of its own (it runs registerSW on import), so its wiring is read. The rest is the real path (review of #1594): Vite
+  // sends its event and rethrows unless it was prevented (handlePreloadError in its preload helper), the router's import then takes Route from
+  // the file, and what that throws is what RouteError gets.
+  const openMissing = async () => {
+    expect(readFileSync(join(process.cwd(), 'src/main.tsx'), 'utf8')).toContain("window.addEventListener('vite:preloadError', screenFileGone);");
+    const { AutoUpdateLayer, screenFileGone } = await import('./auto-update');
+    const { RouteError, screenFile } = await import('./stale-app');
+    window.addEventListener('vite:preloadError', screenFileGone);
+    running.push(() => window.removeEventListener('vite:preloadError', screenFileGone));
+    const file = Promise.reject(new Error('Failed to fetch dynamically imported module: /assets/sales-1.js')).catch((e: unknown) => {
+      const event = new Event('vite:preloadError', { cancelable: true });
+      window.dispatchEvent(event);
+      if (!event.defaultPrevented) throw e;
+    });
+    render(<AutoUpdateLayer />);
+    await act(async () => {
+      const error = await screenFile(file as Promise<unknown>).then((m) => (m as { Route: unknown }).Route).catch((e: unknown) => e);
+      render(<RouteError {...({ error } as unknown as Parameters<typeof RouteError>[0])} />);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+  };
+  const installingPhone = () =>
+    Object.defineProperty(window.navigator, 'serviceWorker', {
+      configurable: true,
+      value: { getRegistrations: async () => [{ update: async () => undefined, installing: { state: 'installing', addEventListener: () => undefined } }], addEventListener: () => undefined },
+    });
+
+  it('a missing screen file with nothing unsaved: the update screen stands while the new app is saved, and ends on Try again (#1594)', async () => {
+    vi.useFakeTimers();
+    installingPhone();
+    const reload = vi.fn();
+    Object.defineProperty(window, 'location', { value: { ...window.location, reload }, configurable: true });
+    await openMissing();
+    expect(screen.getAllByRole('progressbar')).toHaveLength(1);
+    expect(screen.queryByText('This screen could not open.')).toBeNull();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(30_000)));
+    expect(screen.getAllByRole('progressbar')).toHaveLength(1);
+    expect(reload).not.toHaveBeenCalled();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(15 * 60_000)));
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    Reflect.deleteProperty(window.navigator, 'serviceWorker');
+  });
+
+  it('a missing screen file, and the network goes meanwhile: the page says so and goes on when it is back (#1594)', async () => {
+    vi.useFakeTimers();
+    installingPhone();
+    await openMissing();
+    setOnline(false);
+    await act(async () => {
+      window.dispatchEvent(new Event('offline'));
+      await vi.advanceTimersByTimeAsync(15 * 60_000);
+    });
+    expect(screen.queryByRole('progressbar')).toBeNull();
+    expect(screen.getByText('You are offline. The app will update when you are back online.')).toBeTruthy();
+    setOnline(true);
+    await act(async () => {
+      window.dispatchEvent(new Event('online'));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(screen.getByRole('progressbar')).toBeTruthy();
+    Reflect.deleteProperty(window.navigator, 'serviceWorker');
+  });
+
+  it('a missing screen file with something unsaved: only the notice, and nothing loads (#1031)', async () => {
+    vi.useFakeTimers();
+    const { setUnsavedWork } = await import('./unsaved-work');
+    setUnsavedWork('test-missing', true);
+    await openMissing();
+    expect(screen.getAllByText('This screen could not open.')).toHaveLength(1);
+    expect(screen.queryByRole('progressbar')).toBeNull();
+    setUnsavedWork('test-missing', false);
   });
 
   it("RouteError never auto-reloads a stale screen while something is unsaved: it defers to the one shared notice, never a second screen of its own (rule 32)", async () => {

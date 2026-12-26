@@ -201,8 +201,10 @@ commit time as well.
 
 9. **One update screen, with a share that is counted and never guessed (added by #1594).** Wherever a page stands still for a new version it
    shows the same screen (`UpdatingScreen`, `frontend/src/app/updating-screen.tsx`): the cover of decision 7 with a bar under it. That is a
-   stale screen that loads itself again (`RouteError`), a screen file that never came (`ScreenNotSaved`), the too-old screen of decision 3,
-   and Load the page again on the notice of decision 4, which showed nothing after the tap.
+   screen's own file that is gone after a deploy (`screenFileGone` for `vite:preloadError`, the way most people meet it, and `RouteError`), one
+   that never came (`ScreenNotSaved`), the too-old screen of decision 3, and Load the page again on the notice of decision 4, which showed
+   nothing after the tap. The `vite:preloadError` event is no longer prevented: prevented, the import gave nothing and the router showed "This
+   screen could not open." over a download nobody was told of.
    - **The share** is the files of the new build saved on the phone out of the files it needs. The page reads it each second from the
      cache the new worker fills, `bms-assets-<build>`, whose first entry is the list of needed files (ADR-150). The worker sends nothing and did not
      change, so this also works with the worker of a release from before this change, as when a release is taken back.
