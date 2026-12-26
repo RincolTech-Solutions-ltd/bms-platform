@@ -5,6 +5,10 @@
 Decision 8 is carried further by ADR-154 (issue #1055, final slice): every online-only screen says so before the person starts,
 and the stock count, Move stock and usage of a new item and a repayment of a kept advance are kept offline.
 
+Decisions 1 and 2 are narrowed by issue #1584: a category, a unit or a supplier is added in the shared add sheet once the list has been
+read on this phone (a list read as empty counts), so nobody adds one that is already there. Until then the picker says the list is
+not loaded, and still offers the records added on this phone.
+
 Accepted (issue #1055, last slice, the pilot shop's owner's report of 7 Dec 2026: "you cant add an item when you are offline ... same
 should apply to sales, expense, purchases, savings and all entries"; the owner leaves AppSheet only once every entry works
 offline). Carries out ADR-151 decision 8 for Quick add, Items and the shared add sheet; amends ADR-067 decision 13 and

@@ -712,10 +712,10 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
         canAdd={canUse(me, 'suppliers') && (keepsSupplier || !entries.offlineMode)}
         // Never on leaving the field, only once Save is pressed: the supplier is settled last.
         error={tried ? supplierProblem : null}
-        loading={suppliers.data === undefined && !suppliers.isError}
+        loading={suppliers.data === undefined}
         // Offline a refetch fails while the phone still holds the list it kept (read-cache.ts): the kept list is offered, so a
-        // delivery kept on the phone can still name its supplier; only a list never read says it could not load.
-        load={{ isError: suppliers.isError && suppliers.data === undefined, refetch: suppliers.refetch }}
+        // delivery kept on the phone can still name its supplier; a list never read says why, beside any added here (issue #1584).
+        load={suppliers}
         // Issue #1348: the name typed in the add sheet is kept with this form's draft, for this person in this tab.
         keep={`supplier:${draftName ?? `restock:${me.user_id ?? ''}`}`}
         form={(done, cancel) => (

@@ -85,6 +85,7 @@ interface LiveConnectivity {
   hit(): void;
   unreachable(): void;
   online(): boolean;
+  check(): Promise<boolean>;
 }
 let live: LiveConnectivity | null = null;
 
@@ -114,6 +115,12 @@ export function noteRequestTimedOut(): void {
  * deadline never reaches this (the caller was already given up on); the next ping or request says online instead. */
 export function noteRequestAnswered(): void {
   live?.hit();
+}
+
+/** Try again on a list with no internet (issue #1584): the server is pinged now, not at the next half minute, so a connection that
+ * came back is seen at once. Nothing to ask while no Connectivity has started. */
+export async function askConnection(): Promise<void> {
+  await live?.check().catch(() => false);
 }
 
 /** Something else answered in our server's place (ADR-222): the ping is asked at once, so the app is offline within seconds, not at the
@@ -193,7 +200,7 @@ export function createConnectivity(deps: ConnectivityDeps): Connectivity {
       stops.push(deps.addListener('offline', () => set(false)));
       stops.push(deps.addListener('online', () => void check()));
       stops.push(deps.every(() => void check(), PING_EVERY_MS));
-      registerLiveConnectivity({ miss, hit, unreachable, online: () => state });
+      registerLiveConnectivity({ miss, hit, unreachable, online: () => state, check });
       stops.push(() => registerLiveConnectivity(null));
       if (deps.knownOffline?.()) set(false);
       void check();
