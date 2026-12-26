@@ -47,7 +47,7 @@ The pointer job waits 25 minutes for the signatures and then fails, leaving `sta
 needs BOTH signers to be off or refusing. Causes on the Mac, in order: the Mac is off or asleep, the agent is
 not loaded, the Keychain is locked, `gh` is logged out, or the signer refused the run (the log says why, for
 example "build ran on ... refused"). On the server: `systemctl status bms-signer`, `journalctl -u bms-signer`
-(a refused key file, an expired gh token, `deploy/cosign.d/backup.pub` not yet on main). Fix the cause, then
+(a refused key file, an expired gh token or gh log token, `deploy/cosign.d/backup.pub` not yet on main). Fix the cause, then
 re-run the failed `staging-pointer` job (or the whole run) from the Actions page; nothing needs rebuilding.
 The job's notice says which key verified each image.
 
@@ -88,7 +88,7 @@ sudo /root/bms-platform/deploy/signer/install-linux.sh
 The script creates `bmssigner` (nologin shell, locked password, no group but its own; an existing account that differs is
 refused), `/home/bmssigner/keys` (700) and `/home/bmssigner/bms-ops/signer` (state), installs cosign v2.4.1, crane v0.20.6
 and gh v2.83.2 into root-owned `/opt/bms-signer/bin`, checked against the upstream checksums and re-hashed on every run,
-copies the script, settings and unit, and stops there with "installed, NOT started" until the three files below exist AND you pass
+copies the script, settings and unit, and stops there with "installed, NOT started" until the four files below exist AND you pass
 `--host-key-installed` (step 3 of "Trust the new key, then start").
 
 ### Generate the key pair on the server (once)
@@ -104,15 +104,30 @@ sudo cat /home/bmssigner/keys/cosign.pub            # the public half: safe to c
 `cosign.key` and `cosign.password` never leave the server: not into git, a chat, a pull request or a backup outside the
 server. Losing them only means generating a new pair and replacing the public half in the two places below.
 
-### The gh token (once, and when it expires)
+### The two gh tokens (once, and when they expire)
 
 A classic personal access token of an account that may write the organisation's packages, named for this server, with
-an expiry: scope `write:packages` (add `repo` while the repository is private, to read the deploy job logs). Not the
-Mac's token. Fine-grained tokens cannot write GHCR packages.
+an expiry: scope `write:packages` and nothing else. Not the Mac's token. Fine-grained tokens cannot write GHCR packages.
 
 ```sh
 sudo -u bmssigner -H bash -c 'umask 077; cat > ~/keys/gh-token'    # paste the token, Enter, then Ctrl-D
 ```
+
+That token cannot read the build logs: GitHub answers 403 "Must have admin rights to Repository", also while the
+repository is public. Do not give it `repo` or `public_repo` for that; both can change code. Make a second, fine-grained
+token instead: resource owner the organisation, only this repository, permission Actions "Read-only" (Metadata comes with
+it), and an expiry.
+
+```sh
+sudo -u bmssigner -H bash -c 'umask 077; cat > ~/keys/gh-log-token'
+```
+
+The signer gives it to the one call that reads a job log and to nothing else. Both tokens made on 2026-12-26 expire on
+2027-03-26. When one has expired the backup signs nothing and says so in its journal; the Mac carries on.
+
+This holds while the repository is public. Should it become private, the first token can no longer read its runs, commits,
+pull requests and files, and the backup stops signing (safe, the Mac carries on). Then give the fine-grained token
+Contents and Pull requests "Read-only" as well, and let the signer use it for every read of the repository (a code change).
 
 ### Trust the new key, then start
 
@@ -124,7 +139,7 @@ is on main, and the staging host marks a release failed for good when no key IT 
 2. Commit the same file as `deploy/cosign.d/backup.pub` in a pull request and merge it. Until then the signer would refuse
    every run ("does not match deploy/cosign.d/backup.pub on main"). Production picks it up at its next deploy.
 3. Run `sudo /root/bms-platform/deploy/signer/install-linux.sh --host-key-installed`: the flag is your confirmation that
-   step 1 is done. It checks the three files are owned by `bmssigner` and mode 600, then enables and starts
+   step 1 is done. It checks the four files are owned by `bmssigner` and mode 600, then enables and starts
    `bms-signer.service`. Without the flag it stops and disables the service and says why.
 
 ### Check it

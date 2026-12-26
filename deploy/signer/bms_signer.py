@@ -36,7 +36,7 @@ come from the Keychain (items bms-cosign-key, base64 of the PEM, and bms-cosign-
 BMS_SIGNER_KEY_FILE and BMS_SIGNER_PASSWORD_FILE are set, from those two files, which must be regular files of
 mode 600 (or stricter) owned by the running user, and never root; the registry login is the `gh` token (from
 BMS_SIGNER_GH_TOKEN_FILE when set, under the same rule), written to a private temporary Docker config that is
-removed afterwards. Nothing secret is printed or logged.
+removed afterwards. Job logs are read with the token of BMS_SIGNER_GH_LOG_TOKEN_FILE when set, which signs in to nothing else. Nothing secret is printed or logged.
 
 Usage:
   bms_signer.py --once            one pass, then exit
@@ -87,6 +87,8 @@ PASSWORD_ITEM = "bms-cosign-password"
 KEY_FILE = os.environ.get("BMS_SIGNER_KEY_FILE", "")
 PASSWORD_FILE = os.environ.get("BMS_SIGNER_PASSWORD_FILE", "")
 GH_TOKEN_FILE = os.environ.get("BMS_SIGNER_GH_TOKEN_FILE", "")
+# A second token, only for reading job logs: GitHub refuses them to a token that holds nothing but write:packages.
+GH_LOG_TOKEN_FILE = os.environ.get("BMS_SIGNER_GH_LOG_TOKEN_FILE", "")
 # The public key file on main that this signer's key must match, and every key a verifier trusts.
 TRUSTED_PUB = os.environ.get("BMS_SIGNER_TRUSTED_PUB", "deploy/cosign.pub")
 TRUSTED_PUB_FILES = ("deploy/cosign.pub", "deploy/cosign.d/backup.pub")
@@ -102,6 +104,7 @@ def log(message: str) -> None:
 
 
 GH_TOKEN: str | None = None   # read from GH_TOKEN_FILE each pass; given to gh only
+GH_LOG_TOKEN: str | None = None   # read from GH_LOG_TOKEN_FILE each pass; given only to the call that reads a job log
 
 
 def run(cmd: list[str], env: dict[str, str] | None = None, timeout: int = 120) -> tuple[int, str, str]:
@@ -148,17 +151,19 @@ def private_file(path: str, what: str) -> str | None:
     except OSError:
         log(f"the {what} file {path} cannot be opened (a link?); refusing")
         return None
+    refusal = ""
+    info = os.fstat(fd)   # before fdopen, which raises on a directory
+    if not stat.S_ISREG(info.st_mode):
+        refusal = "is not a regular file"
+    elif info.st_uid != os.geteuid():
+        refusal = "is not owned by the user running the signer"
+    elif stat.S_IMODE(info.st_mode) & 0o077:
+        refusal = f"is mode {stat.S_IMODE(info.st_mode):o}, readable by others; chmod 600 it"
+    if refusal:
+        os.close(fd)
+        log(f"the {what} file {path} {refusal}; refusing")
+        return None
     with os.fdopen(fd, "rb") as handle:
-        info = os.fstat(handle.fileno())
-        if not stat.S_ISREG(info.st_mode):
-            log(f"the {what} file {path} is not a regular file; refusing")
-            return None
-        if info.st_uid != os.geteuid():
-            log(f"the {what} file {path} is not owned by the user running the signer; refusing")
-            return None
-        if stat.S_IMODE(info.st_mode) & 0o077:
-            log(f"the {what} file {path} is mode {stat.S_IMODE(info.st_mode):o}, readable by others; chmod 600 it; refusing")
-            return None
         try:
             return handle.read().decode("utf-8")
         except (OSError, UnicodeDecodeError):
@@ -220,6 +225,20 @@ def load_gh_token() -> bool:
     return True
 
 
+def load_gh_log_token() -> bool:
+    """With BMS_SIGNER_GH_LOG_TOKEN_FILE set, job logs are read with that token (else with the same one as the rest)."""
+    global GH_LOG_TOKEN
+    GH_LOG_TOKEN = None   # never the one of an earlier pass
+    if not GH_LOG_TOKEN_FILE:
+        return True
+    token = private_file(GH_LOG_TOKEN_FILE, "gh log token")
+    GH_LOG_TOKEN = token.strip() if token else None
+    if not GH_LOG_TOKEN:
+        log("no gh log token: BMS_SIGNER_GH_LOG_TOKEN_FILE is unusable or empty")
+        return False
+    return True
+
+
 def trusted_pub_ok() -> bool:
     if TRUSTED_PUB not in TRUSTED_PUB_FILES:
         log(f"BMS_SIGNER_TRUSTED_PUB must be one of {', '.join(TRUSTED_PUB_FILES)}, not {TRUSTED_PUB!r}; refusing to sign")
@@ -274,7 +293,8 @@ def key_matches_trusted(pub: str, head: str) -> bool:
 
 
 def digest_from_log(job_id: int, image: str, sha: str) -> str | None:
-    code, out, err = run(["gh", "api", f"repos/{REPO}/actions/jobs/{job_id}/logs"], timeout=180)
+    code, out, err = run(["gh", "api", f"repos/{REPO}/actions/jobs/{job_id}/logs"], timeout=180,
+                         env={"GH_TOKEN": GH_LOG_TOKEN} if GH_LOG_TOKEN else None)
     if code != 0:
         log(f"job {job_id}: could not read the log: {err.strip()[:120]}")
         return None
@@ -416,7 +436,7 @@ def one_pass(dry: bool) -> None:
             state.update(json.loads(state_file.read_text()))
         except json.JSONDecodeError:
             pass
-    if not load_gh_token():
+    if not load_gh_token() or not load_gh_log_token():
         return
     listing = gh_api(f"repos/{REPO}/actions/workflows/deploy.yml/runs?event=push&branch=main&per_page=10")
     if not isinstance(listing, dict):
