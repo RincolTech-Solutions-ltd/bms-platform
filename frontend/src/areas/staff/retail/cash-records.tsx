@@ -137,7 +137,7 @@ export function CashRecords<T extends RecordLike>(props: CashRecordsProps<T>) {
       <>
         <DrillTrail crumbs={crumbs} onRoot={() => (on ? writeParams({ on: null, record: null }, true) : closeRecord())} onJump={closeRecord} backButton={false} />
         {failed}
-        <CashRecordView row={record} {...props} />
+        <CashRecordView key={id} row={record} {...props} />
       </>
     );
   }

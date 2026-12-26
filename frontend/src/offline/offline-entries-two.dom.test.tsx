@@ -164,6 +164,18 @@ describe('the second slice of entries kept on the phone (issue #1055)', () => {
     await waitFor(() => expect(screen.getByText('Sent. It is recorded.')).toBeTruthy());
   });
 
+  it('a repayment kept from the page of one advance goes back to that page to be fixed, where its draft is (ADR-239)', async () => {
+    const name = `repayment:${uid}:${branch}:a1`;
+    seed(name, 'k-own', { date: today, advanceId: 'a1', method: 'cash', amount: '20000' });
+    const offline = testOffline(admin, { online: false });
+    mount(<RepaymentForm branchId={branch} advanceId="a1" />, offline, (client) => client.setQueryData(['retail', 'advances', 'open'], [advance]));
+    submit('Save repayment');
+    await screen.findByTestId('kept-on-phone');
+    const [item] = offline?.engine.snapshot().items ?? [];
+    expect(item?.key).toBe('k-own');
+    expect(item?.entry?.fix).toMatchObject({ to: '/staff/retail/advances/repay', search: { advance: 'a1' }, draftName: name, draft: { amount: '20000' } });
+  });
+
   it('keeps the day a sale payment was taken as chosen in the form (never re-dated)', async () => {
     const yesterday = daysBefore(today, 1);
     seed(`sale-pay:${uid}:s1:part`, 'k-chosen', { amount: '1000', method: 'cash', paidOn: yesterday });

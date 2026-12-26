@@ -796,3 +796,12 @@ back to what opened it.
     and no tour that starts by itself. The top shows the business whose address it is, or nothing until it is known, never the maker in its
     place (`useShellBrand`); the maker is at the foot. An address with no page is `NotFound` (`app/not-found.tsx`): what happened, that nothing is
     lost, and one button on. `layout/public-pages.layout.test.ts` holds it.
+
+## One page for each record (issue #1563)
+
+72. A form opened on one record is never open over another (ADR-239). An id in the path: the router draws the page anew, so it needs no `key`. A
+    record in the query (`?supplier=`): add its name to `RECORD_IN_QUERY`. A record opened in place over a list (`useAddressRecord`, or one kept
+    in the page's state): give what is drawn for it `key={id}`. A form with a kept draft has the record in the draft's name; when the record can
+    be chosen in the form itself, use `useRecordAddress` and `handTo`, so the typed work and its key go along, and switch
+    the choice off while the form is saving. A form that takes its record from the router's location has it in its `key` too: the location moves
+    before the page does. `record-pages.dom.test.tsx` fails on a name read from the query that nobody declared.

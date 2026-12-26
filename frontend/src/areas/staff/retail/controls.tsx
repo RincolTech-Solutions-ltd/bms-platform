@@ -340,7 +340,7 @@ export function ControlsPage() {
   return (
     <Gate screen="controls" title="Controls" head={head}>
       {openSale ? (
-        <OpenSale id={openSale} onClose={closeSale} />
+        <OpenSale key={openSale} id={openSale} onClose={closeSale} />
       ) : (
         <>
           {!phone && (

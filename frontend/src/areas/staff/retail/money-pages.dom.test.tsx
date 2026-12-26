@@ -149,26 +149,28 @@ describe('a money list or report page draws no form (issue #1142)', () => {
   });
 });
 
-describe('Repay opened on one advance (re-review of #1143)', () => {
-  const name = `repayment:${me.user_id ?? ''}:${branch}`;
-  const stored = () => JSON.parse(sessionStorage.getItem(`retail-draft:${name}`) ?? '{}') as { key?: string; draft?: { advanceId?: string; amount?: string } };
+describe('Repay opened on one advance (re-review of #1143; a draft of its own since ADR-239)', () => {
+  const name = (id: string) => `retail-draft:repayment:${me.user_id ?? ''}:${branch}:${id}`;
+  const stored = (id: string) => JSON.parse(sessionStorage.getItem(name(id)) ?? '{}') as { key?: string; draft?: { advanceId?: string; amount?: string } };
+  const keep = (id: string, key: string) => sessionStorage.setItem(name(id), JSON.stringify({ key, draft: { date: today, advanceId: id, method: 'cash', amount: '2000' } }));
 
-  it('starts fresh on the advance asked for when the tab kept a draft for another one', async () => {
-    sessionStorage.setItem(`retail-draft:${name}`, JSON.stringify({ key: 'k-old', draft: { date: today, advanceId: 'a1', method: 'cash', amount: '2000' } }));
+  it('starts fresh on the advance asked for, and keeps what the tab holds for another one', async () => {
+    keep('a1', 'k-old');
     draw('/staff/retail/advances/repay?advance=a2', <RepaymentForm branchId={branch} advanceId="a2" />);
     const select = (await find.findByLabelText('Advance being repaid')) as HTMLSelectElement;
     expect(select.value).toBe('a2');
     expect((find.getByLabelText('Amount repaid') as HTMLInputElement).value).toBe('');
-    await waitFor(() => expect(stored().draft?.advanceId).toBe('a2'));
-    expect(stored().key).not.toBe('k-old');
+    await waitFor(() => expect(stored('a2').draft?.advanceId).toBe('a2'));
+    expect(stored('a2').key).not.toBe('k-old');
+    expect(stored('a1')).toMatchObject({ key: 'k-old', draft: { amount: '2000' } });
   });
 
   it('keeps a draft for the same advance, its amount and its key', async () => {
-    sessionStorage.setItem(`retail-draft:${name}`, JSON.stringify({ key: 'k-same', draft: { date: today, advanceId: 'a1', method: 'cash', amount: '2000' } }));
+    keep('a1', 'k-same');
     draw('/staff/retail/advances/repay?advance=a1', <RepaymentForm branchId={branch} advanceId="a1" />);
     const select = (await find.findByLabelText('Advance being repaid')) as HTMLSelectElement;
     expect(select.value).toBe('a1');
     expect((find.getByLabelText('Amount repaid') as HTMLInputElement).value).toContain('2');
-    expect(stored().key).toBe('k-same');
+    expect(stored('a1').key).toBe('k-same');
   });
 });
