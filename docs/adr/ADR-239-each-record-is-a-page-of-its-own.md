@@ -27,8 +27,12 @@ opened in place over its list (`?sale=` on Credit sales, `?advance=` on Advances
    on a record they now have one each. When another supplier, invoice or advance is chosen in the form, that is going to that record's page: what
    is typed goes to its draft with the same idempotency key, and the address names it (`handTo`, `useRecordAddress`). A save whose answer was
    lost and that is repeated after a reload is therefore one payment. Two exceptions: work already typed for the other record is never written
-   over, so then each keeps its own; and a key that already went to the server stays with the record it went for, so the other one gets the
-   typed work under a fresh key.
+   over, so then each keeps its own; and what already went to the server stays with the record it went for, with its key, so the other one
+   starts with nothing of it. The choice waits while a save is on its way.
+6. **A form keeps the draft it opened with.** The address changes before the page does, and the shell draws the old page once more in between, so
+   a page that reads the address itself has the next record for a moment. `usePersistedDraft` therefore keeps the name it was first given, and
+   a form whose draft names a record has that record in its `key`. Without this, Repay an advance wrote the draft and the key of one advance over
+   those of the next. The tests draw their pages under a root that follows the address as the shell does.
 
 ## Consequences
 

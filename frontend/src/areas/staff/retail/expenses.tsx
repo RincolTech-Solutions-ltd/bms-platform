@@ -410,7 +410,7 @@ export function RecordExpenseScreen() {
   useCrumbLabel(edit ? 'Change an expense' : undefined);
   return (
     <Gate screen="recordExpense" title={edit ? 'Change an expense' : 'Add expense'}>
-      {edit ? <EditFromAddress id={edit} day={address?.day} branch={address?.branch} /> : <NewExpense />}
+      {edit ? <EditFromAddress key={edit} id={edit} day={address?.day} branch={address?.branch} /> : <NewExpense />}
     </Gate>
   );
 }

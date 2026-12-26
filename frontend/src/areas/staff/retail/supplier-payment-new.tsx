@@ -74,7 +74,7 @@ export function PaymentFormView({ form, suppliers, branches, items, owed, loadin
     <form className="stack form-flow" {...leftBox.form} onSubmit={(e) => { e.preventDefault(); if (!problem && !busy) onSubmit(); }} data-tour="payment-form">
       <FieldsNeededNote />
       <div className="stack" data-tour="payment-supplier">
-        <SupplierField id="pay-supplier" required value={form.supplierId} suppliers={suppliers} onChange={(supplierId) => onChange({ ...form, supplierId, amounts: {} })} />
+        <SupplierField id="pay-supplier" required value={form.supplierId} suppliers={suppliers} disabled={busy === true} onChange={(supplierId) => onChange({ ...form, supplierId, amounts: {} })} />
         {form.supplierId !== '' && loadingItems && <p className="loading">Loading</p>}
         {form.supplierId !== '' && items && (
           <section aria-label="What is owed">

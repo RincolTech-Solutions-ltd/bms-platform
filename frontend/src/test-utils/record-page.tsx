@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { Outlet, RouterProvider, createBrowserHistory, createMemoryHistory, createRootRoute, createRoute, createRouter, type RouteComponent } from '@tanstack/react-router';
+import { Outlet, RouterProvider, createBrowserHistory, createMemoryHistory, createRootRoute, createRoute, createRouter, useRouterState, type RouteComponent } from '@tanstack/react-router';
 import { act, render, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { expect } from 'vitest';
@@ -8,7 +8,8 @@ import { router as app } from '../app/router';
 import { StaffContext } from '../areas/staff/context';
 
 // A real page at the app's own address for it, under the app's own rule for when a page is drawn anew (ADR-239), so a test can go from one
-// record to another as a person does.
+// record to another as a person does. The page around it follows the address and hands on a new context each time it is drawn, as the staff
+// shell does (StaffLayout): the address changes before the page does, so the page going away is drawn once more under the next address.
 
 interface Options {
   me: Me;
@@ -26,9 +27,11 @@ export async function openRecord(path: string, component: RouteComponent | undef
   const at = (record: string) => address.replace('RECORD', record);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   seed?.(client);
-  const root = createRootRoute({
-    component: () => <QueryClientProvider client={client}><StaffContext.Provider value={{ me, branch }}>{wrap(<Outlet />)}</StaffContext.Provider></QueryClientProvider>,
-  });
+  function Shell() {
+    useRouterState({ select: (state) => state.location });
+    return <QueryClientProvider client={client}><StaffContext.Provider value={{ me, branch }}>{wrap(<Outlet />)}</StaffContext.Provider></QueryClientProvider>;
+  }
+  const root = createRootRoute({ component: Shell });
   const own = (app.routesById as unknown as Record<string, { options: { validateSearch?: never } }>)[path];
   const page = createRoute({ getParentRoute: () => root, path, component, validateSearch: own?.options.validateSearch });
   const other = createRoute({ getParentRoute: () => root, path: '$', component: () => <p>Another page</p> });

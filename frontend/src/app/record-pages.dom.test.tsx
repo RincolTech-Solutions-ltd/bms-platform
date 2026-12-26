@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type { RouteComponent } from '@tanstack/react-router';
-import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, renderHook, screen, waitFor } from '@testing-library/react';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import type { ReactNode } from 'react';
@@ -23,6 +23,7 @@ import { Route as LoanRoute } from '../areas/staff/lending/loan';
 import { Route as AccountRoute } from '../areas/staff/lending/savings-account';
 import { RepayRoute } from '../areas/staff/retail/advances';
 import { RecordRoute as ExpenseRoute } from '../areas/staff/retail/expenses';
+import { usePersistedDraft } from '../areas/staff/retail/idempotency';
 import { Route as RestockRoute } from '../areas/staff/retail/restock';
 import { Route as CreditRoute } from '../areas/staff/retail/supplier-credit-new';
 import { Route as PaymentRoute } from '../areas/staff/retail/supplier-payment-new';
@@ -229,7 +230,9 @@ describe('a payment to one supplier', () => {
     await save();
     await screen.findByRole('alert');
     await choose('b');
-    expect((await amount()).value).toBe('45,000');
+    // Nothing of a payment that may have gone through already is left on another supplier.
+    expect((await amount()).value).toBe('');
+    fireEvent.change(await amount(), { target: { value: '7000' } });
     await save();
     await waitFor(() => expect(pay).toHaveBeenCalledTimes(2));
     await go(to('a'));
@@ -238,34 +241,108 @@ describe('a payment to one supplier', () => {
     await save();
     await waitFor(() => expect(pay).toHaveBeenCalledTimes(3));
     const keys = pay.mock.calls.map((c) => c[1]);
-    expect(pay.mock.calls.map(([body]) => body.supplier_id)).toEqual(['a', 'b', 'a']);
+    expect(pay.mock.calls.map(([body]) => [body.supplier_id, body.amount_minor])).toEqual([['a', 45_000], ['b', 7_000], ['a', 45_000]]);
     expect(keys[1]).not.toBe(keys[0]);
     expect(keys[2]).toBe(keys[0]);
   });
+
+  it('already sent leaves no copy on the form without a supplier either', async () => {
+    vi.spyOn(retail, 'createSupplierPayment').mockRejectedValue(new TypeError('Failed to fetch'));
+    await page();
+    await waitFor(() => expect(chosen()).toBe('a'));
+    fireEvent.change(await amount(), { target: { value: '45000' } });
+    await save();
+    await screen.findByRole('alert');
+    await choose('');
+    expect((await amount()).value).toBe('');
+  });
+
+  it('keeps its supplier while it is being saved, and lets another be chosen once the answer is here', async () => {
+    let refuse: (e: unknown) => void = () => undefined;
+    vi.spyOn(retail, 'createSupplierPayment').mockReturnValue(new Promise((_, no) => { refuse = no; }) as never);
+    await page();
+    await waitFor(() => expect(chosen()).toBe('a'));
+    fireEvent.change(await amount(), { target: { value: '45000' } });
+    const field = screen.getByLabelText(/^Supplier/) as HTMLSelectElement;
+    expect(field.disabled).toBe(false);
+    await save();
+    await waitFor(() => expect(field.disabled).toBe(true));
+    await act(async () => refuse(new TypeError('Failed to fetch')));
+    await waitFor(() => expect(field.disabled).toBe(false));
+  });
 });
 
-it('an invoice chosen by hand for a credit note is in the address, and a reload keeps the note and its key', async () => {
-  const bill = (id: string) => ({ id, bill_no: `SB-${id}`, supplier_ref: `T-${id}`, status: 'posted', open_minor: 90_000, total_minor: 90_000, lines: [] });
-  vi.spyOn(retail, 'listSupplierBills').mockResolvedValue({ items: [bill('b')] } as never);
-  vi.spyOn(retail, 'getSupplierBill').mockImplementation(async (id) => bill(id) as never);
-  vi.spyOn(retail, 'listSupplierCredits').mockResolvedValue({ items: [] } as never);
+describe('a credit note against one invoice', () => {
   const path = '/staff/retail/supplier-credits/new';
-  const { router } = await open(path, CreditRoute.options.component, path, { straight: true });
-  fireEvent.click(await screen.findByRole('button', { name: 'Credit invoice SB-b' }));
-  const note = async () => (await screen.findByLabelText(/^Note/)) as HTMLInputElement;
-  fireEvent.change(await note(), { target: { value: 'For this invoice' } });
-  await waitFor(() => expect(router.state.location.href).toBe(`${path}?bill=b`));
-  const kept = () => Object.keys(sessionStorage).filter((k) => k.startsWith('retail-draft:supplier-credit:') && (sessionStorage.getItem(k) ?? '').includes('For this invoice')).map((k) => (JSON.parse(sessionStorage.getItem(k) ?? '{}') as { key: string }).key);
-  const before = kept();
-  expect(before).toHaveLength(1);
-  cleanup();
-  await open(path, CreditRoute.options.component, `${path}?bill=b`, { straight: true });
-  expect((await note()).value).toBe('For this invoice');
-  expect(kept()).toEqual(before);
-  // Choose another invoice leaves this one for the search, as before.
-  fireEvent.click(await screen.findByRole('button', { name: 'Choose another invoice' }));
-  expect(await screen.findByRole('button', { name: 'Credit invoice SB-b' })).toBeTruthy();
-  expect(kept()).toEqual([]);
+  const bill = (id: string) => ({ id, bill_no: `SB-${id}`, supplier_ref: `T-${id}`, status: 'posted', open_minor: 90_000, total_minor: 90_000, lines: [{ id: `line-${id}`, description: 'Test item', qty: '10', unit_cost_minor: 9_000, line_total_minor: 90_000 }] });
+  beforeEach(() => {
+    vi.spyOn(retail, 'listSupplierBills').mockResolvedValue({ items: [bill('a'), bill('b')] } as never);
+    vi.spyOn(retail, 'getSupplierBill').mockImplementation(async (id) => bill(id) as never);
+    vi.spyOn(retail, 'listSupplierCredits').mockResolvedValue({ items: [] } as never);
+  });
+  const total = async () => (await screen.findByLabelText('Credit total, as printed')) as HTMLInputElement;
+  const save = () => screen.getByRole('button', { name: /^Save credit note/ });
+  const fill = async (amount: string) => {
+    fireEvent.click(await screen.findByLabelText(/^A price adjustment/));
+    fireEvent.change(await screen.findByLabelText(/^Amount to take off/), { target: { value: amount } });
+    fireEvent.change(screen.getByLabelText(/^Supplier's credit note number/), { target: { value: 'CN-T' } });
+    fireEvent.change(screen.getByLabelText(/^Why is it given/), { target: { value: 'Agreed with them on the phone' } });
+    fireEvent.change(await total(), { target: { value: amount } });
+    await waitFor(() => expect(save().getAttribute('data-not-ready')).toBeNull());
+  };
+
+  it('is not on another invoice, and a save whose answer was lost goes again with its key', async () => {
+    const send = vi.spyOn(retail, 'createSupplierCredit').mockRejectedValue(new TypeError('Failed to fetch'));
+    const { go, at } = await open(path, CreditRoute.options.component, `${path}?bill=RECORD`);
+    await fill('45000');
+    fireEvent.click(save());
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    await screen.findByRole('alert');
+    await go(at('b'));
+    await waitFor(() => expect(screen.getByTestId('credit-invoice').textContent).toContain('SB-b'));
+    expect((await total()).value).toBe('');
+    await fill('7000');
+    fireEvent.click(save());
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+    await go(at('a'));
+    await waitFor(() => expect(screen.getByTestId('credit-invoice').textContent).toContain('SB-a'));
+    expect((await total()).value).toBe('45,000');
+    fireEvent.click(save());
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(3));
+    expect(send.mock.calls.map(([body]) => [body.bill_id, body.total_minor])).toEqual([['a', 45_000], ['b', 7_000], ['a', 45_000]]);
+    const keys = send.mock.calls.map((c) => c[1]);
+    expect(keys[1]).not.toBe(keys[0]);
+    expect(keys[2]).toBe(keys[0]);
+  });
+
+  it('keeps its invoice while it is being saved', async () => {
+    vi.spyOn(retail, 'createSupplierCredit').mockReturnValue(new Promise(() => undefined) as never);
+    await open(path, CreditRoute.options.component, `${path}?bill=RECORD`);
+    await fill('45000');
+    const other = () => screen.getByRole('button', { name: 'Choose another invoice' }) as HTMLButtonElement;
+    expect(other().disabled).toBe(false);
+    fireEvent.click(save());
+    await waitFor(() => expect(other().disabled).toBe(true));
+  });
+
+  it('chosen by hand puts the invoice in the address, and a reload keeps the note and its key', async () => {
+    const { router } = await open(path, CreditRoute.options.component, path, { straight: true });
+    fireEvent.click(await screen.findByRole('button', { name: 'Credit invoice SB-b' }));
+    const note = async () => (await screen.findByLabelText(/^Note/)) as HTMLInputElement;
+    fireEvent.change(await note(), { target: { value: 'For this invoice' } });
+    await waitFor(() => expect(router.state.location.href).toBe(`${path}?bill=b`));
+    const kept = () => Object.keys(sessionStorage).filter((k) => k.startsWith('retail-draft:supplier-credit:') && (sessionStorage.getItem(k) ?? '').includes('For this invoice')).map((k) => (JSON.parse(sessionStorage.getItem(k) ?? '{}') as { key: string }).key);
+    const before = kept();
+    expect(before).toHaveLength(1);
+    cleanup();
+    await open(path, CreditRoute.options.component, `${path}?bill=b`, { straight: true });
+    expect((await note()).value).toBe('For this invoice');
+    expect(kept()).toEqual(before);
+    // Choose another invoice leaves this one for the search, as before.
+    fireEvent.click(await screen.findByRole('button', { name: 'Choose another invoice' }));
+    expect(await screen.findByRole('button', { name: 'Credit invoice SB-b' })).toBeTruthy();
+    expect(kept()).toEqual([]);
+  });
 });
 
 describe('a repayment of one advance', () => {
@@ -326,6 +403,99 @@ describe('a repayment of one advance', () => {
     fireEvent.change(screen.getByLabelText('Advance being repaid'), { target: { value: 'b' } });
     await waitFor(() => expect(chosen()).toBe('b'));
   });
+
+  // The address moves before the page does, and the shell draws the page once more in between (review of #1567).
+  const choose = async (id: string) => {
+    await waitFor(() => expect(chosen()).not.toBe(id));
+    fireEvent.change(screen.getByLabelText('Advance being repaid'), { target: { value: id } });
+    await waitFor(() => expect(chosen()).toBe(id));
+  };
+  const save = async (value?: string) => {
+    if (value !== undefined) fireEvent.change(await amount(), { target: { value } });
+    fireEvent.click(screen.getByRole('button', { name: /^Save repayment/ }));
+  };
+  const lost = () => vi.spyOn(retail, 'createRepayment').mockRejectedValue(new TypeError('Failed to fetch'));
+  const sent = (repay: ReturnType<typeof lost>) => repay.mock.calls.map(([id, body]) => [id, body.amount_minor]);
+
+  it('whose answer was lost stays with its advance: another one chosen after it has a form and a key of its own', async () => {
+    const repay = lost();
+    const { go, at, router } = await page();
+    await waitFor(() => expect(chosen()).toBe('a'));
+    await save('45000');
+    await screen.findByRole('alert');
+    await choose('b');
+    expect(router.state.location.href).toBe(at('b'));
+    expect((await amount()).value).toBe('');
+    await save('7000');
+    await waitFor(() => expect(repay).toHaveBeenCalledTimes(2));
+    await screen.findByRole('alert');
+    await go(at('a'));
+    await waitFor(() => expect(chosen()).toBe('a'));
+    expect((await amount()).value).toBe('45,000');
+    await save();
+    await waitFor(() => expect(repay).toHaveBeenCalledTimes(3));
+    expect(sent(repay)).toEqual([['a', 45_000], ['b', 7_000], ['a', 45_000]]);
+    const keys = repay.mock.calls.map((c) => c[2]);
+    expect(keys[1]).not.toBe(keys[0]);
+    expect(keys[2]).toBe(keys[0]);
+  });
+
+  it('chosen by hand never writes over one already sent for that advance: it goes again with its own amount and key', async () => {
+    const repay = lost();
+    const { go, at } = await page();
+    await go(at('b'));
+    await waitFor(() => expect(chosen()).toBe('b'));
+    await save('7000');
+    await screen.findByRole('alert');
+    await go(at('a'));
+    await waitFor(() => expect(chosen()).toBe('a'));
+    fireEvent.change(await amount(), { target: { value: '45000' } });
+    await choose('b');
+    expect((await amount()).value).toBe('7,000');
+    await save();
+    await waitFor(() => expect(repay).toHaveBeenCalledTimes(2));
+    expect(sent(repay)).toEqual([['b', 7_000], ['b', 7_000]]);
+    expect(repay.mock.calls[1]?.[2]).toBe(repay.mock.calls[0]?.[2]);
+    await go(at('a'));
+    await waitFor(() => expect(chosen()).toBe('a'));
+    expect((await amount()).value).toBe('45,000');
+  });
+
+  it('pays the advance the address names when the page went straight from one to the other, and back', async () => {
+    const repay = lost();
+    const { go, at, router } = await page();
+    await waitFor(() => expect(chosen()).toBe('a'));
+    act(() => router.history.back());
+    await waitFor(() => expect(chosen()).toBe('b'));
+    await go(at('a'));
+    await waitFor(() => expect(chosen()).toBe('a'));
+    await save('45000');
+    await waitFor(() => expect(repay).toHaveBeenCalledTimes(1));
+    expect(sent(repay)).toEqual([['a', 45_000]]);
+  });
+
+  it('keeps its advance while it is being saved', async () => {
+    vi.spyOn(retail, 'createRepayment').mockReturnValue(new Promise(() => undefined) as never);
+    await page();
+    await waitFor(() => expect(chosen()).toBe('a'));
+    const field = screen.getByLabelText('Advance being repaid') as HTMLSelectElement;
+    expect(field.disabled).toBe(false);
+    await save('45000');
+    await waitFor(() => expect(field.disabled).toBe(true));
+  });
+});
+
+it('a form given another draft name while it is open keeps the draft it opened with, and writes nothing under the other name', () => {
+  const form = renderHook(({ name }) => usePersistedDraft(name, { amount: '' }), { initialProps: { name: 'test-pay:a' } });
+  act(() => form.result.current.setDraft({ amount: '45000' }));
+  const { key } = form.result.current;
+  form.rerender({ name: 'test-pay:b' });
+  act(() => form.result.current.setDraft({ amount: '46000' }));
+  act(() => form.result.current.sending());
+  expect(sessionStorage.getItem('retail-draft:test-pay:b')).toBeNull();
+  expect(sessionStorage.getItem('retail-draft-busy:test-pay:b')).toBeNull();
+  expect(JSON.parse(sessionStorage.getItem('retail-draft:test-pay:a') ?? '{}')).toMatchObject({ key, draft: { amount: '46000' } });
+  expect(form.result.current.name).toBe('test-pay:a');
 });
 
 describe('the other forms whose record is in the query', () => {

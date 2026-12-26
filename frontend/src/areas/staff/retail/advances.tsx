@@ -247,7 +247,7 @@ export function RepaymentForm({ branchId, onSaved, onDone, advanceId, goTo }: { 
       ) : (
       <>
       <label htmlFor="repay-advance">Advance being repaid</label>
-      <select id="repay-advance" value={draft.advanceId} onChange={(e) => choose(e.target.value)}>
+      <select id="repay-advance" value={draft.advanceId} disabled={save.isPending} onChange={(e) => choose(e.target.value)}>
         <option value="">Choose an advance</option>
         {owing.map((a) => (
           <option key={a.id} value={a.id}>{advanceLabel(a)}</option>
@@ -616,7 +616,8 @@ export function RepayAdvanceScreen() {
       ) : (
         <>
           {!phone && receiving}
-          <RepaymentForm key={`${branchId}-${round}`} branchId={branchId} advanceId={round === 0 ? advanceId : undefined} goTo={goTo} onSaved={(repayment, advance) => setSaved({ repayment, advance })} onDone={leave} />
+          {/* The address changes before the page does: the form of one advance is never drawn for the next (review of #1567). */}
+          <RepaymentForm key={`${branchId}-${round}-${advanceId ?? ''}`} branchId={branchId} advanceId={round === 0 ? advanceId : undefined} goTo={goTo} onSaved={(repayment, advance) => setSaved({ repayment, advance })} onDone={leave} />
           {phone && receiving}
         </>
       )}
