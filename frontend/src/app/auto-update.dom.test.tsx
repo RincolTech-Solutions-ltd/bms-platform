@@ -102,6 +102,16 @@ describe('the app is too old for the server (426 app_too_old)', () => {
     expect(load).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Load the page again' })).toBeTruthy();
   });
+
+  it('a new app still not in charge after the wait offers the button instead of reloading into the old one (#1578)', async () => {
+    const { AutoUpdateLayer, forceUpdate } = await import('./auto-update');
+    const load = vi.fn(async () => 'waiting' as const);
+    render(<AutoUpdateLayer />);
+    await act(async () => forceUpdate(load, () => true));
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('alertdialog').textContent).toContain('A new version of the app is ready. Updating…');
+    expect(screen.getByRole('button', { name: 'Load the page again' })).toBeTruthy();
+  });
 });
 
 // JUSTIFICATION-A3: #1031 replaces the single "reloads at once" case with three distinct safe moments (idle, visibility, the

@@ -489,10 +489,17 @@ export const updater = createUpdater({
 });
 
 /**
- * Step 3: the server refused this app as too old. The screen covers the app so nothing more is typed or sent, and the new app
- * loads as #543's "Load the page again" does: it waits up to 45 s for the new worker, then reloads.
+ * The too-old screen's load (#1578): a reload while the new worker still waits would land in the same old app, refused again, so past
+ * the limit it offers the button instead, and the new app goes on saving meanwhile.
  */
-export function forceUpdate(load: () => Promise<'reloaded' | 'offline'> = () => loadFreshApp(), claim: () => boolean = () => claimReload()): void {
+const loadPastOld = () => loadFreshApp(undefined, undefined, false, true);
+
+/**
+ * Step 3: the server refused this app as too old. The screen covers the app so nothing more is typed or sent, and the new app
+ * loads as #543's "Load the page again" does: it waits up to 45 s for the new worker, then reloads. A new worker still not in charge by
+ * then gets the button instead of a reload into the same old app (#1578).
+ */
+export function forceUpdate(load: () => Promise<'reloaded' | 'offline' | 'waiting'> = loadPastOld, claim: () => boolean = () => claimReload()): void {
   if (shown.kind === 'forced' && shown.state === 'updating') return;
   if (!isOnline()) return show({ kind: 'forced', state: 'offline' });
   // Reloaded less than a minute ago and still too old: the person gets the button rather than a loop.
@@ -500,11 +507,11 @@ export function forceUpdate(load: () => Promise<'reloaded' | 'offline'> = () => 
   getNewApp(load);
 }
 
-function getNewApp(load: () => Promise<'reloaded' | 'offline'> = () => loadFreshApp()): void {
+function getNewApp(load: () => Promise<'reloaded' | 'offline' | 'waiting'> = loadPastOld): void {
   show({ kind: 'forced', state: 'updating' });
-  // A load that fails offers the button rather than leaving "Updating…" on screen for ever.
+  // A load that fails, or a new app still not in charge, offers the button rather than leaving "Updating…" on screen for ever.
   void load().then(
-    (r) => r === 'offline' && show({ kind: 'forced', state: 'offline' }),
+    (r) => (r === 'offline' || r === 'waiting') && show({ kind: 'forced', state: r === 'offline' ? 'offline' : 'stuck' }),
     () => show({ kind: 'forced', state: 'stuck' }),
   );
 }

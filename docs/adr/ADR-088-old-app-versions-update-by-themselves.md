@@ -98,7 +98,9 @@ commit time as well.
    a minimum later than it is ignored with a warning at start, so a rollback to an older release with the setting left in
    `.env` does not refuse every app the web container now serves. On a 426 the app covers everything with a full screen, "A new
    version of the app is ready. Updating…", so nothing more is typed or sent, and loads the new app as #543's "Load the page
-   again" does: it waits up to 45 s for the new worker, then reloads. Offline it shows "You are offline. The app will update
+   again" does: it waits up to 45 s for the new worker, then reloads. While it waits it asks a waiting worker to take over
+   (`BMS_TAKE_OVER`) at once, and an installing one as soon as it is installed (#1578); a new worker still not in charge after
+   the 45 s gets the button rather than a reload into the same old app, which the server would refuse again. Offline it shows "You are offline. The app will update
    when you are back online." and updates when the network returns; if it already reloaded within the minute it offers the
    button instead of reloading again.
 4. **#543's guards hold, and now cover unsaved work too (#1031).** Every automatic reload claims the one reload a minute
@@ -178,7 +180,8 @@ commit time as well.
      the reload, all 30 were fine. So from `pagehide` until `pageshow` the app asks nothing, whoever loads the page again: the app
      itself, Refresh, or Load the page again.
    - **A worker nobody announced.** Two causes were found. Chrome leaves a new worker waiting, for minutes, when the old one was busy at
-     the moment it was installed, as it often is while the app opens; the page now asks it again to take over (`BMS_TAKE_OVER`). And
+     the moment it was installed, as it often is while the app opens; the page now asks it again to take over (`BMS_TAKE_OVER`), and so
+     does "Load the page again" on the too-old screen (#1578). And
      workbox-window stops listening after one worker it did not ask for, so a version after a failed install was never told; the page
      now also compares its build with the one the worker
      says were on this phone before it (`replacedByWorker`), all of them, since a page may sleep through more than one release.
