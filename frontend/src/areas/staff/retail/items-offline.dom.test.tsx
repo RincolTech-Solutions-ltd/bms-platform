@@ -41,8 +41,20 @@ vi.mock('../../../api/retail', async (original) => {
   };
 });
 
+let opened = '';
+const itemStock = vi.fn();
+vi.mock('@tanstack/react-router', async (original) => {
+  const real = await original<typeof import('@tanstack/react-router')>();
+  return { ...real, getRouteApi: (id: string) => (id === '/staff/retail/items/$productId' ? { useParams: () => ({ productId: opened }), useSearch: () => ({}) } : real.getRouteApi(id as never)) };
+});
+vi.mock('../../../api/item-page', async (original) => {
+  const real = await original<typeof import('../../../api/item-page')>();
+  return { ...real, itemPageApi: { ...real.itemPageApi, item: (id: string) => itemStock(id) } };
+});
+
 const { router: appRouter } = await import('../../../app/router');
 const { ProductsPage } = await import('./catalogue-products');
+const { ItemPage } = await import('./item-page');
 const { StockPage } = await import('./stock');
 const { DELETED_NOT_KEPT, NEW_NOT_SENT, REST_NEEDS_NET, phoneListWords } = await import('./phone-items');
 const { RetailError } = await import('../../../api/retail');
@@ -103,6 +115,7 @@ beforeEach(() => {
   listCategories.mockResolvedValue(CATEGORIES);
   listUnits.mockResolvedValue([{ id: 'u1', name: 'roll', active: true, version: 1 }, { id: 'u2', name: 'piece', active: true, version: 1 }]);
   getProduct.mockImplementation(never);
+  itemStock.mockImplementation(never);
   vi.stubGlobal('matchMedia', (media: string) => ({ matches: media === '(max-width: 719px)', media, addEventListener: () => undefined, removeEventListener: () => undefined }));
   vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
 });
@@ -112,7 +125,7 @@ afterEach(() => {
   onlineManager.setOnline(true);
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
-  for (const f of [listCatalogue, listCategories, listUnits, getProduct]) f.mockReset();
+  for (const f of [listCatalogue, listCategories, listUnits, getProduct, itemStock]) f.mockReset();
 });
 
 const withCategories = (client: QueryClient) => client.setQueryData(['retail', 'catalogue', 'categories'], CATEGORIES);
@@ -224,6 +237,9 @@ describe('Items with no internet', () => {
     expect(rows()[0]).toContain('Not known yet');
     fireEvent.click(screen.getByRole('button', { name: /Test new lamp/ }));
     expect(await screen.findByText(NEW_NOT_SENT)).toBeTruthy();
+    // Back online and not sent yet: the server does not know it, so it is still not asked.
+    await act(async () => { offline?.connectivity.set(true); onlineManager.setOnline(true); });
+    expect(screen.getByText(NEW_NOT_SENT)).toBeTruthy();
     expect(getProduct).not.toHaveBeenCalledWith('new-1');
   });
 
@@ -322,6 +338,22 @@ describe('Items when the read fails', () => {
     expect(await screen.findByText('You may not see items.')).toBeTruthy();
     expect(screen.queryByTestId('phone-list')).toBeNull();
     expect(screen.queryByRole('list', { name: 'Items', hidden: true })).toBeNull();
+  });
+});
+
+describe('the item\'s own page with no internet', () => {
+  it('shows what the phone has of it', async () => {
+    opened = 'b1';
+    show({ page: <ItemPage />, path: '/staff/retail/items/b1' });
+    expect((await screen.findByTestId('item-on-phone')).textContent).toMatch(/In stock at .+: 7 /);
+    expect(screen.queryByLabelText('Loading the item')).toBeNull();
+  });
+
+  it('says an item the phone does not have is not on it', async () => {
+    opened = 'gone';
+    show({ page: <ItemPage />, path: '/staff/retail/items/gone' });
+    expect(await screen.findByText('This item is not on this phone yet. It shows when you are online.')).toBeTruthy();
+    expect(screen.queryByLabelText('Loading the item')).toBeNull();
   });
 });
 
