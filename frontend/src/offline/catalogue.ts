@@ -53,7 +53,7 @@ export async function refreshCatalogue(source: CatalogueSource, me: Me, scope: s
   } catch {
     // A person who may not read buyers sells without naming one.
   }
-  const catalogue: Catalogue = { pricesAsOf: serverTime ?? now.toISOString(), products, customers };
+  const catalogue: Catalogue = { pricesAsOf: serverTime ?? now.toISOString(), readAt: now.getTime(), products, customers };
   await store.putCatalogue(scope, catalogue);
   await store.putProfile(scope, me);
   return catalogue;
@@ -116,6 +116,9 @@ export function searchSaved(catalogue: Catalogue | null, branchId: string | unde
   for (const rows of Object.values(catalogue.products)) for (const p of rows) if (p.id && !once.has(p.id)) once.set(p.id, { ...p, qty: undefined });
   return searchCatalogue({ ...catalogue, products: { all: [...once.values()] } }, 'all', term, limit);
 }
+
+/** When the phone read its copy, by its own clock as far as it is known (issue #1508); 0 with no copy. */
+export const copyReadAt = (copy: Pick<Catalogue, 'pricesAsOf' | 'readAt'> | null | undefined): number => copy?.readAt ?? (Date.parse(copy?.pricesAsOf ?? '') || 0);
 
 /** "Prices as of 22 Oct, 09:14", in the device's own words for the time. */
 export function pricesAsOfWords(pricesAsOf: string | undefined): string {

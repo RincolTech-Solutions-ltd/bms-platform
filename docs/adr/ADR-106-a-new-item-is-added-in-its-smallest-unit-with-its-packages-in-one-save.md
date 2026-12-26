@@ -4,7 +4,7 @@
 
 Accepted (issue #689, owner request of 29 Oct 2026; FR-RET-80). Builds on ADR-033 (a pack is a unit and a factor of the
 item's smallest unit), ADR-099 (a pack says what it is for and may have its own price), ADR-100 (a unit keeps its usual pack)
-and ADR-103 (stock is shown in the standard pack and pieces). No migration.
+and ADR-103 (stock is shown in the standard pack and pieces). No migration. ADR-233 (#1508) adds rolls to the words of the question.
 
 ## Context
 

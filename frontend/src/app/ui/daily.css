@@ -141,13 +141,16 @@
   transform: rotate(90deg);
 }
 
-/* Sell's own parts between the shared ones: small headings in the size of a field's label, and the box of the search alone. */
+/* The forms with a list of items: Sell, and Buy stock, Move stock and Usage as it (issue #1508). Small headings in the size of a field's
+   label, and the box of the search alone. */
 .sale-form .sale-label {
   margin: var(--space-3) 0 var(--space-2);
   font-size: var(--text-sm);
 }
 
-.sale-form > .sale-lock > .field {
+.sale-form > .sale-lock > .field,
+.sale-form > .field,
+.sale-form > [data-tour] > .field {
   margin-block: var(--space-3) 0;
 }
 
@@ -166,7 +169,7 @@
 
 /* The box says itself what it finds; the label is for a screen reader, and for a laptop, where the box is drawn with it. */
 @media (max-width: 719px) {
-  .sale-form [data-tour='sale-search'] .sb > label {
+  :is(.sale-form [data-tour$='-search'], [data-tour='count-search']) .sb > label {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -174,7 +177,7 @@
     clip-path: inset(50%);
   }
 
-  .sale-form [data-tour='sale-search'] .ip-open {
+  :is(.sale-form [data-tour$='-search'], [data-tour='count-search']) .ip-open {
     margin: 0;
   }
 }
@@ -269,6 +272,18 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
+}
+
+/* The quantity of each shop on a line of Buy stock: no box inside the line, two or more abreast where there is room. */
+.line-cards .line-shops {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: var(--space-3) var(--space-4);
+  min-width: 0;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
 }
 
 .line-price {

@@ -541,7 +541,7 @@ describe('D23 (#554) a carton barcode on Buy stock', () => {
     await retail.addBarcode(LAMP, { code: 'TEST-LAMP-CARTON', unit_id: ROLL });
     screenOf(<RestockForm />, 'admin', BRANCH, ['units']);
     scan('TEST-LAMP-CARTON');
-    await waitFor(() => expect((document.getElementById('unit-0') as HTMLSelectElement | null)?.value).toBe(ROLL));
+    await waitFor(() => expect(document.querySelector('#unit-0 [role=radio][aria-checked=true]')?.textContent).toMatch(/\(24 /));
     const size = document.getElementById('size-0') as HTMLInputElement;
     expect(size.value).toBe('24');
     expect(size.getAttribute('aria-required')).toBe('true');
