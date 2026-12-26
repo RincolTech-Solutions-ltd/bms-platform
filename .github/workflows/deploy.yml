@@ -304,7 +304,7 @@ jobs:
       # backup signer on the owner's Linux server with its own key a few minutes later (amendment 2026-12-26). The staging
       # host marks a release failed for good when a signature does not verify, so the pointer moves only after cosign
       # verifies all three digests here with a public key the host also trusts: deploy/cosign.pub or any deploy/cosign.d/*.pub
-      # (one is enough; an absent or empty file, or a name outside [A-Za-z0-9._-]+.pub, is skipped). If no signer runs, this
+      # of main's HEAD, read by deploy/main-keys.sh, as in promote (one is enough; an absent or empty file, or a name outside [A-Za-z0-9._-]+.pub, is skipped). If no signer runs, this
       # job times out and the pointer stays where it was: fail closed.
       - uses: sigstore/cosign-installer@v3
         with:
@@ -314,13 +314,16 @@ jobs:
           SHA_TAG: ${{ needs.meta.outputs.sha_tag }}
         run: |
           : > verified-digests.txt
-          # The same key set as deploy/deploy.sh and deploy/pull-staging.sh (trusted_keys); keep the three in step.
+          # Main's keys, the set production gets from the ssh-deploy action; the names are already limited to
+          # [A-Za-z0-9._-]+.pub, as in trusted_keys of deploy/deploy.sh and deploy/pull-staging.sh.
+          main_keys="$(mktemp -d)"
+          deploy/main-keys.sh "$main_keys" || { echo "::error::no public key in deploy/cosign.pub or deploy/cosign.d/*.pub on main; nothing can be verified"; exit 1; }
           keys=""
-          for pub in deploy/cosign.pub deploy/cosign.d/*.pub; do
-            if printf '%s' "${pub##*/}" | grep -Eqx '[A-Za-z0-9._-]+\.pub' && [ -f "$pub" ] && [ -s "$pub" ]; then keys="$keys $pub"; fi
+          for pub in "$main_keys/cosign.pub" "$main_keys"/cosign.d/*.pub; do
+            if [ -f "$pub" ] && [ -s "$pub" ]; then keys="$keys $pub"; fi
           done
-          [ -n "$keys" ] || { echo "::error::no public key in deploy/cosign.pub or deploy/cosign.d/*.pub; nothing can be verified"; exit 1; }
-          echo "trusted keys:$keys"
+          [ -n "$keys" ] || { echo "::error::no public key on main; nothing can be verified"; exit 1; }
+          echo "trusted keys (main):$keys"
           deadline=$((SECONDS + 1500))   # one shared 25 minute budget for all three images
           for image in api web proxy; do
             ref="${IMAGE_PREFIX}-${image}:${SHA_TAG}"
@@ -402,9 +405,10 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      # ADR-040 amendment 2026-12-26: promote verifies with exactly the key set staging-pointer, the staging host and the
-      # production deploy.sh trust (deploy/cosign.pub and deploy/cosign.d/*.pub of the tagged commit), so a release that
-      # production would refuse is never tagged. No signature by a trusted key: fail closed, nothing is retagged.
+      # ADR-040 amendment 2026-12-26: promote verifies with the key set of main's HEAD (deploy/cosign.pub and
+      # deploy/cosign.d/*.pub, read by deploy/main-keys.sh), never of the tagged commit, and the ssh-deploy action installs
+      # that same set on production. A key removed from main is not trusted again when an older tag is released. No
+      # signature by a trusted key, or no key on main: fail closed, nothing is retagged.
       - uses: actions/checkout@v7
       - uses: sigstore/cosign-installer@v3
         with:
@@ -414,13 +418,16 @@ jobs:
           SHA_TAG: ${{ needs.meta.outputs.sha_tag }}
           VERSION: ${{ needs.meta.outputs.version }}
         run: |
-          # The same key set as deploy/deploy.sh and deploy/pull-staging.sh (trusted_keys); keep the three in step.
+          # Main's keys, the set production gets from the ssh-deploy action; the names are already limited to
+          # [A-Za-z0-9._-]+.pub, as in trusted_keys of deploy/deploy.sh and deploy/pull-staging.sh.
+          main_keys="$(mktemp -d)"
+          deploy/main-keys.sh "$main_keys" || { echo "::error::no public key in deploy/cosign.pub or deploy/cosign.d/*.pub on main; nothing can be verified"; exit 1; }
           keys=""
-          for pub in deploy/cosign.pub deploy/cosign.d/*.pub; do
-            if printf '%s' "${pub##*/}" | grep -Eqx '[A-Za-z0-9._-]+\.pub' && [ -f "$pub" ] && [ -s "$pub" ]; then keys="$keys $pub"; fi
+          for pub in "$main_keys/cosign.pub" "$main_keys"/cosign.d/*.pub; do
+            if [ -f "$pub" ] && [ -s "$pub" ]; then keys="$keys $pub"; fi
           done
-          [ -n "$keys" ] || { echo "::error::no public key in deploy/cosign.pub or deploy/cosign.d/*.pub; nothing can be verified"; exit 1; }
-          echo "trusted keys:$keys"
+          [ -n "$keys" ] || { echo "::error::no public key on main; nothing can be verified"; exit 1; }
+          echo "trusted keys (main):$keys"
           # As in staging-pointer: the version tag names the same manifest digest a signer signed, so cosign verification
           # of the version tag succeeds without re-signing. Every digest is checked before any tag moves.
           : > promote-digests.txt

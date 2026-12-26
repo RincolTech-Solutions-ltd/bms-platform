@@ -59,8 +59,9 @@ COSIGN_PUBKEY="${BMS_COSIGN_PUBKEY:-$PWD/cosign.pub}"
 # More trusted keys, each enough on its own (the backup signer's, ADR-040 amendment 2026-12-26): every non-empty *.pub in
 # the cosign.d folder next to cosign.pub. A key is revoked by deleting its file. The layout is the same everywhere: the
 # repository's deploy/cosign.pub and deploy/cosign.d/, the staging host's /opt/bms/cosign.pub and /opt/bms/cosign.d/ (by
-# hand), and production's /opt/bms/cosign.pub and /opt/bms/cosign.d/, which the ssh-deploy action replaces with the tag's
-# deploy/cosign.d/ on every deploy (a key removed from git is gone from production on the next deploy).
+# hand), and production's /opt/bms/cosign.pub and /opt/bms/cosign.d/, which the ssh-deploy action replaces on every deploy
+# with main's HEAD set (deploy/main-keys.sh), never the tag's: a key removed from main is gone from production on the next
+# deploy, whatever tag it deploys. A link is never trusted.
 COSIGN_PUBKEY_DIR="${BMS_COSIGN_PUBKEY_DIR:-$(dirname "$COSIGN_PUBKEY")/cosign.d}"
 # The staging puller runs this script from releases/<tag>/, next to a compose.yml copied for this
 # release only; .env is not (secrets are provisioned once, not shipped in an image), so it stays at
@@ -155,7 +156,8 @@ trusted_keys() {
             [[ -e "$key" ]] && echo "ignoring the key file ${key@Q}: its name is not [A-Za-z0-9._-]+.pub" >&2
             continue
         fi
-        if [[ -f "$key" && -s "$key" ]]; then printf '%s\n' "$key"; fi
+        # A link is never followed: a key is a plain file put there by hand or by the ssh-deploy action (PR #1581 review).
+        if [[ -f "$key" && -s "$key" && ! -L "$key" ]]; then printf '%s\n' "$key"; fi
     done
     return 0
 }

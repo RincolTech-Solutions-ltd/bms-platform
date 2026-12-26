@@ -372,7 +372,8 @@ trusted_keys() {
             [[ -e "$key" ]] && echo "ignoring the key file ${key@Q}: its name is not [A-Za-z0-9._-]+.pub" >&2
             continue
         fi
-        if [[ -f "$key" && -s "$key" ]]; then printf '%s\n' "$key"; fi
+        # A link is never followed: a key is a plain file put there by hand or by the ssh-deploy action (PR #1581 review).
+        if [[ -f "$key" && -s "$key" && ! -L "$key" ]]; then printf '%s\n' "$key"; fi
     done
     return 0
 }
