@@ -23,11 +23,13 @@ import { Route as LoanRoute } from '../areas/staff/lending/loan';
 import { Route as AccountRoute } from '../areas/staff/lending/savings-account';
 import { RepayRoute } from '../areas/staff/retail/advances';
 import { RecordRoute as ExpenseRoute } from '../areas/staff/retail/expenses';
+import { Route as CustomerPaymentRoute } from '../areas/staff/retail/customer-payment';
 import { usePersistedDraft } from '../areas/staff/retail/idempotency';
 import { Route as RestockRoute } from '../areas/staff/retail/restock';
 import { Route as CreditRoute } from '../areas/staff/retail/supplier-credit-new';
 import { Route as PaymentRoute } from '../areas/staff/retail/supplier-payment-new';
 import { openRecord } from '../test-utils/record-page';
+import { writeParams } from './back';
 import { RECORD_IN_QUERY, recordOf } from './record-pages';
 import { router as app } from './router';
 
@@ -573,6 +575,88 @@ it('a credit note number typed for one invoice is not carried to another', async
   expect((await note()).value).toBe('For the first invoice');
 });
 
+describe('Record payment from a customer', () => {
+  const path = '/staff/retail/credit-sales/pay/$customerId';
+  /** Two sales of each customer, as RS-a1 of 90,000 and RS-a2 of 60,000 of customer a. */
+  const owedBy = (id: string) => [1, 2].map((n) => ({
+    id: `${id}${n}`, sale_no: `RS-${id}${n}`, branch_id: branch, customer_id: id, buyer_name: `Test Buyer ${id}`, payment_method: 'credit', status: 'completed', sale_date: `2026-01-0${n}`,
+    created_at: `2026-01-0${n}T08:00:00Z`, total_minor: 120_000 - n * 30_000, paid_minor: 0, balance_minor: 120_000 - n * 30_000, lines: [],
+  }));
+  const amount = async () => (await screen.findByLabelText('Amount received')) as HTMLInputElement;
+  const pay = async (label: string) => fireEvent.submit(await screen.findByRole('form', { name: label }));
+
+  beforeEach(() => {
+    vi.spyOn(retail, 'customerBalance').mockImplementation(async (id) => ({ customer_id: id, currency: 'UGX', balance_minor: 150_000, open_sales: owedBy(id).map((s) => ({ ...s, sale_id: s.id })) }) as never);
+    vi.spyOn(retail, 'customerAccount').mockImplementation(async (id) => ({ customer_id: id, name: `Test Buyer ${id}`, currency: 'UGX', balance_minor: 150_000, version: 1 }) as never);
+    vi.spyOn(retail, 'listSales').mockImplementation(async (query) => ({ items: owedBy((query as { customerId?: string }).customerId ?? '') }) as never);
+  });
+
+  it('a payment on its way for one customer leaves nothing on the form of another: no amount, no chosen sale, and another key', async () => {
+    const sent = vi.spyOn(retail, 'payOnAccount').mockImplementation(() => new Promise(() => undefined));
+    const accounts = { ...me, module_capabilities: { retail: ['customer_accounts'] } } as Me;
+    const { go, at } = await open(path, CustomerPaymentRoute.options.component, '/staff/retail/credit-sales/pay/RECORD', { me: accounts, browser: true });
+    const chosen = () => screen.getByRole('checkbox', { name: 'Choose which sales it pays' }) as HTMLInputElement;
+    fireEvent.change(await amount(), { target: { value: '45000' } });
+    fireEvent.click(chosen());
+    fireEvent.change(await screen.findByLabelText(/^RS-a2/), { target: { value: '45000' } });
+    await pay('Record a payment');
+    await waitFor(() => expect(sent).toHaveBeenCalledTimes(1));
+
+    await go(at('b'));
+    expect(await screen.findByText('Test Buyer b owes')).toBeTruthy();
+    expect((await amount()).value).toBe('');
+    expect(chosen().checked).toBe(false);
+    fireEvent.change(await amount(), { target: { value: '7000' } });
+    await pay('Record a payment');
+    await waitFor(() => expect(sent).toHaveBeenCalledTimes(2));
+
+    // Back on the first, what was sent is still there, and goes again under its own key.
+    await go(at('a'));
+    await waitFor(async () => expect((await amount()).value).toBe('45,000'));
+    expect(chosen().checked).toBe(true);
+    await pay('Record a payment');
+    await waitFor(() => expect(sent).toHaveBeenCalledTimes(3));
+    const [first, second, third] = sent.mock.calls;
+    expect([first?.[0], second?.[0], third?.[0]]).toEqual(['a', 'b', 'a']);
+    expect(second?.[1]).toMatchObject({ amount_minor: 7000 });
+    expect(JSON.stringify(second?.[1])).not.toContain('a2');
+    expect(second?.[2]).not.toBe(first?.[2]);
+    expect(third?.[2]).toBe(first?.[2]);
+  });
+
+  it('a payment on its way for one sale leaves nothing on the form of another sale of the same customer', async () => {
+    const sent = vi.spyOn(retail, 'paySale').mockImplementation(() => new Promise(() => undefined));
+    const seller = { ...me, module_capabilities: { retail: [] as string[] } } as Me;
+    const one = '/staff/retail/credit-sales/pay/a';
+    const { go } = await open(path, CustomerPaymentRoute.options.component, `${one}?sale=a1`, { me: seller, browser: true, straight: true });
+    // As a tap in the list and Back do: no link of the app opens this page on a sale.
+    const show = (id: string) => act(() => writeParams({ sale: id }, true));
+    expect((await screen.findByTestId('paying-sale')).textContent).toContain('RS-a1');
+    fireEvent.change(await amount(), { target: { value: '45000' } });
+    await pay('Record a payment');
+    await waitFor(() => expect(sent).toHaveBeenCalledTimes(1));
+
+    show('a2');
+    await waitFor(() => expect(screen.getByTestId('paying-sale').textContent).toContain('RS-a2'));
+    // It opens on what this sale owes, not on what was typed for the other.
+    expect((await amount()).value).toBe('60,000');
+    fireEvent.change(await amount(), { target: { value: '7000' } });
+    await pay('Record a payment');
+    await waitFor(() => expect(sent).toHaveBeenCalledTimes(2));
+
+    show('a1');
+    await waitFor(async () => expect((await amount()).value).toBe('45,000'));
+    const [first, second] = sent.mock.calls;
+    expect([first?.[0], second?.[0]]).toEqual(['a1', 'a2']);
+    expect(second?.[1]).toMatchObject({ amount_minor: 7000 });
+    expect(second?.[2]).not.toBe(first?.[2]);
+    // A sale of this customer is not opened over the next one.
+    await go('/staff/retail/credit-sales/pay/b?sale=a1');
+    expect(await screen.findByText('Which sale is it for?')).toBeTruthy();
+    expect(screen.queryByText(/RS-a1/)).toBeNull();
+  });
+});
+
 /** Names a route reads that say no record a form could stay open over, each with why. */
 const NO_RECORD: Record<string, Record<string, string>> = {
   '/staff/feedback': { ask: 'the question to start with; the form has it as its own key' },
@@ -609,6 +693,7 @@ const READ_BY_THE_PAGE: Record<string, Record<string, string>> = {
   'areas/staff/retail/catalogue-import.tsx': { shop: 'the shop to start with' },
   'areas/staff/retail/catalogue-products.tsx': { category: 'a filter', item: 'a record: both its forms have the item as their key', packs: 'a line of help', price: 'moved at once to ?item=', unit: 'a filter' },
   'areas/staff/retail/controls.tsx': { sale: 'a record: OpenSale has it as its key' },
+  'areas/staff/retail/customer-payment.tsx': { sale: 'a record: PayPanel has it as its key and in its draft; the customer is in the path' },
   'areas/staff/retail/evaluation.tsx': { profit: 'a filter', shop: 'a filter' },
   'areas/staff/retail/expenses.tsx': { branch: 'where to look the expense up', day: 'a filter', edit: 'a record: in RECORD_IN_QUERY', view: 'a tab' },
   'areas/staff/retail/landed-cost-new.tsx': { receipt: 'a delivery added to the one draft, which can hold several' },
