@@ -103,8 +103,8 @@ commit time as well.
    `.env` does not refuse every app the web container now serves. On a 426 the app covers everything with a full screen, "A new
    version of the app is ready. Updating…" (the update screen of decision 9 since #1594), so nothing more is typed or sent, and loads the new app as #543's "Load the page
    again" does: it waits up to 45 s for the new worker, then reloads. While it waits it asks a waiting worker to take over
-   (`BMS_TAKE_OVER`) at once, and an installing one as soon as it is installed (#1578); a new worker still not in charge after
-   the 45 s gets the button rather than a reload into the same old app, which the server would refuse again. Offline it says so and updates when the network returns; if it already reloaded within the minute it offers the
+   (`BMS_TAKE_OVER`) at once, and an installing one as soon as it is installed (#1578); a new worker still not in charge at
+   the end of the wait gets the button rather than a reload into the same old app, which the server would refuse again. Offline it says so and updates when the network returns; if it already reloaded within the minute it offers the
    button instead of reloading again.
 4. **#543's guards hold, and now cover unsaved work too (#1031).** Every automatic reload claims the one reload a minute
    (`claimReload`), none runs offline, and nothing unregisters the service worker or deletes stored data: push notices keep
@@ -225,8 +225,10 @@ commit time as well.
      screen saw more files saved during it: a reload at that moment cut off a download that was getting there. With nothing saved for 45 s it ends as
      before. (b) With the browser offline and the new worker not in charge, nothing reloads at the end of the wait; the page says it is offline and
      goes on when the network is back, on the too-old screen without a second claim of the one reload a minute. (c) The too-old screen also
-     looks each ten seconds whether it is still offline, since a server that did not answer for a while brings no online event. When a worker
-     takes over did not change.
+     looks each ten seconds whether it is still offline, since a server that did not answer for a while brings no online event. (d) The too-old
+     screen never loads the page again while a new worker was found and is not in charge, also when its install failed: the wait can now be
+     longer than the minute between two reloads, so the old app, refused again, would have started over by itself. It offers Try again. When a
+     worker takes over did not change.
    - **No flash.** The icon and the title stand where the cover has them, and `loadFreshApp` marks the next page as covered (`coverStays`), so the
      old page, the reload and the new page look like one.
 

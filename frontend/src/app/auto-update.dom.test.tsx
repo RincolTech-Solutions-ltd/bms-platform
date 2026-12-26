@@ -474,6 +474,36 @@ describe('the update screen never hangs', () => {
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
   });
 
+  it('too old, two minutes of files and then a failed install: the button, no reload into the old app and no second start (#1594)', async () => {
+    vi.useFakeTimers();
+    let change = () => undefined as void;
+    const next = { state: 'installing', addEventListener: (_: string, fn: () => void) => void (change = fn) };
+    const update = vi.fn(async () => undefined);
+    Object.defineProperty(window.navigator, 'serviceWorker', { configurable: true, value: { getRegistrations: async () => [{ update, installing: next }], addEventListener: vi.fn() } });
+    let saved = 0;
+    vi.doMock('./update-progress', async (real) => ({ ...(await real<object>()), savedSoFar: () => saved }));
+    const { AutoUpdateLayer, forceUpdate } = await import('./auto-update');
+    const reload = vi.fn();
+    Object.defineProperty(window, 'location', { value: { ...window.location, reload }, configurable: true });
+    render(<AutoUpdateLayer />);
+    act(() => forceUpdate());
+    for (let i = 0; i < 12; i++) {
+      saved += 1;
+      await act(async () => void (await vi.advanceTimersByTimeAsync(10_000)));
+    }
+    expect(screen.getByRole('alertdialog', { name: 'Updating the app' })).toBeTruthy();
+    next.state = 'redundant';
+    await act(async () => {
+      change();
+      await vi.advanceTimersByTimeAsync(120_000);
+    });
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    expect(reload).not.toHaveBeenCalled();
+    expect(update).toHaveBeenCalledTimes(1);
+    vi.doUnmock('./update-progress');
+    Reflect.deleteProperty(window.navigator, 'serviceWorker');
+  });
+
   it('the network goes in the middle: the too-old screen says so, and goes on by itself, inside the same minute (#1594)', async () => {
     const mod = await import('./auto-update');
     const reload = vi.fn();

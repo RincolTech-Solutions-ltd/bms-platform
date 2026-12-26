@@ -237,7 +237,7 @@ const saysOffline = () => typeof navigator !== 'undefined' && navigator.onLine =
  * every TAKE_OVER_EVERY_MS until `limitMs`. Without that ask "Load the page again" waited out the limit and reloaded into the
  * old app, which the server refused again (#1578). `found` hears of a new worker that has not taken over yet. True when it took over.
  */
-async function updateWorker(checkMs: number, limitMs: number, found: () => void = () => undefined): Promise<boolean> {
+async function updateWorker(checkMs: number, limitMs: number, found: (next: ServiceWorker) => void = () => undefined): Promise<boolean> {
   const sw = typeof navigator !== 'undefined' ? navigator.serviceWorker : undefined;
   if (!sw) return false;
   const regs = await sw.getRegistrations();
@@ -245,7 +245,7 @@ async function updateWorker(checkMs: number, limitMs: number, found: () => void 
   const reg = regs.find((r) => r.installing ?? r.waiting);
   const next = reg?.installing ?? reg?.waiting;
   if (!reg || !next) return false;
-  found();
+  found(next);
   let asking: ReturnType<typeof setInterval> | undefined;
   try {
     return await new Promise<boolean>((resolve) => {
@@ -291,7 +291,8 @@ const reloadCovered = () => {
  * keeps the old app files for a phone that is still behind (#525). Offline it reloads nothing and returns 'offline':
  * a reload without network would not get a newer app. Only when the worker holds another build whole than this page's (an old page
  * whose files are gone) does a tap reload offline: every screen of that build opens from the phone. With `stayIfOld` (the too-old
- * screen, #1578) it reloads nothing and returns 'waiting' when the limit passes with the new worker still not in charge.
+ * screen, #1578) it reloads nothing and returns 'waiting' when a new worker was found and is not in charge at the end, its install failed
+ * or not: a reload would land in the old app, be refused again and, once a minute has passed, start all over by itself.
  *
  * Two things follow from what the update screen says (issue #1594). "Keep the app open, it goes on from here": the limit starts over as long
  * as that screen saw more files saved during it, since a reload would cut off a download that is getting there. "The update goes on when the
@@ -313,7 +314,11 @@ export async function loadFreshApp(
   // True while a new worker has been found and has not taken over (or failed) yet.
   let behind = false;
   let inCharge = false;
-  const updated = updateWorker(Math.min(CHECK_LIMIT_MS, limitMs), limitMs, () => void (behind = true)).then(
+  let found: ServiceWorker | undefined;
+  const updated = updateWorker(Math.min(CHECK_LIMIT_MS, limitMs), limitMs, (next) => {
+    behind = true;
+    found = next;
+  }).then(
     (tookOver) => {
       behind = false;
       inCharge = tookOver;
@@ -331,7 +336,7 @@ export async function loadFreshApp(
   if (!inCharge && saysOffline()) return 'offline';
   // #1578: a reload now would land in the old app, which the server refuses again; the caller says so and offers the button,
   // while the new app goes on saving in the background.
-  if (behind && stayIfOld) return 'waiting';
+  if (found && !inCharge && stayIfOld) return 'waiting';
   reload();
   return 'reloaded';
 }

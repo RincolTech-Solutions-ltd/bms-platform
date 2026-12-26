@@ -186,7 +186,7 @@ describe('loading the fresh app', () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
-  it('a worker that fails to install still reloads on the too-old screen (#1578)', async () => {
+  it('a worker that fails to install never reloads the too-old screen into the old app, which would start over by itself (#1594)', async () => {
     const { reg } = phone();
     const installing = worker('installing');
     reg.update = vi.fn(async () => void (reg.installing = installing));
@@ -195,8 +195,8 @@ describe('loading the fresh app', () => {
     await vi.waitFor(() => expect(reg.update).toHaveBeenCalled());
     await new Promise((r) => setTimeout(r, 0));
     installing.become('redundant');
-    expect(await done).toBe('reloaded');
-    expect(reload).toHaveBeenCalledTimes(1);
+    expect(await done).toBe('waiting');
+    expect(reload).not.toHaveBeenCalled();
   });
 
   it('on the too-old screen, a worker still waiting past the limit gets no reload into the old app, and is asked again meanwhile (#1578)', async () => {
