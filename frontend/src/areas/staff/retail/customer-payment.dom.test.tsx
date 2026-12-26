@@ -157,11 +157,9 @@ describe('with customer accounts on', () => {
     mount(withAccounts(admin));
     expect((await amount()).value).toBe('900');
     fireEvent.click(screen.getByRole('button', { name: 'This is a new payment' }));
-    // A press of its own: a question just opened takes no second tap of the press that opened it.
-    const yes = screen.getByRole('button', { name: 'Clear it' });
-    fireEvent.pointerDown(yes);
-    fireEvent.pointerUp(yes);
-    fireEvent.click(yes);
+    // A question that was just opened takes no press for a moment, so nobody answers it unread.
+    await later(650);
+    fireEvent.click(screen.getByRole('button', { name: 'Clear it' }));
     expect(screen.queryByTestId('maybe-saved')).toBeNull();
     await type('900');
     tapBar();
