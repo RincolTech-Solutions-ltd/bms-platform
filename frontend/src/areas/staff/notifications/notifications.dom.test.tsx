@@ -86,7 +86,7 @@ describe('the switch', () => {
 
   it('explains that a server without push cannot send, and says what an iPhone must do first', async () => {
     await show(fakePush('not_offered'));
-    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('not switched on for this server'));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('not switched on for'));
     expect(toggle().disabled).toBe(true);
     cleanup();
 

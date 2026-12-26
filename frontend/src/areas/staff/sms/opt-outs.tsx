@@ -1,7 +1,7 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute } from '@tanstack/react-router';
 import { useState } from 'react';
-import { businessZone } from '../../../api/retail';
+import { businessToday } from '../../../api/retail';
 import { SmsError, sms, type SmsImportResult, type SmsOptOut } from '../../../api/sms';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { Highlight, NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
@@ -9,8 +9,10 @@ import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { useOptionalStaff, useStaff } from '../context';
 import { showSavings } from '../lending/savings-permissions';
 import { LiftConfirm } from './lift';
-import { mayManageSettings, mayReadNotifications } from './state';
+import { lends, mayManageSettings, mayReadNotifications } from './state';
+import { showDate } from '../../../app/ui/DateField';
 import { NoAccess } from '../../../app/ui/EmptyState';
+import { FoldedRow, FoldedRows } from '../../../app/ui/FoldedRow';
 
 // The SMS opt-out list (extras slice B3, issue #218; ADR-036 decision 8): who is not to be texted. A row is about a member
 // (it follows the member to any number; staff make these on the member's own page) or about a number alone (a person who
@@ -18,8 +20,8 @@ import { NoAccess } from '../../../app/ui/EmptyState';
 // pages by cursor, and an administrator can add a number, paste a list (checked first, then added) and lift any row.
 
 export const SCOPE_WORDS: Record<string, string> = {
-  reminders: 'Reminders and arrears notices',
-  all: 'Every text message, receipts too',
+  reminders: 'Reminders only',
+  all: 'Every message, receipts too',
 };
 
 export const KIND_WORDS: Record<string, string> = { member: 'Member', number: 'Number' };
@@ -53,45 +55,31 @@ export function OptOutRows({ items, term, canManage, busy, onRemove }: {
   const openMembers = !me || showSavings(me);
   if (items.length === 0) return <p className="empty-state">Nobody is on the list.</p>;
   return (
-    <div className="table-wrap">
-      <table>
-        <caption className="visually-hidden">People and numbers that are not to be texted</caption>
-        <thead>
-          <tr>
-            <th scope="col">Who</th>
-            <th scope="col">Number</th>
-            <th scope="col">Stops</th>
-            <th scope="col">Since</th>
-            {canManage && <th scope="col"><span className="visually-hidden">Actions</span></th>}
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((i) => (
-            <tr key={i.id}>
-              <td>
-                {KIND_WORDS[i.kind] ?? i.kind}
-                {i.member_id && openMembers && (
-                  <>
-                    {' '}
-                    <Link to="/staff/lending/members/$memberId/savings" params={{ memberId: i.member_id }}>Open the member</Link>
-                  </>
-                )}
-              </td>
-              <td className="num">{i.recipient_masked ? <Highlight text={i.recipient_masked} term={term} /> : 'Any number'}</td>
-              <td>{SCOPE_WORDS[i.scope] ?? i.scope}</td>
-              <td>{new Date(i.created_at).toLocaleDateString(undefined, { dateStyle: 'medium', timeZone: businessZone() })}</td>
-              {canManage && (
-                <td>
-                  <button type="button" /* busy-exempt: opens the confirmation */ className="btn-ghost btn-sm" disabled={busy} onClick={() => onRemove(i)} aria-label={`Lift the opt-out for ${i.recipient_masked ?? 'this member'}`}>
-                    Lift
-                  </button>
-                </td>
-              )}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <ul className="set-list" aria-label="People and numbers that are not to be texted">
+      {items.map((i) => (
+        <li key={i.id} className="set-line">
+          <span>
+            <strong>{i.recipient_masked ? <Highlight text={i.recipient_masked} term={term} /> : (KIND_WORDS[i.kind] ?? i.kind)}</strong>
+            <br />
+            <span className="hint">
+              {i.member_id && (i.recipient_masked ? 'A member. ' : 'Any number of theirs. ')}
+              {SCOPE_WORDS[i.scope] ?? i.scope}, since {showDate(businessToday(new Date(i.created_at)))}
+            </span>
+            {i.member_id && openMembers && (
+              <>
+                <br />
+                <Link to="/staff/lending/members/$memberId/savings" params={{ memberId: i.member_id }}>Open the member</Link>
+              </>
+            )}
+          </span>
+          {canManage && (
+            <button type="button" /* busy-exempt: opens the confirmation */ className="btn-ghost btn-sm" disabled={busy} onClick={() => onRemove(i)} aria-label={`Allow again: ${i.recipient_masked ?? 'this member'}`}>
+              Allow again
+            </button>
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -108,11 +96,9 @@ function AddNumber({ onAdded, primary = true }: { onAdded: () => void; primary?:
   return (
     <form
       aria-label="Add a number"
-      data-tour="sms-optouts-add"
-      className="rt-card form-stack"
+      className="form-stack"
       onSubmit={(e) => { e.preventDefault(); if (phone.trim() !== '' && !add.isPending) add.mutate(); }}
     >
-      <h2>Add a number</h2>
       <label htmlFor="sms-oo-phone">Phone number</label>
       <input id="sms-oo-phone" inputMode="tel" autoComplete="off" value={phone} onChange={(e) => { setPhone(e.target.value); add.reset(); }} aria-invalid={error !== null} />
       {error && !error.fields.reason && <p role="alert" className="field-error">{error.fields.phone ?? error.message}</p>}
@@ -121,7 +107,7 @@ function AddNumber({ onAdded, primary = true }: { onAdded: () => void; primary?:
         <option value="all">{SCOPE_WORDS.all}</option>
         <option value="reminders">{SCOPE_WORDS.reminders}</option>
       </select>
-      <label htmlFor="sms-oo-reason">Why (only to make a number's block narrower)</label>
+      <label htmlFor="sms-oo-reason">Why (only when you stop less than before)</label>
       <input id="sms-oo-reason" autoComplete="off" maxLength={200} value={reason} onChange={(e) => { setReason(e.target.value); add.reset(); }} aria-invalid={error !== null && error.fields.reason !== undefined} />
       <p className="field-hint">Needed only when the number is already stopped for every message and you choose reminders only. Words about why, not names or numbers.</p>
       {error?.fields.reason && <p role="alert" className="field-error">{error.fields.reason}</p>}
@@ -158,11 +144,9 @@ function PasteList({ onAdded, onChecked }: { onAdded: () => void; onChecked?: (r
   return (
     <form
       aria-label="Paste a list of numbers"
-      data-tour="sms-optouts-paste"
-      className="rt-card form-stack"
+      className="form-stack"
       onSubmit={(e) => { e.preventDefault(); if (text.trim() !== '' && !run.isPending) run.mutate(true); }}
     >
-      <h2>Paste a list of numbers</h2>
       <label htmlFor="sms-oo-paste">Numbers, one on each line (or separated by commas)</label>
       <textarea id="sms-oo-paste" rows={5} value={text} onChange={(e) => { setText(e.target.value); setChecked(null); run.reset(); }} />
       <p className="field-hint">Up to 2000 at a time. Each is read as a Uganda mobile number; a number we cannot read without guessing is left out and listed by its place in the list. A number already on the list is never made less strict.</p>
@@ -222,24 +206,29 @@ export function OptOutsScreen() {
     onError: refresh,
     meta: { success: (_: unknown, v: { item: SmsOptOut }) => `${v.item.recipient_masked ?? 'The number'} taken off the list and gets texts again` },
   });
-  if (!allowed) return <NoAccess what="the opt-out list" />;
+  if (!allowed) return <NoAccess what="the numbers that get no texts" />;
   const canManage = mayManageSettings(me);
+  const lender = lends(me.modules);
   const items = (pages.data?.pages ?? []).flatMap((p) => p.items);
   const fetching = pages.isPlaceholderData || (pages.isFetching && !pages.isFetchingNextPage);
 
   return (
-    <div className="stack">
+    <div className="stack settings-page">
       <p>
-        These people and numbers get no text message of the kind chosen. Staff can also stop messages to one member on the member's own page. Numbers are shown masked and are not kept.
+        These numbers get no texts.{lender && ' You can also stop texts to one member on the page of that member.'} We hide most of each number and do not keep it.
       </p>
       <form role="search" className="ln-search" data-tour="sms-optouts-search" onSubmit={(e) => { e.preventDefault(); search.flush(); }}>
         <SearchBox id="sms-oo-q" label="Find a number by its last digits" search={search} fetching={fetching} count={pages.data ? items.length : undefined} more={pages.hasNextPage} hint="For example 0601" />
-        <label htmlFor="sms-oo-kind">Who</label>
-        <select id="sms-oo-kind" value={kind} onChange={(e) => setKind(e.target.value)}>
-          <option value="">Members and numbers</option>
-          <option value="member">Members</option>
-          <option value="number">Numbers</option>
-        </select>
+        {lender && (
+          <>
+            <label htmlFor="sms-oo-kind">Who</label>
+            <select id="sms-oo-kind" value={kind} onChange={(e) => setKind(e.target.value)}>
+              <option value="">Members and numbers</option>
+              <option value="member">Members</option>
+              <option value="number">Numbers</option>
+            </select>
+          </>
+        )}
         <label htmlFor="sms-oo-filter-scope">Stops</label>
         <select id="sms-oo-filter-scope" value={scope} onChange={(e) => setScope(e.target.value)}>
           <option value="">Anything</option>
@@ -273,11 +262,15 @@ export function OptOutsScreen() {
         </button>
       )}
       {canManage && (
-        <>
+        <FoldedRows label="Stop texts to a number">
           {/* One brand button at a time (rule 3, issue #798): once a pasted list is checked, its Add is the primary. */}
-          <AddNumber onAdded={() => void refresh()} primary={!pasteChecked} />
-          <PasteList onAdded={() => void refresh()} onChecked={setPasteChecked} />
-        </>
+          <FoldedRow label="Add a number" tour="sms-optouts-add">
+            <AddNumber onAdded={() => void refresh()} primary={!pasteChecked} />
+          </FoldedRow>
+          <FoldedRow label="Paste a list of numbers" tour="sms-optouts-paste">
+            <PasteList onAdded={() => void refresh()} onChecked={setPasteChecked} />
+          </FoldedRow>
+        </FoldedRows>
       )}
     </div>
   );

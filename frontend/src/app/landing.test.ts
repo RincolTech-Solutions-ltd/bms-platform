@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { landingCopy } from './landing';
 
 // #99: the landing page follows the tenant's enabled modules, read from GET /api/v1/branding. A
-// retail only tenant is never promised members or loans and gets no Member portal button.
+// retail only tenant is never promised members or loans and gets no link to the member area.
 
 const text = (modules: string[]) => {
   const copy = landingCopy(modules);
@@ -10,7 +10,7 @@ const text = (modules: string[]) => {
 };
 
 describe('landing copy by enabled modules (#99)', () => {
-  it('retail only: sales and stock, no members, no loans, no Member portal', () => {
+  it('retail only: sales and stock, no members, no loans, no member area', () => {
     const copy = landingCopy(['retail']);
     expect(copy.lead).toBe('Sales and stock for your business, in one place.');
     expect(copy.memberPortal).toBe(false);
@@ -18,7 +18,7 @@ describe('landing copy by enabled modules (#99)', () => {
     expect(text(['retail'])).not.toMatch(/member|loan|savings/);
   });
 
-  it('lending only: members and loans, the Members card and the Member portal', () => {
+  it('lending only: members and loans, the Members card and the way to the member area', () => {
     const copy = landingCopy(['lending']);
     expect(copy.lead).toBe('Members and loans for your business, in one place.');
     expect(copy.memberPortal).toBe(true);
@@ -26,7 +26,7 @@ describe('landing copy by enabled modules (#99)', () => {
     expect(text(['lending'])).not.toMatch(/sales|stock/);
   });
 
-  it('both: both module cards and the Member portal', () => {
+  it('both: both module cards and the way to the member area', () => {
     const copy = landingCopy(['lending', 'retail']);
     expect(copy.lead).toBe('Sales, stock, members and loans for your business, in one place.');
     expect(copy.memberPortal).toBe(true);

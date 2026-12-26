@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import {
   SmsError,
   sms,
@@ -14,22 +14,25 @@ import { useUnsavedWork } from '../../../app/unsaved-work';
 import { formatMinor } from '../../../components/money';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { useStaff } from '../context';
-import { mayManageWording, mayReadNotifications } from './state';
-import { NoAccess } from '../../../app/ui/EmptyState';
+import { groupMessages, mayManageWording, mayReadNotifications } from './state';
+import { EmptyState, NoAccess } from '../../../app/ui/EmptyState';
+import { FoldedRow, FoldedRows } from '../../../app/ui/FoldedRow';
 import { Hint } from '../../../app/ui/Hint';
 import { Amounts } from '../../../components/Amounts';
 
+// Each kind of message is one row that says whose words it uses and opens in place (issue #1515, ADR-238), in groups; a business sees only
+// the messages of the modules it has on.
 // SMS wording (extras slice B3, issue #218; ADR-036 decision 9): the tenant's own words for each event, built from a short
 // list of placeholders and nothing else (no conditions, no code), with a preview made with fabricated data as you type, the
 // encoding and the number of text messages it takes, a cost estimate from the business's own history, and a test message that
 // only ever reaches the test sink or a listed test number. Everything shown is plain text: a business name with markup or
 // another script is shown as it is, never as markup.
 
-/** The encoding in words. UCS-2 holds fewer letters per message: one letter outside the SMS alphabet switches the whole text. */
+/** The encoding in plain words. UCS-2 holds fewer letters per message: one letter outside the SMS alphabet switches the whole text. */
 export function encodingWords(encoding: string): string {
   return encoding === 'ucs2'
-    ? 'Unicode (UCS-2): shorter parts, because it holds letters outside the SMS alphabet'
-    : 'Standard SMS alphabet (GSM 7)';
+    ? 'It has a special letter or sign, so fewer letters fit in each text message'
+    : 'Ordinary letters only, so the most fit in each text message';
 }
 
 export const messages = (n: number): string => (n === 1 ? '1 text message' : `${n} text messages`);
@@ -48,7 +51,7 @@ export function estimateWords(m: Pick<SmsMeasure, 'estimated_cost_minor' | 'curr
 
 export function MeasureView({ measure }: { measure: SmsMeasure }) {
   return (
-    <ul className="stack" aria-label="How it is sent">
+    <ul className="set-list stack" aria-label="How it is sent">
       <li>{encodingWords(measure.encoding)}</li>
       <li>
         {measure.units} characters: {messages(measure.segments)}
@@ -65,9 +68,9 @@ const REASONS: Record<string, string | undefined> = {
   channel_off: 'SMS is switched off on this system, so nothing was sent.',
   live_mode_preview_only:
     'This system sends real messages, so test messages are not sent from here. The preview above is the test.',
-  operator_sms_off: 'The platform has switched SMS off, so nothing was sent.',
+  operator_sms_off: 'Rincol Tech has switched SMS off, so nothing was sent.',
   tenant_sms_off: 'SMS is switched off for your business, so nothing was sent.',
-  blocked_optout: 'That number is on the opt-out list, so nothing was sent.',
+  blocked_optout: 'That number is on the list of numbers that get no texts, so nothing was sent.',
   cap_reached: 'A daily or monthly limit has been reached, so nothing was sent.',
 };
 
@@ -75,7 +78,7 @@ const REASONS: Record<string, string | undefined> = {
 export function testWords(result: Pick<SmsTestResult, 'outcome' | 'reason' | 'recipient_masked'>): string {
   switch (result.outcome) {
     case 'sunk':
-      return `Recorded by the test sink for ${result.recipient_masked}. Nothing left the platform.`;
+      return `Recorded as a test for ${result.recipient_masked}. Nothing was sent.`;
     case 'sent':
       return `Sent to ${result.recipient_masked}, a listed test number.`;
     default:
@@ -93,18 +96,17 @@ function useDebounced<T>(value: T, ms: number): T {
 }
 
 function Placeholders({ list, disabled, onInsert }: { list: SmsPlaceholder[]; disabled: boolean; onInsert: (name: string) => void }) {
+  const id = useId();
   return (
     <div className="stack">
-      <p className="field-hint">Put a placeholder in your words and it is filled in for each message:</p>
-      <ul className="stack" aria-label="Placeholders">
+      <p className="field-hint">Tap one to put it in your words. It is filled in for each message:</p>
+      <ul className="set-list stack sms-parts" aria-label="What is filled in">
         {list.map((p) => (
           <li key={p.name} className="cluster">
-            <button type="button" className="btn-ghost btn-sm" disabled={disabled} onClick={() => onInsert(p.name)} aria-label={`Insert {${p.name}}`}>
-              {`{${p.name}}`}
+            <button type="button" className="btn-ghost btn-sm" disabled={disabled} aria-describedby={`${id}-${p.name}`} onClick={() => onInsert(p.name)}>
+              {p.description}
             </button>
-            <span className="hint">
-              {p.description}, for example {p.sample}
-            </span>
+            <span className="hint" id={`${id}-${p.name}`}>{`Goes in as {${p.name}}. For example ${p.sample}`}</span>
           </li>
         ))}
       </ul>
@@ -131,7 +133,7 @@ function TestMessage({ eventKey, text, canSend }: { eventKey: string; text: stri
     >
       <h3>Try it on a phone</h3>
       <p className="field-hint">
-        A test message starts with TEST and uses made-up figures. It only ever reaches the test sink or a number on the system's test list, never a member's phone.
+        A test message starts with TEST and uses made up figures. It only ever reaches a number on the test list, never a customer's phone.
       </p>
       <label htmlFor={`sms-test-${eventKey}`}>Phone number</label>
       <input id={`sms-test-${eventKey}`} inputMode="tel" autoComplete="off" value={to} onChange={(e) => { setTo(e.target.value); send.reset(); }} />
@@ -154,17 +156,20 @@ export function TemplateEditor({ template, canManage, onNotice, tour = false }: 
   const area = useRef<HTMLTextAreaElement>(null);
   const settled = useDebounced(text, SEARCH_DELAY_MS);
   const version = template.override?.version ?? 0;
+  const dirty = text !== saved;
 
   const preview = useQuery({
     queryKey: ['sms', 'preview', template.event_key, settled],
     queryFn: ({ signal }) => sms.previewTemplate(template.event_key, settled, signal),
     placeholderData: keepPreviousData,
-    enabled: canManage,
+    // The saved words were measured with the list, so nothing is asked for a message nobody has changed (issue #1515).
+    enabled: canManage && settled !== saved,
     retry: false,
   });
-  // Read-only viewers see the saved wording as the list measured it.
-  const shown = canManage ? preview.data : { text: template.sample_text, measure: template.measure, note: template.note };
-  const previewError = preview.error instanceof SmsError ? (preview.error.fields.text ?? preview.error.message) : null;
+  const failed = dirty && preview.isError;
+  // A preview that failed shows nothing: the saved message and its cost are not those of the new words.
+  const shown = failed ? null : (dirty && preview.data) || { text: template.sample_text, measure: template.measure, note: template.note };
+  const previewError = failed && preview.error instanceof SmsError ? (preview.error.fields.text ?? preview.error.message) : null;
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['sms', 'templates'] });
   const save = useMutation({
@@ -177,10 +182,9 @@ export function TemplateEditor({ template, canManage, onNotice, tour = false }: 
     mutationFn: () => sms.revertTemplate(template.event_key, version),
     onSuccess: () => { onNotice(null); return refresh(); },
     onError: (error) => { if (error instanceof SmsError && error.code === 'version_conflict') onNotice(error.message); return refresh(); },
-    meta: { success: `Default wording of ${template.title ?? 'the message'} restored` },
+    meta: { success: `Usual wording of ${template.title ?? 'the message'} restored` },
   });
   const saveError = save.error instanceof SmsError ? save.error : null;
-  const dirty = text !== saved;
   useUnsavedWork(dirty);
   const insert = (name: string) => {
     const el = area.current;
@@ -195,16 +199,12 @@ export function TemplateEditor({ template, canManage, onNotice, tour = false }: 
   };
 
   return (
-    <section className="rt-card stack" aria-labelledby={`sms-w-${template.event_key}`}>
-      <h2 id={`sms-w-${template.event_key}`}>{template.title}</h2>
-      <p>
-        {template.override ? <span className="badge badge-info">Your own words</span> : <span className="badge">Default words</span>}
-      </p>
+    <FoldedRow label={template.title} value={dirty ? 'Not saved yet' : template.override ? 'Your own words' : 'Usual words'} forced={saveError !== null || failed} tour={tour ? 'sms-wording-message' : undefined}>
+    <div className="stack">
       <label htmlFor={`sms-text-${template.event_key}`}>Message</label>
       <textarea
         id={`sms-text-${template.event_key}`}
         ref={area}
-        data-tour={tour ? 'sms-wording-message' : undefined}
         rows={4}
         value={text}
         maxLength={template.max_chars}
@@ -219,10 +219,16 @@ export function TemplateEditor({ template, canManage, onNotice, tour = false }: 
       {previewError && <p role="alert" className="field-error">{previewError}</p>}
       {canManage && <Placeholders list={template.placeholders} disabled={false} onInsert={insert} />}
 
+      {failed && previewError === null && (
+        <div role="alert" className="alert alert-warning stack">
+          <p>The preview of your new words could not be made. Check the internet and try again.</p>
+          <BusyButton type="button" className="btn-sm" busy={preview.isFetching} onClick={() => void preview.refetch()}>Try again</BusyButton>
+        </div>
+      )}
       {shown && (
         <div className="stack" aria-label="Preview" data-testid={`sms-preview-${template.event_key}`}>
           <h3>Preview</h3>
-          <p className="field-hint">Made with sample figures and your business name.</p>
+          <p className="field-hint">Made with made up figures and your business name.</p>
           <p className="rt-card pre-line wrap-anywhere" data-testid="sms-preview-text">{shown.text}</p>
           {shown.note && <p role="note" className="alert alert-warning">{shown.note}</p>}
           <MeasureView measure={shown.measure} />
@@ -233,7 +239,7 @@ export function TemplateEditor({ template, canManage, onNotice, tour = false }: 
       {revert.error instanceof Error && <p role="alert" className="field-error">{revert.error.message}</p>}
       {canManage && (
         <p className="cluster">
-          <BusyButton type="button" className="rt-primary" data-tour={tour ? 'sms-wording-save' : undefined} busy={save.isPending} disabled={!dirty || previewError !== null} onClick={() => save.mutate()}>
+          <BusyButton type="button" className="rt-primary" busy={save.isPending} disabled={!dirty || previewError !== null} onClick={() => save.mutate()}>
             Save my words
           </BusyButton>
           {dirty && (
@@ -243,13 +249,13 @@ export function TemplateEditor({ template, canManage, onNotice, tour = false }: 
           )}
           {template.override && !reverting && (
             <button type="button" className="btn-ghost" onClick={() => setReverting(true)}>
-              Go back to the default words
+              Go back to the usual words
             </button>
           )}
           {template.override && reverting && (
             <>
               <BusyButton type="button" className="btn-ghost" busy={revert.isPending} onClick={() => revert.mutate()}>
-                Yes, use the default words
+                Yes, use the usual words
               </BusyButton>
               <button type="button" className="btn-ghost" onClick={() => setReverting(false)}>
                 Keep my words
@@ -259,7 +265,8 @@ export function TemplateEditor({ template, canManage, onNotice, tour = false }: 
         </p>
       )}
       <TestMessage eventKey={template.event_key} text={text} canSend={canManage} />
-    </section>
+    </div>
+    </FoldedRow>
   );
 }
 
@@ -274,16 +281,25 @@ export function WordingScreen() {
     return <p role="alert" className="alert alert-danger">{list.error instanceof Error ? list.error.message : 'Could not load the wording.'}</p>;
   }
   const canManage = mayManageWording(me);
+  const groups = groupMessages(list.data, me.modules);
   return (
     <div className="stack" data-tour="sms-wording">
       <p>
-        Choose the words each text message uses. Without your own words, the default is sent. Placeholders such as <code>{'{amount}'}</code> are filled in for each message.
+        Tap a message to read it or to write it in your own words.
       </p>
       {notice && <p role="alert" className="alert alert-warning">{notice}</p>}
       {!canManage && <Hint full>You can look at the wording. Only a business administrator can change it.</Hint>}
-      {list.data.map((t, i) => (
-        // Keyed by the saved version, so a fresh read after a save or someone else's change starts from what is saved.
-        <TemplateEditor key={`${t.event_key}:${t.override?.version ?? 0}`} template={t} canManage={canManage} onNotice={setNotice} tour={i === 0} />
+      {groups.length === 0 && <EmptyState text="Your business sends no text messages of its own to customers, so there are no words to change." />}
+      {groups.map((g) => (
+        <section key={g.title} aria-label={g.title}>
+          <h2>{g.title}</h2>
+          <FoldedRows label={g.title}>
+            {g.items.map((t) => (
+              // Keyed by the saved version, so a fresh read after a save or someone else's change starts from what is saved.
+              <TemplateEditor key={`${t.event_key}:${t.override?.version ?? 0}`} template={t} canManage={canManage} onNotice={setNotice} tour={t === groups[0]?.items[0]} />
+            ))}
+          </FoldedRows>
+        </section>
       ))}
     </div>
   );

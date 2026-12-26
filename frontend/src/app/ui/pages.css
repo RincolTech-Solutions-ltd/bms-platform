@@ -77,6 +77,13 @@
   list-style: none;
 }
 
+/* In a centred card the button is in the middle too, not at the end as in a form (issue #1515). */
+@media (min-width: 1024px) {
+  .landing-actions .btn-block.btn-block {
+    margin-inline: auto;
+  }
+}
+
 /* Two short reasons to trust the page, under the buttons. */
 .landing-trust {
   display: flex;
@@ -157,9 +164,22 @@
   margin-bottom: var(--space-5);
 }
 
-/* The small drawing at the top of the sign-in family (#106). */
+/* The other ways on under the button, each a whole line to tap (issue #1515). */
+.auth-links {
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.auth-links a {
+  display: flex;
+  align-items: center;
+  min-height: var(--tap);
+}
+
+/* The small drawing at the top of the sign-in family (#106); on a phone the first box and the button come first (issue #1515). */
 .auth-art {
-  display: block;
+  display: none;
   width: 112px;
   margin: 0 0 var(--space-3);
 }
@@ -189,6 +209,10 @@
 }
 
 @media (min-width: 480px) {
+  .auth-art {
+    display: block;
+  }
+
   .auth-card {
     margin-top: var(--space-6);
     padding: var(--space-6);
@@ -330,10 +354,6 @@
 }
 
 /* Portal placeholders: a title card and a grid of what is coming. */
-.portal-intro {
-  margin-bottom: var(--space-5);
-}
-
 .feature-card {
   display: grid;
   gap: var(--space-2);
@@ -624,4 +644,14 @@
 .public-videos {
   display: grid;
   gap: var(--space-5);
+}
+
+/* A line of words after the form of a page before sign in stands clear of its button (issue #1515). */
+.auth-more {
+  margin-top: var(--space-5);
+}
+
+.auth-card summary {
+  padding-block: var(--space-3);
+  min-height: var(--tap);
 }
