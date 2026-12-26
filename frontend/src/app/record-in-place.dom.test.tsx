@@ -15,6 +15,7 @@ import { ControlsPage } from '../areas/staff/retail/controls';
 import { CreditRoute } from '../areas/staff/retail/sales';
 import { WaitingCounts } from '../areas/staff/retail/stocktake-waiting';
 import { Route as MovesRoute } from '../areas/staff/retail/transfers';
+import { Route as WithdrawalsRoute } from '../areas/staff/retail/withdrawals';
 import { OfflineProvider } from '../offline/offline-context';
 import { testOffline } from '../offline/test-kit';
 import { openRecord } from '../test-utils/record-page';
@@ -81,13 +82,27 @@ it('a payment typed for one sale opened from Controls is not on another one', as
 
 it('the Void of one advance, with its reason, is not open on another', async () => {
   const show = await openHere('/staff/retail/advances', AdvancesRoute.options.component, 'advance');
-  await screen.findByText('ADV-a');
-  fireEvent.click(await screen.findByRole('button', { name: 'Void' }));
+  await screen.findAllByText('ADV-a');
+  fireEvent.click(await screen.findByRole('button', { name: /^Void this advance/ }));
   fireEvent.change(await screen.findByLabelText(/^Why is this advance being voided/), { target: { value: 'Typed for the first' } });
   show('b');
-  expect(await screen.findByText('ADV-b')).toBeTruthy();
+  expect((await screen.findAllByText('ADV-b')).length).toBeGreaterThan(0);
   expect(screen.queryByDisplayValue('Typed for the first')).toBeNull();
-  expect(screen.getByRole('button', { name: 'Void' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: /^Void this advance/ }).getAttribute('aria-expanded')).toBe('false');
+});
+
+it('the Void of one cash record, with its reason, is not open on another', async () => {
+  const row = (id: string) => ({ id, branch_id: branch, business_date: today, amount_minor: 4000, purpose: `Test purpose ${id}` });
+  vi.spyOn(retail, 'listWithdrawals').mockResolvedValue([row('a'), row('b')] as never);
+  const show = await openHere('/staff/retail/withdrawals', WithdrawalsRoute.options.component, 'record');
+  const record = async (id: string) => within(await screen.findByTestId('cash-record')).findAllByText(new RegExp(`Test purpose ${id}`));
+  await record('a');
+  fireEvent.click(await screen.findByRole('button', { name: /^Void this withdrawal/ }));
+  fireEvent.change(await screen.findByLabelText(/^Why is this withdrawal being voided/), { target: { value: 'Typed for the first' } });
+  show('b');
+  await record('b');
+  expect(screen.queryByDisplayValue('Typed for the first')).toBeNull();
+  expect(screen.getByRole('button', { name: /^Void this withdrawal/ }).getAttribute('aria-expanded')).toBe('false');
 });
 
 it('the reason to undo one stock move is not on another', async () => {

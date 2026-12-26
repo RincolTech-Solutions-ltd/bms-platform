@@ -131,6 +131,9 @@ export function AcceptInvitation({ token, initial = { kind: 'password' } }: { to
         <StatusPanel tone="error" title="This invitation link is not complete.">
           Open the link from your invitation message again, or ask your administrator for a new one.
         </StatusPanel>
+        <ul className="auth-links">
+          <li><Link to="/sign-in">I have a password already: sign in</Link></li>
+        </ul>
       </main>
     );
   }

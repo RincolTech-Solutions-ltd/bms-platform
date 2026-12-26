@@ -3054,3 +3054,17 @@ lead widened it the same day: no page cluttered, a report is a report. Now:
 - **Totals.** Customers who owe and Customer accounts say the shops after each amount ("Owes UGX 1,000, all shops."); a customer opened in
   Credit sales says the shop chosen at the top.
 - Tour `page-customer-payment`. Pages `page-account`, `page-buyers`, `page-credit-sales` and `page-credit-collector` say Record payment.
+
+## Set-up, messages, notifications and the pages before sign in (issue #1515, ADR-238)
+
+- **Business set-up.** Rows: Business name, Logo, Theme colour and Receipt footer say what is set and open in place; then the short link, Your staff
+  (the switches), Shop locations and the plan; then Dates (Go-live date for a lender, End of the financial year); then Your data. The other pages
+  are rows in four groups. Undo and Save stand at the bottom only while something is typed; a switch, the logo and a date save at once.
+- **Text messages.** Settings: the switch with its notice as before, the sender name, then Sending hours and Limits as rows. Wording: one row for each
+  message, in groups, saying Usual words, Your own words or Not saved yet; a preview is asked only after typing. A shop is shown no message
+  about loans, savings or investments. No texts to: each number is a row with Allow again; Add a number and Paste a list are rows under it.
+- **Notifications.** First the switch of this device, then Your devices, Install the app and Appearance.
+- **Before sign in.** Rule 71. Sign in, forgot, reset, invitation and find sign-in keep their steps and rules; their links are rows of 48px.
+- **Tours.** `page-notifications` v4, `page-setup` v3, `page-sms-settings` v2, `page-sms-wording` v2 and `page-sms-opt-outs` v2.
+- Tests: `setup.dom.test.tsx`, `sms.dom.test.tsx`, `state.test.ts`, `notifications.dom.test.tsx`, `app/public-pages.dom.test.tsx`,
+  `layout/settings-pages.layout.test.ts`, `layout/public-pages.layout.test.ts`.

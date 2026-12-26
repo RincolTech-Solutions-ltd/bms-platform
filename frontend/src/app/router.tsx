@@ -2,6 +2,7 @@ import { Outlet, createRootRoute, createRoute, createRouter, useRouterState } fr
 import { recordOf } from './record-pages';
 import { PLATFORM_BRAND, useShellBrand } from './branding';
 import { Landing } from './landing';
+import { NotFound } from './not-found';
 import { RefreshButton } from './refresh-button';
 import { Shell } from './shell';
 import { RouteError, screenFile } from './stale-app';
@@ -379,7 +380,7 @@ const smsSettingsRoute = createRoute({ getParentRoute: () => staffSmsRoute, path
 const smsWordingRoute = createRoute({ getParentRoute: () => staffSmsRoute, path: '/wording', staticData: { crumb: 'Wording' } }).lazy(() =>
   screenFile(import('../areas/staff/sms/wording')).then((m) => m.Route),
 );
-const smsOptOutsRoute = createRoute({ getParentRoute: () => staffSmsRoute, path: '/opt-outs', staticData: { crumb: 'Opt-outs' } }).lazy(() =>
+const smsOptOutsRoute = createRoute({ getParentRoute: () => staffSmsRoute, path: '/opt-outs', staticData: { crumb: 'No texts to' } }).lazy(() =>
   screenFile(import('../areas/staff/sms/opt-outs')).then((m) => m.Route),
 );
 const lendingLoanRoute = createRoute({ getParentRoute: () => staffLendingRoute, path: '/loans/$loanId', staticData: { crumb: 'Loan' } }).lazy(() =>
@@ -693,6 +694,8 @@ export const router = createRouter({
   defaultErrorComponent: RouteError,
   // Another record is another page, so no form stays open over it (ADR-239).
   defaultRemountDeps: recordOf,
+  // An address with no page (issue #1515): plain words and a way back, inside the staff area under its own bar and menu.
+  defaultNotFoundComponent: NotFound,
 });
 
 declare module '@tanstack/react-router' {

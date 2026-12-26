@@ -146,6 +146,9 @@ export function ResetPassword({ token, initial = { kind: 'password' } }: { token
         >
           Open the link from your email again, or ask for a new one. An administrator can also give you a link.
         </StatusPanel>
+        <ul className="auth-links">
+          <li><Link to="/sign-in">Back to sign-in</Link></li>
+        </ul>
       </main>
     );
   }

@@ -139,7 +139,7 @@ describe('one name for each page', () => {
     // Titles that name a step or a record of the page and not the page itself.
     const steps = new Set(['Sign off the import', 'Change an expense']);
     // Named after what they open (an article), sections of Text messages, whose title its layout draws, or the greeting of Home.
-    const untitled = new Set(['help/page.tsx Answer', 'sms/wording.tsx Wording', 'sms/opt-outs.tsx Opt-outs', 'sms/settings.tsx Text messages', 'staff/home.tsx Home', 'staff/route.tsx Home']);
+    const untitled = new Set(['help/page.tsx Answer', 'sms/wording.tsx Wording', 'sms/opt-outs.tsx No texts to', 'sms/settings.tsx Text messages', 'staff/home.tsx Home', 'staff/route.tsx Home']);
     const crumbs = new Map<string, Set<string>>();
     for (const { file, crumb } of routeFiles(/import\('\.\.\/(areas\/staff\/[^']+)'\)/)) if (crumb) crumbs.set(file, (crumbs.get(file) ?? new Set()).add(crumb));
     expect(crumbs.size).toBeGreaterThan(90);

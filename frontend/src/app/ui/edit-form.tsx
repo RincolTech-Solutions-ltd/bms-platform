@@ -138,18 +138,22 @@ export function useEditForm<T extends Versioned>(first: T | null = null) {
 
 export type EditForm<T extends Versioned> = ReturnType<typeof useEditForm<T>>;
 
-/** Over a form whose save was refused: someone else changed the record, nothing was saved, and what the person had put in. */
-export function ChangedMeanwhile({ name, refused }: { name: string; refused: Refused | null }) {
+/**
+ * Over a form whose save was refused: someone else changed the record, nothing was saved, and what the person had put in. `beside` for a page
+ * whose Save is far from its fields: the notice stands above the bar and is brought into view. `leave` is the word on the button that leaves.
+ */
+export function ChangedMeanwhile({ name, refused, beside = false, leave = 'Cancel' }: { name: string; refused: Refused | null; beside?: boolean; leave?: string }) {
   if (!refused) return null;
-  return (
-    <div role="alert" className="alert alert-warning">
+  const words = (
+    <>
       <p>{`Someone else changed ${name} while this form was open, so nothing was saved.`}</p>
       {refused.fresh
         ? <p><Amounts>{`The form now shows what they saved. You had chosen: ${refused.yours}. Put it in again if it is still right, then Save.`}</Amounts></p>
         : <p>What they saved could not be read. Check the internet, then tap Save again.</p>}
-      {refused.unchanged && <p><strong>Nothing is saved yet.</strong> Put your change in again and Save, or tap Cancel.</p>}
-    </div>
+      {refused.unchanged && <p><strong>Nothing is saved yet.</strong> Put your change in again and Save, or tap {leave}.</p>}
+    </>
   );
+  return beside ? <BesideSave>{words}</BesideSave> : <div role="alert" className="alert alert-warning">{words}</div>;
 }
 
 /** The parts of `yours` that apply, in one line. */

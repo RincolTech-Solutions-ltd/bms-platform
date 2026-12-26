@@ -831,7 +831,7 @@ export const creditSalesPage: Tour = {
 
 export const setupPage: Tour = {
   id: 'page-setup',
-  version: 2,
+  version: 3,
   audience: isTenantAdmin,
   autoStart: false,
   page: '/staff/setup',
@@ -846,9 +846,8 @@ export const setupPage: Tour = {
     },
     {
       id: 'save',
-      target: 'setup-save',
       title: 'Save',
-      body: 'Tap Save when you are happy. The logo saves as soon as you upload it.',
+      body: 'Change the name, the colour or the receipt footer and Save shows at the bottom. The logo and the switches save at once.',
     },
   ],
 };
@@ -1160,23 +1159,12 @@ export const usersPage: Tour = {
 export const notificationsPage: Tour = {
   id: 'page-notifications',
   // Version 3 adds the Appearance step (issue #452), so whoever finished version 2 sees it once.
-  version: 3,
+  // Version 4 starts with the switch, which now comes first on the page (issue #1515).
+  version: 4,
   audience: () => true,
   autoStart: false,
   page: '/staff/notifications',
   steps: [
-    {
-      id: 'install',
-      target: 'install-app',
-      title: 'Install the app',
-      body: 'Add BMS to your home screen or app list. On an iPhone or iPad use Safari: tap Share, then Add to Home Screen. If you cannot see them, try ⋯ or View More.',
-    },
-    {
-      id: 'appearance',
-      target: 'appearance',
-      title: 'How BMS looks',
-      body: 'Choose Light, Dark or Same as my phone. It changes only this device, like the button at the top right.',
-    },
     {
       id: 'toggle',
       target: 'notifications-toggle',
@@ -1189,6 +1177,18 @@ export const notificationsPage: Tour = {
       optional: true,
       title: 'Your devices',
       body: 'Each device that tells you things is listed here. Remove one you no longer use.',
+    },
+    {
+      id: 'install',
+      target: 'install-app',
+      title: 'Install the app',
+      body: 'Add BMS to your home screen or app list. On an iPhone or iPad use Safari: tap Share, then Add to Home Screen. If you cannot see them, try ⋯ or View More.',
+    },
+    {
+      id: 'appearance',
+      target: 'appearance',
+      title: 'How BMS looks',
+      body: 'Choose Light, Dark or Same as my phone. It changes only this device, like the button at the top right.',
     },
     {
       // Issue #412: the turn-on card shows in the staff area of the installed app, not on this page, so this step points at nothing.

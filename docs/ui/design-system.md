@@ -292,8 +292,7 @@ means tablets should have the tabs too waits for the owner's sign-off (#544), an
   `coins`, Investments `investments`, Insights `insights`, Reports `documents`; Business: Reports `reports`, Staff `user`,
   Receive payments `receivePayments`, Text messages `phone`, AI assistant `assistant`, Business set-up `settings`; the foot:
   Notifications `bell`, Help and feedback `help` (a question mark in a circle). The Home cards head the
-  modules with Shop `shop` and Lending `lending` (`STAFF_SECTIONS`). The member portal cards (`member/features.ts`): Balances
-  `coins`, Loan schedule `calendar`, Payments `phone`.
+  modules with Shop `shop` and Lending `lending` (`STAFF_SECTIONS`).
 - **Where it applies:** the staff area and the operator portal (one group, no head, its own foot). The member area has no
   area list and keeps its layout.
 
@@ -443,7 +442,7 @@ the copyright line in `--text-xs`, muted, wrapping on a narrow phone. No new col
   `useMutation<T>(`, destructured ones and local hooks that return one, hands its pending flag to `busy`, and no plain
   button is disabled by a pending state; fixture tests prove it fails both wrong shapes) and `BusyButton.dom.test.tsx`.
 - `npm test` runs `src/areas/staff/menu-icons.test.tsx` (#483): two items of the staff side menu (its full list asserted, with Help and feedback and the module headings), the
-  retail tiles and catalogue tiles (both as their pages draw them), the operator portal or the member portal cards that draw
+  retail tiles and catalogue tiles (both as their pages draw them), or the operator portal that draw
   the same picture fail it, compared by the drawing itself. `home-cards.dom.test.tsx` checks the Home cards draw their side
   menu headings' icons, no two alike, and
   `setup.dom.test.tsx` that the Business set-up page, with everything rendered beside it, draws no picture twice.
