@@ -770,6 +770,14 @@ back to what opened it.
     A record in a list is one row that opens it. What a person does most with an opened record stands right under its amount (Record payment,
     Share receipt); what is done now and then is a folded row at its end (`FoldedRow`), shown only to whoever may do it.
 
+## Stock (issue #1512)
+
+69. A row of stock says how many there are first (ADR-235): the name and the quantity on one line, the prices in one grey line under the
+    name, and under the quantity a word in colour only when the item is low (amber), out of stock or below zero (red). `StockRows`, `RowQty`
+    and `StockTag` (`areas/staff/retail/stock-rows.tsx`) draw it on My stock and Items. What is low or out is the server's answer
+    (`useStockLevels`), never a sum or a comparison made in the browser, and the chips count the same two lists they show. A report with
+    several parts has `CountChips` that show one part, All first; the page keeps the part when the days change.
+
 ## One page for each record (issue #1563)
 
 72. A form opened on one record is never open over another (ADR-239). An id in the path: the router draws the page anew, so it needs no `key`. A

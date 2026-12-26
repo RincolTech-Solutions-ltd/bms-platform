@@ -92,17 +92,20 @@ describe.each(LISTS)('$name', ({ name, params, empty, small }) => {
   });
 });
 
-it('puts each figure of an item under its heading, the category cut before a number is', async () => {
+it('says how many there are of an item at the right, whole, and cuts its category before its price', async () => {
   const page = await open(browser, { width: 360, height: 760 }, 'page=items', {}, 'shop-lists');
-  const heads = await page.locator('.lh-heads .ps-headings > span').evaluateAll((all) => all.map((h) => ({ text: h.textContent, left: h.getBoundingClientRect().left, right: h.getBoundingClientRect().right })));
-  expect(heads.map((h) => h.text)).toEqual(['Category', 'In stock', 'Selling price']);
-  const lines = await page.locator('.ps-line').evaluateAll((all) => all.slice(0, 5).map((l) => [...l.querySelectorAll('.ps-figure')].map((f) => ({ left: f.getBoundingClientRect().left, right: f.getBoundingClientRect().right, tall: f.getBoundingClientRect().height }))));
-  for (const line of lines) {
-    expect(Math.abs((line[0]?.left ?? 0) - (heads[0]?.left ?? 0))).toBeLessThanOrEqual(1);
-    for (const i of [1, 2]) {
-      expect(Math.abs((line[i]?.right ?? 0) - (heads[i]?.right ?? 0))).toBeLessThanOrEqual(1);
-      expect(line[i]?.tall, 'a figure on two lines').toBeLessThanOrEqual(26);
-    }
+  const lines = await page.locator('.stock-row').evaluateAll((all) => all.slice(0, 5).map((l) => {
+    const own = l.getBoundingClientRect();
+    const end = l.querySelector('.list-row-end')?.getBoundingClientRect();
+    const price = l.querySelector('.stock-row-cut > :last-child');
+    const text = l.querySelector('.list-row-text')?.getBoundingClientRect();
+    return { note: price?.getBoundingClientRect().height ?? 99, price: (price?.getBoundingClientRect().right ?? Infinity) - (text?.right ?? 0), gap: (end?.left ?? 0) - (text?.right ?? Infinity), right: (end?.right ?? Infinity) - own.right };
+  }));
+  for (const l of lines) {
+    expect(l.note, 'the price on two lines').toBeLessThanOrEqual(26);
+    expect(l.price, 'the price is cut').toBeLessThanOrEqual(0.5);
+    expect(l.gap, 'the quantity over the words').toBeGreaterThanOrEqual(0);
+    expect(l.right).toBeLessThanOrEqual(0);
   }
   await page.close();
 });

@@ -106,8 +106,8 @@ describe('My stock lists every shop (issue #807)', () => {
   it('shows the selling price as before and no buying price for a role without it', () => {
     show(<StockLines data={[row('L-4', '3.000', '1.000')]} showCost={false} />);
     const line = screen.getByRole('button', { name: /Test Lamp L-4/ });
-    expect(line.textContent).toContain('Selling price');
-    expect(line.textContent).not.toMatch(/buying price/i);
+    expect(line.textContent).toContain('Sell UGX 1,500');
+    expect(line.textContent).not.toMatch(/buy/i);
   });
 
   it('keeps the row\'s own quantity and Negative flag when the list holds no entry for this shop (review of #809)', () => {
@@ -117,7 +117,7 @@ describe('My stock lists every shop (issue #807)', () => {
     fireEvent.click(line);
     expect(screen.queryByTestId('shops-L-8')).toBeNull();
     expect(line.textContent).toContain('-3 pieces');
-    expect(line.textContent).toContain('Stock is below zero');
+    expect(line.textContent).toContain('Below zero');
   });
 
   it('lists every shop on a wide screen too', () => {

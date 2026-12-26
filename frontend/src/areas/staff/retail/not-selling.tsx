@@ -158,6 +158,7 @@ export function SuggestedMinimums({ branchId }: { branchId: string }) {
     queryClient.setQueryData<MinimumSuggestions>(key, (d) => d && { ...d, items: (d.items ?? []).filter((s) => !ids.includes(s.product_id)) });
     // The low count reads the minimums: Home, the badge and the stock lists ask again.
     void queryClient.invalidateQueries({ queryKey: ['retail', 'stock'] });
+    void queryClient.invalidateQueries({ queryKey: ['retail', 'stock-level'] });
     void queryClient.invalidateQueries({ queryKey: ['retail', 'reports'] });
   };
   const accept = useMutation({

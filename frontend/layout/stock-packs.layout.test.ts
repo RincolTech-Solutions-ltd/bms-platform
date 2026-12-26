@@ -19,7 +19,7 @@ afterAll(async () => {
 const WIDTH = 360;
 
 describe.each([1, 2])('Stock in cartons and pieces at 360px, font scale %i', (font) => {
-  // Since issue #1395 an item on a phone is one line, its packs beside or under the name and its pieces under In stock.
+  // Since issue #1395 an item on a phone is one line, its packs under the name and its pieces at the right (issue #1512).
   it.each(['stock', 'all'])('%s fits the phone, the packs, the pieces and each shop inside their line', async (screen) => {
     const page = await browser.newPage({ viewport: { width: WIDTH, height: 900 }, hasTouch: true, isMobile: true });
     await openLayout(page, `layout/stock-packs.html?screen=${screen}&font=${font}`, page.getByText('46 half cartons and 23 pieces'));
@@ -28,7 +28,7 @@ describe.each([1, 2])('Stock in cartons and pieces at 360px, font scale %i', (fo
     const parts = await page.evaluate(() =>
       [...document.querySelectorAll<HTMLElement>('.ps-list > li')].flatMap((item) => {
         const box = item.getBoundingClientRect();
-        return [...item.querySelectorAll<HTMLElement>('.ps-note, .ps-figure > :not(.ps-figure-name), .ps-shops li')].map((e) => ({
+        return [...item.querySelectorAll<HTMLElement>('.ps-note, .list-row-end > *, .ps-shops li')].map((e) => ({
           what: `${e.className} ${e.textContent ?? ''}`, left: e.getBoundingClientRect().left, right: e.getBoundingClientRect().right, item: { left: box.left, right: box.right },
         }));
       }),
