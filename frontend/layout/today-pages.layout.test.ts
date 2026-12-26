@@ -97,6 +97,16 @@ describe.each(['light', 'dark'])('today in the shop, %s', (theme) => {
   });
 });
 
+describe('one day of several shops', () => {
+  it.each([[360, 760, 1], [320, 640, 1.5], [1366, 768, 1]])('says in, out, other changes and expected of them together at %i by %i, text times %f', async (width, height, font) => {
+    const page = await open(width, height, `page=cash&shops=2&font=${font}`);
+    const all = await page.locator('.rt-drill-list > li > .list-row').first().innerText();
+    for (const word of ['In UGX', 'Out UGX', 'Other changes UGX', 'Expected UGX']) expect(all.replace(/\s+/g, ' ')).toContain(word);
+    await checkWhole(page, width);
+    await page.close();
+  });
+});
+
 describe('Home', () => {
   it.each([[390, 844], [360, 760]])('shows today, the quick buttons and the first thing that needs somebody on the first screen at %i by %i', async (width, height) => {
     const page = await open(width, height, 'page=home');

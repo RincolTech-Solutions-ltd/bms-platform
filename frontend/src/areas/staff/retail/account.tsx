@@ -1,4 +1,3 @@
-import { HowPaid, MONEY_WAYS } from '../../../app/ui/HowPaid';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute, getRouteApi } from '@tanstack/react-router';
 import { Fragment, useRef, useState } from 'react';
@@ -9,22 +8,22 @@ import { PageTitle } from '../../../app/ui/PageFrame';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { HeldNote, useClash } from '../../../app/ui/clash';
 import { ChangedByOther, ChangedMeanwhile, alreadyIn, inWords, isStale, useEditForm } from '../../../app/ui/edit-form';
-import { retail, type AccountPayment, type CustomerAccount, type OpenSale, type Statement } from '../../../api/retail';
+import { retail, type AccountPayment, type CustomerAccount, type Statement } from '../../../api/retail';
 import { branchLabel } from '../../../auth/branch';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { SkeletonList } from '../../../components/states';
 import { Covers, useSaysCovers } from '../covers';
 import { asOf } from '../covers-words';
 import { useStaff } from '../context';
-import {
-  MIN_REASON, accountFormOf, accountProblem, accountRequest, allocatableMinor, buildPaymentRequest, defaultStatementRange, settledPayment, splitCountsWhenPaid, kindWords, limitWords, methodWords, oldestFirst,
-  payableSales, paymentProblem, reversalKeys, termsWords, type AccountForm, type ManualRow, type PaymentForm,
-} from './account-state';
-import { usePersistedDraft, newIdempotencyKey } from './idempotency';
-import { KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
+import { MIN_REASON, accountFormOf, accountProblem, accountRequest, defaultStatementRange, kindWords, limitWords, methodWords, reversalKeys, termsWords, type AccountForm } from './account-state';
+import { newIdempotencyKey } from './idempotency';
+import { keptForCustomer } from './kept-payments';
+import { RecordPaymentLink } from './record-payment-link';
+import { SentNotRead, isKept, useEntrySave } from '../../../offline/keep-entry';
+import { keptEntries, notInRead } from '../../../offline/kept-money';
 import { useOutbox } from '../../../offline/offline-context';
 import { keptWords } from '../../../offline/entries';
-import { CREDIT_MANAGE, DOCUMENT_ISSUE, SALE_VOID, branchesWhere, canIssueDocuments, canOpenAccount, holds, holdsAt, sellingBranches } from './permissions';
+import { CREDIT_MANAGE, DOCUMENT_ISSUE, SALE_VOID, canIssueDocuments, canOpenAccount, canPay, holds, holdsAt } from './permissions';
 import { openMadePdf } from './documents-ui';
 import { ContactLinks } from './contact-links';
 import { Problem, changeFailureText, money, reloadIfStale, useToast } from './ui';
@@ -32,16 +31,13 @@ import { showDate } from './maths';
 import { PeriodButton } from '../../../app/ui/ReportHead';
 import { Hint } from '../../../app/ui/Hint';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
-import { EmptyChoice } from '../../../app/ui/EmptyChoice';
 import { ReasonField, reasonToSend, useChangeReasons } from './change-reasons';
 import { Amounts } from '../../../components/Amounts';
-import { DateField } from '../../../app/ui/DateField';
 import { RetailRefused } from '../switched-off';
-import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 
 // One credit buyer's account (customer_accounts capability, ADR-033, issue #196): the limit and the terms, what is owed,
-// payment on account, the payments taken, and the statement. A seller opens it from Credit buyers or Credit control; the
-// limit and terms are set only with retail.credit.manage, a reversal needs retail.sale.void. The server decides every one
+// the payments taken, and the statement; Record payment opens the page that takes one (customer-payment.tsx, issue #1510). A seller
+// opens the account from Customers who owe or Credit control; the limit and terms are set only with retail.credit.manage, a reversal needs retail.sale.void. The server decides every one
 // of them again, and counts what is owed over the caller's branch scope.
 
 /** What the limit and the terms mean, however they are written: "" is none. */
@@ -137,92 +133,11 @@ export function AccountSummary({ account, canManage, busy, error, onSave, onRead
   );
 }
 
-export const blankPayment = (branchId: string, today: string): PaymentForm => ({ branchId, amount: '', method: 'cash', paidOn: today, manual: false, rows: [] });
-
-/**
- * Payment on account: money from the buyer that is not tied to one sale. Oldest sale first unless the cashier chooses the
- * sales; the form shows where the money would go before anything is saved. Imported sales are not offered (they were
- * never posted to the ledger and are paid on their own).
- */
-export function PaymentPanel({ form, open, branches, today, busy, error, onChange, onSubmit }: {
-  form: PaymentForm;
-  open: readonly OpenSale[];
-  branches: { id?: string; name?: string; code?: string }[];
-  today: string;
-  busy?: boolean;
-  error?: unknown;
-  onChange: (form: PaymentForm) => void;
-  onSubmit: () => void;
-}) {
-  const payable = payableSales(open);
-  const todayOnly = splitCountsWhenPaid(form, open);
-  const shown = settledPayment(form, open, today);
-  const problem = paymentProblem(shown, open, today);
-  const amountText = form.amount.trim();
-  const preview = !form.manual && problem === null ? oldestFirst(open, buildPaymentRequest(shown).amount_minor, shown.paidOn).parts : [];
-  const rowOf = (saleId: string): ManualRow => form.rows.find((r) => r.saleId === saleId) ?? { saleId, text: '' };
-  const setRow = (saleId: string, text: string) =>
-    onChange({ ...form, rows: [...form.rows.filter((r) => r.saleId !== saleId), { saleId, text }] });
-  return (
-    <section aria-label="Payment on account" className="rt-card" data-tour="account-pay">
-      <h2>Take a payment</h2>
-      {payable.length === 0 ? (
-        <p className="empty-state">{open.length > 0 ? 'What this buyer owes is from imported sales; pay those from the sale itself.' : 'This buyer owes nothing.'}</p>
-      ) : (
-        <form className="stack" onSubmit={(e) => { e.preventDefault(); if (!problem && !busy) onSubmit(); }}>
-          <p className="hint">Up to <Amounts>{money(allocatableMinor(open))}</Amounts> can be paid here.</p>
-          {branches.length === 0 ? (
-            <EmptyChoice id="pay-branch" label="Branch that received the money" text="No branch where you may take payments." ask="Ask the owner to give you a branch first." />
-          ) : (
-          <>
-          <label htmlFor="pay-branch">Branch that received the money</label>
-          <select id="pay-branch" value={form.branchId} onChange={(e) => onChange({ ...form, branchId: e.target.value })}>
-            <option value="">Choose a branch</option>
-            {branches.map((b) => <option key={b.id} value={b.id}>{branchLabel(b)}</option>)}
-          </select>
-          </>
-          )}
-          <label htmlFor="pay-amount">Amount received</label>
-          <MoneyAmountInput id="pay-amount" value={form.amount} onChange={(v) => onChange({ ...form, amount: v })} />
-          <HowPaid id="pay-method" ways={MONEY_WAYS} value={form.method} onChange={(method) => onChange({ ...form, method })} />
-          <DateField id="pay-date" label="Date received" value={shown.paidOn} min={todayOnly ? today : undefined} max={today} readOnly={todayOnly} onChange={(paidOn) => onChange({ ...form, paidOn })} />
-          {todayOnly && <p className="hint" data-testid="account-pay-today-only">A payment is dated today. If you took the money earlier, ask your administrator.</p>}
-          <label className="check">
-            <input type="checkbox" style={{ width: 'auto', minHeight: 24, marginRight: 8 }} checked={form.manual} onChange={(e) => onChange({ ...form, manual: e.target.checked, rows: [] })} />
-            Choose which sales it pays
-          </label>
-          {!form.manual && preview.length > 0 && (
-            <div data-testid="pay-preview">
-              <p className="hint">The oldest sales are paid first:</p>
-              <ul>
-                {preview.map((p) => <li key={p.saleId}>{p.saleNo}: <Amounts>{money(p.amountMinor)}</Amounts></li>)}
-              </ul>
-            </div>
-          )}
-          {form.manual && (
-            <div className="stack" data-testid="pay-manual">
-              {payable.map((s) => (
-                <div key={s.sale_id}>
-                  <label htmlFor={`alloc-${s.sale_id}`}><span>{s.sale_no}, {showDate(s.sale_date)}, owes <Amounts>{money(s.balance_minor ?? 0)}</Amounts></span></label>
-                  <MoneyAmountInput id={`alloc-${s.sale_id}`} value={rowOf(s.sale_id ?? '').text} onChange={(v) => setRow(s.sale_id ?? '', v)} />
-                </div>
-              ))}
-            </div>
-          )}
-          {problem && amountText !== '' && <p role="alert" className="rt-flag"><Amounts>{problem}</Amounts></p>}
-          <Problem error={error} />
-          <BusyButton busy={busy ?? false} type="submit" className="rt-primary" notReady={problem !== null}>Save payment</BusyButton>
-        </form>
-      )}
-    </section>
-  );
-}
-
 /** The payments taken on account, newest first. A reversal undoes a payment as a whole; to change who it pays, reverse it and take it again. */
 export function ReceiptList({ items, canReverse, busy, error, nameOf, onReverse, more = false, waiting }: {
   items: readonly AccountPayment[];
   /** A reversal of this receipt is kept on the phone, not sent yet (issue #1055, review of #1057): it is not offered again. */
-  waiting?: (receiptId: string | undefined) => boolean;
+  waiting?: (receiptId: string | undefined) => 'kept' | 'sent' | undefined;
   /** Older payments exist: the last month's count is of the loaded ones only, so it says "so far" (issue #798). */
   more?: boolean;
   canReverse: (branchId: string | undefined) => boolean;
@@ -256,7 +171,7 @@ export function ReceiptList({ items, canReverse, busy, error, nameOf, onReverse,
             {r.allocation === 'manual' ? ' (chosen by hand)' : ''}
           </p>
           {r.status === 'reversed' && <p className="hint">Reversed: {r.reverse_reason}</p>}
-          {r.status !== 'reversed' && waiting?.(r.id) && <p className="hint" data-testid="reversal-waiting">Reversal saved on this phone. It is sent when the phone is back online.</p>}
+          {r.status !== 'reversed' && waiting?.(r.id) && <p className="hint" data-testid="reversal-waiting">{waiting(r.id) === 'sent' ? 'The reversal is sent. The payments are being loaded again.' : 'Reversal saved on this phone. It is sent when the phone is back online.'}</p>}
           {r.status !== 'reversed' && !waiting?.(r.id) && canReverse(r.branch_id) && reversing !== r.id && (
             <p><button type="button" className="btn-sm" onClick={() => { setReversing(r.id ?? null); setReason(''); }} aria-label={`Reverse payment ${r.receipt_no}`}>Reverse</button></p>
           )}
@@ -329,37 +244,37 @@ export const REVERSE_OFFLINE_BEFORE =
   'You are offline. A reversal is kept on this phone and checked against this account when it is sent: if the payment was reversed or changed since, it is refused and shown in the bar.';
 
 export function AccountPage() {
-  const { me, branch } = useStaff();
+  const { me } = useStaff();
   const { customerId } = route.useParams();
-  return <AccountScreen customerId={customerId} me={me} branch={branch} />;
+  return <AccountScreen customerId={customerId} me={me} />;
 }
 
-export function AccountScreen({ customerId, me, branch }: { customerId: string; me: ReturnType<typeof useStaff>['me']; branch: string | null }) {
+export function AccountScreen({ customerId, me }: { customerId: string; me: ReturnType<typeof useStaff>['me'] }) {
   const queryClient = useQueryClient();
   const { show, toast } = useToast();
   const allowed = canOpenAccount(me);
-  const today = useBusinessToday();
   const range = defaultStatementRange();
   const [from, setFrom] = useState(range.from);
   const [to, setTo] = useState(range.to);
   // One key per receipt: a failed reversal of one receipt must not give the next receipt the same key on another path.
   const reverseKeys = useRef(reversalKeys(newIdempotencyKey));
-  const payBranches = sellingBranches(branchesWhere(me, 'retail.sale.create'), undefined);
-  const firstBranch = payBranches.find((b) => b.id === branch)?.id ?? (payBranches.length === 1 ? payBranches[0]?.id : undefined) ?? '';
-  const { key, draft, setDraft, discard, name } = usePersistedDraft<PaymentForm>(`account-payment:${me.user_id ?? ''}:${customerId}`, blankPayment(firstBranch, today));
-  // Issue #1055 (ADR-152): offline, or when the network drops, a payment and a reversal are kept on the phone and sent once
-  // online, each under its own key; the payment keeps the day it was taken.
-  const payEntries = useEntrySave();
+  // Issue #1055 (ADR-152): offline, or when the network drops, a reversal is kept on the phone and sent once online, under its own key.
   const reverseEntries = useEntrySave();
   // What waits on this phone for this buyer (review of #1057): a reversal kept is not offered again, and payments kept are
-  // said above the form, since the balance the phone shows is the one it last loaded.
+  // said under what is owed, since the balance the phone shows is the one it last loaded.
   const outbox = useOutbox();
   // A refused entry is not waiting (third review of #1057): it shows in the bar with Fix, and is not counted here.
-  const unsent = outbox.items.filter((i) => i.state !== 'sent' && i.state !== 'discarded' && i.state !== 'failed' && i.entry?.path.startsWith(`/api/v1/retail/customers/${customerId}/payments`));
-  const reversalWaits = (id: string | undefined) => unsent.some((i) => i.entry?.kind === 'payment-reversal' && i.entry.path.endsWith(`/payments/${id ?? ''}/reverse`));
-  const keptPayments = unsent.filter((i) => i.entry?.kind === 'account-payment').reduce((sum, i) => sum + i.totalMinor, 0);
+  // Kept, or sent and not in the list of payments yet: it is not offered again.
+  const reversalWaits = (id: string | undefined) => {
+    const found = notInRead(outbox, payments).find((i) => i.entry?.kind === 'payment-reversal' && i.entry.path === `/api/v1/retail/customers/${customerId}/payments/${id ?? ''}/reverse`);
+    return found && (found.state === 'sent' ? 'sent' as const : 'kept' as const);
+  };
   const account = useQuery({ queryKey: ['retail', 'account', customerId], queryFn: () => retail.customerAccount(customerId), enabled: allowed });
   const balance = useQuery({ queryKey: ['retail', 'account-balance', customerId], queryFn: () => retail.customerBalance(customerId), enabled: allowed });
+  const owing = balance.data?.open_sales ?? [];
+  const ids = owing.map((s) => s.sale_id);
+  const keptPayments = keptForCustomer(keptEntries(outbox), customerId, ids);
+  const sentPayments = keptForCustomer(notInRead(outbox, balance), customerId, ids) - keptPayments;
   const payments = useInfiniteQuery({
     queryKey: ['retail', 'account-payments', customerId],
     queryFn: ({ pageParam }) => retail.listAccountPayments(customerId, pageParam ? { cursor: pageParam } : undefined),
@@ -392,23 +307,6 @@ export function AccountScreen({ customerId, me, branch }: { customerId: string; 
     mutationFn: ({ form, version }: { form: AccountForm; version: number }) => retail.setCustomerAccount(customerId, version, accountRequest(form)),
     onSuccess: () => done('Credit limit and terms saved'),
     onError: (error) => reloadIfStale(error, queryClient),
-  });
-  const pay = useMutation({
-    mutationFn: () => {
-      const body = buildPaymentRequest(settledPayment(draft, balance.data?.open_sales ?? [], today));
-      return payEntries.save(
-        {
-          kind: 'account-payment', path: `/api/v1/retail/customers/${customerId}/payments`, body: { ...body }, key, branchId: body.branch_id ?? '',
-          detail: account.data?.name, amountMinor: body.amount_minor, fix: { to: `/staff/retail/accounts/${customerId}`, draftName: name, draft },
-        },
-        () => retail.payOnAccount(customerId, body, key),
-      );
-    },
-    onSuccess: (r) => {
-      discard();
-      if (isKept(r)) return;
-      done(r.receipt_no ? `Receipt ${r.receipt_no} saved` : 'Payment saved');
-    },
   });
   const reverse = useMutation({
     mutationFn: (v: { receipt: AccountPayment; reason: string }) => {
@@ -455,21 +353,9 @@ export function AccountScreen({ customerId, me, branch }: { customerId: string; 
           onRead={() => retail.customerAccount(customerId)}
         />
       )}
-      {payEntries.offlineMode && holds(me, 'retail.sale.create') && <OfflineFormNote what="payment" />}
       {keptPayments > 0 && <p className="hint" data-testid="payments-waiting"><Amounts>{money(keptPayments)}</Amounts> of payments from this buyer is saved on this phone and not sent yet. What they owe above is as last loaded.</p>}
-      {payEntries.kept && <KeptOnPhone item={payEntries.kept} onNew={payEntries.another} newLabel="Take another payment" />}
-      {holds(me, 'retail.sale.create') && balance.data && !payEntries.kept && (
-        <PaymentPanel
-          form={draft}
-          open={balance.data.open_sales ?? []}
-          branches={payBranches}
-          today={today}
-          busy={pay.isPending}
-          error={pay.error}
-          onChange={(form) => setDraft(form)}
-          onSubmit={() => pay.mutate()}
-        />
-      )}
+      {sentPayments > 0 && <SentNotRead minor={sentPayments} />}
+      <RecordPaymentLink customerId={customerId} name={account.data?.name} owed={balance.data?.balance_minor ?? 0} payable={owing.some((s) => canPay(me, s))} main tour="account-pay" />
       <section aria-label="Payments taken" data-tour="account-payments">
         <h2>Payments taken</h2>
         {reverseEntries.offlineMode && <p className="hint" data-testid="reverse-offline-before">{REVERSE_OFFLINE_BEFORE}</p>}

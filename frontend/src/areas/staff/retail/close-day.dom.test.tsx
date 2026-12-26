@@ -111,7 +111,7 @@ describe('Close the day', () => {
     expect(await screen.findByText('1 thing')).toBeTruthy();
   });
 
-  it('after midnight names the day whose cash is not banked, with the way to it, and does not say all is done', async () => {
+  it('after midnight names the day whose cash is not banked, opens the banking for it, and does not say all is done', async () => {
     vi.spyOn(retail, 'savingsSuggestion').mockResolvedValue({ suggestion_token: 't', total_sold_minor: 0, suggested_minor: 0 });
     vi.spyOn(retail, 'bankingExpected').mockResolvedValue({ expected_minor: 0, banked_so_far_minor: 0 });
     const last = daysBefore(today, 1);
@@ -120,8 +120,15 @@ describe('Close the day', () => {
     expect(await screen.findByText('1 thing')).toBeTruthy();
     const row = within(screen.getByRole('list', { name: 'To do' })).getByRole('link');
     expect(row.textContent).toMatch(/^Cash up to \d+ \w+ is not all banked.*UGX 70,000/);
-    expect(row.getAttribute('href')).toBe(`/staff/retail/cash-summary?day=${last}`);
+    expect(row.getAttribute('href')).toBe('/staff/retail/banking/new');
+    expect(document.querySelector('.action-bar')?.textContent).toBe('Add banking');
     expect(document.body.textContent).not.toContain('is done');
+    // A person who may only look opens the day, and is offered no banking.
+    cleanup();
+    show('close', { me: without('retail.banking.record') });
+    expect(await screen.findByText('1 thing')).toBeTruthy();
+    expect(within(screen.getByRole('list', { name: 'To do' })).getByRole('link').getAttribute('href')).toBe(`/staff/retail/cash-summary?day=${last}`);
+    expect(document.querySelector('.action-bar')).toBeNull();
   });
 
   it('offers yesterday, and says earlier days were not checked, to a person not sent the profit figures', async () => {
@@ -183,6 +190,14 @@ describe('the Banking report', () => {
     expect(note()).toMatch(/^Not counted, no records in these days: /);
     expect(note()).toContain(admin.branches?.[1]?.name);
   });
+
+  it('does not name an office that never sells as not counted', async () => {
+    report([banked(a, 100_000)]);
+    const me = { ...admin, branches: (admin.branches ?? []).map((x) => (x.id === b ? { ...x, sells_goods: false } : x)) } as Me;
+    show('banking', { me, branch: ALL_BRANCHES });
+    await waitFor(() => expect(figure()).toBe('UGX 100,000'));
+    expect(note() ?? '').not.toContain(admin.branches?.[1]?.name);
+  });
 });
 
 describe('the cash book opens on today', () => {
@@ -215,6 +230,18 @@ describe('the cash book opens on today', () => {
     screen.getByRole('button', { name: /^Test Branch B/ }).click();
     expect(await screen.findByText('Cash that should be in the shop')).toBeTruthy();
     expect(figure()).toBe('UGX 8,000');
+  });
+
+  it.each([['a phone', true], ['a laptop', false]])('says the money in, out, other changes and expected of the shops together for one day, on %s', async (_, phone) => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: phone && query.includes('max-width'), media: query, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    book([day({ other_movements_minor: 300 }), day({ branch_id: b, closing_minor: 8_000 })]);
+    show('book', { branch: ALL_BRANCHES });
+    const all = await screen.findByRole('button', { name: /^All/ });
+    const said = all.textContent?.replace(/\s+/g, ' ');
+    for (const part of ['In UGX 180,000', 'Out UGX 16,000', 'Other changes UGX 300', 'Expected UGX 164,000', 'In the shop UGX 110,300']) expect(said).toContain(part);
+    // A shop's own row stays short on a phone; it opens on its day.
+    expect(/ In UGX/.test(screen.getByRole('button', { name: /^Test Branch B/ }).textContent ?? '')).toBe(!phone);
+    vi.unstubAllGlobals();
   });
 
   it('says early in the day what the last day left, and that nothing is recorded yet', async () => {

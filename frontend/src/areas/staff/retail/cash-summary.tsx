@@ -234,7 +234,8 @@ function CashTree({ rows, links, levels, within, oneDay, covers }: { rows: CashD
     figures: (level, g, sel) => levelFigures(rowsIn(rows, selectIn(sel, level, g)), oneDay || level === 'day', phone),
     nothing: 'No cash recorded in this period.',
     // Every day of the period is in hand (one request), so the All row's totals are always complete.
-    allFigures: (items, sel, _more, above) => levelFigures(rowsIn(rows, sel), oneDay, phone, phone && (oneDay || (above !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(items[0]?.key ?? '')))),
+    // The shops of one day are added up nowhere else, so their All row says in, out, other changes and expected at every size.
+    allFigures: (items, sel, _more, above) => levelFigures(rowsIn(rows, sel), false, phone, phone && above !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(items[0]?.key ?? '')),
     oneEach: true,
   };
   const exporting: ListExport<CashLevel> = {

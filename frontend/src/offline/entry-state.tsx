@@ -31,7 +31,8 @@ export function entryStateWords(item: OutboxItem, name?: string): string {
 /**
  * Issue #1142 (ADR-169): the list pages lost their forms, so an entry kept on the phone before that, whose Fix still names the
  * old list address, opens the form's own page instead (else Fix would take the entry back onto a page with no form). An advance
- * or a repayment named its form by `?show=new` or `?show=repay` on Advances; each is now a page of its own.
+ * or a repayment named its form by `?show=new` or `?show=repay` on Advances; each is now a page of its own. So is a payment on a
+ * customer's account, whose form stood on the account page (issue #1510).
  */
 const MOVED_FORMS: Record<string, string> = {
   '/staff/retail/expenses': '/staff/retail/expenses/new',
@@ -46,7 +47,8 @@ export function fixTarget(fix: { to: string; search?: Record<string, string> }):
     const { show, ...rest } = fix.search;
     return { to: show === 'new' ? '/staff/retail/advances/new' : '/staff/retail/advances/repay', ...(Object.keys(rest).length > 0 ? { search: rest } : {}) };
   }
-  const moved = MOVED_FORMS[fix.to];
+  const onAccount = /^\/staff\/retail\/accounts\/([^/]+)$/.exec(fix.to);
+  const moved = onAccount ? `/staff/retail/credit-sales/pay/${onAccount[1]}` : MOVED_FORMS[fix.to];
   return moved ? { ...fix, to: moved } : fix;
 }
 

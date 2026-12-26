@@ -24,6 +24,9 @@ export const PAGE_HOME: Readonly<Record<string, string>> = {
   [`${RETAIL}/expense-lists`]: EXPENSES,
   [`${RETAIL}/credit-control`]: CREDIT,
   [`${RETAIL}/credit-collector`]: CREDIT,
+  // Issue #1510: every page of what customers owe lights the same tab, whichever name it has in the menu.
+  [`${RETAIL}/catalogue/buyers`]: CREDIT,
+  [`${RETAIL}/accounts`]: CREDIT,
   [`${RETAIL}/supplier-payments`]: OWED,
   [`${RETAIL}/goods-received`]: PURCHASES,
   [`${RETAIL}/supplier-bills`]: PURCHASES,

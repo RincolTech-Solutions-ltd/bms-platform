@@ -68,13 +68,20 @@ function show(me: Me, branch: string | null = me.branches?.[0]?.id ?? null) {
 
 const BACKEND = join(process.cwd(), '../backend/src/main/');
 
-/** A seeded role's permissions, read from the grants of the migrations, as a new tenant gets them. */
-function seeded(role: string): string[] {
+/** The migrations in the order they run. */
+function migrations(): string {
   const dir = join(BACKEND, 'resources/db/migration');
-  const grant = new RegExp(`\\('${role}',\\s*'([a-z_.]+)'\\)`, 'g');
+  const version = (f: string) => Number(/^V(\d+)/.exec(f)?.[1] ?? Infinity);
+  return readdirSync(dir).filter((f) => f.endsWith('.sql')).sort((a, b) => version(a) - version(b)).map((f) => readFileSync(join(dir, f), 'utf8')).join('\n');
+}
+
+/** A seeded role's permissions as a new tenant gets them: the grants of the migrations, less what a later one takes away (V74). */
+function seeded(role: string): string[] {
+  const step = new RegExp(`\\('${role}',\\s*'([a-z_.]+)'\\)|DELETE FROM role_permissions\\s+WHERE role_key = '${role}'\\s+AND permission_key IN \\(([^)]*)\\)`, 'g');
   const found = new Set<string>();
-  for (const file of readdirSync(dir).filter((f) => f.endsWith('.sql'))) {
-    for (const m of readFileSync(join(dir, file), 'utf8').matchAll(grant)) found.add(m[1] as string);
+  for (const [, granted, taken] of migrations().matchAll(step)) {
+    if (granted) found.add(granted);
+    for (const [, gone] of (taken ?? '').matchAll(/'([a-z_.]+)'/g)) found.delete(gone as string);
   }
   return [...found];
 }
@@ -402,17 +409,19 @@ describe('today on Home (issue #1511)', () => {
 
 describe('Home for every seeded shop role, alone and together (review of #1557)', () => {
   const MAY: Record<string, string[]> = {
-    retail_sales: ['Expense', 'Count', 'Sell'],
+    retail_sales: ['Count', 'Sell'],
     retail_till: ['Expense', 'Close the day'],
     retail_storekeeper: ['Count'],
     retail_purchasing: ['Buy stock'],
     retail_supervisor: ['Count'],
+    branch_manager: ['Count'],
   };
+  const JOBS = ['Sell', 'Buy stock', 'Expense', 'Count', 'Close the day'];
   const PAIRS = [['retail_sales', 'retail_till'], ['retail_sales', 'retail_storekeeper'], ['retail_storekeeper', 'retail_purchasing'], ['retail_storekeeper', 'retail_till'], ['retail_supervisor', 'retail_till'], ['retail_sales', 'retail_supervisor']];
 
-  it('knows every shop role the migrations grant', () => {
-    const sql = readdirSync(join(BACKEND, 'resources/db/migration')).filter((f) => f.endsWith('.sql')).map((f) => readFileSync(join(BACKEND, 'resources/db/migration', f), 'utf8')).join('\n');
-    expect([...new Set([...sql.matchAll(/\('(retail_[a-z_]+)',\s*'retail\.[a-z_.]+'\)/g)].map((m) => m[1]))].sort()).toEqual(Object.keys(MAY).sort());
+  it('knows every role the migrations give a shop right, whatever its name; the administrator has them all', () => {
+    const holders = [...migrations().matchAll(/\('([a-z_]+)',\s*'retail\.[a-z_.]+'\)/g)].map((m) => m[1]);
+    expect([...new Set(holders)].filter((r) => r !== 'tenant_admin').sort()).toEqual(Object.keys(MAY).sort());
   });
 
   it.each([...Object.keys(MAY).map((r) => [r]), ...PAIRS])('%s %s has its own jobs on Home and the way to the shop', async (...roles) => {
@@ -425,8 +434,8 @@ describe('Home for every seeded shop role, alone and together (review of #1557)'
     expect(within(shop).getByRole('list', { name: 'Quick buttons' })).toBeTruthy();
     expect(within(shop).getByRole('link', { name: /^Open the shop/ }).getAttribute('href')).toBe('/staff/retail');
     // Nothing they may not do is offered.
-    if (!named.includes('retail_till')) expect(links().some((l) => l.startsWith('Close the day'))).toBe(false);
-    if (!named.includes('retail_purchasing')) expect(links().some((l) => l.startsWith('Buy stock'))).toBe(false);
+    const may = new Set(named.flatMap((r) => MAY[r] ?? []));
+    for (const job of JOBS.filter((j) => !may.has(j))) expect(links().some((l) => l.startsWith(job)), `no ${job}`).toBe(false);
   });
 
   it('says that the figure of a seller is loading, or could not be loaded', async () => {

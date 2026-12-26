@@ -34,8 +34,9 @@ export default {
     },
     {
       caption: 'Where, how much and how',
-      say: 'Under Take a payment, choose the branch that got the money, type the amount, here 500,000, and choose how it was paid: mobile money.',
+      say: 'Tap Record payment. Choose the branch that got the money, type the amount, here 500,000, and choose how it was paid: mobile money.',
       async run(d) {
+        await d.tap(d.page.getByRole('link', { name: 'Record payment from Kato General Store' }));
         await d.choose(d.page.getByLabel('Branch that received the money'), 'Main Depot (MD)');
         await d.type(d.page.getByLabel('Amount received'), '500000');
         await d.tap(d.page.getByRole('radio', { name: 'Mobile money' }));
@@ -52,7 +53,7 @@ export default {
     },
     {
       caption: 'Tap Save payment',
-      say: 'Tap Save payment. The customer now owes 100,000, and the older sale is paid in full.',
+      say: 'Tap Save payment. You are back on the account. The customer now owes 100,000, and the older sale is paid in full.',
       async run(d) {
         await d.tap(d.page.getByRole('button', { name: 'Save payment' }));
         await d.see(d.page.getByText('Owes UGX 100,000').first(), 'the account now owes 100,000');

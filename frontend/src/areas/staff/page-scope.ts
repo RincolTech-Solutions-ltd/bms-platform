@@ -24,6 +24,7 @@ export const ALL_SHOPS_PAGES: readonly AllShopsPage[] = [
   retail('credit-collector', 'retail.credit.manage'),
   retail(`accounts(/${one})?`, 'retail.sale.read'),
   retail('catalogue/buyers', 'retail.sale.read'),
+  retail('credit-sales/pay/[^/]+', 'retail.sale.read'),
   retail('returns', 'retail.sale.return'),
   retail('supplier-payables', 'retail.payable.manage'),
   retail(`suppliers/${one}/statement`, 'retail.payable.manage'),
@@ -55,6 +56,9 @@ export function allPlaces(me: Session, reads?: string): string {
   const ids = scope?.branch_ids ?? branches.map((b) => b.id);
   return ids.length === 1 && branches.some((b) => b.id === ids[0]) ? branchLabel(branches.find((b) => b.id === ids[0])) : `Your ${word}`;
 }
+
+/** The shops what customers owe is counted over, inside a sentence: "all shops", "your shops", or the one shop's name. */
+export const placesInText = (me: Session): string => allPlaces(me, 'retail.sale.read').replace(/^(All|Your) /, (word) => word.toLowerCase());
 
 /**
  * What the page at `path` covers when it never follows the chosen shop, else null: the picker stays. `said` is what the page's own

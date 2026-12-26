@@ -6,6 +6,7 @@ import type { Me } from '../src/api/client';
 import { businessToday, daysBefore, retail, type BankingDay, type CashDailyRow } from '../src/api/retail';
 import { mockMe } from '../src/api/retail-mock';
 import { StaffContext } from '../src/areas/staff/context';
+import { ALL_BRANCHES } from '../src/auth/branch';
 import { ASK_STATUS_KEY } from '../src/areas/staff/help/ask';
 import { StaffHome } from '../src/areas/staff/home';
 import { homeSummaryKey } from '../src/areas/staff/home-cards';
@@ -21,7 +22,7 @@ import { layoutRouter } from './router';
 
 // The page today-pages.layout.test.ts lays out in a real browser (issues #1511 and #1406): Home, the Cash book, Close the day and the
 // Banking report as the staff layout draws them, under the one-row bar. ?page= names it; ?theme=dark draws the dark theme; ?font= scales
-// the root font size as a phone's large text setting does; ?below=1 has a day with less than nothing in the cash. The reads are
+// the root font size as a phone's large text setting does; ?below=1 has a day with less than nothing in the cash; ?shops=2 shows two shops together. The reads are
 // stand-ins; nothing is fetched. Every name and amount is invented.
 
 const query = new URLSearchParams(window.location.search);
@@ -42,6 +43,7 @@ const shop = me.branches?.[0]?.id ?? '';
 const today = businessToday();
 const back = (n: number) => daysBefore(today, n);
 const BIG = 98_765_400;
+const second = query.get('shops') === '2' ? me.branches?.[1]?.id : undefined;
 const below = query.get('below') === '1';
 const covers = { count: 1, of: 3, every: false, open_only: false, branch_closed: false, people: 'everyone' as const, branch: 'Test Shop One' };
 
@@ -51,7 +53,8 @@ const day = (i: number): CashDailyRow => ({
   advances_out_minor: 0, repayments_in_minor: 0, withdrawals_in_minor: 0, banked_minor: 0, other_movements_minor: 0, closing_minor: below && i % 3 === 0 ? -4_500_000 : 12_000_000, cash_expected_minor: 11_000_000,
   expected_to_bank_minor: 11_000_000, unbanked_running_minor: 11_000_000, daily_profit_minor: 3_000_000, banking_flag: i % 2 ? 'ok' : 'not_banked', checks: below && i % 3 === 0 ? ['opening_below_zero'] : [],
 } as CashDailyRow);
-const between = (from: string, to: string) => [0, 1, 2, 3, 4, 5, 6].map(day).filter((d) => (d.business_date ?? '') >= from && (d.business_date ?? '') <= to);
+const between = (from: string, to: string) => [0, 1, 2, 3, 4, 5, 6].map(day).filter((d) => (d.business_date ?? '') >= from && (d.business_date ?? '') <= to)
+  .flatMap((d) => (second ? [{ ...d, other_movements_minor: 30_000 }, { ...d, branch_id: second }] : [d]));
 const banking = Array.from({ length: 12 }, (_, i): BankingDay => ({ branch_id: shop, business_date: back(i), cash_expected_minor: BIG, expected_minor: BIG, banked_minor: i % 2 ? BIG : 0, unbanked_running_minor: i % 2 ? 0 : BIG, flag: i % 2 ? 'ok' : 'not_banked', entries: [] }));
 
 Object.assign(retail, {
@@ -85,7 +88,7 @@ const PAGES: Record<string, { path: string; page: ReactElement }> = {
 const { path, page } = PAGES[query.get('page') ?? 'home'] as { path: string; page: ReactElement };
 
 function Screen() {
-  const [branch, setBranch] = useState(shop);
+  const [branch, setBranch] = useState(second ? ALL_BRANCHES : shop);
   return (
     <StaffContext.Provider value={{ me, branch, chooseBranch: setBranch }}>
       <TourProvider me={me} saveProgress={false}>

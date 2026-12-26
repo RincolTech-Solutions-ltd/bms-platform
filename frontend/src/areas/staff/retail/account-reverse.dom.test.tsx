@@ -49,7 +49,7 @@ describe('reversing payments on the account page', () => {
       <RouterContextProvider router={router}>
         <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
           <StaffContext.Provider value={{ me, branch: 'b1' }}>
-            <AccountScreen customerId="c1" me={me} branch="b1" />
+            <AccountScreen customerId="c1" me={me} />
           </StaffContext.Provider>
         </QueryClientProvider>
       </RouterContextProvider>,

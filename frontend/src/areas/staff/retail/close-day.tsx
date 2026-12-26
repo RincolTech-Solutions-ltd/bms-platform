@@ -31,6 +31,8 @@ const CASH_BOOK = '/staff/retail/cash-summary';
 
 const EVERY_SHOP = 'Entries of every shop on this phone are counted.';
 
+const earlierTitle = (step: CloseStep, today: string) => (step.day ? `Cash up to ${shortRange(step.day, step.day, today)} is not all banked` : 'Cash of earlier days is not all banked');
+
 /** A step in words, with the way to do it. */
 function StepRow({ step, branchId, day }: { step: CloseStep; branchId: string; day: string }) {
   const { me } = useStaff();
@@ -43,7 +45,10 @@ function StepRow({ step, branchId, day }: { step: CloseStep; branchId: string; d
       return <ListRow title={step.count === 1 ? '1 entry of another person is not sent yet' : `${step.count} entries of other people are not sent yet`} onClick={openWaiting}
         meta={`Sent when that person signs in on this phone again. ${EVERY_SHOP}`} />;
     case 'earlier':
-      return <ListRow title={step.day ? `Cash up to ${shortRange(step.day, step.day, day)} is not all banked` : 'Cash of earlier days is not all banked'}
+      // To the form for whoever may add the banking; the day itself, or the report, for a person who may only look.
+      return canUse(me, 'recordBanking')
+        ? <ListRow title={earlierTitle(step, day)} meta="Take it to the bank, then write it here" amount={amount} to={ADD_BANKING} />
+        : <ListRow title={earlierTitle(step, day)}
         meta={step.day ? 'Open that day to see what is not finished' : 'See the days in the banking report'} amount={amount}
         {...(step.day ? { to: CASH_BOOK, search: { day: step.day } } : canUse(me, 'bankingReport') ? { to: '/staff/retail/banking-report' } : {})} />;
     case 'savings':
@@ -115,7 +120,7 @@ function CloseDayOf({ branchId, branchName }: { branchId: string; branchName: st
   const row = book.data?.items?.find((d) => d.business_date === today);
   const closing = row && dayClosing(row);
   const covers = <Covers place={branchName} days={shortRange(today, today, today)} />;
-  const next = left.find((s) => s.id === 'savings') ?? left.find((s) => s.id === 'banking');
+  const next = left.find((s) => s.id === 'savings') ?? left.find((s) => s.id === 'banking') ?? (banks ? left.find((s) => s.id === 'earlier') : undefined);
   const yesterday = daysBefore(today, 1);
   const limits = notCheckedWords(notChecked);
   const why = offline ? 'You are offline. There may be more: it is checked again when there is internet.' : failed ? 'Not everything could be checked. There may be more.' : 'Checking the latest. There may be more.';

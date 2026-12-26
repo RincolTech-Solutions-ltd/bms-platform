@@ -15,7 +15,7 @@ import { alreadyBankedLabel, bankingPrefill } from './banking-state';
 import { amountOrNull, clockTime, dateFields, flagWords, groupByShopMonth, warningWords, type BankingFlag } from './cash-state';
 import { cashExport, DateField, ImportedBadge, RecordsByShop, Saved, Warnings, WindowFields, useEntryDate, useLeave, useLeftBox, useReadScope, useSavedFor, useWindow } from './cash-ui';
 import { usePersistedDraft } from './idempotency';
-import { CASHBOOK_READ, branchesWhere, holds, needsOf } from './permissions';
+import { CASHBOOK_READ, branchesWhere, holds, needsOf, sellingBranches } from './permissions';
 import { AddButton, BranchLink, ScreenLink } from './screen-link';
 import { useToast } from './toast';
 import { WhyLink } from './cash-why';
@@ -356,7 +356,9 @@ export function BankingReportScreen() {
   // The answer does not say its shops, so the line says the ones its days are of.
   const shops = [...new Set(live.map((d) => d.branch_id))];
   // A shop with no record in these days may still have cash waiting, so it is named as not counted, never passed over.
-  const out = (scope ?? branchesWhere(me, CASHBOOK_READ).map((b) => b.id)).filter((id) => !shops.includes(id));
+  // An office or a store that never sells has no cash of its own, so it is left out.
+  const selling = sellingBranches(branchesWhere(me, CASHBOOK_READ), undefined).flatMap((b) => (b.id ? [b.id] : []));
+  const out = selling.filter((id) => (scope?.includes(id) ?? true) && !shops.includes(id));
   const current = window.to >= today;
   return (
     <Gate screen="bankingReport" title="Banking report">

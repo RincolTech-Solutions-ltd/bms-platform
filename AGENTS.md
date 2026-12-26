@@ -3080,6 +3080,9 @@ Accepted (this list is the ADR index):
   page's head, or `PageDays` in a list further down; the bar of Today, Week, Month and Custom is gone and the design guard refuses it.
 - ADR-231 How money is paid is asked in one way (Accepted, #1507): `HowPaid`, "How is it paid?" and the ways in one row, as Sell has it,
   wherever money comes in or goes out; never a select or a list of radios of ways to pay (the design guard refuses it).
+- ADR-232 A payment is taken where the customer is (Accepted, #1510; amends ADR-033 and ADR-228): Record payment on Customers who owe,
+  Collect credit, the customer in Credit sales and the account opens one page, `/staff/retail/credit-sales/pay/$customerId`; the server's own
+  rule says which sales it pays, and without customer accounts the person taps the sale.
 - ADR-236 The app opens on today, and one page closes the day (Accepted, #1511; amends ADR-132, 076 and 168): Home first for everyone,
   with what was sold today, four quick buttons and what needs somebody; the Cash book opens on today; Close the day
   (`/staff/retail/close-day`, `closeSteps`) says what is left to do and saves nothing itself.

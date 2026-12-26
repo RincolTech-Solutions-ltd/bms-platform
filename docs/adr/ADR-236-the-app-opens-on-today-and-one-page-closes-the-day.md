@@ -28,12 +28,13 @@ The check of all pages on 25 Dec 2026 found three things about the shop's day.
 3. **The Cash book opens on today and stays on today** when the day changes, until the person takes other days. One day of one shop is
    one answer first, the cash that should be in the shop, then the money in and the money out with the lines that moved. The lines with
    nothing, and the figures of the banking and the profit, are folded, one tap away. A day with nothing yet says what the last day left.
+   One day of several shops has a row for each shop and, for all of them together, in, out, other changes, expected and the cash.
    Several days are the rows of ADR-168, at most three figures each. A day below zero says in words that something was entered wrongly
    and leads to the likely causes (ADR-172).
 4. **One page closes the day**, `/staff/retail/close-day`. It counts what is left to do today in one shop: entries not sent yet, savings
-   to set aside, cash to bank, cash of earlier days that is not all banked, a day that looks wrong. An earlier day is named and opens
-   in the Cash book, since after midnight the page is about the new day; yesterday is always one tap away. Each is one tap from the form that does it, the next one is the button at the
-   bottom, and Done on the form comes back. It saves nothing itself and keeps no state: a step is done when the server says so, read with
+   to set aside, cash to bank, cash of earlier days that is not all banked, a day that looks wrong. An earlier day is named, since after
+   midnight the page is about the new day, and opens the banking form; for a person who may not add a banking it opens that day in the
+   Cash book. Yesterday is always one tap away. Each is one tap from the form that does it, the next one is the button at the bottom, and Done on the form comes back. It saves nothing itself and keeps no state: a step is done when the server says so, read with
    the same requests the forms use. It is open to whoever may open the Cash book, and shows only the steps that person records.
 5. **It says that the day is done only when it knows.** Every read must have been answered by the server a moment ago: over a copy kept
    on the phone, or while a read is on its way, it says Checking; offline or when a read failed it says Not sure and that there may be
@@ -42,7 +43,8 @@ The check of all pages on 25 Dec 2026 found three things about the shop's day.
 
 6. **A running total is said for the time it stands at.** The Banking report says Still to bank only of a shop's last day, when the days
    run up to today; an earlier day says what was unbanked by then. Over several shops a shop that banked too much counts as nothing, so
-   it never hides the cash that waits in another. The shops counted are named, and so are those with no record in the days.
+   it never hides the cash that waits in another. The shops counted are named, and so are those with no record in the days, but never an
+   office or a store that does not sell.
 
 ## Consequences
 

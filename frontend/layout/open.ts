@@ -10,6 +10,8 @@ import { inject } from 'vitest';
  * Waits until the fonts have loaded and `target` measures the same on two animation frames in a row (issue #775): its box,
  * scroll and client widths, its text and the page's scroll width. Read earlier, a check once saw "Store " for "Store 1" and a
  * page 418 wide. A layout still moving after `frames` frames fails with its last measurement.
+ * No colour may be on its way either: the top bar puts the dark theme on after the first paint, and under reduced motion every element
+ * then has a 1ms transition, so a check once read the light theme's words on the dark theme's card (a contrast of 1.14).
  */
 export async function settle(target: Locator, frames = 120): Promise<void> {
   await target.first().evaluate(async (el, limit) => {
@@ -19,10 +21,11 @@ export async function settle(target: Locator, frames = 120): Promise<void> {
       const r = el.getBoundingClientRect();
       return [document.fonts.status, r.x, r.y, r.width, r.height, el.scrollWidth, el.clientWidth, document.documentElement.scrollWidth, el.textContent].join('|');
     };
+    const changing = () => document.getAnimations().some((a) => a instanceof CSSTransition && a.playState === 'running');
     let last = await measure();
     for (let i = 0; i < limit; i++) {
       const now = await measure();
-      if (now === last && document.fonts.status === 'loaded') return;
+      if (now === last && document.fonts.status === 'loaded' && !changing()) return;
       last = now;
     }
     throw new Error(`the layout did not settle in ${limit} frames: last measured ${last}`);

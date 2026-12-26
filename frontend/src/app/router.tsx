@@ -176,6 +176,8 @@ const retailHomeRoute = retailScreen('/', 'Retail').lazy(() => screenFile(import
 const retailSaleRoute = retailScreen('/sale', 'Sell', textParams('item', 'branch')).lazy(() => screenFile(import('../areas/staff/retail/sale')).then((m) => m.Route));
 // Issue #336: `sale` opens one sale, so a sale number elsewhere links to it; `item` and `branch` open the stock of one item or branch.
 const retailCreditSalesRoute = retailScreen('/credit-sales', 'Credit sales', textParams('sale')).lazy(() => screenFile(import('../areas/staff/retail/sales')).then((m) => m.CreditRoute));
+// Issue #1510 (ADR-232): a payment from one customer, reached from wherever they are shown; under Credit sales, so the same tab is lit.
+const retailCustomerPaymentRoute = retailScreen('/credit-sales/pay/$customerId', 'Record payment').lazy(() => screenFile(import('../areas/staff/retail/customer-payment')).then((m) => m.Route));
 const retailSalesRoute = retailScreen('/sales', 'All sales', textParams('sale')).lazy(() => screenFile(import('../areas/staff/retail/sales')).then((m) => m.Route));
 // Issue #336: a sale and a branch at their own address, so a sale number or a branch name opens its record.
 const retailSalePageRoute = retailScreen('/sales/$saleId', 'Sale').lazy(() => screenFile(import('../areas/staff/retail/sale-page')).then((m) => m.Route));
@@ -597,6 +599,7 @@ export const router = createRouter({
         retailCustomerGroupsRoute,
         retailAccountsRoute,
         retailAccountRoute,
+        retailCustomerPaymentRoute,
         retailCustomerAgeingRoute,
         retailDocumentsRoute,
         retailQuotationsRoute,

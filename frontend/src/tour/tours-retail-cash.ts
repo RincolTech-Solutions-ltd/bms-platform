@@ -204,14 +204,15 @@ export const buyersPage: Tour = {
   id: 'page-buyers',
   // Version 2 follows the glossary: Buy stock, Count stock, Customers who owe and the other plain words (issue #547).
   // Version 3: on a phone a tap on a customer opens the rest, and the + adds one (issue #1402).
-  version: 3,
+  // Version 4: Record payment is on the customer (issue #1510).
+  version: 4,
   audience: (me) => held(me, CUSTOMER) && held(me, SALE_READ),
   autoStart: false,
   page: '/staff/retail/catalogue/buyers',
   steps: [
     step({ id: 'add', target: 'person-add', optional: true, title: 'Add a customer', body: 'Tap here and type the name and a phone number. A credit sale needs a customer from this list.' }),
     step({ id: 'search', target: 'person-search', title: 'Find a buyer', body: 'Type a name or a phone number. The list narrows as you type.' }),
-    step({ id: 'list', target: 'person-list', title: 'What each buyer owes', body: 'You see what each buyer owes. On a phone, tap the buyer to call them or to do more. Tap Edit to fix a name or phone. If customer accounts are on, tap Open account to see their limit, take a payment or read their statement.' }),
+    step({ id: 'list', target: 'person-list', title: 'What each buyer owes', body: 'You see what each buyer owes. On a phone, tap the buyer first. Tap Record payment when they pay you, or Edit to fix a name or phone. If customer accounts are on, Open account shows their limit and their statement.' }),
   ],
 };
 
