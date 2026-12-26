@@ -48,7 +48,8 @@ could only ever be added without one.
    and no exception for `client_ref`: a temporary id says nothing about the build, so `POST /retail/products` always needs the
    price (review of #1163). An older build's entries drain within the 7 days an offline entry waits without the owner (ADR-067
    decision 5). A kept item refused for its price shows Fix with a Buying price box on the phone;
-   one refused 403 because its maker does not see buying prices says to ask the owner and offers only Discard.
+   one refused 403 because its maker does not see buying prices says to ask the owner and offers only Discard (only Send again while
+   it may already be recorded, ADR-067 decision 13(e)).
 3. **Quick add, in the owner's order:** name, Category (needed; optional and General by default since ADR-181), unit (Piece), buying price, selling price per piece, how many
    pieces at each shop the person may stock (one box per shop), Paid with, then optional boxes or cartons for selling, then a
    photo. The buying price is one price, typed in the unit actually bought: per piece, or per one of the packages added below

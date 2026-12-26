@@ -56,7 +56,8 @@ their work on the phone.
    While a price change or a delivery of the item is still on the phone (waiting, or refused and not fixed), the price form
    says so before anything is typed and saves nothing, since that entry moves the item's version when it is sent and a change
    made now would be refused by this phone's own earlier entry. A price change refused as stale offers no Send again (it would
-   be refused again) and Fix only online, on the price the server has now.
+   be refused again) and Fix only online, on the price the server has now. While it may already be recorded Send again is offered all the
+   same, as for every entry (ADR-067 decision 13(e)): it is the only way on until the second refusal.
 4. **What a form needs is kept for reading.** The read copy of ADR-116 also keeps a customer's account, what they owe and their
    payments, the advances, and the Items list with its category chips, so these forms open with no network on what the phone
    last loaded. Offline the price form uses the item as the phone's copy has it (its prices and version); an item not on the

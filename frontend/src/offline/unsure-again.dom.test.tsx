@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RetailError, businessToday, daysBefore, retail } from '../api/retail';
@@ -13,10 +14,10 @@ import { BankingForm } from '../areas/staff/retail/banking';
 import { loadDraft, saveDraft } from '../areas/staff/retail/idempotency';
 import { TransferForm } from '../areas/staff/retail/transfer';
 import { WithdrawalForm } from '../areas/staff/retail/withdrawals';
-import { offlineEntry } from './entries';
-import { EntryState } from './entry-state';
+import { ITEMS_SKIPPED_CODE, offlineEntry } from './entries';
+import { ADD_NEEDS_COST_CODE, EntryState, KEY_REUSED_CODE } from './entry-state';
 import { OfflineProvider, useOutbox } from './offline-context';
-import type { OutboxItem } from './outbox';
+import { GAVE_UP_CODE, IN_PROGRESS_CODES, STALE_PRICE_WORDS, VERSION_CONFLICT, type EntryKind, type OutboxItem } from './outbox';
 import { testOffline } from './test-kit';
 
 // Issue #1576: an entry whose answer never came, sent again with no internet. The server may have it under its key, so it goes with the body it
@@ -182,5 +183,90 @@ describe('an entry on the phone whose key the server has used for another', () =
     press('Open it as new');
     await waitFor(() => expect(phone.engine.snapshot().items).toHaveLength(0));
     expect(loadDraft(sessionStorage, 'advance:test', null).draft).toEqual({ principal: '500' });
+  });
+
+  it('says which button to tap again when its form holds other work', async () => {
+    const phone = newPhone();
+    await phone.engine.queue(offlineEntry({ kind: 'withdrawal', body: { amount_minor: 500 }, key: 'k-busy', branchId: branch, branchName: 'Test Shop', scope: phone.scope, now: new Date(), fix: { to: '/staff/retail/withdrawals', draftName: 'withdrawal:busy', draft: { amount: '500' } } }));
+    record('k-busy', { amount_minor: 400 });
+    await phone.engine.sync();
+    saveDraft(sessionStorage, 'withdrawal:busy', { key: 'k-other', draft: { amount: '5' } });
+    sessionStorage.setItem('retail-draft-busy:withdrawal:busy', '1');
+    show(phone, <Kept />);
+    press('This is a new entry');
+    press('Open it as new');
+    expect(await screen.findByText("That form has other work in it. Save or clear it first, then tap This is a new entry again.")).toBeTruthy();
+  });
+
+  it('a stock count opened as new carries the plain words, not the server\'s', async () => {
+    const phone = newPhone();
+    await phone.engine.queue(offlineEntry({ kind: 'stocktake', body: { lines: [2] }, key: 'k-count', branchId: branch, branchName: 'Test Shop', scope: phone.scope, now: new Date(), fix: { to: '/staff/retail/stocktake', draftName: 'count:test', draft: { counts: {} } } }));
+    record('k-count', { lines: [1] });
+    await phone.engine.sync();
+    show(phone, <Kept />);
+    press('This is a new entry');
+    press('Open it as new');
+    await waitFor(() => expect(phone.engine.snapshot().items).toHaveLength(0));
+    expect(loadDraft<{ why?: string } | null>(sessionStorage, 'count:test', null).draft?.why).toMatch(/^The first entry sent from this form was saved/);
+  });
+});
+
+describe('an entry the server refused always has a way on', () => {
+  it.each([
+    { what: 'a price someone else changed', kind: 'price' as const, status: 409, code: VERSION_CONFLICT, after: ['Fix', 'Discard'] },
+    { what: 'an item of someone who does not see buying prices', kind: 'quick-add' as const, status: 403, code: ADD_NEEDS_COST_CODE, after: ['Discard'] },
+  ])('$what, that may be recorded: Send again, and the second refusal brings the rest back', async ({ kind, status, code, after }) => {
+    const phone = testOffline(admin, { deps: { send: async () => ({ status, body: { code, detail: 'Test refusal.' } }) } });
+    if (!phone) throw new Error('the mock admin works offline');
+    await phone.engine.queue(offlineEntry({ kind, body: { client_ref: 'k-stuck' }, key: 'k-stuck', branchId: branch, branchName: 'Test Shop', scope: phone.scope, now: new Date(), lost: true, fix: { to: '/staff/retail/catalogue', draftName: 'stuck:test', draft: {} } }));
+    await phone.engine.sync();
+    show(phone, <Kept />);
+    const names = () => screen.getAllByRole('button').map((b) => b.textContent);
+    expect(names()).toEqual(['Send again']);
+    expect(document.body.textContent).not.toMatch(/tap Fix|Discard it/i);
+    press('Send again');
+    await waitFor(() => expect(names()).toEqual(after));
+  });
+
+  // Every kind and every code the screen treats in its own way: a new kind fails the type check, and a new code the first test below.
+  const KINDS = Object.keys({
+    expense: 1, savings: 1, banking: 1, withdrawal: 1, purchase: 1, transfer: 1, usage: 1, items: 1, item: 1, 'sale-payment': 1, 'account-payment': 1,
+    'payment-reversal': 1, price: 1, advance: 1, repayment: 1, 'quick-add': 1, category: 1, unit: 1, party: 1, supplier: 1, customer: 1, stocktake: 1,
+  } satisfies Record<EntryKind, 1>) as EntryKind[];
+  const CODES: Record<string, (string | undefined)[]> = {
+    GAVE_UP_CODE: [GAVE_UP_CODE], IN_PROGRESS_CODES, KEY_REUSED_CODE: [KEY_REUSED_CODE], VERSION_CONFLICT: [VERSION_CONFLICT], ADD_NEEDS_COST_CODE: [ADD_NEEDS_COST_CODE],
+    "'duplicate_product_name'": ['duplicate_product_name'], other: ['validation_failed', ITEMS_SKIPPED_CODE, undefined],
+  };
+
+  it('the walk below knows every code the screen looks at', () => {
+    const source = readFileSync('src/offline/entry-state.tsx', 'utf8');
+    const looked = [...source.matchAll(/code === ('[^']+'|\w+)|(\w+)\.includes\(item\.error\?\.code/g)].map((m) => m[1] ?? m[2] ?? '');
+    expect(looked.length).toBe([...source.matchAll(/item\.error\?\.code/g)].length);
+    expect(looked.filter((c) => !(c in CODES))).toEqual([]);
+  });
+
+  it.each([true, false])('for every kind, refusal and state (internet: %s)', (connected) => {
+    const phone = newPhone();
+    phone.connectivity.set(connected);
+    const cases = KINDS.flatMap((kind) => Object.values(CODES).flat().flatMap((code) => [false, true].flatMap((lost) => [0, 1, 2].flatMap((refusals) => [false, true].map((fix) => {
+      const key = [kind, code, lost ? 'may be recorded' : 'made offline', `${refusals} refusals`, fix ? 'has a form' : 'no form'].join(', ');
+      const made = offlineEntry({ kind, body: { client_ref: key }, key, branchId: branch, branchName: 'Test Shop', scope: phone.scope, now: new Date(), lost, ...(fix ? { fix: { to: '/staff', draftName: 'walk', draft: {} } } : {}) });
+      const message = code === VERSION_CONFLICT && kind === 'price' ? STALE_PRICE_WORDS : 'Test refusal.';
+      const unsure = code !== KEY_REUSED_CODE && (code === GAVE_UP_CODE || IN_PROGRESS_CODES.includes(code ?? '') || (lost && refusals < 2));
+      return { key, unsure, item: { ...made, state: 'failed' as const, refusals, error: { code, message } } };
+    })))));
+    show(phone, <>{cases.map((c) => <div key={c.key} data-testid="case"><EntryState item={c.item} /></div>)}</>);
+    const drawn = screen.getAllByTestId('case');
+    expect(drawn).toHaveLength(cases.length);
+    const wrong = cases.filter((c, i) => {
+      const box = drawn[i]!;
+      const on = [...box.querySelectorAll('button')].filter((b) => !b.disabled).map((b) => b.textContent ?? '');
+      const words = [...box.querySelectorAll('p')].map((p) => p.textContent).join(' ');
+      // While it may be recorded only Send again leads on (ADR-067 decision 13(e)); after that any of these does.
+      const leadsOn = c.unsure ? on.join() === 'Send again' : on.some((b) => ['Fix', 'Send again', 'Discard', 'This is a new entry'].includes(b));
+      const namesNoButton = (/tap Fix/i.test(words) && !on.includes('Fix') && connected && c.item.entry?.fix) || (/Discard it/.test(words) && !on.includes('Discard'));
+      return !leadsOn || namesNoButton;
+    });
+    expect(wrong.map((c) => c.key)).toEqual([]);
   });
 });

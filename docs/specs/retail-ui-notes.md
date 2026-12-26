@@ -2778,7 +2778,7 @@ wrapped hint keep every line the height it landed with).
 - **A price changed since (409):** the entry in the sync sheet reads "Not recorded: The price of this item was changed after
   this change was made on the phone, so it was not saved. Tap Fix to see the price now and change it again." Fix opens Items on
   that item's price form with what was typed; the newer price stays until the person saves again. Such an entry offers no Send
-  again, and offline reads "Fix it when the phone is back online: the price is then read again."
+  again (but while it may already be recorded, when that is its only button), and offline reads "Fix it when the phone is back online: the price is then read again."
 - **A price change or delivery of the item still on the phone:** Change price says at the top, before anything is typed, "A
   price change or a delivery of this item is saved on this phone and not sent yet. Change the price again once it is sent (see
   the bar), so this change is made on the price it sets." and saves nothing. Repay counts repayments kept on the phone off what
