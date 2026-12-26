@@ -276,13 +276,13 @@ postgres image or its settings really changed; check `POSTGRES_IMAGE` in `.env` 
 Every API answer carries `Bms-Build` (the `git_sha` of `/version`). A phone whose app is another
 build fetches the new one in the background and changes to it by itself: some seconds after it is opened or
 come back to, while nobody has touched it (issue #1519), else when the person leaves the app, comes back or has not touched
-it for 3 minutes. "Updating the app…" covers the change for about a second. A cart on Sell or a form with typed changes holds
+it for 3 minutes. "Updating the app" covers the change for about a second. A cart on Sell or a form with typed changes holds
 it. Nothing to do for a normal deploy, nor for a rollback: a phone takes the older build the same way.
 Chrome on an iPhone has no service worker: it asks the web server for `/app-build.json` instead (issue #1425). To see which build
 the web server serves, `curl -s https://<tenant host>/app-build.json` names the same id as the `bms-build` mark in the page.
 
 **`BMS_MIN_CLIENT_BUILD`** (API, `.env`, empty by default) makes it immediate: an app built before
-it is answered 426 `app_too_old` and shows "A new version of the app is ready. Updating…" until the
+it is answered 426 `app_too_old` and shows the update screen, "Updating the app" with how much is saved, until the
 new app has loaded. Set it only for a release that changes the API in a way the previous screens
 cannot handle (a field removed or renamed, a request shape changed, a new required field), never for
 an ordinary release.

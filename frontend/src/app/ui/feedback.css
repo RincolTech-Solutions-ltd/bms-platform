@@ -388,7 +388,7 @@
   inset: 0 60% 0 0;
   border-radius: inherit;
   background: var(--color-bg);
-  opacity: 0.35;
+  opacity: 0.2;
   animation: update-bar-run 1.6s linear infinite;
 }
 
@@ -443,6 +443,17 @@
 
 .update-more .btn {
   min-height: var(--tap);
+  margin-top: var(--space-2);
+}
+
+/* It could not finish: nothing follows without a tap, so the whole is centred and the button has its room on a small phone too. */
+.update-more-failed {
+  height: auto;
+  margin-top: 0;
+}
+
+.update-more-failed > :first-child {
+  margin-top: 0;
 }
 
 /* The refresh button in the header (#430): icon only on a phone, the words and the last-loaded time from 720px up. */

@@ -49,7 +49,7 @@ export function UpdatingScreen({ state = 'getting', onTry }: { state?: UpdatingS
     <div className="update-cover update-cover-on" role="alertdialog" aria-modal="true" aria-labelledby={title}>
       <img src="/icon.svg" alt="" width={72} height={72} />
       <p id={title}>{failed ? FAILED_TITLE : UPDATING_WORDS}</p>
-      <div className="update-more">
+      <div className={failed ? 'update-more update-more-failed' : 'update-more'}>
         {!failed && (
           <div
             className={`update-bar${share === null ? ' update-bar-unknown' : ''}${offline ? ' update-bar-still' : ''}`}

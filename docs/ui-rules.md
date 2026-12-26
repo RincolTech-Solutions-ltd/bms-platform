@@ -312,8 +312,11 @@ back to what opened it.
     `AutoUpdateLayer` (`frontend/src/app/auto-update.tsx`) and never duplicated by a screen of its own. "A new version is
     ready. It starts when you are not busy." shows the moment a new version is ready and stays until it applies, with its one
     button, Update now. Opened or come back to with nothing touched since, the app takes a new version by itself, with no notice
-    (issue #1519). The change is always the one cover (`.update-cover`: the page colour, the app's icon, "Updating the app…"), over
-    the old page and the new one alike, so nothing flashes or jumps; over the old page it never stands longer than 5 seconds. Anything
+    (issue #1519). The change is always the one cover (`.update-cover`: the page colour, the app's icon, "Updating the app"), over
+    the old page and the new one alike, so nothing flashes or jumps; over the old page it never stands longer than 5 seconds. Where the
+    person has to wait for the new version it is `UpdatingScreen` (issue #1594), the same cover with a bar and the share in words, and no
+    screen writes a waiting line of its own: the share is counted from what is saved, never guessed, never goes back and never says 100%;
+    not known, the bar moves without a number; each trouble has its plain words, and only a failure has a button, Try again. Anything
     typed, chosen or attached on the page and not saved or left (`page-work.ts`) leaves only the notice and Update now, whether or not
     the form registered it. Otherwise the update never applies at a move between screens, only when the tab is hidden or shown again,
     when 3 minutes pass with no touch, key or scroll and nothing is unsaved, typed or on its way to the server, or when Update
