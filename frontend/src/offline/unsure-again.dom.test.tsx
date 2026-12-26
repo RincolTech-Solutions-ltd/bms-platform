@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { readFileSync } from 'node:fs';
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { markDropped } from '../api/client';
 import { RetailError, businessToday, daysBefore, retail } from '../api/retail';
 import { createMockRetail, mockMe } from '../api/retail-mock';
 import { keepSent, markSent } from '../api/sent-keys';
@@ -12,7 +13,9 @@ import { StaffContext } from '../areas/staff/context';
 import { AdvanceForm, RepaymentForm } from '../areas/staff/retail/advances';
 import { BankingForm } from '../areas/staff/retail/banking';
 import { loadDraft, saveDraft } from '../areas/staff/retail/idempotency';
-import { RestockForm } from '../areas/staff/retail/restock';
+import { RestockForm, buildPurchase, type RestockLine } from '../areas/staff/retail/restock';
+import { RECEIPT_KEPT } from '../areas/staff/retail/receipt-photo';
+import { DoneToast } from '../areas/staff/retail/toast';
 import { TransferForm } from '../areas/staff/retail/transfer';
 import { WithdrawalForm } from '../areas/staff/retail/withdrawals';
 import { ITEMS_SKIPPED_CODE, offlineEntry } from './entries';
@@ -129,9 +132,9 @@ describe('an unsure entry of an earlier day, sent again with no internet', () =>
   it('a delivery already on the phone with its day is the same one, saved from the form offline without it', async () => {
     const phone = newPhone();
     const draft = bought({});
-    const body = { supplier_id: 's1', payment_method: 'cash', lines: [{ product_id: 'p1', cost_minor: 100, sell_minor: 150, qty_by_branch: [{ branch_id: branch, qty: '5' }] }] };
+    const body = buildPurchase({ supplierId: 's1', purchasedOn: yesterday, dateReason: WHY, method: 'cash', lines: draft.lines as unknown as RestockLine[] });
     phone.connectivity.set(false);
-    await phone.engine.queue(offlineEntry({ kind: 'purchase', body: { ...body, purchased_on: yesterday, date_reason: WHY }, key: 'k-two-tabs', branchId: branch, branchName: 'Test Shop', scope: phone.scope, now: new Date(), lost: true }));
+    await phone.engine.queue(offlineEntry({ kind: 'purchase', body: { ...body }, key: 'k-two-tabs', branchId: branch, branchName: 'Test Shop', scope: phone.scope, now: new Date(), lost: true }));
     saveDraft(sessionStorage, `restock:${uid}`, { key: 'k-two-tabs', draft });
     show(phone, <RestockForm />);
     fireEvent.click(await screen.findByRole('button', { name: /^Save the purchase/ }));
@@ -150,6 +153,29 @@ describe('an unsure entry of an earlier day, sent again with no internet', () =>
     await screen.findByTestId('kept-on-phone');
     expect((await backOnline(phone))?.state).toBe('sent');
     expect(rows.map((r) => r.day)).toEqual([today]);
+  });
+
+  // Issue #1604: no photo is kept on the phone (ADR-124), so it is never dropped without a word.
+  it.each([
+    { how: 'the network goes after the unsure answer', drops: false },
+    { how: 'the network goes during the save', drops: true },
+  ])('a delivery kept on the phone without the receipt photo chosen for it says to add it later: $how', async ({ drops }) => {
+    const form = FORMS.find((f) => f.form === 'a delivery')!;
+    if (drops) Object.assign(retail, { createPurchase: () => Promise.reject(markDropped(new TypeError('Failed to fetch'))) });
+    saveDraft(sessionStorage, form.name, { key: `key-photo-${drops}`, draft: form.draft });
+    const phone = newPhone();
+    show(phone, <>{form.node()}<DoneToast /></>);
+    fireEvent.click(await screen.findByRole('button', { name: /^Receipt photo/ }));
+    fireEvent.change(screen.getByLabelText('Add receipt photo'), { target: { files: [new File([new Uint8Array([137, 80, 78, 71])], 'receipt.png', { type: 'image/png' })] } });
+    press(form.save);
+    if (!drops) {
+      await screen.findByTestId('maybe-saved');
+      act(() => phone.connectivity.set(false));
+      await screen.findByTestId('restock-receipt-offline');
+      press(form.save);
+    }
+    await screen.findByTestId('kept-on-phone');
+    await waitFor(() => expect(document.querySelector('.toast-success')?.textContent).toBe(RECEIPT_KEPT));
   });
 
   it('with no reason in it, says before it is sent that the server will date it today', async () => {

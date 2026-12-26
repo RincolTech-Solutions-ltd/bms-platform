@@ -191,7 +191,7 @@ describe('Edit a delivery (issue #830)', () => {
     expect(create.mock.calls[0]?.[1]).toBe(replace.mock.calls[0]?.[2]);
   });
 
-  // Issue #1595: as the API client does, the key is marked when the request goes and the answer is a 500.
+  // Issue #1604: as the API client does, the key is marked when the request goes and the answer is a 500.
   const lost = async (key: string): Promise<never> => {
     await markSent(key, async () => ({ response: new Response(null, { status: 500 }) }));
     throw new RetailError('Something went wrong.', 500);
@@ -237,5 +237,31 @@ describe('Edit a delivery (issue #830)', () => {
     fireEvent.click(await screen.findByRole('button', { name: /^Save the purchase/ }));
     await waitFor(() => expect(saved).toHaveBeenCalledTimes(1));
     expect(create.mock.calls.map((c) => c[1])).toEqual([replace.mock.calls[0]?.[2]]);
+  });
+
+  it('entered again with that answer lost too, is found under its key and never called another entry', async () => {
+    const purchase = await delivery();
+    // As the server does: the key is held by the entry made as a new delivery, so the edit's own route calls it used.
+    const replace = vi.spyOn(retail, 'replacePurchase').mockImplementationOnce((_id, _body, key) => lost(key))
+      .mockRejectedValueOnce(new RetailError('This purchase has been voided already.', 409, 'purchase_voided'))
+      .mockRejectedValue(new RetailError('This Idempotency-Key was used for a different request.', 422, 'idempotency_key_reused'));
+    const create = vi.spyOn(retail, 'createPurchase').mockImplementationOnce((_body, key) => lost(key)).mockResolvedValue({ ...purchase, id: 'new-1', purchase_no: 'PUR-2' });
+    const saved = vi.fn();
+    const open = () => screenOf(admin, <Again purchaseId={purchase.id ?? ''} edit onEdited={() => undefined} onSaved={saved} />);
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: /^Save changes/ }));
+    await screen.findByTestId('maybe-saved');
+    cleanup();
+    await retail.voidPurchase(purchase.id ?? '', 'Voided by a colleague', 'k-colleague');
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: /^Save the purchase/ }));
+    await screen.findByRole('alert');
+    cleanup();
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: /^Save the purchase/ }));
+    await waitFor(() => expect(saved).toHaveBeenCalledTimes(1));
+    expect(create.mock.calls).toHaveLength(2);
+    expect(create.mock.calls[1]).toEqual(create.mock.calls[0]);
+    expect(new Set([...create.mock.calls.map((c) => c[1]), ...replace.mock.calls.map((c) => c[2])]).size).toBe(1);
   });
 });
