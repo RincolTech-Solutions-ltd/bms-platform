@@ -286,7 +286,10 @@ describe('what is known of a key after the answer (#1571)', () => {
     expect(await after('u1', refused(429, 'too_many_requests'))).toBe(true);
     expect(await after('u1', gap(), gap())).toBe(true);
     expect(await after('u1', refused(409, 'idempotency_in_progress'))).toBe(true);
-    expect(await after('u1', refused(422, 'insufficient_stock'))).toBe(false);
+    for (const [status, code] of [[401, 'x'], [403, 'permission_denied'], [404, 'capability_not_enabled'], [422, 'validation_failed'], [423, 'tenant_suspended']] as const) {
+      expect(await after('u1', refused(status, code)), code).toBe(true);
+    }
+    expect(await after('u1', refused(422, 'idempotency_key_reused'))).toBe(false);
     expect(await after('u2', dropped, dropped)).toBe(true);
     expect(await after('u2', async () => json(201, {}))).toBe(false);
     expect(await after('u3', reset(), refused(409, 'idempotency_in_progress'))).toBe(true);

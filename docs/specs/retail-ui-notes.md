@@ -62,7 +62,7 @@ Behaviour worth knowing: the sale, restock and usage forms generate one `Idempot
 with the draft, in the tab's `sessionStorage` (per user and, for sale and usage, per branch) for every re-render,
 retry and reload, until the server answers with success or the user taps "Clear this sale" (or form, or restock),
 which starts a fresh draft with a fresh key (#77). While what was sent
-may be recorded, Clear is not offered, and Sell asks first (ADR-152 decision 7, #1571). A reload in the middle of a
+may be recorded, the form says so and Clear asks first, as Sell does (ADR-152 decision 7, #1571). A reload in the middle of a
 save therefore posts the same entry once. "New sale" mounts a fresh form with a fresh key. A supplier added inside a restock is kept in the draft once
 created, so a retry does not add it twice. Money is integer minor units
 (`UGX`, no decimals) and quantities are integer thousandths in the forms, so no float touches an amount. The

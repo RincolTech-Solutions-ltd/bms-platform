@@ -45,7 +45,12 @@ const ME = admin.user_id ?? '';
 const today = businessToday();
 const wait = { timeout: 8000 };
 const WRONG = 'Something went wrong.';
-const down = () => Promise.reject(new RetailError(WRONG, 500));
+const answered = (status: number, code?: string) => async () => ({ response: new Response(null, { status }), error: { code } });
+/** As the API client does: the key is marked when the request goes, and the server answers 500. */
+const down = async (...sent: unknown[]) => {
+  await markSent(String(sent[2]), answered(500));
+  throw new RetailError(WRONG, 500);
+};
 
 beforeEach(async () => {
   sessionStorage.clear();
@@ -104,31 +109,53 @@ const FORMS: { form: string; name: string; button?: string; draft: () => unknown
 ];
 
 describe('Clear', () => {
-  it.each(FORMS)('$form: opened again after an answer that was not certain, it cannot be cleared; settled, it can', async ({ name, button = 'Clear this form', draft, node }) => {
+  it.each(FORMS)('$form: opened again after an answer that was not certain, it asks before it clears; settled, it clears', async ({ name, button = 'Clear this form', draft, node }) => {
     saveDraft(sessionStorage, name, { key: 'key-1', draft: await draft() });
     await markSent('key-1', () => Promise.reject(new TypeError('lost'))).catch(() => undefined);
     show(node());
     await screen.findByTestId('maybe-saved', undefined, wait);
-    expect(screen.queryByRole('button', { name: button })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: button }));
+    expect(screen.getByTestId('confirm-clear')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep it' }));
+    expect(loadDraft(sessionStorage, name, null).key).toBe('key-1');
     cleanup();
-    await markSent('key-1', async () => ({ response: new Response(null, { status: 422 }), error: { code: 'validation_failed' } }));
+    await markSent('key-1', answered(422, 'idempotency_key_reused'));
     show(node());
     fireEvent.click(await screen.findByRole('button', { name: button }, wait));
     await waitFor(() => expect(loadDraft(sessionStorage, name, null).key).not.toBe('key-1'));
   });
 
-  it('is away while the error on the screen may hide a repayment that went through, and back after a refusal', async () => {
-    const repay = vi.spyOn(lending, 'repay').mockRejectedValueOnce(new LendingError(WRONG, 500)).mockRejectedValueOnce(new LendingError('Refused.', 422, 'validation_failed'));
+  it('lets the person out of a form the server answers with an error each time, under a new key', async () => {
+    const name = `lending-repay:${ME}:ln-1`;
+    vi.spyOn(lending, 'repay').mockImplementation(down as never);
+    show(<RepaymentForm loan={loan} onDone={() => undefined} />);
+    fireEvent.change(await screen.findByLabelText(/^Amount/), { target: { value: '400' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Record repayment/ }));
+    await screen.findByTestId('maybe-saved');
+    const { key } = loadDraft(sessionStorage, name, null);
+    fireEvent.click(screen.getByRole('button', { name: 'Clear this form' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Clear it' }));
+    await waitFor(() => expect(loadDraft(sessionStorage, name, null).key).not.toBe(key));
+    expect(screen.queryByTestId('maybe-saved')).toBeNull();
+    expect((screen.getByLabelText(/^Amount/) as HTMLInputElement).value).toBe('');
+  });
+
+  it('asks while the error on the screen may hide a repayment that went through, also after a refusal of the second try', async () => {
+    const repay = vi.spyOn(lending, 'repay').mockImplementationOnce(down as never).mockImplementationOnce((async (...sent: unknown[]) => {
+      await markSent(String(sent[2]), answered(423, 'tenant_suspended'));
+      throw new LendingError('Refused.', 423, 'tenant_suspended');
+    }) as never);
     show(<RepaymentForm loan={loan} onDone={() => undefined} />);
     fireEvent.change(await screen.findByLabelText(/^Amount/), { target: { value: '400' } });
     fireEvent.click(screen.getByRole('button', { name: /^Record repayment/ }));
     await screen.findByTestId('maybe-saved');
     fireEvent.click(screen.getByRole('button', { name: /^Record repayment/ }));
-    expect(await screen.findByRole('button', { name: 'Clear this form' })).toBeTruthy();
+    await screen.findByText('Refused.');
+    expect(screen.getByTestId('maybe-saved')).toBeTruthy();
     expect(repay.mock.calls[1]?.[2]).toBe(repay.mock.calls[0]?.[2]);
   });
 
-  it('is away on a savings deposit too, when Change goes back to the form', async () => {
+  it('asks on a savings deposit too, when Change goes back to the form', async () => {
     vi.spyOn(savings, 'deposit').mockRejectedValue(new LendingError(WRONG, 503));
     show(<MoneyForm account={account} kind="deposit" />);
     fireEvent.change(await screen.findByLabelText(/^Amount/), { target: { value: '400' } });
@@ -163,6 +190,7 @@ describe('Cancel', () => {
     await screen.findByText(WRONG);
     press(form.cancel);
     press(form.open);
+    expect(screen.getByTestId('maybe-saved')).toBeTruthy();
     press(form.send);
     await waitFor(() => expect(sent).toHaveBeenCalledTimes(2));
     return sent.mock.calls.map((c) => c[2] as string);
@@ -185,6 +213,38 @@ describe('Cancel', () => {
     await waitFor(() => expect(paySale).toHaveBeenCalledTimes(2));
     const keys = (paySale.mock.calls as unknown[][]).map((c) => c[2]);
     expect(keys[1]).toBe(keys[0]);
+  });
+
+  /** A server that keeps one payment for each key and answers the first with an error. */
+  function keyedServer() {
+    const paid = new Map<string, number>();
+    const pay = async (_id: string, body: { amount_minor: number }, key: string) => {
+      const first = paid.size === 0;
+      if (!paid.has(key)) paid.set(key, body.amount_minor);
+      if (first) return down(_id, body, key);
+      await markSent(key, answered(200));
+      return { sale_balance_minor: 400, amount_minor: body.amount_minor, allocations: [] };
+    };
+    return { paid, pay };
+  }
+
+  it('on a payment of a sale: a second payment of the same amount is recorded too, once the person says it is a new one', async () => {
+    const { paid, pay } = keyedServer();
+    Object.assign(retail, { paySale: pay });
+    show(<PaySaleAction sale={credit} read={{ dataUpdatedAt: 0 } as never} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Record payment' }));
+    fireEvent.change(screen.getByLabelText('Amount received'), { target: { value: '400' } });
+    press('Save payment');
+    await screen.findByText(WRONG);
+    press('Cancel');
+    press('Record payment');
+    expect(screen.getByTestId('maybe-saved')).toBeTruthy();
+    press('This is a new payment');
+    press('Clear it');
+    expect(screen.queryByTestId('maybe-saved')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Amount received'), { target: { value: '400' } });
+    press('Save payment');
+    await waitFor(() => expect([...paid.values()]).toEqual([400, 400]));
   });
 
   it('on a write-off keeps the key after a 5xx', async () => {

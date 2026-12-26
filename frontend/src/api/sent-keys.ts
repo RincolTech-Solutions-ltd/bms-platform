@@ -29,12 +29,12 @@ export function keyMayBeRecorded(key: string): boolean {
   }
 }
 
-/** Refused before the server looked at the key: it says nothing about an earlier request under it, and nor does "Nothing was saved yet". */
-const BEFORE_THE_KEY = [401, 426, 429];
-
 /**
  * Sends a request that carries `key`, marked from before it goes until an answer settles it: saved, refused for certain, or a key
  * already used for another entry, which the person is then told. A 5xx, a lost answer or a key still being worked on leaves the mark.
+ *
+ * A refusal speaks for its own request alone, never for an earlier one under the key. Much is refused before the server looks at the key:
+ * not signed in, no permission, a feature switched off, a business that is read only, a field that is not valid, too many requests.
  */
 export async function markSent<T>(key: string, send: () => Promise<T>): Promise<T> {
   const before = keyMayBeRecorded(key);
@@ -42,8 +42,8 @@ export async function markSent<T>(key: string, send: () => Promise<T>): Promise<
   const answer = await send();
   const { response, error } = answer as { response?: Response; error?: { code?: string; detail?: string } };
   const status = response?.status ?? 0;
-  if (error?.detail === APP_UPDATING || BEFORE_THE_KEY.includes(status)) mark(key, before);
-  else if (response?.ok || error?.code === 'idempotency_key_reused' || refusedStatus(status, error?.code)) mark(key, false);
+  if (response?.ok || error?.code === 'idempotency_key_reused') mark(key, false);
+  else if (error?.detail === APP_UPDATING || refusedStatus(status, error?.code)) mark(key, before);
   return answer;
 }
 

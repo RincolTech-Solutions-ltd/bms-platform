@@ -147,6 +147,28 @@ describe('with customer accounts on', () => {
     expect(ready()).toBe(false);
   });
 
+  it('opened again after an answer that was not certain says so, and a new payment gets a key of its own (#1571)', async () => {
+    payOnAccount.mockRejectedValueOnce(new RetailError('Something went wrong.', 500));
+    mount(withAccounts(admin));
+    await type('900');
+    tapBar();
+    await screen.findByTestId('maybe-saved');
+    cleanup();
+    mount(withAccounts(admin));
+    expect((await amount()).value).toBe('900');
+    fireEvent.click(screen.getByRole('button', { name: 'This is a new payment' }));
+    // A press of its own: a question just opened takes no second tap of the press that opened it.
+    const yes = screen.getByRole('button', { name: 'Clear it' });
+    fireEvent.pointerDown(yes);
+    fireEvent.pointerUp(yes);
+    fireEvent.click(yes);
+    expect(screen.queryByTestId('maybe-saved')).toBeNull();
+    await type('900');
+    tapBar();
+    await waitFor(() => expect(payOnAccount).toHaveBeenCalledTimes(2));
+    expect(payOnAccount.mock.calls[1]?.[2]).not.toBe(payOnAccount.mock.calls[0]?.[2]);
+  });
+
   it('counts only the shops where the person may take payments, and says what is left out', async () => {
     owed = [sale('here', '2026-03-05', 800), sale('there', '2026-02-05', 1000, { branch_id: B }), sale('import', '2025-02-05', 300, { historical: true })];
     mount(withAccounts(oneShop));

@@ -1,9 +1,34 @@
+import { useState } from 'react';
+import { Answers } from '../../../app/ui/ActionBar';
 import { ListRow } from '../../../app/ui/ListRow';
 import { mayForget } from '../../../offline/keep-entry';
 
+/** What a money form says while what was sent may be recorded (issue #1571), and the way to a new entry, which asks first as Sell does. */
+export function MaybeSaved({ onClear, row = false, className, children = 'Start again' }: { onClear: () => void; row?: boolean; className?: string; children?: string }) {
+  const [asking, setAsking] = useState(false);
+  return (
+    <div className="stack" data-testid="maybe-saved">
+      <p className="hint" role="status">This may already be saved. Send it again to check: it is never saved twice.</p>
+      {asking ? (
+        <div role="alert" className="alert alert-warning" data-testid="confirm-clear">
+          <p>Look first whether it was saved. If it was, and you enter it again, it is recorded twice. Clear it and start a new one?</p>
+          <Answers>
+            <button type="button" className="btn-danger" onClick={() => { setAsking(false); onClear(); }}>Clear it</button>
+            <button type="button" onClick={() => setAsking(false)}>Keep it</button>
+          </Answers>
+        </div>
+      ) : row ? (
+        <ListRow title={children} tone="danger" chevron={false} onClick={() => setAsking(true)} />
+      ) : (
+        <button type="button" className={className} onClick={() => setAsking(true)}>{children}</button>
+      )}
+    </div>
+  );
+}
+
 /**
- * The button that empties a money form and starts a new entry. While what was sent may be recorded it is not offered (issue #1571): the
- * same entry typed again would be a new one, and recorded twice. Sending the form again asks the server under the same key.
+ * The button that empties a money form and starts a new entry. While what was sent may be recorded it asks first (issue #1571): the same
+ * entry typed again would be a new one, and recorded twice. Sending the form again asks the server under the same key.
  */
 export function ClearForm({ save, formKey, onClear, row = false, className, children = 'Clear this form' }: {
   save: { isPending: boolean; error: unknown };
@@ -16,7 +41,7 @@ export function ClearForm({ save, formKey, onClear, row = false, className, chil
   children?: string;
 }) {
   if (save.isPending) return null;
-  if (!mayForget(save.error, formKey)) return <p className="hint" role="status" data-testid="maybe-saved">This may already be saved. Send it again to check: it is never saved twice.</p>;
+  if (!mayForget(save.error, formKey)) return <MaybeSaved row={row} className={className} onClear={onClear}>{children}</MaybeSaved>;
   if (row) return <ListRow title={children} tone="danger" chevron={false} onClick={onClear} />;
   return <button type="button" className={className} onClick={onClear}>{children}</button>;
 }

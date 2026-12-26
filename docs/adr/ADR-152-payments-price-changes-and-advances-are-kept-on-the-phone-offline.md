@@ -87,13 +87,18 @@ their work on the phone.
      phone under the same key (the form was opened again while its first request was on its way), the form says that this one was not
      saved, names the earlier one, and keeps what was typed under a new key. The same entry saved again stays one entry. This holds
      for every form that saves through `useEntrySave`.
-   - *A form throws its key away only when nothing sent under it can have been recorded (issue #1571).* Clear and Cancel start a new
-     entry under a new key, so after a 5xx, a lost answer or a key still being worked on the same entry typed again would be recorded
-     twice. Clear is then not offered, and the form says that it may already be saved and to send it again; Cancel closes the form and
-     keeps what was typed with its key. The app marks a key in the tab when a request goes out under it and takes the mark off when the
-     server saves it or refuses it for certain (`api/sent-keys.ts`), so this holds after the form is opened again or the page is
-     reloaded. A key the server says was already used for another entry may go: the person is told so. Sell asks before it clears
-     (ADR-067 decision 5). It holds for every money form with a Clear or a Cancel, retail and lending.
+   - *A form throws its key away only when nothing sent under it can have been recorded (issue #1571).* Clear and Cancel start
+     a new entry under a new key, so after a 5xx, a lost answer or a key still being worked on the same entry typed again
+     would be recorded twice. The form then says that it may already be saved and to send it again. Clear asks first, as Sell
+     does (ADR-067 decision 5), so a server that never answers well does not hold the person in the form. Cancel closes the
+     form and keeps what was typed with its key; opened again, the form says the same and offers a new entry, which asks too:
+     without the words a second real payment of the same amount would be answered with the first and never recorded. The app
+     marks a key in the tab when a request goes out under it and takes the mark off when the server saves it, or refuses the
+     first request under it for certain (`api/sent-keys.ts`), so this holds after the form is opened again or the page is
+     reloaded. A refusal of a later try settles nothing: a missing permission, a feature switched off, a read only business
+     and a field that is not valid are all refused before the server looks at the key. A key the server says was already used
+     for another entry may go: the person is told so. It holds for every money form with a Clear or a Cancel, retail and
+     lending.
 
 ## Consequences
 
