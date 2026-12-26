@@ -97,8 +97,9 @@ export const newMemberPage: Tour = {
 export const memberPage: Tour = {
   id: 'page-member',
   // Version 2 says the details reach the check only once all of them, the photo of the ID too, are added (issue #155). Version 3
-  // starts with what the member owes and the page's main button (issue #1514).
-  version: 3,
+  // starts with what the member owes and the page's main button (issue #1514). Version 4 says that
+  // button also takes a payment on a written off loan.
+  version: 4,
   audience: (me) => held(me, MEMBERS_READ),
   autoStart: false,
   page: '/staff/lending/members/$memberId',
@@ -110,7 +111,7 @@ export const memberPage: Tour = {
       needs: [LOANS],
       optional: true,
       title: 'What they owe',
-      body: 'What the member still has to pay, what is late, and the next payment with its day. The button at the bottom takes a payment while a loan is running. When none is running, it starts what the member needs next.',
+      body: 'What the member still has to pay, what is late, and the next payment with its day. The button at the bottom takes a payment on a running loan, or on a written off one when none is running. With neither, it starts what the member needs next.',
     },
     {
       id: 'loans',
