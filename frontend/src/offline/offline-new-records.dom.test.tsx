@@ -219,7 +219,7 @@ describe('records added with no network (#1055, ADR-153)', () => {
     // Issue #1161: at one shop, as stock it had before using the app, which is what the phone keeps.
     fireEvent.change(document.getElementById(`qa-qty-${admin.branches?.[0]?.id ?? ''}`) as HTMLInputElement, { target: { value: '3' } });
     fireEvent.click(screen.getByRole('radio', { name: 'Stock I had before using the app' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Add( UGX [\d,]+)?$/ }));
     await screen.findByTestId('kept-on-phone');
     expect(online).not.toHaveBeenCalled();
     const kept = offline.engine.snapshot().items.find((i) => i.entry?.kind === 'quick-add');
@@ -246,7 +246,7 @@ describe('records added with no network (#1055, ADR-153)', () => {
     fireEvent.change(screen.getByLabelText(/^Buying price/), { target: { value: '1200' } });
     // Cash is the default of Paid with: money leaves a till only online.
     fireEvent.change(document.getElementById(`qa-qty-${admin.branches?.[0]?.id ?? ''}`) as HTMLInputElement, { target: { value: '3' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Add( UGX [\d,]+)?$/ }));
     expect((await screen.findByTestId('qa-extras-offline')).textContent).toBe(QUICK_ADD_EXTRAS_OFFLINE);
     expect(offline.engine.snapshot().items).toEqual([]);
     expect(online).not.toHaveBeenCalled();

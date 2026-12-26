@@ -13,6 +13,8 @@ const COLLATERAL_READ = 'lending.collateral.read';
 const COLLATERAL_MANAGE = 'lending.collateral.manage';
 const COLLATERAL_RELEASE = 'lending.collateral.release_request';
 const LOANS = 'lending.loans.read';
+const SAVINGS = 'lending.savings.read';
+const INVESTMENTS = 'lending.investments.read';
 
 /** The one plain sentence on what a member needs before the check (issue #155, FR-MEM-05), wherever members are met. */
 export const KYC_SENTENCE =
@@ -94,19 +96,57 @@ export const newMemberPage: Tour = {
 
 export const memberPage: Tour = {
   id: 'page-member',
-  // Version 2 says the details reach the check only once all of them, the photo of the ID too, are added (issue #155).
-  version: 2,
+  // Version 2 says the details reach the check only once all of them, the photo of the ID too, are added (issue #155). Version 3
+  // starts with what the member owes and the page's main button (issue #1514).
+  version: 3,
   audience: (me) => held(me, MEMBERS_READ),
   autoStart: false,
   page: '/staff/lending/members/$memberId',
   steps: [
     {
+      id: 'owes',
+      target: 'member-owes',
+      module: 'lending',
+      needs: [LOANS],
+      optional: true,
+      title: 'What they owe',
+      body: 'What the member still has to pay, what is late, and the next payment with its day. The button at the bottom takes a payment while a loan is running. When none is running, it starts what the member needs next.',
+    },
+    {
+      id: 'loans',
+      target: 'member-loans',
+      module: 'lending',
+      needs: [LOANS],
+      optional: true,
+      title: 'Their loans',
+      body: 'Tap a loan to open it. Loans that have ended are behind Show ended loans.',
+    },
+    {
+      id: 'savings',
+      target: 'member-savings',
+      module: 'lending',
+      needs: [SAVINGS],
+      optional: true,
+      title: 'Their savings',
+      body: 'Each savings account with its balance. Tap All savings to open another account.',
+    },
+    {
+      id: 'investments',
+      target: 'member-investments',
+      module: 'lending',
+      needs: [INVESTMENTS],
+      optional: true,
+      title: 'Their investments',
+      body: 'Each investment with its amount and the day it ends. Tap All investments to add one.',
+    },
+    {
       id: 'actions',
       target: 'member-actions',
       module: 'lending',
+      needs: [MEMBERS_UPDATE],
       optional: true,
-      title: 'What you can do',
-      body: 'Change the details, or open the member\'s savings and investments. You only see what your role allows.',
+      title: 'Change the details',
+      body: 'Tap Change details for a new phone number, address or income.',
     },
     {
       id: 'kyc',
@@ -138,15 +178,6 @@ export const memberPage: Tour = {
       optional: true,
       title: 'Add a photo',
       body: 'Tap Take a photo to add the front or back of the ID, or any other paper.',
-    },
-    {
-      id: 'loans',
-      target: 'member-loans',
-      module: 'lending',
-      needs: [LOANS],
-      optional: true,
-      title: 'Their loans',
-      body: 'Every loan the member has had, with what is still owed.',
     },
   ],
 };

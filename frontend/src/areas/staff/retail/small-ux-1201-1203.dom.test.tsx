@@ -77,7 +77,7 @@ describe('Buy stock flags a line without a quantity only when it is left or save
     fireEvent.change(within(dialog).getByRole('combobox'), { target: { value: BULB } });
     fireEvent.click(await within(dialog).findByRole('option', { name: new RegExp(`^${BULB}`) }, WAIT));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    await screen.findByRole('heading', { name: 'Items' });
+    await screen.findByRole('heading', { name: /^Items/ });
     await waitFor(() => expect(document.querySelector('.line-card')).not.toBeNull(), WAIT);
   }
 

@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { retail, type Product } from '../../../api/retail';
+import { copyReadAt } from '../../../offline/catalogue';
 import { useOffline } from '../../../offline/offline-context';
 import { icons } from '../../../components/icons';
 import { useStaff } from '../context';
@@ -80,7 +81,7 @@ type OnFound = (product: Product, unitId?: string, readAt?: number) => string | 
 /** A barcode a hand scanner typed into another field of the screen, looked up here as if scanned into the box; a new object each time. */
 export interface ScannedElsewhere { code: string; onFound: OnFound }
 
-export function ScanBar({ id, branchId, onFound, autoFocus = false, toasts = false, elsewhere, inSearch = false }: { id: string; branchId?: string; onFound: OnFound; autoFocus?: boolean; toasts?: boolean; elsewhere?: ScannedElsewhere | null; /** A ScanButton for this bar stands in the item search above (issue #1407), so on a phone the box shows only when asked for. */ inSearch?: boolean }) {
+export function ScanBar({ id, branchId, onFound, autoFocus = false, toasts = false, elsewhere, inSearch = false, live = false }: { id: string; branchId?: string; onFound: OnFound; autoFocus?: boolean; toasts?: boolean; elsewhere?: ScannedElsewhere | null; /** A ScanButton for this bar stands in the item search above (issue #1407), so on a phone the box shows only when asked for. */ inSearch?: boolean; /** As on ProductPicker (issue #1508): offline the item is taken from the newest read, not from the phone's copy first. */ live?: boolean }) {
   const phone = useIsPhone();
   const compact = phone && inSearch && !finePointer();
   const [boxShown, setBoxShown] = useState(boxKept);
@@ -172,7 +173,8 @@ export function ScanBar({ id, branchId, onFound, autoFocus = false, toasts = fal
         const data = q.state.data as Product[] | { items?: Product[] } | undefined;
         return dated(Array.isArray(data) ? data : data?.items ?? [], q.state.dataUpdatedAt || undefined);
       });
-      const hit = error instanceof TypeError ? findByBarcodeIn([...phone, ...screens], code) : null;
+      const all = live ? [...phone.map((p) => ({ ...p, [READ_AT]: copyReadAt(offline?.catalogue) })), ...screens].sort((a, b) => (b[READ_AT] ?? 0) - (a[READ_AT] ?? 0)) : [...phone, ...screens];
+      const hit = error instanceof TypeError ? findByBarcodeIn(all, code) : null;
       if (hit) {
         const { [READ_AT]: at, ...product } = hit.product as Dated;
         found(product, hit.unitId, at);

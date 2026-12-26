@@ -51,7 +51,7 @@ import { layoutRouter, matchedRouter } from './router';
 
 // The page shop-lists.layout.test.ts lays out in a real browser (issue #1402): a shop list as the staff layout draws it, under the
 // one-row bar and the list header. ?page= names it (PAGES below). ?count= is how many rows its list has, 0
-// for an empty one; the entry forms (issue #1407) stand under the same bar, ?offline=1 with no internet; ?shop=all chooses every shop; ?role=sales is a seller. ?font= scales the root font size as a phone's large text
+// for an empty one; the entry forms (issue #1407) stand under the same bar, ?offline=1 with no internet; ?shop=all chooses every shop; ?role=sales is a seller. ?lines=1 opens them with items on (issue #1508). ?font= scales the root font size as a phone's large text
 // setting does. The reads are stand-ins; nothing else is fetched. Every name, number and amount is invented.
 
 const query = new URLSearchParams(window.location.search);
@@ -128,6 +128,18 @@ client.setQueryData(['retail', 'sale', 's1'], {
   id: 's1', sale_no: 'SA-BR1-000321', branch_id: shop, sale_date: '2026-12-21', status: 'completed', payment_method: 'credit', customer_id: 'b1', buyer_name: 'Test Buyer 02 Hardware and Building Supplies Limited', total_minor: 12_500_000, paid_minor: 0, balance_minor: 12_500_000,
   lines: ['Test item 1', long].map((description, i) => ({ id: `l${i}`, line_no: i + 1, product_id: `p${i}`, description, qty: '10.000', unit_price_minor: 625_000, line_total_minor: 6_250_000 })),
 } as unknown as Sale);
+// ?lines=1 (issue #1508): the forms with a list of items open with two on them, one sold in cartons too, and the search finds the items.
+if (query.get('lines') === '1') {
+  me.module_capabilities = { retail: [...(me.module_capabilities?.retail ?? []), 'units'] };
+  const [first, second] = [products(4)[3], products(2)[1]].map((p) => ({ ...p, cost_minor: 3200 })) as [Product, Product];
+  const draft = (name: string, value: object) => sessionStorage.setItem(`retail-draft:${name}`, JSON.stringify({ key: `layout-${name}`, draft: value }));
+  draft(`restock:${me.user_id ?? ''}`, { supplierId: '', purchasedOn: businessToday(), method: 'cash', lines: [{ product: first, cost: '76800', sell: '4800', unitId: 'u2', packSize: '24', qtyByBranch: { [shop]: '5' } }, { product: second, cost: '1250000', sell: '1500000', qtyByBranch: { [shop]: '12' } }] });
+  draft(`transfer:${me.user_id ?? ''}:${shop}`, { toBranchId: me.branches?.[1]?.id ?? '', transferDate: businessToday(), note: '', lines: [{ product: first, qty: '6', packs: '2' }, { product: second, qty: '3' }] });
+  draft(`usage:${me.user_id ?? ''}:${shop}`, { kind: 'damaged', reason: '', lines: [{ product: first, qty: '2' }, { product: second, qty: '1' }] });
+  const items = products(12);
+  Object.assign(retail, { listAllProducts: () => Promise.resolve(items), listProducts: () => Promise.resolve(items), getProduct: (id: string) => Promise.resolve({ ...items.find((p) => p.id === id), stock_by_branch: [{ branch_id: shop, qty: '40.000' }] }) });
+  for (const key of ['products', 'product-stock']) client.setQueryDefaults(['retail', key], { networkMode: 'always' });
+}
 const quiet = { items: [], syncing: false, needsSignIn: false };
 const offline = { manager: true, othersWaiting: 0, connectivity: { online: () => query.get('offline') !== '1', subscribe: () => () => undefined }, engine: { subscribe: () => () => undefined, snapshot: () => quiet } } as unknown as Offline;
 const ignore = () => undefined;
