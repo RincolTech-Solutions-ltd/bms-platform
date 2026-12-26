@@ -1,0 +1,264 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { savedOf } from '../offline/readiness';
+import { NOTHING_YET, progressAfter, savedSoFar } from './update-progress';
+import { UpdatingScreen } from './updating-screen';
+
+// The update screen (issue #1594): its share is what the phone's caches really hold of the new build, as public/offline-sw.js writes them.
+// Builds and files are invented.
+
+const OLD = '00000000000000aa';
+const NEW = '00000000000000bb';
+const CUT_SHORT = '00000000000000cc';
+const NEEDED = Array.from({ length: 10 }, (_, i) => `assets/f${i}.js`);
+
+/** The phone's caches, by name and then path. */
+let kept: Map<string, Map<string, unknown>>;
+/** The new worker: it says its build unless it is one from before #1541. */
+let installing: { postMessage: (data: { type: string }, ports: MessagePort[]) => void } | null;
+let failing = false;
+
+const cacheOf = (files: Map<string, unknown>) => ({
+  match: async (path: string) => (files.has(path) ? new Response(JSON.stringify(files.get(path))) : undefined),
+  keys: async () => [...files.keys()].map((path) => ({ url: `http://shop${path}` })),
+});
+const list = (build: string) => ({ build, shell: NEEDED.slice(0, 2), required: NEEDED.slice(2), optional: ['help/picture.webp?v=1'] });
+/** The worker begins `build`: it notes it, makes its cache and writes its list there. */
+const begin = (build: string) => {
+  kept.set(`bms-assets-${build}`, new Map<string, unknown>([['/offline-files.json', list(build)]]));
+  kept.get('bms-offline-status')!.set('/__bms-offline-builds', [OLD, build]);
+};
+/** The first `count` needed files of `build` are on the phone. */
+const save = (build: string, count: number) => NEEDED.slice(0, count).forEach((name) => kept.get(`bms-assets-${build}`)!.set(`/${name}`, 'x'));
+const newWorker = (build: string | null) => ({
+  postMessage: (data: { type: string }, [port]: MessagePort[]) => {
+    if (build && data.type === 'BMS_WHICH_BUILD') port!.postMessage(build);
+  },
+});
+
+const setOnline = (value: boolean) => {
+  Object.defineProperty(window.navigator, 'onLine', { configurable: true, value });
+  window.dispatchEvent(new Event(value ? 'online' : 'offline'));
+};
+/** `seconds` pass; the ports of a message channel need real turns of the loop. */
+const pass = async (seconds: number) => {
+  for (let i = 0; i < seconds; i++) {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+      await new Promise((r) => setImmediate(r));
+      await vi.advanceTimersByTimeAsync(500);
+      await new Promise((r) => setImmediate(r));
+    });
+  }
+};
+const bar = () => screen.getByRole('progressbar');
+const share = () => bar().getAttribute('aria-valuenow');
+const said = () => screen.getByRole('status').textContent;
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
+  failing = false;
+  kept = new Map([['bms-offline-status', new Map<string, unknown>([['/__bms-offline-active', { build: OLD }]])]]);
+  begin(OLD);
+  save(OLD, 10);
+  installing = newWorker(NEW);
+  vi.stubGlobal('caches', {
+    has: async (name: string) => {
+      if (failing) throw new Error('the storage says no');
+      return kept.has(name);
+    },
+    open: async (name: string) => cacheOf(kept.get(name) ?? kept.set(name, new Map()).get(name)!),
+    match: async (path: string, { cacheName }: { cacheName: string }) => cacheOf(kept.get(cacheName) ?? new Map()).match(path),
+    keys: async () => [...kept.keys()],
+  });
+  Object.defineProperty(window.navigator, 'serviceWorker', { configurable: true, value: { getRegistrations: async () => [{ installing, waiting: null }] } });
+  setOnline(true);
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  Reflect.deleteProperty(window.navigator, 'serviceWorker');
+  Reflect.deleteProperty(window.navigator, 'onLine');
+});
+
+describe('what is counted', () => {
+  it('the needed files that are there, however they came, and nothing else; whole only with the page too', async () => {
+    begin(NEW);
+    // A copy from the build before, a file a try before had saved and a new one are all files of the new cache.
+    save(NEW, 4);
+    kept.get(`bms-assets-${NEW}`)!.set('/help/picture.webp?v=1', 'x').set('/assets/not-on-the-list.js', 'x');
+    expect(await savedOf(NEW)).toEqual({ build: NEW, saved: 4, needed: 10, whole: false });
+    save(NEW, 10);
+    expect(await savedOf(NEW)).toEqual({ build: NEW, saved: 10, needed: 10, whole: false });
+    kept.get(`bms-assets-${NEW}`)!.set('/index.html', 'x');
+    expect(await savedOf(NEW)).toEqual({ build: NEW, saved: 10, needed: 10, whole: true });
+  });
+
+  it('never makes a cache that is not there, which the worker in charge would find and not know', async () => {
+    expect(await savedOf(NEW)).toBeNull();
+    expect([...kept.keys()]).toEqual(['bms-offline-status', `bms-assets-${OLD}`]);
+  });
+
+  it('is rounded down and never 100 before everything is there, never goes back, and has no number while it is behind what it said', () => {
+    const seen = (build: string, saved: number, whole = false) => ({ build, saved, needed: 1000, whole });
+    let now = progressAfter(NOTHING_YET, seen(NEW, 0));
+    expect(now.share).toBeNull();
+    now = progressAfter(now, seen(NEW, 409));
+    expect(now.share).toBe(40);
+    now = progressAfter(now, null);
+    expect(now.share).toBe(40);
+    // An even newer build starts over: no number until it is past the one that was shown.
+    now = progressAfter(now, seen(CUT_SHORT, 100));
+    expect(now.share).toBeNull();
+    now = progressAfter(now, seen(CUT_SHORT, 500));
+    expect(now.share).toBe(50);
+    now = progressAfter(now, seen(CUT_SHORT, 1000));
+    expect(now.share).toBe(99);
+    now = progressAfter(now, seen(CUT_SHORT, 1000, true));
+    expect(now).toMatchObject({ share: 100, whole: true });
+  });
+});
+
+describe('the update screen', () => {
+  it('has the icon, the words, a bar without a number until something is known, the real share, and Opening at the end', async () => {
+    render(<UpdatingScreen />);
+    await pass(2);
+    expect(screen.getByRole('alertdialog', { name: 'Updating the app' }).querySelector('img')?.getAttribute('src')).toBe('/icon.svg');
+    expect(share()).toBeNull();
+    expect(bar().className).toContain('update-bar-unknown');
+    expect(document.body.textContent).not.toContain('%');
+
+    begin(NEW);
+    save(NEW, 4);
+    await pass(2);
+    expect(share()).toBe('40');
+    expect(screen.getByText('40%')).toBeTruthy();
+    expect(bar().querySelector('span')!.style.transform).toBe('translateX(-60%)');
+
+    save(NEW, 10);
+    await pass(2);
+    expect(share()).toBe('99');
+    kept.get(`bms-assets-${NEW}`)!.set('/index.html', 'x');
+    await pass(2);
+    expect(bar().getAttribute('aria-valuetext')).toBe('Opening the new version');
+    expect(document.body.textContent).not.toContain('%');
+  });
+
+  it('counts the build that is on its way, not one that an earlier visit left half saved', async () => {
+    begin(CUT_SHORT);
+    save(CUT_SHORT, 9);
+    begin(NEW);
+    save(NEW, 3);
+    render(<UpdatingScreen />);
+    await pass(2);
+    expect(share()).toBe('30');
+  });
+
+  it('a new worker that does not say its build: the last one a worker noted is counted', async () => {
+    installing = newWorker(null);
+    begin(NEW);
+    save(NEW, 6);
+    render(<UpdatingScreen />);
+    await pass(3);
+    expect(share()).toBe('60');
+  });
+
+  it('with no new worker on its way it says no number, though old builds are in the cache', async () => {
+    installing = null;
+    begin(CUT_SHORT);
+    save(CUT_SHORT, 9);
+    render(<UpdatingScreen />);
+    await pass(3);
+    expect(share()).toBeNull();
+  });
+
+  it('a storage that refuses, or a browser with none of it, leaves the moving bar', async () => {
+    failing = true;
+    begin(NEW);
+    render(<UpdatingScreen />);
+    await pass(3);
+    expect(share()).toBeNull();
+    cleanup();
+    Reflect.deleteProperty(window.navigator, 'serviceWorker');
+    vi.stubGlobal('caches', undefined);
+    render(<UpdatingScreen />);
+    await pass(3);
+    expect(share()).toBeNull();
+    expect(bar().className).toContain('update-bar-unknown');
+  });
+
+  it('ten seconds with nothing new saved: slow internet; the next file takes the words away', async () => {
+    begin(NEW);
+    save(NEW, 3);
+    render(<UpdatingScreen />);
+    await pass(8);
+    expect(screen.queryAllByText(/Slow internet/)).toHaveLength(0);
+    await pass(5);
+    expect(said()).toBe('Slow internet. Keep the app open, it goes on from here.');
+    expect(share()).toBe('30');
+    save(NEW, 5);
+    await pass(2);
+    expect(screen.queryAllByText(/Slow internet/)).toHaveLength(0);
+    expect(share()).toBe('50');
+  });
+
+  it('says that the internet is gone, and goes on when it is back', async () => {
+    begin(NEW);
+    save(NEW, 3);
+    render(<UpdatingScreen />);
+    await pass(2);
+    act(() => setOnline(false));
+    expect(said()).toBe('No internet. The update goes on when the internet is back.');
+    expect(share()).toBe('30');
+    act(() => setOnline(true));
+    expect(screen.queryAllByText(/No internet/)).toHaveLength(0);
+  });
+
+  it('could not finish: plain words and one button, which has the focus', () => {
+    const again = vi.fn();
+    render(<UpdatingScreen state="failed" onTry={again} />);
+    expect(screen.getByRole('alertdialog', { name: 'The app could not finish updating' })).toBeTruthy();
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+    const button = screen.getByRole('button', { name: 'Try again' });
+    expect(document.activeElement).toBe(button);
+    fireEvent.click(button);
+    expect(again).toHaveBeenCalledTimes(1);
+  });
+
+  it('a try again starts from what is saved, not from nothing', async () => {
+    begin(NEW);
+    save(NEW, 7);
+    const view = render(<UpdatingScreen state="failed" />);
+    view.rerender(<UpdatingScreen state="getting" />);
+    await pass(1);
+    expect(share()).toBe('70');
+  });
+
+  it('a screen reader hears each quarter and not every percent', async () => {
+    begin(NEW);
+    render(<UpdatingScreen />);
+    const heard: string[] = [];
+    for (let files = 1; files <= 9; files++) {
+      save(NEW, files);
+      await pass(2);
+      const now = said() ?? '';
+      if (now !== heard[heard.length - 1]) heard.push(now);
+    }
+    expect(heard).toEqual(['', '25% saved', '50% saved', '75% saved']);
+  });
+
+  it('only more files of the same build count as going on, so what an earlier try had saved does not', async () => {
+    begin(NEW);
+    save(NEW, 5);
+    const before = savedSoFar();
+    render(<UpdatingScreen />);
+    await pass(3);
+    expect(savedSoFar()).toBe(before);
+    save(NEW, 6);
+    await pass(2);
+    expect(savedSoFar()).toBe(before + 1);
+  });
+});

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { isStaleAppError, loadFreshApp, OFFLINE_MESSAGE, reloadOnce } from './stale-app';
+import * as updateProgress from './update-progress';
 
 // #491: a phone still on the app from before a deploy tapped a Home card and got the raw
 // "Importing a module script failed." The app now loads itself again, once a minute at most,
@@ -214,6 +215,49 @@ describe('loading the fresh app', () => {
     expect(waiting.postMessage.mock.calls.length).toBeLessThanOrEqual(asked + 1);
     expect(reg.unregister).not.toHaveBeenCalled();
     vi.useRealTimers();
+  });
+
+  // Issue #1594: "Keep the app open, it goes on from here" and "The update goes on when the internet is back" have to be true.
+  it('while the update screen sees files arrive, the limit starts over; once none came for a whole limit it ends as before', async () => {
+    vi.useFakeTimers();
+    let saved = 0;
+    const counted = vi.spyOn(updateProgress, 'savedSoFar').mockImplementation(() => saved);
+    phone({ next: 'installing' });
+    const reload = vi.fn();
+    const done = loadFreshApp(reload);
+    for (let round = 0; round < 3; round++) {
+      await vi.advanceTimersByTimeAsync(30_000);
+      saved += 1;
+      await vi.advanceTimersByTimeAsync(15_000);
+    }
+    expect(reload).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(45_000);
+    await done;
+    expect(reload).toHaveBeenCalledTimes(1);
+    counted.mockRestore();
+    vi.useRealTimers();
+  });
+
+  it('the network gone before the new worker is in charge: nothing reloads; gone after it took over: the page opens from the phone', async () => {
+    const { reg } = phone();
+    const installing = worker('installing');
+    reg.update = vi.fn(async () => void (reg.installing = installing));
+    const reload = vi.fn();
+    const cut = loadFreshApp(reload, 60_000);
+    await vi.waitFor(() => expect(reg.update).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 0));
+    Object.assign(navigator, { onLine: false });
+    installing.become('redundant');
+    expect(await cut).toBe('offline');
+    expect(reload).not.toHaveBeenCalled();
+
+    const { takeOver, listening } = phone({ next: 'installing' });
+    const over = loadFreshApp(reload, 60_000);
+    await vi.waitFor(() => expect(listening()).toBe(1));
+    Object.assign(navigator, { onLine: false });
+    takeOver();
+    expect(await over).toBe('reloaded');
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 
   it('waits far longer than 3 s by default, for a phone saving a whole new app', async () => {

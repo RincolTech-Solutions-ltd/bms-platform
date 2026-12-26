@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const OLD = '0000000000000001';
 const NEW = '0000000000000002';
 const NOTICE = 'A new version is ready. It starts when you are not busy.';
-const UPDATING = 'Updating the app…';
+const UPDATING = 'Updating the app';
 const REAL_LOCATION = Object.getOwnPropertyDescriptor(window, 'location')!;
 const MINUTE = 60_000;
 

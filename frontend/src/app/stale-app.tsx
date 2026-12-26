@@ -1,9 +1,12 @@
 import { createLazyRoute, type ErrorComponentProps } from '@tanstack/react-router';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { reportPreloadError } from './auto-update';
 import { hasUnsavedWork } from './unsaved-work';
 import { appKnownOffline } from '../offline/connectivity';
 import { otherBuildSaved } from '../offline/readiness';
+import { coverStays } from './update-cover';
+import { savedSoFar } from './update-progress';
+import { UpdatingScreen, type UpdatingState } from './updating-screen';
 
 // After a deploy the screens are split into new files with new names (ADR-009), and the old ones are gone.
 // A phone still running the app it loaded before the deploy then fails to open the next screen with
@@ -117,17 +120,46 @@ export async function serverAnswers(): Promise<boolean> {
   });
 }
 
+/** How long the page may take to go once it was asked to load again; still here after that, the screen offers its button. */
+export const LEAVE_MS = 15_000;
+
+/** What became of a load: its own answer, or 'failed' when it threw. */
+type Loaded = Awaited<ReturnType<typeof loadFreshApp>> | 'failed';
+
+/**
+ * The update screen of a page that loads the newest app (issue #1594): `get` runs the load, and the state says which screen to draw, null
+ * for none. It stays until the page is gone, so nothing flashes in between. Offline the page's own words come back: what is saved on the
+ * phone can still be used.
+ */
+function useFreshApp(first: UpdatingState | null = null): [UpdatingState | null, (load: () => Promise<Loaded>) => Promise<Loaded>] {
+  const [state, setState] = useState(first);
+  const leaving = useRef<ReturnType<typeof setTimeout>>();
+  const get = useCallback(async (load: () => Promise<Loaded>) => {
+    clearTimeout(leaving.current);
+    setState('getting');
+    const loaded = await load().catch(() => 'failed' as const);
+    if (loaded === 'offline') setState(null);
+    else if (loaded === 'reloaded') leaving.current = setTimeout(() => setState('failed'), LEAVE_MS);
+    else setState('failed');
+    return loaded;
+  }, []);
+  useEffect(() => () => clearTimeout(leaving.current), []);
+  return [state, get];
+}
+
 /** Stands in for a screen whose file never arrived: the plain line and Load the page again. Once the server answers again (the
  * browser's online event, or a check every 30 seconds) it loads the app again by itself unless something on the page is unsaved.
  * Never a reload offline, which would show the browser's own page. */
 export function ScreenNotSaved() {
-  const [getting, setGetting] = useState(false);
+  const [getting, get] = useFreshApp();
   useEffect(() => {
+    // Not while it loads already; it looks again should the network go before the new version is here.
+    if (getting) return;
     let done = false;
     const back = async () => {
-      if (done || hasUnsavedWork() || !(await serverAnswers())) return;
+      if (done || hasUnsavedWork() || !(await serverAnswers()) || done) return;
       done = true;
-      void loadFreshApp();
+      void get(loadFreshApp);
     };
     const timer = window.setInterval(() => void back(), ASK_AGAIN_MS);
     const online = () => void back();
@@ -137,19 +169,12 @@ export function ScreenNotSaved() {
       window.clearInterval(timer);
       window.removeEventListener('online', online);
     };
-  }, []);
-  if (getting) return <p role="status">Getting the new version of the app… This can take a minute on a phone.</p>;
+  }, [getting, get]);
+  if (getting) return <UpdatingScreen state={getting} onTry={() => void get(loadOnTap)} />;
   return (
     <div role="alert" className="alert alert-info">
       <p>{NOT_SAVED_WORDS}</p>
-      <button
-        type="button"
-        className="btn btn-primary"
-        onClick={() => {
-          setGetting(true);
-          void loadOnTap().then(() => setGetting(false));
-        }}
-      >
+      <button type="button" className="btn btn-primary" onClick={() => void get(loadOnTap)}>
         Load the page again
       </button>
     </div>
@@ -201,7 +226,8 @@ export function screenFile<T>(loading: Promise<T>, ms: number = SCREEN_FILE_MS, 
 
 /** Whether the browser says it has no network. Where it cannot tell, the phone counts as online. */
 // The app's own connectivity counts too (issue #1053): a link that never answers keeps navigator.onLine true.
-const isOffline = () => (typeof navigator !== 'undefined' && navigator.onLine === false) || appKnownOffline();
+const isOffline = () => saysOffline() || appKnownOffline();
+const saysOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
 
 /**
  * Asks every registration to fetch the newest worker and, when one is installing or waiting, waits until it takes
@@ -209,21 +235,21 @@ const isOffline = () => (typeof navigator !== 'undefined' && navigator.onLine ==
  * leaves a new worker waiting when the old one was busy as it installed (#1519), so the worker is asked to take over
  * (`BMS_TAKE_OVER`, public/offline-sw.js): a waiting one at once, an installing one as soon as it is installed, and again
  * every TAKE_OVER_EVERY_MS until `limitMs`. Without that ask "Load the page again" waited out the limit and reloaded into the
- * old app, which the server refused again (#1578). `found` hears of a new worker that has not taken over yet.
+ * old app, which the server refused again (#1578). `found` hears of a new worker that has not taken over yet. True when it took over.
  */
-async function updateWorker(checkMs: number, limitMs: number, found: () => void = () => undefined): Promise<void> {
+async function updateWorker(checkMs: number, limitMs: number, found: () => void = () => undefined): Promise<boolean> {
   const sw = typeof navigator !== 'undefined' ? navigator.serviceWorker : undefined;
-  if (!sw) return;
+  if (!sw) return false;
   const regs = await sw.getRegistrations();
   await Promise.race([Promise.all(regs.map((r) => r.update().catch(() => undefined))), wait(checkMs)]);
   const reg = regs.find((r) => r.installing ?? r.waiting);
   const next = reg?.installing ?? reg?.waiting;
-  if (!reg || !next) return;
+  if (!reg || !next) return false;
   found();
   let asking: ReturnType<typeof setInterval> | undefined;
   try {
-    await new Promise<void>((resolve) => {
-      sw.addEventListener('controllerchange', () => resolve(), { once: true });
+    return await new Promise<boolean>((resolve) => {
+      sw.addEventListener('controllerchange', () => resolve(true), { once: true });
       const takeOver = () => {
         if (asking !== undefined) return;
         let tries = Math.ceil(limitMs / TAKE_OVER_EVERY_MS);
@@ -238,7 +264,7 @@ async function updateWorker(checkMs: number, limitMs: number, found: () => void 
       next.addEventListener?.('statechange', () => {
         if (next.state === 'installed') takeOver();
         // A worker whose install failed never takes over: stop waiting and reload, rather than sit out the limit.
-        else if (next.state === 'redundant') resolve();
+        else if (next.state === 'redundant') resolve(false);
       });
     });
   } finally {
@@ -251,6 +277,12 @@ const TAKE_OVER_EVERY_MS = 1_000;
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+/** The next page starts under the cover this one ends on (#1519), so the change shows no flash of another screen. */
+const reloadCovered = () => {
+  coverStays();
+  location.reload();
+};
+
 /**
  * Loads the newest app, also when the phone's offline copy (the service worker) still holds the old one
  * (Hillary, 24 Oct 2026: refreshing kept showing "A new version of the app is ready"). It lets the new worker take
@@ -260,9 +292,13 @@ const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, 
  * a reload without network would not get a newer app. Only when the worker holds another build whole than this page's (an old page
  * whose files are gone) does a tap reload offline: every screen of that build opens from the phone. With `stayIfOld` (the too-old
  * screen, #1578) it reloads nothing and returns 'waiting' when the limit passes with the new worker still not in charge.
+ *
+ * Two things follow from what the update screen says (issue #1594). "Keep the app open, it goes on from here": the limit starts over as long
+ * as that screen saw more files saved during it, since a reload would cut off a download that is getting there. "The update goes on when the
+ * internet is back": with the network gone and the new worker not in charge it reloads nothing and returns 'offline', as at the start.
  */
 export async function loadFreshApp(
-  reload: () => void = () => location.reload(),
+  reload: () => void = reloadCovered,
   limitMs = UPDATE_LIMIT_MS,
   tapped = false,
   stayIfOld = false,
@@ -273,19 +309,26 @@ export async function loadFreshApp(
     reload();
     return 'reloaded';
   }
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const limit = new Promise<void>((resolve) => {
-    timer = setTimeout(resolve, limitMs);
-  });
   // A browser that refuses any of this still gets the plain reload.
   // True while a new worker has been found and has not taken over (or failed) yet.
   let behind = false;
+  let inCharge = false;
   const updated = updateWorker(Math.min(CHECK_LIMIT_MS, limitMs), limitMs, () => void (behind = true)).then(
-    () => void (behind = false),
+    (tookOver) => {
+      behind = false;
+      inCharge = tookOver;
+    },
     () => void (behind = false),
   );
-  await Promise.race([updated, limit]);
-  clearTimeout(timer);
+  let saved: number;
+  do {
+    saved = savedSoFar();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([updated, new Promise<void>((resolve) => (timer = setTimeout(resolve, limitMs)))]);
+    clearTimeout(timer);
+  } while (behind && savedSoFar() > saved);
+  // The browser's own word only: a server slow to answer a health check is no reason to hold back the reload.
+  if (!inCharge && saysOffline()) return 'offline';
   // #1578: a reload now would land in the old app, which the server refuses again; the caller says so and offers the button,
   // while the new app goes on saving in the background.
   if (behind && stayIfOld) return 'waiting';
@@ -294,7 +337,7 @@ export async function loadFreshApp(
 }
 
 /** Reloads the page when a reload can be claimed; true when it reloads. */
-export function reloadOnce(now = Date.now(), storage: Storage | null = sessionStore(), reload = () => void loadFreshApp()): boolean {
+export function reloadOnce(now = Date.now(), storage: Storage | null = sessionStore(), reload: () => void = () => void loadFreshApp()): boolean {
   if (isOffline() || !claimReload(now, storage)) return false;
   reload();
   return true;
@@ -316,35 +359,29 @@ export function RouteError({ error }: ErrorComponentProps) {
   // The decision is made once, at the first render; the reload itself runs after rendering.
   const [offline, setOffline] = useState(() => stale && isOffline());
   const [reloading] = useState(() => stale && !unsaved && !offline && claimReload());
-  // While the new app downloads the page must not be reloaded again, so a tap shows progress instead of the button.
-  const [getting, setGetting] = useState(false);
-  const load = () => {
-    setGetting(true);
-    void loadOnTap().then((r) => {
-      setOffline(r === 'offline');
-      setGetting(false);
-    });
-  };
+  // While the new app downloads the page must not be reloaded again, so the update screen shows instead of the button.
+  const [getting, get] = useFreshApp(reloading ? 'getting' : null);
+  const load = useCallback((how: () => Promise<Loaded>) => void get(how).then((r) => setOffline(r === 'offline')), [get]);
   useEffect(() => {
     if (unsaved) reportPreloadError();
-    else if (reloading) void loadFreshApp();
+    else if (reloading) load(loadFreshApp);
     else if (!stale) console.error('Screen error', error);
-  }, [unsaved, reloading, stale, error]);
+  }, [unsaved, reloading, stale, error, load]);
   // Back online, the waiting app updates by itself, as the offline message promises; but never with something unsaved
   // (review of #1031), since this screen renders nothing itself then and the person never agreed to the reload the
   // offline message was promising in the first place.
   useEffect(() => {
-    if (!offline || unsaved) return;
-    const back = () => void loadFreshApp();
+    if (!offline || unsaved || getting) return;
+    const back = () => load(loadFreshApp);
     window.addEventListener('online', back, { once: true });
     return () => window.removeEventListener('online', back);
-  }, [offline, unsaved]);
+  }, [offline, unsaved, getting, load]);
   if (unsaved) return null;
-  if (reloading || getting) return <p role="status">Getting the new version of the app… This can take a minute on a phone.</p>;
+  if (getting) return <UpdatingScreen state={getting} onTry={() => load(loadOnTap)} />;
   return (
     <div role="alert" className={stale ? 'alert alert-info' : 'alert alert-danger'}>
       <p>{offline ? OFFLINE_MESSAGE : stale ? 'A new version of the app is ready.' : 'This screen could not open.'}</p>
-      <button type="button" className="btn btn-primary" onClick={load}>
+      <button type="button" className="btn btn-primary" onClick={() => load(loadOnTap)}>
         Load the page again
       </button>
     </div>

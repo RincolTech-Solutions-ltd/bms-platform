@@ -167,6 +167,7 @@ describe('design guard', () => {
     '.loading::before': 'the loading line spinner, while something loads',
     '.skeleton': 'the skeleton shimmer, while a page loads',
     '.refresh-spinning': 'the refresh icon, while it refreshes',
+    '.update-bar-fill::after': 'the bar of the update screen, while the new version is saved (issue #1594)',
   };
   const STYLESHEETS = () => allStylesheets.map((f) => code(relative(SRC, f))).join('\n');
   it('loops nothing but work in progress, and pins every .new-blink rule to five runs', () => {
