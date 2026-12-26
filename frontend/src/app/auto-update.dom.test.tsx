@@ -660,6 +660,24 @@ describe('a screen file could not load, with something unsaved (#1031)', () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
+  it('a screen file that never came shows the same update screen on a tap, and by itself once the server answers (#1594)', async () => {
+    const { ScreenNotSaved } = await import('./stale-app');
+    const reload = vi.fn();
+    Object.defineProperty(window, 'location', { value: { ...window.location, reload }, configurable: true });
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}')));
+    for (const begin of [() => screen.getByRole('button', { name: 'Load the page again' }).click(), () => window.dispatchEvent(new Event('online'))]) {
+      render(<ScreenNotSaved />);
+      await act(async () => {
+        begin();
+        await new Promise((r) => setTimeout(r, 20));
+      });
+      expect(screen.getByRole('alertdialog', { name: 'Updating the app' })).toBeTruthy();
+      expect(screen.queryByRole('button')).toBeNull();
+      cleanup();
+    }
+    expect(reload).toHaveBeenCalledTimes(2);
+  });
+
   // JUSTIFICATION-A3: review of #1031 found a real gap (the offline-then-online listener was never gated on unsaved work,
   // same as the render path already is), so this is the smallest test proving the fix rather than a new mechanism.
   it('RouteError never reloads when the network returns while something is unsaved, even though it rendered nothing to say so', async () => {

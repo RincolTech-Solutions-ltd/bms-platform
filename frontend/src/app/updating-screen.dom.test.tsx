@@ -148,10 +148,11 @@ describe('the update screen', () => {
   });
 
   it('counts the build that is on its way, not one that an earlier visit left half saved', async () => {
-    begin(CUT_SHORT);
-    save(CUT_SHORT, 9);
     begin(NEW);
     save(NEW, 3);
+    // Noted last, so only the new worker's own word tells them apart.
+    begin(CUT_SHORT);
+    save(CUT_SHORT, 9);
     render(<UpdatingScreen />);
     await pass(2);
     expect(share()).toBe('30');
