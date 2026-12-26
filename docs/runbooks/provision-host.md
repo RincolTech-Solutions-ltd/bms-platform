@@ -190,19 +190,21 @@ Then:
    puller. Rotating the key later is the same two steps, done by hand, never automated.
 
 4. The backup signer's public key (ADR-040 amendment 2026-12-26), once it has been generated on the owner's Linux server,
-   and BEFORE it is merged as `deploy/cosign-backup.pub` (`docs/runbooks/deploy-signer.md`, "Backup signer"): main must
-   never trust a key the host does not hold. The host trusts `cosign.pub` and every non-empty `*.pub` in
-   `/opt/bms/cosign.d/` whose name is plain (letters, digits, `.`, `_`, `-`); a release passes when any one verifies it.
+   BEFORE it is committed as `deploy/cosign.d/backup.pub` and before the backup signer is started
+   (`docs/runbooks/deploy-signer.md`, "Backup signer"). The host trusts `cosign.pub` and every non-empty `*.pub` in
+   `/opt/bms/cosign.d/` whose name matches `[A-Za-z0-9._-]+.pub`; a release passes when any one of them verifies it.
+   Copy it from the server's `/home/bmssigner/keys/cosign.pub` (saved locally as `backup.pub`):
 
    ```bash
    ssh bms@<staging-host> 'install -d -m 755 /opt/bms/cosign.d'
-   scp cosign-backup.pub bms@<staging-host>:/opt/bms/cosign.d/backup.pub    # the server's /home/bmssigner/keys/cosign.pub
-   ssh bms@<staging-host> 'chmod 644 /opt/bms/cosign.d/backup.pub; cmp /opt/bms/cosign.d/backup.pub /dev/stdin' < cosign-backup.pub
+   scp backup.pub bms@<staging-host>:/opt/bms/cosign.d/backup.pub
+   ssh bms@<staging-host> 'chmod 644 /opt/bms/cosign.d/backup.pub; cmp /opt/bms/cosign.d/backup.pub /dev/stdin' < backup.pub
    ```
 
    Owned by `bms`, like `cosign.pub`; the puller only reads it. Revoking the backup key is removing
-   `deploy/cosign-backup.pub` from main first, then deleting that file; revoking the Mac key is the same with
-   `deploy/cosign.pub` and `/opt/bms/cosign.pub`, while the backup keeps deploys going. With neither file the puller refuses every release, as before. The first release that carries
+   `deploy/cosign.d/backup.pub` from main FIRST, then deleting that file here; revoking the Mac key is the same with
+   `deploy/cosign.pub` and `/opt/bms/cosign.pub`, while the backup keeps deploys going. Production needs no step by hand:
+   the deploy job copies the tagged commit's `deploy/cosign.pub` and `deploy/cosign.d/` to `/opt/bms` every time. With neither file the puller refuses every release, as before. The first release that carries
    issue #1580 must still be signed by the Mac, because the host's live `pull-staging.sh` only learns `cosign.d/` from
    that release.
 

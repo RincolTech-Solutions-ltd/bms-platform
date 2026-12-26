@@ -31,6 +31,8 @@ ProtectHome=tmpfs
 BindPaths=/home/bmssigner/bms-ops
 BindReadOnlyPaths=/home/bmssigner/keys
 ProtectSystem=strict
+# Explicit: the state folder is the only writable path outside PrivateTmp (BindPaths above maps it into the tmpfs home).
+ReadWritePaths=/home/bmssigner/bms-ops
 PrivateTmp=yes
 PrivateDevices=yes
 NoNewPrivileges=yes

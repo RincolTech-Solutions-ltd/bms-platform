@@ -367,8 +367,11 @@ install -m 644 "${DOCKER_CONFIG:-$HOME/.docker}/config.json" "$ROOT/dockercfg/co
 trusted_keys() {
     local key
     for key in "$ROOT/cosign.pub" "$ROOT"/cosign.d/*.pub; do
-        # Only plain names: a ':' or ',' would break the docker --volume argument, a newline the list (review of #1581).
-        if [[ "$key" != "$ROOT/cosign.pub" && ! "$(basename "$key")" =~ ^[A-Za-z0-9._-]+\.pub$ ]]; then continue; fi
+        # A name outside [A-Za-z0-9._-]+.pub (a ':' or ',' would break --volume, a newline the list) is never trusted.
+        if [[ ! "${key##*/}" =~ ^[A-Za-z0-9._-]+\.pub$ ]]; then
+            [[ -e "$key" ]] && echo "ignoring the key file ${key@Q}: its name is not [A-Za-z0-9._-]+.pub" >&2
+            continue
+        fi
         if [[ -f "$key" && -s "$key" ]]; then printf '%s\n' "$key"; fi
     done
     return 0
@@ -441,7 +444,7 @@ if [[ -z "$(ls -A "$ROOT/postgres/initdb" 2> /dev/null)" ]]; then
 fi
 
 status=0
-BMS_HOST_ROOT="$ROOT" DOCKER_CONFIG="$ROOT/dockercfg" BMS_STATE_DIR="$ROOT/state" BMS_COSIGN_PUBKEY="$ROOT/cosign.pub" BMS_ENV_FILE="$ROOT/.env" \
+BMS_HOST_ROOT="$ROOT" DOCKER_CONFIG="$ROOT/dockercfg" BMS_STATE_DIR="$ROOT/state" BMS_COSIGN_PUBKEY="$ROOT/cosign.pub" BMS_COSIGN_PUBKEY_DIR="$ROOT/cosign.d" BMS_ENV_FILE="$ROOT/.env" \
     BMS_EDGE_SERVICES="cloudflared" \
     "$release_dir/deploy.sh" "$tag" || status=$?
 case "$status" in

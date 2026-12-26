@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Tests for the trusted keys of deploy/pull-staging.sh and deploy/deploy.sh (ADR-040 amendment 2026-12-26, issue #1580): a
 # digest passes when cosign.pub or any non-empty cosign.d/*.pub verifies it, fails when none does, and nothing is trusted
-# with no key at all. No network, no cosign: the scripts' own functions are copied out and run with a stub docker that
+# with no key at all. Also: a bad key file name, a host that lacks a key main trusts, production deploy.sh with a
+# backup-only signature, and the workflow's key set (review of PR #1581). No network, no cosign: the scripts' own functions are copied out and run with a stub docker that
 # "verifies" when the mounted key is one of the keys that signed. Every key is made up.
 # Run: bash deploy/tests/cosign-keys-test.sh
 set -uo pipefail
@@ -105,12 +106,31 @@ for script in pull-staging.sh deploy.sh; do
     fi
 
     fresh
-    printf 'BACKUP-KEY-fabricated\n' > "$ROOT/cosign.d/bad:name.pub"
-    printf 'BACKUP-KEY-fabricated\n' > "$ROOT/cosign.d/bad,name.pub"
-    if [[ "$(trusted_keys | tr '\n' ' ')" == "$ROOT/cosign.pub $ROOT/cosign.d/backup.pub " ]]; then
-        ok "$script: a key file whose name docker --volume cannot take is skipped"
+    for bad in 'odd:name.pub' 'odd,name.pub' 'odd name.pub' $'odd\nname.pub' '-.pub.txt'; do
+        printf 'BAD-NAME-KEY-fabricated\n' > "$ROOT/cosign.d/$bad"
+    done
+    SIGNED_BY="BAD-NAME-KEY-fabricated"
+    if [[ "$(trusted_keys 2> /dev/null | tr '\n' ' ')" == "$ROOT/cosign.pub $ROOT/cosign.d/backup.pub " ]] && ! verify_signature "$ref" 2> /dev/null; then
+        ok "$script: a key file whose name is not [A-Za-z0-9._-]+.pub (':', ',', space, newline) is never trusted"
     else
-        fail "$script: a key file whose name docker --volume cannot take is skipped: $(trusted_keys)"
+        fail "$script: a key file with a bad name is never trusted: $(trusted_keys 2> /dev/null)"
+    fi
+
+    # Review finding 2: main trusts backup.pub but the staging host does not have it yet (or no longer). A backup-only
+    # signature is refused there; once the Mac adds its own signature (it skips only on its own key), the digest passes.
+    fresh
+    rm "$ROOT/cosign.d/backup.pub"
+    SIGNED_BY="BACKUP-KEY-fabricated"
+    if ! verify_signature "$ref"; then
+        ok "$script: a host that lacks backup.pub refuses a backup-only signature"
+    else
+        fail "$script: a host that lacks backup.pub refuses a backup-only signature"
+    fi
+    SIGNED_BY="$(printf 'BACKUP-KEY-fabricated\nMAC-KEY-fabricated')"
+    if verify_signature "$ref"; then
+        ok "$script: the same host passes once the Mac has added its own signature"
+    else
+        fail "$script: the same host passes once the Mac has added its own signature"
     fi
 
     fresh
@@ -123,17 +143,19 @@ for script in pull-staging.sh deploy.sh; do
     fi
 done
 
-# Production (review of #1581, must-fix 1): the ssh-deploy action ships main's deploy/cosign-backup.pub as cosign.d/backup.pub,
-# where deploy.sh looks, and removes the host's copy when main no longer has one. The action's own commands run here, with ssh
-# replaced by a local shell and /opt/bms by a scratch folder.
+# Review finding 1: production. The ssh-deploy action's own "Copy deployment files" step runs here, with ssh replaced by a
+# local shell and /opt/bms by a scratch folder; then deploy.sh's own defaults (run from /opt/bms, no BMS_COSIGN_* set) and
+# functions verify a backup-only signature. A key removed from git is gone from production after the next deploy.
 REPO="$WORK/repo"
 PROD="$WORK/prod"
-mkdir -p "$REPO/deploy/postgres" "$REPO/deploy/sql" "$REPO/deploy/systemd" "$PROD"
+mkdir -p "$REPO/deploy/postgres" "$REPO/deploy/sql" "$REPO/deploy/systemd" "$REPO/deploy/cosign.d" "$PROD/cosign.d"
 for f in compose.yml deploy.sh backup.sh restore-drill.sh monitor.sh; do : > "$REPO/deploy/$f"; done
 printf 'MAC-KEY-fabricated\n' > "$REPO/deploy/cosign.pub"
+printf 'BACKUP-KEY-fabricated\n' > "$REPO/deploy/cosign.d/backup.pub"
+printf 'REVOKED-KEY-fabricated\n' > "$PROD/cosign.d/revoked.pub"   # on main once, removed since
 awk '/- name: Copy deployment files/ { found = 1 } found && /^ *run: \|/ { body = 1; next } body && /^    - name:/ { exit } body' \
     "$HERE/../../.github/actions/ssh-deploy/action.yml" | sed 's/^        //' > "$WORK/copy.sh"
-grep -q 'cosign-backup' "$WORK/copy.sh" || { echo "FAIL could not copy the Copy deployment files step out of ssh-deploy"; exit 1; }
+grep -q 'cosign.pub cosign.d' "$WORK/copy.sh" || { echo "FAIL could not copy the Copy deployment files step out of ssh-deploy"; exit 1; }
 ship() {
     (
         cd "$REPO" || exit 1
@@ -145,29 +167,72 @@ ship() {
         . "$WORK/copy.sh"
     )
 }
-printf 'BACKUP-KEY-fabricated\n' > "$REPO/deploy/cosign-backup.pub"
-ship
 sed -n -e '/^trusted_keys() {/,/^}/p' -e '/^verify_signature() {/,/^}/p' "$HERE/../deploy.sh" > "$WORK/functions.sh"
-# shellcheck source=/dev/null
-. "$WORK/functions.sh"
-# shellcheck disable=SC2034 # both read by the copied functions
-{
-    COSIGN_PUBKEY="$PROD/cosign.pub"
-    COSIGN_PUBKEY_DIR="$PROD/cosign.d"
+grep -E '^COSIGN_PUBKEY(_DIR)?=' "$HERE/../deploy.sh" > "$WORK/defaults.sh"
+[[ "$(wc -l < "$WORK/defaults.sh")" == 2 ]] || fail "deploy.sh: could not find the COSIGN_PUBKEY defaults"
+# prod_verify <key text that signed>: verify with deploy.sh's defaults and functions from /opt/bms; prints the trusted keys.
+prod_verify() {
+    (
+        unset BMS_COSIGN_PUBKEY BMS_COSIGN_PUBKEY_DIR
+        cd "$PROD" || exit 1
+        # shellcheck source=/dev/null
+        . "$WORK/defaults.sh"
+        # shellcheck source=/dev/null
+        . "$WORK/functions.sh"
+        # shellcheck disable=SC2034 # read by the copied functions
+        STATE_DIR="$PROD/state" COSIGN_IMAGE="cosign:stub" SIGNED_BY="$1"
+        trusted_keys | tr '\n' ' '
+        verify_signature "ghcr.io/example/bms-platform-api@sha256:$(printf '2%.0s' {1..64})"
+    )
 }
-SIGNED_BY="BACKUP-KEY-fabricated"
-: > "$WORK/tried"
-if cmp -s "$PROD/cosign.d/backup.pub" "$REPO/deploy/cosign-backup.pub" && verify_signature "$ref"; then
-    ok "production: the backup key is shipped to cosign.d/backup.pub and a backup-only signature passes deploy.sh"
-else
-    fail "production: the backup key is shipped and a backup-only signature passes deploy.sh"
-fi
-rm "$REPO/deploy/cosign-backup.pub"
 ship
-if [[ ! -e "$PROD/cosign.d/backup.pub" ]] && ! verify_signature "$ref" && [[ -s "$PROD/cosign.pub" ]]; then
-    ok "production: removing deploy/cosign-backup.pub from main revokes the host's copy on the next deploy"
+if keys="$(prod_verify BACKUP-KEY-fabricated)" && [[ "$keys" == "$PROD/cosign.pub $PROD/cosign.d/backup.pub " ]] \
+    && ! prod_verify REVOKED-KEY-fabricated > /dev/null; then
+    ok "production: deploy.sh passes a backup-only signature, and a key that left git is no longer trusted"
 else
-    fail "production: removing deploy/cosign-backup.pub from main revokes the host's copy"
+    fail "production: deploy.sh with a backup-only signature (trusted: ${keys:-})"
+fi
+rm "$REPO/deploy/cosign.d/backup.pub"
+ship
+if ! prod_verify BACKUP-KEY-fabricated > /dev/null && prod_verify MAC-KEY-fabricated > /dev/null; then
+    ok "production: removing deploy/cosign.d/backup.pub from main revokes it at the next deploy; the Mac key stays"
+else
+    fail "production: removing deploy/cosign.d/backup.pub from main revokes it at the next deploy"
+fi
+checkout="$WORK/checkout/deploy"
+mkdir -p "$checkout/cosign.d"
+printf 'MAC-KEY-fabricated\n' > "$checkout/cosign.pub"
+printf 'BACKUP-KEY-fabricated\n' > "$checkout/cosign.d/backup.pub"
+
+# The workflow's staging-pointer and promote jobs build the same key set: run their loop in the fake checkout.
+WORKFLOW="$HERE/../../.github/workflows/deploy.yml"
+loops="$(grep -c 'for pub in deploy/cosign.pub deploy/cosign.d/\*.pub; do' "$WORKFLOW")"
+if [[ "$loops" == 2 ]]; then ok "deploy.yml: staging-pointer and promote both read deploy/cosign.pub and deploy/cosign.d/*.pub"; else fail "deploy.yml: key loops found: $loops"; fi
+awk '/for pub in deploy\/cosign.pub deploy\/cosign.d\/\*.pub; do/{p=1} p{sub(/^ +/, ""); print} p&&/^ *done$/{exit}' "$WORKFLOW" > "$WORK/wf-keys.sh"
+printf 'odd\n' > "$checkout/cosign.d/a:b.pub"
+: > "$checkout/cosign.d/empty.pub"
+# shellcheck source=/dev/null
+wf_keys="$(cd "$WORK/checkout" && keys="" && . "$WORK/wf-keys.sh" && printf '%s' "$keys")"
+if [[ "$wf_keys" == " deploy/cosign.pub deploy/cosign.d/backup.pub" ]]; then
+    ok "deploy.yml: the workflow trusts the same keys as the hosts (bad names and empty files skipped)"
+else
+    fail "deploy.yml: the workflow key set is '$wf_keys'"
+fi
+# shellcheck disable=SC2016 # the pattern is the workflow's literal text
+if grep -q 'Retag the images built from main' "$WORKFLOW" && awk '/^  promote:/{p=1} /^  deploy-production:/{p=0} p' "$WORKFLOW" | grep -q 'cosign verify --key "\$pub"'; then
+    ok "deploy.yml: promote verifies a signature before it retags"
+else
+    fail "deploy.yml: promote verifies a signature before it retags"
+fi
+
+# Review finding 2: the backup signer is never started before its public key is on the staging host.
+INSTALL="$HERE/../signer/install-linux.sh"
+# shellcheck disable=SC2016 # the patterns are the script's literal text
+if awk '/HOST_KEY_INSTALLED" \]; then/{seen=1} /systemctl enable bms-signer/{print seen+0; exit}' "$INSTALL" | grep -qx 1 \
+    && grep -A2 'if \[ -z "\$HOST_KEY_INSTALLED" \]; then' "$INSTALL" | grep -q 'disable --now'; then
+    ok "install-linux.sh starts the service only with --host-key-installed"
+else
+    fail "install-linux.sh starts the service only with --host-key-installed"
 fi
 
 # The puller's own refusal before any image is pulled when no key is provisioned (fail closed) is still there.

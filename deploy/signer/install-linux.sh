@@ -3,15 +3,24 @@
 # docs/runbooks/deploy-signer.md, "Backup signer"). Run as root (sudo) from a checkout of this repository; safe to run again
 # after the script changes (the service runs the installed copy, not the checkout).
 #
+#   sudo deploy/signer/install-linux.sh                       installs, never starts the service
+#   sudo deploy/signer/install-linux.sh --host-key-installed  also starts it, once the three key files exist AND the
+#                                                             operator has installed the backup public key on the staging
+#                                                             host as /opt/bms/cosign.d/backup.pub (runbook step 4)
+#
+# The service must not sign before the staging host trusts its key: the pointer job trusts deploy/cosign.d/backup.pub on
+# main, so a backup signature there would move `staging` to a release the host then marks failed for good.
+#
 # What it sets up:
-#   * the user bmssigner (system user, no login shell, no sudo, not in docker, adm or wheel), home /home/bmssigner (700);
+#   * the user bmssigner (system user, shell nologin, password locked, no sudo, not in docker, adm or wheel), home
+#     /home/bmssigner (700);
 #   * /home/bmssigner/keys (700) for the key, its password and the gh token, which a human puts there (never this script);
 #   * /home/bmssigner/bms-ops/signer for the signer's state;
 #   * /opt/bms-signer (root-owned, read-only to bmssigner): bms_signer.py, signer.env, and the pinned tools cosign v2.4.1,
-#     crane v0.20.6 and gh v2.83.2, each downloaded and checked against the upstream release's published checksum, and every
-#     run re-hashes the installed binary itself (a binary that only prints the right version is replaced);
-#   * /etc/systemd/system/bms-signer.service: a long-running service, MemoryMax=150M, CPUQuota=20%. It is started only once
-#     the three key files exist.
+#     crane v0.20.6 and gh v2.83.2, each checked against a hash kept in this file on EVERY run (also when already
+#     installed), and downloaded again (and checked against the upstream checksum) when the installed file does not match;
+#   * /etc/systemd/system/bms-signer.service: a long-running service, MemoryMax=150M, CPUQuota=20%. It is started only with
+#     --host-key-installed and once the three key files exist; otherwise it is stopped and disabled.
 #
 # cosign must be v2.4.1, the version the staging puller and the pointer job verify with: a newer cosign (v3) writes signatures
 # in a format they cannot read, and the puller would then mark every release failed for good. gh holds a token that may write
@@ -20,6 +29,13 @@ set -euo pipefail
 die() { echo "install-linux.sh: $*" >&2; exit 1; }
 [ "$(uname -s)" = "Linux" ] || die "this is the Linux installer; the Mac uses deploy/signer/install.sh"
 [ "$(id -u)" = "0" ] || die "run as root (sudo); the signer itself runs as bmssigner, never root"
+HOST_KEY_INSTALLED=""
+for arg in "$@"; do
+  case "$arg" in
+    --host-key-installed) HOST_KEY_INSTALLED=yes ;;
+    *) die "unknown argument: $arg (the only one is --host-key-installed)" ;;
+  esac
+done
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SIGNER_USER="bmssigner"
@@ -29,8 +45,9 @@ UNIT="/etc/systemd/system/bms-signer.service"
 COSIGN_VERSION="v2.4.1"
 CRANE_VERSION="v0.20.6"
 GH_VERSION="v2.83.2"
-# Archive hashes are the upstream checksum files' (cosign_checksums.txt, checksums.txt, gh_<v>_checksums.txt); binary hashes are
-# of the file inside that archive, so an installed binary can be checked again on every run. cosign is a bare binary.
+# The archive hashes equal the upstream release checksum files (cosign_checksums.txt of cosign v2.4.1, checksums.txt of
+# go-containerregistry v0.20.6, gh_2.83.2_checksums.txt), checked 2026-12-26. *_BIN_SHA256 is the binary inside that verified
+# archive, so an installed binary can be checked on every run without downloading again. cosign's asset is the binary itself.
 case "$(uname -m)" in
   x86_64)
     COSIGN_ASSET="cosign-linux-amd64"; COSIGN_SHA256="8b24b946dd5809c6bd93de08033bcf6bc0ed7d336b7785787c080f574b89249b"
@@ -47,7 +64,7 @@ case "$(uname -m)" in
   *) die "unsupported architecture $(uname -m)" ;;
 esac
 
-for tool in python3 curl sha256sum tar systemctl useradd passwd install; do
+for tool in python3 curl sha256sum tar systemctl useradd install passwd getent; do
   command -v "$tool" > /dev/null || die "missing: $tool"
 done
 python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' || die "python3 3.8 or newer is needed"
@@ -56,15 +73,18 @@ python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' || die
 # The user: created once; refused if it already has more than its own group.
 if ! id "$SIGNER_USER" > /dev/null 2>&1; then
   useradd --system --user-group --create-home --home-dir "$SIGNER_HOME" --shell /usr/sbin/nologin "$SIGNER_USER"
+  passwd -l "$SIGNER_USER" > /dev/null
 fi
 groups_of="$(id -nG "$SIGNER_USER")"
 [ "$groups_of" = "$SIGNER_USER" ] || die "$SIGNER_USER is in more groups than its own ($groups_of); remove it from them (no sudo, docker, adm or wheel)"
 [ "$(getent passwd "$SIGNER_USER" | cut -d: -f6)" = "$SIGNER_HOME" ] || die "$SIGNER_USER's home is not $SIGNER_HOME"
 case "$(getent passwd "$SIGNER_USER" | cut -d: -f7)" in
-  */nologin|/bin/false) ;;
-  *) die "$SIGNER_USER has a login shell; usermod --shell /usr/sbin/nologin $SIGNER_USER" ;;
+  /usr/sbin/nologin|/sbin/nologin|/usr/bin/nologin|/bin/false|/usr/bin/false) ;;
+  *) die "$SIGNER_USER has a login shell; give it none: usermod --shell /usr/sbin/nologin $SIGNER_USER" ;;
 esac
-[ "$(passwd -S "$SIGNER_USER" | awk '{print $2}')" = "L" ] || die "$SIGNER_USER's password is not locked; passwd -l $SIGNER_USER"
+# passwd -S prints the status as its second field; only L (locked) passes. A new account is locked right after useradd;
+# an existing one with a usable (P) or empty (NP) password is refused, not changed behind the operator's back.
+[ "$(passwd -S "$SIGNER_USER" 2> /dev/null | awk '{print $2}')" = "L" ] || die "$SIGNER_USER's password is not locked: passwd -l $SIGNER_USER"
 chmod 700 "$SIGNER_HOME"
 install -d -o "$SIGNER_USER" -g "$SIGNER_USER" -m 700 "$SIGNER_HOME/keys" "$SIGNER_HOME/bms-ops" "$SIGNER_HOME/bms-ops/signer"
 
@@ -72,29 +92,32 @@ install -d -o "$SIGNER_USER" -g "$SIGNER_USER" -m 700 "$SIGNER_HOME/keys" "$SIGN
 install -d -o root -g root -m 755 "$OPT" "$OPT/bin"
 work="$(mktemp -d)"
 trap 'rm -f "$work"/*; rmdir "$work"' EXIT
-hash_ok() { echo "$2  $1" | sha256sum -c - > /dev/null 2>&1; }
-# tool <name> <binary sha256> <url> <download sha256> [<member of the tar.gz> <components to strip>]
-tool() {
+# hash_ok FILE SHA256: the file exists and has exactly that hash. Checked on every run, never trusted from a version string.
+hash_ok() { [ -f "$1" ] && echo "$2  $1" | sha256sum -c --status -; }
+# pinned <name> <binary sha256> <url> <download sha256> [<member of the tar.gz> <components to strip>]
+pinned() {
   local name="$1" bin_sha="$2" url="$3" sha="$4" member="${5:-}" strip="${6:-0}"
-  if hash_ok "$OPT/bin/$name" "$bin_sha"; then return 0; fi
-  curl -fsSL -o "$work/$name.download" "$url"
-  hash_ok "$work/$name.download" "$sha" || die "$name download hash mismatch: refusing"
-  if [ -n "$member" ]; then
-    tar -xzf "$work/$name.download" -C "$work" --strip-components="$strip" "$member"
-    mv "$work/$(basename "$member")" "$work/$name.bin"
-  else
-    mv "$work/$name.download" "$work/$name.bin"
+  if ! hash_ok "$OPT/bin/$name" "$bin_sha"; then
+    curl -fsSL -o "$work/$name.download" "$url"
+    hash_ok "$work/$name.download" "$sha" || die "$name download hash mismatch: refusing"
+    if [ -n "$member" ]; then
+      tar -xzf "$work/$name.download" -C "$work" --strip-components="$strip" "$member"
+      mv "$work/$(basename "$member")" "$work/$name.bin"
+    else
+      mv "$work/$name.download" "$work/$name.bin"
+    fi
+    hash_ok "$work/$name.bin" "$bin_sha" || die "$name binary hash mismatch: refusing"
+    install -o root -g root -m 755 "$work/$name.bin" "$OPT/bin/$name"
   fi
-  hash_ok "$work/$name.bin" "$bin_sha" || die "$name binary hash mismatch: refusing"
-  install -o root -g root -m 755 "$work/$name.bin" "$OPT/bin/$name"
-  hash_ok "$OPT/bin/$name" "$bin_sha" || die "$name did not install"
+  hash_ok "$OPT/bin/$name" "$bin_sha" || die "the installed $name does not match its pinned hash"
 }
-tool cosign "$COSIGN_SHA256" "https://github.com/sigstore/cosign/releases/download/${COSIGN_VERSION}/${COSIGN_ASSET}" "$COSIGN_SHA256"
-tool crane "$CRANE_BIN_SHA256" "https://github.com/google/go-containerregistry/releases/download/${CRANE_VERSION}/${CRANE_ASSET}" \
+pinned cosign "$COSIGN_SHA256" "https://github.com/sigstore/cosign/releases/download/${COSIGN_VERSION}/${COSIGN_ASSET}" "$COSIGN_SHA256"
+pinned crane "$CRANE_BIN_SHA256" "https://github.com/google/go-containerregistry/releases/download/${CRANE_VERSION}/${CRANE_ASSET}" \
   "$CRANE_SHA256" crane 0
-tool gh "$GH_BIN_SHA256" "https://github.com/cli/cli/releases/download/${GH_VERSION}/gh_${GH_VERSION#v}_linux_${GH_ARCH}.tar.gz" \
+pinned gh "$GH_BIN_SHA256" "https://github.com/cli/cli/releases/download/${GH_VERSION}/gh_${GH_VERSION#v}_linux_${GH_ARCH}.tar.gz" \
   "$GH_SHA256" "gh_${GH_VERSION#v}_linux_${GH_ARCH}/bin/gh" 2
 "$OPT/bin/cosign" version 2> /dev/null | grep -q "$COSIGN_VERSION" || die "cosign ${COSIGN_VERSION} does not run"
+[ "$("$OPT/bin/crane" version)" = "${CRANE_VERSION#v}" ] || die "crane ${CRANE_VERSION} does not run"
 
 install -o root -g root -m 644 "$HERE/bms_signer.py" "$OPT/bms_signer.py"
 install -o root -g root -m 644 "$HERE/signer.env" "$OPT/signer.env"
@@ -115,6 +138,13 @@ if [ -n "$missing" ]; then
   systemctl disable --now bms-signer.service > /dev/null 2>&1 || true
   echo "installed, NOT started: missing in $SIGNER_HOME/keys:$missing"
   echo "generate the key pair on this server and add the gh token (docs/runbooks/deploy-signer.md, 'Backup signer'), then run this again"
+  exit 0
+fi
+if [ -z "$HOST_KEY_INSTALLED" ]; then
+  systemctl disable --now bms-signer.service > /dev/null 2>&1 || true
+  echo "installed, NOT started: the backup public key must be on the staging host first."
+  echo "install $SIGNER_HOME/keys/cosign.pub on the staging host as /opt/bms/cosign.d/backup.pub and check it with cmp"
+  echo "(docs/runbooks/deploy-signer.md, 'Backup signer', step 4), then run this again with --host-key-installed"
   exit 0
 fi
 systemctl enable bms-signer.service > /dev/null
