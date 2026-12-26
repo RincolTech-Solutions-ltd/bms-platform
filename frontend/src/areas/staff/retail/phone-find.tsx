@@ -86,7 +86,7 @@ export function FindBar({ children, tour }: { children: ReactNode; tour?: string
 }
 
 /** One row of chips, All first, each category with its item count; the chosen one is pressed and scrolled into the row's view. */
-export function CategoryChips({ categories, value, onChange }: { categories: Category[]; value: string; onChange: (id: string) => void }) {
+export function CategoryChips({ categories, value, onChange, counts = true }: { categories: Category[]; value: string; onChange: (id: string) => void; /** False where how many each holds is not known. */ counts?: boolean }) {
   const row = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let live = true;
@@ -106,7 +106,7 @@ export function CategoryChips({ categories, value, onChange }: { categories: Cat
   }, [value, categories.length]);
   return (
     <div className="find-chips" ref={row} role="group" aria-label="Categories">
-      {chipsOf(categories, value).map((c) => (
+      {chipsOf(categories, value, counts).map((c) => (
         <button key={c.id || 'all'} type="button" className="find-chip" aria-pressed={c.id === value} onClick={() => onChange(c.id)}>
           {c.name}{c.count !== undefined && <> <span className="find-chip-count num">{c.count}</span></>}
         </button>
@@ -120,7 +120,7 @@ export function CategoryChips({ categories, value, onChange }: { categories: Cat
  * Search all categories, which clears the chip and the filters, shows inactive items too and searches again, whatever was typed;
  * digits are a code or a barcode and never offer Add it; only a name that nothing narrowed offers Add it.
  */
-export function NoItem({ term, onClear, category, onSearchAll, filtered = false }: {
+export function NoItem({ term, onClear, category, onSearchAll, filtered = false, onPhone = false }: {
   term: string;
   onClear: () => void;
   /** The name of the chosen chip's category, when one is chosen. */
@@ -129,12 +129,14 @@ export function NoItem({ term, onClear, category, onSearchAll, filtered = false 
   onSearchAll?: () => void;
   /** Another filter narrowed the search: a level, negative only, inactive items only. */
   filtered?: boolean;
+  /** Only the phone's own list was searched, so nothing is said of the server's (issue #1597). */
+  onPhone?: boolean;
 }) {
   const why = noItemCase(term, category, filtered);
   const name = term.trim();
   return (
     <div className="empty-state find-none">
-      <p>{noItemText(term, why)}</p>
+      <p>{onPhone ? `${noItemText(term, why).slice(0, -1)} on this phone.` : noItemText(term, why)}</p>
       <p className="cluster">
         {(why.kind === 'category' || why.kind === 'filtered') && onSearchAll && <button type="button" className="rt-primary" onClick={onSearchAll}>Search all categories</button>}
         {why.kind === 'add' && <ScreenLink screen="quickAdd" to="/staff/retail/quick-add" search={{ name }} label={`Add ${name}`} action>Add it</ScreenLink>}

@@ -11,9 +11,11 @@ import { Hint } from '../../../app/ui/Hint';
 import { KeyFigure, KeyFigureRow } from '../../../app/ui/KeyFigure';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { SkeletonList } from '../../../components/states';
+import { useOnline } from '../../../offline/offline-context';
 import { useStaff } from '../context';
 import { ChangeItem } from './change-item';
 import { canUse } from './permissions';
+import { ItemOnPhone, useSavedItem } from './phone-items';
 import { BranchLink } from './screen-link';
 import { milliOf, showDate } from './maths';
 import { StockTag, stockWord, useIsOut, type StockWord } from './stock-rows';
@@ -219,15 +221,20 @@ export function ItemPage() {
   const { productId } = route.useParams();
   const { branchId } = useBranchView();
   const branch = route.useSearch().branch ?? branchId ?? undefined;
+  // Issue #1597: with no internet the item is what this phone has of it; one added on this phone is not on the server yet.
+  const online = useOnline();
+  const saved = useSavedItem(productId, branchId);
   const item = useQuery({
     queryKey: ['retail', 'item-stock', productId],
     queryFn: ({ signal }) => itemPageApi.item(productId, signal),
-    enabled: canUse(me, 'stock'),
+    enabled: canUse(me, 'stock') && saved?.added !== true,
   });
   useCrumbLabel(item.data?.description);
   return (
     <Gate screen="stock" title={item.data?.description ?? 'Item'}>
-      {item.isPending && <SkeletonList label="Loading the item" />}
+      {item.isPending && (online && !saved?.added ? <SkeletonList label="Loading the item" />
+        : saved ? <ItemOnPhone saved={saved} branchId={branchId} />
+          : <p className="empty-state" role="status">This item is not on this phone yet. It shows when you are online.</p>)}
       <Problem error={item.error} />
       {/* Keyed on the shop: this page stays mounted when `?branch=` or the shop at the top changes, and the shop is chosen on mount. */}
       {item.data && <ItemPageView key={branch ?? ''} item={item.data} productId={productId} branch={branch} readAt={item.dataUpdatedAt} />}
