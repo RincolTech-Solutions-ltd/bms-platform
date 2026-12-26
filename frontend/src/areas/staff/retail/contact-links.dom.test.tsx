@@ -156,7 +156,7 @@ describe('a customer who owes', () => {
 });
 
 describe("a buyer's account page", () => {
-  const page = () => screenOf(<AccountScreen customerId="c1" me={admin} branch={branch} />);
+  const page = () => screenOf(<AccountScreen customerId="c1" me={admin} />);
 
   it('finds the buyer by name and offers the links under the name', async () => {
     listCustomerPage.mockResolvedValue({ items: [{ id: 'c9', name: 'Test Buyer 01', contact: '0700 000 099' }, { id: 'c1', name: 'Test Buyer 01', contact: NUMBER }] });

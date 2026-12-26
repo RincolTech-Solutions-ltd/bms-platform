@@ -65,7 +65,7 @@ export const ENTRY_NAMES: Record<EntryKind, string> = {
  * date rule of #811, judged as an offline sale is). Buy stock's purchased_on is required by its route, so it is kept, and
  * the server does not use it for an entry made offline.
  */
-const DATE_FIELDS = ['business_date', 'occurred_on', 'transfer_date', 'date_reason', 'banked_at', 'withdrawn_at'];
+export const DATE_FIELDS = ['business_date', 'occurred_on', 'transfer_date', 'date_reason', 'banked_at', 'withdrawn_at'];
 
 /**
  * Issue #1041 (ADR-137): an expense or savings carries the earlier day its maker chose in the form (the form sends

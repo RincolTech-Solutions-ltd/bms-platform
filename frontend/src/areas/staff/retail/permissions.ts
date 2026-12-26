@@ -356,6 +356,32 @@ export function holdsAt(me: Pick<Me, 'permissions' | 'permission_scopes' | 'bran
 }
 
 /**
+ * True where the server's own scope of `permission` reaches: also a shop that is closed and so no longer among the session's shops,
+ * which a payment on account still pays (issue #1510). For what is said about the server's sum; `holdsAt` decides what is offered.
+ */
+export function reachesAt(me: Pick<Me, 'permissions' | 'permission_scopes'>, permission: string, branchId: string | null | undefined): boolean {
+  if (!holds(me, permission)) return false;
+  const scope = me.permission_scopes?.[permission];
+  return !me.permission_scopes || scope?.all_branches === true || (scope?.branch_ids ?? []).includes(branchId ?? '');
+}
+
+/**
+ * Taking a payment from a customer who owes (issue #1510): the right to record one (the server's, `retail.sale.create`) in at least one
+ * shop, and the right to read what is owed.
+ */
+export function canTakePayments(me: Pick<Me, 'permissions' | 'permission_scopes' | 'branches'>): boolean {
+  return holds(me, 'retail.sale.read') && holds(me, SALE_CREATE) && branchesWhere(me, SALE_CREATE).length > 0;
+}
+
+/**
+ * Whether this person can pay a sale that owes, here: not one brought in from the old records, and in a shop where they may take payments.
+ * With customer accounts on a payment also reaches a shop that is closed, as the server shares it.
+ */
+export function canPay(me: Me, sale: { branch_id?: string | null; balance_minor?: number; historical?: boolean }): boolean {
+  return sale.historical !== true && (sale.balance_minor ?? 0) > 0 && (canOpenAccount(me) ? reachesAt : holdsAt)(me, SALE_CREATE, sale.branch_id);
+}
+
+/**
  * True when the salesperson level may be offered: profit read covers every branch whose sales are in view (the one chosen,
  * or all the session may read), the rule the server applies to the level and to the seller filter (ADR-017).
  */

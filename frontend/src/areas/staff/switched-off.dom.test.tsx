@@ -108,7 +108,7 @@ describe('a retail page of a feature that is switched off', () => {
   });
 
   it('says the same on the pages of one record', () => {
-    show(owner([]), <AccountScreen customerId="c1" me={owner([])} branch={null} />);
+    show(owner([]), <AccountScreen customerId="c1" me={owner([])} />);
     expect(text()).toContain('Customer accounts are switched off for this business.');
     show(owner([]), <RetailRefused title="Take goods back" screen="returns" />);
     expect(text()).toContain('Customer returns are switched off for this business.');

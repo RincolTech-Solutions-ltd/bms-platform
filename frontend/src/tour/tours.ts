@@ -817,14 +817,14 @@ export const creditSalesPage: Tour = {
   // Version 4: the list step says All goes on down the levels (issue #1060). Version 5: the way you came is one line starting
   // with All, which goes back to the top (issue #1159, review of #1162).
   // Version 6: on a phone Group by is one tap, with More choices for the rest (issue #1444).
-  // Version 7: it opens on who owes, customer by customer, the late ones first (issue #1509).
-  version: 7,
+  // Version 7: it opens on who owes, customer by customer, the late ones first (issue #1509). Version 8: Record payment on the customer (issue #1510).
+  version: 8,
   audience: (me) => held(me, 'retail.sale.read'),
   autoStart: false,
   page: '/staff/retail/credit-sales',
   steps: [
     { id: 'due', target: 'credit-due', module: 'retail', optional: true, title: 'Who is late', body: 'Tap Late, Due soon or Later to see only those customers. Due soon is within a week.' },
-    { id: 'buyers', target: 'credit-buyers', module: 'retail', optional: true, title: 'Open a customer', body: 'Tap a customer to see each sale still owed and to call them. Tap the sale, then Record payment.' },
+    { id: 'buyers', target: 'credit-buyers', module: 'retail', optional: true, title: 'Open a customer', body: 'Tap a customer to record a payment, to call them and to see each sale still owed.' },
     { id: 'owing', target: 'credit-owing', module: 'retail', title: 'Other lists', body: 'Tap here to list the debts sale by sale, or to see the sales already paid. All credit sales goes by shop, year and month.' },
   ],
 };

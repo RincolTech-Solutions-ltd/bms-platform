@@ -8,9 +8,10 @@ import type { CreditControl } from '../../../api/retail-analytics';
 import { mockMe } from '../../../api/retail-mock';
 import { router as appRouter } from '../../../app/router';
 import { StaffContext } from '../context';
-import { AccountScreen, AccountSummary, PaymentPanel, ReceiptList, StatementView, blankPayment } from './account';
+import { AccountScreen, AccountSummary, ReceiptList, StatementView } from './account';
 import { AccountRow, AccountsPage } from './accounts';
 import { BuyerAccount } from './buyer-account';
+import { NotHereNote, PaymentPanel, blankPayment } from './customer-payment';
 import { CreditControlView } from './credit-control';
 
 // Customer accounts on the screens (ADR-033, issue #196). With the capability off nothing is drawn: "all off equals today".
@@ -42,7 +43,7 @@ const noop = () => undefined;
 describe('the pages are closed unless the feature is on', () => {
   it('refuses the accounts page and an account while the feature is off', () => {
     expect(page(mockMe('admin'), <AccountsPage />)).toContain('switched off for this business');
-    expect(page(mockMe('admin'), <AccountScreen customerId="c1" me={mockMe('admin')} branch={branch} />)).toContain('switched off for this business');
+    expect(page(mockMe('admin'), <AccountScreen customerId="c1" me={mockMe('admin')} />)).toContain('switched off for this business');
   });
 
   it('keeps the accounts page for whoever sets limits, and opens an account to whoever reads sales', () => {
@@ -52,7 +53,7 @@ describe('the pages are closed unless the feature is on', () => {
     expect(html).toContain('data-tour="accounts-help"');
     expect(html).toContain('data-tour="accounts-list"');
     expect(html).toContain('Search by name or phone');
-    expect(page(seller, <AccountScreen customerId="c1" me={seller} branch={branch} />)).not.toContain('You do not have access');
+    expect(page(seller, <AccountScreen customerId="c1" me={seller} />)).not.toContain('You do not have access');
   });
 });
 
@@ -133,9 +134,11 @@ describe('the payment on account', () => {
     expect(html).not.toContain('RS-old');
   });
 
-  it('says what the buyer owes when it is all imported, or nothing', () => {
-    expect(panel(undefined, [sale('old', '2025-11-01', 700, { historical: true })])).toContain('imported sales');
-    expect(panel(undefined, [])).toContain('This buyer owes nothing');
+  it('says what is owed and cannot be paid here, and why', () => {
+    const html = renderToString(<NotHereNote imported={700} elsewhere={300} />);
+    expect(html).toContain('UGX 700 is on sales brought in from the old records');
+    expect(html).toContain('UGX 300 is on sales of a shop where you may not take payments');
+    expect(renderToString(<NotHereNote imported={0} elsewhere={0} />)).toBe('');
   });
 });
 

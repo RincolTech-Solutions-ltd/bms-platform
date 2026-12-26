@@ -1,7 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
 import { createRoot } from 'react-dom/client';
+import { retail } from '../src/api/retail';
+import { mockMe } from '../src/api/retail-mock';
 import { router as appRouter } from '../src/app/router';
+import { owingCustomer } from './mock-shop';
 import '../src/app/theme.css';
 import '../src/app/ui/index.css';
 
@@ -16,6 +19,8 @@ try {
 }
 const router = createRouter({ routeTree: appRouter.routeTree, history: createMemoryHistory({ initialEntries: ['/staff/more'] }) });
 (window as unknown as { appRouter: typeof router }).appRouter = router;
+/** Makes the shop's customer owe for one sale, and gives the address where a payment is taken from them (issue #1510). */
+(window as unknown as { payPage: () => Promise<string> }).payPage = async () => `/staff/retail/credit-sales/pay/${await owingCustomer(retail, mockMe('admin').branches?.[0]?.id ?? '')}`;
 
 createRoot(document.getElementById('root') as HTMLElement).render(
   <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })}>
