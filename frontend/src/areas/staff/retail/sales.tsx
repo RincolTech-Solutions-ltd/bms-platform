@@ -38,6 +38,7 @@ import { usualDays } from './sales-days-state';
 import { GroupBy } from './sales-group-by';
 import { AmountGroups } from './sales-amount-groups';
 import { useSalesVariantLevel } from './catalogue-variants';
+import type { Read } from '../../../offline/kept-money';
 import { PaySaleAction, VoidSaleAction, WriteOffSaleAction } from './sale-actions';
 import { EditSaleAction } from './edit-sale';
 import { ReportToolsSlot } from '../../../app/ui/PeriodPicker';
@@ -323,7 +324,7 @@ export function OpenSale({ id, onClose, page = false, titled = page, leave }: {
       )}
       {sale.data && (
         <SaleDetail sale={sale.data} today={today} branchName={nameOf(sale.data.branch_id)} titled={titled}>
-          {live && <PaySaleAction sale={sale.data} />}
+          {live && <PaySaleAction sale={sale.data} read={sale} />}
           {live && <ShareReceipt sale={sale.data} folded second={sale.data.status === 'completed' && (sale.data.balance_minor ?? 0) > 0} />}
         </SaleDetail>
       )}
@@ -359,11 +360,12 @@ function DaySales({ day, range, filter, today, credit, onOpen, branchOf, term, a
   branchOf?: (id: string | undefined) => string;
   term: string;
   /** The buttons under each sale (Record payment), as SaleList takes them: a day's list with none cannot take a payment. */
-  action?: (sale: Sale) => ReactNode;
+  action?: (sale: Sale, read: Read) => ReactNode;
   /** Issue #983: the sales grouped by their amount in this view (All sales only). */
   byAmount?: ReportView;
 }) {
   const { query, items, saved } = useSales({ ...filter, from: range ? range.from : day, to: range ? range.to : day }, true);
+  const actionOf = action && ((s: Sale) => action(s, query));
   const offline = useReportOffline();
   // Another filter's rows shown while this one loads are not this filter's copy (fourth review of #977): offline they never stand in.
   if (nothingSaved({ ...query, data: query.isPlaceholderData ? undefined : query.data }, offline)) return <NothingSaved from={range ? range.from : day} />;
@@ -373,9 +375,9 @@ function DaySales({ day, range, filter, today, credit, onOpen, branchOf, term, a
       <Problem error={shownError(query)} />
       {shownError(query) && <button type="button" onClick={() => void query.refetch()}>Try again</button>}
       {query.data && (byAmount && items.length > 0 ? (
-        <AmountGroups key={byAmount} items={items} view={byAmount} more={query.hasNextPage} renderSales={(list) => <SaleList items={list} today={today} credit={credit} onOpen={onOpen} branchOf={branchOf} term={term} action={action} saved={saved} />} />
+        <AmountGroups key={byAmount} items={items} view={byAmount} more={query.hasNextPage} renderSales={(list) => <SaleList items={list} today={today} credit={credit} onOpen={onOpen} branchOf={branchOf} term={term} action={actionOf} saved={saved} />} />
       ) : (
-        <SaleList items={items} today={today} credit={credit} onOpen={onOpen} branchOf={branchOf} term={term} action={action} saved={saved} />
+        <SaleList items={items} today={today} credit={credit} onOpen={onOpen} branchOf={branchOf} term={term} action={actionOf} saved={saved} />
       ))}
       {!offline && !saved && <More query={query} />}
     </>
@@ -579,7 +581,7 @@ export function CreditSales() {
           {/* Issue #1319 (ADR-196): the debts on screen, every one, the search masked in the file. */}
           {flat && <ExportButton exportKey="retail.export.credit_sales" what="the credit sales on screen" params={creditExport(undefined, {})} />}
           {flat ? (
-            <DaySales filter={{ ...filter, status: SUMMARY_STATUS }} today={today} credit onOpen={openHere} branchOf={all ? nameOf : undefined} term={search.term} action={(s) => <PaySaleAction compact sale={s} />} />
+            <DaySales filter={{ ...filter, status: SUMMARY_STATUS }} today={today} credit onOpen={openHere} branchOf={all ? nameOf : undefined} term={search.term} action={(s, read) => <PaySaleAction compact sale={s} read={read} />} />
           ) : (
           <>
             {!nothing && <GroupBy chain={shown} levels={levels} onChange={view.setChain} />}
@@ -587,7 +589,7 @@ export function CreditSales() {
               rootLabel="Credit sales" credit filter={filter} range={{}} chain={chain} view={view} enabled={all || branchId !== null}
               exporting={{ key: 'retail.export.credit_sales', what: 'the credit sales on screen', params: creditExport }}
               empty={search.term ? <NoResults term={search.term} onClear={search.clear} noun="credit sales" /> : undefined}
-              renderSales={(sel) => <DaySales range={sel} filter={salesFor({ ...filter, status: SUMMARY_STATUS }, sel)} today={today} credit onOpen={openHere} branchOf={all ? nameOf : undefined} term={search.term} action={(s) => <PaySaleAction compact sale={s} />} />}
+              renderSales={(sel) => <DaySales range={sel} filter={salesFor({ ...filter, status: SUMMARY_STATUS }, sel)} today={today} credit onOpen={openHere} branchOf={all ? nameOf : undefined} term={search.term} action={(s, read) => <PaySaleAction compact sale={s} read={read} />} />}
               renderLines={(sel, group, only) => <SaleLines sel={sel} filter={salesFor({ ...filter, status: SUMMARY_STATUS }, sel)} group={group} products={only} onOpen={openHere} />}
             />
           </>
@@ -763,7 +765,7 @@ export function AllSales() {
       }}
       marginSort={marginSort}
       empty={search.term ? <NoResults term={search.term} onClear={search.clear} noun="sales" /> : undefined}
-      renderSales={(sel) => <DaySales range={sel} filter={salesFor(filter, sel)} today={today} onOpen={openSale} branchOf={all ? nameOf : undefined} term={search.term} action={(s) => <PaySaleAction compact sale={s} />} byAmount={byAmount ? view : undefined} />}
+      renderSales={(sel) => <DaySales range={sel} filter={salesFor(filter, sel)} today={today} onOpen={openSale} branchOf={all ? nameOf : undefined} term={search.term} action={(s, read) => <PaySaleAction compact sale={s} read={read} />} byAmount={byAmount ? view : undefined} />}
       renderLines={byAmount ? undefined : (sel, group, only) => <SaleLines sel={sel} filter={salesFor({ ...filter, status: SUMMARY_STATUS }, sel)} group={group} products={only} onOpen={openSale} profitView={view === 'profit'} />}
     />
   );

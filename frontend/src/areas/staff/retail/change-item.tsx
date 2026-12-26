@@ -5,6 +5,7 @@ import { droppedConnection } from '../../../api/client';
 import { itemPageApi, type ItemStock } from '../../../api/item-page';
 import { RETAIL_CURRENCY, RetailError, isWaiting, retail, type Product, type Purchase, type SimilarProduct } from '../../../api/retail';
 import { WORDS } from '../../../app/glossary';
+import { ActionBar } from '../../../app/ui/ActionBar';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { ChangedByOther, saveOver, useOnScreen } from '../../../app/ui/edit-form';
 import { Folded } from '../../../app/ui/Folded';
@@ -54,13 +55,14 @@ export function mayChange(me: Session, branchId: string | null): boolean {
 }
 
 /** The one button, wherever an item is shown, and its sheet. `branchId`: the shop chosen at the top, null while every shop is. */
-export function ChangeItem({ productId, name, branchId, label = 'Change', main = false, onSaved }: { productId: string; name: string; branchId: string | null; label?: string; main?: boolean; onSaved?: () => void }) {
+export function ChangeItem({ productId, name, branchId, label = 'Change', main = false, bar = false, onSaved }: { productId: string; name: string; branchId: string | null; label?: string; main?: boolean; /** The main button of an item's own page: in the bar at the bottom (rule 6). */ bar?: boolean; onSaved?: () => void }) {
   const { me } = useStaff();
   const [open, setOpen] = useState(false);
   if (!mayChange(me, branchId)) return null;
+  const button = <button type="button" className={bar ? 'rt-primary' : main ? 'btn-secondary' : 'btn-sm'} data-tour="item-change" aria-haspopup="dialog" aria-label={`${label}: ${name}`} onClick={() => setOpen(true)}>{label}</button>;
   return (
     <>
-      <button type="button" className={main ? 'btn-secondary' : 'btn-sm'} data-tour="item-change" aria-haspopup="dialog" aria-label={`${label}: ${name}`} onClick={() => setOpen(true)}>{label}</button>
+      {bar ? <ActionBar>{button}</ActionBar> : button}
       <Sheet full open={open} onClose={() => setOpen(false)} title={label === 'Change' ? `Change ${name}` : label}>
         <ChangeSheet productId={productId} branchId={branchId} onClose={() => setOpen(false)} onSaved={onSaved} />
       </Sheet>
@@ -153,7 +155,7 @@ function ChangeForm({ productId, product, stock, branchId, offline = false, onli
   const profit = useProfitAccess();
   const reasonsAsked = useChangeReasons();
   const entries = useEntrySave();
-  const waitsOnPhone = priceWaits(useOutbox().items, productId);
+  const waitsOnPhone = priceWaits(useOutbox(), productId);
   const wanted = useOnScreen();
   // The item as the sheet opened on it, or as a save here left it.
   const [from, setFrom] = useState(product);

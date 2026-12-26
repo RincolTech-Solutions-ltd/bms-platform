@@ -129,8 +129,9 @@ export function createAccountsMock(env: AccountsEnv): AccountsMock {
         return account(id);
       }),
 
+    // As the server: read with customer accounts on or off (SalesController), only the account itself needs them.
     customerBalance: (id) =>
-      gate(() => {
+      env.run(() => {
         customer(id);
         const rows = sorted(open(id));
         return { customer_id: id, currency: 'UGX', balance_minor: owed(id), open_sales: rows.map(asOpen) };

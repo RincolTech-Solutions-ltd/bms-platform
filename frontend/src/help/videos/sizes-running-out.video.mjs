@@ -12,11 +12,11 @@ export default {
   stagingSkip: 'needs the clothes items on retaildemo; slice 4 makes them through the screens first',
   steps: [
     {
-      caption: 'On My stock, tap Low stock',
-      say: 'Every size and colour has its own stock, so you see which ones are running out. On My stock, tap Low stock.',
+      caption: 'On My stock, tap Low',
+      say: 'Every size and colour has its own stock, so you see which ones are running out. On My stock, tap Low. The number says how many.',
       async run(d) {
         await d.pause(900);
-        await d.tap(d.page.getByText('Low stock', { exact: true }).first());
+        await d.tap(d.page.getByRole('radio', { name: /^Low/ }).first());
         await d.see(d.page.locator('main').getByText('Baby bodysuit (0-3m, Pink)').first(), 'the low sizes are listed');
       },
     },
@@ -38,10 +38,10 @@ export default {
       },
     },
     {
-      caption: 'Tap Out of stock',
-      say: 'Tap Out of stock to see only the sizes you have none of at all.',
+      caption: 'Tap Out',
+      say: 'Tap Out to see only the sizes you have none of at all.',
       async run(d) {
-        await d.tap(d.page.getByText('Out of stock', { exact: true }).first());
+        await d.tap(d.page.getByRole('radio', { name: /^Out/ }).first());
         await d.see(d.page.locator('main').getByText('T-shirt (XL, Red)').first(), 'the red T-shirt in XL is out');
         await d.pause(900);
       },

@@ -67,6 +67,9 @@ describe('record links at 412px (#336)', () => {
     const health = page.getByTestId('health').locator(ALONE);
     expect(await health.count(), 'health').toBeGreaterThanOrEqual(3);
     for (const el of await health.all()) expect((await el.boundingBox())!.height, `health: ${await el.textContent()}`).toBeGreaterThanOrEqual(48);
+    // This page stacks the sections of many pages, so the item page's one bar, fixed at the foot of the screen, stands over a section
+    // that is never on a page with it. In the flow it is measured against its own page; item-page.layout.test.ts has it fixed.
+    await page.addStyleTag({ content: '.action-bar { position: static !important; }' });
     const targets: { name: string; box: Box }[] = [];
     for (const el of await page.locator('a.figure-link, button, a.btn-sm, a.btn').all()) {
       const box = await el.boundingBox();
@@ -89,7 +92,7 @@ describe('record links at 412px (#336)', () => {
       ['items on the way', page.getByTestId('in-transit-items'), '/staff/retail/items/p1'],
       ['delivery row', rows.locator('.hint').nth(0), '/staff/retail/branches/'],
       ['credit note row', rows.locator('.hint').nth(1), '/staff/retail/branches/'],
-      ['movement on the item page', page.getByTestId('item-move').locator('.hint').first(), '/staff/retail/branches/'],
+      ['movement on the item page', page.getByTestId('item-move').locator('.ps-note').first(), '/staff/retail/branches/'],
       // Issue #936: the buyer inside the credit note row's sentence and the cancelled order's.
       ['credit note buyer', rows.locator('.hint').nth(1), '/staff/retail/accounts/'],
       ['cancelled order buyer', page.getByTestId('cancelled').locator('li'), '/staff/retail/accounts/'],

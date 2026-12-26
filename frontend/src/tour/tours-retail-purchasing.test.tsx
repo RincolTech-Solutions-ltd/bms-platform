@@ -7,6 +7,7 @@ import { mockMe } from '../api/retail-mock';
 import { router as appRouter } from '../app/router';
 import { CreditNotePage } from '../areas/staff/retail/credit-note';
 import { AccountPage } from '../areas/staff/retail/account';
+import { CustomerPaymentPage } from '../areas/staff/retail/customer-payment';
 import { blankCredit } from '../areas/staff/retail/credits-state';
 import { GoodsReceivedPage, GoodsReceiptPage } from '../areas/staff/retail/goods-received';
 import { ReceiveAgainstOrderPage, ReceiveBlindPage } from '../areas/staff/retail/goods-receive';
@@ -71,7 +72,8 @@ const seed: Seed = (client) => {
   client.setQueryData(['retail', 'sale-returns', SALE], []);
   client.setQueryData(['retail', 'return', RETURN], credit);
   client.setQueryData(['retail', 'account', CUSTOMER], account);
-  client.setQueryData(['retail', 'account-balance', CUSTOMER], { open_sales: [] });
+  client.setQueryData(['retail', 'account-balance', CUSTOMER], { balance_minor: 500000, open_sales: [{ sale_id: SALE, sale_no: 'S-0001', branch_id: BRANCH, sale_date: '2026-10-01', total_minor: 500000, paid_minor: 0, balance_minor: 500000 }] });
+  client.setQueryData(['retail', 'sales', { customerId: CUSTOMER, paymentMethod: 'credit', status: 'completed', owing: 'open' }], { pages: [{ items: [{ ...sale, balance_minor: 500000 }, { ...sale, id: RETURN, sale_no: 'S-0002', balance_minor: 500000 }] }], pageParams: [undefined] });
   client.setQueryData(['retail', 'account-payments', CUSTOMER], { pages: [{ items: [] }], pageParams: [''] });
   // A sent order is the one goods are received against and the one whose actions show; a draft is the one that can be changed.
   client.setQueryData(['retail', 'purchase-order', ORDER], order(ORDER, 'sent'));
@@ -97,6 +99,7 @@ const PAGES: Record<string, { url: string; screen: () => ReactElement }> = {
   '/staff/retail/returns/new/$saleId': { url: `/staff/retail/returns/new/${SALE}`, screen: () => <ReturnNewPage /> },
   '/staff/retail/returns/$returnId': { url: `/staff/retail/returns/${RETURN}`, screen: () => <CreditNotePage /> },
   '/staff/retail/accounts/$customerId': { url: `/staff/retail/accounts/${CUSTOMER}`, screen: () => <AccountPage /> },
+  '/staff/retail/credit-sales/pay/$customerId': { url: `/staff/retail/credit-sales/pay/${CUSTOMER}`, screen: () => <CustomerPaymentPage /> },
   '/staff/retail/purchase-orders/new': { url: '/staff/retail/purchase-orders/new', screen: () => <PurchaseOrderNewPage /> },
   '/staff/retail/purchase-orders/$orderId/edit': { url: `/staff/retail/purchase-orders/${DRAFT}/edit`, screen: () => <PurchaseOrderEditPage /> },
   '/staff/retail/purchase-orders/$orderId': { url: `/staff/retail/purchase-orders/${ORDER}`, screen: () => <PurchaseOrderPage /> },
@@ -152,6 +155,7 @@ describeTours(
     'page-return-new': [RETURNER],
     'page-credit-note': [RETURNER],
     'page-account': [LENDER],
+    'page-customer-payment': [LENDER, ADMIN],
     'page-purchase-order-new': [BUYER],
     'page-purchase-order-edit': [BUYER],
     'page-purchase-order': [BUYER],

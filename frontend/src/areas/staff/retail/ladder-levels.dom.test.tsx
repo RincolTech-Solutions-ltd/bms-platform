@@ -66,8 +66,8 @@ describe('selling and buying at every level (issue #699)', () => {
   it('opens Buy stock on the usual buying level', async () => {
     open(<RestockForm />);
     await pickItem(NAME);
-    const unit = (await waitFor(() => document.getElementById('unit-0'))) as HTMLSelectElement;
-    await waitFor(() => expect(unit.value).toBe(carton));
+    const units = await screen.findByRole('radiogroup', { name: `Bought by, ${NAME}` });
+    await waitFor(() => expect(within(units).getByRole('radio', { checked: true }).textContent).toMatch(/^By the test carton/i));
     // The size question opens on the carton's usual size, 120 pieces.
     expect((screen.getByLabelText(/^How many pieces in each test carton/i) as HTMLInputElement).value).toBe('120');
   });

@@ -3,7 +3,7 @@
 The audit of every staff route against the three rules of `docs/ui/ux-rules.md`: (1) show little, let people open more;
 (2) every name opens its record, breadcrumbs always; (3) no training needed. It was in `docs/specs/retail-ui-notes.md`
 ("Navigation and tour coverage" and "The three rules, screen by screen"), where it began on 2026-10-20 with 105 routes; it
-moved here on 2026-11-14 and now covers all 167 staff routes in `frontend/src/app/router.tsx` (the sign-in, sign-up,
+moved here on 2026-11-14 and now covers all 168 staff routes in `frontend/src/app/router.tsx` (the sign-in, sign-up,
 platform console, member area and style routes are not staff screens). A new screen adds its row here.
 
 ## How to read it
@@ -202,7 +202,8 @@ No backend change: every record already had its id endpoint (`GET /retail/sales/
 | `/staff/reports` | Reports | `page-reports` v3 | meets: a list of reports | meets: each report opens | meets |
 | `/staff/retail` | Retail | `page-retail-home` v5 | meets: summary cards | meets: each shop row opens the branch page (this change) | meets: no paragraph under the title; a new shop opens on its one next step, Add your first item then Record your first sale, and the figures wait for the first item (#1153, ADR-180) |
 | `/staff/retail/accounts` | Customer accounts | `page-accounts` v1 | meets: paged | meets: each buyer opens the account | meets |
-| `/staff/retail/accounts/$customerId` | Customer account | `page-account` v1 | meets: payments paged by month (#798) | meets: sales and delivery fees open the sale; the branch of a payment opens the branch (this change) | meets |
+| `/staff/retail/accounts/$customerId` | Customer account | `page-account` v3 | meets: payments paged by month (#798) | meets: sales and delivery fees open the sale; the branch of a payment opens the branch (this change) | meets |
+| `/staff/retail/credit-sales/pay/$customerId` | Record payment | `page-customer-payment` v1 | meets: one form (#1510) | meets: a delivery fee opens its order | meets |
 | `/staff/retail/advances` | Advances | `page-advances` v3 | meets: only the list, the period first, Show as its one control (#1142) | meets: the button at the bottom (#1506) opens New advance; Repay on an advance opens Repay an advance | meets |
 | `/staff/retail/advances/new` | New advance | `page-advance-add` v1 | meets: one form (#1142) | meets: the saved summary's branch opens the branch page | meets |
 | `/staff/retail/advances/repay` | Repay an advance | `page-advance-repay` v1 | meets: one form (#1142) | meets: the receiving branch opens the branch page | meets |
@@ -245,11 +246,11 @@ No backend change: every record already had its id endpoint (`GET /retail/sales/
 | `/staff/retail/goods-received/$receiptId` | Delivery | `page-goods-receipt` v1 | meets: one record | meets: supplier opens; each item opens the item page (this change) | meets |
 | `/staff/retail/goods-received/new` | Receive goods without an order | `page-receive-blind` v1 | meets: one form | meets | meets |
 | `/staff/retail/in-transit` | On the way | `page-in-transit` v2 | meets: forms open on a tap (#798) | meets: both branches and each item open (this change) | meets |
-| `/staff/retail/items/$productId` | Item | `page-item` v2 | meets: the shop in use first, the others a line each (#1472); movements paged, by shop and days | meets: Change is on it (#1472); each shop opens the branch; `?branch=` | meets |
+| `/staff/retail/items/$productId` | Item | `page-item` v4 | meets: how many at the shop in use is the one figure, the others a line each (#1472, #1512); movements paged, by shop and days | meets: Change is its button at the bottom (#1472, #1512); each shop opens the branch; `?branch=` | meets |
 | `/staff/retail/landed-costs` | Landed costs | `page-landed-costs` v1 | meets: paged | meets: each opens | meets |
 | `/staff/retail/landed-costs/$landedCostId` | Landed cost | `page-landed-cost` v1 | meets: one record | meets: supplier, delivery and each item open (this change) | meets |
 | `/staff/retail/landed-costs/new` | New landed cost | `page-landed-cost-new` v1 | meets: one form | meets | meets |
-| `/staff/retail/margins` | Margins | `page-margins` v1 | meets: top lists; amounts whole, each beside its label (#1409); on a phone profit first (#1410) | meets: sales total opens All sales; items open the item page | meets |
+| `/staff/retail/margins` | Margins | `page-margins` v3 | meets: top lists; amounts whole, each beside its label (#1409); profit first, then one part at a time by chips (#1410, #1512) | meets: sales total opens All sales; items open the item page | meets |
 | `/staff/retail/orders` | Orders | `page-orders` v2 | meets: by step, Show more; on a phone the five counters are chips over the orders and New order is in the bar at the foot (#1402) | meets: the customer opens the account (#936), the shop the branch, each line its item, a delivered order's sale | meets: while a delivery is recorded, Save: delivered and paid is the one primary, one delivery at a time (#933) |
 | `/staff/retail/orders-report` | Delivery fees and cancellations | `page-orders-report` v1 | meets: bounded by dates, grouped; amounts whole, each beside its label (#1409); on a phone the fees first, the links last (#1410) | meets: each order opens, and a cancelled order's customer opens the account (#936) | meets: both empty lists say to choose other days (#933) |
 | `/staff/retail/orders/$orderId` | Order | `page-order` v2 | meets: one record | meets: the customer opens the account (#936), Open sale, the shop the branch and each line its item | meets |
@@ -281,9 +282,9 @@ No backend change: every record already had its id endpoint (`GET /retail/sales/
 | `/staff/retail/savings/new` | Add savings | `page-savings-add` v1 | meets: one form (#1142) | meets: the saved summary's branch opens the branch page | meets |
 | `/staff/retail/settings` | Retail settings | `page-retail-settings` v5 | meets: sections | meets | meets |
 | `/staff/retail/prices-and-stock` | Prices and stock | `page-prices-and-stock` v1 | meets: one line per item (name, in stock, buying price, selling price) under one search box and nothing else; each shop's quantity opens on a tap with All branches (#1384) | meets: a line opens the item; first link on Stock, a menu row under Stock, search finds it by "cost price" and "price list" | meets: an unset price, no stock, stock below zero and a price below the buying price are said in words |
-| `/staff/retail/stock` | My stock | `page-stock` v9 | meets: grouped by category; Grouped says You paid and You can sell it for under a heading that stays and names the shop (#1397); on a phone one line a category under a total, chosen with one tap (#1444); on a phone the list is on the first screen, under one row on top, one search with Filter in it and one row of chips (#1395, ADR-216) | meets: Open the item on each row (on a phone in the opened line); `?item=` and `?branch=` | meets |
+| `/staff/retail/stock` | My stock | `page-stock` v10 | meets: grouped by category; Grouped says You paid and You can sell it for under a heading that stays and names the shop (#1397); on a phone one line a category under a total, chosen with one tap (#1444); on a phone the list is on the first screen, under one row on top, one search with Filter in it and one row of chips (#1395, ADR-216); All, Low and Out say how many, and only what is low or finished has a colour (#1512, ADR-235) | meets: Open the item on each row (on a phone in the opened line); `?item=` and `?branch=` | meets |
 | `/staff/retail/stock-by-location` | Stores and shops | `page-stock-by-location` v1 | meets: branches behind Show branches on a phone | meets: each item and each branch open (this change) | meets |
-| `/staff/retail/stock-health` | Stock health | `page-stock-health` v4 | meets: top lists, grouped by shop; on a phone what to buy first, the days beside the part they choose (#1410) | meets: items and shops open their page; counts open the rows (#798, #863) | meets |
+| `/staff/retail/stock-health` | Stock health | `page-stock-health` v6 | meets: top lists, grouped by shop, one part at a time by chips (#1512); on a phone what to buy first, the days beside the part they choose (#1410) | meets: items and shops open their page; counts open the rows (#798, #863) | meets |
 | `/staff/retail/stocktake` | Count stock | `page-stocktake` v8 | meets: one sheet | meets | meets |
 | `/staff/retail/supplier-bills` | Supplier invoices | `page-supplier-bills` v1 | meets: paged; on a phone a line an invoice with what is still owed (#1402) | meets: each opens | meets |
 | `/staff/retail/supplier-bills/$billId` | Supplier invoice | `page-supplier-bill` v1 | meets: one record | meets: supplier, delivery and each item open (this change) | meets |

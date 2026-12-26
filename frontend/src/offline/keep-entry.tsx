@@ -1,12 +1,14 @@
-import { useCallback, useState, type ReactNode } from 'react';
+import { useCallback, useLayoutEffect, useState, type ReactNode } from 'react';
 import { droppedConnection } from '../api/client';
+import { RetailError } from '../api/retail';
+import { IDEMPOTENCY_UNSURE_CODES } from '../api/retail-errors';
 import { money, useBranchName } from '../areas/staff/retail/ui';
 import { ENTRY_ANSWER_MS, NoAnswer, answerWithin, lastOnline } from './connectivity';
-import { isKept, offlineEntry, type EntrySpec, type Kept } from './entries';
+import { DATE_FIELDS, isKept, offlineEntry, type EntrySpec, type Kept } from './entries';
 import { EntryState } from './entry-state';
 import { useOffline, useOnline, useOutbox } from './offline-context';
 import { waitsOn, type EntryKind, type NewRecord, type OutboxItem } from './outbox';
-import { newIdempotencyKey } from '../areas/staff/retail/idempotency';
+import { newIdempotencyKey, spendKey } from '../areas/staff/retail/idempotency';
 import { useOptionalStaff } from '../areas/staff/context';
 import { Amounts } from '../components/Amounts';
 
@@ -26,6 +28,38 @@ export interface EntrySave {
   /** The entry this form last kept on the phone, shown in the form's place until `another` is pressed. */
   kept: OutboxItem | null;
   another(): void;
+}
+
+/**
+ * This entry was not saved (issue #1558): another one from the same form is on the phone under the same key, as when the form was opened
+ * again while its first request was still on its way. What was typed stays, under a new key, so saving again records it.
+ */
+export class NotSaved extends Error {
+  constructor(readonly earlier: OutboxItem) {
+    const amount = earlier.totalMinor > 0 ? `, ${money(earlier.totalMinor)}` : '';
+    super(`Not saved. This form already saved another entry on this phone: ${earlier.entry?.words ?? 'an entry'}${amount}. Check it first. If this is one more, save it again.`);
+  }
+}
+
+/**
+ * The server answered for certain that nothing was done: a 4xx refusal other than the key's own answers. A 5xx, a gateway timeout,
+ * a lost answer, a key still being worked on or a key sent with another body may hide a request that went through.
+ */
+export function refusedForCertain(error: unknown): boolean {
+  return error instanceof NotSaved || (error instanceof RetailError && error.status >= 400 && error.status < 500
+    && !IDEMPOTENCY_UNSURE_CODES.includes(error.code ?? ''));
+}
+
+/** The day an entry is for: the one it sends, else the one its form holds, which a repayment does not send offline nor for today. */
+const paidOn = (item: OutboxItem): unknown => item.entry?.body.paid_on ?? (item.entry?.fix?.draft as { date?: unknown } | undefined)?.date;
+
+/** Two entries that are one. The days and the offline block may stand in one of them alone (entries.ts). */
+function sameEntry(a: OutboxItem, b: OutboxItem): boolean {
+  const mine = a.entry?.body ?? {};
+  const theirs = b.entry?.body ?? {};
+  const same = (field: string) => field === 'offline' || (field === 'paid_on' && paidOn(a) === paidOn(b)) || JSON.stringify(mine[field]) === JSON.stringify(theirs[field])
+    || (DATE_FIELDS.includes(field) && (mine[field] === undefined || theirs[field] === undefined));
+  return a.entry?.path === b.entry?.path && Object.keys({ ...mine, ...theirs }).every(same);
 }
 
 export function useEntrySave(): EntrySave {
@@ -52,6 +86,15 @@ export function useEntrySave(): EntrySave {
         if (!offline.connectivity.online()) throw e;
         return send();
       }
+      // The entry already on the phone under this key, if any: the outbox adds and never writes over.
+      const earlier = () => {
+        const found = offline.engine.snapshot().items.find((i) => i.id === item.id);
+        if (!found || sameEntry(item, found)) return found;
+        spendKey(item.key);
+        throw new NotSaved(found);
+      };
+      earlier();
+      const queue = async () => { if (!(await offline.engine.queue(item))) item = earlier() ?? item; };
       const kept = async (): Promise<Kept> => {
         if (offline.connectivity.online()) void offline.engine.sync();
         setKept(item);
@@ -61,11 +104,11 @@ export function useEntrySave(): EntrySave {
       // before it, also online: it is kept on the phone, as made offline, and the outbox sends it after the item.
       if (offline.connectivity.online() && waitsOn(item, offline.engine.snapshot().items).length > 0) {
         item = make(false);
-        await offline.engine.queue(item);
+        await queue();
         return kept();
       }
       if (!offline.connectivity.online()) {
-        await offline.engine.queue(item);
+        await queue();
         return kept();
       }
       // Issue #844: the entry is on the phone before its request goes, in flight from this form, so a phone that dies during
@@ -80,7 +123,7 @@ export function useEntrySave(): EntrySave {
         return answer;
       } catch (e) {
         if (droppedConnection(e) || e instanceof NoAnswer) {
-          await (held ? offline.engine.formUnanswered(item.id) : offline.engine.queue(item));
+          await (held ? offline.engine.formUnanswered(item.id) : queue());
           return kept();
         }
         // A refusal the form shows as today: nothing of it stays on the phone.
@@ -168,6 +211,21 @@ export function EditNeedsInternet() {
       You are offline. Changing a saved entry needs the internet. Your change is not kept on this phone.
     </p>
   );
+}
+
+/** Tells the page around a form while "Saved on this phone" stands in its place, so the page never takes it away before Done is pressed. */
+export function useKeptShown(shown: boolean, tell?: (shown: boolean) => void): void {
+  // Before anything else is drawn: the network may come back in the same moment.
+  useLayoutEffect(() => {
+    if (!shown || !tell) return undefined;
+    tell(true);
+    return () => tell(false);
+  }, [shown, tell]);
+}
+
+/** Kept payments that were sent after the figures on screen were read: said until those are read again, so the money never looks lost. */
+export function SentNotRead({ minor }: { minor: number }) {
+  return <p className="hint" data-testid="payment-sent"><Amounts>{money(minor)}</Amounts> that was saved on this phone is sent. What is owed is being loaded again.</p>;
 }
 
 /** In place of a form whose entry was kept on the phone: what was kept, its state as it changes, and a new entry. */

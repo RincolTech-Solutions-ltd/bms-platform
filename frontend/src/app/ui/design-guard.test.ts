@@ -683,7 +683,7 @@ const RECORD_LIST = /categor|unit|supplier|customer|buyer|brand|pack|branch|plac
 const BRANCH = 'a branch is set up on the Branches screen with its own checks, never in the middle of this form';
 const ITEM_PACK = "an item's pack needs its size, use and price, so it is added on the item's page, whose pack form adds a unit in place";
 const ADD_IN_PLACE_EXEMPT: Record<string, string> = {
-  'areas/staff/retail/account.tsx branches': BRANCH,
+  'areas/staff/retail/customer-payment.tsx branches': BRANCH,
   'areas/staff/retail/purchasing-ui.tsx branches': BRANCH,
   'areas/staff/retail/return-new.tsx branches.filter((b) => b.stocks_goods !== false)': BRANCH,
   // Issue #728: Quick add's Where became AddsTo, the shop beside How many with Change, shared with Add an item.
@@ -691,7 +691,6 @@ const ADD_IN_PLACE_EXEMPT: Record<string, string> = {
   'areas/staff/retail/catalogue-barcodes.tsx packs': ITEM_PACK,
   'areas/staff/retail/goods-receive.tsx line.packs': ITEM_PACK,
   'areas/staff/retail/purchase-order-form.tsx line.packs': ITEM_PACK,
-  'areas/staff/retail/restock.tsx packs': ITEM_PACK,
   'areas/staff/retail/unit-usual-pack.tsx choices': 'It holds sits in the Usual pack sheet of the Units page, so a second sheet is not opened over it; with no unit to hold it adds one in place',
   'areas/staff/retail/new-item-packs.tsx choices': 'the levels of the ladder being typed on this form (issue #699), whose packages are added right above it',
   'areas/staff/retail/price-lists.tsx units': "the item's own unit and its packs, not the list of units; a pack is added on the item's page",
@@ -1110,7 +1109,7 @@ export const PICKER_ALLOWLIST: Record<string, string> = {
   'areas/staff/branch-picker.tsx select places': 'branches',
   'areas/staff/branch-picker.tsx select BranchOptions': 'branches',
   'areas/staff/top-bar.tsx select BranchOptions': 'branches',
-  'areas/staff/retail/account.tsx select branches': 'branches',
+  'areas/staff/retail/customer-payment.tsx select branches': 'branches',
   'areas/staff/retail/purchasing-ui.tsx select branches': 'branches',
   'areas/staff/retail/return-new.tsx select branches.filter((b) => b.stocks_goods !== false)': 'branches',
   'areas/staff/retail/return-new.tsx select tills': 'branches',
@@ -1119,7 +1118,6 @@ export const PICKER_ALLOWLIST: Record<string, string> = {
   'areas/staff/retail/transfer.tsx select destinations': 'branches',
   'areas/staff/lending/member-form.tsx SelectField allowed.map((b) => ({ value: b.id ?? \'\', label: branchLabel(': 'branches',
   // Area 3, packs and units of an item.
-  'areas/staff/retail/restock.tsx select packs': 'packs',
   'areas/staff/retail/goods-receive.tsx select line.packs': 'packs',
   'areas/staff/retail/purchase-order-form.tsx select line.packs': 'packs',
   'areas/staff/retail/catalogue-barcodes.tsx select packs': 'packs',
@@ -1230,7 +1228,7 @@ export const unlisted = (found: string[], ...lists: Record<string, string>[]) =>
 export const stale = (found: string[], ...lists: Record<string, string>[]) => lists.flatMap((list) => Object.keys(list)).filter((key) => !found.includes(key));
 
 /** The lines the allowlist holds, exactly: each conversion pull request lowers it, so a builder cannot add a line to pass. */
-export const PICKER_ALLOWLIST_CEILING = 43;
+export const PICKER_ALLOWLIST_CEILING = 42;
 /** The lines of FIXED_RUN_TIME: a new fixed list is a reviewed change to this number. */
 export const FIXED_RUN_TIME_SIZE = 7;
 

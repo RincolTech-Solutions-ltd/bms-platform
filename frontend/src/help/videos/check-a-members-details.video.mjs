@@ -40,7 +40,7 @@ export default {
       caption: 'Compare with the ID',
       say: 'Compare his name, his ID number and date of birth with the photo of his ID, under Documents and photos.',
       async run(d) {
-        const head = d.page.getByRole('region', { name: 'Member' });
+        const head = d.page.getByRole('region', { name: 'About the member' });
         await d.show(head.locator('dt', { hasText: /^ID$/ }).locator('xpath=following-sibling::dd[1]'));
         const docs = d.page.getByRole('region', { name: 'Documents and photos' });
         await d.scrollTo(docs);

@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
+import { CountChips, type CountChip } from '../../../app/ui/CountChips';
 import { retailAnalytics, type CoverRow, type StockHealth } from '../../../api/retail-analytics';
 import { SkeletonList } from '../../../components/states';
 import { Choice, Empty, MAX_RANGE_DAYS, Section, ToStock, ToUsage, moneyOrNone, plural, rangeProblem } from './analytics-ui';
@@ -91,8 +92,11 @@ function CoverTable({ rows, nameOf, reorder }: { rows: CoverRow[]; nameOf: NameO
   );
 }
 
+type Part = 'all' | 'buy' | 'lasts' | 'slow' | 'dead' | 'lost';
+type ChosenPart = [Part, (part: Part) => void];
+
 /** `range` is the page's days: a used or damaged count opens Past usage and damage on them, for that branch (issue #798). */
-export function StockHealthView({ data, nameOf, range = {}, days }: { data: StockHealth; nameOf: NameOf; range?: { from?: string; to?: string }; /** The button of the days, beside the one part they are for. */ days?: ReactNode }) {
+export function StockHealthView({ data, nameOf, range = {}, days, chosen }: { data: StockHealth; nameOf: NameOf; range?: { from?: string; to?: string }; /** The button of the days, beside the one part they are for. */ days?: ReactNode; /** The part on screen, held by the page so that other days keep it. */ chosen?: ChosenPart }) {
   const phone = useIsPhone();
   const dead = data.dead_stock;
   const withCost = data.profit_visible === true || (dead?.branches ?? []).some((b) => b.value_at_cost_minor !== undefined);
@@ -103,20 +107,33 @@ export function StockHealthView({ data, nameOf, range = {}, days }: { data: Stoc
   const buy = reorder.total ?? (reorder.items ?? []).length;
   // On a phone a part with nothing in it is a name in one line at the end, never a heading and an empty box (issue #1410).
   const shown = (rows: readonly unknown[] | undefined) => !phone || (rows ?? []).length > 0;
+  // Every part, or the one a chip chose; the count of each is the server's.
+  const own = useState<Part>('all');
+  const [part, setPart] = chosen ?? own;
+  const on = (which: Part, rows: readonly unknown[] | undefined) => (part === 'all' ? shown(rows) : part === which);
+  const chips: CountChip<Part>[] = [
+    { value: 'all', label: 'All' },
+    { value: 'buy', label: 'To buy now', count: buy },
+    { value: 'lasts', label: 'How long it lasts', count: cover.total ?? (cover.items ?? []).length },
+    { value: 'slow', label: 'Slow movers', count: data.slow_movers?.total ?? (data.slow_movers?.items ?? []).length },
+    { value: 'dead', label: 'Not sold', count: dead?.items_total ?? 0 },
+    { value: 'lost', label: 'Used or lost' },
+  ];
   return (
     <>
-      <Section
+      <CountChips label="Show" chips={chips} value={part} onChange={setPart} />
+      {(part === 'all' || part === 'buy') && <Section
         title={`To buy now: ${buy === 1 ? '1 item' : `${buy} items`}`}
         hint={`Below the level you set for the item, or finished within ${data.lead_days} days at the pace of the last ${data.velocity_days} days, whichever comes first. Buy enough to last ${data.cover_days} days and at least the level.`}
       >
         <CoverTable rows={reorder.items ?? []} nameOf={nameOf} reorder />
         {(reorder.total ?? 0) > (reorder.items ?? []).length && <p className="hint">Showing {(reorder.items ?? []).length} of {reorder.total}. Raise the Top number to see more.</p>}
-      </Section>
-      {shown(cover.items) && <Section title="How long the stock lasts" hint="If sales go on at the pace of the last 30 days. The lowest first. Items with no sale in 30 days are not listed.">
+      </Section>}
+      {on('lasts', cover.items) && <Section title="How long the stock lasts" hint="If sales go on at the pace of the last 30 days. The lowest first. Items with no sale in 30 days are not listed.">
         <CoverTable rows={cover.items ?? []} nameOf={nameOf} reorder={false} />
       </Section>}
-      <SlowMoversSection data={data.slow_movers} nameOf={nameOf} />
-      {shown(dead?.branches) && <Section title={`Dead stock: no sale in ${dead?.days ?? 90} days`} hint="Stock on hand that did not sell in the branch.">
+      {(part === 'all' || part === 'slow') && <SlowMoversSection data={data.slow_movers} nameOf={nameOf} />}
+      {on('dead', dead?.branches) && <Section title={`Dead stock: no sale in ${dead?.days ?? 90} days`} hint="Stock on hand that did not sell in the branch.">
         {(dead?.branches ?? []).length === 0 ? <Empty>Everything in stock has sold lately.</Empty> : (
           <>
             <div className="table-wrap" tabIndex={0}><table>
@@ -167,7 +184,7 @@ export function StockHealthView({ data, nameOf, range = {}, days }: { data: Stoc
           </>
         )}
       </Section>}
-      <Section title="Used, damaged and found missing" hint="In the days chosen. Usage and damage reports, and the differences stock counts found.">
+      {(part === 'all' || part === 'lost') && <Section title="Used, damaged and found missing" hint="In the days chosen. Usage and damage reports, and the differences stock counts found.">
         {days}
         {shrink.length === 0 ? <Empty /> : phone ? (
           <ul className="an-cards">
@@ -206,8 +223,8 @@ export function StockHealthView({ data, nameOf, range = {}, days }: { data: Stoc
           </table></div>
         )}
         {shrinkCost && <Hint>Cost is used and damaged stock plus what counts found missing, less what they found extra, at buying price.</Hint>}
-      </Section>
-      <NothingIn parts={[!shown(cover.items) && 'how long the stock lasts, as nothing sold in 30 days', !shown(dead?.branches) && `items with no sale in ${dead?.days ?? 90} days`]} />
+      </Section>}
+      {part === 'all' && <NothingIn parts={[!shown(cover.items) && 'how long the stock lasts, as nothing sold in 30 days', !shown(dead?.branches) && `items with no sale in ${dead?.days ?? 90} days`]} />}
     </>
   );
 }
@@ -222,6 +239,7 @@ export function StockHealthPage() {
   const [lead, setLead] = useRemembered('health.lead', 14, LEADS);
   const [cover, setCover] = useRemembered('health.cover', 30, COVERS);
   const problem = rangeProblem(from, to);
+  const chosen = useState<Part>('all');
   const report = useQuery({
     queryKey: ['retail', 'stock-health', all ? 'all' : branchId, from, to, top, lead, cover],
     queryFn: () => retailAnalytics.stockHealth({ branchId: all ? undefined : (branchId ?? ''), from, to, top, leadDays: lead, coverDays: Math.max(cover, lead) }),
@@ -247,10 +265,10 @@ export function StockHealthPage() {
       {/* The days stand by the part they are for; with no report they stand here, so other days can still be chosen. */}
       {!report.data && <div className="rh-row">{daysButton.button}</div>}
       <Problem error={report.error} />
-      {report.data && <StockHealthView data={report.data} nameOf={nameOf} range={{ from, to }} days={daysButton.button} />}
+      {report.data && <StockHealthView data={report.data} nameOf={nameOf} range={{ from, to }} days={daysButton.button} chosen={chosen} />}
       </div>
       {daysButton.sheets}
-      <DamageShareSection nameOf={nameOf} />
+      {(chosen[0] === 'all' || chosen[0] === 'lost') && <DamageShareSection nameOf={nameOf} />}
     </Gate>
   );
 }

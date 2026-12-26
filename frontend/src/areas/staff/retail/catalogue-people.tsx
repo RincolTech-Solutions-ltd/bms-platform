@@ -10,6 +10,7 @@ import { BuyerAccount } from './buyer-account';
 import { BuyerPricing } from './buyer-pricing';
 import { AddPanel } from './catalogue';
 import { ContactLinks } from './contact-links';
+import { RecordPaymentLink } from './record-payment-link';
 import { AddHere, ScreenLink } from './screen-link';
 import { ChangedMeanwhile, inWords, isStale, useEditForm } from '../../../app/ui/edit-form';
 import { Gate, Money, Problem, changeFailureText, money, requireVersion, useIsPhone, useToast } from './ui';
@@ -20,7 +21,7 @@ import { Sheet } from '../../../app/ui/Sheet';
 import { ListPending, ShopNow, useTopOnSearch } from './phone-list';
 import { WORDS } from '../../../app/glossary';
 import { useStaff } from '../context';
-import { allPlaces } from '../page-scope';
+import { allPlaces, placesInText } from '../page-scope';
 import { useComeBack } from '../../../app/ui/EmptyChoice';
 import { Amounts } from '../../../components/Amounts';
 import { ActionBar } from '../../../app/ui/ActionBar';
@@ -167,7 +168,7 @@ function PeopleList({ noun, plural, queryKey, list, create, update, canAdd, canS
   // Every shop the person may read, in the words of the bar (issue #1401): the page never follows the shop chosen at the top.
   const { me } = useStaff();
   const places = allPlaces(me, 'retail.sale.read');
-  const over = places.replace(/^(All|Your) /, (word) => word.toLowerCase());
+  const over = placesInText(me);
   // Issue #1402: the customer whose sheet is open, as last read or saved: the list may not hold them (one just added, or past its pages).
   const [opened, setOpened] = useState<Person | null>(null);
   const keep = (row: Person) => setOpened((was) => (was && was.id === row.id ? withOwed(row, was) : was));
@@ -251,7 +252,7 @@ function PeopleList({ noun, plural, queryKey, list, create, update, canAdd, canS
       over={bare ? over : undefined}
       busy={change.isPending}
       extra={'balance_minor' in r
-        ? <><BuyerPricing row={r} onSaved={keep} onRead={readAgain} /><BuyerAccount row={r} /></>
+        ? <><RecordPaymentLink customerId={r.id} name={r.name} owed={r.balance_minor ?? 0} main={bare} /><BuyerPricing row={r} onSaved={keep} onRead={readAgain} /><BuyerAccount row={r} /></>
         : <p><ScreenLink screen="supplierPayments" to="/staff/retail/supplier-payments/new" search={{ supplier: r.id ?? '' }} label={`Open items of ${r.name}`}>Open items</ScreenLink></p>}
       onSave={saveEdit(r)}
       onRead={readAgain}

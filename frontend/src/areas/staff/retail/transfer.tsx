@@ -22,7 +22,11 @@ import { BusyButton } from '../../../app/ui/BusyButton';
 import { ActionBar } from '../../../app/ui/ActionBar';
 import { AddItemBelow } from '../../../app/ui/ItemCombobox';
 import { showDate } from './maths';
-import { RowChevron } from '../../../app/ui/ListRow';
+import { ListRow, RowChevron } from '../../../app/ui/ListRow';
+import { FoldedRow, FoldedRows } from '../../../app/ui/FoldedRow';
+import { Stepper } from '../../../app/ui/Stepper';
+import { EmptyState } from '../../../components/states';
+import { LineHead, LinesTitle } from './entry-lines';
 import { Hint } from '../../../app/ui/Hint';
 import { entryWarnings } from './entry-checks-state';
 import { useEntryChecks, useEntryNorms } from './entry-checks';
@@ -163,7 +167,7 @@ export function TransferForm({ fromBranchId, onSaved, prefill }: { fromBranchId:
 
   if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} newLabel="Move more stock" />;
   return (
-    <form onSubmit={(e) => { e.preventDefault(); if (!problem && !save.isPending) entry.check(); }}>
+    <form className="sale-form" onSubmit={(e) => { e.preventDefault(); if (!problem && !save.isPending) entry.check(); }}>
       {entries.offlineMode && <OfflineFormNote what="stock move" />}
       {/* Issue #1407: on a phone the branch stands in the bar above; a move linked from another branch still names it. */}
       {(!phone || fromBranchId !== branch) && <p>From: {label(fromBranchId)}</p>}
@@ -188,12 +192,13 @@ export function TransferForm({ fromBranchId, onSaved, prefill }: { fromBranchId:
 
       <div data-tour="transfer-search">
       {/* Issue #1055 (ADR-154): a new item added on this phone is moved too; the move route resolves its temporary id. */}
-      <ProductPicker id="transfer-search" scanBar="transfer-scan" branchId={fromBranchId} onAdd={add} newItems />
+      <ProductPicker id="transfer-search" scanBar="transfer-scan" branchId={fromBranchId} showPrice warnStock onAdd={add} newItems />
       </div>
       <ScanBar id="transfer-scan" inSearch branchId={fromBranchId} onFound={scanAdd} autoFocus toasts />
 
-      <h2 data-tour="transfer-items">Items to move</h2>
-      {draft.lines.length === 0 && <p>No items yet. Type an item above and tap it in the list, or scan it.</p>}
+      <LinesTitle title="Items to move" count={draft.lines.length} on="on the move" tour="transfer-items" />
+      {draft.lines.length === 0 && <EmptyState title="No items yet.">Search or scan to add.</EmptyState>}
+      {draft.lines.length > 0 && <div className="line-cards">
       {draft.lines.map((l, i) => {
         const hint = transferLineHint(l);
         const change = (patch: Partial<TransferDraft['lines'][number]>) => setDraft((d) => ({ ...d, lines: d.lines.map((x, n) => (n === i ? { ...x, ...patch } : x)) }));
@@ -207,32 +212,36 @@ export function TransferForm({ fromBranchId, onSaved, prefill }: { fromBranchId:
         return (
           <div key={l.product.id} className="rt-card line-card">
             {flashOf(l.product.id ?? '')}
-            <strong id={`tq-${i}-name`}>{l.product.description}</strong>
+            <LineHead product={l.product} nameId={`tq-${i}-name`} warnStock leftTestId={`line-left-${i}`} onRemove={() => setDraft((d) => ({ ...d, lines: d.lines.filter((_, n) => n !== i) }))} />
             {inPacks && unit ? (
               <PacksAndPiecesFields id={`tq-${i}`} nameId={`tq-${i}-name`} unit={unit} pack={inPacks} totalWord="Moving"
                 packs={l.packs ?? ''} pieces={l.qty} onPacks={(v) => setDraft((d) => ({ ...d, lines: d.lines.map((x, n) => (n === i ? withPacks(x, v) : x)) }))} onPieces={(v) => change({ qty: v })} invalid={hint !== null && !unreadable} />
             ) : (
-              <>
-                <label htmlFor={`tq-${i}`}>Quantity ({l.product.unit})</label>
-                <input id={`tq-${i}`} inputMode="decimal" value={l.qty} aria-invalid={hint !== null} onChange={(e) => change({ qty: e.target.value })} />
-              </>
+              <Stepper id={`tq-${i}`} label={`Quantity (${l.product.unit})`} name={l.product.description} value={l.qty} onChange={(v) => change({ qty: v })} min={1} inputMode="decimal" invalid={hint !== null} />
             )}
             {inPacks && unit && (l.packs ?? '').trim() !== '' && !samePack(inPacks, now ? { unit: now.unit, factor: now.factor } : undefined) && (
               <p className="hint">{`Moving in ${unitWords(inPacks.unit).toLowerCase()} of ${showQty(inPacks.factor ?? '')}, as when you typed them. This item's pack has changed since.`}</p>
             )}
             {hint && !unreadable && <p role="alert" className="rt-flag">{hint}</p>}
             {entry.notes(l.product.id ?? String(i))}
-            <button type="button" aria-label={`Remove ${l.product.description}`}
-              onClick={() => setDraft((d) => ({ ...d, lines: d.lines.filter((_, n) => n !== i) }))}>Remove</button>
           </div>
         );
       })}
+      </div>}
       {/* Issue #1048: the next item is added right here; an item in packs takes its packs first. */}
       <AddItemBelow picker="transfer-search" lines={draft.lines.map((l) => l.product.id ?? '')} focus={(i) => (document.getElementById(`tq-${i}-packs`) ? `tq-${i}-packs` : `tq-${i}`)} />
 
       {!entries.offlineMode && <DateField id="transfer-date" label="Date" entry={dated} value={dated.day} reason={draft.dateReason} onChange={(transferDate) => update({ transferDate })} onReason={(dateReason) => update({ dateReason })} />}
-      <label htmlFor="transfer-note">Note (optional)</label>
-      <input id="transfer-note" maxLength={300} value={draft.note} onChange={(e) => update({ note: e.target.value })} />
+      {/* Issue #1508: what a move may need is one row each, as on Sell. */}
+      <FoldedRows label="More about this move">
+        <FoldedRow label="Note" value={draft.note.trim() || 'None'}>
+          <label htmlFor="transfer-note">Note (optional)</label>
+          <input id="transfer-note" maxLength={300} value={draft.note} onChange={(e) => update({ note: e.target.value })} />
+        </FoldedRow>
+        {(draft.lines.length > 0 || draft.toBranchId !== '') && !save.isPending && (
+          <ListRow title="Clear this form" tone="danger" chevron={false} onClick={() => { discard(); save.reset(); }} />
+        )}
+      </FoldedRows>
 
       {problem && draft.lines.length > 0 && <p>{problem}</p>}
       <Problem error={save.error} />
@@ -241,9 +250,6 @@ export function TransferForm({ fromBranchId, onSaved, prefill }: { fromBranchId:
           {sends ? 'Send stock' : 'Move stock'}
         </BusyButton>
       </ActionBar>
-      {(draft.lines.length > 0 || draft.toBranchId !== '') && !save.isPending && (
-        <button type="button" onClick={() => { discard(); save.reset(); }}>Clear this form</button>
-      )}
       {toast}
     </form>
   );

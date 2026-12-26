@@ -13,6 +13,7 @@ import { ASK_STATUS_KEY } from '../src/areas/staff/help/ask';
 import { FIGURES_STATUS_KEY } from '../src/areas/staff/help/ask-figures';
 import { BuyersPage } from '../src/areas/staff/retail/catalogue-people';
 import { ProductsPage } from '../src/areas/staff/retail/catalogue-products';
+import { CustomerPaymentScreen } from '../src/areas/staff/retail/customer-payment';
 import { DocumentsPage } from '../src/areas/staff/retail/documents';
 import { BlindRoute } from '../src/areas/staff/retail/goods-receive';
 import { MoneyPage, MorePage } from '../src/areas/staff/tab-pages';
@@ -41,7 +42,7 @@ import { MoveStock } from '../src/areas/staff/retail/transfer';
 import { UsagePage } from '../src/areas/staff/retail/usage';
 import { AddWithdrawalScreen } from '../src/areas/staff/retail/withdrawals';
 import { StocktakePage } from '../src/areas/staff/retail/stocktake';
-import { StaffBar } from '../src/areas/staff/route';
+import { StaffBar, StaffSideNav } from '../src/areas/staff/route';
 import { StaffTabBar } from '../src/areas/staff/tabs';
 import { OfflineProvider, type Offline } from '../src/offline/offline-context';
 import { TourProvider } from '../src/tour/host';
@@ -51,7 +52,7 @@ import { layoutRouter, matchedRouter } from './router';
 
 // The page shop-lists.layout.test.ts lays out in a real browser (issue #1402): a shop list as the staff layout draws it, under the
 // one-row bar and the list header. ?page= names it (PAGES below). ?count= is how many rows its list has, 0
-// for an empty one; the entry forms (issue #1407) stand under the same bar, ?offline=1 with no internet; ?shop=all chooses every shop; ?role=sales is a seller. ?font= scales the root font size as a phone's large text
+// for an empty one; the entry forms (issue #1407) stand under the same bar, ?offline=1 with no internet; ?shop=all chooses every shop; ?role=sales is a seller. ?lines=1 opens them with items on (issue #1508). ?font= scales the root font size as a phone's large text
 // setting does. The reads are stand-ins; nothing else is fetched. Every name, number and amount is invented.
 
 const query = new URLSearchParams(window.location.search);
@@ -128,6 +129,24 @@ client.setQueryData(['retail', 'sale', 's1'], {
   id: 's1', sale_no: 'SA-BR1-000321', branch_id: shop, sale_date: '2026-12-21', status: 'completed', payment_method: 'credit', customer_id: 'b1', buyer_name: 'Test Buyer 02 Hardware and Building Supplies Limited', total_minor: 12_500_000, paid_minor: 0, balance_minor: 12_500_000,
   lines: ['Test item 1', long].map((description, i) => ({ id: `l${i}`, line_no: i + 1, product_id: `p${i}`, description, qty: '10.000', unit_price_minor: 625_000, line_total_minor: 6_250_000 })),
 } as unknown as Sale);
+// Three open sales in two shops, one brought in from the old records, and a delivery fee (issue #1510).
+const debts = [4_500_000, 7_000_000, 1_000_000].map((owes, i) => ({ id: `d${i}`, sale_no: `SA-BR${i}-000321`, branch_id: me.branches?.[i % 2]?.id, sale_date: `2026-1${i}-21`, created_at: `2026-1${i}-21T08:00:00Z`, status: 'completed', payment_method: 'credit', customer_id: 'b1', buyer_name: 'Test Buyer 02 Hardware and Building Supplies Limited', total_minor: owes, paid_minor: 0, balance_minor: owes, historical: i === 2, lines: [{ id: `l${i}`, description: i ? long : 'Test item 1' }] }) as unknown as Sale);
+client.setQueryData(['retail', 'account', 'b1'], { customer_id: 'b1', name: 'Test Buyer 02 Hardware and Building Supplies Limited', balance_minor: 12_500_000, version: 1, as_of: businessToday(), covers: { every: true, count: 2, of: 2, open_only: false, branch_closed: false, people: 'everyone' } });
+client.setQueryData(['retail', 'account-balance', 'b1'], { customer_id: 'b1', balance_minor: 12_500_000, delivery_fees_owed_minor: 25_000, delivery_fees: [{ order_id: 'o1', order_no: 'OR-000001', fee_minor: 25_000 }], open_sales: debts.map((s) => ({ sale_id: s.id, sale_no: s.sale_no, branch_id: s.branch_id, sale_date: s.sale_date, balance_minor: s.balance_minor, ...(s.historical ? { historical: true } : {}) })) });
+client.setQueryDefaults(['retail', 'sales'], { networkMode: 'always' });
+if (query.get('page') === 'customer-pay') Object.assign(retail, { listSales: listed(debts) });
+// ?lines=1 (issue #1508): the forms with a list of items open with two on them, one sold in cartons too, and the search finds the items.
+if (query.get('lines') === '1') {
+  me.module_capabilities = { retail: [...(me.module_capabilities?.retail ?? []), 'units'] };
+  const [first, second] = [products(4)[3], products(2)[1]].map((p) => ({ ...p, cost_minor: 3200 })) as [Product, Product];
+  const draft = (name: string, value: object) => sessionStorage.setItem(`retail-draft:${name}`, JSON.stringify({ key: `layout-${name}`, draft: value }));
+  draft(`restock:${me.user_id ?? ''}`, { supplierId: '', purchasedOn: businessToday(), method: 'cash', lines: [{ product: first, cost: '76800', sell: '4800', unitId: 'u2', packSize: '24', qtyByBranch: { [shop]: '5' } }, { product: second, cost: '1250000', sell: '1500000', qtyByBranch: { [shop]: '12' } }] });
+  draft(`transfer:${me.user_id ?? ''}:${shop}`, { toBranchId: me.branches?.[1]?.id ?? '', transferDate: businessToday(), note: '', lines: [{ product: first, qty: '6', packs: '2' }, { product: second, qty: '3' }] });
+  draft(`usage:${me.user_id ?? ''}:${shop}`, { kind: 'damaged', reason: '', lines: [{ product: first, qty: '2' }, { product: second, qty: '1' }] });
+  const items = products(12);
+  Object.assign(retail, { listAllProducts: () => Promise.resolve(items), listProducts: () => Promise.resolve(items), getProduct: (id: string) => Promise.resolve({ ...items.find((p) => p.id === id), stock_by_branch: [{ branch_id: shop, qty: '40.000' }] }) });
+  for (const key of ['products', 'product-stock']) client.setQueryDefaults(['retail', key], { networkMode: 'always' });
+}
 const quiet = { items: [], syncing: false, needsSignIn: false };
 const offline = { manager: true, othersWaiting: 0, connectivity: { online: () => query.get('offline') !== '1', subscribe: () => () => undefined }, engine: { subscribe: () => () => undefined, snapshot: () => quiet } } as unknown as Offline;
 const ignore = () => undefined;
@@ -137,6 +156,8 @@ const ReceiveBlind = BlindRoute.options.component as ComponentType;
 const PAGES: Record<string, { path: string; page: ReactElement }> = {
   items: { path: '/staff/retail/catalogue/products', page: <ProductsPage /> },
   buyers: { path: '/staff/retail/catalogue/buyers', page: <BuyersPage /> },
+  // Record payment from a customer (issue #1510): ?access=none is a business without customer accounts, where a sale is tapped first.
+  'customer-pay': { path: '/staff/retail/credit-sales', page: <CustomerPaymentScreen customerId="b1" /> },
   orders: { path: '/staff/retail/orders', page: <OrdersPage /> },
   payments: { path: '/staff/retail/supplier-payments', page: <SupplierPaymentsPage /> },
   documents: { path: '/staff/retail/documents', page: <DocumentsPage /> },
@@ -192,6 +213,8 @@ function Screen() {
       <OfflineProvider value={offline}>
         <TourProvider me={me} saveProgress={false}>
           <div className="app-shell"><div className="app-content"><div className="nav-layout">
+            {/* The app always draws the side menu, and beside it the bar of the main button keeps to the window (kit.css). */}
+            {query.get('page') === 'customer-pay' && <StaffSideNav me={me} onBranch={setBranch} busy={false} onSignOut={ignore} />}
             <div className="nav-layout-main">
               <StaffBar me={me} branch={branch} onBranch={setBranch} onSignOut={ignore} onSignOutEverywhere={ignore} onMyDetails={ignore} />
               {page}

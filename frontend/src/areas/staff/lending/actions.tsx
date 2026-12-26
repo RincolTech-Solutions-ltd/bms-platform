@@ -66,7 +66,7 @@ export function RepaymentReceipt({ result, currency, onNew }: { result: Repaymen
     <section aria-label="Repayment recorded" className="rt-card">
       <h2>{t.txn_type === 'recovery' ? 'Recovery recorded' : 'Repayment recorded'}</h2>
       <p>
-        Receipt <strong>{t.receipt_no}</strong>, <Amounts>{money(t.amount_minor, currency)}</Amounts> on {t.value_date}.
+        Receipt <strong>{t.receipt_no}</strong>, <Amounts>{money(t.amount_minor, currency)}</Amounts> on {showDate(t.value_date)}.
       </p>
       <div className="table-wrap" tabIndex={0} role="region" aria-label="Where the payment went">
         <table>
@@ -99,7 +99,7 @@ export function RepaymentReceipt({ result, currency, onNew }: { result: Repaymen
   );
 }
 
-export function RepaymentForm({ loan, onDone }: { loan: Loan; onDone: (r: RepaymentResult) => void }) {
+export function RepaymentForm({ loan, onDone }: { loan: Pick<Loan, 'id' | 'loan_no' | 'currency' | 'status'>; onDone: (r: RepaymentResult) => void }) {
   const { me } = useStaff();
   const loanId = loan.id ?? '';
   const refresh = useRefreshLoan(loanId);

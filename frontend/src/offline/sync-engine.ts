@@ -1,6 +1,7 @@
 import { FORM_SLACK_MS, applyOutcome, formMayHold, classify, classifyEntry, dueAt, expired, inOrder, markDiscarded, newItemRef, nextToSend, requeue, sendable, type OutboxEntry, type OutboxItem, type SendOutcome } from './outbox';
 import type { OfflineStore } from './store';
 import { ITEMS_SKIPPED_CODE, itemsSkipped } from './entries';
+import { nextStep } from './read-order';
 
 export { FORM_SLACK_MS };
 
@@ -101,6 +102,8 @@ export interface SyncSnapshot {
   needsSignIn: boolean;
   /** The items a form of this tab is still waiting on (issue #844): never sent from here, and not counted as waiting. */
   formHeld?: string[];
+  /** The items sent since the app was opened, each with the step at which this app learnt of it (read-order.ts). */
+  sentSteps?: Record<string, number>;
 }
 
 export class SyncEngine {
@@ -120,6 +123,9 @@ export class SyncEngine {
   private snap: SyncSnapshot = { items: [], syncing: false, needsSignIn: false, formHeld: [] };
   /** The items a form of this tab wrote at save and still waits on (issue #844), known only in memory, so never stale. */
   private readonly formHeld = new Set<string>();
+  private sentSteps: Record<string, number> = {};
+  /** Sent already when the outbox was first read. */
+  private sentBefore: Set<string> | null = null;
 
   constructor(private readonly deps: SyncDeps) {}
 
@@ -131,7 +137,10 @@ export class SyncEngine {
   };
 
   private emit(): void {
-    this.snap = { items: inOrder(this.items), syncing: this.syncing, needsSignIn: this.needsSignIn, formHeld: [...this.formHeld] };
+    for (const { id, state } of this.items) {
+      if (state === 'sent' && this.sentSteps[id] === undefined && !this.sentBefore?.has(id)) this.sentSteps = { ...this.sentSteps, [id]: nextStep() };
+    }
+    this.snap = { items: inOrder(this.items), syncing: this.syncing, needsSignIn: this.needsSignIn, formHeld: [...this.formHeld], sentSteps: this.sentSteps };
     this.listeners.forEach((l) => l());
   }
 
@@ -141,6 +150,7 @@ export class SyncEngine {
     const all = await this.deps.store.outbox(this.deps.scope);
     for (const old of all.filter((i) => expired(i, now))) await this.deps.store.deleteItem(old.id);
     this.items = all.filter((i) => !expired(i, now));
+    this.sentBefore ??= new Set(this.items.filter((i) => i.state === 'sent').map((i) => i.id));
     // Issue #844: a form's hold that has passed, or is further ahead than any form holds (the clock moved back), is stale
     // and goes. One still within its time stays: another tab's form may be waiting on it.
     for (const stale of this.items.filter((i) => i.formUntil !== undefined && !this.formHeld.has(i.id) && !formMayHold(i, now))) {

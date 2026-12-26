@@ -39,6 +39,13 @@ describe('customer accounts in the mock', () => {
     expect(sale.balance_minor).toBe(6000);
   });
 
+  it('says what a customer owes while the capability is off, as the server does', async () => {
+    const api = createMockRetail();
+    const [bulb] = await api.listProducts({ query: 'P003' });
+    const sale = await creditSale(api, bulb?.id ?? '', '1');
+    expect(await api.customerBalance(buyer)).toMatchObject({ balance_minor: 6000, open_sales: [{ sale_id: sale.id, balance_minor: 6000 }] });
+  });
+
   it('refuses a typed name and a sale above the limit, and lets a reason through', async () => {
     const { api, productId } = await trade();
     await expect(api.createSale({ branch_id: branch, payment_method: 'credit', buyer_name: 'Typed Buyer 01', lines: [{ product_id: productId, qty: '1' }] }, 'k1')).rejects.toMatchObject({ code: 'customer_required' });

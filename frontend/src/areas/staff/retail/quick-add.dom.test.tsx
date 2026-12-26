@@ -56,7 +56,8 @@ vi.mock('../../../api/retail', async (original) => {
 });
 
 const { ADD_CHOICE } = await import('../../../app/ui/PickerWithAdd');
-const { QuickAddForm, addedLine, pieceUnit, readLastGroup, refusedForCertain, shareMinor, sharesOf, writeLastGroup } = await import('./quick-add');
+const { QuickAddForm, addedLine, pieceUnit, readLastGroup, shareMinor, sharesOf, writeLastGroup } = await import('./quick-add');
+const { refusedForCertain } = await import('../../../offline/keep-entry');
 
 const owner = mockMe('admin');
 const branch = owner.branches?.[0];
@@ -174,7 +175,7 @@ describe('quick add', () => {
     type(/^Selling price/, '6,000');
     typeShop(branch, '600');
     expect(screen.getByTestId('qa-paid-total').textContent).toContain(`out of Cash at ${branchLabel(branch)}`);
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Add( UGX [\d,]+)?$/ }));
     await screen.findByTestId('qa-done');
     expect(quickAdd).toHaveBeenCalledTimes(1);
     const [body, key] = quickAdd.mock.calls[0] as [Record<string, unknown>, string];
@@ -202,7 +203,7 @@ describe('quick add', () => {
     expect(total).toContain(`out of Mobile money at ${branchLabel(branch)}`);
     expect(total).toContain(`out of Mobile money at ${branchLabel(other)}`);
     expect(total).toContain('Total');
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Add( UGX [\d,]+)?$/ }));
     await screen.findByTestId('qa-done');
     expect(quickAdd).toHaveBeenCalledTimes(1);
     const body = (quickAdd.mock.calls[0] as [Record<string, unknown>])[0];
@@ -219,7 +220,7 @@ describe('quick add', () => {
     type(/^Name/, 'Test Cord');
     type(/^Buying price/, '300');
     type(/^Selling price/, '500');
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Add( UGX [\d,]+)?$/ }));
     expect(await screen.findByText('Type how many you bought at one shop at least.')).toBeTruthy();
     expect(quickAdd).not.toHaveBeenCalled();
   });
@@ -232,12 +233,12 @@ describe('quick add', () => {
     type(/^Selling price/, '100');
     typeShop(branch, '100');
     choosePaid('On credit');
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Add( UGX [\d,]+)?$/ }));
     expect(await screen.findByTestId('qa-supplier-needed')).toBeTruthy();
     expect(quickAdd).not.toHaveBeenCalled();
     await screen.findByRole('option', { name: 'Test Supplier 01' });
     fireEvent.change(screen.getByLabelText(/^Supplier/), { target: { value: 's1' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Add( UGX [\d,]+)?$/ }));
     await screen.findByTestId('qa-done');
     expect((quickAdd.mock.calls[0] as [Record<string, unknown>])[0]).toMatchObject({ paid_from: 'credit', supplier_id: 's1', qty: '100.000' });
     expect(screen.getByTestId('qa-paid').textContent).toContain('owed to the supplier');
@@ -251,7 +252,7 @@ describe('quick add', () => {
     type(/^Selling price/, '2500');
     typeShop(other, '3');
     choosePaid('Stock I had before using the app');
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Add( UGX [\d,]+)?$/ }));
     await screen.findByTestId('qa-done');
     const body = (quickAdd.mock.calls[0] as [Record<string, unknown>])[0];
     expect(body).toMatchObject({ qty: '3.000', branch_id: other?.id, cost_minor: 1500 });
@@ -263,7 +264,7 @@ describe('quick add', () => {
     type(/^Name/, 'Test Glue');
     type(/^Selling price/, '1500');
     typeShop(branch, '2');
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Add( UGX [\d,]+)?$/ }));
     expect(await screen.findByText('Type what you paid for one pc, in UGX.')).toBeTruthy();
     expect(quickAdd).not.toHaveBeenCalled();
   });
@@ -276,7 +277,7 @@ describe('quick add', () => {
     type(/^Selling price/, '1500');
     typeShop(other, '2');
     expect(screen.getByTestId('qa-paid-here').textContent).toContain(`You may not buy stock at ${branchLabel(other)}.`);
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Add( UGX [\d,]+)?$/ }));
     expect(quickAdd).not.toHaveBeenCalled();
   });
 
@@ -301,7 +302,7 @@ describe('quick add', () => {
     type(/^Buying price/, '1500');
     type(/^Selling price/, '2500');
     typeShop(branch, '1');
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Add( UGX [\d,]+)?$/ }));
     await screen.findByTestId('qa-done');
     const body = (quickAdd.mock.calls[0] as [Record<string, unknown>])[0];
     expect(body).toMatchObject({ category_id: 'c1' });
@@ -318,7 +319,7 @@ describe('quick add', () => {
     type(/^Buying price/, '4000');
     type(/^Selling price/, '5000');
     typeShop(branch, '8');
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Add( UGX [\d,]+)?$/ }));
     const panel = await screen.findByTestId('name-exists');
     expect(screen.getByTestId('qa-adds-to').textContent).toBe('The 8 you typed is added to the stock it already has there.');
     fireEvent.click(within(panel).getByRole('button', { name: 'Use the existing one and just add stock' }));
@@ -341,12 +342,12 @@ describe('quick add', () => {
     type(/^Buying price/, '4000');
     type(/^Selling price/, '5000');
     typeShop(branch, '8');
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Add( UGX [\d,]+)?$/ }));
     const panel = await screen.findByTestId('name-exists');
     const use = within(panel).getByRole('button', { name: 'Use the existing one and just add stock' });
     fireEvent.click(use);
     expect((await screen.findByTestId('qa-not-sure')).textContent).toBe('We could not tell whether this was saved. Tap Use the existing one and just add stock again: it sends exactly the same, and it is never added twice.');
-    expect((screen.getByRole('button', { name: 'Add' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: /^Add( UGX [\d,]+)?$/ }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(use);
     await screen.findByTestId('qa-done');
     const [, second, third] = quickAdd.mock.calls as [Record<string, unknown>, string][];
@@ -362,7 +363,7 @@ describe('quick add', () => {
     type(/^Buying price/, '500');
     type(/^Selling price/, '700');
     typeShop(other, '2');
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Add( UGX [\d,]+)?$/ }));
     await screen.findByTestId('qa-done');
     expect(screen.queryByRole('button', { name: 'Sell it' })).toBeNull();
     expect(screen.getByTestId('qa-not-here').textContent).toBe(`You do not sell at ${branchLabel(other)}, so Sell it is not offered here.`);
@@ -375,7 +376,7 @@ describe('quick add', () => {
     type(/^Name/, 'Test Pen');
     type(/^Buying price/, '300');
     type(/^Selling price/, '500');
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Add( UGX [\d,]+)?$/ }));
     await screen.findByTestId('qa-done');
     const body = (quickAdd.mock.calls[0] as [Record<string, unknown>])[0];
     expect(body).not.toHaveProperty('qty');
@@ -393,7 +394,7 @@ describe('quick add', () => {
     typeShop(branch, '4');
     await screen.findByRole('option', { name: 'Tube' });
     expect(screen.queryByTestId('qa-piece-made')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Add( UGX [\d,]+)?$/ }));
     expect(await screen.findByText('The Piece unit is switched off. Choose a unit.')).toBeTruthy();
     expect(quickAdd).not.toHaveBeenCalled();
   });
@@ -406,11 +407,11 @@ describe('quick add', () => {
     type(/^Buying price/, '6000');
     type(/^Selling price/, '8000');
     typeShop(branch, '10');
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Add( UGX [\d,]+)?$/ }));
     expect((await screen.findByTestId('qa-not-sure')).textContent).toBe('We could not tell whether this was saved. Tap Add again: it sends exactly the same, and it is never added twice.');
     expect((screen.getByTestId('qa-fields') as HTMLFieldSetElement).disabled).toBe(true);
     typeShop(branch, '20');
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Add( UGX [\d,]+)?$/ }));
     await screen.findByTestId('qa-done');
     const [first, second] = quickAdd.mock.calls as [Record<string, unknown>, string][];
     expect(second?.[1]).toBe(first?.[1]);
@@ -426,10 +427,10 @@ describe('quick add', () => {
     type(/^Buying price/, '2000');
     type(/^Selling price/, '3000');
     typeShop(branch, '1');
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Add( UGX [\d,]+)?$/ }));
     await screen.findByTestId('qa-not-sure');
     expect(screen.queryByRole('button', { name: 'Start again' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Add( UGX [\d,]+)?$/ }));
     const again = await screen.findByRole('button', { name: 'Start again' });
     fireEvent.click(again);
     expect((screen.getByLabelText(/^Name/) as HTMLInputElement).value).toBe('');
@@ -447,7 +448,7 @@ describe('quick add', () => {
     type(/^Buying price/, '4000');
     type(/^Selling price/, '5000');
     choosePaid('Stock I had before using the app');
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Add( UGX [\d,]+)?$/ }));
     const panel = await screen.findByTestId('name-exists');
     fireEvent.click(within(panel).getByRole('button', { name: 'Use the existing one and just add stock' }));
     expect(screen.getByTestId('qa-panel-note').textContent).toBe('Type how many you are adding, more than 0, then tap Use the existing one and just add stock again.');
@@ -463,7 +464,7 @@ describe('quick add', () => {
     type(/^Name/, 'Test Pen');
     type(/^Buying price/, '300');
     type(/^Selling price/, '500');
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Add( UGX [\d,]+)?$/ }));
     const panel = await screen.findByTestId('name-exists');
     fireEvent.click(within(panel).getByRole('button', { name: 'Keep the existing one' }));
     expect(screen.getByTestId('qa-kept').textContent).toBe('Test Pen is already in your items. Nothing new was added. To add stock to it, ask your manager.');
@@ -480,7 +481,7 @@ describe('quick add', () => {
     type(/^Buying price/, '500');
     type(/^Selling price/, '700');
     typeShop(branch, '2');
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Add( UGX [\d,]+)?$/ }));
     const panel = await screen.findByTestId('name-exists');
     const name = screen.getByLabelText(/^Name/) as HTMLInputElement;
     expect(document.activeElement).not.toBe(name);
@@ -500,10 +501,10 @@ describe('quick add', () => {
     type(/^Buying price/, '7000');
     type(/^Selling price/, '9000');
     typeShop(branch, '1');
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Add( UGX [\d,]+)?$/ }));
     await waitFor(() => expect(quickAdd).toHaveBeenCalledTimes(1));
     await screen.findByText('Choose a category.');
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Add( UGX [\d,]+)?$/ }));
     await screen.findByTestId('qa-done');
     expect((quickAdd.mock.calls[1] as [unknown, string])[1]).not.toBe((quickAdd.mock.calls[0] as [unknown, string])[1]);
   });
@@ -514,7 +515,7 @@ describe('quick add', () => {
     type(/^Buying price/, '2000');
     type(/^Selling price/, '3000');
     typeShop(branch, '2');
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Add( UGX [\d,]+)?$/ }));
     expect((await screen.findByTestId('qa-offline')).textContent).toBe('You are offline. Quick add needs the internet. Connect, then tap Add again.');
     expect(quickAdd).not.toHaveBeenCalled();
     expect((screen.getByLabelText(/^Name/) as HTMLInputElement).value).toBe('Test Lamp');
@@ -541,7 +542,7 @@ describe('the category is General unless chosen (issue #688; Category wording, #
     expect(screen.getByText('Leave it on General if you are not sure. You can change it later.')).toBeTruthy();
     expect(screen.queryByText(/group/i)).toBeNull();
     fill();
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Add( UGX [\d,]+)?$/ }));
     await screen.findByTestId('qa-done');
     expect(quickAdd.mock.calls[0]?.[0]).not.toHaveProperty('category_id');
   });
@@ -554,7 +555,7 @@ describe('the category is General unless chosen (issue #688; Category wording, #
     await waitFor(() => expect(group().textContent).toBe('General'));
     expect(screen.queryByText('No categories yet.')).toBeNull();
     fill();
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Add( UGX [\d,]+)?$/ }));
     await screen.findByTestId('qa-done');
     expect(createCategory).not.toHaveBeenCalled();
     expect(quickAdd.mock.calls[0]?.[0]).not.toHaveProperty('category_id');
@@ -570,7 +571,7 @@ describe('the category is General unless chosen (issue #688; Category wording, #
     expect((await screen.findAllByRole('option', { name: 'General' }))).toHaveLength(1);
     fireEvent.keyDown(screen.getByRole('combobox', { name: 'Search categories' }), { key: 'Escape' });
     fill();
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Add( UGX [\d,]+)?$/ }));
     await screen.findByTestId('qa-done');
     expect(quickAdd.mock.calls[0]?.[0]).toMatchObject({ category_id: 'g1' });
   });
@@ -582,7 +583,7 @@ describe('the category is General unless chosen (issue #688; Category wording, #
     await waitFor(() => expect(group().getAttribute('aria-required')).toBe('true'));
     expect(group().textContent).toBe('Choose a category');
     fill();
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Add( UGX [\d,]+)?$/ }));
     expect(await screen.findByText('The General category is switched off. Choose a category.')).toBeTruthy();
     expect(document.activeElement).toBe(group());
     expect(quickAdd).not.toHaveBeenCalled();
@@ -615,7 +616,7 @@ describe('the category is General unless chosen (issue #688; Category wording, #
     type(/^Buying price/, '300');
     type(/^Selling price/, '500');
     typeShop(branch, '2');
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Add( UGX [\d,]+)?$/ }));
     await screen.findByTestId('qa-done');
     expect(readLastGroup(owner.user_id ?? '', branch?.id ?? '')).toBe('c1');
     cleanup();
@@ -644,14 +645,17 @@ describe('boxes or cartons, and the buying price per package (issue #1161)', () 
     fireEvent.change(within(row).getByLabelText(/^How many pieces in one carton/), { target: { value: size } });
   };
 
-  it('asks for boxes or cartons last, with no usual buy or sell question, and shows what a carton costs', async () => {
+  it('asks for boxes, cartons or rolls before the prices, the stock and the payment (issue #1508), with no usual buy or sell question, and shows what a carton costs', async () => {
     units = [PIECE, CARTON];
     open(packsOn);
     await screen.findByRole('option', { name: 'Piece' });
-    expect(screen.getByText('Do you also sell it in boxes or cartons?')).toBeTruthy();
+    expect(screen.getByText('Do you also buy or sell it in boxes, cartons or rolls?')).toBeTruthy();
     expect(screen.queryByText('How do you usually buy it, and for how much?')).toBeNull();
     const packs = screen.getByTestId('new-item-packages');
-    expect(shopBox(branch).compareDocumentPosition(packs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    for (const later of [screen.getByLabelText(/^Buying price/), screen.getByLabelText(/^Selling price/), shopBox(branch), screen.getByRole('radiogroup', { name: /How is it paid/ })]) {
+      expect(packs.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+    expect(screen.getByLabelText(/^Single unit/).compareDocumentPosition(packs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     type(/^Buying price/, '1000');
     carton('24');
     expect(screen.getByTestId('package-cost').textContent).toBe('Costs you UGX 24,000 (24 x UGX 1,000).');
@@ -671,7 +675,7 @@ describe('boxes or cartons, and the buying price per package (issue #1161)', () 
     typeShop(branch, '48');
     // Two whole cartons at the carton price, never 48 times the rounded piece cost.
     expect(screen.getByTestId('qa-paid-total').textContent).toContain('UGX 200,000');
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Add( UGX [\d,]+)?$/ }));
     await screen.findByTestId('qa-done');
     expect((quickAdd.mock.calls[0] as [Record<string, unknown>])[0]).toMatchObject({
       cost_minor: 4167, qty: '48.000', paid_from: 'cash', paid_level_unit_id: 'u9', paid_level_cost_minor: 100_000,
@@ -710,7 +714,7 @@ describe('boxes or cartons, and the buying price per package (issue #1161)', () 
     const price = screen.getByLabelText(/^Buying price per piece/) as HTMLInputElement;
     expect(price.value).toBe('');
     expect(screen.queryByText(/UGX 4,800,000/)).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Add( UGX [\d,]+)?$/ }));
     expect(await screen.findByText('Type what you paid for one piece, in UGX.')).toBeTruthy();
     expect(quickAdd).not.toHaveBeenCalled();
     type(/^Buying price per piece/, '4000');
@@ -730,7 +734,7 @@ describe('boxes or cartons, and the buying price per package (issue #1161)', () 
     fireEvent.change(within(screen.getByTestId('package-row')).getByLabelText(/^How many pieces in one carton/), { target: { value: '' } });
     await screen.findByTestId('qa-cost-cleared');
     expect((screen.getByLabelText(/^Buying price per piece/) as HTMLInputElement).value).toBe('');
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Add( UGX [\d,]+)?$/ }));
     expect(quickAdd).not.toHaveBeenCalled();
   });
 
@@ -745,12 +749,15 @@ describe('boxes or cartons, and the buying price per package (issue #1161)', () 
     fireEvent.click(screen.getByRole('radio', { name: 'carton' }));
     type(/^Buying price per carton/, '100,000');
     typeShop(branch, '48');
+    // The choice has its title in sight and stands before the price it is for (issue #1508).
+    expect(screen.getByText('Buying price per').className).toBe('field-label');
+    expect(screen.getByRole('radio', { name: 'carton' }).compareDocumentPosition(screen.getByLabelText(/^Buying price per carton/)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // Carton to piece: 100,000 is never read as a price per piece (UGX 4,800,000 out of the till).
     fireEvent.click(screen.getByRole('radio', { name: 'Piece' }));
     expect((await screen.findByTestId('qa-cost-cleared')).textContent).toBe('The buying price was for one carton, so it was cleared when that changed. Type what you paid for one piece.');
     expect((screen.getByLabelText(/^Buying price per piece/) as HTMLInputElement).value).toBe('');
     expect(screen.queryByText(/UGX 4,800,000/)).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Add( UGX [\d,]+)?$/ }));
     expect(quickAdd).not.toHaveBeenCalled();
     // Piece to carton: 1,000 a piece is never read as 1,000 a carton.
     type(/^Buying price per piece/, '1000');
@@ -768,7 +775,7 @@ describe('boxes or cartons, and the buying price per package (issue #1161)', () 
     expect((screen.getByLabelText(/^Buying price per box/) as HTMLInputElement).value).toBe('');
     // Add is pressed as a person would, after its double press guard let go of the first press.
     await settle();
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Add( UGX [\d,]+)?$/ }));
     await settle();
     expect(quickAdd).not.toHaveBeenCalled();
   });
@@ -793,14 +800,14 @@ describe('boxes or cartons, and the buying price per package (issue #1161)', () 
     type(/^Buying price/, '400');
     type(/^Selling price/, '500');
     typeShop(branch, '12');
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Add( UGX [\d,]+)?$/ }));
     expect(document.activeElement).toBe(screen.getByLabelText(/^Single unit/));
     expect(quickAdd).not.toHaveBeenCalled();
   });
 
   it('offers to turn cartons on while packs are off, and asks no packages question', () => {
     open(owner);
-    expect(screen.queryByText('Do you also sell it in boxes or cartons?')).toBeNull();
+    expect(screen.queryByText('Do you also buy or sell it in boxes, cartons or rolls?')).toBeNull();
   });
 });
 

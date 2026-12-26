@@ -28,9 +28,9 @@ export default {
     },
     {
       caption: 'Open his savings',
-      say: 'On his page, tap Savings. He has no account yet.',
+      say: 'On his page, under Savings, tap All savings. He has no account yet.',
       async run(d) {
-        await d.tap(d.page.locator('main').getByRole('link', { name: 'Savings', exact: true }).last());
+        await d.tap(d.page.locator('main').getByRole('link', { name: 'All savings' }));
         await d.see(d.page.getByRole('heading', { name: 'Member savings' }), 'his savings page opens');
       },
     },

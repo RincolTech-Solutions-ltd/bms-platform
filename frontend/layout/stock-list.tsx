@@ -71,16 +71,22 @@ client.setQueryData(['retail', 'stocked-branches'], [shop, second]);
 if (query.get('waiting') === '1') {
   client.setQueryData(waitingKey, [1, 2].map((n) => ({ id: `w${n}`, branch_id: shop, branch_name: 'Test Shop One', counted_by_name: `Test Person 0${n}`, created_at: '2026-12-20T08:00:00Z', lines_total: 4, lines_differ: 1 })));
 }
-// The whole list, and what each narrowing the test chooses answers.
-for (const [categoryId, level, of] of [['', '', rows], ['c0', '', rows.slice(0, 13)], ['', 'low', rows.slice(4, 24)], ['c0', 'low', rows.slice(4, 9)]] as const) {
-  client.setQueryData(['retail', 'stock', shop, '', categoryId, false, level, false], of);
-  client.setQueryData(allBranchesKey({ query: '', categoryId, negativeOnly: false, level, includeClosed: false, includeInactive: false }), everywhere(of));
+// The whole list and a category of it, then the ids of the items that are low and out (issue #1512), read after them.
+for (const [categoryId, of] of [['', rows], ['c0', rows.slice(0, 13)]] as const) {
+  client.setQueryData(['retail', 'stock', shop, '', categoryId, false, '', false], of);
+  client.setQueryData(allBranchesKey({ query: '', categoryId, negativeOnly: false, level: '', includeClosed: false, includeInactive: false }), everywhere(of));
+}
+for (const at of [shop, 'all-branches']) {
+  for (const [level, of] of [['low', rows.slice(4, 24)], ['out', rows.slice(2, 4)]] as const) {
+    client.setQueryData(['retail', 'stock-level', at, level, '', false, false], { at: Date.now(), ids: of.map((r) => r.product_id ?? '') });
+  }
 }
 
 // Grouped: stand-ins for the summary and for the items under it, the only reads that run with the network off.
 if (query.get('view') === 'grouped') {
   localStorage.setItem(`bms.listView.stock.${me.user_id ?? 'staff'}`, 'grouped');
   client.setQueryDefaults(['retail', 'stock'], { networkMode: 'always' });
+  client.setQueryDefaults(['retail', 'stock-level'], { networkMode: 'always' });
   Object.assign(retail, {
     stockSummary: (q: StockSummaryQuery) => Promise.resolve({
       group_by: q.level, levels: q.chain, currency: 'UGX', has_more: false,
@@ -88,8 +94,8 @@ if (query.get('view') === 'grouped') {
         ? [shop, second].map((key, i) => ({ key, label: i === 0 ? 'Test Shop One' : 'Test Shop Two', items_count: 300, negative_count: i, value_minor: 9_000_000, cost_minor: 7_000_000 }))
         : Array.from({ length: 14 }, (_, i) => ({ key: `c${i}`, label: `Test category ${i + 1}`, items_count: 20, negative_count: 0, value_minor: 600_000, cost_minor: 400_000 })),
     } as unknown as StockSummary),
-    listStock: () => Promise.resolve(rows),
-    listStockAllBranches: () => Promise.resolve(everywhere(rows)),
+    listStock: (q: { level?: string }) => Promise.resolve(q.level === undefined ? rows : []),
+    listStockAllBranches: (q: { level?: string }) => Promise.resolve(everywhere(q.level === undefined ? rows : [])),
   });
 }
 

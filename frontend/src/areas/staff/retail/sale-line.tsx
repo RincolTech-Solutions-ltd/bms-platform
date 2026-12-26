@@ -10,19 +10,13 @@ import { icons } from '../../../components/icons';
 import { ReasonField, useChangeReasons } from './change-reasons';
 import { PRICE_FLOOR_MESSAGE } from './price-floor-state';
 import { MIN_REASON, PRICE_WORDS, hasNoPrice, isOverride, normalPriceNote, reasonOk, sourceNote, type PriceState } from './price-state';
-import { PRICE_ABOVE_COST, defaultPrice, lineFigures, lineHint, stockWarning, type DraftLine } from './sale-state';
-import { StockWarning, money } from './ui';
-import { chosenPack, packsAndPiecesParts, quantityIn, sellingPacks, standardPack, unitWord, unitWords } from './units-state';
+import { PRICE_ABOVE_COST, defaultPrice, lineFigures, lineHint, type DraftLine } from './sale-state';
+import { LineHead } from './entry-lines';
+import { money } from './ui';
+import { chosenPack, quantityIn, sellingPacks, unitWord, unitWords } from './units-state';
 
 // One item of a sale or a quotation being made (issue #1502): its name, what is left, the unit it is sold in with each unit's price,
 // then the quantity and the amount on one line. A tap on the amount opens the price: to change it, or to see where it comes from.
-
-/** "270 metres left (3 rolls)", or null when the stock is not known here or a warning says it already. */
-function stockLeft({ product }: DraftLine): string | null {
-  if (product.qty === undefined || stockWarning(product) !== null) return null;
-  const { inPacks, total } = packsAndPiecesParts(product.qty, product.unit, standardPack(product));
-  return total ? `${total} left (${inPacks})` : `${inPacks} left`;
-}
 
 /**
  * The unit choice is drawn only while the tenant has the units capability (`unitsOn`) and the item has active pack sizes; otherwise
@@ -94,7 +88,6 @@ export function SaleLineCard({ line, index, unitsOn, unitPrice, price, offlinePr
     if (chosen) more.current?.scrollIntoView?.({ block: 'nearest' });
   }, [chosen]);
   const unit = pack?.unit ?? line.product.unit ?? '';
-  const left = warnStock ? stockLeft(line) : null;
   // The unit on the sale shows the price on the sale, a changed one included, so the choice and the amount never differ.
   const noteOf = (unitId: string): string => {
     if (unpriced) return '';
@@ -106,16 +99,7 @@ export function SaleLineCard({ line, index, unitsOn, unitPrice, price, offlinePr
   return (
     <div className={`rt-card line-card${slide ? ' line-new' : ''}`}>
       {fresh !== undefined && <span key={fresh} className="line-added" aria-hidden="true" onAnimationEnd={onFlashed} />}
-      <div className="line-head">
-        <div>
-          <strong>{line.product.description}</strong>
-          {warnStock && <> <StockWarning product={line.product} /></>}
-          {left && <> <span className="line-left" data-testid={`line-left-${i}`}>{left}</span></>}
-        </div>
-        <button type="button" className="btn-ghost line-remove" onClick={onRemove} aria-label={`Remove ${line.product.description}`}>
-          {icons.close}
-        </button>
-      </div>
+      <LineHead product={line.product} warnStock={warnStock} leftTestId={`line-left-${i}`} onRemove={onRemove} />
       {packs.length > 0 && (
         <div id={`unit-${i}`} tabIndex={-1}>
           <Segmented

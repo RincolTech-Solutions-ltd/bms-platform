@@ -19,6 +19,7 @@ import { Covers, useSaysCovers } from '../covers';
 import { asOf } from '../covers-words';
 import { useStaff } from '../context';
 import { canUse } from './permissions';
+import { RecordPaymentLink } from './record-payment-link';
 import { Gate, Problem, money, useToast } from './ui';
 import { Amounts } from '../../../components/Amounts';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
@@ -225,6 +226,7 @@ function BuyerRow({ buyer, today, open, onToggle }: { buyer: CollectorBuyer; tod
       <p className="hint"><Amounts>{`${owesWords(buyer)}${buyer.promise ? ` ${promiseWords(buyer.promise)}` : ''}`}</Amounts></p>
       {open && (
         <div id={`collector-${id}`}>
+          <RecordPaymentLink customerId={buyer.customer_id} name={buyer.name} owed={buyer.owed_minor ?? 0} main tour="collector-pay" />
           <BuyerActions buyer={buyer} today={today} />
         </div>
       )}

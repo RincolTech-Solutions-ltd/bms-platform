@@ -3,7 +3,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute, useNavigate, useSearch } from '@tanstack/react-router';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { RETAIL_CURRENCY, RetailError, retail, type Category, type Product, type QuickAdd, type QuickAddRequest, type Unit } from '../../../api/retail';
-import { IDEMPOTENCY_UNSURE_CODES } from '../../../api/retail-errors';
 import { branchLabel } from '../../../auth/branch';
 import { plural } from '../../../app/glossary';
 import { BusyButton } from '../../../app/ui/BusyButton';
@@ -16,7 +15,7 @@ import { parseMinor } from '../../../components/money';
 import { useOffline, useOnline } from '../../../offline/offline-context';
 import { NamingHints } from './naming-hints';
 import { isKept, keptWords } from '../../../offline/entries';
-import { KeptOnPhone, useEntrySave } from '../../../offline/keep-entry';
+import { KeptOnPhone, refusedForCertain, useEntrySave } from '../../../offline/keep-entry';
 import type { OutboxItem } from '../../../offline/outbox';
 import { useStaff } from '../context';
 import { CategoryPicker } from './category-picker';
@@ -34,8 +33,8 @@ import { QuickAddedNext } from './next-steps';
 import { useNoItemsYet } from './first-items';
 import { SupplierField, useSuppliers } from './purchasing-ui';
 import { ScreenLink } from './screen-link';
-import { ActionBar } from '../../../app/ui/ActionBar';
-import { Gate, Problem, money, useIsPhone, useProfitAccess, useStockingBranch } from './ui';
+import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
+import { Gate, Problem, buttonAmount, money, useIsPhone, useProfitAccess, useStockingBranch } from './ui';
 import { Amounts } from '../../../components/Amounts';
 
 // Quick add (issue #632): a shop owner needed nine steps on four screens to add one item and its stock. One form and one tap. Since
@@ -134,15 +133,6 @@ function unreachable(error: unknown): boolean {
   return error instanceof TypeError || (error instanceof RetailError && error.status === 0);
 }
 
-/**
- * The server answered for certain that nothing was done: a 4xx refusal other than the key's own answers. A 5xx, a gateway timeout,
- * a lost answer, a key still being worked on or a key sent with another body may hide a request that went through.
- */
-export function refusedForCertain(error: unknown): boolean {
-  return error instanceof RetailError && error.status >= 400 && error.status < 500
-    && !IDEMPOTENCY_UNSURE_CODES.includes(error.code ?? '');
-}
-
 /** The answer was lost; `button` is the one that sends again, since Add is off while the name panel shows (issue #641). */
 export const notSureLine = (button = 'Add') => `We could not tell whether this was saved. Tap ${button} again: it sends exactly the same, and it is never added twice.`;
 
@@ -206,7 +196,7 @@ function QuickAddFields({ initialName, onSell, firstItem, emptyShop }: { initial
   const [buyPer, setBuyPer] = useState(0);
   // Issue #1161: the pieces typed for each shop, by branch id.
   const [typed, setTyped] = useState<Record<string, string>>({});
-  // Issue #1161: boxes or cartons, for selling, at the end of the form; their cost is pieces times the cost per piece.
+  // Issue #1161: boxes, cartons or rolls, asked right after the unit (issue #1508); their cost is pieces times the cost per piece.
   const [inPackages, setInPackages] = useState<'no' | 'yes'>('no');
   const [packRows, setPackRows] = useState<PackageRow[]>([newPackageRow(1)]);
   const shop = places[0]?.id ?? here.branchId ?? '';
@@ -583,7 +573,40 @@ function QuickAddFields({ initialName, onSell, firstItem, emptyShop }: { initial
       {units.data !== undefined && piece === undefined && !pieceOff && unitId === '' && (
         <p className="hint" data-testid="qa-piece-made">Left empty, the single unit is Piece, made for you.</p>
       )}
+      {/* Issue #1508 (ADR-233): how it is packed comes before the prices, so the buying price is asked in the unit bought in. The stock is
+          counted in single units, as before. */}
+      {packsOn ? (
+        <NewItemPackages
+          smallest={chosenUnit}
+          units={switchedOn}
+          load={units}
+          answer={inPackages}
+          onAnswer={setInPackages}
+          rows={packRows}
+          onRows={setPackRows}
+          mayPrice={mayPrice}
+          showErrors={showErrors}
+          refused={packError}
+          question={BOXES_QUESTION}
+          plain
+          costHint={(row, held) => {
+            if (costMinor === null || held === null) return undefined;
+            // The package bought in costs what was typed; another costs its pieces times the piece cost.
+            const of = row.key === perRow?.key && typedCost !== null ? typedCost : shareMinor(Number(held) * 1000, costMinor);
+            const how = row.key === perRow?.key ? '' : ` (${String(held)} x ${money(costMinor)})`;
+            const below = row.priceMinor !== null && row.priceMinor < of ? ' The selling price is below what it costs you.' : '';
+            return `Costs you ${money(of)}${how}.${below}`;
+          }}
+        />
+      ) : (
+        <PacksTurnOn />
+      )}
       <div className="qa-prices">
+        {buyRows.length > 0 && (
+          // Issue #1161: the price as bought, per piece or per box or carton; the app works out the piece cost.
+          // Issue #1508: chosen before the price is typed, so the price is asked in that unit.
+          <Segmented label="Buying price per" heading options={[{ value: '0', label: unitName }, ...buyRows.map((r) => ({ value: String(r.key), label: perName(r) }))]} value={String(perRow ? perRow.key : 0)} onChange={(v) => setBuyPer(Number(v))} />
+        )}
         <Field
           id="qa-cost"
           label={`Buying price per ${perName(perRow)} (${RETAIL_CURRENCY})`}
@@ -599,10 +622,6 @@ function QuickAddFields({ initialName, onSell, firstItem, emptyShop }: { initial
               ? `The buying price was for one ${costCleared.was}, which is no longer on the form, so it was cleared. Type what you paid for one ${perName(perRow)}.`
               : `The buying price was for one ${costCleared.was}, so it was cleared when that changed. Type what you paid for one ${perName(perRow)}.`}
           </p>
-        )}
-        {buyRows.length > 0 && (
-          // Issue #1161: the price as bought, per piece or per box or carton; the app works out the piece cost.
-          <Segmented label="Buying price per" options={[{ value: '0', label: unitName }, ...buyRows.map((r) => ({ value: String(r.key), label: perName(r) }))]} value={String(perRow ? perRow.key : 0)} onChange={(v) => setBuyPer(Number(v))} />
         )}
         <Field
           id="qa-sell"
@@ -688,32 +707,6 @@ function QuickAddFields({ initialName, onSell, firstItem, emptyShop }: { initial
         // No branch where this person may add stock (rule 25): the field says so and who to ask, and the item is added with no stock.
         <EmptyChoice id="qa-where" label="Where" text={NO_PLACE} ask={NO_COUNT_HERE} />
       )}
-      {packsOn ? (
-        <NewItemPackages
-          smallest={chosenUnit}
-          units={switchedOn}
-          load={units}
-          answer={inPackages}
-          onAnswer={setInPackages}
-          rows={packRows}
-          onRows={setPackRows}
-          mayPrice={mayPrice}
-          showErrors={showErrors}
-          refused={packError}
-          question={BOXES_QUESTION}
-          plain
-          costHint={(row, held) => {
-            if (costMinor === null || held === null) return undefined;
-            // The package bought in costs what was typed; another costs its pieces times the piece cost.
-            const of = row.key === perRow?.key && typedCost !== null ? typedCost : shareMinor(Number(held) * 1000, costMinor);
-            const how = row.key === perRow?.key ? '' : ` (${String(held)} x ${money(costMinor)})`;
-            const below = row.priceMinor !== null && row.priceMinor < of ? ' The selling price is below what it costs you.' : '';
-            return `Costs you ${money(of)}${how}.${below}`;
-          }}
-        />
-      ) : (
-        <PacksTurnOn />
-      )}
       </div>
       <div className="stack" data-tour="quick-add-more">
       <PhotoChoice id="qa-photo" file={photo} onChange={setPhoto} />
@@ -775,14 +768,16 @@ function QuickAddFields({ initialName, onSell, firstItem, emptyShop }: { initial
       )}
       {refused && <p><button type="button" className="btn-ghost" onClick={startAgain}>Start again</button></p>}
       <ActionBar>
-        <BusyButton busy={add.isPending} type="submit" className="rt-primary" data-tour="quick-add-go" disabled={exists !== null}>Add</BusyButton>
+        <BusyButton busy={add.isPending} type="submit" className="rt-primary" data-tour="quick-add-go" disabled={exists !== null}>
+          <ActionWords amount={paying ? buttonAmount(totalMinor) : undefined}>Add</ActionWords>
+        </BusyButton>
       </ActionBar>
     </form>
   );
 }
 
-/** Issue #1161: the owner's words for the optional packages at the end of Quick add. */
-export const BOXES_QUESTION = 'Do you also sell it in boxes or cartons?';
+/** Issue #1161: the optional packages of Quick add; issue #1508 (ADR-233): asked right after the unit, and rolls are named too. */
+export const BOXES_QUESTION = 'Do you also buy or sell it in boxes, cartons or rolls?';
 
 function QuickAddScreen() {
   const { chooseBranch } = useStaff();

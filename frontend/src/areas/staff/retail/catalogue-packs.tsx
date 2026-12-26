@@ -281,7 +281,7 @@ export function PackEditor({ product }: { product: Product }) {
   );
 }
 
-export const PACKS_QUESTION = 'Also sold or bought in cartons or boxes?';
+export const PACKS_QUESTION = 'Also sold or bought in boxes, cartons or rolls?';
 export const ASK_OWNER_PACKS = 'Ask the owner to turn on cartons in Retail settings.';
 
 /** The /me of every signed-in query with packs listed among the retail capabilities. */

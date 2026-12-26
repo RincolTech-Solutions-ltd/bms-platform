@@ -597,7 +597,7 @@ export const retailSales: Tour = {
       needs: ['retail.stock.read'],
       optional: true,
       title: 'Search the stock',
-      body: 'Type a name or code. An item marked negative needs a check, so tell your manager.',
+      body: 'Type a name or code. An item below zero needs a check, so tell your manager.',
     },
     {
       id: 'correct-stock',
@@ -740,14 +740,16 @@ export const stockPage: Tour = {
   // Version 7: on a phone the filters and Grouped are in the sheet of the Filter button in the search (issue #1395).
   // Version 8: on a phone Item by item, By category and By shop are a menu of their own (issue #1444).
   // Version 9: Change holds the quantity, the name and the price (issue #1472).
-  version: 9,
+  // Version 10: All, Low and Out with their counts, and the menu beside the title (issue #1512).
+  version: 10,
   audience: (me) => held(me, 'retail.stock.read'),
   autoStart: false,
   page: '/staff/retail/stock',
   steps: [
     ...retailSales.steps.filter((s) => s.id === 'stock-search' || s.id === 'restock-ask' || s.id === 'correct-stock'),
+    { id: 'levels', target: 'stock-list', module: 'retail', title: 'See what is running out', body: 'Low and Out over the list say how many items are low and how many are finished. Tap one to see only those. An item that needs you has a colour and a word.' },
     { id: 'filter', target: 'stock-search', module: 'retail', title: 'Filter the list', body: 'On a phone, tap Filter in the search for one category, the stock level and more. The list behind it changes as you choose. Each filter that is on shows under the search. Tap it to take it off. On a laptop the filters are on the page.' },
-    { id: 'grouped-view', target: 'list-view', module: 'retail', title: 'See it by category', body: 'See what you paid for each category and what it sells for. On a phone, tap the menu at the end of the row and choose Item by item, By category or By shop. On a laptop, choose Grouped, then Group by for the order. Tap a line to open it. We remember your choice.' },
+    { id: 'grouped-view', target: 'list-view', module: 'retail', title: 'See it by category', body: 'See what you paid for each category and what it sells for. On a phone, tap the menu beside the title and choose Item by item, By category or By shop. On a laptop, choose Grouped, then Group by for the order. Tap a line to open it. We remember your choice.' },
     { id: 'from-a-link', target: 'stock-list', module: 'retail', title: 'Come from a report', body: 'An item or shop name on a report opens its stock here. Show every item takes you back to the whole list.' },
   ],
 };
@@ -815,14 +817,14 @@ export const creditSalesPage: Tour = {
   // Version 4: the list step says All goes on down the levels (issue #1060). Version 5: the way you came is one line starting
   // with All, which goes back to the top (issue #1159, review of #1162).
   // Version 6: on a phone Group by is one tap, with More choices for the rest (issue #1444).
-  // Version 7: it opens on who owes, customer by customer, the late ones first (issue #1509).
-  version: 7,
+  // Version 7: it opens on who owes, customer by customer, the late ones first (issue #1509). Version 8: Record payment on the customer (issue #1510).
+  version: 8,
   audience: (me) => held(me, 'retail.sale.read'),
   autoStart: false,
   page: '/staff/retail/credit-sales',
   steps: [
     { id: 'due', target: 'credit-due', module: 'retail', optional: true, title: 'Who is late', body: 'Tap Late, Due soon or Later to see only those customers. Due soon is within a week.' },
-    { id: 'buyers', target: 'credit-buyers', module: 'retail', optional: true, title: 'Open a customer', body: 'Tap a customer to see each sale still owed and to call them. Tap the sale, then Record payment.' },
+    { id: 'buyers', target: 'credit-buyers', module: 'retail', optional: true, title: 'Open a customer', body: 'Tap a customer to record a payment, to call them and to see each sale still owed.' },
     { id: 'owing', target: 'credit-owing', module: 'retail', title: 'Other lists', body: 'Tap here to list the debts sale by sale, or to see the sales already paid. All credit sales goes by shop, year and month.' },
   ],
 };
