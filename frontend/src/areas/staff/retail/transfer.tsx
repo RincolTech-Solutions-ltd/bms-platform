@@ -5,7 +5,7 @@ import { businessToday, retail, type Product, type Transfer } from '../../../api
 import { branchLabel } from '../../../auth/branch';
 import { useStaff } from '../context';
 import { keepSent, sentAs } from '../../../api/sent-keys';
-import { ClearForm, datedAgain } from './clear-form';
+import { ClearForm, dayNote } from './clear-form';
 import { usePersistedDraft } from './idempotency';
 import { ToStock } from './analytics-ui';
 import { parseQty, showQty } from './maths';
@@ -246,7 +246,7 @@ export function TransferForm({ fromBranchId, onSaved, prefill }: { fromBranchId:
           <input id="transfer-note" maxLength={300} value={draft.note} onChange={(e) => update({ note: e.target.value })} />
         </FoldedRow>
         {(draft.lines.length > 0 || draft.toBranchId !== '') && (
-          <ClearForm row save={save} formKey={key} note={datedAgain(again, dated, 'transfer_date')} onClear={() => { discard(); save.reset(); }} />
+          <ClearForm row save={save} formKey={key} note={dayNote(body, draft.transferDate, today, entries.offlineMode, 'transfer_date')} onClear={() => { discard(); save.reset(); }} />
         )}
       </FoldedRows>
 

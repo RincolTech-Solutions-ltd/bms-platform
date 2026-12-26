@@ -16,7 +16,7 @@ import { amountOrNull, clockTime, dateFields, flagWords, groupByShopMonth, voidO
 import { cashExport, DateField, ImportedBadge, Saved, VoidRow, Warnings, WindowFields, useEntryDate, useLeave, useLeftBox, useMayVoid, useReadScope, useSavedFor, useWindow } from './cash-ui';
 import { CashRecords, useCashDays } from './cash-records';
 import { keepSent, sentAs } from '../../../api/sent-keys';
-import { UnsureEntry, datedAgain } from './clear-form';
+import { UnsureEntry, dayNote } from './clear-form';
 import { earlierCash } from './close-day-state';
 import { usePersistedDraft } from './idempotency';
 import { CASHBOOK_READ, branchesWhere, holds, needsOf, sellingBranches } from './permissions';
@@ -211,7 +211,7 @@ export function BankingForm({ branchId, earlier, onSaved, onDone }: { branchId: 
       <label htmlFor="banking-reference">Bank reference (optional)</label>
       <input id="banking-reference" maxLength={100} value={draft.reference} onChange={(e) => setDraft((d) => ({ ...d, reference: e.target.value }))} />
       <Problem error={save.error} />
-      <UnsureEntry save={save} formKey={key} onClear={startNew} note={datedAgain(again, entry)}>This is a new banking</UnsureEntry>
+      <UnsureEntry save={save} formKey={key} onClear={startNew} note={dayNote(body, draft.date, today, entries.offlineMode)}>This is a new banking</UnsureEntry>
       <ActionBar>
         <BusyButton busy={save.isPending} type="submit" className="rt-primary" notReady={blocked}>
           <ActionWords amount={buttonAmount(minor)}>Save banking</ActionWords>

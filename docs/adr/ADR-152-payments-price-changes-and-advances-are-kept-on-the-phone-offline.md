@@ -113,14 +113,21 @@ their work on the phone.
      the entry is recorded or midnight has passed. On an expense, a withdrawal, an advance, a repayment, a banking, a stock move, a
      fee handed back, goods taken back and a waiver, the body is therefore kept beside the key's mark (`keepSent`, `sentAs` in
      `api/sent-keys.ts`), for as long as the mark, and the unchanged form goes again with that body. What the entry itself changed
-     (less to give back, less still due, less in stock) does not hold it back then; the server judges it. An entry of an earlier day that
-     first went with no day in it says that, if it was not saved before, it is recorded for today. Once the person changes the form it is
+     (less to give back, less still due, less in stock) does not hold it back then; the server judges it. Sent again with no internet it
+     goes from the outbox with that same body and its `offline` block (ADR-067 decision 13(c)), so its chosen day and reason stay in it:
+     saved the first time, it is found under its key; not saved, it is recorded for the chosen day. The form shows no date box then, so it
+     says that day. An entry of an earlier day says that, if it was not saved before, it is recorded for today, when it first went with no
+     day in it, or when it goes from the phone with a day that has no reason, which the server does not use. Once the person changes the form it is
      checked and sent as it stands. The amount to bank and what is still to come on an order are kept in the draft as they are sent, and
      taken out again after a clear refusal, also one that comes after the person left. A repayment can be sent again also when it
      took its advance off the list, and a delivery also when it completed its order. Savings say the day they were sent for when it is
      not the day on screen. Forms that act once on one record and keep
      nothing when they are closed (a void, a deletion, a delivery, a stock move received) are left as they are: the server
      refuses the second one.
+   - *A key already used, found by the outbox (issue #1576).* The first entry is saved and the one on the phone is not. It says so in the
+     form's words, never the server's, and offers no Send again, which is only refused again, and no Fix, which would record the same money
+     twice without a word. "This is a new entry" asks first, then opens it in its form under a new key (an advance also under a new
+     temporary id); Discard stays.
    - *A banking kept on the phone is still in the cash to bank (issue #1575).* While one of this shop waits, did not go through, or
      was sent after the figures were read, Add banking fills in no amount and names it with its amount and day. One that someone else kept on this phone empties
      the amount too, and only that it waits is said, with no name and no amount: it is theirs, and goes when they sign in here. Another

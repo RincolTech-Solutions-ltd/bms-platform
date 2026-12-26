@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Answers } from '../../../app/ui/ActionBar';
+import { showDate } from '../../../app/ui/PeriodPicker';
 import { ListRow } from '../../../app/ui/ListRow';
 import { mayForget } from '../../../offline/keep-entry';
 
@@ -37,9 +38,17 @@ export function MaybeSaved({ onClear, row = false, className, reused = false, no
 
 const wasReused = (error: unknown): boolean => (error as { code?: string } | null)?.code === 'idempotency_key_reused';
 
-/** What to know before an entry of an earlier day is sent again as it first went, with no day in it: the server then dates it itself. */
-export const datedAgain = (again: object | null, entry: { earlier: boolean }, field = 'business_date'): string | undefined =>
-  again && entry.earlier && !(field in again) ? 'If it was not saved before, it is recorded for today.' : undefined;
+/**
+ * The day an unsure entry of an earlier day (`day`, as the form holds it) is recorded on, should the first try not have been saved. The server
+ * dates one with no day in it itself, and one sent from the phone (`offline`) also when its day has no reason (OfflineEntry.unlessChosen).
+ * With no internet the form does not show the day, so there an earlier one is said too.
+ */
+export function dayNote(body: object, day: string, today: string, offline: boolean, field = 'business_date'): string | undefined {
+  if (day >= today) return undefined;
+  const { [field]: chosen, date_reason: why } = body as Record<string, string | undefined>;
+  if (!chosen || (offline && !why?.trim())) return 'If it was not saved before, it is recorded for today.';
+  return offline ? `It is for ${showDate(chosen)}.` : undefined;
+}
 
 /**
  * For a money form with no Clear of its own (issue #1576): nothing while nothing is unsure; else that this may already be saved, and the way

@@ -22,7 +22,7 @@ import { CashRecords, useCashDays, usePlace } from './cash-records';
 import { DrillTrail, useMissingChoice } from './drill-ui';
 import { dayName } from './sales-days-state';
 import { keepSent, sentAs } from '../../../api/sent-keys';
-import { UnsureEntry, datedAgain } from './clear-form';
+import { UnsureEntry, dayNote } from './clear-form';
 import { usePersistedDraft } from './idempotency';
 import { useRecordAddress } from './record-address';
 import { PartyPicker, useCashParties } from './party-picker';
@@ -98,6 +98,7 @@ export function AdvanceForm({ branchId, onSaved, onDone }: { branchId: string; o
   const { me } = useStaff();
   const { key, draft, setDraft, finish, discard, name } = usePersistedDraft<AdvanceDraft>(`advance:${me.user_id ?? ''}:${branchId}`, { date: businessToday(), partyId: '', takenById: '', principal: '', purpose: '' });
   const parties = useCashParties();
+  const today = useBusinessToday();
   const minor = amountOrNull(draft.principal);
   const { left, box, form } = useLeftBox(draft.principal.trim() !== '');
   const bad = draft.principal.trim() !== '' && minor === null;
@@ -173,7 +174,7 @@ export function AdvanceForm({ branchId, onSaved, onDone }: { branchId: string; o
       <input id="advance-purpose" maxLength={300} value={draft.purpose} onChange={(e) => update({ purpose: e.target.value })} />
       <p className="hint">The money is taken out of this shop's till.</p>
       <Problem error={save.error} />
-      <UnsureEntry save={save} formKey={key} onClear={() => { discard(); save.reset(); }} note={datedAgain(again, entry)}>This is a new advance</UnsureEntry>
+      <UnsureEntry save={save} formKey={key} onClear={() => { discard(); save.reset(); }} note={dayNote(body, draft.date, today, entries.offlineMode)}>This is a new advance</UnsureEntry>
       <ActionBar>
         <BusyButton busy={save.isPending} type="submit" className="rt-primary" notReady={blocked}>
           <ActionWords amount={buttonAmount(minor)}>Save advance</ActionWords>
@@ -194,6 +195,7 @@ export function RepaymentForm({ branchId, onSaved, onDone, advanceId, goTo }: { 
   const { me } = useStaff();
   const draftOf = (id: string | undefined) => `repayment:${me.user_id ?? ''}:${branchId}${id ? `:${id}` : ''}`;
   const { key, draft, setDraft, finish, discard, sending, handTo, name } = usePersistedDraft<RepaymentDraft>(draftOf(advanceId), { date: businessToday(), advanceId: advanceId ?? '', method: 'cash', amount: '' });
+  const today = useBusinessToday();
   // Issue #1055 (ADR-152): offline, or when the network drops, the repayment is kept on the phone and dated the day it was made.
   const entries = useEntrySave();
   const canList = holds(me, CASHBOOK_READ);
@@ -290,7 +292,7 @@ export function RepaymentForm({ branchId, onSaved, onDone, advanceId, goTo }: { 
       {!entries.offlineMode && <DateField id="repay-date" label="Date" entry={entry} value={entry.day} reason={draft.dateReason} onChange={(date) => update({ date })} onReason={(dateReason) => update({ dateReason })} />}
       <p className="hint">The money goes into this shop's till or account.</p>
       <Problem error={save.error} />
-      <UnsureEntry save={save} formKey={key} onClear={() => { discard(); save.reset(); }} note={datedAgain(again, entry, 'paid_on')}>This is a new repayment</UnsureEntry>
+      <UnsureEntry save={save} formKey={key} onClear={() => { discard(); save.reset(); }} note={dayNote(again ?? built, draft.date, today, entries.offlineMode, 'paid_on')}>This is a new repayment</UnsureEntry>
       <ActionBar>
         <BusyButton busy={save.isPending} type="submit" className="rt-primary" notReady={blocked}>
           <ActionWords amount={buttonAmount(problem === null ? amountOrNull(draft.amount) : 0)}>Save repayment</ActionWords>

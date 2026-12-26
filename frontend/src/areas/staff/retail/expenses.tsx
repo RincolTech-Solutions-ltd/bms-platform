@@ -24,8 +24,9 @@ import { EXPENSE_LEVELS, EXPENSE_ORDER } from './list-chain-state';
 import {
   MIN_EXPLANATION, PAID_FROM_LABELS, PAID_FROM_NEEDS_NETWORK, activeCategories, deleteExpenseReason, draftOfExpense, itemsOf, needsExplanation, paidFromChoices, paidFromWords, planExpense, withItem,
 } from './expenses-state';
+import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 import { keepSent, sentAs } from '../../../api/sent-keys';
-import { UnsureEntry, datedAgain } from './clear-form';
+import { UnsureEntry, dayNote } from './clear-form';
 import { newIdempotencyKey, usePersistedDraft } from './idempotency';
 import { PartyPicker, useCashParties } from './party-picker';
 import { CASHBOOK_READ, EXPENSE_RECORD, PROFIT, WITHDRAWAL_RECORD, holds, holdsAt, needsOf, TILL } from './permissions';
@@ -65,6 +66,7 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel, 
   const { key, draft, setDraft, finish, discard, name } = usePersistedDraft<ExpenseDraft>(replaces ? `expense-edit:${me.user_id ?? ''}:${replaces.id ?? ''}` : `expense:${me.user_id ?? ''}:${branchId}`, replaces ? draftOfExpense(replaces) : {
     date: businessToday(), categoryId: '', itemId: '', partyId: '', amount: '', explanation: '',
   });
+  const today = useBusinessToday();
   const categories = useQuery({ queryKey: ['retail', 'expense-categories', true], queryFn: () => retail.listExpenseCategories({ activeOnly: true }) });
   const parties = useCashParties();
   const list = categories.data ?? [];
@@ -232,7 +234,7 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel, 
       {needsNetwork && <p role="alert" className="rt-flag">{PAID_FROM_NEEDS_NETWORK}</p>}
       {left && plan.problem && draft.categoryId !== '' && draft.amount.trim() !== '' && <p role="alert" className="rt-flag">{plan.problem}</p>}
       <Problem error={save.error} />
-      <UnsureEntry save={save} formKey={key} onClear={() => { discard(); setReceipt(null); sentReceipt.current = null; save.reset(); }} note={datedAgain(again, entry)}>{replaces ? 'Start again' : 'This is a new expense'}</UnsureEntry>
+      <UnsureEntry save={save} formKey={key} onClear={() => { discard(); setReceipt(null); sentReceipt.current = null; save.reset(); }} note={dayNote(plan.request, draft.date, today, false)}>{replaces ? 'Start again' : 'This is a new expense'}</UnsureEntry>
       <ActionBar>
         <BusyButton busy={save.isPending} type="submit" className="rt-primary" notReady={blocked}>
           <ActionWords amount={buttonAmount(plan.request?.amount_minor)}>{replaces ? 'Save changes' : 'Save expense'}</ActionWords>
