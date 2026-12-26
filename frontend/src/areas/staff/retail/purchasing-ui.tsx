@@ -131,7 +131,8 @@ export function SupplierField({ id, label = 'Supplier', value, suppliers, disabl
   const queryClient = useContext(QueryClientContext);
   // Watched here: the form's own read tells the form only of its data, so a read that failed never drew this field again (issue #1584).
   const watch = useCallback((notify: () => void) => queryClient?.getQueryCache().subscribe(notify) ?? (() => undefined), [queryClient]);
-  const read = useSyncExternalStore(watch, () => queryClient?.getQueryState(SUPPLIERS));
+  const now = () => queryClient?.getQueryState(SUPPLIERS);
+  const read = useSyncExternalStore(watch, now, now);
   const failed = read?.status === 'error';
   // Issue #1348: the name typed in the add sheet survives a sign-in, for this person in this tab.
   const keepAdd = me?.user_id ? `supplier:${me.user_id}:${id}` : undefined;
