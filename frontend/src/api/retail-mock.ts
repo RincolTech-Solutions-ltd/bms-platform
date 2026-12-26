@@ -738,6 +738,7 @@ export function createMockRetail(): RetailApi {
       }),
       stock_on_hand: fromMilli(byBranch.reduce((s, b) => s + b.milli, 0)),
       stock_by_branch: byBranch.map((b) => ({ branch_id: b.branch_id, qty: fromMilli(b.milli) })),
+      closed_branches: 0,
     };
   };
 
@@ -2158,6 +2159,7 @@ export function createMockRetail(): RetailApi {
               value_minor: value, in_transit_value_minor: transit, combined_value_minor: value + transit,
             }
           : { by_branch: [], by_role: [] },
+        closed_branches: 0,
       };
       return delay(report);
     },

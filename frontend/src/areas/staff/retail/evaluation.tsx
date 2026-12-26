@@ -8,9 +8,10 @@ import { presetRange, showRange } from '../../../app/ui/PeriodPicker';
 import { PageDays } from '../../../app/ui/ReportHead';
 import { Choice, Empty, MAX_RANGE_DAYS, ToItems, ToStock, percentOrNone } from './analytics-ui';
 import { qtyWords } from './units-state';
-import { Gate, Problem, money, useBranchName, useIsPhone } from './ui';
+import { Gate, Problem, money, useIsPhone, useReportBranchName } from './ui';
 import { useStaff } from '../context';
-import { useSaysCovers } from '../covers';
+import { Covers, useSaysCovers } from '../covers';
+import type { FiguresCover } from '../covers-words';
 import { WORDS } from '../../../app/glossary';
 import { LeakageCard } from './leakage-card';
 import { useAddressText } from '../../../app/back';
@@ -28,6 +29,8 @@ import { Amounts } from '../../../components/Amounts';
 // reads profit in every shop always sees every shop and All shops together, whatever branch the header shows; a person whose
 // retail.profit.read is kept to some branches sees only theirs, and the together card says Your shop, so it never reads as the
 // whole business. A business of one shop gets one card.
+// Issue #1582 (ADR-041 amendment): a closed shop keeps its card for what it made; its stock is in no figure, its card says so, and
+// the together card says which shops its stock covers.
 // Issue #1255 (ADR-194): under the cards, the profit drill (profit-drill.tsx), by year, month, week and day, gross or net, with
 // its statement; each card's See it by year, month and day opens it on that card's shop (`?shop=`), the together card on all.
 // Issue #1275 (ADR-197): Each item in each shop, the item by shop matrix for the same dates, every shop the person may read; it
@@ -47,7 +50,7 @@ type Figures = {
 const profitWords = (minor: number) => `${money(minor)}${minor < 0 ? ' (loss)' : ''}`;
 
 /** One card: Made so far first and largest, then If you sell today's stock (issue #1248). */
-export function PlaceCard({ title, sub, figures, period, onDrill }: { title: ReactNode; sub?: string; figures: Figures; period: string; onDrill?: () => void }) {
+export function PlaceCard({ title, sub, figures, period, closed, stockCovers, onDrill }: { title: ReactNode; sub?: string; figures: Figures; period: string; /** A closed shop: its stock is left out (issue #1582). */ closed?: boolean; /** On the card of several shops: what its stock covers, which is not what its profit covers once a shop has closed. */ stockCovers?: FiguresCover; onDrill?: () => void }) {
   const id = useId();
   const stock = figures.stock ?? {};
   const over = percentOrNone(stock.over_cost_bp);
@@ -67,7 +70,8 @@ export function PlaceCard({ title, sub, figures, period, onDrill }: { title: Rea
       </div>
       <div className="ev-block">
         <h3 className="ev-block-title">If you sell today's stock</h3>
-        <dl className="ev-figures">
+        {stockCovers && <p className="hint"><Covers of={stockCovers} days="as of today" /></p>}
+        {closed ? <p className="hint">This shop is closed. Its stock is not counted.</p> : <dl className="ev-figures">
           <div className="ev-figure"><dt>{WORDS.youPaid}</dt><dd className="num"><Amounts>{money(stock.at_cost_minor ?? 0)}</Amounts></dd></div>
           <div className="ev-figure"><dt>{WORDS.youCanSellItFor}</dt><dd className="num"><Amounts>{money(stock.at_price_minor ?? 0)}</Amounts></dd></div>
           <div className="ev-figure">
@@ -75,7 +79,7 @@ export function PlaceCard({ title, sub, figures, period, onDrill }: { title: Rea
             <dd className="num"><Amounts>{profitWords(stock.expected_profit_minor ?? 0)}</Amounts></dd>
             <dd className="hint">{over ? `${over} over cost` : 'No cost to compare'}</dd>
           </div>
-        </dl>
+        </dl>}
       </div>
     </section>
   );
@@ -93,12 +97,12 @@ export function EvaluationCards({ data, nameOf, scoped, onDrill }: { data: Evalu
     // The card is that shop's, so it shows the shop's own figures.
     const shop = branches[0] ?? {};
     const title = scoped ? 'Your shop' : <ToStock branch={shop.branch_id}>{nameOf(shop.branch_id)}</ToStock>;
-    return <div className="ev-cards"><PlaceCard title={title} sub={scoped ? nameOf(shop.branch_id) : undefined} figures={shop} period={period} onDrill={onDrill && (() => onDrill(''))} /></div>;
+    return <div className="ev-cards"><PlaceCard title={title} sub={scoped ? nameOf(shop.branch_id) : undefined} figures={shop} period={period} closed={shop.closed} onDrill={onDrill && (() => onDrill(''))} /></div>;
   }
   return (
     <div className="ev-cards">
-      {branches.map((b) => <PlaceCard key={b.branch_id} title={<ToStock branch={b.branch_id}>{nameOf(b.branch_id)}</ToStock>} figures={b} period={period} onDrill={onDrill && (() => onDrill(b.branch_id ?? ''))} />)}
-      <PlaceCard title={scoped ? 'Your shops together' : 'All shops together'} figures={data.total ?? {}} period={period} onDrill={onDrill && (() => onDrill(''))} />
+      {branches.map((b) => <PlaceCard key={b.branch_id} title={<ToStock branch={b.branch_id}>{nameOf(b.branch_id)}</ToStock>} figures={b} period={period} closed={b.closed} onDrill={onDrill && (() => onDrill(b.branch_id ?? ''))} />)}
+      <PlaceCard title={scoped ? 'Your shops together' : 'All shops together'} figures={data.total ?? {}} period={period} stockCovers={data.stock_covers} onDrill={onDrill && (() => onDrill(''))} />
     </div>
   );
 }
@@ -178,7 +182,7 @@ function ShopDetailBody({ branchId, from, to, top }: { branchId: string; from: s
       {branch && (
         <>
           <p className="hint">
-            Sales a day over the last 30 days <Amounts>{money(run?.avg_daily_sales_minor ?? 0)}</Amounts>; at that pace the stock lasts {run?.days_of_stock ? `${run.days_of_stock_capped ? 'over ' : ''}${run.days_of_stock} days` : 'n/a'}.
+            Sales a day over the last 30 days <Amounts>{money(run?.avg_daily_sales_minor ?? 0)}</Amounts>{branch.closed ? '. This shop is closed. Its stock is not counted.' : `; at that pace the stock lasts ${run?.days_of_stock ? `${run.days_of_stock_capped ? 'over ' : ''}${run.days_of_stock} days` : 'n/a'}.`}
           </p>
           {(branch.categories ?? []).map((c) => <CategoryDetail key={c.category_id} c={c} />)}
         </>
@@ -188,14 +192,14 @@ function ShopDetailBody({ branchId, from, to, top }: { branchId: string; from: s
 }
 
 /** One shop under Details: closed by default; its read starts when it is opened. */
-export function ShopDetail({ branchId, name, from, to, top, atPrice }: { branchId: string; name: string; from: string; to: string; top: number; atPrice: number }) {
+export function ShopDetail({ branchId, name, from, to, top, atPrice, closed }: { branchId: string; name: string; from: string; to: string; top: number; atPrice: number; closed?: boolean }) {
   const [open, setOpen] = useState(false);
   const id = useId();
   return (
     <div className="ev-detail">
       <Opener open={open} onToggle={() => setOpen(!open)} controls={id}>
         <span className="cat-name">{name}</span>
-        <span className="cat-meta num">you can sell it for <Amounts>{money(atPrice)}</Amounts></span>
+        <span className="cat-meta num">{closed ? 'stock not counted' : <>you can sell it for <Amounts>{money(atPrice)}</Amounts></>}</span>
       </Opener>
       {open && <div id={id}><ShopDetailBody branchId={branchId} from={from} to={to} top={top} /></div>}
     </div>
@@ -204,7 +208,6 @@ export function ShopDetail({ branchId, name, from, to, top, atPrice }: { branchI
 
 export function EvaluationPage() {
   const { me } = useStaff();
-  const nameOf = useBranchName();
   // The server keeps the report to the retail.profit.read scope, not the header's All branches, so only profit read in every
   // shop earns the word All (ADR-198 decision 2).
   const scoped = !profitInEveryShop(me);
@@ -215,6 +218,8 @@ export function EvaluationPage() {
     queryFn: () => retailAnalytics.evaluation({ from: range.from, to: range.to, top: 1, detail: false }),
   });
   const branches = summary.data?.branches ?? [];
+  // A closed shop that sold in the days has a card and is not in me.branches: the answer names it (issue #1582).
+  const nameOf = useReportBranchName(summary.data?.branches);
   useSaysCovers(summary.data?.covers);
   // The profit drill's shop and Gross | Net, in the address (ADR-159): Back undoes each, a reload keeps them.
   const [shop, setShop] = useAddressText<string>('shop', '');
@@ -247,7 +252,7 @@ export function EvaluationPage() {
           <p className="hint">Open a shop to see its categories, then a category to see its items.</p>
           <div className="rt-row" data-tour="evaluation-top"><Choice id="ev-top" label="Rows to show" value={top} options={TOPS} onChange={setTop} /></div>
           {branches.map((b) => (
-            <ShopDetail key={b.branch_id} branchId={b.branch_id ?? ''} name={nameOf(b.branch_id)} from={range.from} to={range.to} top={top} atPrice={b.stock?.at_price_minor ?? 0} />
+            <ShopDetail key={b.branch_id} branchId={b.branch_id ?? ''} name={nameOf(b.branch_id)} from={range.from} to={range.to} top={top} atPrice={b.stock?.at_price_minor ?? 0} closed={b.closed} />
           ))}
         </section>
       )}

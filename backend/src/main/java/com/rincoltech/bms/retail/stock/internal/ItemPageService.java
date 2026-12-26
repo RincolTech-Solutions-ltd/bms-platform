@@ -17,7 +17,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -72,7 +71,13 @@ class ItemPageService {
             @Schema(description = "The sum over the shops listed")
             String totalQty,
 
-            List<ItemShop> shops) {}
+            List<ItemShop> shops,
+
+            @Schema(
+                    description =
+                            "How many closed branches in scope still hold it and were left out (ADR-041 amendment, issue"
+                                    + " #1582); 0 with include_closed")
+            int closedBranches) {}
 
     private record Header(String code, String description, String unit, String category, boolean active) {}
 
@@ -80,9 +85,9 @@ class ItemPageService {
     ItemStock item(UUID productId, boolean includeClosed) {
         Header h = header(productId).orElseThrow(ApiException::notFound);
         Principal principal = CurrentPrincipal.require();
-        // ADR-041 amendment (issue #1582): a closed shop is left out of what is left unless asked for.
-        List<Branch> visible = branches.visible(
-                STOCK_READ, includeClosed ? new HashSet<>(branches.inactiveInScope(STOCK_READ)) : Set.of());
+        // ADR-041 amendment (issue #1582): a closed shop that holds some is left out unless asked for, and counted as
+        // left out.
+        List<Branch> visible = branches.visible(STOCK_READ, new HashSet<>(branches.inactiveInScope(STOCK_READ)));
         Map<UUID, BigDecimal> qty = new HashMap<>();
         Map<UUID, Long> avg = new HashMap<>();
         if (!visible.isEmpty()) {
@@ -101,10 +106,15 @@ class ItemPageService {
                     .list();
         }
         BigDecimal total = BigDecimal.ZERO;
+        int leftOut = 0;
         List<ItemShop> shops = new ArrayList<>();
         for (Branch b : visible) {
             BigDecimal q = qty.getOrDefault(b.id(), BigDecimal.ZERO);
             if (!b.active() && q.signum() == 0) {
+                continue;
+            }
+            if (!b.active() && !includeClosed) {
+                leftOut++;
                 continue;
             }
             total = total.add(q);
@@ -125,7 +135,8 @@ class ItemPageService {
                 h.category(),
                 h.active(),
                 Quantities.format(total),
-                shops);
+                shops,
+                leftOut);
     }
 
     /**

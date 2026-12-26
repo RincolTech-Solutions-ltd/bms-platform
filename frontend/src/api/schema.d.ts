@@ -17111,6 +17111,7 @@ export interface components {
             note?: string;
             /** Format: int32 */
             run_rate_days?: number;
+            stock_covers?: components["schemas"]["FiguresCover"];
             /** Format: date */
             to?: string;
             /** Format: int32 */
@@ -19016,9 +19017,15 @@ export interface components {
             usual_unit_id?: string;
         };
         RetailEvaluationBranch: {
+            /** @description The branch's code (issue #1582) */
+            branch_code?: string;
             /** Format: uuid */
             branch_id?: string;
+            /** @description The branch's name, closed branches included, so a branch the reader's own list leaves out is still named (issue #1582) */
+            branch_name?: string;
             categories?: components["schemas"]["RetailEvaluationCategory"][];
+            /** @description True for a closed branch (ADR-041): its sales are here, its stock is left out */
+            closed?: boolean;
             period?: components["schemas"]["RetailEvaluationPeriod"];
             run_rate?: components["schemas"]["RetailEvaluationRunRate"];
             stock?: components["schemas"]["RetailEvaluationStock"];
@@ -19073,7 +19080,7 @@ export interface components {
              * @description Sales over 30, rounded half up to the minor unit
              */
             avg_daily_sales_minor?: number;
-            /** @description Stock at price over the daily sales, one place; absent when nothing sold */
+            /** @description Stock at price over the daily sales of the shops whose stock is counted, one place; absent when they sold nothing, and for a closed branch, whose stock is left out (issue #1582) */
             days_of_stock?: string;
             /** @description True when the days of stock are over 365 and show 365.0 */
             days_of_stock_capped?: boolean;
@@ -19391,6 +19398,11 @@ export interface components {
             category?: string;
             /** Format: uuid */
             category_id?: string;
+            /**
+             * Format: int32
+             * @description How many closed branches in scope still hold some of it and were left out (ADR-041 amendment, issue #1582)
+             */
+            closed_branches?: number;
             /** @description The colours or prints in the item's order */
             colours?: string[];
             /** Format: date-time */
@@ -19405,15 +19417,15 @@ export interface components {
             photo_id?: string;
             /** @description The sizes in the item's order */
             sizes?: string[];
-            /** @description The item's stock per branch the caller may read, where it is not zero */
+            /** @description The item's stock per open branch the caller may read, where it is not zero */
             stock_by_branch?: components["schemas"]["RetailBranchStock"][];
-            /** @description The item's stock over the branches the caller may read, every variant together */
+            /** @description The item's stock over the open branches the caller may read, every variant together */
             stock_on_hand?: string;
             terms_copied?: components["schemas"]["RetailTermsCopied"];
             unit?: string;
             /** Format: uuid */
             unit_id?: string;
-            /** @description Every variant, active or not, in the item's order, each with stock_on_hand and stock_branches over the branches the caller may read */
+            /** @description Every variant, active or not, in the item's order, each with stock_on_hand and stock_branches over the open branches the caller may read */
             variants?: components["schemas"]["RetailProduct"][];
             /**
              * Format: int32
@@ -19928,6 +19940,11 @@ export interface components {
         RetailItemStock: {
             active?: boolean;
             category?: string;
+            /**
+             * Format: int32
+             * @description How many closed branches in scope still hold it and were left out (ADR-041 amendment, issue #1582); 0 with include_closed
+             */
+            closed_branches?: number;
             code?: string;
             description?: string;
             /** Format: uuid */
@@ -24099,6 +24116,11 @@ export interface components {
         };
         RetailStockByLocation: {
             branches?: components["schemas"]["RetailLocationBranch"][];
+            /**
+             * Format: int32
+             * @description How many closed branches in scope still hold stock and were left out (ADR-041 amendment, issue #1582); 0 with include_closed
+             */
+            closed_branches?: number;
             currency?: string;
             items?: components["schemas"]["RetailLocationRow"][];
             next_cursor?: string;
@@ -25681,7 +25703,7 @@ export interface components {
             categories?: components["schemas"]["RetailValuationCategory"][];
             /**
              * Format: int32
-             * @description How many closed branches in scope hold stock or an inventory balance and were left out (ADR-041 amendment, issue #1582); 0 with include_closed
+             * @description How many closed branches in scope hold stock and were left out (ADR-041 amendment, issue #1582); 0 with include_closed
              */
             closed_branches?: number;
             covers?: components["schemas"]["FiguresCover"];

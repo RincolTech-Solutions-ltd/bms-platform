@@ -149,12 +149,14 @@ class BriefFactsService implements RetailBriefFacts {
             own(view, y, d, facts);
         }
         if (view.stock()) {
-            // ADR-041 amendment (issue #1582): a closed branch's stock is in no stock count over all shops.
+            // ADR-041 amendment (issue #1582): a closed branch's stock is in no stock count over all shops; its sales
+            // still say that an item sells.
             List<UUID> stockFilter = places.withoutClosed(view.stockFilter());
             int[] counts = dashboard.counts(stockFilter);
             facts.add(d.count("stock.out", "Items out of stock", Polarity.HIGHER_IS_WORSE, counts[0], null));
             facts.add(d.count("stock.low", "Items low on stock", Polarity.HIGHER_IS_WORSE, counts[1], null));
-            List<SalesAnalysisRepository.Stocked> slow = analysis.slowMovers(stockFilter, y.minusDays(29), y, 1);
+            List<SalesAnalysisRepository.Stocked> slow =
+                    analysis.slowMovers(view.stockFilter(), stockFilter, y.minusDays(29), y, 1);
             long slowCount = slow.isEmpty() ? 0 : slow.get(0).total();
             facts.add(d.count(
                     "stock.slow_items",

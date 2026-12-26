@@ -1,5 +1,6 @@
 package com.rincoltech.bms.core.tenancy;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -34,6 +35,23 @@ public interface Branches {
     default List<UUID> withoutClosed(List<UUID> filter) {
         return all().stream()
                 .filter(Branch::active)
+                .map(Branch::id)
+                .filter(id -> filter == null || filter.contains(id))
+                .toList();
+    }
+
+    /** The branches closed now that were still open at {@code at}: closed at that moment or later. */
+    List<UUID> closedSince(Instant at);
+
+    /**
+     * {@link #withoutClosed(List)} for a stock total of a past day (issue #1582): a branch closed at {@code at} or later was
+     * open then, so its stock is counted. A closed branch with no closing time on record is left out, and a reopened one
+     * is counted, since its earlier closing is not kept on the branch.
+     */
+    default List<UUID> withoutClosed(List<UUID> filter, Instant at) {
+        List<UUID> since = closedSince(at);
+        return all().stream()
+                .filter(b -> b.active() || since.contains(b.id()))
                 .map(Branch::id)
                 .filter(id -> filter == null || filter.contains(id))
                 .toList();

@@ -4,12 +4,15 @@ import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanst
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { businessToday, retail } from '../../../api/retail';
+import { exportsClient } from '../../../app/ui/ExportButton';
+import { businessToday, retail, type StockByLocation } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
 import { router as appRouter } from '../../../app/router';
 import { ALL_BRANCHES } from '../../../auth/branch';
 import { StaffContext } from '../context';
+import { StockOf } from './catalogue-family';
 import { ProfitPage, ValuationPage } from './profit';
+import { StockByLocationPage } from './stock-by-location';
 
 // Issue #1582: a closed shop (ADR-041) is in Daily profit over all shops, and in Stock value when Show closed shops is ticked
 // (ADR-041 amendment of 2026-12-26), but /me leaves it out of me.branches. Its name comes from the answer itself, and a row the
@@ -33,12 +36,12 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function show(page: ReactElement) {
+function show(page: ReactElement, as = me) {
   const router = createRouter({ routeTree: appRouter.routeTree, history: createMemoryHistory({ initialEntries: ['/staff/retail'] }) });
   return render(
     <RouterContextProvider router={router}>
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <StaffContext.Provider value={{ me, branch: ALL_BRANCHES }}>{page}</StaffContext.Provider>
+        <StaffContext.Provider value={{ me: as, branch: ALL_BRANCHES }}>{page}</StaffContext.Provider>
       </QueryClientProvider>
     </RouterContextProvider>,
   );
@@ -122,5 +125,39 @@ describe('a shop outside me.branches (issue #1582)', () => {
     show(<ValuationPage />);
     await screen.findByRole('heading', { name: 'By branch' });
     expect(screen.queryByRole('checkbox', { name: /Show closed shops/ })).toBeNull();
+  });
+
+  it('Export of Stock value holds the closed shops only while they are shown, and says which it holds', async () => {
+    const line = { branch_id: open?.id, branch_name: open?.name, branch_code: open?.code, closed: false, ...totals };
+    vi.spyOn(retail, 'valuation').mockImplementation(async ({ includeClosed }) => ({ as_of: today, currency: 'UGX', ...totals, categories: [], rows: [], branches: [line], closed_branches: includeClosed ? 0 : 1 }) as never);
+    const create = vi.spyOn(exportsClient, 'create').mockRejectedValue(new Error('stop here'));
+    show(<ValuationPage />);
+    const toggle = await screen.findByRole('checkbox', { name: /Show closed shops/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Export' }));
+    expect(await screen.findByText(/without closed shops/)).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: /Excel/ }));
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    expect(create.mock.calls[0]?.[2]?.include_closed).toBeUndefined();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+    fireEvent.click(toggle);
+    expect(await screen.findByText(/, with closed shops/)).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: /Excel/ }));
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
+    expect(create.mock.calls[1]?.[2]).toMatchObject({ include_closed: 'yes' });
+  });
+
+  it('Stores and shops says how many closed shops with stock are not counted', async () => {
+    const report: StockByLocation = { currency: 'UGX', branches: [], items: [], totals: { by_branch: [], by_role: [] }, closed_branches: 2 };
+    vi.spyOn(retail, 'stockByLocation').mockResolvedValue(report);
+    show(<StockByLocationPage />, { ...me, module_capabilities: { retail: ['branch_roles'] } });
+    expect(await screen.findByText('2 closed shops with stock are not counted.')).toBeTruthy();
+  });
+
+  it('the stock of an item with sizes says it too, and does not ask to buy stock a closed shop still holds', () => {
+    show(<StockOf family={{ id: 'f-1', name: 'Invented item', unit: 'piece', stock_on_hand: '0', stock_by_branch: [], closed_branches: 1 }} />);
+    expect(screen.getByText('1 closed shop with stock is not counted.')).toBeTruthy();
+    expect(screen.getByText('No open shop has stock of this item.')).toBeTruthy();
+    expect(screen.queryByText(/No stock of this item yet/)).toBeNull();
   });
 });

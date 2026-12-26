@@ -126,10 +126,12 @@ class SalesAnalysisService {
         // in the branches too; the branches both permissions cover. Without any, the lists are left out.
         List<UUID> stockFilter = bothScopes(filter, principal.branchFilter(STOCK_READ, branchIds));
         boolean stocked = stockFilter == null || !stockFilter.isEmpty();
-        // ADR-041 amendment (issue #1582): the stock of a closed branch is in neither list.
-        stockFilter = places.withoutClosed(stockFilter);
-        List<Stocked> slow = stocked ? repo.slowMovers(stockFilter, today.minusDays(slowDays - 1L), today, top) : null;
-        List<Stocked> unsold = stocked ? repo.noSales(stockFilter, w.from(), w.to(), top) : null;
+        // ADR-041 amendment (issue #1582): a closed branch's sales still count as sales in both lists, as everywhere on
+        // this page; its stock is in neither.
+        List<UUID> open = places.withoutClosed(stockFilter);
+        List<Stocked> slow =
+                stocked ? repo.slowMovers(stockFilter, open, today.minusDays(slowDays - 1L), today, top) : null;
+        List<Stocked> unsold = stocked ? repo.noSales(stockFilter, open, w.from(), w.to(), top) : null;
         return new Analysis(
                 w.from(),
                 w.to(),

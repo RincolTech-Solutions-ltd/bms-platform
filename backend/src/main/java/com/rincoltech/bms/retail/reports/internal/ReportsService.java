@@ -113,7 +113,8 @@ class ReportsService {
     /**
      * FR-RET-09 for the branches {@code filter} (null for every branch), as {@code sight} lets its reader see it. A closed branch
      * is left out unless {@code includeClosed} (ADR-041 amendment of 2026-12-26, issue #1582): its stock stays recorded on it,
-     * and {@code closed_branches} says how many in scope hold stock or an inventory balance and were left out.
+     * and {@code closed_branches} says how many in scope hold stock and were left out, as My stock counts them. For a past
+     * {@code asOf} only the branches already closed on that day are left out.
      */
     @Transactional(readOnly = true)
     Valuation valuationOf(
@@ -121,7 +122,14 @@ class ReportsService {
         Map<UUID, Branches.Branch> named = branchesById();
         List<UUID> asked = filter;
         if (!includeClosed) {
-            filter = places.withoutClosed(filter);
+            // A past day's stock is that of the shops open at its end: a later closing does not rewrite it.
+            filter = asOf == null || !asOf.isBefore(today)
+                    ? places.withoutClosed(filter)
+                    : places.withoutClosed(
+                            filter,
+                            asOf.plusDays(1)
+                                    .atStartOfDay(tenant.profile().timezone())
+                                    .toInstant());
         }
         Set<UUID> leftOut = new LinkedHashSet<>();
         List<ValuationRow> rows = new ArrayList<>();
@@ -184,11 +192,11 @@ class ReportsService {
         List<UUID> counted = filter;
         inventory.entrySet().stream()
                 .filter(e -> e.getValue() != 0
-                        && (asked == null || asked.contains(e.getKey()))
+                        && (counted == null || counted.contains(e.getKey()))
                         && sight.costIn().test(e.getKey()))
                 .map(Map.Entry::getKey)
                 .sorted()
-                .forEach(b -> (counted == null || counted.contains(b) ? reported : leftOut).add(b));
+                .forEach(reported::add);
         // Issue #1582: each branch is named here, so a closed branch (ADR-041) shown with include_closed is not a blank
         // row.
         List<BranchTotal> branches = new ArrayList<>();

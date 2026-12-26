@@ -18,4 +18,4 @@ This page shows, for each shop and for all shops together, the profit made so fa
 
 > The stock figures use today's prices and leave out items with no stock. They are an estimate, not a promise.
 
-Closed shops are left out of the stock figures. On **Stock value**, tick **Show closed shops** to see them, marked (closed).
+Closed shops are left out of the stock figures. A closed shop keeps its card for the profit it made. On **Stock value**, tick **Show closed shops** to see its stock, marked (closed). **Export** then holds it too.

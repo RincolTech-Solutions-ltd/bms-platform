@@ -224,4 +224,26 @@ describe('the page (issue #1248)', () => {
     expect(await screen.findByRole('heading', { name: 'Made so far, Test Shop A' })).toBeTruthy();
     expect(screen.queryByText('All shops together')).toBeNull();
   });
+
+  // Issue #1582 (ADR-041 amendment): a closed shop that sold in the days keeps its card, named by the answer; its stock is in no
+  // figure, its card says so, and the together card says which shops its stock covers.
+  it('names a closed shop from the answer, says its stock is not counted, and says what the stock of all shops covers', async () => {
+    const [a, b] = twoShops.branches ?? [];
+    vi.spyOn(retailAnalytics, 'evaluation').mockResolvedValue({
+      ...twoShops,
+      covers: { count: 2, of: 2, every: true, open_only: false, branch_closed: false, people: 'everyone' },
+      stock_covers: { count: 1, of: 1, every: true, open_only: true, branch_closed: false, people: 'everyone' },
+      branches: [a ?? {}, { ...b, branch_name: 'Test Old Shop', branch_code: 'OLD', closed: true, stock: { at_cost_minor: 0, at_price_minor: 0, expected_profit_minor: 0 } }],
+    });
+    show(<EvaluationPage />, { ...mockMe('admin'), all_branches: true, branches: [{ id: SHOP_A, name: 'Test Shop A' }] }, SHOP_A);
+    await waitFor(() => expect(cards()).toHaveLength(3));
+    expect(cards().map((c) => c.querySelector('h2')?.textContent)).toEqual(['Test Shop A', 'Test Old Shop (OLD) (closed)', 'All shops together']);
+    const old = within(cards()[1]!);
+    expect(old.getByText('This shop is closed. Its stock is not counted.')).toBeTruthy();
+    expect(old.queryByText('Expected profit')).toBeNull();
+    expect(old.getByText('UGX 300,000')).toBeTruthy();
+    expect(within(cards()[2]!).getByText('All open shops, as of today')).toBeTruthy();
+    expect(within(cards()[0]!).queryByText(/as of today/)).toBeNull();
+    expect(screen.getByRole('button', { name: /Test Old Shop.*stock not counted/ })).toBeTruthy();
+  });
 });

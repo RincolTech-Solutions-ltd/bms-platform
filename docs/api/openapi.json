@@ -14245,6 +14245,9 @@
             "format" : "int32",
             "type" : "integer"
           },
+          "stock_covers" : {
+            "$ref" : "#/components/schemas/FiguresCover"
+          },
           "to" : {
             "format" : "date",
             "type" : "string"
@@ -17467,8 +17470,16 @@
       },
       "RetailEvaluationBranch" : {
         "properties" : {
+          "branch_code" : {
+            "description" : "The branch's code (issue #1582)",
+            "type" : "string"
+          },
           "branch_id" : {
             "format" : "uuid",
+            "type" : "string"
+          },
+          "branch_name" : {
+            "description" : "The branch's name, closed branches included, so a branch the reader's own list leaves out is still named (issue #1582)",
             "type" : "string"
           },
           "categories" : {
@@ -17476,6 +17487,10 @@
               "$ref" : "#/components/schemas/RetailEvaluationCategory"
             },
             "type" : "array"
+          },
+          "closed" : {
+            "description" : "True for a closed branch (ADR-041): its sales are here, its stock is left out",
+            "type" : "boolean"
           },
           "period" : {
             "$ref" : "#/components/schemas/RetailEvaluationPeriod"
@@ -17579,7 +17594,7 @@
             "type" : "integer"
           },
           "days_of_stock" : {
-            "description" : "Stock at price over the daily sales, one place; absent when nothing sold",
+            "description" : "Stock at price over the daily sales of the shops whose stock is counted, one place; absent when they sold nothing, and for a closed branch, whose stock is left out (issue #1582)",
             "type" : "string"
           },
           "days_of_stock_capped" : {
@@ -18263,6 +18278,11 @@
             "format" : "uuid",
             "type" : "string"
           },
+          "closed_branches" : {
+            "description" : "How many closed branches in scope still hold some of it and were left out (ADR-041 amendment, issue #1582)",
+            "format" : "int32",
+            "type" : "integer"
+          },
           "colours" : {
             "description" : "The colours or prints in the item's order",
             "items" : {
@@ -18296,14 +18316,14 @@
             "type" : "array"
           },
           "stock_by_branch" : {
-            "description" : "The item's stock per branch the caller may read, where it is not zero",
+            "description" : "The item's stock per open branch the caller may read, where it is not zero",
             "items" : {
               "$ref" : "#/components/schemas/RetailBranchStock"
             },
             "type" : "array"
           },
           "stock_on_hand" : {
-            "description" : "The item's stock over the branches the caller may read, every variant together",
+            "description" : "The item's stock over the open branches the caller may read, every variant together",
             "type" : "string"
           },
           "terms_copied" : {
@@ -18317,7 +18337,7 @@
             "type" : "string"
           },
           "variants" : {
-            "description" : "Every variant, active or not, in the item's order, each with stock_on_hand and stock_branches over the branches the caller may read",
+            "description" : "Every variant, active or not, in the item's order, each with stock_on_hand and stock_branches over the open branches the caller may read",
             "items" : {
               "$ref" : "#/components/schemas/RetailProduct"
             },
@@ -19207,6 +19227,11 @@
           },
           "category" : {
             "type" : "string"
+          },
+          "closed_branches" : {
+            "description" : "How many closed branches in scope still hold it and were left out (ADR-041 amendment, issue #1582); 0 with include_closed",
+            "format" : "int32",
+            "type" : "integer"
           },
           "code" : {
             "type" : "string"
@@ -27068,6 +27093,11 @@
             },
             "type" : "array"
           },
+          "closed_branches" : {
+            "description" : "How many closed branches in scope still hold stock and were left out (ADR-041 amendment, issue #1582); 0 with include_closed",
+            "format" : "int32",
+            "type" : "integer"
+          },
           "currency" : {
             "type" : "string"
           },
@@ -30125,7 +30155,7 @@
             "type" : "array"
           },
           "closed_branches" : {
-            "description" : "How many closed branches in scope hold stock or an inventory balance and were left out (ADR-041 amendment, issue #1582); 0 with include_closed",
+            "description" : "How many closed branches in scope hold stock and were left out (ADR-041 amendment, issue #1582); 0 with include_closed",
             "format" : "int32",
             "type" : "integer"
           },

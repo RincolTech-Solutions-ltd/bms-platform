@@ -88,6 +88,12 @@ class EvaluationService {
         sales.grouped(Dimension.BRANCH, filter, today, today, Order.SALES, null, 500)
                 .forEach(a -> sold.put(a.id(), a));
 
+        // ADR-041 amendment (issue #1582): stock is that of the open shops, so how long it lasts is worked out from
+        // their sales.
+        List<UUID> open = places.withoutClosed(filter);
+        Map<UUID, Branches.Branch> named = new LinkedHashMap<>();
+        places.all().forEach(b -> named.put(b.id(), b));
+
         List<Branch> branches = new ArrayList<>();
         long[] all = new long[4]; // period sales, period cost, stock at price, stock at cost
         for (Map.Entry<UUID, Map<UUID, List<Row>>> b : tree.entrySet()) {
@@ -111,35 +117,49 @@ class EvaluationService {
                 all[i] = Math.addExact(all[i], sum[i]);
             }
             Agg a = pace.get(b.getKey());
-            branches.add(new Branch(
+            branches.add(branch(
+                    named.get(b.getKey()),
                     b.getKey(),
                     period(sum[0], sum[1]),
                     todayOf(sold.get(b.getKey())),
                     stock(sum[2], sum[3]),
-                    runRate(a == null ? 0 : a.sales(), a == null ? 0 : a.cost(), sum[2]),
+                    runRate(
+                            a == null ? 0 : a.sales(),
+                            a == null ? 0 : a.cost(),
+                            sum[2],
+                            a == null || !open.contains(b.getKey()) ? 0 : a.sales()),
                     detail ? categories : null));
         }
         // A branch with recent sales but no stock and nothing in the chosen period still has a run rate.
         for (Map.Entry<UUID, Agg> e : pace.entrySet()) {
             if (!tree.containsKey(e.getKey())) {
-                branches.add(new Branch(
+                branches.add(branch(
+                        named.get(e.getKey()),
                         e.getKey(),
                         period(0, 0),
                         todayOf(sold.get(e.getKey())),
                         stock(0, 0),
-                        runRate(e.getValue().sales(), e.getValue().cost(), 0),
+                        runRate(
+                                e.getValue().sales(),
+                                e.getValue().cost(),
+                                0,
+                                open.contains(e.getKey()) ? e.getValue().sales() : 0),
                         detail ? List.of() : null));
             }
         }
         long paceSales = pace.values().stream().mapToLong(Agg::sales).sum();
         long paceCost = pace.values().stream().mapToLong(Agg::cost).sum();
+        long openPaceSales = pace.entrySet().stream()
+                .filter(e -> open.contains(e.getKey()))
+                .mapToLong(e -> e.getValue().sales())
+                .sum();
         long todaySales = sold.values().stream().mapToLong(Agg::sales).sum();
         long todayCost = sold.values().stream().mapToLong(Agg::cost).sum();
         Total total = new Total(
                 period(all[0], all[1]),
                 period(todaySales, todayCost),
                 stock(all[2], all[3]),
-                runRate(paceSales, paceCost, all[2]));
+                runRate(paceSales, paceCost, all[2], openPaceSales));
         return new Report(
                 w.from(),
                 w.to(),
@@ -149,7 +169,29 @@ class EvaluationService {
                 NOTE,
                 total,
                 branches,
-                places.cover(filter));
+                places.cover(filter),
+                places.cover(open));
+    }
+
+    /** A branch's line, named here: a closed branch is in no list the reader has (issue #1582). */
+    private static Branch branch(
+            Branches.Branch place,
+            UUID id,
+            Period period,
+            Period today,
+            Stock stock,
+            RunRate runRate,
+            List<Category> categories) {
+        return new Branch(
+                id,
+                place == null ? null : place.name(),
+                place == null ? null : place.code(),
+                place != null && !place.active(),
+                period,
+                today,
+                stock,
+                runRate,
+                categories);
     }
 
     private static Period period(long sales, long cost) {
@@ -175,16 +217,19 @@ class EvaluationService {
                 stock(r.atPrice(), r.atCost()));
     }
 
-    /** The last 30 days as a daily pace, and how many days the stock at price would last at that pace. */
-    static RunRate runRate(long sales30, long cost30, long stockAtPrice) {
+    /**
+     * The last 30 days as a daily pace, and how many days the stock at price would last at the pace of the shops that hold it:
+     * {@code stockedSales30} is the part of {@code sales30} sold in the shops whose stock is counted (issue #1582).
+     */
+    static RunRate runRate(long sales30, long cost30, long stockAtPrice, long stockedSales30) {
         BigDecimal days = BigDecimal.valueOf(RUN_RATE_DAYS);
         long profit = sales30 - cost30;
         String cover = null;
         boolean capped = false;
-        if (sales30 > 0) {
+        if (stockedSales30 > 0) {
             BigDecimal d = BigDecimal.valueOf(stockAtPrice)
                     .multiply(days)
-                    .divide(BigDecimal.valueOf(sales30), 1, RoundingMode.HALF_UP);
+                    .divide(BigDecimal.valueOf(stockedSales30), 1, RoundingMode.HALF_UP);
             capped = d.compareTo(CAP) > 0;
             cover = AnalyticsSupport.oneDecimal(capped ? CAP : d);
         }

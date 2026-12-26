@@ -192,8 +192,8 @@ export function ValuationPage() {
         <>
           {/* The key figure carries valuation-total once loaded; until then the skeleton holds its place for the tour. */}
           {valuation.isPending && <div data-tour="valuation-total"><SkeletonList label="Loading stock value" /></div>}
-          {/* Issue #1311 (ADR-196): Export takes the shop on screen; cost only where this person may see it. */}
-          <ExportButton exportKey="retail.export.valuation" what="the stock value on screen, every item" params={{ branch_id: !all && branchId ? [branchId] : undefined }} />
+          {/* Issue #1311 (ADR-196): Export takes the shop on screen, and closed shops only while they are shown (issue #1582); cost only where this person may see it. */}
+          <ExportButton exportKey="retail.export.valuation" what={`the stock value on screen, every item${all && !showClosed && hidden > 0 ? ', without closed shops' : ''}`} params={{ branch_id: !all && branchId ? [branchId] : undefined, include_closed: includeClosed ? 'yes' : undefined }} />
           {all && (showClosed || hidden > 0) && (
             <label style={{ fontWeight: 400 }}>
               <input type="checkbox" style={{ width: 'auto', minHeight: 24, marginRight: 8 }} checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} />

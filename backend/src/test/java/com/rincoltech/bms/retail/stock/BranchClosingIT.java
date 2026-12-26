@@ -385,9 +385,11 @@ class BranchClosingIT extends IntegrationTest {
         // then.
         JsonNode byLocation = retail.get("/reports/stock-by-location", ADMIN).getBody();
         assertThat(codes(byLocation, "branches")).containsExactly("HQ");
+        assertThat(byLocation.get("closed_branches").asInt()).isEqualTo(1);
         JsonNode byLocationAll = retail.get("/reports/stock-by-location?include_closed=true", ADMIN)
                 .getBody();
         assertThat(codes(byLocationAll, "branches")).containsExactly("HQ", "BR2");
+        assertThat(byLocationAll.get("closed_branches").asInt()).isZero();
         assertThat(byLocationAll.get("branches").get(1).get("closed").asBoolean())
                 .isTrue();
 
@@ -395,10 +397,15 @@ class BranchClosingIT extends IntegrationTest {
         JsonNode item = retail.get("/stock/items/" + product, ADMIN).getBody();
         assertThat(item.get("total_qty").asString()).isEqualTo("4.000");
         assertThat(item.get("shops")).hasSize(1);
+        assertThat(item.get("closed_branches").asInt()).isEqualTo(1);
         JsonNode itemAll = retail.get("/stock/items/" + product + "?include_closed=true", ADMIN)
                 .getBody();
         assertThat(itemAll.get("total_qty").asString()).isEqualTo("10.000");
-        assertThat(itemAll.get("shops").get(1).get("closed").asBoolean()).isTrue();
+        assertThat(StreamSupport.stream(itemAll.get("shops").spliterator(), false)
+                        .filter(s -> s.get("closed").asBoolean())
+                        .map(s -> s.get("code").asString()))
+                .containsExactly("BR2");
+        assertThat(itemAll.get("closed_branches").asInt()).isZero();
     }
 
     // ---------------------------------------------------------------------------------------- not stocking

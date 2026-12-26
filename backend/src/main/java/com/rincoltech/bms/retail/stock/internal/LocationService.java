@@ -37,6 +37,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -99,9 +100,9 @@ class LocationService {
             String query, UUID categoryId, boolean negativeOnly, Integer limit, String cursor, boolean includeClosed) {
         Principal principal = CurrentPrincipal.require();
         // ADR-041 amendment (issue #1582): a closed branch is a column only when asked for.
-        List<Branch> visible = context.visible(
-                READ,
-                includeClosed ? stockRepo.branchesHoldingBalance(context.inactiveInScope(READ)) : java.util.Set.of());
+        Set<UUID> closed = stockRepo.branchesHoldingBalance(context.inactiveInScope(READ));
+        List<Branch> visible = context.visible(READ, includeClosed ? closed : Set.of());
+        int leftOut = includeClosed ? 0 : closed.size();
         Map<UUID, BranchRole> role = new LinkedHashMap<>();
         visible.forEach(b -> role.put(b.id(), roles.roleOf(b)));
         List<Branch> columns = ordered(visible, role);
@@ -122,7 +123,8 @@ class LocationService {
                     head,
                     List.of(),
                     new LocationTotals(List.of(), List.of(), null, null, null, null, null),
-                    null);
+                    null,
+                    leftOut);
         }
         boolean cost = ids.stream().allMatch(b -> principal.may(PROFIT_READ, b));
         int size = limit == null ? StockService.DEFAULT_LIMIT : Math.clamp(limit, 1, StockService.MAX_LIMIT);
@@ -200,7 +202,7 @@ class LocationService {
                         Cursor.encode(
                                 page.getLast().code() + "|" + page.getLast().id()))
                 : null;
-        return new LocationReport(currency, head, items, totals(principal, columns, role, ids, cost), next);
+        return new LocationReport(currency, head, items, totals(principal, columns, role, ids, cost), next, leftOut);
     }
 
     /**

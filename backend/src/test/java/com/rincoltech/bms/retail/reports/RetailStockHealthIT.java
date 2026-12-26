@@ -278,4 +278,56 @@ class RetailStockHealthIT extends IntegrationTest {
             assertThat(s.has("net_cost_minor")).isEqualTo(headOffice);
         }
     }
+
+    /** Issue #1582, ADR-041 amendment: branch two closed holding 9 ANA-1 and 5 ANA-4; neither list shows its stock. */
+    @Test
+    void aClosedShopsStockIsInNeitherTheCoverNorTheDeadStock() {
+        RetailTestSupport.closeShop(t.secondBranch());
+        JsonNode r = report("", ADMIN);
+        List<String> covered = new java.util.ArrayList<>();
+        r.get("cover").get("items").forEach(i -> {
+            assertThat(i.get("branch_id").asString()).isEqualTo(t.headOffice().toString());
+            covered.add(i.get("code").asString());
+        });
+        assertThat(covered).containsExactly("ANA-5", "ANA-2", "ANA-1", "ANA-6");
+        // ANA-3 at the head office is left: 3 at 700 and at 400.
+        JsonNode dead = r.get("dead_stock");
+        assertThat(dead.get("items_total").asInt()).isEqualTo(1);
+        assertThat(dead.get("value_at_price_minor").asLong()).isEqualTo(2_100);
+        assertThat(dead.get("value_at_cost_minor").asLong()).isEqualTo(1_200);
+    }
+
+    /** Issue #1582: what was lost is history. Branch two's own damage (1 ANA-1, 1,000) stays in the shrinkage after it closes. */
+    @Test
+    void aClosedShopKeepsItsLineInTheShrinkage() {
+        ResponseEntity<JsonNode> damaged = api.postKeyed(
+                "/usage",
+                Map.of(
+                        "branch_id",
+                        t.secondBranch(),
+                        "kind",
+                        "damaged",
+                        "reason",
+                        "Test damaged",
+                        "lines",
+                        List.of(Map.of("product_id", d.p1, "qty", "1"))),
+                ADMIN,
+                "*",
+                UUID.randomUUID().toString());
+        assertThat(damaged.getStatusCode()).as("%s", damaged.getBody()).isEqualTo(HttpStatus.CREATED);
+        JsonNode before = report("", ADMIN).get("shrinkage");
+        RetailTestSupport.closeShop(t.secondBranch());
+
+        JsonNode after = report("", ADMIN).get("shrinkage");
+        assertThat(after).isEqualTo(before);
+        JsonNode two = null;
+        for (JsonNode s : after) {
+            if (s.get("branch_id").asString().equals(t.secondBranch().toString())) {
+                two = s;
+            }
+        }
+        assertThat(two).isNotNull();
+        assertThat(two.get("damaged_reports").asInt()).isEqualTo(1);
+        assertThat(two.get("damaged_cost_minor").asLong()).isEqualTo(1_000);
+    }
 }

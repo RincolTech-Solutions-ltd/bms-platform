@@ -241,6 +241,12 @@ export function useReportBranchName(rows: NamedBranchRow[] | undefined): (id: st
   return (id) => (id && named.get(id)) || ofMe(id) || 'Another shop';
 }
 
+/** The stock of a closed shop is in no total (ADR-041 amendment, issue #1582): how many were left out, one line wherever stock is summed. */
+export function ClosedNotCounted({ count }: { count: number | undefined }) {
+  if (!count) return null;
+  return <p className="hint">{count === 1 ? '1 closed shop with stock is not counted.' : `${count} closed shops with stock are not counted.`}</p>;
+}
+
 /** True below 720px, where a wide table gives way to one card per row. Shared with the phone side menu (issue #455). */
 export { useIsPhone } from '../../../components/side-menu';
 

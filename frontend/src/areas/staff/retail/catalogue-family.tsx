@@ -16,7 +16,7 @@ import { qtyWords } from './units-state';
 import { BranchLink, ScreenLink } from './screen-link';
 import { CategoryPicker } from './category-picker';
 import { ScreenToast } from './toast';
-import { Gate, Problem, money, useProfitAccess, useToast, reloadIfStale } from './ui';
+import { ClosedNotCounted, Gate, Problem, money, useProfitAccess, useToast, reloadIfStale } from './ui';
 import { WORDS } from '../../../app/glossary';
 import { Hint } from '../../../app/ui/Hint';
 import { Amounts } from '../../../components/Amounts';
@@ -129,8 +129,9 @@ export function StockOf({ family }: { family: Family }) {
   return (
     <>
       <p>In all: <strong>{qtyWords(family.stock_on_hand ?? '0', family.unit)}</strong></p>
+      <ClosedNotCounted count={family.closed_branches} />
       {rows.length === 0 ? (
-        <p className="empty-state">No stock of this item yet. Buy stock of it, and each size and colour shows its own count.</p>
+        <p className="empty-state">{family.closed_branches ? 'No open shop has stock of this item.' : 'No stock of this item yet. Buy stock of it, and each size and colour shows its own count.'}</p>
       ) : (
         <ul>
           {rows.map((b) => <li key={b.branch_id}><BranchLink branchId={b.branch_id}>{nameOf(b.branch_id)}</BranchLink>: {showQty(b.qty ?? '0')}</li>)}

@@ -18,7 +18,7 @@ import { BranchLink } from './screen-link';
 import { milliOf, showDate } from './maths';
 import { StockTag, stockWord, useIsOut, type StockWord } from './stock-rows';
 import { dayOf } from './usage-history';
-import { Gate, Money, Problem, useBranchView } from './ui';
+import { ClosedNotCounted, Gate, Money, Problem, useBranchView } from './ui';
 
 // The item page (issue #813, ADR-121): the owner checks that stock tallies by opening one item, as the old app allowed. At the top
 // what each shop holds of it, then every delivery, sale, move in and out, use, damage, count and correction, newest first, with
@@ -145,7 +145,8 @@ export function ItemPageView({ item, productId, branch, readAt = 0 }: { item: It
     getNextPageParam: (last) => last.next_cursor || undefined,
   });
   const items = (moves.data?.pages ?? []).flatMap((p) => p.items ?? []);
-  const nameOf = (id: string | undefined) => shops.find((s) => s.branch_id === id)?.name ?? '';
+  // A closed shop is not among the shops above and its movements still show (issue #1582): never an empty name.
+  const nameOf = (id: string | undefined) => shops.find((s) => s.branch_id === id)?.name ?? 'Another shop';
   const narrowed = branchId !== '' || from !== '' || to !== today;
   return (
     <>
@@ -167,6 +168,7 @@ export function ItemPageView({ item, productId, branch, readAt = 0 }: { item: It
             )}
           </>
         )}
+        <ClosedNotCounted count={item.closed_branches} />
       </section>
       {/* The one thing done with an item: always in reach at the bottom of the screen. */}
       <ChangeItem bar productId={productId} name={item.description ?? ''} branchId={here?.branch_id ?? null} />

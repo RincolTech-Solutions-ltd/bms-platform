@@ -38,13 +38,17 @@ import org.springframework.stereotype.Component;
  * may see cost in every shop of the file, each category's stock at selling price with every shop in its own column and a
  * Total last. ADR-055 as on screen: cost and the stock's value only in the shops where the caller holds {@code
  * retail.profit.read}, the selling price only to whoever sells, sets prices or reads cost. That sight is frozen at the request
- * and checked again at download.
+ * and checked again at download. A closed shop is in the file only with {@code include_closed}, as on screen; else the file is
+ * named All open shops and says how many closed shops with stock it does not count (ADR-041 amendment, issue #1582).
  */
 @Component
 class ValuationExport implements ScreenExport {
 
     static final String KEY = "retail.export.valuation";
     static final String STOCK_READ = "retail.stock.read";
+
+    /** "yes" while Show closed shops is ticked on screen (ADR-041 amendment, issue #1582). */
+    static final String INCLUDE_CLOSED = "include_closed";
 
     /** The most item rows in the file; the rest are said in a note (review of #1309). */
     static final int ROWS = 5_000;
@@ -95,7 +99,10 @@ class ValuationExport implements ScreenExport {
 
     @Override
     public List<Param> params() {
-        return ScreenExports.common(List.of(), false, List.of());
+        return ScreenExports.common(
+                List.of(),
+                false,
+                List.of(new Param(INCLUDE_CLOSED, "enum", false, "Closed shops that hold stock too.", List.of("yes"))));
     }
 
     @Override
@@ -104,15 +111,30 @@ class ValuationExport implements ScreenExport {
         List<UUID> asked = ReportParams.uuids(params, ScreenExports.BRANCHES);
         List<UUID> filter = principal.branchFilter(STOCK_READ, asked.isEmpty() ? null : asked);
         LocalDate today = clock.today(tenant.profile().timezone());
-        Map<UUID, String> names = SalesAnalysisExport.within(shops.visible(STOCK_READ, asked), filter);
+        // ADR-041 amendment (issue #1582): closed shops only when the screen shows them; the file says which it holds.
+        boolean includeClosed = ReportParams.choice(params, INCLUDE_CLOSED, List.of("yes"), null) != null;
+        Map<UUID, String> inScope = SalesAnalysisExport.within(shops.visible(STOCK_READ, asked), filter);
+        List<UUID> closed = shops.closedOf(STOCK_READ, inScope);
+        Map<UUID, String> names = new LinkedHashMap<>();
+        inScope.forEach((id, name) -> {
+            if (!closed.contains(id)) {
+                names.put(id, name);
+            } else if (includeClosed) {
+                names.put(id, name + " (closed)");
+            }
+        });
         Map<String, Object> normal = new LinkedHashMap<>();
+        if (includeClosed) {
+            normal.put(INCLUDE_CLOSED, "yes");
+        }
         if (!asked.isEmpty()) {
             normal.put(
                     ScreenExports.BRANCHES, asked.stream().map(UUID::toString).toList());
         }
-        ScreenExports.stamp(normal, ScreenExports.shopWords(List.copyOf(names.values()), asked.isEmpty()), null, today);
+        ScreenExports.stamp(
+                normal, shopWords(names, asked.isEmpty(), !includeClosed && !closed.isEmpty()), null, today);
         Map<String, Object> scope = new LinkedHashMap<>();
-        ReportShops.freeze(scope, filter, names, shops.closedOf(STOCK_READ, names));
+        ReportShops.freeze(scope, filter, names, includeClosed ? closed : List.of());
         // ADR-055: what the caller may see, frozen with the rest of the scope; the job has no principal. Cost is frozen
         // for the shops the file covers that the caller may read profit in (review of #1318): an unseen shop must not
         // blank the totals, and narrowing profit read in a shop outside the file must not refuse it (review of #1320).
@@ -133,6 +155,16 @@ class ValuationExport implements ScreenExport {
         scope.put("sell_price", sight.sellPrice());
         scope.put("profit_read", sight.profitRead());
         return new Prepared(normal, scope, today);
+    }
+
+    /** The shops in words: "All open shops" when closed ones were left out, as {@code covers} says it on screen. */
+    private static String shopWords(Map<UUID, String> names, boolean everyShop, boolean closedLeftOut) {
+        if (closedLeftOut && names.isEmpty()) {
+            return "No open shop";
+        }
+        return everyShop && closedLeftOut
+                ? "All open shops"
+                : ScreenExports.shopWords(List.copyOf(names.values()), everyShop);
     }
 
     @Override
@@ -179,7 +211,8 @@ class ValuationExport implements ScreenExport {
         ValuationSight sight = new ValuationSight(
                 costIn, sellPrice, Boolean.TRUE.equals(run.scope().get("profit_read")));
         // The stock now, as the screen reads it, dated the business day frozen at the request (the job reads no clock).
-        Valuation report = service.valuationOf(ReportShops.branches(run), null, run.asOf(), sight, false);
+        boolean includeClosed = run.params().get(INCLUDE_CLOSED) != null;
+        Valuation report = service.valuationOf(ReportShops.branches(run), null, run.asOf(), sight, includeClosed);
         Map<UUID, String> names = ReportShops.shops(run);
         boolean anyCost = names.keySet().stream().anyMatch(costIn);
         Set<UUID> withFigures = new HashSet<>();
@@ -319,6 +352,15 @@ class ValuationExport implements ScreenExport {
 
         out.note("The stock as of " + ScreenExports.day(report.asOf())
                 + ", valued at today's buying price and selling price.");
+        if (report.closedBranches() > 0) {
+            out.note(
+                    report.closedBranches() == 1
+                            ? "1 closed shop with stock is not counted."
+                            : report.closedBranches() + " closed shops with stock are not counted.");
+        }
+        if (withFigures.stream().anyMatch(ReportShops.closed(run)::contains)) {
+            out.note("Closed shops are counted too, marked (closed).");
+        }
         if (anyCost && !names.keySet().stream().allMatch(costIn)) {
             out.note("Some figures are blank for the shops whose cost you may not see.");
         }
