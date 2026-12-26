@@ -100,6 +100,19 @@ their work on the phone.
      the server looks at the key. A key the server says was already used for another entry may go: the person is told so.
      "Choose another invoice" on a supplier credit note leaves such a note on its own invoice's page with its key (ADR-239
      decision 5). It holds for every money form with a Clear or a Cancel, retail and lending.
+   - *A form with no Clear or Cancel of its own says it too (issue #1576).* It kept the entry and its key in silence, so a second
+     real entry of the same amount was answered with the first one and lost. Every form that keeps its draft with its key now draws
+     `UnsureEntry` (`retail/clear-form.tsx`), which shows nothing until an answer is unsure, and then the same words and a way to a
+     new entry that asks first: an advance and its repayment, an expense, a banking, savings, a withdrawal, goods taken back or
+     received against an order, the void of a purchase, and in lending every payment out, payment link, waiver, renewal, reversal,
+     write-off, closing and investment form. `kept-draft-guard.test.ts` fails a new one that says nothing. What the form filled in by
+     itself (the amount to bank, what is still to come on an order) is kept as it was sent, so sending again is the same entry.
+     A repayment can be sent again also when it already took its advance off the list. Forms that act once on one record and keep
+     nothing when they are closed (a void, a deletion, a delivery, a stock move received) are left as they are: the server
+     refuses the second one.
+   - *A banking kept on the phone is still in the cash to bank (issue #1575).* While one of this shop waits, did not go through, or
+     was sent after the figures were read, Add banking fills in no amount and names it with its amount and day. Another
+     banking can still be typed and saved. A banking that is sent has the figures read again, as a payment does.
 
 ## Consequences
 

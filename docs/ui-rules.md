@@ -811,3 +811,11 @@ back to what opened it.
     anything else, and name the write and its record in `meta.what`, such as 'The payment to Test Supplier 01', with its Idempotency-Key in
     `meta.key`, so a late failure is told in a notice that stays until it is closed. A write by hand uses `useStillHere`, `failureTeller` and
     `useSayDone`. `busy-guard.test.ts` fails a write that names nothing; `late-answers.dom.test.tsx` fails a form that goes on without asking.
+
+## An entry that may already be saved (issues #1571 and #1576)
+
+73. A form that keeps its draft with its key says when what it sent may already be saved, and offers a new entry, which asks first (ADR-152
+    decision 7). With a Clear button that is `ClearForm`; with a Cancel, `MaybeSaved`; with neither, `UnsureEntry` right under the error, which
+    shows nothing until it is needed. All three are in `areas/staff/retail/clear-form.tsx`; never write the words again.
+    `kept-draft-guard.test.ts` fails a form that has none. An amount the form fills in by itself leaves out nothing that waits on the
+    phone: when it cannot know, it fills in nothing and says why, as Add banking does (issue #1575).

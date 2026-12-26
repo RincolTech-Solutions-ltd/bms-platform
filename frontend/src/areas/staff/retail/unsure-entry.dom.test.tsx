@@ -249,6 +249,30 @@ describe('Add banking sent again', () => {
   });
 });
 
+describe('Goods received against an order', () => {
+  it('sends again exactly what it sent, also when less is still to come since', async () => {
+    let received = '0.000';
+    const { kept, write } = keyedServer<object>(() => ({ id: 'g1', lines: [] }));
+    const createGoodsReceipt = vi.fn(write);
+    Object.assign(retail, {
+      createGoodsReceipt,
+      getPurchaseOrder: async () => ({ id: 'o1', order_no: 'PO-000001', status: 'partly_received', branch_id: BRANCH, supplier_id: 's1', lines: [{ id: 'ol1', line_no: 1, product_id: 'p1', code: 'P1', description: 'Test item', unit: 'pc', qty: '5.000', received_qty: received, unit_cost_minor: 100 }] }),
+    });
+    const page = () => show(<ReceiveAgainstOrderPage />, '/staff/retail/purchase-orders/$orderId/receive', '/staff/retail/purchase-orders/o1/receive');
+    page();
+    fireEvent.click(await screen.findByRole('button', { name: /^(Save|Record|Receive)/ }, wait));
+    await screen.findByText(WRONG);
+    cleanup();
+    received = '3.000';
+    page();
+    await screen.findByTestId('maybe-saved', undefined, wait);
+    press(/^(Save|Record|Receive)/);
+    await waitFor(() => expect(createGoodsReceipt).toHaveBeenCalledTimes(2));
+    expect(createGoodsReceipt.mock.calls[1]).toEqual(createGoodsReceipt.mock.calls[0]);
+    expect(kept.size).toBe(1);
+  });
+});
+
 describe('Add savings', () => {
   it('starts a new entry under a new key for another day, once the day on screen is recorded', async () => {
     const name = `savings:${ME}:${BRANCH}`;
