@@ -153,10 +153,12 @@ In this order, so no release is stranded between the pointer job (main's keys) a
 
 1. `sudo systemctl disable --now bms-signer` on the server.
 2. Remove `deploy/cosign.d/backup.pub` from main in a pull request and merge it. From then on the pointer job and promote
-   no longer accept the backup key; production drops it at its next deploy.
+   no longer accept the backup key, and production drops it at its next deploy, whatever tag that deploys: both read the
+   keys of main's HEAD (`deploy/main-keys.sh`), never the tag's, so releasing an older tag does not re-trust the key.
 3. Then delete `/opt/bms/cosign.d/backup.pub` on the staging host.
 4. Delete `/home/bmssigner/keys/cosign.key`.
 
-The Mac keeps signing. If the key is compromised, do step 3 at once as well: a release only the backup signed then fails
-closed on the host, which is the safe failure. To rotate instead, generate a new pair as above and replace the two
+The Mac keeps signing. If the key is compromised, do step 3 at once as well, and if no production deploy is due soon,
+delete `/opt/bms/cosign.d/backup.pub` on production by hand too (no later deploy puts it back): a release only the backup
+signed then fails closed, which is the safe failure. To rotate instead, generate a new pair as above and replace the two
 public copies in the order of "Trust the new key, then start".

@@ -204,7 +204,8 @@ Then:
    Owned by `bms`, like `cosign.pub`; the puller only reads it. Revoking the backup key is removing
    `deploy/cosign.d/backup.pub` from main FIRST, then deleting that file here; revoking the Mac key is the same with
    `deploy/cosign.pub` and `/opt/bms/cosign.pub`, while the backup keeps deploys going. Production needs no step by hand:
-   the deploy job copies the tagged commit's `deploy/cosign.pub` and `deploy/cosign.d/` to `/opt/bms` every time. With neither file the puller refuses every release, as before. The first release that carries
+   the deploy job copies main's HEAD `deploy/cosign.pub` and `deploy/cosign.d/*.pub` (never the tag's) to `/opt/bms`
+   every time, so an older tag never brings back a key removed from main. With neither file the puller refuses every release, as before. The first release that carries
    issue #1580 must still be signed by the Mac, because the host's live `pull-staging.sh` only learns `cosign.d/` from
    that release.
 

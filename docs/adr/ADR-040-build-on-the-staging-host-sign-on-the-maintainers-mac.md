@@ -216,13 +216,18 @@ the other.
    `cosign.pub` plus every non-empty `cosign.d/*.pub` whose name matches `^[A-Za-z0-9._-]+\.pub$` (any other name is
    ignored). In the repository the public halves are `deploy/cosign.pub` (the Mac) and `deploy/cosign.d/backup.pub` (the
    backup). Every verifier reads that same set, and a digest passes when any one key verifies it:
-   - the `staging-pointer` job and the `promote` job, from the checked-out `deploy/` (promote now verifies all three
-     digests before it retags, so a release production would refuse is never tagged);
+   - the `staging-pointer` job and the `promote` job, from `deploy/` on main's HEAD, fetched by `deploy/main-keys.sh`,
+     never from the checked-out (for promote: tagged) commit (promote verifies all three digests before it retags, so a
+     release production would refuse is never tagged);
    - the staging host, from `/opt/bms/cosign.pub` and `/opt/bms/cosign.d/` (installed by hand, never from a release);
    - production, from `/opt/bms/cosign.pub` and `/opt/bms/cosign.d/`, which the `ssh-deploy` action replaces on every
-     deploy with the tagged commit's `deploy/cosign.pub` and `deploy/cosign.d/` (the old `cosign.d/*.pub` are removed
-     first, so a key removed from git stops being trusted at the next production deploy).
-   With no key at all, every verifier refuses every release (fail closed).
+     deploy with main's HEAD `deploy/cosign.pub` and `deploy/cosign.d/*.pub` (again `deploy/main-keys.sh`, never the
+     tag's files; the host's old `cosign.pub` and `cosign.d/*.pub` are removed first). So a key removed from main stops
+     being trusted at the next production deploy, and releasing an older tag whose commit still holds the key does not
+     bring it back.
+   `deploy/main-keys.sh` takes only a regular file (never a link or a sub-folder) with a non-empty body and a name that
+   matches the pattern above. With no key at all, every verifier refuses every release (fail closed): with no key on
+   main, promote retags nothing and `ssh-deploy` ships nothing.
 3. **Every check of decision 5 stands, for both signers.** `main` only, a merged pull request, the revision and the labels
    on both platforms, the build on a trusted runner, the digest from the job's own log, cosign exactly v2.4.1. Each signer
    also checks that its own key's public half equals its trusted file on main (`BMS_SIGNER_TRUSTED_PUB`:
@@ -248,10 +253,11 @@ the other.
 6. **Each key is added and revoked on its own, in an order that never strands a release.** Adding: install the public
    key on the staging host first, then merge it into `deploy/` on main, then start the signer. Revoking: stop the
    signer, remove the key from main first (so the pointer job stops accepting it), then delete it on the staging host;
-   production drops it at its next deploy. The backup's files are `deploy/cosign.d/backup.pub` and
-   `/opt/bms/cosign.d/backup.pub`; the Mac's are `deploy/cosign.pub` and `/opt/bms/cosign.pub`. The other signer keeps
-   deploys going. For a compromised key, delete it on the hosts at once anyway: the cost is that a release only that key
-   signed fails closed.
+   promote stops accepting it at once and production drops it at its next deploy, of any tag. The backup's files are
+   `deploy/cosign.d/backup.pub` and `/opt/bms/cosign.d/backup.pub`; the Mac's are `deploy/cosign.pub` and
+   `/opt/bms/cosign.pub`. The other signer keeps deploys going. For a compromised key, also delete it on the staging host
+   at once, and on production by hand if a deploy is not due soon; the next production deploy cannot put it back, because
+   production's keys come from main. The cost is that a release only that key signed fails closed.
 
 **Consequences.** Better: a deploy no longer waits for the Mac; the server is on around the clock. The two keys are
 independent, so the loss of either is a one-file revocation, not a rotation of both. Worse, and accepted: a second machine
@@ -265,6 +271,12 @@ replaced only after a good deploy.
 **Review of PR #1581.** An independent security review found that production trusted only `deploy/cosign.pub` while the
 signers counted any trusted key as "already signed", so a backup-only release could never reach production; and that the
 signers' notion of "trusted" (main's keys) could differ from the staging host's. Decisions 2, 4 and 6 above are the fixes.
+The re-review found that promote and `ssh-deploy` took the key set from the tagged commit, so releasing an older tag
+re-trusted a key revoked on main since (a compromised key signs a re-pointed `sha-` tag of that older commit, promote
+verifies it with the old commit's keys, production reinstalls the key). Both now read main's HEAD (decision 2). The limit:
+the workflow and the action themselves run from the tagged commit, so a tag of a commit older than this change still
+uses that commit's own key set. That reaches only `deploy/cosign.pub` (the Mac key), because `deploy/cosign.d/` is
+introduced by this change; if the Mac key is ever revoked, do not release a tag of a commit older than this change.
 
 **Runbooks.** `docs/runbooks/deploy-signer.md` ("Backup signer": install, key generation on the server, the gh token,
 check, revoke) and `docs/runbooks/provision-host.md` section 8.1a (installing the second public key in `/opt/bms/cosign.d/`).

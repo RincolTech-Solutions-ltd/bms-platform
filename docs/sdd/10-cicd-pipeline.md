@@ -36,7 +36,7 @@ branch --PR--> ci.yml (self-hosted hillary-pi): backend mvn verify in 4 shards |
  tag  --> deploy.yml (NOT YET: the runner group admits only refs/heads/main, so a release tag leaves `meta` queued
             until a group entry for the tag exists, deferred with the production VM, ADR-040)
             meta:     checks vX.Y.Z format and that the commit is on main
-            promote:  verify the three signatures (deploy/cosign.pub or deploy/cosign.d/*.pub), then retag sha-<7>
+            promote:  verify the three signatures (main's deploy/cosign.pub or deploy/cosign.d/*.pub), then retag sha-<7>
                       as vX.Y.Z (no rebuild; already signed)
             production: environment `production` (dev lead approves) -> ssh -> deploy.sh vX.Y.Z
 ```
@@ -201,8 +201,8 @@ manual one in `docs/runbooks/sms-setup.md`.
   generated there and read from mode-600 files (`BMS_SIGNER_KEY_FILE`, `BMS_SIGNER_PASSWORD_FILE`); its key must equal
   `deploy/cosign.d/backup.pub` on main. It waits two minutes after the build; each signer skips a digest only when its own key
   already signed it, so the Mac also signs what the backup signed. `staging-pointer` and `promote` accept a signature by
-  `deploy/cosign.pub` or any `deploy/cosign.d/*.pub` (an absent or empty file, or a name outside `[A-Za-z0-9._-]+.pub`, is
-  skipped), the same set the staging host and production trust, so the pointer stays put only when both signers are off,
+  `deploy/cosign.pub` or any `deploy/cosign.d/*.pub` of main's HEAD, read by `deploy/main-keys.sh` (an absent or empty file, a
+  link, or a name outside `[A-Za-z0-9._-]+.pub`, is skipped), the same set the staging host and production trust, so the pointer stays put only when both signers are off,
   and `promote` retags nothing that production would refuse.
 - Only `build`, `staging-pointer` and `promote` have `packages: write`, and only on `bms-deploy-laptop`
   (ADR-040): the CI runners (`ci.yml` and the guards, on `CI_RUNS_ON`) never hold this permission or a
@@ -268,15 +268,18 @@ Actions run shows the pointer move; staging's own result is in `state/history.lo
    pilot go-live; `PROCESS.md` section 7).
 3. `meta` refuses a tag that is not `vMAJOR.MINOR.PATCH` or whose commit is not on `main`.
 4. `promote` checks that all three `sha-<7>` images exist and that each digest verifies with `deploy/cosign.pub` or
-   a `deploy/cosign.d/*.pub` of the tagged commit (the set production trusts; none: nothing is retagged), then retags them `vX.Y.Z` with
+   a `deploy/cosign.d/*.pub` of main's HEAD, never of the tagged commit (`deploy/main-keys.sh`; the set production trusts;
+   none: nothing is retagged), then retags them `vX.Y.Z` with
    `docker buildx imagetools create`. Nothing is rebuilt.
 5. `deploy-production` waits for the dev lead's approval (the `production` environment's required
    reviewer), then deploys `vX.Y.Z` in the concurrency group `deploy-production`, skipping with a
    notice while `PROD_HOST` or `PROD_SSH_KEY` is unset. The composite action
    `.github/actions/ssh-deploy` writes the SSH key to a file only the runner user can read, pins
    the host key from `PROD_SSH_KNOWN_HOSTS`, copies `deploy/compose.yml`, the scripts, `postgres/`,
-   `sql/`, `deploy/cosign.pub` and `deploy/cosign.d/` (from this run's own checkout of the reviewed commit; the host's
-   old `cosign.d/*.pub` are removed first, so a key removed from git stops being trusted) to
+   `sql/` (from this run's own checkout of the reviewed commit) and main's HEAD `deploy/cosign.pub` and
+   `deploy/cosign.d/*.pub` (`deploy/main-keys.sh`, never the tag's; the host's old `cosign.pub` and `cosign.d/*.pub` are
+   removed first, so a key removed from main stops being trusted, also when an older tag is released; no key on main:
+   nothing is shipped) to
    `/opt/bms`, logs the host in to GHCR with the workflow's `GITHUB_TOKEN` over SSH standard input,
    runs `/opt/bms/deploy.sh vX.Y.Z`, logs out and deletes the key file. `deploy.sh` verifies the
    same cosign signatures as the staging puller (section 10.7) before switching anything. The

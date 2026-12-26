@@ -566,8 +566,9 @@ logs JSON (ECS format) with the request id on every line in the `server` profile
                           provisioned once by hand, never replaced by a release
   cosign.d/*.pub         more trusted keys, each enough on its own: backup.pub is the backup signer's,
                           committed at deploy/cosign.d/backup.pub (ADR-040 amendment 2026-12-26); deleting
-                          a file revokes that key. Staging: by hand. Production: replaced from the tag's
-                          deploy/cosign.d/ on every deploy. A name outside [A-Za-z0-9._-]+.pub is ignored
+                          a file revokes that key. Staging: by hand. Production: replaced, with cosign.pub,
+                          from main's HEAD (never the tag's) on every deploy (deploy/main-keys.sh). A name
+                          outside [A-Za-z0-9._-]+.pub, or a link, is ignored
   systemd/               the unit files, for reference; installed by hand, or by cloud-init on a host
                           built by infra/production (section 9.3.1)
   postgres/initdb/       copied from deploy/ on every deploy. Production: the restore drill reads its init scripts here.
