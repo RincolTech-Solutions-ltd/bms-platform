@@ -2,7 +2,7 @@ import { HowPaid } from '../../app/ui/HowPaid';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { PageTitle } from '../../app/ui/PageFrame';
 import { createLazyRoute, Link, useParams } from '@tanstack/react-router';
-import { type FormEvent, useMemo, useRef, useState } from 'react';
+import { type FormEvent, useMemo, useState } from 'react';
 import { BusyButton } from '../../app/ui/BusyButton';
 import {
   type Business,
@@ -62,6 +62,9 @@ import { DateField } from '../../app/ui/DateField';
 import { AddonSection } from './addon';
 import { useBusinessToday } from '../../app/ui/useBusinessToday';
 import { RETAIL_ZONE } from '../../api/business-day';
+import { keyMayBeRecorded } from '../../api/sent-keys';
+import { MaybeSaved } from '../staff/retail/clear-form';
+import { usePersistedDraft } from '../staff/retail/idempotency';
 
 // The Business page (issue #407): one tenant's details and owner, its modules, its subscription (status, plan, free month and paid
 // until), suspend and resume with a reason, a payment received, the owner's sign-in rescue (a one-time reset link, or a lost
@@ -294,9 +297,12 @@ type Open =
   | { kind: 'payment'; reviewing: boolean }
   | { kind: 'rescue'; admin: TenantAdmin; what: 'sign-in' | 'two-step' | 'owner' | 'invite' };
 
-function newKey(): string {
-  return typeof crypto !== 'undefined' && 'randomUUID' in crypto ? `pay-${crypto.randomUUID()}` : `pay-${Date.now()}-${Math.random()}`;
-}
+/** A payment as it is typed, with what the operator confirmed and why, so that it can be sent again as it was. */
+interface PaymentDraft { form: PaymentForm | null; reason: string; unusual: string | null; confirmUnusual: boolean }
+const NO_PAYMENT: PaymentDraft = { form: null, reason: '', unusual: null, confirmUnusual: false };
+
+/** The server's own words name a key; these say what to do. */
+const PAYMENT_CHANGED = 'A payment was already recorded from this form with other details. Look under Payments before you record another.';
 
 export function BusinessScreen({ tenantId }: { tenantId: string }) {
   const client = useQueryClient();
@@ -310,30 +316,23 @@ export function BusinessScreen({ tenantId }: { tenantId: string }) {
   const [statusPick, setStatusPick] = useState<SubscriptionStatus>('active');
   const [datePick, setDatePick] = useState('');
   const [clearDate, setClearDate] = useState(false);
-  const [unusual, setUnusual] = useState<string | null>(null);
-  const [confirmUnusual, setConfirmUnusual] = useState(false);
   const [modules, setModules] = useState<string[] | null>(null);
-  const [payment, setPayment] = useState<PaymentForm | null>(null);
   const [problems, setProblems] = useState<Problems>({});
   const [code, setCode] = useState('');
   const [rescueReason, setRescueReason] = useState('');
   const [link, setLink] = useState<string | null>(null);
   // An invitation link lasts 72 hours, a reset link one hour (ADR-062, ADR-042).
   const [linkIsInvitation, setLinkIsInvitation] = useState(false);
-  const key = useRef<string>(newKey());
+  // Issue #1573: one Idempotency-Key for one payment, kept in the tab with what was typed. The server takes the same payment under another
+  // key as a second one, so the key goes only once the payment is recorded or cannot have been.
+  const paid = usePersistedDraft<PaymentDraft>(`platform-payment:${tenantId}`, NO_PAYMENT);
+  const { form: payment, unusual, confirmUnusual } = paid.draft;
+  const paymentKey = `pay-${paid.key}`;
+  const maybeRecorded = !busy && keyMayBeRecorded(paymentKey);
   const today = useBusinessToday(RETAIL_ZONE);
 
-  /**
-   * A change to the payment form is a new request, so it gets a new Idempotency-Key. Ticking or unticking the box that
-   * confirms an unusual amount keeps the key: the business and the amount are the same, so a resend after a lost answer is
-   * answered from the first and never recorded twice.
-   */
-  function changePayment(next: PaymentForm) {
-    key.current = newKey();
-    setUnusual(null);
-    setConfirmUnusual(false);
-    setPayment(next);
-  }
+  /** A change keeps the key: the server refuses a recorded payment sent again with other details, and never adds a second one. */
+  const changePayment = (form: PaymentForm) => paid.setDraft((d) => ({ ...d, form, unusual: null, confirmUnusual: false }));
 
   const detail = query.data;
   const b: Business = detail?.tenant ?? {};
@@ -397,11 +396,21 @@ export function BusinessScreen({ tenantId }: { tenantId: string }) {
     }
   }
 
-  function startPayment() {
+  function newPayment() {
+    paid.discard();
     changePayment(paymentFormFor(withAddon(detail?.plan_price, detail?.ai_addon), today));
+  }
+
+  function startPayment() {
+    if (!payment || !maybeRecorded) newPayment();
     setProblems({});
     setDone(null);
     setOpen({ kind: 'payment', reviewing: false });
+  }
+
+  function closePayment() {
+    if (!maybeRecorded) paid.discard();
+    close();
   }
 
   function reviewPayment(e: FormEvent) {
@@ -415,9 +424,10 @@ export function BusinessScreen({ tenantId }: { tenantId: string }) {
   function sendPayment(reason: string) {
     if (!payment) return;
     const amount = parseMinor(payment.amount, b.currency ?? 'UGX') ?? 0;
+    paid.setDraft((d) => ({ ...d, reason }));
     void run(
       () =>
-        recordPayment(tenantId, key.current, {
+        recordPayment(tenantId, paymentKey, {
           amount_minor: amount,
           method: payment.method,
           reference: payment.reference.trim() || undefined,
@@ -426,9 +436,12 @@ export function BusinessScreen({ tenantId }: { tenantId: string }) {
           note: payment.note.trim() || undefined,
           reason,
           confirm_unusual_amount: confirmUnusual || undefined,
-        }).catch((err: unknown) => {
-          if (err instanceof OperatorError && err.code === 'payment_amount_unusual') setUnusual(err.message);
-          throw err;
+        }).then(paid.discard, (err: unknown) => {
+          const code = err instanceof OperatorError ? err.code : undefined;
+          if (code === 'payment_amount_unusual') paid.setDraft((d) => ({ ...d, unusual: errorText(err) }));
+          // It may be recorded: the list of payments on this page is read again and shows it.
+          else void client.invalidateQueries({ queryKey: ['business', tenantId] });
+          throw code === 'idempotency_key_reused' ? new OperatorError(PAYMENT_CHANGED, code) : err;
         }),
       'The payment is recorded.',
     );
@@ -575,6 +588,9 @@ export function BusinessScreen({ tenantId }: { tenantId: string }) {
               )}
             </div>
 
+            {open.kind === 'payment' && payment && maybeRecorded && (
+              <MaybeSaved className="btn-ghost" onClear={() => { newPayment(); setError(null); setOpen({ kind: 'payment', reviewing: false }); }}>This is a new payment</MaybeSaved>
+            )}
             {open.kind === 'payment' && payment && !open.reviewing && (
               <PaymentFormView
                 business={b}
@@ -582,7 +598,7 @@ export function BusinessScreen({ tenantId }: { tenantId: string }) {
                 problems={problems}
                 onChange={changePayment}
                 onReview={reviewPayment}
-                onCancel={close}
+                onCancel={closePayment}
                 expected={(months) => expectedAmount(withAddon(detail.plan_price, detail.ai_addon), months)}
               />
             )}
@@ -591,6 +607,7 @@ export function BusinessScreen({ tenantId }: { tenantId: string }) {
                 id="pay-confirm"
                 sentence={paymentSentence(b, payment, today)}
                 confirm="Yes, record it"
+                reason={paid.draft.reason}
                 busy={busy}
                 error={error}
                 onConfirm={sendPayment}
@@ -601,7 +618,7 @@ export function BusinessScreen({ tenantId }: { tenantId: string }) {
                     <input
                       type="checkbox"
                       checked={confirmUnusual}
-                      onChange={(e) => setConfirmUnusual(e.target.checked)}
+                      onChange={(e) => paid.setDraft((d) => ({ ...d, confirmUnusual: e.target.checked }))}
                     />
                     I checked it: this amount is right
                   </label>
@@ -886,7 +903,8 @@ export function BusinessScreen({ tenantId }: { tenantId: string }) {
 
 function BusinessRoute() {
   const { tenantId } = useParams({ from: '/platform/businesses/$tenantId' });
-  return <BusinessScreen tenantId={tenantId} />;
+  // One form is one business's payment: another business is another screen.
+  return <BusinessScreen key={tenantId} tenantId={tenantId} />;
 }
 
 export const Route = createLazyRoute('/platform/businesses/$tenantId')({ component: BusinessRoute });
