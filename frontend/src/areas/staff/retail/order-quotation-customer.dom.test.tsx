@@ -76,7 +76,8 @@ describe.each([
     draw(me, <OrderForm branchId={branchId} onSaved={() => undefined} />);
     if (mayAdd) {
       const select = (await screen.findByLabelText(/^Customer from the list/)) as HTMLSelectElement;
-      expect([...select.options].map((o) => o.text)).toEqual(['Not on the list', '+ Add a customer']);
+      // Issue #1584: until the list is read the field says it is loading.
+      await waitFor(() => expect([...select.options].map((o) => o.text)).toEqual(['Not on the list', '+ Add a customer']));
       expect(select.getAttribute('aria-required')).toBeNull();
     } else {
       await waitFor(() => expect(screen.queryByLabelText(/^Customer from the list/)).toBeNull());
@@ -98,7 +99,8 @@ describe.each([
     draw(me, <QuotationForm branchId={branchId} onSaved={() => undefined} />);
     if (mayAdd) {
       const select = (await screen.findByLabelText(/^Customer from the list/)) as HTMLSelectElement;
-      expect([...select.options].map((o) => o.text)).toEqual(['Not on the list: type their name', '+ Add a customer']);
+      // Issue #1584: until the list is read the field says it is loading.
+      await waitFor(() => expect([...select.options].map((o) => o.text)).toEqual(['Not on the list: type their name', '+ Add a customer']));
     } else {
       await waitFor(() => expect(screen.queryByLabelText(/^Customer from the list/)).toBeNull());
     }

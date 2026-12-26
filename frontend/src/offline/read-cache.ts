@@ -80,8 +80,9 @@ export function keptFrom(now: number): string {
 export function keptForReading(key: QueryKey): boolean {
   const [area, part, third] = key;
   if (area === 'retail') {
-    // Items and its category chips (issue #1055, ADR-152): an item's price is changed offline from its row.
-    const catalogue = part === 'catalogue' && (third === 'buyers' || third === 'products' || third === 'categories');
+    // Items and its category chips (issue #1055, ADR-152): an item's price is changed offline from its row. The units too (issue
+    // #1584): every form that adds an item asks for one, and a list not kept was empty on the next start with no internet.
+    const catalogue = part === 'catalogue' && (third === 'buyers' || third === 'products' || third === 'categories' || third === 'units');
     // The orders board is the open orders count on Home for a session that cannot read the Home summary.
     return typeof part === 'string' && (RETAIL_READS.has(part) || (part === 'orders' && third === 'board') || catalogue);
   }
