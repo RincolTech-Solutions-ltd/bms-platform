@@ -4,6 +4,7 @@ import { createLazyRoute, useNavigate } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 import { RETAIL_CURRENCY, businessToday, retail, type SupplierBillMatch } from '../../../api/retail';
 import { useStaff } from '../context';
+import { ClearForm } from './clear-form';
 import { usePersistedDraft } from './idempotency';
 import { MIN_REASON } from './account-state';
 import {
@@ -215,7 +216,7 @@ export function SupplierBillNewPage() {
         onChange={(f) => setDraft(() => f)}
         onSubmit={() => save.mutate()}
       />
-      {ticked(form).length > 0 && !save.isPending && <button type="button" className="btn-ghost" onClick={() => { discard(); save.reset(); }}>Clear this form</button>}
+      {ticked(form).length > 0 && <ClearForm className="btn-ghost" save={save} formKey={key} onClear={() => { discard(); save.reset(); }} />}
     </Gate>
   );
 }

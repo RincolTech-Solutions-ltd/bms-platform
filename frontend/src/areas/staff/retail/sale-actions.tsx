@@ -6,6 +6,7 @@ import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { useStaff } from '../context';
 import { draftInProgress, usePersistedDraft, withChoices } from './idempotency';
+import { MaybeSaved } from './clear-form';
 import { keptOnSale } from './kept-payments';
 import { PaymentFields } from './payment-fields';
 import { CREDIT_WRITE_OFF, SALE_VOID, holdsAt } from './permissions';
@@ -15,7 +16,7 @@ import {
   WRITE_OFF_CHECKER, WRITE_OFF_PENDING, canWriteOff, writeOffAlreadyPending, writeOffFailureWords, writeOffMovedOn, writeOffReasonOf, writeOffAmount, writeOffWarning, writeOffWords, } from './sale-actions-state';
 import { Problem, Success, WaitingForApproval, buttonAmount, money } from './ui';
 import { useChangeReasons } from './change-reasons';
-import { KeptOnPhone, NotSaved, OfflineFormNote, SentNotRead, isKept, refusedForCertain, useEntrySave, useKeptShown } from '../../../offline/keep-entry';
+import { KeptOnPhone, OfflineFormNote, SentNotRead, isKept, mayForget, useEntrySave, useKeptShown } from '../../../offline/keep-entry';
 import { useOutbox } from '../../../offline/offline-context';
 import { keptWords } from '../../../offline/entries';
 import { keptEntries, notInRead, type Read } from '../../../offline/kept-money';
@@ -118,8 +119,10 @@ export function PayPanel({ sale, full, bar = false, onDone, onPaid = onDone, onF
       onPaid(result.sale_balance_minor);
     },
     onError: (error) => {
-      if (refusedForCertain(error)) setDraft((d) => ({ ...d, tried: undefined }));
-      if (saleMovedOn(error) || keyReused(error)) void queryClient.invalidateQueries({ queryKey: ['retail'] });
+      const settled = mayForget(error, key);
+      if (settled) setDraft((d) => ({ ...d, tried: undefined }));
+      // It may be recorded: the sale is read again, so what it says it owes is what the server holds.
+      if (!settled || saleMovedOn(error) || keyReused(error)) void queryClient.invalidateQueries({ queryKey: ['retail'] });
       if (keyReused(error)) discard();
     },
     onSettled: () => { sending.current = false; },
@@ -130,11 +133,13 @@ export function PayPanel({ sale, full, bar = false, onDone, onPaid = onDone, onF
           : `${result.payment?.amount_minor !== undefined ? `Payment of ${money(result.payment.amount_minor)}` : 'Payment'} recorded${sale.sale_no ? ` on sale ${sale.sale_no}` : ''}`,
     },
   });
+  const settled = !draft.tried && mayForget(send.error, key);
   // An amount that was typed is never changed here, whatever the balance does: one above it is refused in words (`payProblem`).
   if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={() => { entries.another(); onPaid(); }} newLabel="Done" />;
   return (
     <>
     {entries.offlineMode && <OfflineFormNote what="payment" />}
+    {!send.isPending && !settled && <MaybeSaved className="btn-ghost" onClear={() => { discard(); send.reset(); }}>This is a new payment</MaybeSaved>}
     <PayFormView
       sale={sale}
       today={today}
@@ -151,8 +156,8 @@ export function PayPanel({ sale, full, bar = false, onDone, onPaid = onDone, onF
         send.mutate();
       }}
       onCancel={() => {
-        // Keep the draft only when a request went out and its answer may have been lost (the same key then makes the retry safe).
-        if (!(send.error && !(send.error instanceof RetailError || send.error instanceof NotSaved))) discard();
+        // Kept while a payment that was sent may be recorded: the same key then makes the next try safe (issue #1571).
+        if (settled) discard();
         onDone();
       }}
     />
@@ -346,7 +351,7 @@ export function WriteOffSaleAction({ sale }: { sale: Sale }) {
         setOpen(false);
         setPending(true);
       }
-      if (writeOffMovedOn(error)) void queryClient.invalidateQueries({ queryKey: ['retail'] });
+      if (!mayForget(error, key) || writeOffMovedOn(error)) void queryClient.invalidateQueries({ queryKey: ['retail'] });
     },
     onSettled: () => { sending.current = false; },
   });
@@ -355,7 +360,10 @@ export function WriteOffSaleAction({ sale }: { sale: Sale }) {
   if (pending) return <p className="hint" data-testid="write-off-pending">{WRITE_OFF_PENDING}</p>;
   if (!canWriteOff(sale)) return null;
   if (!open) return <OnlineOnly what="Writing off a debt"><p><button type="button" className="btn-sm" onClick={() => { send.reset(); setOpen(true); }}>Write off</button></p></OnlineOnly>;
+  const settled = mayForget(send.error, key);
   return (
+    <>
+    {!send.isPending && !settled && <MaybeSaved className="btn-ghost" onClear={() => { discard(); send.reset(); }} />}
     <WriteOffFormView
       owed={writeOffAmount(sale)}
       fee={sale.delivery_fee_owed_minor ?? 0}
@@ -368,7 +376,8 @@ export function WriteOffSaleAction({ sale }: { sale: Sale }) {
         sending.current = true;
         send.mutate(reason);
       }}
-      onCancel={() => { discard(); setOpen(false); }}
+      onCancel={() => { if (settled) discard(); setOpen(false); }}
     />
+    </>
   );
 }

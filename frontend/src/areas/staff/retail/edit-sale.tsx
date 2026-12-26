@@ -10,6 +10,8 @@ import { useStaff } from '../context';
 import {
   EDIT_ALLOWED, EDIT_REFUSED, blankEdit, buildEditRequest, editBlocked, editFailureWords, editMovedOn, editProblem, editedWords, floorCheckLines, lineTotal, newTotal, type EditForm,
 } from './edit-sale-state';
+import { mayForget } from '../../../offline/keep-entry';
+import { MaybeSaved } from './clear-form';
 import { usePersistedDraft } from './idempotency';
 import { PRICE_BELOW_COST, SALE_VOID, holdsAt } from './permissions';
 import { PRICE_FLOOR_BAND_CONFIRM, PRICE_FLOOR_CONFIRM, PRICE_FLOOR_MESSAGE, PRICE_FLOOR_UNKNOWN_MESSAGE, useFloorChecks } from './price-floor-state';
@@ -159,7 +161,7 @@ export function EditSaleAction({ sale }: { sale: Sale }) {
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
     },
     onError: (error) => {
-      if (editMovedOn(error)) void queryClient.invalidateQueries({ queryKey: ['retail'] });
+      if (!mayForget(error, key) || editMovedOn(error)) void queryClient.invalidateQueries({ queryKey: ['retail'] });
     },
     onSettled: () => { sending.current = false; },
     meta: { success: (made: Sale) => editedWords(sale.sale_no, made.sale_no) },
@@ -168,7 +170,10 @@ export function EditSaleAction({ sale }: { sale: Sale }) {
   const blocked = editBlocked(sale);
   if (blocked) return <p className="hint" data-testid="edit-blocked">{blocked}</p>;
   if (!open) return <OnlineOnly what="Editing a sale"><p><button type="button" className="btn-sm" onClick={() => { send.reset(); setOpen(true); }}>Edit this sale</button></p></OnlineOnly>;
+  const settled = mayForget(send.error, key);
   return (
+    <>
+    {!send.isPending && !settled && <MaybeSaved className="btn-ghost" onClear={() => { discard(); send.reset(); }} />}
     <EditSaleFormView
       sale={sale}
       form={draft}
@@ -187,7 +192,8 @@ export function EditSaleAction({ sale }: { sale: Sale }) {
         sending.current = true;
         send.mutate();
       }}
-      onCancel={() => { discard(); setOpen(false); }}
+      onCancel={() => { if (settled) discard(); setOpen(false); }}
     />
+    </>
   );
 }

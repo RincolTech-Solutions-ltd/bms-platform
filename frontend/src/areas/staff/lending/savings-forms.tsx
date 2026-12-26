@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { PAYMENT_METHODS, type PaymentMethod } from '../../../api/lending';
 import { savings, type SavingsAccount, type SavingsTransaction } from '../../../api/savings';
 import { useStaff } from '../context';
+import { ClearForm } from '../retail/clear-form';
 import { usePersistedDraft } from '../retail/idempotency';
 import { Problem } from '../retail/ui';
 import { methodWords, money, parseAmount } from './loan-state';
@@ -155,7 +156,7 @@ export function MoneyForm({ account, kind, onDone }: { account: SavingsAccount; 
         </button>
       </ActionBar>
       {draft.amount !== '' && (
-        <button type="button" className="btn-block" onClick={() => { discard(); save.reset(); }}>Clear this form</button>
+        <ClearForm className="btn-block" save={save} formKey={key} onClear={() => { discard(); save.reset(); }} />
       )}
     </form>
   );

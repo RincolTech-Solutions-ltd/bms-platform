@@ -9,6 +9,8 @@ import {
   CREDIT_KINDS, blankCredit, buildCreditRequest, canCredit, creditLineProblem, creditLinesFrom, creditProblem, creditTotal, leftMinor, leftQtyMilli, lineCredit, lineUsed, usedLines,
   type CreditForm, type CreditLineForm,
 } from './credits-state';
+import { mayForget } from '../../../offline/keep-entry';
+import { ClearForm } from './clear-form';
 import { usePersistedDraft } from './idempotency';
 import { useRecordAddress } from './record-address';
 import { qtyString } from './maths';
@@ -101,7 +103,8 @@ export function CreditFormView({ form, bill, loadingLines, busy, error, onChange
   error?: unknown;
   onChange: (form: CreditForm) => void;
   onSubmit: () => void;
-  onOtherInvoice: () => void;
+  /** None while this form can only be sent again or cleared. */
+  onOtherInvoice?: () => void;
 }) {
   const reasonsAsked = useChangeReasons();
   const problem = creditProblem(form, bill?.open_minor, reasonsAsked);
@@ -114,7 +117,7 @@ export function CreditFormView({ form, bill, loadingLines, busy, error, onChange
           <p>
             Credit note against <strong>{bill.bill_no}</strong> (invoice {bill.supplier_ref}) from {bill.supplier_name}. The invoice is for <Amounts>{money(bill.total_minor ?? 0)}</Amounts> and still has <strong><Amounts>{money(bill.open_minor ?? 0)}</Amounts></strong> to pay.
           </p>
-          <button type="button" className="btn-ghost" /* busy-exempt: sends nothing, only waits for the save */ disabled={busy === true} onClick={onOtherInvoice}>Choose another invoice</button>
+          {onOtherInvoice && <button type="button" className="btn-ghost" /* busy-exempt: sends nothing, only waits for the save */ disabled={busy === true} onClick={onOtherInvoice}>Choose another invoice</button>}
         </section>
       )}
       <fieldset data-tour="credit-kind">
@@ -200,6 +203,9 @@ export function SupplierCreditNewPage() {
     save.reset();
     if (wanted) goTo?.('');
   };
+  // What was sent may be saved: it stays on this invoice's page with its key, and the search opens a form of its own (issue #1571).
+  const settled = mayForget(save.error, key);
+  const leave = wanted && goTo ? () => goTo('') : undefined;
   return (
     <Gate screen="supplierCredits" title="New supplier credit note">
       <Hint>Record a credit note the supplier gave you. Use the number, the date and the total printed on it.</Hint>
@@ -216,11 +222,11 @@ export function SupplierCreditNewPage() {
             error={save.error}
             onChange={(f) => setDraft(() => f)}
             onSubmit={() => save.mutate()}
-            onOtherInvoice={startOver}
+            onOtherInvoice={save.isPending || settled ? startOver : leave}
           />
         </>
       )}
-      {billId !== '' && !save.isPending && <button type="button" className="btn-ghost" onClick={startOver}>Clear this form</button>}
+      {billId !== '' && <ClearForm className="btn-ghost" save={save} formKey={key} onClear={startOver} />}
     </Gate>
   );
 }

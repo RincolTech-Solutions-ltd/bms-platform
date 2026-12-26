@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute, useNavigate, useSearch } from '@tanstack/react-router';
 import { retail, type SupplierOpenItem } from '../../../api/retail';
 import { useStaff } from '../context';
+import { ClearForm } from './clear-form';
 import { usePersistedDraft } from './idempotency';
 import { useRecordAddress } from './record-address';
 import { PAYABLE_MANAGE, branchesWhere } from './permissions';
@@ -198,7 +199,7 @@ export function SupplierPaymentNewPage() {
         onChange={change}
         onSubmit={() => save.mutate()}
       />
-      {draft.amount !== '' && !save.isPending && <button type="button" className="btn-ghost" onClick={() => { discard(); save.reset(); }}>Clear this form</button>}
+      {draft.amount !== '' && <ClearForm className="btn-ghost" save={save} formKey={key} onClear={() => { discard(); save.reset(); }} />}
       {phone && links}
     </Gate>
   );

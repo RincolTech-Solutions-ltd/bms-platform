@@ -4,6 +4,7 @@ import { getAccessToken, refreshFailedOffline, refreshSession, subjectOf, tenant
 import { REQUEST_DEADLINE_MS, WRITE_DEADLINE_MS, noteRequestAnswered, noteRequestTimedOut, noteServerUnreachable } from '../offline/connectivity';
 import { notOurServer } from '../offline/reach';
 import { APP_UPDATING, APP_UPDATING_CHECK, APP_UPDATING_MAYBE_SAVED } from './retail-errors';
+import { markSent } from './sent-keys';
 import type { components, paths } from './schema';
 
 // The typed API client. `schema.d.ts` is generated from docs/api/openapi.json (the committed
@@ -323,7 +324,11 @@ export async function whileSending<T>(send: () => Promise<T>): Promise<T> {
 }
 for (const method of ['POST', 'PUT', 'PATCH', 'DELETE'] as const) {
   const send = api[method] as (...args: unknown[]) => Promise<unknown>;
-  (api as unknown as Record<string, unknown>)[method] = (...args: unknown[]) => whileSending(() => send(...args));
+  (api as unknown as Record<string, unknown>)[method] = (...args: unknown[]) => {
+    // Outside the resends, as `whileSending` is: the key is marked until the last answer settles it (issue #1571).
+    const key = (args[1] as { params?: { header?: Record<string, unknown> } } | undefined)?.params?.header?.['Idempotency-Key'];
+    return whileSending(() => (typeof key === 'string' ? markSent(key, () => send(...args)) : send(...args)));
+  };
 }
 
 /** The problem body of a failed call, for showing its detail (chapter 7 section 7.7). */

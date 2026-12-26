@@ -16,7 +16,7 @@ import { branchLabel } from '../../../auth/branch';
 import { Amounts } from '../../../components/Amounts';
 import { parseMinor } from '../../../components/money';
 import { SkeletonList } from '../../../components/states';
-import { KeptOnPhone, OfflineFormNote, SentNotRead, isKept, refusedForCertain, useEntrySave, useKeptShown } from '../../../offline/keep-entry';
+import { KeptOnPhone, OfflineFormNote, SentNotRead, isKept, mayForget, useEntrySave, useKeptShown } from '../../../offline/keep-entry';
 import { keptWords } from '../../../offline/entries';
 import { keptEntries, notInRead, type Read } from '../../../offline/kept-money';
 import { useOutbox } from '../../../offline/offline-context';
@@ -32,6 +32,7 @@ import {
 } from './account-state';
 import { useLeave } from './cash-ui';
 import { daysTo, dueWords } from './credit-buyers-state';
+import { MaybeSaved } from './clear-form';
 import { draftInProgress, usePersistedDraft, withChoices } from './idempotency';
 import { keptForCustomer, keptOnSale, lessKept } from './kept-payments';
 import { showDate } from './maths';
@@ -208,8 +209,10 @@ function AccountPayment({ customerId, name, open, read, nothing, onKept, onDone 
       else onDone();
     },
     onError: (error) => {
-      if (refusedForCertain(error)) setDraft((d) => ({ ...d, tried: undefined }));
-      if (paymentMovedOn(error) || keyReused(error)) void queryClient.invalidateQueries({ queryKey: ['retail'] });
+      const settled = mayForget(error, key);
+      if (settled) setDraft((d) => ({ ...d, tried: undefined }));
+      // It may be recorded: the sales are read again, so what they say is owed is what the server holds.
+      if (!settled || paymentMovedOn(error) || keyReused(error)) void queryClient.invalidateQueries({ queryKey: ['retail'] });
       if (keyReused(error)) discard();
     },
     onSettled: () => { sending.current = false; },
@@ -224,6 +227,9 @@ function AccountPayment({ customerId, name, open, read, nothing, onKept, onDone 
   return (
     <>
       {entries.offlineMode && <OfflineFormNote what="payment" />}
+      {!pay.isPending && (draft.tried !== undefined || !mayForget(pay.error, key)) && (
+        <MaybeSaved className="btn-ghost" onClear={() => { discard(); pay.reset(); }}>This is a new payment</MaybeSaved>
+      )}
       <PaymentPanel
         form={form} open={mine} branches={branches} today={today} busy={pay.isPending} error={payFailureWords(pay.error, false)} shopOf={shopOf}
         onChange={(next) => setDraft((d) => withChoices(d, form, next))}
@@ -394,7 +400,7 @@ export function CustomerPaymentScreen({ customerId }: { customerId: string }) {
           <NotHereNote {...notHere} />
           {kept > 0 && <p className="hint" data-testid="payments-waiting"><Amounts>{money(kept)}</Amounts> from this customer is saved on this phone and not sent yet. What they owe above is as last loaded.</p>}
           {sent > 0 && <SentNotRead minor={sent} />}
-          {offline && old && <p className="hint" data-testid="saved-since">Something was saved after these figures were loaded, such as a payment. They may owe less now, so check before you take more.</p>}
+          {offline && old && <p className="hint" data-testid="saved-since">These figures were loaded earlier. They may owe less now, so check before you take more.</p>}
           {accounts
             ? <AccountPayment key={customerId} customerId={customerId} name={name} open={open} read={balance} nothing={nothing} onKept={setKeptShown} onDone={leave} />
             : <SalePayment key={customerId} sales={items} read={sales} nothing={nothing} onKept={setKeptShown} onDone={leave} />}

@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect, useState, type ReactNode } from 'react';
 import { droppedConnection } from '../api/client';
-import { RetailError } from '../api/retail';
-import { IDEMPOTENCY_UNSURE_CODES } from '../api/retail-errors';
+import { APP_UPDATING } from '../api/retail-errors';
+import { keyMayBeRecorded, refusedStatus } from '../api/sent-keys';
 import { money, useBranchName } from '../areas/staff/retail/ui';
 import { ENTRY_ANSWER_MS, NoAnswer, answerWithin, lastOnline } from './connectivity';
 import { DATE_FIELDS, isKept, offlineEntry, type EntrySpec, type Kept } from './entries';
@@ -46,8 +46,21 @@ export class NotSaved extends Error {
  * a lost answer, a key still being worked on or a key sent with another body may hide a request that went through.
  */
 export function refusedForCertain(error: unknown): boolean {
-  return error instanceof NotSaved || (error instanceof RetailError && error.status >= 400 && error.status < 500
-    && !IDEMPOTENCY_UNSURE_CODES.includes(error.code ?? ''));
+  if (error instanceof NotSaved) return true;
+  // Every API error of the app carries the status and the code: a loan's and a savings account's as much as a sale's.
+  const { status, code } = (error ?? {}) as { status?: unknown; code?: string };
+  return error instanceof Error && typeof status === 'number' && refusedStatus(status, code);
+}
+
+/**
+ * Issue #1571: whether a form may throw its key away when the person clears or cancels it. Not while an entry sent under the key may be
+ * recorded, since the same entry typed again would go under a new key and be recorded twice: the last error, and what is known of
+ * the key itself, for a form opened again since. A key already used for another entry may go: the person is told so, and it saves nothing more.
+ */
+export function mayForget(error: unknown, key: string): boolean {
+  const { code } = (error ?? {}) as { code?: string };
+  const settled = !error || refusedForCertain(error) || code === 'idempotency_key_reused' || (error as Error).message === APP_UPDATING;
+  return settled && !keyMayBeRecorded(key);
 }
 
 /** The day an entry is for: the one it sends, else the one its form holds, which a repayment does not send offline nor for today. */

@@ -9,6 +9,7 @@ import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { businessToday, retail, type GoodsReceipt, type LandedCostPreview } from '../../../api/retail';
 import { SkeletonList } from '../../../components/states';
 import { useStaff } from '../context';
+import { ClearForm } from './clear-form';
 import { newIdempotencyKey, usePersistedDraft } from './idempotency';
 import { AllocationTable } from './landed-costs';
 import {
@@ -259,7 +260,7 @@ export function LandedCostNewPage() {
       ) : (
         <ReviewPanel form={draft} payee={suppliers.find((s) => s.id === draft.supplierId)?.name ?? 'the payee'} preview={preview.data} busy={save.isPending} error={preview.error ?? save.error} onBack={() => setReviewing(false)} onSave={() => save.mutate()} />
       )}
-      {!reviewing && draft.receipts.length > 0 && <button type="button" className="btn-ghost" onClick={() => { discard(); save.reset(); }}>Clear this form</button>}
+      {!reviewing && draft.receipts.length > 0 && <ClearForm className="btn-ghost" save={save} formKey={key} onClear={() => { discard(); save.reset(); }} />}
     </Gate>
   );
 }

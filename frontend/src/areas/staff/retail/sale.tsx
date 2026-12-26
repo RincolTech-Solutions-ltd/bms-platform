@@ -15,7 +15,7 @@ import { mayKeepOnPhone, offlineProblem, offlineSale } from '../../../offline/ca
 import { NoAnswer, SALE_ANSWER_MS, answerWithin } from '../../../offline/connectivity';
 import { useKeptRecords, useOffline, useOnline, useOutbox } from '../../../offline/offline-context';
 import { keptWords } from '../../../offline/entries';
-import { useRecordAdd } from '../../../offline/keep-entry';
+import { mayForget, useRecordAdd } from '../../../offline/keep-entry';
 import { OfflineNote, OfflineProductPicker, ProvisionalReceipt } from '../../../offline/offline-sale';
 import { newItemRef, type OutboxItem } from '../../../offline/outbox';
 import { newIdempotencyKey } from './idempotency';
@@ -992,7 +992,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
           <ReceiptPhotoChoice id="sale-receipt" file={receipt} onChange={setReceipt} onRefused={setPhotoRefused} />
         </FoldedRow>
         {draft.lines.length > 0 && !save.isPending && !confirmClear && (
-          <ListRow title="Clear this sale" tone="danger" chevron={false} onClick={() => (draft.sent ? setConfirmClear(true) : clear())} />
+          <ListRow title="Clear this sale" tone="danger" chevron={false} onClick={() => (draft.sent || !mayForget(save.error, key) ? setConfirmClear(true) : clear())} />
         )}
       </FoldedRows>
       {confirmClear && (

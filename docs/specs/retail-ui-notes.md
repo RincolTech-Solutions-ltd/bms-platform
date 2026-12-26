@@ -61,8 +61,9 @@ this is accepted, and the screen says so above the reason and asks for a count a
 Behaviour worth knowing: the sale, restock and usage forms generate one `Idempotency-Key` per draft and keep it,
 with the draft, in the tab's `sessionStorage` (per user and, for sale and usage, per branch) for every re-render,
 retry and reload, until the server answers with success or the user taps "Clear this sale" (or form, or restock),
-which starts a fresh draft with a fresh key (#77). A reload in the middle of a save therefore posts the same entry
-once. "New sale" mounts a fresh form with a fresh key. A supplier added inside a restock is kept in the draft once
+which starts a fresh draft with a fresh key (#77). While what was sent
+may be recorded, the form says so and Clear asks first, as Sell does (ADR-152 decision 7, #1571). A reload in the middle of a
+save therefore posts the same entry once. "New sale" mounts a fresh form with a fresh key. A supplier added inside a restock is kept in the draft once
 created, so a retry does not add it twice. Money is integer minor units
 (`UGX`, no decimals) and quantities are integer thousandths in the forms, so no float touches an amount. The
 totals shown while typing are a preview; the server's response is the receipt.
@@ -840,7 +841,7 @@ again under the sale's lock; the screens only save a round trip and say each ref
 - **When the sale moves on.** If the balance changed since the screen read it (someone else took a payment), `payment_exceeds_balance`, `sale_not_payable` and
   `sale_voided` make the lists and the sale load again. In Mark as fully paid the message is "The balance has changed; check the new amount."; a typed amount above
   the new balance goes back to the balance. Record payment and Mark as fully paid keep separate drafts and keys, so a lost answer on one never blocks the other; Cancel
-  forgets the form unless a request went out and its answer may have been lost; `idempotency_key_reused` resets the form with a new key instead of asking for a reload.
+  forgets the form unless a payment that was sent may be recorded (ADR-152 decision 7); `idempotency_key_reused` resets the form with a new key instead of asking for a reload.
 - **Void this sale** (an opened sale only; issue #830: the button says Delete this sale, see "Edit and delete buttons as in the old app"). Shown on a completed sale to a holder of `retail.sale.void` at the sale's branch. A credit sale that has had a payment or a return shows
   "A credit sale that has had a payment or a return cannot be voided." instead of the button (the server refuses it as `sale_has_payments`), and an imported sale
   shows a short note instead (its stock and entries predate this system). A void that already went through (`sale_voided`) counts as done, and the button stays away

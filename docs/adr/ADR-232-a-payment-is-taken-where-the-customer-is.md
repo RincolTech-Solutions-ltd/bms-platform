@@ -32,7 +32,8 @@ payment over several sales, the oldest first or as the person chooses. Without i
 5. **Never twice.** One request at a time and one key for each payment, as before. A request that failed is sent again with the same amount and the
    same key. After a payment on one of several sales the list of the sales is shown again, with what the server answered is left of the
    sale just paid while the sales are read again. Opened again before the new figures are read, the page waits for them while online. Offline it shows
-   the last loaded figures and says that something was saved after them, since the customer may owe less; the server checks the payment
+   the last loaded figures and says that they were loaded earlier and the customer may owe less (issue #1571: figures put back from the
+   phone are old, which does not mean that something was saved since); the server checks the payment
    when it is sent. A kept payment sent while another is on its way comes off until the sales are read again: too little may be offered for
    a moment, never too much. "Saved on this phone" stays until the person presses Done. The next sale is never opened by itself, so a hurried second press pays nothing.
    A sale tapped is a step of its own: Back returns to the list, and the focus goes with what is shown.

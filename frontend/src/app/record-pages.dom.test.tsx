@@ -12,7 +12,7 @@ import type { MemberRecord } from '../api/members';
 import { createCollateralMock, createMembersMock } from '../api/members-mock';
 import { investments } from '../api/investments';
 import { lending } from '../api/lending';
-import { retail } from '../api/retail';
+import { RetailError, retail } from '../api/retail';
 import { createMockRetail, mockMe } from '../api/retail-mock';
 import { savings } from '../api/savings';
 import { Route as ImportsRoute } from '../areas/staff/imports/page';
@@ -344,6 +344,25 @@ describe('a credit note against one invoice', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Choose another invoice' }));
     expect(await screen.findByRole('button', { name: 'Credit invoice SB-b' })).toBeTruthy();
     expect(kept()).toEqual([]);
+  });
+
+  it('Choose another invoice leaves a note that may be saved where it is, with its key (#1571)', async () => {
+    const send = vi.spyOn(retail, 'createSupplierCredit').mockRejectedValue(new RetailError('Something went wrong.', 500));
+    const { router } = await open(path, CreditRoute.options.component, `${path}?bill=a`, { straight: true });
+    await fill('45000');
+    fireEvent.click(save());
+    await screen.findByTestId('maybe-saved');
+    fireEvent.click(screen.getByRole('button', { name: 'Choose another invoice' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Credit invoice SB-b' }));
+    await waitFor(() => expect(router.state.location.href).toBe(`${path}?bill=b`));
+    expect((await total()).value).toBe('');
+    expect(screen.queryByTestId('maybe-saved')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Choose another invoice' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Credit invoice SB-a' }));
+    await waitFor(async () => expect((await total()).value).toBe('45,000'));
+    fireEvent.click(save());
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+    expect(send.mock.calls[1]?.[1]).toBe(send.mock.calls[0]?.[1]);
   });
 });
 

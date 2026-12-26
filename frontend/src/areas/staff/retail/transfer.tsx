@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { businessToday, retail, type Product, type Transfer } from '../../../api/retail';
 import { branchLabel } from '../../../auth/branch';
 import { useStaff } from '../context';
+import { ClearForm } from './clear-form';
 import { usePersistedDraft } from './idempotency';
 import { ToStock } from './analytics-ui';
 import { parseQty, showQty } from './maths';
@@ -22,7 +23,7 @@ import { BusyButton } from '../../../app/ui/BusyButton';
 import { ActionBar } from '../../../app/ui/ActionBar';
 import { AddItemBelow } from '../../../app/ui/ItemCombobox';
 import { showDate } from './maths';
-import { ListRow, RowChevron } from '../../../app/ui/ListRow';
+import { RowChevron } from '../../../app/ui/ListRow';
 import { FoldedRow, FoldedRows } from '../../../app/ui/FoldedRow';
 import { Stepper } from '../../../app/ui/Stepper';
 import { EmptyState } from '../../../components/states';
@@ -238,8 +239,8 @@ export function TransferForm({ fromBranchId, onSaved, prefill }: { fromBranchId:
           <label htmlFor="transfer-note">Note (optional)</label>
           <input id="transfer-note" maxLength={300} value={draft.note} onChange={(e) => update({ note: e.target.value })} />
         </FoldedRow>
-        {(draft.lines.length > 0 || draft.toBranchId !== '') && !save.isPending && (
-          <ListRow title="Clear this form" tone="danger" chevron={false} onClick={() => { discard(); save.reset(); }} />
+        {(draft.lines.length > 0 || draft.toBranchId !== '') && (
+          <ClearForm row save={save} formKey={key} onClear={() => { discard(); save.reset(); }} />
         )}
       </FoldedRows>
 
