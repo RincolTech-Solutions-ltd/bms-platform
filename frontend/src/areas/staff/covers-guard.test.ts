@@ -40,8 +40,8 @@ const SAME_HEADING: Record<string, number> = {
   'retail/own-sales.tsx': 1, // the figures under the seller's chart
 };
 
-// The classes totals are drawn with, and Savings' own total line: a label in words is the sum of all of it, a name is one of its parts.
-const TOTAL = /className="(?:rt-total|an-stats|rc-total|ll-total)[ "]|<Total label="/;
+// The classes totals are drawn with. A seller's Savings has its sum in a KeyFigure since issue #1513, which asks for its label by type.
+const TOTAL = /className="(?:rt-total|an-stats|rc-total|ll-total)[ "]/;
 
 const SUMS = /\.totals\b|<DrillTrail\b|<ListChain\b/;
 const NO_COVERS: Record<string, string> = {
@@ -86,9 +86,9 @@ describe('every total says what it covers', () => {
   });
 
   // Tried on the real screens, each with its own label taken out (second review of #1416).
-  it.each(['retail/margins.tsx', 'retail/cash-summary.tsx', 'retail/sales-chain.tsx', 'retail/savings.tsx'])('would catch %s without its label', (file) => {
+  it.each(['retail/margins.tsx', 'retail/cash-summary.tsx', 'retail/sales-chain.tsx'])('would catch %s without its label', (file) => {
     const source = sources.find((s) => s.file === file)?.source ?? '';
-    const label = file === 'retail/savings.tsx' ? /^.*<Covers of=\{g\.covers\}.*$/m : /^.*<Covers\b.*$/m;
+    const label = /^.*<Covers\b.*$/m;
     expect(source).toMatch(label);
     const without = source.replace(label, '');
     expect(bareTotals(without).length > bareTotals(source).length || (SUMS.test(without) && !without.includes('<Covers'))).toBe(true);
@@ -107,9 +107,6 @@ describe('every total says what it covers', () => {
     expect(bareTotals('<Covers of={c} />\n<ul className="an-stats">')).toEqual([]);
     // One label is one total's: a second close under it needs its own.
     expect(bareTotals('<Covers of={c} />\n<p className="rt-total">1</p>\n<p className="rt-total">2</p>')).toEqual([3]);
-    // The seller's Savings: the sum of it all needs its label, the parts under it are named by their shop, year and month.
-    expect(bareTotals('<p><Total label="Saved" minor={g.total_minor} /></p>')).toEqual([1]);
-    expect(bareTotals('<h3><Total label={shopName(id)} minor={1} /></h3>')).toEqual([]);
     // Cash summary: the levels of a report through the shared list.
     expect(SUMS.test('<ListChain<CashLevel, CashGroup>')).toBe(true);
     // The class of one figure in a group is not a total of a report.
@@ -122,6 +119,7 @@ const NO_SHOP_FIGURES: Record<string, string> = {
   '/staff/lending/investments/products': 'the smallest and largest amount of a product, the same in every branch',
   '/staff/lending/savings/products': 'the fees and limits of a product, the same in every branch',
   '/staff/retail/catalogue/products/sizes/join': 'an item has one selling price in every shop',
+  '/staff/retail/catalogue/suppliers': 'the list shows no amount; what one supplier is owed, on its own page, says what it covers',
   '/staff/retail/price-lists': 'a price list is the same in every shop',
   '/staff/retail/prices-to-check': 'an item has one selling price in every shop',
   '/staff/retail/reorder/suppliers': 'the delivery days of a supplier',

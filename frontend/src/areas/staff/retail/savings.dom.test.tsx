@@ -6,6 +6,7 @@ import { RetailError, type Savings, type SavingsGroups, type SavingsSuggestion }
 import { mockMe } from '../../../api/retail-mock';
 import { StaffContext } from '../context';
 import { monthLabel } from './cash-state';
+import { dayName } from './sales-days-state';
 import { showDate } from './transfers';
 import { pickChoice } from '../../../test-utils/item-picker';
 
@@ -151,7 +152,7 @@ describe('the savings screen', () => {
     createSavings.mockResolvedValue(saved);
     open();
     await screen.findByText('UGX 4,000', { selector: '.key-figure-value' });
-    await screen.findByText('No savings recorded in this period.');
+    await screen.findByText('No savings recorded in these days.');
     fireEvent.click(saveButton());
 
     // The Saved panel replaces the form: it carries the amount and the day.
@@ -161,8 +162,8 @@ describe('the savings screen', () => {
     expect(screen.getByText('Record another day')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^Save savings/ })).toBeNull();
     const records = screen.getByRole('region', { name: 'Savings records' });
-    await waitFor(() => expect(records.textContent).toContain('Saved UGX 4,000'));
-    expect(records.textContent).not.toContain('No savings recorded in this period.');
+    await waitFor(() => expect(records.textContent).toMatch(/^Saved in .*UGX 4,000/));
+    expect(records.textContent).not.toContain('No savings recorded in these days.');
     release([saved]);
   });
 });
@@ -229,7 +230,7 @@ describe('the savings screen for a salesperson', () => {
     const panel = await screen.findByRole('region', { name: 'Savings recorded' });
     expect(panel.textContent).toContain('Amount saved: UGX 3,000');
     const records = screen.getByRole('region', { name: 'Savings records' });
-    await waitFor(() => expect(records.textContent).toContain('Saved UGX 3,000'));
+    await waitFor(() => expect(records.textContent).toMatch(/^Saved in .*UGX 3,000/));
   });
 });
 
@@ -299,13 +300,13 @@ describe('the savings screen for sales staff', () => {
     expect(savingsSuggestion).toHaveBeenCalledWith(expect.objectContaining({ date: today }));
     expect(document.body.textContent).not.toMatch(/Profit|Expenses for the day/);
     const records = await screen.findByRole('region', { name: 'Savings records' });
-    await waitFor(() => expect(records.textContent).toContain('Saved UGX 3,500'));
+    await waitFor(() => expect(records.textContent).toMatch(/^Saved so far.*UGX 3,500/));
     // The month headings carry their totals, last month's included, and each person their own.
-    expect(within(records).getByRole('heading', { name: new RegExp(`${monthLabel(today)}\\s*UGX 1,000`) })).toBeTruthy();
-    expect(within(records).getByRole('heading', { name: new RegExp(`${monthLabel(lastMonthDay)}\\s*UGX 2,500`) })).toBeTruthy();
+    expect(within(records).getByRole('button', { name: new RegExp(`${monthLabel(today)}\\s*UGX 1,000`) })).toBeTruthy();
+    expect(within(records).getByRole('button', { name: new RegExp(`${monthLabel(lastMonthDay)}\\s*UGX 2,500`) })).toBeTruthy();
     expect(records.textContent).toMatch(/Test Till 01\s*UGX 2,500/);
     expect(records.textContent).toMatch(/Test Seller 01\s*UGX 1,000/);
-    expect(records.textContent).toContain(showDate(lastMonthDay));
+    expect(records.textContent).toContain(dayName(lastMonthDay, today));
     // The grouped view asks for the branch the seller works in (the branch switcher's choice, not a cash book permission).
     expect(savingsGroups).toHaveBeenCalledWith({ branchIds: [branch] });
     expect(listSavings).not.toHaveBeenCalled();
@@ -322,11 +323,11 @@ describe('the savings screen for sales staff', () => {
     const panel = await screen.findByRole('region', { name: 'Savings recorded' });
     expect(panel.textContent).toContain('Amount saved: UGX 3,000');
     // The totals are read again (the toast is in save-toasts.dom.test.tsx).
-    await waitFor(() => expect(records.textContent).toContain('Saved UGX 6,500'));
+    await waitFor(() => expect(records.textContent).toMatch(/^Saved so far.*UGX 6,500/));
     // The new record is in its group right after the save: the seller's line, the month and the shop carry it.
     expect(savingsGroups).toHaveBeenCalledTimes(2);
     expect(records.textContent).toMatch(/Test Seller 01\s*UGX 4,000/);
-    expect(within(records).getByRole('heading', { name: new RegExp(`${monthLabel(today)}\\s*UGX 4,000`) })).toBeTruthy();
+    expect(within(records).getByRole('button', { name: new RegExp(`${monthLabel(today)}\\s*UGX 4,000`) })).toBeTruthy();
   });
 
   // JUSTIFICATION-A3: the review of PR #800 (item 7) checks the request through the real client; issue #827 moves it to /groups.
