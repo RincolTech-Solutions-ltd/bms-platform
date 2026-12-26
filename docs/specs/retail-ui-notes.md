@@ -62,7 +62,7 @@ Behaviour worth knowing: the sale, restock and usage forms generate one `Idempot
 with the draft, in the tab's `sessionStorage` (per user and, for sale and usage, per branch) for every re-render,
 retry and reload, until the server answers with success or the user taps "Clear this sale" (or form, or restock),
 which starts a fresh draft with a fresh key (#77). While what was sent
-may be recorded, the form says so and Clear asks first, as Sell does (ADR-152 decision 7, #1571). A reload in the middle of a
+may be recorded, the form says so and Clear asks first, as Sell does (ADR-152 decision 7, #1571); a form without Clear says the same (#1576), and the unchanged form is sent again exactly as it first went. A reload in the middle of a
 save therefore posts the same entry once. "New sale" mounts a fresh form with a fresh key. A supplier added inside a restock is kept in the draft once
 created, so a retry does not add it twice. Money is integer minor units
 (`UGX`, no decimals) and quantities are integer thousandths in the forms, so no float touches an amount. The
@@ -2778,7 +2778,7 @@ wrapped hint keep every line the height it landed with).
 - **A price changed since (409):** the entry in the sync sheet reads "Not recorded: The price of this item was changed after
   this change was made on the phone, so it was not saved. Tap Fix to see the price now and change it again." Fix opens Items on
   that item's price form with what was typed; the newer price stays until the person saves again. Such an entry offers no Send
-  again, and offline reads "Fix it when the phone is back online: the price is then read again."
+  again (but while it may already be recorded, when that is its only button), and offline reads "Fix it when the phone is back online: the price is then read again."
 - **A price change or delivery of the item still on the phone:** Change price says at the top, before anything is typed, "A
   price change or a delivery of this item is saved on this phone and not sent yet. Change the price again once it is sent (see
   the bar), so this change is made on the price it sets." and saves nothing. Repay counts repayments kept on the phone off what

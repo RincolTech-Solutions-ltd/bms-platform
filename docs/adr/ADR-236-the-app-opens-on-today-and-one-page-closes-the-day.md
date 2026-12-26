@@ -34,7 +34,7 @@ The check of all pages on 25 Dec 2026 found three things about the shop's day.
 4. **One page closes the day**, `/staff/retail/close-day`. It counts what is left to do today in one shop: entries not sent yet, savings
    to set aside, cash to bank, cash of earlier days that is not all banked, a day that looks wrong. An earlier day is named, since after
    midnight the page is about the new day, and opens the banking form, which starts from that
-   cash as the cash book has it now; for a person who may not add a banking it opens that day in the
+   cash as the cash book has it now, or from no amount while a banking of the shop waits on the phone (issue #1575, ADR-152 decision 7); for a person who may not add a banking it opens that day in the
    Cash book. Yesterday is always one tap away. Each is one tap from the form that does it, the next one is the button at the bottom, and Done on the form comes back. It saves nothing itself and keeps no state: a step is done when the server says so, read with
    the same requests the forms use. It is open to whoever may open the Cash book, and shows only the steps that person records.
 5. **It says that the day is done only when it knows.** Every read must have been answered by the server a moment ago: over a copy kept

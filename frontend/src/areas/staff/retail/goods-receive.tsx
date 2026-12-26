@@ -7,7 +7,8 @@ import { retail, type GoodsReceiptRequest, type Product, type PurchaseOrder } fr
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { SkeletonList } from '../../../components/states';
 import { useOptionalStaff, useStaff } from '../context';
-import { ClearForm } from './clear-form';
+import { mayForget } from '../../../offline/keep-entry';
+import { ClearForm, UnsureEntry } from './clear-form';
 import { newIdempotencyKey, usePersistedDraft } from './idempotency';
 import { UNITS, canUse, capabilityOn } from './permissions';
 import {
@@ -217,10 +218,13 @@ export function ReceiveFormView({ form, blind, order, suppliers, branches, picke
 /** Issue #624: the receipt saved, and the lines whose "use from now on" was left out, said before opening the receipt. */
 type SizesKept = { receiptId: string; notes: string[] };
 
-function useSaveReceipt(key: string, finish: () => void, build: () => GoodsReceiptRequest, setKept: (kept: SizesKept) => void, what: string) {
+/** `filled`: puts what the form filled in by itself into the draft as it is sent, and answers how to take it out after a clear refusal. */
+function useSaveReceipt(key: string, finish: () => void, build: () => GoodsReceiptRequest, setKept: (kept: SizesKept) => void, what: string, filled?: () => () => void) {
   const queryClient = useQueryClient();
   const navigate = useNavigateHere();
   return useMutation({
+    onMutate: () => filled?.(),
+    onError: (error, _sent, takeOut) => { if (mayForget(error, key)) takeOut?.(); },
     mutationFn: () => retail.createGoodsReceipt(build(), key),
     onSuccess: (receipt) => {
       finish();
@@ -258,7 +262,7 @@ export function ReceiveAgainstOrderPage() {
   const allowed = canUse(me, 'goodsReceived');
   const order = useQuery({ queryKey: ['retail', 'purchase-order', orderId], queryFn: () => retail.getPurchaseOrder(orderId), enabled: allowed });
   useCrumbLabel(order.data?.order_no ? `Receive ${order.data.order_no}` : undefined);
-  const { key, draft, setDraft, finish } = usePersistedDraft<ReceiveForm>(`goods-received:${me.user_id ?? ''}:${orderId}`, blankReceipt(defaultBranch));
+  const { key, draft, setDraft, finish, discard, putBack } = usePersistedDraft<ReceiveForm>(`goods-received:${me.user_id ?? ''}:${orderId}`, blankReceipt(defaultBranch));
   // Until something is edited the form is the order's own: what is still to come, at the cost ordered. The first edit keeps the whole form.
   const base = draft.lines.length === 0 && order.data ? { ...receiveFormFor(order.data, defaultBranch), ...(draft.branchId ? { branchId: draft.branchId } : {}) } : draft;
   // Issue #624: the order's lines carry no packs, so the items' packs are read to know which has its own selling price.
@@ -268,16 +272,26 @@ export function ReceiveAgainstOrderPage() {
   const priced = new Set(packs.flatMap((q) => (q.data ?? []).filter((k) => hasOwnPrice(k)).map((k) => `${k.product_id}:${k.unit_id}`)));
   const form = priced.size === 0 ? base : { ...base, lines: base.lines.map((l) => (priced.has(`${l.productId}:${l.unitId}`) ? { ...l, packHasOwnPrice: true } : l)) };
   const [kept, setKept] = useState<SizesKept | null>(null);
-  const save = useSaveReceipt(key, finish, () => buildReceiptRequest(form, orderId), setKept, `What was received on ${order.data?.order_no ? `order ${order.data.order_no}` : 'the order'}`);
+  const save = useSaveReceipt(key, finish, () => buildReceiptRequest(form, orderId), setKept, `What was received on ${order.data?.order_no ? `order ${order.data.order_no}` : 'the order'}`, () => {
+    // Kept as it is sent: what is still to come may be less when it is sent again, and one key is one entry (issue #1576).
+    setDraft(() => form);
+    return () => putBack(() => draft);
+  });
   const open = order.data?.status === 'sent' || order.data?.status === 'partly_received';
+  // A delivery that was sent from here may be the one that completed the order: the form stays, to send it again and to start a new one.
+  const checking = draft.lines.length > 0 && !mayForget(save.error, key);
   return (
     <Gate screen="goodsReceived" title={order.data?.order_no ? `Receive goods for ${order.data.order_no}` : 'Receive goods'}>
       {order.isPending && <SkeletonList label="Loading the order" />}
       <Problem error={order.error} />
-      {order.data && !open && <p className="empty-state">Goods can be received only against an order that has been sent and is not yet complete.</p>}
+      {order.data && !open && !checking && <p className="empty-state">Goods can be received only against an order that has been sent and is not yet complete.</p>}
+      {order.data && !open && checking && <p role="status" className="alert alert-info">This order takes no more goods. The delivery below may already be in it.</p>}
       {kept && <SizesKeptNote kept={kept} />}
-      {order.data && open && !kept && (
-        <ReceiveFormView form={form} blind={false} order={order.data} suppliers={[]} branches={branches} busy={save.isPending} error={save.error} onChange={(f) => setDraft(() => f)} onSubmit={() => save.mutate()} />
+      {order.data && (open || checking) && !kept && (
+        <>
+          <ReceiveFormView form={form} blind={false} order={order.data} suppliers={[]} branches={branches} busy={save.isPending} error={save.error} onChange={(f) => setDraft(() => f)} onSubmit={() => save.mutate()} />
+          <UnsureEntry save={save} formKey={key} onClear={() => { discard(); save.reset(); }} />
+        </>
       )}
     </Gate>
   );

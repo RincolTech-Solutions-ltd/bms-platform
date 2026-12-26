@@ -88,7 +88,10 @@ export function useEntrySave(): EntrySave {
       // `lost`: sent online first, so the server may hold it under its key whatever comes back (decision 13(c)). Online it is
       // set at save, since the item is written before the request goes (issue #844); taken back on any answer, it only ever
       // stays on the phone as the entry whose answer was lost.
-      const make = (lost = offline.connectivity.online()) => offlineEntry({
+      // So may it when an earlier try from the form is unsure (issue #1576), with or without the internet now: it goes with the body it first
+      // had, its chosen day in it, or the server would call it another entry, or date it the day it was sent again.
+      const tried = keyMayBeRecorded(spec.key);
+      const make = (lost = tried || offline.connectivity.online()) => offlineEntry({
         ...spec, branchName: branchName(spec.branchId), scope: offline.scope, now: madeAt, onlineAsOf: spec.onlineAsOf ?? lastOnline(offline.catalogue?.pricesAsOf), lost,
       });
       let item: OutboxItem;
@@ -116,7 +119,7 @@ export function useEntrySave(): EntrySave {
       // Issue #1055, review of #1056: an entry that names a new item added on this phone and not sent yet is never sent
       // before it, also online: it is kept on the phone, as made offline, and the outbox sends it after the item.
       if (offline.connectivity.online() && waitsOn(item, offline.engine.snapshot().items).length > 0) {
-        item = make(false);
+        item = make(tried);
         await queue();
         return kept();
       }

@@ -274,7 +274,8 @@ left, the branch, the period, the person's roles.
     (the day, `occurred_at`, `online_as_of`, the day it was entered) in its transaction, so an owner can tell an entry the
     phone dated; an expense that waits for approval is audited only when it is approved and exists, since its approval
     request keeps the `offline` block. (c) **Lost online**, the same body goes again under the same key, always with when
-    it was made (`offline`, the moment the save began; the lead's decision on the third review of #839). The server uses
+    it was made (`offline`, the moment the save began; the lead's decision on the third review of #839). An entry whose earlier online
+    try is still unsure goes this way too when it is saved again with no internet (issue #1576, ADR-152 decision 7): never as made offline. The server uses
     an explicit earlier day the owner chose online, with its reason (ADR-120, which asks the backdate permission for it),
     when the body has one, and `occurred_at` otherwise. The `Idempotency-Key` covers the request without
     its `offline` block, as a sale's key leaves its delivery fields out (#769): a request that arrived answers once, and one
@@ -294,7 +295,8 @@ left, the branch, the period, the person's roles.
     server stores no refused answer under a key, so in theory the request that went online could arrive later still, but
     by the second refusal it has been on the network for the 8 second wait, the outbox's first try and the person's Send
     again, and a request that late is not expected. Fix opens the form the entry was
-    made in, under that form's own draft name (Buy again on its purchase). (f) **Who.** Whoever records one of these
+    made in, under that form's own draft name (Buy again on its purchase). A refusal that says the key was already used is neither: the first
+    entry is saved, so no Fix and no Send again, only a new entry after a question, or Discard (issue #1576, ADR-152 decision 7). (f) **Who.** Whoever records one of these
     forms has offline support now, not only a seller: the outbox, the dot, the sign-out warning and the kept reads (ADR-116).
     Only a seller's phone fills the catalogue copy, which the item pickers of Buy stock, Move stock and usage search while
     offline. The lists these forms wait on are kept for reading: expense categories, beneficiaries, suppliers, the savings

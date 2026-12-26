@@ -56,7 +56,8 @@ their work on the phone.
    While a price change or a delivery of the item is still on the phone (waiting, or refused and not fixed), the price form
    says so before anything is typed and saves nothing, since that entry moves the item's version when it is sent and a change
    made now would be refused by this phone's own earlier entry. A price change refused as stale offers no Send again (it would
-   be refused again) and Fix only online, on the price the server has now.
+   be refused again) and Fix only online, on the price the server has now. While it may already be recorded Send again is offered all the
+   same, as for every entry (ADR-067 decision 13(e)): it is the only way on until the second refusal.
 4. **What a form needs is kept for reading.** The read copy of ADR-116 also keeps a customer's account, what they owe and their
    payments, the advances, and the Items list with its category chips, so these forms open with no network on what the phone
    last loaded. Offline the price form uses the item as the phone's copy has it (its prices and version); an item not on the
@@ -97,9 +98,42 @@ their work on the phone.
      first request under it for certain (`api/sent-keys.ts`), so this holds after the form is opened again or the page is
      reloaded. A refusal of a later try, also the one the app sends by itself after a lost answer (ADR-083), settles nothing:
      a missing permission, a feature switched off, a read only business and a field that is not valid are all refused before
-     the server looks at the key. A key the server says was already used for another entry may go: the person is told so.
+     the server looks at the key. The server keeps a key only together with what it saved, so a key it says was already used means
+     that the first entry is there: the form says so and to look at it before another is entered, never to enter it again, and Clear
+     asks first then too (issue #1576).
      "Choose another invoice" on a supplier credit note leaves such a note on its own invoice's page with its key (ADR-239
      decision 5). It holds for every money form with a Clear or a Cancel, retail and lending.
+   - *A form with no Clear or Cancel of its own says it too (issue #1576).* It kept the entry and its key in silence, so a second
+     real entry of the same amount was answered with the first one and lost. Every form that keeps its draft with its key now draws
+     `UnsureEntry` (`retail/clear-form.tsx`), which shows nothing until an answer is unsure, and then the same words and a way to a
+     new entry that asks first: an advance and its repayment, an expense, a banking, savings, a withdrawal, goods taken back or
+     received against an order, the void of a purchase, and in lending every payment out, payment link, waiver, renewal, reversal,
+     write-off, closing and investment form. `kept-draft-guard.test.ts` fails a new one that draws none of the parts; it
+     reads the source only, so not one that draws it at the wrong time, nor one that keeps its key by hand.
+   - *Sent again to check, it is the same entry (issue #1576).* Part of a request is worked out as it is sent, and comes out otherwise once
+     the entry is recorded or midnight has passed. On an expense, a withdrawal, an advance, a repayment, a banking, a stock move, a
+     fee handed back, goods taken back and a waiver, the body is therefore kept beside the key's mark (`keepSent`, `sentAs` in
+     `api/sent-keys.ts`), for as long as the mark, and the unchanged form goes again with that body. What the entry itself changed
+     (less to give back, less still due, less in stock) does not hold it back then; the server judges it. Sent again with no internet it
+     goes from the outbox with that same body and its `offline` block (ADR-067 decision 13(c)), so its chosen day and reason stay in it:
+     saved the first time, it is found under its key; not saved, it is recorded for the chosen day. The form shows no date box then, so it
+     says that day. An entry of an earlier day says that, if it was not saved before, it is recorded for today, when it first went with no
+     day in it, or when it goes from the phone with a day that has no reason, which the server does not use. Once the person changes the form it is
+     checked and sent as it stands. The amount to bank and what is still to come on an order are kept in the draft as they are sent, and
+     taken out again after a clear refusal, also one that comes after the person left. A repayment can be sent again also when it
+     took its advance off the list, and a delivery also when it completed its order. Savings say the day they were sent for when it is
+     not the day on screen. Forms that act once on one record and keep
+     nothing when they are closed (a void, a deletion, a delivery, a stock move received) are left as they are: the server
+     refuses the second one.
+   - *A key already used, found by the outbox (issue #1576).* The first entry is saved and the one on the phone is not. It says so in the
+     form's words, never the server's, and offers no Send again, which is only refused again, and no Fix, which would record the same money
+     twice without a word. "This is a new entry" asks first, then opens it in its form under a new key (an advance also under a new
+     temporary id); Discard stays.
+   - *A banking kept on the phone is still in the cash to bank (issue #1575).* While one of this shop waits, did not go through, or
+     was sent after the figures were read, Add banking fills in no amount and names it with its amount and day. One that someone else kept on this phone empties
+     the amount too, and only that it waits is said, with no name and no amount: it is theirs, and goes when they sign in here. Another
+     banking can still be typed and saved. A banking whose answer was lost and that the person then clears may be recorded, so the
+     figures are thrown away and nothing is filled in until a read that starts after that is in. A banking that is sent has the figures read again, as a payment does.
 
 ## Consequences
 

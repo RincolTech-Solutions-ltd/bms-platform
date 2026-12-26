@@ -817,3 +817,15 @@ back to what opened it.
     anything else, and name the write and its record in `meta.what`, such as 'The payment to Test Supplier 01', with its Idempotency-Key in
     `meta.key`, so a late failure is told in a notice that stays until it is closed. A write by hand uses `useStillHere`, `failureTeller` and
     `useSayDone`. `busy-guard.test.ts` fails a write that names nothing; `late-answers.dom.test.tsx` fails a form that goes on without asking.
+
+## An entry that may already be saved (issues #1571 and #1576)
+
+73. A form that keeps its draft with its key says when what it sent may already be saved, and offers a new entry, which asks first (ADR-152
+    decision 7). With a Clear button that is `ClearForm`; with a Cancel, `MaybeSaved`; with neither, `UnsureEntry` right under the error, which
+    shows nothing until it is needed. All three are in `areas/staff/retail/clear-form.tsx`; never write the words again.
+    `kept-draft-guard.test.ts` fails a form that draws none of them; when it is drawn, and a key kept without `usePersistedDraft`, are for the
+    form's own test. "Send it again to check" must really send: a form that works part of its request out itself (the day, how a refund is paid)
+    keeps it with `keepSent` and sends `sentAs` while the form is unchanged, and no check of its own holds that back. No words ever say to
+    enter it again: they say to look at the first one. The same holds for an entry on the phone (`EntryState`): a key already used shows those
+    words, no Fix and no Send again, and opens as a new entry only after a question. Whatever the refusal, an entry has a button that leads on: `unsure-again.dom.test.tsx` walks every kind, refusal and state. An amount to bank is not filled in while a banking of the shop waits on the phone,
+    whoever kept it, nor after an unsure one was cleared until the figures are read again (issue #1575).

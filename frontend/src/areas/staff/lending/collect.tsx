@@ -6,6 +6,7 @@ import { lending } from '../../../api/lending';
 import { savings, type SavingsAccount } from '../../../api/savings';
 import { QrCode, useCopy } from '../../auth/steps';
 import { useStaff } from '../context';
+import { UnsureEntry } from '../retail/clear-form';
 import { usePersistedDraft } from '../retail/idempotency';
 import { Problem } from '../retail/ui';
 import { flagWords, isCancellable, isSettled, linkTextWords, pollDelay, statusWords, suggestedAmount, type CollectKind } from './collect-state';
@@ -156,6 +157,7 @@ export function CollectForm({ target }: { target: CollectTarget }) {
         aria-invalid={draft.phone !== '' && !looksLikeUgandaMobile(draft.phone)}
       />
       <Problem error={start.error} />
+      <UnsureEntry save={start} formKey={key} onClear={() => { discard(); start.reset(); }}>This is a new payment link</UnsureEntry>
       <ActionBar>
         <BusyButton busy={start.isPending} type="submit" className="rt-primary" notReady={!valid}>
           Make the payment link

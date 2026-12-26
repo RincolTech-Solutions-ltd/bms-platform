@@ -118,7 +118,7 @@ export const keyReused = (error: unknown): boolean => codeOf(error) === 'idempot
 
 /** What to tell the person about a failed payment, when the plain refusal alone would leave them stuck. */
 export function payFailureWords(error: unknown, full: boolean): unknown {
-  if (keyReused(error)) return new Error('This payment was changed after it was first sent, so the form has been reset. Check the balance, then enter it again.');
+  if (keyReused(error)) return new Error('The first payment sent from this form was saved. It was changed after that, so the change was not saved and the form has been reset. Look at the first payment before you enter another.');
   if (codeOf(error) === 'payment_exceeds_balance' && full) return new Error('The balance has changed; check the new amount.');
   if (codeOf(error) === 'sale_not_payable' || codeOf(error) === 'sale_voided') return new Error('This sale can no longer take a payment. It has been reloaded; check its state.');
   return error;
