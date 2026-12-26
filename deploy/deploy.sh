@@ -8,7 +8,8 @@
 #
 # Order, and why:
 #   1. resolve api, web and proxy to their manifest digests and verify each one's cosign signature
-#      against the committed deploy/cosign.pub (ADR-018 finding H2); refuse to go further if any
+#      against the host's cosign.pub, or any non-empty cosign.d/*.pub next to it (ADR-018 finding H2,
+#      ADR-040 amendment 2026-12-26: either signer's key is enough); refuse to go further if any
 #      signature does not verify, so registry write access alone is never enough to run code here;
 #   2. start PostgreSQL if it is not running and wait until it is healthy;
 #   3. run migrations as a one-shot container, as bms_owner, BEFORE any application container
@@ -55,6 +56,13 @@ COSIGN_IMAGE="${BMS_COSIGN_IMAGE:-ghcr.io/sigstore/cosign/cosign:v2.4.1}"
 # (docs/runbooks/provision-host.md), outside every release directory; on production, this default
 # (next to this script) is the copy the workflow just checked out of the reviewed git history.
 COSIGN_PUBKEY="${BMS_COSIGN_PUBKEY:-$PWD/cosign.pub}"
+# More trusted keys, each enough on its own (the backup signer's, ADR-040 amendment 2026-12-26): every non-empty *.pub in
+# the cosign.d folder next to cosign.pub. A key is revoked by deleting its file. The layout is the same everywhere: the
+# repository's deploy/cosign.pub and deploy/cosign.d/, the staging host's /opt/bms/cosign.pub and /opt/bms/cosign.d/ (by
+# hand), and production's /opt/bms/cosign.pub and /opt/bms/cosign.d/, which the ssh-deploy action replaces on every deploy
+# with main's HEAD set (deploy/main-keys.sh), never the tag's: a key removed from main is gone from production on the next
+# deploy, whatever tag it deploys. A link is never trusted.
+COSIGN_PUBKEY_DIR="${BMS_COSIGN_PUBKEY_DIR:-$(dirname "$COSIGN_PUBKEY")/cosign.d}"
 # The staging puller runs this script from releases/<tag>/, next to a compose.yml copied for this
 # release only; .env is not (secrets are provisioned once, not shipped in an image), so it stays at
 # the fixed path the puller passes. The flat layout (production, manual runs) needs no override.
@@ -139,14 +147,34 @@ if [[ -f "${DOCKER_CONFIG:-$HOME/.docker}/config.json" ]]; then
     install -m 644 "${DOCKER_CONFIG:-$HOME/.docker}/config.json" "$STATE_DIR/dockercfg/config.json"
 fi
 
+# deploy/tests/cosign-keys-test.sh runs trusted_keys and verify_signature with a stub docker.
+trusted_keys() {
+    local key
+    for key in "$COSIGN_PUBKEY" "$COSIGN_PUBKEY_DIR"/*.pub; do
+        # A name outside [A-Za-z0-9._-]+.pub (a ':' or ',' would break --volume, a newline the list) is never trusted.
+        if [[ ! "${key##*/}" =~ ^[A-Za-z0-9._-]+\.pub$ ]]; then
+            [[ -e "$key" ]] && echo "ignoring the key file ${key@Q}: its name is not [A-Za-z0-9._-]+.pub" >&2
+            continue
+        fi
+        # A link is never followed: a key is a plain file put there by hand or by the ssh-deploy action (PR #1581 review).
+        if [[ -f "$key" && -s "$key" && ! -L "$key" ]]; then printf '%s\n' "$key"; fi
+    done
+    return 0
+}
 verify_signature() {
-    local digest_ref="$1"
-    docker run --rm \
-        --volume "$COSIGN_PUBKEY:/cosign.pub:ro" \
-        --volume "$STATE_DIR/dockercfg:/home/nonroot/.docker:ro" \
-        --env DOCKER_CONFIG=/home/nonroot/.docker \
-        "$COSIGN_IMAGE" verify --key /cosign.pub --insecure-ignore-tlog=true "$digest_ref" \
-        > /dev/null 2>&1
+    local digest_ref="$1" key keys
+    mapfile -t keys < <(trusted_keys)
+    for key in "${keys[@]}"; do
+        if docker run --rm \
+            --volume "$key:/cosign.pub:ro" \
+            --volume "$STATE_DIR/dockercfg:/home/nonroot/.docker:ro" \
+            --env DOCKER_CONFIG=/home/nonroot/.docker \
+            "$COSIGN_IMAGE" verify --key /cosign.pub --insecure-ignore-tlog=true "$digest_ref" \
+            > /dev/null 2>&1; then
+            return 0
+        fi
+    done
+    return 1
 }
 
 log "resolving and verifying image signatures"

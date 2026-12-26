@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Signs the images a deploy run built, with the cosign key that lives only in the maintainer's Keychain.
+"""Signs the images a deploy run built, with a cosign key that lives only on the machine that runs this.
 
-ADR-040. This runs on the maintainer's Mac under launchd. It is NOT a GitHub runner and no runner ever
-holds the key. Every pass it asks GitHub for the latest deploy runs and signs the three image digests of a
+ADR-040. This runs on the maintainer's Mac under launchd, with the key in the Keychain, and (ADR-040 amendment
+2026-12-26) as a backup signer on the owner's always-on Linux server under systemd, as the user `bmssigner`,
+with its OWN key pair in files. It is NOT a GitHub runner and no runner ever holds a key. Every pass it asks GitHub for the latest deploy runs and signs the three image digests of a
 run only when ALL of these hold:
 
   * the run is this repository's `.github/workflows/deploy.yml`, event `push`, branch `main` (the runner
@@ -16,16 +17,26 @@ run only when ALL of these hold:
   * the image behind that digest carries the label `org.opencontainers.image.revision` equal to the commit,
     on both the arm64 and the amd64 manifest;
   * the commit came through a merged pull request (GitHub cannot forbid a direct push to main on the free plan);
-  * the public half of the Keychain key equals `deploy/cosign.pub` on main (a wrong key would make the
-    staging host mark every release failed for good).
+  * the public half of the signing key equals the trusted public key file on main: `deploy/cosign.pub` for
+    the Mac, `deploy/cosign.d/backup.pub` for the backup (BMS_SIGNER_TRUSTED_PUB). A wrong key would make the
+    staging host mark every release failed for good.
+
+A signer skips a digest only when it already verifies with its OWN key; a signature by the other signer's key
+never counts, because a verifier (the staging host, production) may not trust that key yet or any more, and a
+second signature is harmless: cosign keeps both next to the image and every verifier accepts any key it trusts.
+So the Mac always adds its signature, even after the backup has signed, and the backup adds its own to what the Mac
+signed. The backup waits BMS_SIGNER_GRACE_SECONDS after the last build job before it signs, so on a normal day the
+pointer job has already moved on the Mac's signature by then.
 
 It signs `image@digest`, never a tag. The tools are pinned: cosign v2.4.1 is what the staging puller and the
 pointer job verify with, and a newer cosign writes a signature format they cannot read.
 
 Secrets are read at signing time and passed to cosign through the environment only: the key and password
-come from the Keychain (items bms-cosign-key, base64 of the PEM, and bms-cosign-password); the registry
-login is the `gh` token, written to a private temporary Docker config that is removed afterwards. Nothing
-secret is printed or logged.
+come from the Keychain (items bms-cosign-key, base64 of the PEM, and bms-cosign-password), or, when
+BMS_SIGNER_KEY_FILE and BMS_SIGNER_PASSWORD_FILE are set, from those two files, which must be regular files of
+mode 600 (or stricter) owned by the running user, and never root; the registry login is the `gh` token (from
+BMS_SIGNER_GH_TOKEN_FILE when set, under the same rule), written to a private temporary Docker config that is
+removed afterwards. Nothing secret is printed or logged.
 
 Usage:
   bms_signer.py --once            one pass, then exit
@@ -42,6 +53,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -71,6 +83,14 @@ COSIGN = os.environ.get("BMS_COSIGN", str(STATE_DIR / "bin" / "cosign"))
 COSIGN_VERSION = "v2.4.1"
 KEY_ITEM = "bms-cosign-key"
 PASSWORD_ITEM = "bms-cosign-password"
+# The backup signer (ADR-040 amendment 2026-12-26) reads its own key from files instead of the Keychain.
+KEY_FILE = os.environ.get("BMS_SIGNER_KEY_FILE", "")
+PASSWORD_FILE = os.environ.get("BMS_SIGNER_PASSWORD_FILE", "")
+GH_TOKEN_FILE = os.environ.get("BMS_SIGNER_GH_TOKEN_FILE", "")
+# The public key file on main that this signer's key must match, and every key a verifier trusts.
+TRUSTED_PUB = os.environ.get("BMS_SIGNER_TRUSTED_PUB", "deploy/cosign.pub")
+TRUSTED_PUB_FILES = ("deploy/cosign.pub", "deploy/cosign.d/backup.pub")
+GRACE_SECONDS = int(os.environ.get("BMS_SIGNER_GRACE_SECONDS", "0"))   # wait after the last build job (backup: 120)
 ALLOW_DIRECT = os.environ.get("BMS_SIGNER_ALLOW_DIRECT") == "1"   # sign a commit that did not come through a merged PR
 DIGEST_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
@@ -81,8 +101,13 @@ def log(message: str) -> None:
     print(time.strftime("%Y-%m-%dT%H:%M:%S%z"), message, flush=True)
 
 
+GH_TOKEN: str | None = None   # read from GH_TOKEN_FILE each pass; given to gh only
+
+
 def run(cmd: list[str], env: dict[str, str] | None = None, timeout: int = 120) -> tuple[int, str, str]:
     merged = dict(os.environ)
+    if GH_TOKEN and cmd and cmd[0] == "gh":
+        merged["GH_TOKEN"] = GH_TOKEN
     if env:
         merged.update(env)
     try:
@@ -108,7 +133,65 @@ def keychain(item: str) -> str | None:
     return out.strip() if code == 0 and out.strip() else None
 
 
+def private_file(path: str, what: str) -> str | None:
+    """The text of a secret file, or None (logged) unless it is a regular file, not a link, of mode 600 or
+    stricter, owned by the running user, and that user is not root. The file is opened with O_NOFOLLOW and the
+    checks run on the open descriptor (fstat), so a swap between check and read cannot slip a link in."""
+    if os.geteuid() == 0:
+        log(f"refusing to read the {what} as root: run the signer as its own user (bmssigner)")
+        return None
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | getattr(os, "O_CLOEXEC", 0))
+    except FileNotFoundError:
+        log(f"the {what} file {path} is missing")
+        return None
+    except OSError:
+        log(f"the {what} file {path} cannot be opened (a link?); refusing")
+        return None
+    with os.fdopen(fd, "rb") as handle:
+        info = os.fstat(handle.fileno())
+        if not stat.S_ISREG(info.st_mode):
+            log(f"the {what} file {path} is not a regular file; refusing")
+            return None
+        if info.st_uid != os.geteuid():
+            log(f"the {what} file {path} is not owned by the user running the signer; refusing")
+            return None
+        if stat.S_IMODE(info.st_mode) & 0o077:
+            log(f"the {what} file {path} is mode {stat.S_IMODE(info.st_mode):o}, readable by others; chmod 600 it; refusing")
+            return None
+        try:
+            return handle.read().decode("utf-8")
+        except (OSError, UnicodeDecodeError):
+            log(f"the {what} file {path} cannot be read")
+            return None
+
+
+def load_key_files() -> tuple[str, str] | None:
+    if not KEY_FILE or not PASSWORD_FILE:
+        log("set both BMS_SIGNER_KEY_FILE and BMS_SIGNER_PASSWORD_FILE, or neither (the Keychain)")
+        return None
+    raw, password = private_file(KEY_FILE, "key"), private_file(PASSWORD_FILE, "password")
+    if raw is None or password is None:
+        return None
+    password = password.rstrip("\r\n")
+    if not password:
+        log("the password file is empty")
+        return None
+    pem = raw
+    if "BEGIN" not in raw:   # also take base64 of the PEM, as the Keychain item holds it
+        try:
+            pem = base64.b64decode(raw.strip(), validate=True).decode()
+        except Exception:
+            pem = ""
+    if "BEGIN ENCRYPTED SIGSTORE PRIVATE KEY" not in pem and "BEGIN ENCRYPTED COSIGN PRIVATE KEY" not in pem:
+        log("the key file is not a cosign private key")
+        return None
+    return pem, password
+
+
 def load_key() -> tuple[str, str] | None:
+    if KEY_FILE or PASSWORD_FILE:
+        return load_key_files()
     raw, password = keychain(KEY_ITEM), keychain(PASSWORD_ITEM)
     if not raw or not password:
         log("Keychain items for the cosign key are missing or locked")
@@ -122,6 +205,26 @@ def load_key() -> tuple[str, str] | None:
         log("the Keychain key is not a cosign private key")
         return None
     return pem, password
+
+
+def load_gh_token() -> bool:
+    """With BMS_SIGNER_GH_TOKEN_FILE set, the token gh uses comes from that file (else gh's own login)."""
+    global GH_TOKEN
+    if not GH_TOKEN_FILE:
+        return True
+    token = private_file(GH_TOKEN_FILE, "gh token")
+    GH_TOKEN = token.strip() if token else None
+    if not GH_TOKEN:
+        log("no gh token: BMS_SIGNER_GH_TOKEN_FILE is unusable or empty")
+        return False
+    return True
+
+
+def trusted_pub_ok() -> bool:
+    if TRUSTED_PUB not in TRUSTED_PUB_FILES:
+        log(f"BMS_SIGNER_TRUSTED_PUB must be one of {', '.join(TRUSTED_PUB_FILES)}, not {TRUSTED_PUB!r}; refusing to sign")
+        return False
+    return True
 
 
 def cosign_ok() -> bool:
@@ -150,8 +253,8 @@ def from_merged_pr(sha: str) -> bool:
     return isinstance(data, list) and any(p.get("merged_at") and (p.get("base") or {}).get("ref") == "main" for p in data)
 
 
-def main_public_key(head: str) -> str | None:
-    data = gh_api(f"repos/{REPO}/contents/deploy/cosign.pub?ref={head}")
+def main_public_key(head: str, path: str = "deploy/cosign.pub") -> str | None:
+    data = gh_api(f"repos/{REPO}/contents/{path}?ref={head}")
     if not isinstance(data, dict) or "content" not in data:
         return None
     try:
@@ -162,6 +265,12 @@ def main_public_key(head: str) -> str | None:
 
 def squash(text: str) -> str:
     return re.sub(r"\s+", "", text)
+
+
+def key_matches_trusted(pub: str, head: str) -> bool:
+    """The signing key's public half equals TRUSTED_PUB on main; an absent or empty file never matches."""
+    published = main_public_key(head, TRUSTED_PUB)
+    return bool(published and squash(published) and squash(pub) == squash(published))
 
 
 def digest_from_log(job_id: int, image: str, sha: str) -> str | None:
@@ -186,6 +295,7 @@ def build_digests(run_info: dict, refuse) -> dict[str, str] | None:
         return None
     by_name = {job["name"]: job for job in jobs.get("jobs", [])}
     digests: dict[str, str] = {}
+    finished = 0
     for image in IMAGES:
         job = by_name.get(f"Build and push {image}")
         if not job or job.get("status") != "completed" or job.get("conclusion") != "success":
@@ -198,6 +308,12 @@ def build_digests(run_info: dict, refuse) -> dict[str, str] | None:
             refuse(f"the log of the {image} build does not hold exactly one matching digest line")
             return None
         digests[image] = digest
+        try:
+            finished = max(finished, calendar.timegm(time.strptime(job.get("completed_at") or "", "%Y-%m-%dT%H:%M:%SZ")))
+        except ValueError:
+            finished = int(time.time())
+    if GRACE_SECONDS and time.time() - finished < GRACE_SECONDS:
+        return None   # the backup leaves the first minutes to the Mac; nothing is remembered, the next pass looks again
     return digests
 
 
@@ -211,9 +327,11 @@ def label_revision(ref: str, platform: str, docker_config: str) -> str | None:
         return None
 
 
-def signed_already(ref: str, pub_file: str, docker_config: str) -> bool:
+def signed_by_own_key(ref: str, own_pub_file: str, docker_config: str) -> bool:
+    """The digest already verifies with THIS signer's own public key. Another signer's signature never counts
+    (ADR-040 amendment 2026-12-26): a verifier may not trust that key, and a second signature is harmless."""
     code, _, _ = run(
-        [COSIGN, "verify", "--key", pub_file, "--insecure-ignore-tlog=true", ref],
+        [COSIGN, "verify", "--key", own_pub_file, "--insecure-ignore-tlog=true", ref],
         env={"DOCKER_CONFIG": docker_config},
     )
     return code == 0
@@ -245,7 +363,7 @@ def process(run_info: dict, key: tuple[str, str], state: dict, dry: bool, head: 
         return
     pem, password = key
     user_code, user_out, _ = run(["gh", "api", "user", "--jq", ".login"])
-    tok_code, token, _ = run(["gh", "auth", "token"])
+    tok_code, token, _ = (0, GH_TOKEN, "") if GH_TOKEN else run(["gh", "auth", "token"])
     if user_code != 0 or tok_code != 0:
         log("no gh login for the registry")
         return
@@ -262,12 +380,11 @@ def process(run_info: dict, key: tuple[str, str], state: dict, dry: bool, head: 
         if code != 0:
             log("cosign could not read the key")
             return
-        published = main_public_key(head)
-        if published is None or squash(pub) != squash(published):
-            refuse("the Keychain key does not match deploy/cosign.pub on main (rotation not finished?)")
+        if not key_matches_trusted(pub, head):
+            refuse(f"the signing key does not match {TRUSTED_PUB} on main (rotation not finished, or the public key not committed yet?)")
             return
-        pub_file = os.path.join(workdir, "cosign.pub")
-        Path(pub_file).write_text(pub)
+        own_pub_file = os.path.join(workdir, "own.pub")
+        Path(own_pub_file).write_text(pub)
         refs = {image: f"{IMAGE_PREFIX}-{image}@{digest}" for image, digest in digests.items()}
         for image, ref in refs.items():
             for platform in ("linux/arm64", "linux/amd64"):
@@ -275,7 +392,7 @@ def process(run_info: dict, key: tuple[str, str], state: dict, dry: bool, head: 
                     refuse(f"{image} {platform} image labels do not name {sha[:7]}")
                     return
         for image, ref in refs.items():
-            if signed_already(ref, pub_file, docker_config):
+            if signed_by_own_key(ref, own_pub_file, docker_config):
                 continue
             if dry:
                 log(f"DRY RUN: would sign {ref}")
@@ -299,10 +416,12 @@ def one_pass(dry: bool) -> None:
             state.update(json.loads(state_file.read_text()))
         except json.JSONDecodeError:
             pass
+    if not load_gh_token():
+        return
     listing = gh_api(f"repos/{REPO}/actions/workflows/deploy.yml/runs?event=push&branch=main&per_page=10")
     if not isinstance(listing, dict):
         return
-    if not cosign_ok():
+    if not cosign_ok() or not trusted_pub_ok():
         return
     key = load_key()
     if key is None:

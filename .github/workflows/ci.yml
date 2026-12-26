@@ -326,7 +326,7 @@ jobs:
         run: docker run --rm --user 0:0 -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12 -color
       - name: shellcheck
         if: steps.scope.outputs.run == 'true'
-        run: docker run --rm --user 0:0 -v "$PWD:/repo" -w /repo koalaman/shellcheck:v0.10.0 -x deploy/*.sh deploy/pi-watchdog/*.sh deploy/tests/*.sh deploy/postgres/initdb/*.sh
+        run: docker run --rm --user 0:0 -v "$PWD:/repo" -w /repo koalaman/shellcheck:v0.10.0 -x deploy/*.sh deploy/pi-watchdog/*.sh deploy/tests/*.sh deploy/postgres/initdb/*.sh deploy/signer/*.sh
       - name: Host script tests
         if: steps.scope.outputs.run == 'true'
         run: bash deploy/tests/monitor-test.sh
@@ -363,6 +363,13 @@ jobs:
         if: steps.scope.outputs.run == 'true'
         # Issue #580: pull-staging.sh keeps every image a container uses and accepts the drill from cron.
         run: bash deploy/tests/cleanup-test.sh
+      - name: The image signer refuses loose key files and signs only with a trusted key (ADR-040, issue #1580)
+        if: steps.scope.outputs.run == 'true'
+        # gh, cosign and crane are fakes; every key is made up.
+        run: python3 deploy/tests/signer-test.py
+      - name: Staging takes a signature by either trusted key and none without a key (ADR-040, issue #1580)
+        if: steps.scope.outputs.run == 'true'
+        run: bash deploy/tests/cosign-keys-test.sh
       - name: A failed staging deploy is announced on Telegram
         if: steps.scope.outputs.run == 'true'
         # Issue #1334: one PROBLEM, STILL FAILING every six hours, RESOLVED on the next good release.

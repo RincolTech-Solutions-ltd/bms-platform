@@ -39,7 +39,8 @@ systemctl list-timers bms-pull.timer
   `docs/runbooks/provision-host.md` section 8.1a).
 - `state/last_failed_tag` holds the tag: that release failed and is not retried. Check
   `state/history.log` for why: `failed-signature` means a cosign verification did not pass (check
-  `/opt/bms/cosign.pub` is the real key, not the placeholder); `refused-downgrade` means the release
+  `/opt/bms/cosign.pub` is the real key, not the placeholder, and that `/opt/bms/cosign.d/backup.pub` equals
+  `deploy/cosign.d/backup.pub` if the backup signer signed it; the pointer job's notice names the key that verified); `refused-downgrade` means the release
   was built before the one already live (`touch /opt/bms/state/allow_downgrade` to deploy it
   anyway). Fix forward with a new merge (a new tag is tried at once), or retry the same one with
   `rm /opt/bms/state/last_failed_tag`. `releases/<tag>/` on the host keeps that release's files for

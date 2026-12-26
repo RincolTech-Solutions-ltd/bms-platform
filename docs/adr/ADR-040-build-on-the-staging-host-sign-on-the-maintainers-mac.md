@@ -194,3 +194,89 @@ The deploy runner on Jerome's laptop went offline three times on 20 Oct 2026 (ba
 
 ADR-226 (issue #1499): the api image build starts from the Maven files that the tests saved on `main`. There is still no Docker layer
 cache, for the reasons above; ADR-226 says why they do not hold for these files.
+
+## Amendment 2026-12-26: a backup signer with its own key, so deploys go live without the Mac
+
+Issue #1580.
+
+**Context.** The Mac is the only signer. When it is off, asleep, logged out or its Keychain is locked, the `staging-pointer`
+job waits 25 minutes and fails, and staging stays on the last signed release until someone is at the Mac and re-runs the
+job. The threat model above accepted this ("the Mac is off or the signer is stopped: deploys wait"); in practice it means a
+merged change can sit undeployed for a day. The owner asked for deploys to work without the Mac. Copying the Mac's key to a
+second machine was rejected: one key in two places doubles the exposure and cannot be revoked in one place without breaking
+the other.
+
+**Decision.**
+
+1. **A second signer with its own key pair.** The same `deploy/signer/bms_signer.py` runs on the owner's always-on Linux
+   server (a small production box on Hetzner; the signer is light: a poll every 30 seconds, `gh`, `crane` and cosign
+   v2.4.1, no Docker, no build). Its key pair is generated on that server with cosign v2.4.1 and the private half never
+   leaves it. The Mac signer and its Keychain key stay exactly as they are.
+2. **Both keys are trusted; either signature is enough; one layout everywhere.** A trusted key set is always
+   `cosign.pub` plus every non-empty `cosign.d/*.pub` whose name matches `^[A-Za-z0-9._-]+\.pub$` (any other name is
+   ignored). In the repository the public halves are `deploy/cosign.pub` (the Mac) and `deploy/cosign.d/backup.pub` (the
+   backup). Every verifier reads that same set, and a digest passes when any one key verifies it:
+   - the `staging-pointer` job and the `promote` job, from `deploy/` on main's HEAD, fetched by `deploy/main-keys.sh`,
+     never from the checked-out (for promote: tagged) commit (promote verifies all three digests before it retags, so a
+     release production would refuse is never tagged);
+   - the staging host, from `/opt/bms/cosign.pub` and `/opt/bms/cosign.d/` (installed by hand, never from a release);
+   - production, from `/opt/bms/cosign.pub` and `/opt/bms/cosign.d/`, which the `ssh-deploy` action replaces on every
+     deploy with main's HEAD `deploy/cosign.pub` and `deploy/cosign.d/*.pub` (again `deploy/main-keys.sh`, never the
+     tag's files; the host's old `cosign.pub` and `cosign.d/*.pub` are removed first). So a key removed from main stops
+     being trusted at the next production deploy, and releasing an older tag whose commit still holds the key does not
+     bring it back.
+   `deploy/main-keys.sh` takes only a regular file (never a link or a sub-folder) with a non-empty body and a name that
+   matches the pattern above. With no key at all, every verifier refuses every release (fail closed): with no key on
+   main, promote retags nothing and `ssh-deploy` ships nothing.
+3. **Every check of decision 5 stands, for both signers.** `main` only, a merged pull request, the revision and the labels
+   on both platforms, the build on a trusted runner, the digest from the job's own log, cosign exactly v2.4.1. Each signer
+   also checks that its own key's public half equals its trusted file on main (`BMS_SIGNER_TRUSTED_PUB`:
+   `deploy/cosign.pub` on the Mac, `deploy/cosign.d/backup.pub` on the server), so a copied Mac key on the server is refused.
+4. **Each signer skips a digest only when its OWN key already signed it.** A signature by the other signer's key never
+   counts as "already signed": a verifier may not trust that key yet (the window between committing a key and installing
+   it on the staging host) or any more (a revocation in progress). A second signature is harmless: cosign keeps both next
+   to the image and every verifier accepts any key it trusts. So the Mac always adds its own signature, also to a digest
+   the backup signed while it was off, and the backup adds its own to every release the Mac signed. The backup waits two
+   minutes after the last build job (`BMS_SIGNER_GRACE_SECONDS=120`), so on a normal day the pointer job has already
+   moved on the Mac's signature when the backup's arrives.
+5. **The backup's boundary.** It runs as a dedicated system user `bmssigner`: no login shell, no sudo, no group but its
+   own (not `docker`, `adm` or `wheel`), under `bms-signer.service` with `MemoryMax=150M`, `CPUQuota=20%`, a read-only
+   system (`ProtectSystem=strict`), no other home visible (`ProtectHome=tmpfs`), no capabilities and no link-local
+   addresses (the cloud metadata service). The script and the pinned tools are root-owned in `/opt/bms-signer`
+   (`deploy/signer/install-linux.sh`: cosign, crane and gh pinned, hashes equal to the upstream checksum files and checked
+   against the installed binaries on every run). The account's shell must be `nologin` and its password locked. The unit
+   also sets `SystemCallFilter=@system-service`, `PrivateUsers=yes`, `KeyringMode=private`, `RemoveIPC=yes` and an explicit `ReadWritePaths=` for the
+   state folder. The key, its password and its own `gh` token are files in `/home/bmssigner/keys`; the signer opens each
+   with `O_NOFOLLOW` and checks the open descriptor (`fstat`): it refuses a link, a file not owned by the running user or
+   readable by anyone else, and refuses to run as root. Nothing secret is logged. The installer never starts the service
+   unless the operator passes `--host-key-installed`, confirming the backup public key is already on the staging host.
+6. **Each key is added and revoked on its own, in an order that never strands a release.** Adding: install the public
+   key on the staging host first, then merge it into `deploy/` on main, then start the signer. Revoking: stop the
+   signer, remove the key from main first (so the pointer job stops accepting it), then delete it on the staging host;
+   promote stops accepting it at once and production drops it at its next deploy, of any tag. The backup's files are
+   `deploy/cosign.d/backup.pub` and `/opt/bms/cosign.d/backup.pub`; the Mac's are `deploy/cosign.pub` and
+   `/opt/bms/cosign.pub`. The other signer keeps deploys going. For a compromised key, also delete it on the staging host
+   at once, and on production by hand if a deploy is not due soon; the next production deploy cannot put it back, because
+   production's keys come from main. The cost is that a release only that key signed fails closed.
+
+**Consequences.** Better: a deploy no longer waits for the Mac; the server is on around the clock. The two keys are
+independent, so the loss of either is a one-file revocation, not a rotation of both. Worse, and accepted: a second machine
+can now sign, so the signature is as trustworthy as the weaker of the two. The server is a production box, which is why the
+signer is boxed in as above and holds nothing but its key and a token that may write packages; a root compromise of that box
+can sign images that staging (and later production) will run, the same exposure a stolen Mac has had since this ADR began.
+The threat model row "The Mac is off or the signer is stopped" now reads: deploys wait only when both signers are off. The
+first release that carries this change must still be signed by the Mac, because the host's live `pull-staging.sh` is
+replaced only after a good deploy.
+
+**Review of PR #1581.** An independent security review found that production trusted only `deploy/cosign.pub` while the
+signers counted any trusted key as "already signed", so a backup-only release could never reach production; and that the
+signers' notion of "trusted" (main's keys) could differ from the staging host's. Decisions 2, 4 and 6 above are the fixes.
+The re-review found that promote and `ssh-deploy` took the key set from the tagged commit, so releasing an older tag
+re-trusted a key revoked on main since (a compromised key signs a re-pointed `sha-` tag of that older commit, promote
+verifies it with the old commit's keys, production reinstalls the key). Both now read main's HEAD (decision 2). The limit:
+the workflow and the action themselves run from the tagged commit, so a tag of a commit older than this change still
+uses that commit's own key set. That reaches only `deploy/cosign.pub` (the Mac key), because `deploy/cosign.d/` is
+introduced by this change; if the Mac key is ever revoked, do not release a tag of a commit older than this change.
+
+**Runbooks.** `docs/runbooks/deploy-signer.md` ("Backup signer": install, key generation on the server, the gh token,
+check, revoke) and `docs/runbooks/provision-host.md` section 8.1a (installing the second public key in `/opt/bms/cosign.d/`).

@@ -189,6 +189,26 @@ Then:
    `pull-staging.sh` refuses every release until this file exists; it is never overwritten by the
    puller. Rotating the key later is the same two steps, done by hand, never automated.
 
+4. The backup signer's public key (ADR-040 amendment 2026-12-26), once it has been generated on the owner's Linux server,
+   BEFORE it is committed as `deploy/cosign.d/backup.pub` and before the backup signer is started
+   (`docs/runbooks/deploy-signer.md`, "Backup signer"). The host trusts `cosign.pub` and every non-empty `*.pub` in
+   `/opt/bms/cosign.d/` whose name matches `[A-Za-z0-9._-]+.pub`; a release passes when any one of them verifies it.
+   Copy it from the server's `/home/bmssigner/keys/cosign.pub` (saved locally as `backup.pub`):
+
+   ```bash
+   ssh bms@<staging-host> 'install -d -m 755 /opt/bms/cosign.d'
+   scp backup.pub bms@<staging-host>:/opt/bms/cosign.d/backup.pub
+   ssh bms@<staging-host> 'chmod 644 /opt/bms/cosign.d/backup.pub; cmp /opt/bms/cosign.d/backup.pub /dev/stdin' < backup.pub
+   ```
+
+   Owned by `bms`, like `cosign.pub`; the puller only reads it. Revoking the backup key is removing
+   `deploy/cosign.d/backup.pub` from main FIRST, then deleting that file here; revoking the Mac key is the same with
+   `deploy/cosign.pub` and `/opt/bms/cosign.pub`, while the backup keeps deploys going. Production needs no step by hand:
+   the deploy job copies main's HEAD `deploy/cosign.pub` and `deploy/cosign.d/*.pub` (never the tag's) to `/opt/bms`
+   every time, so an older tag never brings back a key removed from main. With neither file the puller refuses every release, as before. The first release that carries
+   issue #1580 must still be signed by the Mac, because the host's live `pull-staging.sh` only learns `cosign.d/` from
+   that release.
+
 Packages stay private (ADR-018 finding M5), so `bms` also logs in to GHCR once, with a token scoped
 to `read:packages` only (a classic PAT or a fine-grained token on this repository), which Docker
 remembers:

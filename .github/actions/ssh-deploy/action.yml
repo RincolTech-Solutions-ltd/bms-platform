@@ -55,9 +55,19 @@ runs:
       run: |
         # systemd/ is for reference: the monitor and restore drill units are installed by hand
         # (docs/runbooks/monitoring-and-alerts.md section 2).
-        tar -C deploy -czf - compose.yml deploy.sh backup.sh restore-drill.sh monitor.sh postgres sql systemd cosign.pub \
+        # The trusted keys are deploy/cosign.pub and every deploy/cosign.d/*.pub of main's HEAD, fetched here, never of the
+        # checked-out (tagged) commit: deploying an older tag must not re-trust a key that was removed from main since
+        # (ADR-040 amendment 2026-12-26). deploy/main-keys.sh exits non-zero when main holds no key, so nothing is shipped.
+        # The host's cosign.pub and cosign.d/*.pub are removed first, so a key removed from main is no longer trusted
+        # after this deploy.
+        keys="$(mktemp -d)"
+        deploy/main-keys.sh "$keys" || exit 1   # explicit: never ship (and wipe the host's keys) without main's set
+        key_files=(cosign.d)
+        [ -f "$keys/cosign.pub" ] && key_files+=(cosign.pub)
+        tar -czf - -C deploy compose.yml deploy.sh backup.sh restore-drill.sh monitor.sh postgres sql systemd -C "$keys" "${key_files[@]}" \
           | ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes "$TARGET" \
-              'mkdir -p /opt/bms && tar -xzf - -C /opt/bms && chmod 755 /opt/bms/deploy.sh /opt/bms/backup.sh /opt/bms/restore-drill.sh /opt/bms/monitor.sh'
+              'mkdir -p /opt/bms/cosign.d && rm -f /opt/bms/cosign.pub /opt/bms/cosign.d/*.pub && tar -xzf - -C /opt/bms && chmod 755 /opt/bms/deploy.sh /opt/bms/backup.sh /opt/bms/restore-drill.sh /opt/bms/monitor.sh'
+        rm -r "$keys"
 
     - name: Deploy
       shell: bash

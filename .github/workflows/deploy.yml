@@ -29,7 +29,10 @@ name: Deploy
 #     launchd job on the maintainer's Mac (deploy/signer/bms_signer.py) signs the three image digests that
 #     the build jobs write in a `bms-image-digest` log line, and only for a run on main. The pointer
 #     job moves `staging` only after cosign verifies those signatures with deploy/cosign.pub, because the
-#     staging host's puller marks a release failed for good when a signature does not verify.
+#     staging host's puller marks a release failed for good when a signature does not verify. A backup signer on the
+#     owner's Linux server signs with its own key when the Mac does not; deploy/cosign.d/backup.pub is trusted the same way
+#     (ADR-040 amendment 2026-12-26). staging-pointer, promote, the production deploy and the staging host all trust the
+#     same set: cosign.pub and every non-empty cosign.d/*.pub whose name is [A-Za-z0-9._-]+.pub.
 #   * DEPLOY_RUNS_ON (repository variable, JSON list) overrides where meta, build, staging-pointer and promote run. Unset means
 #     the bms-deploy runner above. Set to ["ubuntu-latest"] only while the repository is public (hosted minutes are free then);
 #     the signing rule does not change, since nothing on any runner can sign (ADR-040 amendment 2026-10-21).
@@ -297,10 +300,12 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      # ADR-040: the signature is made on the maintainer's Mac a few seconds after the build. The staging
-      # host marks a release failed for good when a signature does not verify, so the pointer moves only
-      # after cosign verifies all three digests here with the same public key the host trusts. If the
-      # signer is off, this job times out and the pointer stays where it was: fail closed.
+      # ADR-040: the signature is made on the maintainer's Mac a few seconds after the build, or, when the Mac is off, by the
+      # backup signer on the owner's Linux server with its own key a few minutes later (amendment 2026-12-26). The staging
+      # host marks a release failed for good when a signature does not verify, so the pointer moves only after cosign
+      # verifies all three digests here with a public key the host also trusts: deploy/cosign.pub or any deploy/cosign.d/*.pub
+      # of main's HEAD, read by deploy/main-keys.sh, as in promote (one is enough; an absent or empty file, or a name outside [A-Za-z0-9._-]+.pub, is skipped). If no signer runs, this
+      # job times out and the pointer stays where it was: fail closed.
       - uses: sigstore/cosign-installer@v3
         with:
           cosign-release: "v2.4.1"
@@ -309,22 +314,36 @@ jobs:
           SHA_TAG: ${{ needs.meta.outputs.sha_tag }}
         run: |
           : > verified-digests.txt
+          # Main's keys, the set production gets from the ssh-deploy action; the names are already limited to
+          # [A-Za-z0-9._-]+.pub, as in trusted_keys of deploy/deploy.sh and deploy/pull-staging.sh.
+          main_keys="$(mktemp -d)"
+          deploy/main-keys.sh "$main_keys" || { echo "::error::no public key in deploy/cosign.pub or deploy/cosign.d/*.pub on main; nothing can be verified"; exit 1; }
+          keys=""
+          for pub in "$main_keys/cosign.pub" "$main_keys"/cosign.d/*.pub; do
+            if [ -f "$pub" ] && [ -s "$pub" ]; then keys="$keys $pub"; fi
+          done
+          [ -n "$keys" ] || { echo "::error::no public key on main; nothing can be verified"; exit 1; }
+          echo "trusted keys (main):$keys"
           deadline=$((SECONDS + 1500))   # one shared 25 minute budget for all three images
           for image in api web proxy; do
             ref="${IMAGE_PREFIX}-${image}:${SHA_TAG}"
             digest="$(docker buildx imagetools inspect "$ref" --format '{{ .Manifest.Digest }}')"
             printf '%s' "$digest" | grep -Eq '^sha256:[0-9a-f]{64}$' || { echo "::error::no digest for $ref"; exit 1; }
             ok=""
-            while [ "$SECONDS" -lt "$deadline" ]; do
-              if err="$(cosign verify --key deploy/cosign.pub --insecure-ignore-tlog=true "${IMAGE_PREFIX}-${image}@${digest}" 2>&1 > /dev/null)"; then ok=yes; break; fi
-              sleep 20
+            while [ -z "$ok" ] && [ "$SECONDS" -lt "$deadline" ]; do
+              errs=""
+              for pub in $keys; do
+                if err="$(cosign verify --key "$pub" --insecure-ignore-tlog=true "${IMAGE_PREFIX}-${image}@${digest}" 2>&1 > /dev/null)"; then ok="$pub"; break; fi
+                errs="${errs} [${pub}: $(printf '%s' "$err" | tail -1 | cut -c1-120)]"
+              done
+              [ -n "$ok" ] || sleep 20
             done
             if [ -z "$ok" ]; then
-              echo "::error::${image}@${digest} was not signed in time (last cosign message: $(printf '%s' "$err" | tail -1 | cut -c1-160)): is the signer on the maintainer's Mac running? (docs/runbooks/deploy-signer.md)"
+              echo "::error::${image}@${digest} was not signed in time (last cosign message per key:${errs}): is the signer on the maintainer's Mac or the backup signer running? (docs/runbooks/deploy-signer.md)"
               exit 1
             fi
             echo "${image} ${digest}" >> verified-digests.txt
-            echo "::notice::${image} signed: ${digest}"
+            echo "::notice::${image} signed: ${digest} (verified with ${ok})"
           done
       - name: Move the staging tag to the images just built (no rebuild)
         env:
@@ -386,21 +405,55 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # ADR-040 amendment 2026-12-26: promote verifies with the key set of main's HEAD (deploy/cosign.pub and
+      # deploy/cosign.d/*.pub, read by deploy/main-keys.sh), never of the tagged commit, and the ssh-deploy action installs
+      # that same set on production. A key removed from main is not trusted again when an older tag is released. No
+      # signature by a trusted key, or no key on main: fail closed, nothing is retagged.
+      - uses: actions/checkout@v7
+      - uses: sigstore/cosign-installer@v3
+        with:
+          cosign-release: "v2.4.1"
       - name: Retag the images built from main (no rebuild)
         env:
           SHA_TAG: ${{ needs.meta.outputs.sha_tag }}
           VERSION: ${{ needs.meta.outputs.version }}
         run: |
-          # As in staging-pointer: the version tag names the same manifest digest the build job
-          # signed, so cosign verification of the version tag succeeds without re-signing.
+          # Main's keys, the set production gets from the ssh-deploy action; the names are already limited to
+          # [A-Za-z0-9._-]+.pub, as in trusted_keys of deploy/deploy.sh and deploy/pull-staging.sh.
+          main_keys="$(mktemp -d)"
+          deploy/main-keys.sh "$main_keys" || { echo "::error::no public key in deploy/cosign.pub or deploy/cosign.d/*.pub on main; nothing can be verified"; exit 1; }
+          keys=""
+          for pub in "$main_keys/cosign.pub" "$main_keys"/cosign.d/*.pub; do
+            if [ -f "$pub" ] && [ -s "$pub" ]; then keys="$keys $pub"; fi
+          done
+          [ -n "$keys" ] || { echo "::error::no public key on main; nothing can be verified"; exit 1; }
+          echo "trusted keys (main):$keys"
+          # As in staging-pointer: the version tag names the same manifest digest a signer signed, so cosign verification
+          # of the version tag succeeds without re-signing. Every digest is checked before any tag moves.
+          : > promote-digests.txt
           for image in api web proxy; do
             source="${IMAGE_PREFIX}-${image}:${SHA_TAG}"
-            if ! docker buildx imagetools inspect "$source" > /dev/null; then
+            if ! digest="$(docker buildx imagetools inspect "$source" --format '{{ .Manifest.Digest }}')"; then
               echo "::error::${source} does not exist. Only a commit built from main can be released."
               exit 1
             fi
-            docker buildx imagetools create --tag "${IMAGE_PREFIX}-${image}:${VERSION}" "$source"
+            printf '%s' "$digest" | grep -Eq '^sha256:[0-9a-f]{64}$' || { echo "::error::no digest for $source"; exit 1; }
+            ok=""
+            errs=""
+            for pub in $keys; do
+              if err="$(cosign verify --key "$pub" --insecure-ignore-tlog=true "${IMAGE_PREFIX}-${image}@${digest}" 2>&1 > /dev/null)"; then ok="$pub"; break; fi
+              errs="${errs} [${pub}: $(printf '%s' "$err" | tail -1 | cut -c1-120)]"
+            done
+            if [ -z "$ok" ]; then
+              echo "::error::${image}@${digest} has no signature by a trusted key (per key:${errs}); production would refuse it, so nothing is retagged (docs/runbooks/deploy-signer.md)"
+              exit 1
+            fi
+            echo "::notice::${image} ${digest} verified with ${ok}"
+            echo "${image} ${digest}" >> promote-digests.txt
           done
+          while read -r image digest; do
+            docker buildx imagetools create --tag "${IMAGE_PREFIX}-${image}:${VERSION}" "${IMAGE_PREFIX}-${image}@${digest}" < /dev/null
+          done < promote-digests.txt
 
   deploy-production:
     name: Deploy to production
