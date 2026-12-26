@@ -8,7 +8,7 @@ import { KeyFigure, KeyFigureRow } from '../../../app/ui/KeyFigure';
 import { ToItems, ToSales, ToStock } from './analytics-ui';
 import { Covers } from '../covers';
 import { asOf } from '../covers-words';
-import { BranchRequired, CategoryLabel, Gate, Problem, money, useBranchName, useBranchView, useIsPhone } from './ui';
+import { BranchRequired, CategoryLabel, Gate, Problem, money, useBranchView, useIsPhone, useReportBranchName } from './ui';
 import { needsOf } from './permissions';
 import { ReportToolsSlot, showRange } from '../../../app/ui/PeriodPicker';
 import { Hint } from '../../../app/ui/Hint';
@@ -175,12 +175,17 @@ export function BranchTotals({ valuation, nameOf }: { valuation: Valuation; name
 
 export function ValuationPage() {
   const { all, branchId } = useBranchView();
-  const nameOf = useBranchName();
+  // ADR-041 amendment (issue #1582): a closed shop is left out of the stock totals unless Show closed shops is ticked.
+  const [showClosed, setShowClosed] = useState(false);
+  const includeClosed = all && showClosed;
   const valuation = useQuery({
-    queryKey: ['retail', 'valuation', all ? 'all' : branchId],
-    queryFn: () => retail.valuation({ branchId: all ? undefined : (branchId ?? '') }),
+    queryKey: ['retail', 'valuation', all ? 'all' : branchId, includeClosed],
+    queryFn: () => retail.valuation({ branchId: all ? undefined : (branchId ?? ''), includeClosed }),
     enabled: all || branchId !== null,
   });
+  const hidden = valuation.data?.closed_branches ?? 0;
+  // A closed shop shown is not in me.branches, so the answer's own names come first, flagged (closed).
+  const nameOf = useReportBranchName(valuation.data?.branches);
   return (
     <Gate screen="valuation" title="Stock value">
       {!all && branchId === null ? <BranchRequired permissions={needsOf('valuation')} /> : (
@@ -189,6 +194,13 @@ export function ValuationPage() {
           {valuation.isPending && <div data-tour="valuation-total"><SkeletonList label="Loading stock value" /></div>}
           {/* Issue #1311 (ADR-196): Export takes the shop on screen; cost only where this person may see it. */}
           <ExportButton exportKey="retail.export.valuation" what="the stock value on screen, every item" params={{ branch_id: !all && branchId ? [branchId] : undefined }} />
+          {all && (showClosed || hidden > 0) && (
+            <label style={{ fontWeight: 400 }}>
+              <input type="checkbox" style={{ width: 'auto', minHeight: 24, marginRight: 8 }} checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} />
+              Show closed shops
+              {!showClosed && <span className="hint"> ({hidden} closed {hidden === 1 ? 'shop' : 'shops'} with stock left out)</span>}
+            </label>
+          )}
           <div data-tour="valuation-figures">
           <Problem error={valuation.error} />
           {valuation.data && (
@@ -342,7 +354,6 @@ export function SoldWithoutCost({ report }: { report: DailyProfit }) {
 
 export function ProfitPage() {
   const { all, branchId } = useBranchView();
-  const nameOf = useBranchName();
   // The last seven days in the business's timezone, the server's own business date (#112 item 9).
   const [to, setTo] = useState(() => businessToday());
   const [from, setFrom] = useState(() => lastDays(7).from);
@@ -351,6 +362,8 @@ export function ProfitPage() {
     queryFn: () => retail.dailyProfit({ branchId: all ? undefined : (branchId ?? ''), from, to }),
     enabled: (all || branchId !== null) && from <= to,
   });
+  // Issue #1582: each row names its own shop, a closed one too.
+  const nameOf = useReportBranchName(profit.data?.rows);
   const offline = useReportOffline();
   const phone = useIsPhone();
   const show = (range: { from: string; to: string }) => { setFrom(range.from); setTo(range.to); };

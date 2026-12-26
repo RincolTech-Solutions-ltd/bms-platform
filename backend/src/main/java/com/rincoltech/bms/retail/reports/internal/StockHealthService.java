@@ -146,7 +146,9 @@ class StockHealthService {
      * ADR-196) both call it, the job with what was frozen at the request.
      */
     Report reportOf(Sight sight, Window w, LocalDate today, int top, int lead, int cover) {
-        List<UUID> filter = sight.filter();
+        // ADR-041 amendment (issue #1582): what is in stock leaves closed branches out; what was found missing (the
+        // shrinkage, history) still counts them.
+        List<UUID> filter = branches.withoutClosed(sight.filter());
         boolean costEverywhere = sight.costEverywhere();
 
         LocalDate since = today.minusDays(VELOCITY_DAYS - 1L);
@@ -214,7 +216,7 @@ class StockHealthService {
      * caller may read stock in, not only the ones asked for, and never beyond.
      */
     private SlowMovers slowMovers(Sight sight, LocalDate today, int top, int coverDays) {
-        List<UUID> filter = sight.filter();
+        List<UUID> filter = branches.withoutClosed(sight.filter());
         int months = settings.slowMoverMonths();
         int minSold = settings.slowMoverMinSold();
         LocalDate since = today.minusDays(SLOW_DAYS - 1L);

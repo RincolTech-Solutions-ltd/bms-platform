@@ -179,7 +179,7 @@ class ValuationExport implements ScreenExport {
         ValuationSight sight = new ValuationSight(
                 costIn, sellPrice, Boolean.TRUE.equals(run.scope().get("profit_read")));
         // The stock now, as the screen reads it, dated the business day frozen at the request (the job reads no clock).
-        Valuation report = service.valuationOf(ReportShops.branches(run), null, run.asOf(), sight);
+        Valuation report = service.valuationOf(ReportShops.branches(run), null, run.asOf(), sight, false);
         Map<UUID, String> names = ReportShops.shops(run);
         boolean anyCost = names.keySet().stream().anyMatch(costIn);
         Set<UUID> withFigures = new HashSet<>();

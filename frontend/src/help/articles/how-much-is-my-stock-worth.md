@@ -17,3 +17,5 @@ This page shows, for each shop and for all shops together, the profit made so fa
 6. To see the profit by year, month, week and day, gross and net, tap **See it by year, month and day** on a card.
 
 > The stock figures use today's prices and leave out items with no stock. They are an estimate, not a promise.
+
+Closed shops are left out of the stock figures. On **Stock value**, tick **Show closed shops** to see them, marked (closed).

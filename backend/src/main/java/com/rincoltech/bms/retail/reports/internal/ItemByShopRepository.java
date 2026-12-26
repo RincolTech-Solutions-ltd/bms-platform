@@ -128,6 +128,8 @@ class ItemByShopRepository {
                     + "  FROM retail_stock_balances b JOIN retail_products p"
                     + "    ON p.tenant_id = b.tenant_id AND p.id = b.product_id"
                     + " WHERE b.tenant_id = " + ProfitDrillRepository.TENANT + " AND b.qty <> 0" + stockBranch
+                    // ADR-041 amendment (issue #1582): a closed shop's stock is left out; its sales stay.
+                    + EvaluationRepository.OPEN_BRANCH
                     + ")");
             joins += " FULL JOIN stock USING (branch_id, product_id)";
             stockCols = " coalesce(stock.qty, 0) AS stock_qty, coalesce(stock.at_cost, 0) AS at_cost,"

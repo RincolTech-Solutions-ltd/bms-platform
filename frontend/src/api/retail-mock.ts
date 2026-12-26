@@ -1944,7 +1944,8 @@ export function createMockRetail(): RetailApi {
       };
       const branches = ids.map((id) => ({ branch_id: id, ...totals(rows.filter((r) => r.branch_id === id)) }));
       const categories = CATEGORIES.map((c) => ({ category_id: c.id, category: c.name, ...totals(rows.filter((r) => r.category_id === c.id)) }));
-      const v: Valuation = { as_of: asOf ?? today(), currency: 'UGX', rows, branches, categories, ...totals(rows) };
+      // The mock has no closed shop, so none is ever left out (ADR-041 amendment, issue #1582).
+      const v: Valuation = { as_of: asOf ?? today(), currency: 'UGX', rows, branches, categories, closed_branches: 0, ...totals(rows) };
       return delay(v);
     },
 

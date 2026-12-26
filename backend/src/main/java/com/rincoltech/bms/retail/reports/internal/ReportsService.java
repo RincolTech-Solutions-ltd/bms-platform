@@ -76,7 +76,7 @@ class ReportsService {
      * at cost shows only when cost shows for every reported branch.
      */
     @Transactional(readOnly = true)
-    Valuation valuation(List<UUID> branchIds, LocalDate asOf) {
+    Valuation valuation(List<UUID> branchIds, LocalDate asOf, boolean includeClosed) {
         Principal principal = CurrentPrincipal.require();
         List<UUID> filter = principal.branchFilter("retail.stock.read", branchIds);
         LocalDate today = clock.today(tenant.profile().timezone());
@@ -84,7 +84,7 @@ class ReportsService {
             throw ApiException.validation(
                     List.of(new FieldProblem("as_of", "invalid", "A valuation cannot be dated in the future.")));
         }
-        return valuationOf(filter, asOf, today, ValuationSight.of(principal));
+        return valuationOf(filter, asOf, today, ValuationSight.of(principal), includeClosed);
     }
 
     /**
@@ -110,14 +110,29 @@ class ReportsService {
                 || principal.hasPermission(PROFIT_READ);
     }
 
-    /** FR-RET-09 for the branches {@code filter} (null for every branch), as {@code sight} lets its reader see it. */
+    /**
+     * FR-RET-09 for the branches {@code filter} (null for every branch), as {@code sight} lets its reader see it. A closed branch
+     * is left out unless {@code includeClosed} (ADR-041 amendment of 2026-12-26, issue #1582): its stock stays recorded on it,
+     * and {@code closed_branches} says how many in scope hold stock or an inventory balance and were left out.
+     */
     @Transactional(readOnly = true)
-    Valuation valuationOf(List<UUID> filter, LocalDate asOf, LocalDate today, ValuationSight sight) {
+    Valuation valuationOf(
+            List<UUID> filter, LocalDate asOf, LocalDate today, ValuationSight sight, boolean includeClosed) {
+        Map<UUID, Branches.Branch> named = branchesById();
+        List<UUID> asked = filter;
+        if (!includeClosed) {
+            filter = places.withoutClosed(filter);
+        }
+        Set<UUID> leftOut = new LinkedHashSet<>();
         List<ValuationRow> rows = new ArrayList<>();
         Map<UUID, long[]> byBranch = new LinkedHashMap<>();
         // Per category: sales, cost (cost-visible rows only) and whether every row's cost is visible.
         Map<UUID, CategoryAcc> byCategory = new LinkedHashMap<>();
-        for (Holding h : repo.holdings(filter, asOf)) {
+        for (Holding h : repo.holdings(asked, asOf)) {
+            if (filter != asked && !filter.contains(h.branchId())) {
+                leftOut.add(h.branchId());
+                continue;
+            }
             boolean cost = sight.costIn().test(h.branchId());
             long[] t = byBranch.computeIfAbsent(h.branchId(), b -> new long[2]);
             Long expected;
@@ -166,13 +181,16 @@ class ReportsService {
         // Review F3: a branch that holds no stock but whose inventory account is not zero is reported
         // too, with value at cost 0, so its revaluation difference is not hidden.
         Set<UUID> reported = new LinkedHashSet<>(byBranch.keySet());
+        List<UUID> counted = filter;
         inventory.entrySet().stream()
                 .filter(e -> e.getValue() != 0
-                        && (filter == null || filter.contains(e.getKey()))
+                        && (asked == null || asked.contains(e.getKey()))
                         && sight.costIn().test(e.getKey()))
                 .map(Map.Entry::getKey)
                 .sorted()
-                .forEach(reported::add);
+                .forEach(b -> (counted == null || counted.contains(b) ? reported : leftOut).add(b));
+        // Issue #1582: each branch is named here, so a closed branch (ADR-041) shown with include_closed is not a blank
+        // row.
         List<BranchTotal> branches = new ArrayList<>();
         long expectedTotal = 0;
         long atCostTotal = 0;
@@ -184,8 +202,12 @@ class ReportsService {
             expectedTotal = Math.addExact(expectedTotal, t[0]);
             atCostTotal = Math.addExact(atCostTotal, t[1]);
             long account = inventory.getOrDefault(branch, 0L);
+            Branches.Branch place = named.get(branch);
             branches.add(new BranchTotal(
                     branch,
+                    place == null ? null : place.name(),
+                    place == null ? null : place.code(),
+                    place != null && !place.active(),
                     cost ? t[0] : null,
                     cost ? t[1] : null,
                     cost ? account : null,
@@ -218,7 +240,15 @@ class ReportsService {
                 costTotal ? atCostTotal : null,
                 costTotal ? Math.subtractExact(expectedTotal, atCostTotal) : null,
                 costTotal ? basisPoints(Math.subtractExact(expectedTotal, atCostTotal), atCostTotal) : null,
-                places.cover(filter));
+                places.cover(filter),
+                leftOut.size());
+    }
+
+    /** Every branch of the tenant, closed ones too, by id (issue #1582). */
+    private Map<UUID, Branches.Branch> branchesById() {
+        Map<UUID, Branches.Branch> byId = new LinkedHashMap<>();
+        places.all().forEach(b -> byId.put(b.id(), b));
+        return byId;
     }
 
     private static final class CategoryAcc {
@@ -337,11 +367,15 @@ class ReportsService {
         long soldTotal = 0;
         long atSaleTotal = 0;
         long receivedTotal = 0;
+        Map<UUID, Branches.Branch> named = branchesById();
         for (Map.Entry<String, long[]> e : days.entrySet()) {
             long[] f = e.getValue();
             long gross = Math.subtractExact(f[0], f[1]);
+            Branches.Branch place = named.get(branchOf.get(e.getKey()));
             rows.add(new ProfitRow(
                     branchOf.get(e.getKey()),
+                    place == null ? null : place.name(),
+                    place == null ? null : place.code(),
                     dateOf.get(e.getKey()),
                     f[0],
                     f[1],

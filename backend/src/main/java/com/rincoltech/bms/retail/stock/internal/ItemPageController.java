@@ -30,10 +30,14 @@ class ItemPageController {
     @GetMapping
     @RequiresPermission("retail.stock.read")
     @Operation(
-            summary = "One item's stock in each shop the caller may read (issue #813)",
+            summary =
+                    "One item's stock in each shop the caller may read (issue #813); a closed shop that still holds it"
+                            + " only with include_closed (ADR-041 amendment, issue #1582)",
             operationId = "getRetailItemStock")
-    ItemStock item(@PathVariable("product_id") UUID productId) {
-        return service.item(productId);
+    ItemStock item(
+            @PathVariable("product_id") UUID productId,
+            @RequestParam(name = "include_closed", required = false, defaultValue = "false") boolean includeClosed) {
+        return service.item(productId, includeClosed);
     }
 
     @GetMapping("/movements")

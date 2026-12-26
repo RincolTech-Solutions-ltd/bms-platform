@@ -381,10 +381,24 @@ class BranchClosingIT extends IntegrationTest {
         assertThat(withClosed.get("closed_branches").asInt()).isZero();
         assertThat(withClosed.get("items").get(0).get("total_qty").asString()).isEqualTo("10.000");
 
-        // The report by store and shop is a report: the closed branch stays in it, flagged.
+        // The report by store and shop leaves it out too unless asked for (ADR-041 amendment, issue #1582), flagged
+        // then.
         JsonNode byLocation = retail.get("/reports/stock-by-location", ADMIN).getBody();
-        assertThat(codes(byLocation, "branches")).containsExactly("HQ", "BR2");
-        assertThat(byLocation.get("branches").get(1).get("closed").asBoolean()).isTrue();
+        assertThat(codes(byLocation, "branches")).containsExactly("HQ");
+        JsonNode byLocationAll = retail.get("/reports/stock-by-location?include_closed=true", ADMIN)
+                .getBody();
+        assertThat(codes(byLocationAll, "branches")).containsExactly("HQ", "BR2");
+        assertThat(byLocationAll.get("branches").get(1).get("closed").asBoolean())
+                .isTrue();
+
+        // One item's page: what is left leaves the closed shop out unless asked for.
+        JsonNode item = retail.get("/stock/items/" + product, ADMIN).getBody();
+        assertThat(item.get("total_qty").asString()).isEqualTo("4.000");
+        assertThat(item.get("shops")).hasSize(1);
+        JsonNode itemAll = retail.get("/stock/items/" + product + "?include_closed=true", ADMIN)
+                .getBody();
+        assertThat(itemAll.get("total_qty").asString()).isEqualTo("10.000");
+        assertThat(itemAll.get("shops").get(1).get("closed").asBoolean()).isTrue();
     }
 
     // ---------------------------------------------------------------------------------------- not stocking

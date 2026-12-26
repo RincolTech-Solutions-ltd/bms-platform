@@ -17,6 +17,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -49,7 +50,7 @@ class ItemPageService {
             String code,
             String name,
 
-            @Schema(description = "A closed branch, listed only while it still holds the item")
+            @Schema(description = "A closed branch, listed only with include_closed and while it still holds the item")
             boolean closed,
 
             String qty,
@@ -76,10 +77,12 @@ class ItemPageService {
     private record Header(String code, String description, String unit, String category, boolean active) {}
 
     @Transactional(readOnly = true)
-    ItemStock item(UUID productId) {
+    ItemStock item(UUID productId, boolean includeClosed) {
         Header h = header(productId).orElseThrow(ApiException::notFound);
         Principal principal = CurrentPrincipal.require();
-        List<Branch> visible = branches.visible(STOCK_READ, new HashSet<>(branches.inactiveInScope(STOCK_READ)));
+        // ADR-041 amendment (issue #1582): a closed shop is left out of what is left unless asked for.
+        List<Branch> visible = branches.visible(
+                STOCK_READ, includeClosed ? new HashSet<>(branches.inactiveInScope(STOCK_READ)) : Set.of());
         Map<UUID, BigDecimal> qty = new HashMap<>();
         Map<UUID, Long> avg = new HashMap<>();
         if (!visible.isEmpty()) {

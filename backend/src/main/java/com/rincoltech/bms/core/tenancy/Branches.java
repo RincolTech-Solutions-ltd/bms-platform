@@ -28,6 +28,18 @@ public interface Branches {
     }
 
     /**
+     * {@code filter} (null for every branch, as {@code Principal.branchFilter} gives it) without the closed branches: what a
+     * stock total over all shops counts unless closed ones are asked for (ADR-041 amendment of 2026-12-26, issue #1582).
+     */
+    default List<UUID> withoutClosed(List<UUID> filter) {
+        return all().stream()
+                .filter(Branch::active)
+                .map(Branch::id)
+                .filter(id -> filter == null || filter.contains(id))
+                .toList();
+    }
+
+    /**
      * @param active false for a closed branch (status {@code inactive}, ADR-041)
      * @param stocksGoods false for a branch that keeps no goods, such as a head office that only keeps accounts: the
      *     retail module refuses sales, restocks, transfers and stock adjustments there

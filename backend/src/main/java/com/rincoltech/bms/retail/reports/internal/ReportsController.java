@@ -54,12 +54,15 @@ class ReportsController {
     @GetMapping("/valuation")
     @RequiresPermission("retail.stock.read")
     @Operation(
-            summary = "Stock value at cost and expected sales at price, per branch and product (FR-RET-09)",
+            summary =
+                    "Stock value at cost and expected sales at price, per branch and product (FR-RET-09); closed branches"
+                            + " only with include_closed (ADR-041 amendment, issue #1582)",
             operationId = "getRetailValuation")
     Valuation valuation(
             @RequestParam(name = "branch_id", required = false) List<UUID> branchIds,
-            @RequestParam(name = "as_of", required = false) LocalDate asOf) {
-        return service.valuation(branchIds, asOf);
+            @RequestParam(name = "as_of", required = false) LocalDate asOf,
+            @RequestParam(name = "include_closed", required = false, defaultValue = "false") boolean includeClosed) {
+        return service.valuation(branchIds, asOf, includeClosed);
     }
 
     @GetMapping("/profit/daily")
@@ -205,13 +208,15 @@ class ReportsController {
             description =
                     "ADR-055: it adds up every seller's sales, so the caller also needs retail.sale.all_sellers in every branch it covers, else 403 permission_denied; without branch_id a Supervisor gets the shops it supervises."
                             + " With period (today, 7d, 30d, ytd, 1y, all) or period custom with from and to (at most 366 days), the body"
-                            + " also has range: its figures, chart and best shop, seller and day against the period before; days is then left out")
+                            + " also has range: its figures, chart and best shop, seller and day against the period before; days is then left out."
+                            + " The stock figures leave closed branches out unless include_closed is true (ADR-041 amendment, issue #1582)")
     DashboardApi.Report dashboard(
             @RequestParam(name = "branch_id", required = false) List<UUID> branchIds,
             @RequestParam(name = "period", required = false) String period,
             @RequestParam(name = "from", required = false) LocalDate from,
-            @RequestParam(name = "to", required = false) LocalDate to) {
-        return dashboard.dashboard(branchIds, period, from, to);
+            @RequestParam(name = "to", required = false) LocalDate to,
+            @RequestParam(name = "include_closed", required = false, defaultValue = "false") boolean includeClosed) {
+        return dashboard.dashboard(branchIds, period, from, to, includeClosed);
     }
 
     @GetMapping("/home")

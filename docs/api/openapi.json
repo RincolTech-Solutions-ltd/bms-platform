@@ -16421,8 +16421,16 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "branch_code" : {
+            "description" : "The branch's code (issue #1582)",
+            "type" : "string"
+          },
           "branch_id" : {
             "format" : "uuid",
+            "type" : "string"
+          },
+          "branch_name" : {
+            "description" : "The branch's name, closed branches included, so a branch the reader's own list leaves out is still named (issue #1582)",
             "type" : "string"
           },
           "cost_of_sales_minor" : {
@@ -19174,7 +19182,7 @@
             "type" : "string"
           },
           "closed" : {
-            "description" : "A closed branch, listed only while it still holds the item",
+            "description" : "A closed branch, listed only with include_closed and while it still holds the item",
             "type" : "boolean"
           },
           "code" : {
@@ -30116,6 +30124,11 @@
             },
             "type" : "array"
           },
+          "closed_branches" : {
+            "description" : "How many closed branches in scope hold stock or an inventory balance and were left out (ADR-041 amendment, issue #1582); 0 with include_closed",
+            "format" : "int32",
+            "type" : "integer"
+          },
           "covers" : {
             "$ref" : "#/components/schemas/FiguresCover"
           },
@@ -30152,9 +30165,21 @@
       },
       "RetailValuationBranch" : {
         "properties" : {
+          "branch_code" : {
+            "description" : "The branch's code (issue #1582)",
+            "type" : "string"
+          },
           "branch_id" : {
             "format" : "uuid",
             "type" : "string"
+          },
+          "branch_name" : {
+            "description" : "The branch's name, closed branches included, so a branch the reader's own list leaves out is still named (issue #1582)",
+            "type" : "string"
+          },
+          "closed" : {
+            "description" : "True for a closed branch (ADR-041) still counted because it holds stock or an inventory balance; /me leaves it out",
+            "type" : "boolean"
           },
           "expected_profit_bp" : {
             "description" : "Present only with retail.profit.read; expected profit over value at cost in basis points (2500 is 25 percent), rounded half up; absent when the value at cost is not above zero",
@@ -55112,7 +55137,7 @@
     },
     "/api/v1/retail/reports/dashboard" : {
       "get" : {
-        "description" : "ADR-055: it adds up every seller's sales, so the caller also needs retail.sale.all_sellers in every branch it covers, else 403 permission_denied; without branch_id a Supervisor gets the shops it supervises. With period (today, 7d, 30d, ytd, 1y, all) or period custom with from and to (at most 366 days), the body also has range: its figures, chart and best shop, seller and day against the period before; days is then left out",
+        "description" : "ADR-055: it adds up every seller's sales, so the caller also needs retail.sale.all_sellers in every branch it covers, else 403 permission_denied; without branch_id a Supervisor gets the shops it supervises. With period (today, 7d, 30d, ytd, 1y, all) or period custom with from and to (at most 366 days), the body also has range: its figures, chart and best shop, seller and day against the period before; days is then left out. The stock figures leave closed branches out unless include_closed is true (ADR-041 amendment, issue #1582)",
         "operationId" : "getRetailDashboard",
         "parameters" : [ {
           "in" : "query",
@@ -55147,6 +55172,14 @@
           "schema" : {
             "format" : "date",
             "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "include_closed",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
           }
         } ],
         "responses" : {
@@ -55475,6 +55508,14 @@
           "schema" : {
             "type" : "string"
           }
+        }, {
+          "in" : "query",
+          "name" : "include_closed",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
+          }
         } ],
         "responses" : {
           "200" : {
@@ -55488,7 +55529,7 @@
             "description" : "OK"
           }
         },
-        "summary" : "Every product's balance in each store and shop the caller may read, subtotals by role, stock in transit and the combined total (ADR-033)",
+        "summary" : "Every product's balance in each store and shop the caller may read, subtotals by role, stock in transit and the combined total (ADR-033); a closed branch that still holds stock only with include_closed (ADR-041 amendment, issue #1582)",
         "tags" : [ "retail-stock" ]
       }
     },
@@ -55691,6 +55732,14 @@
             "format" : "date",
             "type" : "string"
           }
+        }, {
+          "in" : "query",
+          "name" : "include_closed",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
+          }
         } ],
         "responses" : {
           "200" : {
@@ -55704,7 +55753,7 @@
             "description" : "OK"
           }
         },
-        "summary" : "Stock value at cost and expected sales at price, per branch and product (FR-RET-09)",
+        "summary" : "Stock value at cost and expected sales at price, per branch and product (FR-RET-09); closed branches only with include_closed (ADR-041 amendment, issue #1582)",
         "tags" : [ "retail-reports" ]
       }
     },
@@ -57757,6 +57806,14 @@
             "format" : "uuid",
             "type" : "string"
           }
+        }, {
+          "in" : "query",
+          "name" : "include_closed",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
+          }
         } ],
         "responses" : {
           "200" : {
@@ -57770,7 +57827,7 @@
             "description" : "OK"
           }
         },
-        "summary" : "One item's stock in each shop the caller may read (issue #813)",
+        "summary" : "One item's stock in each shop the caller may read (issue #813); a closed shop that still holds it only with include_closed (ADR-041 amendment, issue #1582)",
         "tags" : [ "retail-stock" ]
       }
     },

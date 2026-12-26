@@ -8418,7 +8418,7 @@ export interface paths {
         };
         /**
          * Owner dashboard: today, 7 and 30 days, stock value and counts, by shop (issue #149); a chosen range (issue #428)
-         * @description ADR-055: it adds up every seller's sales, so the caller also needs retail.sale.all_sellers in every branch it covers, else 403 permission_denied; without branch_id a Supervisor gets the shops it supervises. With period (today, 7d, 30d, ytd, 1y, all) or period custom with from and to (at most 366 days), the body also has range: its figures, chart and best shop, seller and day against the period before; days is then left out
+         * @description ADR-055: it adds up every seller's sales, so the caller also needs retail.sale.all_sellers in every branch it covers, else 403 permission_denied; without branch_id a Supervisor gets the shops it supervises. With period (today, 7d, 30d, ytd, 1y, all) or period custom with from and to (at most 366 days), the body also has range: its figures, chart and best shop, seller and day against the period before; days is then left out. The stock figures leave closed branches out unless include_closed is true (ADR-041 amendment, issue #1582)
          */
         get: operations["getRetailDashboard"];
         put?: never;
@@ -8530,7 +8530,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Every product's balance in each store and shop the caller may read, subtotals by role, stock in transit and the combined total (ADR-033) */
+        /** Every product's balance in each store and shop the caller may read, subtotals by role, stock in transit and the combined total (ADR-033); a closed branch that still holds stock only with include_closed (ADR-041 amendment, issue #1582) */
         get: operations["getRetailStockByLocation"];
         put?: never;
         post?: never;
@@ -8618,7 +8618,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Stock value at cost and expected sales at price, per branch and product (FR-RET-09) */
+        /** Stock value at cost and expected sales at price, per branch and product (FR-RET-09); closed branches only with include_closed (ADR-041 amendment, issue #1582) */
         get: operations["getRetailValuation"];
         put?: never;
         post?: never;
@@ -9273,7 +9273,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** One item's stock in each shop the caller may read (issue #813) */
+        /** One item's stock in each shop the caller may read (issue #813); a closed shop that still holds it only with include_closed (ADR-041 amendment, issue #1582) */
         get: operations["getRetailItemStock"];
         put?: never;
         post?: never;
@@ -18347,8 +18347,12 @@ export interface components {
              * @description The loss of credit sales written off on the day (ADR-043); included in profit_minor as a minus. With on_payment the unpaid share of the cost of goods, with on_sale the whole unpaid amount
              */
             bad_debt_minor?: number;
+            /** @description The branch's code (issue #1582) */
+            branch_code?: string;
             /** Format: uuid */
             branch_id?: string;
+            /** @description The branch's name, closed branches included, so a branch the reader's own list leaves out is still named (issue #1582) */
+            branch_name?: string;
             /** Format: int64 */
             cost_of_sales_minor?: number;
             /**
@@ -19913,7 +19917,7 @@ export interface components {
             avg_cost_minor?: number;
             /** Format: uuid */
             branch_id?: string;
-            /** @description A closed branch, listed only while it still holds the item */
+            /** @description A closed branch, listed only with include_closed and while it still holds the item */
             closed?: boolean;
             code?: string;
             name?: string;
@@ -25675,6 +25679,11 @@ export interface components {
             as_of?: string;
             branches?: components["schemas"]["RetailValuationBranch"][];
             categories?: components["schemas"]["RetailValuationCategory"][];
+            /**
+             * Format: int32
+             * @description How many closed branches in scope hold stock or an inventory balance and were left out (ADR-041 amendment, issue #1582); 0 with include_closed
+             */
+            closed_branches?: number;
             covers?: components["schemas"]["FiguresCover"];
             currency?: string;
             /**
@@ -25700,8 +25709,14 @@ export interface components {
             value_at_cost_minor?: number;
         };
         RetailValuationBranch: {
+            /** @description The branch's code (issue #1582) */
+            branch_code?: string;
             /** Format: uuid */
             branch_id?: string;
+            /** @description The branch's name, closed branches included, so a branch the reader's own list leaves out is still named (issue #1582) */
+            branch_name?: string;
+            /** @description True for a closed branch (ADR-041) still counted because it holds stock or an inventory balance; /me leaves it out */
+            closed?: boolean;
             /**
              * Format: int64
              * @description Present only with retail.profit.read; expected profit over value at cost in basis points (2500 is 25 percent), rounded half up; absent when the value at cost is not above zero
@@ -41743,6 +41758,7 @@ export interface operations {
                 period?: string;
                 from?: string;
                 to?: string;
+                include_closed?: boolean;
             };
             header?: never;
             path?: never;
@@ -41893,6 +41909,7 @@ export interface operations {
                 negative_only?: boolean;
                 limit?: number;
                 cursor?: string;
+                include_closed?: boolean;
             };
             header?: never;
             path?: never;
@@ -42010,6 +42027,7 @@ export interface operations {
             query?: {
                 branch_id?: string[];
                 as_of?: string;
+                include_closed?: boolean;
             };
             header?: never;
             path?: never;
@@ -43220,7 +43238,9 @@ export interface operations {
     };
     getRetailItemStock: {
         parameters: {
-            query?: never;
+            query?: {
+                include_closed?: boolean;
+            };
             header?: never;
             path: {
                 product_id: string;
