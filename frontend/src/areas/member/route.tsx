@@ -1,30 +1,16 @@
-import { createLazyRoute } from '@tanstack/react-router';
-import { icons } from '../../components/icons';
-import { FEATURES } from './features';
+import { Link, createLazyRoute } from '@tanstack/react-router';
 
-// The member self-service area (chapter 11). Its screens arrive with the member portal epic;
-// it is a separate chunk from the staff area from the start. Its cards are in features.ts.
+// The member self-service area (chapter 11). It is not built yet, so the page says so and leads back, and promises nothing (issue #1515): on
+// a shop's address it names no loan and no savings. Its screens arrive with the member portal epic; it is a chunk of its own from the start.
 
-function MemberHome() {
+export function MemberHome() {
   return (
-    <main>
-      <section className="card portal-intro">
-        <span className="eyebrow">Member portal</span>
-        <h1>Member area</h1>
-        <p className="lead">Balances, schedules, applications and payments will appear here.</p>
-      </section>
-      <div className="grid-auto">
-        {FEATURES.map((f) => (
-          <section key={f.title} className="card feature-card">
-            <span className="icon-chip">{icons[f.icon]}</span>
-            <h2>{f.title}</h2>
-            <p>{f.text}</p>
-            <span>
-              <span className="badge">Coming soon</span>
-            </span>
-          </section>
-        ))}
-      </div>
+    <main className="card auth-card stack">
+      <h1>Member area</h1>
+      <p>This page is not open yet. For anything about your account, ask the staff of the business.</p>
+      <p>
+        <Link to="/" className="btn btn-lg btn-block">Back to the first page</Link>
+      </p>
     </main>
   );
 }

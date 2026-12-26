@@ -29,6 +29,12 @@ export const PLATFORM_BRAND: ShellBrand = {
   themeText: null,
 };
 
+/**
+ * A business's own address before its branding is read, or when it could not be read (issue #1515): nothing is shown. The maker's logo
+ * stands at the top of the maker's own pages only, never in place of a business's; on every page it is at the foot.
+ */
+export const NO_BRAND: ShellBrand = { name: '', logoSrc: null, themePrimary: null, themeText: null };
+
 export function brandOf(branding: Branding, logoSrc: string | null): ShellBrand {
   return {
     name: branding.display_name ?? 'BMS Platform',
@@ -71,7 +77,7 @@ export function shortAppName(name: string): string {
 
 /** The iPhone's home screen name: the business's short name on its host, BMS on the platform's (as the manifest says). */
 export function appTitle(brand: ShellBrand): string {
-  return brand === PLATFORM_BRAND ? 'BMS' : shortAppName(brand.name);
+  return brand === PLATFORM_BRAND || brand.name === '' ? 'BMS' : shortAppName(brand.name);
 }
 
 /**
@@ -148,9 +154,11 @@ export function useLogoSrc(logoUrl: string | null): string | null {
 }
 
 export function useShellBrand(): ShellBrand {
-  const tenantHost = useTenantHost() === true;
+  const host = useTenantHost();
+  const tenantHost = host === true;
   const branding = useQuery({ ...BRANDING_QUERY, enabled: tenantHost });
   const logoSrc = useLogoSrc(branding.data?.logo_url ?? null);
-  if (!tenantHost || !branding.data) return PLATFORM_BRAND;
+  if (host === false) return PLATFORM_BRAND;
+  if (!branding.data) return NO_BRAND;
   return brandOf(branding.data, logoSrc);
 }

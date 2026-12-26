@@ -291,6 +291,10 @@ reports switch speaks of sales, stock and profit for retail and of portfolio at 
 and the link to the business notifications (all retail today) is shown only to a business with
 retail.
 
+The screen is rows that say what is set and open in place, with Undo and Save at the bottom only while something is typed; a switch, the
+logo and a date save at once. The other set-up pages are listed in groups: People and shops, Signing in, Messages, Plan and data
+(issue #1515, ADR-238).
+
 - **Logo rules.** PNG, JPEG or WebP by content, never by file name; no SVG (it can carry script)
   and no GIF; at most 1 MB; at least 128 px on the short side; re-encoded on the server (metadata
   stripped; a WebP is stored as PNG) and scaled down to at most 512 px on the long edge. It is a
@@ -312,14 +316,17 @@ retail.
   The card never shows on Android, a desktop or a browser tab. The
   same logo is the browser tab and address bar icon.
   Everything else keeps the platform look. The platform
-  host shows the Rincol Tech brand.
+  host shows the Rincol Tech brand. Until a business's branding is read, or when it cannot be read, its address shows no logo
+  and no name at the top, never the platform's in its place (issue #1515, ADR-238).
 - **Footer.** "Powered by" and the Rincol Tech logo, linked to the Rincol Tech site, with an
   accessible link name, on every screen of every host (sign-in, accept-invitation, staff, member
   portal, platform console). A tenant cannot remove it in this release.
 - **Public by design.** `GET /api/v1/branding` and `GET /api/v1/branding/logo` need no sign-in so
   the sign-in page can show the brand (chapter 7 section 7.11.4). The branding also lists the
   enabled module keys, and the landing page's copy, module cards and buttons follow them: a retail
-  only tenant shows sales and stock, no members or loans copy and no Member portal button (#99).
+  only tenant shows sales and stock, no members or loans copy and no link to the member area (#99). The member area is
+  not open yet: a lender's welcome page has a quiet link to a page that says so (issue #1515). An address with no page says
+  "This page is not here" with one button on.
 - Out of scope: receipts and PDFs with the logo (FR-DOC-01), removing the footer (white label),
   dark mode, per-branch branding.
 

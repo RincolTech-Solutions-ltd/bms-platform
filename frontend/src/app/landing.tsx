@@ -40,7 +40,7 @@ export function landingCopy(modules: readonly string[]): LandingCopy {
   }
   cards.push(STAFF_CARD);
   if (lending) {
-    cards.push({ key: 'members', icon: 'shield', title: 'Members', text: 'See your balances, loan schedule and payments in the member portal.' });
+    cards.push({ key: 'members', icon: 'shield', title: 'Members', text: 'Ask the staff for your balance, the dates of your loan and your payments.' });
   }
   const lead =
     retail && lending
@@ -56,6 +56,8 @@ export function landingCopy(modules: readonly string[]): LandingCopy {
 // The brand on the landing page: the host's logo when it has one, else a wordmark of its name.
 function BrandMark() {
   const brand = useShellBrand();
+  // Not known yet, or not read: no name is better than the maker's (issue #1515).
+  if (!brand.logoSrc && !brand.name) return null;
   if (brand.logoSrc) return <LogoImg className="brand-logo" src={brand.logoSrc} alt={brand.name} />;
   return (
     <div className="wordmark">
@@ -91,13 +93,6 @@ export function TenantLanding({ modules }: { modules: readonly string[] }) {
               Staff sign-in
             </Link>
           </li>
-          {copy.memberPortal && (
-            <li>
-              <Link to="/member" className="btn btn-lg btn-block">
-                Member portal
-              </Link>
-            </li>
-          )}
         </ul>
         <ul className="landing-trust">
           <li>
@@ -119,6 +114,12 @@ export function TenantLanding({ modules }: { modules: readonly string[] }) {
           </li>
         ))}
       </ul>
+      {/* Not open yet, so a quiet link and no button (issue #1515). */}
+      {copy.memberPortal && (
+        <p className="landing-quiet">
+          <Link to="/member">Member area</Link>
+        </p>
+      )}
     </main>
   );
 }
@@ -228,8 +229,8 @@ export function Landing() {
     return (
       <main className="landing">
         <Hero>
-          <h1>BMS Platform</h1>
-          <p className="lead">No BMS tenant is served at this address. Check the address you were given.</p>
+          <h1>No business uses this address</h1>
+          <p className="lead">Check the address you were given, or ask the business for it again.</p>
         </Hero>
       </main>
     );

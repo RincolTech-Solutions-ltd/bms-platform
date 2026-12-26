@@ -318,7 +318,7 @@ No backend change: every record already had its id endpoint (`GET /retail/sales/
 | `/staff/setup/referrals` | Referrals | `page-referrals` v1 | meets | meets | meets (#798) |
 | `/staff/setup/two-step` | Two-step sign-in | `page-two-step` v1 | meets: one form | meets | meets |
 | `/staff/sms` | Text messages | `page-sms-settings` v1 | meets | meets | meets (#798) |
-| `/staff/sms/opt-outs` | Opt-outs | `page-sms-opt-outs` v1 | meets: paged | meets | meets (#798) |
+| `/staff/sms/opt-outs` | No texts to | `page-sms-opt-outs` v2 | meets: paged | meets | meets (#798) |
 | `/staff/sms/wording` | Wording | `page-sms-wording` v1 | meets | meets | meets |
 | `/staff/two-step` | Your two-step sign-in | `page-own-two-step` v1 | meets: one form | meets | meets |
 | `/staff/users` | Staff | `page-users` v5 | meets | meets | meets |

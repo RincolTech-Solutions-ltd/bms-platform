@@ -156,3 +156,34 @@
 .settings-page :is(li, fieldset, section, legend)[id] {
   scroll-margin-top: 5.5rem;
 }
+
+/* Business set-up (issue #1515): the cards between two groups of rows keep the width of a form, and the bottom of a receipt is shown on a
+   plain tint, never a box in a box. */
+.set-column {
+  max-width: var(--page-work);
+}
+
+/* What stands in an opened row keeps one even step between its lines: the gap of the stack, with no margin of a paragraph or a label on top. */
+.settings-page .fold-row-body :is(.stack, .form-stack) {
+  gap: var(--space-3);
+}
+
+.settings-page .fold-row-body :is(.stack, .form-stack) > * {
+  margin-block: 0;
+}
+
+/* The button of a line stays beside its words on a phone; the words wrap. */
+.set-line > span:first-child:has(+ :is(button, .btn)) {
+  flex: 1 1 10rem;
+}
+
+.footer-preview {
+  max-width: 320px;
+  margin-top: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-plain);
+  background: var(--color-surface-muted);
+  font-family: monospace;
+  text-align: center;
+  white-space: pre-wrap;
+}
