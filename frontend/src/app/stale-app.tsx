@@ -1,6 +1,6 @@
 import { createLazyRoute, type ErrorComponentProps } from '@tanstack/react-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { reportPreloadError } from './auto-update';
+import { reportPreloadError, useScreenStands } from './auto-update';
 import { hasUnsavedWork } from './unsaved-work';
 import { appKnownOffline } from '../offline/connectivity';
 import { otherBuildSaved } from '../offline/readiness';
@@ -46,6 +46,19 @@ export function claimReload(now = Date.now(), storage: Storage | null = sessionS
     return storage.getItem(KEY) === String(now);
   } catch {
     return false;
+  }
+}
+
+/**
+ * Starts the minute over at the reload itself. The wait for a new worker can take nine times as long as the minute, so a claim taken when it
+ * began has run out by then: a page that comes back as the old app, its file still gone, would start all over by itself, for ever, and never
+ * show the button (review of #1594).
+ */
+function countFromNow(): void {
+  try {
+    sessionStore()?.setItem(KEY, String(Date.now()));
+  } catch {
+    // Reloads that cannot be counted are never claimed, so nothing starts by itself either.
   }
 }
 
@@ -352,6 +365,8 @@ export async function loadFreshApp(
   // #1578: a reload now would land in the old app, which the server refuses again; the caller says so and offers the button,
   // while the new app goes on saving in the background.
   if (found && !inCharge && stayIfOld) return 'waiting';
+  // Whoever asked, and whichever app comes: the next page starts nothing by itself for a minute, it offers the button.
+  countFromNow();
   reload();
   return 'reloaded';
 }
@@ -387,15 +402,17 @@ export function RouteError({ error }: ErrorComponentProps) {
     else if (reloading) load(loadFreshApp);
     else if (!stale) console.error('Screen error', error);
   }, [unsaved, reloading, stale, error, load]);
+  // While the update screen of the missing file stands over this one it does that work: a second one here would say everything twice.
+  const covered = useScreenStands();
   // Back online, the waiting app updates by itself, as the offline message promises; but never with something unsaved
   // (review of #1031), since this screen renders nothing itself then and the person never agreed to the reload the
   // offline message was promising in the first place.
   useEffect(() => {
-    if (!offline || unsaved || getting) return;
+    if (!offline || unsaved || getting || covered) return;
     const back = () => load(loadFreshApp);
     window.addEventListener('online', back, { once: true });
     return () => window.removeEventListener('online', back);
-  }, [offline, unsaved, getting, load]);
+  }, [offline, unsaved, getting, covered, load]);
   // The network went while the update screen of the missing file stood over this one (auto-update.tsx): it says so and goes on, as above.
   useEffect(() => {
     if (!stale || unsaved) return;

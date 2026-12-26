@@ -6,6 +6,7 @@ import { hasUnsavedWork } from './unsaved-work';
 import { appKnownOffline } from '../offline/connectivity';
 import { buildInCharge, pageBuild, replacedByWorker } from '../offline/readiness';
 import { coverGone, coverStays } from './update-cover';
+import { clearRoomTry } from './update-progress';
 import { UPDATING_WORDS, UpdatingScreen } from './updating-screen';
 
 // A phone on an old app updates by itself (#576, ADR-088), but never under the person's hands (#1031, ADR-088 amended).
@@ -369,8 +370,14 @@ const show = (next: Shown) => {
   shown = next;
   watchers.forEach((w) => w());
 };
+const watch = (w: () => void) => {
+  watchers.add(w);
+  return () => void watchers.delete(w);
+};
 /** The update screen stands: nothing but its own end takes it away. */
 const screenStands = () => shown.kind === 'forced' || shown.kind === 'getting';
+/** The same, for a screen under it that would otherwise draw its own. */
+export const useScreenStands = () => useSyncExternalStore(watch, screenStands);
 let hintHandle: ReturnType<typeof setTimeout> | undefined;
 /**
  * Flashes `text` over the notice or preload-error pill for a few seconds when its one button did nothing, so a tap never
@@ -595,6 +602,7 @@ export function startAutoUpdate(renewing: () => boolean = () => false): () => vo
   const over = new AbortController();
   const { signal } = over;
   const unwatch = watchPageWork();
+  void clearRoomTry();
   // Either way counts as a safe moment (#1031): the person left, or came back.
   let hiddenAt = Date.now();
   let awake = Date.now();
@@ -702,13 +710,7 @@ export function screenFileGone(): void {
 
 /** The notice, the cover and the full screen of the update. Drawn once, beside the router. */
 export function AutoUpdateLayer() {
-  const now = useSyncExternalStore(
-    (w) => {
-      watchers.add(w);
-      return () => void watchers.delete(w);
-    },
-    () => shown,
-  );
+  const now = useSyncExternalStore(watch, () => shown);
   if (now.kind === 'updating') {
     return (
       <div className="update-cover update-cover-on" role="status">

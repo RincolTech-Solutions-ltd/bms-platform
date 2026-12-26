@@ -329,6 +329,14 @@ describe('the notice that a new version is ready, and the three safe moments (#1
     expect(field.value).toBe('Test Supplier 01');
   });
 
+  it('a try for room that the app was closed in the middle of is cleared at the next start (review of #1594)', async () => {
+    const gone = vi.fn(async () => true);
+    vi.stubGlobal('caches', { delete: gone });
+    const { startAutoUpdate } = await import('./auto-update');
+    running.push(startAutoUpdate());
+    expect(gone.mock.calls).toEqual([['bms-room-probe']]);
+  });
+
   it('startAutoUpdate takes no router any more: a move between screens has no hook left to reload through', async () => {
     const mod = await import('./auto-update');
     expect((mod.startAutoUpdate as (...args: unknown[]) => void).length).toBe(0);
@@ -682,6 +690,80 @@ describe('a screen file could not load, with something unsaved (#1031)', () => {
     await act(async () => void (await vi.advanceTimersByTimeAsync(15 * 60_000)));
     expect(reload).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    Reflect.deleteProperty(window.navigator, 'serviceWorker');
+  });
+
+  // Review of #1594: the claim of one reload a minute ran out during the wait, so the old app that came back started over by itself for ever.
+  it.each([
+    ['never ends', 0, ''],
+    ['fails after 90 s', 90_000, 'redundant'],
+    ['takes over after 90 s, and the file is gone from the new version too', 90_000, 'activated'],
+  ])('an install that %s: one reload by itself, and the page that comes back has the button and stays (#1594)', async (_, after, end) => {
+    vi.useFakeTimers();
+    const reload = vi.fn();
+    Object.defineProperty(window, 'location', { value: { ...window.location, reload }, configurable: true });
+    /** The page opens afresh, in the same tab, and its screen file is missing again. */
+    const openPage = async () => {
+      running.splice(0).forEach((stop) => stop());
+      cleanup();
+      vi.resetModules();
+      let change = () => undefined as void;
+      let took = () => undefined as void;
+      const next = { state: 'installing', postMessage: () => undefined, addEventListener: (__: string, fn: () => void) => void (change = fn) };
+      const sw = {
+        getRegistrations: async () => [{ update: async () => undefined, installing: next }],
+        addEventListener: (type: string, fn: () => void) => void (type === 'controllerchange' && (took = fn)),
+      };
+      Object.defineProperty(window.navigator, 'serviceWorker', { configurable: true, value: sw });
+      if (after) {
+        const timer = setTimeout(() => {
+          next.state = end;
+          if (end === 'activated') took();
+          else change();
+        }, after);
+        running.push(() => clearTimeout(timer));
+      }
+      await openMissing();
+    };
+    /** Until the page is loaded again, or ten minutes: longer than any wait. */
+    const untilReload = async () => {
+      const before = reload.mock.calls.length;
+      for (let s = 0; s < 600 && reload.mock.calls.length === before; s += 5) await act(async () => void (await vi.advanceTimersByTimeAsync(5_000)));
+      return reload.mock.calls.length - before;
+    };
+    await openPage();
+    const began = Date.now();
+    expect(await untilReload()).toBe(1);
+    expect(Date.now() - began).toBeGreaterThan(60_000);
+
+    await openPage();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Load the page again' })).toBeTruthy();
+    expect(await untilReload()).toBe(0);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+
+    // A tap is the person's own, and gives one reload too: the page after it has the button again.
+    fireEvent.click(screen.getByRole('button', { name: 'Load the page again' }));
+    expect(await untilReload()).toBe(1);
+    await openPage();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Load the page again' })).toBeTruthy();
+    Reflect.deleteProperty(window.navigator, 'serviceWorker');
+  });
+
+  it('a missing screen file, and the network drops for two seconds: still one update screen, not two (review of #1594)', async () => {
+    vi.useFakeTimers();
+    installingPhone();
+    await openMissing();
+    for (const online of [false, true]) {
+      setOnline(online);
+      await act(async () => {
+        window.dispatchEvent(new Event(online ? 'online' : 'offline'));
+        await vi.advanceTimersByTimeAsync(2_000);
+      });
+      expect(screen.getAllByRole('alertdialog')).toHaveLength(1);
+    }
+    expect(screen.getAllByRole('progressbar')).toHaveLength(1);
     Reflect.deleteProperty(window.navigator, 'serviceWorker');
   });
 

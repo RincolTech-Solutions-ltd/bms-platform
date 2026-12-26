@@ -33,6 +33,7 @@ const watchNetwork = (changed: () => void) => {
 export function UpdatingScreen({ state = 'getting', onTry }: { state?: UpdatingState; onTry?: () => void }) {
   const title = useId();
   const button = useRef<HTMLButtonElement>(null);
+  const cover = useRef<HTMLDivElement>(null);
   const failed = state === 'failed';
   const { share, whole, still } = useUpdateProgress(!failed);
   // The browser's own word only: on a slow line the app's health check goes unanswered while files still arrive.
@@ -40,6 +41,21 @@ export function UpdatingScreen({ state = 'getting', onTry }: { state?: UpdatingS
   const offline = state === 'offline' || (state === 'getting' && cutOff && !whole);
   const slow = state === 'getting' && !offline && !whole && still >= SLOW_AFTER;
   const [full, setFull] = useState(false);
+  // An open Sheet (Radix) listens on the document and takes the focus back whenever it goes elsewhere, so Try again could not have it. What
+  // moves the focus to this screen stops at the body, below that listener and where React, which must still hear it, has its own. Before the
+  // effect that moves the focus.
+  useEffect(() => {
+    const toHere = (e: FocusEvent) => {
+      const to = e.type === 'focusin' ? e.target : e.relatedTarget;
+      if (to instanceof Node && cover.current?.contains(to)) e.stopPropagation();
+    };
+    document.body.addEventListener('focusin', toHere);
+    document.body.addEventListener('focusout', toHere);
+    return () => {
+      document.body.removeEventListener('focusin', toHere);
+      document.body.removeEventListener('focusout', toHere);
+    };
+  }, []);
   useEffect(() => {
     if (!failed) return;
     button.current?.focus();
@@ -62,7 +78,7 @@ export function UpdatingScreen({ state = 'getting', onTry }: { state?: UpdatingS
   const quarter = share === null ? 0 : Math.floor(share / 25) * 25;
   const spoken = note ?? (whole ? OPENING_WORDS : quarter > 0 ? `${quarter}% saved` : begun ? UPDATING_WORDS : '');
   return createPortal(
-    <div className="update-cover update-cover-on" role="alertdialog" aria-modal="true" aria-labelledby={title}>
+    <div ref={cover} className="update-cover update-cover-on" role="alertdialog" aria-modal="true" aria-labelledby={title}>
       <img src="/icon.svg" alt="" width={72} height={72} />
       <p id={title}>{failed ? FAILED_TITLE : UPDATING_WORDS}</p>
       <div className={failed ? 'update-more update-more-failed' : 'update-more'}>

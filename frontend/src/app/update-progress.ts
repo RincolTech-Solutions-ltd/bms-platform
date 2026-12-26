@@ -73,6 +73,15 @@ export function progressAfter(before: Progress, seen: SavedBuild | null): Progre
 const PROBE_BYTES = 1_000_000;
 const PROBE_CACHE = 'bms-room-probe';
 
+/** Takes away what phoneIsFull was trying to keep if the app was closed in the middle of it: done at every start, so it never holds room. */
+export async function clearRoomTry(): Promise<void> {
+  try {
+    await caches.delete(PROBE_CACHE);
+  } catch {
+    // A browser with no such storage has kept nothing.
+  }
+}
+
 /**
  * Whether this phone is known to have no room left, asked once an update has failed: it tries to keep a file and takes it away again. The
  * browser's own figure of what is free is no use here, since it leaves out what the rest of the phone takes. Never asked while a new worker is
@@ -87,7 +96,7 @@ export async function phoneIsFull(): Promise<boolean> {
       await probe.put('/room', new Response(new Uint8Array(PROBE_BYTES)));
       return false;
     } finally {
-      await caches.delete(PROBE_CACHE).catch(() => false);
+      await clearRoomTry();
     }
   } catch (e) {
     return (e as { name?: string } | null)?.name === 'QuotaExceededError';

@@ -220,7 +220,7 @@ commit time as well.
    - **Words for each trouble.** Ten seconds with nothing new saved: "Slow internet. Keep the app open, it goes on from here." The browser says there
      is no network: "No internet. The update goes on when the internet is back." It could not finish: "The app could not finish updating" and one
      button, Try again, which goes on with what is saved. When the phone is full it says that instead of "Check your internet", and only when it is
-     known: after a failure, with no worker saving, the page tries to keep 1 MB for a moment and the browser refuses it as over its quota. A page still there 15 seconds after it was asked to load again counts as that.
+     known: after a failure, with no worker saving, the page tries to keep 1 MB for a moment and the browser refuses it as over its quota. Should the app be closed in that moment, the next start takes the 1 MB away. A page still there 15 seconds after it was asked to load again counts as that.
    - **Looking never holds the update.** Only the screen looks, with a limit on each look; a look that fails says nothing. `loadFreshApp` waits for no look.
    - **What changed in the wait,** each because the words above would not be true without it. (a) The 45 s limit starts over as long as the
      screen saw more files saved during it: a reload at that moment cut off a download that was getting there. While the new worker is still
@@ -231,9 +231,13 @@ commit time as well.
      looks each ten seconds whether it is still offline, since a server that did not answer for a while brings no online event. (d) The too-old
      screen never loads the page again while a new worker was found and is not in charge, also when its install failed: the wait can now be
      longer than the minute between two reloads, so the old app, refused again, would have started over by itself. It offers Try again. When a
-     worker takes over did not change.
+     worker takes over did not change. (e) For the same reason the minute between two reloads starts over at the reload itself, whoever asked for
+     it. A page that comes back with its screen file still missing, because the new worker never took over or the new version lacks the file
+     too, starts nothing by itself: it shows "A new version of the app is ready." and Load the page again.
+   - **One screen at a time.** While the update screen of a missing file stands, the page under it starts nothing when the network drops and returns.
    - **Heard and reachable.** A screen reader hears "Updating the app" at the start, then each quarter and each change of state. A sheet the
-     browser draws over everything (`showModal`) is closed when the screen comes, or its button could not be tapped.
+     browser draws over everything (`showModal`) is closed when the screen comes, or its button could not be tapped. An open `Sheet` stays, and
+     Try again takes the focus from it.
    - **No flash.** The icon and the title stand where the cover has them, and `loadFreshApp` marks the next page as covered (`coverStays`), so the
      old page, the reload and the new page look like one.
 

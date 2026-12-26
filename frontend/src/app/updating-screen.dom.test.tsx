@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { savedOf } from '../offline/readiness';
 import { NOTHING_YET, progressAfter, savedSoFar } from './update-progress';
+import { Sheet } from './ui/Sheet';
 import { UpdatingScreen } from './updating-screen';
 
 // The update screen (issue #1594): its share is what the phone's caches really hold of the new build, as public/offline-sw.js writes them.
@@ -273,6 +274,33 @@ describe('the update screen', () => {
     render(<UpdatingScreen state="failed" />);
     expect(sheet.close).toHaveBeenCalledTimes(1);
     sheet.remove();
+  });
+
+  it('Try again gets the focus over an open Sheet, which would take it back, and the field left behind still hears it (review of #1594)', async () => {
+    const left = vi.fn();
+    const view = (state: 'getting' | 'failed') => (
+      <>
+        <Sheet open onClose={() => undefined} title="A form">
+          <input aria-label="Name" onBlur={left} />
+        </Sheet>
+        <UpdatingScreen state={state} />
+      </>
+    );
+    const shown = render(view('getting'));
+    await pass(1);
+    const field = document.querySelector<HTMLInputElement>('input[aria-label="Name"]')!;
+    act(() => field.focus());
+    expect(document.activeElement).toBe(field);
+    shown.rerender(view('failed'));
+    await pass(1);
+    expect(document.activeElement?.textContent).toBe('Try again');
+    expect(left).toHaveBeenCalledTimes(1);
+    // The sheet keeps the focus from everything else, as before.
+    const outside = document.body.appendChild(document.createElement('button'));
+    act(() => field.focus());
+    act(() => outside.focus());
+    expect(document.activeElement).toBe(field);
+    outside.remove();
   });
 
   it('an even newer version that begins once everything was saved: no longer Opening, no number, and its files count as going on', async () => {
