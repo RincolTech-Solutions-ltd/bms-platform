@@ -4,7 +4,7 @@ import { getAccessToken, refreshFailedOffline, refreshSession, subjectOf, tenant
 import { REQUEST_DEADLINE_MS, WRITE_DEADLINE_MS, noteRequestAnswered, noteRequestTimedOut, noteServerUnreachable } from '../offline/connectivity';
 import { notOurServer } from '../offline/reach';
 import { APP_UPDATING, APP_UPDATING_CHECK, APP_UPDATING_MAYBE_SAVED } from './retail-errors';
-import { markSent } from './sent-keys';
+import { markSent, tryWasLost } from './sent-keys';
 import type { components, paths } from './schema';
 
 // The typed API client. `schema.d.ts` is generated from docs/api/openapi.json (the committed
@@ -163,6 +163,11 @@ export const repeatable = (error: unknown): boolean => error instanceof Error &&
 
 // Requests one of whose attempts may have reached the API, so whether it was saved is not known.
 const maybeSaved = new WeakSet<Request>();
+function mayBeSaved(request: Request): void {
+  maybeSaved.add(request);
+  const key = request.headers.get('Idempotency-Key');
+  if (key !== null) tryWasLost(key);
+}
 /** The words for a request that ended without an answer, from what its attempts prove. */
 function wordsFor(request: Request): string {
   if (!maybeSaved.has(request) || savesNothing(request)) return APP_UPDATING;
@@ -186,7 +191,7 @@ async function retryOnce(request: Request, send: typeof fetch): Promise<Response
     return await send(replay);
   } catch {
     // The retry itself may have landed.
-    maybeSaved.add(request);
+    mayBeSaved(request);
     return undefined;
   }
 }
@@ -206,10 +211,10 @@ async function gapAnswer(request: Request, response: Response, send: typeof fetc
     if (response.status !== 401) spare.delete(request);
     return response;
   }
-  if (unsure(response)) maybeSaved.add(request);
+  if (unsure(response)) mayBeSaved(request);
   const retried = await retryOnce(request, send);
   if (retried) {
-    if (unsure(retried)) maybeSaved.add(request);
+    if (unsure(retried)) mayBeSaved(request);
     else if (!notDelivered(retried)) return settle(retried);
   }
   // An HTML page with a status that says it went well (a captive portal) is no answer either.
@@ -226,7 +231,7 @@ async function gapFailure(request: Request, error: unknown, send: typeof fetch):
   }
   if (savesNothing(request)) return markDropped(new TypeError(APP_UPDATING));
   if (!keyed(request) || !spare.has(request)) return undefined;
-  maybeSaved.add(request);
+  mayBeSaved(request);
   const retried = await retryOnce(request, send);
   if (retried) return settle(retried);
   return new TypeError(APP_UPDATING_MAYBE_SAVED);

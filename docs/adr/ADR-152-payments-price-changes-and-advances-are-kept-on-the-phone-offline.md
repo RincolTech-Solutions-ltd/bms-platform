@@ -95,11 +95,11 @@ their work on the phone.
      without the words a second real payment of the same amount would be answered with the first and never recorded. The app
      marks a key in the tab when a request goes out under it and takes the mark off when the server saves it, or refuses the
      first request under it for certain (`api/sent-keys.ts`), so this holds after the form is opened again or the page is
-     reloaded. A refusal of a later try settles nothing: a missing permission, a feature switched off, a read only business
-     and a field that is not valid are all refused before the server looks at the key. A key the server says was already used
-     for another entry may go: the person is told so. "Choose another invoice" on a supplier credit note leaves such a note on
-     its own invoice's page with its key (ADR-239 decision 5). It holds for every money form with a Clear or a Cancel, retail
-     and lending.
+     reloaded. A refusal of a later try, also the one the app sends by itself after a lost answer (ADR-083), settles nothing:
+     a missing permission, a feature switched off, a read only business and a field that is not valid are all refused before
+     the server looks at the key. A key the server says was already used for another entry may go: the person is told so.
+     "Choose another invoice" on a supplier credit note leaves such a note on its own invoice's page with its key (ADR-239
+     decision 5). It holds for every money form with a Clear or a Cancel, retail and lending.
 
 ## Consequences
 
