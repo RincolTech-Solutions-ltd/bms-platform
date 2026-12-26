@@ -141,11 +141,11 @@ function OwesFigure({ loans, currency }: { loans: MemberLoansRead; currency: str
   );
 }
 
-/** Which of several running loans a payment is for. */
+/** Which of several loans a payment is for: the running ones, or the written off ones when none is running. */
 export function ChooseLoan({ open, loans, onClose, onChoose }: { open: boolean; loans: LoanListItem[]; onClose: () => void; onChoose: (l: LoanListItem) => void }) {
   return (
     <Sheet open={open} onClose={onClose} title="Which loan is being paid?">
-      <RowList label="Running loans">
+      <RowList label="Loans to choose from">
         {loans.map((l) => <LoanRow key={l.id} loan={l} onClick={() => onChoose(l)} />)}
       </RowList>
     </Sheet>
