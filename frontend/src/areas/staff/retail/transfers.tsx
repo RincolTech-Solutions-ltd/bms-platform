@@ -156,7 +156,7 @@ export function StockMoves() {
     <Gate screen="transfers" title="Stock moves">
       <div data-tour="transfers-list">
       {open ? (
-        <TransferDetail id={open} onClose={closeMove} />
+        <TransferDetail key={open} id={open} onClose={closeMove} />
       ) : (
         <>
           {page.isError && <Problem error={page.error} />}

@@ -238,7 +238,7 @@ export function Products() {
       )}
       {editing !== null && (
         <section className="rt-card" aria-label="Product form">
-          <ProductForm product={editing === 'new' ? undefined : editing} currency={currency} onDone={() => setEditing(null)} />
+          <ProductForm key={editing === 'new' ? 'new' : editing.id} product={editing === 'new' ? undefined : editing} currency={currency} onDone={() => setEditing(null)} />
           {editing !== 'new' && (
             <BusyButton busy={archive.isPending} type="button" className="btn-danger btn-block" onClick={() => { archive.mutate(editing); setEditing(null); }}>
               Archive this product

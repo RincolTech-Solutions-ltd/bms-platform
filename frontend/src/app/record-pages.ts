@@ -12,6 +12,7 @@ export const RECORD_IN_QUERY: Record<string, readonly string[]> = {
   '/staff/retail/restock': ['again', 'edit'],
   '/staff/retail/supplier-credits/new': ['bill'],
   '/staff/retail/supplier-payments/new': ['supplier'],
+  '/staff/setup/imports': ['run'],
 };
 
 /** What a page is about. The router draws it anew when this changes, and only then. */

@@ -97,7 +97,7 @@ export function WaitingCounts({ folded = false }: { /** One row that opens, on a
   return (
     <>
       {open !== null ? (
-        <WaitingReview id={open} onDone={(words) => { closeReview(); if (words) show(words, 'success'); }} />
+        <WaitingReview key={open} id={open} onDone={(words) => { closeReview(); if (words) show(words, 'success'); }} />
       ) : list.length > 0 && (
         <section className="stack" aria-label="Counts waiting for you" data-testid="waiting-counts">
           {!folded && <h2>{title}</h2>}

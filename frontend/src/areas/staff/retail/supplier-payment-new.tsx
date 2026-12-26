@@ -1,10 +1,10 @@
 import { HowPaid } from '../../../app/ui/HowPaid';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute, useNavigate, useSearch } from '@tanstack/react-router';
-import { useEffect, useRef } from 'react';
 import { retail, type SupplierOpenItem } from '../../../api/retail';
 import { useStaff } from '../context';
 import { usePersistedDraft } from './idempotency';
+import { useRecordAddress } from './record-address';
 import { PAYABLE_MANAGE, branchesWhere } from './permissions';
 import {
   KIND_WORDS, PAYMENT_METHODS, allocatedMinor, blankPayment, buildPaymentRequest, itemAmountProblem, itemKey, lateWords, owedOn, paidOnOf, paymentAmount, paymentProblem, remainingMinor,
@@ -146,16 +146,15 @@ export function SupplierPaymentNewPage() {
   const defaultBranch = branches.find((b) => b.id === branch)?.id ?? (branches.length === 1 ? (branches[0]?.id ?? '') : '');
   // "Pay this supplier" from the payables report or an invoice arrives with the supplier chosen. Each has a draft of its own (issue #1565).
   const wanted = typeof params.supplier === 'string' ? params.supplier : '';
-  const { key, draft, setDraft, finish, discard } = usePersistedDraft<PaymentForm>(`supplier-payment:${me.user_id ?? ''}${wanted && `:${wanted}`}`, blankPayment('', defaultBranch));
-  const applied = useRef('');
-  useEffect(() => {
-    if (wanted && applied.current !== wanted) {
-      applied.current = wanted;
-      // Another supplier was picked by hand the last time: that amount and its key are not this one's.
-      if (draft.supplierId !== '' && draft.supplierId !== wanted) discard();
-      setDraft((d) => (d.supplierId === wanted ? d : { ...d, supplierId: wanted, amounts: {} }));
-    }
-  }, [wanted, draft.supplierId, setDraft, discard]);
+  const draftOf = (supplier: string) => `supplier-payment:${me.user_id ?? ''}${supplier && `:${supplier}`}`;
+  const { key, draft, setDraft, finish, discard, sending, handTo } = usePersistedDraft<PaymentForm>(draftOf(wanted), blankPayment(wanted, defaultBranch));
+  // Another supplier chosen in the form is that supplier's page: what is typed goes there with its key, and the address names it.
+  const goTo = useRecordAddress('/staff/retail/supplier-payments/new', 'supplier', 'pay-supplier');
+  const change = (f: PaymentForm) => {
+    if (f.supplierId === draft.supplierId || !goTo) return setDraft(() => f);
+    handTo(draftOf(f.supplierId), f);
+    goTo(f.supplierId);
+  };
   const suppliers = useSuppliers(draft.supplierId);
   const open = useQuery({ queryKey: ['retail', 'supplier-open-items', draft.supplierId], queryFn: () => retail.supplierOpenItems(draft.supplierId), enabled: draft.supplierId !== '' });
   // An untouched day is today, also past midnight, so what is owed is read again for it.
@@ -164,7 +163,10 @@ export function SupplierPaymentNewPage() {
   const items = draft.supplierId !== '' && open.data?.items ? owedOn(open.data.items, paidOnOf(draft)) : undefined;
   const owed = items?.reduce((sum, i) => sum + (i.open_minor ?? 0), 0);
   const save = useMutation({
-    mutationFn: () => retail.createSupplierPayment(buildPaymentRequest(draft, items ?? []), key),
+    mutationFn: () => {
+      sending();
+      return retail.createSupplierPayment(buildPaymentRequest(draft, items ?? []), key);
+    },
     onSuccess: (payment) => {
       finish();
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
@@ -193,7 +195,7 @@ export function SupplierPaymentNewPage() {
         loadingItems={open.isFetching && !open.data}
         busy={save.isPending}
         error={save.error ?? open.error}
-        onChange={(f) => setDraft(() => f)}
+        onChange={change}
         onSubmit={() => save.mutate()}
       />
       {draft.amount !== '' && !save.isPending && <button type="button" className="btn-ghost" onClick={() => { discard(); save.reset(); }}>Clear this form</button>}

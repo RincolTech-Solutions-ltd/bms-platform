@@ -9,6 +9,7 @@ import { retail } from '../../../api/retail';
 import { createMockRetail, mockMe } from '../../../api/retail-mock';
 import { stepsFor } from '../../../tour/model';
 import { purchasingCapability } from '../../../tour/tours';
+import { recordOf } from '../../../app/record-pages';
 import { StaffContext } from '../context';
 import { GoodsReceiptPage, GoodsReceivedPage } from './goods-received';
 import { ReceiveFormView } from './goods-receive';
@@ -59,12 +60,14 @@ function mount(path: string, Page: () => JSX.Element, url: string, me: Me = ADMI
   });
   const staff = createRoute({ getParentRoute: () => root, path: '/staff' });
   const retailRoute = createRoute({ getParentRoute: () => staff, path: '/retail' });
-  const page = createRoute({ getParentRoute: () => retailRoute, path, component: Page });
+  // The query handed on and each record a page of its own, as in the app's router (ADR-239).
+  const page = createRoute({ getParentRoute: () => retailRoute, path, component: Page, validateSearch: (s: Record<string, unknown>) => s });
   // Where a saved form goes next, and where a link points: stubs, so the navigation resolves.
   const stubs = NAV_TARGETS.filter((t) => t !== path).map((t) => createRoute({ getParentRoute: () => retailRoute, path: t, component: () => <p>Opened {t}</p> }));
   const router = createRouter({
     routeTree: root.addChildren([staff.addChildren([retailRoute.addChildren([page, ...stubs])])]),
     history: createMemoryHistory({ initialEntries: [url] }),
+    defaultRemountDeps: recordOf,
   });
   return { router, ...render(<RouterProvider router={router} />) };
 }
@@ -331,7 +334,8 @@ describe('the new credit note page', () => {
     // Another credit note takes most of the invoice first, so the save is refused by the server.
     await retail.createSupplierCredit({ bill_id: bill.id ?? '', kind: 'price', supplier_ref: 'CN-OTHER', total_minor: 34000, reason: 'Wrong price', lines: [{ bill_line_id: bill.lines?.[0]?.id ?? '', amount_minor: 34000 }] }, key());
     click('Save credit note');
-    expect((await screen.findAllByRole('alert', undefined, wait)).map((x) => x.textContent).join(' ')).toMatch(/more than the invoice charged for it/i);
+    // The mock hands on its own invoice, so the page's own limit may be said a moment before the server's refusal.
+    await waitFor(() => expect(screen.getAllByRole('alert').map((x) => x.textContent).join(' ')).toMatch(/more than the invoice charged for it/i), wait);
     expect((await retail.listSupplierCredits({})).items).toHaveLength(1);
   });
 

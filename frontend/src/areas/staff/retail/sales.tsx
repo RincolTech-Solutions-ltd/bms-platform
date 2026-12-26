@@ -564,7 +564,7 @@ export function CreditSales() {
   return (
     <Gate screen="creditSales" title={title ?? 'Credit sales'} tag={open ? saleTitle.tag : undefined} head={!open && <><PickMenu title="Show" tour="credit-owing" picks={OWING} value={owing} onPick={setOwing} />{!phone && <ReportToolsSlot />}</>}>
       {open ? (
-        <OpenSale id={open} onClose={() => setOpen(null)} titled leave={tapped.current === open ? undefined : 'See all credit sales'} />
+        <OpenSale key={open} id={open} onClose={() => setOpen(null)} titled leave={tapped.current === open ? undefined : 'See all credit sales'} />
       ) : owing === 'buyers' ? (
         <>
           <SavedReportNotice report="sales" />
@@ -848,7 +848,7 @@ export function AllSales() {
   return (
     <Gate screen="salesHistory" title="All sales" head={head}>
       {open && !router ? (
-        <OpenSale id={open} onClose={() => setOpen(null)} />
+        <OpenSale key={open} id={open} onClose={() => setOpen(null)} />
       ) : (
         <>
           <SavedReportNotice report="sales" />

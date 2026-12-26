@@ -1,26 +1,44 @@
 // @vitest-environment jsdom
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { Outlet, RouterProvider, createMemoryHistory, createRootRoute, createRoute, createRouter, type RouteComponent } from '@tanstack/react-router';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { RouteComponent } from '@tanstack/react-router';
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from '../api/client';
+import { LendingApiContext } from '../api/lending-context';
+import type { ApplicationsApi } from '../api/loan-applications';
+import type { MemberRecord } from '../api/members';
+import { createCollateralMock, createMembersMock } from '../api/members-mock';
 import { investments } from '../api/investments';
 import { lending } from '../api/lending';
 import { retail } from '../api/retail';
-import { mockMe } from '../api/retail-mock';
+import { createMockRetail, mockMe } from '../api/retail-mock';
 import { savings } from '../api/savings';
-import { StaffContext } from '../areas/staff/context';
+import { Route as ImportsRoute } from '../areas/staff/imports/page';
+import { NewRoute as NewApplicationRoute } from '../areas/staff/lending/application-form';
+import { NewRoute as NewCollateralRoute } from '../areas/staff/lending/collateral-form';
 import { Route as InvestmentRoute } from '../areas/staff/lending/investment';
 import { Route as LoanRoute } from '../areas/staff/lending/loan';
 import { Route as AccountRoute } from '../areas/staff/lending/savings-account';
+import { RepayRoute } from '../areas/staff/retail/advances';
+import { RecordRoute as ExpenseRoute } from '../areas/staff/retail/expenses';
+import { Route as RestockRoute } from '../areas/staff/retail/restock';
 import { Route as CreditRoute } from '../areas/staff/retail/supplier-credit-new';
 import { Route as PaymentRoute } from '../areas/staff/retail/supplier-payment-new';
+import { openRecord } from '../test-utils/record-page';
 import { RECORD_IN_QUERY, recordOf } from './record-pages';
 import { router as app } from './router';
 
 // Each record is a page of its own (issues #1563 and #1565, ADR-239): a money form opened on one loan, account, investment or supplier
 // is never still open, nor holds its amount, when the page goes to another. The pages are the real ones, with the address and the
 // rule of the app's own router. Every name, number and amount is invented.
+
+vi.mock('../api/imports', async (original) => ({
+  ...(await original<typeof import('../api/imports')>()),
+  signOffRuns: async () => [],
+  reconciliationOf: async (run: string) => ({ id: `rec-${run}`, run_id: run, version: 1, as_at: '2026-01-02', sha256: run.repeat(64), signable: true, sections: [{ key: 'counts', title: `Rows of import ${run}`, facts: [], checks: [], items: [] }] }),
+}));
 
 const base = mockMe('admin');
 const me = { ...base, modules: ['lending', 'retail'], module_capabilities: { retail: ['purchasing'] }, permission_scopes: undefined, permissions: [...(base.permissions ?? []), 'lending.loans.read', 'lending.repayments.create', 'lending.savings.read', 'lending.savings.deposit', 'lending.investments.read', 'lending.investments.fund'] } as Me;
@@ -44,25 +62,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** The page `component` at the app's own address for it, opened on record a, with record b read before so nothing stands between them. */
-async function open(path: string, component: RouteComponent | undefined, first: string) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
-  const root = createRootRoute({
-    component: () => <QueryClientProvider client={client}><StaffContext.Provider value={{ me, branch }}><Outlet /></StaffContext.Provider></QueryClientProvider>,
-  });
-  const own = (app.routesById as unknown as Record<string, { options: { validateSearch?: never } }>)[path];
-  const page = createRoute({ getParentRoute: () => root, path, component, validateSearch: own?.options.validateSearch });
-  const router = createRouter({ routeTree: root.addChildren([page]), history: createMemoryHistory({ initialEntries: [first.replace('RECORD', 'b')] }), defaultRemountDeps: app.options.defaultRemountDeps as never });
-  render(<RouterProvider router={router as never} />);
-  const go = async (to: string) => {
-    act(() => router.history.push(to));
-    await waitFor(() => expect(router.state.resolvedLocation?.href).toBe(to));
-  };
-  await waitFor(() => expect(router.state.status).toBe('idle'));
-  await waitFor(() => expect(client.isFetching()).toBe(0));
-  await go(first.replace('RECORD', 'a'));
-  return { go, at: (record: string) => first.replace('RECORD', record) };
-}
+const open = (path: string, component: RouteComponent | undefined, first: string, more: Partial<Parameters<typeof openRecord>[3]> = {}) => openRecord(path, component, first, { me, branch, ...more });
 
 const PAGES = [
   { name: 'loan', path: '/staff/lending/loans/$loanId', at: '/staff/lending/loans/RECORD', route: LoanRoute, button: 'Record repayment', field: /^Amount/, says: 'LN-' },
@@ -137,15 +137,234 @@ describe('a payment to one supplier', () => {
     expect((await amount()).value).toBe('45,000');
   });
 
-  it('starts empty when another supplier was chosen by hand in the form the address opens', async () => {
-    const { go, at } = await open('/staff/retail/supplier-payments/new', PaymentRoute.options.component, '/staff/retail/supplier-payments/new?supplier=RECORD');
+  const at = '/staff/retail/supplier-payments/new?supplier=RECORD';
+  const page = (more = {}) => open('/staff/retail/supplier-payments/new', PaymentRoute.options.component, at, more);
+  const choose = async (id: string) => {
     await waitFor(() => expect(chosen()).toBe('a'));
-    fireEvent.change(screen.getByLabelText(/^Supplier/), { target: { value: 'b' } });
+    fireEvent.change(screen.getByLabelText(/^Supplier/), { target: { value: id } });
+    await waitFor(() => expect(chosen()).toBe(id));
+  };
+  const save = async () => {
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Save payment/ }).getAttribute('data-not-ready')).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: /^Save payment/ }));
+  };
+
+  it('chosen by hand and typed again after a lost answer and a reload goes with the same key: one payment', async () => {
+    const pay = vi.spyOn(retail, 'createSupplierPayment').mockRejectedValue(new TypeError('Failed to fetch'));
+    const { router } = await page();
     fireEvent.change(await amount(), { target: { value: '45000' } });
-    await go(at('b'));
-    await go(at('a'));
+    await choose('b');
+    expect((await amount()).value).toBe('45,000');
+    await save();
+    await waitFor(() => expect(pay).toHaveBeenCalledTimes(1));
+    await screen.findByRole('alert');
+    const address = router.state.location.href;
+    cleanup();
+    await open('/staff/retail/supplier-payments/new', PaymentRoute.options.component, address, { straight: true });
+    await waitFor(() => expect(chosen()).toBe('b'));
+    expect((await amount()).value).toBe('45,000');
+    await save();
+    await waitFor(() => expect(pay).toHaveBeenCalledTimes(2));
+    expect(pay.mock.calls.map(([body]) => [body.supplier_id, body.amount_minor])).toEqual([['b', 45_000], ['b', 45_000]]);
+    expect(pay.mock.calls[1]?.[1]).toBe(pay.mock.calls[0]?.[1]);
+  });
+
+  it('chosen by hand is the page of that supplier: the address says so, the choice keeps the focus, and nothing is left on the first', async () => {
+    const { go, at: to, router } = await page();
+    fireEvent.change(await amount(), { target: { value: '45000' } });
+    await choose('b');
+    expect(router.state.location.href).toBe(to('b'));
+    expect(document.activeElement).toBe(screen.getByLabelText(/^Supplier/));
+    await go(to('a'));
     await waitFor(() => expect(chosen()).toBe('a'));
     expect((await amount()).value).toBe('');
+    await go(to('b'));
+    await waitFor(() => expect(chosen()).toBe('b'));
+    expect((await amount()).value).toBe('45,000');
+  });
+
+  it('chosen by hand never writes over what was typed for that supplier before, and loses neither', async () => {
+    const { go, at: to } = await page();
+    await go(to('b'));
+    await waitFor(() => expect(chosen()).toBe('b'));
+    fireEvent.change(await amount(), { target: { value: '7000' } });
+    await go(to('a'));
+    await waitFor(() => expect(chosen()).toBe('a'));
+    fireEvent.change(await amount(), { target: { value: '45000' } });
+    await choose('b');
+    expect((await amount()).value).toBe('7,000');
+    await go(to('a'));
+    await waitFor(() => expect(chosen()).toBe('a'));
+    expect((await amount()).value).toBe('45,000');
+  });
+
+  it('already sent for one supplier keeps its key there: another one chosen after it is a payment of its own', async () => {
+    const pay = vi.spyOn(retail, 'createSupplierPayment').mockRejectedValue(new TypeError('Failed to fetch'));
+    const { go, at: to } = await page();
+    await waitFor(() => expect(chosen()).toBe('a'));
+    fireEvent.change(await amount(), { target: { value: '45000' } });
+    await save();
+    await screen.findByRole('alert');
+    await choose('b');
+    expect((await amount()).value).toBe('45,000');
+    await save();
+    await waitFor(() => expect(pay).toHaveBeenCalledTimes(2));
+    await go(to('a'));
+    await waitFor(() => expect(chosen()).toBe('a'));
+    expect((await amount()).value).toBe('45,000');
+    await save();
+    await waitFor(() => expect(pay).toHaveBeenCalledTimes(3));
+    const keys = pay.mock.calls.map((c) => c[1]);
+    expect(pay.mock.calls.map(([body]) => body.supplier_id)).toEqual(['a', 'b', 'a']);
+    expect(keys[1]).not.toBe(keys[0]);
+    expect(keys[2]).toBe(keys[0]);
+  });
+});
+
+it('an invoice chosen by hand for a credit note is in the address, and a reload keeps the note and its key', async () => {
+  const bill = (id: string) => ({ id, bill_no: `SB-${id}`, supplier_ref: `T-${id}`, status: 'posted', open_minor: 90_000, total_minor: 90_000, lines: [] });
+  vi.spyOn(retail, 'listSupplierBills').mockResolvedValue({ items: [bill('b')] } as never);
+  vi.spyOn(retail, 'getSupplierBill').mockImplementation(async (id) => bill(id) as never);
+  vi.spyOn(retail, 'listSupplierCredits').mockResolvedValue({ items: [] } as never);
+  const path = '/staff/retail/supplier-credits/new';
+  const { router } = await open(path, CreditRoute.options.component, path, { straight: true });
+  fireEvent.click(await screen.findByRole('button', { name: 'Credit invoice SB-b' }));
+  const note = async () => (await screen.findByLabelText(/^Note/)) as HTMLInputElement;
+  fireEvent.change(await note(), { target: { value: 'For this invoice' } });
+  await waitFor(() => expect(router.state.location.href).toBe(`${path}?bill=b`));
+  const kept = () => Object.keys(sessionStorage).filter((k) => k.startsWith('retail-draft:supplier-credit:') && (sessionStorage.getItem(k) ?? '').includes('For this invoice')).map((k) => (JSON.parse(sessionStorage.getItem(k) ?? '{}') as { key: string }).key);
+  const before = kept();
+  expect(before).toHaveLength(1);
+  cleanup();
+  await open(path, CreditRoute.options.component, `${path}?bill=b`, { straight: true });
+  expect((await note()).value).toBe('For this invoice');
+  expect(kept()).toEqual(before);
+  // Choose another invoice leaves this one for the search, as before.
+  fireEvent.click(await screen.findByRole('button', { name: 'Choose another invoice' }));
+  expect(await screen.findByRole('button', { name: 'Credit invoice SB-b' })).toBeTruthy();
+  expect(kept()).toEqual([]);
+});
+
+describe('a repayment of one advance', () => {
+  const path = '/staff/retail/advances/repay';
+  const advance = (id: string) => ({ id, advance_no: `ADV-${id}`, branch_id: branch, party_name: `Test Owner ${id}`, principal_minor: 90_000, repaid_minor: 0, balance_minor: 90_000 });
+  const page = () => open(path, RepayRoute.options.component, `${path}?advance=RECORD`);
+  const amount = async () => (await screen.findByLabelText('Amount repaid')) as HTMLInputElement;
+  const chosen = () => (screen.getByLabelText('Advance being repaid') as HTMLSelectElement).value;
+  beforeEach(() => void vi.spyOn(retail, 'listAdvances').mockResolvedValue([advance('a'), advance('b')] as never));
+
+  it('is not carried to another one, and is still there on the first', async () => {
+    const { go, at } = await page();
+    fireEvent.change(await amount(), { target: { value: '45000' } });
+    await go(at('b'));
+    await waitFor(() => expect(chosen()).toBe('b'));
+    expect((await amount()).value).toBe('');
+    await go(at('a'));
+    await waitFor(() => expect(chosen()).toBe('a'));
+    expect((await amount()).value).toBe('45,000');
+  });
+
+  it('answered late leaves alone what is being typed for another one, also after a reload', async () => {
+    let answer: (r: unknown) => void = () => undefined;
+    const repay = vi.spyOn(retail, 'createRepayment').mockReturnValue(new Promise((done) => { answer = done; }) as never);
+    const { go, at } = await page();
+    await waitFor(() => expect(chosen()).toBe('a'));
+    fireEvent.change(await amount(), { target: { value: '45000' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Save repayment/ }));
+    await waitFor(() => expect(repay).toHaveBeenCalledTimes(1));
+    await go(at('b'));
+    fireEvent.change(await amount(), { target: { value: '7000' } });
+    await act(async () => answer({ id: 'r1', amount_minor: 45_000 }));
+    expect((await amount()).value).toBe('7,000');
+    cleanup();
+    await open(path, RepayRoute.options.component, at('b'), { straight: true });
+    await waitFor(() => expect(chosen()).toBe('b'));
+    expect((await amount()).value).toBe('7,000');
+    cleanup();
+    await open(path, RepayRoute.options.component, at('a'), { straight: true });
+    await waitFor(() => expect(chosen()).toBe('a'));
+    expect((await amount()).value).toBe('');
+  });
+
+  it('chosen by hand goes with its amount to the page of that advance, and the next one after a save starts with none', async () => {
+    vi.spyOn(retail, 'createRepayment').mockResolvedValue({ id: 'r1', amount_minor: 45_000, balance_minor: 45_000 } as never);
+    const { at, router } = await page();
+    fireEvent.change(await amount(), { target: { value: '45000' } });
+    fireEvent.change(screen.getByLabelText('Advance being repaid'), { target: { value: 'b' } });
+    await waitFor(() => expect(router.state.location.href).toBe(at('b')));
+    await waitFor(() => expect(chosen()).toBe('b'));
+    expect((await amount()).value).toBe('45,000');
+    fireEvent.click(screen.getByRole('button', { name: /^Save repayment/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Record another repayment' }));
+    await waitFor(() => expect(chosen()).toBe(''));
+    expect(router.state.location.href).toBe(path);
+    expect((await amount()).value).toBe('');
+    // The same advance again is a choice like any other.
+    fireEvent.change(screen.getByLabelText('Advance being repaid'), { target: { value: 'b' } });
+    await waitFor(() => expect(chosen()).toBe('b'));
+  });
+});
+
+describe('the other forms whose record is in the query', () => {
+  it('Buy stock again: the lines typed over one purchase are not on another, and are still there on the first', async () => {
+    Object.assign(retail, createMockRetail());
+    const [item] = await retail.listProducts({});
+    const bought = (qty: string) => retail.createPurchase({ supplier_id: 's0000000-0000-4000-8000-000000000001', purchased_on: '2026-01-02', payment_method: 'cash', lines: [{ product_id: item?.id ?? '', cost_minor: 1000, qty_by_branch: [{ branch_id: branch, qty }] }] } as never, `k-${qty}`);
+    const [a, b] = [await bought('4'), await bought('9')];
+    const path = '/staff/retail/restock';
+    const { go } = await open(path, RestockRoute.options.component, `${path}?again=${a.id}`, { straight: true });
+    fireEvent.change(await screen.findByDisplayValue('4'), { target: { value: '3' } });
+    await go(`${path}?again=${b.id}`);
+    expect(await screen.findByDisplayValue('9')).toBeTruthy();
+    expect(screen.queryByDisplayValue('3')).toBeNull();
+    await go(`${path}?again=${a.id}`);
+    expect(await screen.findByDisplayValue('3')).toBeTruthy();
+  });
+
+  it('Change an expense: opens on the expense in the address, never on the one before it', async () => {
+    const path = '/staff/retail/expenses/new';
+    const row = (id: string, amount_minor: number) => ({ id, branch_id: branch, business_date: '2026-01-02', amount_minor, category_id: 'c1', category_name: 'Test category 01', item_id: 'i1', item_name: 'Test item 01' });
+    vi.spyOn(retail, 'listExpenses').mockResolvedValue([row('a', 4000), row('b', 9000)] as never);
+    vi.spyOn(retail, 'listExpenseCategories').mockResolvedValue([] as never);
+    const { go, at } = await open(path, ExpenseRoute.options.component, `${path}?edit=RECORD&day=2026-01-02`);
+    const amount = async () => (await screen.findByLabelText('Amount')) as HTMLInputElement;
+    await waitFor(async () => expect((await amount()).value).toBe('4,000'));
+    fireEvent.change(await amount(), { target: { value: '45000' } });
+    await go(at('b'));
+    await waitFor(async () => expect((await amount()).value).toBe('9,000'));
+    await go(at('a'));
+    await waitFor(async () => expect((await amount()).value).toBe('45,000'));
+  });
+
+  const member = (id: string) => ({ id, branch_id: branch, member_no: `M-${id}`, full_name: `Test Borrower ${id}`, status: 'active', kyc_status: 'verified', version: 1 }) as MemberRecord;
+  const lender = () => ({ ...me, permissions: [...(me.permissions ?? []), 'lending.members.read', 'lending.loans.create', 'lending.collateral.read', 'lending.collateral.manage'] }) as Me;
+  const lendingApis = (page: ReactNode) => (
+    <LendingApiContext.Provider value={{ members: createMembersMock([member('a'), member('b')]).api, collateral: createCollateralMock([]).api, applications: { products: async () => [], drafts: async () => [] } as unknown as ApplicationsApi }}>{page}</LendingApiContext.Provider>
+  );
+
+  it.each([
+    { name: 'New loan application', path: '/staff/lending/applications/new', component: () => NewApplicationRoute.options.component, field: /^Amount asked for/ },
+    { name: 'Register collateral', path: '/staff/lending/collateral/new', component: () => NewCollateralRoute.options.component, field: /^What it is worth/ },
+  ])('$name: an amount typed for one member is not on the form of another', async ({ path, component, field }) => {
+    const { go, at } = await open(path, component(), `${path}?memberId=RECORD`, { me: lender(), wrap: lendingApis });
+    expect((await screen.findAllByText(/Test Borrower a/)).length).toBeGreaterThan(0);
+    fireEvent.change(await screen.findByLabelText(field), { target: { value: '45000' } });
+    await go(at('b'));
+    expect((await screen.findAllByText(/Test Borrower b/)).length).toBeGreaterThan(0);
+    expect(((await screen.findByLabelText(field)) as HTMLInputElement).value).toBe('');
+    expect(screen.queryByText(/Test Borrower a/)).toBeNull();
+  });
+
+  it('Imports to sign off: the figures and the name typed are those of the import in the address', async () => {
+    const path = '/staff/setup/imports';
+    const signer = { ...me, permissions: [...(me.permissions ?? []), 'core.imports.sign_off'] } as Me;
+    const { go, at } = await open(path, ImportsRoute.options.component, `${path}?run=RECORD`, { me: signer });
+    expect(await screen.findByText('Rows of import a')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/^Your name/), { target: { value: 'Test Owner 01' } });
+    await go(at('b'));
+    expect(await screen.findByText('Rows of import b')).toBeTruthy();
+    expect(screen.queryByText('Rows of import a')).toBeNull();
+    expect((screen.getByLabelText(/^Your name/) as HTMLInputElement).value).toBe('');
   });
 });
 
@@ -161,14 +380,110 @@ it('a credit note number typed for one invoice is not carried to another', async
   expect((await note()).value).toBe('For the first invoice');
 });
 
+/** Names a route reads that say no record a form could stay open over, each with why. */
+const NO_RECORD: Record<string, Record<string, string>> = {
+  '/staff/feedback': { ask: 'the question to start with; the form has it as its own key' },
+  '/staff/retail/cash-summary': { day: 'a day to look at' },
+  '/staff/retail/cash-summary/why': { branch: 'a shop to look at', day: 'a day to look at' },
+  '/staff/retail/catalogue/products': { category: 'a filter', unit: 'a filter', price: 'moved at once to ?item=, below', packs: 'a line of help over the list' },
+  '/staff/retail/credit-sales': { sale: 'opened in place over the list, under its own key, below' },
+  '/staff/retail/expenses': { branch: 'a filter', day: 'a filter' },
+  '/staff/retail/expenses/new': { branch: 'where to look the expense up', day: 'where to look the expense up' },
+  '/staff/retail/items/$productId': { branch: 'the shop whose stock is shown' },
+  '/staff/retail/prices-to-check': { delivery: 'a filter; the list has the items and their versions as its key' },
+  '/staff/retail/quick-add': { name: 'the name to start a new item with' },
+  '/staff/retail/returns/new/$saleId': { line: 'the line of the sale in the path to tick first' },
+  '/staff/retail/sale': { item: 'an item to put in the cart, which stays', branch: 'the shop to sell from' },
+  '/staff/retail/sales': { sale: 'taken to the page of the sale' },
+  '/staff/retail/stock': { item: 'the item to show in the list', branch: 'the shop to show' },
+  '/staff/retail/stocktake': { item: 'an item to put in the count, one count for each shop', from: 'where to go back to', finish: 'a kept count to take up again' },
+  '/staff/retail/usage-history': { branch: 'a filter', from: 'a filter', to: 'a filter', kind: 'a filter' },
+};
+
+/** Names a page reads from its address itself, each with what keeps a form off another record, or why it is no record. */
+const READ_BY_THE_PAGE: Record<string, Record<string, string>> = {
+  'app/ui/EmptyChoice.tsx': { back: 'where to go back to' },
+  'app/ui/ExportButton.tsx': { export: 'a file being made' },
+  'areas/onboarding/forms.ts': { ref: 'who sent the person' },
+  'areas/onboarding/link-not-found.tsx': { name: 'the name in the link' },
+  'areas/staff/feedback/page.tsx': { ask: 'the key of the form' },
+  'areas/staff/imports/page.tsx': { run: 'a record: in RECORD_IN_QUERY' },
+  'areas/staff/insights/page.tsx': { grain: 'a filter', officer: 'a filter', product: 'a filter', range: 'a filter', rows: 'rows to read, no form', tab: 'a tab' },
+  'areas/staff/page-menu.tsx': { item: 'which menu to show' },
+  'areas/staff/retail/advances.tsx': { advance: 'a record: AdvanceDetail has it as its key, Repay an advance is in RECORD_IN_QUERY', show: 'an old link', tab: 'an old link' },
+  'areas/staff/retail/cash-summary.tsx': { day: 'a day to look at' },
+  'areas/staff/retail/cash-why.tsx': { branch: 'a shop to look at', day: 'a day to look at' },
+  'areas/staff/retail/catalogue-import.tsx': { shop: 'the shop to start with' },
+  'areas/staff/retail/catalogue-products.tsx': { category: 'a filter', item: 'a record: both its forms have the item as their key', packs: 'a line of help', price: 'moved at once to ?item=', unit: 'a filter' },
+  'areas/staff/retail/controls.tsx': { sale: 'a record: OpenSale has it as its key' },
+  'areas/staff/retail/evaluation.tsx': { profit: 'a filter', shop: 'a filter' },
+  'areas/staff/retail/expenses.tsx': { branch: 'where to look the expense up', day: 'a filter', edit: 'a record: in RECORD_IN_QUERY', view: 'a tab' },
+  'areas/staff/retail/landed-cost-new.tsx': { receipt: 'a delivery added to the one draft, which can hold several' },
+  'areas/staff/retail/orders.tsx': { source: 'a filter', step: 'a filter' },
+  'areas/staff/retail/price-lists.tsx': { list: 'a record: Items has it in its key' },
+  'areas/staff/retail/prices-to-check.tsx': { delivery: 'a filter' },
+  'areas/staff/retail/quick-add.tsx': { name: 'the name to start a new item with' },
+  'areas/staff/retail/remembered.ts': { days: 'a filter' },
+  'areas/staff/retail/restock.tsx': { again: 'a record: in RECORD_IN_QUERY', edit: 'a record: in RECORD_IN_QUERY' },
+  'areas/staff/retail/restocks.tsx': { show: 'a filter' },
+  'areas/staff/retail/sale-pictures.tsx': { pick: 'how items are shown' },
+  'areas/staff/retail/sale.tsx': { branch: 'the shop to sell from', item: 'an item to put in the cart' },
+  'areas/staff/retail/sales.tsx': {
+    amounts: 'a filter', by: 'a filter', day: 'a filter', days: 'a filter', due: 'a filter', paid: 'a filter', product: 'a filter', sale: 'a record: OpenSale has it as its key',
+    shop: 'a filter', show: 'a filter', sort: 'a filter', view: 'a filter', who: 'the buyer whose row is open',
+  },
+  'areas/staff/retail/screen-link.tsx': { '*': 'hands the query on to the pages above and below' },
+  'areas/staff/retail/stock.tsx': { branch: 'the shop to show', item: 'the item to show in the list' },
+  'areas/staff/retail/stocktake-waiting.tsx': { review: 'a record: WaitingReview has it as its key' },
+  'areas/staff/retail/stocktake.tsx': { finish: 'a kept count to take up again', from: 'where to go back to', item: 'an item to put in the count' },
+  'areas/staff/retail/supplier-credit-new.tsx': { bill: 'a record: in RECORD_IN_QUERY' },
+  'areas/staff/retail/supplier-payment-new.tsx': { supplier: 'a record: in RECORD_IN_QUERY' },
+  'areas/staff/retail/transfer.tsx': { '*': 'goods to start a new stock move with' },
+  'areas/staff/retail/transfers.tsx': { move: 'a record: TransferDetail has it as its key' },
+  'areas/staff/retail/usage-history.tsx': { branch: 'a filter', from: 'a filter', kind: 'a filter', to: 'a filter' },
+};
+
+const SRC = join(__dirname, '..');
+const sources = readdirSync(SRC, { recursive: true, encoding: 'utf8' }).filter((f) => /\.tsx?$/.test(f) && !/\.test\.|^test-utils/.test(f)).map((f) => join(SRC, f));
+
+/** The names a page's source reads from its address itself, not through its route's validateSearch. */
+function namesInSource(text: string): string[] {
+  const names = new Set<string>();
+  const add = (re: RegExp) => { for (const m of text.matchAll(re)) names.add(m[1]!); };
+  add(/\buseAddress(?:Record|Open|Json|Text|Value)(?:<(?:[^<>]|<[^<>]*>)*>)?\('(\w+)'/g);
+  // The query as useAddress hands it over, whatever the page calls it.
+  for (const [, taken, whole] of text.matchAll(/const (?:\{ search(?:: (\w+))?[^}]*\}|(\w+)) = useAddress\(\)/g)) {
+    add(new RegExp(`(?<![.\\w])${whole ? `${whole}\\.search` : (taken ?? 'search')}\\.(\\w+)`, 'g'));
+  }
+  add(/new URLSearchParams\([^;\n]*?\)\.get\('(\w+)'\)/g);
+  add(/location\.search as (?:Record<string, unknown>|\{[^}]*\})\)\.(\w+)/g);
+  for (const m of text.matchAll(/(?:useSearch\(\{ strict: false \}\)|location\.search(?: \?\? \{\})?\)?(?: \}\))?) as \{([^}]*)\}/g)) {
+    for (const n of m[1]!.matchAll(/(\w+)\?:/g)) names.add(n[1]!);
+  }
+  for (const [, query] of text.matchAll(/const (\w+) = new URLSearchParams\([^\n]*location/g)) add(new RegExp(`\\b${query}\\.get\\('(\\w+)'\\)`, 'g'));
+  // It takes the query whole: what it does with it cannot be read from here, so it is declared as such.
+  if (names.size === 0 && /state\.location\.search|useSearch\(\{ strict: false/.test(text)) names.add('*');
+  return [...names].sort();
+}
+
+/** The names a route's own validateSearch reads. */
+function namesRead(id: string): string[] {
+  const names = new Set<string>();
+  const spy = new Proxy({}, { get: (_, name) => { if (typeof name === 'string') names.add(name); return 'x'; } });
+  (app.routesById as unknown as Record<string, { options: { validateSearch?: (s: Record<string, unknown>) => unknown } }>)[id]?.options.validateSearch?.(spy);
+  return [...names];
+}
+
 describe('the rule of the router', () => {
   const routes = Object.entries(app.routesById as unknown as Record<string, { fullPath: string; options: { remountDeps?: unknown; validateSearch?: (s: Record<string, unknown>) => Record<string, unknown> } }>);
-  const key = (routeId: string, params: object, search: object) => JSON.stringify(recordOf({ routeId, params, search }));
 
   it('is the one the app uses, on every page: none has a rule of its own', () => {
     expect(app.options.defaultRemountDeps).toBe(recordOf);
     expect(routes.filter(([, r]) => r.options.remountDeps !== undefined).map(([id]) => id)).toEqual([]);
   });
+
+  // The key the app's own router gives a page, from the very option it runs with.
+  const key = (routeId: string, params: object, search: object) => JSON.stringify((app.options.defaultRemountDeps as unknown as typeof recordOf)({ routeId, params, search }));
 
   it('draws every page with an id in its path anew for another id, and not for another query', () => {
     const withId = routes.filter(([, r]) => r.fullPath.includes('$'));
@@ -183,14 +498,48 @@ describe('the rule of the router', () => {
 
   it('knows each page whose record is in the query, whose route hands that name on', () => {
     for (const [id, names] of Object.entries(RECORD_IN_QUERY)) {
-      const own = routes.find(([routeId]) => routeId === id)?.[1];
-      expect(own, id).toBeDefined();
+      expect(routes.some(([routeId]) => routeId === id), id).toBe(true);
       for (const name of names) {
-        expect(own?.options.validateSearch?.({ [name]: 'a' })?.[name], `${id} ${name}`).toBe('a');
+        expect(namesRead(id), `${id} ${name}`).toContain(name);
         expect(key(id, {}, { [name]: 'a' }), id).not.toBe(key(id, {}, { [name]: 'b' }));
       }
-      expect(key(id, {}, { [names[0]!]: 'a' }), id).toBe(key(id, {}, { [names[0]!]: 'a', branch: 'x', day: '2026-01-01' }));
     }
+  });
+
+  it('has every name a route reads from the query declared: a record, or not one and why', () => {
+    const read = Object.fromEntries(routes.map(([id]) => [id, namesRead(id).sort()] as const).filter(([, names]) => names.length > 0));
+    const ids = new Set([...Object.keys(RECORD_IN_QUERY), ...Object.keys(NO_RECORD)]);
+    const declared = Object.fromEntries([...ids].map((id) => [id, [...(RECORD_IN_QUERY[id] ?? []), ...Object.keys(NO_RECORD[id] ?? {})].sort()]));
+    expect(read, 'A route reads a name from the query that is not declared. Is it a record? Add it to RECORD_IN_QUERY; if not, to NO_RECORD with why.').toEqual(declared);
+    for (const [id, names] of Object.entries(NO_RECORD)) {
+      for (const name of Object.keys(names)) expect(key(id, {}, { [name]: 'a' }), `${id} ${name}`).toBe(key(id, {}, { [name]: 'b' }));
+    }
+  });
+
+  it('has every other name a page reads from its address declared too, with what keeps a form off another record', () => {
+    const found: Record<string, string[]> = {};
+    for (const file of sources) {
+      const names = namesInSource(readFileSync(file, 'utf8'));
+      if (names.length > 0) found[relative(SRC, file)] = names;
+    }
+    const declared = Object.fromEntries(Object.entries(READ_BY_THE_PAGE).map(([file, names]) => [file, Object.keys(names).sort()]));
+    expect(found).toEqual(declared);
+  });
+
+  it('draws a record opened in place under a key of its own wherever it is opened', () => {
+    const missing: string[] = [];
+    let seen = 0;
+    for (const file of sources) {
+      const text = readFileSync(file, 'utf8');
+      for (const [, opened] of text.matchAll(/const \[(\w+),[^\]]*\] = use(?:AddressRecord|OpenSale)\(/g)) {
+        for (const [tag] of text.matchAll(new RegExp(`<[A-Z]\\w+ [^>]*\\bid=\\{${opened}\\}`, 'g'))) {
+          seen += 1;
+          if (!tag.includes(`key={${opened}}`)) missing.push(`${relative(SRC, file)}: ${tag}`);
+        }
+      }
+    }
+    expect(seen).toBeGreaterThan(5);
+    expect(missing).toEqual([]);
   });
 
   it('leaves the lists, Sell and the shell as they are whatever the query', () => {
