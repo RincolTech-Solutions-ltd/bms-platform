@@ -49,7 +49,8 @@ now on, and a failure that came that late was shown nowhere.
 
 7. **A late answer leaves the page alone.** A form goes to what it saved, back to its list, or closes what is open in place only while it is still
    on the screen and the person is not already on the way elsewhere: `useNavigateHere` and `useWhileHere` (`app/ui/still-here.ts`), also inside
-   `useLeave` and `useComeBack`. A count or an item saved in place closes only itself, never another one opened since.
+   `useLeave` and `useComeBack`. A count, an item or a payment on one sale closes only itself, never another one
+   opened since. What the server said a sale still owes is kept either way.
 8. **A late failure is told where the person is.** A mutation names what it writes and its record in `meta.what`. When it fails and no form on the
    screen shows it any more, the app's one toast says it, for twice as long as a success. With the form still there, the form alone says it. The
    lending forms that save without a mutation do the same with `failureTeller`.
