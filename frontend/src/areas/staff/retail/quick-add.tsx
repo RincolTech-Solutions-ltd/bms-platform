@@ -332,7 +332,7 @@ function QuickAddFields({ initialName, onSell, firstItem, emptyShop }: { initial
 
   // success-screen: the form turns into its added screen (qa-done) with Sell it and Add another
   const add = useMutation({
-    meta: { success: ({ added, keptOn }: { added: { item_made?: boolean; description?: string }; keptOn?: OutboxItem }) => (keptOn ? keptWords(keptOn) : `${added?.item_made ? 'Item' : 'Stock of'} ${added?.description || name.trim() || 'the item'} added`) },
+    meta: { success: ({ added, keptOn }: { added: { item_made?: boolean; description?: string }; keptOn?: OutboxItem }) => (keptOn ? keptWords(keptOn) : `${added?.item_made ? 'Item' : 'Stock of'} ${added?.description || name.trim() || 'the item'} added`), what: 'The item and its stock', key: () => key.current },
     mutationFn: async (extra: { productId?: string; duplicateReason?: string }) => {
       // One shop with pieces (or one shop at all) is the single-shop request of before; two or more are a split.
       const only = given.length === 1 ? given[0] : given.length === 0 && places.length === 1 && !paying ? shares[0] : undefined;

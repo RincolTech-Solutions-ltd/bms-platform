@@ -104,12 +104,12 @@ export function useStockLevels(where: Where, screen: OnScreen, enabled: boolean)
   return { levels, reads: { low, out } };
 }
 
-/** Whether one item with none left is out of stock or was never held, read for that item alone. */
+/** Whether one item with none left is out of stock or was never held, read for that item alone. As the item page's own total, a closed shop is left out (issue #1582). */
 export function useIsOut(where: { branchId: string | null; code: string; id: string; qty: string }, at: number): boolean {
   const client = useQueryClient();
   const { branchId, code, id, qty } = where;
   const since = useMemo(() => sinceWhen(client, `item|${branchId ?? ''}`, { rows: [{ id, qty }], at }), [client, branchId, id, qty, at]);
-  const { level } = useLevel('out', { branchId, includeInactive: true, includeClosed: true, query: code }, since, milliOf(qty) === 0 && code !== '');
+  const { level } = useLevel('out', { branchId, includeInactive: true, includeClosed: false, query: code }, since, milliOf(qty) === 0 && code !== '');
   return isOut(id, qty, { out: level });
 }
 

@@ -204,6 +204,7 @@ function PeopleList({ noun, plural, queryKey, list, create, update, canAdd, canS
     void queryClient.invalidateQueries({ queryKey: ['retail'] });
   };
   const add = useMutation({
+    meta: { what: `The new entry ${name.trim()}` },
     mutationFn: () => create({ name: name.trim(), ...(contact.trim() ? { contact: contact.trim() } : {}) }),
     onSuccess: (row) => {
       setName(''); setContact(''); setAdding(false); done(`Added the ${noun} "${row.name}".`);
@@ -213,6 +214,7 @@ function PeopleList({ noun, plural, queryKey, list, create, update, canAdd, canS
     },
   });
   const change = useMutation({
+    meta: { what: 'The change to the list' },
     mutationFn: (v: { id: string; version: number | undefined; body: PersonEdit & { active?: boolean }; text: (row: Person) => string }) => update(v.id, requireVersion(v.version), v.body).then((row) => ({ row, text: v.text })),
     onMutate: () => setFailure(null),
     onSuccess: ({ row, text }) => { keep(row); done(text(row)); },

@@ -6,7 +6,7 @@ import { Field } from '../../../app/ui/Field';
 import { retail, type Category, type Product } from '../../../api/retail';
 import { useCrumbLabel, useCrumbTail } from '../../../components/breadcrumbs';
 import { useStaff } from '../context';
-import { Editing, ProductCard, ProductForm, useItemView } from './catalogue-products';
+import { Editing, ProductCard, ProductForm, useCloseSaved, useItemView } from './catalogue-products';
 import { ItemAddedNext } from './next-steps';
 import { ADD_NEEDS_COST, mayAddItems } from './permissions';
 import { AddHere, ScreenLink } from './screen-link';
@@ -40,6 +40,7 @@ function PrefixEditor({ category, onSaved }: { category: Category; onSaved: (tex
   const [failure, setFailure] = useState<string | null>(null);
   const problem = prefixProblem(prefix);
   const save = useMutation({
+    meta: { what: `The change to category ${category.name ?? ''}`.trim() },
     mutationFn: () => retail.updateCategory(category.id ?? '', requireVersion(category.version), { code_prefix: prefix.trim().toUpperCase() }),
     onMutate: () => setFailure(null),
     onSuccess: (row) => { setOpen(false); onSaved(`Item codes in ${row.name} now start with ${row.code_prefix}. Items made before keep their codes.`); },
@@ -93,11 +94,11 @@ export function CategoryPage({ categoryId }: { categoryId: string }) {
   const back = () => setView({ mode: 'list' });
   // Issue #700: the item Add an item just saved, whose next steps lead the list.
   const [added, setAdded] = useState<Product | undefined>(undefined);
+  const closeSaved = useCloseSaved(view, back);
   const saved = (text: string, item?: Product) => {
-    setAdded(item);
+    closeSaved(() => setAdded(item));
     show(text, 'success');
     void queryClient.invalidateQueries({ queryKey: ['retail'] });
-    back();
   };
   const open = (id: string) => { setAdded(undefined); setView({ mode: 'edit', id }); };
   useCrumbTail(view.mode === 'new' ? 'Add an item' : undefined, back);

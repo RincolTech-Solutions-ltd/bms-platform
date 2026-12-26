@@ -1,6 +1,6 @@
 import { qtyWords } from './units-state';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { createLazyRoute, useNavigate } from '@tanstack/react-router';
+import { createLazyRoute } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 import { RETAIL_CURRENCY, businessToday, retail, type SupplierBillMatch } from '../../../api/retail';
 import { useStaff } from '../context';
@@ -21,6 +21,7 @@ import { ReasonField, useChangeReasons } from './change-reasons';
 import { Amounts } from '../../../components/Amounts';
 import { parseMinor } from '../../../components/money';
 import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
+import { useNavigateHere } from '../../../app/ui/still-here';
 
 // The supplier invoice form (the purchasing capability, ADR-033, issue #198). Choose the supplier and the goods received from them
 // that the invoice is for, then type what the invoice says: its number, dates, the supplier's price and the total as printed. The
@@ -175,7 +176,7 @@ function useSettled<T>(value: T, ms: number): T {
 export function SupplierBillNewPage() {
   const { me } = useStaff();
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
+  const navigate = useNavigateHere();
   const { key, draft, setDraft, finish, discard } = usePersistedDraft<BillForm>(`supplier-bill:${me.user_id ?? ''}`, blankBill(businessToday()));
   const suppliers = useSuppliers(draft.supplierId);
   const unbilled = useQuery({ queryKey: ['retail', 'unbilled-receipts', draft.supplierId], queryFn: () => retail.unbilledReceipts(draft.supplierId), enabled: draft.supplierId !== '' });
@@ -199,7 +200,7 @@ export function SupplierBillNewPage() {
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
       void navigate({ to: '/staff/retail/supplier-bills/$billId', params: { billId: bill.id ?? '' } });
     },
-    meta: { success: (bill: { bill_no?: string }) => (bill?.bill_no ? `Supplier invoice ${bill.bill_no} saved` : 'Supplier invoice saved') },
+    meta: { success: (bill: { bill_no?: string }) => (bill?.bill_no ? `Supplier invoice ${bill.bill_no} saved` : 'Supplier invoice saved'), what: `The invoice${form.supplierRef.trim() ? ` ${form.supplierRef.trim()}` : ''} from ${suppliers.find((s) => s.id === draft.supplierId)?.name ?? 'the supplier'}`, key },
   });
   return (
     <Gate screen="supplierBills" title="New supplier invoice">

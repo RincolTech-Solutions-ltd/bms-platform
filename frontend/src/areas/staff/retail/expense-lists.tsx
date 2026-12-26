@@ -175,6 +175,7 @@ export function ExpenseListsScreen() {
   const back = useComeBack();
   const categories = useQuery({ queryKey: ['retail', 'expense-categories', false], queryFn: () => retail.listExpenseCategories() });
   const change = useMutation({
+    meta: { what: 'The change to the expense list' },
     mutationFn: ({ run }: { run: () => Promise<unknown>; words: string; item?: boolean }) => run(),
     onSuccess: (_, { words, item }) => {
       show(words, 'success');

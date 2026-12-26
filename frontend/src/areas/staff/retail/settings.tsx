@@ -96,6 +96,7 @@ function Editor({ read, onSaved }: { read: CapabilitiesRead; onSaved: () => void
   const change = changeOf(saved, draft);
 
   const save = useMutation({
+    meta: { what: 'The change to the settings' },
     mutationFn: () => retail.changeCapabilities(requestOf(change), read.version),
     onSuccess: (next) => {
       queryClient.setQueryData(['retail', 'capabilities'], next);
@@ -166,6 +167,7 @@ export function OtherShopsSetting({ read, onSaved }: { read: CapabilitiesRead; o
   const [on, setOn] = useState(saved);
   // toast-exempt: said elsewhere: the Settings screen shows the success toast through onSaved
   const save = useMutation({
+    meta: { what: 'The change to the settings' },
     mutationFn: () => retail.changeCapabilities({ other_shops_stock: on }, read.version),
     onSuccess: (next) => {
       queryClient.setQueryData(['retail', 'capabilities'], next);
@@ -212,6 +214,7 @@ export function LowStockLevelSetting({ read, onSaved }: { read: CapabilitiesRead
   const daysProblem = !dayDigits || days > 365 ? 'Use a whole number of days from 0 to 365.' : null;
   // toast-exempt: said elsewhere: the Settings screen shows the success toast through onSaved
   const save = useMutation({
+    meta: { what: 'The change to the settings' },
     mutationFn: () => retail.changeCapabilities({ ...(level !== saved ? { low_stock_level: level } : {}), ...(days !== savedDays ? { low_stock_selling_days: days } : {}) }, read.version),
     onSuccess: (next) => {
       queryClient.setQueryData(['retail', 'capabilities'], next);

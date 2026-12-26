@@ -165,4 +165,28 @@ describe('Edit a delivery (issue #830)', () => {
     await waitFor(() => expect(saved).toHaveBeenCalledTimes(1));
     expect(edited).not.toHaveBeenCalled();
   });
+
+  it('keeps what was typed and its key when the edit went through but its answer was lost, so a second save is never a second delivery (review of #1567)', async () => {
+    const purchase = await delivery();
+    const real = retail.replacePurchase.bind(retail);
+    const replace = vi.spyOn(retail, 'replacePurchase').mockImplementation(async (...args) => {
+      await real(...args);
+      throw new Error('The answer was lost.');
+    });
+    const create = vi.spyOn(retail, 'createPurchase');
+    const open = () => screenOf(admin, <Again purchaseId={purchase.id ?? ''} edit onEdited={() => undefined} onSaved={() => undefined} />);
+    open();
+    fireEvent.change((await screen.findByDisplayValue('4')) as HTMLInputElement, { target: { value: '3' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Save changes/ }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/lost/);
+    // The page is loaded again: the delivery is found voided, by the edit itself.
+    cleanup();
+    open();
+    expect(await screen.findByText(/which you voided/)).toBeTruthy();
+    expect(screen.getByDisplayValue('3')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^Save the purchase/ }));
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    // The server refuses a key it has seen with another request, so nothing is recorded twice.
+    expect(create.mock.calls[0]?.[1]).toBe(replace.mock.calls[0]?.[2]);
+  });
 });

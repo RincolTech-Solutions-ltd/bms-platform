@@ -266,4 +266,17 @@ class RetailLowStockCarriedIT extends IntegrationTest {
         assertThat(dashboard.get("stock").get("low_stock").asInt()).isEqualTo(low.size());
         assertThat(get("/reports/home").get("low_stock").asInt()).isEqualTo(low.size());
     }
+
+    /** Issue #1582, ADR-041 amendment: LOW-E is low at branch two only, so closing that shop takes it out of every count. */
+    @Test
+    void aClosedShopsStockIsInNoLowOrOutCount() {
+        api.stockUp(t.secondBranch(), e, "2");
+        assertThat(get("/reports/home").get("low_stock").asInt()).isEqualTo(4);
+        RetailTestSupport.closeShop(t.secondBranch());
+
+        assertThat(get("/reports/home").get("low_stock").asInt()).isEqualTo(3);
+        JsonNode stock = get("/reports/dashboard").get("stock");
+        assertThat(stock.get("low_stock").asInt()).isEqualTo(3);
+        assertThat(stock.get("out_of_stock").asInt()).isEqualTo(1);
+    }
 }

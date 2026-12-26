@@ -10,7 +10,7 @@ import { qtyWords } from './units-state';
 import { StockMinimumEditor } from './stock-minimum';
 import { SlowMoversSection } from './slow-movers';
 import { DamageShareSection } from './damage-share';
-import { Gate, Problem, money, useBranchName, useBranchView, useIsPhone } from './ui';
+import { Gate, Problem, money, useReportBranchName, useBranchView, useIsPhone } from './ui';
 import { Hint } from '../../../app/ui/Hint';
 import { ListFilter } from '../../../app/ui/ListHeader';
 import { ReportToolsSlot } from '../../../app/ui/PeriodPicker';
@@ -52,7 +52,7 @@ function LevelToggle({ row }: { row: CoverRow }) {
       <button type="button" className="btn-ghost btn-sm" aria-expanded={open} onClick={() => setOpen(!open)}>
         {open ? 'Close' : row.min_qty ? 'Change the level' : 'Set a level'}
       </button>
-      {open && <StockMinimumEditor productId={row.product_id ?? ''} unit={row.unit} />}
+      {open && <StockMinimumEditor productId={row.product_id ?? ''} item={row.description} unit={row.unit} />}
     </>
   );
 }
@@ -231,7 +231,8 @@ export function StockHealthView({ data, nameOf, range = {}, days, chosen }: { da
 
 export function StockHealthPage() {
   const { all, branchId } = useBranchView();
-  const nameOf = useBranchName();
+  // A closed shop with sales or losses in the days has a line and is not in me.branches (issue #1582): never an empty name.
+  const nameOf = useReportBranchName(undefined);
   const phone = useIsPhone();
   const days = useReportDays('health', 'Last 30 days');
   const { from, to } = days;

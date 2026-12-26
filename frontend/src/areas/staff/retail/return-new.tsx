@@ -3,12 +3,14 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { NeedsInternet } from '../../../offline/keep-entry';
 import { Link, createLazyRoute, getRouteApi } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
-import { retail, type ReturnOutcome, type Sale, type SaleLine } from '../../../api/retail';
+import { keepSent, sentAs } from '../../../api/sent-keys';
+import { retail, type ReturnOutcome, type ReturnRequest, type Sale, type SaleLine } from '../../../api/retail';
 import { branchLabel } from '../../../auth/branch';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { SkeletonList } from '../../../components/states';
 import { useStaff } from '../context';
 import { qtyString, showQty } from './maths';
+import { UnsureEntry } from './clear-form';
 import { usePersistedDraft } from './idempotency';
 import { SALE_RETURN, branchesWhere, canOpenAccount, canUse, holdsAt, sellingBranches } from './permissions';
 import {
@@ -44,8 +46,10 @@ const accountWhy = (sale: Sale): string =>
 const qtyWords = (milli: number): string => showQty(qtyString(milli));
 
 /** One line of the sale: what was sold and returned, and the fields for what is coming back. */
-export function ReturnRow({ line, row, back, branches, onChange, chosen = false, said = true, onLeave, wanted = false }: {
+export function ReturnRow({ line, row, back, branches, onChange, chosen = false, said = true, onLeave, wanted = false, again = false }: {
   line: SaleLine;
+  /** The return as it was sent, which may be recorded: what can still come back may be less by this very return, so the row has no problem. */
+  again?: boolean;
   /** What is wrong with the row is said: its box was left, or Save was pressed (issue #1407). Never while the person types. */
   said?: boolean;
   onLeave?: () => void;
@@ -60,14 +64,14 @@ export function ReturnRow({ line, row, back, branches, onChange, chosen = false,
 }) {
   const id = line.id ?? '';
   const left = remainingMilli(line, back);
-  const problem = rowProblem(line, row, back) ?? (wanted ? NO_QUANTITY : null);
+  const problem = again ? null : rowProblem(line, row, back) ?? (wanted ? NO_QUANTITY : null);
   const place = problem === PUT_BACK_WHERE;
   const flaw = said && problem !== null;
   const unit = lineUnit(line);
   useEffect(() => {
     if (chosen) document.getElementById(`qty-${id}`)?.focus();
   }, [chosen, id]);
-  const planned = problem === null && row.qty.trim() !== '' ? plannedLines({ lines: [line] }, { ...blankReturn(), rows: { [id]: row } }, back)[0] : undefined;
+  const planned = !again && problem === null && row.qty.trim() !== '' ? plannedLines({ lines: [line] }, { ...blankReturn(), rows: { [id]: row } }, back)[0] : undefined;
   // Issue #1407: on a phone what was sold stands under the quantity, and the label does not say the item's name again, so the box comes first.
   const phone = useIsPhone();
   const under = phone && left > 0;
@@ -134,7 +138,7 @@ export function ReturnRow({ line, row, back, branches, onChange, chosen = false,
 }
 
 /** The whole form for one sale, controlled by the page so a draft can survive a reload. */
-export function ReturnFormView({ sale, back, form: chosen, branches, usualIsStore = false, busy, error, onChange, onSubmit, firstLine }: {
+export function ReturnFormView({ sale, back, form: chosen, branches, usualIsStore = false, busy, error, onChange, onSubmit, firstLine, again = null }: {
   sale: Sale;
   /** Issue #1287: the sale line chosen where the return was started; it is listed first with its quantity box ready. */
   firstLine?: string;
@@ -145,16 +149,19 @@ export function ReturnFormView({ sale, back, form: chosen, branches, usualIsStor
   usualIsStore?: boolean;
   busy?: boolean;
   error?: unknown;
+  /** The form is as it was sent and may be recorded (issue #1576): it goes again as this, whatever the sale has come to since. */
+  again?: ReturnRequest | null;
   onChange: (form: ReturnForm) => void;
   onSubmit: () => void;
 }) {
-  const form = resolved(sale, chosen);
+  // The way it was sent: an account refund that settled the sale would otherwise read as cash now.
+  const form = resolved(sale, again ? { ...chosen, refund: (again.refund_method ?? '') as ReturnForm['refund'] } : chosen);
   // The refund is paid out of a till, and a store (ADR-048) has none.
   const tills = sellingBranches(branches, undefined);
-  const planned = plannedLines(sale, form, back);
+  const planned = again ? [] : plannedLines(sale, form, back);
   const total = planned.reduce((sum, p) => sum + p.creditMinor, 0);
   const plan = refundPlan(sale, total, form, back);
-  const problem = returnProblem(sale, chosen, back);
+  const problem = again ? null : returnProblem(sale, chosen, back);
   const askHow = plan.problem === null && plan.needsMoneyMethod && form.moneyMethod === '';
   // Issue #1407: what is wrong is said once its box was left or Save was pressed; the first press of Save goes to the first wrong box.
   const [left, setLeft] = useState<ReadonlySet<string>>(new Set(Object.keys(chosen.rows)));
@@ -164,13 +171,13 @@ export function ReturnFormView({ sale, back, form: chosen, branches, usualIsStor
   const told = pressed || left.size > 0;
   const lines = [...(sale.lines ?? [])].sort((a, b) => Number(b.id === firstLine) - Number(a.id === firstLine));
   const none = !(sale.lines ?? []).some((l) => (form.rows[l.id ?? '']?.qty ?? '').trim() !== '');
-  const first = none ? lines.find((l) => remainingMilli(l, back) > 0)?.id : undefined;
+  const first = none && !again ? lines.find((l) => remainingMilli(l, back) > 0)?.id : undefined;
   const setRow = (lineId: string, row: RowForm) => onChange({ ...form, rows: { ...form.rows, [lineId]: row } });
   return (
     <form className="stack form-flow" {...press.form} onSubmit={(e) => { e.preventDefault(); if (!problem && !busy) onSubmit(); }} data-tour="return-form">
       <ul style={{ listStyle: 'none', padding: 0 }} data-tour="return-lines">
         {lines.map((l) => (
-          <ReturnRow key={l.id} line={l} row={form.rows[l.id ?? ''] ?? blankRow(sale.branch_id ?? '')} back={back} branches={branches} onChange={(row) => setRow(l.id ?? '', row)} chosen={firstLine !== undefined && l.id === firstLine}
+          <ReturnRow key={l.id} line={l} row={form.rows[l.id ?? ''] ?? blankRow(sale.branch_id ?? '')} again={again !== null} back={back} branches={branches} onChange={(row) => setRow(l.id ?? '', row)} chosen={firstLine !== undefined && l.id === firstLine}
             said={pressed || (left.has(l.id ?? '') && (form.rows[l.id ?? '']?.qty ?? '').trim() !== '')} onLeave={() => leave(l.id ?? '')} wanted={l.id !== undefined && l.id === first} />
         ))}
       </ul>
@@ -180,7 +187,7 @@ export function ReturnFormView({ sale, back, form: chosen, branches, usualIsStor
           onChange={(refund) => onChange({ ...form, refund })}
           // How the rest is paid back is forgotten once the question is gone, not while an arrow key passes over a way; it is never sent then.
           onBlur={() => { if (!plan.needsMoneyMethod && form.moneyMethod !== '') onChange({ ...form, moneyMethod: '' }); }} invalid={told && plan.problem !== null} describedBy={told && plan.problem !== null ? 'return-problem' : undefined} needed={plan.problem !== null} />
-        {!accountRefundAllowed(sale) && <p className="hint">{accountWhy(sale)}</p>}
+        {!again && !accountRefundAllowed(sale) && <p className="hint">{accountWhy(sale)}</p>}
         {plan.moneyMinor > 0 && (tills.length > 1 || (usualIsStore && tills.length > 0)) && (
           <>
             <label htmlFor="refund-branch">Pay the money out of the till of</label>
@@ -236,10 +243,15 @@ export function ReturnNewPage() {
   const usualIsStore = (me.branches ?? []).some((b) => b.id === sale.data?.branch_id && b.sells_goods === false);
   const tills = sellingBranches(branches, undefined);
   const form = usualIsStore && draft.refundBranchId === '' && tills.length === 1 ? { ...draft, refundBranchId: tills[0]?.id ?? '' } : draft;
+  const again = sentAs<ReturnRequest>(key, draft);
   // success-screen: the return outcome; one that waits for approval says so there and raises no toast
   const send = useMutation({
-    mutationFn: (s: Sale) => retail.createSaleReturn(saleId, buildReturnRequest(s, form, back), key),
-    meta: { success: (r: ReturnOutcome) => (!r?.executed ? null : r.sale_return?.credit_note_no ? `Goods taken back, credit note ${r.sale_return.credit_note_no}` : 'Goods taken back') },
+    mutationFn: (s: Sale) => {
+      const body = again ?? buildReturnRequest(s, form, back);
+      keepSent(key, draft, body);
+      return retail.createSaleReturn(saleId, body, key);
+    },
+    meta: { success: (r: ReturnOutcome) => (!r?.executed ? null : r.sale_return?.credit_note_no ? `Goods taken back, credit note ${r.sale_return.credit_note_no}` : 'Goods taken back'), what: `The goods taken back${sale.data?.sale_no ? ` from sale ${sale.data.sale_no}` : ''}`, key },
     onSuccess: (r) => {
       discard();
       setOutcome(r);
@@ -271,6 +283,7 @@ export function ReturnNewPage() {
         <>
           {!phone && about}
           <ReturnFormView
+            key={key}
             sale={s}
             back={back}
             form={form}
@@ -278,10 +291,12 @@ export function ReturnNewPage() {
             usualIsStore={usualIsStore}
             busy={send.isPending}
             error={send.error}
+            again={again}
             onChange={(f) => setDraft(f)}
             onSubmit={() => send.mutate(s)}
             {...(line ? { firstLine: line } : {})}
           />
+          <UnsureEntry save={send} formKey={key} onClear={() => { discard(); send.reset(); }} />
           {phone && about}
         </>
       )}

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { PAYMENT_METHODS, type PaymentMethod } from '../../../api/lending';
 import { investments, type Investment, type InvestmentTransaction, type TransactionResult } from '../../../api/investments';
 import { useStaff } from '../context';
+import { UnsureEntry } from '../retail/clear-form';
 import { usePersistedDraft } from '../retail/idempotency';
 import { Problem } from '../retail/ui';
 import { instructionWords, investmentTxnWords, percent } from './investment-state';
@@ -13,6 +14,7 @@ import { DateReset, SentBefore, sentMax } from './actions';
 import { DateField } from '../../../app/ui/DateField';
 import { Amounts } from '../../../components/Amounts';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
+import { useWhileHere } from '../../../app/ui/still-here';
 
 // The forms of the investment page: funding, return payout, maturity payout, rollover, early
 // withdrawal (with its quote), the maturity instruction and a reversal. Each write keeps its draft
@@ -43,7 +45,7 @@ export function FundForm({ inv }: { inv: Investment }) {
   const id = inv.id ?? '';
   const refresh = useRefresh(id);
   const today = useBusinessToday();
-  const { key, draft, setDraft, finish, sending, mended, unmend, sentBefore, sentDraft } = usePersistedDraft<FundDraft>(`invest-fund:${me.user_id ?? ''}:${id}`, {
+  const { key, draft, setDraft, finish, discard, sending, mended, unmend, sentBefore, sentDraft } = usePersistedDraft<FundDraft>(`invest-fund:${me.user_id ?? ''}:${id}`, {
     date: today,
     method: 'cash',
     reference: '',
@@ -52,7 +54,7 @@ export function FundForm({ inv }: { inv: Investment }) {
   const update = (patch: Partial<FundDraft>) => setDraft((d) => ({ ...d, ...patch }));
   // success-screen: the Funded screen replaces the form; one sent for approval says so there and raises no toast
   const save = useMutation({
-    meta: { success: (r: { executed?: boolean }) => (r?.executed ? `${inv.account_no ? `Investment ${inv.account_no}` : 'Investment'} funded with ${money(inv.principal_minor, inv.currency)}` : null) },
+    meta: { success: (r: { executed?: boolean }) => (r?.executed ? `${inv.account_no ? `Investment ${inv.account_no}` : 'Investment'} funded with ${money(inv.principal_minor, inv.currency)}` : null), what: `The funding of ${inv.account_no ? `investment ${inv.account_no}` : 'the investment'}`, key },
     mutationFn: () => {
       sending();
       return investments.fund(id, { value_date: draft.date, payment_method_key: draft.method, external_reference: draft.reference.trim() || undefined }, key);
@@ -76,6 +78,7 @@ export function FundForm({ inv }: { inv: Investment }) {
       <label htmlFor="fund-ref">Reference (optional)</label>
       <input id="fund-ref" maxLength={100} value={draft.reference} onChange={(e) => update({ reference: e.target.value })} autoComplete="off" />
       <Problem error={save.error} />
+      <UnsureEntry save={save} formKey={key} onClear={() => { discard(); save.reset(); }} />
       <BusyButton busy={save.isPending} type="submit" className="rt-primary" notReady={!isIsoDate(draft.date)}>
         Record funding
       </BusyButton>
@@ -88,7 +91,7 @@ export function PayForm({ inv, kind }: { inv: Investment; kind: 'pay_return' | '
   const { me } = useStaff();
   const id = inv.id ?? '';
   const refresh = useRefresh(id);
-  const { key, draft, setDraft, finish } = usePersistedDraft<{ method: PaymentMethod; reference: string }>(
+  const { key, draft, setDraft, finish, discard } = usePersistedDraft<{ method: PaymentMethod; reference: string }>(
     `invest-${kind}:${me.user_id ?? ''}:${id}`,
     { method: 'cash', reference: '' },
   );
@@ -98,7 +101,7 @@ export function PayForm({ inv, kind }: { inv: Investment; kind: 'pay_return' | '
       : (inv.principal_held_minor ?? 0) + (inv.return_accrued_minor ?? 0) - (inv.return_paid_minor ?? 0);
   // success-screen: the Paid screen with the voucher replaces the form; a payment is never sent for approval
   const save = useMutation<TransactionResult>({
-    meta: { success: (r: TransactionResult) => `${kind === 'pay_return' ? 'Return of' : 'Payout of'} ${money(r?.transaction?.amount_minor ?? amount, inv.currency)} paid${inv.account_no ? ` on investment ${inv.account_no}` : ''}` },
+    meta: { success: (r: TransactionResult) => `${kind === 'pay_return' ? 'Return of' : 'Payout of'} ${money(r?.transaction?.amount_minor ?? amount, inv.currency)} paid${inv.account_no ? ` on investment ${inv.account_no}` : ''}`, what: `The payment on ${inv.account_no ? `investment ${inv.account_no}` : 'the investment'}`, key },
     mutationFn: () => {
       const body = { payment_method_key: draft.method, external_reference: draft.reference.trim() || undefined };
       return kind === 'pay_return' ? investments.payReturn(id, body, key) : investments.payout(id, body, key);
@@ -125,6 +128,7 @@ export function PayForm({ inv, kind }: { inv: Investment; kind: 'pay_return' | '
       <label htmlFor={`${kind}-ref`}>Reference (optional)</label>
       <input id={`${kind}-ref`} maxLength={100} value={draft.reference} onChange={(e) => setDraft((d) => ({ ...d, reference: e.target.value }))} autoComplete="off" />
       <Problem error={save.error} />
+      <UnsureEntry save={save} formKey={key} onClear={() => { discard(); save.reset(); }}>This is a new payment</UnsureEntry>
       <BusyButton busy={save.isPending} type="submit" className="rt-primary">
         Pay now
       </BusyButton>
@@ -136,19 +140,21 @@ export function RolloverForm({ inv, onDone }: { inv: Investment; onDone: (nextId
   const { me } = useStaff();
   const id = inv.id ?? '';
   const refresh = useRefresh(id);
-  const { key, draft, setDraft, finish } = usePersistedDraft<'rollover_principal' | 'rollover_all'>(
+  const { key, draft, setDraft, finish, discard } = usePersistedDraft<'rollover_principal' | 'rollover_all'>(
     `invest-rollover:${me.user_id ?? ''}:${id}`,
     'rollover_all',
   );
+  const whileHere = useWhileHere();
   const unpaid = (inv.return_accrued_minor ?? 0) - (inv.return_paid_minor ?? 0);
   const save = useMutation({
     mutationFn: () => investments.rollover(id, draft, key),
     onSuccess: (r) => {
       finish();
       refresh();
-      if (r.next?.id) onDone(r.next.id);
+      const next = r.next?.id;
+      if (next) whileHere(() => onDone(next));
     },
-    meta: { success: `${inv.account_no ? `Investment ${inv.account_no}` : 'Investment'} rolled over` },
+    meta: { success: `${inv.account_no ? `Investment ${inv.account_no}` : 'Investment'} rolled over`, what: `The rollover of ${inv.account_no ? `investment ${inv.account_no}` : 'the investment'}`, key },
   });
   return (
     <form aria-label="Roll over" onSubmit={(e) => { e.preventDefault(); if (!save.isPending) save.mutate(); }}>
@@ -165,6 +171,7 @@ export function RolloverForm({ inv, onDone }: { inv: Investment; onDone: (nextId
         </label>
       </fieldset>
       <Problem error={save.error} />
+      <UnsureEntry save={save} formKey={key} onClear={() => { discard(); save.reset(); }} />
       <BusyButton busy={save.isPending} type="submit" className="rt-primary">
         Roll over
       </BusyButton>
@@ -179,10 +186,10 @@ export function EarlyWithdrawalForm({ inv }: { inv: Investment }) {
   const id = inv.id ?? '';
   const refresh = useRefresh(id);
   const quote = useQuery({ queryKey: ['lending', 'investment', id, 'early-quote'], queryFn: () => investments.earlyQuote(id) });
-  const { key, draft, setDraft, finish } = usePersistedDraft<EarlyDraft>(`invest-early:${me.user_id ?? ''}:${id}`, { method: 'cash', reason: '' });
+  const { key, draft, setDraft, finish, discard } = usePersistedDraft<EarlyDraft>(`invest-early:${me.user_id ?? ''}:${id}`, { method: 'cash', reason: '' });
   // success-screen: the Withdrawn screen replaces the form; one sent for approval raises no toast
   const save = useMutation({
-    meta: { success: (r: { executed?: boolean }) => (r?.executed ? `${inv.account_no ? `Investment ${inv.account_no}` : 'Investment'} withdrawn early` : null) },
+    meta: { success: (r: { executed?: boolean }) => (r?.executed ? `${inv.account_no ? `Investment ${inv.account_no}` : 'Investment'} withdrawn early` : null), what: `The early withdrawal of ${inv.account_no ? `investment ${inv.account_no}` : 'the investment'}`, key },
     mutationFn: () => investments.earlyWithdraw(id, { payment_method_key: draft.method, reason: draft.reason.trim() }, key),
     onSuccess: () => {
       finish();
@@ -217,6 +224,7 @@ export function EarlyWithdrawalForm({ inv }: { inv: Investment }) {
       <label htmlFor="early-reason">Why does the member withdraw early?</label>
       <textarea id="early-reason" rows={2} maxLength={500} value={draft.reason} onChange={(e) => setDraft((d) => ({ ...d, reason: e.target.value }))} />
       <Problem error={save.error} />
+      <UnsureEntry save={save} formKey={key} onClear={() => { discard(); save.reset(); }} />
       <BusyButton busy={save.isPending} type="submit" className="btn-danger btn-block" disabled={!q || draft.reason.trim() === ''}>
         Request early withdrawal
       </BusyButton>
@@ -236,7 +244,7 @@ export function InstructionForm({ inv }: { inv: Investment }) {
   const id = inv.id ?? '';
   const refresh = useRefresh(id);
   const [choice, setChoice] = useState<string>(inv.maturity_instruction ?? 'payout');
-  const save = useMutation({ mutationFn: () => investments.instruct(id, choice), onSuccess: refresh, meta: { success: () => `${inv.account_no ? `Investment ${inv.account_no}` : 'The investment'} will ${MATURITY_DONE[choice] ?? instructionWords(choice).toLowerCase()}` } });
+  const save = useMutation({ mutationFn: () => investments.instruct(id, choice), onSuccess: refresh, meta: { success: () => `${inv.account_no ? `Investment ${inv.account_no}` : 'The investment'} will ${MATURITY_DONE[choice] ?? instructionWords(choice).toLowerCase()}`, what: `The choice for ${inv.account_no ? `investment ${inv.account_no}` : 'the investment'}` } });
   return (
     <form aria-label="Maturity instruction" onSubmit={(e) => { e.preventDefault(); if (!save.isPending) save.mutate(); }}>
       <fieldset>
@@ -261,10 +269,10 @@ export function ReverseForm({ inv, txn }: { inv: Investment; txn: InvestmentTran
   const { me } = useStaff();
   const id = inv.id ?? '';
   const refresh = useRefresh(id);
-  const { key, draft, setDraft, finish } = usePersistedDraft<string>(`invest-reverse:${me.user_id ?? ''}:${txn.id ?? ''}`, '');
+  const { key, draft, setDraft, finish, discard } = usePersistedDraft<string>(`invest-reverse:${me.user_id ?? ''}:${txn.id ?? ''}`, '');
   // success-screen: the Reversed screen replaces the form; one sent for approval raises no toast
   const save = useMutation({
-    meta: { success: (r: { executed?: boolean }) => (r?.executed ? `${money(txn.amount_minor, inv.currency)} reversed on ${inv.account_no ? `investment ${inv.account_no}` : 'the investment'}` : null) },
+    meta: { success: (r: { executed?: boolean }) => (r?.executed ? `${money(txn.amount_minor, inv.currency)} reversed on ${inv.account_no ? `investment ${inv.account_no}` : 'the investment'}` : null), what: `The reversal on ${inv.account_no ? `investment ${inv.account_no}` : 'the investment'}`, key },
     mutationFn: () => investments.reverse(id, txn.id ?? '', draft.trim(), key),
     onSuccess: () => {
       finish();
@@ -277,6 +285,7 @@ export function ReverseForm({ inv, txn }: { inv: Investment; txn: InvestmentTran
       <label htmlFor={`reverse-${txn.id ?? ''}`}>Why reverse this {investmentTxnWords(txn.txn_type).toLowerCase()}?</label>
       <textarea id={`reverse-${txn.id ?? ''}`} rows={2} maxLength={500} value={draft} onChange={(e) => setDraft(e.target.value)} />
       <Problem error={save.error} />
+      <UnsureEntry save={save} formKey={key} onClear={() => { discard(); save.reset(); }} />
       <BusyButton busy={save.isPending} type="submit" className="btn-danger btn-block" disabled={draft.trim() === ''}>
         Request reversal
       </BusyButton>

@@ -138,7 +138,7 @@ export function SavingsSettings() {
       await queryClient.invalidateQueries({ queryKey: SETTINGS_KEY });
       setReloads((n) => n + 1);
     },
-    meta: { success: 'Savings settings saved' },
+    meta: { success: 'Savings settings saved', what: 'The change to the savings settings' },
   });
   if (!owner) return null;
   return (

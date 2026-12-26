@@ -33,8 +33,8 @@ import org.springframework.stereotype.Component;
  *
  * <p>The figures are the reports' own, never worked out a second way: sales, cost of goods and gross profit are the sale
  * lines net of returns of {@link SalesAnalysisRepository#NET_LINES}; own use, bad debts, expenses and so the net profit are
- * those of {@link ProfitDrillRepository} (ADR-194); the stock values follow {@link EvaluationRepository} (ADR-198); the cash
- * in hand is the cash summary's ({@link CashOnHand}).
+ * those of {@link ProfitDrillRepository} (ADR-194); the stock values follow {@link EvaluationRepository} (ADR-198), but keep a
+ * closed shop's stock, which that report leaves out (ADR-041 amendment, issue #1582); the cash in hand is the cash summary's ({@link CashOnHand}).
  */
 @Component
 class RetailShopSheets {
@@ -64,9 +64,10 @@ class RetailShopSheets {
 
     /**
      * A row per item and shop that holds, sold, bought or used it, the items with none of these on one row with no shop. The
-     * rules are Item by shop's (ADR-197 decision 2), so the two agree for the same days: Bought is the {@code purchase}
-     * stock movements of the period (restocks and goods receipts alike), in the item's own unit, that no void dated by the
-     * period's last day reversed; Used is the own use and damage reports that were not undone, whenever the undo, with their
+     * rules are Item by shop's (ADR-197 decision 2), so the two agree for the same days on everything but the stock of a
+     * closed shop, which the owner's data copy keeps and Item by shop leaves out (ADR-041 amendment, issue #1582). Bought is
+     * the {@code purchase} stock movements of the period (restocks and goods receipts alike), in the item's own unit, that no
+     * void dated by the period's last day reversed; Used is the own use and damage reports that were not undone, whenever the undo, with their
      * cost. A zero balance is no figure, so a closed shop's column is still dropped when it holds nothing.
      */
     private static final String ITEMS = """

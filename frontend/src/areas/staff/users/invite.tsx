@@ -6,7 +6,7 @@ import { useShellBrand } from '../../../app/branding';
 import { PageTitle } from '../../../app/ui/PageFrame';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { useStaff } from '../context';
-import { sayDone } from '../retail/toast';
+import { useSayDone } from '../retail/toast';
 import { LinkBox, type ShownLink } from './link-box';
 import { RolePick } from './role-pick';
 import { WhoCanDoWhat } from './who-can-do-what';
@@ -18,6 +18,7 @@ import { ADD_ONS, TILL, canManageUsers, emptyInvite, hasProblems, inviteBody, in
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong. Try again.');
 
 export function InviteScreen() {
+  const sayDone = useSayDone();
   const { me } = useStaff();
   const queryClient = useQueryClient();
   const brand = useShellBrand();

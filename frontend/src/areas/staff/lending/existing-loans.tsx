@@ -161,6 +161,7 @@ export function ExistingLoanForm({ api = existingLoans, note }: { api?: Existing
   });
   // toast-exempt: waits for approval: the loan waits for a second person's approval, and the Success note on this form says so
   const record = useMutation({
+    meta: { what: 'The existing loan', key: idempotencyKey },
     mutationFn: ({ body }: Sent) => api.record(body, idempotencyKey),
     onMutate: asked,
     onSuccess: (loan) => {
@@ -252,9 +253,9 @@ function WaitingRow({ loan, api }: { loan: ExistingLoanSummary; api: ExistingLoa
   const queryClient = useQueryClient();
   const [reason, setReason] = useState('');
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ['lending', 'existing-loans'] });
-  const cancel = useMutation({ mutationFn: () => api.cancel(loan.loan_id ?? '', reason.trim()), onSuccess: refresh, meta: { success: `${loan.loan_no ? `Existing loan ${loan.loan_no}` : 'Existing loan'} withdrawn` } });
+  const cancel = useMutation({ mutationFn: () => api.cancel(loan.loan_id ?? '', reason.trim()), onSuccess: refresh, meta: { success: `${loan.loan_no ? `Existing loan ${loan.loan_no}` : 'Existing loan'} withdrawn`, what: `The withdrawal of ${loan.loan_no ? `existing loan ${loan.loan_no}` : 'the existing loan'}` } });
   // toast-exempt: waits for approval: it only sends the loan for approval again, and the row then says it waits in the approvals inbox
-  const again = useMutation({ mutationFn: () => api.askAgain(loan.loan_id ?? ''), onSuccess: refresh });
+  const again = useMutation({ meta: { what: `The request to approve ${loan.loan_no ? `existing loan ${loan.loan_no}` : 'the existing loan'}` }, mutationFn: () => api.askAgain(loan.loan_id ?? ''), onSuccess: refresh });
   return (
     <li className="rt-card stack">
       <p>

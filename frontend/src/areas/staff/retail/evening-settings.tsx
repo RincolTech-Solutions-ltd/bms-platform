@@ -184,7 +184,7 @@ export function EveningSettingsCard() {
       await queryClient.invalidateQueries({ queryKey: SETTINGS_KEY });
       setReloads((n) => n + 1);
     },
-    meta: { success: 'Evening report saved' },
+    meta: { success: 'Evening report saved', what: 'The change to the evening report' },
   });
   return (
     <section className="rt-card" data-tour="evening-settings">

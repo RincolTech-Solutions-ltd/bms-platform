@@ -1457,14 +1457,20 @@ final class CatalogueApi {
             @Schema(
                     description =
                             "Every variant, active or not, in the item's order, each with stock_on_hand and stock_branches over the"
-                                    + " branches the caller may read")
+                                    + " open branches the caller may read")
             List<Product> variants,
 
-            @Schema(description = "The item's stock over the branches the caller may read, every variant together")
+            @Schema(description = "The item's stock over the open branches the caller may read, every variant together")
             String stockOnHand,
 
-            @Schema(description = "The item's stock per branch the caller may read, where it is not zero")
+            @Schema(description = "The item's stock per open branch the caller may read, where it is not zero")
             List<BranchStock> stockByBranch,
+
+            @Schema(
+                    description =
+                            "How many closed branches in scope still hold some of it and were left out (ADR-041 amendment,"
+                                    + " issue #1582)")
+            int closedBranches,
 
             Instant createdAt,
 
@@ -1498,6 +1504,7 @@ final class CatalogueApi {
                     variants,
                     stockOnHand,
                     stockByBranch,
+                    closedBranches,
                     createdAt,
                     version,
                     photoId,

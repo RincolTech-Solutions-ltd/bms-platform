@@ -7,7 +7,7 @@ import { ChangedMeanwhile, inWords, isStale, useEditForm, type EditForm } from '
 import { Field, FieldsNeededNote } from '../../../app/ui/Field';
 import { Hint } from '../../../app/ui/Hint';
 import { Sheet } from '../../../app/ui/Sheet';
-import { sayDone } from '../retail/toast';
+import { useSayDone } from '../retail/toast';
 import { showPhone } from '../lending/member-state';
 import { canManageUsers, contactChange, contactDraftOf, resetProofProblem } from './state';
 
@@ -43,6 +43,7 @@ export function ContactEditor(props: ContactEditorProps) {
 }
 
 function ContactFields({ edit, user, self, owner, mfaEnabled, withName, onDone, onCancel }: ContactEditorProps & { edit: EditForm<StaffUser> }) {
+  const sayDone = useSayDone();
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState(() => contactDraftOf(user));
   const [step, setStep] = useState<'edit' | 'proof'>('edit');

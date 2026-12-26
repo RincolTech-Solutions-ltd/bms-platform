@@ -363,4 +363,36 @@ class ScreenExportsSlice3cIT extends ScreenExportsItSupport {
         // Still sells at names the shops the maker could see: narrowed to the head office, the file is refused.
         refusedOnceNarrowed(b.t(), STOCK_READ, key, head);
     }
+
+    /**
+     * Issue #1582, ADR-041 amendment: the file follows the screen's Show closed shops box and says what it covers. Each shop
+     * holds 6,800 at cost; the second one is closed.
+     */
+    @Test
+    void stockValueLeavesAClosedShopOutUnlessTheScreenShowsItAndSaysWhatItCovers() throws Exception {
+        Biz b = biz();
+        RetailTestSupport.closeShop(b.t().secondBranch());
+        String key = "retail.export.valuation";
+        String full = perms(STOCK_READ, PROFIT);
+        UUID owner = UUID.randomUUID();
+
+        XlsxReader open = workbook(b.t(), owner, full, key, Map.of());
+        assertThat(text(open, false)).contains("SX3C-01").doesNotContain(TWO);
+        assertThat(text(open, true)).contains("All open shops", "1 closed shop with stock is not counted.");
+        assertThat(ScreenExportsSlice2IT.totalRow(
+                        ScreenExportsSlice2IT.sheet(open, "Stock value by item"), "At buying price (UGX)"))
+                .isEqualByComparingTo("6800");
+
+        XlsxReader all = workbook(b.t(), owner, full, key, params("include_closed", "yes"));
+        assertThat(text(all, true))
+                .contains("All shops", "Closed shops are counted too, marked (closed).")
+                .doesNotContain("All open shops", "with stock is not counted");
+        XlsxReader.Sheet shops = ScreenExportsSlice2IT.sheet(all, "Stock value by shop");
+        assertThat(figure(shops, TWO + " (closed)", "At buying price (UGX)")).isEqualByComparingTo("6800");
+        assertThat(figure(shops, "Total", "At buying price (UGX)")).isEqualByComparingTo("13600");
+        assertThat(ask(b.t(), owner, full, key, params("include_closed", "no"))
+                        .getStatusCode()
+                        .value())
+                .isEqualTo(422);
+    }
 }

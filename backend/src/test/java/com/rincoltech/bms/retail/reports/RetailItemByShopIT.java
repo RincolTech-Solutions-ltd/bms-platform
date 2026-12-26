@@ -381,4 +381,21 @@ class RetailItemByShopIT extends IntegrationTest {
         assertThat(asked.getBody().toString()).doesNotContain("ITB-");
         assertThat(AnalyticsData.figures(asked.getBody())).doesNotContain("1200", "1600", "2550");
     }
+
+    /** Issue #1582, ADR-041 amendment: branch two closed holding 5 ITB-1 and 3 ITB-2. Its sales stay, its stock does not. */
+    @Test
+    void aClosedShopKeepsItsSalesAndItsStockIsLeftOut() {
+        RetailTestSupport.closeShop(t.secondBranch());
+        JsonNode r = report(todayOnly(), ADMIN, "*");
+        JsonNode one = item(r, "ITB-1").get("total");
+        assertThat(one.get("sales_minor").asLong()).isEqualTo(600);
+        assertThat(one.get("qty_in_stock").asString()).isEqualTo("6.000");
+        assertThat(item(r, "ITB-2").get("total").get("qty_in_stock").asString()).isEqualTo("0.000");
+        assertThat(r.get("total").get("sales_minor").asLong()).isEqualTo(1_200);
+        assertThat(r.get("total").get("stock_at_cost_minor").asLong()).isEqualTo(600);
+        assertThat(r.get("total").get("stock_at_price_minor").asLong()).isEqualTo(900);
+        JsonNode two = r.get("shop_totals").get(column(r, t.secondBranch()));
+        assertThat(two.get("sales_minor").asLong()).isEqualTo(750);
+        assertThat(two.get("stock_at_cost_minor").asLong()).isZero();
+    }
 }

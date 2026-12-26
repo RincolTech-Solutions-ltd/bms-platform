@@ -86,6 +86,26 @@ error in the journal (`docker compose --project-name bms logs migrate` on the ho
 Fix it, then `rm /opt/bms/state/last_failed_tag` to retry the same release, or merge a fix (a new tag is
 tried at once).
 
+### The migrate step fails with "An I/O error occurred while sending to the backend"
+
+The database dropped the connection. The old release keeps serving. See whether PostgreSQL ran out of its own memory limit:
+
+```bash
+sudo journalctl -k --since "-1 hour" | grep "Memory cgroup out of memory"
+docker stats --no-stream bms-postgres-1
+```
+
+A line naming `postgres` with `constraint=CONSTRAINT_MEMCG` just above it and `limit` at the container's own figure means it did
+(first seen 27 Dec 2026 at 176 MB, issue #1598); a kill at the slice's own limit is not helped by the steps below. If `bms.slice` has room (`cat
+/sys/fs/cgroup/bms.slice/memory.current` against `memory.high`), raise it without a restart, then put the same figure in
+`compose.pi-staging.yml`, or the next recreation of the container brings the old one back:
+
+```bash
+docker update --memory 320m --memory-swap 640m bms-postgres-1
+```
+
+The failed release is not tried again until `state/last_failed_tag` is removed; a newer release goes in by itself.
+
 ### Maven Central refuses a download (429 Too Many Requests)
 
 The job "Build and push api" or a backend shard fails with `status code: 429, reason phrase: Too Many Requests` and

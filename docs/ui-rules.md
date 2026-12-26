@@ -142,6 +142,8 @@ back to what opened it.
     #122); the line stays on the page and is the one read out, so that toast is silent and carries no button. The toast shows
     only while the line does, so the next attempt and the step after it never keep an old error, and a second failure
     replaces it.
+    The one exception that stays: a save that failed after its form left the screen (rule 72) is a notice at the top with Close, which no
+    toast hides; of several the newest shows, with "2 more".
     Every toast names its tone: the check of `success` only where a write succeeded, `info` for a refusal (an item already on
     the sale) or a change that waits for approval, `error` for a failure. `show()` has no default tone.
     Every successful save, sale, add, edit, delete, move, purchase and payment in the staff area says so in a success toast
@@ -229,7 +231,11 @@ back to what opened it.
     names (units, categories, suppliers, customer groups, cash parties) the button adds one right there, by its name, and
     chooses it (`AddByName`); otherwise it opens the screen that adds one with `?back=` the form, and that screen comes back
     once it is added (`useComeBack`). Someone who may not add one reads who can ("Ask the owner to add a unit first."). Never
-    only a "Choose a unit" with nothing under it, and never shown while the list is still loading. A needed field's way to add
+    only a "Choose a unit" with nothing under it, and never shown while the list is still loading. A list not known yet says so
+    (issue #1584, FR-UXN-40): "Loading your units", with no add and no choice but the records added on this phone, which stay choosable beside the words; with no internet, "No
+    internet, so your units cannot be loaded yet. Nothing is deleted." with Try again. A list the phone already holds stays in use
+    when reading it again fails. Pass `loading` as "never read" (`data === undefined`, never
+    "and not failed") and `load` as the read itself, or a part of the list looks like all of it. A needed field's way to add
     is where Save takes the person (`data-needed`, read by `focusFirstMissing`). Counted in on both item forms always offers
     Add a new unit (`UnitPicker`). An info toast never hides an error toast still showing: it is said after it. The design
     guard fails a `<select>` of a list read at run time that has no `EmptyChoice` near it and no `empty:` comment saying why it
@@ -604,7 +610,8 @@ back to what opened it.
     A page that always counts every shop, whichever is chosen, is in `ALL_SHOPS_PAGES` (`areas/staff/page-scope.ts`) and has nothing to
     choose at the top: the picker's place, in the bar and the menu too, says what the page's answer covers (`useSaysCovers`). A business
     with a shop says shops everywhere, one that only lends says branches (`placesWord`). A closed shop is in no picker: its part of a sum
-    is named beside it. Two totals of the same thing on one page cover the same shops and days, or each says how it differs.
+    is named beside it. A stock total leaves closed shops out unless the page's Show closed shops is ticked, and its line says All open
+    shops (ADR-041 amendment, issue #1582). Two totals of the same thing on one page cover the same shops and days, or each says how it differs.
     `layout/totals-scope.layout.test.ts` measures 412 and 360.
 
 ## A lender's lists and tabs (issue #1404)
@@ -808,3 +815,19 @@ back to what opened it.
     be chosen in the form itself, use `useRecordAddress` and `handTo`, so the typed work and its key go along, and switch
     the choice off while the form is saving. A form that takes its record from the router's location has it in its `key` too: the location moves
     before the page does. `record-pages.dom.test.tsx` fails on a name read from the query that nobody declared.
+    A save may be answered after the page went to another record (issue #1568): leave the page with `useNavigateHere`, or `useWhileHere` for
+    anything else, and name the write and its record in `meta.what`, such as 'The payment to Test Supplier 01', with its Idempotency-Key in
+    `meta.key`, so a late failure is told in a notice that stays until it is closed. A write by hand uses `useStillHere`, `failureTeller` and
+    `useSayDone`. `busy-guard.test.ts` fails a write that names nothing; `late-answers.dom.test.tsx` fails a form that goes on without asking.
+
+## An entry that may already be saved (issues #1571 and #1576)
+
+73. A form that keeps its draft with its key says when what it sent may already be saved, and offers a new entry, which asks first (ADR-152
+    decision 7). With a Clear button that is `ClearForm`; with a Cancel, `MaybeSaved`; with neither, `UnsureEntry` right under the error, which
+    shows nothing until it is needed. All three are in `areas/staff/retail/clear-form.tsx`; never write the words again.
+    `kept-draft-guard.test.ts` fails a form that draws none of them; when it is drawn, and a key kept without `usePersistedDraft`, are for the
+    form's own test. "Send it again to check" must really send: a form that works part of its request out itself (the day, how a refund is paid)
+    keeps it with `keepSent` and sends `sentAs` while the form is unchanged, and no check of its own holds that back. No words ever say to
+    enter it again: they say to look at the first one. The same holds for an entry on the phone (`EntryState`): a key already used shows those
+    words, no Fix and no Send again, and opens as a new entry only after a question. Whatever the refusal, an entry has a button that leads on: `unsure-again.dom.test.tsx` walks every kind, refusal and state. An amount to bank is not filled in while a banking of the shop waits on the phone,
+    whoever kept it, nor after an unsure one was cleared until the figures are read again (issue #1575).

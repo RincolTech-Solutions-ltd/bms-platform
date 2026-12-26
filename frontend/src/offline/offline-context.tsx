@@ -29,6 +29,11 @@ export function othersOnPhone(all: OutboxItem[], host: string, scope: string, no
   return waiting(all.filter((i) => !i.entry && i.scope !== scope && i.scope.startsWith(`${host}|`) && !formMayHold(i, now)));
 }
 
+/** The entries of `kind` for a shop that other people made on this phone and that still wait here for them to sign in (issue #1575). */
+export const othersEntries = (all: readonly OutboxItem[], scope: string, kind: EntryKind, branchId: string): OutboxItem[] =>
+  all.filter((i) => i.entry?.kind === kind && i.branchId === branchId && i.scope !== scope && i.scope.startsWith(scope.slice(0, scope.indexOf('|') + 1))
+    && i.state !== 'sent' && i.state !== 'discarded');
+
 /** The short summary of each, for POST /retail/offline-waiting. */
 export function summaries(items: OutboxItem[]): WaitingSummary[] {
   return items.map((i) => ({
@@ -107,6 +112,23 @@ const ALWAYS = { online: () => true, subscribe: () => () => {} };
 export function useOnline(): boolean {
   const c = useOffline()?.connectivity ?? ALWAYS;
   return useSyncExternalStore(c.subscribe, c.online, c.online);
+}
+
+/** How many entries of `kind` for this shop wait here for someone else; undefined until the phone was looked at. A phone that cannot be read keeps none. */
+export function useOthersWaiting(kind: EntryKind, branchId: string): number | undefined {
+  const offline = useOffline();
+  const [found, setFound] = useState<{ of: string; count: number }>();
+  const of = `${offline?.scope ?? ''} ${kind} ${branchId}`;
+  const store = offline?.store;
+  const scope = offline?.scope;
+  useEffect(() => {
+    if (!store || !scope) return undefined;
+    let live = true;
+    void store.allOutbox().then((all) => othersEntries(all, scope, kind, branchId).length, () => 0).then((count) => { if (live) setFound({ of, count }); });
+    return () => void (live = false);
+  }, [store, scope, kind, branchId, of]);
+  if (!offline) return 0;
+  return found?.of === of ? found.count : undefined;
 }
 
 const EMPTY: SyncSnapshot = { items: [], syncing: false, needsSignIn: false };

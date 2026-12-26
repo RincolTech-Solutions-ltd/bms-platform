@@ -6,6 +6,7 @@ import { lending } from '../../../api/lending';
 import { savings, type SavingsAccount } from '../../../api/savings';
 import { QrCode, useCopy } from '../../auth/steps';
 import { useStaff } from '../context';
+import { UnsureEntry } from '../retail/clear-form';
 import { usePersistedDraft } from '../retail/idempotency';
 import { Problem } from '../retail/ui';
 import { flagWords, isCancellable, isSettled, linkTextWords, pollDelay, statusWords, suggestedAmount, type CollectKind } from './collect-state';
@@ -103,7 +104,7 @@ export function CollectForm({ target }: { target: CollectTarget }) {
     meta: { success: (made: PaymentIntent) => {
       const amount = made?.amount_minor ?? amountMinor;
       return amount != null ? `Payment link for ${money(amount, made?.currency ?? target.currency)} made` : 'Payment link made';
-    } },
+    }, what: `The payment link for ${target.intro}`, key },
   });
 
   if (intent) {
@@ -156,6 +157,7 @@ export function CollectForm({ target }: { target: CollectTarget }) {
         aria-invalid={draft.phone !== '' && !looksLikeUgandaMobile(draft.phone)}
       />
       <Problem error={start.error} />
+      <UnsureEntry save={start} formKey={key} onClear={() => { discard(); start.reset(); }}>This is a new payment link</UnsureEntry>
       <ActionBar>
         <BusyButton busy={start.isPending} type="submit" className="rt-primary" notReady={!valid}>
           Make the payment link
@@ -201,7 +203,7 @@ export function CollectStatus({ target, initial, onNew }: { target: CollectTarge
   const cancel = useMutation({
     mutationFn: () => payments.cancelIntent(id),
     onSuccess: (view) => queryClient.setQueryData(['payments', 'intent', id], view),
-    meta: { success: () => (intent.amount_minor != null ? `Payment link for ${money(intent.amount_minor, intent.currency)} cancelled` : 'Payment link cancelled') },
+    meta: { success: () => (intent.amount_minor != null ? `Payment link for ${money(intent.amount_minor, intent.currency)} cancelled` : 'Payment link cancelled'), what: 'The cancelling of the payment link' },
   });
   // Sending the link to the payer's number by text message (issue #231): once per payment; the server refuses in plain words when
   // the business has text messages or mobile money switched off, and a repeat sends nothing.
@@ -212,7 +214,7 @@ export function CollectStatus({ target, initial, onNew }: { target: CollectTarge
     onSuccess: setTextAnswer,
     // The toast only when the server queued a new text; a repeat is said in the sentence under the link, a refusal in the problem.
     // Queued, not sent: the sentence says sent only once the provider took it (issue #772).
-    meta: { success: (sent: PaymentLinkText) => (sent.already_sent ? null : 'Link queued for a text message') },
+    meta: { success: (sent: PaymentLinkText) => (sent.already_sent ? null : 'Link queued for a text message'), what: 'The text message with the payment link' },
   });
   const textWords = textAnswer ? linkTextWords(textAnswer, intent.payer_phone) : null;
   // A text that failed or expired cannot be sent again for this payment: this one is cancelled and a new link is made.
@@ -221,7 +223,7 @@ export function CollectStatus({ target, initial, onNew }: { target: CollectTarge
       if (isCancellable(status)) await payments.cancelIntent(id);
     },
     // A link cancelled is a change (#824); with nothing to cancel the screen only moves to the new payment form.
-    meta: { success: () => (isCancellable(status) ? 'Old payment link cancelled' : null) },
+    meta: { success: () => (isCancellable(status) ? 'Old payment link cancelled' : null), what: 'The cancelling of the old payment link' },
     onSuccess: onNew,
   });
   const link = intent.redirect_url;

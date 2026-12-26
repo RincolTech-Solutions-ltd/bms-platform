@@ -95,18 +95,18 @@ export function ImportRunScreen({ runId }: { runId: string }) {
     if (!jobRunning(r)) await refresh();
   };
   const check = useMutation({
-    meta: { success: 'Check started' },
+    meta: { success: 'Check started', what: 'The start of the check' },
     mutationFn: () => checkFiles(runId),
     onSuccess: started,
   });
   const trial = useMutation({
-    meta: { success: 'Trial run started, nothing is written' },
+    meta: { success: 'Trial run started, nothing is written', what: 'The start of the trial run' },
     mutationFn: () => tryImport(runId),
     onSuccess: started,
   });
-  const ready = useMutation({ meta: { success: 'Import marked ready for approval' }, mutationFn: () => markReady(runId), onSuccess: refresh });
+  const ready = useMutation({ meta: { success: 'Import marked ready for approval', what: 'The mark that the import is ready' }, mutationFn: () => markReady(runId), onSuccess: refresh });
   // toast-exempt: waits for approval: the request goes to Approvals, and the screen says a second person approves it
-  const approval = useMutation({ mutationFn: () => askApproval(runId), onSuccess: refresh });
+  const approval = useMutation({ meta: { what: 'The request to approve the import' }, mutationFn: () => askApproval(runId), onSuccess: refresh });
 
   if (!allowed) {
     return (
@@ -273,7 +273,7 @@ function FilesCard({ runId, files, editable, onAdd, onChanged }: {
   onChanged: () => Promise<void>;
 }) {
   const remove = useMutation({
-    meta: { success: (f: ImportFile) => `File ${f.file_name ?? ''} taken out` },
+    meta: { success: (f: ImportFile) => `File ${f.file_name ?? ''} taken out`, what: 'The removal of the file' },
     mutationFn: (batchId: string) => removeFile(batchId),
     onSuccess: onChanged,
   });
@@ -352,7 +352,7 @@ function UploadForm({ runId, onDone }: { runId: string; onDone: () => Promise<vo
   const [file, setFile] = useState<File | null>(null);
   const [tried, setTried] = useState(false);
   const upload = useMutation({
-    meta: { success: (f: ImportFile) => `File ${f.file_name ?? ''} uploaded` },
+    meta: { success: (f: ImportFile) => `File ${f.file_name ?? ''} uploaded`, what: `The file ${file?.name ?? ''}`.trim() },
     mutationFn: () => uploadFile(runId, file as File, chosen?.mappingId ?? '', chosen?.source ?? ''),
     onSuccess: onDone,
   });

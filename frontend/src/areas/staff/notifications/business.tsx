@@ -7,7 +7,7 @@ import { SettingRow } from '../../../app/ui/SettingRow';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { useStaff } from '../context';
 import { Hint } from '../../../app/ui/Hint';
-import { sayDone } from '../retail/toast';
+import { useSayDone } from '../retail/toast';
 
 // Business set-up > Notifications (issue #412, ADR-057): what the business sends by push, each everyday notice on or off, and when
 // the daily closing summary goes. Everyone still turns notifications on for their own device in Notifications; this page only
@@ -30,6 +30,7 @@ export const QUARTER_HOUR = /^(([01][0-9]|2[0-2]):(00|15|30|45)|23:(00|15|30))$/
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong. Try again.');
 
 export function BusinessNotificationsScreen() {
+  const sayDone = useSayDone();
   const { me } = useStaff();
   const queryClient = useQueryClient();
   const canChange = (me.permissions ?? []).includes('core.settings.manage');

@@ -53,7 +53,7 @@ export function CloseScreen() {
 
   // success-screen: the Closing asked for screen replaces the form
   const ask = useMutation({
-    meta: { success: 'Request to close the business sent' },
+    meta: { success: 'Request to close the business sent', what: 'The request to close the business' },
     mutationFn: () => requestClosure(mfaEnabled ? { totp_code: typed.trim() } : { password: typed }),
     onSuccess: async (saved) => {
       setTyped('');
@@ -62,7 +62,7 @@ export function CloseScreen() {
     },
     onError: () => setTyped(''),
   });
-  const cancel = useMutation({ mutationFn: cancelClosure, onSuccess: refresh, meta: { success: 'Closing the business cancelled' } });
+  const cancel = useMutation({ mutationFn: cancelClosure, onSuccess: refresh, meta: { success: 'Closing the business cancelled', what: 'The cancelling of the request to close the business' } });
 
   if (closure.isError) {
     return (

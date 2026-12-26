@@ -1,6 +1,7 @@
 package com.rincoltech.bms.retail.catalogue.internal;
 
 import com.rincoltech.bms.core.audit.AuditLog;
+import com.rincoltech.bms.core.tenancy.Branches;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.core.tenancy.ModuleSettings;
 import com.rincoltech.bms.kernel.ApiException;
@@ -66,6 +67,7 @@ class FamilyService {
     private final BusinessClock clock;
     private final PriceListRepository priceLists;
     private final ModuleSettings settings;
+    private final Branches places;
 
     FamilyService(
             CatalogueRepository repo,
@@ -74,7 +76,8 @@ class FamilyService {
             AuditLog audit,
             BusinessClock clock,
             PriceListRepository priceLists,
-            ModuleSettings settings) {
+            ModuleSettings settings,
+            Branches places) {
         this.repo = repo;
         this.catalogue = catalogue;
         this.currentTenant = currentTenant;
@@ -82,6 +85,7 @@ class FamilyService {
         this.clock = clock;
         this.priceLists = priceLists;
         this.settings = settings;
+        this.places = places;
     }
 
     /** FR-RET-51: the item and every variant of the sizes and colours chosen once, each with its first price history row. */
@@ -435,8 +439,16 @@ class FamilyService {
         Map<UUID, BigDecimal> byVariant = new LinkedHashMap<>();
         Map<UUID, Integer> branchesOf = new LinkedHashMap<>();
         Map<UUID, BigDecimal> byBranch = new TreeMap<>();
+        // ADR-041 amendment (issue #1582): a closed branch's stock is in no total, as in My stock; how many are left
+        // out is said.
+        List<UUID> open = places.withoutClosed(null);
+        Set<UUID> leftOut = new HashSet<>();
         for (VariantBalance b : repo.familyBalances(id)) {
             if (!principal.may("retail.stock.read", b.branchId())) {
+                continue;
+            }
+            if (!open.contains(b.branchId())) {
+                leftOut.add(b.branchId());
                 continue;
             }
             byVariant.merge(b.productId(), b.qty(), BigDecimal::add);
@@ -481,6 +493,7 @@ class FamilyService {
                 variants,
                 qty(total),
                 stock,
+                leftOut.size(),
                 f.createdAt(),
                 f.version(),
                 f.photoId(),

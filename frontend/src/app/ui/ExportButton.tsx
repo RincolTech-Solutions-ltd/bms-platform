@@ -150,7 +150,7 @@ const SEARCHES = new Set(['q', 'query', 'buyer']);
 /** The filters in words. One whose value is an id is named for what it is; the value of any other is said. */
 const FILTERS: Record<string, string> = {
   category_id: 'one category', item_id: 'one item', product_id: 'one item', seller_id: 'one salesperson', person_id: 'one person', unit_id: 'one single unit',
-  open_only: 'only what is still owed', hidden: 'with the hidden items', negative_only: 'only below zero', include_inactive: 'with inactive items',
+  open_only: 'only what is still owed', hidden: 'with the hidden items', negative_only: 'only below zero', include_inactive: 'with inactive items', include_closed: 'with closed shops',
 };
 const VALUES: Record<string, string> = { 'active true': 'without deleted items', 'active false': 'only deleted items', 'status posted': 'without the undone ones' };
 

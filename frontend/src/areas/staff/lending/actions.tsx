@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { PAYMENT_METHODS, lending, type Loan, type LoanTransaction, type PaymentMethod, type RepaymentResult } from '../../../api/lending';
 import { useStaff } from '../context';
-import { ClearForm } from '../retail/clear-form';
+import { ClearForm, UnsureEntry } from '../retail/clear-form';
 import { usePersistedDraft } from '../retail/idempotency';
 import { Problem } from '../retail/ui';
 import { businessToday } from '../../../api/retail';
@@ -117,7 +117,7 @@ export function RepaymentForm({ loan, onDone }: { loan: Pick<Loan, 'id' | 'loan_
   const valid = amountMinor !== null && isIsoDate(draft.valueDate);
   // success-screen: the loan page shows the repayment receipt card instead of the form through onDone
   const save = useMutation({
-    meta: { success: () => `Repayment${amountMinor != null ? ` of ${money(amountMinor, loan.currency)}` : ''} recorded on ${loan.loan_no ? `loan ${loan.loan_no}` : 'the loan'}` },
+    meta: { success: () => `Repayment${amountMinor != null ? ` of ${money(amountMinor, loan.currency)}` : ''} recorded on ${loan.loan_no ? `loan ${loan.loan_no}` : 'the loan'}`, what: `The repayment on ${loan.loan_no ? `loan ${loan.loan_no}` : 'the loan'}`, key },
     mutationFn: () => {
       sending();
       return lending.repay(
@@ -166,7 +166,7 @@ export function DisburseForm({ loan }: { loan: Loan }) {
   const loanId = loan.id ?? '';
   const refresh = useRefreshLoan(loanId);
   const today = useBusinessToday();
-  const { key, draft, setDraft, finish, sending, mended, unmend, sentBefore, sentDraft } = usePersistedDraft<DisburseDraft>(`lending-disburse:${me.user_id ?? ''}:${loanId}`, {
+  const { key, draft, setDraft, finish, discard, sending, mended, unmend, sentBefore, sentDraft } = usePersistedDraft<DisburseDraft>(`lending-disburse:${me.user_id ?? ''}:${loanId}`, {
     date: today,
     method: 'cash',
     reference: '',
@@ -175,7 +175,7 @@ export function DisburseForm({ loan }: { loan: Loan }) {
   const update = (patch: Partial<DisburseDraft>) => setDraft((d) => ({ ...d, ...patch }));
   // success-screen: the Disbursed screen replaces the form; one sent for approval says so there and raises no toast
   const save = useMutation({
-    meta: { success: (r: { executed?: boolean }) => (r?.executed ? `${loan.loan_no ? `Loan ${loan.loan_no}` : 'Loan'} disbursed` : null) },
+    meta: { success: (r: { executed?: boolean }) => (r?.executed ? `${loan.loan_no ? `Loan ${loan.loan_no}` : 'Loan'} disbursed` : null), what: `The disbursement of ${loan.loan_no ? `loan ${loan.loan_no}` : 'the loan'}`, key },
     mutationFn: () => {
       sending();
       return lending.disburse(loanId, { disbursement_date: draft.date, payment_method_key: draft.method, external_reference: draft.reference.trim() || undefined }, key);
@@ -203,6 +203,7 @@ export function DisburseForm({ loan }: { loan: Loan }) {
       <HowPaid id="disburse-method" ways={PAYMENT_METHODS} value={draft.method} onChange={(m) => update({ method: m })} />
       <ReferenceInput id="disburse-ref" value={draft.reference} onChange={(v) => update({ reference: v })} />
       <Problem error={save.error} />
+      <UnsureEntry save={save} formKey={key} onClear={() => { discard(); save.reset(); }} />
       <ActionBar>
         <BusyButton busy={save.isPending} type="submit" className="rt-primary" notReady={!isIsoDate(draft.date)}>
           <ActionWords amount={loan.approved_principal_minor ? money(loan.approved_principal_minor, loan.currency) : undefined}>Disburse</ActionWords>
@@ -248,17 +249,19 @@ export function PayoffQuotePanel({ loan }: { loan: Loan }) {
 }
 
 /** A reason form for an action that a checker approves: a reversal or a write-off. */
-function ReasonForm({ id, label, submit, toastWords, draftName, send }: {
+function ReasonForm({ id, label, submit, toastWords, what, draftName, send }: {
   id: string;
   label: string;
   submit: string;
   /** What the toast says when it went through (#836), such as 'Payment R-000001 reversed'. */
   toastWords: string;
+  /** What it is about, when it fails after the form is gone (issue #1568). */
+  what: string;
   draftName: string;
   send: (reason: string, key: string) => Promise<{ executed: boolean }>;
 }) {
-  const { key, draft, setDraft, finish } = usePersistedDraft<string>(draftName, '');
-  const save = useMutation({ mutationFn: () => send(draft.trim(), key), onSuccess: finish, meta: { success: (r: { executed: boolean }) => (r.executed ? toastWords : null) } });
+  const { key, draft, setDraft, finish, discard } = usePersistedDraft<string>(draftName, '');
+  const save = useMutation({ mutationFn: () => send(draft.trim(), key), onSuccess: finish, meta: { success: (r: { executed: boolean }) => (r.executed ? toastWords : null), what, key } });
   if (save.data) {
     return save.data.executed ? null : (
       <p role="status" className="alert alert-info">Sent for approval. It is waiting for a checker in the approvals inbox.</p>
@@ -269,6 +272,7 @@ function ReasonForm({ id, label, submit, toastWords, draftName, send }: {
       <label htmlFor={id}>{label}</label>
       <textarea id={id} rows={2} maxLength={500} value={draft} onChange={(e) => setDraft(e.target.value)} />
       <Problem error={save.error} />
+      <UnsureEntry save={save} formKey={key} onClear={() => { discard(); save.reset(); }} />
       <BusyButton busy={save.isPending} type="submit" className="btn-danger btn-block" disabled={draft.trim() === ''}>
         {submit}
       </BusyButton>
@@ -284,6 +288,7 @@ export function ReverseForm({ loanId, txn }: { loanId: string; txn: LoanTransact
       id={`reverse-${txn.id ?? ''}`}
       label={`Why reverse ${txn.receipt_no ?? 'this payment'}?`}
       submit="Request reversal"
+      what={`The reversal of ${txn.receipt_no ? `payment ${txn.receipt_no}` : 'the payment'}`}
       toastWords={`${txn.receipt_no ? `Payment ${txn.receipt_no}` : 'Payment'}${txn.amount_minor != null ? ` of ${money(txn.amount_minor, txn.currency)}` : ''} reversed`}
       draftName={`lending-reverse:${me.user_id ?? ''}:${txn.id ?? ''}`}
       send={async (reason, key) => {
@@ -304,6 +309,7 @@ export function WriteOffForm({ loan }: { loan: Loan }) {
       id="write-off-reason"
       label="Why write this loan off?"
       submit="Request write-off"
+      what={`The write off of ${loan.loan_no ? `loan ${loan.loan_no}` : 'the loan'}`}
       toastWords={`${loan.loan_no ? `Loan ${loan.loan_no}` : 'Loan'} written off`}
       draftName={`lending-write-off:${me.user_id ?? ''}:${loanId}`}
       send={async (reason, key) => {

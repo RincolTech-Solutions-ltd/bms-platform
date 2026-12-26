@@ -107,7 +107,7 @@ export function UndoUsageAction({ m }: { m: StockMovement }) {
       }
     },
     onSettled: () => { sending.current = false; },
-    meta: { success: (done: UsageUndone) => undoneToast(done.items_back) },
+    meta: { success: (done: UsageUndone) => undoneToast(done.items_back), what: 'The undoing of the stock used or damaged' },
   });
   if (gone || !undoOffered(me, m)) return null;
   if (!open) return <OnlineOnly what="Undoing an entry"><p><button type="button" className="btn-sm" onClick={() => { send.reset(); setOpen(true); }}>Undo this entry</button></p></OnlineOnly>;

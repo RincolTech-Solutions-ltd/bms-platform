@@ -34,7 +34,7 @@ export function UnitPicker({ id, units: listed, loading, load, value, onChange, 
   hint?: string;
   /** The units the form offers (it decides about switched-off ones). */
   units: Unit[];
-  /** The list is not known yet (on its way, or its read failed): the select shows, never "No units yet." */
+  /** The list is not known yet (on its way, or its read failed): the field says so, never "No units yet." (issue #1584). */
   loading: boolean;
   /** The read of the units: a failed one says so with Try again (EmptyChoice). */
   load?: { isError: boolean; refetch: () => unknown };
@@ -92,7 +92,7 @@ export function UnitPicker({ id, units: listed, loading, load, value, onChange, 
             onAdded: (unit: AddedUnit & { kept?: boolean }) => {
               // Kept on the phone (issue #1055): listed from the outbox until it is sent, never put in the server's list.
               if (unit.kept) return done({ value: unit.id ?? '', label: unit.name ?? '' });
-              if (!unit.reused) queryClient.setQueryData<Unit[]>(UNITS, (was) => [...(was ?? []).filter((u) => u.id !== unit.id), unit]);
+              if (!unit.reused) queryClient.setQueryData<Unit[]>(UNITS, (was) => was && [...was.filter((u) => u.id !== unit.id), unit]);
               void queryClient.invalidateQueries({ queryKey: UNITS });
               screenToast?.(unitAddedText(unit), 'success');
               done({ value: unit.id ?? '', label: unit.name ?? '' });

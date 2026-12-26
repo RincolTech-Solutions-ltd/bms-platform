@@ -19,7 +19,7 @@ import { ShortLinkCard } from './short-link';
 import { Hint } from '../../app/ui/Hint';
 import { SettingRow } from '../../app/ui/SettingRow';
 import { useHashSection } from '../../app/ui/useHashSection';
-import { sayDone } from './retail/toast';
+import { useSayDone } from './retail/toast';
 import { DateField, showDate } from '../../app/ui/DateField';
 import { ShopLocationsCard } from './retail/entry-location';
 
@@ -97,6 +97,7 @@ type Place = 'checklist' | 'logo' | 'save' | 'reports' | 'savings' | 'reasons' |
 const UNSAVED = 'Not saved yet';
 
 export function Setup() {
+  const sayDone = useSayDone();
   const { me } = useStaff();
   const queryClient = useQueryClient();
   const brand = useShellBrand();

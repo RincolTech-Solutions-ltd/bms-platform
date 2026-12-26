@@ -1,7 +1,10 @@
+import { onlineManager } from '@tanstack/react-query';
 import { Link, useRouter } from '@tanstack/react-router';
-import { useState, type ReactNode } from 'react';
+import { useState, useSyncExternalStore, type ReactNode } from 'react';
+import { askConnection } from '../../offline/connectivity';
 import { BusyButton } from './BusyButton';
 import { Field } from './Field';
+import { useWhileHere } from './still-here';
 
 // The empty choice (issue #619, docs/ui-rules.md rule 25): a list a form needs is never a dead end. When a select or picker has
 // no options it shows one plain line ("No units yet.") and one way to fill it: a form right there that adds one by its name and
@@ -12,6 +15,44 @@ import { Field } from './Field';
 
 /** What a field says when the list it needs could not be read. */
 export const LOAD_FAILED = 'This list could not be loaded. Check the connection.';
+
+/** What a field says while the list it needs is on its way (issue #1584): "Loading your units". Never an empty list to choose from. */
+export const loadingWords = (things: string) => `Loading your ${things}`;
+
+/** What a field says when its list was never read on this phone and there is no internet (issue #1584). */
+export const noInternetWords = (things: string) => `No internet, so your ${things} cannot be loaded yet. Nothing is deleted.`;
+
+/** Whether reads can reach the server now, as React Query takes it (followConnectivity in offline/read-cache.ts). */
+export function useNetworkUp(): boolean {
+  return useSyncExternalStore((notify) => onlineManager.subscribe(notify), () => onlineManager.isOnline(), () => true);
+}
+
+/** Try again on a list with no internet: the ping first, as with no internet a read only waits, and says nothing. */
+function TryAgain({ refetch, ...props }: { id?: string; refetch?: () => unknown }) {
+  const [asking, setAsking] = useState(false);
+  const retry = () => {
+    setAsking(true);
+    void askConnection().then(() => { setAsking(false); void refetch?.(); });
+  };
+  return <BusyButton type="button" {...props} busy={asking} onClick={retry}>Try again</BusyButton>;
+}
+
+/** Why a list never read on this phone is not here: its read failed, there is no internet, or it is on its way (issue #1584). */
+export const unreadWords = (things: string, online: boolean, failed: boolean) =>
+  failed ? LOAD_FAILED : online ? loadingWords(things) : noInternetWords(things);
+
+/**
+ * Under a picker that offers only what was added on this phone, while the rest of its list was never read (issue #1584): the words,
+ * with Try again unless the list is on its way, so a part of the list never looks like all of it.
+ */
+export function UnreadNote({ id, words, refetch }: { id: string; words: string; refetch?: () => unknown }) {
+  return (
+    <div className="empty-choice" data-testid={`${id}-unread`}>
+      <p role="status">{words}</p>
+      {refetch && <TryAgain refetch={refetch} />}
+    </div>
+  );
+}
 
 /** True when a form shows the EmptyChoice for a list: it answered with none, or its read failed. Never while it loads. */
 export const showsEmptyChoice = (load: { isError: boolean; data?: readonly unknown[] }, rows = load.data): boolean =>
@@ -125,17 +166,18 @@ function here(): string {
 
 /**
  * Where a screen opened from an empty choice goes back to once it has added what was missing, or null when it was not opened
- * that way. Only a page of the app is followed, never another site.
+ * that way. Only a page of the app is followed, never another site, and only while the screen is still there (issue #1568).
  */
 export function useComeBack(): (() => void) | null {
   const router = useRouter({ warn: false });
+  const whileHere = useWhileHere();
   const back = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('back');
   // A backslash is refused too: a browser reads /\\host as //host, another site.
   if (!back || !back.startsWith('/') || back.startsWith('//') || back.includes('\\')) return null;
-  return () => {
+  return () => whileHere(() => {
     if (router) void router.navigate({ href: back });
     else window.location.assign(back);
-  };
+  });
 }
 
 /**
@@ -217,7 +259,7 @@ export function AddByName<T>({ id, title, add, onCancel, keep }: {
  * session may add one, or else `ask` ("Ask the owner to add a unit first."). A `required` field's action is what Save takes the
  * person to (focusFirstMissing reads `data-needed`).
  */
-export function EmptyChoice<T>({ id, label, text, ask, add, required = false, load }: {
+export function EmptyChoice<T>({ id, label, text, ask, add, required = false, load, noInternet }: {
   id: string;
   label?: ReactNode;
   /**
@@ -225,6 +267,8 @@ export function EmptyChoice<T>({ id, label, text, ask, add, required = false, lo
    * Try again, never "No units yet." and a way to add one that may already exist (review of #619).
    */
   load?: { isError: boolean; refetch: () => unknown };
+  /** The list was never read here and there is no internet (issue #1584): these words with Try again, whatever `load` says. */
+  noInternet?: string;
   text: string;
   /** Who to ask, for a session that may not add one; left out where everyone may add one. */
   ask?: string;
@@ -244,7 +288,12 @@ export function EmptyChoice<T>({ id, label, text, ask, add, required = false, lo
           {required && <span className="field-star" aria-hidden="true"> *</span>}
         </span>
       )}
-      {load?.isError ? (
+      {noInternet !== undefined ? (
+        <>
+          <p role="status">{noInternet}</p>
+          <TryAgain id={id} {...needed} refetch={load?.refetch} />
+        </>
+      ) : load?.isError ? (
         <>
           <p role="alert">{LOAD_FAILED}</p>
           <button type="button" id={id} {...needed} onClick={() => void load.refetch()}>Try again</button>

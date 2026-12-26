@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.rincoltech.bms.IntegrationTest;
 import com.rincoltech.bms.TestDatabase;
 import com.rincoltech.bms.retail.RetailTestSupport;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -284,5 +285,64 @@ class RetailSalesAnalysisIT extends IntegrationTest {
                 HttpMethod.GET, "/reports/sales-analysis?branch_id=" + t.secondBranch(), null, ADMIN, "*", scopes);
         assertThat(other.getBody().get("totals").get("sales_minor").asLong()).isEqualTo(1_500);
         assertThat(AnalyticsData.hasKey(other.getBody(), "gross")).isFalse();
+    }
+
+    /**
+     * Issue #1582, ADR-041 amendment: a closed shop's sales are still sales, its stock is not counted. Branch two sold 1 ANA-4
+     * today and closed holding 5 ANA-4 and 5 ANA-2; the head office holds 3 ANA-4 it never sold. So ANA-4 is neither slow nor
+     * unsold, and ANA-2 shows the head office's 17 alone.
+     */
+    @Test
+    void aClosedShopsSalesStillCountAsSalesAndItsStockIsLeftOut() {
+        api.stockUp(t.headOffice(), d.p4, "3");
+        api.stockUp(t.secondBranch(), d.p4, "6");
+        api.stockUp(t.secondBranch(), d.p2, "5");
+        d.sell(t.secondBranch(), "cash", d.p4, "1", 0);
+        RetailTestSupport.closeShop(t.secondBranch());
+
+        JsonNode seven = analysis(
+                "?slow_days=7&from=" + AnalyticsData.today().minusDays(5) + "&to=" + AnalyticsData.today(), ADMIN);
+        Map<String, String> slow = new java.util.HashMap<>();
+        seven.get("slow_movers")
+                .forEach(i ->
+                        slow.put(i.get("code").asString(), i.get("qty_on_hand").asString()));
+        assertThat(slow).isEqualTo(Map.of("ANA-2", "17.000", "ANA-3", "4.000"));
+        assertThat(seven.get("slow_movers_total").asInt()).isEqualTo(2);
+        Map<String, String> unsold = new java.util.HashMap<>();
+        seven.get("no_sales")
+                .forEach(i -> unsold.put(
+                        i.get("code").asString(), i.get("qty_on_hand").asString()));
+        assertThat(unsold).isEqualTo(Map.of("ANA-2", "17.000", "ANA-3", "4.000"));
+        assertThat(seven.get("no_sales_total").asInt()).isEqualTo(2);
+        // The closed shop's sales stay in the totals: 3,000 at the head office, 1,500 and 100 in branch two.
+        assertThat(seven.get("totals").get("sales_minor").asLong()).isEqualTo(4_600);
+    }
+
+    /**
+     * Issue #1582: no open shop in scope means no stock, never every shop's. Asked for branch two alone, by an owner or by a
+     * person kept to it, after it closed: nothing is slow, and the items it did not sell are listed holding nothing, though the
+     * head office holds ANA-2 and ANA-3.
+     */
+    @Test
+    void aScopeOfClosedShopsOnlyNeverShowsAnotherShopsStock() {
+        RetailTestSupport.closeShop(t.secondBranch());
+        ResponseEntity<JsonNode> kept = api.call(
+                HttpMethod.GET,
+                "/reports/sales-analysis",
+                null,
+                ADMIN,
+                t.secondBranch().toString(),
+                Map.of());
+        assertThat(kept.getStatusCode()).as("%s", kept.getBody()).isEqualTo(HttpStatus.OK);
+        for (JsonNode a : List.of(analysis("?branch_id=" + t.secondBranch(), ADMIN), kept.getBody())) {
+            assertThat(a.get("totals").get("sales_minor").asLong()).isEqualTo(1_500);
+            assertThat(a.get("slow_movers")).isEmpty();
+            assertThat(a.get("slow_movers_total").asInt()).isZero();
+            assertThat(a.get("no_sales_total").asInt()).isEqualTo(3);
+            a.get("no_sales")
+                    .forEach(i -> assertThat(i.get("qty_on_hand").asString())
+                            .as("%s", i)
+                            .isEqualTo("0.000"));
+        }
     }
 }

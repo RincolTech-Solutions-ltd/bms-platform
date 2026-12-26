@@ -114,6 +114,7 @@ export function SlowMoverSetting({ read, onSaved }: { read: CapabilitiesRead; on
   const changed = m !== read.capabilities.slow_mover_months || n !== read.capabilities.slow_mover_min_sold;
   // toast-exempt: said elsewhere: the Settings screen shows the success toast through onSaved
   const save = useMutation({
+    meta: { what: 'The change to the settings' },
     mutationFn: () => retail.changeCapabilities({ slow_mover_months: m, slow_mover_min_sold: n }, read.version),
     onSuccess: (next) => {
       queryClient.setQueryData(['retail', 'capabilities'], next);

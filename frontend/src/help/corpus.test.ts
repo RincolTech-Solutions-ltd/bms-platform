@@ -534,6 +534,7 @@ describe('an empty list (issue #619)', () => {
     ['areas/staff/retail/unit-picker.tsx'],
     ['areas/staff/retail/buyer-pricing.tsx'],
     ['areas/staff/retail/unit-picker.tsx'],
+    ['app/ui/EmptyChoice.tsx'],
     ['app/glossary.ts', 'areas/staff/retail/unit-picker.tsx'],
   ];
   const source = (files: string[]) => files.map((f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')).join('\n');

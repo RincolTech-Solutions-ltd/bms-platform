@@ -3,7 +3,7 @@ import { readStep } from './read-order';
 import type { SyncSnapshot } from './sync-engine';
 
 // Money kept on this phone, against what the server last said is owed (ADR-152 decision 7). The one rule for every form that takes it off:
-// a payment on a sale, a payment on an account, a repayment of an advance.
+// a payment on a sale, a payment on an account, a repayment of an advance. A banking kept here is not in the cash to bank either (issue #1575).
 
 const over = (item: OutboxItem): boolean => item.state === 'sent' || item.state === 'discarded' || item.state === 'failed';
 

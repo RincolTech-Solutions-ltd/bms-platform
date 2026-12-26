@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, createLazyRoute, getRouteApi, useNavigate } from '@tanstack/react-router';
+import { Link, createLazyRoute, getRouteApi } from '@tanstack/react-router';
 import { useState, type FormEvent } from 'react';
 import type { Loan } from '../../../api/lending';
 import { asFormError } from '../../../api/lending-forms';
@@ -10,7 +10,7 @@ import { FieldsNeededNote } from '../../../app/ui/Field';
 import { exponentOf } from '../../../components/money';
 import { useStaff } from '../context';
 import { Problem } from '../retail/ui';
-import { sayDone } from '../retail/toast';
+import { failureTeller, notSavedWords, useSayDone } from '../retail/toast';
 import { blankDecision, DECISION_ORDER, decisionBody, decisionProblems, selfApproval, termWords, type DecisionDraft } from './application-state';
 import { AppraisalCard, ApplicationFacts } from './application-view';
 import { AlreadyOwes, AppraisalInShort, ApprovalWarnings, AskedFor, borrowerOf, holdsApproval, useOwing } from './loan-top';
@@ -19,6 +19,8 @@ import { LendingGate } from './loans';
 import { currencyOf, money } from './loan-state';
 import { applicationSteps } from './permissions';
 import { StepRefused } from './step-refused';
+import { useNavigateHere } from '../../../app/ui/still-here';
+import { useStillHere } from '../../../app/ui/still-here';
 
 // The decision on an appraised application (issue #280 slice 4, FR-ORG-06, FR-ORG-07, FR-APR-03): approve at or below what was
 // asked for, or decline with a reason. The appraisal advises; this decides. Maker-checker: the person who sent or appraised the
@@ -28,9 +30,11 @@ import { StepRefused } from './step-refused';
 const LABELS: Record<DecisionDraft['decision'], string> = { '': 'Record the decision', approve: 'Approve the loan', reject: 'Decline the application' };
 
 export function DecisionForm({ loan, appraisal }: { loan: Loan; appraisal?: LoanAppraisal }) {
+  const sayDone = useSayDone();
   const { me } = useStaff();
   const api = useApplicationsApi();
-  const navigate = useNavigate();
+  const navigate = useNavigateHere();
+  const onScreen = useStillHere();
   const queryClient = useQueryClient();
   const currency = currencyOf(loan.currency);
   const [draft, setDraft] = useState<DecisionDraft>(() => blankDecision(loan));
@@ -48,6 +52,7 @@ export function DecisionForm({ loan, appraisal }: { loan: Loan; appraisal?: Loan
     if (busy || held || !form.attempt(DECISION_ORDER)) return;
     setBusy(true);
     setFailure(null);
+    const tell = failureTeller();
     try {
       await api.decide(loan.id ?? '', loan.version ?? 0, decisionBody(draft, loan));
       sayDone(draft.decision === 'reject' ? 'Application declined' : 'Application approved');
@@ -55,6 +60,7 @@ export function DecisionForm({ loan, appraisal }: { loan: Loan; appraisal?: Loan
       void navigate({ to: '/staff/lending/loans/$loanId', params: { loanId: loan.id ?? '' } });
     } catch (raw) {
       const failed = asFormError(raw);
+      if (!onScreen()) tell(notSavedWords(`The decision on ${loan.loan_no ? `loan ${loan.loan_no}` : 'the loan'}`, failed));
       form.refuse(failed.fields, DECISION_ORDER);
       setFailure(Object.keys(failed.fields).length > 0 ? null : failed.message);
       void queryClient.invalidateQueries({ queryKey: ['lending', 'loan', loan.id] });

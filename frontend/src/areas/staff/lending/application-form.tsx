@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, createLazyRoute, getRouteApi, useNavigate } from '@tanstack/react-router';
+import { Link, createLazyRoute, getRouteApi } from '@tanstack/react-router';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { asFormError, unknownOutcome, type FormError } from '../../../api/lending-forms';
 import { useApplicationsApi, useCollateralApi, useMembersApi } from '../../../api/lending-context';
@@ -7,12 +7,13 @@ import type { Loan, LoanListItem } from '../../../api/lending';
 import { FieldsNeededNote } from '../../../app/ui/Field';
 import { showChoice } from '../../../app/ui/clash';
 import { isStale } from '../../../app/ui/edit-form';
+import { useStillHere } from '../../../app/ui/still-here';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { exponentOf } from '../../../components/money';
 import { useIsPhone } from '../../../components/side-menu';
 import { useStaff } from '../context';
 import { Problem } from '../retail/ui';
-import { sayDone } from '../retail/toast';
+import { failureTeller, notSavedWords, useSayDone } from '../retail/toast';
 import {
   applicationOrder, applicationProblems, blankApplication, createBody, draftOf, draftQuestion, guarantorsBody, mendApplication, mergeApplication, partiesChanged, pledgeable, pledgesBody,
   PURPOSES, rateWords, sameSent, termsOf, termWords, updateBody, type ApplicationDraft, type ApplicationField, type ChosenMember, type GuarantorDraft,
@@ -32,6 +33,7 @@ import { SaveGuardNotice, useSaveGuard } from './save-guard';
 import { Amounts } from '../../../components/Amounts';
 import { StepRefused } from './step-refused';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
+import { useNavigateHere } from '../../../app/ui/still-here';
 
 // A loan application (issue #280 slice 3, FR-ORG-01 to FR-ORG-03): the member, the product, how much and for how long, what for,
 // guarantors and the member's collateral, then "Send for appraisal". The same form changes a draft (a send-back returns one). It
@@ -47,12 +49,14 @@ interface Props {
 }
 
 export function ApplicationForm({ loan: loaded, memberId }: Props) {
+  const sayDone = useSayDone();
   const { me } = useStaff();
   const phone = useIsPhone();
   const api = useApplicationsApi();
   const members = useMembersApi();
   const collateralApi = useCollateralApi();
-  const navigate = useNavigate();
+  const navigate = useNavigateHere();
+  const onScreen = useStillHere();
   const queryClient = useQueryClient();
   const [base, setBase] = useState<Loan | undefined>(loaded);
   const [draft, setDraft] = useState<ApplicationDraft>(() => (loaded ? draftOf(loaded) : blankApplication(memberId)));
@@ -141,6 +145,20 @@ export function ApplicationForm({ loan: loaded, memberId }: Props) {
     return list.find((l) => l.requested_principal_minor === body.requested_principal_minor && Date.parse(l.created_at ?? '') >= since) ?? null;
   };
 
+  /** Issue #1568: the form is gone, so what became of the application is said in the app's toast. A lost answer to the last step is looked up first. */
+  const tellLate = async (error: FormError, saved: Loan | undefined, tell: (message: string) => void) => {
+    if (!saved) return tell(notSavedWords(shown?.name ? `The loan application of ${shown.name}` : 'The loan application', error));
+    const lost = unknownOutcome(error);
+    const fresh = lost ? await api.get(saved.id ?? '').catch(() => undefined) : undefined;
+    if (fresh && fresh.status !== 'draft' && (!fresh.submitted_by || fresh.submitted_by === me.user_id)) {
+      sayDone('Application sent for appraisal');
+      void queryClient.invalidateQueries({ queryKey: ['lending'] });
+      return;
+    }
+    const draftNo = `The application is saved as draft ${saved.loan_no ?? ''}`.trim();
+    tell(lost && !fresh ? `${draftNo}, but it may not be sent for appraisal: the answer was lost. Open it to check.` : `${draftNo}, but it was not sent for appraisal. ${lost ? 'Open it to send it again.' : error.message}`);
+  };
+
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (busy || held) return;
@@ -150,6 +168,7 @@ export function ApplicationForm({ loan: loaded, memberId }: Props) {
     setTried(true);
     if (!form.attempt(order)) return;
     setBusy(true);
+    const tell = failureTeller();
     let current = base;
     const keep = (l: Loan) => {
       current = l;
@@ -173,6 +192,7 @@ export function ApplicationForm({ loan: loaded, memberId }: Props) {
       void navigate({ to: '/staff/lending/loans/$loanId', params: { loanId: sent.id ?? '' } });
     } catch (raw) {
       const error: FormError = asFormError(raw);
+      if (!onScreen()) return await tellLate(error, current as Loan | undefined, tell);
       form.refuse(error.fields, order);
       const saved = current as Loan | undefined;
       const words = Object.keys(error.fields).length > 0 && error.code !== 'version_conflict' ? 'Some entries need a look. They are marked below.' : error.message;

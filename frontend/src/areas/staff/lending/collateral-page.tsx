@@ -8,7 +8,7 @@ import { showDate } from '../../../app/ui/DateField';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { useStaff } from '../context';
 import { Problem } from '../retail/ui';
-import { sayDone } from '../retail/toast';
+import { useSayDone } from '../retail/toast';
 import {
   blankValuation, canRequestRelease, custodyBadge, custodyWords, eventBody, eventProblems, EVENT_WORDS, eventsFrom, ownerWords, typeWords,
   valuationBody, valuationProblems, type EventType,
@@ -94,6 +94,7 @@ function Photos({ id, canAdd }: { id: string; canAdd: boolean }) {
 }
 
 function Valuations({ id, currency, valuations, canAdd }: { id: string; currency?: string; valuations: { id?: string; valued_on?: string; valuer_name?: string; market_value_minor?: number; forced_sale_value_minor?: number; note?: string }[]; canAdd: boolean }) {
+  const sayDone = useSayDone();
   const api = useCollateralApi();
   const queryClient = useQueryClient();
   const today = useBusinessToday();
@@ -166,6 +167,7 @@ function Valuations({ id, currency, valuations, canAdd }: { id: string; currency
 }
 
 function CustodyChange({ id, version, custody, onDone }: { id: string; version: number; custody?: string; onDone: () => void }) {
+  const sayDone = useSayDone();
   const api = useCollateralApi();
   const queryClient = useQueryClient();
   const options = eventsFrom(custody);

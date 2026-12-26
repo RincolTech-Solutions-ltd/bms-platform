@@ -46,12 +46,12 @@ export function NotSellingList({ branchId }: { branchId: string }) {
   const hide = useMutation({
     mutationFn: (item: QuietItem) => sellingStockApi.hide(branchId, item.product_id ?? ''),
     onSuccess: (_done, item) => drop(item.product_id),
-    meta: { success: (_done: unknown, item: QuietItem) => `Hidden "${item.description ?? ''}" until it sells again` },
+    meta: { success: (_done: unknown, item: QuietItem) => `Hidden "${item.description ?? ''}" until it sells again`, what: (item: QuietItem) => `The hiding of "${item.description ?? ''}"` },
   });
   const unhide = useMutation({
     mutationFn: (item: QuietItem) => sellingStockApi.unhide(branchId, item.product_id ?? ''),
     onSuccess: (_done, item) => drop(item.product_id),
-    meta: { success: (_done: unknown, item: QuietItem) => `"${item.description ?? ''}" is back on the list` },
+    meta: { success: (_done: unknown, item: QuietItem) => `"${item.description ?? ''}" is back on the list`, what: (item: QuietItem) => `The return of "${item.description ?? ''}" to the list` },
   });
   const retire = useMutation({
     mutationFn: (item: QuietItem) => retail.updateProduct(item.product_id ?? '', item.product_version ?? 1, { active: false }),
@@ -60,7 +60,7 @@ export function NotSellingList({ branchId }: { branchId: string }) {
       drop(item.product_id);
       void queryClient.invalidateQueries({ queryKey: ['retail', 'stock'] });
     },
-    meta: { success: (_done: unknown, item: QuietItem) => `Retired "${item.description ?? ''}" at every shop. Show inactive items brings it back.` },
+    meta: { success: (_done: unknown, item: QuietItem) => `Retired "${item.description ?? ''}" at every shop. Show inactive items brings it back.`, what: (item: QuietItem) => `The retiring of "${item.description ?? ''}"` },
   });
   const canRetire = holds(me, 'retail.catalogue.manage');
   const toggle = (
@@ -165,7 +165,7 @@ export function SuggestedMinimums({ branchId }: { branchId: string }) {
     mutationFn: (rows: MinimumSuggestion[]) =>
       sellingStockApi.accept(branchId, rows.map((s) => ({ product_id: s.product_id ?? '', min_qty: s.suggested_min_qty ?? '1' }))),
     onSuccess: (_done, rows) => settled(rows.map((s) => s.product_id)),
-    meta: { success: (done: { saved?: number; skipped?: number }) => acceptedWords(done?.saved ?? 0, done?.skipped ?? 0) },
+    meta: { success: (done: { saved?: number; skipped?: number }) => acceptedWords(done?.saved ?? 0, done?.skipped ?? 0), what: 'The minimum quantities' },
   });
   // Edit saves the owner's own number through the item's level, so it is his and no suggestion replaces it.
   const own = useMutation({
@@ -174,7 +174,7 @@ export function SuggestedMinimums({ branchId }: { branchId: string }) {
       setEditing(({ [row.product_id ?? '']: _gone, ...rest }) => rest);
       settled([row.product_id]);
     },
-    meta: { success: (_done: unknown, { qty }: { qty: string }) => `Minimum set to ${showLevel(qty)}` },
+    meta: { success: (_done: unknown, { qty }: { qty: string }) => `Minimum set to ${showLevel(qty)}`, what: ({ row }: { row: MinimumSuggestion }) => `The minimum of ${row.description ?? 'the item'}` },
   });
   if (list.isPending) return <SkeletonList label="Loading suggested minimums" />;
   if (!list.data) return <Problem error={list.error} />;

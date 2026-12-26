@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { PAYMENT_METHODS, type PaymentMethod } from '../../../api/lending';
 import { savings, type SavingsAccount, type SavingsTransaction } from '../../../api/savings';
 import { useStaff } from '../context';
-import { ClearForm } from '../retail/clear-form';
+import { ClearForm, UnsureEntry } from '../retail/clear-form';
 import { usePersistedDraft } from '../retail/idempotency';
 import { Problem } from '../retail/ui';
 import { methodWords, money, parseAmount } from './loan-state';
@@ -81,7 +81,7 @@ export function MoneyForm({ account, kind, onDone }: { account: SavingsAccount; 
   const body = () => ({ amount_minor: amountMinor ?? 0, payment_method_key: draft.method, external_reference: draft.reference.trim() || undefined });
   // success-screen: the receipt with the new balance replaces the form; one sent for approval raises no toast
   const save = useMutation({
-    meta: { success: (r: { executed?: boolean }) => (!r?.executed ? null : `${kind === 'deposit' ? 'Deposit' : 'Withdrawal'}${amountMinor != null ? ` of ${money(amountMinor, account.currency)}` : ''} ${kind === 'deposit' ? 'recorded on' : 'paid out from'} ${account.account_no ? `account ${account.account_no}` : 'the account'}`) },
+    meta: { success: (r: { executed?: boolean }) => (!r?.executed ? null : `${kind === 'deposit' ? 'Deposit' : 'Withdrawal'}${amountMinor != null ? ` of ${money(amountMinor, account.currency)}` : ''} ${kind === 'deposit' ? 'recorded on' : 'paid out from'} ${account.account_no ? `account ${account.account_no}` : 'the account'}`), what: `The ${kind} on ${account.account_no ? `account ${account.account_no}` : 'the savings account'}`, key },
     mutationFn: async () => {
       if (kind === 'deposit') {
         const r = await savings.deposit(accountId, body(), key);
@@ -168,11 +168,11 @@ export function CloseForm({ account }: { account: SavingsAccount }) {
   const { me } = useStaff();
   const accountId = account.id ?? '';
   const refresh = useRefreshAccount(accountId);
-  const { key, draft, setDraft, finish } = usePersistedDraft<CloseDraft>(`savings-close:${me.user_id ?? ''}:${accountId}`, { method: 'cash', reason: '' });
+  const { key, draft, setDraft, finish, discard } = usePersistedDraft<CloseDraft>(`savings-close:${me.user_id ?? ''}:${accountId}`, { method: 'cash', reason: '' });
   const [confirming, setConfirming] = useState(false);
   // success-screen: the Account closed screen with the voucher replaces the form; one sent for approval raises no toast
   const save = useMutation({
-    meta: { success: (r: { executed?: boolean }) => (r?.executed ? `${account.account_no ? `Account ${account.account_no}` : 'Savings account'} closed` : null) },
+    meta: { success: (r: { executed?: boolean }) => (r?.executed ? `${account.account_no ? `Account ${account.account_no}` : 'Savings account'} closed` : null), what: `The closing of ${account.account_no ? `account ${account.account_no}` : 'the savings account'}`, key },
     mutationFn: () => savings.close(accountId, { payment_method_key: draft.method, reason: draft.reason.trim() || undefined }, key),
     onSuccess: () => {
       finish();
@@ -189,6 +189,7 @@ export function CloseForm({ account }: { account: SavingsAccount }) {
       <p role="status" className="alert alert-info">Sent for approval. The account closes when a checker approves it.</p>
     );
   }
+  const unsure = <UnsureEntry save={save} formKey={key} onClear={() => { discard(); save.reset(); setConfirming(false); }} />;
   if (confirming) {
     return (
       <section aria-label="Confirm the closure" className="sv-confirm">
@@ -202,6 +203,7 @@ export function CloseForm({ account }: { account: SavingsAccount }) {
           <li>The account cannot be used again.</li>
         </ul>
         <Problem error={save.error} />
+        {unsure}
         <Answers className="sv-confirm-actions">
           <BusyButton busy={save.isPending} type="button" className="btn-danger" onClick={() => save.mutate()}>
             Confirm closure
@@ -216,6 +218,7 @@ export function CloseForm({ account }: { account: SavingsAccount }) {
       <HowPaid id="sv-close-method" ways={PAYMENT_METHODS} value={draft.method} onChange={(m) => setDraft((d) => ({ ...d, method: m }))} />
       <label htmlFor="sv-close-reason">Reason (optional)</label>
       <textarea id="sv-close-reason" rows={2} maxLength={500} value={draft.reason} onChange={(e) => setDraft((d) => ({ ...d, reason: e.target.value }))} />
+      {unsure}
       <button type="submit" className="btn-block">Review closure</button>
     </form>
   );
@@ -235,7 +238,7 @@ export function StatusForm({ account, change }: { account: SavingsAccount; chang
   const save = useMutation({
     mutationFn: () => savings.setStatus(accountId, change, reason.trim()),
     onSuccess: refresh,
-    meta: { success: `${account.account_no ? `Account ${account.account_no}` : 'Savings account'} ${{ freeze: 'frozen', unfreeze: 'unfrozen', reactivate: 'reactivated' }[change]}` },
+    meta: { success: `${account.account_no ? `Account ${account.account_no}` : 'Savings account'} ${{ freeze: 'frozen', unfreeze: 'unfrozen', reactivate: 'reactivated' }[change]}`, what: `The change to ${account.account_no ? `account ${account.account_no}` : 'the savings account'}` },
   });
   if (save.data) return null;
   return (
@@ -254,9 +257,10 @@ export function ReverseSavingsForm({ account, txn }: { account: SavingsAccount; 
   const { me } = useStaff();
   const accountId = account.id ?? '';
   const refresh = useRefreshAccount(accountId);
-  const { key, draft, setDraft, finish } = usePersistedDraft<string>(`savings-reverse:${me.user_id ?? ''}:${txn.id ?? ''}`, '');
+  const { key, draft, setDraft, finish, discard } = usePersistedDraft<string>(`savings-reverse:${me.user_id ?? ''}:${txn.id ?? ''}`, '');
   // toast-exempt: waits for approval: a reversal waits for a checker, and this form then says it is sent for approval
   const save = useMutation({
+    meta: { what: `The reversal of ${txn.receipt_no ?? 'the transaction'}`, key },
     mutationFn: () => savings.reverse(accountId, txn.id ?? '', draft.trim(), key),
     onSuccess: () => {
       finish();
@@ -272,6 +276,7 @@ export function ReverseSavingsForm({ account, txn }: { account: SavingsAccount; 
       <textarea id={`sv-reverse-${txn.id ?? ''}`} rows={2} maxLength={500} value={draft} onChange={(e) => setDraft(e.target.value)} />
       {txn.txn_type === 'withdrawal' && <p className="field-hint">Its withdrawal fee is reversed with it.</p>}
       <Problem error={save.error} />
+      <UnsureEntry save={save} formKey={key} onClear={() => { discard(); save.reset(); }} />
       <BusyButton busy={save.isPending} type="submit" className="btn-danger btn-block" disabled={draft.trim() === ''}>
         Request reversal
       </BusyButton>

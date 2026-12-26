@@ -137,12 +137,12 @@ export function ShopLocationsCard() {
     onMutate: () => setProblem(''),
     onError: (e) => setProblem(e instanceof Error ? e.message : 'The location was not saved.'),
     onSuccess: refresh,
-    meta: { success: 'Shop location saved' },
+    meta: { success: 'Shop location saved', what: 'The shop location' },
   });
   const clear = useMutation({
     mutationFn: (branchId: string) => retail.clearShopLocation(branchId),
     onSuccess: refresh,
-    meta: { success: 'Shop location cleared' },
+    meta: { success: 'Shop location cleared', what: 'The clearing of the shop location' },
   });
   return (
     <fieldset data-testid="shop-locations">

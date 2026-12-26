@@ -62,7 +62,7 @@ Behaviour worth knowing: the sale, restock and usage forms generate one `Idempot
 with the draft, in the tab's `sessionStorage` (per user and, for sale and usage, per branch) for every re-render,
 retry and reload, until the server answers with success or the user taps "Clear this sale" (or form, or restock),
 which starts a fresh draft with a fresh key (#77). While what was sent
-may be recorded, the form says so and Clear asks first, as Sell does (ADR-152 decision 7, #1571). A reload in the middle of a
+may be recorded, the form says so and Clear asks first, as Sell does (ADR-152 decision 7, #1571); a form without Clear says the same (#1576), and the unchanged form is sent again exactly as it first went. A reload in the middle of a
 save therefore posts the same entry once. "New sale" mounts a fresh form with a fresh key. A supplier added inside a restock is kept in the draft once
 created, so a retry does not add it twice. Money is integer minor units
 (`UGX`, no decimals) and quantities are integer thousandths in the forms, so no float touches an amount. The
@@ -1686,7 +1686,8 @@ The owner checks that stock tallies by opening one item, as the old app allowed.
   the item, a full size ghost button (`ItemPageLink`), sits on each item of My stock (the phone card, the table, every shop's
   table and cards), on each item of Items and on each line of a sale opened from the sales lists, for whoever may read stock.
 - **Top.** The item code and category, then In stock: a card per shop with its quantity in tabular figures (below zero
-  flagged in words), a closed shop only while it still holds the item, and All shops with the sum when there are two or more.
+  flagged in words) and All shops with the sum when there are two or more. A closed shop that still holds the item is not listed or
+  summed; a line under them says how many are not counted (issue #1582).
   The owner sees the average buying price per shop under it.
 - **Movements.** "Every movement, newest first": a card per movement with what it was in plain words (Delivery, Sale, Moved
   in, Moved out, Used in the shop, Damaged, Count, Correction, Customer brought back, Sale cancelled, Delivery cancelled), the
@@ -1708,6 +1709,8 @@ form you were on. That is how AppSheet works."
 - **Who.** The option shows only with the permission of the full add screen (`retail.catalogue.manage` for a category or a
   unit); anyone else does not see it, and an empty list tells them who to ask (rule 25).
 - **An empty list.** The field is the EmptyChoice: "No units yet." and only + Add a unit, which opens the same sheet.
+- **A list not loaded yet (issue #1584).** "Loading your units" and nothing else, no add; with no internet or a failed read, that
+  in words with Try again. An owner on a weak line had seen only "Choose a unit" and "+ Add your own" and thought the units deleted.
 - **Converted.** The category picker (its search list keeps its own look; its add row uses the hook), Counted in
   (`UnitPicker`, which held the first version of this inline), Buy stock's Supplier (the typed "Or add a new supplier" field is
   gone: + Add a supplier adds and chooses it at once), the purchasing `SupplierField` (purchase orders, goods received,
@@ -2775,7 +2778,7 @@ wrapped hint keep every line the height it landed with).
 - **A price changed since (409):** the entry in the sync sheet reads "Not recorded: The price of this item was changed after
   this change was made on the phone, so it was not saved. Tap Fix to see the price now and change it again." Fix opens Items on
   that item's price form with what was typed; the newer price stays until the person saves again. Such an entry offers no Send
-  again, and offline reads "Fix it when the phone is back online: the price is then read again."
+  again (but while it may already be recorded, when that is its only button), and offline reads "Fix it when the phone is back online: the price is then read again."
 - **A price change or delivery of the item still on the phone:** Change price says at the top, before anything is typed, "A
   price change or a delivery of this item is saved on this phone and not sent yet. Change the price again once it is sent (see
   the bar), so this change is made on the price it sets." and saves nothing. Repay counts repayments kept on the phone off what

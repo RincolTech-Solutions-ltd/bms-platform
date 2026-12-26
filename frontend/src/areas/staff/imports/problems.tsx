@@ -166,7 +166,7 @@ function FixForm({ runId, issue, seesRaw, onDone }: { runId: string; issue: Impo
   const raw = useQuery({ queryKey: ['import-raw', issue.id], queryFn: () => rawRow(issue.id ?? ''), enabled: rawShown, staleTime: 0, gcTime: 0 });
   // Never kept: each opening asks the server again, which records it (spec section 6.3), and the cells leave memory with the sheet.
   const save = useMutation({
-    meta: { success: `Line ${issue.line} fixed` },
+    meta: { success: `Line ${issue.line} fixed`, what: `The answer for line ${issue.line}` },
     mutationFn: () =>
       way === 'ask_customer'
         ? askCustomer(issue.id ?? '', issue.version ?? 1, true)
@@ -244,7 +244,7 @@ function BulkForm({ runId, group, count, onDone }: { runId: string; group: Issue
   const [note, setNote] = useState('');
   const [tried, setTried] = useState(false);
   const save = useMutation({
-    meta: { success: (n: number) => `${n} lines fixed the same way` },
+    meta: { success: (n: number) => `${n} lines fixed the same way`, what: 'The answer for the lines with the same problem' },
     mutationFn: () => resolveAll(runId, { code: group.code, resolution: way, note: needsNote(way) ? note.trim() : undefined }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: issuesKey(runId) });

@@ -7,7 +7,7 @@ import { ErrorLine, RecoveryCodes, TwoStepSetup } from '../../auth/steps';
 import { PageTitle } from '../../../app/ui/PageFrame';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { useStaff } from '../context';
-import { sayDone } from '../retail/toast';
+import { useSayDone } from '../retail/toast';
 import { deadlineWords } from './state';
 import { useUnsavedWork } from '../../../app/unsaved-work';
 
@@ -20,6 +20,7 @@ type Step = { kind: 'start' } | { kind: 'code'; enrolment: MfaEnrolment } | { ki
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong. Try again.');
 
 export function OwnTwoStep({ blocking = false }: { blocking?: boolean }) {
+  const sayDone = useSayDone();
   const { me } = useStaff();
   const queryClient = useQueryClient();
   const [step, setStep] = useState<Step>({ kind: 'start' });

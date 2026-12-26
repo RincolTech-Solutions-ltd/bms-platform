@@ -219,4 +219,35 @@ class RetailEvaluationIT extends IntegrationTest {
                         .getStatusCode())
                 .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
     }
+
+    /**
+     * Issue #1582, ADR-041 amendment: branch two closed holding 9 ANA-1. Its sales and profit stay in the totals; the stock is
+     * the head office's alone, and lasts 34,900 x 30 / 3,900 = 268.5 days at the head office's own pace, not the 193.9 that all
+     * the sales would give.
+     */
+    @Test
+    void aClosedShopKeepsItsSalesAndItsStockIsLeftOutOnBothSidesOfTheDaysOfStock() {
+        RetailTestSupport.closeShop(t.secondBranch());
+        JsonNode r = evaluate("");
+        JsonNode total = r.get("total");
+        assertThat(total.get("period").get("sales_minor").asLong()).isEqualTo(5_400);
+        assertThat(total.get("period").get("profit_minor").asLong()).isEqualTo(1_800);
+        assertThat(total.get("run_rate").get("avg_daily_sales_minor").asLong()).isEqualTo(180);
+        assertThat(total.get("stock").get("at_price_minor").asLong()).isEqualTo(34_900);
+        assertThat(total.get("stock").get("at_cost_minor").asLong()).isEqualTo(23_000);
+        assertThat(total.get("run_rate").get("days_of_stock").asString()).isEqualTo("268.5");
+        // The answer says what each side covers.
+        assertThat(r.get("covers").get("every").asBoolean()).isTrue();
+        assertThat(r.get("covers").get("open_only").asBoolean()).isFalse();
+        assertThat(r.get("stock_covers").get("open_only").asBoolean()).isTrue();
+
+        JsonNode two = branch(r, t.secondBranch());
+        assertThat(two.get("branch_name").asString()).isEqualTo("Test Branch Two");
+        assertThat(two.get("branch_code").asString()).isEqualTo("BR2");
+        assertThat(two.get("closed").asBoolean()).isTrue();
+        assertThat(two.get("period").get("sales_minor").asLong()).isEqualTo(1_500);
+        assertThat(two.get("stock").get("at_price_minor").asLong()).isZero();
+        assertThat(two.get("run_rate").has("days_of_stock")).isFalse();
+        assertThat(branch(r, t.headOffice()).get("closed").asBoolean()).isFalse();
+    }
 }

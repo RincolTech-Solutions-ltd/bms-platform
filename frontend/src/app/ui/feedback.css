@@ -279,6 +279,31 @@
   bottom: auto;
 }
 
+/* Issue #1568: the saves that failed after their form left the screen, at the top so no toast covers them, the newest until it is closed. */
+.toast-late {
+  position: fixed;
+  top: calc(var(--space-5) + env(safe-area-inset-top));
+  left: calc(50% + var(--side-nav-width, 0px) / 2);
+  transform: translateX(-50%);
+  z-index: var(--z-toast);
+  width: max-content;
+  max-width: calc(100% - var(--side-nav-width, 0px) - 32px);
+  max-height: 40vh;
+  overflow-y: auto;
+}
+
+.toast-more {
+  flex: none;
+  opacity: 0.8;
+}
+
+.toast-late .toast {
+  position: static;
+  transform: none;
+  max-width: 100%;
+  animation: none;
+}
+
 @keyframes rt-toast-in {
   from {
     opacity: 0;

@@ -130,6 +130,7 @@ export function CreditNotePage() {
   const note = useQuery({ queryKey: ['retail', 'return', returnId], queryFn: () => retail.getReturn(returnId), enabled: allowed });
   useCrumbLabel(note.data?.credit_note_no);
   const voided = useMutation({
+    meta: { what: `The void of ${note.data?.credit_note_no ? `credit note ${note.data.credit_note_no}` : 'the credit note'}`, key: (reason: string) => keys.current.keyFor(returnId, reason) },
     mutationFn: (reason: string) => retail.voidReturn(returnId, reason, keys.current.keyFor(returnId, reason)),
     onSuccess: (r) => {
       keys.current.done(returnId);

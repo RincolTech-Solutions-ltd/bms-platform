@@ -4,7 +4,7 @@
 # after the script changes (the service runs the installed copy, not the checkout).
 #
 #   sudo deploy/signer/install-linux.sh                       installs, never starts the service
-#   sudo deploy/signer/install-linux.sh --host-key-installed  also starts it, once the three key files exist AND the
+#   sudo deploy/signer/install-linux.sh --host-key-installed  also starts it, once the four files of keys/ exist AND the
 #                                                             operator has installed the backup public key on the staging
 #                                                             host as /opt/bms/cosign.d/backup.pub (runbook step 4)
 #
@@ -14,13 +14,13 @@
 # What it sets up:
 #   * the user bmssigner (system user, shell nologin, password locked, no sudo, not in docker, adm or wheel), home
 #     /home/bmssigner (700);
-#   * /home/bmssigner/keys (700) for the key, its password and the gh token, which a human puts there (never this script);
+#   * /home/bmssigner/keys (700) for the key, its password and the two gh tokens, which a human puts there (never this script);
 #   * /home/bmssigner/bms-ops/signer for the signer's state;
 #   * /opt/bms-signer (root-owned, read-only to bmssigner): bms_signer.py, signer.env, and the pinned tools cosign v2.4.1,
 #     crane v0.20.6 and gh v2.83.2, each checked against a hash kept in this file on EVERY run (also when already
 #     installed), and downloaded again (and checked against the upstream checksum) when the installed file does not match;
 #   * /etc/systemd/system/bms-signer.service: a long-running service, MemoryMax=150M, CPUQuota=20%. It is started only with
-#     --host-key-installed and once the three key files exist; otherwise it is stopped and disabled.
+#     --host-key-installed and once the four files of keys/ exist; otherwise it is stopped and disabled.
 #
 # cosign must be v2.4.1, the version the staging puller and the pointer job verify with: a newer cosign (v3) writes signatures
 # in a format they cannot read, and the puller would then mark every release failed for good. gh holds a token that may write
@@ -126,7 +126,7 @@ systemctl daemon-reload
 
 # The key files are a human's job (the runbook): generated on this server as bmssigner, never copied from the Mac.
 missing=""
-for name in cosign.key cosign.password gh-token; do
+for name in cosign.key cosign.password gh-token gh-log-token; do
   file="$SIGNER_HOME/keys/$name"
   if [ ! -s "$file" ]; then
     missing="$missing $name"
@@ -137,7 +137,7 @@ done
 if [ -n "$missing" ]; then
   systemctl disable --now bms-signer.service > /dev/null 2>&1 || true
   echo "installed, NOT started: missing in $SIGNER_HOME/keys:$missing"
-  echo "generate the key pair on this server and add the gh token (docs/runbooks/deploy-signer.md, 'Backup signer'), then run this again"
+  echo "generate the key pair on this server and add the two gh tokens (docs/runbooks/deploy-signer.md, 'Backup signer'), then run this again"
   exit 0
 fi
 if [ -z "$HOST_KEY_INSTALLED" ]; then

@@ -55,7 +55,10 @@ final class EvaluationApi {
 
             long avgDailyProfitMinor,
 
-            @Schema(description = "Stock at price over the daily sales, one place; absent when nothing sold")
+            @Schema(
+                    description =
+                            "Stock at price over the daily sales of the shops whose stock is counted, one place; absent when"
+                                    + " they sold nothing, and for a closed branch, whose stock is left out (issue #1582)")
             String daysOfStock,
 
             @Schema(description = "True when the days of stock are over 365 and show 365.0")
@@ -90,6 +93,14 @@ final class EvaluationApi {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     record Branch(
             UUID branchId,
+
+            @Schema(description = ReportsApi.BRANCH_NAME) String branchName,
+
+            @Schema(description = ReportsApi.BRANCH_CODE) String branchCode,
+
+            @Schema(description = "True for a closed branch (ADR-041): its sales are here, its stock is left out")
+            boolean closed,
+
             Period period,
 
             // What was sold today, the business's date, from the sale line snapshots (issue #1248).
@@ -127,5 +138,9 @@ final class EvaluationApi {
             Total total,
             List<Branch> branches,
 
-            @JsonInclude(JsonInclude.Include.NON_NULL) FiguresCover covers) {}
+            // What the sales and the profit cover.
+            @JsonInclude(JsonInclude.Include.NON_NULL) FiguresCover covers,
+
+            // What the stock covers: the open shops only (ADR-041 amendment, issue #1582).
+            @JsonInclude(JsonInclude.Include.NON_NULL) FiguresCover stockCovers) {}
 }

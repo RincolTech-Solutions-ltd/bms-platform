@@ -147,6 +147,7 @@ export function SupplierCreditPage() {
   const credit = useQuery({ queryKey: ['retail', 'supplier-credit', creditId], queryFn: () => retail.getSupplierCredit(creditId), enabled: allowed });
   useCrumbLabel(credit.data?.credit_no);
   const voided = useMutation({
+    meta: { what: `The void of ${credit.data?.credit_no ? `credit note ${credit.data.credit_no}` : 'the credit note'}`, key: (reason: string) => keys.keyFor(creditId, reason) },
     mutationFn: (reason: string) => retail.voidSupplierCredit(creditId, reason, keys.keyFor(creditId, reason)),
     onSuccess: (c) => {
       keys.done(creditId);

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
-import { createLazyRoute, getRouteApi } from '@tanstack/react-router';
+import { createLazyRoute, getRouteApi, useRouterState } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
 import { RETAIL_CURRENCY, retail, type AccountPayment as SavedPayment, type OpenSale, type Sale } from '../../../api/retail';
 import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
@@ -11,7 +11,7 @@ import { Card, RowList } from '../../../app/ui/ListRow';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { PageTitle } from '../../../app/ui/PageFrame';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
-import { useAddressRecord } from '../../../app/back';
+import { DRILL_EVENT, useAddressRecord } from '../../../app/back';
 import { branchLabel } from '../../../auth/branch';
 import { Amounts } from '../../../components/Amounts';
 import { parseMinor } from '../../../components/money';
@@ -219,6 +219,7 @@ function AccountPayment({ customerId, name, open, read, nothing, onKept, onDone 
     meta: {
       success: (r: { receipt_no?: string; amount_minor?: number }) =>
         isKept(r) ? keptWords(r.kept) : `${r.amount_minor !== undefined ? `Payment of ${money(r.amount_minor)}` : 'Payment'} saved${r.receipt_no ? `, receipt ${r.receipt_no}` : ''}`,
+      what: `The payment of ${name ?? 'the customer'}`, key
     },
   });
   if (otherwise) return <SharedOtherwise parts={otherwise} shopOf={shopOf} onDone={onDone} />;
@@ -274,6 +275,9 @@ function SalePayment({ sales, read, nothing, onKept, onDone }: {
   // A sale tapped is a step of its own, so Back on a phone returns to the list. The only sale is open as the page opens; after a payment
   // the next one is never opened by itself, or a hurried second press would pay it.
   const [tapped, open, close] = useAddressRecord('sale');
+  // A link that changes only the sale goes through the router, which the hook above does not hear (issue #1568).
+  const linked = useRouterState({ select: (s) => (s.resolvedLocation?.search as { sale?: unknown } | undefined)?.sale });
+  useEffect(() => { window.dispatchEvent(new Event(DRILL_EVENT)); }, [linked]);
   const [lone, setLone] = useState<string | null>(() => (payable.length === 1 ? payable[0]?.id ?? null : null));
   const chosen = tapped ?? lone;
   const found = payable.find((s) => s.id === chosen);
@@ -305,7 +309,6 @@ function SalePayment({ sales, read, nothing, onKept, onDone }: {
           onFirstTry={() => { sentBefore.current[sale.id ?? ''] = outbox.items.filter((i) => i.state === 'sent').map((i) => i.id); }}
           onPaid={(left) => {
             if (left !== undefined) setAnswered((a) => ({ ...a, [sale.id ?? '']: { left, readAt: read.dataUpdatedAt, counted: sentBefore.current[sale.id ?? ''] ?? [] } }));
-            back();
           }}
         />
       </>

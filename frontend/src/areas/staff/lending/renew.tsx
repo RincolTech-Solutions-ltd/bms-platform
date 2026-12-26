@@ -7,6 +7,7 @@ import { Field, FieldsNeededNote, focusFirstMissing } from '../../../app/ui/Fiel
 import { KeyFigure, KeyFigureRow } from '../../../app/ui/KeyFigure';
 import { showDate } from '../../../app/ui/PeriodPicker';
 import { useStaff } from '../context';
+import { UnsureEntry } from '../retail/clear-form';
 import { usePersistedDraft } from '../retail/idempotency';
 import { Problem } from '../retail/ui';
 import { currencyOf, money, onToday } from './loan-state';
@@ -29,7 +30,7 @@ export function RenewPanel({ loan, memberName, held, onClose }: { loan: Loan; me
   const form = useRef<HTMLDivElement>(null);
   const [reviewing, setReviewing] = useState(false);
   const [pressed, setPressed] = useState(false);
-  const { key, draft, setDraft, finish, sending } = usePersistedDraft<RenewDraft>(
+  const { key, draft, setDraft, finish, discard, sending } = usePersistedDraft<RenewDraft>(
     `lending-renew:${me.user_id ?? ''}:${loanId}`,
     { valueDate: today, collect: '', method: 'cash', term: String(loan.approved_term_count ?? ''), rate: '', reason: '', startedOn: today },
     (d) => onToday(d, 'valueDate', today),
@@ -63,7 +64,7 @@ export function RenewPanel({ loan, memberName, held, onClose }: { loan: Loan; me
   });
   // success-screen: the Sent screen replaces the form in the panel; the money taken shows on the loan's transactions
   const save = useMutation({
-    meta: { success: () => `Renewal of ${loan.loan_no ? `loan ${loan.loan_no}` : 'the loan'} sent for approval` },
+    meta: { success: () => `Renewal of ${loan.loan_no ? `loan ${loan.loan_no}` : 'the loan'} sent for approval`, what: `The renewal of ${loan.loan_no ? `loan ${loan.loan_no}` : 'the loan'}`, key },
     mutationFn: () => {
       sending();
       return lending.renew(
@@ -100,6 +101,8 @@ export function RenewPanel({ loan, memberName, held, onClose }: { loan: Loan; me
       </div>
     );
   }
+
+  const unsure = <UnsureEntry save={save} formKey={key} onClear={() => { discard(); save.reset(); setReviewing(false); setPressed(false); }} />;
 
   if (reviewing && step.ready) {
     const q = review.data;
@@ -153,6 +156,7 @@ export function RenewPanel({ loan, memberName, held, onClose }: { loan: Loan; me
           </>
         )}
         <Problem error={save.error} />
+        {unsure}
         <div className="ln-actions">
           <button type="button" onClick={() => setReviewing(false)}>
             Change it
@@ -176,6 +180,7 @@ export function RenewPanel({ loan, memberName, held, onClose }: { loan: Loan; me
   return (
     <div ref={form} className="ln-renew">
       <FieldsNeededNote />
+      {unsure}
       <p className="ln-muted">
         {borrower}, loan {loan.loan_no}. The borrower pays the interest due and borrows what is left for a new period.
       </p>

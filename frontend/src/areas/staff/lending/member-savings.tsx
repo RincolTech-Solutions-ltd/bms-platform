@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, createLazyRoute, getRouteApi, useNavigate } from '@tanstack/react-router';
+import { Link, createLazyRoute, getRouteApi } from '@tanstack/react-router';
 import { useState } from 'react';
 import { savings } from '../../../api/savings';
 import { useStaff } from '../context';
@@ -15,6 +15,7 @@ import { EmptyChoice, showsEmptyChoice } from '../../../app/ui/EmptyChoice';
 import { Amounts } from '../../../components/Amounts';
 import { ActionBar } from '../../../app/ui/ActionBar';
 import { AddHere } from '../retail/screen-link';
+import { useNavigateHere } from '../../../app/ui/still-here';
 
 // A member's savings tab (FR-SAV-02): every account the member holds (a member may hold several),
 // the total, and opening another one on an active product. Opening moves no money: the first
@@ -22,7 +23,7 @@ import { AddHere } from '../retail/screen-link';
 
 function OpenAccount({ memberId }: { memberId: string }) {
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
+  const navigate = useNavigateHere();
   const { me } = useStaff();
   const products = useQuery({ queryKey: ['savings', 'products'], queryFn: () => savings.listProducts() });
   const active = (products.data ?? []).filter((p) => p.status === 'active');
@@ -34,7 +35,7 @@ function OpenAccount({ memberId }: { memberId: string }) {
       void queryClient.invalidateQueries({ queryKey: ['savings', 'accounts'] });
       void navigate({ to: '/staff/lending/savings/accounts/$accountId', params: { accountId: a.id ?? '' } });
     },
-    meta: { success: (a: { account_no?: string }) => `${a?.account_no ? `Savings account ${a.account_no}` : 'Savings account'} opened${chosen?.name ? ` in ${chosen.name}` : ''}` },
+    meta: { success: (a: { account_no?: string }) => `${a?.account_no ? `Savings account ${a.account_no}` : 'Savings account'} opened${chosen?.name ? ` in ${chosen.name}` : ''}`, what: `The new savings account${chosen?.name ? ` in ${chosen.name}` : ''}` },
   });
   if (showsEmptyChoice(products, products.data && active)) {
     return (

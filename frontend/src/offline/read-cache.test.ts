@@ -33,6 +33,7 @@ describe('what is kept', () => {
       ['retail', 'sales', 'summary', 'branch', {}, {}],
       ['retail', 'stock', 'b1', '', '', false, '', false],
       ['retail', 'catalogue', 'buyers', ''],
+      ['retail', 'catalogue', 'units'],
       ['retail', 'accounts', ''],
       ['retail', 'orders', 'board', 'all'],
       ['retail', 'usage-history', '2026-10-01', '2026-11-02', 'all', ''],

@@ -69,7 +69,7 @@ function AddParty({ id, addable, thing, keeps, onAdded, onCancel }: {
       }
       setOff(e instanceof RetailError && e.code === 'party_switched_off' ? e.problem : undefined);
     },
-    meta: { success: (party: CashParty & { keptWords?: string }, switchOn: boolean) => party.keptWords ?? (party.name ? `${party.name} ${switchOn ? 'switched back on' : 'added'}` : 'Added to the list') },
+    meta: { success: (party: CashParty & { keptWords?: string }, switchOn: boolean) => party.keptWords ?? (party.name ? `${party.name} ${switchOn ? 'switched back on' : 'added'}` : 'Added to the list'), what: 'The new name on the list' },
   });
   const edited = () => { setOff(undefined); add.reset(); };
   const offName = typeof off?.existing_name === 'string' ? off.existing_name : name.trim();

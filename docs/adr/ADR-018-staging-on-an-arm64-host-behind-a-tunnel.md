@@ -343,3 +343,11 @@ The `bms.slice` cap is raised from MemoryHigh 860M / MemoryMax 900M to 1500M / 1
 ## Amendment, 16 Nov 2026 (owner decision D275)
 
 The cap is raised again, to MemoryHigh 2000M / MemoryMax 2100M (#955, #956), so an import rehearsal, which now starts from a streamed dump of the live database into a memory-only database (ADR-129 decision 5), fits beside the live stack (about 920 MB beside about 790 MB in use). With user.slice at 5500M the two caps total 7600 MiB of the host's 7.8 GiB; they are ceilings, and every memory-only job (the rehearsal, the remote offline drill) also checks the host's MemAvailable before it starts, so neither can push the host as a whole out of memory. Where this record says 1.6 GB, read 2.1 GB from this date.
+
+## Amendment, 27 December 2026: PostgreSQL has 320 MB (issue #1598)
+
+PostgreSQL's 176 MB was sized for a stack of 900 MB with little data. By December it was full at all times, and on 27 December the
+kernel killed one of its processes during a deploy: every connection was reset and the migrate step failed. The slice has been
+2,000 MB since D275 and the stack uses about 860 MB of it, so the limit is now 320 MB, 880 MB for all containers. The PostgreSQL
+settings are unchanged; the extra memory is page cache, which spares the SD card. Changing the limit in Compose recreates the
+container once, a gap of some seconds. ADR-083's worst case by limits becomes 1360 MB, still under the slice.

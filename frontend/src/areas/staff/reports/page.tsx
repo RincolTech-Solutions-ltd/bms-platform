@@ -243,6 +243,7 @@ function ReportsPage() {
 /** The monthly pack: a period end and one button, the whole board pack as one PDF and one workbook (issue #229). */
 export function PackCard({ entry, branchIds, onQueued }: { entry: ReportCatalogueEntry; branchIds: string[] | undefined; onQueued: () => void }) {
   const [periodEnd, setPeriodEnd] = useState('');
+  // key-exempt: entry.key is the report's name; a report asked for twice is two files, no money or stock
   const queue = useMutation({
     mutationFn: () => {
       const params: Record<string, unknown> = {};
@@ -251,7 +252,7 @@ export function PackCard({ entry, branchIds, onQueued }: { entry: ReportCatalogu
       return reports.request(entry.key, params, PACK_FORMAT);
     },
     onSuccess: onQueued,
-    meta: { success: `Report pack ${entry.title} requested` },
+    meta: { success: `Report pack ${entry.title} requested`, what: `The request for report pack ${entry.title}` },
   });
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -307,6 +308,7 @@ export function CatalogueList({
 function RunForm({ entry, branchIds, onQueued }: { entry: ReportCatalogueEntry; branchIds: string[] | undefined; onQueued: () => void }) {
   const [values, setValues] = useState<Record<string, string>>({});
   const [format, setFormat] = useState(defaultFormat(entry.formats));
+  // key-exempt: entry.key is the report's name; a report asked for twice is two files, no money or stock
   const queue = useMutation({
     mutationFn: () => {
       const params: Record<string, unknown> = {};
@@ -320,7 +322,7 @@ function RunForm({ entry, branchIds, onQueued }: { entry: ReportCatalogueEntry; 
       return reports.request(entry.key, params, format);
     },
     onSuccess: onQueued,
-    meta: { success: `Report ${entry.title} requested` },
+    meta: { success: `Report ${entry.title} requested`, what: `The request for report ${entry.title}` },
   });
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -424,12 +426,12 @@ export function RunsTable({
 }) {
   const [problem, setProblem] = useState<unknown>(null);
   const [show, setShow] = useState<Show>('all');
-  const cancel = useMutation({ mutationFn: (id: string) => reports.cancel(id), onSuccess: onChange, onError: setProblem, meta: { success: 'Report run cancelled' } });
+  const cancel = useMutation({ mutationFn: (id: string) => reports.cancel(id), onSuccess: onChange, onError: setProblem, meta: { success: 'Report run cancelled', what: 'The cancelling of the report' } });
   const again = useMutation({
     mutationFn: (r: ReportRun) => reports.request(r.report_key, r.params, r.format),
     onSuccess: onChange,
     onError: setProblem,
-    meta: { success: 'Report requested again' },
+    meta: { success: 'Report requested again', what: 'The new request for the report' },
   });
   async function download(file: ReportRunFile) {
     setProblem(null);

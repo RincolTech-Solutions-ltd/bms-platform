@@ -162,6 +162,15 @@ class DashboardService {
 
     @Transactional(readOnly = true)
     Report dashboard(List<UUID> branchIds, String period, LocalDate from, LocalDate to) {
+        return dashboard(branchIds, period, from, to, false);
+    }
+
+    /**
+     * The dashboard; its stock value and counts leave closed branches out unless {@code includeClosed} (ADR-041 amendment of
+     * 2026-12-26, issue #1582). Sales and profit count every branch in scope, closed ones too.
+     */
+    @Transactional(readOnly = true)
+    Report dashboard(List<UUID> branchIds, String period, LocalDate from, LocalDate to, boolean includeClosed) {
         Principal principal = CurrentPrincipal.require();
         List<UUID> filter = AnalyticsSupport.everySellerFilter(principal, branchIds);
         LocalDate today = clock.today(tenant.profile().timezone());
@@ -222,7 +231,8 @@ class DashboardService {
         }
 
         boolean stockRead = principal.hasPermission(STOCK_READ);
-        List<UUID> stockFilter = principal.branchFilter(STOCK_READ, branchIds);
+        List<UUID> stockScope = principal.branchFilter(STOCK_READ, branchIds);
+        List<UUID> stockFilter = includeClosed ? stockScope : places.withoutClosed(stockScope);
         Map<UUID, Position> positions = new LinkedHashMap<>();
         if (stockRead) {
             repo.positions(stockFilter).forEach(p -> positions.put(p.branchId(), p));
@@ -261,6 +271,9 @@ class DashboardService {
         positions.keySet().stream().filter(b -> !branches.contains(b)).forEach(branches::add);
         branches.sort(null);
         List<Shop> shops = new ArrayList<>();
+        // Issue #1582: each shop line named from the answer, a closed one too.
+        Map<UUID, Branches.Branch> named = new LinkedHashMap<>();
+        places.all().forEach(x -> named.put(x.id(), x));
         for (UUID b : branches) {
             Map<LocalDate, long[]> sales = byBranch.getOrDefault(b, Map.of());
             long s7 = 0;
@@ -300,8 +313,12 @@ class DashboardService {
             boolean cost = sold && principal.may(PROFIT_READ, b);
             Position p = principal.may(STOCK_READ, b) ? positions.get(b) : null;
             boolean inRange = range != null && sold;
+            Branches.Branch place = named.get(b);
             shops.add(new Shop(
                     b,
+                    place == null ? null : place.name(),
+                    place == null ? null : place.code(),
+                    place != null && !place.active(),
                     sold ? t[0] : null,
                     sold && range == null ? s7 : null,
                     sold && range == null ? s30 : null,

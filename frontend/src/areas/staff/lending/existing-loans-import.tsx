@@ -84,6 +84,7 @@ export function ExistingLoansImport({ api = existingLoans, helperApi = setupHelp
   });
   // toast-exempt: waits for approval: every recorded loan waits for approval, and the Success note on this screen says so
   const commit = useMutation({
+    meta: { what: 'The list of existing loans' },
     mutationFn: () => api.importCsv(text, false, branchId ?? undefined),
     onSuccess: (result) => {
       setDone(result);

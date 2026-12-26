@@ -40,7 +40,7 @@ import { changeDue, readReceived, receivedFor, receivedProblem, takesCash } from
 import { LinesTitle } from './entry-lines';
 import { ScanBar } from './scan';
 import { PACK_UNUSABLE, plusOne, scanInto, touchedLine } from './barcode-state';
-import { ScreenToast, addedMessage, useToast } from './toast';
+import { ScreenToast, addedMessage, useSayDone, useToast } from './toast';
 import { NewItemHere, type AddedItem } from './new-item-here';
 import { ActionBar, ActionWords, Answers } from '../../../app/ui/ActionBar';
 import { showDate } from './maths';
@@ -319,8 +319,9 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
   // sale kept on the phone; it is cleared on every save, kept or sent, so it never goes with the next sale.
   const [receipt, setReceipt] = useState<File | null>(null);
   const [photoRefused, setPhotoRefused] = useState(false);
+  const sayPhoto = useSayDone();
   const save = useMutation({
-    meta: { success: (r: { sale: Sale } | { kept: OutboxItem }) => (r && 'kept' in r ? 'Sale saved on this phone' : r?.sale?.total_minor !== undefined ? `Sale of ${money(r.sale.total_minor)} saved` : 'Sale saved') },
+    meta: { success: (r: { sale: Sale } | { kept: OutboxItem }) => (r && 'kept' in r ? 'Sale saved on this phone' : r?.sale?.total_minor !== undefined ? `Sale of ${money(r.sale.total_minor)} saved` : 'Sale saved'), what: () => `The sale of ${money(draftTotal(shown.lines))}`, key },
     mutationFn: async ({ body, at, pricesAt }: { body: SaleRequest; at: string; pricesAt?: string }): Promise<{ sale: Sale } | { kept: OutboxItem }> => {
       if (!offline || !mayKeepOnPhone({ body })) return { sale: await retail.createSale(body, key) };
       // Priced online from the items as they were read (`pricesAt`), never from Save's time or the copy on the phone; absent
@@ -361,7 +362,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
     },
     onSuccess: (done) => {
       setReceipt(null);
-      if (!('kept' in done)) sendReceiptPhotoAfter('sale', done.sale.id, receipt);
+      if (!('kept' in done)) sendReceiptPhotoAfter('sale', done.sale.id, receipt, sayPhoto);
       if ('kept' in done) {
         // The sale goes to the server from the outbox: its confirmed warnings are recorded and forgotten, as for a sent sale.
         entry.saved();
@@ -391,7 +392,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
       setDraft((d) => ({ ...d, customerId: c.id ?? '', newBuyerName: '', newBuyerContact: '' }));
       setAddingBuyer(false);
     },
-    meta: { success: (c: { name?: string }) => (c?.name ? `Customer ${c.name} added` : 'Customer added') },
+    meta: { success: (c: { name?: string }) => (c?.name ? `Customer ${c.name} added` : 'Customer added'), what: `The new customer ${draft.newBuyerName.trim()}` },
   });
   const update = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
   const setLine = (i: number, patch: { qty?: string; price?: string; typed?: boolean; reason?: string }) =>
@@ -714,7 +715,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
   const lost = locked && !save.isPending && !(save.error instanceof RetailError);
   // success-screen: the queued notice, the provisional receipt headed Sale saved on this phone through onQueued
   const keep = useMutation({
-    meta: { success: 'Sale saved on this phone' },
+    meta: { success: 'Sale saved on this phone', what: 'The sale kept on this phone', key },
     mutationFn: async () => {
       if (!offline) throw new Error('Offline sales are not available');
       const item = offlineSale({
@@ -1142,7 +1143,7 @@ function HeldCountTick({ held, commit, onCommitted, onFailed, onCancel }: {
 }) {
   const [ok, setOk] = useState(false);
   // Its own press: another item's count on its way never makes this one look busy or idle.
-  const sending = useMutation({ mutationFn: () => commit(held), onSuccess: () => onCommitted(held), onError: (e) => onFailed(held, e) });
+  const sending = useMutation({ meta: { what: `The count of ${held.product.description ?? 'the item'}` }, mutationFn: () => commit(held), onSuccess: () => onCommitted(held), onError: (e) => onFailed(held, e) });
   const busy = sending.isPending;
   const wordsId = useId();
   const name = held.product.description ?? 'this item';

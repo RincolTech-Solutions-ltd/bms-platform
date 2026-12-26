@@ -45,7 +45,7 @@ function ReceiveForm({ transfer }: { transfer: InFlightTransfer }) {
   const save = useMutation({
     mutationFn: () => retail.receiveTransfer(transfer.id ?? '', buildReceive(lines, arrived), idempotencyKey.current),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['retail'] }),
-    meta: { success: `Stock from ${label(transfer.from_branch_id)} received at ${label(transfer.to_branch_id)}, ${lines.length} ${lines.length === 1 ? 'item' : 'items'}` },
+    meta: { success: `Stock from ${label(transfer.from_branch_id)} received at ${label(transfer.to_branch_id)}, ${lines.length} ${lines.length === 1 ? 'item' : 'items'}`, what: `The stock received from ${label(transfer.from_branch_id)} at ${label(transfer.to_branch_id)}`, key: () => idempotencyKey.current },
   });
   const id = transfer.id ?? '';
   return (
@@ -84,7 +84,7 @@ function TakeBackForm({ transfer }: { transfer: InFlightTransfer }) {
   const take = useMutation({
     mutationFn: () => retail.cancelTransfer(transfer.id ?? '', reason.trim(), idempotencyKey.current),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['retail'] }),
-    meta: { success: `Stock on its way to ${label(transfer.to_branch_id)} taken back to ${label(transfer.from_branch_id)}, ${n} ${n === 1 ? 'item' : 'items'}` },
+    meta: { success: `Stock on its way to ${label(transfer.to_branch_id)} taken back to ${label(transfer.from_branch_id)}, ${n} ${n === 1 ? 'item' : 'items'}`, what: `The taking back of the stock on its way to ${label(transfer.to_branch_id)}`, key: () => idempotencyKey.current },
   });
   const id = transfer.id ?? '';
   return (

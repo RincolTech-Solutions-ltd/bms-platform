@@ -183,6 +183,18 @@ describe('what was read for one person is dropped before the next (issue #1393)'
     off();
   });
 
+  it('drops it at a sign-out on purpose, at once, and nothing more when the next person signs in', () => {
+    setAccessToken(tokenOf('person-a'));
+    const drop = vi.fn();
+    const off = onPersonLeft(drop);
+    signedOutOnPurpose();
+    expect(drop).toHaveBeenCalledTimes(1);
+    setAccessToken(null);
+    setAccessToken(tokenOf('person-b'));
+    expect(drop).toHaveBeenCalledTimes(1);
+    off();
+  });
+
   it('drops the saved profile\'s figures, shown with no network, when somebody else signs in', () => {
     signedOutOnPurpose();
     const drop = vi.fn();

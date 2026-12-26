@@ -14,6 +14,7 @@ import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { useEffect, useRef, useState } from 'react';
 import { businessToday, retail, type Purchase, type PurchasesSummary } from '../../../api/retail';
 import { useStaff } from '../context';
+import { UnsureEntry } from './clear-form';
 import { usePersistedDraft } from './idempotency';
 import { showDate } from './maths';
 import { holdsAt, PURCHASE_CREATE } from './permissions';
@@ -30,6 +31,7 @@ import { WORDS } from '../../../app/glossary';
 import { ReportToolsSlot } from '../../../app/ui/PeriodPicker';
 import { ExportButton } from '../../../app/ui/ExportButton';
 import { Hint } from '../../../app/ui/Hint';
+import { useNavigateHere } from '../../../app/ui/still-here';
 
 // Past restocks (issue #351, ADR-044): every restock, newest first, a voided one marked and never deleted. A restock entered with a
 // wrong quantity, price, unit or supplier is corrected here: "Correct this restock" voids it (the stock, the books and the prices go
@@ -47,7 +49,7 @@ function branchesOf(purchase: Purchase): string[] {
 export function CorrectPanel({ purchase, onDone, onCancel }: { purchase: Purchase; onDone: (message: string | null) => void; onCancel: () => void }) {
   const { me } = useStaff();
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
+  const navigate = useNavigateHere();
   const id = purchase.id ?? '';
   const { key, draft, setDraft, discard } = usePersistedDraft<{ reason: string }>(`restock-void:${me.user_id ?? ''}:${id}`, { reason: '' });
   const ready = voidReasonOf(draft.reason);
@@ -66,7 +68,7 @@ export function CorrectPanel({ purchase, onDone, onCancel }: { purchase: Purchas
       if (alreadyVoided(error)) onDone(`Purchase ${purchase.purchase_no ?? ''} was voided already.`);
     },
     onSettled: () => { sending.current = false; },
-    meta: { success: () => (purchase.purchase_no ? `Purchase ${purchase.purchase_no} voided` : 'Purchase voided') },
+    meta: { success: () => (purchase.purchase_no ? `Purchase ${purchase.purchase_no} voided` : 'Purchase voided'), what: `The void of ${purchase.purchase_no ? `purchase ${purchase.purchase_no}` : 'the purchase'}`, key },
   });
   const press = (again: boolean) => {
     if (!ready || sending.current) return;
@@ -82,6 +84,7 @@ export function CorrectPanel({ purchase, onDone, onCancel }: { purchase: Purchas
       <label htmlFor={`void-${id}`}>Why is it being corrected? (at least {MIN_VOID_REASON} characters)</label>
       <input id={`void-${id}`} value={draft.reason} maxLength={300} onChange={(e) => setDraft({ reason: e.target.value })} autoComplete="off" />
       <Problem error={send.error} />
+      <UnsureEntry save={send} formKey={key} onClear={() => { discard(); send.reset(); }} />
       <p className="cluster">
         <BusyButton type="submit" className="rt-primary" busy={send.isPending && send.variables === true} disabled={ready === null || send.isPending}>Void and enter it again</BusyButton>
         <BusyButton type="button" busy={send.isPending && send.variables === false} disabled={ready === null || send.isPending} onClick={() => press(false)}>Void only</BusyButton>

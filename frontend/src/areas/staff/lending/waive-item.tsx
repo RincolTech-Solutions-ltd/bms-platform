@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { lending, type Loan, type LoanScheduleRow } from '../../../api/lending';
+import { keepSent, sentAs } from '../../../api/sent-keys';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { Field, FieldsNeededNote, focusFirstMissing } from '../../../app/ui/Field';
 import { KeyFigure, KeyFigureRow } from '../../../app/ui/KeyFigure';
@@ -8,6 +9,7 @@ import { showDate } from '../../../app/ui/PeriodPicker';
 import { Segmented } from '../../../app/ui/Segmented';
 import { Sheet } from '../../../app/ui/Sheet';
 import { useStaff } from '../context';
+import { UnsureEntry } from '../retail/clear-form';
 import { usePersistedDraft } from '../retail/idempotency';
 import { Problem } from '../retail/ui';
 import { currencyOf, money } from './loan-state';
@@ -23,6 +25,8 @@ import { Amounts } from '../../../components/Amounts';
 
 const WHAT: Record<WaiveComponent, string> = { interest: 'Interest', fee: 'Fees' };
 
+interface Waiver { component: WaiveComponent; amount_minor: number; reason: string }
+
 export function WaiveItemSheet({ loan, row, memberName, onClose }: {
   loan: Loan;
   row: LoanScheduleRow;
@@ -36,16 +40,22 @@ export function WaiveItemSheet({ loan, row, memberName, onClose }: {
   const form = useRef<HTMLDivElement>(null);
   const [reviewing, setReviewing] = useState(false);
   const [pressed, setPressed] = useState(false);
-  const { key, draft, setDraft, finish } = usePersistedDraft<WaiveDraft>(`lending-waive:${me.user_id ?? ''}:${loanId}:${row.no ?? ''}`, {
+  const { key, draft, setDraft, finish, discard } = usePersistedDraft<WaiveDraft>(`lending-waive:${me.user_id ?? ''}:${loanId}:${row.no ?? ''}`, {
     component: (row.interest_outstanding_minor ?? 0) > 0 ? 'interest' : 'fee',
     amount: '',
     reason: '',
   });
-  const step = waiveStep(draft, row, c);
+  // Sent and maybe recorded (issue #1576): what is still due may be less by this very waiver, so the same waiver goes again as it was sent.
+  const again = sentAs<Waiver>(key, draft);
+  const checked = waiveStep(draft, row, c);
+  const step = again ? { ...checked, amountMinor: again.amount_minor, amountProblem: null, reasonProblem: null, ready: true } : checked;
   // success-screen: the Waived screen replaces the form in the sheet; one sent for approval raises no toast
   const save = useMutation({
-    meta: { success: (r: { executed?: boolean }) => (r?.executed ? `Waived on item ${row.no ?? ''}`.trim() : null) },
-    mutationFn: (sent: { component: WaiveComponent; amount_minor: number; reason: string }) => lending.waiveItem(loanId, row.no ?? 0, sent, key),
+    meta: { success: (r: { executed?: boolean }) => (r?.executed ? `Waived on item ${row.no ?? ''}`.trim() : null), what: `The waiver on ${loan.loan_no ? `loan ${loan.loan_no}` : 'the loan'}`, key },
+    mutationFn: (sent: Waiver) => {
+      keepSent(key, draft, sent);
+      return lending.waiveItem(loanId, row.no ?? 0, sent, key);
+    },
     onSuccess: () => {
       finish();
       void queryClient.invalidateQueries({ queryKey: ['lending', 'loan', loanId] });
@@ -72,6 +82,8 @@ export function WaiveItemSheet({ loan, row, memberName, onClose }: {
     );
   }
 
+  const unsure = <UnsureEntry save={save} formKey={key} onClear={() => { discard(); save.reset(); setReviewing(false); setPressed(false); }} />;
+
   if (reviewing && step.ready) {
     return (
       <Sheet
@@ -83,7 +95,7 @@ export function WaiveItemSheet({ loan, row, memberName, onClose }: {
             <button type="button" onClick={() => setReviewing(false)}>
               Change it
             </button>
-            <BusyButton key="send" busy={save.isPending} type="button" className="rt-primary" onClick={() => save.mutate({ component: draft.component, amount_minor: step.amountMinor ?? 0, reason: draft.reason.trim() })}>
+            <BusyButton key="send" busy={save.isPending} type="button" className="rt-primary" onClick={() => save.mutate(again ?? { component: draft.component, amount_minor: step.amountMinor ?? 0, reason: draft.reason.trim() })}>
               <span>Send waiver of <Amounts>{money(step.amountMinor ?? 0, c)}</Amounts></span>
             </BusyButton>
           </>
@@ -91,7 +103,7 @@ export function WaiveItemSheet({ loan, row, memberName, onClose }: {
       >
         <KeyFigure label={`${WHAT[draft.component]} to waive`} covers="one record" value={money(step.amountMinor ?? 0, c)}>
           <KeyFigureRow label="Still due now" value={money(step.dueMinor, c)} />
-          <KeyFigureRow label="Still due after" value={money(step.dueMinor - (step.amountMinor ?? 0), c)} />
+          {!again && <KeyFigureRow label="Still due after" value={money(step.dueMinor - (step.amountMinor ?? 0), c)} />}
         </KeyFigure>
         <dl className="ln-facts ln-review" aria-label="The waiver">
           <dt>Borrower</dt>
@@ -113,6 +125,7 @@ export function WaiveItemSheet({ loan, row, memberName, onClose }: {
             : 'Someone with the accountant\'s permission approves it before anything changes. The amount is never income.'}
         </p>
         <Problem error={save.error} />
+        {unsure}
       </Sheet>
     );
   }
@@ -137,6 +150,7 @@ export function WaiveItemSheet({ loan, row, memberName, onClose }: {
     >
       <div ref={form} className="ln-waive">
         <FieldsNeededNote />
+        {unsure}
         <p className="ln-muted">
           {borrower}, loan {loan.loan_no}, item {row.no} due {showDate(row.due_date)}. Principal is never waived: a loan that will
           not be repaid is written off.

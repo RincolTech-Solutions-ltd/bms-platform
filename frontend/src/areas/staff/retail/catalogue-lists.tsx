@@ -179,6 +179,7 @@ function NamedList({ noun, plural, list, create, update, withPrefix = false, sec
     : ofUnitId === '' ? 'Add a single unit first, such as piece, for this package to hold.'
       : usualSizeProblem(usual.size, { name: name.trim() }, singles.find((u) => u.id === ofUnitId) as Unit | undefined);
   const add = useMutation({
+    meta: { what: `The new entry ${name.trim()}` },
     mutationFn: () => create(name.trim(), givesSize ? { size: usual.size.trim(), of_unit_id: ofUnitId, purpose: usual.purpose } : undefined),
     onSuccess: (row) => {
       close();
@@ -191,6 +192,7 @@ function NamedList({ noun, plural, list, create, update, withPrefix = false, sec
     },
   });
   const change = useMutation({
+    meta: { what: 'The change to the list' },
     mutationFn: (v: { id: string; version: number | undefined; body: { name?: string; active?: boolean }; text: (row: Named) => string }) => update(v.id, requireVersion(v.version), v.body).then((row) => ({ row, text: v.text })),
     onMutate: () => setFailure(null),
     onSuccess: ({ row, text }) => done(text(row)),

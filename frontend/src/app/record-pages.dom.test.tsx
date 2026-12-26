@@ -15,6 +15,7 @@ import { lending } from '../api/lending';
 import { RetailError, retail } from '../api/retail';
 import { createMockRetail, mockMe } from '../api/retail-mock';
 import { savings } from '../api/savings';
+import { markSent } from '../api/sent-keys';
 import { Route as ImportsRoute } from '../areas/staff/imports/page';
 import { NewRoute as NewApplicationRoute } from '../areas/staff/lending/application-form';
 import { NewRoute as NewCollateralRoute } from '../areas/staff/lending/collateral-form';
@@ -67,6 +68,14 @@ afterEach(() => {
 });
 
 const open = (path: string, component: RouteComponent | undefined, first: string, more: Partial<Parameters<typeof openRecord>[3]> = {}) => openRecord(path, component, first, { me, branch, ...more });
+
+/** Sent as the app's own client sends it, and never answered: its key may be recorded. */
+const unanswered = (...args: unknown[]) => markSent(String(args.at(-1)), () => Promise.reject(new TypeError('Failed to fetch'))) as never;
+/** Sent, and refused for certain. */
+const refusedFor = (words: string) => async (...args: unknown[]) => {
+  await markSent(String(args.at(-1)), async () => ({ response: { status: 422 }, error: { code: 'validation_failed' } }));
+  throw new RetailError(words, 422, 'validation_failed');
+};
 
 const PAGES = [
   { name: 'loan', path: '/staff/lending/loans/$loanId', at: '/staff/lending/loans/RECORD', route: LoanRoute, button: 'Record repayment', field: /^Amount/, says: 'LN-' },
@@ -144,7 +153,7 @@ describe('a payment to one supplier', () => {
   const at = '/staff/retail/supplier-payments/new?supplier=RECORD';
   const page = (more = {}) => open('/staff/retail/supplier-payments/new', PaymentRoute.options.component, at, more);
   const choose = async (id: string) => {
-    await waitFor(() => expect(chosen()).toBe('a'));
+    await waitFor(() => expect(chosen()).not.toBe(id));
     fireEvent.change(screen.getByLabelText(/^Supplier/), { target: { value: id } });
     await waitFor(() => expect(chosen()).toBe(id));
   };
@@ -154,7 +163,7 @@ describe('a payment to one supplier', () => {
   };
 
   it('chosen by hand and typed again after a lost answer and a reload goes with the same key: one payment', async () => {
-    const pay = vi.spyOn(retail, 'createSupplierPayment').mockRejectedValue(new TypeError('Failed to fetch'));
+    const pay = vi.spyOn(retail, 'createSupplierPayment').mockImplementation(unanswered);
     const { router } = await page();
     fireEvent.change(await amount(), { target: { value: '45000' } });
     await choose('b');
@@ -225,7 +234,7 @@ describe('a payment to one supplier', () => {
   });
 
   it('already sent for one supplier keeps its key there: another one chosen after it is a payment of its own', async () => {
-    const pay = vi.spyOn(retail, 'createSupplierPayment').mockRejectedValue(new TypeError('Failed to fetch'));
+    const pay = vi.spyOn(retail, 'createSupplierPayment').mockImplementation(unanswered);
     const { go, at: to } = await page();
     await waitFor(() => expect(chosen()).toBe('a'));
     fireEvent.change(await amount(), { target: { value: '45000' } });
@@ -248,8 +257,30 @@ describe('a payment to one supplier', () => {
     expect(keys[2]).toBe(keys[0]);
   });
 
+  it('refused for certain goes along to the right supplier, but not once an earlier answer was lost', async () => {
+    const pay = vi.spyOn(retail, 'createSupplierPayment').mockImplementation(refusedFor('Not this supplier.') as never);
+    await page();
+    await waitFor(() => expect(chosen()).toBe('a'));
+    fireEvent.change(await amount(), { target: { value: '45000' } });
+    await save();
+    await screen.findByRole('alert');
+    await choose('b');
+    expect((await amount()).value).toBe('45,000');
+    // Lost, then refused: the refusal says nothing of the first request.
+    pay.mockImplementation(unanswered);
+    await save();
+    await waitFor(() => expect(pay).toHaveBeenCalledTimes(2));
+    await screen.findByRole('alert');
+    pay.mockImplementation(refusedFor('Not this supplier.') as never);
+    await save();
+    await screen.findByText(/Not this supplier/);
+    expect(pay.mock.calls.map(([body]) => [body.supplier_id, body.amount_minor])).toEqual([['a', 45_000], ['b', 45_000], ['b', 45_000]]);
+    await choose('a');
+    expect((await amount()).value).toBe('');
+  });
+
   it('already sent leaves no copy on the form without a supplier either', async () => {
-    vi.spyOn(retail, 'createSupplierPayment').mockRejectedValue(new TypeError('Failed to fetch'));
+    vi.spyOn(retail, 'createSupplierPayment').mockImplementation(unanswered);
     await page();
     await waitFor(() => expect(chosen()).toBe('a'));
     fireEvent.change(await amount(), { target: { value: '45000' } });
@@ -294,7 +325,7 @@ describe('a credit note against one invoice', () => {
   };
 
   it('is not on another invoice, and a save whose answer was lost goes again with its key', async () => {
-    const send = vi.spyOn(retail, 'createSupplierCredit').mockRejectedValue(new TypeError('Failed to fetch'));
+    const send = vi.spyOn(retail, 'createSupplierCredit').mockImplementation(unanswered);
     const { go, at } = await open(path, CreditRoute.options.component, `${path}?bill=RECORD`);
     await fill('45000');
     fireEvent.click(save());
@@ -435,7 +466,7 @@ describe('a repayment of one advance', () => {
     if (value !== undefined) fireEvent.change(await amount(), { target: { value } });
     fireEvent.click(screen.getByRole('button', { name: /^Save repayment/ }));
   };
-  const lost = () => vi.spyOn(retail, 'createRepayment').mockRejectedValue(new TypeError('Failed to fetch'));
+  const lost = () => vi.spyOn(retail, 'createRepayment').mockImplementation(unanswered);
   const sent = (repay: ReturnType<typeof lost>) => repay.mock.calls.map(([id, body]) => [id, body.amount_minor]);
 
   it('whose answer was lost stays with its advance: another one chosen after it has a form and a key of its own', async () => {
@@ -648,7 +679,7 @@ describe('Record payment from a customer', () => {
     const seller = { ...me, module_capabilities: { retail: [] as string[] } } as Me;
     const one = '/staff/retail/credit-sales/pay/a';
     const { go } = await open(path, CustomerPaymentRoute.options.component, `${one}?sale=a1`, { me: seller, browser: true, straight: true });
-    // As a tap in the list and Back do: no link of the app opens this page on a sale.
+    // As a tap in the list and Back do.
     const show = (id: string) => act(() => writeParams({ sale: id }, true));
     expect((await screen.findByTestId('paying-sale')).textContent).toContain('RS-a1');
     fireEvent.change(await amount(), { target: { value: '45000' } });
@@ -669,6 +700,10 @@ describe('Record payment from a customer', () => {
     expect([first?.[0], second?.[0]]).toEqual(['a1', 'a2']);
     expect(second?.[1]).toMatchObject({ amount_minor: 7000 });
     expect(second?.[2]).not.toBe(first?.[2]);
+    // By a link that changes only the sale.
+    await go(`${one}?sale=a2`);
+    await waitFor(() => expect(screen.getByTestId('paying-sale').textContent).toContain('RS-a2'));
+    expect((await amount()).value).toBe('7,000');
     // A sale of this customer is not opened over the next one.
     await go('/staff/retail/credit-sales/pay/b?sale=a1');
     expect(await screen.findByText('Which sale is it for?')).toBeTruthy();

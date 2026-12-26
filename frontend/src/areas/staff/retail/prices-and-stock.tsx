@@ -14,7 +14,7 @@ import { PRICES_AND_STOCK, PRICE_LISTS, canUse, capabilityOn, needsOf } from './
 import { FindBar, NoItem, onlyMatch, useFindTerm } from './phone-find';
 import { ItemLink } from './screen-link';
 import { allBranchesKey } from './stock-elsewhere';
-import { BranchRequired, Gate, NoStockHere, Problem, useBranchView, useIsPhone } from './ui';
+import { BranchRequired, ClosedNotCounted, Gate, NoStockHere, Problem, useBranchView, useIsPhone } from './ui';
 
 // Prices and stock (issue #1384, FR-RET-142): one line per item with the quantity, the buying price and the selling price, and
 // nothing but a search over it. The figures are the stock list's own reads (the same answers and the same keys as My stock with no
@@ -113,7 +113,7 @@ export function PricesAndStockPage() {
             {phone && some && <PhoneHeadings columns={columns} all={all} />}
           </FindBar>
           {branchId !== null && <NoStockHere branchId={branchId} />}
-          {all && some && list.closed > 0 && <p className="hint">{list.closed === 1 ? '1 closed shop with stock is not counted.' : `${list.closed} closed shops with stock are not counted.`}</p>}
+          {all && some && <ClosedNotCounted count={list.closed} />}
           {sell && capabilityOn(me, 'retail', PRICE_LISTS) && <p className="hint">Price list customers may pay another price.</p>}
           {list.first.isPending && (list.first.fetchStatus === 'paused'
             ? <p className="empty-state" role="status">This list is not on this phone yet. It shows when you are online.</p>

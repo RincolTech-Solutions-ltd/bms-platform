@@ -4,7 +4,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { businessToday, retail, type Product, type Transfer } from '../../../api/retail';
 import { branchLabel } from '../../../auth/branch';
 import { useStaff } from '../context';
-import { ClearForm } from './clear-form';
+import { keepSent, sentAs } from '../../../api/sent-keys';
+import { ClearForm, dayNote } from './clear-form';
 import { usePersistedDraft } from './idempotency';
 import { ToStock } from './analytics-ui';
 import { parseQty, showQty } from './maths';
@@ -85,9 +86,13 @@ export function TransferForm({ fromBranchId, onSaved, prefill }: { fromBranchId:
   const reasonsRequired = useChangeReasons();
   const today = useBusinessToday();
   const dated = entryDate(ownersHere, entries.offlineMode ? today : draft.transferDate, draft.dateReason, today, false, reasonsRequired);
-  const body = { ...buildTransfer(fromBranchId, { ...draft, transferDate: dated.sent?.date ?? '' }), ...dateFields(dated, 'transfer_date') };
+  const built = { ...buildTransfer(fromBranchId, { ...draft, transferDate: dated.sent?.date ?? '' }), ...dateFields(dated, 'transfer_date') };
+  // Sent again while it may be recorded, it goes as it first went: after midnight the day would be in it too (issue #1576).
+  const again = sentAs<typeof built>(key, draft);
+  const body = again ?? built;
   // success-screen: Move stock shows the summary of the move in place of the form, and the toast says it too (#824)
   const save = useMutation({
+    onMutate: () => keepSent(key, draft, body),
     mutationFn: () => entries.save(
       {
         kind: 'transfer', body, key, branchId: fromBranchId,
@@ -96,7 +101,7 @@ export function TransferForm({ fromBranchId, onSaved, prefill }: { fromBranchId:
       },
       () => retail.createTransfer(body, key),
     ),
-    meta: { success: (t: Transfer) => (t?.status === 'in_transit' ? `Stock sent to ${label(t.to_branch_id)}` : `Stock moved to ${label(t?.to_branch_id)}`) },
+    meta: { success: (t: Transfer) => (t?.status === 'in_transit' ? `Stock sent to ${label(t.to_branch_id)}` : `Stock moved to ${label(t?.to_branch_id)}`), what: `The move of stock to ${label(draft.toBranchId)}`, key },
     onSuccess: (t) => {
       entry.saved();
       if (isKept(t)) {
@@ -156,7 +161,8 @@ export function TransferForm({ fromBranchId, onSaved, prefill }: { fromBranchId:
       if (p) setDraft((d) => (d.lines.length > 0 ? d : { ...d, lines: [{ product: p, qty: prefill.qty }] }));
     }, () => undefined);
   }, [prefill, draft.lines.length, draft.toBranchId, destinations, fromBranchId, setDraft]);
-  const problem = transferProblem(fromBranchId, draft) ?? (dated.reasonMissing ? 'Say why the date is earlier than today.' : null);
+  // What this very move took is no longer in stock here, so nothing on the phone stops the same move from being sent again.
+  const problem = again ? null : transferProblem(fromBranchId, draft) ?? (dated.reasonMissing ? 'Say why the date is earlier than today.' : null);
   // With the two-step transfer on (ADR-033) the stock leaves now and is counted at the destination once received.
   const sends = capabilityOn(me, 'retail', TRANSFER_RECEIPT);
   // Issue #353: each line against the item's own moves (or its purchases while it has few moves), said before saving, never blocking.
@@ -240,7 +246,7 @@ export function TransferForm({ fromBranchId, onSaved, prefill }: { fromBranchId:
           <input id="transfer-note" maxLength={300} value={draft.note} onChange={(e) => update({ note: e.target.value })} />
         </FoldedRow>
         {(draft.lines.length > 0 || draft.toBranchId !== '') && (
-          <ClearForm row save={save} formKey={key} onClear={() => { discard(); save.reset(); }} />
+          <ClearForm row save={save} formKey={key} note={dayNote(body, draft.transferDate, today, entries.offlineMode, 'transfer_date')} onClear={() => { discard(); save.reset(); }} />
         )}
       </FoldedRows>
 

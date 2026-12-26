@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { createLazyRoute, useNavigate } from '@tanstack/react-router';
+import { createLazyRoute } from '@tanstack/react-router';
 import { importRuns, startImport } from '../../../api/imports';
 import { PageTitle } from '../../../app/ui/PageFrame';
 import { ActionBar } from '../../../app/ui/ActionBar';
@@ -10,6 +10,7 @@ import { ListRow, RowList } from '../../../app/ui/ListRow';
 import { Skeleton } from '../../../app/ui/Skeleton';
 import { useStaff } from '../context';
 import { mayOpen, stateWords, stepLine } from './pipeline';
+import { useNavigateHere } from '../../../app/ui/still-here';
 
 // Business set-up > Bring in your data (issue #141, spec sections 2 and 11): the business's imports, newest first, each with the
 // step it stands on. The one main action starts a new import. Run by the person Rincol Tech signs in with, holder of
@@ -20,11 +21,11 @@ export const RUNS_KEY = ['import-runs'] as const;
 export function ImportRuns() {
   const { me } = useStaff();
   const allowed = mayOpen(me, '/staff/setup/imports/runs');
-  const navigate = useNavigate();
+  const navigate = useNavigateHere();
   const queryClient = useQueryClient();
   const runs = useQuery({ queryKey: RUNS_KEY, queryFn: importRuns, enabled: allowed });
   const start = useMutation({
-    meta: { success: 'New import started' },
+    meta: { success: 'New import started', what: 'The new import' },
     mutationFn: startImport,
     onSuccess: async (run) => {
       await queryClient.invalidateQueries({ queryKey: RUNS_KEY });

@@ -1,10 +1,14 @@
 import { MutationCache, useQueryClient } from '@tanstack/react-query';
-import { createContext, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { createContext, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { icons } from '../../../components/icons';
 import { announceToSheet } from '../../../app/ui/announce';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { APP_UPDATING, APP_UPDATING_CHECK, APP_UPDATING_MAYBE_SAVED } from '../../../api/retail-errors';
+import { keyMayBeRecorded, refusedStatus } from '../../../api/sent-keys';
+import { onPersonLeft } from '../../../auth/session';
 import { isKept, keptWords } from '../../../offline/entries';
+import { isStale } from '../../../app/ui/edit-form';
 
 // A toast (the .toast class of app/ui/feedback.css, docs/ui-rules.md rule 15): a dark neutral pill at the bottom with a leading
 // icon for its kind, raised on top of the on-screen success message and gone after four seconds: six from 29 Oct 2026 for slow
@@ -104,7 +108,7 @@ function useClearOfField(pill: RefObject<HTMLElement>): boolean {
   return top;
 }
 
-export function Toast({ message, tone, silent = false, action }: { message: string; tone: ToastTone; silent?: boolean; action?: ToastAction }) {
+export function Toast({ message, tone, silent = false, action, more }: { message: string; tone: ToastTone; silent?: boolean; action?: ToastAction; /** Muted words after the message, such as how many more there are. */ more?: string }) {
   const announce = silent ? { 'aria-hidden': true } : tone === 'error' ? { role: 'alert', 'aria-live': 'assertive' as const } : { role: 'status', 'aria-live': 'polite' as const };
   const pill = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
@@ -115,6 +119,7 @@ export function Toast({ message, tone, silent = false, action }: { message: stri
     <p ref={pill} {...announce} className={`toast toast-${tone}${top ? ' toast-top' : ''}`}>
       <span className="toast-icon">{TONE_ICON[tone]}</span>
       <span>{message}</span>
+      {more && <span className="toast-more">{more}</span>}
       {action && (
         // Undo writes, so it is a BusyButton (design system rule 6): busy, and said Working, while its request runs.
         <BusyButton type="button" className="toast-action" busy={action.busy ?? false} onClick={action.run}>
@@ -185,9 +190,19 @@ export type DoneWords = string | ((data: never, variables: never) => string | nu
 /** How to take a write back: a function of the result and what was sent that returns the request that undoes it, or null. */
 export type DoneUndo = (data: never, variables: never) => (() => Promise<unknown>) | null;
 
+/**
+ * What a write is about, naming its record, such as 'The payment to Test Supplier 01' (issue #1568): the subject of "was not saved", said in
+ * the app's toast when the write fails after its form left the screen, since nothing there can show the error any more.
+ */
+export type WriteOf = string | ((variables: never) => string);
+
 declare module '@tanstack/react-query' {
   interface Register {
-    mutationMeta: { success?: DoneWords; undo?: DoneUndo };
+    /**
+     * `key`: the write's Idempotency-Key, so an answer that was lost before a refusal is not called a refusal. `doneCode`: the refusal that
+     * says this very write went through already, so nothing failed. All are read once, as the write is sent.
+     */
+    mutationMeta: { success?: DoneWords; undo?: DoneUndo; what?: WriteOf; key?: WriteOf; doneCode?: string };
   }
 }
 
@@ -195,25 +210,111 @@ type Done = { message: string; undo?: () => Promise<unknown> };
 
 const doneListeners = new Set<(done: Done) => void>();
 
-/** Says in the app's DoneToast that a write worked, with Undo when `undo` is given. */
+/** Counts the people who left this phone: what one of them sent is never told to the next. */
+let person = 0;
+
+/**
+ * The failures of writes whose form had left the screen (issue #1568). They are kept apart from the toasts: another notice never hides
+ * one, and each stays until the person closes it, or leaves the phone.
+ */
+let late: readonly { id: number; message: string }[] = [];
+let lateId = 0;
+const lateListeners = new Set<() => void>();
+function setLate(next: typeof late): void {
+  late = next;
+  lateListeners.forEach((hear) => hear());
+}
+const onLate = (hear: () => void) => {
+  lateListeners.add(hear);
+  return () => void lateListeners.delete(hear);
+};
+onPersonLeft(() => {
+  person++;
+  setLate([]);
+});
+
+/** Says in the app's DoneToast that a write worked, with Undo when `undo` is given. After an answer, use {@link useSayDone}: it knows who sent it. */
 export function sayDone(message: string, undo?: () => Promise<unknown>): void {
   doneListeners.forEach((hear) => hear({ message, undo }));
+}
+
+/** `sayDone` for an answer still to come, taken as the request is sent: it says nothing once that person has left this phone. */
+export function doneTeller(): typeof sayDone {
+  const by = person;
+  return (message, undo) => {
+    if (by === person) sayDone(message, undo);
+  };
+}
+
+/** `sayDone` for a form that saves by hand: it says nothing once the person who had the form open has left this phone. */
+export function useSayDone(): typeof sayDone {
+  // Taken as the form opens: a form still drawn while its person signs out is drawn again, but stays theirs.
+  const [say] = useState(doneTeller);
+  return say;
+}
+
+/** The server's own refusal: nothing was saved. Anything else (no answer, a 5xx, the app updating, a key still being worked on) may have been. */
+function refused(error: unknown): boolean {
+  const { status, code } = (error ?? {}) as { status?: unknown; code?: unknown };
+  if (code === 'needs_new_code') return true;
+  if (error instanceof Error && [APP_UPDATING, APP_UPDATING_MAYBE_SAVED, APP_UPDATING_CHECK].includes(error.message)) return false;
+  return typeof status === 'number' && refusedStatus(status, typeof code === 'string' ? code : undefined);
+}
+
+/**
+ * "The payment to Test Supplier 01 was not saved." and why, or, when the answer was lost, that it is not known. A refusal speaks for its own
+ * request alone: with an earlier one under the same `key` still unanswered, the write may be there.
+ */
+export function notSavedWords(what: string, error: unknown, key?: string): string {
+  if ((key !== undefined && keyMayBeRecorded(key)) || (!isStale(error) && !refused(error))) return `${what} may not be saved: the answer was lost. Check before you save it again.`;
+  if (isStale(error)) return `${what} was not saved. Someone else changed it at the same time.`;
+  return `${what} was not saved. ${error instanceof Error ? error.message : ''}`.trim();
+}
+
+/**
+ * For a write that is not a mutation (a hand-rolled try and catch), called as it is sent: the answer says in the app's own notice that it
+ * failed. The form calls it only once the person has left it (`useStillHere`); before that it shows the error itself.
+ */
+export function failureTeller(): (message: string) => void {
+  const sentBy = person;
+  return (message) => {
+    if (sentBy === person) setLate([...late.filter((l) => l.message !== message), { id: ++lateId, message }]);
+  };
 }
 
 /**
  * The query client's mutation cache: a mutation that succeeds says its `meta.success` in the app's DoneToast. The words are
  * built inside a try, because this runs inside the mutation: a throw here would turn a write the server took into an error.
+ * One that fails when no form shows it any more, or while the person is on the way to another page (`leaving`), says its `meta.what` in a
+ * notice that stays (issue #1568); with its form on the screen, the form says it. The words are taken as the write is sent: the form it came
+ * from may be filled in for something else by the time the answer is here.
  */
-export function doneToasts(onError?: (error: unknown) => void): MutationCache {
-  return new MutationCache({
-    onError: (error) => {
+export function doneToasts(onError?: (error: unknown) => void, leaving: () => boolean = () => false): MutationCache {
+  // How many forms on the screen show each write, and what to say to the person who sent it.
+  const shownBy = new WeakMap<object, number>();
+  const sent = new WeakMap<object, { by: number; what?: string; key?: string; tell: (message: string) => void }>();
+  const wordsOf = (words: WriteOf | undefined, variables: unknown): string | undefined => {
+    try {
+      return typeof words === 'function' ? (words as (v: unknown) => string)(variables) : words;
+    } catch {
+      return undefined; // Its words could not be built; the write goes all the same.
+    }
+  };
+  const cache = new MutationCache({
+    onError: (error, _variables, _context, mutation) => {
       try {
         onError?.(error);
       } catch {
         // Only a follow-up of a refusal already shown; never a second error.
       }
+      const { what, key, tell } = sent.get(mutation) ?? {};
+      if (what === undefined || ((shownBy.get(mutation) ?? 0) > 0 && !leaving())) return;
+      const { doneCode } = mutation.meta ?? {};
+      if (doneCode !== undefined && (error as { code?: unknown } | null)?.code === doneCode) return;
+      tell?.(notSavedWords(what, error, key));
     },
     onSuccess: (data, variables, _context, mutation) => {
+      if ((sent.get(mutation)?.by ?? person) !== person) return;
       const { success, undo } = mutation.meta ?? {};
       // Issue #812: an entry kept on the phone says so, never the words of one the server took.
       if (isKept(data)) {
@@ -229,6 +330,14 @@ export function doneToasts(onError?: (error: unknown) => void): MutationCache {
       }
     },
   });
+  cache.subscribe((event) => {
+    if (event.type === 'updated' && event.action.type === 'pending') {
+      const { meta, state } = event.mutation;
+      sent.set(event.mutation, { by: person, what: wordsOf(meta?.what, state.variables), key: wordsOf(meta?.key, state.variables), tell: failureTeller() });
+    } else if (event.type === 'observerAdded') shownBy.set(event.mutation, (shownBy.get(event.mutation) ?? 0) + 1);
+    else if (event.type === 'observerRemoved') shownBy.set(event.mutation, (shownBy.get(event.mutation) ?? 0) - 1);
+  });
+  return cache;
 }
 
 /** Where the toast goes: into an open modal dialog (else it sits under its backdrop), else the layout beside the side menu. */
@@ -242,10 +351,17 @@ function toastHome(): Element {
   return document.querySelector('.nav-layout') ?? document.body;
 }
 
-/** The app's one success toast for the writes that name their words in `meta.success` or call `sayDone`. */
+/**
+ * The app's one toast for the writes that name their words in `meta.success` or call `sayDone`, and above the page the
+ * writes that failed after their form left the screen: each stays until it is closed, whatever else is said meanwhile, the newest shown with how many more there are.
+ */
 export function DoneToast() {
   const client = useQueryClient();
   const { show, toast } = useToast();
+  const failed = useSyncExternalStore(onLate, () => late);
+  // One at a time, the newest first: several would cover the form on a phone with the keyboard open. Close shows the one before it.
+  const newest = failed.at(-1);
+  const shows = toast !== null || newest !== undefined;
   useEffect(() => {
     const hear = ({ message, undo }: Done) => {
       let pressed = false;
@@ -272,14 +388,25 @@ export function DoneToast() {
   // same render that raises the toast, and would take the toast away with it (review of #685).
   const [home, setHome] = useState<Element>(() => toastHome());
   useEffect(() => {
-    if (!toast) return;
+    if (!shows) return;
     const look = () => setHome((was) => (toastHome() === was ? was : toastHome()));
     look();
     const watch = new MutationObserver(look);
     watch.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['open'] });
     return () => watch.disconnect();
-  }, [toast]);
-  return toast ? createPortal(toast, home.isConnected ? home : toastHome()) : null;
+  }, [shows]);
+  if (!shows) return null;
+  return createPortal(
+    <>
+      {toast}
+      {newest && (
+        <div className="toast-late">
+          <Toast key={newest.id} message={newest.message} tone="error" more={failed.length > 1 ? `${failed.length - 1} more` : undefined} action={{ label: 'Close', run: () => setLate(late.filter((l) => l.id !== newest.id)) }} />
+        </div>
+      )}
+    </>,
+    home.isConnected ? home : toastHome(),
+  );
 }
 
 /** What the toast says when an item goes on a form's lines (issue #498): the quantity it now has, or that one is still to type. */

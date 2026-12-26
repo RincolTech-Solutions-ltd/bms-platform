@@ -16,7 +16,7 @@ import { qtyWords } from './units-state';
 import { BranchLink, ScreenLink } from './screen-link';
 import { CategoryPicker } from './category-picker';
 import { ScreenToast } from './toast';
-import { Gate, Problem, money, useProfitAccess, useToast, reloadIfStale } from './ui';
+import { ClosedNotCounted, Gate, Problem, money, useProfitAccess, useToast, reloadIfStale } from './ui';
 import { WORDS } from '../../../app/glossary';
 import { Hint } from '../../../app/ui/Hint';
 import { Amounts } from '../../../components/Amounts';
@@ -129,8 +129,9 @@ export function StockOf({ family }: { family: Family }) {
   return (
     <>
       <p>In all: <strong>{qtyWords(family.stock_on_hand ?? '0', family.unit)}</strong></p>
+      <ClosedNotCounted count={family.closed_branches} />
       {rows.length === 0 ? (
-        <p className="empty-state">No stock of this item yet. Buy stock of it, and each size and colour shows its own count.</p>
+        <p className="empty-state">{family.closed_branches ? 'No open shop has stock of this item.' : 'No stock of this item yet. Buy stock of it, and each size and colour shows its own count.'}</p>
       ) : (
         <ul>
           {rows.map((b) => <li key={b.branch_id}><BranchLink branchId={b.branch_id}>{nameOf(b.branch_id)}</BranchLink>: {showQty(b.qty ?? '0')}</li>)}
@@ -160,6 +161,7 @@ function AddVariants({ family, onDone }: { family: Family; onDone: (text: string
   const preview = usePreview(plan);
   const problem = previewProblem(preview.rows);
   const save = useMutation({
+    meta: { what: `The new sizes and colours of ${family.name ?? 'the item'}` },
     mutationFn: () => retail.addVariants(family.id ?? '', { sizes: splitOptions(sizes), colours: splitOptions(colours), variants: linesOf(preview.rows, profit) }),
     onSuccess: (saved) => {
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
@@ -200,6 +202,7 @@ function RenameFamily({ family, onDone }: { family: Family; onDone: (text: strin
     ...(categoryId !== from.category_id ? { category_id: categoryId } : {}),
   };
   const save = useMutation({
+    meta: { what: `The change to ${family.name ?? 'the item'}` },
     mutationFn: () => edit.save({
       send: (version) => retail.updateFamily(family.id ?? '', version, body), read: () => retail.getFamily(family.id ?? ''), fields: (f) => [f.name, f.category_id],
     }, inWords(body.name !== undefined && `name ${body.name}`, body.category_id !== undefined && `category ${(categories.data ?? []).find((c) => c.id === body.category_id)?.name ?? ''}`)),
@@ -234,6 +237,7 @@ function VariantForm({ product, onSaved, onCancel }: { product: Product; onSaved
   const [code, setCode] = useState(product.code ?? '');
   const [active, setActive] = useState(product.active !== false);
   const save = useMutation({
+    meta: { what: `The change to ${product.description ?? 'the item'}` },
     mutationFn: () => retail.updateProduct(product.id ?? '', product.version ?? 1, { code: code.trim(), active, variant_size: size.trim(), variant_colour: colour.trim() }),
     onSuccess: (saved) => {
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
