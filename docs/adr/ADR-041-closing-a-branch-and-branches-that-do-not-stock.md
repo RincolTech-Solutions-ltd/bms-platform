@@ -112,6 +112,8 @@ for with `include_closed=true`:
 - The Export of Stock value follows the screen: closed branches only while Show closed shops is ticked (`include_closed: yes`),
   each marked (closed). Without them the file is headed All open shops and says how many closed shops with stock it does not
   count.
+- A closed shop keeps its line on the owner dashboard for its sales. The line carries `branch_name`, `branch_code` and `closed`,
+  so the screen names it although `/me` leaves it out.
 - The figures' `covers` say "All open shops" when a closed shop was left out (`Branches.withoutClosed`, then
   `Branches.cover`, as issue #1401 has it).
 

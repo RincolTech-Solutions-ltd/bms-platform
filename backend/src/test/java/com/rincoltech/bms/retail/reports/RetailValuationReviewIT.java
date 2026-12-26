@@ -174,6 +174,9 @@ class RetailValuationReviewIT extends IntegrationTest {
         assertThat(dash.get("today").get("sales_minor").asLong()).isEqualTo(400);
         JsonNode shop = branchOf(dash.get("shops"), t.secondBranch());
         assertThat(shop).as("its line stays for the sale").isNotNull();
+        assertThat(shop.get("branch_name").asString()).isEqualTo("Test Branch Two");
+        assertThat(shop.get("branch_code").asString()).isEqualTo("BR2");
+        assertThat(shop.get("closed").asBoolean()).isTrue();
         assertThat(shop.has("stock_at_cost_minor")).isFalse();
         JsonNode dashAll = dashboard("?include_closed=true");
         assertThat(dashAll.get("stock").get("value_at_cost_minor").asLong()).isEqualTo(1_300);

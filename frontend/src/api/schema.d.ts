@@ -18613,8 +18613,14 @@ export interface components {
             top_salesperson?: components["schemas"]["RetailDashboardLeader"];
         };
         RetailDashboardShop: {
+            /** @description The branch's code (issue #1582) */
+            branch_code?: string;
             /** Format: uuid */
             branch_id?: string;
+            /** @description The branch's name, closed branches included, so a branch the reader's own list leaves out is still named (issue #1582) */
+            branch_name?: string;
+            /** @description True for a closed shop (ADR-041), listed for its sales; its stock is not counted unless asked */
+            closed?: boolean;
             /**
              * Format: int64
              * @description Present only with retail.sale.read in this branch; absent with a range

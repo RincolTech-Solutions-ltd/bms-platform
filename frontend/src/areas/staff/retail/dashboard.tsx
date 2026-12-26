@@ -285,8 +285,6 @@ export function RetailDashboard() {
   const userId = me?.user_id ?? '';
   const [choice, setChoice] = useState<RangeChoice>(() => readRange(userId));
   const { all, branchId } = useBranchView();
-  // A closed shop with sales or losses in the days has a line and is not in me.branches (issue #1582): never an empty name.
-  const nameOf = useReportBranchName(undefined);
   const query = rangeQuery(choice);
   const dashboard = useQuery({
     queryKey: ['retail', 'dashboard', all ? 'all' : branchId, query.period, query.from ?? '', query.to ?? ''],
@@ -295,6 +293,8 @@ export function RetailDashboard() {
     // The figures of the range picked before stay on screen while the next ones load on a slow line.
     placeholderData: (previous) => previous,
   });
+  // A closed shop with sales has a line and is not in me.branches (issue #1582): its name comes from the answer.
+  const nameOf = useReportBranchName(dashboard.data?.shops);
   const pick = (next: RangeChoice) => {
     setChoice(next);
     writeRange(userId, next);

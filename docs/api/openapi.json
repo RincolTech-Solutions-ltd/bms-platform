@@ -16850,9 +16850,21 @@
       },
       "RetailDashboardShop" : {
         "properties" : {
+          "branch_code" : {
+            "description" : "The branch's code (issue #1582)",
+            "type" : "string"
+          },
           "branch_id" : {
             "format" : "uuid",
             "type" : "string"
+          },
+          "branch_name" : {
+            "description" : "The branch's name, closed branches included, so a branch the reader's own list leaves out is still named (issue #1582)",
+            "type" : "string"
+          },
+          "closed" : {
+            "description" : "True for a closed shop (ADR-041), listed for its sales; its stock is not counted unless asked",
+            "type" : "boolean"
           },
           "last30_sales_minor" : {
             "description" : "Present only with retail.sale.read in this branch; absent with a range",
