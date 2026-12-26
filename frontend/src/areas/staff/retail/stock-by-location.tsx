@@ -6,7 +6,10 @@ import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { retail, type LocationBranch, type LocationRow, type StockByLocation } from '../../../api/retail';
 import { branchLabel } from '../../../auth/branch';
 import { EmptyState, SkeletonList } from '../../../components/states';
+import { PLACES, useListBehind, useReadingAgain } from '../../../offline/item-figures';
+import { READING_AGAIN } from './item-lines';
 import { showQty } from './maths';
+import { ReadingRest } from './stock-rows';
 import { qtyWords } from './units-state';
 import { CategoryLabel, ClosedNotCounted, Gate, Problem, money, useIsPhone, useProfitAccess } from './ui';
 import { BranchLink, ItemLink } from './screen-link';
@@ -81,7 +84,7 @@ export function LocationTable({ report }: { report: StockByLocation }) {
                 ...(g.branches.length > 1 ? [<td key={`${g.role}-subtotal`} className="num"><strong>{showQty(subtotalOf(r, g.role))}</strong></td>] : []),
               ])}
               <td className="num">{showQty(r.in_transit_qty ?? '0')}</td>
-              <td className="num"><strong><Qty qty={r.combined_qty ?? '0'} unit={r.unit} negative={r.negative} /></strong></td>
+              <td className="num"><strong><Qty qty={r.combined_qty ?? '0'} unit={r.unit} negative={r.negative} /></strong><Again id={r.product_id} /></td>
               {cost && <td className="num">{r.combined_value_minor !== undefined ? money(r.combined_value_minor) : ''}</td>}
             </tr>
           ))}
@@ -89,6 +92,11 @@ export function LocationTable({ report }: { report: StockByLocation }) {
       </table>
     </div>
   );
+}
+
+/** Under the total of an item just changed, until its new row is here (issue #1603). */
+function Again({ id }: { id?: string }) {
+  return useReadingAgain(PLACES).has(id ?? '') ? <div className="hint">{READING_AGAIN}</div> : null;
 }
 
 /** A phone: a card per product with the combined total and what is on the way, and a button that opens the branches. */
@@ -106,7 +114,7 @@ export function LocationList({ report }: { report: StockByLocation }) {
           <li key={id} className="rt-card">
             <div className="rt-row">
               <span><strong className="target-line"><ItemLink productId={r.product_id}>{r.description}</ItemLink></strong><br /><CategoryLabel category={r.category} /></span>
-              <span className="num"><strong>Combined <Qty qty={r.combined_qty ?? '0'} unit={r.unit} negative={r.negative} /></strong></span>
+              <span className="num"><strong>Combined <Qty qty={r.combined_qty ?? '0'} unit={r.unit} negative={r.negative} /></strong><Again id={r.product_id} /></span>
             </div>
             {groups.map((g) => (
               <div key={g.role} className="rt-row">
@@ -161,11 +169,14 @@ export function StockByLocationPage() {
   const search = useLiveSearch();
   const query = search.term;
   const [negativeOnly, setNegativeOnly] = useState(false);
+  const queryKey = ['retail', 'stock-by-location', query, negativeOnly];
   const report = useQuery({
-    queryKey: ['retail', 'stock-by-location', query, negativeOnly],
+    queryKey,
     queryFn: ({ signal }) => retail.stockByLocation({ query, negativeOnly, signal }),
     placeholderData: keepPreviousData,
   });
+  // The totals are of the whole list, so they wait for it rather than contradict a row just changed (issue #1603).
+  const behind = useListBehind(queryKey, report.isFetching);
   const finding = report.isPlaceholderData || report.isFetching;
   return (
     <Gate screen="stockByLocation" title="Stores and shops">
@@ -182,10 +193,11 @@ export function StockByLocationPage() {
         {report.isPending && <SkeletonList label="Loading stock" />}
         <Problem error={report.error} />
         {report.data && report.data.items?.length === 0 && query && <NoResults term={query} onClear={search.clear} noun="items" />}
+        <ReadingRest queryKey={queryKey} fetching={report.isFetching} />
         <SearchResults fetching={finding}>
           {report.data && (phone ? <LocationList report={report.data} /> : <LocationTable report={report.data} />)}
         </SearchResults>
-        {report.data && canProfit && <LocationTotals report={report.data} />}
+        {report.data && canProfit && !behind && <LocationTotals report={report.data} />}
       </div>
     </Gate>
   );

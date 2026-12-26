@@ -3,12 +3,14 @@ import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef,
 import { api, type Me } from '../api/client';
 import { retail } from '../api/retail';
 import { getAccessToken, refreshFailedOffline, refreshSession, signedInUser, subscribe as onToken } from '../auth/session';
-import { REFRESH_EVERY_MS, refreshCatalogue, withNewItems, type CatalogueSource } from './catalogue';
+import { smallReadsFirst } from '../api/saved-items';
+import { REFRESH_EVERY_MS, refreshCatalogue, withNewItems, withQuantities, type CatalogueSource } from './catalogue';
 import { browserConnectivity, type Connectivity } from './connectivity';
 import { sayDone } from '../areas/staff/retail/toast';
 import { sentWords } from './entries';
 import { formMayHold, isMoneyOwed, waiting, type EntryKind, type NewRecord, type OutboxItem } from './outbox';
-import { followReads, readAgain } from './read-order';
+import { figuresOf } from './item-figures';
+import { followReads, nextStep, readAgain } from './read-order';
 import { accessOf, followConnectivity, forgetInMemory, keepReads, keptUnderOlderForm, rereadUnderNewRights, restore, usable, type ReadKeeper } from './read-cache';
 import { deviceStore, scopeOf, type Catalogue, type OfflineStore } from './store';
 import { SyncEngine, browserTabLock, type SyncDeps, type SyncSnapshot } from './sync-engine';
@@ -221,6 +223,8 @@ export function browserServices(): OfflineServices {
     now: () => new Date(),
     source: {
       products: async (branchId, cursor) => {
+        const first = smallReadsFirst();
+        if (first) await first;
         const { data, error, response } = await api.GET('/api/v1/retail/products', {
           params: { query: { branch_id: branchId, active: true, limit: 200, cursor } },
         });
@@ -335,7 +339,18 @@ export function useOfflineSupport(me: Me | undefined, signedIn: boolean, service
       if (reading.current) return reading.current;
       const run = (async () => {
         try {
-          setCatalogue(await refreshCatalogue(svc.source, current, scope, svc.store, svc.now()));
+          const step = nextStep();
+          const read = () => refreshCatalogue(svc.source, current, scope, svc.store, svc.now());
+          let copy = await read();
+          // Issue #1603: an item saved while the copy was on its way keeps the quantity read since. One not read since is asked for once more.
+          const known = figuresOf(client);
+          const came = Object.entries(copy.products).map(([branch, rows]) => ({ branch, ...(known?.copyCame(step, branch, rows) ?? { newer: [], again: false }) }));
+          if (came.some((b) => b.again)) copy = await read();
+          else if (came.some((b) => b.newer.length > 0)) {
+            copy = came.reduce((c, b) => withQuantities(c, b.branch, b.newer), copy);
+            await svc.store.putCatalogue(scope, copy);
+          }
+          setCatalogue(copy);
           await svc.store.setLastPerson(svc.host, current.user_id ?? null);
         } catch {
           // The last full copy stays; the next refresh tries again.
@@ -347,8 +362,25 @@ export function useOfflineSupport(me: Me | undefined, signedIn: boolean, service
       reading.current = run;
       return run;
     },
-    [svc, scope, lookAtOthers],
+    [svc, scope, lookAtOthers, client],
   );
+
+  // Issue #1603: what a save changed is put in the copy too, as soon as the server has said how many there are.
+  const held = useRef(catalogue);
+  held.current = catalogue;
+  useEffect(() => {
+    if (!svc || !scope) return undefined;
+    return figuresOf(client)?.follow({
+      holds: (id) => Object.entries(held.current?.products ?? {}).flatMap(([branchId, rows]) => rows.filter((p) => p.id === id).map((p) => ({ branchId, code: p.code }))),
+      put: (branchId, row) => {
+        if (!held.current) return;
+        // Kept here at once, so two rows that come together both stay.
+        held.current = withQuantities(held.current, branchId, [row]);
+        setCatalogue(held.current);
+        void svc.store.putCatalogue(scope, held.current).catch(() => undefined);
+      },
+    });
+  }, [svc, scope, client]);
 
   useEffect(() => {
     if (!svc || !scope || !engine) return;
@@ -393,6 +425,7 @@ export function useOfflineSupport(me: Me | undefined, signedIn: boolean, service
     if (!client) return;
     const before = accessBefore.current;
     if (before !== null && before !== access) {
+      figuresOf(client)?.forget();
       // The same page goes on under other rights, or the profile comes or goes (nothing to read again for).
       if (before !== '' && access !== '') rereadUnderNewRights(client, before, access);
       else forgetInMemory(client);

@@ -12,6 +12,9 @@ ADR-153) and wait on two lists, but only the categories were on the allowlist, s
 closed, reopened or updated. A form field whose list was never read on the phone says so itself, with Try again: decision 7's
 one notice is about the page's figures, and the field's line is about that one list.
 
+Amended by issue #1603 (27 Dec 2026, ADR-240): the server's own row of an item just changed is kept too, inside a list already kept, which
+keeps the time it was read whole.
+
 ## Context
 
 A pilot shop used AppSheet before BMS. With AppSheet, offline, the shop still saw past sales, prices and the figures as of the

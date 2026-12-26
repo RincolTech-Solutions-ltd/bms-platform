@@ -11,7 +11,7 @@ import { branchLabel } from '../../../auth/branch';
 import { useCrumbTail } from '../../../components/breadcrumbs';
 import { GroupControls, GroupedBodies, sameUnitQty, useCategoryGroups } from './category-groups';
 import { OpenItem, ShopLines, linesOf, useOpenLines, type PriceLine } from './item-lines';
-import { StockRows, StockTag, isLow, isOut, stockWord, useStockLevels, type Levels, type OnScreen } from './stock-rows';
+import { ReadingRest, StockRows, StockTag, isLow, isOut, stockWord, useStockLevels, type Levels, type OnScreen } from './stock-rows';
 import { lineTotalMinor, milliOf } from './maths';
 import { packsAndPiecesParts, type PackSize } from './units-state';
 import { EmptyState, SkeletonList } from '../../../components/states';
@@ -34,6 +34,7 @@ import { Hint } from '../../../app/ui/Hint';
 import { HelpTip } from '../../../app/ui/HelpTip';
 import { WORDS } from '../../../app/glossary';
 import { ElsewhereNote, allBranchesKey, elsewhereWords, noneHere, shopsOf, useStockElsewhere, type Elsewhere } from './stock-elsewhere';
+import { stockScope, type Scope } from '../../../offline/item-figures';
 import { UnfinishedCounts } from './unfinished-counts';
 import { WaitingCounts } from './stocktake-waiting';
 import { NotSellingList, SuggestedMinimums } from './not-selling';
@@ -85,9 +86,9 @@ type AnyRow = { product_id?: string; qty?: string; total_qty?: string; balances?
 const qtyOf = (r: AnyRow) => r.qty ?? r.total_qty ?? '0';
 
 /** A list as the levels are checked against it: over every shop, what each one holds counts too, for an item can be low in one. */
-function onScreen(data: StockRow[] | AllBranchesStock | undefined, at: number): OnScreen {
+function onScreen(data: StockRow[] | AllBranchesStock | undefined, at: number, scope: Scope): OnScreen {
   const rows: AnyRow[] | undefined = Array.isArray(data) ? data : data?.items;
-  return { at, rows: rows?.map((r) => ({ id: r.product_id ?? '', qty: [qtyOf(r), ...(r.balances ?? []).map((b) => b.qty ?? '0')].join(' ') })) };
+  return { at, scope, rows: rows?.map((r) => ({ id: r.product_id ?? '', qty: [qtyOf(r), ...(r.balances ?? []).map((b) => b.qty ?? '0')].join(' ') })) };
 }
 
 /**
@@ -238,8 +239,9 @@ function Qty({ qty, unit, negative, pack }: { qty: string; unit?: string; negati
 
 /** Low or Out of stock under a quantity of a table; below zero has its own words there. */
 function LevelTag({ line, levels }: { line: Pick<PriceLine, 'id' | 'qty' | 'shops'>; levels: Levels }) {
-  const word = milliOf(line.qty) < 0 ? null : stockWord(line, levels);
-  return word?.tone ? <div><StockTag word={word} /></div> : null;
+  const again = levels.again?.has(line.id) === true;
+  const word = milliOf(line.qty) < 0 && !again ? null : stockWord(line, levels);
+  return word?.tone || again ? <div><StockTag word={word} /></div> : null;
 }
 
 /** Some over every shop, or none, while one shop is below zero: LevelTag says that in full, so the flag is not said twice. */
@@ -356,7 +358,7 @@ function OpenedStock({ sel, filter, all, branchId }: { sel: ListSelection; filte
   const result = branch === null ? many : one;
   // Review of #729: the grouped view says where an item at 0 here is, as the flat list does.
   const elsewhere = useStockElsewhere(branch, one.data, { query: filter.query, categoryId, includeInactive: filter.includeInactive });
-  const screen = useMemo(() => onScreen(result.data, result.dataUpdatedAt), [result.data, result.dataUpdatedAt]);
+  const screen = useMemo(() => onScreen(result.data, result.dataUpdatedAt, stockScope(branch, filter.includeClosed)), [result.data, result.dataUpdatedAt, branch, filter.includeClosed]);
   const { levels } = useStockLevels({ branchId: branch, includeInactive: filter.includeInactive, includeClosed: filter.includeClosed }, screen, result.data !== undefined);
   const key = [branch ?? 'all', filter.query, categoryId, filter.negativeOnly, level ?? ''].join('|');
   return (
@@ -449,15 +451,17 @@ export function StockPage() {
   }, [typed, oneItem, go]);
   // Issue #1512 (ADR-235): the list is read whole, every level, and Low and Out narrow it by the two lists the server answers for them, so a
   // chip answers at once, also with no internet, and its count is of the very rows it shows.
+  const oneKey = ['retail', 'stock', branchId, query, categoryId, negativeOnly, '', showInactive];
   const one = useQuery({
-    queryKey: ['retail', 'stock', branchId, query, categoryId, negativeOnly, '', showInactive],
+    queryKey: oneKey,
     queryFn: ({ signal }) => retail.listStock({ branchId: branchId ?? '', query, categoryId, negativeOnly, includeInactive: showInactive, signal }),
     enabled: !all && branchId !== null && !grouped && !quiet && chipReady,
     // Another filter keeps the last answer until its own comes; another shop never does, or its name would stand over the last shop's lines.
     placeholderData: (last, asked) => (asked?.queryKey[2] === branchId ? last : undefined),
   });
+  const manyKey = allBranchesKey({ query, categoryId, negativeOnly, level: '', includeClosed: showClosed, includeInactive: showInactive });
   const many = useQuery({
-    queryKey: allBranchesKey({ query, categoryId, negativeOnly, level: '', includeClosed: showClosed, includeInactive: showInactive }),
+    queryKey: manyKey,
     queryFn: ({ signal }) => retail.listStockAllBranches({ query, categoryId, negativeOnly, includeClosed: showClosed, includeInactive: showInactive, signal }),
     enabled: all && !grouped && !quiet && chipReady,
     placeholderData: keepPreviousData,
@@ -466,7 +470,7 @@ export function StockPage() {
   const elsewhere = useStockElsewhere(all ? null : branchId, one.data, { query, categoryId, includeInactive: showInactive }, !grouped && chipReady);
   const result = all ? many : one;
   // After the list itself, so the first rows never wait for them.
-  const screen = useMemo(() => onScreen(result.data, result.dataUpdatedAt), [result.data, result.dataUpdatedAt]);
+  const screen = useMemo(() => onScreen(result.data, result.dataUpdatedAt, stockScope(all ? null : branchId, showClosed)), [result.data, result.dataUpdatedAt, all, branchId, showClosed]);
   const { levels, reads } = useStockLevels({ branchId: all ? null : branchId, includeInactive: showInactive, includeClosed: showClosed }, screen, !grouped && !quiet && (all || branchId !== null) && result.data !== undefined);
   const levelRead = level === '' ? undefined : reads[level];
   const finding = result.isPlaceholderData || (result.isFetching && result.fetchStatus !== 'idle');
@@ -692,6 +696,7 @@ export function StockPage() {
       )}
       {!quiet && !grouped && (
       <div data-tour="stock-list">
+      <ReadingRest queryKey={all ? manyKey : oneKey} fetching={result.isFetching} />
       <SearchResults fetching={finding}>
         {!all && oneRows && (phone
           ? <StockLines key={match} first={fromAddress.item} data={oneRows} showCost={canProfit} correctable={correctable} elsewhere={elsewhere} levels={levels} />

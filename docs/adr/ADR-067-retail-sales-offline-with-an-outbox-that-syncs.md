@@ -42,6 +42,9 @@ Amended by issue #844 (5 Nov 2026, the lead's decision 9 on the third review of 
 entry sent online is written to the outbox at save, before its request goes, so an app closed or killed during the 8 second
 wait still has it on the phone. No migration.
 
+Amended by issue #1603 (27 Dec 2026, ADR-240): the quantity of an item a save changed is put in the copy of decision 2 as soon as the server
+has answered it, and a refresh that left before the save never takes it back. The copy's prices still change only together.
+
 ## Context
 
 A shop on a slow or dropped mobile connection could not ring up a sale: the sale screen searched items on the server and

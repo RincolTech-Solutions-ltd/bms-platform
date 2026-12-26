@@ -36,7 +36,8 @@ import { Star } from './purchasing-ui';
 import { ADD_NEEDS_COST, PRICES_AND_PACKS, UNITS, canUse, capabilityOn, holds, holdsAt, mayAddItems, mayAddPacks } from './permissions';
 import { NewItemPackages, UsualLevel, answeredPieces, forSmallest, newPackageRow, packErrorOf, packageAsUnit, oneOf, packsToSend, piecePriceOf, rowPieces, rowProblem, withPackages, type PackageRow, type UsualAnswer } from './new-item-packs';
 import { StockMinimumEditor } from './stock-minimum';
-import { useStockLevels } from './stock-rows';
+import { ReadingRest, useStockLevels } from './stock-rows';
+import { itemsScope } from '../../../offline/item-figures';
 import { ItemElsewhere } from './stock-elsewhere';
 import { UnitPicker } from './unit-picker';
 import { GroupControls, GroupedCards, useCategoryGroups } from './category-groups';
@@ -890,8 +891,9 @@ export function ProductList({ onEdit, onPrice, onAdd, added }: { onEdit: (id: st
   const unknownUnit = unitId !== '' && units.data !== undefined && unitName === undefined;
   const shownUnit = unknownUnit ? '' : unitId;
   const active = activeFilter === 'all' ? undefined : activeFilter === 'active';
+  const pageKey = ['retail', 'catalogue', 'products', query, categoryId, shownUnit, activeFilter, stockAt];
   const page = useInfiniteQuery({
-    queryKey: ['retail', 'catalogue', 'products', query, categoryId, shownUnit, activeFilter, stockAt],
+    queryKey: pageKey,
     queryFn: ({ pageParam, signal }) => retail.listCatalogue({ query, categoryId, unitId: shownUnit, branchId: stockAt, ...(active === undefined ? {} : { active }), ...(pageParam ? { cursor: pageParam } : {}), signal }),
     initialPageParam: '',
     getNextPageParam: (last) => last.next_cursor || undefined,
@@ -909,7 +911,7 @@ export function ProductList({ onEdit, onPrice, onAdd, added }: { onEdit: (id: st
   const columns = { stock: stockAt !== '', price: items.some((p) => p.sell_minor !== undefined) };
   // Which are low or finished, as My stock has them, read after the list and only where a row says its stock.
   // An item switched off is asked for too when the list shows them, or one that is finished would look as if the shop never had it.
-  const screen = useMemo(() => ({ at: page.dataUpdatedAt, rows: page.data?.pages.flatMap((p) => (p.items ?? []).filter((i) => i.qty !== undefined).map((i) => ({ id: i.id ?? '', qty: i.qty ?? '0' }))) }), [page.data, page.dataUpdatedAt]);
+  const screen = useMemo(() => ({ at: page.dataUpdatedAt, scope: itemsScope(stockAt), rows: page.data?.pages.flatMap((p) => (p.items ?? []).filter((i) => i.qty !== undefined).map((i) => ({ id: i.id ?? '', qty: i.qty ?? '0' }))) }), [page.data, page.dataUpdatedAt, stockAt]);
   const { levels } = useStockLevels({ branchId: stockAt, includeInactive: activeFilter !== 'active', includeClosed: false }, screen, phone && stockAt !== '' && page.data !== undefined);
   const canPrice = (me.permissions ?? []).includes(PRICE);
   const g = useCategoryGroups({ screen: 'items', items, categoryOf: (p) => p.category, resetKey: [query, categoryId, shownUnit, activeFilter].join('|'), searching: query !== '', pending: page.isPlaceholderData });
@@ -1021,6 +1023,7 @@ export function ProductList({ onEdit, onPrice, onAdd, added }: { onEdit: (id: st
         ? <p className="empty-state">No items use this unit. Choose Show every unit, or give an item this unit with Change.</p>
         : <p className="empty-state">{phone && mayAddItems(me) ? 'No items found. Add one with Quick add, or choose another category.' : 'No items found. Add one with Add an item, or choose another category.'}</p>)}
       <div data-tour="product-list">
+        <ReadingRest queryKey={pageKey} fetching={page.isFetching} />
         <SearchResults fetching={finding}>
           {phone ? (
             items.length > 0 && <ItemLines items={items} columns={columns} levels={levels} onOpen={onEdit} />
