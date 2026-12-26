@@ -102,7 +102,7 @@ commit time as well.
    a minimum later than it is ignored with a warning at start, so a rollback to an older release with the setting left in
    `.env` does not refuse every app the web container now serves. On a 426 the app covers everything with a full screen, "A new
    version of the app is ready. Updating…" (the update screen of decision 9 since #1594), so nothing more is typed or sent, and loads the new app as #543's "Load the page
-   again" does: it waits up to 45 s for the new worker, then reloads. While it waits it asks a waiting worker to take over
+   again" does: it waits for the new worker (45 s, longer while files are being saved, decision 9), then reloads. While it waits it asks a waiting worker to take over
    (`BMS_TAKE_OVER`) at once, and an installing one as soon as it is installed (#1578); a new worker still not in charge at
    the end of the wait gets the button rather than a reload into the same old app, which the server would refuse again. Offline it says so and updates when the network returns; if it already reloaded within the minute it offers the
    button instead of reloading again.
@@ -222,8 +222,10 @@ commit time as well.
      button, Try again, which goes on with what is saved. A page still there 15 seconds after it was asked to load again counts as that.
    - **Looking never holds the update.** Only the screen looks, with a limit on each look; a look that fails says nothing. `loadFreshApp` waits for no look.
    - **What changed in the wait,** each because the words above would not be true without it. (a) The 45 s limit starts over as long as the
-     screen saw more files saved during it: a reload at that moment cut off a download that was getting there. With nothing saved for 45 s it ends as
-     before. (b) With the browser offline and the new worker not in charge, nothing reloads at the end of the wait; the page says it is offline and
+     screen saw more files saved during it: a reload at that moment cut off a download that was getting there. While the new worker is still
+     saving it also goes on with nothing new to see, since files land only when a whole pack has come: 3 minutes with no new file and 9 minutes in all
+     at most, enough for three packs together at about 23 kbps and for the whole app at about 18 kbps. A file that never answers has no other limit, so
+     the wait must have one. Then the too-old screen offers Try again and the others load the page again, as before; what is saved stays. (b) With the browser offline and the new worker not in charge, nothing reloads at the end of the wait; the page says it is offline and
      goes on when the network is back, on the too-old screen without a second claim of the one reload a minute. (c) The too-old screen also
      looks each ten seconds whether it is still offline, since a server that did not answer for a while brings no online event. (d) The too-old
      screen never loads the page again while a new worker was found and is not in charge, also when its install failed: the wait can now be

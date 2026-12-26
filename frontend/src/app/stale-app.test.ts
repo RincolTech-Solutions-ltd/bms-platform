@@ -238,6 +238,55 @@ describe('loading the fresh app', () => {
     vi.useRealTimers();
   });
 
+  it.each([[true, 'waiting', 0], [false, 'reloaded', 1]] as const)('a worker still saving on a very slow link is waited for, three minutes with no new file and no longer (too old: %s)', async (stayIfOld, end, reloads) => {
+    vi.useFakeTimers();
+    const { reg } = phone();
+    const installing = worker('installing');
+    reg.update = vi.fn(async () => void (reg.installing = installing));
+    const reload = vi.fn();
+    let ended = '';
+    void loadFreshApp(reload, undefined, false, stayIfOld).then((r) => (ended = r));
+    await vi.advanceTimersByTimeAsync(170_000);
+    expect(ended).toBe('');
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(ended).toBe(end);
+    expect(reload).toHaveBeenCalledTimes(reloads);
+    vi.useRealTimers();
+  });
+
+  it('a file every minute from a worker that never ends: the wait is over after nine minutes; one installed late still takes over', async () => {
+    vi.useFakeTimers();
+    let saved = 0;
+    const counted = vi.spyOn(updateProgress, 'savedSoFar').mockImplementation(() => saved);
+    const { reg, takeOver } = phone();
+    const installing = worker('installing');
+    reg.update = vi.fn(async () => void (reg.installing = installing));
+    const reload = vi.fn();
+    let ended = '';
+    void loadFreshApp(reload, undefined, false, true).then((r) => (ended = r));
+    for (let minute = 1; minute <= 8; minute++) {
+      await vi.advanceTimersByTimeAsync(60_000);
+      saved += 1;
+    }
+    expect(ended).toBe('');
+    await vi.advanceTimersByTimeAsync(61_000);
+    expect(ended).toBe('waiting');
+
+    ended = '';
+    const late = worker('installing');
+    reg.update = vi.fn(async () => void (reg.installing = late));
+    void loadFreshApp(reload, undefined, false, true).then((r) => (ended = r));
+    await vi.advanceTimersByTimeAsync(89_000);
+    late.become('installed');
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(ended).toBe('');
+    takeOver();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ended).toBe('reloaded');
+    counted.mockRestore();
+    vi.useRealTimers();
+  });
+
   it('the network gone before the new worker is in charge: nothing reloads; gone after it took over: the page opens from the phone', async () => {
     const { reg } = phone();
     const installing = worker('installing');

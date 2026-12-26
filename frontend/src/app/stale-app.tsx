@@ -69,6 +69,14 @@ export function reloadClaimState(now = Date.now(), storage: Storage | null = ses
  * "Load the page again" started it over and the phone never got the new app (Hillary's iPhone, 24 Oct 2026).
  */
 const UPDATE_LIMIT_MS = 45_000;
+/**
+ * While the new worker is still saving, the wait goes on past that limit (issue #1594). Files land a pack at a time, three packs of some
+ * 170 KB on their way together, so on a very slow link nothing new shows for minutes while data does arrive. QUIET_ROUNDS limits with no new
+ * file, 3 minutes, is enough for three packs at about 23 kbps; MOST_ROUNDS, 9 minutes in all, for the whole 1.2 MB at about 18 kbps, which even
+ * the oldest mobile data gives. Past either the wait ends, since a file that never answers would hold the page for ever.
+ */
+const QUIET_ROUNDS = 4;
+const MOST_ROUNDS = 12;
 /** How long asking the server for a newer worker may take; a hung request must not hold the page for the full limit. */
 const CHECK_LIMIT_MS = 5_000;
 
@@ -295,7 +303,8 @@ const reloadCovered = () => {
  * or not: a reload would land in the old app, be refused again and, once a minute has passed, start all over by itself.
  *
  * Two things follow from what the update screen says (issue #1594). "Keep the app open, it goes on from here": the limit starts over as long
- * as that screen saw more files saved during it, since a reload would cut off a download that is getting there. "The update goes on when the
+ * as that screen saw more files saved during it or the new worker is still saving (QUIET_ROUNDS, MOST_ROUNDS), since a reload would cut off a
+ * download that is getting there. "The update goes on when the
  * internet is back": with the network gone and the new worker not in charge it reloads nothing and returns 'offline', as at the start.
  */
 export async function loadFreshApp(
@@ -325,13 +334,19 @@ export async function loadFreshApp(
     },
     () => void (behind = false),
   );
-  let saved: number;
-  do {
-    saved = savedSoFar();
+  const stillSaving = () => found?.state === 'installing';
+  let quiet = 0;
+  for (let round = 1; ; round++) {
+    const saved = savedSoFar();
+    const saving = stillSaving();
     let timer: ReturnType<typeof setTimeout> | undefined;
     await Promise.race([updated, new Promise<void>((resolve) => (timer = setTimeout(resolve, limitMs)))]);
     clearTimeout(timer);
-  } while (behind && savedSoFar() > saved);
+    quiet = savedSoFar() > saved ? 0 : quiet + 1;
+    if (!behind || round === MOST_ROUNDS || quiet === QUIET_ROUNDS) break;
+    // One that was installed during this round gets another to take over in.
+    if (quiet > 0 && !saving && !stillSaving()) break;
+  }
   // The browser's own word only: a server slow to answer a health check is no reason to hold back the reload.
   if (!inCharge && saysOffline()) return 'offline';
   // #1578: a reload now would land in the old app, which the server refuses again; the caller says so and offers the button,
