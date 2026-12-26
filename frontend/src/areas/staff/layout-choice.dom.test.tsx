@@ -5,12 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from '../../api/client';
 import { mockMe } from '../../api/retail-mock';
 import { endMainEntry, mainEntryPending, openMainAddress } from '../../auth/session';
-import { LAYOUT_KEY, chooseLayout, isShopStaff, layoutOfPath, saveLayout, savedLayout, useMainEntry } from './layout-choice';
+import { LAYOUT_KEY, chooseLayout, saveLayout, savedLayout, useMainEntry } from './layout-choice';
 import { LayoutSwitch } from './route';
 
-// One address per shop (issue #969, ADR-132): the main address opens the phone layout (/staff/retail) on a phone-width screen
-// and for shop staff, the office layout (/staff) on a laptop for office people; the device's own choice wins; a /staff/... link
-// always opens the layout it names. Fabricated people only.
+// One address per shop (issue #969, ADR-132 as amended by ADR-236): the main address opens Home (/staff) for everyone on every screen
+// (issue #1511); the person's own choice on the device to start on Retail (/staff/retail) wins; a /staff/... link always opens the page
+// it names. Fabricated people only.
 
 const owner: Me = { ...mockMe('owner'), is_owner: true };
 const admin: Me = mockMe('owner');
@@ -40,27 +40,8 @@ afterEach(() => {
 });
 
 describe('the rule (ADR-132)', () => {
-  it('fits the screen for office people: phone width the phone layout, a laptop the office layout', () => {
-    for (const me of [owner, admin, role(seller, 'accountant')]) {
-      expect(chooseLayout(me, { phone: true, saved: null })).toBe('phone');
-      expect(chooseLayout(me, { phone: false, saved: null })).toBe('office');
-    }
-  });
-
-  it('always gives sellers, storekeepers and purchasing the phone layout, whatever the screen', () => {
-    for (const keys of [['retail_sales'], ['retail_storekeeper'], ['retail_purchasing'], ['retail_sales', 'retail_purchasing', 'retail_till']]) {
-      const me = role(seller, ...keys);
-      expect(isShopStaff(me)).toBe(true);
-      expect(chooseLayout(me, { phone: false, saved: null })).toBe('phone');
-    }
-  });
-
-  it('treats the owner, an administrator who also sells and a supervisor as office people', () => {
-    expect(isShopStaff({ ...role(seller, 'retail_sales'), is_owner: true })).toBe(false);
-    expect(isShopStaff(role(seller, 'retail_sales', 'tenant_admin'))).toBe(false);
-    expect(isShopStaff(role(seller, 'retail_supervisor'))).toBe(false);
-    expect(isShopStaff(role(seller, 'retail_till'))).toBe(false);
-    expect(chooseLayout(role(seller, 'retail_sales', 'accountant'), { phone: false, saved: null })).toBe('office');
+  it('opens Home for everyone, whatever their work (issue #1511)', () => {
+    for (const me of [owner, admin, seller, role(seller, 'accountant'), role(seller, 'retail_storekeeper'), lendingOnly]) expect(chooseLayout(me, null)).toBe('office');
   });
 
   it('keeps no choice without a person, so nobody shares a key on the device', () => {
@@ -72,10 +53,10 @@ describe('the rule (ADR-132)', () => {
     expect(savedLayout('00000000-0000-4000-8000-0000000000f2')).toBeNull();
   });
 
-  it('lets the device choice win, and opens the office layout for a business without the shop', () => {
-    expect(chooseLayout(seller, { phone: true, saved: 'office' })).toBe('office');
-    expect(chooseLayout(owner, { phone: false, saved: 'phone' })).toBe('phone');
-    expect(chooseLayout(lendingOnly, { phone: true, saved: 'phone' })).toBe('office');
+  it('lets the device choice win, and opens Home for a business without the shop', () => {
+    expect(chooseLayout(seller, 'office')).toBe('office');
+    expect(chooseLayout(owner, 'phone')).toBe('phone');
+    expect(chooseLayout(lendingOnly, 'phone')).toBe('office');
   });
 });
 
@@ -112,42 +93,24 @@ async function fromMainAddress(me: Me) {
   return router.state.location.pathname;
 }
 
-describe('the main address by width', () => {
-  it('opens the phone layout on a phone-width screen', async () => {
-    phoneWidth(true);
-    expect(await fromMainAddress(owner)).toBe('/staff/retail');
-    expect(screen.getByRole('heading').textContent).toBe('Shop');
-  });
-
-  it('opens the office layout on a laptop', async () => {
-    phoneWidth(false);
-    expect(await fromMainAddress(owner)).toBe('/staff');
+describe('the main address', () => {
+  it.each([['the owner on a phone', owner, true], ['the owner on a laptop', owner, false], ['a seller on a phone', seller, true], ['a lending business on a phone', lendingOnly, true]])('opens Home for %s', async (_who, me, phone) => {
+    phoneWidth(phone);
+    expect(await fromMainAddress(me)).toBe('/staff');
     expect(screen.getByRole('heading').textContent).toBe('Home');
-  });
-});
-
-describe('the main address by role', () => {
-  it('opens the phone layout for a seller on a laptop', async () => {
-    phoneWidth(false);
-    expect(await fromMainAddress(seller)).toBe('/staff/retail');
-  });
-
-  it('opens the office layout for a lending business on a phone', async () => {
-    phoneWidth(true);
-    expect(await fromMainAddress(lendingOnly)).toBe('/staff');
   });
 
   it('follows the choice this person kept on the device', async () => {
     phoneWidth(true);
-    localStorage.setItem(choiceOf(seller), 'office');
-    expect(await fromMainAddress(seller)).toBe('/staff');
+    localStorage.setItem(choiceOf(seller), 'phone');
+    expect(await fromMainAddress(seller)).toBe('/staff/retail');
   });
 
   it("keeps one person's choice from moving another who signs in on the same device", async () => {
     phoneWidth(false);
-    localStorage.setItem(choiceOf(owner), 'office');
+    localStorage.setItem(choiceOf(owner), 'phone');
     const other = { ...role(seller, 'retail_sales'), user_id: '00000000-0000-4000-8000-0000000000f2' };
-    expect(await fromMainAddress(other)).toBe('/staff/retail');
+    expect(await fromMainAddress(other)).toBe('/staff');
   });
 
   it('marks the layout as opened by the main address, which a link never does', async () => {
@@ -231,9 +194,9 @@ describe('a /staff link opens the layout it names', () => {
 
 describe('the installed app starts at the main address', () => {
   it.each([
-    ['a phone', true, owner, '/staff/retail'],
+    ['a phone', true, owner, '/staff'],
     ['a laptop', false, owner, '/staff'],
-    ['a laptop, for a seller', false, seller, '/staff/retail'],
+    ['a laptop, for a seller', false, seller, '/staff'],
   ])('opens the layout of the rule from /staff?start=main on %s', async (_name, phone, me, expected) => {
     phoneWidth(phone);
     window.history.replaceState(null, '', '/staff?start=main');
@@ -245,6 +208,7 @@ describe('the installed app starts at the main address', () => {
 
   it('opens it from bare /staff when an app installed before the change starts on its own', async () => {
     phoneWidth(true, true);
+    localStorage.setItem(choiceOf(owner), 'phone');
     window.history.replaceState(null, '', '/staff');
     const router = show(owner, '/staff');
     expect((await screen.findByRole('heading')).textContent).toBe('Shop');
@@ -252,7 +216,7 @@ describe('the installed app starts at the main address', () => {
   });
 });
 
-describe('Switch to office view or phone view', () => {
+describe('Start on Retail or Start on Home', () => {
   function showSwitch(me: Me, start: string) {
     const root = createRootRoute({ component: () => <ul><LayoutSwitch me={me} /><Outlet /></ul> });
     const staff = createRoute({ getParentRoute: () => root, path: '/staff', component: Outlet });
@@ -263,31 +227,29 @@ describe('Switch to office view or phone view', () => {
     return router;
   }
 
-  it('offers the office view in the phone layout, opens it and keeps the choice', async () => {
+  it('offers Home to who starts on Retail, opens it and keeps the choice', async () => {
     phoneWidth(true);
+    localStorage.setItem(choiceOf(owner), 'phone');
     const router = showSwitch(owner, '/staff/retail');
-    const button = await screen.findByRole('button', { name: 'Switch to office view' });
+    const button = await screen.findByRole('button', { name: 'Start on Home' });
     await act(async () => fireEvent.click(button));
     await waitFor(() => expect(router.state.location.pathname).toBe('/staff'));
     expect(localStorage.getItem(choiceOf(owner))).toBe('office');
-    expect(await screen.findByRole('button', { name: 'Switch to phone view' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Start on Retail' })).toBeTruthy();
   });
 
-  it('offers the phone view to the owner on a laptop', async () => {
+  it('offers Retail to everyone else', async () => {
     phoneWidth(false);
     const router = showSwitch(owner, '/staff');
-    fireEvent.click(await screen.findByRole('button', { name: 'Switch to phone view' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Start on Retail' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/staff/retail'));
     expect(localStorage.getItem(choiceOf(owner))).toBe('phone');
   });
 
-  it('is named from the page on screen: the office view on the shop pages a laptop link opened', async () => {
+  it('is named from the choice in force, whatever page is on screen', async () => {
     phoneWidth(false);
     showSwitch(owner, '/staff/retail');
-    expect(await screen.findByRole('button', { name: 'Switch to office view' })).toBeTruthy();
-    expect(layoutOfPath('/staff/retail/sale')).toBe('phone');
-    expect(layoutOfPath('/staff/retailers')).toBe('office');
-    expect(layoutOfPath('/staff/approvals')).toBe('office');
+    expect(await screen.findByRole('button', { name: 'Start on Retail' })).toBeTruthy();
   });
 
   it('is not offered to a business without the shop', async () => {

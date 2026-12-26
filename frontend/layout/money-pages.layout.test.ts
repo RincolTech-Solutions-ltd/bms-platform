@@ -22,7 +22,7 @@ const HEIGHT = 915;
 describe.each(['expenses', 'report', 'savings', 'banking', 'bankingReport', 'withdrawals', 'advances'])('the %s page at 412px (#1142)', (name) => {
   it('starts with the period, keeps the button that adds above the tabs and never hides the last row under it', async () => {
     const page = await browser.newPage({ viewport: { width: WIDTH, height: HEIGHT }, hasTouch: true, isMobile: true });
-    await openLayout(page, `layout/money-pages.html?page=${name}`, page.locator('.action-bar .rt-primary'));
+    await openLayout(page, `layout/money-pages.html?page=${name}${name === 'advances' ? '&tab=all' : ''}`, page.locator('.action-bar .rt-primary'));
     // The app's own font, not the wider one drawn while it loads (issue #775).
     await settle(page.locator('main'));
 
@@ -71,7 +71,7 @@ describe.each(['expenses', 'report', 'savings', 'banking', 'bankingReport', 'wit
     await page.waitForTimeout(200);
     const lastBottom = await page.evaluate(() => {
       const main = document.querySelector('main') as HTMLElement;
-      const rows = [...main.querySelectorAll<HTMLElement>('.list-row, .link-row, .rt-card, .empty-state')].filter((e) => e.getBoundingClientRect().height > 0);
+      const rows = [...main.querySelectorAll<HTMLElement>('.list-row, .link-row, .fold-row, .rt-card, .empty-state')].filter((e) => e.getBoundingClientRect().height > 0);
       return Math.max(...rows.map((e) => e.getBoundingClientRect().bottom));
     });
     expect(await page.evaluate(() => window.scrollY), 'it scrolled').toBeGreaterThan(0);

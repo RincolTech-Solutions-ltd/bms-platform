@@ -167,7 +167,7 @@ let underOverlay: { depth: number; path: string; step: string | undefined; chang
 const owed = new Map<string, { path: string; changes: Record<string, string | null> }>();
 
 /** The router's key of a history step: an overlay's step carries the key of the step it opened over. */
-const stepKey = (state: unknown): string | undefined => {
+export const stepKey = (state: unknown): string | undefined => {
   const s = state as { __TSR_key?: unknown; key?: unknown } | null;
   const key = s?.__TSR_key ?? s?.key;
   return typeof key === 'string' ? key : undefined;

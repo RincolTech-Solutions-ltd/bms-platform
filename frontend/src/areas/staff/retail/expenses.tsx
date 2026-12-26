@@ -1,19 +1,25 @@
 import { HowPaid } from '../../../app/ui/HowPaid';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute, useRouter } from '@tanstack/react-router';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { ChoicePicker } from '../../../app/ui/ChoicePicker';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { icons } from '../../../components/icons';
 import { Segmented } from '../../../app/ui/Segmented';
 import { businessToday, isWaiting, retail, type ApprovalWaiting, type Expense, type ExpenseCategory, type ExpenseGroup, type ExpenseItem, type PaidFrom } from '../../../api/retail';
+import { FoldedRow, FoldedRows } from '../../../app/ui/FoldedRow';
+import { KeyFigure } from '../../../app/ui/KeyFigure';
+import { Card, ListRow, RowList } from '../../../app/ui/ListRow';
 import { showRange } from '../../../app/ui/PeriodPicker';
+import { PageDays } from '../../../app/ui/ReportHead';
 import { Covers } from '../covers';
 import { type FiguresCover } from '../covers-words';
 import { useStaff } from '../context';
-import { DateField, RecordsByShop, Saved, WindowFields, useEntryDate, useLeftBox, useLeave, useReadScope, useSavedFor, useWindow } from './cash-ui';
-import { amountOrNull, voidLandsOn, type CashFigures } from './cash-state';
+import { CashRecords, useCashDays } from './cash-records';
+import { DateField, Saved, useEntryDate, useLeftBox, useLeave, useMayVoid, useReadScope, useSavedFor } from './cash-ui';
+import { amountOrNull, recordsWord, voidLandsOn, voidOffered, type CashFigures } from './cash-state';
+import type { ReportDays } from './remembered';
 import { EXPENSE_LEVELS, EXPENSE_ORDER } from './list-chain-state';
 import {
   MIN_EXPLANATION, PAID_FROM_LABELS, PAID_FROM_NEEDS_NETWORK, activeCategories, deleteExpenseReason, draftOfExpense, itemsOf, needsExplanation, paidFromChoices, paidFromWords, planExpense, withItem,
@@ -23,7 +29,7 @@ import { PartyPicker, useCashParties } from './party-picker';
 import { CASHBOOK_READ, EXPENSE_RECORD, PROFIT, WITHDRAWAL_RECORD, holds, holdsAt, needsOf, TILL } from './permissions';
 import { AddButton, ScreenLink } from './screen-link';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
-import { useAddressText } from '../../../app/back';
+import { hasEarlierStep, readParam, useAddressText, useAddressValue, writeParams } from '../../../app/back';
 import { sayDone, useToast } from './toast';
 import { BranchRequired, Gate, Problem, WaitingForApproval, money, useBranchName, useSingleBranch, buttonAmount } from './ui';
 import { showDate } from './transfers';
@@ -239,68 +245,66 @@ export function editExpenseSearch(row: Pick<Expense, 'id' | 'branch_id' | 'busin
 
 /**
  * The expense form filled in with `row` (issue #830), on the form page since issue #1142: saving voids the old one and saves the
- * new one naming it, in one call; `onDone` then leaves the page. Cancel leaves it too, changing nothing.
+ * new one naming it, in one call; `onDone` then leaves the page, given the new one. Cancel leaves it too, changing nothing.
  */
-export function EditExpense({ row, onDone }: { row: Expense; onDone: () => void }) {
+export function EditExpense({ row, onDone }: { row: Expense; onDone: (saved?: Expense) => void }) {
   const landsOn = voidLandsOn(row.void_lands_on, row.business_date, row.paid_from);
   return (
     <>
       {landsOn && <p className="hint" data-testid="edit-expense-lands-on">Saving deletes the old expense. {landsOn}</p>}
-      <ExpenseForm branchId={row.branch_id ?? ''} replaces={row} onSaved={onDone} onWaiting={onDone} onCancel={onDone} />
+      <ExpenseForm branchId={row.branch_id ?? ''} replaces={row} onSaved={onDone} onWaiting={() => onDone()} onCancel={() => onDone()} />
     </>
   );
 }
 
 /**
- * Edit and Delete on an expense, the old app's buttons (issue #830), offered where the expense may be voided (retail.cashbook.void,
- * the owner's). Delete asks first and voids it; Edit opens the expense form page filled in (issue #1142), and saving voids the old
- * one and saves the new one naming it (needs retail.expense.record there too). Both keep the old expense, marked Voided.
- * JUSTIFICATION-A3: #830 asks for Edit and Delete on each expense row; the void and the form are reused, this only joins them.
+ * Edit and Delete on an opened expense (issues #830 and #1513), offered where the expense may be voided (retail.cashbook.void, the
+ * owner's). Delete asks first and voids it; Edit opens the expense form page filled in (issue #1142), and saving voids the old one and
+ * saves the new one naming it (needs retail.expense.record there too). Both keep the old expense, marked Voided.
  */
-export function ExpenseRowActions({ row, onDeleted }: { row: Expense; onDeleted?: () => void }) {
+export function ExpenseActions({ row, onDeleted }: { row: Expense; onDeleted?: () => void }) {
   const { me } = useStaff();
   const queryClient = useQueryClient();
   const router = useRouter({ warn: false });
-  const [mode, setMode] = useState<'delete' | null>(null);
+  return (
+    <FoldedRows label="Change this expense">
+      {holdsAt(me, EXPENSE_RECORD, row.branch_id ?? '') && (
+        <ListRow title="Edit this expense" onClick={() => {
+          // The record already in hand opens the form at once; the page looks it up again by its shop and day after a reload.
+          queryClient.setQueryData(['retail', 'expense-to-edit', row.id], row);
+          void router?.navigate({ to: RECORD_EXPENSE as never, search: editExpenseSearch(row) as never });
+        }} />
+      )}
+      <FoldedRow label="Delete this expense" tour="record-void">{(close) => <DeleteExpense row={row} onDeleted={onDeleted} onClose={close} />}</FoldedRow>
+    </FoldedRows>
+  );
+}
+
+function DeleteExpense({ row, onDeleted, onClose }: { row: Expense; onDeleted?: () => void; onClose: () => void }) {
+  const queryClient = useQueryClient();
   const [reason, setReason] = useState('');
   const key = useRef(newIdempotencyKey());
   // toast-exempt: the Expenses screen says it through onDeleted (show with success)
   const remove = useMutation({
     mutationFn: () => retail.voidExpense(row.id ?? '', deleteExpenseReason(reason), key.current),
     onSuccess: () => {
-      setMode(null);
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
       onDeleted?.();
     },
   });
-  const branchId = row.branch_id ?? '';
-  if (mode === 'delete') {
-    return (
-      <form className="stack" aria-label="Delete this expense" onSubmit={(e) => { e.preventDefault(); if (!remove.isPending) remove.mutate(); }}>
-        <p className="alert alert-warning" data-testid="delete-expense-question">
-          <strong>Delete this expense?</strong> {row.paid_from === 'savings' || row.paid_from === 'bank' ? 'It stops counting in the reports.' : 'It stops counting in the cash book and the reports.'} It stays in this list marked Voided. {voidLandsOn(row.void_lands_on, row.business_date, row.paid_from)}
-        </p>
-        <label htmlFor={`delete-expense-${row.id ?? ''}`}>Why? (optional)</label>
-        <input id={`delete-expense-${row.id ?? ''}`} maxLength={300} value={reason} onChange={(e) => { key.current = newIdempotencyKey(); setReason(e.target.value); }} />
-        <Problem error={remove.error} />
-        <p className="cluster">
-          <BusyButton busy={remove.isPending} type="submit" className="btn-danger">Yes, delete it</BusyButton>
-          <button type="button" /* busy-exempt: keep waits for the delete */ className="btn-ghost" disabled={remove.isPending} onClick={() => { setMode(null); setReason(''); remove.reset(); }}>Keep it</button>
-        </p>
-      </form>
-    );
-  }
   return (
-    <p className="cluster">
-      {holdsAt(me, EXPENSE_RECORD, branchId) && (
-        <button type="button" className="btn-sm" onClick={() => {
-          // The record already in hand opens the form at once; the page looks it up again by its shop and day after a reload.
-          queryClient.setQueryData(['retail', 'expense-to-edit', row.id], row);
-          void router?.navigate({ to: RECORD_EXPENSE as never, search: editExpenseSearch(row) as never });
-        }}>Edit</button>
-      )}
-      <button type="button" className="btn-sm btn-danger" onClick={() => setMode('delete')}>Delete</button>
-    </p>
+    <form className="stack" aria-label="Delete this expense" onSubmit={(e) => { e.preventDefault(); if (!remove.isPending) remove.mutate(); }}>
+      <p className="alert alert-warning" data-testid="delete-expense-question">
+        <strong>Delete this expense?</strong> {row.paid_from === 'savings' || row.paid_from === 'bank' ? 'It stops counting in the reports.' : 'It stops counting in the cash book and the reports.'} It stays in this list marked Voided. {voidLandsOn(row.void_lands_on, row.business_date, row.paid_from)}
+      </p>
+      <label htmlFor={`delete-expense-${row.id ?? ''}`}>Why? (optional)</label>
+      <input id={`delete-expense-${row.id ?? ''}`} maxLength={300} value={reason} onChange={(e) => { key.current = newIdempotencyKey(); setReason(e.target.value); }} />
+      <Problem error={remove.error} />
+      <p className="cluster">
+        <BusyButton busy={remove.isPending} type="submit" className="btn-danger">Yes, delete it</BusyButton>
+        <button type="button" /* busy-exempt: keep waits for the delete */ className="btn-ghost" disabled={remove.isPending} onClick={() => { setReason(''); remove.reset(); onClose(); }}>Keep it</button>
+      </p>
+    </form>
   );
 }
 
@@ -310,69 +314,76 @@ const EXPENSE_FIGURES: CashFigures<Expense> = {
 };
 
 /**
- * The expense records of a period in the drill-down (issue #1142: shop, year, month, category, day, then that day's records, as
- * the owner's old app did, in the order he chooses in Group by, the item on offer too; each record with its full card, Edit and
- * Delete as before; the shop left out when one is chosen at the top). The Expense records list opens on the newest records; the Expenses report
- * (`fromTop`) opens at the years and keeps its own place.
+ * The expenses of the days chosen (issue #1513): day by day on Expenses, and in the levels of Group by (issue #1142: shop, year, month,
+ * category, day, the item on offer too). The Expenses report (`report`) is the levels alone, opened at the top, and keeps its own place.
  */
-function ExpenseTree({ window, scope, list, fromTop, onVoided }: { window: ReturnType<typeof useWindow>; scope: string[] | undefined; list: 'expenses' | 'expensesReport'; fromTop?: boolean; onVoided?: (message: string) => void }) {
+function ExpenseTree({ days, scope, list, report, onVoided }: { days: ReportDays; scope: string[] | undefined; list: 'expenses' | 'expensesReport'; report?: boolean; onVoided?: (message: string) => void }) {
   const { me } = useStaff();
-  const rows = useQuery({
-    queryKey: ['retail', 'expenses', scope, window.from, window.to],
-    queryFn: () => retail.listExpenses({ branchIds: scope, ...window.query, includeVoided: true }),
+  const mayVoid = useMayVoid();
+  const query = useQuery({
+    queryKey: ['retail', 'expenses', scope, days.from, days.to],
+    queryFn: () => retail.listExpenses({ branchIds: scope, from: days.from, to: days.to, includeVoided: true }),
   });
   return (
-    <>
-      {rows.isError && <Problem error={rows.error} />}
-      {rows.isPending && <p className="loading">Loading</p>}
-      {rows.data && (
-        <RecordsByShop
-          rows={rows.data}
-          empty="No expenses recorded in this period."
-          what="expense"
-          list={list}
-          range={window.query}
-          fromTop={fromTop}
-          levels={EXPENSE_ORDER}
-          known={EXPENSE_LEVELS}
-          figures={EXPENSE_FIGURES}
-          totalWord="Spent"
-          exporting={{
-            // Issue #1243 (ADR-196): the level, shop, days, category and item on screen.
-            key: 'retail.export.expenses',
-            what: 'the expenses on screen',
-            params: (level, sel) => ({
-              level, branch_id: sel.branchId ? [sel.branchId] : scope, from: sel.from, to: sel.to, category_id: sel.categoryId, item_id: sel.itemId,
-            }),
-          }}
-          actions={(row, mayVoid) => (mayVoid ? <ExpenseRowActions row={row} onDeleted={() => onVoided?.('Expense deleted.')} /> : null)}
-          renderRow={(row) => (
-            <>
-              <strong>{showDate(row.business_date)}</strong> <span className="muted"><Amounts>{money(row.amount_minor ?? 0)}</Amounts>{paidFromWords(row.paid_from) && ` ${paidFromWords(row.paid_from)}`}</span>
-              <br />
-              {row.category_name} / {row.item_name}
-              {row.party_name ? `, for ${row.party_name}` : ''}
-              {row.explanation ? <><br />{row.explanation}</> : null}
-              <div><ReceiptPhoto kind="expense" recordId={row.id} has={row.receipt_document_id != null} canAdd={!row.voided && holdsAt(me, EXPENSE_RECORD, row.branch_id ?? '')} /></div>
-            </>
-          )}
-        />
+    <CashRecords
+      query={query}
+      days={days}
+      ownDays={report}
+      report={report}
+      list={list}
+      scope={scope}
+      what="expense"
+      totalWord="Spent"
+      empty="No expenses recorded in these days."
+      levels={EXPENSE_ORDER}
+      known={EXPENSE_LEVELS}
+      figures={EXPENSE_FIGURES}
+      parts={[{ title: 'What it was for', level: 'category' }]}
+      exporting={{
+        // Issue #1243 (ADR-196): the level, shop, days, category and item on screen.
+        key: 'retail.export.expenses',
+        what: 'the expenses on screen',
+        params: (level, sel) => ({
+          level, branch_id: sel.branchId ? [sel.branchId] : scope, from: sel.from, to: sel.to, category_id: sel.categoryId, item_id: sel.itemId,
+        }),
+      }}
+      words={(row) => ({
+        title: row.item_name ?? row.category_name ?? 'Expense',
+        about: [row.item_name && row.category_name, row.party_name && `for ${row.party_name}`],
+        tag: paidFromWords(row.paid_from) || undefined,
+      })}
+      facts={(row) => [
+        row.category_name !== undefined && { label: 'Category', value: row.category_name },
+        !!row.party_name && { label: 'For', value: row.party_name },
+        row.paid_from !== undefined && { label: 'Paid from', value: PAID_FROM_LABELS[row.paid_from] },
+        !!row.explanation && { label: 'Explanation', value: row.explanation },
+      ]}
+      record={(row) => (
+        <>
+          <ReceiptPhoto kind="expense" recordId={row.id} has={row.receipt_document_id != null} canAdd={!row.voided && holdsAt(me, EXPENSE_RECORD, row.branch_id ?? '')} />
+          {voidOffered(row, mayVoid(row.branch_id)) && <ExpenseActions row={row} onDeleted={() => onVoided?.('Expense deleted.')} />}
+        </>
       )}
-    </>
+    />
   );
 }
 
 export function ExpenseRecords({ onVoided }: { onVoided?: (message: string) => void }) {
   const pickerScope = useReadScope();
-  // Issue #1001: Savings links here with ?day=YYYY-MM-DD&branch=<shop> to show that shop's expenses for that day.
-  const address = useRouter({ warn: false })?.state.location.search as { day?: string; branch?: string } | undefined;
-  const day = address?.day;
-  const scope = address?.branch && day ? [address.branch] : pickerScope;
-  const window = useWindow(30, day !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : undefined);
+  const chosen = pickerScope?.[0] ?? '';
+  // Issue #1001: Savings links here with ?day=YYYY-MM-DD&branch=<shop> to show that shop's expenses for that day. The link's shop stands
+  // until the person chooses at the top; it is then taken out of the address, so Back from a record keeps the choice.
+  const [linked, setLinked] = useAddressValue('branch', '', (b) => b || null, (raw) => raw, false);
+  const [arrived] = useState(chosen);
+  const follows = linked === '' || chosen !== arrived;
+  useEffect(() => {
+    if (follows) setLinked('');
+  });
+  const scope = follows ? pickerScope : [linked];
+  const days = useCashDays('expenses');
   return (
     <section aria-label="Expense records" data-tour="expense-records">
-      <WindowFields window={window} />
-      <ExpenseTree window={window} scope={scope} list="expenses" onVoided={onVoided} />
+      <ExpenseTree days={days} scope={scope} list="expenses" onVoided={onVoided} />
     </section>
   );
 }
@@ -410,13 +421,24 @@ export function RecordExpenseScreen() {
   useCrumbLabel(edit ? 'Change an expense' : undefined);
   return (
     <Gate screen="recordExpense" title={edit ? 'Change an expense' : 'Add expense'}>
-      {edit ? <EditFromAddress id={edit} day={address?.day} branch={address?.branch} /> : <NewExpense />}
+      {edit ? <EditFromAddress key={edit} id={edit} day={address?.day} branch={address?.branch} /> : <NewExpense />}
     </Gate>
   );
 }
 
+/**
+ * A saved edit goes back one step, to the old expense it was opened from, which the server has just voided: the new one opens in its
+ * place there, so the person sees what was saved.
+ */
+function openInPlaceOf(old: Expense, saved: Expense): void {
+  if (!hasEarlierStep()) return;
+  window.addEventListener('popstate', () => {
+    if (readParam('record') === old.id) writeParams({ record: saved.id ?? null, ...(saved.business_date === old.business_date ? {} : { on: null }) }, false);
+  }, { once: true });
+}
+
 /** The expense named in the address: the record Edit handed over, else looked up again among its shop's expenses of its day. */
-export function EditFromAddress({ id, day, branch, onDone }: { id: string; day?: string; branch?: string; onDone?: () => void }) {
+export function EditFromAddress({ id, day, branch, onDone }: { id: string; day?: string; branch?: string; onDone?: (saved?: Expense) => void }) {
   const leave = useLeave('/staff/retail/expenses');
   const found = useQuery({
     queryKey: ['retail', 'expense-to-edit', id],
@@ -434,7 +456,14 @@ export function EditFromAddress({ id, day, branch, onDone }: { id: string; day?:
   if (first.current === undefined && found.data) first.current = found.data;
   const row = first.current;
   if (row?.voided) return <p className="empty-state">This expense was deleted, so it cannot be changed.</p>;
-  if (row) return <EditExpense row={row} onDone={onDone ?? leave} />;
+  if (row) {
+    return (
+      <EditExpense row={row} onDone={onDone ?? ((saved) => {
+        if (saved?.id) openInPlaceOf(row, saved);
+        leave();
+      })} />
+    );
+  }
   if (!day || found.isError) return <Problem error={found.error ?? new Error('Open the expense again from the expense records, then tap Edit.')} />;
   return <p className="loading">Loading</p>;
 }
@@ -494,18 +523,12 @@ export function ExpenseGroups({ groups, total, count, by, days, covers }: { grou
   if (groups.length === 0) return <p className="empty-state">No expenses in this period.</p>;
   return (
     <>
-      <ul style={{ listStyle: 'none', padding: 0 }}>
-        {groups.map((g) => (
-          <li key={g.key} className="rt-card">
-            <p className="rt-row">
-              <strong>{by === 'branch' ? shopName(g.branch_id ?? g.key) : g.label}</strong>
-              <strong><Amounts>{money(g.total_minor ?? 0)}</Amounts></strong>
-            </p>
-            <p className="hint">{g.count ?? 0} {g.count === 1 ? 'expense' : 'expenses'}</p>
-          </li>
-        ))}
-      </ul>
-      <p className="rt-total"><Covers of={covers} days={days} />Total <Amounts>{money(total)}</Amounts><span className="hint">{count} {count === 1 ? 'expense' : 'expenses'}</span></p>
+      <KeyFigure label="Spent in these days" covers={<Covers of={covers} days={days} />} value={money(total)} note={recordsWord(count, 'expense')} />
+      <Card>
+        <RowList label="Expenses by group">
+          {groups.map((g) => <ListRow key={g.key} title={by === 'branch' ? shopName(g.branch_id ?? g.key) : (g.label ?? '')} meta={recordsWord(g.count ?? 0, 'expense')} amount={money(g.total_minor ?? 0)} />)}
+        </RowList>
+      </Card>
     </>
   );
 }
@@ -516,22 +539,22 @@ const VIEWS: readonly ReportView[] = ['days', 'totals'];
 
 export function ExpensesReportScreen() {
   const scope = useReadScope();
-  const window = useWindow();
+  const days = useCashDays('expensesReport');
   // The view is in the address (issue #1075, ADR-159), so Back from a record, or a reload, keeps it.
   const [view, setView] = useAddressText<ReportView>('view', 'days', (raw) => VIEWS.includes(raw as ReportView));
   const [by, setBy] = useState<ReportGroup>('category');
   const { show, toast } = useToast();
   const report = useQuery({
-    queryKey: ['retail', 'expenses-report', scope, window.from, window.to, by],
-    queryFn: () => retail.expensesReport({ branchIds: scope, ...window.query, groupBy: by }),
+    queryKey: ['retail', 'expenses-report', scope, days.from, days.to, by],
+    queryFn: () => retail.expensesReport({ branchIds: scope, from: days.from, to: days.to, groupBy: by }),
     enabled: view === 'totals',
   });
   return (
     <Gate screen="expensesReport" title="Expenses report">
       {/* Issue #1142 (ADR-169): only the report, the period first. The form is on its own page behind Add expense. Issue #1159:
           Totals, the rarely used second view, is one small icon button beside the days, with Group by. */}
-      <WindowFields
-        window={window} tour="expenses-report-window"
+      <PageDays
+        from={days.from} to={days.to} named={days.name} tour="expenses-report-window" onChange={days.set}
         tools={(
           <button type="button" className="btn-ghost report-tool" data-tour="expenses-report-view" aria-label="Totals" title="Totals" aria-pressed={view === 'totals'} onClick={() => setView(view === 'days' ? 'totals' : 'days')}>
             {icons.totals}
@@ -540,7 +563,7 @@ export function ExpensesReportScreen() {
       />
       <div data-tour="expenses-report-rows">
         {view === 'days' ? (
-          <ExpenseTree window={window} scope={scope} list="expensesReport" fromTop onVoided={(text) => show(text, 'success')} />
+          <ExpenseTree days={days} scope={scope} list="expensesReport" report onVoided={(text) => show(text, 'success')} />
         ) : (
           <>
             <Segmented label="Group the expenses" tour="expenses-report-group" options={GROUPS} value={by} onChange={setBy} />

@@ -7,7 +7,7 @@ import { businessToday, retail, type CashDailyRow } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
 import { ALL_BRANCHES } from '../../../auth/branch';
 import { StaffContext } from '../context';
-import { CashDays, CashSummary } from './cash-summary';
+import { CashDays, CashSummary, levelFigures } from './cash-summary';
 import { otherDays } from '../../../app/ui/days-kit';
 
 // Issue #1164 (ADR-168 as amended): the Cash summary is the drill-down of the other reports, shop, year, month, day, then the
@@ -71,25 +71,27 @@ describe('the Cash summary drill-down (issue #1164)', () => {
     draw();
     expect(trailNames()).toEqual(['All', 'Test Branch A (BR1)', '2026', 'October 2026']);
     // No day's lines until a day is chosen, and no Show every line anywhere.
-    expect(document.body.textContent).not.toContain('Cash takings');
+    expect(document.body.textContent).not.toContain('Cash sales and payments');
     expect(screen.queryByRole('button', { name: 'Show every line' })).toBeNull();
     const seventh = head(/^Wednesday 7 October 2026/);
-    expect(seventh.querySelector('.list-row-amount')?.textContent).toBe('Closing UGX 6,000');
-    for (const figure of ['In UGX 10,000', 'Out UGX 8,000', 'Expected UGX 8,000', 'Shortfall: UGX 2,000 less than expected']) expect(seventh.textContent).toContain(figure);
+    expect(seventh.querySelector('.list-row-amount')?.textContent).toBe('In the shop UGX 6,000');
+    for (const figure of ['In UGX 10,000', 'Out UGX 8,000', 'Shortfall: UGX 2,000 less than expected']) expect(seventh.textContent).toContain(figure);
+    // Three figures a day at most (issue #1406): the cash expected is in the day.
+    expect(seventh.textContent).not.toContain('Expected');
     // A day that matches says nothing about banking.
     expect(head(/^Monday 5 October 2026/).textContent).not.toMatch(/Shortfall|Surplus/);
     // The All row of the month: its two days added up, closing on its last day.
     const all = head(/^All/);
     for (const figure of ['2 days', 'In UGX 20,000', 'Out UGX 16,000', 'Expected UGX 16,000']) expect(all.textContent).toContain(figure);
-    expect(all.querySelector('.list-row-amount')?.textContent).toBe('Closing UGX 6,000');
+    expect(all.querySelector('.list-row-amount')?.textContent).toBe('In the shop UGX 6,000');
   });
 
   it('opens a day straight onto its lines, the same figures as its row', () => {
     draw();
     fireEvent.click(head(/^Wednesday 7 October 2026/));
     expect(trailNames().at(-1)).toBe('Wednesday 7 October 2026');
-    const card = document.body.querySelector('.rt-card') as HTMLElement;
-    for (const line of ['Opening cash', 'Cash takings', 'Banked', 'Closing cash', 'Cash expected', 'Shortfall: UGX 2,000 less than expected']) expect(card.textContent).toContain(line);
+    const card = document.body.querySelector('.cash-day') as HTMLElement;
+    for (const line of ['Started the day with', 'Cash sales and payments', 'Banked', 'Cash in the shop at the end of the day', 'Cash expected', 'Shortfall: UGX 2,000 less than expected']) expect(card.textContent).toContain(line);
     expect(screen.queryByRole('button', { name: 'Show every line' })).toBeNull();
   });
 
@@ -99,22 +101,22 @@ describe('the Cash summary drill-down (issue #1164)', () => {
     const october = head(/^October 2026/);
     expect(october.textContent).toContain('2 days');
     expect(october.textContent).toContain('In UGX 20,000');
-    expect(october.querySelector('.list-row-amount')?.textContent).toBe('Closing UGX 6,000');
-    expect(head(/^September 2026/).querySelector('.list-row-amount')?.textContent).toBe('Closing UGX 2,000');
+    expect(october.querySelector('.list-row-amount')?.textContent).toBe('In the shop UGX 6,000');
+    expect(head(/^September 2026/).querySelector('.list-row-amount')?.textContent).toBe('In the shop UGX 2,000');
 
     fireEvent.click(within(trail() as HTMLElement).getByRole('button', { name: 'All' }));
     const shopA = head(/^Test Branch A/);
     expect(shopA.textContent).toContain('3 days');
     expect(shopA.textContent).toContain('In UGX 30,000');
     expect(shopA.textContent).toContain('Out UGX 24,000');
-    expect(shopA.querySelector('.list-row-amount')?.textContent).toBe('Closing UGX 6,000');
-    expect(head(/^Test Branch B/).querySelector('.list-row-amount')?.textContent).toBe('Closing UGX 3,000');
+    expect(shopA.querySelector('.list-row-amount')?.textContent).toBe('In the shop UGX 6,000');
+    expect(head(/^Test Branch B/).querySelector('.list-row-amount')?.textContent).toBe('In the shop UGX 3,000');
     // Both shops: each closes on its own last day, added together.
-    expect(head(/^All/).querySelector('.list-row-amount')?.textContent).toBe('Closing UGX 9,000');
+    expect(head(/^All/).querySelector('.list-row-amount')?.textContent).toBe('In the shop UGX 9,000');
   });
 
   // JUSTIFICATION-A3: must-fix 1 of the review of #1165; no case had other changes that were not zero.
-  it('shows the ledger\'s other changes on the day, month and year rows, so the figures on screen add up', () => {
+  it('shows the ledger\'s other changes in the day and on the month and year rows, so the figures on screen add up', () => {
     // A manual journal of 3,000 to cash on hand on 5 October: opening 2,000, in 10,000, out 8,000, other 3,000, closing 7,000.
     // The next day of the shop opens on the 7,000 the books hold.
     const journal = [
@@ -123,8 +125,8 @@ describe('the Cash summary drill-down (issue #1164)', () => {
     ];
     draw(journal, a);
     const fifth = head(/^Monday 5 October 2026/);
-    for (const figure of ['In UGX 10,000', 'Out UGX 8,000', 'Other changes UGX 3,000']) expect(fifth.textContent).toContain(figure);
-    expect(fifth.querySelector('.list-row-amount')?.textContent).toBe('Closing UGX 7,000');
+    for (const figure of ['In UGX 10,000', 'Out UGX 8,000']) expect(fifth.textContent).toContain(figure);
+    expect(fifth.querySelector('.list-row-amount')?.textContent).toBe('In the shop UGX 7,000');
     // A day with no other change says nothing about it.
     expect(head(/^Wednesday 7 October 2026/).textContent).not.toContain('Other changes');
 
@@ -132,7 +134,7 @@ describe('the Cash summary drill-down (issue #1164)', () => {
     const october = head(/^October 2026/);
     // 2,000 + 20,000 - 16,000 + 3,000 = 9,000, the closing of the month's last day.
     for (const figure of ['In UGX 20,000', 'Out UGX 16,000', 'Other changes UGX 3,000']) expect(october.textContent).toContain(figure);
-    expect(october.querySelector('.list-row-amount')?.textContent).toBe('Closing UGX 9,000');
+    expect(october.querySelector('.list-row-amount')?.textContent).toBe('In the shop UGX 9,000');
     fireEvent.click(within(trail() as HTMLElement).getByRole('button', { name: 'All' }));
     expect(head(/^2026/).textContent).toContain('Other changes UGX 3,000');
 
@@ -140,7 +142,7 @@ describe('the Cash summary drill-down (issue #1164)', () => {
     fireEvent.click(head(/^2026/));
     fireEvent.click(head(/^October 2026/));
     fireEvent.click(head(/^Monday 5 October 2026/));
-    const card = document.body.querySelector('.rt-card') as HTMLElement;
+    const card = document.body.querySelector('.cash-day') as HTMLElement;
     expect(card.textContent).toContain('Other changes');
     expect(card.textContent).toContain('UGX 7,000');
   });
@@ -155,7 +157,7 @@ describe('the Cash summary drill-down (issue #1164)', () => {
     draw(cashier.filter((r) => r.branch_id === a), a);
     const seventh = head(/^Wednesday 7 October 2026/);
     expect(seventh.querySelector('.list-row-amount')?.textContent).toBe('Expected UGX 8,000');
-    expect(seventh.textContent).not.toMatch(/Closing|In UGX|Out UGX|Shortfall/);
+    expect(seventh.textContent).not.toMatch(/In the shop|In UGX|Out UGX|Shortfall/);
   });
 });
 
@@ -207,10 +209,12 @@ describe('the Cash summary page (issue #1164)', () => {
         <StaffContext.Provider value={{ me: admin, branch: ALL_BRANCHES }}><CashSummary /></StaffContext.Provider>
       </QueryClientProvider>,
     );
-    expect(await screen.findByText('Cash takings')).toBeTruthy();
+    expect(await screen.findByText('Cash sales and payments')).toBeTruthy();
     const page = document.body.innerHTML;
     expect(page.indexOf('data-tour="cash-window"')).toBeLessThan(page.indexOf('data-tour="cash-days"'));
-    expect(trailNames().at(-1)).toBe('Monday 5 October 2026');
+    // One day of one shop is the day itself, with nothing to walk down (issue #1511).
+    expect(screen.getByRole('article', { name: /^Test Branch A \(BR1\), 5 Oct/ })).toBeTruthy();
+    expect(trailNames()).toEqual([]);
   });
 
   // Issue #1166: the days tapped while the days are still loading. The days used to push their newest levels over the sheet's own
@@ -236,6 +240,20 @@ describe('the Cash summary page (issue #1164)', () => {
     expect(new URLSearchParams(window.location.search).has('drill'), 'no level written over the sheet').toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    await waitFor(() => expect((JSON.parse(new URLSearchParams(window.location.search).get('drill') ?? '[]') as unknown[]).length, 'the newest month is in the address').toBeGreaterThan(0));
+    expect(screen.getByText('Cash that should be in the shop')).toBeTruthy();
+  });
+});
+
+describe('the figures of a row on a phone (issue #1406)', () => {
+  const words = (node: unknown) => render(<div>{node as never}</div>).container.textContent;
+  it('says of a day only what needs a look beside its cash, and of the days of a month together how many they are', () => {
+    const low = day(a, '2026-10-07', { closing_minor: -500, banking_flag: 'not_banked' });
+    const one = levelFigures([low], true, true);
+    expect(words(one.meta)).toBe('Not banked yet Below zero: something was entered wrongly.');
+    expect(words(one.amount)).toMatch(/^In the shop /);
+    const all = rows.filter((r) => r.branch_id === a);
+    expect(words(levelFigures(all, false, true, true).meta)).toBe('3 days');
+    // The row of the month one step up, and a laptop, say the rest.
+    expect(words(levelFigures(all, false, true).meta)).toMatch(/^3 days In .* Out .* Expected /);
   });
 });

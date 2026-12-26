@@ -1,6 +1,8 @@
 import { Outlet, createRootRoute, createRoute, createRouter, useRouterState } from '@tanstack/react-router';
+import { recordOf } from './record-pages';
 import { PLATFORM_BRAND, useShellBrand } from './branding';
 import { Landing } from './landing';
+import { NotFound } from './not-found';
 import { RefreshButton } from './refresh-button';
 import { Shell } from './shell';
 import { RouteError, screenFile } from './stale-app';
@@ -186,7 +188,7 @@ const retailBranchPageRoute = retailScreen('/branches/$branchId', 'Branch').lazy
 const retailOrdersRoute = retailScreen('/orders', 'Orders').lazy(() => screenFile(import('../areas/staff/retail/orders')).then((m) => m.Route));
 const retailOrderRoute = retailScreen('/orders/$orderId', 'Order').lazy(() => screenFile(import('../areas/staff/retail/order')).then((m) => m.Route));
 const retailOrdersReportRoute = retailScreen('/orders-report', 'Delivery fees and cancellations').lazy(() => screenFile(import('../areas/staff/retail/orders-report')).then((m) => m.Route));
-const retailRestockRoute = retailScreen('/restock', WORDS.buyStock).lazy(() => screenFile(import('../areas/staff/retail/restock')).then((m) => m.Route));
+const retailRestockRoute = retailScreen('/restock', WORDS.buyStock, textParams('again', 'edit')).lazy(() => screenFile(import('../areas/staff/retail/restock')).then((m) => m.Route));
 const retailRestocksRoute = retailScreen('/restocks', WORDS.pastPurchases).lazy(() => screenFile(import('../areas/staff/retail/restocks')).then((m) => m.Route));
 // One purchase, opened from a supplier's deliveries (issue #820).
 const retailPurchaseRoute = retailScreen('/restocks/$purchaseId', 'Purchase').lazy(() => screenFile(import('../areas/staff/retail/restocks')).then((m) => m.PurchaseRoute));
@@ -247,7 +249,8 @@ const retailBankingReportRoute = retailScreen('/banking-report', 'Banking report
 const retailExpensesRoute = retailScreen('/expenses', 'Expenses', textParams('day', 'branch')).lazy(() => screenFile(import('../areas/staff/retail/expenses')).then((m) => m.Route));
 // Issue #1142 (ADR-169): each cash book entry form on its own page under its list in the trail, reached by the list's floating +;
 // for an expense `edit`, `branch` and `day` open it on one expense to change (Edit on a record card).
-const retailAddBankingRoute = retailScreen('/banking/new', 'Add banking').lazy(() => screenFile(import('../areas/staff/retail/banking')).then((m) => m.AddRoute));
+// `earlier`: the last day whose cash is not all banked, from Close the day, so the form starts from that cash (issue #1511).
+const retailAddBankingRoute = retailScreen('/banking/new', 'Add banking', textParams('earlier')).lazy(() => screenFile(import('../areas/staff/retail/banking')).then((m) => m.AddRoute));
 const retailAddSavingsRoute = retailScreen('/savings/new', 'Add savings').lazy(() => screenFile(import('../areas/staff/retail/savings')).then((m) => m.AddRoute));
 const retailAddWithdrawalRoute = retailScreen('/withdrawals/new', 'Add withdrawal').lazy(() => screenFile(import('../areas/staff/retail/withdrawals')).then((m) => m.AddRoute));
 const retailRecordExpenseRoute = retailScreen('/expenses/new', 'Add expense', textParams('edit', 'branch', 'day')).lazy(() => screenFile(import('../areas/staff/retail/expenses')).then((m) => m.RecordRoute));
@@ -260,6 +263,8 @@ const retailRepayAdvanceRoute = retailScreen('/advances/repay', 'Repay an advanc
 const retailAdvancesRoute = retailScreen('/advances', 'Advances').lazy(() => screenFile(import('../areas/staff/retail/advances')).then((m) => m.Route));
 // `day` opens the summary on that one day, from Savings and Expenses (issue #1007).
 const retailCashSummaryRoute = retailScreen('/cash-summary', 'Cash book', textParams('day')).lazy(() => screenFile(import('../areas/staff/retail/cash-summary')).then((m) => m.Route));
+// Issue #1511 (ADR-236): what is left to do before the shop closes.
+const retailCloseDayRoute = retailScreen('/close-day', 'Close the day').lazy(() => screenFile(import('../areas/staff/retail/close-day')).then((m) => m.Route));
 // Issue #1147 (ADR-175): a pasted mobile money statement matched to the shop's sales.
 const retailMomoMatchRoute = retailScreen('/cash-summary/momo', 'Check mobile money').lazy(() => screenFile(import('../areas/staff/retail/momo-match')).then((m) => m.Route));
 // Issue #1146 (ADR-172): why a day's cash looks wrong, opened by the small Why? of a cash summary day or a banking.
@@ -296,7 +301,7 @@ const retailSupplierBillsRoute = retailScreen('/supplier-bills', 'Supplier invoi
 const retailSupplierBillNewRoute = retailScreen('/supplier-bills/new', 'New supplier invoice').lazy(() => screenFile(import('../areas/staff/retail/supplier-bill-new')).then((m) => m.Route));
 const retailSupplierBillRoute = retailScreen('/supplier-bills/$billId', 'Supplier invoice').lazy(() => screenFile(import('../areas/staff/retail/supplier-bills')).then((m) => m.DetailRoute));
 const retailSupplierPaymentsRoute = retailScreen('/supplier-payments', 'Supplier payments').lazy(() => screenFile(import('../areas/staff/retail/supplier-payments')).then((m) => m.Route));
-const retailSupplierPaymentNewRoute = retailScreen('/supplier-payments/new', WORDS.payASupplier).lazy(() => screenFile(import('../areas/staff/retail/supplier-payment-new')).then((m) => m.Route));
+const retailSupplierPaymentNewRoute = retailScreen('/supplier-payments/new', WORDS.payASupplier, textParams('supplier')).lazy(() => screenFile(import('../areas/staff/retail/supplier-payment-new')).then((m) => m.Route));
 const retailSupplierPaymentRoute = retailScreen('/supplier-payments/$paymentId', 'Supplier payment').lazy(() => screenFile(import('../areas/staff/retail/supplier-payments')).then((m) => m.DetailRoute));
 const retailSupplierPayablesRoute = retailScreen('/supplier-payables', WORDS.whatIOweSuppliers).lazy(() => screenFile(import('../areas/staff/retail/supplier-payables')).then((m) => m.Route));
 const retailSupplierStatementRoute = retailScreen('/suppliers/$supplierId/statement', WORDS.supplierStatement).lazy(() => screenFile(import('../areas/staff/retail/supplier-statement')).then((m) => m.Route));
@@ -305,7 +310,7 @@ const retailLandedCostsRoute = retailScreen('/landed-costs', 'Landed costs').laz
 const retailLandedCostNewRoute = retailScreen('/landed-costs/new', 'New landed cost').lazy(() => screenFile(import('../areas/staff/retail/landed-cost-new')).then((m) => m.Route));
 const retailLandedCostRoute = retailScreen('/landed-costs/$landedCostId', 'Landed cost').lazy(() => screenFile(import('../areas/staff/retail/landed-costs')).then((m) => m.DetailRoute));
 const retailSupplierCreditsRoute = retailScreen('/supplier-credits', 'Supplier credit notes').lazy(() => screenFile(import('../areas/staff/retail/supplier-credits')).then((m) => m.Route));
-const retailSupplierCreditNewRoute = retailScreen('/supplier-credits/new', 'New supplier credit note').lazy(() => screenFile(import('../areas/staff/retail/supplier-credit-new')).then((m) => m.Route));
+const retailSupplierCreditNewRoute = retailScreen('/supplier-credits/new', 'New supplier credit note', textParams('bill')).lazy(() => screenFile(import('../areas/staff/retail/supplier-credit-new')).then((m) => m.Route));
 const retailSupplierCreditRoute = retailScreen('/supplier-credits/$creditId', 'Supplier credit note').lazy(() => screenFile(import('../areas/staff/retail/supplier-credits')).then((m) => m.DetailRoute));
 
 // The living style page (#106): every component and illustration, for development builds and the
@@ -378,7 +383,7 @@ const smsSettingsRoute = createRoute({ getParentRoute: () => staffSmsRoute, path
 const smsWordingRoute = createRoute({ getParentRoute: () => staffSmsRoute, path: '/wording', staticData: { crumb: 'Wording' } }).lazy(() =>
   screenFile(import('../areas/staff/sms/wording')).then((m) => m.Route),
 );
-const smsOptOutsRoute = createRoute({ getParentRoute: () => staffSmsRoute, path: '/opt-outs', staticData: { crumb: 'Opt-outs' } }).lazy(() =>
+const smsOptOutsRoute = createRoute({ getParentRoute: () => staffSmsRoute, path: '/opt-outs', staticData: { crumb: 'No texts to' } }).lazy(() =>
   screenFile(import('../areas/staff/sms/opt-outs')).then((m) => m.Route),
 );
 const lendingLoanRoute = createRoute({ getParentRoute: () => staffLendingRoute, path: '/loans/$loanId', staticData: { crumb: 'Loan' } }).lazy(() =>
@@ -577,6 +582,7 @@ export const router = createRouter({
         retailLabelsRoute,
         retailSavingsRoute,
         retailCashSummaryRoute,
+        retailCloseDayRoute,
         retailCashWhyRoute,
         retailMomoMatchRoute,
         retailAdvancesRoute,
@@ -690,6 +696,10 @@ export const router = createRouter({
   ]),
   // A phone on the app from before a deploy reloads itself instead of showing the raw error.
   defaultErrorComponent: RouteError,
+  // Another record is another page, so no form stays open over it (ADR-239).
+  defaultRemountDeps: recordOf,
+  // An address with no page (issue #1515): plain words and a way back, inside the staff area under its own bar and menu.
+  defaultNotFoundComponent: NotFound,
 });
 
 declare module '@tanstack/react-router' {

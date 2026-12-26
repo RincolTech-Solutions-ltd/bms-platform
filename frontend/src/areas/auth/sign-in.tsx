@@ -233,13 +233,11 @@ export function SignIn() {
             </div>
             <BusyButton className="btn-primary btn-lg" busy={busy} disabled={ending}>Sign in</BusyButton>
           </form>
-          <p>
-            <Link to="/forgot-password">Forgot password?</Link>
-          </p>
-          {/* For someone sent this address to see the app (issue #1107): the public page that explains it. */}
-          <p>
-            <Link to="/about">What is this app?</Link>
-          </p>
+          {/* What is this app? is for someone sent this address to see the app (issue #1107): the public page that explains it. */}
+          <ul className="auth-links">
+            <li><Link to="/forgot-password">Forgot password?</Link></li>
+            <li><Link to="/about">What is this app?</Link></li>
+          </ul>
           <InstallPrompt />
           <VersionNote />
         </>

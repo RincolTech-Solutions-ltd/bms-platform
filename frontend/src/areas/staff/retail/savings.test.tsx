@@ -79,18 +79,17 @@ describe('savings records', () => {
     expect(page('cashier', <SavingsRecords />, seeded())).toContain('Savings records');
   });
 
-  it('shows the amount only when the row carries it, and Void only for a holder of the void permission', () => {
+  it('shows the amount only when the row carries it, and no Void on the list (issue #1513)', () => {
     const client = new QueryClient();
     const key = ['retail', 'savings', undefined, daysBefore(today, 29), today];
     client.setQueryData(key, rows);
     const admin = pageAs(sessionOf('admin'), <SavingsRecords />, client, ALL_BRANCHES);
-    expect(admin).toContain('Saved UGX 20,000');
-    expect(admin).toContain('Savings recorded');
-    expect(admin).toContain('>Void<');
-    expect(admin).toContain('Voided');
-    expect(admin).toContain('Entered twice');
-    const cashier = pageAs(sessionOf('cashier'), <SavingsRecords />, client, ALL_BRANCHES);
-    expect(cashier).not.toContain('>Void<');
+    expect(admin).toMatch(/key-figure-value">UGX 20,000</);
+    // The voided one carries no amount, so its row shows none.
+    expect((admin.match(/list-row-amount">UGX/g) ?? [])).toHaveLength(2);
+    expect(admin).toContain('>Voided<');
+    expect(admin).toContain('>Amount changed<');
+    expect(admin).not.toContain('Void this');
   });
 });
 

@@ -4,16 +4,14 @@ job: money
 order: 10
 module: retail
 needs: retail.till.close
-screens: /staff/retail/cash-summary, /staff/retail/savings, /staff/retail/savings/new, /staff/retail/banking, /staff/retail/banking/new
-words: close, end of day, closing, till, cash, banking, bank, savings, set aside, takings
+screens: /staff/retail/close-day, /staff/retail/cash-summary, /staff/retail/savings, /staff/retail/savings/new, /staff/retail/banking, /staff/retail/banking/new
+words: close, close the day, end of day, what is left, closing, till, cash, banking, bank, savings, set aside, takings
 ---
-At the end of the day, check the cash, set aside the day's savings and record the cash you bank.
+One page, **Close the day**, says what is left to do before you lock up. Open it from the last row under **Needs your attention** on Home, from Money, or from the bottom of the Cash book.
 
-1. Open **Cash book** under Money. It goes shop, year, month, then day, and each row shows the cash in, the cash out, any other changes made in the books, the cash expected and the closing cash. A shortfall or surplus is written on the day. Tap the day: its card walks from the opening cash to the closing cash. Back goes up one level.
-   ![The day's card in the cash book](close-the-day-1.webp)
-2. Open **Shop savings** under Money and tap **Add savings** at the bottom. Pick the date and check the amount to set aside for the day. Tap **Save savings**, then **Done**.
+1. Tap **Set the savings aside**, or **Add savings** at the bottom. Check the amount to set aside for the day. Tap **Save savings**, then **Done**. A shop that does not save every day sees this under **If you want**.
    ![Set money aside for the day](close-the-day-2.webp)
-3. Open **Banking** under Money and tap **Add banking** at the bottom. Look at the cash expected, type the amount you took to the bank and tap **Save banking**, then **Done**.
+2. Back on **Close the day**, tap **Bank the cash**, or **Add banking** at the bottom. Look at the cash expected, type the amount you took to the bank and tap **Save banking**, then **Done**. When nothing is left the page says so. If it could not check everything, or cash of an earlier day is not all banked, it says that instead. Then tap **Count the cash** to open the Cash book on today: the big figure is the cash that should be in the shop.
    ![Record the cash you banked](close-the-day-3.webp)
 
 > Only people given "Can close the till and do the banking" see these pages. Ask your administrator if you need it.

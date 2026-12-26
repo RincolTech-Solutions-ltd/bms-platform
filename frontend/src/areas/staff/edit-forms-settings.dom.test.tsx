@@ -108,7 +108,7 @@ async function colleague(change: Record<string, unknown>) {
     await new Promise((done) => setTimeout(done, 20));
   });
 }
-const type = (label: RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const type = (label: RegExp, value: string) => fireEvent.change(screen.getByLabelText(label, { selector: 'input, textarea, select' }), { target: { value } });
 const press = (name: RegExp) => fireEvent.click(screen.getByRole('button', { name }));
 const button = (name: RegExp) => screen.getByRole('button', { name }) as HTMLButtonElement;
 const KEPT = /while this form was open\. Nothing of yours is saved yet, and what you put in is kept\.$/;
@@ -302,15 +302,21 @@ describe('the business settings', () => {
   it('a receipt footer a colleague wrote stands when only the name is changed here', async () => {
     kept = { ...SETTINGS };
     shell(<Setup />);
-    await screen.findByLabelText(/^Business name/);
+    await screen.findByLabelText(/^Business name/, { selector: 'input' });
     await settle();
     type(/^Business name/, 'Test Trading Two');
     await colleague({ receipt_footer: 'Returns within 7 days' });
     press(/^Save$/);
     await settle();
     expect(kept.receipt_footer).toBe('Returns within 7 days');
-    expect(await screen.findByText(REFUSED)).toBeTruthy();
+    // Right above Save, wherever the person pressed it from (review of #1564).
+    const notice = (await screen.findByText(REFUSED)).closest('[role=alert]') as HTMLElement;
+    expect(notice.nextElementSibling?.classList.contains('action-bar')).toBe(true);
+    await waitFor(() => expect(document.activeElement).toBe(notice));
     expect(screen.getByText(/You had chosen: business name Test Trading Two\./)).toBeTruthy();
+    press(/^Save$/);
+    expect(await screen.findByText(/or tap Undo\./)).toBeTruthy();
+    await settle();
     type(/^Business name/, 'Test Trading Two');
     press(/^Save$/);
     await waitFor(() => expect(kept.display_name).toBe('Test Trading Two'));
@@ -320,7 +326,7 @@ describe('the business settings', () => {
   it('a new logo, or another setting, does not stop the save', async () => {
     kept = { ...SETTINGS };
     shell(<Setup />);
-    await screen.findByLabelText(/^Business name/);
+    await screen.findByLabelText(/^Business name/, { selector: 'input' });
     await settle();
     type(/^Business name/, 'Test Trading Two');
     await colleague({ logo_document_id: 'd1', reports_enabled: true });

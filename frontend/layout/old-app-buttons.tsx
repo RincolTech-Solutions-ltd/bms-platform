@@ -6,7 +6,7 @@ import type { Expense } from '../src/api/retail';
 import { mockMe } from '../src/api/retail-mock';
 import { StaffContext } from '../src/areas/staff/context';
 import { NamedRow } from '../src/areas/staff/retail/catalogue-lists';
-import { ExpenseRowActions } from '../src/areas/staff/retail/expenses';
+import { ExpenseActions } from '../src/areas/staff/retail/expenses';
 import { VoidFormView } from '../src/areas/staff/retail/sale-actions';
 import '../src/app/theme.css';
 import '../src/app/ui/index.css';
@@ -29,7 +29,7 @@ createRoot(document.getElementById('root') as HTMLElement).render(
             <VoidFormView branchName="Test Branch A with a long shop name" onVoid={() => undefined} onCancel={() => undefined} />
           </section>
           <section aria-label="Expense">
-            <ExpenseRowActions row={expense} />
+            <ExpenseActions row={expense} />
           </section>
           <ul style={{ listStyle: 'none', padding: 0 }} aria-label="Categories">
             <NamedRow row={{ id: 'c9', name: 'Test lamps and torches', active: true, version: 1, product_count: 2 }} noun="category" onRename={async () => undefined} onToggle={() => undefined} />

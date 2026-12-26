@@ -229,7 +229,7 @@ export function InvestmentView({ inv }: { inv: Investment }) {
         <section aria-label={ACTION_LABELS[open]} className="rt-card">
           <h2>{ACTION_LABELS[open]}</h2>
           {open === 'fund' && <FundForm inv={inv} />}
-          {(open === 'pay_return' || open === 'payout') && <PayForm inv={inv} kind={open} />}
+          {(open === 'pay_return' || open === 'payout') && <PayForm key={open} inv={inv} kind={open} />}
           {open === 'rollover' && (
             <RolloverForm inv={inv} onDone={(next) => void navigate({ to: '/staff/lending/investments/$investmentId', params: { investmentId: next } })} />
           )}

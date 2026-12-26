@@ -803,7 +803,7 @@ export function Editing({ id, mode, onSaved, onCancel, onOpen }: { id: string; m
   if (!shown && product.isPending && online) return <>{change}<p className="loading">Loading</p></>;
   if (!shown && !online) return <p role="status" className="alert alert-warning" data-testid="item-offline-before">{mode === 'price' ? PRICE_NOT_ON_PHONE : CHANGE_ITEM_OFFLINE}</p>;
   if (!shown) return <Problem error={product.error} />;
-  return mode === 'edit' ? <>{change}<ProductForm key={`${shown.id}:${round}`} product={shown} onSaved={onSaved} onCancel={onCancel} onOpen={onOpen} /></> : <PriceForm product={shown} onSaved={onSaved} onCancel={onCancel} />;
+  return mode === 'edit' ? <>{change}<ProductForm key={`${shown.id}:${round}`} product={shown} onSaved={onSaved} onCancel={onCancel} onOpen={onOpen} /></> : <PriceForm key={shown.id} product={shown} onSaved={onSaved} onCancel={onCancel} />;
 }
 
 /** Which items the list shows, in the old app's words (issue #830). */

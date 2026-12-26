@@ -9,6 +9,7 @@ level, place remembered, the path in the address of ADR-159) is unchanged. One A
 (`GET /retail/usage/summary`) accepts the levels `year` and `day`. No migration, no permission added.
 Decisions 1 and 6 are amended by ADR-169 (issue #1142): the expense lists open shop, year, month, category, day as the owner's
 old app did, and every money list has Group by with its chain read back from the browser.
+Amended by ADR-236 (issue #1511): the Cash book opens on today, and one day of one shop is the day itself, with no levels over it.
 Amended by issue #1164 (the owner's ask of 16 Dec 2026): the Cash summary joins this drill-down, shop, year, month, day, then the
 day's lines (no Show every line), the shop left out with one shop chosen at the top or one shop in the period, opening on the newest
 month's days as decision 4, with its period picker on top as decision 3 and a fixed chain (no Group by). Each level row carries

@@ -51,6 +51,22 @@ function Field({ id, label, problem, children }: { id: string; label: string; pr
   );
 }
 
+/** The boxes most people leave empty. The person folds them as they like; each refusal of what is in one of them opens them again. */
+function Folded({ filled, problems, children }: { filled: boolean; problems: Problems; children: React.ReactNode }) {
+  const refused = Boolean(problems.referral_code || problems.agent_code || problems.message);
+  const [open, setOpen] = useState(filled || refused);
+  // `problems` is a new object at every Send, so the same refusal twice opens it twice.
+  useEffect(() => {
+    if (refused) setOpen(true);
+  }, [problems, refused]);
+  return (
+    <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>A code or a message for us (optional)</summary>
+      <div className="form-stack">{children}</div>
+    </details>
+  );
+}
+
 export function SignUpView({ form, problems, busy, error, done, onChange, onSubmit, checkName, suggestions, host = '' }: SignUpViewProps) {
   if (done) {
     return (
@@ -202,35 +218,38 @@ export function SignUpView({ form, problems, busy, error, done, onChange, onSubm
             </label>
           ))}
         </fieldset>
-        <Field id="referral_code" label="Referred by (optional)" problem={problems.referral_code}>
-          <input
-            id="referral_code"
-            value={form.referral_code}
-            onChange={(e) => set({ referral_code: e.target.value })}
-            maxLength={10}
-            autoCapitalize="characters"
-            autoComplete="off"
-            spellCheck={false}
-            aria-invalid={Boolean(problems.referral_code)}
-            aria-describedby={problems.referral_code ? 'referral_code-problem' : 'referral_code-hint'}
-          />
-          <span id="referral_code-hint" className="hint">
-            The code of the business that told you about BMS, if one did.
-          </span>
-        </Field>
-        <Field id="agent_code" label="Agent code (optional)" problem={problems.agent_code}>
-          <input
-            id="agent_code"
-            value={form.agent_code}
-            onChange={(e) => set({ agent_code: e.target.value })}
-            maxLength={40}
-            aria-invalid={Boolean(problems.agent_code)}
-            aria-describedby={describedBy('agent_code')}
-          />
-        </Field>
-        <Field id="message" label="Anything we should know (optional)" problem={problems.message}>
-          <textarea id="message" value={form.message} onChange={(e) => set({ message: e.target.value })} maxLength={1000} rows={3} />
-        </Field>
+        {/* What most people leave empty waits under one line (issue #1515); open when a link filled the code in, or when a box needs a look. */}
+        <Folded filled={form.referral_code !== ''} problems={problems}>
+          <Field id="referral_code" label="Referred by (optional)" problem={problems.referral_code}>
+            <input
+              id="referral_code"
+              value={form.referral_code}
+              onChange={(e) => set({ referral_code: e.target.value })}
+              maxLength={10}
+              autoCapitalize="characters"
+              autoComplete="off"
+              spellCheck={false}
+              aria-invalid={Boolean(problems.referral_code)}
+              aria-describedby={problems.referral_code ? 'referral_code-problem' : 'referral_code-hint'}
+            />
+            <span id="referral_code-hint" className="hint">
+              The code of the business that told you about BMS, if one did.
+            </span>
+          </Field>
+          <Field id="agent_code" label="Agent code (optional)" problem={problems.agent_code}>
+            <input
+              id="agent_code"
+              value={form.agent_code}
+              onChange={(e) => set({ agent_code: e.target.value })}
+              maxLength={40}
+              aria-invalid={Boolean(problems.agent_code)}
+              aria-describedby={describedBy('agent_code')}
+            />
+          </Field>
+          <Field id="message" label="Anything we should know (optional)" problem={problems.message}>
+            <textarea id="message" value={form.message} onChange={(e) => set({ message: e.target.value })} maxLength={1000} rows={3} />
+          </Field>
+        </Folded>
         {/* The hidden field: off screen, out of the tab order and hidden from screen readers. */}
         <div className="visually-hidden" aria-hidden="true">
           <label htmlFor="website">Website</label>

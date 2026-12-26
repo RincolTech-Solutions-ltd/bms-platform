@@ -372,9 +372,9 @@ describe('the payables report', () => {
     as_of: '2026-10-12', currency: 'UGX', suppliers: [row, { ...row, supplier_id: 's2', supplier_name: 'Test Supplier 02', owed_minor: 7000, not_due_minor: 7000, days1_to30_minor: 0, days31_to60_minor: 0, days61_to90_minor: 0, over90_minor: 0, unbilled_receipts_minor: 0 }],
     totals: { owed_minor: 57000, not_due_minor: 19000, days1_to30_minor: 20000, days31_to60_minor: 10000, days61_to90_minor: 5000, over90_minor: 3000, unbilled_receipts_minor: 35000 },
   };
-  const page = (r: SupplierPayables, phone = false) => (
+  const page = (r: SupplierPayables, phone = false, who?: string) => (
     <RouterContextProvider router={createRouter({ routeTree: appRouter.routeTree, history: createMemoryHistory({ initialEntries: ['/staff'] }) })}>
-      <PayablesReport report={r} phone={phone} />
+      <PayablesReport report={r} phone={phone} who={who} />
     </RouterContextProvider>
   );
 
@@ -392,11 +392,20 @@ describe('the payables report', () => {
     expect(screen.getByTestId('payables-report').textContent).toMatch(/goods received not invoiced/);
   });
 
-  it('is one card for each supplier on a phone', () => {
+  it('is one row for each supplier on a phone, which opens with how late it is, Pay and the statement (issue #1513)', () => {
     render(page(report, true));
     expect(screen.queryByRole('table')).toBeNull();
-    expect(screen.getByTestId('payable-s2').textContent).toContain('UGX 7,000');
-    expect(screen.getByTestId('payables-totals').textContent).toContain('UGX 57,000');
+    const rows = within(screen.getByRole('list', { name: 'Suppliers you owe' })).getAllByRole('listitem').map((r) => r.textContent);
+    expect(rows[0]).toMatch(/^Test Supplier 01 .*UGX 50,000 UGX 38,000 late$/);
+    expect(rows[1]).toMatch(/^Test Supplier 02 .*UGX 7,000$/);
+    expect(screen.getByTestId('payables-total').textContent).toContain('UGX 57,000');
+    expect(screen.getByTestId('payables-totals').textContent).toContain('1 to 30 days lateUGX 20,000');
+    cleanup();
+    render(page(report, true, 's1'));
+    const one = screen.getByTestId('payable-s1');
+    for (const text of ['Not due yetUGX 12,000', 'Over 90 days lateUGX 3,000', 'Received, not invoicedUGX 35,000']) expect(one.textContent).toContain(text);
+    expect(within(one).getByRole('link', { name: 'Pay Test Supplier 01' }).getAttribute('href')).toBe('/staff/retail/supplier-payments/new?supplier=s1');
+    expect(within(one).getByRole('link', { name: /^Statement/ }).getAttribute('href')).toBe('/staff/retail/suppliers/s1/statement');
   });
 
   it('says so when nothing is owed', () => {

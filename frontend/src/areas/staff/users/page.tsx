@@ -206,7 +206,7 @@ export function UsersScreen() {
           )}
         </div>
       )}
-      {link && <LinkBox link={link} business={brand.name} onDone={() => setLink(null)} doneLabel="I have sent it" />}
+      {link && <LinkBox link={link} business={brand.name || 'our business'} onDone={() => setLink(null)} doneLabel="I have sent it" />}
       {error && mode?.kind !== 'deactivate' && mode?.kind !== 'sign-out' && <p role="alert" className="alert alert-danger">{error}</p>}
       {list.isPending && <p className="loading">Loading your staff</p>}
       {list.isError && <p role="alert" className="alert alert-danger">{messageOf(list.error)}</p>}

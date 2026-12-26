@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-import { says } from '../../../components/amounts-test-kit';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterContextProvider } from '@tanstack/react-router';
 import { cleanup, fireEvent, render, screen as find, waitFor } from '@testing-library/react';
@@ -82,7 +81,8 @@ function draw(path: string, node: ReactElement, who: Me = me) {
 }
 
 const noForm = (container: HTMLElement) => {
-  expect(container.querySelector('form')).toBeNull();
+  // A folded row (Void this advance) keeps its closed form in the page, out of sight.
+  expect([...container.querySelectorAll('form')].filter((f) => !f.closest('[hidden]'))).toEqual([]);
   expect(container.querySelector('[data-tour$="-form"]')).toBeNull();
 };
 
@@ -92,8 +92,8 @@ describe('a money list or report page draws no form (issue #1142)', () => {
   it.each(PAGES)('%s holds its records and the main button in the bar, and no form', async (_name, path, screen) => {
     const { container } = draw(path, screen());
     // The page has drawn its list (the days button and the main button), so the check is of the page as it opens, not a loading line.
-    await waitFor(() => expect(container.querySelector('.rh-days')).not.toBeNull());
-    // A record is drawn: a group row of the drill-down, or a report card.
+    await waitFor(() => expect(container.querySelector('.rh-days, .count-chips')).not.toBeNull());
+    // A record is drawn: a row of the list, or a day of the report.
     expect(container.querySelector('.list-row, .rt-card')).not.toBeNull();
     expect(container.querySelector('.action-bar a.rt-primary')).not.toBeNull();
     noForm(container);
@@ -101,15 +101,14 @@ describe('a money list or report page draws no form (issue #1142)', () => {
 
   it('Advances on Who owes holds the balances by person and no form', async () => {
     const { container } = draw('/staff/retail/advances', <AdvancesScreen />);
-    fireEvent.click(await find.findByRole('radio', { name: 'Who owes' }));
-    expect(await find.findByText(says('Total owed UGX 4,000'))).toBeTruthy();
-    expect(container.querySelector('.rt-card')).not.toBeNull();
+    expect(await find.findByText(/^Still owed to you by \d+ /)).toBeTruthy();
+    expect(find.getByRole('button', { name: /^Test Owner 01 .*UGX 4,000/ })).toBeTruthy();
     noForm(container);
   });
 
   it('opens Who owes from an old ?tab=outstanding link', async () => {
     draw('/staff/retail/advances?tab=outstanding', <AdvancesScreen />);
-    expect(await find.findByText(says('Total owed UGX 4,000'))).toBeTruthy();
+    expect(await find.findByText(/^Still owed to you by \d+ /)).toBeTruthy();
   });
 
   it.each([['new', '/staff/retail/advances/new'], ['repay', '/staff/retail/advances/repay']])('sends an old ?tab=%s link to %s', async (tab, to) => {
@@ -119,9 +118,10 @@ describe('a money list or report page draws no form (issue #1142)', () => {
 
   it('Advances with an advance open holds it, Repay carrying ?advance=, and no form', async () => {
     const { container, router } = draw('/staff/retail/advances', <AdvancesScreen />);
-    fireEvent.click(await find.findByRole('button', { name: 'Open ADV-000001' }));
+    fireEvent.click(await find.findByRole('button', { name: /^Test Owner 01/ }));
+    fireEvent.click(await find.findByRole('button', { name: /ADV-000001/ }));
     const repay = await find.findByRole('button', { name: 'Repay' });
-    expect(find.getByText('ADV-000001')).toBeTruthy();
+    expect(find.getAllByText('ADV-000001').length).toBeGreaterThan(0);
     noForm(container);
     fireEvent.click(repay);
     await waitFor(() => expect(router.state.location.pathname).toBe('/staff/retail/advances/repay'));
@@ -141,34 +141,36 @@ describe('a money list or report page draws no form (issue #1142)', () => {
     expect(await find.findByRole('link', { name: 'Repay an advance' })).toBeTruthy();
     cleanup();
     draw('/staff/retail/advances', <AdvancesScreen />);
-    await waitFor(() => expect(document.querySelector('.rh-days')).not.toBeNull());
+    await waitFor(() => expect(document.querySelector('.count-chips')).not.toBeNull());
     expect(find.queryByRole('link', { name: 'Repay an advance' })).toBeNull();
     // The Cash summary link sits under the list, as on the other money lists, never above the period.
     const summary = find.getByRole('link', { name: 'Cash book' });
-    expect(document.querySelector('.rh-days')?.compareDocumentPosition(summary)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(document.querySelector('.count-chips')?.compareDocumentPosition(summary)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 });
 
-describe('Repay opened on one advance (re-review of #1143)', () => {
-  const name = `repayment:${me.user_id ?? ''}:${branch}`;
-  const stored = () => JSON.parse(sessionStorage.getItem(`retail-draft:${name}`) ?? '{}') as { key?: string; draft?: { advanceId?: string; amount?: string } };
+describe('Repay opened on one advance (re-review of #1143; a draft of its own since ADR-239)', () => {
+  const name = (id: string) => `retail-draft:repayment:${me.user_id ?? ''}:${branch}:${id}`;
+  const stored = (id: string) => JSON.parse(sessionStorage.getItem(name(id)) ?? '{}') as { key?: string; draft?: { advanceId?: string; amount?: string } };
+  const keep = (id: string, key: string) => sessionStorage.setItem(name(id), JSON.stringify({ key, draft: { date: today, advanceId: id, method: 'cash', amount: '2000' } }));
 
-  it('starts fresh on the advance asked for when the tab kept a draft for another one', async () => {
-    sessionStorage.setItem(`retail-draft:${name}`, JSON.stringify({ key: 'k-old', draft: { date: today, advanceId: 'a1', method: 'cash', amount: '2000' } }));
+  it('starts fresh on the advance asked for, and keeps what the tab holds for another one', async () => {
+    keep('a1', 'k-old');
     draw('/staff/retail/advances/repay?advance=a2', <RepaymentForm branchId={branch} advanceId="a2" />);
     const select = (await find.findByLabelText('Advance being repaid')) as HTMLSelectElement;
     expect(select.value).toBe('a2');
     expect((find.getByLabelText('Amount repaid') as HTMLInputElement).value).toBe('');
-    await waitFor(() => expect(stored().draft?.advanceId).toBe('a2'));
-    expect(stored().key).not.toBe('k-old');
+    await waitFor(() => expect(stored('a2').draft?.advanceId).toBe('a2'));
+    expect(stored('a2').key).not.toBe('k-old');
+    expect(stored('a1')).toMatchObject({ key: 'k-old', draft: { amount: '2000' } });
   });
 
   it('keeps a draft for the same advance, its amount and its key', async () => {
-    sessionStorage.setItem(`retail-draft:${name}`, JSON.stringify({ key: 'k-same', draft: { date: today, advanceId: 'a1', method: 'cash', amount: '2000' } }));
+    keep('a1', 'k-same');
     draw('/staff/retail/advances/repay?advance=a1', <RepaymentForm branchId={branch} advanceId="a1" />);
     const select = (await find.findByLabelText('Advance being repaid')) as HTMLSelectElement;
     expect(select.value).toBe('a1');
     expect((find.getByLabelText('Amount repaid') as HTMLInputElement).value).toContain('2');
-    expect(stored().key).toBe('k-same');
+    expect(stored('a1').key).toBe('k-same');
   });
 });

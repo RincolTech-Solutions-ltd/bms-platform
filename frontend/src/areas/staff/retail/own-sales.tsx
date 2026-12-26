@@ -9,6 +9,7 @@ import { useStaff } from '../context';
 import { ChangeLine, ChartLegend, CompareLine, RangeChart, RangePicker, type ChartPoint } from './range-ui';
 import { daysBetween, previousWords, rangeDays, rangeTitle, readRange, shortDate, stepWords, writeRange, type RangeChoice, type RangeDays } from './range-state';
 import { money } from './ui';
+import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 import { Hint } from '../../../app/ui/Hint';
 import { Amounts } from '../../../components/Amounts';
 
@@ -117,6 +118,16 @@ async function pages(level: OwnLevel, from: string | undefined, to: string): Pro
     until = r.has_more ? r.next_to : undefined;
   }
   return out;
+}
+
+/** What the person sold today, for the top of Home (issue #1511): the very read OwnSales makes for Today, so both say the same. */
+export function useOwnToday(wanted: boolean): { day: string; failed: boolean; data?: { total: number; count: number; covers?: FiguresCover } } {
+  const { me } = useStaff();
+  const day = useBusinessToday(me?.tenant_timezone || undefined);
+  const now = useQuery({ queryKey: ['retail', 'own-sales', 'day', day, day], queryFn: () => ownGroups('day', day, day), enabled: wanted });
+  if (!now.data) return { day, failed: now.isError };
+  const { total, count } = ownFigures(now.data.items);
+  return { day, failed: now.isError, data: { total, count, covers: now.data.covers } };
 }
 
 const BEST: Record<OwnLevel, string> = { day: 'Your best day', month: 'Your best month', year: 'Your best year' };

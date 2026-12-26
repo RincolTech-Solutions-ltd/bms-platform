@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { renderToStaticMarkup } from '../../components/amounts-test-kit';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from '../../api/client';
-import { businessToday } from '../../api/retail';
+import { businessToday, retail } from '../../api/retail';
 import { mockMe } from '../../api/retail-mock';
 import { router as appRouter } from '../../app/router';
 import { StaffContext } from './context';
@@ -68,13 +68,20 @@ function show(me: Me, branch: string | null = me.branches?.[0]?.id ?? null) {
 
 const BACKEND = join(process.cwd(), '../backend/src/main/');
 
-/** A seeded role's permissions, read from the grants of the migrations, as a new tenant gets them. */
-function seeded(role: string): string[] {
+/** The migrations in the order they run. */
+function migrations(): string {
   const dir = join(BACKEND, 'resources/db/migration');
-  const grant = new RegExp(`\\('${role}',\\s*'([a-z_.]+)'\\)`, 'g');
+  const version = (f: string) => Number(/^V(\d+)/.exec(f)?.[1] ?? Infinity);
+  return readdirSync(dir).filter((f) => f.endsWith('.sql')).sort((a, b) => version(a) - version(b)).map((f) => readFileSync(join(dir, f), 'utf8')).join('\n');
+}
+
+/** A seeded role's permissions as a new tenant gets them: the grants of the migrations, less what a later one takes away (V74). */
+function seeded(role: string): string[] {
+  const step = new RegExp(`\\('${role}',\\s*'([a-z_.]+)'\\)|DELETE FROM role_permissions\\s+WHERE role_key = '${role}'\\s+AND permission_key IN \\(([^)]*)\\)`, 'g');
   const found = new Set<string>();
-  for (const file of readdirSync(dir).filter((f) => f.endsWith('.sql'))) {
-    for (const m of readFileSync(join(dir, file), 'utf8').matchAll(grant)) found.add(m[1] as string);
+  for (const [, granted, taken] of migrations().matchAll(step)) {
+    if (granted) found.add(granted);
+    for (const [, gone] of (taken ?? '').matchAll(/'([a-z_.]+)'/g)) found.delete(gone as string);
   }
   return [...found];
 }
@@ -98,6 +105,7 @@ function lendingActionTypes(): string[] {
 }
 
 const card = (name: string) => screen.queryByRole('article', { name });
+const today = () => screen.queryByRole('region', { name: 'Your shop today' });
 
 const HOME = {
   date: '2026-10-23',
@@ -144,12 +152,12 @@ afterEach(() => {
 });
 
 describe('the Home cards (issue #471)', () => {
-  it('shows a Shop card and a Lending card for a business with both modules', async () => {
+  it('shows today in the shop and a Lending card for a business with both modules', async () => {
     show(both);
-    const shop = await screen.findByRole('article', { name: 'Shop' });
+    const shop = await screen.findByRole('region', { name: 'Your shop today' });
     expect(await within(shop).findByText(/7 sales/)).toBeTruthy();
-    expect(within(shop).getByText('3 items')).toBeTruthy();
-    expect(within(shop).getByText('4')).toBeTruthy();
+    expect(within(shop).getByText('3 items are low on stock')).toBeTruthy();
+    expect(within(shop).getByText('4 orders are open')).toBeTruthy();
     const lend = card('Lending') as HTMLElement;
     expect(await within(lend).findByText('4 loans')).toBeTruthy();
     expect(lend.textContent).toContain('2 loans');
@@ -157,12 +165,14 @@ describe('the Home cards (issue #471)', () => {
     // Two lending requests wait; the inbox is asked for the lending action types only.
     expect(within(lend).getByRole('link', { name: '2' }).getAttribute('href')).toBe('/staff/approvals');
     expect(calls.approvals).toHaveBeenCalledWith(expect.anything(), LENDING_APPROVALS);
+    // What needs somebody counts every request, of the shop and of the lending (issue #1511).
+    expect(within(shop).getByRole('link', { name: /^2 approvals are waiting/ }).getAttribute('href')).toBe('/staff/approvals');
     // One read for every shop figure, and none of the orders board.
     expect(calls.home).toHaveBeenCalledTimes(1);
     expect(calls.board).not.toHaveBeenCalled();
     const order = Array.from(document.querySelectorAll('.home-card')).map((c) => c.getAttribute('aria-labelledby'));
     // One branch is chosen in the header, so there is no line per shop.
-    expect(order).toEqual(['home-shop', 'home-takings', 'home-credit', 'home-top', 'home-lending']);
+    expect(order).toEqual(['home-takings', 'home-top', 'home-credit', 'home-lending']);
     expect(calls.home).toHaveBeenCalledWith(both.branches?.[0]?.id, expect.anything());
   });
 
@@ -196,27 +206,27 @@ describe('the Home cards (issue #471)', () => {
   it('shows only the Lending card to a lending business, and asks nothing of retail', async () => {
     show(lender);
     expect(await screen.findByRole('article', { name: 'Lending' })).toBeTruthy();
-    expect(card('Shop')).toBeNull();
+    expect(today()).toBeNull();
     expect(calls.home).not.toHaveBeenCalled();
     expect(calls.board).not.toHaveBeenCalled();
   });
 
-  it('shows only the Shop card to a retail business, and asks nothing of lending', async () => {
+  it('shows only the shop to a retail business, and asks nothing of lending', async () => {
     show(admin as unknown as Me);
-    expect(await screen.findByRole('article', { name: 'Shop' })).toBeTruthy();
+    expect(await screen.findByRole('region', { name: 'Your shop today' })).toBeTruthy();
     expect(card('Lending')).toBeNull();
     expect(calls.summary).not.toHaveBeenCalled();
-    expect(calls.approvals).not.toHaveBeenCalled();
+    expect(calls.approvals).not.toHaveBeenCalledWith(expect.anything(), LENDING_APPROVALS);
   });
 
   it('tells whoever may sell that Sell works offline, and nobody else (issue #763)', async () => {
     show(admin as unknown as Me);
-    const shop = await screen.findByRole('article', { name: 'Shop' });
+    const shop = await screen.findByRole('region', { name: 'Your shop today' });
     expect(within(shop).getByText('Sell works offline too: your sales send when you are back online.')).toBeTruthy();
     cleanup();
     const watcher = { ...admin, permissions: (admin.permissions ?? []).filter((p) => p !== 'retail.sale.create') } as unknown as Me;
     show(watcher);
-    const theirs = await screen.findByRole('article', { name: 'Shop' });
+    const theirs = await screen.findByRole('region', { name: 'Your shop today' });
     expect(within(theirs).queryByText(/Sell works offline/)).toBeNull();
   });
 
@@ -229,7 +239,8 @@ describe('the Home cards (issue #471)', () => {
     expect(await within(lend).findByText('In arrears')).toBeTruthy();
     // Issue #707: In arrears carries its help tip.
     expect(within(lend).getByRole('button', { name: 'More about In arrears' })).toBeTruthy();
-    expect(card('Shop')).toBeNull();
+    expect(within(today() as HTMLElement).queryByText('Sold today')).toBeNull();
+    expect(within(today() as HTMLElement).queryByText(/low on stock|orders? (?:is|are) open/)).toBeNull();
     expect(calls.home).not.toHaveBeenCalled();
     expect(calls.approvals).not.toHaveBeenCalled();
     cleanup();
@@ -255,7 +266,7 @@ describe('the Home cards (issue #471)', () => {
     expect([...LENDING_APPROVALS].sort()).toEqual(types.sort());
   });
 
-  it.each(['cashier', 'loan_officer'])('gives the seeded %s the whole Lending card and no Shop card', async (role) => {
+  it.each(['cashier', 'loan_officer'])('gives the seeded %s the whole Lending card and nothing of a shop', async (role) => {
     const permissions = seeded(role);
     expect(permissions).toContain('lending.loans.read');
     show({ ...both, permissions, permission_scopes: undefined } as unknown as Me);
@@ -263,26 +274,26 @@ describe('the Home cards (issue #471)', () => {
     expect(await within(lend).findByText('4 loans')).toBeTruthy();
     expect(within(lend).getByText('In arrears')).toBeTruthy();
     expect(await within(lend).findByRole('link', { name: '2' })).toBeTruthy();
-    expect(card('Shop')).toBeNull();
+    expect(today()).toBeNull();
     expect(calls.home).not.toHaveBeenCalled();
     expect(calls.board).not.toHaveBeenCalled();
   });
 
   it('shows only the open orders to a session with retail.order.manage alone', async () => {
     show({ ...admin, permissions: ['retail.order.manage'], permission_scopes: undefined } as unknown as Me);
-    const shop = await screen.findByRole('article', { name: 'Shop' });
-    expect(await within(shop).findByText('4')).toBeTruthy();
-    expect(within(shop).queryByText('Sales today')).toBeNull();
-    expect(within(shop).queryByText('Low on stock')).toBeNull();
+    const shop = await screen.findByRole('region', { name: 'Your shop today' });
+    expect(await within(shop).findByText('4 orders are open')).toBeTruthy();
+    expect(within(shop).queryByText('Sold today')).toBeNull();
+    expect(within(shop).queryByText(/low on stock/)).toBeNull();
     expect(calls.home).not.toHaveBeenCalled();
   });
 
   it('shows the sales but not the stock count to a session without retail.stock.read', async () => {
     show({ ...admin, permissions: ['retail.sale.read', 'retail.sale.all_sellers'], permission_scopes: undefined } as unknown as Me);
-    const shop = await screen.findByRole('article', { name: 'Shop' });
+    const shop = await screen.findByRole('region', { name: 'Your shop today' });
     expect(await within(shop).findByText(/7 sales/)).toBeTruthy();
-    expect(within(shop).queryByText('Low on stock')).toBeNull();
-    expect(within(shop).queryByText('Open customer orders')).toBeNull();
+    expect(within(shop).queryByText(/low on stock/)).toBeNull();
+    expect(within(shop).queryByText(/orders are open/)).toBeNull();
   });
 
   it('asks for the shop total only in a branch where the session sees every seller (ADR-055)', async () => {
@@ -296,9 +307,9 @@ describe('the Home cards (issue #471)', () => {
     // In branch b the summary is still read for the open orders, the server leaves the money out, and no money card is drawn.
     calls.home.mockResolvedValue(NO_MONEY);
     show(partial, b as string);
-    const shop = await screen.findByRole('article', { name: 'Shop' });
-    expect(await within(shop).findByText('4')).toBeTruthy();
-    expect(within(shop).queryByText('Sales today')).toBeNull();
+    const shop = await screen.findByRole('region', { name: 'Your shop today' });
+    expect(await within(shop).findByText('4 orders are open')).toBeTruthy();
+    expect(within(shop).queryByText('Sold today')).toBeNull();
     expect(card('Takings today')).toBeNull();
     expect(calls.home).toHaveBeenCalledWith(b, expect.anything());
     cleanup();
@@ -317,23 +328,22 @@ describe('the Home cards (issue #471)', () => {
       permission_scopes: { 'retail.sale.read': scope([a as string, b as string]), 'retail.sale.all_sellers': scope([a as string, b as string]), 'retail.stock.read': scope([a as string]) },
     } as unknown as Me;
     show(partial, b as string);
-    const shop = await screen.findByRole('article', { name: 'Shop' });
+    const shop = await screen.findByRole('region', { name: 'Your shop today' });
     expect(await within(shop).findByText(/7 sales/)).toBeTruthy();
-    expect(within(shop).queryByText('Low on stock')).toBeNull();
+    expect(within(shop).queryByText(/low on stock/)).toBeNull();
     cleanup();
     show(partial, a as string);
-    expect(await within(await screen.findByRole('article', { name: 'Shop' })).findByText('Low on stock')).toBeTruthy();
+    expect(await within(await screen.findByRole('region', { name: 'Your shop today' })).findByText(/low on stock/)).toBeTruthy();
   });
 
-  it('heads each card with the icon of its heading in the side menu, no two alike (issue #483)', async () => {
+  it('heads the Lending card with the icon of its heading in the side menu (issue #483)', async () => {
     show(both);
     await screen.findByRole('article', { name: 'Lending' });
-    // The module cards; the shop's summary cards after Shop carry no icon of their own.
+    // The shop has no card of its own since issue #1511; its summary cards carry no icon.
     const cards = screen.getAllByRole('article').filter((c) => !c.classList.contains('home-summary'));
-    expect(cards.map((c) => c.querySelector('h2')?.textContent)).toEqual(STAFF_SECTIONS.map((s) => s.label));
-    const drawn = cards.map((c) => c.querySelector('h2 svg')?.outerHTML);
-    expect(drawn).toEqual(STAFF_SECTIONS.map((s) => renderToStaticMarkup(<>{s.icon}</>)));
-    expect(new Set(drawn).size).toBe(cards.length);
+    const sections = STAFF_SECTIONS.filter((s) => s.label !== 'Shop');
+    expect(cards.map((c) => c.querySelector('h2')?.textContent)).toEqual(sections.map((s) => s.label));
+    expect(cards.map((c) => c.querySelector('h2 svg')?.outerHTML)).toEqual(sections.map((s) => renderToStaticMarkup(<>{s.icon}</>)));
   });
 
   it('stacks the cards in one column on a 360px phone: two need at least 576px', () => {
@@ -341,6 +351,103 @@ describe('the Home cards (issue #471)', () => {
     const rule = /\.home-cards \{[^}]*grid-template-columns: repeat\(auto-fit, minmax\(min\(100%, (\d+)px\), 1fr\)\)/.exec(css);
     expect(rule).not.toBeNull();
     expect(2 * Number(rule?.[1]) + 16).toBeGreaterThan(360 - 2 * 16);
+  });
+});
+
+describe('today on Home (issue #1511)', () => {
+  const rows = (shop: HTMLElement) => within(within(shop).getByRole('list', { name: 'Needs your attention' })).getAllByRole('listitem').map((li) => li.textContent ?? '');
+
+  it('says what was sold first, then the four jobs, then what needs somebody, closing the day last', async () => {
+    show(admin as unknown as Me);
+    const shop = await screen.findByRole('region', { name: 'Your shop today' });
+    await within(shop).findByText('7 sales so far');
+    expect(shop.querySelector('.key-figure-value')?.textContent).toBe('UGX 125,000');
+    const quick = within(shop).getByRole('list', { name: 'Quick buttons' });
+    await waitFor(() => expect(within(quick).getAllByRole('link').map((l) => [l.textContent, l.getAttribute('href')])).toEqual([
+      ['Sell', '/staff/retail/sale'], ['Buy stock', '/staff/retail/restock'], ['Expense', '/staff/retail/expenses/new'], ['Count', '/staff/retail/stocktake'],
+    ]));
+    const order = [shop.querySelector('.key-figure'), quick, within(shop).getByRole('list', { name: 'Needs your attention' }), card('Takings today')];
+    for (let i = 1; i < order.length; i++) expect((order[i - 1] as Element).compareDocumentPosition(order[i] as Element) & Node.DOCUMENT_POSITION_FOLLOWING, `${i}`).toBeTruthy();
+    const said = rows(shop);
+    expect(said[0]).toContain('Some customers are late to pay');
+    expect(said[0]).toContain('3 customers owe UGX 450,000. The oldest was due 2 Oct 2026.');
+    expect(said[1]).toContain('3 items are low on stock');
+    expect(said[2]).toContain('4 orders are open');
+    expect(said.at(-1)).toContain('Close the day');
+    expect(within(shop).getByRole('link', { name: /^Close the day/ }).getAttribute('href')).toBe('/staff/retail/close-day');
+  });
+
+  it('never calls credit late that is not due yet, and says so when nothing needs anybody', async () => {
+    calls.home.mockResolvedValue({ ...HOME, credit_owed: { ...HOME.credit_owed, oldest_due_date: businessToday() }, low_stock: 0, open_orders: 0 });
+    calls.approvals.mockResolvedValue({ items: [] });
+    show(admin as unknown as Me);
+    const shop = await screen.findByRole('region', { name: 'Your shop today' });
+    expect(await within(shop).findByText('Nothing needs you now')).toBeTruthy();
+    expect(within(shop).queryByText(/late to pay/)).toBeNull();
+  });
+
+  it('does not say nothing needs anybody while it cannot know', async () => {
+    calls.home.mockRejectedValue(new Error('down'));
+    show(admin as unknown as Me);
+    const shop = await screen.findByRole('region', { name: 'Your shop today' });
+    expect(await within(shop).findByText('Not everything could be checked')).toBeTruthy();
+    expect(within(shop).queryByText('Nothing needs you now')).toBeNull();
+    expect(within(shop).getByText('Could not load', { selector: '.key-figure-value' })).toBeTruthy();
+  });
+
+  it('says a seller their own sales of today, and only the jobs they may do', async () => {
+    const mine = vi.spyOn(retail, 'salesSummary').mockResolvedValue({ items: [{ key: businessToday(), from: businessToday(), to: businessToday(), sales_count: 2, total_minor: 30_000 }] } as never);
+    show({ ...admin, permissions: ['retail.sale.create', 'retail.sale.read'], permission_scopes: undefined } as unknown as Me);
+    const shop = await screen.findByRole('region', { name: 'Your shop today' });
+    expect(await within(shop).findByText('You sold today')).toBeTruthy();
+    expect(within(shop).getByText('2 sales so far')).toBeTruthy();
+    expect(mine).toHaveBeenCalledTimes(1);
+    expect((await within(within(shop).getByRole('list', { name: 'Quick buttons' })).findAllByRole('link')).map((l) => l.textContent)).toEqual(['Sell']);
+    expect(within(shop).queryByRole('link', { name: /^Close the day/ })).toBeNull();
+  });
+});
+
+describe('Home for every seeded shop role, alone and together (review of #1557)', () => {
+  const MAY: Record<string, string[]> = {
+    retail_sales: ['Count', 'Sell'],
+    retail_till: ['Expense', 'Close the day'],
+    retail_storekeeper: ['Count'],
+    retail_purchasing: ['Buy stock'],
+    retail_supervisor: ['Count'],
+    branch_manager: ['Count'],
+  };
+  const JOBS = ['Sell', 'Buy stock', 'Expense', 'Count', 'Close the day'];
+  const PAIRS = [['retail_sales', 'retail_till'], ['retail_sales', 'retail_storekeeper'], ['retail_storekeeper', 'retail_purchasing'], ['retail_storekeeper', 'retail_till'], ['retail_supervisor', 'retail_till'], ['retail_sales', 'retail_supervisor']];
+
+  it('knows every role the migrations give a shop right, whatever its name; the administrator has them all', () => {
+    const holders = [...migrations().matchAll(/\('([a-z_]+)',\s*'retail\.[a-z_.]+'\)/g)].map((m) => m[1]);
+    expect([...new Set(holders)].filter((r) => r !== 'tenant_admin').sort()).toEqual(Object.keys(MAY).sort());
+  });
+
+  it.each([...Object.keys(MAY).map((r) => [r]), ...PAIRS])('%s %s has its own jobs on Home and the way to the shop', async (...roles) => {
+    const named = roles.filter((r): r is string => typeof r === 'string' && r in MAY);
+    vi.spyOn(retail, 'salesSummary').mockResolvedValue({ items: [] } as never);
+    show({ ...admin, permissions: [...new Set(named.flatMap(seeded))], permission_scopes: undefined } as unknown as Me);
+    const shop = await screen.findByRole('region', { name: 'Your shop today' });
+    const links = () => within(shop).getAllByRole('link').map((l) => l.textContent ?? '');
+    await waitFor(() => { for (const job of new Set(named.flatMap((r) => MAY[r] ?? []))) expect(links().some((l) => l.startsWith(job)), job).toBe(true); });
+    expect(within(shop).getByRole('list', { name: 'Quick buttons' })).toBeTruthy();
+    expect(within(shop).getByRole('link', { name: /^Open the shop/ }).getAttribute('href')).toBe('/staff/retail');
+    // Nothing they may not do is offered.
+    const may = new Set(named.flatMap((r) => MAY[r] ?? []));
+    for (const job of JOBS.filter((j) => !may.has(j))) expect(links().some((l) => l.startsWith(job)), `no ${job}`).toBe(false);
+  });
+
+  it('says that the figure of a seller is loading, or could not be loaded', async () => {
+    const seller = { ...admin, permissions: seeded('retail_sales'), permission_scopes: undefined } as unknown as Me;
+    const read = vi.spyOn(retail, 'salesSummary').mockReturnValue(new Promise(() => undefined));
+    show(seller);
+    const at = { selector: '.key-figure-value' };
+    expect(await screen.findByText('Loading', at)).toBeTruthy();
+    cleanup();
+    read.mockRejectedValue(new Error('down'));
+    show(seller);
+    expect(await screen.findByText('Could not load', at)).toBeTruthy();
   });
 });
 
@@ -446,10 +553,10 @@ describe('the shop summary cards (issue #485)', () => {
   it('shows no money card to a role without the money permission, and still the stock count and the orders', async () => {
     calls.home.mockResolvedValue(NO_MONEY);
     show({ ...admin, permissions: ['retail.sale.create', 'retail.sale.read', 'retail.stock.read', 'retail.order.manage'], permission_scopes: undefined } as unknown as Me);
-    const shop = await screen.findByRole('article', { name: 'Shop' });
-    expect(await within(shop).findByText('3 items')).toBeTruthy();
-    expect(within(shop).getByText('4')).toBeTruthy();
-    expect(within(shop).queryByText('Sales today')).toBeNull();
+    const shop = await screen.findByRole('region', { name: 'Your shop today' });
+    expect(await within(shop).findByText('3 items are low on stock')).toBeTruthy();
+    expect(within(shop).getByText('4 orders are open')).toBeTruthy();
+    expect(within(shop).queryByText('Sold today')).toBeNull();
     for (const name of ['Takings today', 'Credit owed', 'Top items', 'Each shop today']) expect(card(name)).toBeNull();
     expect(calls.home).toHaveBeenCalledTimes(1);
     expect(calls.board).not.toHaveBeenCalled();
@@ -475,9 +582,9 @@ describe('the shop summary cards (issue #485)', () => {
     // The session's own view says it may see the money, yet the server answers without it (scopes changed since sign-in).
     calls.home.mockResolvedValue(NO_MONEY);
     show(both, 'all');
-    const shop = await screen.findByRole('article', { name: 'Shop' });
-    expect(await within(shop).findByText('3 items')).toBeTruthy();
-    expect(within(shop).queryByText('Sales today')).toBeNull();
+    const shop = await screen.findByRole('region', { name: 'Your shop today' });
+    expect(await within(shop).findByText('3 items are low on stock')).toBeTruthy();
+    expect(within(shop).queryByText('Sold today')).toBeNull();
     for (const name of ['Takings today', 'Credit owed', 'Top items', 'Each shop today']) expect(card(name)).toBeNull();
     expect(screen.queryByText('No money taken yet today.')).toBeNull();
     expect(screen.queryByText('No customer owes you money.')).toBeNull();
@@ -554,8 +661,8 @@ describe('what the cards of Home cover (issue #1401)', () => {
   it('gives a supervisor of one shop the money of that shop by name, and their stock count its own shops', async () => {
     calls.home.mockResolvedValue({ ...HOME, covers: town, stock_covers: every, orders_covers: every });
     show(both, 'all');
-    await waitFor(() => expect(covers('Shop')).toContain('Town Shop'));
-    expect(covers('Shop')).toEqual(['as of 23 Oct 2026', 'Town Shop', 'All shops', 'All shops']);
+    await waitFor(() => expect(document.querySelector('[data-tour="home-sold"] .covers')?.textContent).toBe('Town Shop, as of 23 Oct 2026'));
+    for (const row of [/low on stock/, /orders? (?:is|are) open/]) expect(within(today() as HTMLElement).getByRole('link', { name: row }).textContent).toContain('All shops');
     // A copy saved on the phone names its own day, never today.
     for (const name of ['Takings today', 'Credit owed', 'Top items']) expect(covers(name)).toEqual(['Town Shop, as of 23 Oct 2026']);
   });

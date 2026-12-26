@@ -169,12 +169,12 @@ const MESSAGES: Record<string, string | undefined> = {
   permission_denied: 'You do not have permission to do this.',
   rate_limited: 'Too many test messages this hour. Try again later.',
   invalid_phone: 'Use a Uganda mobile number such as 0700 000 001.',
-  sender_id_taken: 'Another business already holds this sender id.',
+  sender_id_taken: 'Another business already has this sender name.',
   reason_required: 'Say why, in 3 to 200 characters.',
 };
 
 const FIELD_CODES: Record<string, string | undefined> = {
-  not_approved: 'Choose one of the sender ids the platform approved for you.',
+  not_approved: 'Choose one of the sender names Rincol Tech approved for you.',
   above_ceiling: 'Above the limit set for your business. A cap can be lowered, not raised.',
   window_too_short: 'The window must be at least an hour long.',
   outside_limits: 'Messages can only go between 06:00 and 21:00.',
@@ -220,7 +220,7 @@ export const sms = {
   ): Promise<SmsOptOutPage> {
     return unwrap(
       await api.GET('/api/v1/sms/opt-outs', { params: { query }, signal }),
-      'Could not load the opt-out list.',
+      'Could not load the numbers that get no texts.',
     ) as SmsOptOutPage;
   },
 
@@ -245,7 +245,7 @@ export const sms = {
       params: { path: { opt_out_id: id } },
       body: { reason },
     });
-    if (!result.response.ok) fail(result.error, result.response.status, 'Could not lift the opt-out.');
+    if (!result.response.ok) fail(result.error, result.response.status, 'Could not allow text messages again.');
   },
 
   async templates(): Promise<SmsTemplate[]> {
@@ -314,7 +314,7 @@ export const sms = {
         params: { path: { member_id: memberId } },
         body: { reason },
       }),
-      'Could not lift the opt-out.',
+      'Could not allow text messages again.',
     ) as MemberSmsOptOut;
   },
 };

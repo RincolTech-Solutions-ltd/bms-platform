@@ -12,7 +12,6 @@ import { StaffContext } from '../context';
 
 vi.setConfig({ testTimeout: 20000 });
 
-const address = vi.hoisted(() => ({ search: {} as Record<string, string> }));
 const listExpenses = vi.fn();
 const savingsSuggestion = vi.fn();
 const createSavings = vi.fn();
@@ -21,7 +20,7 @@ const savingsGroups = vi.fn();
 
 vi.mock('@tanstack/react-router', async (original) => {
   const real = await original<typeof import('@tanstack/react-router')>();
-  return { ...real, useNavigate: () => vi.fn(), useRouter: () => ({ state: { location: { search: address.search } } }), Link: ({ children, to, search }: { children: unknown; to: string; search?: { day?: string; branch?: string } }) => <a href={search?.day ? `${to}?day=${search.day}&branch=${search.branch}` : to}>{children as never}</a> };
+  return { ...real, useNavigate: () => vi.fn(), useRouter: () => ({ state: { location: { search: {} } } }), Link: ({ children, to, search }: { children: unknown; to: string; search?: { day?: string; branch?: string } }) => <a href={search?.day ? `${to}?day=${search.day}&branch=${search.branch}` : to}>{children as never}</a> };
 });
 
 vi.mock('../../../api/retail', async (original) => {
@@ -167,7 +166,7 @@ describe('the expenses list opened from the link (#1001)', () => {
 describe('the expenses list opened from the link shows that shop only (#1001)', () => {
   it('reads the day and the shop from the address, whatever the picker is on', async () => {
     listExpenses.mockResolvedValue([]);
-    address.search = { day: '2026-12-03', branch: 'shop-2' };
+    window.history.replaceState(null, '', '/staff/retail/expenses?day=2026-12-03&branch=shop-2');
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <StaffContext.Provider value={{ me: admin, branch }}>
@@ -178,7 +177,7 @@ describe('the expenses list opened from the link shows that shop only (#1001)', 
     await screen.findByRole('region', { name: 'Expense records' });
     await vi.waitFor(() => expect(listExpenses).toHaveBeenCalled());
     expect(listExpenses.mock.calls[0]?.[0]).toMatchObject({ branchIds: ['shop-2'], from: '2026-12-03', to: '2026-12-03' });
-    address.search = {};
+    window.history.replaceState(null, '', '/');
   });
 });
 

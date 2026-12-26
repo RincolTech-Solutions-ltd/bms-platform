@@ -523,7 +523,7 @@ back to what opened it.
 ## A report page is only a report (issue #1142)
 
 49. A list or report page (Expenses, the Expenses report, Savings, Banking, the Banking report, Cash withdrawals, Advances and every new one)
-    is only the list (ADR-169): the title, then the period picker (Group by an icon on its days line, rule 50), then the drill-down or the report. No entry form,
+    is only the list (ADR-169; Advances starts with what it shows, Who owes first, ADR-237): the title, then the period picker (Group by an icon on its days line, rule 50), then the drill-down or the report. No entry form,
     explanatory paragraph, hint, card or duplicate link above the period; a related page is a link row under the list, and a
     rarely used second view is one small icon control on the period's days line (rule 50), its label fixed and its state in `aria-pressed`. The entry form has its own page under the list (`.../new`),
     opened by the page's main button (`AddButton`, rule 6): in the bar at the bottom, its words on it ("Add expense"), and the page
@@ -723,7 +723,10 @@ back to what opened it.
     hairline between them: **no bullet, no box in a box**, and no name run together with its explanation. The page carries `settings-page`
     (`Gate`'s `settings`), which gives any older field on it the same look (`app/ui/settings.css`). What a switch does, the review step before it is
     saved, and landing on a switch a link named (rule 63) are the page's own and stay.
-    `layout/settings-pages.layout.test.ts` measures every settings page at 412 by 915 and 360 by 760, and with larger text. What is no setting on
+    What is typed (a name, a colour, hours, a limit, the words of a message) is a `FoldedRow` that says what is set now and opens in place, and
+    Undo and Save stand in the `ActionBar` only while something is typed (issue #1515, ADR-238); the row then says Not saved yet. A refused Save is told right above the bar (`BesideSave`), a refused
+    switch or date in its own row: never only at the top of the page. A test of a message checks that it is in sight, since a query also finds what is folded. A business sees only the words of the modules it has on.
+    `layout/settings-pages.layout.test.ts` measures every settings page at 412, 390, 360 and 320 px, with larger text, and set-up and messages on a laptop. What is no setting on
     such a page keeps its own shape: the message a member will get (SMS, Wording) stands in a frame.
 
 65. A page has one name and, on a phone, one home (issue #1412). The name is the `label` in `retail/permissions.ts` (`SCREENS`,
@@ -767,7 +770,9 @@ back to what opened it.
     amount and the counts are sums the server made for the very filters on screen; rows loaded so far are never added up. While the figures
     of a new choice are on their way the old ones are not shown under its name. The days are the button beside the title (`PeriodButton`),
     the other filters are behind Filter, and every other way to group the list is one choice of the Group by button.
-    A record in a list is one row that opens it. What a person does most with an opened record stands right under its amount (Record payment,
+    The cash lists (Banking, Expenses, Shop savings, Cash withdrawals, Advances) follow this rule too (ADR-237, `CashRecords`): they are not paged,
+    so the page adds up the rows it holds; Day by day is the first choice of Group by, and rules 42 and 50 hold for the levels behind it.
+    A record in a list is one row that opens it, at most 72px high unless its name wraps, and no button stands on a row (`layout/cash-lists.layout.test.ts`). What a person does most with an opened record stands right under its amount (Record payment,
     Share receipt); what is done now and then is a folded row at its end (`FoldedRow`), shown only to whoever may do it.
 
 ## Stock (issue #1512)
@@ -777,3 +782,26 @@ back to what opened it.
     and `StockTag` (`areas/staff/retail/stock-rows.tsx`) draw it on My stock and Items. What is low or out is the server's answer
     (`useStockLevels`), never a sum or a comparison made in the browser, and the chips count the same two lists they show. A report with
     several parts has `CountChips` that show one part, All first; the page keeps the part when the days change.
+
+## Today first (issue #1511)
+
+70. A page about the day opens on today and says one answer first (ADR-236): what was sold, the cash that should be in the shop, how many
+    things are left to do. Under it stand only the lines that have something in them; the ones with nothing are one folded row that says how
+    many they are. A list of what needs somebody shows a row only when there is something to do, and says so when there is nothing. A page
+    that counts what is left never says Nothing while a read failed or the phone is offline: it says it is not sure.
+
+## Before sign in (issue #1515)
+
+71. A page before sign in asks one thing (ADR-238): one main button, every other way on a link in a row at least 48px high (`auth-links`),
+    and no tour that starts by itself. The top shows the business whose address it is, or nothing until it is known, never the maker in its
+    place (`useShellBrand`); the maker is at the foot. An address with no page is `NotFound` (`app/not-found.tsx`): what happened, that nothing is
+    lost, and one button on. `layout/public-pages.layout.test.ts` holds it.
+
+## One page for each record (issue #1563)
+
+72. A form opened on one record is never open over another (ADR-239). An id in the path: the router draws the page anew, so it needs no `key`. A
+    record in the query (`?supplier=`): add its name to `RECORD_IN_QUERY`. A record opened in place over a list (`useAddressRecord`, or one kept
+    in the page's state): give what is drawn for it `key={id}`. A form with a kept draft has the record in the draft's name; when the record can
+    be chosen in the form itself, use `useRecordAddress` and `handTo`, so the typed work and its key go along, and switch
+    the choice off while the form is saving. A form that takes its record from the router's location has it in its `key` too: the location moves
+    before the page does. `record-pages.dom.test.tsx` fails on a name read from the query that nobody declared.

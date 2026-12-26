@@ -439,6 +439,12 @@ export const icons = {
       <circle cx="10" cy="13" r="2" />
     </Svg>
   ),
+  // A crescent moon: the end of the shop's day.
+  closeDay: (
+    <Svg>
+      <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z" />
+    </Svg>
+  ),
   // A pair of scales: expected against banked.
   bankingReport: (
     <Svg>

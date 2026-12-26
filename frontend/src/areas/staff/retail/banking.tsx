@@ -2,13 +2,22 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
 import { useState } from 'react';
 import { BusyButton } from '../../../app/ui/BusyButton';
-import { businessToday, retail, type Banking, type BankingDay, type BankingExpected } from '../../../api/retail';
+import { businessToday, lastDays, retail, type Banking, type BankingDay, type BankingExpected } from '../../../api/retail';
+import { Figures } from '../../../app/ui/Figures';
+import { FoldedRow, FoldedRows } from '../../../app/ui/FoldedRow';
+import { KeyFigure } from '../../../app/ui/KeyFigure';
+import { shortRange } from '../../../app/ui/ReportHead';
+import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 import { useStaff } from '../context';
+import { Covers } from '../covers';
+import { asOf } from '../covers-words';
 import { alreadyBankedLabel, bankingPrefill } from './banking-state';
-import { amountOrNull, clockTime, dateFields, flagWords, groupByShopMonth, warningWords, type BankingFlag } from './cash-state';
-import { cashExport, DateField, ImportedBadge, RecordsByShop, Saved, Warnings, WindowFields, useEntryDate, useLeave, useLeftBox, useReadScope, useSavedFor, useWindow } from './cash-ui';
+import { amountOrNull, clockTime, dateFields, flagWords, groupByShopMonth, voidOffered, warningWords, type BankingFlag } from './cash-state';
+import { cashExport, DateField, ImportedBadge, Saved, VoidRow, Warnings, WindowFields, useEntryDate, useLeave, useLeftBox, useMayVoid, useReadScope, useSavedFor, useWindow } from './cash-ui';
+import { CashRecords, useCashDays } from './cash-records';
+import { earlierCash } from './close-day-state';
 import { usePersistedDraft } from './idempotency';
-import { CASHBOOK_READ, holds, needsOf } from './permissions';
+import { CASHBOOK_READ, branchesWhere, holds, needsOf, sellingBranches } from './permissions';
 import { AddButton, BranchLink, ScreenLink } from './screen-link';
 import { useToast } from './toast';
 import { WhyLink } from './cash-why';
@@ -53,13 +62,23 @@ export function ExpectedFigures({ expected, date }: { expected: BankingExpected;
 }
 
 /** `onDone`: the form is on its own page (issue #1142), so its kept-on-the-phone screen has Done, back to the list. */
-export function BankingForm({ branchId, onSaved, onDone }: { branchId: string; onSaved?: (saved: Banking) => void; onDone?: () => void }) {
+export function BankingForm({ branchId, earlier, onSaved, onDone }: { branchId: string; /** From Close the day: the last day whose cash is not all banked. */ earlier?: string; onSaved?: (saved: Banking) => void; onDone?: () => void }) {
   const queryClient = useQueryClient();
   const { me } = useStaff();
   const { key, draft, setDraft, finish, discard, name } = usePersistedDraft<BankingDraft>(`banking:${me.user_id ?? ''}:${branchId}`, { date: businessToday(), amount: null, reference: '' });
   const entry = useEntryDate(branchId, draft.date, draft.dateReason);
+  const today = useBusinessToday();
   const expected = useQuery({ queryKey: ['retail', 'banking-expected', branchId, entry.day], queryFn: () => retail.bankingExpected({ branchId, date: entry.day }) });
-  const shown = draft.amount ?? bankingPrefill(expected.data);
+  // Issue #1511: opened for the cash of earlier days, the form starts from that cash. It is read again here, never taken from the
+  // address, so it is what the cash book has now. The book counts a banking to today's own cash first (close-day-state.ts), so with
+  // cash of today too some of the earlier amount can still stand after it: the total left is right.
+  const { from } = lastDays(7, today);
+  const book = useQuery({ queryKey: ['retail', 'cash-daily', [branchId], from, today], queryFn: () => retail.cashDaily({ branchIds: [branchId], from, to: today }), enabled: earlier !== undefined, refetchOnMount: 'always' });
+  const ofEarlier = earlier !== undefined && entry.day === today;
+  const reading = ofEarlier && !book.isFetchedAfterMount;
+  const waits = ofEarlier && !reading && !book.isError ? earlierCash(book.data?.items ?? [], today) : undefined;
+  const ofBefore = waits !== undefined && waits.minor > 0 ? waits : undefined;
+  const shown = draft.amount ?? (reading || (ofEarlier && book.isError) ? '' : ofBefore ? String(ofBefore.minor) : bankingPrefill(expected.data));
   const minor = amountOrNull(shown);
   const phone = useIsPhone();
   const { left, box, form } = useLeftBox(!!draft.amount?.trim());
@@ -89,12 +108,18 @@ export function BankingForm({ branchId, onSaved, onDone }: { branchId: string; o
     },
   });
   // Offline the date is the phone's (issue #812): the figures and the owner's earlier day wait for the network.
-  const blocked = minor === null || ((expected.isPending || entry.reasonMissing) && !entries.offlineMode) || save.isPending;
+  const blocked = minor === null || ((expected.isPending || reading || entry.reasonMissing) && !entries.offlineMode) || save.isPending;
   if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} onDone={onDone} />;
   const figures = (
     <>
       {expected.isError && <Problem error={expected.error} />}
-      {expected.isPending && !entries.offlineMode && <p className="loading">Loading</p>}
+      {(expected.isPending || reading) && !entries.offlineMode && <p className="loading">Loading</p>}
+      {ofEarlier && book.isError && <Problem error={book.error} />}
+      {ofBefore && (
+        <div className="rt-card" aria-label="Cash of earlier days">
+          <p className="rt-row"><span>{ofBefore.day ? `Not banked, up to ${shortRange(ofBefore.day, ofBefore.day, today)}` : 'Not banked from earlier days'}</span><strong><Amounts>{money(ofBefore.minor)}</Amounts></strong></p>
+        </div>
+      )}
       {expected.data && <ExpectedFigures expected={expected.data} date={entry.day} />}
     </>
   );
@@ -147,39 +172,40 @@ export const bankingWarnings = (saved: Banking): string[] => (saved.warnings ?? 
 
 export function BankingRecords({ onVoided }: { onVoided?: (message: string) => void }) {
   const scope = useReadScope();
-  const window = useWindow();
-  const rows = useQuery({
-    queryKey: ['retail', 'bankings', scope, window.from, window.to],
-    queryFn: () => retail.listBankings({ branchIds: scope, ...window.query, includeVoided: true }),
+  const days = useCashDays('bankings');
+  const mayVoid = useMayVoid();
+  const query = useQuery({
+    queryKey: ['retail', 'bankings', scope, days.from, days.to],
+    queryFn: () => retail.listBankings({ branchIds: scope, from: days.from, to: days.to, includeVoided: true }),
   });
   return (
     <section aria-label="Banking records" data-tour="banking-records">
-      <WindowFields window={window} />
-      {rows.isError && <Problem error={rows.error} />}
-      {rows.isPending && <p className="loading">Loading</p>}
-      {rows.data && (
-        <RecordsByShop
-          rows={rows.data}
-          empty="Nothing banked in this period."
-          what="banking record"
-          list="bankings"
-          exporting={cashExport('retail.export.banking', 'the bankings on screen', scope)}
-          range={window.query}
-          figures={{ amount: (r) => r.amount_minor }}
-          totalWord="Banked"
-          voidWith={(row, reason, key) => retail.voidBanking(row.id ?? '', reason, key)}
-          onVoided={() => onVoided?.('Banking record voided.')}
-          renderRow={(row) => (
-            <>
-              <strong>{showDate(row.business_date)}</strong> <span className="muted">{clockTime(row.banked_at)}</span>
-              <br />
-              Banked <Amounts>{money(row.amount_minor ?? 0)}</Amounts>
-              {row.reference ? `, reference ${row.reference}` : ''}
-              {row.flag && <><br /><Amounts>{flagWords(row.flag as BankingFlag, row.difference_minor, money)}</Amounts></>}
-            </>
-          )}
-        />
-      )}
+      <CashRecords
+        query={query}
+        days={days}
+        list="bankings"
+        scope={scope}
+        what="banking record"
+        totalWord="Banked"
+        empty="Nothing banked in these days."
+        exporting={cashExport('retail.export.banking', 'the bankings on screen', scope)}
+        figures={{ amount: (r) => r.amount_minor }}
+        words={(row) => ({
+          title: row.reference ? `Reference ${row.reference}` : 'Cash banked', about: [clockTime(row.banked_at)],
+          tag: { shortfall: 'Less than expected', surplus: 'More than expected', ok: 'As expected', not_banked: undefined }[row.flag as BankingFlag], act: row.flag === 'shortfall' || row.flag === 'surplus',
+        })}
+        facts={(row) => [
+          { label: 'Time', value: clockTime(row.banked_at) },
+          row.reference !== undefined && row.reference !== '' && { label: 'Bank reference', value: row.reference },
+          row.expected_minor !== undefined && { label: 'Expected to bank', value: money(row.expected_minor) },
+          !!row.flag && { label: 'Compared', value: flagWords(row.flag as BankingFlag, row.difference_minor, money) },
+        ]}
+        record={(row) => voidOffered(row, mayVoid(row.branch_id)) && (
+          <FoldedRows label="Change this banking record">
+            <VoidRow what="banking record" run={(reason, key) => retail.voidBanking(row.id ?? '', reason, key)} onVoided={() => onVoided?.('Banking record voided.')} day={row.business_date} landsOn={row.void_lands_on} />
+          </FoldedRows>
+        )}
+      />
     </section>
   );
 }
@@ -209,6 +235,8 @@ export function AddBankingScreen() {
   const [saved, setSaved] = useSavedFor<Banking>(branchId);
   const [round, setRound] = useState(0);
   const leave = useLeave('/staff/retail/banking');
+  const asked = new URLSearchParams(globalThis.location?.search ?? '').get('earlier') ?? '';
+  const earlier = /^\d{4}-\d{2}-\d{2}$/.test(asked) ? asked : undefined;
   return (
     <Gate screen="recordBanking" title="Add banking">
       <div data-tour="banking-form">
@@ -223,7 +251,7 @@ export function AddBankingScreen() {
           <BankingResult saved={saved} shop={branchName} />
         </Saved>
       ) : (
-        <BankingForm key={`${branchId}-${round}`} branchId={branchId} onSaved={setSaved} onDone={leave} />
+        <BankingForm key={`${branchId}-${round}`} branchId={branchId} earlier={earlier} onSaved={setSaved} onDone={leave} />
       )}
       </div>
     </Gate>
@@ -237,18 +265,39 @@ export const AddRoute = createLazyRoute(ADD_BANKING)({ component: AddBankingScre
 // caller with retail.profit.read; everyone else sees the cash expected and the cash banked. Days imported
 // from the pilot app are listed apart and are not part of the running total.
 
-export function BankingDayCard({ day }: { day: BankingDay }) {
+/**
+ * The words of a day (issue #1406): to bank and banked under its name, with a shortfall in words, and at the right what was not banked.
+ * The running total is the one at the end of that day, so only the shop's last day (`now`) says what is still to bank; an earlier day
+ * says what was unbanked by then, which may have been banked since.
+ */
+export function BankingDayRow({ day, now = true }: { day: BankingDay; now?: boolean }) {
+  const today = useBusinessToday();
+  const date = day.business_date ?? '';
+  const toBank = day.expected_minor;
+  const waits = day.unbanked_running_minor;
+  const banked = money(day.banked_minor ?? 0);
+  // Nothing was banked: the difference is only the amount to bank again, so it is said as that, never as an amount below zero.
+  const none = (day.banked_minor ?? 0) === 0;
+  const short = day.flag === 'shortfall' && !none ? `. ${flagWords('shortfall', day.difference_minor, money)}` : '';
   return (
-    <li className="rt-card">
-      <strong>{showDate(day.business_date)}</strong>
-      <p className="rt-row"><span>Cash expected</span><strong><Amounts>{money(day.cash_expected_minor ?? 0)}</Amounts></strong></p>
-      <p className="rt-row"><span>Banked</span><strong><Amounts>{money(day.banked_minor ?? 0)}</Amounts></strong></p>
-      {day.expected_minor !== undefined && <p className="rt-row"><span>Expected to bank</span><strong><Amounts>{money(day.expected_minor)}</Amounts></strong></p>}
-      {day.difference_minor !== undefined && <p className="rt-row"><span>Difference</span><strong><Amounts>{money(day.difference_minor)}</Amounts></strong></p>}
+    <FoldedRow
+      label={shortRange(date, date, today)}
+      meta={toBank === undefined ? `Cash expected ${money(day.cash_expected_minor ?? 0)}` : toBank > 0 && day.banked_minor === toBank ? `Banked ${banked}, as expected` : `To bank ${money(toBank)}, banked ${banked}${short}`}
+      value={waits === undefined ? `Banked ${banked}` : waits > 0 ? `${now ? 'Still to bank' : 'Unbanked by then'} ${money(waits)}` : now ? 'All banked' : 'All banked by then'}
+    >
+      <Figures
+        label={`Banking of ${showDate(date)}`}
+        rows={[
+          { label: 'Cash expected', value: money(day.cash_expected_minor ?? 0) },
+          toBank !== undefined && { label: 'Expected to bank', value: money(toBank) },
+          { label: 'Banked', value: banked },
+          day.difference_minor !== undefined && !none && { label: 'Difference', value: money(day.difference_minor) },
+          waits !== undefined && { label: 'Unbanked so far', value: money(waits) },
+        ]}
+      />
       {day.flag && <p className={day.flag === 'ok' ? '' : 'rt-flag'}><Amounts>{flagWords(day.flag as BankingFlag, day.difference_minor, money)}</Amounts></p>}
-      {day.unbanked_running_minor !== undefined && <p className="rt-row"><span>Unbanked so far</span><strong><Amounts>{money(day.unbanked_running_minor)}</Amounts></strong></p>}
       {(day.entries ?? []).length > 0 && (
-        <ul style={{ listStyle: 'none', padding: 0 }}>
+        <ul className="banking-entries">
           {(day.entries ?? []).map((e) => (
             <li key={e.id} className="hint">
               <Amounts>{money(e.amount_minor ?? 0)}</Amounts> at {clockTime(e.banked_at)}{e.by_name ? ` by ${e.by_name}` : ''}{e.voided ? ' (voided)' : ''}
@@ -256,34 +305,52 @@ export function BankingDayCard({ day }: { day: BankingDay }) {
           ))}
         </ul>
       )}
-    </li>
+    </FoldedRow>
   );
 }
 
-export function BankingDays({ days }: { days: BankingDay[] }) {
+/** Each shop's last day among `days`: the one whose running total stands now. */
+function lastDaysOf(days: BankingDay[]): Map<string, BankingDay> {
+  const last = new Map<string, BankingDay>();
+  for (const d of days) if ((d.business_date ?? '') > (last.get(d.branch_id ?? '')?.business_date ?? '')) last.set(d.branch_id ?? '', d);
+  return last;
+}
+
+/**
+ * What waits to be banked (issue #1511): each shop's own running total on its last day, added across the shops. A shop that banked more
+ * than was expected counts as nothing, so it never hides the cash that waits in another.
+ */
+export function stillToBank(days: BankingDay[]): number | undefined {
+  const sums = [...lastDaysOf(days).values()].map((d) => d.unbanked_running_minor);
+  return sums.length > 0 && sums.every((v) => v !== undefined) ? sums.reduce<number>((s, v) => s + Math.max(0, v ?? 0), 0) : undefined;
+}
+
+/** `current`: the days run up to today, so each shop's last one says what is still to bank. */
+export function BankingDays({ days, current = true }: { days: BankingDay[]; current?: boolean }) {
   const shopName = useBranchName();
+  const last = lastDaysOf(days);
   const groups = groupByShopMonth(days, shopName);
   return (
     <>
       {groups.map((shop) => (
         <section key={shop.branchId} aria-label={shop.shop}>
-          <h3>{shop.shop}</h3>
-          <ul style={{ listStyle: 'none', padding: 0 }}>
-            {shop.months.flatMap((m) => m.rows).map((day) => <BankingDayCard key={`${day.branch_id}-${day.business_date}`} day={day} />)}
-          </ul>
+          <h2>{shop.shop}</h2>
+          <FoldedRows label={`Days of ${shop.shop}`}>
+            {shop.months.flatMap((m) => m.rows).map((day) => <BankingDayRow key={`${day.branch_id}-${day.business_date}`} day={day} now={current && last.get(day.branch_id ?? '') === day} />)}
+          </FoldedRows>
         </section>
       ))}
     </>
   );
 }
 
-export function BankingReportView({ days }: { days: BankingDay[] }) {
+export function BankingReportView({ days, current = true }: { days: BankingDay[]; current?: boolean }) {
   const live = days.filter((d) => !d.historical);
   const imported = days.filter((d) => d.historical);
   return (
     <>
       {days.length === 0 && <p className="empty-state">No cash to bank or banked in this period.</p>}
-      {live.length > 0 && <BankingDays days={live} />}
+      {live.length > 0 && <BankingDays days={live} current={current} />}
       {imported.length > 0 && (
         <section aria-label="Imported days">
           <h2>Days imported from the old app <ImportedBadge /></h2>
@@ -296,19 +363,37 @@ export function BankingReportView({ days }: { days: BankingDay[] }) {
 }
 
 export function BankingReportScreen() {
+  const { me } = useStaff();
+  const today = useBusinessToday();
   const scope = useReadScope();
   const window = useWindow();
   const report = useQuery({
     queryKey: ['retail', 'banking-report', scope, window.from, window.to],
     queryFn: () => retail.bankingReport({ branchIds: scope, ...window.query }),
   });
+  const live = (report.data?.items ?? []).filter((d) => !d.historical);
+  const waits = stillToBank(live);
+  const shopName = useBranchName();
+  // The answer does not say its shops, so the line says the ones its days are of.
+  const shops = [...new Set(live.map((d) => d.branch_id))];
+  // A shop with no record in these days may still have cash waiting, so it is named as not counted, never passed over.
+  // An office or a store that never sells has no cash of its own, so it is left out.
+  const selling = sellingBranches(branchesWhere(me, CASHBOOK_READ), undefined).flatMap((b) => (b.id ? [b.id] : []));
+  const out = selling.filter((id) => (scope?.includes(id) ?? true) && !shops.includes(id));
+  const current = window.to >= today;
   return (
     <Gate screen="bankingReport" title="Banking report">
       <WindowFields window={window} tour="banking-report-window" />
       {report.isError && <Problem error={report.error} />}
       {report.isPending && <p className="loading">Loading</p>}
+      {waits !== undefined && (
+        <KeyFigure
+          label={current ? 'Still to bank' : 'Unbanked by then'} covers={<Covers place={shops.map((id) => shopName(id)).join(', ')} days={asOf(window.to)} />} value={money(waits)}
+          note={out.length > 0 ? `Not counted, no records in these days: ${out.map((id) => shopName(id)).join(', ')}` : undefined}
+        />
+      )}
       <div data-tour="banking-report-days">
-        {report.data && <BankingReportView days={report.data.items ?? []} />}
+        {report.data && <BankingReportView days={report.data.items ?? []} current={current} />}
       </div>
       <AddButton screen="recordBanking" to={ADD_BANKING} label="Add banking" tour="banking-report-add" />
     </Gate>

@@ -141,15 +141,24 @@ export function dropDraft(store: DraftStore | null, name: string): void {
  * them stays on a fresh blank form (#674).
  */
 export function usePersistedDraft<T>(
-  name: string,
+  named: string,
   initial: T,
   restore?: (saved: T) => T,
 ): {
   key: string; draft: T; setDraft: Dispatch<SetStateAction<T>>; finish: () => void; discard: () => void; sending: () => void;
+  /**
+   * Hands what is typed here to the form under another name, as `next`, with its key: the person chose another record in the form, and
+   * each record has a draft of its own (ADR-239). What that form already holds is never written over: then both stay where they are. What
+   * already went to the server stays with the record it went for, and the other form starts with nothing of it: it may be saved already.
+   */
+  handTo: (other: string, next: T) => void;
   mended: boolean; unmend: () => void; sent: boolean; sentBefore: string | null; sentDraft: T | null;
   /** The draft's name, so an entry kept on the phone can put its draft back here to be fixed (issue #812). */
   name: string;
 } {
+  // The name the form opened with, whatever it is given later: a form on the screen holds one record's draft and key, and never writes them
+  // under another's (review of #1567). Another record needs a new form, by its `key`.
+  const [name] = useState(named);
   const store = useRef(tabStore()).current;
   const blank = useRef(initial).current;
   const [start] = useState(() => {
@@ -222,6 +231,15 @@ export function usePersistedDraft<T>(
     saveDraft(store, name, sent);
     setSaved(sent);
   }, [store, name]);
+  const handTo = useCallback((other: string, next: T) => {
+    const { sent, key } = current.current;
+    if (sent || draftInProgress(other, store)) return;
+    saveDraft(store, other, { key, draft: next });
+    markInProgress(store, other, true);
+    done.current = true;
+    finishedAs.current = JSON.stringify(latest.current);
+    dropDraft(store, name);
+  }, [store, name]);
   const finish = useCallback(() => {
     done.current = true;
     finishedAs.current = JSON.stringify(latest.current);
@@ -241,7 +259,7 @@ export function usePersistedDraft<T>(
     setSaved({ key: newIdempotencyKey(), draft: blank });
   }, [store, name, blank]);
   return {
-    key: saved.key, draft: saved.draft, setDraft, finish, discard, sending, mended, unmend, sent: saved.sent !== undefined, sentBefore,
+    key: saved.key, draft: saved.draft, setDraft, finish, discard, sending, handTo, mended, unmend, sent: saved.sent !== undefined, sentBefore,
     sentDraft, name,
   };
 }

@@ -16,6 +16,8 @@ const HEIGHT = 900;
 const TOP_BAR = 72;
 const LIMIT = HEIGHT * 0.45;
 const ROWS = 'main .rt-drill-list .list-row, main .rt-card';
+/** The cash lists open day by day (issue #1513): their levels are one choice of Group by, named in the address. */
+const AT: Record<string, string> = { expenses: '&by=levels', savings: '&by=levels', banking: '&by=levels', withdrawals: '&by=levels', advances: '&tab=all&by=levels' };
 
 beforeAll(async () => {
   browser = await chromium.launch();
@@ -26,11 +28,11 @@ afterAll(async () => {
 });
 
 /** The top of the first row of figures on screen, or null when the level has none. */
-async function firstRowTop(page: Page): Promise<number | null> {
+async function firstRowTop(page: Page, rows: string): Promise<number | null> {
   return page.evaluate((sel) => {
     const rows = [...document.querySelectorAll<HTMLElement>(sel)].filter((e) => e.getBoundingClientRect().height > 0);
     return rows.length > 0 ? Math.min(...rows.map((e) => e.getBoundingClientRect().top + window.scrollY)) : null;
-  }, ROWS);
+  }, rows);
 }
 
 const PAGES = ['report', 'expenses', 'savings', 'banking', 'withdrawals', 'advances', 'sales', 'purchases'];
@@ -38,7 +40,7 @@ const PAGES = ['report', 'expenses', 'savings', 'banking', 'withdrawals', 'advan
 describe.each(PAGES)('the %s list at 412 by 900 (#1159)', (name) => {
   it('starts the first row of figures within the top 45% of the screen at every level', async () => {
     const page = await browser.newPage({ viewport: { width: WIDTH, height: HEIGHT }, hasTouch: true, isMobile: true });
-    await openLayout(page, `layout/compact-header.html?page=${name}`, page.locator(ROWS));
+    await openLayout(page, `layout/compact-header.html?page=${name}${AT[name] ?? ''}`, page.locator(ROWS));
     await settle(page.locator('main'));
     // Up to the top first: the cash book lists open on their newest month.
     const root = page.locator('main .rt-group-trail li:first-child button');
@@ -50,7 +52,7 @@ describe.each(PAGES)('the %s list at 412 by 900 (#1159)', (name) => {
     const shots = process.env.SHOTS;
     const tops: string[] = [];
     for (let level = 0; level < 10; level++) {
-      const top = await firstRowTop(page);
+      const top = await firstRowTop(page, AT[name] ? `${ROWS}, main .row-list .list-row` : ROWS);
       if (top === null) break;
       tops.push(`level ${level}: ${Math.round(top + TOP_BAR)}px`);
       if (shots) await page.screenshot({ path: `${shots}/${name}-${level}.png` });

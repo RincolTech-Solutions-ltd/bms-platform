@@ -9,7 +9,7 @@ import { mockMe } from '../../../api/retail-mock';
 import { router as appRouter } from '../../../app/router';
 import { StaffContext } from '../context';
 import { DaysList } from './cash-summary';
-import { SuppliersPage } from './suppliers';
+import { SupplierPage, SuppliersPage } from './suppliers';
 import { CustomerGroups } from './customer-groups';
 
 // The links of the cash book, supplier and customer group pages (issue #336): a figure opens the rows behind it, a supplier its open
@@ -32,15 +32,14 @@ function show(node: ReactElement, seed: (client: QueryClient) => void = () => un
   );
 }
 
-const href = (name: string) => screen.getByRole('link', { name }).getAttribute('href');
+const href = (name: string | RegExp) => screen.getByRole('link', { name }).getAttribute('href');
 
 describe('links of the cash summary', () => {
   it('opens the report behind the expenses figure and the page behind the withdrawals figure', () => {
     show(<DaysList rows={[{ branch_id: me.branches?.[0]?.id, business_date: '2026-04-01', expenses_minor: 12000, withdrawals_in_minor: 5000 }]} links={{ expenses: '/staff/retail/expenses-report', withdrawals: '/staff/retail/withdrawals' }} />);
-    // Issue #1164: the day's card holds every line; the drill-down's day row is what opens it.
-    expect(screen.queryByRole('button', { name: 'Show every line' })).toBeNull();
-    expect(href('Expenses: see the rows')).toBe('/staff/retail/expenses-report');
-    expect(href('Withdrawals from the bank: see the rows')).toBe('/staff/retail/withdrawals');
+    // Issue #1511: one day of one shop is the day itself, each line that moved a row that opens its records.
+    expect(href(/^Expenses/)).toBe('/staff/retail/expenses-report');
+    expect(href(/^Withdrawals from the bank/)).toBe('/staff/retail/withdrawals');
   });
 
   it('draws a figure as plain text when no link is given', () => {
@@ -50,11 +49,19 @@ describe('links of the cash summary', () => {
 });
 
 describe('a supplier on the Suppliers page', () => {
-  it('opens its open items, ready to pay', () => {
+  it('opens on its own page, where Pay opens its open items', () => {
     show(<SuppliersPage />, (client) =>
       client.setQueryData(['retail', 'catalogue', 'suppliers', ''], [{ id: 's-1', name: 'Test Supplier 01', active: true, version: 1 }]),
     );
-    expect(href('Open items of Test Supplier 01')).toBe('/staff/retail/supplier-payments/new?supplier=s-1');
+    expect(screen.getByRole('link', { name: /^Test Supplier 01/ }).getAttribute('href')).toBe('/staff/retail/catalogue/suppliers/s-1');
+    cleanup();
+    show(<SupplierPage supplierId="s-1" />, (client) => {
+      client.setQueryData(['retail', 'suppliers', 'one', 's-1'], { id: 's-1', name: 'Test Supplier 01', active: true, version: 1 });
+      client.setQueryData(['retail', 'suppliers', 'one', 's-1', 'deliveries'], { pages: [{ items: [] }], pageParams: [''] });
+      client.setQueryData(['retail', 'supplier-payables'], { totals: { owed_minor: 9000 }, suppliers: [{ supplier_id: 's-1', supplier_name: 'Test Supplier 01', owed_minor: 9000 }] });
+    });
+    expect(document.querySelector('.key-figure')?.textContent).toMatch(/^You owe them.*UGX 9,000$/);
+    expect(href('Pay Test Supplier 01')).toBe('/staff/retail/supplier-payments/new?supplier=s-1');
   });
 });
 

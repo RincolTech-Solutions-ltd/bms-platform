@@ -135,6 +135,7 @@ export function BrandBar({ brand, actions }: { brand: ShellBrand; actions?: Reac
       {brand.logoSrc ? (
         <LogoImg src={brand.logoSrc} alt={brand.name} />
       ) : (
+        // Empty while the business is not known yet, so the controls keep their place at the right.
         <span className="brand-name">{brand.name}</span>
       )}
       <div className="header-actions">

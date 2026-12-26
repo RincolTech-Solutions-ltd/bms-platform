@@ -4,17 +4,18 @@ import { useState, type ReactNode } from 'react';
 import { listPendingApprovals, type Me } from '../../api/client';
 import { lending } from '../../api/lending';
 import { retailAnalytics, type HomeSummary, type HomeTopItem } from '../../api/retail-analytics';
-import { retailOrders } from '../../api/retail-orders';
 import { ALL_BRANCHES, branchFilter } from '../../auth/branch';
 import { icons } from '../../components/icons';
 import { useStaff } from './context';
 import { money as lendingMoney } from './lending/loan-state';
 import { mayDo, showLending, showPerformance } from './lending/permissions';
 import { Covers } from './covers';
-import { asOf, coversWords, placesWord, type FiguresCover } from './covers-words';
+import { asOf } from './covers-words';
 import { HeldFeesCard } from './lending/held-fees-card';
 import { LoanWatchCard } from './lending/loan-watch-card';
-import { ALL_SELLERS, branchesWhere, canUse, holds, holdsAt, recordsSalesOffline, showRetail } from './retail/permissions';
+import { ALL_SELLERS, branchesWhere, canUse, holds, holdsAt, showRetail } from './retail/permissions';
+import { HomeToday, answered, plural } from './home-today';
+import { useNoItemsYet } from './retail/first-items';
 import { RetailAdvisorCard, canUseRetailAdvisor } from './retail/advisor-card';
 import { shortDate } from './retail/range-state';
 import { money as retailMoney } from './retail/ui';
@@ -28,9 +29,9 @@ import { canUseAdvisor, showInsights } from './insights/permissions';
 import type { HelpTipKey } from '../../app/help-tips';
 import { Amounts } from '../../components/Amounts';
 
-// Home's card per module the business uses (issue #471, ADR-072): Shop with today's sales, the items low on stock and the open
-// customer orders; Lending with the loans due today, those in arrears and the lending requests waiting for approval. A business with
-// one module sees only its card. Since issue #485 (ADR-076) the Shop card is followed by the shop's summary cards: today's takings
+// Home for the modules the business uses (issue #471, ADR-072): for a shop, today and what needs somebody (home-today.tsx, issue #1511,
+// ADR-236); Lending with the loans due today, those in arrears and the lending requests waiting for approval. A business with
+// one module sees only its card. Since issue #485 (ADR-076) the shop has its summary cards: today's takings
 // by way of paying, what buyers owe, the top five items today or this week and a line per shop, each linking to its full page.
 // Every shop figure comes from one read, the Home summary (GET /retail/reports/home, retail.sale.read), which leaves out what the
 // session may not see: the money parts need retail.sale.all_sellers (ADR-055), the stock count retail.stock.read and the open
@@ -91,8 +92,6 @@ function Figure({ label, query, children, tip, covers }: { label: string; query:
   );
 }
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-
 // A way of paying the PWA does not name yet reads Other, never its raw key (#489).
 const METHODS: Record<string, string> = { cash: 'Cash', mobile_money: 'Mobile money', bank: 'Bank' };
 
@@ -120,52 +119,6 @@ export function homeSummaryQuery(parts: Parts, branch: string | null) {
 function useHomeSummary(parts: Parts) {
   const { branch } = useStaff();
   return useQuery(homeSummaryQuery(parts, branch));
-}
-
-function ShopCard({ parts, home }: { parts: Parts; home: Summary }) {
-  const { me, branch } = useStaff();
-  // The shop owner did not know Sell works with no data (issue #763): one short line says so to whoever may sell.
-  const sells = recordsSalesOffline(me);
-  const branchId = branch && branch !== ALL_BRANCHES ? branch : undefined;
-  // Only a session that cannot read the summary (no sales read) asks the orders board for the open orders.
-  const board = useQuery({
-    queryKey: ['retail', 'orders', 'board', branchId ?? 'all'],
-    queryFn: ({ signal }) => retailOrders.board(branchId, signal),
-    enabled: parts.orders && !parts.summary && branch !== null,
-  });
-  const today = home.data?.sales_today;
-  const ordersFrom = parts.summary ? home : board;
-  const open = parts.summary
-    ? (home.data?.open_orders ?? 0)
-    : (board.data?.ordered ?? 0) + (board.data?.packed ?? 0) + (board.data?.out_for_delivery ?? 0);
-  // Issue #1401: each figure has the scope it was read with (a supervisor's money is of their shop, their stock count of every shop). One
-  // line at the head where they are the same, else each its own.
-  const word = placesWord(me);
-  const scopes = [
-    parts.sales && home.data?.sales_today !== undefined ? home.data.covers : undefined,
-    parts.lowStock && home.data?.low_stock !== undefined ? home.data.stock_covers : undefined,
-    parts.orders && home.data?.open_orders !== undefined ? home.data.orders_covers : undefined,
-  ].filter((c) => c !== undefined);
-  const same = new Set(scopes.map((c) => coversWords(c, word))).size === 1;
-  const day = asOf(home.data?.date);
-  const own = (c: FiguresCover | undefined) => (same ? undefined : <Covers of={c} />);
-  return (
-    <article className="card home-card" aria-labelledby="home-shop">
-      <h2 id="home-shop" className="card-title">{icons.shop}<span>Shop</span></h2>
-      <Covers of={same ? scopes[0] : undefined} days={day} />
-      <dl className="home-figures">
-        {parts.sales && answered(home, 'sales_today') && (
-          <Figure label="Sales today" query={home} covers={own(home.data?.covers)}>
-            {() => <><Amounts>{retailMoney(today?.sales_minor ?? 0)}</Amounts> <span className="hint">{plural(today?.sale_count ?? 0, 'sale', 'sales')}</span></>}
-          </Figure>
-        )}
-        {parts.lowStock && answered(home, 'low_stock') && <Figure label="Low on stock" query={home} covers={own(home.data?.stock_covers)}>{() => plural(home.data?.low_stock ?? 0, 'item', 'items')}</Figure>}
-        {parts.orders && (!parts.summary || answered(home, 'open_orders')) && <Figure label="Open customer orders" query={ordersFrom} covers={own(home.data?.orders_covers)}>{() => open}</Figure>}
-      </dl>
-      {sells && <p className="hint">Sell works offline too: your sales send when you are back online.</p>}
-      <Link className="link-row" to="/staff/retail">Open the shop<RowChevron /></Link>
-    </article>
-  );
 }
 
 /** A shop summary card: a heading, its body once the summary has answered, and the link to its full page. */
@@ -282,31 +235,24 @@ function BranchesCard({ home }: { home: Summary }) {
   );
 }
 
-/** True while the summary is loading or failed (the card says so), and once it answered, when it holds the part. */
-function answered(home: Summary, part: keyof HomeSummary): boolean {
-  return home.isPending || home.isError || home.data?.[part] !== undefined;
-}
-
 /** A quantity without its trailing zeros: "2.000" reads 2, "1.500" reads 1.5. */
 function qty(value: string | undefined): string {
   return value && value.includes('.') ? value.replace(/\.?0+$/, '') : (value ?? '0');
 }
 
-/** The Shop card and, for a session that sees everybody's money, the shop's summary cards after it. */
-function ShopCards({ parts }: { parts: Parts }) {
+/** The shop's part of Home: today first (home-today.tsx), then a card for each figure the session may see. */
+function ShopToday({ parts }: { parts: Parts }) {
   const home = useHomeSummary(parts);
   // The server decides every figure: a part it leaves out (no money permission over the branches covered, a branch outside the
   // session's scope, fewer than two shops for the lines) takes its card away once it has answered, rather than saying "nothing".
   const sent = (part: keyof HomeSummary) => answered(home, part);
-  return (
-    <>
-      <ShopCard parts={parts} home={home} />
-      {parts.takings && sent('takings') && <TakingsCard home={home} />}
-      {parts.sales && sent('credit_owed') && <CreditCard home={home} />}
-      {parts.sales && sent('top_items') && <TopItemsCard home={home} />}
-      {parts.branches && sent('branches') && <BranchesCard home={home} />}
-    </>
-  );
+  const cards = [
+    parts.branches && sent('branches') && <BranchesCard key="branches" home={home} />,
+    parts.takings && sent('takings') && <TakingsCard key="takings" home={home} />,
+    parts.sales && sent('top_items') && <TopItemsCard key="top" home={home} />,
+    parts.sales && sent('credit_owed') && <CreditCard key="credit" home={home} />,
+  ].filter((c) => c !== false);
+  return <HomeToday parts={parts} home={home} facts={cards.length > 0 ? cards : undefined} />;
 }
 
 function LendingCard({ parts }: { parts: Parts }) {
@@ -352,11 +298,17 @@ function LendingCard({ parts }: { parts: Parts }) {
   );
 }
 
-/** The cards of the modules the business uses, Shop (with its summary cards) then Lending as in the side menu. */
+/**
+ * What Home shows for the modules the business uses: for a shop, today first (issue #1511), then the assistant's cards and Lending as in
+ * the side menu; for a lender, the few things to do today before the figures (issue #1377).
+ */
 export function HomeCards() {
   const { me, branch } = useStaff();
   const parts = homeParts(me, branch);
-  const shop = parts.sales || parts.lowStock || parts.orders;
+  // Everything about today is nothing while the shop has no item: its one next step stands alone (first-items.tsx, ADR-180).
+  const noItems = useNoItemsYet();
+  // Whoever works in the shop has it, a storekeeper or till staff too: their own buttons, Close the day and Open the shop (ADR-236).
+  const shop = showRetail(me) && !noItems;
   const lendingCard = parts.loans || parts.approvals || parts.performance;
   // The shop's AI assistant card (issue #422): absent when the assistant is off for the business (the server answers 204).
   const brief = canUseRetailAdvisor(me);
@@ -365,17 +317,22 @@ export function HomeCards() {
   // A lender's morning brief comes first (issue #1377): the few things to do today, before the figures. It reads the Insights figures.
   const asks = canUseAdvisor(me);
   const morning = asks && showInsights(me);
-  if (!shop && !lendingCard && !brief && !watch && !asks) return null;
+  const more = lendingCard || brief || watch || asks;
+  if (!shop && !more) return null;
   return (
-    <section className="home-cards" aria-label="Your business today">
-      {/* Issue #1393: one line on top, what the owner wants to know now. Nothing is drawn where it is not offered. This and Insights are its homes; Help links it (issue #1412). */}
-      {asks && <AskBusiness place="home" />}
-      {morning && <div className="home-advisor"><MorningBriefCard branchIds={branchFilter(branch)} ready={branch !== null} /></div>}
-      {brief && <RetailAdvisorCard />}
-      {shop && <ShopCards parts={parts} />}
-      {lendingCard && <LendingCard parts={parts} />}
-      {parts.loans && mayDo(me, 'repay') && branch !== null && <HeldFeesCard branchIds={branchFilter(branch)} />}
-      {watch && <LoanWatchCard branchIds={branchFilter(branch)} />}
-    </section>
+    <>
+      {shop && <ShopToday parts={parts} />}
+      {more && (
+        <section className="home-cards" aria-label="Your business today">
+          {/* Issue #1393: one line on top, what the owner wants to know now. Nothing is drawn where it is not offered. This and Insights are its homes; Help links it (issue #1412). */}
+          {asks && <AskBusiness place="home" />}
+          {morning && <div className="home-advisor"><MorningBriefCard branchIds={branchFilter(branch)} ready={branch !== null} /></div>}
+          {brief && <RetailAdvisorCard />}
+          {lendingCard && <LendingCard parts={parts} />}
+          {parts.loans && mayDo(me, 'repay') && branch !== null && <HeldFeesCard branchIds={branchFilter(branch)} />}
+          {watch && <LoanWatchCard branchIds={branchFilter(branch)} />}
+        </section>
+      )}
+    </>
   );
 }

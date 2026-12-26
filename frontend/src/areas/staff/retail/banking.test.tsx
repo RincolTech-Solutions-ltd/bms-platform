@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { businessToday, daysBefore, type Banking, type BankingDay, type BankingExpected } from '../../../api/retail';
 import { createMockRetail, setMockProfitAccess } from '../../../api/retail-mock';
 import { bankingPrefill } from './banking-state';
-import { BankingForm, BankingReportView, BankingResult, ExpectedFigures, bankingWarnings } from './banking';
+import { BankingForm, BankingReportView, BankingResult, ExpectedFigures, bankingWarnings, stillToBank } from './banking';
 import { branch, html, page } from './cashbook-test-utils';
 
 const today = businessToday();
@@ -87,7 +87,7 @@ describe('banking report', () => {
     expect(out).toContain('Cash expected');
     expect(out).toContain('Banked');
     expect(out).toContain('by Test User 01');
-    expect(out).not.toMatch(/Difference|Unbanked so far|Expected to bank|Shortfall/);
+    expect(out).not.toMatch(/Difference|Unbanked so far|Expected to bank|Still to bank|Shortfall/);
   });
 
   it('shows expected, difference, flag and the running unbanked total when present', () => {
@@ -97,6 +97,39 @@ describe('banking report', () => {
     expect(out).toContain('Shortfall: UGX 20,000 less than expected');
     expect(out).toContain('Unbanked so far');
     expect(out).toContain('UGX 20,000');
+  });
+
+  it('says a day in three figures before it is opened, and an amount waiting in words, never below zero (issue #1406)', () => {
+    const none: BankingDay = { ...adminDay, banked_minor: 0, difference_minor: -120000, flag: 'not_banked', unbanked_running_minor: 120000, entries: [] };
+    const out = page('admin', <BankingReportView days={[none]} />);
+    expect(out).toContain('To bank UGX 120,000, banked UGX 0');
+    expect(out).toContain('Still to bank UGX 120,000');
+    expect(out).toContain('Not banked yet');
+    expect(out).not.toContain('Difference');
+    expect(page('admin', <BankingReportView days={[{ ...adminDay, unbanked_running_minor: 0 }]} />)).toContain('All banked');
+  });
+
+  it('adds what still waits over the shops, each from its last day, and nothing for a reader not sent it', () => {
+    expect(stillToBank([adminDay, { ...adminDay, business_date: daysBefore(today, 1), unbanked_running_minor: 90000 }, { ...adminDay, branch_id: 'other', unbanked_running_minor: 5000 }])).toBe(25000);
+    expect(stillToBank([cashierDay])).toBeUndefined();
+    // A shop that banked too much never hides what waits in another.
+    expect(stillToBank([{ ...adminDay, unbanked_running_minor: 100000 }, { ...adminDay, branch_id: 'other', unbanked_running_minor: -50000 }])).toBe(100000);
+  });
+
+  it('says still to bank only of the last day: an earlier one was unbanked by then', () => {
+    const first: BankingDay = { ...adminDay, business_date: daysBefore(today, 1), banked_minor: 0, flag: 'not_banked', unbanked_running_minor: 70000 };
+    const out = page('admin', <BankingReportView days={[{ ...adminDay, unbanked_running_minor: 0 }, first]} />);
+    expect(out).toContain('Unbanked by then UGX 70,000');
+    expect(out).toContain('All banked');
+    expect(out).not.toContain('Still to bank');
+    // A day banked in full says it once.
+    expect(page('admin', <BankingReportView days={[{ ...adminDay, banked_minor: 120000, difference_minor: 0, flag: 'ok', unbanked_running_minor: 0 }]} />)).toContain('Banked UGX 120,000, as expected');
+    // Days chosen in the past say nothing of now.
+    expect(page('admin', <BankingReportView days={[first]} current={false} />)).toContain('Unbanked by then UGX 70,000');
+  });
+
+  it('says a shortfall in words before the day is opened', () => {
+    expect(page('admin', <BankingReportView days={[adminDay]} />)).toMatch(/banked UGX 100,000\. Shortfall: UGX 20,000 less than expected/);
   });
 
   it('lists imported days apart and labelled', () => {

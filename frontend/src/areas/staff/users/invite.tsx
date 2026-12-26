@@ -90,7 +90,7 @@ export function InviteScreen() {
     return (
       <main className="rt ln stack">
         <PageTitle title="Invite someone" />
-        <LinkBox link={link} business={brand.name} onDone={() => setLink(null)} doneLabel="I have sent it, invite another person" />
+        <LinkBox link={link} business={brand.name || 'our business'} onDone={() => setLink(null)} doneLabel="I have sent it, invite another person" />
         <p><Link to="/staff/users">Back to the staff list</Link></p>
       </main>
     );

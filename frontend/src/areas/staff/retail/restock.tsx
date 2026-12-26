@@ -891,9 +891,9 @@ export function RestockPage() {
         <RestockSaved purchase={done.purchase} context={done.context} onNew={() => { setDone(null); setRound((n) => n + 1); }} />
       ) : typeof edit === 'string' && edit !== '' ? (
         // Issue #830: as in the old app, saving an edit goes back to the list, where the new delivery names the one it replaces.
-        <Again purchaseId={edit} edit onEdited={() => void navigate({ to: '/staff/retail/restocks' })} onSaved={(purchase, context) => setDone({ purchase, context })} />
+        <Again key={`edit:${edit}`} purchaseId={edit} edit onEdited={() => void navigate({ to: '/staff/retail/restocks' })} onSaved={(purchase, context) => setDone({ purchase, context })} />
       ) : typeof again === 'string' && again !== '' ? (
-        <Again purchaseId={again} onSaved={(purchase, context) => setDone({ purchase, context })} />
+        <Again key={`again:${again}`} purchaseId={again} onSaved={(purchase, context) => setDone({ purchase, context })} />
       ) : (
         <RestockForm key={round} onSaved={(purchase, context) => setDone({ purchase, context })} />
       )}

@@ -4,8 +4,10 @@ import { mockMe } from '../api/retail-mock';
 import { AddAdvanceScreen, AdvancesScreen, RepayAdvanceScreen } from '../areas/staff/retail/advances';
 import { AddBankingScreen, BankingReportScreen, BankingScreen } from '../areas/staff/retail/banking';
 import { BranchRoles } from '../areas/staff/retail/branch-roles';
+import { businessToday } from '../api/retail';
 import { CashSummary } from '../areas/staff/retail/cash-summary';
 import { CashWhyScreen } from '../areas/staff/retail/cash-why';
+import { CloseDayScreen } from '../areas/staff/retail/close-day';
 import { ImportPage } from '../areas/staff/retail/catalogue-import';
 import { LabelsPage } from '../areas/staff/retail/labels';
 import { CategoriesPage, UnitsPage } from '../areas/staff/retail/catalogue-lists';
@@ -66,6 +68,7 @@ function screen(path: string): ReactElement {
     case '/staff/retail/advances/new': return <AddAdvanceScreen />;
     case '/staff/retail/advances/repay': return <RepayAdvanceScreen />;
     case '/staff/retail/cash-summary': return <CashSummary />;
+    case '/staff/retail/close-day': return <CloseDayScreen />;
     case '/staff/retail/cash-summary/why': return <CashWhyScreen />;
     case '/staff/retail/cash-summary/momo': return <MomoMatchScreen />;
     case '/staff/retail/savings': return <SavingsScreen />;
@@ -108,6 +111,7 @@ describeTours(
     'page-advance-add': [ADMIN],
     'page-advance-repay': [ADMIN, REPAYER],
     'page-cash-summary': [ADMIN, SELLER],
+    'page-close-day': [ADMIN, SELLER],
     'page-cash-why': [ADMIN],
     'page-momo-match': [ADMIN, SELLER],
     'page-savings': [ADMIN, SELLER],
@@ -118,5 +122,9 @@ describeTours(
   },
   screen,
   // The setup helper's box shows only while the platform has it on (issue #626); on here, so its tour step has its anchor.
-  (client) => client.setQueryData(['help', 'setup'], { enabled: true, photos: true }),
+  (client, me) => {
+    client.setQueryData(['help', 'setup'], { enabled: true, photos: true });
+    // Cash to bank today, so Close the day has its next thing to do (issue #1511).
+    client.setQueryData(['retail', 'banking-expected', me.branches?.[0]?.id, businessToday()], { expected_minor: 70_000, banked_so_far_minor: 0 });
+  },
 );

@@ -409,7 +409,7 @@ export function OrdersPage() {
     <section aria-label="New order">
       <h2>New order for {single.branchName}</h2>
       <OrderForm
-        key={formKey}
+        key={`${single.branchId}-${formKey}`}
         branchId={single.branchId}
         onSaved={() => {
           setMaking(false);

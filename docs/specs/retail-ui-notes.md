@@ -2090,6 +2090,9 @@ ADR-070, FR-RET-68, migration `V87`. Generic for every business; no capability s
 
 ## Shop Home summary cards (issue #485, ADR-076, FR-UXN-06)
 
+Since issue #1511 (ADR-236) the Shop card is gone: its figures are the first figure of Home and the rows of Needs your attention. See
+"Today first" at the end of this file.
+
 - **Where.** The staff Home (`/staff`), after the Shop card and before the Lending card. Every shop figure on Home, the Shop card's
   included, comes from one read, `GET /retail/reports/home`, under the branch chosen in the header (All branches sends none).
 - **Takings today.** A line each for Cash and Mobile money, then Bank or any other way only when it moved money today (a way the
@@ -2942,7 +2945,7 @@ lead widened it the same day: no page cluttered, a report is a report. Now:
 - **The button that adds.** In the bar at the bottom, on a phone and a laptop (issue #1506, ADR-229; it was a round + before), it says
   its name and opens the form's own page: Add expense (`/staff/retail/expenses/new`), Add savings, Add banking, Add withdrawal
   (`.../new`). The page keeps room under its last row so the bar never covers it.
-- **Advances (review of #1143).** The list alone: the period, then Show (All, Owing, Who owes and, since #1277, Repaid: one line on a 412px phone,
+- **Advances (review of #1143; what it opens on was changed by issue #1513, ADR-237, last section).** The list alone: the period, then Show (All, Owing, Who owes and, since #1277, Repaid: one line on a 412px phone,
   said in full to a screen reader) as its one small control, then the advances, the line about older advances that still owe kept. No Cash book link above the period. New advance
   is the button at the bottom (`/staff/retail/advances/new`); Repay is on an advance's own page and opens Repay an advance
   (`/staff/retail/advances/repay?advance=<id>`, which starts fresh when the tab kept a draft for another advance); a person who
@@ -2993,6 +2996,73 @@ lead widened it the same day: no page cluttered, a report is a report. Now:
   server's own words after the item's name. Empty: "No prices to check. Every item sells above its cost and minimum profit."
   Tour `page-prices-to-check` (the list, then Update).
 
+## Today first: Home, the Cash book, the Banking report and Close the day (issues #1511 and #1406, ADR-236, FR-UXN-38)
+
+- **Home** (`home-today.tsx`). Sold today with the number of sales (You sold today for a seller who sees only their own, with Loading and Could not load in words), then Sell, Buy
+  stock, Expense and Count, one tap each, then Needs your attention: customers late to pay, items low on stock, open orders and approvals
+  waiting, each only when there is one, and Close the day as the last row. Then the line that Sell works offline and Open the shop. The
+  other cards of ADR-076 stand under it on a phone and beside it from 1200px, then the assistant's cards and Lending. All of it is hidden while the
+  shop has no item (ADR-180). A figure that could not load says so, and Needs your attention then says that not everything could be checked.
+- **The first page.** The main address opens Home for everyone. The menu's foot has Start on Retail, or Start on Home once Retail is the
+  choice of that device. The kept values are the old ones, so a choice made before still holds.
+- **Cash book** (`cash-day.tsx`, `cash-summary.tsx`). Opens on today. One shop: Cash that should be in the shop, Why this amount?, Started
+  the day with, Money in, Money out and Other changes, each with the lines that moved, then two folded rows, Banking and profit and Nothing
+  today for N others. Several shops: their cash together, then the All row with in, out, other changes and expected, on a phone too, and a row for each shop. Nothing recorded yet today: what the last day left and
+  which day that is, with Yesterday and Last 7 days. More than one day: the rows of ADR-168 with In, Out and In the shop at most. On a
+  phone the days are short rows: the day with Not banked yet under it, the cash beside it, and a longer word over the whole width; the All
+  row over the days of a month says its days and its cash, since the month's own row one step up has the rest. So five days stand on the
+  first screen at 360 by 760. Below zero: "Below zero: something was entered wrongly." on the row, and on the day the way to the likely causes.
+- **Why the cash looks wrong.** The amount stands on top. A day with no cause found says so in one line.
+- **Banking report.** Still to bank first, with the shops counted and the selling shops with no record in the days, each shop at zero or more. Then one
+  row for each day: To bank and banked, or Banked as expected, a shortfall in words, and at the end, on the shop's last day, Still to bank with the amount or All
+  banked. An earlier day says Unbanked by then or All banked by then, since it may have been banked later; so does the figure when the
+  days end before today. A row opens in place on its figures and records. A day with nothing banked shows no difference: it is only not banked yet.
+- **Close the day** (`close-day.tsx`, the steps in `close-day-state.ts`). One shop, today. Left to do today with the number, then To do, If
+  you want, Done and Before you lock up (count the cash, expenses, the evening report). The button at the bottom is the next step, Add
+  savings and then Add banking, and Done on the form comes back. Reached from Home, Money, search and the Cash book; the side menu keeps its rows.
+- **When it says Nothing.** `justRead` in `close-day-state.ts`: every read answered, idle, no failed try, no copy kept on the phone, read
+  less than 5 minutes ago and today. Else it says Checking, or Not sure offline and after a failed read. The page asks again each time
+  it opens and every 4 minutes. Without the right to the savings or the banking it says Nothing for you; what was not checked is named.
+- **Earlier days.** Cash up to a day is not all banked, with the amount, opens Add banking with that amount filled in and its day named (`?earlier=`; the form reads the amount from the cash book again; the day in the Cash book for a person who may
+  not add one) and is the button at the bottom when it is all that is left: the cash book's own running
+  total on the last day before today, less what today's banking took off it. Closing late? See yesterday is always there. Not banked for
+  days (`unbanked_growing`) is this row, never The cash looks wrong.
+- **Entries not sent.** The person's own, with how many did not go through, and other people's apart. Both open the bar's own waiting list
+  (`openWaiting` in `sync-status.tsx`) and say that every shop's entries are counted.
+- **Shared part.** `SyncStatus` opens its sheet on `openWaiting()`. `FoldedRow` takes an optional `meta`, one muted line over the whole width of the row, under its name and what is set.
+- **Tours.** `page-staff-home` v9, `page-cash-summary` v6, `page-banking-report` v6, new `page-close-day` v1. The article and the video
+  script Close the day start from the new page.
+
+## The cash lists and the suppliers as rows (issue #1513, ADR-237, FR-RET-146)
+
+- **One part, `CashRecords`** (`cash-records.tsx`), draws Banking, Expenses, Shop savings, Cash withdrawals, All advances, Still owing and
+  Repayments: the total (`KeyFigure`, with the count, the days, and the voided and imported ones counted apart), the newest day as its
+  records (the first ten, then "See all"), a row for each earlier day, and a day with one record as that record (the newest day too, so the list then has one card). A day's row says the day
+  and what it was; who it was for and who entered it are in the record. Beside them on a laptop,
+  under them on a phone: what the days are made of (the category of an expense, the shop when every shop is shown).
+- **In the address:** `?record=` the record open, `?on=` the day open, `?by=levels` the levels, so Back closes one step at a time and the
+  list comes back where it was left, after an advance too. A record that is gone from the days is closed.
+- **The shop over a total** is the one that was read. A link (`?day=`, `?branch=`, from Add savings) keeps its shop until another is
+  chosen at the top, and its day until other days are chosen. With every shop shown it says All shops, also when one shop alone has records.
+- **An edited expense** opens as it was saved: saving voids the old one, so Back never lands on it. Cancel goes back to the old one.
+- **Group by** has Day by day first (Largest first on Still owing). A person's own order of levels is kept, and so is the last choice.
+- **Where each control went.** Void on Banking, Shop savings and Cash withdrawals: the row "Void this ..." at the end of the opened record.
+  Edit and Delete on an expense: the rows "Edit this expense" and "Delete this expense" there. Open on an advance: the row itself. Repay:
+  the bar of the opened advance. Void on an advance and on a repayment: rows at the end of the advance. The receipt photo: in the opened expense.
+- **Advances:** Show is Who owes (first), Still owing, All advances, Repayments (`?tab=`). A person opens (`?who=`) with Call, Text and
+  WhatsApp and their open advances. The groups of Still owing add up what is owed. A voided advance says what was advanced, and that nothing is owed.
+  Who owes says how many people or companies in the line over the amount, and on a phone the search of Suppliers is one row with its words
+  inside the box, so 7 rows stand on the first screen of 412 by 915 and 4 on 360 by 760.
+- **Shop savings of sales staff:** Saved so far, then a row for each month, which opens on who saved and the days.
+- **Expenses report, Totals:** the total of the days, then a row for each category, item, shop or month. Its days are remembered.
+- **Suppliers:** a row with the type and the last delivery; the phone and the ways to reach them are on the supplier's page, which opens on
+  what they are owed (when the person may see it), with Pay this supplier in the bar, and Edit and Switch off as rows at its end.
+- **What I owe suppliers:** the total, then a row for each supplier, the most owed first, with what is late in words. It opens (`?who=`) on
+  what is owed and how late it is, Statement, Phone and details, and Pay in the bar. With purchasing on, a laptop keeps the table. Pay a
+  supplier is the main button; Supplier payments and Supplier invoices are link rows under the list.
+- **Tours.** `page-banking` v7, `page-expenses` v10, `page-savings` v8, `page-withdrawals` v7, `page-advances` v9, `page-suppliers` v4,
+  `page-supplier` v2, `page-supplier-payables` v3.
+
 ## Record payment where the customer is (issue #1510, ADR-232, FR-RET-145)
 
 - **The button.** Record payment is on a customer who owes: their card in Customers who owe (on a phone, in the sheet their row opens),
@@ -3025,3 +3095,17 @@ lead widened it the same day: no page cluttered, a report is a report. Now:
 - **Totals.** Customers who owe and Customer accounts say the shops after each amount ("Owes UGX 1,000, all shops."); a customer opened in
   Credit sales says the shop chosen at the top.
 - Tour `page-customer-payment`. Pages `page-account`, `page-buyers`, `page-credit-sales` and `page-credit-collector` say Record payment.
+
+## Set-up, messages, notifications and the pages before sign in (issue #1515, ADR-238)
+
+- **Business set-up.** Rows: Business name, Logo, Theme colour and Receipt footer say what is set and open in place; then the short link, Your staff
+  (the switches), Shop locations and the plan; then Dates (Go-live date for a lender, End of the financial year); then Your data. The other pages
+  are rows in four groups. Undo and Save stand at the bottom only while something is typed; a switch, the logo and a date save at once.
+- **Text messages.** Settings: the switch with its notice as before, the sender name, then Sending hours and Limits as rows. Wording: one row for each
+  message, in groups, saying Usual words, Your own words or Not saved yet; a preview is asked only after typing. A shop is shown no message
+  about loans, savings or investments. No texts to: each number is a row with Allow again; Add a number and Paste a list are rows under it.
+- **Notifications.** First the switch of this device, then Your devices, Install the app and Appearance.
+- **Before sign in.** Rule 71. Sign in, forgot, reset, invitation and find sign-in keep their steps and rules; their links are rows of 48px.
+- **Tours.** `page-notifications` v4, `page-setup` v3, `page-sms-settings` v2, `page-sms-wording` v2 and `page-sms-opt-outs` v2.
+- Tests: `setup.dom.test.tsx`, `sms.dom.test.tsx`, `state.test.ts`, `notifications.dom.test.tsx`, `app/public-pages.dom.test.tsx`,
+  `layout/settings-pages.layout.test.ts`, `layout/public-pages.layout.test.ts`.
