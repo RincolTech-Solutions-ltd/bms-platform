@@ -1,0 +1,56 @@
+# The backup image signer (ADR-040 amendment 2026-12-26, docs/runbooks/deploy-signer.md): a light poller on the owner's
+# always-on Linux server that signs a deploy run's image digests with its OWN key when the Mac has not. Installed by
+# deploy/signer/install-linux.sh as /etc/systemd/system/bms-signer.service. Runs as the dedicated user bmssigner (no
+# sudo, no docker group); capped so it can never crowd out the production services on the same box.
+[Unit]
+Description=BMS backup image signer (cosign v2.4.1, own key)
+Documentation=https://github.com/RincolTech-Solutions-ltd/bms-platform/blob/main/docs/runbooks/deploy-signer.md
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=bmssigner
+Group=bmssigner
+EnvironmentFile=/opt/bms-signer/signer.env
+ExecStart=/usr/bin/python3 /opt/bms-signer/bms_signer.py --loop 30
+Restart=always
+RestartSec=30
+UMask=0077
+
+# Caps: a pass is a few gh, crane and cosign calls; this box runs production.
+MemoryMax=150M
+MemorySwapMax=0
+CPUQuota=20%
+TasksMax=64
+Nice=10
+IOSchedulingClass=idle
+
+# The service sees its own state (read-write) and keys (read-only) and no other home; the rest of the system is read-only.
+ProtectHome=tmpfs
+BindPaths=/home/bmssigner/bms-ops
+BindReadOnlyPaths=/home/bmssigner/keys
+ProtectSystem=strict
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallArchitectures=native
+# The cloud metadata service and other link-local addresses are never needed (GitHub and ghcr.io are public).
+IPAddressDeny=link-local multicast
+
+[Install]
+WantedBy=multi-user.target
