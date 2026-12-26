@@ -295,8 +295,9 @@ function and a small hook in `areas/staff/retail/category-groups.tsx`; both are 
 its Filter sheet, the chips and the column headings, sticky under the staff area's one-row top bar. It listens to the scroll once a
 frame, keeps no React state for it and sets `data-list-header` on the root, on which `list-header.css` moves the rows by
 `transform`. The top bar is one row on every staff page of a phone (`useListBar`, issue #1412); the lists whose search
-is joined to it are in `areas/staff/page-menu.tsx` (`LIST_SCREENS`); the item lines are
-shared with Prices and stock in `areas/staff/retail/item-lines.tsx`. Frontend only.
+is joined to it are in `areas/staff/page-menu.tsx` (`LIST_SCREENS`); the rows of My
+stock and Items are `areas/staff/retail/stock-rows.tsx` (ADR-235), which also reads the server's two lists of what is low and out and narrows
+the list on screen by them; the lines of Prices and stock are `areas/staff/retail/item-lines.tsx`. Frontend only.
 
 Guided tours (FR-IAM-14, ADR-025) live in `frontend/src/tour/`: `model.ts` (the step type, who sees
 a step by permission, module and feature flag, when a tour starts, the focus trap and key rules),

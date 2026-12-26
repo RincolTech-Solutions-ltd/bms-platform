@@ -18,7 +18,7 @@ sometimes twice: the banner under the bar and the screen's own red error. The ow
 
 1. **What is kept.** The last loaded answer of the reads behind the screens a shop reads every day: the Home summary and the
    Retail summary (with its cash book cards and a seller's own sales), Sales history and Credit sales with the sales chain,
-   a sale opened from the list, My stock (one branch and every branch, with the categories and branch roles it waits on),
+   a sale opened from the list, My stock (one branch and every branch, the ids of what is low and out (ADR-235), with the categories and branch roles it waits on),
    Customers who owe, Customer accounts and Customer ageing, Past usage and damage, the open orders count on Home (the orders
    board, for a session that cannot read the Home summary), and the reports already made (Download my data, and the report
    runs of the Reports page). The list is an allowlist by query key (`keptForReading` in `frontend/src/offline/read-cache.ts`);

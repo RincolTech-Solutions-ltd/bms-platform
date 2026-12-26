@@ -115,13 +115,14 @@ export const itemPage: Tour = {
   id: 'page-item',
   // Version 2: Change, and the shop in use first (issue #1472).
   // Version 3: the days are one button (issue #1507).
-  version: 3,
+  // Version 4: how many is the first thing, and Change is at the bottom (issue #1512).
+  version: 4,
   audience: (me) => held(me, STOCK_READ),
   autoStart: false,
   page: '/staff/retail/items/$productId',
   steps: [
     retail({ id: 'change', target: 'item-change', needs: ['retail.catalogue.manage'], optional: true, title: 'Change it here', body: 'Tap Change for the quantity at your shop, the name or the selling price.' }),
-    retail({ id: 'shops', target: 'item-page-shops', title: 'In stock in each shop', body: 'Your shop is first. The others are under it, one line each.' }),
+    retail({ id: 'shops', target: 'item-page-shops', title: 'How many there are', body: 'The large number is what your shop has. The other shops are under it, one line each.' }),
     retail({ id: 'filters', target: 'item-page-filters', title: 'Narrow the list', body: 'Choose one shop, or tap Every day to choose the days, to see only those movements.' }),
     retail({ id: 'moves', target: 'item-page-moves', title: 'Check the count', body: 'Every delivery, sale, move, use, damage and count, newest first. Each line shows what the shop held just after it.' }),
   ],
@@ -237,14 +238,15 @@ export const salesAnalysisPage: Tour = {
 export const marginsPage: Tour = {
   id: 'page-margins',
   // Version 2: the days are one button beside the title (issue #1507).
-  version: 2,
+  // Version 3: one part at a time by the chips (issue #1512).
+  version: 3,
   audience: (me) => held(me, PROFIT),
   autoStart: false,
   page: '/staff/retail/margins',
   steps: [
     rangeStep('margins-range', 'The margins are for what sold in these days.'),
     retail({ id: 'target', target: 'margins-target', title: 'Your margin target', body: 'Pick the margin you want. Items that sold below it are listed first.' }),
-    retail({ id: 'results', target: 'margins-results', title: 'Read the results', body: 'See profit by item and category, and what a price change did to sales and margin.' }),
+    retail({ id: 'results', target: 'margins-results', title: 'Read the results', body: 'The profit is first. Tap a button under it to see one part: what sold below your target, price changes, by item or by category.' }),
   ],
 };
 
@@ -253,14 +255,15 @@ export const stockHealthPage: Tour = {
   // Version 2 added the slow movers step (issue #414), version 3 the why-low step (issue #412), version 4 the damage and use
   // share for owners (issue #822).
   // Version 5: the days are one button, beside the part they are for (issue #1507).
-  version: 5,
+  // Version 6: one part at a time by the chips (issue #1512).
+  version: 6,
   audience: (me) => held(me, STOCK_READ),
   autoStart: false,
   page: '/staff/retail/stock-health',
   steps: [
     rangeStep('health-range', 'It sets the days for used, damaged and missing stock.'),
     retail({ id: 'buy', target: 'health-buy', title: 'When to buy', body: 'Choose how many days of stock is too low, and how many days you want to buy for.' }),
-    retail({ id: 'results', target: 'health-results', title: 'What to buy and what is stuck', body: 'See what to reorder, how long each item lasts, and what has not sold for 90 days. Tap an item to open it in Stock.' }),
+    retail({ id: 'results', target: 'health-results', title: 'What to buy and what is stuck', body: 'See what to reorder, how long each item lasts, and what has not sold for 90 days. Tap a button at the top to see one part. Tap an item to open it in Stock.' }),
     // Issue #412: why a row is on the reorder list, and where its level is set.
     retail({ id: 'why-low', target: 'health-results', title: 'Why it needs buying', body: 'Each item to reorder says why. It is below the minimum you set, or it runs out soon at the pace it sells. Tap Set a level to choose "Warn me when stock is below" for it.' }),
     retail({ id: 'slow', target: 'health-slow', title: 'Slow movers', body: 'Items that sell, but slowly: the months it takes to sell what you hold. If it sells better at another branch, tap Move to send some there. Managers who see costs also see the money tied up.' }),
