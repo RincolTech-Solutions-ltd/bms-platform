@@ -101,12 +101,9 @@
   overflow-wrap: anywhere;
 }
 
-/* The shop in use, large; the others one line each (issue #1472). */
-.item-here-qty {
-  font-size: var(--text-3xl);
-  font-weight: var(--weight-bold);
+/* The other shops, one line each (issue #1472). */
+.item-here {
   font-variant-numeric: tabular-nums;
-  line-height: 1.2;
 }
 
 li.item-shop {
@@ -175,9 +172,18 @@ li.item-shop {
   background: var(--color-surface);
 }
 
-.item-here p,
-.item-move p {
-  margin: var(--space-1) 0;
+.item-here > p {
+  margin: 0 0 var(--space-3);
+}
+
+/* A movement is read, not tapped. */
+.item-move > .stock-row {
+  cursor: default;
+}
+
+.item-move .list-row-end {
+  max-width: 100%;
+  text-align: right;
 }
 
 .item-after {
@@ -3535,4 +3541,63 @@ td.num.qty-packs {
 /* A supplier's statement (issue #1405): no amount breaks between UGX and its figure. */
 .supplier-statement .num {
   white-space: nowrap;
+}
+
+/* An item as one row (issue #1512, StockRows): the name and its prices at the left, how many at the right with a word under it. */
+.stock-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  padding-block: 6px;
+}
+
+/* The category of an item gives way before its price does. */
+.stock-row-cut {
+  display: flex;
+  white-space: pre;
+}
+
+.stock-row-cut > :first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stock-row-cut > :last-child {
+  flex: none;
+}
+
+/* Large text: a price is not beside its category any more, so both run on in one flow and nothing is cut. */
+@container (max-width: 18.5rem) {
+  .stock-row-cut {
+    display: block;
+    white-space: normal;
+  }
+}
+
+/* With large text the quantity goes under the name, at the right, whole. */
+.stock-row > .list-row-text {
+  flex: 1 1 8rem;
+}
+
+.stock-row > .list-row-end {
+  margin-left: auto;
+}
+
+.stock-row > .list-row-chevron {
+  margin-right: 0;
+}
+
+.stock-row-check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+}
+
+.stock-row-check svg {
+  display: block;
+  width: 16px;
+  height: 16px;
 }

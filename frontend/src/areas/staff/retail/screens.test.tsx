@@ -123,17 +123,14 @@ describe('stock screen', () => {
     const table = renderToString(<AllBranchesTable data={data} showCost />);
     expect(table.indexOf('>Average buying price <')).toBeGreaterThan(-1);
     expect(table.indexOf('>Average buying price <')).toBeLessThan(table.indexOf('>Selling price <'));
-    // Issue #1395: each figure under its heading, whose name is also in the line for a screen reader.
+    // Issue #1512: both prices in one grey line, the currency only for a screen reader.
     const lines = renderToString(<StockLines data={data} showCost />);
-    expect(lines.indexOf('Buying price')).toBeGreaterThan(-1);
-    expect(lines.indexOf('Buying price')).toBeLessThan(lines.indexOf('Selling price'));
-    expect(lines).toContain('</small>3,500</span>');
+    expect(lines).toContain('Buy <span class="amount num"><span class="visually-hidden">UGX </span>3,500</span>');
+    expect(lines.indexOf('3,500')).toBeLessThan(lines.indexOf('6,000'));
     const sales = renderToString(<StockLines data={data} showCost={false} />);
-    expect(sales).toContain('Selling price');
-    expect(sales).toContain('</small>6,000</span>');
+    expect(sales).toContain('Sell <span class="amount num"><span class="visually-hidden">UGX </span>6,000</span>');
     expect(sales).not.toContain('3,500');
-    expect(sales).not.toContain('Buying');
-    expect(sales).not.toContain('buying');
+    expect(sales).not.toMatch(/buy/i);
   });
 
   it('shows the category of each item in a Category column when the list is not grouped', () => {
@@ -163,7 +160,7 @@ describe('low stock and out of stock tabs', () => {
     expect(html).toMatch(/aria-checked="true"[^>]*>Low stock</);
     expect(html).toMatch(/aria-checked="false"[^>]*>Out of stock</);
     // Issue #1289 (FR-RET-139, FR-RET-140): low counts only items that sold lately; the rest are under Not selling.
-    expect(html).toMatch(/aria-label="Not selling lately"[^>]*>Not selling</);
+    expect(html).toContain('>Not selling<');
     expect(html).toContain('Items that sold here lately and are at or below their own level, or your business&#x27;s low stock level when they have none');
   });
 
@@ -527,6 +524,12 @@ describe('All branches (#144)', () => {
     expect(html).not.toMatch(/cost/i);
   });
 
+  it('says once that an item is below zero in one of the shops (review of #1559)', () => {
+    const total = /<strong>.*?<\/td>/.exec(renderToString(<AllBranchesTable data={data} showCost={false} />))?.[0] ?? '';
+    expect(total).toContain('Below zero in a shop');
+    expect(total).not.toContain('Negative');
+  });
+
   it('shows cost only when asked and the server sent it', () => {
     expect(renderToString(<AllBranchesTable data={data} showCost />)).toContain('UGX 3,500');
     const without: AllBranchesStock = { ...data, items: data.items.map(({ cost_minor: _c, ...r }) => r) };
@@ -535,10 +538,10 @@ describe('All branches (#144)', () => {
 
   it('on a phone shows the total in a line that opens the quantity of each shop', () => {
     const html = renderToString(<StockLines data={data} showCost={false} />);
-    expect(html).toContain('In all shops');
+    expect(html).toContain('10');
     expect(html).toContain('aria-expanded="false"');
     expect(html).not.toContain('Test Branch B');
-    expect(html).toContain('Stock is below zero in a shop');
+    expect(html).toContain('<span class="badge badge-danger">Below zero in a shop</span>');
   });
 
   it('says there are no items when the list is empty', () => {

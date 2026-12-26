@@ -117,6 +117,11 @@
     background: var(--color-surface);
   }
 
+  /* No headings under them: the chips are the foot of the header, 8px clear of the rows that pass under it. */
+  .lh-chips:not(:has(+ .lh-heads > .ps-headings)) {
+    padding-bottom: var(--space-2);
+  }
+
   .lh-heads {
     --ps-inset: var(--space-1);
     top: calc(var(--lh-bar, 60px) + var(--lh-search, 54px) + var(--lh-chips, 56px));
@@ -316,6 +321,13 @@
 
 .lh-chip-row::-webkit-scrollbar {
   display: none;
+}
+
+/* The counts of a list and the filters that are on, one after the other in the one row (issue #1512). */
+.lh-chip-row > :is(.count-chips, .lh-chip-row) {
+  flex: none;
+  margin: 0;
+  overflow: visible;
 }
 
 .lh-found {

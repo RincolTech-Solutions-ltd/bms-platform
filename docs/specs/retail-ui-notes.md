@@ -1610,6 +1610,28 @@ and showed the sheet of their old AppSheet app: Search, New, the list and Done. 
 - **Same lines as Prices and stock.** With no filter on, the two screens now show a phone the same thing. Proposed, not decided:
   keep My stock and let its search words and menu row take the place of Prices and stock.
 
+## My stock, Items, one item, Margins and Stock health (issue #1512, FR-UXN-37, ADR-235)
+
+- **Where each control went.** All, Low and Out are one choice under the search, each with its count; on a laptop All items, Low stock, Out of
+  stock and Not selling have the same counts. Not selling is in the Filter sheet on a phone, as before, and joins the row while it is chosen.
+  The other filters that are on (a category, negative, inactive, closed shops) are chips after them. Show stock (Item by item, By category, By
+  shop) is beside the title. How many a search found is the count on All. Change is the first thing in an opened row, and on the page of an
+  item it is the button at the bottom.
+- **Low and out come from the server.** The page reads its list, then `stock_level=low` and `stock_level=out` for the same shop, with no search
+  and no category (`useStockLevels`), and keeps their ids only. The chips, their counts and the word on a row use those two lists, each only for
+  quantities it is as new as; a changed quantity has them read again. There are no counts while the list is grouped, while Not selling is shown,
+  for one item from a link, while another search is on its way, or while a list is older than a quantity on the screen. A read that fails says
+  "We could not check which items are low or out of stock." with Check again.
+- **What Low holds.** An item at or below its level that sold within the selling window (FR-RET-139). A finished item with no recent sale is in
+  Out only.
+- **The words.** Below zero, Below zero in a shop, Out of stock (red); Low, Low in a shop (amber); None yet (grey) for an item the shop never held.
+- **Items on a phone** has the same row: the category and the selling price in the grey line, or the price at the right when no shop is chosen.
+- **One item.** The quantity at the shop in use is the large figure, with the average buying price under it, All shops in one row (with no shop in use the figure is In stock in all shops), then a line
+  for each other shop. A movement is a row: what it was, its day and shop, and at the right how many and what the shop held after it.
+- **Margins** has the profit as its figure on a laptop too, with the same five rows under it, and the chips All, Below 20%, Price changes, By
+  item, By category. **Stock health** has All, To buy now, How long it lasts, Slow movers, Not sold, Used or lost. The part stays when the days change.
+- **What my stock is worth** is unchanged: it already opens on its figure, in the order the owner set (issue #1248).
+
 ## Find items on a phone (issue #690, FR-UXN-13)
 
 On a phone My stock (issue #1395, above) and Items (issue #1402) have moved on from what this section says of them: Items has the

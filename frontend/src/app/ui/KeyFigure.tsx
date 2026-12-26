@@ -9,7 +9,7 @@ import { Amounts } from '../../components/Amounts';
 // `covers` is asked of every one (issue #1401): what the amount covers, `<Covers of={answer.covers} days={asOf(answer.as_of)} />` (areas/staff/covers.tsx), or
 // 'one record' for the amount of the one loan, sale or form on screen, which the page already names.
 
-export function KeyFigure({ label, covers, value, long = typeof value === 'string' && value.length > 15, note, tour, children }: { label: string; covers: ReactElement | 'one record'; value: ReactNode; /** The smaller size of a long amount; said by a figure that is a link, whose text is not seen here. */ long?: boolean; /** Issue #1502: the one grey line under the amount ("20 sales, 21 to 24 Dec"). */ note?: ReactNode; tour?: string; children?: ReactNode }) {
+export function KeyFigure({ label, covers, value, long = typeof value === 'string' && value.length > 15, note, tour, children }: { label: ReactNode; covers: ReactElement | 'one record'; value: ReactNode; /** The smaller size of a long amount; said by a figure that is a link, whose text is not seen here. */ long?: boolean; /** Issue #1502: the one grey line under the amount ("20 sales, 21 to 24 Dec"). */ note?: ReactNode; tour?: string; children?: ReactNode }) {
   return (
     <div className={long ? 'key-figure key-figure-long' : 'key-figure'} data-tour={tour}>
       <span className="key-figure-label">{label}</span>
