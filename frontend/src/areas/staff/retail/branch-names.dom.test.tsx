@@ -1,0 +1,91 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
+import { cleanup, render, screen, within } from '@testing-library/react';
+import type { ReactElement } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { businessToday, retail } from '../../../api/retail';
+import { mockMe } from '../../../api/retail-mock';
+import { router as appRouter } from '../../../app/router';
+import { ALL_BRANCHES } from '../../../auth/branch';
+import { StaffContext } from '../context';
+import { ProfitPage, ValuationPage } from './profit';
+
+// Issue #1582: a closed shop (ADR-041) is counted in Stock value and Daily profit over all shops, but /me leaves it out of
+// me.branches. Its name comes from the answer itself, and a row the answer does not name says Another shop, never nothing.
+// Every name and amount is invented.
+
+vi.setConfig({ testTimeout: 30_000 });
+const me = mockMe('admin');
+const open = me.branches?.[0];
+const closed = '0b5e0000-0000-4000-8000-00000000c105';
+const unnamed = '0b5e0000-0000-4000-8000-00000000c106';
+const today = businessToday();
+
+beforeEach(() => {
+  localStorage.clear();
+  vi.stubGlobal('matchMedia', (media: string) => ({ matches: false, media, addEventListener: () => undefined, removeEventListener: () => undefined }));
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+function show(page: ReactElement) {
+  const router = createRouter({ routeTree: appRouter.routeTree, history: createMemoryHistory({ initialEntries: ['/staff/retail'] }) });
+  return render(
+    <RouterContextProvider router={router}>
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <StaffContext.Provider value={{ me, branch: ALL_BRANCHES }}>{page}</StaffContext.Provider>
+      </QueryClientProvider>
+    </RouterContextProvider>,
+  );
+}
+
+const totals = { expected_sales_minor: 300, value_at_cost_minor: 200, expected_profit_minor: 100, expected_profit_bp: 5000 };
+
+describe('a shop outside me.branches (issue #1582)', () => {
+  it('is named in Stock value, By branch and on its item rows, and a shop the answer does not name says Another shop', async () => {
+    expect(me.branches?.some((b) => b.id === closed)).toBe(false);
+    vi.spyOn(retail, 'valuation').mockResolvedValue({
+      as_of: today,
+      currency: 'UGX',
+      ...totals,
+      branches: [
+        { branch_id: open?.id, branch_name: open?.name, branch_code: open?.code, closed: false, ...totals },
+        { branch_id: closed, branch_name: 'Old Market Shop', branch_code: 'OMS', closed: true, ...totals },
+        { branch_id: unnamed, closed: false, ...totals },
+      ],
+      categories: [],
+      rows: [{ branch_id: closed, product_id: 'p-1', code: 'IT-1', description: 'Invented item', category: 'General', qty: '3', negative: false, amount_out_of_range: false, ...totals }],
+    } as never);
+    show(<ValuationPage />);
+    const byBranch = (await screen.findByRole('heading', { name: 'By branch' })).nextElementSibling as HTMLElement;
+    const names = within(byBranch).getAllByRole('row').slice(1).map((r) => r.querySelector('td')?.textContent ?? '');
+    expect(names).toHaveLength(3);
+    expect(names[1]).toBe('Old Market Shop (OMS) (closed)');
+    expect(names[2]).toBe('Another shop');
+    expect(names.every((n) => n.trim() !== '')).toBe(true);
+    const item = screen.getByText('Invented item').closest('td');
+    expect(item?.textContent).toContain('Old Market Shop (OMS) (closed)');
+  });
+
+  it('is named in Daily profit, By branch', async () => {
+    const row = { date: today, sales_minor: 300, cost_of_sales_minor: 200, gross_profit_minor: 100, usage_cost_minor: 0, bad_debt_minor: 0, stocktake_difference_minor: 0, profit_minor: 100 };
+    vi.spyOn(retail, 'dailyProfit').mockResolvedValue({
+      from: today, to: today, currency: 'UGX', sales_minor: 900, cost_of_sales_minor: 600, usage_cost_minor: 0, bad_debt_minor: 0, stocktake_difference_minor: 0, profit_minor: 300,
+      credit_sale_recognition: 'on_sale',
+      rows: [
+        { ...row, branch_id: open?.id },
+        { ...row, branch_id: closed, branch_name: 'Old Market Shop', branch_code: 'OMS' },
+        { ...row, branch_id: unnamed },
+      ],
+    } as never);
+    show(<ProfitPage />);
+    const byBranch = (await screen.findByRole('heading', { name: 'By branch' })).nextElementSibling as HTMLElement;
+    const names = within(byBranch).getAllByRole('row').slice(1).map((r) => r.querySelector('td')?.textContent ?? '');
+    expect(names).toEqual([expect.stringContaining(open?.name ?? 'missing'), 'Old Market Shop (OMS)', 'Another shop']);
+  });
+});

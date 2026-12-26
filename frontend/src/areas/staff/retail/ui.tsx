@@ -224,6 +224,23 @@ export function useBranchName(): (id: string | undefined) => string {
   return (id) => branchLabel((me.branches ?? []).find((b) => b.id === id));
 }
 
+/** What a report row may say of its own branch (issue #1582): its name and code, and whether it is closed. */
+export type NamedBranchRow = { branch_id?: string; branch_name?: string; branch_code?: string; closed?: boolean };
+
+/**
+ * A report's branch names (issue #1582): the name the answer gives on its own rows first, since a closed branch (ADR-041) is
+ * counted but left out of me.branches, then the user's own list, and at worst "Another shop", never an empty title.
+ */
+export function useReportBranchName(rows: NamedBranchRow[] | undefined): (id: string | undefined) => string {
+  const ofMe = useBranchName();
+  const named = new Map<string, string>();
+  for (const r of rows ?? []) {
+    const label = branchLabel({ name: r.branch_name, code: r.branch_code });
+    if (r.branch_id && label && !named.has(r.branch_id)) named.set(r.branch_id, `${label}${r.closed ? ' (closed)' : ''}`);
+  }
+  return (id) => (id && named.get(id)) || ofMe(id) || 'Another shop';
+}
+
 /** True below 720px, where a wide table gives way to one card per row. Shared with the phone side menu (issue #455). */
 export { useIsPhone } from '../../../components/side-menu';
 

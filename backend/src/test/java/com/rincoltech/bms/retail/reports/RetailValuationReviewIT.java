@@ -126,6 +126,45 @@ class RetailValuationReviewIT extends IntegrationTest {
                 .isEqualTo(t.secondBranch().toString());
     }
 
+    /**
+     * Issue #1582: a closed branch (ADR-041) that still holds stock and has sales stays in the valuation and the daily
+     * profit read over every branch, but /me leaves it out of the reader's branch list. Each of its rows carries its name and
+     * code, and the valuation flags it closed, so the screens never show a branch with no name.
+     */
+    @Test
+    void aClosedBranchOutsideTheReadersListIsCountedAndNamed() {
+        restock(c, t.secondBranch(), "10", 100, today);
+        assertThat(api.sell(t.secondBranch(), "cash", c, "2").getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        TestDatabase.owner()
+                .sql("UPDATE branches SET status = 'inactive' WHERE id = ?")
+                .params(t.secondBranch())
+                .update();
+
+        JsonNode all = valuation("");
+        JsonNode two = null;
+        for (JsonNode b : all.get("branches")) {
+            if (b.get("branch_id").asString().equals(t.secondBranch().toString())) {
+                two = b;
+            }
+        }
+        assertThat(two).as("%s", all).isNotNull();
+        assertThat(two.get("branch_name").asString()).isEqualTo("Test Branch Two");
+        assertThat(two.get("branch_code").asString()).isEqualTo("BR2");
+        assertThat(two.get("closed").asBoolean()).isTrue();
+
+        ResponseEntity<JsonNode> profit = api.get("/reports/profit/daily?from=" + today + "&to=" + today, ADMIN);
+        assertThat(profit.getStatusCode()).as("%s", profit.getBody()).isEqualTo(HttpStatus.OK);
+        JsonNode row = null;
+        for (JsonNode r : profit.getBody().get("rows")) {
+            if (r.get("branch_id").asString().equals(t.secondBranch().toString())) {
+                row = r;
+            }
+        }
+        assertThat(row).as("%s", profit.getBody()).isNotNull();
+        assertThat(row.get("branch_name").asString()).isEqualTo("Test Branch Two");
+        assertThat(row.get("branch_code").asString()).isEqualTo("BR2");
+    }
+
     JsonNode valuation(String query) {
         ResponseEntity<JsonNode> r = api.get("/reports/valuation" + query, ADMIN);
         assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.OK);

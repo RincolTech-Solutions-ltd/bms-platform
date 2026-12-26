@@ -21,6 +21,11 @@ final class ReportsApi {
             "The loss of credit sales written off on the day (ADR-043); included in profit_minor as a minus. With on_payment the"
                     + " unpaid share of the cost of goods, with on_sale the whole unpaid amount";
 
+    static final String BRANCH_NAME =
+            "The branch's name, closed branches included, so a branch the reader's own list leaves out is still named (issue #1582)";
+
+    static final String BRANCH_CODE = "The branch's code (issue #1582)";
+
     private ReportsApi() {}
 
     @Schema(name = "RetailValuationRow")
@@ -68,6 +73,17 @@ final class ReportsApi {
     @Schema(name = "RetailValuationBranch")
     record BranchTotal(
             UUID branchId,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = BRANCH_NAME)
+            String branchName,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = BRANCH_CODE)
+            String branchCode,
+
+            @Schema(
+                    description =
+                            "True for a closed branch (ADR-041) still counted because it holds stock or an inventory balance; /me leaves it out")
+            boolean closed,
 
             @JsonInclude(JsonInclude.Include.NON_NULL)
             @Schema(
@@ -145,6 +161,13 @@ final class ReportsApi {
     @Schema(name = "RetailDailyProfitRow")
     record ProfitRow(
             UUID branchId,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = BRANCH_NAME)
+            String branchName,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = BRANCH_CODE)
+            String branchCode,
+
             LocalDate date,
             long salesMinor,
             long costOfSalesMinor,

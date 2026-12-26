@@ -18347,8 +18347,12 @@ export interface components {
              * @description The loss of credit sales written off on the day (ADR-043); included in profit_minor as a minus. With on_payment the unpaid share of the cost of goods, with on_sale the whole unpaid amount
              */
             bad_debt_minor?: number;
+            /** @description The branch's code (issue #1582) */
+            branch_code?: string;
             /** Format: uuid */
             branch_id?: string;
+            /** @description The branch's name, closed branches included, so a branch the reader's own list leaves out is still named (issue #1582) */
+            branch_name?: string;
             /** Format: int64 */
             cost_of_sales_minor?: number;
             /**
@@ -25700,8 +25704,14 @@ export interface components {
             value_at_cost_minor?: number;
         };
         RetailValuationBranch: {
+            /** @description The branch's code (issue #1582) */
+            branch_code?: string;
             /** Format: uuid */
             branch_id?: string;
+            /** @description The branch's name, closed branches included, so a branch the reader's own list leaves out is still named (issue #1582) */
+            branch_name?: string;
+            /** @description True for a closed branch (ADR-041) still counted because it holds stock or an inventory balance; /me leaves it out */
+            closed?: boolean;
             /**
              * Format: int64
              * @description Present only with retail.profit.read; expected profit over value at cost in basis points (2500 is 25 percent), rounded half up; absent when the value at cost is not above zero

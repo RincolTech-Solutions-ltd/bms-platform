@@ -173,6 +173,8 @@ class ReportsService {
                 .map(Map.Entry::getKey)
                 .sorted()
                 .forEach(reported::add);
+        // Issue #1582: each branch is named here, so a closed branch (ADR-041) that /me leaves out is not a blank row.
+        Map<UUID, Branches.Branch> named = branchesById();
         List<BranchTotal> branches = new ArrayList<>();
         long expectedTotal = 0;
         long atCostTotal = 0;
@@ -184,8 +186,12 @@ class ReportsService {
             expectedTotal = Math.addExact(expectedTotal, t[0]);
             atCostTotal = Math.addExact(atCostTotal, t[1]);
             long account = inventory.getOrDefault(branch, 0L);
+            Branches.Branch place = named.get(branch);
             branches.add(new BranchTotal(
                     branch,
+                    place == null ? null : place.name(),
+                    place == null ? null : place.code(),
+                    place != null && !place.active(),
                     cost ? t[0] : null,
                     cost ? t[1] : null,
                     cost ? account : null,
@@ -219,6 +225,13 @@ class ReportsService {
                 costTotal ? Math.subtractExact(expectedTotal, atCostTotal) : null,
                 costTotal ? basisPoints(Math.subtractExact(expectedTotal, atCostTotal), atCostTotal) : null,
                 places.cover(filter));
+    }
+
+    /** Every branch of the tenant, closed ones too, by id (issue #1582). */
+    private Map<UUID, Branches.Branch> branchesById() {
+        Map<UUID, Branches.Branch> byId = new LinkedHashMap<>();
+        places.all().forEach(b -> byId.put(b.id(), b));
+        return byId;
     }
 
     private static final class CategoryAcc {
@@ -337,11 +350,15 @@ class ReportsService {
         long soldTotal = 0;
         long atSaleTotal = 0;
         long receivedTotal = 0;
+        Map<UUID, Branches.Branch> named = branchesById();
         for (Map.Entry<String, long[]> e : days.entrySet()) {
             long[] f = e.getValue();
             long gross = Math.subtractExact(f[0], f[1]);
+            Branches.Branch place = named.get(branchOf.get(e.getKey()));
             rows.add(new ProfitRow(
                     branchOf.get(e.getKey()),
+                    place == null ? null : place.name(),
+                    place == null ? null : place.code(),
                     dateOf.get(e.getKey()),
                     f[0],
                     f[1],

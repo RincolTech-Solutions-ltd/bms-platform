@@ -8,7 +8,7 @@ import { KeyFigure, KeyFigureRow } from '../../../app/ui/KeyFigure';
 import { ToItems, ToSales, ToStock } from './analytics-ui';
 import { Covers } from '../covers';
 import { asOf } from '../covers-words';
-import { BranchRequired, CategoryLabel, Gate, Problem, money, useBranchName, useBranchView, useIsPhone } from './ui';
+import { BranchRequired, CategoryLabel, Gate, Problem, money, useBranchView, useIsPhone, useReportBranchName } from './ui';
 import { needsOf } from './permissions';
 import { ReportToolsSlot, showRange } from '../../../app/ui/PeriodPicker';
 import { Hint } from '../../../app/ui/Hint';
@@ -175,12 +175,13 @@ export function BranchTotals({ valuation, nameOf }: { valuation: Valuation; name
 
 export function ValuationPage() {
   const { all, branchId } = useBranchView();
-  const nameOf = useBranchName();
   const valuation = useQuery({
     queryKey: ['retail', 'valuation', all ? 'all' : branchId],
     queryFn: () => retail.valuation({ branchId: all ? undefined : (branchId ?? '') }),
     enabled: all || branchId !== null,
   });
+  // Issue #1582: a closed shop is counted but not in me.branches, so the answer's own names come first.
+  const nameOf = useReportBranchName(valuation.data?.branches);
   return (
     <Gate screen="valuation" title="Stock value">
       {!all && branchId === null ? <BranchRequired permissions={needsOf('valuation')} /> : (
@@ -342,7 +343,6 @@ export function SoldWithoutCost({ report }: { report: DailyProfit }) {
 
 export function ProfitPage() {
   const { all, branchId } = useBranchView();
-  const nameOf = useBranchName();
   // The last seven days in the business's timezone, the server's own business date (#112 item 9).
   const [to, setTo] = useState(() => businessToday());
   const [from, setFrom] = useState(() => lastDays(7).from);
@@ -351,6 +351,8 @@ export function ProfitPage() {
     queryFn: () => retail.dailyProfit({ branchId: all ? undefined : (branchId ?? ''), from, to }),
     enabled: (all || branchId !== null) && from <= to,
   });
+  // Issue #1582: each row names its own shop, a closed one too.
+  const nameOf = useReportBranchName(profit.data?.rows);
   const offline = useReportOffline();
   const phone = useIsPhone();
   const show = (range: { from: string; to: string }) => { setFrom(range.from); setTo(range.to); };

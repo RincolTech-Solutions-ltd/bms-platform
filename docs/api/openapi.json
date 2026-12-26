@@ -16421,8 +16421,16 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "branch_code" : {
+            "description" : "The branch's code (issue #1582)",
+            "type" : "string"
+          },
           "branch_id" : {
             "format" : "uuid",
+            "type" : "string"
+          },
+          "branch_name" : {
+            "description" : "The branch's name, closed branches included, so a branch the reader's own list leaves out is still named (issue #1582)",
             "type" : "string"
           },
           "cost_of_sales_minor" : {
@@ -30152,9 +30160,21 @@
       },
       "RetailValuationBranch" : {
         "properties" : {
+          "branch_code" : {
+            "description" : "The branch's code (issue #1582)",
+            "type" : "string"
+          },
           "branch_id" : {
             "format" : "uuid",
             "type" : "string"
+          },
+          "branch_name" : {
+            "description" : "The branch's name, closed branches included, so a branch the reader's own list leaves out is still named (issue #1582)",
+            "type" : "string"
+          },
+          "closed" : {
+            "description" : "True for a closed branch (ADR-041) still counted because it holds stock or an inventory balance; /me leaves it out",
+            "type" : "boolean"
           },
           "expected_profit_bp" : {
             "description" : "Present only with retail.profit.read; expected profit over value at cost in basis points (2500 is 25 percent), rounded half up; absent when the value at cost is not above zero",
