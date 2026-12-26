@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openFilters, shutFilters } from '../test-utils/sales-levels';
 import { lastDays, type Sale, type SalesSummary, type SalesSummaryGroup, type SalesSummaryQuery } from '../api/retail';
 import { otherDays, takeDays } from './ui/days-kit';
+import { periodName } from './ui/ReportHead';
 
 // Back goes back one step at a time (issue #1075, FR-UXN-17, ADR-159), through the real route tree, the staff layout and the
 // browser's own history: the header's back arrow walks the sales drill-down up one level per press (item, category, day,
@@ -233,12 +234,17 @@ describe('the drill-down level stays in the address (review of b292d9a)', () => 
     // The sheet's own step at most lies ahead of this one.
     expect(window.history.length - steps).toBeLessThanOrEqual(1);
     const said = days();
+    if (how === 'by one tap') expect(said).toBe('Last 7 days');
     // A reload reads the address again.
     cleanup();
     await settled();
     const again = createRouter({ routeTree: appRouter.routeTree, history: createBrowserHistory() });
     render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><RouterProvider router={again} /></QueryClientProvider>);
-    await waitFor(() => expect(days()).toBe(said));
+    // The address keeps the days, not the choice that was tapped: on a Sunday (and on the 7th of a month) another choice covers the
+    // same seven days, and the button then says that one (#1608).
+    const week = lastDays(7);
+    const reread = how === 'by one tap' ? periodName(week.from, week.to, week.to) : said;
+    await waitFor(() => expect(days()).toBe(reread));
     window.history.back();
     await at(again, '/staff/retail/catalogue');
   });

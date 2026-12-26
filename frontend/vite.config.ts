@@ -238,6 +238,6 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['src/**/*.test.{ts,tsx}'],
-    setupFiles: ['src/test-utils/reset-address.ts', 'src/test-utils/no-bar-wait.ts'],
+    setupFiles: ['src/test-utils/reset-address.ts', 'src/test-utils/no-bar-wait.ts', 'src/test-utils/let-timers-finish.ts'],
   },
 });
