@@ -91,7 +91,8 @@ function server() {
       if (ref && !made.has(ref)) made.set(ref, `real-${made.size + 1}`);
       sends.push({ path, key: item.key, body });
       if (!keys.has(item.key)) keys.set(item.key, ref ? made.get(ref) ?? '' : `rec-${keys.size + 1}`);
-      return { status: 201, body: { id: keys.get(item.key), product_id: keys.get(item.key), item_made: true } };
+      // Quick add names the item as product_id and has no id (RetailQuickAdd); every other route answers with id.
+      return { status: 201, body: item.entry?.kind === 'quick-add' ? { product_id: keys.get(item.key), code: 'SOP-0009', description: 'Test Offline Nylon', item_made: true } : { id: keys.get(item.key) } };
     },
   };
 }
@@ -232,6 +233,7 @@ describe('records added with no network (#1055, ADR-153)', () => {
     await backOnline(offline);
     expect(api.sends.map((s) => s.path)).toEqual(['/api/v1/retail/quick-add']);
     expect(api.sends[0]?.key).toBe(kept?.key);
+    expect(offline.engine.snapshot().items.find((i) => i.id === kept?.id)?.recorded).toEqual({ id: 'real-1', waiting: false });
   });
 
   it('Quick add: paid with cash offline, says so plainly and keeps nothing (review of #1058, issue #1161)', async () => {

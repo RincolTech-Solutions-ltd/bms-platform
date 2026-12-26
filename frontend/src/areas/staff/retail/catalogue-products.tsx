@@ -48,7 +48,7 @@ import { ListChips, ListFilter, ListHeader, type ListChip } from '../../../app/u
 import { ReportToolsSlot } from '../../../app/ui/PeriodPicker';
 import { Segmented } from '../../../app/ui/Segmented';
 import { allOf, placesWord } from '../covers-words';
-import { DELETED_NOT_KEPT, ItemOnPhone, PhoneListNote, ROWS_AT_A_TIME, findOnPhone, saidNo, useKeepWhileChanging, usePhoneCopy, useSavedItem, useSentId, useSlow } from './phone-items';
+import { DELETED_NOT_KEPT, ItemOnPhone, PhoneListNote, ROWS_AT_A_TIME, findOnPhone, wasRefused, useKeepWhileChanging, usePhoneCopy, useSavedItem, useSentId, useSlow } from './phone-items';
 import { ListPending, ShopNow, toTop, useTopOnSearch } from './phone-list';
 import { ScreenToast } from './toast';
 import { Gate, ItemPageLink, Problem, money, useBranchView, useIsPhone, useProfitAccess, useToast, reloadIfStale } from './ui';
@@ -813,8 +813,8 @@ export function Editing({ id: asked, mode, onSaved, onCancel, onOpen }: { id: st
   const saved = useSavedItem(asked, branchId);
   // Once it was sent, the item is asked for and changed under the id the server gave it.
   const id = useSentId(asked);
-  const product = useQuery({ queryKey: ['retail', 'product', id], queryFn: () => retail.getProduct(id), gcTime: 0, enabled: saved?.unsent !== true });
-  const slow = useSlow(product.data === undefined && !saidNo(product.error));
+  const product = useQuery({ queryKey: ['retail', 'product', id], queryFn: () => retail.getProduct(id), gcTime: 0, enabled: saved?.noServerId !== true });
+  const slow = useSlow(product.data === undefined && !wasRefused(product));
   // Issue #1055 (ADR-152): offline the price is changed on the item as the phone's copy has it (its prices and version).
   const online = useOnline();
   const kept = useOffline()?.catalogue;
@@ -824,7 +824,7 @@ export function Editing({ id: asked, mode, onSaved, onCancel, onOpen }: { id: st
   const openedOn = useRef(copy);
   if (copy) openedOn.current = copy;
   const shown = product.data ?? copy ?? (mode === 'price' && openedOn.current?.id === id ? openedOn.current : undefined);
-  const onPhone = useKeepWhileChanging(id, saved, !shown && saved !== null && (saved.unsent || (mode === 'edit' && !saidNo(product.error) && (!online || slow || product.isError))));
+  const onPhone = useKeepWhileChanging(id, saved, !shown && saved !== null && (saved.noServerId || (mode === 'edit' && !wasRefused(product) && (!online || slow || product.isError))));
   useCrumbTail(shown?.description ?? saved?.product.description, onCancel);
   // Issue #1472: the quantity, the name and the price are one tap from here; the form under it is the rest of the item, and starts again
   // from the item as the sheet left it.
@@ -882,8 +882,8 @@ export function ProductList({ onEdit, onPrice, onAdd, added }: { onEdit: (id: st
   const copyLoading = useOffline()?.catalogueLoading === true;
   const copy = usePhoneCopy(all ? undefined : (branchId ?? undefined));
   const noCategories = !online || categories.isError || categories.fetchStatus === 'paused';
-  const lateCategories = useSlow(categories.data === undefined && !saidNo(categories.error));
-  const known = categories.data ?? (!saidNo(categories.error) && (noCategories || lateCategories) ? copy?.categories : undefined);
+  const lateCategories = useSlow(categories.data === undefined && !wasRefused(categories));
+  const known = categories.data ?? (!wasRefused(categories) && (noCategories || lateCategories) ? copy?.categories : undefined);
   const [categoryId, setCategoryId, chipReady, visitCategory] = useChosenChip('items', known, noCategories, categories.data !== undefined);
   // Issue #798: `?category=<id>` chooses that category's chip for this visit only (the remembered chip is left as it was), then
   // leaves the address, so a category elsewhere opens its items.
@@ -928,7 +928,7 @@ export function ProductList({ onEdit, onPrice, onAdd, added }: { onEdit: (id: st
   const unanswered = page.data === undefined || page.isPlaceholderData;
   const unreachable = !online || page.fetchStatus === 'paused';
   // A refusal is an answer: the wait ends there, and the next search or filter starts one of its own (review of #1601).
-  const refused = saidNo(page.error);
+  const refused = wasRefused(page);
   const late = useSlow(unanswered && !refused);
   const onPhone = useMemo(() => (copy && (unanswered || further) ? findOnPhone(copy.items, { term: search.term, unitId: shownUnit, categoryId }) : null), [copy, unanswered, further, search.term, shownUnit, categoryId]);
   // The server's answer takes the place of the phone's list only once it reaches as far down, so nothing jumps under the person's thumb.

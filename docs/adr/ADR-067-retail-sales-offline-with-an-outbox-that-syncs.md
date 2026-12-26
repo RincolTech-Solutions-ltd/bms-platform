@@ -339,7 +339,8 @@ left, the branch, the period, the person's roles.
     server's list replaces it once as many rows are loaded as the person has reached, so the page does not jump; until then the pages are
     asked for one after another. An item opened from the copy is read only, apart from its price (ADR-152);
     an item added on this phone is asked
-    of the server only once it was sent, and then under the id the server gave it, never its temporary one;
+    of the server only once it was sent, and then under the id the server gave it, never its temporary one
+    (Quick add answers with it as `product_id`, the other routes as `id`; an entry sent before that was kept is matched by its item code);
     while its price is open to change, nothing that arrives takes the item's place, so what was typed is never lost. My stock does not use the
     copy: its buying price is the shop's average while the copy has the last price paid, and its All shops view adds up every shop,
     also those the person does not sell in, which the copy does not hold. The same rows would say something else.

@@ -15,7 +15,7 @@ import { useOnline } from '../../../offline/offline-context';
 import { useStaff } from '../context';
 import { ChangeItem } from './change-item';
 import { canUse } from './permissions';
-import { ItemOnPhone, saidNo, useKeepWhileChanging, useSavedItem, useSentId, useSlow } from './phone-items';
+import { ItemOnPhone, wasRefused, useKeepWhileChanging, useSavedItem, useSentId, useSlow } from './phone-items';
 import { BranchLink } from './screen-link';
 import { milliOf, showDate } from './maths';
 import { StockTag, stockWord, useIsOut, type StockWord } from './stock-rows';
@@ -229,10 +229,10 @@ export function ItemPage() {
   const item = useQuery({
     queryKey: ['retail', 'item-stock', productId],
     queryFn: ({ signal }) => itemPageApi.item(productId, signal),
-    enabled: canUse(me, 'stock') && saved?.unsent !== true,
+    enabled: canUse(me, 'stock') && saved?.noServerId !== true,
   });
-  const slow = useSlow(item.data === undefined && !saidNo(item.error));
-  const onPhone = useKeepWhileChanging(productId, saved, saved?.unsent === true || (!item.data && !saidNo(item.error) && (!online || slow || item.isError)));
+  const slow = useSlow(item.data === undefined && !wasRefused(item));
+  const onPhone = useKeepWhileChanging(productId, saved, saved?.noServerId === true || (!item.data && !wasRefused(item) && (!online || slow || item.isError)));
   useCrumbLabel(item.data?.description);
   return (
     <Gate screen="stock" title={item.data?.description ?? 'Item'}>
@@ -240,7 +240,7 @@ export function ItemPage() {
         : item.isPending && (online ? <SkeletonList label="Loading the item" />
           : <p className="empty-state" role="status">This item is not on this phone yet. It shows when you are online.</p>)}
       {/* A read that was waiting for the internet may still ask for an item not sent yet: that the server does not know it is no news. */}
-      <Problem error={saved?.unsent ? null : item.error} />
+      <Problem error={saved?.noServerId ? null : item.error} />
       {/* Keyed on the shop: this page stays mounted when `?branch=` or the shop at the top changes, and the shop is chosen on mount. */}
       {item.data && !onPhone.shown && <ItemPageView key={branch ?? ''} item={item.data} productId={productId} branch={branch} readAt={item.dataUpdatedAt} />}
     </Gate>

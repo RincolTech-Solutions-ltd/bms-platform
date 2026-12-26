@@ -75,13 +75,24 @@ export function withNewItems(catalogue: Catalogue | null, items: OutboxItem[], s
 }
 
 /**
+ * The item of `list` that an item added on the phone became once it was sent. A Quick add sent by an app from before issue #1597 was kept
+ * without the server's id: it is known by the code the server gave it, which no other item of the business has.
+ */
+export function realItemOf(item: OutboxItem, list: Product[]): Product | undefined {
+  if (item.state !== 'sent') return undefined;
+  const id = item.recorded?.id;
+  const code = item.entry?.newItem?.code?.toLowerCase();
+  return list.find((p) => (id ? p.id === id : code !== undefined && p.code?.toLowerCase() === code));
+}
+
+/**
  * The new items added on the phone (issue #1055), as `list` does not hold them yet (a sent one, until it holds the real item).
  * `sentOnly`, online: only those the server already has, so an online save never names one it does not know yet.
  */
 export function newItemsOf(items: OutboxItem[], list: Product[] = [], sentOnly = false): Product[] {
   return items
     .filter((i) => (i.entry?.kind === 'item' || i.entry?.kind === 'quick-add') && i.entry.newItem && i.state !== 'discarded' && (!sentOnly || i.state === 'sent'))
-    .filter((i) => i.state !== 'sent' || !list.some((p) => p.id === i.recorded?.id))
+    .filter((i) => !realItemOf(i, list))
     .map((i) => i.entry?.newItem as Product)
     .filter((n) => !list.some((p) => p.id === n.id));
 }

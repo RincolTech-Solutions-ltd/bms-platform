@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Product } from '../api/retail';
+import type { components } from '../api/schema';
 import { newItemsOf, withNewItems } from './catalogue';
 import { minorText } from './entry-state';
 import { offlineEntry } from './entries';
-import { applyOutcome, classifyEntry, inOrder, newItemRef, nextToSend, provisionalNumber, sendable, waiting, waitsOn, waitsOnWords, type OutboxItem } from './outbox';
+import { applyOutcome, classifyEntry, inOrder, RECORD_KINDS, newItemRef, nextToSend, provisionalNumber, sendable, waiting, waitsOn, waitsOnWords, type OutboxItem } from './outbox';
 import { memoryStore, type Catalogue } from './store';
 import { SyncEngine, type Answer, type Decision, type SyncDeps } from './sync-engine';
 
@@ -224,6 +225,32 @@ describe('the item as the server made it (#1055, review of #1056)', () => {
     const sent = applyOutcome({ ...newItem(1), entry: { ...newItem(1).entry!, newItem: shown(REF, 'Test Offline Soap Bar') } }, answer, T0);
     expect(sent.state).toBe('sent');
     expect(sent.entry?.newItem).toMatchObject({ id: REF, code: 'SOP-0002', description: 'Test Offline Soap', sell_minor: 1500 });
+  });
+
+  it('knows the id of every kind of record from the server\'s own answer, a Quick add too', () => {
+    // The types are those of the API's contract, so an answer the server does not send does not compile.
+    type S = components['schemas'];
+    const answers = {
+      item: { id: 'r-1', code: 'SOP-0002', description: 'Test Offline Soap' } satisfies S['RetailProduct'],
+      'quick-add': { product_id: 'r-1', code: 'SOP-0002', description: 'Test Offline Soap', item_made: true, category_made: false, unit_made: false } satisfies S['RetailQuickAdd'],
+      category: { id: 'r-1', name: 'Test Pails' } satisfies S['RetailCategory'],
+      unit: { id: 'r-1', name: 'pail' } satisfies S['RetailUnit'],
+      party: { id: 'r-1', name: 'Test Porter' } satisfies S['RetailCashParty'],
+      supplier: { id: 'r-1', name: 'Test Depot' } satisfies S['RetailSupplier'],
+      customer: { id: 'r-1', name: 'Test Buyer' } satisfies S['RetailCustomer'],
+      advance: { id: 'r-1', party_id: 'p-1', branch_id: 'b1' } satisfies S['RetailAdvance'],
+    };
+    expect(Object.keys(answers).sort()).toEqual([...RECORD_KINDS].sort());
+    for (const kind of RECORD_KINDS) expect(classifyEntry(201, answers[kind as keyof typeof answers], kind), kind).toMatchObject({ kind: 'sent', recorded: { id: 'r-1', waiting: false } });
+  });
+
+  it('shows a Quick add once when it was sent without the server\'s id kept: it is the item with its code', () => {
+    const sent = { ...newItem(1), state: 'sent' as const, recorded: { id: '', waiting: false }, entry: { ...newItem(1).entry!, kind: 'quick-add' as const, newItem: { ...shown(), code: 'SOP-0002' } } };
+    expect(newItemsOf([sent], [{ ...shown('p-other'), code: 'SOP-0001' }]).map((p) => p.id)).toEqual([REF]);
+    expect(newItemsOf([sent], [{ ...shown('p-real'), code: 'sop-0002' }])).toEqual([]);
+  });
+
+  it('keeps the answer of an entry that is not a new item as before', () => {
     // An entry that is not a new item keeps its answer as before.
     expect(classifyEntry(201, { id: 'e1', amount_minor: 1000 })).toEqual({ kind: 'sent', recorded: { id: 'e1', waiting: false } });
   });

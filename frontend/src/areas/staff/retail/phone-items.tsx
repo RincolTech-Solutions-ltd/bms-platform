@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { RetailError, type Category, type Product } from '../../../api/retail';
 import { branchLabel } from '../../../auth/branch';
 import { Amounts } from '../../../components/Amounts';
-import { copyReadAt, findItems, savedItems } from '../../../offline/catalogue';
+import { copyReadAt, findItems, realItemOf, savedItems } from '../../../offline/catalogue';
 import { useCatalogue, useOffline, useOnline, useOutbox } from '../../../offline/offline-context';
 import { asOfWords } from '../../../offline/saved-stock';
 import { useStaff } from '../context';
@@ -23,7 +23,11 @@ export const ROWS_AT_A_TIME = 50;
 
 export const DELETED_NOT_KEPT = 'This phone keeps only the items in use, so deleted items need the internet.';
 export const NEW_NOT_SENT = 'This item was added on this phone, so it can be changed here once it is sent.';
+export const SENT_NOT_READ = 'This item was sent, and it can be changed here once this phone reads its list again.';
 export const REST_NEEDS_NET = 'Changing the rest of an item needs the internet.';
+
+/** The server refused this read, also while the app tries it once more by itself, when the read has no error of its own yet. */
+export const wasRefused = (read: { error: unknown; failureReason: unknown }): boolean => saidNo(read.error ?? read.failureReason);
 
 /** Whether `waiting` has lasted SLOW_AFTER_MS. It goes on over a new search or filter, so typing on a weak signal does not start it again. */
 export function useSlow(waiting: boolean): boolean {
@@ -96,8 +100,10 @@ export interface SavedItem {
   product: Product;
   /** Added on this phone, and not in the phone's copy yet: no version to change, no stock and no time it was read. */
   added: boolean;
-  /** Added on this phone and not sent: the server does not know it. */
-  unsent: boolean;
+  /** Added on this phone, with no id of the server known here: it is never asked for. */
+  noServerId: boolean;
+  /** Such an item that was sent all the same, by an app that did not keep the id (review of #1601). */
+  sent: boolean;
   /** How many each shop the person may read held, when the phone read it. */
   shops: { id: string; name: string; qty: string }[];
   at: number;
@@ -105,13 +111,15 @@ export interface SavedItem {
 
 /** The id the server gave an item added on this phone, once it was sent; any other id as it is. The server knows no temporary id. */
 export function useSentId(id: string): string {
-  const sent = useOutbox().items.find((i) => i.entry?.newItem?.id === id && i.state === 'sent')?.recorded;
-  return sent && !sent.waiting && sent.id !== '' ? sent.id : id;
+  const read = useOffline()?.catalogue;
+  const item = useOutbox().items.find((i) => i.entry?.newItem?.id === id && i.state === 'sent');
+  return useMemo(() => (item && (item.recorded?.id || realItemOf(item, Object.values(read?.products ?? {}).flat())?.id)) || id, [item, read, id]);
 }
 
 /** One item as this phone has it: in the shop in use, or in every shop it has. `id` may be the temporary one of an item added here. */
 export function useSavedItem(id: string, branchId: string | null): SavedItem | null {
   const realId = useSentId(id);
+  const sent = useOutbox().items.some((i) => i.entry?.newItem?.id === id && i.state === 'sent');
   const { me } = useStaff();
   const read = useOffline()?.catalogue ?? null;
   const withNew = useCatalogue();
@@ -124,8 +132,8 @@ export function useSavedItem(id: string, branchId: string | null): SavedItem | n
       const qty = read.products[b.id ?? '']?.find((p) => p.id === realId)?.qty;
       return b.id && qty !== undefined && (branchId === null || branchId === b.id) && holdsAt(me, 'retail.stock.read', b.id) ? [{ id: b.id, name: branchLabel(b), qty }] : [];
     });
-    return { product, added: real === undefined, unsent: real === undefined && realId === id, shops, at: copyReadAt(read) };
-  }, [read, withNew, id, realId, branchId, me]);
+    return { product, added: real === undefined, noServerId: real === undefined && realId === id, sent, shops, at: copyReadAt(read) };
+  }, [read, withNew, id, realId, sent, branchId, me]);
 }
 
 /**
@@ -140,7 +148,7 @@ export function useKeepWhileChanging(id: string, saved: SavedItem | null, wanted
 }
 
 /** One item read from the phone while the server's own cannot be had: what it is, what it sells for and how many there were. */
-export function ItemOnPhone({ saved: { product: p, added, unsent, shops, at }, branchId, onChanging }: { saved: SavedItem; branchId: string | null; /** The price sheet was opened or closed. */ onChanging: (open: boolean) => void }) {
+export function ItemOnPhone({ saved: { product: p, added, noServerId, sent, shops, at }, branchId, onChanging }: { saved: SavedItem; branchId: string | null; /** The price sheet was opened or closed. */ onChanging: (open: boolean) => void }) {
   const { me } = useStaff();
   const online = useOnline();
   const profit = useProfitAccess();
@@ -155,7 +163,7 @@ export function ItemOnPhone({ saved: { product: p, added, unsent, shops, at }, b
       {shops.map((s) => <p key={s.id}>In stock at {s.name}: <strong className="num">{qtyWords(s.qty, p.unit)}</strong></p>)}
       {!added && <p className="hint">Saved on this phone at {asOfWords(at, Math.max(Date.now(), at))}.</p>}
       {(mayPrice || changing) && <p><ChangeItem main productId={p.id ?? ''} name={p.description ?? 'this item'} branchId={branchId} label="Change the price" onOpen={(open) => { setChanging(open); onChanging(open); }} /></p>}
-      <p className="hint">{unsent ? NEW_NOT_SENT : REST_NEEDS_NET}</p>
+      <p className="hint">{!noServerId ? REST_NEEDS_NET : sent ? SENT_NOT_READ : NEW_NOT_SENT}</p>
     </section>
   );
 }
