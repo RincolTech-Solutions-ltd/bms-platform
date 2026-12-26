@@ -22,7 +22,7 @@ export default {
     },
     {
       caption: 'Find the item',
-      say: 'Tap Find an item. Type part of its name, and tap it.',
+      say: 'Tap the search box. Type part of its name, and tap it.',
       async run(d) {
         await d.tap(d.page.getByRole('button', { name: /by name, code or category/ }).first());
         await d.type(d.page.locator('.ip-box input'), 'cooking', { clear: false });

@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react';
 import type { CollateralDetail, CollateralItem } from '../../../api/collateral';
 import { asFormError, openInNewTab, unknownOutcome } from '../../../api/lending-forms';
 import { useCollateralApi } from '../../../api/lending-context';
+import { showDate } from '../../../app/ui/DateField';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { useStaff } from '../context';
 import { Problem } from '../retail/ui';
@@ -82,7 +83,7 @@ function Photos({ id, canAdd }: { id: string; canAdd: boolean }) {
         {items.map((d, i) => (
           <li key={d.document_id} className="rt-card cluster">
             <span>Photo or scan {i + 1}</span>
-            <span className="hint">{d.created_at ? d.created_at.slice(0, 10) : ''}</span>
+            <span className="hint">{d.created_at ? showDate(d.created_at.slice(0, 10)) : ''}</span>
             <BusyButton busy={opening === (d.document_id ?? '')} type="button" className="btn-sm" aria-label={`Open photo or scan ${i + 1}`} onClick={() => void open(d.document_id ?? '')}>Open</BusyButton>
           </li>
         ))}
@@ -137,7 +138,7 @@ function Valuations({ id, currency, valuations, canAdd }: { id: string; currency
       <ul className="ln-list">
         {valuations.map((v) => (
           <li key={v.id} className="rt-card">
-            <p><strong>{v.valued_on}</strong>{v.valuer_name ? `, ${v.valuer_name}` : ''}</p>
+            <p><strong>{showDate(v.valued_on)}</strong>{v.valuer_name ? `, ${v.valuer_name}` : ''}</p>
             <p>Market value <Amounts>{money(v.market_value_minor, currency)}</Amounts><Amounts>{v.forced_sale_value_minor != null ? `. Quick sale ${money(v.forced_sale_value_minor, currency)}` : ''}</Amounts></p>
             {v.note && <p className="hint">{v.note}</p>}
           </li>
@@ -287,7 +288,7 @@ export function CollateralView({ detail, collateralId }: { detail: CollateralDet
         <ul className="ln-list">
           {(detail.events ?? []).map((ev) => (
             <li key={ev.id} className="rt-card">
-              <p><strong>{EVENT_WORDS[ev.event_type as EventType] ?? ev.event_type}</strong>{ev.occurred_at ? `, ${ev.occurred_at.slice(0, 10)}` : ''}</p>
+              <p><strong>{EVENT_WORDS[ev.event_type as EventType] ?? ev.event_type}</strong>{ev.occurred_at ? `, ${showDate(ev.occurred_at.slice(0, 10))}` : ''}</p>
               {ev.to_status && ev.from_status !== ev.to_status && <p>Now: {custodyWords(ev.to_status)}</p>}
               {ev.location && <p>At {ev.location}</p>}
               {ev.note && <p className="hint">{ev.note}</p>}

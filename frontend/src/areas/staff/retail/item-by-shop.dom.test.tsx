@@ -168,9 +168,10 @@ describe('margins, less damage and use (#1275)', () => {
     show(<MarginsView data={margins} />);
     expect(screen.getAllByRole('columnheader', { name: 'Less damage and use' })).toHaveLength(1);
     expect(screen.getAllByRole('columnheader', { name: 'Profit after damage' })).toHaveLength(1);
-    expect(screen.getByText('Less damage and use', { selector: 'td' })).toBeTruthy();
-    expect(document.body.textContent).toContain('(loss)');
-    expect(screen.getByText('Profit after damage', { selector: 'td' }).nextElementSibling?.textContent).toContain('(loss)');
+    // The totals are the rows under the profit, on a laptop too (issue #1512).
+    const totals = document.querySelector('.key-figure')?.textContent ?? '';
+    expect(totals).toMatch(/Less damage and use\s*UGX 400/);
+    expect(totals).toMatch(/Profit after damage.*100.*loss/i);
   });
 });
 

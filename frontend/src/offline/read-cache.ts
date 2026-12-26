@@ -43,6 +43,7 @@ const RETAIL_READS = new Set([
   'sales', // Sales history and Credit sales
   'sale', // a sale opened from the list
   'stock', // My stock, one branch and every branch
+  'stock-level', // the ids of the items low and out there, never their rows (issue #1512, ADR-235)
   'categories', // the stock page's category chips
   'branch-roles', // which branches are stores and which are shops
   'accounts', // Customer accounts and what each owes

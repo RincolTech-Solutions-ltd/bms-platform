@@ -59,7 +59,7 @@ export default {
         await d.tap(d.page.getByRole('button', { name: /by name, code or category/ }).first());
         await d.type(d.page.locator('.ip-box input'), 'washing', { clear: false });
         await d.tap(d.page.locator('.ip-screen [role=option]').filter({ hasText: 'Washing powder 500g' }).first(), { scroll: false });
-        await d.choose(d.page.getByLabel(/^(Buy by|Bought by|Bought in)/).first(), 'carton (20 pieces)');
+        await d.tap(d.page.getByRole('radiogroup', { name: /^Bought by/ }).first().getByRole('radio', { name: /^By the carton/ }));
       },
     },
     {

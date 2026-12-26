@@ -136,7 +136,7 @@ describe('a toast after every save on the daily shop screens (#824)', () => {
     drafted(`usage:${admin.user_id}:${branch}`, { kind: 'damaged', reason: 'Dropped on the floor', lines: [{ product: soap, qty: '1' }] });
     const saved = vi.fn();
     screenOf(<UsageForm branchId={branch} onSaved={saved} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Record damage' }));
     await toastSays('Damage recorded, stock reduced');
     expect(saved).toHaveBeenCalledTimes(1);
   });

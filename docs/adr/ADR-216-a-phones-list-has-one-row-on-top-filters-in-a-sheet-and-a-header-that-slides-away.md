@@ -4,6 +4,7 @@
 
 Accepted (2026-12-23, issue #1395). For the screens it covers, amends ADR-159 (decision 1: the back arrow on every screen but
 Home) and the phone parts of `docs/ui-rules.md` rules 19 and 20. Frontend only: no migration, no API change, no permission added.
+Decisions 3 and 7 amended by ADR-235 (issue #1512, 26 Dec 2026): My stock counts All, Low and Out, and a row has a colour only when low or finished.
 
 ## Context
 

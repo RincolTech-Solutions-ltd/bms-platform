@@ -18,7 +18,7 @@ import { Amounts } from '../../../components/Amounts';
 // retail_product_units (ADR-033, ADR-099), with its unit, its size, what it is for and an optional price of its own; nothing
 // new is stored. The words follow the units chosen: "How many bulbs in one carton".
 
-export const PACKAGES_QUESTION = 'Do you buy or sell it in boxes, cartons or other packages?';
+export const PACKAGES_QUESTION = 'Do you buy or sell it in boxes, cartons, rolls or other packages?';
 export const USUAL_BUY_QUESTION = 'How do you usually buy it, and for how much?';
 
 const ANSWERS = [{ value: 'no', label: 'No' }, { value: 'yes', label: 'Yes' }] as const;
@@ -323,7 +323,7 @@ export function NewItemPackages({ smallest, units, load, answer, onAnswer, rows,
                 <UnitPicker
                   id={`item-pack-unit-${row.key}`}
                   kind="package"
-                  hint="For example carton, box or dozen."
+                  hint="For example carton, box or roll."
                   units={choices}
                   loading={false}
                   load={load}

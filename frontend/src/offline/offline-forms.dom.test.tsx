@@ -153,7 +153,7 @@ const FORMS = [
     dateField: 'transfer_date',
   },
   {
-    kind: 'usage', save: 'Save', path: '/api/v1/retail/usage',
+    kind: 'usage', save: 'Record damage', path: '/api/v1/retail/usage',
     seed: () => seed(`usage:${uid}:${branch}`, 'k-usage', { kind: 'damaged', reason: 'Test breakage', lines: [{ product: cable, qty: '1' }] }),
     form: () => <UsageForm branchId={branch} />,
     dateField: 'occurred_on',

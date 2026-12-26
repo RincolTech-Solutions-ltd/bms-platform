@@ -81,7 +81,7 @@ back to what opened it.
     action is in the `ActionBar` at the bottom, full width when alone, taking the width that is left beside another button; these rules hold in the app's phone layout, under 720px, which holds the
     phone of issue #825 (up to 600px). On a laptop (from 1024px) a button is as wide as its label, never wider than
     `--button-max` (320px; a main button with an amount on it 30rem), the main action at least `--button-min-wide` (160px) and at the right edge of the page in its bar, a secondary
-    action right under it (Clear this purchase) under it at the right, any other block button at its start, still 48px tall
+    action right under it at the right (Clear on the forms of rule 66 is the last folded row instead), any other block button at its start, still 48px tall
     for a touch laptop (issue #825). The gap rules hold under 720px and the width rules from 1024px; at every width a button
     is at least 48px wide, the shop chart ranges and a search's Clear are 48px, and the buttons of a bar or sheet keep the
     order below (the primary last), so between 720 and 1023px those change while the sizes of the laptop do not. The ActionBar and a sheet's buttons stand
@@ -611,6 +611,10 @@ back to what opened it.
     the person's name first, then figures in columns under headings, the loan or account number small, a row that is one link. The
     screens beside a list stand under it on a phone, and its one action is the round button. A total over a list says what it
     covers as rule 54 has it. The same measures as rule 52 at 412 by 915 and 360 by 760: `layout/lender-lists.layout.test.ts`.
+    **A member's page opens on what they owe** (issue #1514, ADR-234): the server's sum for that member, what is late, the next payment with its
+    day; then their loans, savings and investments as rows. Its one main button takes a payment on a running loan, or starts what the member needs
+    next (`memberStep`). Who they are, the check of the details, next of kin and photos stand under that, beside it from 1200px. What could not be
+    read is said, never shown as nothing owed. `member-money.dom.test.tsx` and `layout/loan-pages.layout.test.ts`.
 
 ## A form never undoes a colleague's change (issue #1436)
 
@@ -740,6 +744,10 @@ back to what opened it.
     or the saved item, never from a sum made in the browser. A price that is not known is said in words with a way to ask again, never
     drawn as another price, and the total with it is left out. A choice from a list the shop makes itself is a `PickOne`: up to three in
     sight, more in a sheet. The total of a form with a stuck save button is on that button, once; a live line says it to a screen reader.
+    Buy stock, Move stock and Usage follow it (issue #1508, ADR-233): class `sale-form`, `LinesTitle` over the lines, one `.line-cards` card
+    with a `LineHead` on each line (`areas/staff/retail/entry-lines.tsx`), and `FoldedRows` with Clear last. Every item search says the price
+    and what the branch holds, and never a stock the person may not see: a blind counter reads the price alone. How an item is packed is
+    asked before its price, its stock and the payment, and the question names boxes, cartons and rolls.
 
 ## One page frame (issue #1505)
 
@@ -763,3 +771,11 @@ back to what opened it.
     so the page adds up the rows it holds; Day by day is the first choice of Group by, and rules 42 and 50 hold for the levels behind it.
     A record in a list is one row that opens it, at most 72px high unless its name wraps, and no button stands on a row (`layout/cash-lists.layout.test.ts`). What a person does most with an opened record stands right under its amount (Record payment,
     Share receipt); what is done now and then is a folded row at its end (`FoldedRow`), shown only to whoever may do it.
+
+## Stock (issue #1512)
+
+69. A row of stock says how many there are first (ADR-235): the name and the quantity on one line, the prices in one grey line under the
+    name, and under the quantity a word in colour only when the item is low (amber), out of stock or below zero (red). `StockRows`, `RowQty`
+    and `StockTag` (`areas/staff/retail/stock-rows.tsx`) draw it on My stock and Items. What is low or out is the server's answer
+    (`useStockLevels`), never a sum or a comparison made in the browser, and the chips count the same two lists they show. A report with
+    several parts has `CountChips` that show one part, All first; the page keeps the part when the days change.

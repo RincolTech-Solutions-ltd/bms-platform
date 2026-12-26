@@ -1,4 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { CountChips } from '../../../app/ui/CountChips';
 import { ExportButton } from '../../../app/ui/ExportButton';
 import { Link, createLazyRoute } from '@tanstack/react-router';
 import { retailAnalytics, type MarginRow, type Margins, type PriceChangeImpact } from '../../../api/retail-analytics';
@@ -147,7 +149,9 @@ function PriceChanges({ items }: { items: PriceChangeImpact[] }) {
   );
 }
 
-export function MarginsView({ data }: { data: Margins }) {
+type Part = 'all' | 'below' | 'changes' | 'items' | 'categories';
+
+export function MarginsView({ data, chosen }: { data: Margins; /** The part on screen, held by the page so that other days keep it. */ chosen?: [Part, (part: Part) => void] }) {
   const totals = data.totals ?? { sales_minor: 0, cost_minor: 0, profit_minor: 0 };
   const below = data.below_target ?? { items: [], total: 0 };
   const changes = data.price_changes ?? { items: [], total: 0 };
@@ -155,46 +159,44 @@ export function MarginsView({ data }: { data: Margins }) {
   const covers = <Covers of={data.covers} days={showRange(data.from ?? '', data.to ?? '')} />;
   // On a phone a part with nothing in it is a name in one line at the end, never a heading and an empty box (issue #1410).
   const shown = (rows: readonly unknown[] | undefined) => !phone || (rows ?? []).length > 0;
+  // Every part under the figure, or the one a chip chose; a chosen part says so itself when it holds nothing.
+  const own = useState<Part>('all');
+  const [part, setPart] = chosen ?? own;
+  const on = (which: Part, rows: readonly unknown[] | undefined) => (part === 'all' ? shown(rows) : part === which);
   return (
     <>
-      {phone ? (
-        <>
-          <KeyFigure label="Profit" covers={covers} value={lossWords(totals.profit_minor ?? 0)}>
-            <KeyFigureRow label="Sales" value={<ToSales><Amounts>{money(totals.sales_minor ?? 0)}</Amounts></ToSales>} />
-            <KeyFigureRow label="Cost of what was sold" value={money(totals.cost_minor ?? 0)} />
-            <KeyFigureRow label="Margin (profit over sales)" value={percentOrNone(totals.margin_bp) || 'n/a'} />
-            {totals.damage_and_use_minor !== undefined && <KeyFigureRow label="Less damage and use" value={money(totals.damage_and_use_minor)} />}
-            {totals.profit_after_damage_minor !== undefined && <KeyFigureRow label="Profit after damage" value={lossWords(totals.profit_after_damage_minor)} />}
-          </KeyFigure>
-        </>
-      ) : (
-        <>
-      {covers}
-      <div className="table-wrap"><table>
-        <tbody>
-          <tr><td>Sales</td><td className="num"><ToSales><Amounts>{money(totals.sales_minor ?? 0)}</Amounts></ToSales></td></tr>
-          <tr><td>Cost of what was sold</td><td className="num">{money(totals.cost_minor ?? 0)}</td></tr>
-          <tr><td>Profit</td><td className="num">{money(totals.profit_minor ?? 0)}</td></tr>
-          <tr><td>Margin (profit over sales)</td><td className="num">{percentOrNone(totals.margin_bp)}</td></tr>
-          {totals.damage_and_use_minor !== undefined && <tr><td>Less damage and use</td><td className="num">{money(totals.damage_and_use_minor)}</td></tr>}
-          {totals.profit_after_damage_minor !== undefined && <tr><td>Profit after damage</td><td className="num"><Amounts>{money(totals.profit_after_damage_minor)}</Amounts>{totals.profit_after_damage_minor < 0 ? ' (loss)' : ''}</td></tr>}
-        </tbody>
-      </table></div>
-        </>
-      )}
+      <KeyFigure label="Profit" covers={covers} value={lossWords(totals.profit_minor ?? 0)}>
+        <KeyFigureRow label="Sales" value={<ToSales><Amounts>{money(totals.sales_minor ?? 0)}</Amounts></ToSales>} />
+        <KeyFigureRow label="Cost of what was sold" value={money(totals.cost_minor ?? 0)} />
+        <KeyFigureRow label="Margin (profit over sales)" value={percentOrNone(totals.margin_bp) || 'n/a'} />
+        {totals.damage_and_use_minor !== undefined && <KeyFigureRow label="Less damage and use" value={money(totals.damage_and_use_minor)} />}
+        {totals.profit_after_damage_minor !== undefined && <KeyFigureRow label="Profit after damage" value={lossWords(totals.profit_after_damage_minor)} />}
+      </KeyFigure>
       <Hint>Margin is profit as a share of what was sold for. Cost is what each item cost when it was sold, not today's cost. Less damage and use is the cost of what was used or spoilt in these days.</Hint>
 
-      {shown(below.items) && <Section title={`Sold below ${showPercent(data.target_bp)} margin`} hint="Lowest margin first. An item that sold for nothing counts.">
+      <CountChips
+        label="Show"
+        value={part}
+        onChange={setPart}
+        chips={[
+          { value: 'all', label: 'All' },
+          { value: 'below', label: `Below ${showPercent(data.target_bp)}`, count: below.total ?? (below.items ?? []).length },
+          { value: 'changes', label: 'Price changes', count: changes.total ?? (changes.items ?? []).length },
+          { value: 'items', label: 'By item' },
+          { value: 'categories', label: 'By category' },
+        ]}
+      />
+      {on('below', below.items) && <Section title={`Sold below ${showPercent(data.target_bp)} margin`} hint="Lowest margin first. An item that sold for nothing counts.">
         <MarginTable title="Item" rows={below.items ?? []} flag={data.target_bp} />
         {(below.total ?? 0) > (below.items ?? []).length && <p className="hint">Showing {(below.items ?? []).length} of {below.total}. Raise the Top number to see more.</p>}
       </Section>}
-      {shown(changes.items) && <Section title="Price changes" hint="Items whose selling price changed in the range, split at the day of the last change. Margins use the buying price and selling price each sale had.">
+      {on('changes', changes.items) && <Section title="Price changes" hint="Items whose selling price changed in the range, split at the day of the last change. Margins use the buying price and selling price each sale had.">
         <PriceChanges items={changes.items ?? []} />
         {(changes.total ?? 0) > (changes.items ?? []).length && <p className="hint">Showing {(changes.items ?? []).length} of {changes.total}.</p>}
       </Section>}
-      {shown(data.by_product) && <Section title="By item" hint="The items that made the most profit."><MarginTable title="Item" rows={data.by_product ?? []} /></Section>}
-      {shown(data.by_category) && <Section title="By category"><MarginTable title="Category" rows={data.by_category ?? []} /></Section>}
-      <NothingIn parts={[!shown(below.items) && `sold below ${showPercent(data.target_bp)} margin`, !shown(changes.items) && 'price changes', !shown(data.by_product) && 'items sold', !shown(data.by_category) && 'categories sold']} />
+      {on('items', data.by_product) && <Section title="By item" hint="The items that made the most profit."><MarginTable title="Item" rows={data.by_product ?? []} /></Section>}
+      {on('categories', data.by_category) && <Section title="By category"><MarginTable title="Category" rows={data.by_category ?? []} /></Section>}
+      {part === 'all' && <NothingIn parts={[!shown(below.items) && `sold below ${showPercent(data.target_bp)} margin`, !shown(changes.items) && 'price changes', !shown(data.by_product) && 'items sold', !shown(data.by_category) && 'categories sold']} />}
     </>
   );
 }
@@ -218,6 +220,7 @@ export function MarginsPage() {
   const [top, setTop] = useRemembered('margins.top', 10, TOPS);
   const [target, setTarget] = useRemembered('margins.target', 20, TARGETS);
   const problem = rangeProblem(from, to);
+  const chosen = useState<Part>('all');
   const report = useQuery({
     queryKey: ['retail', 'margins', all ? 'all' : branchId, from, to, top, target],
     queryFn: () => retailAnalytics.margins({ branchId: all ? undefined : (branchId ?? ''), from, to, top, targetBp: target * 100 }),
@@ -243,7 +246,7 @@ export function MarginsPage() {
       <div data-tour="margins-results">
       {report.isPending && !problem && <SkeletonList label="Loading margins" />}
       <Problem error={report.error} />
-      {report.data && <MarginsView data={report.data} />}
+      {report.data && <MarginsView data={report.data} chosen={chosen} />}
       </div>
       <ToPricesToCheck />
     </Gate>

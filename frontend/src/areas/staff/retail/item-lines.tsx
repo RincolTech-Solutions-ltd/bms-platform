@@ -12,7 +12,7 @@ import { money } from './ui';
 import { packsAndPieces, packsAndPiecesParts, qtyWords, type PackSize } from './units-state';
 
 // One item as one line: its name, then the quantity, the buying price and the selling price in columns. Prices and stock (issue
-// #1384) drew it first; My stock on a phone draws the same line (issue #1395, ADR-216), so the two lists read alike.
+// #1384) drew it first; My stock reads the same lines (`linesOf`) and draws them as rows of its own (stock-rows.tsx, issue #1512).
 
 /** One item as this screen shows it, from either read. An undefined price was not sent; 0 is one nobody has set. */
 export interface PriceLine {
@@ -175,15 +175,14 @@ export function EachShop({ line, id }: { line: PriceLine; id: string }) {
 export interface LinesProps { lines: PriceLine[]; columns: Columns; open: ReadonlySet<string>; onToggle: (id: string) => void }
 
 /**
- * On a phone: a line is one tap target, which opens the item, or with every shop chosen opens the quantity in each shop. My stock
- * gives `detail`, what every line opens there: the category, each shop, the item and Correct (issue #1395).
+ * On a phone: a line is one tap target, which opens the item, or with every shop chosen opens the quantity in each shop.
  */
-export const PhoneLines = memo(function PhoneLines({ lines, columns, open, onToggle, detail }: LinesProps & { detail?: (line: PriceLine) => ReactNode }) {
+export const PhoneLines = memo(function PhoneLines({ lines, columns, open, onToggle }: LinesProps) {
   const base = useId();
   return (
     <ul className="ps-list" data-columns={1 + Number(columns.cost) + Number(columns.sell)} aria-label="Items">
       {lines.map((l) => {
-        const opens = detail !== undefined || l.shops !== undefined;
+        const opens = l.shops !== undefined;
         const id = `${base}-${l.id}`;
         return (
           <li key={l.id}>
@@ -196,7 +195,7 @@ export const PhoneLines = memo(function PhoneLines({ lines, columns, open, onTog
                 <LineBody line={l} columns={columns} chevron={<RowChevron />} />
               </Link>
             )}
-            {opens && open.has(l.id) && (detail ? <div id={id} className="ps-shops ps-detail">{detail(l)}</div> : <EachShop line={l} id={id} />)}
+            {opens && open.has(l.id) && <EachShop line={l} id={id} />}
           </li>
         );
       })}
@@ -205,13 +204,11 @@ export const PhoneLines = memo(function PhoneLines({ lines, columns, open, onTog
 });
 
 /** The headings of a phone's figures, in the sticky search bar, so they stay in view while the list scrolls. */
-export function PhoneHeadings({ columns, all, tip = true }: { columns: Columns; all: boolean; /** False where the row must stay low: My stock keeps the tip in its Filter sheet. */ tip?: boolean }) {
+export function PhoneHeadings({ columns, all }: { columns: Columns; all: boolean }) {
   return (
     <div className="ps-headings" data-columns={1 + Number(columns.cost) + Number(columns.sell)}>
       <span aria-hidden="true">{all ? IN_ALL : IN_STOCK}</span>
-      {columns.cost && (tip
-        ? <span><HelpTip tip="averageBuyingPrice" /><span aria-hidden="true">{WORDS.buyingPrice}</span></span>
-        : <span aria-hidden="true">{WORDS.buyingPrice}</span>)}
+      {columns.cost && <span><HelpTip tip="averageBuyingPrice" /><span aria-hidden="true">{WORDS.buyingPrice}</span></span>}
       {columns.sell && <span aria-hidden="true">{WORDS.sellingPrice}</span>}
     </div>
   );

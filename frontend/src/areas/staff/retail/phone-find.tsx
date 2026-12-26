@@ -1,10 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { retail, type Category, type Product } from '../../../api/retail';
-import { WORDS } from '../../../app/glossary';
 import { RowChevron } from '../../../app/ui/ListRow';
-import { Figure, IN_STOCK, Price, Quantity, inPacks } from './item-lines';
+import { Price, inPacks } from './item-lines';
 import { ScreenLink } from './screen-link';
+import { RowPrices, RowQty, StockTag, stockWord, type Levels } from './stock-rows';
 import { standardPack } from './units-state';
 import { chipsOf, knownChip, looksLikeBarcode, noItemCase, noItemText, readChip, writeChip, type FindPage } from './phone-find-state';
 
@@ -144,28 +144,17 @@ export function NoItem({ term, onClear, category, onSearchAll, filtered = false 
   );
 }
 
-/** The columns of Items on a phone beside the category: the stock where one shop is chosen and this person may read it, the price where it was sent. */
+/** What a row of Items says beside its category: the stock where one shop is chosen and this person may read it, the price where it was sent. */
 export interface ItemColumns { stock: boolean; price: boolean }
 
-const columnCount = ({ stock, price }: ItemColumns) => 1 + Number(stock) + Number(price);
-
-export function ItemHeadings({ columns }: { columns: ItemColumns }) {
-  const { stock, price } = columns;
-  return (
-    <div className="ps-headings" data-columns={columnCount(columns)} aria-hidden="true">
-      <span className="ps-first">Category</span>
-      {stock && <span>{IN_STOCK}</span>}
-      {price && <span>{WORDS.sellingPrice}</span>}
-    </div>
-  );
-}
-
-/** Items on a phone (issue #1402): each a line of My stock, with its category where My stock has the buying price. A tap opens the item. */
-export function ItemLines({ items, columns, onOpen }: { items: Product[]; columns: ItemColumns; onOpen: (id: string) => void }) {
-  const { stock, price } = columns;
+/**
+ * Items on a phone (issue #1402), the row of My stock (issue #1512): the name, its category and selling price, and at the right how many
+ * there are with a word when it is low or finished. Where no shop is chosen the selling price stands at the right. A tap opens the item.
+ */
+export function ItemLines({ items, columns: { stock, price }, levels, onOpen }: { items: Product[]; columns: ItemColumns; levels: Levels; onOpen: (id: string) => void }) {
   return (
     <div className="ps">
-      <ul className="ps-list" data-columns={columnCount(columns)} aria-label="Items">
+      <ul className="ps-list stock-rows" aria-label="Items">
         {items.map((p) => {
           const line = { id: p.id ?? '', name: p.description ?? '', code: p.code ?? '', category: p.category ?? '', qty: p.qty ?? '0', unit: p.unit, pack: standardPack(p), kept: null };
           // An item just added has no stock until the list reads it: that is not the same as none.
@@ -173,16 +162,22 @@ export function ItemLines({ items, columns, onOpen }: { items: Product[]; column
           const packs = stock && read ? inPacks(line) : null;
           return (
             <li key={p.id}>
-              <button type="button" className="ps-line" onClick={() => onOpen(line.id)}>
-                <span className="ps-name">
-                  <span className="ps-title"><span>{line.name} </span>{p.active === false && <span className="badge badge-warning">Deleted</span>}{packs && <span className="ps-note">{packs}</span>}</span>
-                  <RowChevron />
+              <button type="button" className="ps-line stock-row" onClick={() => onOpen(line.id)}>
+                <span className="list-row-text">
+                  <span className="list-row-title">{line.name} {p.active === false && <span className="badge">Deleted</span>}</span>{' '}
+                  {stock && price
+                    ? <span className="ps-note stock-row-cut"><span>{line.category || 'No category'}</span><span>. <RowPrices sell={p.sell_minor ?? 0} unit={p.unit} /></span></span>
+                    : <span className="ps-note">{line.category || 'No category'}</span>}{' '}
+                  {packs && <span className="ps-note">{packs}</span>}
                 </span>
-                <span className="ps-figures">
-                  <span className="ps-figure ps-first"><span className="ps-figure-name">Category </span><span className="ps-category">{line.category || 'No category'}</span></span>
-                  {stock && <Figure name={IN_STOCK}>{read ? <Quantity line={line} /> : <span className="ps-word">Not known yet</span>}</Figure>}
-                  {price && <Figure name={WORDS.sellingPrice}><Price minor={p.sell_minor} /></Figure>}
-                </span>
+                {stock ? (
+                  <span className="list-row-end">
+                    {read
+                      ? <><span className="list-row-amount"><RowQty qty={line.qty} unit={line.unit} /></span>{' '}<StockTag word={stockWord(line, levels)} /></>
+                      : <span className="list-row-tag">Not known yet</span>}
+                  </span>
+                ) : price && <span className="list-row-amount"><Price minor={p.sell_minor} /></span>}
+                <RowChevron />
               </button>
             </li>
           );

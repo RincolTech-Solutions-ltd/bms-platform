@@ -32,7 +32,7 @@ export default {
     },
     {
       caption: 'Tap Change details',
-      say: 'Her page shows what is saved now. Tap Change details.',
+      say: 'Further down her page, About the member shows what is saved now. Tap Change details.',
       async run(d) {
         await d.tap(d.page.getByRole('link', { name: 'Change details' }));
         await d.see(d.page.getByRole('heading', { name: 'Change member details', level: 1 }), 'the form opens with her details');
@@ -58,7 +58,7 @@ export default {
       caption: 'Her details are updated',
       say: 'Her page now shows the new number and the new income. Text messages and receipts go to the new number.',
       async run(d) {
-        const head = d.page.getByRole('region', { name: 'Member' });
+        const head = d.page.getByRole('region', { name: 'About the member' });
         await d.see(head.getByText('+256 799 000 035'), 'the new phone number shows');
         await d.see(head.getByText('UGX 1,100,000'), 'the new income shows');
         await d.show(head.getByText('+256 799 000 035'), head.getByText('UGX 1,100,000'));
