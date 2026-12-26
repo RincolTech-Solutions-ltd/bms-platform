@@ -1708,6 +1708,8 @@ form you were on. That is how AppSheet works."
 - **Who.** The option shows only with the permission of the full add screen (`retail.catalogue.manage` for a category or a
   unit); anyone else does not see it, and an empty list tells them who to ask (rule 25).
 - **An empty list.** The field is the EmptyChoice: "No units yet." and only + Add a unit, which opens the same sheet.
+- **A list not loaded yet (issue #1584).** "Loading your units" and nothing else, no add; with no internet or a failed read, that
+  in words with Try again. An owner on a weak line had seen only "Choose a unit" and "+ Add your own" and thought the units deleted.
 - **Converted.** The category picker (its search list keeps its own look; its add row uses the hook), Counted in
   (`UnitPicker`, which held the first version of this inline), Buy stock's Supplier (the typed "Or add a new supplier" field is
   gone: + Add a supplier adds and chooses it at once), the purchasing `SupplierField` (purchase orders, goods received,

@@ -269,7 +269,7 @@ export function NewItemPackages({ smallest, units, load, answer, onAnswer, rows,
   smallest: Unit | undefined;
   /** The switched-on units of the business. */
   units: Unit[];
-  load: { isError: boolean; refetch: () => unknown };
+  load: { isError: boolean; data?: unknown; refetch: () => unknown };
   answer: 'no' | 'yes';
   onAnswer: (answer: 'no' | 'yes') => void;
   rows: PackageRow[];
@@ -325,7 +325,7 @@ export function NewItemPackages({ smallest, units, load, answer, onAnswer, rows,
                   kind="package"
                   hint="For example carton, box or roll."
                   units={choices}
-                  loading={false}
+                  loading={load.data === undefined}
                   load={load}
                   value={row.unitId}
                   onChange={(unitId) => chooseUnit(row, unitId)}

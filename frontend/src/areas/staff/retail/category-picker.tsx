@@ -2,7 +2,7 @@ import * as Popover from '@radix-ui/react-popover';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useContext, useEffect, useId, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { BusyButton } from '../../../app/ui/BusyButton';
-import { EmptyChoice } from '../../../app/ui/EmptyChoice';
+import { EmptyChoice, UnreadNote, unreadWords, useNetworkUp } from '../../../app/ui/EmptyChoice';
 import { Field, type FieldControlProps } from '../../../app/ui/Field';
 import { addChoice, useAddInPlace } from '../../../app/ui/PickerWithAdd';
 import { Sheet } from '../../../app/ui/Sheet';
@@ -13,6 +13,7 @@ import { useStaff } from '../context';
 import { ScreenToast } from './toast';
 import { Problem, requireVersion } from './ui';
 import { NamingHints } from './naming-hints';
+import { askConnection } from '../../../offline/connectivity';
 import { keptWords } from '../../../offline/entries';
 import { useRecordAdd } from '../../../offline/keep-entry';
 import { useKeptRecords } from '../../../offline/offline-context';
@@ -173,13 +174,15 @@ function AddCategory({ id, thing, initial, existing, keeps, canAsk, onAdded, onK
 }
 
 /** The search, the list and the Add row, the same in the sheet and the popover. */
-function Choices({ id, thing, categories, value, noneLabel, canAdd, onPick, onAdd }: {
+function Choices({ id, thing, categories, value, noneLabel, canAdd, unread, onPick, onAdd }: {
   id: string;
   thing: string;
   categories: Category[];
   value: string;
   noneLabel?: string;
   canAdd: boolean;
+  /** The list is not known yet (issue #1584): why, in words, and Try again where waiting alone does not help. */
+  unread?: { words: string; retry?: () => unknown };
   onPick: (id: string) => void;
   /** Opens the add sheet with the name typed so far. */
   onAdd: (name: string) => void;
@@ -219,7 +222,7 @@ function Choices({ id, thing, categories, value, noneLabel, canAdd, onPick, onAd
       e.stopPropagation();
       const option = shownActive >= 0 ? options[shownActive] : options.length === 1 ? options[0] : undefined;
       if (option) onPick(option.id);
-      else if (options.length === 0 && canAdd && term !== '') onAdd(term);
+      else if (options.length === 0 && canAdd && !unread && term !== '') onAdd(term);
     }
   };
 
@@ -258,19 +261,25 @@ function Choices({ id, thing, categories, value, noneLabel, canAdd, onPick, onAd
           </li>
         ))}
       </ul>
-      {options.length === 0 && (
+      {unread && (
+        <div className="cp-empty">
+          <p role="status">{unread.words}</p>
+          {unread.retry && <button type="button" onClick={() => void unread.retry?.()}>Try again</button>}
+        </div>
+      )}
+      {!unread && options.length === 0 && (
         <div className="cp-empty">
           <p>{term === '' ? 'No categories yet.' : noCategory(term, canAdd)}</p>
           {canAdd && term !== '' && <button type="button" onClick={() => onAdd(term)}>Add {term}</button>}
         </div>
       )}
-      {canAdd && (
+      {canAdd && !unread && (
         <button type="button" className="cp-add-row" onClick={() => onAdd(term)}>
           {addChoice(thing)}
         </button>
       )}
       <p id={`${id}-status`} className="visually-hidden" role="status" aria-live="polite">
-        {term === '' ? '' : matches.length === 1 ? '1 category found' : `${matches.length} categories found`}
+        {term === '' || unread ? '' : matches.length === 1 ? '1 category found' : `${matches.length} categories found`}
       </p>
     </div>
   );
@@ -306,6 +315,7 @@ export function CategoryPicker({ id, label = 'Category', thing = 'category', cat
   const keptHere = useKeptRecords('category', given, keeps);
   const categories: Category[] = keptHere.length === 0 ? given : [...given, ...keptHere.map((r) => ({ id: r.id, name: r.name, active: true }))];
   const phone = useIsPhone();
+  const online = useNetworkUp();
   const queryClient = useQueryClient();
   const screenToast = useContext(ScreenToast);
   // What the last add or switch on said, for a screen reader; the screen's toast may be silent, as its saves have a line too.
@@ -317,12 +327,11 @@ export function CategoryPicker({ id, label = 'Category', thing = 'category', cat
   // Every category, switched-off ones too, for the taken-name check; the catalogue's own list, so no second request. Its answer
   // also says the screen's list has loaded, so an empty one is said (issue #619) and never shown while it is on its way.
   // Read too for someone who may not add, while the screen offers none, so the empty line can say who to ask.
-  const all = useQuery({ queryKey: CATEGORIES, queryFn: () => retail.listCategories(), enabled: canAdd || categories.length === 0 });
+  const all = useQuery({ queryKey: CATEGORIES, queryFn: () => retail.listCategories(), enabled: canAdd || given.length === 0 });
   // The category this picker added or switched on, until the screen's own list carries it: the field names it at once.
   const [kept, setKept] = useState<Category | null>(null);
   const choicesList = kept && !categories.some((c) => c.id === kept.id) ? [...categories, kept] : categories;
   const chosen = choicesList.find((c) => c.id === value);
-  const shown = chosen ? nameOf(chosen) : value === '' && noneLabel !== undefined ? noneLabel : placeholder;
 
   const pick = (next: string) => {
     onChange(next);
@@ -359,19 +368,34 @@ export function CategoryPicker({ id, label = 'Category', thing = 'category', cat
   // The list closes and the field holds the focus, which the add sheet gives back when it closes.
   const startAdd = (name: string) => { setAddName(name); setOpen(false); document.getElementById(id)?.focus(); add.open(); };
   const things = thing === 'category' ? 'categories' : `${thing}s`;
+  // Issue #1584: a list never read on this phone is said to be on its way or waiting for the internet, with no way to add a category
+  // that may already exist. One added on this phone does not make the list known: it is offered beside those words.
+  const unknown = given.length === 0 && all.data === undefined;
+  const words = unreadWords(things, online, all.isError);
+  const coming = unknown && online && !all.isError;
+  if (unknown && !all.isError && !online && noneLabel === undefined && choicesList.length === 0) {
+    return (
+      <>
+        <EmptyChoice id={id} label={label} required={required} load={all} text="" noInternet={words} />
+        {add.sheet}
+      </>
+    );
+  }
+  const shown = chosen ? nameOf(chosen) : value === '' && noneLabel !== undefined ? noneLabel : coming ? words : placeholder;
+  const unread = unknown ? { words, retry: coming ? undefined : () => askConnection().then(() => all.refetch()) } : undefined;
   // Issue #619: with no category to choose, the field says so and adds the first one in the sheet, or says who to ask.
   if (choicesList.length === 0 && noneLabel === undefined && (all.data !== undefined || all.isError)) {
     const addFirst = canAdd ? { label: addChoice(thing), onClick: () => startAdd('') } : null;
     return (
       <>
-        <EmptyChoice id={id} label={label} required={required} load={all} text={`No ${things} yet.`} ask={`Ask the owner to add a ${thing} first.`} add={addFirst} />
+        <EmptyChoice id={id} label={label} required={required} load={unknown ? all : undefined} text={`No ${things} yet.`} ask={`Ask the owner to add a ${thing} first.`} add={addFirst} />
         {/* A Save with none chosen says why under the field, as the list's own field does (Quick add's "Choose a category."). */}
         {showError && error && <span className="field-error" role="alert" data-testid={`${id}-error`}>{icons.error}{error}</span>}
         {add.sheet}
       </>
     );
   }
-  const choices = <Choices id={id} thing={thing} categories={choicesList} value={value} noneLabel={noneLabel} canAdd={canAdd} onPick={pick} onAdd={startAdd} />;
+  const choices = <Choices id={id} thing={thing} categories={choicesList} value={value} noneLabel={noneLabel} canAdd={canAdd} unread={unread} onPick={pick} onAdd={startAdd} />;
 
   // The field's blur is left out: opening the list moves the focus into it, which is not leaving the field unchosen. A Save with
   // no category still shows the error (showError).
@@ -430,6 +454,7 @@ export function CategoryPicker({ id, label = 'Category', thing = 'category', cat
           </Popover.Portal>
         </Popover.Root>
       )}
+      {unread && noneLabel === undefined && choicesList.length > 0 && <UnreadNote id={id} words={unread.words} refetch={coming ? undefined : all.refetch} />}
       <p className="visually-hidden" role="status" aria-live="polite" data-testid={`${id}-said`}>{said}</p>
       {add.sheet}
     </>

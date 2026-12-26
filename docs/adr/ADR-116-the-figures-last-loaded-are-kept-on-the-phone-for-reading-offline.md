@@ -6,7 +6,11 @@ Accepted (issue #763, the Dev Lead's request of 2 Nov 2026 after a pilot shop's 
 offline: the catalogue copy and the outbox per business and person in IndexedDB) and amends ADR-009 and NFR-OFF-05 again,
 for retail reads only: staff data is now also cached for reading offline, as decided below. No migration, no endpoint, no
 permission. Amended by ADR-133 (issue #976): Daily profit, Sales analysis and Cash summary are kept too, a chosen period of
-sales is kept whole or not at all, and the four reports carry their own Saved at line.
+sales is kept whole or not at all, and the four reports carry their own Saved at line. Amended by issue #1584 (26 Dec 2026):
+the units (`['retail', 'catalogue', 'units']`) are kept too. The forms that add an item were made to work offline (ADR-151,
+ADR-153) and wait on two lists, but only the categories were on the allowlist, so the units were gone whenever the app was
+closed, reopened or updated. A form field whose list was never read on the phone says so itself, with Try again: decision 7's
+one notice is about the page's figures, and the field's line is about that one list.
 
 ## Context
 

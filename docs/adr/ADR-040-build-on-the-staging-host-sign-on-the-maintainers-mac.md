@@ -268,6 +268,10 @@ The threat model row "The Mac is off or the signer is stopped" now reads: deploy
 first release that carries this change must still be signed by the Mac, because the host's live `pull-staging.sh` is
 replaced only after a good deploy.
 
+**Log, 2026-12-26.** The backup key pair was generated on the server. Its public half was installed on the staging host as
+`/opt/bms/cosign.d/backup.pub` and compared there with `cmp`, then committed as `deploy/cosign.d/backup.pub` (decision 6's
+order). SHA-256 of the file: `0327d3ad1a0a26d6169fb42726f45324e50e1a90da1e1dbd2a11a5189c8d4664`.
+
 **Review of PR #1581.** An independent security review found that production trusted only `deploy/cosign.pub` while the
 signers counted any trusted key as "already signed", so a backup-only release could never reach production; and that the
 signers' notion of "trusted" (main's keys) could differ from the staging host's. Decisions 2, 4 and 6 above are the fixes.

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { DataPicker } from './DataPicker';
-import { EmptyChoice, forgetAddName, keptAddNameToReopen, keptAddPolicy } from './EmptyChoice';
+import { EmptyChoice, UnreadNote, unreadWords, useNetworkUp, forgetAddName, keptAddNameToReopen, keptAddPolicy } from './EmptyChoice';
 import { Field } from './Field';
 import { Sheet } from './Sheet';
 
@@ -66,7 +66,7 @@ export function useAddInPlace({ thing, form, onAdded, keep }: {
  * suppliers yet." and only "+ Add a supplier", or who to ask ("Ask the owner to add a supplier first."). A record added here is
  * named at once, before the screen's own list has read it again.
  */
-export function PickerWithAdd({ id, label, thing, options, value, onChange, placeholder, canAdd, form, keep, required = false, error = null, showError = false, hint, tip, addText, disabled = false, addOnlyWhenEmpty = false, loading = false, load, empty, ask }: {
+export function PickerWithAdd({ id, label, thing, things = `${thing}s`, options, value, onChange, placeholder, canAdd, form, keep, required = false, error = null, showError = false, hint, tip, addText, disabled = false, addOnlyWhenEmpty = false, loading = false, load, empty, ask }: {
   id: string;
   label: ReactNode;
   /** A HelpTip after the label (issue #709). */
@@ -75,6 +75,8 @@ export function PickerWithAdd({ id, label, thing, options, value, onChange, plac
   addText?: string;
   /** The record in a few plain words, such as "supplier": the option says "+ Add a supplier". */
   thing: string;
+  /** Its plural, for the words while the list is on its way; `thing` with an s when left out. */
+  things?: string;
   options: Picked[];
   value: string;
   onChange: (value: string) => void;
@@ -92,7 +94,10 @@ export function PickerWithAdd({ id, label, thing, options, value, onChange, plac
   disabled?: boolean;
   /** With no records, the select offers only "+ Add a <thing>" rather than the EmptyChoice line (an optional choice). */
   addOnlyWhenEmpty?: boolean;
-  /** The list is on its way: the select shows, never "No suppliers yet." */
+  /**
+   * The list was never read here (`data === undefined`, a failed read included): the field says so and offers only what was added on
+   * this phone, with no add (issue #1584), never "No suppliers yet." Pass the read itself as `load`.
+   */
   loading?: boolean;
   load?: { isError: boolean; refetch: () => unknown };
   /** What an empty list says, such as "No suppliers yet." */
@@ -106,10 +111,20 @@ export function PickerWithAdd({ id, label, thing, options, value, onChange, plac
   const arrowing = useRef(false);
   const add = useAddInPlace({ thing, form, keep, onAdded: (row) => { setKept(row); onChange(row.value); } });
   const list = kept && !options.some((o) => o.value === kept.value) ? [...options, kept] : options;
+  // `loading` is "never read here", and only then does a failed read matter: a list the phone holds, an empty one too, stays in use
+  // (issue #1584). Until it is read there is no add, and what was added on this phone is offered beside the words saying why.
+  const online = useNetworkUp();
+  const failed = loading && load?.isError === true;
+  const words = unreadWords(things, online, failed);
+  const coming = loading && online && !failed;
+  const named = list.some((o) => o.value === value);
+  if (loading && !coming && list.length === 0) {
+    return <><EmptyChoice id={id} label={label} required={required} load={load} noInternet={failed ? undefined : words} text={empty} />{add.sheet}</>;
+  }
   // An optional choice whose list may well be empty (the customer of an order) keeps its select with only the add option.
-  if (load?.isError || (list.length === 0 && !loading && !(addOnlyWhenEmpty && canAdd))) {
+  if (list.length === 0 && !loading && !(addOnlyWhenEmpty && canAdd)) {
     const addFirst = canAdd ? { label: addChoice(thing), onClick: add.open } : null;
-    return <><EmptyChoice id={id} label={label} required={required} load={load} text={empty} ask={ask} add={addFirst} />{add.sheet}</>;
+    return <><EmptyChoice id={id} label={label} required={required} text={empty} ask={ask} add={addFirst} />{add.sheet}</>;
   }
   return (
     <>
@@ -122,11 +137,12 @@ export function PickerWithAdd({ id, label, thing, options, value, onChange, plac
         hint={hint}
         tip={tip}
         control={(props) => (
-          // empty: drawn only while the list has records or is on its way; with none, the EmptyChoice above stands in.
+          // empty: drawn only while the list has records; on its way it says so, and with none, the EmptyChoice above stands in.
           <select
             {...props}
             value={value}
             disabled={disabled}
+            aria-busy={coming || undefined}
             onKeyDown={(e) => { arrowing.current = /^(Arrow|Page|Home$|End$)/.test(e.key); }}
             onKeyUp={() => { arrowing.current = false; }}
             onChange={(e) => {
@@ -134,12 +150,13 @@ export function PickerWithAdd({ id, label, thing, options, value, onChange, plac
               else if (!arrowing.current) add.open();
             }}
           >
-            <option value="">{placeholder}</option>
+            <option value={loading && !named ? value : ''}>{coming ? words : placeholder}</option>
             {list.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-            {canAdd && !disabled && <option value={ADD_CHOICE}>{addText ?? addChoice(thing)}</option>}
+            {canAdd && !loading && !disabled && <option value={ADD_CHOICE}>{addText ?? addChoice(thing)}</option>}
           </select>
         )}
       />
+      {loading && list.length > 0 && <UnreadNote id={id} words={words} refetch={coming ? undefined : load?.refetch} />}
       {add.sheet}
     </>
   );
@@ -168,7 +185,7 @@ export function DataPickerWithAdd({ id, label, thing, things, options, value, on
   /** Keeps the add sheet's typed name for this tab under this key (issue #1348); see useAddInPlace. */
   keep?: string;
   error?: string | null;
-  /** The list is on its way: the picker shows, never the empty line. */
+  /** The list was never read here (`data === undefined`, a failed read included), as in PickerWithAdd (issue #1584). */
   loading?: boolean;
   load: { isError: boolean; refetch: () => unknown };
   /** What an empty list says, such as "No suppliers yet." */
@@ -181,19 +198,26 @@ export function DataPickerWithAdd({ id, label, thing, things, options, value, on
   const [kept, setKept] = useState<Picked | null>(null);
   const all = kept && !options.some((o) => o.value === kept.value) ? [...options, kept] : options;
   const add = useAddInPlace({ thing, form, keep, onAdded: (row) => { setKept(row); onChange(row.value); } });
-  if (load.isError || (all.length === 0 && !loading)) {
+  // As PickerWithAdd: `loading` is "never read here" (issue #1584).
+  const online = useNetworkUp();
+  const failed = loading && load.isError;
+  const words = unreadWords(things, online, failed);
+  const coming = loading && online && !failed;
+  if (all.length === 0 && !coming) {
     return (
       <>
-        <EmptyChoice id={id} label={label} required load={load} text={empty} ask={ask} add={canAdd ? { label: addChoice(thing), onClick: add.open } : null} />
+        <EmptyChoice id={id} label={label} required load={failed ? load : { isError: false, refetch: load.refetch }} noInternet={loading && !failed ? words : undefined}
+          text={empty} ask={ask} add={canAdd ? { label: addChoice(thing), onClick: add.open } : null} />
         {add.sheet}
       </>
     );
   }
   return (
     <>
-      <DataPicker id={id} label={label} noun={{ one: thing, many: things }} options={loading ? undefined : all} value={value}
-        onChange={onChange} placeholder={placeholder} required error={error ?? undefined} missing={missing}
-        add={canAdd ? { label: addChoice(thing), onAdd: add.open } : undefined} />
+      <DataPicker id={id} label={label} noun={{ one: thing, many: things }} options={loading && all.length === 0 ? undefined : all} value={value}
+        onChange={onChange} placeholder={coming ? words : placeholder} required error={error ?? undefined} missing={loading ? words : missing}
+        unread={loading ? words : undefined} add={canAdd && !loading ? { label: addChoice(thing), onAdd: add.open } : undefined} />
+      {loading && all.length > 0 && <UnreadNote id={id} words={words} refetch={coming ? undefined : load.refetch} />}
       {add.sheet}
     </>
   );
