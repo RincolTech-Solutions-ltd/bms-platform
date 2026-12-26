@@ -295,6 +295,19 @@ describe('what is known of a key after the answer (#1571)', () => {
     expect(await after('u3', reset(), refused(409, 'idempotency_in_progress'))).toBe(true);
   });
 
+  it('may be recorded when the first try was lost and the second, which the app sends by itself, is refused (#1573)', async () => {
+    for (const [i, first] of [dropped, reset()].entries()) {
+      for (const [status, code] of [[403, 'permission_denied'], [423, 'tenant_suspended']] as const) {
+        expect(await after(`s${i}${status}`, first, refused(status, code)), code).toBe(true);
+      }
+      expect(await after(`s${i}`, first, async () => json(201, {}))).toBe(false);
+    }
+    // The first try never reached the server, so the refusal of the second speaks for both; and a new send starts afresh.
+    expect(await after('s2', gap(), refused(403, 'permission_denied'))).toBe(false);
+    expect(await after('s3', dropped, async () => json(201, {}))).toBe(false);
+    expect(await after('s3', refused(403, 'permission_denied'))).toBe(false);
+  });
+
   it('is not recorded when nothing reached the server, or when it was refused or used for another entry', async () => {
     expect(await after('n1', gap(), gap())).toBe(false);
     expect(await after('n2', refused(422, 'insufficient_stock'))).toBe(false);

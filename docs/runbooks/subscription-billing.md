@@ -43,6 +43,15 @@ Payment details are configuration typed here, never in the repository or a ticke
 4. If you decide to suspend: open the business and use **Suspend** with a reason. It becomes read only; nothing is deleted, and a
    resume brings it back.
 
+## When recording a payment gives an error
+
+- When the page says **This may already be saved**, press Review and **Yes, record it** again with nothing changed. The form keeps
+  what you typed, also after Cancel, a reload or another page in the same tab, and the payment is never recorded twice.
+- For another payment, look under Payments first, then press **This is a new payment** and **Clear it**.
+- When it says that a payment was already recorded with other details, look under Payments on the same page before recording another.
+- In another tab or browser the form does not know about the first try: look under Payments first. The server takes a payment
+  entered there as a new one, with its own receipt.
+
 ## A receipt
 
 - The Owner gets it by email when the payment is recorded and can download it again from Business set-up > Plan and billing.

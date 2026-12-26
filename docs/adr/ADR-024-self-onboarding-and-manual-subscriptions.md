@@ -32,6 +32,9 @@ host is one small shared machine, so an unverified stranger must not be able to 
    operator and confirmed or rejected by the operator; confirmation is idempotent, audited and creates
    the effects (period, state, commission) in one transaction. The record shape is the one a gateway
    would fill, so a gateway can confirm payments later without a model change.
+   *(Amended, issue #1573.)* The Idempotency-Key is the only guard against the same payment twice: under another key it is a second
+   payment, with a second receipt and commission. So the operator's form keeps its key, with what was typed, until the payment is
+   recorded or cannot have been (ADR-152 decision 7). Two equal payments stay possible, as a business may pay twice in one day.
 5. **Commissions are effective-dated rules snapshotted at confirmation.** A rule (percent of payment,
    flat per payment, or one-off) belongs to a subscription and an agent and applies from its
    effective date; confirming a payment stores a commission line with the rule it used. Rules change

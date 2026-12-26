@@ -25,6 +25,8 @@ export interface ConfirmPanelProps {
   confirm: string;
   /** Ask for a reason (5 to 300 characters), kept with the change in the audit log. */
   needsReason?: boolean;
+  /** What the reason box opens with, when the same change is sent again. */
+  reason?: string;
   danger?: boolean;
   busy: boolean;
   error?: string | null;
@@ -33,8 +35,8 @@ export interface ConfirmPanelProps {
   children?: ReactNode;
 }
 
-export function ConfirmPanel({ id, sentence, confirm, needsReason = true, danger, busy, error, onConfirm, onCancel, children }: ConfirmPanelProps) {
-  const [reason, setReason] = useState('');
+export function ConfirmPanel({ id, sentence, confirm, needsReason = true, reason: typed = '', danger, busy, error, onConfirm, onCancel, children }: ConfirmPanelProps) {
+  const [reason, setReason] = useState(typed);
   const [problem, setProblem] = useState<string | undefined>();
 
   function submit(e: FormEvent) {
