@@ -395,8 +395,8 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
       setLeftLines(new Set());
       if (!isKept(result)) {
         // Edit (issue #830): with no new photo chosen, the edited delivery keeps the photo of the one it replaces, as an expense does.
-        if (receipt || !replaces?.id || !replaces.has_receipt_photo) sendReceiptPhotoAfter('delivery', result.saved.id, receipt);
-        else void bounded((signal) => retail.receiptPhoto('delivery', replaces.id ?? '', signal)).then((b) => sendReceiptPhotoAfter('delivery', result.saved.id, new File([b], 'receipt', { type: b.type })), () => sayDone(RECEIPT_LATER));
+        if (receipt || !replaces?.id || !replaces.has_receipt_photo) sendReceiptPhotoAfter('delivery', result.saved.id, receipt, sayDone);
+        else void bounded((signal) => retail.receiptPhoto('delivery', replaces.id ?? '', signal)).then((b) => sendReceiptPhotoAfter('delivery', result.saved.id, new File([b], 'receipt', { type: b.type }), sayDone), () => sayDone(RECEIPT_LATER));
       }
       entry.saved();
       if (isKept(result)) {

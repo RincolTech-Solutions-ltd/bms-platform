@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from '../../../api/client';
@@ -39,6 +39,7 @@ vi.mock('../../../api/retail', async (original) => {
 
 const { CHANGE_REASON, PriceCheckAlert, PricesToCheckList, PricesToCheckNote, PricesToCheckPage, checkWords, notChangedWords, rowWords } = await import('./prices-to-check');
 const { RestockSaved } = await import('./restock');
+const { DoneToast } = await import('./toast');
 const { ToPricesToCheck } = await import('./margins');
 const { RetailError } = await import('../../../api/retail');
 
@@ -199,6 +200,21 @@ describe('the page', () => {
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toBe('Test rice: A price can be at most UGX 10,000,000,000,000.');
     expect(alert.textContent).not.toContain('changed while you were looking');
+  });
+
+  it('tells each price that was refused after the page was left (#1568)', async () => {
+    pricesToCheck.mockResolvedValue([rice, soap]);
+    let refuse: (e: unknown) => void = () => undefined;
+    editPrices.mockImplementationOnce(() => new Promise((_, no) => { refuse = no; })).mockResolvedValue({});
+    const { unmount } = show(<PricesToCheckPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Update 2 prices' }));
+    await waitFor(() => expect(editPrices).toHaveBeenCalledTimes(1));
+    unmount();
+    show(<DoneToast />);
+    await act(async () => refuse(new RetailError('That price is not allowed.', 422, 'price_rule')));
+    await waitFor(() => expect(document.querySelector('.toast-late')?.textContent).toContain('The new price of Test rice was not saved. That price is not allowed.'));
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(document.querySelector('.toast-late')).toBeNull();
   });
 
   it('shows only what the delivery made dearer when opened from a done screen, with the way to every item under the list', async () => {

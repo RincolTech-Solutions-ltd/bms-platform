@@ -143,7 +143,7 @@ back to what opened it.
     only while the line does, so the next attempt and the step after it never keep an old error, and a second failure
     replaces it.
     The one exception that stays: a save that failed after its form left the screen (rule 72) is a notice at the top with Close, which no
-    toast hides.
+    toast hides; of several the newest shows, with "2 more".
     Every toast names its tone: the check of `success` only where a write succeeded, `info` for a refusal (an item already on
     the sale) or a change that waits for approval, `error` for a failure. `show()` has no default tone.
     Every successful save, sale, add, edit, delete, move, purchase and payment in the staff area says so in a success toast

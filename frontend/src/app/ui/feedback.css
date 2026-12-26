@@ -279,20 +279,22 @@
   bottom: auto;
 }
 
-/* Issue #1568: the saves that failed after their form left the screen, at the top so no toast covers them, one under the other until closed. */
+/* Issue #1568: the saves that failed after their form left the screen, at the top so no toast covers them, the newest until it is closed. */
 .toast-late {
   position: fixed;
   top: calc(var(--space-5) + env(safe-area-inset-top));
   left: calc(50% + var(--side-nav-width, 0px) / 2);
   transform: translateX(-50%);
   z-index: var(--z-toast);
-  display: grid;
-  justify-items: center;
-  gap: var(--space-2);
   width: max-content;
   max-width: calc(100% - var(--side-nav-width, 0px) - 32px);
-  max-height: 60vh;
+  max-height: 40vh;
   overflow-y: auto;
+}
+
+.toast-more {
+  flex: none;
+  opacity: 0.8;
 }
 
 .toast-late .toast {

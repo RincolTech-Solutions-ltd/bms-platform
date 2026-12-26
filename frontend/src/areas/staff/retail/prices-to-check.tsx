@@ -6,11 +6,13 @@ import { ActionBar } from '../../../app/ui/ActionBar';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { EmptyState } from '../../../app/ui/EmptyState';
 import { Card, RowChevron } from '../../../app/ui/ListRow';
+import { useStillHere } from '../../../app/ui/still-here';
 import { SkeletonList } from '../../../components/states';
 import { icons } from '../../../components/icons';
 import { useStaff } from '../context';
 import { newIdempotencyKey } from './idempotency';
 import { PRICES_TO_CHECK, canUse } from './permissions';
+import { failureTeller, notSavedWords } from './toast';
 import { Gate, Money, Problem } from './ui';
 
 // Prices to check (issue #1145, ADR-171, FR-RET-122). When stock comes in at a higher buying price, an item's selling price can
@@ -80,6 +82,8 @@ export interface UpdateResult {
   done: number;
   changed: string[];
   refused: string[];
+  /** Each price not changed, as it is said once the list has left the screen. */
+  told: string[];
 }
 
 /** The red line under the list after a press: a 409 is the item changing meanwhile; anything else is the server's own words. */
@@ -93,13 +97,15 @@ export function updateProblem({ changed, refused }: UpdateResult): string | null
  * Idempotency-Key for this press (ADR-152), so a press sent twice changes nothing twice. One that fails leaves the others done.
  */
 export async function updatePrices(chosen: PriceToCheck[]): Promise<UpdateResult> {
-  const result: UpdateResult = { done: 0, changed: [], refused: [] };
+  const result: UpdateResult = { done: 0, changed: [], refused: [], told: [] };
   for (const r of chosen) {
     const name = r.description ?? r.code ?? 'an item';
+    const key = newIdempotencyKey();
     try {
-      await retail.editPrices(r.product_id ?? '', r.version ?? 1, { sell_minor: r.suggested_sell_minor, reason: CHANGE_REASON }, newIdempotencyKey());
+      await retail.editPrices(r.product_id ?? '', r.version ?? 1, { sell_minor: r.suggested_sell_minor, reason: CHANGE_REASON }, key);
       result.done += 1;
     } catch (e) {
+      result.told.push(notSavedWords(`The new price of ${name}`, e, key));
       if (e instanceof RetailError && e.status === 409) result.changed.push(name);
       else result.refused.push(`${name}: ${e instanceof Error ? e.message : 'the price was not changed.'}`);
     }
@@ -177,9 +183,13 @@ export function PricesToCheckPage() {
   const rows = usePricesToCheck(deliveryId, canUse(me, 'pricesToCheck'));
   const queryClient = useQueryClient();
   const [problem, setProblem] = useState<string | null>(null);
+  const stillHere = useStillHere();
+  // key-exempt: each price goes under a key of its own, and updatePrices asks for that key when it is refused
   const update = useMutation({
     mutationFn: updatePrices,
-    onSuccess: (result) => {
+    onMutate: failureTeller,
+    onSuccess: (result, _chosen, tell) => {
+      if (!stillHere()) result.told.forEach(tell);
       setProblem(updateProblem(result));
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
     },

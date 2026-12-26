@@ -294,7 +294,7 @@ export function SupplierPage({ supplierId }: { supplierId: string }) {
   useCrumbLabel(s?.name);
   const canEdit = holds(me, 'retail.catalogue.manage');
   const change = useMutation({
-    meta: { what: 'The change to the supplier' },
+    meta: { what: `The change to supplier ${s?.name ?? ''}`.trim() },
     mutationFn: (v: { body: Parameters<typeof retail.updateSupplier>[2]; text: (row: Supplier) => string }) =>
       retail.updateSupplier(supplierId, requireVersion(s?.version), v.body).then((row) => ({ row, text: v.text })),
     onMutate: () => setFailure(null),
@@ -305,7 +305,7 @@ export function SupplierPage({ supplierId }: { supplierId: string }) {
     onError: (error) => setFailure(changeFailureText(error, queryClient)),
   });
   const saveEdit = useMutation({
-    meta: { what: 'The change to the supplier' },
+    meta: { what: `The change to supplier ${s?.name ?? ''}`.trim() },
     mutationFn: ({ body, yours }: { body: ReturnType<typeof editBody>; yours: string }) => edit.save({
       send: (version) => retail.updateSupplier(supplierId, version, body), read: () => retail.getSupplier(supplierId), fields: draftOf,
     }, yours),

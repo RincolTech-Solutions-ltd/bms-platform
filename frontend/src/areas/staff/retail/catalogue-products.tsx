@@ -566,7 +566,7 @@ function ProductFields({ product, live = product, edit, category: fixed, onSaved
           <PacksTurnOn />
           <PackEditor product={live ?? product} />
           <BarcodeEditor product={live ?? product} />
-          <StockMinimumEditor productId={product.id ?? ''} unit={product.unit} />
+          <StockMinimumEditor productId={product.id ?? ''} item={product.description} unit={product.unit} />
           <MakeFamilyPanel product={live ?? product} />
         </>
       ) : (

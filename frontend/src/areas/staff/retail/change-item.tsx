@@ -27,7 +27,8 @@ import { newIdempotencyKey } from './idempotency';
 import { milliOf, parseCount, qtyString, showDate, showQty } from './maths';
 import { PURCHASING, canUse, capabilityOn, holds, holdsAt } from './permissions';
 import { REASONS, correctionRequest, correctionWords, differenceWords, movementTitle, quantityProblem, signedQty } from './stock-correct-state';
-import { useSayDone } from './toast';
+import { failureTeller, notSavedWords, useSayDone } from './toast';
+import { useStillHere } from '../../../app/ui/still-here';
 import { Problem, WaitingForApproval, money, useProfitAccess } from './ui';
 import { qtyWords } from './units-state';
 
@@ -119,7 +120,7 @@ export function ChangeSheet(props: SheetProps) {
 }
 
 /** What became of one part of a save. */
-interface Part { of: 'qty' | 'name' | 'sell'; as: 'saved' | 'now' | 'kept' | 'waits' | 'refused' | 'unknown'; words: string }
+interface Part { of: 'qty' | 'name' | 'sell'; as: 'saved' | 'now' | 'kept' | 'waits' | 'refused' | 'unknown'; words: string; /** The same as it is said once the sheet has gone, for a part that was not saved or is not known. */ told?: string }
 
 const inOrder = (parts: Part[], as: Part['as']) => parts.filter((p) => p.as === as).map((p) => p.words);
 
@@ -158,6 +159,7 @@ function ChangeForm({ productId, product, stock, branchId, offline = false, onli
   const entries = useEntrySave();
   const waitsOnPhone = priceWaits(useOutbox(), productId);
   const wanted = useOnScreen();
+  const stillHere = useStillHere();
   // The item as the sheet opened on it, or as a save here left it.
   const [from, setFrom] = useState(product);
   const unit = from.unit;
@@ -217,23 +219,27 @@ function ChangeForm({ productId, product, stock, branchId, offline = false, onli
 
   const send = async (duplicateReason?: string): Promise<Part[]> => {
     const done: Part[] = [];
+    const itemName = product.description ?? 'The item';
     /** Says what became of a part that was not saved. `before`: what is there while it is not; `value`: what was sent. */
     const failed = (of: Part['of'], words: string, before: string, value: string, error: unknown) => {
       // Not known before, and now it was changed but cannot be read: it may be this person's own save, so it is still not known.
       if (error instanceof ChangedByOther && fixed(of, false)) error = new NotKnownYet();
       const silent = error instanceof NotKnownYet || error instanceof StillBefore;
+      const key = lost.current[of]?.key;
+      const named = `${itemName}, ${words}`;
+      const told = error instanceof StillBefore ? `${named} was not saved. The internet dropped, and it is still ${before}.` : notSavedWords(named, error, key);
       if (silent) tried.current.add(`${of}:${value}`);
       else delete lost.current[of];
-      if (error instanceof NotKnownYet) done.push({ of, as: 'unknown', words });
-      else if (error instanceof StillBefore) done.push({ of, as: 'refused', words: `${words}: the internet dropped, and it is still ${before}. Tap Save to send it again.` });
-      else done.push({ of, as: 'refused', words: `${words}: ${error instanceof Error ? error.message : 'Something went wrong.'}` });
+      if (error instanceof NotKnownYet) done.push({ of, as: 'unknown', words, told });
+      else if (error instanceof StillBefore) done.push({ of, as: 'refused', words: `${words}: the internet dropped, and it is still ${before}. Tap Save to send it again.`, told });
+      else done.push({ of, as: 'refused', words: `${words}: ${error instanceof Error ? error.message : 'Something went wrong.'}`, told });
     };
     /** What is there now is not what the sheet opened on: a colleague's change, or an earlier one of this person that came in late. */
     const moved = (of: Part['of'], words: string, now: string, value: string) => {
       delete lost.current[of];
       done.push({ of, as: 'refused', words: tried.current.has(`${of}:${value}`)
         ? `${words}: it is ${now} now, as you had put in before. Put yours in again if it is still right.`
-        : `${words}: someone else changed it to ${now} while this was open. It shows here now. Put yours in again if it is still right.` });
+        : `${words}: someone else changed it to ${now} while this was open. It shows here now. Put yours in again if it is still right.`, told: `${itemName}, ${words} was not saved. It is ${now} now.` });
     };
     let base = from;
     const versionMoved = async () => (await retail.getProduct(productId)).version !== base.version;
@@ -321,6 +327,7 @@ function ChangeForm({ productId, product, stock, branchId, offline = false, onli
   };
 
   // toast-exempt: said elsewhere: sayDone names exactly the parts that were saved, and the sheet the ones that were not
+  // key-exempt: each part goes under a key of its own, and `failed` asks for that key when it is refused
   const save = useMutation({
     meta: { what: `The change to ${product.description ?? 'the item'}` },
     mutationFn: async ({ sure, duplicateReason }: { sure?: boolean; duplicateReason?: string }): Promise<Part[] | null> => {
@@ -334,9 +341,17 @@ function ChangeForm({ productId, product, stock, branchId, offline = false, onli
       }
       return send(duplicateReason);
     },
-    onMutate: forget,
-    onSuccess: (done) => {
-      if (!done) return;
+    onMutate: () => {
+      forget();
+      return failureTeller();
+    },
+    onSuccess: (done, _how, tell) => {
+      const gone = !stillHere();
+      if (!done) {
+        if (gone) tell(`The change to ${product.description ?? 'the item'} was not saved. Another item has the same or nearly the same name.`);
+        return;
+      }
+      if (gone) done.forEach((p) => p.told && tell(p.told));
       if (done.some((p) => p.as !== 'refused' && p.as !== 'kept')) onChanged();
       const all = done.every((p) => p.as === 'saved');
       if (all) sayDone(`Saved. ${inOrder(done, 'saved').join('. ')}.`);

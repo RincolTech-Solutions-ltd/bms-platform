@@ -40,7 +40,7 @@ import { changeDue, readReceived, receivedFor, receivedProblem, takesCash } from
 import { LinesTitle } from './entry-lines';
 import { ScanBar } from './scan';
 import { PACK_UNUSABLE, plusOne, scanInto, touchedLine } from './barcode-state';
-import { ScreenToast, addedMessage, useToast } from './toast';
+import { ScreenToast, addedMessage, useSayDone, useToast } from './toast';
 import { NewItemHere, type AddedItem } from './new-item-here';
 import { ActionBar, ActionWords, Answers } from '../../../app/ui/ActionBar';
 import { showDate } from './maths';
@@ -319,6 +319,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
   // sale kept on the phone; it is cleared on every save, kept or sent, so it never goes with the next sale.
   const [receipt, setReceipt] = useState<File | null>(null);
   const [photoRefused, setPhotoRefused] = useState(false);
+  const sayPhoto = useSayDone();
   const save = useMutation({
     meta: { success: (r: { sale: Sale } | { kept: OutboxItem }) => (r && 'kept' in r ? 'Sale saved on this phone' : r?.sale?.total_minor !== undefined ? `Sale of ${money(r.sale.total_minor)} saved` : 'Sale saved'), what: () => `The sale of ${money(draftTotal(shown.lines))}`, key },
     mutationFn: async ({ body, at, pricesAt }: { body: SaleRequest; at: string; pricesAt?: string }): Promise<{ sale: Sale } | { kept: OutboxItem }> => {
@@ -361,7 +362,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
     },
     onSuccess: (done) => {
       setReceipt(null);
-      if (!('kept' in done)) sendReceiptPhotoAfter('sale', done.sale.id, receipt);
+      if (!('kept' in done)) sendReceiptPhotoAfter('sale', done.sale.id, receipt, sayPhoto);
       if ('kept' in done) {
         // The sale goes to the server from the outbox: its confirmed warnings are recorded and forgotten, as for a sent sale.
         entry.saved();
@@ -1142,7 +1143,7 @@ function HeldCountTick({ held, commit, onCommitted, onFailed, onCancel }: {
 }) {
   const [ok, setOk] = useState(false);
   // Its own press: another item's count on its way never makes this one look busy or idle.
-  const sending = useMutation({ meta: { what: 'The sale' }, mutationFn: () => commit(held), onSuccess: () => onCommitted(held), onError: (e) => onFailed(held, e) });
+  const sending = useMutation({ meta: { what: `The count of ${held.product.description ?? 'the item'}` }, mutationFn: () => commit(held), onSuccess: () => onCommitted(held), onError: (e) => onFailed(held, e) });
   const busy = sending.isPending;
   const wordsId = useId();
   const name = held.product.description ?? 'this item';

@@ -101,7 +101,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   // A failure told late stays until it is closed, so it would be here in the next test.
-  document.querySelectorAll<HTMLElement>('.toast-late button').forEach((close) => fireEvent.click(close));
+  for (let close; (close = document.querySelector('.toast-late button')) !== null;) fireEvent.click(close);
   cleanup();
   vi.restoreAllMocks();
   window.history.replaceState(null, '', '/');

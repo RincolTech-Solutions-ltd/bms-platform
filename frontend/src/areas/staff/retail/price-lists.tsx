@@ -225,7 +225,7 @@ function Items({ busyElsewhere = false, list, showCost, startWith }: { /** Anoth
       setAdding(false);
       refresh();
     },
-    meta: { success: (item: PriceListItem) => (item.description ? `Price saved for ${item.description}` : 'Price saved'), what: 'The price on the price list' },
+    meta: { success: (item: PriceListItem) => (item.description ? `Price saved for ${item.description}` : 'Price saved'), what: (form: ItemForm) => `The price of ${form.product?.description ?? 'the item'} on ${list.name ?? 'the price list'}` },
   });
   const end = useMutation({
     mutationFn: (item: PriceListItem) => retail.endPriceListItem(list.id ?? '', item.id ?? '', today),

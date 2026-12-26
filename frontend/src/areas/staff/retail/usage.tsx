@@ -21,7 +21,7 @@ import { PACK_UNUSABLE, plusOne, scanInto } from './barcode-state';
 import { LineHead, LinesTitle } from './entry-lines';
 import { ScanBar, type ScannedElsewhere } from './scan';
 import { scannerTyping } from './scanner-typing';
-import { useItemAdded } from './toast';
+import { useItemAdded, useSayDone } from './toast';
 import { chosenPack } from './units-state';
 import { KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
 import { newItemsOf } from '../../../offline/catalogue';
@@ -117,6 +117,7 @@ export function UsageForm({ branchId, onSaved }: { branchId: string; onSaved?: (
   // save, also one kept on the phone, so it never goes with the next entry.
   const [receipt, setReceipt] = useState<File | null>(null);
   const [photoRefused, setPhotoRefused] = useState(false);
+  const sayPhoto = useSayDone();
   const save = useMutation({
     mutationFn: async () => {
       // ADR-122: where the phone was, read as it saves; kept with the entry when it waits on the phone.
@@ -132,7 +133,7 @@ export function UsageForm({ branchId, onSaved }: { branchId: string; onSaved?: (
     },
     onSuccess: (u) => {
       setReceipt(null);
-      if (!isKept(u)) sendReceiptPhotoAfter('usage', u.id, receipt);
+      if (!isKept(u)) sendReceiptPhotoAfter('usage', u.id, receipt, sayPhoto);
       if (isKept(u)) {
         discard();
         return;

@@ -476,7 +476,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
       if (!st) return show(CHANGED_ELSEWHERE, 'info');
       // Review of #1071 (ADR-158): offline, a counter who may not see the app's number never sees the phone's review, which
       // shows it; the count goes straight to the owner, kept on this phone until it is back online.
-      if (st.id === PHONE_REVIEW && !commits && !seeExpected) return keep.mutate({ acknowledged: [], from: st });
+      if (st.id === PHONE_REVIEW && !commits && !seeExpected) return keep.mutate({ acknowledged: [], from: st, key: newIdempotencyKey() });
       madeHere.current.add(st.id ?? '');
       setRecount([]);
       if (st.status === 'waiting') return sentToOwner(st);
@@ -616,14 +616,13 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
   // count's do; Fix of a refusal brings them back.
   // success-screen: Saved on this phone (kept), or Stock updated for N items (sent at once), replaces the review
   const keep = useMutation({
-    meta: { success: (answer: Stocktake | Kept) => (isKept(answer) ? keptWords(answer.kept) : `${answer.status === 'waiting' ? 'Count sent to the owner' : 'Stock updated'} for ${answer.lines?.length ?? 0} ${answer.lines?.length === 1 ? 'item' : 'items'}`), what: 'The stock count' },
-    mutationFn: ({ acknowledged, from }: { acknowledged: string[]; from: Stocktake }) => {
+    meta: { success: (answer: Stocktake | Kept) => (isKept(answer) ? keptWords(answer.kept) : `${answer.status === 'waiting' ? 'Count sent to the owner' : 'Stock updated'} for ${answer.lines?.length ?? 0} ${answer.lines?.length === 1 ? 'item' : 'items'}`), what: 'The stock count', key: (sent: { key: string }) => sent.key },
+    mutationFn: ({ acknowledged, from, key }: { acknowledged: string[]; from: Stocktake; key: string }) => {
       const lines = (from.lines ?? []).map((l) => {
         const since = carried.current[l.product_id ?? ''];
         return { product_id: l.product_id ?? '', counted_qty: l.counted_qty ?? '0', ...(since ? { since } : {}) };
       });
       const body = keptCountBody(branchId, lines, acknowledged);
-      const key = newIdempotencyKey();
       const counted = new Set(lines.map((l) => l.product_id));
       const only = <T,>(m: Record<string, T>) => Object.fromEntries(Object.entries(m).filter(([id]) => counted.has(id)));
       const fix: CountFix = {
@@ -744,7 +743,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
       <>
         {draft.id === PHONE_REVIEW && <p className="hint" data-testid="count-phone-review">{PHONE_REVIEW_WORDS}</p>}
         <StocktakeReview key={draft.id} stocktake={draft} busy={commit.isPending || keep.isPending} onCommit={(acknowledged) => {
-          if (draft.id === PHONE_REVIEW) return keep.mutate({ acknowledged, from: draft });
+          if (draft.id === PHONE_REVIEW) return keep.mutate({ acknowledged, from: draft, key: newIdempotencyKey() });
           if (!markMoved()) return commit.mutate(acknowledged);
           // Another tab committed since this review was made, and this tab has not heard yet: that commit is taken in, so the
           // sheet drops what went in, and the review ends instead.

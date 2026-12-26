@@ -15,7 +15,7 @@ export function levelWords(_next: unknown, qty: string | null): string {
   return qty === null ? 'Level removed' : `Level set to ${showLevel(qty)}`;
 }
 
-export function StockMinimumEditor({ productId, unit }: { productId: string; unit?: string }) {
+export function StockMinimumEditor({ productId, item = 'the item', unit }: { productId: string; /** The item's name, for a save that fails after this has gone. */ item?: string; unit?: string }) {
   const queryClient = useQueryClient();
   const key = ['retail', 'stock-minimum', productId];
   const level = useQuery({ queryKey: key, queryFn: () => stockMinimumApi.get(productId) });
@@ -29,7 +29,7 @@ export function StockMinimumEditor({ productId, unit }: { productId: string; uni
       setEvery(null);
       done(next);
     },
-    meta: { success: levelWords, what: 'The minimum stock level' },
+    meta: { success: levelWords, what: `The minimum of ${item}` },
   });
   if (level.isPending) return <p className="loading">Loading</p>;
   if (!level.data) return <Problem error={level.error} />;
@@ -71,7 +71,7 @@ export function StockMinimumEditor({ productId, unit }: { productId: string; uni
       {(data.branches ?? []).length > 0 && (
         <ul className="stack" style={{ listStyle: 'none', padding: 0 }}>
           {(data.branches ?? []).map((b) => (
-            <BranchLevel key={b.branch_id} productId={productId} branch={b} per={per} onSaved={done} />
+            <BranchLevel item={item} key={b.branch_id} productId={productId} branch={b} per={per} onSaved={done} />
           ))}
         </ul>
       )}
@@ -79,7 +79,7 @@ export function StockMinimumEditor({ productId, unit }: { productId: string; uni
   );
 }
 
-function BranchLevel({ productId, branch, per, onSaved }: { productId: string; branch: StockMinimumBranch; per: string; onSaved: (next: StockMinimum) => void }) {
+function BranchLevel({ productId, item, branch, per, onSaved }: { productId: string; item: string; branch: StockMinimumBranch; per: string; onSaved: (next: StockMinimum) => void }) {
   const [typed, setTyped] = useState<string | null>(null);
   const shown = typed ?? showLevel(branch.min_qty);
   const parsed = parseLevel(shown);
@@ -90,7 +90,7 @@ function BranchLevel({ productId, branch, per, onSaved }: { productId: string; b
       setTyped(null);
       onSaved(next);
     },
-    meta: { success: levelWords, what: 'The minimum stock level' },
+    meta: { success: levelWords, what: `The minimum of ${item} at ${name}` },
   });
   const applies = branch.applies_qty ? `warns below ${showLevel(branch.applies_qty)}${per}` : 'no level, watched by its pace';
   return (

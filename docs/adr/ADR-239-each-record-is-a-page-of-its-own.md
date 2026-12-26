@@ -54,12 +54,16 @@ now on, and a failure that came that late was shown nowhere.
 8. **A late failure is told where the person is.** Every staff mutation names what it writes in `meta.what`, or states above it that it saves
    nothing (`busy-guard.test.ts`). When it fails and no form on the screen shows it any more, or while the next page is still being fetched, a
    notice at the top of the page says it. These notices are a list of their own: no toast hides one, and each stays until the person closes it.
+   The newest is shown with how many more there are, so several leave a form on a small phone usable. A write that sends parts (a changed item,
+   prices to check, a list of items or of names) tells each refused part, or how many, the same way.
    The words and the key are taken once, as the write is sent, since the form may be filled in for another record by the time the answer comes.
-   With the form still there, the form alone says it. The lending forms that save without a mutation do the same with `failureTeller`.
+   With the form still there, the form alone says it. The loan application, its appraisal and
+   decision, a member and an item of collateral save without a mutation and do the same with `failureTeller`. The other forms that save by hand
+   still fail in silence when they were left; they are listed on issue #1576.
 9. **A lost answer is not called a failure.** Only a clear refusal by the server is "not saved"; otherwise the notice says that it may be saved
    and to check. The app updating is no such refusal, and neither is any answer while an earlier try under the same key has had none
    (`keyMayBeRecorded`). An application whose last answer was lost is looked up first. Nothing one person sent, saved or failed, is told to the
-   next at a shared phone.
+   next at a shared phone: a sign-out takes the notices away at once, also with no answer from the server.
 10. **A delivery opened to edit has one draft for the whole visit.** Found voided later, by a colleague or by the edit itself when its answer was
    lost, it is entered again with what was typed and the same key, so the server refuses it rather than recording a second delivery.
 

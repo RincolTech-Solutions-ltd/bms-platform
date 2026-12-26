@@ -5,7 +5,6 @@ import { Sheet } from '../../../app/ui/Sheet';
 import { retail, type ReceiptKind } from '../../../api/retail';
 import { useOnline } from '../../../offline/offline-context';
 import { PHOTO_TYPES, photoProblem } from './item-photo';
-import { doneTeller } from './toast';
 
 // A photo of the paper receipt on a sale, a delivery, a usage or damage entry and an expense (issue #819, ADR-124, FR-RET-89),
 // as the owner's old app had. One optional button on each form, through the item photo's upload and limits; the form saves the
@@ -57,11 +56,10 @@ export async function sendReceiptPhoto(kind: ReceiptKind, recordId: string | und
 
 /**
  * The photo of an entry already saved and said, sent after the save so it never holds the form (review of #846): the next
- * entry can start at once, and only a photo that was not saved is said, in the app's toast.
+ * entry can start at once, and only a photo that was not saved is said, by `say`: the form's own useSayDone, so never to the next person at a shared phone.
  */
-export function sendReceiptPhotoAfter(kind: ReceiptKind, recordId: string | undefined, file: File | null): void {
+export function sendReceiptPhotoAfter(kind: ReceiptKind, recordId: string | undefined, file: File | null, say: (note: string) => void): void {
   if (!file || !recordId) return;
-  const say = doneTeller();
   void sendReceiptPhoto(kind, recordId, file).then((note) => {
     if (note) say(note);
   });

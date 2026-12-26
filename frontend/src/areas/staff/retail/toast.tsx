@@ -108,7 +108,7 @@ function useClearOfField(pill: RefObject<HTMLElement>): boolean {
   return top;
 }
 
-export function Toast({ message, tone, silent = false, action }: { message: string; tone: ToastTone; silent?: boolean; action?: ToastAction }) {
+export function Toast({ message, tone, silent = false, action, more }: { message: string; tone: ToastTone; silent?: boolean; action?: ToastAction; /** Muted words after the message, such as how many more there are. */ more?: string }) {
   const announce = silent ? { 'aria-hidden': true } : tone === 'error' ? { role: 'alert', 'aria-live': 'assertive' as const } : { role: 'status', 'aria-live': 'polite' as const };
   const pill = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
@@ -119,6 +119,7 @@ export function Toast({ message, tone, silent = false, action }: { message: stri
     <p ref={pill} {...announce} className={`toast toast-${tone}${top ? ' toast-top' : ''}`}>
       <span className="toast-icon">{TONE_ICON[tone]}</span>
       <span>{message}</span>
+      {more && <span className="toast-more">{more}</span>}
       {action && (
         // Undo writes, so it is a BusyButton (design system rule 6): busy, and said Working, while its request runs.
         <BusyButton type="button" className="toast-action" busy={action.busy ?? false} onClick={action.run}>
@@ -247,13 +248,9 @@ export function doneTeller(): typeof sayDone {
 
 /** `sayDone` for a form that saves by hand: it says nothing once the person who had the form open has left this phone. */
 export function useSayDone(): typeof sayDone {
-  const had = useRef(person);
-  useEffect(() => {
-    had.current = person;
-  });
-  return useCallback((message, undo) => {
-    if (had.current === person) sayDone(message, undo);
-  }, []);
+  // Taken as the form opens: a form still drawn while its person signs out is drawn again, but stays theirs.
+  const [say] = useState(doneTeller);
+  return say;
 }
 
 /** The server's own refusal: nothing was saved. Anything else (no answer, a 5xx, the app updating, a key still being worked on) may have been. */
@@ -356,13 +353,15 @@ function toastHome(): Element {
 
 /**
  * The app's one toast for the writes that name their words in `meta.success` or call `sayDone`, and above the page the
- * writes that failed after their form left the screen: each stays until it is closed, whatever else is said meanwhile.
+ * writes that failed after their form left the screen: each stays until it is closed, whatever else is said meanwhile, the newest shown with how many more there are.
  */
 export function DoneToast() {
   const client = useQueryClient();
   const { show, toast } = useToast();
   const failed = useSyncExternalStore(onLate, () => late);
-  const shows = toast !== null || failed.length > 0;
+  // One at a time, the newest first: several would cover the form on a phone with the keyboard open. Close shows the one before it.
+  const newest = failed.at(-1);
+  const shows = toast !== null || newest !== undefined;
   useEffect(() => {
     const hear = ({ message, undo }: Done) => {
       let pressed = false;
@@ -400,11 +399,9 @@ export function DoneToast() {
   return createPortal(
     <>
       {toast}
-      {failed.length > 0 && (
+      {newest && (
         <div className="toast-late">
-          {failed.map(({ id, message }) => (
-            <Toast key={id} message={message} tone="error" action={{ label: 'Close', run: () => setLate(late.filter((l) => l.id !== id)) }} />
-          ))}
+          <Toast key={newest.id} message={newest.message} tone="error" more={failed.length > 1 ? `${failed.length - 1} more` : undefined} action={{ label: 'Close', run: () => setLate(late.filter((l) => l.id !== newest.id)) }} />
         </div>
       )}
     </>,

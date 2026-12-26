@@ -243,6 +243,7 @@ function ReportsPage() {
 /** The monthly pack: a period end and one button, the whole board pack as one PDF and one workbook (issue #229). */
 export function PackCard({ entry, branchIds, onQueued }: { entry: ReportCatalogueEntry; branchIds: string[] | undefined; onQueued: () => void }) {
   const [periodEnd, setPeriodEnd] = useState('');
+  // key-exempt: entry.key is the report's name; a report asked for twice is two files, no money or stock
   const queue = useMutation({
     mutationFn: () => {
       const params: Record<string, unknown> = {};
@@ -307,6 +308,7 @@ export function CatalogueList({
 function RunForm({ entry, branchIds, onQueued }: { entry: ReportCatalogueEntry; branchIds: string[] | undefined; onQueued: () => void }) {
   const [values, setValues] = useState<Record<string, string>>({});
   const [format, setFormat] = useState(defaultFormat(entry.formats));
+  // key-exempt: entry.key is the report's name; a report asked for twice is two files, no money or stock
   const queue = useMutation({
     mutationFn: () => {
       const params: Record<string, unknown> = {};

@@ -517,17 +517,43 @@ const shop = staff.filter((s) => !s.file.startsWith('areas/platform/'));
 // under an Idempotency-Key names it too, so one that may be recorded is never called not saved. One that saves nothing states it above it.
 const SAVES_NOTHING = /^\/\/\s*toast-exempt:\s*saves nothing:\s*\S/;
 
+/** A write whose parts go under keys of their own, with where that is asked for: `// key-exempt: <reason>`. */
+const KEY_EXEMPT = /^\/\/\s*key-exempt:\s*\S/;
+/** A key on its way out: handed on as `key`, `key.current` or `plan.key`, made for a reason, or made inside the write. */
+const KEY_SENT = /\bkeyFor\(|\bnewIdempotencyKey\(|\bidempotencyKey\b|(?<![\w.])key(?:\.current)?(?=\s*[,)}])|\w\.key(?=\s*[,)}])/;
+
+/** `code` with the functions of the same file that it names, three deep, so a key behind a helper is seen. */
+function withHelpers(text: string, code: string): string {
+  const seen = new Set<string>();
+  let all = code;
+  for (let depth = 0; depth < 3; depth += 1) {
+    for (const [, name = ''] of all.matchAll(/(?<![\w.'"])([a-z]\w*)\b(?!\s*:)/g)) {
+      if (seen.has(name)) continue;
+      seen.add(name);
+      const made = new RegExp(`(?:function\\s+${name}\\s*\\(|const\\s+${name}\\s*=\\s*(?:async\\s*)?\\([^)]*\\)[^=;{]*=>)`).exec(text);
+      if (!made) continue;
+      const rest = text.slice(made.index + made[0].length);
+      const block = made[0].startsWith('function') || /^\s*\{/.test(rest);
+      all += `\n${block ? balanced(rest, rest.search(/\{\s*\n|\{/)) : rest.slice(0, rest.search(/;\s*\n/))}`;
+    }
+  }
+  return all;
+}
+
 function unnamed(text: string): string[] {
   return [...text.matchAll(/\buseMutation\s*(?:<[^(]*>)?\(/g)].flatMap((m) => {
     if (exempted(text, m.index, SAVES_NOTHING)) return [];
     const options = balanced(text, m.index + m[0].length - 1);
     const at = options.search(/\bmeta:\s*\{/);
     const meta = at < 0 ? '' : balanced(options, options.indexOf('{', at));
-    const rest = options.replace(meta, '').replace(/\/\/.*/g, '');
     const line = text.slice(0, m.index).split('\n').length;
-    if (!/[{,]\s*what\s*[:,}]/.test(meta)) return [`${line} what`];
-    const keyed = /\bkeyFor\(|\bidempotencyKey\b|(?<![\w.])key(?:\.current)?(?=\s*[,)}])/.test(rest) && !/const key = newIdempotencyKey\(\)/.test(rest);
-    return keyed && !/[{,]\s*key\s*[:,}]/.test(meta) ? [`${line} key`] : [];
+    const what = /[{,]\s*what\s*(?::\s*(?:\([^)]*\)\s*=>\s*)?(\S+)|[,}])/.exec(meta);
+    if (!what || /^(?:''|""|``|null|undefined)/.test(what[1] ?? 'what')) return [`${line} what`];
+    if (exempted(text, m.index, KEY_EXEMPT)) return [];
+    const sends = options.replace(meta, '').replace(/\/\/.*/g, '');
+    const from = sends.search(/\bmutationFn\b/);
+    const write = from < 0 ? sends : /^mutationFn\s*[,}]/.test(sends.slice(from)) ? 'mutationFn' : oneValue(sends, sends.indexOf(':', from) + 1);
+    return KEY_SENT.test(withHelpers(text, write).replace(/\/\/.*/g, '')) && !/[{,]\s*key\s*[:,}]/.test(meta) ? [`${line} key`] : [];
   });
 }
 
@@ -544,6 +570,12 @@ describe('late failure guard (#1568)', () => {
     expect(unnamed("// toast-exempt: said elsewhere: the screen says it\nconst save = useMutation({ mutationFn: send });")).toEqual(['2 what']);
     expect(unnamed("const save = useMutation({ mutationFn: () => send(body, key), meta: { what: 'The payment' } });")).toEqual(['1 key']);
     expect(unnamed("const save = useMutation({ mutationFn: () => send(body, key), meta: { what: 'The payment', key } });")).toEqual([]);
+    for (const none of ["''", '``', 'null', "() => ''"]) expect(unnamed(`const save = useMutation({ mutationFn: send, meta: { what: ${none} } });`)).toEqual(['1 what']);
+    // A key behind a helper, in what is sent, or made inside the write.
+    expect(unnamed("const send = () =>\n  api.pay(body, key.current);\nconst save = useMutation({ mutationFn: async () => { return await send(); }, meta: { what: 'The payment' } });")).toEqual(['3 key']);
+    expect(unnamed("const save = useMutation({ mutationFn: (plan: Plan) => api.add(rows, { key: plan.key }), meta: { what: 'The list' } });")).toEqual(['1 key']);
+    expect(unnamed("const save = useMutation({ mutationFn: () => { const key = newIdempotencyKey(); return api.count(body, key); }, meta: { what: 'The count' } });")).toEqual(['1 key']);
+    expect(unnamed("// key-exempt: each part asks for its own key\nconst save = useMutation({ mutationFn: (plan: Plan) => api.add(plan.key), meta: { what: 'The list' } });")).toEqual([]);
     expect(unnamed('// toast-exempt: saves nothing: it only opens the file\nconst open = useMutation({ mutationFn: read });')).toEqual([]);
   });
 });

@@ -9,6 +9,8 @@ import { EmptyChoice } from '../../../app/ui/EmptyChoice';
 import { Field } from '../../../app/ui/Field';
 import { Hint } from '../../../app/ui/Hint';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
+import { useStillHere } from '../../../app/ui/still-here';
+import { failureTeller } from './toast';
 import { parseMinor } from '../../../components/money';
 import { EntryState } from '../../../offline/entry-state';
 import { OfflineFormNote, isKept, refusedForCertain, useEntrySave } from '../../../offline/keep-entry';
@@ -196,9 +198,10 @@ function AddManyFields() {
       + (pasted.droppedCost ? ' The buying prices were left out: only someone who sees buying prices enters them.' : ''));
   };
 
+  const stillHere = useStillHere();
   const save = useMutation({
     // An entry kept on the phone is said by the toast itself (doneToasts); a saved list says how many were added.
-    meta: { success: (done: ImportResult) => resultLine((done?.added ?? 0) + (done?.stock_added ?? 0), 0).replace(/\.$/, ''), what: 'The list of items' },
+    meta: { success: (done: ImportResult) => resultLine((done?.added ?? 0) + (done?.stock_added ?? 0), 0).replace(/\.$/, ''), what: 'The list of items', key: (plan: Plan) => plan.key },
     mutationFn: async (plan: Plan) => {
       setDraft((d) => ({ ...d, pending: plan }));
       const count = plan.keys.length;
@@ -212,11 +215,14 @@ function AddManyFields() {
         () => retail.importProducts(plan.csv, false, false, { branchId: plan.branchId, key: plan.key, ...paidSent(plan) }),
       );
     },
-    onSuccess: (answer, plan) => {
+    onMutate: failureTeller,
+    onSuccess: (answer, plan, tell) => {
       const kept = isKept(answer);
       // The Lead on the review of #871: every row of the answer maps back. A row the apply did not add stays on the screen,
       // counted under need a look; one the answer names as already held offers Add to its stock at once.
       const missed = kept ? [] : (answer.rows ?? []).filter((row) => row.outcome !== 'added' && row.outcome !== 'stock');
+      // The rows left stay in the list, but with the form gone nothing there says so.
+      if (missed.length > 0 && !stillHere()) tell(`${missed.length} of the ${plan.keys.length} items on the list ${missed.length === 1 ? 'was' : 'were'} not saved. Open the list to see why.`);
       const notAdded = new Set(missed.map((row) => plan.keys[rowOf(row.line)]));
       const named = missed.flatMap((row) => {
         const r = draft.rows.find((x) => x.key === plan.keys[rowOf(row.line)]);

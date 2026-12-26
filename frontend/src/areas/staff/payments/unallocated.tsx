@@ -89,7 +89,7 @@ export function ReceiptActionForm({ receipt, action, onDone, onCancel }: { recei
     onSuccess: (outcome) => {
       if (outcome) onDone();
     },
-    meta: { success: 'Asked for approval', what: `The request to ${action === 'allocate' ? 'use' : 'refund'} the payment${receipt.amount_minor != null ? ` of ${money(receipt.amount_minor, receipt.currency)}` : ''}` },
+    meta: { success: 'Asked for approval', what: `The request to ${action === 'allocate' ? 'use' : 'refund'} the payment${receipt.amount_minor != null ? ` of ${money(receipt.amount_minor, receipt.currency)}` : ''}`, key: () => key.current },
   });
   const problems = [action === 'allocate' ? subjectProblem(subject) : referenceProblem(reference), reasonProblem(reason)];
   const ready = problems.every((p) => p === null);

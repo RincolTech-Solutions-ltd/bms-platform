@@ -2,8 +2,8 @@
 import { QueryClient, QueryClientProvider, useMutation } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { showsFor } from '../../../auth/session';
-import { DoneToast, type DoneWords, TOAST_MS, Toast, doneToasts, sayDone, useToast } from './toast';
+import { showsFor, signedOutOnPurpose } from '../../../auth/session';
+import { DoneToast, type DoneWords, TOAST_MS, Toast, doneToasts, sayDone, useSayDone, useToast } from './toast';
 
 // The dark toast (#508, docs/ui-rules.md rule 15): a leading icon for its kind, announced by kind, gone after about four seconds.
 
@@ -209,7 +209,7 @@ describe('a write answered after its form is gone', () => {
   };
   const refusal = (code: string) => Object.assign(new Error('The server said no.'), { status: 422, code });
   const late = () => [...document.querySelectorAll('.toast-late .toast > span:not(.toast-icon)')].map((s) => s.textContent);
-  afterEach(() => { document.querySelectorAll<HTMLElement>('.toast-late button').forEach((b) => fireEvent.click(b)); });
+  afterEach(() => { for (let b; (b = document.querySelector('.toast-late button')) !== null;) fireEvent.click(b); });
 
   it('keeps its failure on the screen until it is closed, whatever else is said and however long it takes', async () => {
     const { unmount } = await start({ what: 'The payment to Test Supplier 01' });
@@ -226,14 +226,18 @@ describe('a write answered after its form is gone', () => {
     expect(late()).toEqual([]);
   });
 
-  it('keeps every failure, one under the other', async () => {
+  it('keeps every failure, the newest shown with how many more there are, and Close shows the one before it', async () => {
     (await start({ what: 'The payment to Test Supplier 01' })).unmount();
     const one = answer;
     (await start({ what: 'The payment to Test Supplier 02' })).unmount();
     cleanup();
     render(<QueryClientProvider client={new QueryClient()}><DoneToast /></QueryClientProvider>);
     await act(async () => { one.refuse(refusal('refused')); answer.refuse(refusal('refused')); });
-    expect(late()).toHaveLength(2);
+    expect(late()).toEqual(['The payment to Test Supplier 02 was not saved. The server said no.', '1 more']);
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(late()).toEqual(['The payment to Test Supplier 01 was not saved. The server said no.']);
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(late()).toEqual([]);
   });
 
   it('takes its words and its key once, as it is sent', async () => {
@@ -261,6 +265,15 @@ describe('a write answered after its form is gone', () => {
     await act(async () => sent.give({}));
     expect(document.querySelector('.toast')).toBeNull();
   });
+});
+
+it('a form that saves by hand stays its own person\'s, also when it is drawn again as they sign out (#1568)', () => {
+  render(<QueryClientProvider client={new QueryClient()}><DoneToast /></QueryClientProvider>);
+  const form = renderHook(() => useSayDone());
+  act(() => signedOutOnPurpose());
+  form.rerender();
+  act(() => form.result.current('Payment recorded'));
+  expect(document.querySelector('.toast')).toBeNull();
 });
 
 describe('a toast clear of the field being typed in', () => {
