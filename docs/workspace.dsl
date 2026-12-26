@@ -550,7 +550,7 @@ workspace "BMS Platform" "Multi-tenant business management platform: core plus v
             staging.laptop.deployRunner -> staging.github.registry "Pushes sha-<short> images with the job token; waits for the cosign signatures, then moves the staging pointer" "HTTPS"
             staging.laptop.deployRunner -> staging.github.helpVideos "Fetches the help videos the manifest names into the web image and checks each SHA-256 (frontend/scripts/help-videos.mjs)" "HTTPS"
             staging.maintainerMac.signer -> staging.github.registry "Signs image@digest with the Keychain key; reads the deploy run's job logs through the GitHub API" "HTTPS"
-            staging.ownerServer.backupSigner -> staging.github.registry "Signs image@digest with its own key when the Mac has not; reads the deploy run's job logs through the GitHub API" "HTTPS"
+            staging.ownerServer.backupSigner -> staging.github.registry "Signs image@digest with its own key when the Mac has not; reads the deploy run's job logs through the GitHub API with a second, read-only token" "HTTPS"
         }
 
         production = deploymentEnvironment "Production" {
