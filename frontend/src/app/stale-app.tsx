@@ -205,22 +205,49 @@ const isOffline = () => (typeof navigator !== 'undefined' && navigator.onLine ==
 
 /**
  * Asks every registration to fetch the newest worker and, when one is installing or waiting, waits until it takes
- * over. The worker is generated with skipWaiting and clientsClaim on (vite.config.ts, registerType autoUpdate), so a
- * new worker takes over by itself as soon as it has saved the new app files.
+ * over. The worker is generated with skipWaiting and clientsClaim on (vite.config.ts, registerType autoUpdate), but Chrome
+ * leaves a new worker waiting when the old one was busy as it installed (#1519), so the worker is asked to take over
+ * (`BMS_TAKE_OVER`, public/offline-sw.js): a waiting one at once, an installing one as soon as it is installed, and again
+ * every TAKE_OVER_EVERY_MS until `limitMs`. Without that ask "Load the page again" waited out the limit and reloaded into the
+ * old app, which the server refused again (#1578). `found` hears of a new worker that has not taken over yet.
  */
-async function updateWorker(checkMs: number): Promise<void> {
+async function updateWorker(checkMs: number, limitMs: number, found: () => void = () => undefined): Promise<void> {
   const sw = typeof navigator !== 'undefined' ? navigator.serviceWorker : undefined;
   if (!sw) return;
   const regs = await sw.getRegistrations();
   await Promise.race([Promise.all(regs.map((r) => r.update().catch(() => undefined))), wait(checkMs)]);
-  const next = regs.map((r) => r.installing ?? r.waiting).find((w) => w);
-  if (!next) return;
-  await new Promise<void>((resolve) => {
-    sw.addEventListener('controllerchange', () => resolve(), { once: true });
-    // A worker whose install failed never takes over: stop waiting and reload, rather than sit out the limit.
-    next.addEventListener?.('statechange', () => next.state === 'redundant' && resolve());
-  });
+  const reg = regs.find((r) => r.installing ?? r.waiting);
+  const next = reg?.installing ?? reg?.waiting;
+  if (!reg || !next) return;
+  found();
+  let asking: ReturnType<typeof setInterval> | undefined;
+  try {
+    await new Promise<void>((resolve) => {
+      sw.addEventListener('controllerchange', () => resolve(), { once: true });
+      const takeOver = () => {
+        if (asking !== undefined) return;
+        let tries = Math.ceil(limitMs / TAKE_OVER_EVERY_MS);
+        const ask = () => {
+          next.postMessage?.({ type: 'BMS_TAKE_OVER' });
+          if (--tries <= 0) clearInterval(asking);
+        };
+        asking = setInterval(ask, TAKE_OVER_EVERY_MS);
+        ask();
+      };
+      if (next === reg.waiting || next.state === 'installed') takeOver();
+      next.addEventListener?.('statechange', () => {
+        if (next.state === 'installed') takeOver();
+        // A worker whose install failed never takes over: stop waiting and reload, rather than sit out the limit.
+        else if (next.state === 'redundant') resolve();
+      });
+    });
+  } finally {
+    clearInterval(asking);
+  }
 }
+
+/** How often a new worker that has not taken over yet is asked again (#1519: a busy old worker lets an ask go by). */
+const TAKE_OVER_EVERY_MS = 1_000;
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -231,13 +258,15 @@ const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, 
  * registered, so the app still opens offline and the phone keeps its push notices sign-up (ADR-050); the server
  * keeps the old app files for a phone that is still behind (#525). Offline it reloads nothing and returns 'offline':
  * a reload without network would not get a newer app. Only when the worker holds another build whole than this page's (an old page
- * whose files are gone) does a tap reload offline: every screen of that build opens from the phone.
+ * whose files are gone) does a tap reload offline: every screen of that build opens from the phone. With `stayIfOld` (the too-old
+ * screen, #1578) it reloads nothing and returns 'waiting' when the limit passes with the new worker still not in charge.
  */
 export async function loadFreshApp(
   reload: () => void = () => location.reload(),
   limitMs = UPDATE_LIMIT_MS,
   tapped = false,
-): Promise<'reloaded' | 'offline'> {
+  stayIfOld = false,
+): Promise<'reloaded' | 'offline' | 'waiting'> {
   if (isOffline()) {
     // The one reload that needs no network, and only on a tap: the worker answers it with its own build, saved whole.
     if (!tapped || !(await otherBuildSaved())) return 'offline';
@@ -249,8 +278,17 @@ export async function loadFreshApp(
     timer = setTimeout(resolve, limitMs);
   });
   // A browser that refuses any of this still gets the plain reload.
-  await Promise.race([updateWorker(Math.min(CHECK_LIMIT_MS, limitMs)).catch(() => undefined), limit]);
+  // True while a new worker has been found and has not taken over (or failed) yet.
+  let behind = false;
+  const updated = updateWorker(Math.min(CHECK_LIMIT_MS, limitMs), limitMs, () => void (behind = true)).then(
+    () => void (behind = false),
+    () => void (behind = false),
+  );
+  await Promise.race([updated, limit]);
   clearTimeout(timer);
+  // #1578: a reload now would land in the old app, which the server refuses again; the caller says so and offers the button,
+  // while the new app goes on saving in the background.
+  if (behind && stayIfOld) return 'waiting';
   reload();
   return 'reloaded';
 }

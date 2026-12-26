@@ -140,6 +140,82 @@ describe('loading the fresh app', () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
+  // #1578: a new worker left waiting was never asked to take over, so the button reloaded into the old app and the server refused it again.
+  const worker = (state: string) => {
+    const changes: Array<() => void> = [];
+    const w = {
+      state,
+      postMessage: vi.fn(),
+      addEventListener: (_: string, fn: () => void) => void changes.push(fn),
+      become: (next: string) => {
+        w.state = next;
+        changes.forEach((fn) => fn());
+      },
+    };
+    return w;
+  };
+
+  it('the button asks a waiting worker to take over at once and reloads when it has (#1578)', async () => {
+    const { reg, takeOver, listening } = phone();
+    const waiting = worker('installed');
+    reg.update = vi.fn(async () => void (reg.waiting = waiting));
+    const reload = vi.fn();
+    const done = loadFreshApp(reload, 60_000, true, true);
+    await vi.waitFor(() => expect(listening()).toBe(1));
+    expect(waiting.postMessage).toHaveBeenCalledWith({ type: 'BMS_TAKE_OVER' });
+    expect(reload).not.toHaveBeenCalled();
+    takeOver();
+    expect(await done).toBe('reloaded');
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(reg.unregister).not.toHaveBeenCalled();
+  });
+
+  it('asks an installing worker to take over only once it is installed (#1578)', async () => {
+    const { reg, takeOver, listening } = phone();
+    const installing = worker('installing');
+    reg.update = vi.fn(async () => void (reg.installing = installing));
+    const reload = vi.fn();
+    const done = loadFreshApp(reload, 60_000, true, true);
+    await vi.waitFor(() => expect(listening()).toBe(1));
+    expect(installing.postMessage).not.toHaveBeenCalled();
+    installing.become('installed');
+    expect(installing.postMessage).toHaveBeenCalledWith({ type: 'BMS_TAKE_OVER' });
+    takeOver();
+    await done;
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('a worker that fails to install still reloads on the too-old screen (#1578)', async () => {
+    const { reg } = phone();
+    const installing = worker('installing');
+    reg.update = vi.fn(async () => void (reg.installing = installing));
+    const reload = vi.fn();
+    const done = loadFreshApp(reload, 60_000, true, true);
+    await vi.waitFor(() => expect(reg.update).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 0));
+    installing.become('redundant');
+    expect(await done).toBe('reloaded');
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('on the too-old screen, a worker still waiting past the limit gets no reload into the old app, and is asked again meanwhile (#1578)', async () => {
+    vi.useFakeTimers();
+    const { reg } = phone();
+    const waiting = worker('installed');
+    reg.update = vi.fn(async () => void (reg.waiting = waiting));
+    const reload = vi.fn();
+    const done = loadFreshApp(reload, 3_000, true, true);
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(await done).toBe('waiting');
+    expect(reload).not.toHaveBeenCalled();
+    expect(waiting.postMessage.mock.calls.length).toBeGreaterThan(1);
+    const asked = waiting.postMessage.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(waiting.postMessage.mock.calls.length).toBeLessThanOrEqual(asked + 1);
+    expect(reg.unregister).not.toHaveBeenCalled();
+    vi.useRealTimers();
+  });
+
   it('waits far longer than 3 s by default, for a phone saving a whole new app', async () => {
     vi.useFakeTimers();
     const { takeOver, listening } = phone({ next: 'installing' });
