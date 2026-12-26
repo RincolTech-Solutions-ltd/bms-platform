@@ -11,6 +11,8 @@ import { BankingReportScreen, BankingScreen } from '../src/areas/staff/retail/ba
 import { ExpensesReportScreen, ExpensesScreen } from '../src/areas/staff/retail/expenses';
 import { writeChainOf } from '../src/areas/staff/retail/list-chain-state';
 import { SavingsScreen } from '../src/areas/staff/retail/savings';
+import { SupplierPayablesPage } from '../src/areas/staff/retail/supplier-payables';
+import { SuppliersPage } from '../src/areas/staff/retail/suppliers';
 import { WithdrawalsScreen } from '../src/areas/staff/retail/withdrawals';
 import '../src/app/theme.css';
 import '../src/app/ui/index.css';
@@ -25,13 +27,14 @@ const branch = me.branches?.[0]?.id ?? '';
 const today = businessToday();
 const from = daysBefore(today, 29);
 const scope = [branch];
-// Fourteen categories in this month, so the Expenses list (shop chosen, newest month open) runs past a phone's screen.
+// Fourteen categories in this month, so the Expenses list runs past a phone's screen; an older day has one more.
 const expenses: Expense[] = Array.from({ length: 14 }, (_, i) => ({
   id: `e${i}`, branch_id: branch, business_date: today, amount_minor: 1000 * (i + 1),
   category_id: `c${i}`, category_name: `Test category ${String(i + 1).padStart(2, '0')}`, item_id: `i${i}`, item_name: `Test item ${i + 1}`,
 }));
-// Fourteen days of the month for the cash lists, each one day.
-const days = Array.from({ length: 14 }, (_, i) => daysBefore(today, i)).filter((d) => d.slice(0, 7) === today.slice(0, 7));
+expenses.push({ ...expenses[0]!, id: 'e-old', business_date: daysBefore(today, 3) });
+// Fourteen days for the cash lists, each one day.
+const days = Array.from({ length: 14 }, (_, i) => daysBefore(today, i));
 const savings: Savings[] = days.map((d, i) => ({ id: `s${i}`, branch_id: branch, business_date: d, amount_minor: 5000 }));
 const bankings: Banking[] = days.map((d, i) => ({ id: `b${i}`, branch_id: branch, business_date: d, amount_minor: 7000 }));
 const withdrawals: Withdrawal[] = days.map((d, i) => ({ id: `w${i}`, branch_id: branch, business_date: d, amount_minor: 3000, purpose: 'Test purpose' }));
@@ -54,6 +57,20 @@ client.setQueryData(['retail', 'banking-report', scope, from, today], { items: b
 client.setQueryData(['retail', 'advances', scope, false, from, today], advances);
 client.setQueryData(['retail', 'advances', scope, true, undefined, undefined], advances);
 
+// Issue #1513: who owes, the suppliers and what is owed to them, each with more rows than a phone shows, a long name and a large amount.
+const people = Array.from({ length: 12 }, (_, i) => ({ id: `q${i}`, name: i === 0 ? 'Test Owner 01 with a long name for the phone' : `Test Owner ${String(i + 1).padStart(2, '0')}`, owed: i === 0 ? 987_654_321 : 4000 * (13 - i) }));
+const covers = { count: 1, of: 3, every: false, open_only: false, branch_closed: false, people: 'everyone' as const, branch: 'Test Shop One' };
+client.setQueryData(['retail', 'cash-parties'], people.map((p) => ({ id: p.id, name: p.name, kind: 'staff', active: true, contact: '0700 000 017' })));
+client.setQueryData(['retail', 'advances-report', scope], {
+  as_of: today, covers, currency: 'UGX', balance_minor: people.reduce((n, p) => n + p.owed, 0),
+  items: people.map((p) => ({ party_id: p.id, party_name: p.name, count: 2, principal_minor: p.owed, repaid_minor: 0, balance_minor: p.owed, oldest_advance_date: from })),
+});
+client.setQueryData(['retail', 'catalogue', 'suppliers', ''], people.map((p, i) => ({ id: p.id, name: p.name.replace('Owner', 'Supplier'), active: i !== 3, version: 1, last_delivery_on: from, details: { supplier_type: 'Wholesaler' } })));
+client.setQueryData(['retail', 'supplier-payables'], {
+  as_of: today, covers, currency: 'UGX', totals: { owed_minor: people.reduce((n, p) => n + p.owed, 0) },
+  suppliers: people.map((p, i) => ({ supplier_id: p.id, supplier_name: p.name.replace('Owner', 'Supplier'), owed_minor: p.owed, days1_to30_minor: i === 1 ? 4000 : 0 })),
+});
+
 const PAGES: Record<string, [string, ReactElement]> = {
   expenses: ['/staff/retail/expenses', <ExpensesScreen />],
   report: ['/staff/retail/expenses-report', <ExpensesReportScreen />],
@@ -62,7 +79,11 @@ const PAGES: Record<string, [string, ReactElement]> = {
   bankingReport: ['/staff/retail/banking-report', <BankingReportScreen />],
   withdrawals: ['/staff/retail/withdrawals', <WithdrawalsScreen />],
   advances: ['/staff/retail/advances', <AdvancesScreen />],
+  suppliers: ['/staff/retail/catalogue/suppliers', <SuppliersPage />],
+  payables: ['/staff/retail/supplier-payables', <SupplierPayablesPage />],
 };
+const theme = new URLSearchParams(window.location.search).get('theme');
+if (theme) document.documentElement.dataset.theme = theme;
 const [path, screen] = PAGES[new URLSearchParams(window.location.search).get('page') ?? 'expenses'] ?? PAGES.expenses!;
 
 createRoot(document.getElementById('root') as HTMLElement).render(

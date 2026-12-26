@@ -1,18 +1,25 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { businessToday, retail, type Savings } from '../../../api/retail';
+import { Figures } from '../../../app/ui/Figures';
+import { FoldedRow, FoldedRows } from '../../../app/ui/FoldedRow';
+import { Card, ListRow, RowList } from '../../../app/ui/ListRow';
 import { showRange } from '../../../app/ui/PeriodPicker';
+import { shortRange } from '../../../app/ui/ReportHead';
+import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 import { Covers } from '../covers';
 import { useStaff } from '../context';
-import { monthLabel } from './cash-state';
-import { cashExport, DateField, RecordsByShop, Saved, WindowFields, useEntryDate, useLeave, useLeftBox, useReadScope, useSavedFor, useWindow } from './cash-ui';
+import { monthLabel, voidOffered } from './cash-state';
+import { cashExport, DateField, Saved, VoidRow, useEntryDate, useLeave, useLeftBox, useMayVoid, useReadScope, useSavedFor } from './cash-ui';
+import { CashRecords, useCashDays } from './cash-records';
 import { usePersistedDraft } from './idempotency';
 import { CASHBOOK_READ, SALE_CREATE, SAVINGS_OVERWRITE, SAVINGS_RECORD, canSeeProfit, holds, savesAsSalesStaff } from './permissions';
 import { SAVINGS_REASONS, afterSavingsConflict, explainSuggestion, nowAboveWords, planSavings, reasonText, seesAmounts } from './savings-state';
+import { dayName } from './sales-days-state';
 import { AddButton, BranchLink, ScreenLink } from './screen-link';
 import { useToast } from './toast';
-import { BranchRequired, Gate, Note, Problem, money, useBranchName, useIsPhone, useSingleBranch, buttonAmount } from './ui';
+import { BranchRequired, Gate, Money, Note, Problem, money, useBranchName, useIsPhone, useSingleBranch, buttonAmount } from './ui';
 import { showDate } from './transfers';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { ChoicePicker } from '../../../app/ui/ChoicePicker';
@@ -250,24 +257,23 @@ export function SavingsForm({ branchId, onSaved, onDone }: { branchId: string; o
  */
 export function SavingsSpending({ scope, from, to }: { scope: string[] | undefined; from: string; to: string }) {
   const shopName = useBranchName();
+  const today = useBusinessToday();
   const report = useQuery({ queryKey: ['retail', 'savings-report', scope, from, to], queryFn: () => retail.savingsReport({ branchIds: scope, from, to }) });
   const r = report.data;
-  // An extra under the records: while it cannot load, the records above still stand, so it shows nothing rather than a second alert.
+  // An extra beside the records: while it cannot load, the records still stand, so it shows nothing rather than a second alert.
   if (!r || (r.spending ?? []).length === 0) return null;
   return (
-    <section aria-label="Spent from savings" className="stack">
-      <h3>Spent from savings</h3>
-      <ul className="rt-group-list">
-        {r.spending?.map((e) => (
-          <li key={e.expense_id} className="rt-card">
-            <p className="rt-row"><strong>{showDate(e.business_date)}</strong><strong><Amounts>{money(e.amount_minor ?? 0)}</Amounts></strong></p>
-            <p className="hint">{e.category_name} / {e.item_name}, {shopName(e.branch_id)}</p>
-          </li>
-        ))}
-      </ul>
-      {r.spent_minor !== undefined && <p className="rt-total"><Covers of={r.covers} days={showRange(r.from ?? from, r.to ?? to)} />Spent <Amounts>{money(r.spent_minor)}</Amounts></p>}
-      {/* The savings reserve at the end of the period the records show (the report's to date). */}
-      {r.balance_minor !== undefined && <p>Savings on {showDate(to)}: <strong><Amounts>{money(r.balance_minor)}</Amounts></strong></p>}
+    <section aria-label="Spent from savings">
+      <Card title="Spent from savings" action={r.spent_minor !== undefined && <span className="list-row-amount">{money(r.spent_minor)}</span>}>
+        <Covers of={r.covers} days={showRange(r.from ?? from, r.to ?? to)} />
+        <RowList label="Spent from savings">
+          {r.spending?.map((e) => (
+            <ListRow key={e.expense_id} title={e.item_name ?? e.category_name ?? 'Expense'} meta={[shortRange(e.business_date ?? '', e.business_date ?? '', today), e.item_name && e.category_name, shopName(e.branch_id)].filter(Boolean).join(', ')} amount={money(e.amount_minor ?? 0)} />
+          ))}
+          {/* The savings reserve at the end of the days the records show (the report's to date). */}
+          {r.balance_minor !== undefined && <ListRow title="Left in savings" meta={showDate(to)} amount={money(r.balance_minor)} />}
+        </RowList>
+      </Card>
     </section>
   );
 }
@@ -275,58 +281,52 @@ export function SavingsSpending({ scope, from, to }: { scope: string[] | undefin
 export function SavingsRecords({ onVoided }: { onVoided?: (message: string) => void }) {
   const { me } = useStaff();
   const scope = useReadScope();
-  const window = useWindow();
-  const { from, to } = window;
-  const rows = useQuery({
+  const days = useCashDays('savings');
+  const { from, to } = days;
+  const mayVoid = useMayVoid();
+  const query = useQuery({
     queryKey: ['retail', 'savings', scope, from, to],
     queryFn: () => retail.listSavings({ branchIds: scope, from, to, includeVoided: true }),
   });
   return (
     <section aria-label="Savings records" data-tour="savings-records">
-      <WindowFields window={window} />
-      {rows.isError && <Problem error={rows.error} />}
-      {rows.isPending && <p className="loading">Loading</p>}
-      {rows.data && (
-        <RecordsByShop
-          rows={rows.data}
-          empty="No savings recorded in this period."
-          what="savings record"
-          list="savings"
-          exporting={cashExport('retail.export.savings', 'the savings on screen', scope)}
-          range={window.query}
-          figures={{ amount: (r) => r.amount_minor }}
-          totalWord="Saved"
-          voidWith={(row, reason, key) => retail.voidSavings(row.id ?? '', reason, key)}
-          onVoided={() => onVoided?.('Savings record voided.')}
-          renderRow={(row) => (
-            <>
-              <strong>{showDate(row.business_date)}</strong>
-              <span className="muted"> Sold <Amounts>{money(row.total_sold_minor ?? 0)}</Amounts></span>
-              <br />
-              {row.amount_minor !== undefined ? <>Saved <Amounts>{money(row.amount_minor)}</Amounts></> : <>Savings recorded</>}
-              {row.overwritten === true && <> (amount changed from the suggestion)</>}
-            </>
-          )}
-        />
-      )}
-      {canSeeProfit(me) && <SavingsSpending scope={scope} from={from} to={to} />}
+      <CashRecords
+        query={query}
+        days={days}
+        list="savings"
+        scope={scope}
+        what="savings record"
+        totalWord="Saved"
+        empty="No savings recorded in these days."
+        exporting={cashExport('retail.export.savings', 'the savings on screen', scope)}
+        figures={{ amount: (r) => r.amount_minor }}
+        words={(row) => ({
+          title: 'Savings set aside', about: [`sold ${money(row.total_sold_minor ?? 0)}`],
+          tag: row.overwritten === true ? 'Amount changed' : undefined,
+        })}
+        facts={(row) => [
+          { label: 'Sold that day', value: money(row.total_sold_minor ?? 0) },
+          row.overwritten === true && { label: 'Amount', value: 'Changed from the suggestion' },
+        ]}
+        record={(row) => voidOffered(row, mayVoid(row.branch_id)) && (
+          <FoldedRows label="Change this savings record">
+            <VoidRow what="savings record" run={(reason, key) => retail.voidSavings(row.id ?? '', reason, key)} onVoided={() => onVoided?.('Savings record voided.')} day={row.business_date} landsOn={row.void_lands_on} />
+          </FoldedRows>
+        )}
+        beside={canSeeProfit(me) && <SavingsSpending scope={scope} from={from} to={to} />}
+      />
     </section>
   );
 }
 
-// JUSTIFICATION-A3: issue #827 asks for the old app's grouped view with a total at four levels; no screen shows it yet.
-/** One line of the grouped view: what it is and the amount saved, the amount at the end of the line. */
-function Total({ label, minor }: { label: ReactNode; minor: number | undefined }) {
-  return <span className="rt-savings-total"><span>{label}</span> <strong><Amounts>{money(minor ?? 0)}</Amounts></strong></span>;
-}
-
 /**
  * Issue #827, as the owner's old app did: a seller's savings of every month, by shop, year, month and the person who saved,
- * with the amount saved at each level. Amounts saved only, never the profit or a suggestion. The newest year is open.
+ * with the amount saved at each level. Amounts saved only, never the profit or a suggestion. A month is one row that opens.
  */
 export function SavingsByShop() {
   const scope = useReadScope();
   const shopName = useBranchName();
+  const today = useBusinessToday();
   const groups = useQuery({ queryKey: ['retail', 'savings-groups', scope, SALES_STAFF_KEY], queryFn: () => retail.savingsGroups({ branchIds: scope }) });
   const g = groups.data;
   return (
@@ -337,32 +337,26 @@ export function SavingsByShop() {
       {g && (g.shops?.length ?? 0) > 0 && (
         <>
           {/* The server counted these shops: the one chosen at the top, or every one the person sells in (issue #1401). */}
-          <Covers of={g.covers} days="everything saved so far" />
-          <p><Total label="Saved" minor={g.total_minor} /></p>
+          <KeyFigure label="Saved so far" covers={<Covers of={g.covers} />} value={money(g.total_minor ?? 0)} />
           {g.shops?.map((shop) => (
-            <section key={shop.branch_id} aria-label={shopName(shop.branch_id)}>
-              <h3><Total label={shopName(shop.branch_id)} minor={shop.total_minor} /></h3>
-              {shop.years?.map((year, i) => (
-                <details key={year.year} className="rt-groupby" open={i === 0}>
-                  <summary><Total label={year.year} minor={year.total_minor} /></summary>
-                  {year.months?.map((month) => (
-                    <div key={month.month} className="rt-savings-month">
-                      <h4><Total label={monthLabel(`${year.year}-${String(month.month).padStart(2, '0')}`)} minor={month.total_minor} /></h4>
-                      <ul className="rt-savings-people">
+            <section key={shop.branch_id} aria-label={shopName(shop.branch_id)} className="savings-shop">
+              {(g.shops?.length ?? 0) > 1 && <h2 className="savings-total"><span>{shopName(shop.branch_id)}</span> <Money minor={shop.total_minor ?? 0} /></h2>}
+              {shop.years?.map((year) => (
+                <section key={year.year} aria-label={String(year.year)}>
+                  <h3 className="savings-total"><span>{year.year}</span> <Money minor={year.total_minor ?? 0} /></h3>
+                  <FoldedRows label={`Months of ${year.year}`}>
+                    {year.months?.map((month) => (
+                      <FoldedRow key={month.month} label={monthLabel(`${year.year}-${String(month.month).padStart(2, '0')}`)} value={money(month.total_minor ?? 0)}>
                         {month.people?.map((person) => (
-                          <li key={person.user_id ?? 'none'} className="rt-card">
-                            <Total label={person.name ?? 'Not recorded'} minor={person.total_minor} />
-                            <ul className="rt-savings-days">
-                              {person.records?.map((r) => (
-                                <li key={r.id}><Total label={showDate(r.business_date)} minor={r.amount_minor} /></li>
-                              ))}
-                            </ul>
-                          </li>
+                          <div key={person.user_id ?? 'none'}>
+                            <h4 className="savings-total"><span>{person.name ?? 'Not recorded'}</span> <Money minor={person.total_minor ?? 0} /></h4>
+                            <Figures label={`Savings by ${person.name ?? 'a person not recorded'}`} rows={(person.records ?? []).map((r) => ({ label: dayName(r.business_date ?? '', today), value: money(r.amount_minor ?? 0) }))} />
+                          </div>
                         ))}
-                      </ul>
-                    </div>
-                  ))}
-                </details>
+                      </FoldedRow>
+                    ))}
+                  </FoldedRows>
+                </section>
               ))}
             </section>
           ))}

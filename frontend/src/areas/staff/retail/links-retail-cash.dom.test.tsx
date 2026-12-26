@@ -9,7 +9,7 @@ import { mockMe } from '../../../api/retail-mock';
 import { router as appRouter } from '../../../app/router';
 import { StaffContext } from '../context';
 import { DaysList } from './cash-summary';
-import { SuppliersPage } from './suppliers';
+import { SupplierPage, SuppliersPage } from './suppliers';
 import { CustomerGroups } from './customer-groups';
 
 // The links of the cash book, supplier and customer group pages (issue #336): a figure opens the rows behind it, a supplier its open
@@ -50,11 +50,19 @@ describe('links of the cash summary', () => {
 });
 
 describe('a supplier on the Suppliers page', () => {
-  it('opens its open items, ready to pay', () => {
+  it('opens on its own page, where Pay opens its open items', () => {
     show(<SuppliersPage />, (client) =>
       client.setQueryData(['retail', 'catalogue', 'suppliers', ''], [{ id: 's-1', name: 'Test Supplier 01', active: true, version: 1 }]),
     );
-    expect(href('Open items of Test Supplier 01')).toBe('/staff/retail/supplier-payments/new?supplier=s-1');
+    expect(screen.getByRole('link', { name: /^Test Supplier 01/ }).getAttribute('href')).toBe('/staff/retail/catalogue/suppliers/s-1');
+    cleanup();
+    show(<SupplierPage supplierId="s-1" />, (client) => {
+      client.setQueryData(['retail', 'suppliers', 'one', 's-1'], { id: 's-1', name: 'Test Supplier 01', active: true, version: 1 });
+      client.setQueryData(['retail', 'suppliers', 'one', 's-1', 'deliveries'], { pages: [{ items: [] }], pageParams: [''] });
+      client.setQueryData(['retail', 'supplier-payables'], { totals: { owed_minor: 9000 }, suppliers: [{ supplier_id: 's-1', supplier_name: 'Test Supplier 01', owed_minor: 9000 }] });
+    });
+    expect(document.querySelector('.key-figure')?.textContent).toMatch(/^You owe them.*UGX 9,000$/);
+    expect(href('Pay Test Supplier 01')).toBe('/staff/retail/supplier-payments/new?supplier=s-1');
   });
 });
 

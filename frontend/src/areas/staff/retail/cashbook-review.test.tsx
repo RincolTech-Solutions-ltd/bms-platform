@@ -113,16 +113,17 @@ describe('no Void on an imported record (review C5)', () => {
     { id: 'old', branch_id: branch, business_date: today, voided: false, historical: true },
   ];
 
-  it('draws Void on the live row only in a record list', () => {
-    const out = page('admin', <RecordsByShop list="expenses" rows={rows} empty="none" what="record" renderRow={(r) => <span>{r.id}</span>} voidWith={() => Promise.resolve()} />);
-    expect((out.match(/>Void</g) ?? []).length).toBe(1);
+  it('draws no Void on a record list (issue #1513): it is inside the record', () => {
+    const out = page('admin', <RecordsByShop list="expenses" rows={rows} empty="none" what="record" renderRow={(r) => <li key={r.id}>{r.id}</li>} />);
+    expect(out).toContain('live');
+    expect(out).not.toContain('Void');
   });
 
   it('draws no Void on an imported advance or its imported repayment', () => {
     const advance: Advance = { id: 'a1', advance_no: 'RA00000001', branch_id: branch, business_date: today, party_name: 'Test Owner 01', principal_minor: 5000, repaid_minor: 1000, balance_minor: 4000, voided: false, historical: true,
       repayments: [{ id: 'r1', advance_id: 'a1', amount_minor: 1000, method: 'cash', paid_on: today, voided: false, historical: true }] };
     const out = pageAs(sessionOf('admin'), <AdvanceDetailView advance={advance} />);
-    expect(out).not.toContain('>Void<');
+    expect(out).not.toContain('Void this');
     expect(out).toContain('Imported');
   });
 });

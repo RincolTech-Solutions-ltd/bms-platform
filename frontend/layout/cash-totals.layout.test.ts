@@ -21,9 +21,9 @@ const WIDTH = 412;
 describe('cash book totals at 412px (#816)', () => {
   it('keeps every group header, its total and its words inside the phone', async () => {
     const page = await browser.newPage({ viewport: { width: WIDTH, height: 915 }, hasTouch: true, isMobile: true });
-    // The cash book opens on its newest month (issues #816, #1139), so the breadcrumb is what draws first, over that
+    // Its levels (Group by, issue #1513) open on the newest month (issues #816, #1139), so the breadcrumb is what draws first, over that
     // month's days.
-    await openLayout(page, 'layout/cash-totals.html', page.locator('.rt-group-trail').first());
+    await openLayout(page, 'layout/cash-totals.html?by=levels', page.locator('.rt-group-trail').first());
 
     // Issue #1062: every row of a level is the catalogue's ListRow inside the level's own list.
     const readHeads = () => page.evaluate(() =>
@@ -92,7 +92,7 @@ describe('cash book totals at 412px (#816)', () => {
 
     // Shop A, down through its year and month to its days (issue #1139; the first real row reaches each), then the newest
     // day, which opens straight onto its records: the large total is on the rows on the way, the long category name on the
-    // record cards at the end. The first row that is not All, which a single year has none of (issue #1410).
+    // record's row at the end. The first row that is not All, which a single year has none of (issue #1410).
     await open(page.locator('.rt-drill-list .list-row', { hasText: 'Test Branch A' }));
     await visit();
     await open(page.locator('.rt-drill-list > li > .list-row').filter({ hasNotText: /^All/ }).first());
@@ -104,9 +104,10 @@ describe('cash book totals at 412px (#816)', () => {
     await visit();
     await open(page.locator('.rt-drill-list > li > .list-row').filter({ hasNotText: /^All/ }).first());
     await visit();
-    const card = page.locator('.rt-card', { hasText: 'Test transport, fuel and delivery costs' });
-    expect(await card.count(), 'the long category on the day\'s record card').toBe(1);
-    expect((await card.boundingBox())?.width ?? WIDTH + 1, 'the card inside the phone').toBeLessThanOrEqual(WIDTH);
+    const record = page.locator('main .list-row', { hasText: 'Test item 01' });
+    expect(await record.count(), 'the day\'s record is one row').toBe(1);
+    const box = await record.boundingBox();
+    expect((box?.x ?? WIDTH) + (box?.width ?? 1), 'the row inside the phone').toBeLessThanOrEqual(WIDTH);
 
     expect(heads.length).toBeGreaterThanOrEqual(4);
     expect(totals.length).toBeGreaterThanOrEqual(3);

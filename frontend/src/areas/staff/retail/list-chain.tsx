@@ -100,12 +100,15 @@ export function ViewSwitch({ view, onChange }: { view: ListView; onChange: (view
  * (the flat list has none). `label` names the button and the sheet for what they hold (review of #1162: Past purchases' holds
  * the view and which purchases too, so it is Show and group).
  */
-export function ListGroupBy<L extends string>({ chain: whole, order, usual: usualOrder = order, names, onChange: change, hidden = [], before, levels = true, label = 'Group by' }: {
+export function ListGroupBy<L extends string>({ chain: whole, order, usual: usualOrder = order, names, onChange: change, hidden = [], before, levels = true, label = 'Group by', first }: {
   chain: L[]; order: readonly L[]; usual?: readonly L[]; names: Record<L, string>; onChange: (next: L[]) => void; hidden?: readonly L[];
   before?: ReactNode; levels?: boolean; label?: string;
+  /** The list's own way of listing, the first choice (Day by day, issue #1513): one tap chooses, on a laptop too. */
+  first?: { label: string; on: boolean; onPick: () => void };
 }) {
   const [open, setOpen] = useState(false);
   const phone = useIsPhone();
+  const oneTap = phone || first !== undefined;
   const chain = whole.filter((l) => !hidden.includes(l));
   const onChange = (next: L[]) => {
     const merged = [...next];
@@ -144,17 +147,17 @@ export function ListGroupBy<L extends string>({ chain: whole, order, usual: usua
       <ReportTool>
         <button
           type="button" className="btn-ghost report-tool" data-tour="list-group-by" aria-haspopup="dialog"
-          aria-label={levels ? `${label}: ${now}` : label} title={label} onClick={() => setOpen(true)}
+          aria-label={first?.on ? `${label}: ${first.label}` : levels ? `${label}: ${now}` : label} title={label} onClick={() => setOpen(true)}
         >
           {icons.groupBy}
         </button>
       </ReportTool>
-      <Sheet open={open} onClose={() => setOpen(false)} title={label} actions={phone ? undefined : <button type="button" className="btn-primary" onClick={() => setOpen(false)}>Done</button>}>
+      <Sheet open={open} onClose={() => setOpen(false)} title={label} actions={oneTap ? undefined : <button type="button" className="btn-primary" onClick={() => setOpen(false)}>Done</button>}>
         {before}
-        {levels && phone && (
-          <GroupPick chain={chain} levels={order.filter((l) => !hidden.includes(l))} usual={usualOrder.filter((l) => !hidden.includes(l))} names={names} onPick={(next) => { setOpen(false); onChange(next); }}>{full}</GroupPick>
+        {levels && oneTap && (
+          <GroupPick chain={chain} levels={order.filter((l) => !hidden.includes(l))} usual={usualOrder.filter((l) => !hidden.includes(l))} names={names} onPick={(next) => { setOpen(false); onChange(next); }} first={first && { ...first, onPick: () => { setOpen(false); first.onPick(); } }}>{full}</GroupPick>
         )}
-        {levels && !phone && (
+        {levels && !oneTap && (
           <div className="rt-groupby">{full}</div>
         )}
       </Sheet>

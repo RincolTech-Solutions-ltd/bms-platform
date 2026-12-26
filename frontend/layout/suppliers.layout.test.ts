@@ -27,7 +27,7 @@ describe('suppliers at 412px (#820)', () => {
     const targets = [
       page.getByLabel('Search by name, phone or type'),
       page.getByRole('button', { name: 'Add a supplier' }),
-      page.getByRole('link', { name: `Open ${name}` }),
+      page.getByTestId('list').getByRole('link', { name: new RegExp(`^${name}`) }),
       page2.getByRole('link', { name: `Call ${name}` }),
       page2.getByRole('link', { name: `Text ${name}` }),
       page2.getByRole('link', { name: `WhatsApp ${name}` }),
@@ -47,8 +47,8 @@ describe('suppliers at 412px (#820)', () => {
       // docs/ui-rules.md rule 12: every tap target is at least 48px high.
       expect(box!.height, what).toBeGreaterThanOrEqual(48);
     }
-    // Rule 12: Email and Website, and Edit and Switch off, stand at least 8px apart, side by side or stacked.
-    for (const [a, b] of [[6, 7], [8, 9]] as const) {
+    // Rule 12: Email and Website stand at least 8px apart, side by side or stacked. Edit and Switch off are rows of one list (#1513).
+    for (const [a, b] of [[6, 7]] as const) {
       const [x, y] = [await targets[a]!.boundingBox(), await targets[b]!.boundingBox()];
       const apart = Math.max(y!.x - (x!.x + x!.width), y!.y - (x!.y + x!.height));
       expect(apart).toBeGreaterThanOrEqual(8);
