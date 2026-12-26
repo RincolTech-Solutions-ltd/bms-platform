@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import {
   SmsError,
   sms,
@@ -68,9 +68,9 @@ const REASONS: Record<string, string | undefined> = {
   channel_off: 'SMS is switched off on this system, so nothing was sent.',
   live_mode_preview_only:
     'This system sends real messages, so test messages are not sent from here. The preview above is the test.',
-  operator_sms_off: 'BMS has switched SMS off, so nothing was sent.',
+  operator_sms_off: 'Rincol Tech has switched SMS off, so nothing was sent.',
   tenant_sms_off: 'SMS is switched off for your business, so nothing was sent.',
-  blocked_optout: 'That number is on the opt-out list, so nothing was sent.',
+  blocked_optout: 'That number is on the list of numbers that get no texts, so nothing was sent.',
   cap_reached: 'A daily or monthly limit has been reached, so nothing was sent.',
 };
 
@@ -96,16 +96,17 @@ function useDebounced<T>(value: T, ms: number): T {
 }
 
 function Placeholders({ list, disabled, onInsert }: { list: SmsPlaceholder[]; disabled: boolean; onInsert: (name: string) => void }) {
+  const id = useId();
   return (
     <div className="stack">
       <p className="field-hint">Tap one to put it in your words. It is filled in for each message:</p>
       <ul className="set-list stack sms-parts" aria-label="What is filled in">
         {list.map((p) => (
           <li key={p.name} className="cluster">
-            <button type="button" className="btn-ghost btn-sm" disabled={disabled} onClick={() => onInsert(p.name)}>
+            <button type="button" className="btn-ghost btn-sm" disabled={disabled} aria-describedby={`${id}-${p.name}`} onClick={() => onInsert(p.name)}>
               {p.description}
             </button>
-            <span className="hint">For example {p.sample}</span>
+            <span className="hint" id={`${id}-${p.name}`}>{`Goes in as {${p.name}}. For example ${p.sample}`}</span>
           </li>
         ))}
       </ul>
@@ -155,19 +156,20 @@ export function TemplateEditor({ template, canManage, onNotice, tour = false }: 
   const area = useRef<HTMLTextAreaElement>(null);
   const settled = useDebounced(text, SEARCH_DELAY_MS);
   const version = template.override?.version ?? 0;
-  // Once changed, it goes on asking, so putting the old words back shows their preview again.
-  const [typed, setTyped] = useState(false);
+  const dirty = text !== saved;
 
   const preview = useQuery({
     queryKey: ['sms', 'preview', template.event_key, settled],
     queryFn: ({ signal }) => sms.previewTemplate(template.event_key, settled, signal),
     placeholderData: keepPreviousData,
-    enabled: canManage && typed,
+    // The saved words were measured with the list, so nothing is asked for a message nobody has changed (issue #1515).
+    enabled: canManage && settled !== saved,
     retry: false,
   });
-  // The saved wording was measured with the list, so nothing is asked for a message nobody has changed (issue #1515).
-  const shown = typed && preview.data ? preview.data : { text: template.sample_text, measure: template.measure, note: template.note };
-  const previewError = preview.error instanceof SmsError ? (preview.error.fields.text ?? preview.error.message) : null;
+  const failed = dirty && preview.isError;
+  // A preview that failed shows nothing: the saved message and its cost are not those of the new words.
+  const shown = failed ? null : (dirty && preview.data) || { text: template.sample_text, measure: template.measure, note: template.note };
+  const previewError = failed && preview.error instanceof SmsError ? (preview.error.fields.text ?? preview.error.message) : null;
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['sms', 'templates'] });
   const save = useMutation({
@@ -183,14 +185,12 @@ export function TemplateEditor({ template, canManage, onNotice, tour = false }: 
     meta: { success: `Usual wording of ${template.title ?? 'the message'} restored` },
   });
   const saveError = save.error instanceof SmsError ? save.error : null;
-  const dirty = text !== saved;
   useUnsavedWork(dirty);
   const insert = (name: string) => {
     const el = area.current;
     const token = `{${name}}`;
     const start = el?.selectionStart ?? text.length;
     const end = el?.selectionEnd ?? start;
-    setTyped(true);
     setText(text.slice(0, start) + token + text.slice(end));
     queueMicrotask(() => {
       el?.focus();
@@ -199,20 +199,19 @@ export function TemplateEditor({ template, canManage, onNotice, tour = false }: 
   };
 
   return (
-    <FoldedRow label={template.title} value={dirty ? 'Not saved yet' : template.override ? 'Your own words' : 'Usual words'} forced={saveError !== null || previewError !== null}>
+    <FoldedRow label={template.title} value={dirty ? 'Not saved yet' : template.override ? 'Your own words' : 'Usual words'} forced={saveError !== null || failed} tour={tour ? 'sms-wording-message' : undefined}>
     <div className="stack">
       <label htmlFor={`sms-text-${template.event_key}`}>Message</label>
       <textarea
         id={`sms-text-${template.event_key}`}
         ref={area}
-        data-tour={tour ? 'sms-wording-message' : undefined}
         rows={4}
         value={text}
         maxLength={template.max_chars}
         readOnly={!canManage}
         aria-describedby={`sms-text-${template.event_key}-hint`}
         aria-invalid={previewError !== null}
-        onChange={(e) => { setTyped(true); setText(e.target.value); save.reset(); }}
+        onChange={(e) => { setText(e.target.value); save.reset(); }}
       />
       <p id={`sms-text-${template.event_key}-hint`} className="field-hint">
         {text.length} of {template.max_chars} characters. At most {template.max_worst_case_segments} text messages even with long names.
@@ -220,6 +219,12 @@ export function TemplateEditor({ template, canManage, onNotice, tour = false }: 
       {previewError && <p role="alert" className="field-error">{previewError}</p>}
       {canManage && <Placeholders list={template.placeholders} disabled={false} onInsert={insert} />}
 
+      {failed && previewError === null && (
+        <div role="alert" className="alert alert-warning stack">
+          <p>The preview of your new words could not be made. Check the internet and try again.</p>
+          <BusyButton type="button" className="btn-sm" busy={preview.isFetching} onClick={() => void preview.refetch()}>Try again</BusyButton>
+        </div>
+      )}
       {shown && (
         <div className="stack" aria-label="Preview" data-testid={`sms-preview-${template.event_key}`}>
           <h3>Preview</h3>
@@ -234,7 +239,7 @@ export function TemplateEditor({ template, canManage, onNotice, tour = false }: 
       {revert.error instanceof Error && <p role="alert" className="field-error">{revert.error.message}</p>}
       {canManage && (
         <p className="cluster">
-          <BusyButton type="button" className="rt-primary" data-tour={tour ? 'sms-wording-save' : undefined} busy={save.isPending} disabled={!dirty || previewError !== null} onClick={() => save.mutate()}>
+          <BusyButton type="button" className="rt-primary" busy={save.isPending} disabled={!dirty || previewError !== null} onClick={() => save.mutate()}>
             Save my words
           </BusyButton>
           {dirty && (

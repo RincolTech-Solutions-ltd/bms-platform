@@ -22,6 +22,7 @@ import {
   problemsOf,
   type Draft,
 } from './state';
+import { BesideSave } from '../../../app/ui/edit-form';
 import { useUnsavedWork } from '../../../app/unsaved-work';
 import { DataPicker } from '../../../app/ui/DataPicker';
 import { NoAccess } from '../../../app/ui/EmptyState';
@@ -150,6 +151,10 @@ function Editor({ saved, canManage, lender, notice, setNotice }: { saved: SmsSet
     },
   });
   const failure = failureOf(save.error);
+  // A failed switch is told in its card, a failed Save above its button. Someone else's change has a notice of its own.
+  const switching = save.variables?.enabled !== undefined;
+  const conflict = save.error instanceof SmsError && save.error.code === 'version_conflict';
+  const unsaved = save.isError && !switching && !conflict ? (failure.message ?? 'Not saved. Look at what is marked above.') : null;
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => {
     setNotice(null);
     save.reset();
@@ -173,10 +178,11 @@ function Editor({ saved, canManage, lender, notice, setNotice }: { saved: SmsSet
         saved={saved}
         canManage={canManage}
         busy={save.isPending}
-        error={failure.fields.acknowledged_text_version ? failure.fields.acknowledged_text_version : failure.message}
+        error={switching ? (failure.fields.acknowledged_text_version ?? failure.message) : null}
         onChange={(c) => { setNotice(null); save.mutate(c); }}
       />
-      {notice && <p role={notice.kind === 'warning' ? 'alert' : 'status'} className={notice.kind === 'warning' ? 'alert alert-warning' : 'alert alert-success'}>{notice.text}</p>}
+      {/* Brought into view: the button that was pressed may be far below it. */}
+      {notice && (notice.kind === 'warning' ? <BesideSave><p>{notice.text}</p></BesideSave> : <p role="status" className="alert alert-success">{notice.text}</p>)}
 
       <form
         aria-label="SMS settings"
@@ -213,7 +219,7 @@ function Editor({ saved, canManage, lender, notice, setNotice }: { saved: SmsSet
         </section>
 
         <FoldedRows label="Hours and limits">
-        <FoldedRow label="Sending hours" value={`${draft.windowStart} to ${draft.windowEnd}`} forced={Boolean(windowError)} tour="sms-window">
+        <FoldedRow label="Sending hours" value={draft.windowStart !== saved.window_start || draft.windowEnd !== saved.window_end ? 'Not saved yet' : `${saved.window_start} to ${saved.window_end}`} forced={Boolean(windowError)} tour="sms-window">
         <div className="stack">
           <p id="sms-window-hint" className="field-hint">
             Reminders are sent only between these hours, {saved.window_zone} time. Choose from {saved.window_earliest} to{' '}
@@ -229,7 +235,7 @@ function Editor({ saved, canManage, lender, notice, setNotice }: { saved: SmsSet
         </div>
         </FoldedRow>
 
-        <FoldedRow label="Limits" value={`${count(saved.effective_daily_cap)} a day, ${count(saved.effective_monthly_cap)} a month`} forced={Boolean(dailyError ?? monthlyError) || zero} tour="sms-limits">
+        <FoldedRow label="Limits" value={draft.dailyCap !== draftOf(saved).dailyCap || draft.monthlyCap !== draftOf(saved).monthlyCap ? 'Not saved yet' : `${count(saved.effective_daily_cap)} a day, ${count(saved.effective_monthly_cap)} a month`} forced={Boolean(dailyError ?? monthlyError) || zero} tour="sms-limits">
         <div className="stack">
           <p className="field-hint">
             The most your business can send is {count(saved.daily_ceiling)} a day and {count(saved.monthly_ceiling)} a month. You can set less, not more. Leave a box
@@ -264,6 +270,7 @@ function Editor({ saved, canManage, lender, notice, setNotice }: { saved: SmsSet
           </p>
         </section>}
 
+        {unsaved && <BesideSave key={save.submittedAt}><p>{unsaved}</p></BesideSave>}
         {canManage && typed && (
           <ActionBar>
             <button type="button" /* busy-exempt: cancel waits for the request */ className="btn-ghost" disabled={save.isPending} onClick={() => { save.reset(); setDraft(draftOf(saved)); }}>

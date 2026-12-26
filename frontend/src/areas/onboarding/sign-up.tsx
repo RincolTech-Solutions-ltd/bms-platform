@@ -1,5 +1,5 @@
 import { createLazyRoute } from '@tanstack/react-router';
-import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useState } from 'react';
 import { applyForAccount, checkShortName, OnboardingError, shortLinkHost } from '../../api/onboarding';
 import { type ShortNameCheck, ShortNameField, shortNameFrom } from './short-name';
 import { BusyButton } from '../../app/ui/BusyButton';
@@ -51,12 +51,16 @@ function Field({ id, label, problem, children }: { id: string; label: string; pr
   );
 }
 
-/** The boxes most people leave empty. Once open it stays open, so clearing a box never shuts it under the person's hands. */
-function Folded({ need, children }: { need: boolean; children: React.ReactNode }) {
-  const opened = useRef(need);
-  opened.current ||= need;
+/** The boxes most people leave empty. The person folds them as they like; each refusal of what is in one of them opens them again. */
+function Folded({ filled, problems, children }: { filled: boolean; problems: Problems; children: React.ReactNode }) {
+  const refused = Boolean(problems.referral_code || problems.agent_code || problems.message);
+  const [open, setOpen] = useState(filled || refused);
+  // `problems` is a new object at every Send, so the same refusal twice opens it twice.
+  useEffect(() => {
+    if (refused) setOpen(true);
+  }, [problems, refused]);
   return (
-    <details open={opened.current}>
+    <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>A code or a message for us (optional)</summary>
       <div className="form-stack">{children}</div>
     </details>
@@ -215,7 +219,7 @@ export function SignUpView({ form, problems, busy, error, done, onChange, onSubm
           ))}
         </fieldset>
         {/* What most people leave empty waits under one line (issue #1515); open when a link filled the code in, or when a box needs a look. */}
-        <Folded need={Boolean(form.referral_code || problems.referral_code || problems.agent_code || problems.message)}>
+        <Folded filled={form.referral_code !== ''} problems={problems}>
           <Field id="referral_code" label="Referred by (optional)" problem={problems.referral_code}>
             <input
               id="referral_code"

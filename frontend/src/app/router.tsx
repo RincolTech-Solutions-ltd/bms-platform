@@ -377,7 +377,7 @@ const smsSettingsRoute = createRoute({ getParentRoute: () => staffSmsRoute, path
 const smsWordingRoute = createRoute({ getParentRoute: () => staffSmsRoute, path: '/wording', staticData: { crumb: 'Wording' } }).lazy(() =>
   screenFile(import('../areas/staff/sms/wording')).then((m) => m.Route),
 );
-const smsOptOutsRoute = createRoute({ getParentRoute: () => staffSmsRoute, path: '/opt-outs', staticData: { crumb: 'Opt-outs' } }).lazy(() =>
+const smsOptOutsRoute = createRoute({ getParentRoute: () => staffSmsRoute, path: '/opt-outs', staticData: { crumb: 'No texts to' } }).lazy(() =>
   screenFile(import('../areas/staff/sms/opt-outs')).then((m) => m.Route),
 );
 const lendingLoanRoute = createRoute({ getParentRoute: () => staffLendingRoute, path: '/loans/$loanId', staticData: { crumb: 'Loan' } }).lazy(() =>

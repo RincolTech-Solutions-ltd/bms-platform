@@ -6,7 +6,7 @@ import { BRANDING_QUERY, appTitle, brandOf, useShellBrand } from '../../app/bran
 import { checkColour, colourMessage, suggestColour } from '../../app/contrast';
 import { PageFrame, PageTitle } from '../../app/ui/PageFrame';
 import { BusyButton } from '../../app/ui/BusyButton';
-import { ChangedByOther, ChangedMeanwhile, inWords, useEditForm } from '../../app/ui/edit-form';
+import { BesideSave, ChangedByOther, ChangedMeanwhile, inWords, useEditForm } from '../../app/ui/edit-form';
 import { AboutApp } from '../../app/about';
 import { ActionBar } from '../../app/ui/ActionBar';
 import { FoldedRow, FoldedRows } from '../../app/ui/FoldedRow';
@@ -92,6 +92,10 @@ interface BusinessFields { name: string; footer: string; colour: string }
 /** What the form of the business shows of the settings. */
 const fieldsOf = (s: TenantSettings | undefined): BusinessFields => ({ name: s?.display_name ?? '', footer: s?.receipt_footer ?? '', colour: s?.theme_primary ?? '' });
 
+/** Where something can go wrong on this page. */
+type Place = 'checklist' | 'logo' | 'save' | 'reports' | 'savings' | 'reasons' | 'go-live' | 'year-end';
+const UNSAVED = 'Not saved yet';
+
 export function Setup() {
   const { me } = useStaff();
   const queryClient = useQueryClient();
@@ -116,7 +120,10 @@ export function Setup() {
   const edit = useEditForm<TenantSettings>();
   const [typed, setTyped] = useState<Partial<BusinessFields>>({});
   const [suggested, setSuggested] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
+  // What went wrong, told where it was pressed: in the row or the card of a switch, a date or the logo, and above Save for what is typed.
+  const [failed, setFailed] = useState<{ at: Place; words: string } | null>(null);
+  // Each refused Save brings its words into view again, however far the person has gone from the fields.
+  const [refusals, setRefusals] = useState(0);
   const [busy, setBusy] = useState(false);
   const [goLive, setGoLiveTyped] = useState<string | null>(null);
   // A saved logo or colour changes the installed app's icon (ADR-066), so the admin is told how it reaches a phone (issue #453).
@@ -171,34 +178,39 @@ export function Setup() {
     }
   }
 
-  async function run(action: () => Promise<string | null>) {
+  async function run(at: Place, action: () => Promise<string | null>) {
     setBusy(true);
-    setMessage(null);
+    setFailed(null);
     try {
       const done = await action();
       if (done) sayDone(done);
     } catch (error) {
+      if (at === 'save') setRefusals((n) => n + 1);
       if (error instanceof ChangedByOther) {
-        // The notice over the form says it. With the newest settings read, the form starts again from them.
-        if (error.now) setTyped({});
+        // The notice above Save says it. With the newest settings read, the form starts again from them.
+        if (error.now) {
+          setTyped({});
+          setSuggested(false);
+        }
         await queryClient.invalidateQueries({ queryKey: ['settings'] });
         return;
       }
-      setMessage(error instanceof Error ? error.message : (problemOf(error).detail ?? 'Something went wrong. Try again.'));
+      setFailed({ at, words: error instanceof Error ? error.message : (problemOf(error).detail ?? 'Something went wrong. Try again.') });
     } finally {
       setBusy(false);
     }
   }
 
   function save() {
-    void run(async () => {
+    void run('save', async () => {
       const was = fieldsOf(edit.from ?? current);
       const body: Record<string, string> = {};
       if (name.trim() !== was.name) body.display_name = name.trim();
       if (footer !== was.footer) body.receipt_footer = footer;
       if (colour.toUpperCase() !== was.colour) body.theme_primary = colour;
       if (Object.keys(body).length === 0) {
-        if (!edit.nothingToSave()) setMessage('Nothing to save.');
+        setRefusals((n) => n + 1);
+        if (!edit.nothingToSave()) setFailed({ at: 'save', words: 'Nothing to save.' });
         return null;
       }
       await edit.save({
@@ -224,6 +236,7 @@ export function Setup() {
       }
       edit.close();
       setTyped({});
+      setSuggested(false);
       return colour === '' ? 'Saved, usual colour used' : 'Settings saved';
     });
   }
@@ -232,7 +245,7 @@ export function Setup() {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
-    void run(async () => {
+    void run('logo', async () => {
       const { error } = await api.PUT('/api/v1/settings/logo', {
         body: { file } as unknown as { file: string },
         bodySerializer: (body) => {
@@ -248,14 +261,13 @@ export function Setup() {
       if (found) {
         setColour(found);
         setSuggested(true);
-        setMessage('A theme colour was suggested from the logo: check the preview, then save.');
       }
       return 'Logo saved';
     });
   }
 
   function removeLogo() {
-    void run(async () => {
+    void run('logo', async () => {
       const { error } = await api.DELETE('/api/v1/settings/logo');
       if (error) throw new Error(problemOf(error).detail ?? 'Could not remove the logo.');
       await refreshIcon();
@@ -265,7 +277,7 @@ export function Setup() {
   }
 
   function setReports(on: boolean) {
-    void run(async () => {
+    void run('reports', async () => {
       const { error } = await api.PATCH('/api/v1/settings', {
         params: { header: { 'If-Match': `"${current.version}"` } },
         body: { reports_enabled: on },
@@ -280,7 +292,7 @@ export function Setup() {
   // Issue #768, ADR-115: off by default; when on, salespeople see and may change the daily savings amount. Only the Owner sees the
   // switch (the server answers owner_only for anyone else).
   function setSalespeopleSavings(on: boolean) {
-    void run(async () => {
+    void run('savings', async () => {
       const { error } = await api.PATCH('/api/v1/settings', {
         params: { header: { 'If-Match': `"${current.version}"` } },
         body: { salespeople_see_savings_amount: on },
@@ -295,7 +307,7 @@ export function Setup() {
   // app keeps a fixed reason. Only the Owner sees the switch (the server answers owner_only for anyone else). /me carries it, so
   // it is read again for the screens to follow at once.
   function setChangeReasons(on: boolean) {
-    void run(async () => {
+    void run('reasons', async () => {
       const { error } = await api.PATCH('/api/v1/settings', {
         params: { header: { 'If-Match': `"${current.version}"` } },
         body: { require_change_reasons: on },
@@ -309,7 +321,7 @@ export function Setup() {
 
   // ADR-071: the day the app became the register; only the Owner moves it (the server answers owner_only for anyone else).
   function setGoLive(date: string) {
-    void run(async () => {
+    void run('go-live', async () => {
       const { error } = await api.PATCH('/api/v1/settings', {
         params: { header: { 'If-Match': `"${current.version}"` } },
         body: { go_live_date: date },
@@ -326,7 +338,7 @@ export function Setup() {
   // ADR-090 (owner decision D46): the month the financial year ends in; a closed business's money records are kept from its end.
   // Only the Owner changes it (the server answers owner_only for anyone else).
   function setYearEnd(month: number) {
-    void run(async () => {
+    void run('year-end', async () => {
       const { error } = await api.PATCH('/api/v1/settings', {
         params: { header: { 'If-Match': `"${current.version}"` } },
         body: { financial_year_end_month: month },
@@ -341,7 +353,7 @@ export function Setup() {
   }
 
   function dismiss() {
-    void run(async () => {
+    void run('checklist', async () => {
       const { error } = await api.PATCH('/api/v1/settings', {
         params: { header: { 'If-Match': `"${current.version}"` } },
         body: { setup_dismissed: true },
@@ -352,6 +364,8 @@ export function Setup() {
     });
   }
 
+  const was = fieldsOf(edit.from ?? current);
+  const told = (at: Place) => failed?.at === at && <p role="alert" className="field-error">{failed.words}</p>;
   const lender = (me.modules ?? ['lending']).includes('lending');
   const done = brandDone(current);
   const items: { label: string; done: boolean | null }[] = [
@@ -381,20 +395,20 @@ export function Setup() {
           <BusyButton busy={busy} onClick={dismiss}>
             Dismiss the checklist
           </BusyButton>
+          {told('checklist')}
         </section>
       )}
 
       <h2>Business</h2>
-      <ChangedMeanwhile name="the business settings" refused={edit.refused} />
       <FoldedRows label="Business">
-        <FoldedRow label="Business name" value={name || 'Not set'} tour="setup-name">
+        <FoldedRow label="Business name" value={name !== was.name ? UNSAVED : name || 'Not set'} tour="setup-name">
           <label>
             Business name
             <input value={name} maxLength={100} aria-describedby="name-hint" onChange={(e) => setName(e.target.value)} style={{ display: 'block', width: '100%' }} />
           </label>
           <span id="name-hint" style={HINT}>The name your staff and customers see on the app, receipts and text messages.</span>
         </FoldedRow>
-        <FoldedRow label="Logo" value={current.logo_document_id ? 'Added' : 'None yet'} tour="setup-logo">
+        <FoldedRow label="Logo" value={current.logo_document_id ? 'Added' : 'None yet'} forced={failed?.at === 'logo'} tour="setup-logo">
           {current.logo_document_id && brand.logoSrc ? (
             <p>
               <img src={brand.logoSrc} alt={`Current logo of ${name || 'the business'}`} style={{ maxHeight: 96 }} />
@@ -411,9 +425,9 @@ export function Setup() {
               Remove the logo
             </BusyButton>
           )}
-          {iconSaved && current.logo_document_id && <NewIconNote name={appTitle(brand)} />}
+          {told('logo')}
         </FoldedRow>
-        <FoldedRow label="Theme colour" value={colour === '' ? 'Usual colour' : 'Your own colour'} forced={colourProblem !== null} tour="setup-colour">
+        <FoldedRow label="Theme colour" value={colour !== was.colour ? UNSAVED : colour === '' ? 'Usual colour' : 'Your own colour'} forced={colourProblem !== null || suggested} tour="setup-colour">
           <p id="colour-hint" style={HINT}>
             The colour of the app's top bar and buttons. The app picks white or dark text for it; colours where neither is readable are refused.
           </p>
@@ -437,7 +451,7 @@ export function Setup() {
               Use the usual colour
             </button>
           )}
-          {suggested && <p role="status">Suggested from your logo.</p>}
+          {suggested && <p role="status">Suggested from your logo. Look at the preview, then tap Save.</p>}
           {colourProblem && <p id="colour-problem" role="alert">{colourProblem}</p>}
           {check.ok && (
             <p>
@@ -445,7 +459,7 @@ export function Setup() {
             </p>
           )}
         </FoldedRow>
-        <FoldedRow label="Receipt footer" value={footer.trim() === '' ? 'None yet' : 'Written'}>
+        <FoldedRow label="Receipt footer" value={footer !== was.footer ? UNSAVED : footer.trim() === '' ? 'None yet' : 'Written'}>
           <label>
             Receipt footer
             <textarea
@@ -469,7 +483,8 @@ export function Setup() {
           )}
         </FoldedRow>
       </FoldedRows>
-      {message && <p role="status">{message}</p>}
+      {/* Outside the rows: it also comes after a colour is saved, with the Logo row closed (issue #453). */}
+      {iconSaved && current.logo_document_id && <NewIconNote name={appTitle(brand)} />}
 
       <div className="set-column">
         <ShortLinkCard />
@@ -479,12 +494,14 @@ export function Setup() {
           <ul className="set-list">
             <li id="reports">
               <SettingRow title="Let staff run reports" checked={current.reports_enabled === true} disabled={busy} aria-describedby="reports-hint" onChange={(e) => setReports(e.target.checked)} />
+              {told('reports')}
               <div id="reports-hint"><Hint>Made in the background and kept for 30 days: {reportsWording(me.modules)}.</Hint></div>
             </li>
             {hasRetail(me.modules) && me.is_owner === true && (
               <li>
                 <SettingRow title="Salespeople can see and change the savings amount" checked={current.salespeople_see_savings_amount === true} disabled={busy}
                   aria-describedby="salespeople-savings-hint" onChange={(e) => setSalespeopleSavings(e.target.checked)} />
+                {told('savings')}
                 <div id="salespeople-savings-hint">
                   <Hint full>A salesperson who sees the savings amount can work out the day&apos;s profit from it.</Hint>
                   <Hint>
@@ -498,6 +515,7 @@ export function Setup() {
               <li id="change-reasons">
                 <SettingRow title="Ask for a reason when something changes" checked={current.require_change_reasons === true} disabled={busy}
                   aria-describedby="change-reasons-hint" onChange={(e) => setChangeReasons(e.target.checked)} />
+                {told('reasons')}
                 <div id="change-reasons-hint">
                   <Hint>
                     Who did it and when is always kept. On, staff type why when they sell at another price, change a price, edit or delete a
@@ -521,9 +539,10 @@ export function Setup() {
           <h2>Dates</h2>
           <FoldedRows label="Dates">
             {lender && (
-              <FoldedRow label="Go-live date" value={current.go_live_date ? showDate(current.go_live_date) : 'Not set'}>
+              <FoldedRow label="Go-live date" value={current.go_live_date ? showDate(current.go_live_date) : 'Not set'} forced={failed?.at === 'go-live'}>
                   <DateField id="go-live-date" label="The day the app became your register (only the Owner of the business changes it)" disabled={busy} value={goLive ?? current.go_live_date ?? ''} onChange={setGoLiveTyped}
                     onBlur={(e) => { if (e.target.value && e.target.value !== current.go_live_date) setGoLive(e.target.value); }} />
+                {told('go-live')}
                   <Hint full>
                     Loans given out before this day can be brought in from your paper register with their real dates. Until it is set, the day an
                     administrator first signed in counts.
@@ -531,7 +550,7 @@ export function Setup() {
               </FoldedRow>
             )}
             {permissions.includes('core.settings.manage') && (
-              <FoldedRow label="End of the financial year" value={MONTHS[(current.financial_year_end_month ?? 6) - 1]}>
+              <FoldedRow label="End of the financial year" value={MONTHS[(current.financial_year_end_month ?? 6) - 1]} forced={failed?.at === 'year-end'}>
                   <label htmlFor="year-end">The month your financial year ends in</label>
                   <select
                     id="year-end"
@@ -545,6 +564,7 @@ export function Setup() {
                       </option>
                     ))}
                   </select>
+                {told('year-end')}
                   <Hint full>
                     June unless you change it, the end of the Uganda tax year. If the business is ever closed, its money records are kept for five
                     years after the end of that financial year. Only the owner of the business changes it.
@@ -556,9 +576,11 @@ export function Setup() {
       )}
 
       {/* Only what is typed waits for Save; a switch, the logo and a date save at once (issue #1515). */}
+      {edit.from && <ChangedMeanwhile key={`changed-${refusals}`} name="the business settings" refused={edit.refused} beside leave="Undo" />}
+      {failed?.at === 'save' && <BesideSave key={`failed-${refusals}`}><p>{failed.words}</p></BesideSave>}
       {edit.from && (
         <ActionBar>
-          <button type="button" /* busy-exempt: only puts the form back */ disabled={busy} onClick={() => { edit.close(); setTyped({}); setSuggested(false); setMessage(null); }}>
+          <button type="button" /* busy-exempt: only puts the form back */ disabled={busy} onClick={() => { edit.close(); setTyped({}); setSuggested(false); setFailed(null); }}>
             Undo
           </button>
           <BusyButton className="btn-primary" busy={busy} disabled={colour !== '' && !check.ok} onClick={save} data-tour="setup-save">

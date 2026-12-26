@@ -899,15 +899,15 @@ export const smsWordingPage: Tour = {
       needs: [TEMPLATES_MANAGE],
       optional: true,
       title: 'Write your own words',
-      body: 'Type the message. Tap a detail such as the amount to add it. It is filled in for each person.',
+      body: 'Tap the row, then type the message. Tap a detail such as the amount to add it. It is filled in for each person.',
     },
     {
       id: 'save',
-      target: 'sms-wording-save',
+      target: 'sms-wording-message',
       needs: [TEMPLATES_MANAGE],
       optional: true,
       title: 'Save',
-      body: 'Tap Save my words. A preview shows the message with made up figures and how many texts it uses.',
+      body: 'Tap the row. Under your words a preview shows the message with made up figures and how many texts it uses.',
     },
   ],
 };

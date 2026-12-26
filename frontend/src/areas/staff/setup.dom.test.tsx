@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TenantSettings } from '../../api/client';
@@ -87,6 +87,9 @@ function show({ card = false, modules, permissions = ['core.settings.manage'], e
   );
 }
 
+/** Whether a person sees it: it is in no folded row and no folded part. A query by text or test id finds hidden elements too. */
+const inSight = (el: Element) => el.closest('[hidden], details:not([open])') === null;
+
 /** Opens one row of the page; what is in it is in the page all the time, and is shown and named once it is open. */
 const openRow = (label: string) => fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${label}`) }));
 
@@ -118,9 +121,9 @@ describe('the set-up note on the new icon', () => {
     show();
     await uploadLogo();
     const note = await screen.findByTestId('new-icon-note');
+    expect(inSight(note)).toBe(true);
     expect(note.textContent).toContain('Your app has a new icon. Android phones update it by themselves, usually within a day.');
     expect(note.textContent).toContain('On an iPhone, press and hold Test Traders on the home screen, then remove it and add it again.');
-    openRow('Logo');
     fireEvent.click(screen.getByRole('button', { name: 'Show me how on an iPhone' }));
     expect(screen.getByTestId('ios-install-steps')).toBeTruthy();
   });
@@ -141,7 +144,8 @@ describe('the set-up note on the new icon', () => {
     fireEvent.change(await screen.findByLabelText('Colour code'), { target: { value: '#0D5C75' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await screen.findByText('Settings saved');
-    expect(await screen.findByTestId('new-icon-note')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Logo/ }).getAttribute('aria-expanded')).toBe('false');
+    expect(inSight(await screen.findByTestId('new-icon-note'))).toBe(true);
   });
 
   it('stores the new icon version on this device, so its own installed app shows no card', async () => {
@@ -358,6 +362,73 @@ describe('the set-up menu icons', () => {
     expect(rows('Signing in')).toEqual(['Two-step sign-in', 'Your two-step sign-in']);
     expect(rows('Messages')).toEqual(['Notifications for the business', 'Text messages']);
     expect(rows('Plan and data')).toEqual(['Referrals', 'Close the business']);
+  });
+});
+
+describe('what goes wrong is told where it was pressed (review of #1564)', () => {
+  const refuse = (detail: string) => client.PATCH.mockResolvedValueOnce({ error: { code: 'x', detail } } as never);
+  const alert = async (words: RegExp) => {
+    const el = (await screen.findByText(words)).closest('[role=alert]') as HTMLElement;
+    expect(inSight(el)).toBe(true);
+    return el;
+  };
+
+  it('a refused Save is right above the bar, has the focus, and is told again at the next refusal', async () => {
+    show();
+    fireEvent.change(await screen.findByLabelText('Business name', { selector: 'input' }), { target: { value: 'Another name' } });
+    refuse('The server said no.');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    const first = await alert(/The server said no/);
+    expect(first.nextElementSibling?.classList.contains('action-bar')).toBe(true);
+    await waitFor(() => expect(document.activeElement).toBe(first));
+    expect(screen.getByRole('button', { name: /^Business name/ }).textContent).toContain('Not saved yet');
+    await act(async () => { await new Promise((done) => setTimeout(done)); await new Promise((done) => setTimeout(done)); });
+    screen.getByRole('button', { name: 'Undo' }).focus();
+    refuse('The server said no again.');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    const second = await alert(/no again/);
+    await waitFor(() => expect(document.activeElement).toBe(second));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(screen.queryByText(/no again/)).toBeNull();
+  });
+
+  it('a refused date is told in its own row, which stays open', async () => {
+    show({ owner: true });
+    const select = await screen.findByLabelText('The month your financial year ends in');
+    refuse('That month cannot be used.');
+    fireEvent.change(select, { target: { value: '3' } });
+    const words = await alert(/That month cannot be used/);
+    expect(words.closest('.fold-row')).toBe(select.closest('.fold-row'));
+  });
+
+  it('a refused switch is told in its own line', async () => {
+    show();
+    refuse('Reports cannot be changed now.');
+    fireEvent.click(await screen.findByLabelText(/Let staff run reports/));
+    expect((await alert(/Reports cannot be changed now/)).closest('li')?.id).toBe('reports');
+  });
+
+  it('a refused logo is told in the Logo row', async () => {
+    show();
+    const input = await screen.findByLabelText(/Upload a logo/);
+    client.PUT.mockResolvedValueOnce({ error: { code: 'x', detail: 'That picture is too small.' } } as never);
+    fireEvent.change(input, { target: { files: [new File(['x'], 'logo.png', { type: 'image/png' })] } });
+    expect((await alert(/That picture is too small/)).closest('.fold-row')).toBe(input.closest('.fold-row'));
+  });
+
+  it('a colour suggested from the logo opens the Theme colour row with its preview, not yet saved', async () => {
+    vi.stubGlobal('createImageBitmap', vi.fn(async () => ({ close: vi.fn() })));
+    const pixels = new Uint8ClampedArray(64 * 64 * 4).map((_, i) => [122, 0, 25, 255][i % 4] as number);
+    const canvas = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage: vi.fn(), getImageData: () => ({ data: pixels }) } as never);
+    try {
+      show();
+      await uploadLogo();
+      expect(inSight(await screen.findByText(/Suggested from your logo/))).toBe(true);
+      expect(inSight(screen.getByText('Preview of text on your colour'))).toBe(true);
+      expect(screen.getByRole('button', { name: /^Theme colour/ }).textContent).toContain('Not saved yet');
+    } finally {
+      canvas.mockRestore();
+    }
   });
 });
 

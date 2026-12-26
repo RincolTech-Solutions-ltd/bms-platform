@@ -309,8 +309,14 @@ describe('the business settings', () => {
     press(/^Save$/);
     await settle();
     expect(kept.receipt_footer).toBe('Returns within 7 days');
-    expect(await screen.findByText(REFUSED)).toBeTruthy();
+    // Right above Save, wherever the person pressed it from (review of #1564).
+    const notice = (await screen.findByText(REFUSED)).closest('[role=alert]') as HTMLElement;
+    expect(notice.nextElementSibling?.classList.contains('action-bar')).toBe(true);
+    await waitFor(() => expect(document.activeElement).toBe(notice));
     expect(screen.getByText(/You had chosen: business name Test Trading Two\./)).toBeTruthy();
+    press(/^Save$/);
+    expect(await screen.findByText(/or tap Undo\./)).toBeTruthy();
+    await settle();
     type(/^Business name/, 'Test Trading Two');
     press(/^Save$/);
     await waitFor(() => expect(kept.display_name).toBe('Test Trading Two'));

@@ -43,6 +43,7 @@ const { SmsError } = await import('../../../api/sms');
 const { SmsSettingsScreen } = await import('./settings');
 const { WordingScreen } = await import('./wording');
 const { OptOutsScreen } = await import('./opt-outs');
+const { smsWordingPage } = await import('../../../tour/tours-lending-more');
 const { MemberSmsControl } = await import('../lending/member-sms');
 
 const saved: SmsSettings = {
@@ -91,6 +92,9 @@ function shell(node: ReactElement, permissions: string[] = ADMIN, modules: strin
   );
 }
 
+/** Whether a person sees it: it is in no folded row and no folded part. A query by text or test id finds hidden elements too. */
+const inSight = (el: Element) => el.closest('[hidden], details:not([open])') === null;
+
 /** Opens one row of the page: what is in it is named and pressed only then (issue #1515). */
 const openRow = async (label: string) => fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${label}`) }));
 
@@ -126,6 +130,19 @@ describe('switching SMS on', () => {
     expect(api.changeSettings).toHaveBeenCalledWith(3, { enabled: true, acknowledged_text_version: 'sms-1' });
     expect(await screen.findByText('SMS turned on')).toBeTruthy();
     expect(screen.queryByText('SMS is on.')).toBeNull();
+  });
+
+  it('tells a failed Save right above its button, not in the card of the switch (review of #1564)', async () => {
+    api.settings.mockResolvedValue({ ...saved, enabled: true });
+    api.changeSettings.mockRejectedValue(new Error('No answer from the server.'));
+    shell(<SmsSettingsScreen />);
+    await openRow('Limits');
+    fireEvent.change(await screen.findByLabelText('Most messages a day'), { target: { value: '200' } });
+    expect(screen.getByRole('button', { name: /^Limits/ }).textContent).toContain('Not saved yet');
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    const words = (await screen.findByText('No answer from the server.')).closest('[role=alert]') as HTMLElement;
+    expect(words.nextElementSibling?.classList.contains('action-bar')).toBe(true);
+    await waitFor(() => expect(document.activeElement).toBe(words));
   });
 
   it('offers no switch to someone who may only look', async () => {
@@ -369,6 +386,45 @@ describe('the wording', () => {
     expect(screen.queryByLabelText('Phone number')).toBeNull();
     expect(api.previewTemplate).not.toHaveBeenCalled();
     expect(screen.getByTestId('sms-preview-text').textContent).toBe(template().sample_text);
+  });
+
+  it('shows no preview and no cost when the preview of the new words failed, and tries again (review of #1564)', async () => {
+    api.templates.mockResolvedValue([template()]);
+    api.previewTemplate.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    api.previewTemplate.mockResolvedValue({ text: 'New words made', measure });
+    shell(<WordingScreen />);
+    await openRow(template().title);
+    fireEvent.change(await screen.findByLabelText('Message'), { target: { value: 'Longer words {amount} {account_no}' } });
+    expect(inSight(await screen.findByText(/The preview of your new words could not be made/))).toBe(true);
+    expect(screen.queryByTestId('sms-preview-text')).toBeNull();
+    expect(screen.queryByRole('list', { name: 'How it is sent' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect((await screen.findByTestId('sms-preview-text')).textContent).toBe('New words made');
+  });
+
+  it('a refused text shows the reason alone, and the saved words again once they are back', async () => {
+    api.templates.mockResolvedValue([template()]);
+    api.previewTemplate.mockRejectedValue(new SmsError('No.', 422, 'validation_failed', { text: 'That detail is not known.' }));
+    shell(<WordingScreen />);
+    await openRow(template().title);
+    const box = await screen.findByLabelText('Message');
+    fireEvent.change(box, { target: { value: 'Paid {unknown}' } });
+    expect(await screen.findByText('That detail is not known.')).toBeTruthy();
+    expect(screen.queryByTestId('sms-preview-text')).toBeNull();
+    fireEvent.change(box, { target: { value: template().default_text } });
+    expect(screen.getByTestId('sms-preview-text').textContent).toBe(template().sample_text);
+    expect(screen.queryByText('That detail is not known.')).toBeNull();
+  });
+
+  it('every step of its tour points at something in sight while the rows are folded', async () => {
+    api.templates.mockResolvedValue([template()]);
+    shell(<WordingScreen />);
+    await screen.findByRole('button', { name: new RegExp(`^${template().title}`) });
+    for (const step of smsWordingPage.steps) {
+      const target = document.querySelector(`[data-tour="${step.target}"]`);
+      expect(target, step.id).toBeTruthy();
+      expect(inSight(target as Element), step.id).toBe(true);
+    }
   });
 
   it('shows a shop no message about loans or savings', async () => {

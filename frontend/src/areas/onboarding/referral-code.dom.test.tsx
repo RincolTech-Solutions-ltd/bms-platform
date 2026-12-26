@@ -98,4 +98,23 @@ describe('the sign-up page', () => {
     expect(await screen.findByText('No business has that referral code. Check it, or leave it empty.')).toBeTruthy();
     expect(screen.getByLabelText('Referred by (optional)').getAttribute('aria-invalid')).toBe('true');
   });
+
+  it('opens the folded part again at each refusal, so the box with the problem is in sight (review of #1564)', async () => {
+    window.history.replaceState(null, '', '/sign-up?ref=tests7k');
+    const refusal = () => new OnboardingError('No business has that referral code.', 'referral_code_unknown', [{ field: 'referral_code', message: 'Nobody has this code.' }]);
+    applyForAccount.mockImplementation(() => Promise.reject(refusal()));
+    render(<SignUp />);
+    fill();
+    const part = document.querySelector('details') as HTMLDetailsElement;
+    expect(part.open).toBe(true);
+    for (const turn of [1, 2]) {
+      fireEvent.click(screen.getByText('A code or a message for us (optional)'));
+      await waitFor(() => expect(part.open).toBe(false));
+      await act(async () => { await new Promise((done) => setTimeout(done)); await new Promise((done) => setTimeout(done)); });
+      fireEvent.click(screen.getByRole('button', { name: 'Send application' }));
+      await waitFor(() => expect(applyForAccount).toHaveBeenCalledTimes(turn));
+      const words = await screen.findByText('Nobody has this code.');
+      await waitFor(() => expect(words.closest('details:not([open])')).toBeNull());
+    }
+  });
 });
