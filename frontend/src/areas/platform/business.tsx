@@ -328,7 +328,8 @@ export function BusinessScreen({ tenantId }: { tenantId: string }) {
   const paid = usePersistedDraft<PaymentDraft>(`platform-payment:${tenantId}`, NO_PAYMENT);
   const { form: payment, unusual, confirmUnusual } = paid.draft;
   const paymentKey = `pay-${paid.key}`;
-  const maybeRecorded = !busy && keyMayBeRecorded(paymentKey);
+  // True while it is being sent too: nothing may throw the key away then.
+  const maybeRecorded = keyMayBeRecorded(paymentKey);
   const today = useBusinessToday(RETAIL_ZONE);
 
   /** A change keeps the key: the server refuses a recorded payment sent again with other details, and never adds a second one. */
@@ -402,6 +403,7 @@ export function BusinessScreen({ tenantId }: { tenantId: string }) {
   }
 
   function startPayment() {
+    if (busy) return;
     if (!payment || !maybeRecorded) newPayment();
     setProblems({});
     setDone(null);
@@ -409,7 +411,7 @@ export function BusinessScreen({ tenantId }: { tenantId: string }) {
   }
 
   function closePayment() {
-    if (!maybeRecorded) paid.discard();
+    if (!busy && !maybeRecorded) paid.discard();
     close();
   }
 
@@ -543,7 +545,7 @@ export function BusinessScreen({ tenantId }: { tenantId: string }) {
             <h2 id="biz-sub-heading">Subscription</h2>
             <SubscriptionFacts detail={detail} today={today} />
             <div className="ln-actions">
-              <button type="button" className="btn-primary" data-tour="biz-payment" onClick={startPayment}>
+              <button type="button" /* busy-exempt: opens a form, and waits for what is being sent */ className="btn-primary" data-tour="biz-payment" disabled={busy} onClick={startPayment}>
                 Record a payment
               </button>
               <button type="button" data-tour="biz-plan" onClick={() => setOpen({ kind: 'confirm', action: 'plan' })}>
@@ -588,7 +590,7 @@ export function BusinessScreen({ tenantId }: { tenantId: string }) {
               )}
             </div>
 
-            {open.kind === 'payment' && payment && maybeRecorded && (
+            {open.kind === 'payment' && payment && maybeRecorded && !busy && (
               <MaybeSaved className="btn-ghost" onClear={() => { newPayment(); setError(null); setOpen({ kind: 'payment', reviewing: false }); }}>This is a new payment</MaybeSaved>
             )}
             {open.kind === 'payment' && payment && !open.reviewing && (

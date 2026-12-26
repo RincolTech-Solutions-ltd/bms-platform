@@ -14,6 +14,8 @@ const server = vi.hoisted(() => {
     payments: new Map<string, string>(),
     /** Answers given in place of the server's own; `after`: the payment is recorded all the same. */
     instead: [] as { status: number; code: string; after: boolean }[],
+    /** The answer waits for this. */
+    hold: undefined as Promise<void> | undefined,
   };
   const Base = globalThis.Request;
   globalThis.Request = class extends Base {
@@ -33,6 +35,7 @@ const server = vi.hoisted(() => {
     if (request.method === 'POST' && request.url.endsWith('/platform/tenants/t-1/payments')) {
       const [key, body] = [request.headers.get('Idempotency-Key') ?? '', await request.text()];
       const instead = state.instead.shift();
+      await state.hold;
       if (!instead || instead.after) answer = pay(key, body);
       if (instead) answer = { status: instead.status, body: { code: instead.code, detail: 'Test answer.' } };
     }
@@ -59,6 +62,7 @@ beforeEach(() => {
   sessionStorage.clear();
   server.payments.clear();
   server.instead = [];
+  server.hold = undefined;
   businessOverview.mockReset().mockResolvedValue({
     tenant: { id: 't-1', name: 'Test Shop One', slug: 'test-shop-one', status: 'active', subscription_status: 'active', plan_code: 'test-small', plan_name: 'Test Small', currency: 'UGX', timezone: 'Africa/Kampala', modules: ['retail'], created_at: '2026-10-01T08:00:00Z' },
     plan_price: { currency: 'UGX', monthly_minor: 10000, annual_months: 11, annual_minor: 110000, effective_from: '2026-10-01' },
@@ -106,6 +110,29 @@ describe('a payment the operator enters again', () => {
     await open();
     expect(screen.getByTestId('maybe-saved')).toBeTruthy();
     press('Review');
+    expect(reason().value).toBe('Test: seen on the statement');
+    press('Yes, record it');
+    await recorded();
+    expect(server.payments.size).toBe(1);
+  });
+
+  it('is recorded once when Record a payment is pressed again while the first one is being sent', async () => {
+    let answer: () => void = () => undefined;
+    server.hold = new Promise((done) => { answer = done; });
+    server.instead = [{ status: 500, code: 'internal', after: true }];
+    show();
+    await open();
+    press('Review');
+    fireEvent.change(reason(), { target: { value: 'Test: seen on the statement' } });
+    press('Yes, record it');
+    const again = screen.getByRole('button', { name: 'Record a payment' }) as HTMLButtonElement;
+    await waitFor(() => expect(again.disabled).toBe(true));
+    // Also when the press gets through: the browser's own guard is taken away.
+    again.disabled = false;
+    fireEvent.click(again);
+    answer();
+    await screen.findByText('Test answer.');
+    expect(screen.getByTestId('maybe-saved')).toBeTruthy();
     expect(reason().value).toBe('Test: seen on the statement');
     press('Yes, record it');
     await recorded();
