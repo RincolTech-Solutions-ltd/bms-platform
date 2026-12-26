@@ -508,6 +508,9 @@ workspace "BMS Platform" "Multi-tenant business management platform: core plus v
             maintainerMac = deploymentNode "Maintainer's Mac" "Always on; holds the cosign private key in its Keychain and nothing else of the pipeline (ADR-040)" "macOS, launchd" {
                 signer = infrastructureNode "Image signer" "bms_signer.py every 30 seconds: signs image@digest for a push-to-main deploy run that built on bms-deploy-laptop, checking the commit and its merged pull request, the build job's log line and the image labels" "Python, cosign, crane"
             }
+            ownerServer = deploymentNode "Owner's Linux server" "Always on, a small production box on Hetzner; holds the backup signer's own cosign key and nothing else of the pipeline (ADR-040 amendment 2026-12-26)" "Linux, systemd" {
+                backupSigner = infrastructureNode "Backup image signer" "bms-signer.service as user bmssigner (150 MB, 20% CPU): the same bms_signer.py and checks as the Mac, with its own key from mode-600 files matching deploy/cosign-backup.pub; signs only what no trusted key signed two minutes after the build" "Python, cosign, crane"
+            }
             laptop = deploymentNode "Jerome's laptop" "Windows 11 with WSL2 Ubuntu; shared with the AGA and other CI runner users; Kyma-owned (ADR-040 amendment)" "HP EliteBook, x86-64" {
                 deployRunner = infrastructureNode "Deploy runner" "bms-deploy-laptop: user bmsdeploy (uid 1006), rootless Docker wiped before and after every job, nftables wall, 5 GB cap, no signing key or deploy secret; builds and pushes the images and waits for their signatures before moving the staging pointer (ADR-040)" "GitHub Actions runner, deploy/runner/provision-laptop.sh"
             }
@@ -547,6 +550,7 @@ workspace "BMS Platform" "Multi-tenant business management platform: core plus v
             staging.laptop.deployRunner -> staging.github.registry "Pushes sha-<short> images with the job token; waits for the cosign signatures, then moves the staging pointer" "HTTPS"
             staging.laptop.deployRunner -> staging.github.helpVideos "Fetches the help videos the manifest names into the web image and checks each SHA-256 (frontend/scripts/help-videos.mjs)" "HTTPS"
             staging.maintainerMac.signer -> staging.github.registry "Signs image@digest with the Keychain key; reads the deploy run's job logs through the GitHub API" "HTTPS"
+            staging.ownerServer.backupSigner -> staging.github.registry "Signs image@digest with its own key when the Mac has not; reads the deploy run's job logs through the GitHub API" "HTTPS"
         }
 
         production = deploymentEnvironment "Production" {

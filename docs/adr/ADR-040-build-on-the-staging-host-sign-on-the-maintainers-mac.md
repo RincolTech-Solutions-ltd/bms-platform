@@ -194,3 +194,57 @@ The deploy runner on Jerome's laptop went offline three times on 20 Oct 2026 (ba
 
 ADR-226 (issue #1499): the api image build starts from the Maven files that the tests saved on `main`. There is still no Docker layer
 cache, for the reasons above; ADR-226 says why they do not hold for these files.
+
+## Amendment 2026-12-26: a backup signer with its own key, so deploys go live without the Mac
+
+Issue #1580.
+
+**Context.** The Mac is the only signer. When it is off, asleep, logged out or its Keychain is locked, the `staging-pointer`
+job waits 25 minutes and fails, and staging stays on the last signed release until someone is at the Mac and re-runs the
+job. The threat model above accepted this ("the Mac is off or the signer is stopped: deploys wait"); in practice it means a
+merged change can sit undeployed for a day. The owner asked for deploys to work without the Mac. Copying the Mac's key to a
+second machine was rejected: one key in two places doubles the exposure and cannot be revoked in one place without breaking
+the other.
+
+**Decision.**
+
+1. **A second signer with its own key pair.** The same `deploy/signer/bms_signer.py` runs on the owner's always-on Linux
+   server (a small production box on Hetzner; the signer is light: a poll every 30 seconds, `gh`, `crane` and cosign
+   v2.4.1, no Docker, no build). Its key pair is generated on that server with cosign v2.4.1 and the private half never
+   leaves it. The Mac signer and its Keychain key stay exactly as they are.
+2. **Both keys are trusted; either signature is enough.** The public halves are `deploy/cosign.pub` (the Mac) and
+   `deploy/cosign-backup.pub` (the backup). The `staging-pointer` job accepts a digest that verifies with either file,
+   skipping one that is absent or empty. The staging host trusts `/opt/bms/cosign.pub` and every non-empty
+   `/opt/bms/cosign.d/*.pub` (the backup's is `/opt/bms/cosign.d/backup.pub`); `pull-staging.sh` and `deploy.sh` pass a
+   digest when any one of them verifies it. With no key at all the host still refuses every release (fail closed). The
+   production host follows the same rule through `deploy.sh` (`cosign.d/` next to its `cosign.pub`).
+3. **Every check of decision 5 stands, for both signers.** `main` only, a merged pull request, the revision and the labels
+   on both platforms, the build on a trusted runner, the digest from the job's own log, cosign exactly v2.4.1. Each signer
+   also checks that its own key's public half equals its trusted file on main (`BMS_SIGNER_TRUSTED_PUB`:
+   `deploy/cosign.pub` on the Mac, `deploy/cosign-backup.pub` on the server), so a copied Mac key on the server is refused.
+4. **The backup signs only what the Mac did not.** It waits two minutes after the last build job
+   (`BMS_SIGNER_GRACE_SECONDS=120`), and neither signer signs a digest that already verifies with any trusted key on main.
+   If both sign the same digest anyway (a race), cosign keeps both signatures next to the image and every verifier
+   accepts either; a lost write still leaves at least one. Harmless either way.
+5. **The backup's boundary.** It runs as a dedicated system user `bmssigner`: no login shell, no sudo, no group but its
+   own (not `docker`, `adm` or `wheel`), under `bms-signer.service` with `MemoryMax=150M`, `CPUQuota=20%`, a read-only
+   system (`ProtectSystem=strict`), no other home visible (`ProtectHome=tmpfs`), no capabilities and no link-local
+   addresses (the cloud metadata service). The script and the pinned tools are root-owned in `/opt/bms-signer`
+   (`deploy/signer/install-linux.sh`, hashes in the script). The key, its password and its own `gh` token are files in
+   `/home/bmssigner/keys`; the signer refuses a file that is a link, not owned by the running user or readable by anyone
+   else, and refuses to run as root. Nothing secret is logged.
+6. **Each key is revoked on its own.** The backup: delete `/opt/bms/cosign.d/backup.pub` on the staging host (and on
+   production when it exists) and remove `deploy/cosign-backup.pub` from main; stop and disable `bms-signer.service`. The
+   Mac: the same with `/opt/bms/cosign.pub` and `deploy/cosign.pub`. The other signer keeps deploys going.
+
+**Consequences.** Better: a deploy no longer waits for the Mac; the server is on around the clock. The two keys are
+independent, so the loss of either is a one-file revocation, not a rotation of both. Worse, and accepted: a second machine
+can now sign, so the signature is as trustworthy as the weaker of the two. The server is a production box, which is why the
+signer is boxed in as above and holds nothing but its key and a token that may write packages; a root compromise of that box
+can sign images that staging (and later production) will run, the same exposure a stolen Mac has had since this ADR began.
+The threat model row "The Mac is off or the signer is stopped" now reads: deploys wait only when both signers are off. The
+first release that carries this change must still be signed by the Mac, because the host's live `pull-staging.sh` is
+replaced only after a good deploy.
+
+**Runbooks.** `docs/runbooks/deploy-signer.md` ("Backup signer": install, key generation on the server, the gh token,
+check, revoke) and `docs/runbooks/provision-host.md` section 8.1a (installing the second public key in `/opt/bms/cosign.d/`).

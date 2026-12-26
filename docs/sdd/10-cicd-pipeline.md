@@ -195,6 +195,12 @@ manual one in `docs/runbooks/sms-setup.md`.
   not verify, so `staging-pointer` first waits (up to 20 minutes) until `cosign verify --key
   deploy/cosign.pub` passes for all three digests, and only then creates the `staging` tags from those
   verified digests (`docker buildx imagetools create` copies no content, so nothing needs signing twice). If the signer is off the pointer simply does not move.
+  **Backup signer (ADR-040 amendment 2026-12-26, issue #1580).** The same script runs on the owner's always-on Linux server
+  as the dedicated user `bmssigner` under `bms-signer.service` (`MemoryMax=150M`, `CPUQuota=20%`), with its own key pair
+  generated there and read from mode-600 files (`BMS_SIGNER_KEY_FILE`, `BMS_SIGNER_PASSWORD_FILE`); its key must equal
+  `deploy/cosign-backup.pub` on main. It waits two minutes after the build and signs only a digest no trusted key has signed.
+  `staging-pointer` accepts a signature by `deploy/cosign.pub` or `deploy/cosign-backup.pub` (an absent or empty file is
+  skipped), so the pointer stays put only when both signers are off.
 - Only `build`, `staging-pointer` and `promote` have `packages: write`, and only on `bms-deploy-laptop`
   (ADR-040): the CI runners (`ci.yml` and the guards, on `CI_RUNS_ON`) never hold this permission or a
   deploy secret.
@@ -224,8 +230,10 @@ CI publishes what staging should run, and the host fetches it.
    silently.
 5. **Verify (ADR-018 finding H2).** Before anything from the release is trusted, the puller
    resolves the api, web and proxy images to their digests and verifies each one's cosign
-   signature against `/opt/bms/cosign.pub`, a key it provisioned once by hand and that a release
-   can never replace. Any signature that does not verify stops here: nothing is extracted or run.
+   signature against `/opt/bms/cosign.pub` and every non-empty `/opt/bms/cosign.d/*.pub` (the backup
+   signer's key, ADR-040 amendment 2026-12-26), keys provisioned once by hand that a release can never
+   replace; any one of them verifying is enough, and with none provisioned nothing is trusted. Any
+   signature that does not verify stops here: nothing is extracted or run.
 6. **Host files (ADR-018 finding M3).** Only now does it pull the release's `proxy` image by
    digest, copy `/usr/share/bms-deploy` out of it (the proxy image is built from the `deploy/`
    context and carries that commit's host files), and stage `compose.pi-staging.yml` as

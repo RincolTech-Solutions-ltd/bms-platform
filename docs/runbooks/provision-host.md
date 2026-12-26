@@ -189,6 +189,22 @@ Then:
    `pull-staging.sh` refuses every release until this file exists; it is never overwritten by the
    puller. Rotating the key later is the same two steps, done by hand, never automated.
 
+4. The backup signer's public key (ADR-040 amendment 2026-12-26), once it has been generated on the owner's Linux server
+   and committed as `deploy/cosign-backup.pub` (`docs/runbooks/deploy-signer.md`, "Backup signer"). The host trusts
+   `cosign.pub` and every non-empty `*.pub` in `/opt/bms/cosign.d/`; a release passes when any one of them verifies it.
+
+   ```bash
+   ssh bms@<staging-host> 'install -d -m 755 /opt/bms/cosign.d'
+   scp deploy/cosign-backup.pub bms@<staging-host>:/opt/bms/cosign.d/backup.pub
+   ssh bms@<staging-host> 'chmod 644 /opt/bms/cosign.d/backup.pub; cmp /opt/bms/cosign.d/backup.pub /dev/stdin' < deploy/cosign-backup.pub
+   ```
+
+   Owned by `bms`, like `cosign.pub`; the puller only reads it. Revoking the backup key is deleting that file (and
+   `deploy/cosign-backup.pub` from main); revoking the Mac key is deleting `/opt/bms/cosign.pub`, while the backup keeps
+   deploys going. With neither file the puller refuses every release, as before. The first release that carries
+   issue #1580 must still be signed by the Mac, because the host's live `pull-staging.sh` only learns `cosign.d/` from
+   that release.
+
 Packages stay private (ADR-018 finding M5), so `bms` also logs in to GHCR once, with a token scoped
 to `read:packages` only (a classic PAT or a fine-grained token on this repository), which Docker
 remembers:
