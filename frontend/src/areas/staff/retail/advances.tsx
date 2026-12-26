@@ -538,8 +538,8 @@ export function OutstandingView({ report, onWho }: { report: AdvanceReport; onWh
   return (
     <>
       <KeyFigure
-        label="Still owed to you" covers={<Covers of={report.covers} days={asOf(report.as_of)} />} value={money(report.balance_minor ?? 0)}
-        note={`${people.length} ${people.length === 1 ? 'person or company' : 'people or companies'}, whatever the day`}
+        label={`Still owed to you by ${people.length} ${people.length === 1 ? 'person or company' : 'people or companies'}`}
+        covers={<Covers of={report.covers} days={asOf(report.as_of)} />} value={money(report.balance_minor ?? 0)}
       />
       <Card>
         <RowList label="Who owes">
@@ -590,7 +590,7 @@ function Outstanding({ onOpen }: { onOpen: (id: string) => void }) {
   const person = who === null ? undefined : report.data?.items?.find((p) => p.party_id === who);
   useMissingChoice(who !== null && !person, { settled: report.data !== undefined && !report.isFetching, fetchNextPage: () => undefined }, closeWho);
   return (
-    <section aria-label="Outstanding advances">
+    <section className="advance-owed" aria-label="Outstanding advances">
       {who !== null && <DrillTrail crumbs={[{ key: who, label: person?.party_name ?? 'Person' }]} onRoot={closeWho} onJump={() => undefined} backButton={false} />}
       {report.isError && <Problem error={report.error} />}
       {(report.isPending || (who !== null && report.data && !person)) && <p className="loading">Loading</p>}

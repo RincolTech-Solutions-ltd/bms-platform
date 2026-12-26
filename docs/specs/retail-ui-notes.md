@@ -2979,6 +2979,8 @@ lead widened it the same day: no page cluttered, a report is a report. Now:
   the bar of the opened advance. Void on an advance and on a repayment: rows at the end of the advance. The receipt photo: in the opened expense.
 - **Advances:** Show is Who owes (first), Still owing, All advances, Repayments (`?tab=`). A person opens (`?who=`) with Call, Text and
   WhatsApp and their open advances. The groups of Still owing add up what is owed. A voided advance says what was advanced, and that nothing is owed.
+  Who owes says how many people or companies in the line over the amount, and on a phone the search of Suppliers is one row with its words
+  inside the box, so 7 rows stand on the first screen of 412 by 915 and 4 on 360 by 760.
 - **Shop savings of sales staff:** Saved so far, then a row for each month, which opens on who saved and the days.
 - **Expenses report, Totals:** the total of the days, then a row for each category, item, shop or month. Its days are remembered.
 - **Suppliers:** a row with the type and the last delivery; the phone and the ways to reach them are on the supplier's page, which opens on

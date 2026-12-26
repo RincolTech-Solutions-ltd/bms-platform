@@ -150,7 +150,7 @@ describe('advance list, detail and outstanding report', () => {
     const out = page('admin', <OutstandingView report={report} />);
     expect(out).toContain('Test Owner 01');
     expect(out).toContain('2 advances, since 1 Sep');
-    expect(out).toMatch(/Still owed to you.*UGX 400,000.*1 person or company, whatever the day/);
+    expect(out).toMatch(/Still owed to you by 1 person or company.*UGX 400,000/);
     expect(page('admin', <OutstandingView report={{ items: [] }} />)).toContain('No advance has a balance');
   });
 });

@@ -1,6 +1,6 @@
 import { chromium, type Browser, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { openLayout } from './open';
+import { openLayout, settle } from './open';
 
 // The item page on a phone 412 wide (issue #813), at the default and a large font size: long shop and item names, large
 // quantities and amounts stay inside each card, nothing scrolls sideways, figures are tabular, a card has one border all round
@@ -92,6 +92,8 @@ describe.each([1, 2])('The item page at 412px, font scale %i', (font) => {
 it.each([[360, 760], [412, 915]])('shows the shop in use large and the others on one line each, with Change above them, at %i by %i', async (width, height) => {
   const page = await browser.newPage({ viewport: { width, height }, hasTouch: true, isMobile: true });
   await openLayout(page, 'layout/item-page.html?', page.getByTestId('item-here'));
+  // Drawn in the browser's own wider font, before Open Sans has loaded, a line at 360px takes one more.
+  await settle(page.locator('main'));
   const here = await page.locator('.item-here-qty').evaluate((q) => ({ text: q.textContent, size: Number.parseFloat(getComputedStyle(q).fontSize) }));
   expect(here.text).toBe('1234560 pieces');
   expect(here.size).toBeGreaterThanOrEqual(28);

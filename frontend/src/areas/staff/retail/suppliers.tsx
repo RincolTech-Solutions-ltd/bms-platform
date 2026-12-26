@@ -22,7 +22,7 @@ import { shortRange } from '../../../app/ui/ReportHead';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 import { showDate } from './maths';
 import { canUse, holds } from './permissions';
-import { Gate, Problem, changeFailureText, money, requireVersion, useToast, reloadIfStale } from './ui';
+import { Gate, Problem, changeFailureText, money, requireVersion, useToast, reloadIfStale, useIsPhone } from './ui';
 import { ActionBar } from '../../../app/ui/ActionBar';
 
 // Suppliers (issue #820, ADR-125, FR-RET-90), as the owner's old app kept them: a name and a phone, and the optional email,
@@ -218,6 +218,7 @@ export function SuppliersPage() {
   const back = useComeBack();
   const { show, toast } = useToast();
   const [adding, setAdding] = useState(false);
+  const phone = useIsPhone();
   const search = useLiveSearch();
   const query = search.term;
   const rows = useQuery({
@@ -245,8 +246,8 @@ export function SuppliersPage() {
           <Problem error={add.error} />
         </AddPanel>
       </div>
-      <div data-tour="person-search">
-        <SearchBox id="search-suppliers" label="Search by name, phone or type" search={search} fetching={finding} count={rows.data ? people.length : undefined} />
+      <div className="search-over-rows" data-tour="person-search">
+        <SearchBox id="search-suppliers" label="Search by name, phone or type" placeholder={phone ? 'Name, phone or type' : undefined} search={search} fetching={finding} count={rows.data ? people.length : undefined} />
       </div>
       {/* Issue #1317 (ADR-196): every supplier the search finds, with the details shown here; the search is kept masked. */}
       <ExportButton exportKey="retail.export.suppliers" what="the suppliers on screen" params={{ q: query || undefined }} />

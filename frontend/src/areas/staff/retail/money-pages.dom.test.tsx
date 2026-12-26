@@ -101,14 +101,14 @@ describe('a money list or report page draws no form (issue #1142)', () => {
 
   it('Advances on Who owes holds the balances by person and no form', async () => {
     const { container } = draw('/staff/retail/advances', <AdvancesScreen />);
-    expect(await find.findByText('Still owed to you')).toBeTruthy();
+    expect(await find.findByText(/^Still owed to you by \d+ /)).toBeTruthy();
     expect(find.getByRole('button', { name: /^Test Owner 01 .*UGX 4,000/ })).toBeTruthy();
     noForm(container);
   });
 
   it('opens Who owes from an old ?tab=outstanding link', async () => {
     draw('/staff/retail/advances?tab=outstanding', <AdvancesScreen />);
-    expect(await find.findByText('Still owed to you')).toBeTruthy();
+    expect(await find.findByText(/^Still owed to you by \d+ /)).toBeTruthy();
   });
 
   it.each([['new', '/staff/retail/advances/new'], ['repay', '/staff/retail/advances/repay']])('sends an old ?tab=%s link to %s', async (tab, to) => {
