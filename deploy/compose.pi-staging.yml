@@ -18,9 +18,9 @@
 # Memory budget: about 2.1 GB for all of BMS staging (900 MB until 24 Oct 2026, D37; 1.6 GB until 16 Nov 2026, D275) on a host it shares with other workloads.
 # Every container runs under the systemd slice bms.slice (deploy/systemd/bms.slice), whose
 # MemoryMax=2100M is the hard cap for the whole stack, including the one-shot migrate container.
-# The per-container limits below add up to 736 MB steady, 896 MB while a migration runs:
+# The per-container limits below add up to 880 MB steady, 1040 MB while a migration runs:
 #
-#   postgres 176  api 448  web 32  proxy 32  cloudflared 48  (migrate 160, only during a deploy;
+#   postgres 320  api 448  web 32  proxy 32  cloudflared 48  (migrate 160, only during a deploy;
 #   keep-assets 32 runs alone, before the switch, ADR-078)
 #
 # During a switch a second api and a second web run beside the old ones until the new ones are healthy
@@ -30,7 +30,7 @@
 # api in place, with the old short gap. With the slice at MemoryHigh=2000M, MemoryMax=2100M (D37, raised by
 # D275 for the memory-only import rehearsal) and the stack using about 790 MB, about 1.2 GB is free, so the
 # overlap is the expected path on this host: two api
-# containers for the length of each switch, 1216 MB by limits at most. An in-place restart here means the
+# containers for the length of each switch, 1360 MB by limits at most. An in-place restart here means the
 # slice has filled up; see docs/runbooks/deploy.md.
 # BMS_ROLL_MIN_FREE_MB in .env replaces the limit with a measured start-up peak (memory.peak).
 
@@ -90,7 +90,9 @@ services:
       # Terse error lines: no DETAIL, so a refused duplicate never prints its key value (ADR-059).
       - -c
       - log_error_verbosity=terse
-    mem_limit: 176m
+    # 176m until 27 Dec 2026: full for days (3.7 million pages read back from the card), then the kernel killed a backend
+    # during a deploy and the migrate step lost its connection (issue #1598).
+    mem_limit: 320m
     cpus: 1.0
     volumes:
       - pgdata:/var/lib/postgresql/data

@@ -25,7 +25,7 @@ setting, and a change to them goes through a pull request.
 
 4. On the staging host, watch the stack's memory for a day: `systemctl status bms.slice` shows
    `Memory:` against `MemoryMax=2100M`, and `docker stats --no-stream` per container. PostgreSQL's
-   container must stay under its 176 MB limit through a nightly backup and an autovacuum of the
+   container must stay under its limit (320 MB since 27 Dec 2026, issue #1598; the figures here were measured at 176 MB) through a nightly backup and an autovacuum of the
    largest table.
 
 Settings that need a server restart (`shared_buffers`, `max_connections`,
