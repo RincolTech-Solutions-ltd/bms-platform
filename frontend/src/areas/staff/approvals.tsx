@@ -108,7 +108,7 @@ export function Row({ item, id }: { item: Approval; id: string }) {
     onError: (error) => setMessage(problemOf(error).detail ?? 'The decision failed.'),
     meta: {
       success: (_: unknown, kind: 'approve' | 'reject' | 'cancel') =>
-        kind === 'approve' ? 'Request approved' : kind === 'reject' ? 'Request rejected' : 'Request cancelled',
+        kind === 'approve' ? 'Request approved' : kind === 'reject' ? 'Request rejected' : 'Request cancelled', what: (_kind: string) => 'The answer to the request'
     },
   });
 

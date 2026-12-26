@@ -103,6 +103,7 @@ function FileImport({ helperApi, shop }: { helperApi: SetupHelperApi; shop?: str
     onSuccess: (result, codes) => setChecked({ text, makeCodes: codes, result }),
   });
   const apply = useMutation({
+    meta: { what: 'The list of items' },
     mutationFn: () => retail.importProducts(text, false, makeCodes),
     onSuccess: (result) => {
       setReport(result);

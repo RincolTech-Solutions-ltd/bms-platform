@@ -272,7 +272,7 @@ export function PhotoGallery({ owner, id, label, colours = [], canManage, onSave
       return retail.addPhoto(owner, id, ready, colour);
     },
     onSuccess: (answer, sent) => settle(answer, addWords(sent)),
-    meta: { success: (_answer: ItemPhotoList, sent: { colour?: string }) => (onSaved ? null : addWords(sent)) },
+    meta: { success: (_answer: ItemPhotoList, sent: { colour?: string }) => (onSaved ? null : addWords(sent)), what: 'The photo of the item' },
   });
   const change = useMutation({
     mutationFn: async (step: { kind: 'main' | 'off' | 'order'; photoId: string; by?: -1 | 1; order?: string[] }) =>
@@ -280,7 +280,7 @@ export function PhotoGallery({ owner, id, label, colours = [], canManage, onSave
         : step.kind === 'off' ? retail.removePhoto(owner, id, step.photoId)
           : retail.reorderPhotos(owner, id, step.order ?? []),
     onSuccess: (answer, step) => settle(answer, changeWords(step)),
-    meta: { success: (_answer: ItemPhotoList, step: { kind: 'main' | 'off' | 'order' }) => (onSaved ? null : changeWords(step)) },
+    meta: { success: (_answer: ItemPhotoList, step: { kind: 'main' | 'off' | 'order' }) => (onSaved ? null : changeWords(step)), what: 'The change to the photos of the item' },
   });
   const pick = (colour?: string) => (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];

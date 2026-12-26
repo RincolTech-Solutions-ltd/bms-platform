@@ -85,6 +85,7 @@ function AddCategory({ id, thing, initial, existing, keeps, canAsk, onAdded, onK
   const taken = sameName(existing, trimmed);
   const addRecord = useRecordAdd('category');
   const add = useMutation({
+    meta: { what: `The new category ${trimmed}` },
     mutationFn: async () => {
       if (!keeps) return onAdded(await retail.createCategory(trimmed));
       const a = await addRecord({ body: { name: trimmed }, shown: { name: trimmed } }, (ref) => retail.createCategory(trimmed, undefined, ref));
@@ -92,6 +93,7 @@ function AddCategory({ id, thing, initial, existing, keeps, canAsk, onAdded, onK
     },
   });
   const switchOn = useMutation({
+    meta: { what: (row: Category) => `The switching on of ${row.name ?? 'the category'}` },
     mutationFn: (row: Category) => retail.updateCategory(row.id ?? '', requireVersion(row.version), { active: true }),
     onSuccess: (row) => onChoose(row, true),
   });

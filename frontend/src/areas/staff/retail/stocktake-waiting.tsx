@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { RetailError, businessZone, retail, type StocktakeLine, type StocktakeSummary } from '../../../api/retail';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { Folded } from '../../../app/ui/Folded';
@@ -12,6 +12,7 @@ import { useToast } from './toast';
 import { Problem } from './ui';
 import { useAddressRecord } from '../../../app/back';
 import { ActionBar } from '../../../app/ui/ActionBar';
+import { useWhileHere } from '../../../app/ui/still-here';
 
 // Issue #1069, owner requirements of 12 Dec (ADR-158): anyone who may count but not commit at a branch saves the count as
 // Waiting for the owner, and stock does not change. The owner (a holder of retail.stocktake.commit there) sees the counts
@@ -91,13 +92,21 @@ export function WaitingCounts({ folded = false }: { /** One row that opens, on a
   // Issue #1075 (review of b292d9a): the count opened is in the address, a history step.
   const [open, setOpen, closeReview] = useAddressRecord('review');
   const { show, toast } = useToast();
+  // Issue #1568: the answer to one count never closes another one opened since, nor takes the person off the page they went to.
+  const openNow = useRef(open);
+  openNow.current = open;
+  const whileHere = useWhileHere();
+  const answered = (words?: string) => {
+    whileHere(() => { if (openNow.current === open) closeReview(); });
+    if (words) show(words, 'success');
+  };
   if (!may) return null;
   const list = waiting.data ?? [];
   const title = `Counts waiting for you (${list.length})`;
   return (
     <>
       {open !== null ? (
-        <WaitingReview key={open} id={open} onDone={(words) => { closeReview(); if (words) show(words, 'success'); }} />
+        <WaitingReview key={open} id={open} onDone={answered} />
       ) : list.length > 0 && (
         <section className="stack" aria-label="Counts waiting for you" data-testid="waiting-counts">
           {!folded && <h2>{title}</h2>}
@@ -170,6 +179,7 @@ export function WaitingReview({ id, onDone }: { id: string; onDone: (words?: str
   };
   const approve = useMutation({
     // Every big drop taken from the count was chosen on purpose here, so it is sent as ticked (issue #636).
+    meta: { what: `The approval of the count by ${who}` },
     mutationFn: () => retail.commitStocktake(id, taken.filter((l) => bigDrop(l)).map((l) => l.product_id ?? ''), kept),
     onError: (e) => {
       const ids = e instanceof RetailError && e.code === 'stock_moved_since_count' ? e.problem?.['product_ids'] : undefined;
@@ -184,6 +194,7 @@ export function WaitingReview({ id, onDone }: { id: string; onDone: (words?: str
     },
   });
   const sendBack = useMutation({
+    meta: { what: `The return of the count by ${who}` },
     mutationFn: () => retail.sendBackStocktake(id, note.trim()),
     onSuccess: () => {
       done();

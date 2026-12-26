@@ -205,13 +205,13 @@ export function SaleDocuments({ saleId, status, branchId }: { saleId: string; st
   const [showPrices, setShowPrices] = useState(false);
   const docs = useQuery({ queryKey: ['retail', 'sale-documents', saleId], queryFn: () => retail.listSaleDocuments(saleId), enabled: allowed });
   const issue = useMutation({
-    mutationFn: (type: 'invoice' | 'delivery_note') =>
-      retail.issueSaleDocument(saleId, { type, ...(type === 'delivery_note' && showPrices ? { show_prices: true } : {}) }, newIdempotencyKey()),
+    mutationFn: ({ type, key }: { type: 'invoice' | 'delivery_note'; key: string }) =>
+      retail.issueSaleDocument(saleId, { type, ...(type === 'delivery_note' && showPrices ? { show_prices: true } : {}) }, key),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['retail', 'sale-documents', saleId] });
       void queryClient.invalidateQueries({ queryKey: ['retail', 'documents'] });
     },
-    meta: { success: (_: unknown, type: 'invoice' | 'delivery_note') => `${typeLabel(type) || 'Document'} made` },
+    meta: { success: (_: unknown, { type }: { type: 'invoice' | 'delivery_note' }) => `${typeLabel(type) || 'Document'} made`, what: ({ type }: { type: 'invoice' | 'delivery_note' }) => `The ${(typeLabel(type) || 'document').toLowerCase()} of the sale`, key: (sent: { key: string }) => sent.key },
   });
   if (!allowed) return null;
   const items = docs.data ?? [];
@@ -230,7 +230,7 @@ export function SaleDocuments({ saleId, status, branchId }: { saleId: string; st
       )}
       <div className="rt-row">
         {more.map((t) => (
-          <BusyButton key={t} busy={issue.isPending && issue.variables === t} type="button" disabled={issue.isPending} onClick={() => issue.mutate(t)}>
+          <BusyButton key={t} busy={issue.isPending && issue.variables?.type === t} type="button" disabled={issue.isPending} onClick={() => issue.mutate({ type: t, key: newIdempotencyKey() })}>
             {`Make ${typeLabel(t).toLowerCase()}`}
           </BusyButton>
         ))}
@@ -250,7 +250,7 @@ export function TransferDocument({ transferId, branchId, status }: { transferId:
   const { me } = useStaff();
   const allowed = canIssueDocuments(me) && holdsAt(me, DOCUMENT_ISSUE, branchId) && status !== 'voided' && status !== 'cancelled';
   const [made, setMade] = useState<RetailDocument | null>(null);
-  const issue = useMutation({ mutationFn: () => retail.issueTransferDocument(transferId, newIdempotencyKey()), onSuccess: setMade, meta: { success: (d: RetailDocument) => (d?.number ? `Delivery note ${d.number} made` : 'Delivery note made') } });
+  const issue = useMutation({ mutationFn: (key: string) => retail.issueTransferDocument(transferId, key), onSuccess: setMade, meta: { success: (d: RetailDocument) => (d?.number ? `Delivery note ${d.number} made` : 'Delivery note made'), what: 'The delivery note', key: (key: string) => key } });
   if (!allowed) return null;
   return (
     <section aria-label="Delivery note of this move" data-tour="transfer-document">
@@ -259,7 +259,7 @@ export function TransferDocument({ transferId, branchId, status }: { transferId:
       {made ? (
         <ul style={{ listStyle: 'none', padding: 0 }}><DocumentCard doc={made} /></ul>
       ) : (
-        <BusyButton busy={issue.isPending} type="button" onClick={() => issue.mutate()}>Make delivery note</BusyButton>
+        <BusyButton busy={issue.isPending} type="button" onClick={() => issue.mutate(newIdempotencyKey())}>Make delivery note</BusyButton>
       )}
       <Problem error={issue.error} />
     </section>

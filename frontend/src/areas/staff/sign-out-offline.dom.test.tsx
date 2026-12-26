@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, type Me } from '../../api/client';
 import { router as appRouter } from '../../app/router';
 import { keptKey } from './lending/kept-form';
+import { DoneToast, doneTeller, failureTeller } from './retail/toast';
 import { endPendingLogout, getAccessToken, logoutPending, markLogoutPending, refreshSession, setAccessToken } from '../../auth/session';
 
 /** A button that may be pressed: not disabled, and not a primary button whose form is still not ready (issue #526). */
@@ -109,6 +110,23 @@ describe('signing out with no network', () => {
     await signOutOffline();
     expect(window.localStorage.getItem(mine)).toBeNull();
     expect(window.localStorage.getItem(theirs)).toBe(draft);
+  });
+
+  it('takes the last person\'s notices away at once, and tells the next one no answer that was still on its way (#1568)', async () => {
+    const [fail, done] = [failureTeller(), doneTeller()];
+    const notices = () => render(<QueryClientProvider client={new QueryClient()}><DoneToast /></QueryClientProvider>);
+    act(() => fail('The payment to Test Supplier 01 was not saved.'));
+    notices();
+    expect(document.querySelector('.toast-late')).not.toBeNull();
+    cleanup();
+    await signOutOffline();
+    notices();
+    expect(document.querySelector('.toast')).toBeNull();
+    act(() => { fail('The payment to Test Supplier 02 was not saved.'); done('Payment recorded'); });
+    expect(document.querySelector('.toast')).toBeNull();
+    act(() => setAccessToken('test-token-next-person'));
+    act(() => { fail('The payment to Test Supplier 02 was not saved.'); done('Payment recorded'); });
+    expect(document.querySelector('.toast')).toBeNull();
   });
 
   it('a new sign-in on this device clears the pending logout', async () => {

@@ -8,6 +8,7 @@ import { startWithoutWorker } from './app/without-worker';
 import { router } from './app/router';
 import { DoneToast, doneToasts } from './areas/staff/retail/toast';
 import { refusedForReason } from './areas/staff/retail/change-reasons';
+import { isLeaving } from './app/ui/still-here';
 import { followPages, pageSaved } from './app/page-work';
 import { reloadOnce } from './app/stale-app';
 import { hasUnsavedWork } from './app/unsaved-work';
@@ -25,7 +26,7 @@ const queryClient: QueryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1 }, mutations: { networkMode: 'always' } },
   mutationCache: doneToasts((error) => {
     if (refusedForReason(error)) void queryClient.invalidateQueries({ queryKey: ['me'] });
-  }),
+  }, () => isLeaving(router)),
 });
 
 // A save that went through ends the hold of what was typed for it (#1519).

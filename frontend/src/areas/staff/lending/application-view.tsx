@@ -12,7 +12,7 @@ import { FieldsNeededNote } from '../../../app/ui/Field';
 import { HelpTip } from '../../../app/ui/HelpTip';
 import { useStaff } from '../context';
 import { Problem } from '../retail/ui';
-import { sayDone } from '../retail/toast';
+import { useSayDone } from '../retail/toast';
 import { exposureOf, flagWords, purposeWords, rateWords, recommendationWords, scoreParts, termWords } from './application-state';
 import { typeWords } from './collateral-state';
 import { TextField, useFormErrors } from './form-fields';
@@ -222,6 +222,7 @@ function ProvisionalSchedule({ loan: l }: { loan: Loan }) {
 
 /** A note the step needs (why it goes back, why it is cancelled), with its error under the box once the person leaves it. */
 function NoteForm({ name, label, button, done, send, onDone }: { name: string; label: string; button: string; done: string; send: (note: string) => Promise<unknown>; onDone: () => void }) {
+  const sayDone = useSayDone();
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -262,6 +263,7 @@ const STEP_LABELS: Record<ApplicationStep, string> = {
 
 /** The application on the loan page. */
 export function ApplicationPanel({ loan: l }: { loan: Loan }) {
+  const sayDone = useSayDone();
   const { me } = useStaff();
   const api = useApplicationsApi();
   const queryClient = useQueryClient();

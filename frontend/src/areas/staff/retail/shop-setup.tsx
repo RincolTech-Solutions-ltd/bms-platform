@@ -16,7 +16,7 @@ import { SHOP_TYPES, shopTypeById } from './shop-starters';
 import { applySetup, key, packNeeds, packText, planSetup, type SetupItem, type SetupResult } from './shop-setup-state';
 import { useSetupHelper } from '../setup-helper/setup-helper';
 import { Gate, Problem } from './ui';
-import { sayDone } from './toast';
+import { useSayDone } from './toast';
 
 // Set up your shop (issue #625, docs/specs/units-packs-and-costing.md section 9 step 5): a new shop owner should not build
 // categories and units one by one. The owner says what kind of shop it is; the app lists that kind's categories, units and
@@ -55,6 +55,7 @@ function Choice({ item, ticked, onTick, meta }: { item: SetupItem; ticked: boole
 }
 
 export function ShopSetupPage() {
+  const sayDone = useSayDone();
   const queryClient = useQueryClient();
   const online = useOnline();
   const helper = useSetupHelper();

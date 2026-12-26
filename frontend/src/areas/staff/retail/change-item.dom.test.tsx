@@ -433,6 +433,33 @@ describe('a change on a weak connection', () => {
   });
 });
 
+describe('a change refused after the sheet has gone (#1568)', () => {
+  const notice = () => document.querySelector('.toast-late .toast > span:not(.toast-icon)')?.textContent;
+  const next = () => { fireEvent.click(document.querySelector('.toast-late button')!); return notice(); };
+  const leave = async (s: Sheet, change: () => void) => {
+    let refuse: (e: unknown) => void = () => undefined;
+    api.correctStock.mockImplementationOnce(() => new Promise((_, no) => { refuse = no; }));
+    type(qty(s), '6');
+    why(s);
+    change();
+    save(s);
+    await waitFor(() => expect(api.correctStock).toHaveBeenCalled());
+    cleanup();
+    render(<QueryClientProvider client={new QueryClient()}><DoneToast /></QueryClientProvider>);
+    return (e: unknown) => act(async () => refuse(e));
+  };
+
+  it('is told part by part, by the name of the item', async () => {
+    api.editPrices.mockRejectedValueOnce(new RetailError('That price is not allowed.', 422, 'price_rule'));
+    const s = await open();
+    const refuse = await leave(s, () => type(price(s), '5500'));
+    await refuse(new RetailError('No permission.', 403, 'forbidden'));
+    await waitFor(() => expect(notice()).toBe('Test Cable, Selling price, UGX 5,500 was not saved. That price is not allowed.'));
+    expect(next()).toMatch(/^Test Cable, Quantity at .+, 6 rolls was not saved\. No permission\.$/);
+    expect(next()).toBeUndefined();
+  });
+});
+
 describe('every way to save makes the same checks', () => {
   const like = { id: 'p3', code: 'CB-3', description: 'Test Cables', category: 'Test', unit: 'roll' };
   it('sends nothing from the question about a similar name while the quantity has no reason or the price cannot be read', async () => {

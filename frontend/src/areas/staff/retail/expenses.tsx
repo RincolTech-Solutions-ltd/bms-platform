@@ -30,7 +30,7 @@ import { CASHBOOK_READ, EXPENSE_RECORD, PROFIT, WITHDRAWAL_RECORD, holds, holdsA
 import { AddButton, ScreenLink } from './screen-link';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { hasEarlierStep, readParam, useAddressText, useAddressValue, writeParams } from '../../../app/back';
-import { sayDone, useToast } from './toast';
+import { useSayDone, useToast } from './toast';
 import { BranchRequired, Gate, Problem, WaitingForApproval, money, useBranchName, useSingleBranch, buttonAmount } from './ui';
 import { showDate } from './transfers';
 import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
@@ -57,6 +57,7 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel, 
   /** The form is on its own page (issue #1142): its kept-on-the-phone screen has Done, back to the list. */
   onDone?: () => void;
 }) {
+  const sayDone = useSayDone();
   const queryClient = useQueryClient();
   const { me } = useStaff();
   const { key, draft, setDraft, finish, discard, name } = usePersistedDraft<ExpenseDraft>(replaces ? `expense-edit:${me.user_id ?? ''}:${replaces.id ?? ''}` : `expense:${me.user_id ?? ''}:${branchId}`, replaces ? draftOfExpense(replaces) : {
@@ -118,7 +119,7 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel, 
         () => retail.createExpense(request, key),
       );
     },
-    meta: { success: (saved: Expense) => (isWaiting(saved) ? null : withPhotoNote(`Expense${saved.amount_minor != null ? ` of ${money(saved.amount_minor)}` : ''} ${replaces ? 'updated' : 'saved'}`, photoNote.current)) },
+    meta: { success: (saved: Expense) => (isWaiting(saved) ? null : withPhotoNote(`Expense${saved.amount_minor != null ? ` of ${money(saved.amount_minor)}` : ''} ${replaces ? 'updated' : 'saved'}`, photoNote.current)), what: replaces ? 'The change to the expense' : `The expense${detail ? ` for ${detail}` : ''}`, key },
     onSuccess: (saved) => {
       setReceipt(null);
       sentReceipt.current = null;
@@ -286,6 +287,7 @@ function DeleteExpense({ row, onDeleted, onClose }: { row: Expense; onDeleted?: 
   const key = useRef(newIdempotencyKey());
   // toast-exempt: the Expenses screen says it through onDeleted (show with success)
   const remove = useMutation({
+    meta: { what: `The deletion of the expense${row.item_name ? ` for ${row.item_name}` : ''}`, key: () => key.current },
     mutationFn: () => retail.voidExpense(row.id ?? '', deleteExpenseReason(reason), key.current),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['retail'] });

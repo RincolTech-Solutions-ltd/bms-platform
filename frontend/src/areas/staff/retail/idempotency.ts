@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { businessToday } from '../../../api/retail';
+import { keyMayBeRecorded } from '../../../api/sent-keys';
 import { useUnsavedWork } from '../../../app/unsaved-work';
 
 /** A fresh key for one attempt at a money-moving write (chapter 7 section 7.8). */
@@ -149,7 +150,8 @@ export function usePersistedDraft<T>(
   /**
    * Hands what is typed here to the form under another name, as `next`, with its key: the person chose another record in the form, and
    * each record has a draft of its own (ADR-239). What that form already holds is never written over: then both stay where they are. What
-   * already went to the server stays with the record it went for, and the other form starts with nothing of it: it may be saved already.
+   * may be recorded already (api/sent-keys.ts) stays with the record it went for, and the other form starts with nothing of it; what the
+   * server refused for certain goes along.
    */
   handTo: (other: string, next: T) => void;
   mended: boolean; unmend: () => void; sent: boolean; sentBefore: string | null; sentDraft: T | null;
@@ -232,8 +234,8 @@ export function usePersistedDraft<T>(
     setSaved(sent);
   }, [store, name]);
   const handTo = useCallback((other: string, next: T) => {
-    const { sent, key } = current.current;
-    if (sent || draftInProgress(other, store)) return;
+    const { key } = current.current;
+    if (keyMayBeRecorded(key) || draftInProgress(other, store)) return;
     saveDraft(store, other, { key, draft: next });
     markInProgress(store, other, true);
     done.current = true;

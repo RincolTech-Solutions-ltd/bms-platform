@@ -142,6 +142,8 @@ back to what opened it.
     #122); the line stays on the page and is the one read out, so that toast is silent and carries no button. The toast shows
     only while the line does, so the next attempt and the step after it never keep an old error, and a second failure
     replaces it.
+    The one exception that stays: a save that failed after its form left the screen (rule 72) is a notice at the top with Close, which no
+    toast hides; of several the newest shows, with "2 more".
     Every toast names its tone: the check of `success` only where a write succeeded, `info` for a refusal (an item already on
     the sale) or a change that waits for approval, `error` for a failure. `show()` has no default tone.
     Every successful save, sale, add, edit, delete, move, purchase and payment in the staff area says so in a success toast
@@ -810,3 +812,7 @@ back to what opened it.
     be chosen in the form itself, use `useRecordAddress` and `handTo`, so the typed work and its key go along, and switch
     the choice off while the form is saving. A form that takes its record from the router's location has it in its `key` too: the location moves
     before the page does. `record-pages.dom.test.tsx` fails on a name read from the query that nobody declared.
+    A save may be answered after the page went to another record (issue #1568): leave the page with `useNavigateHere`, or `useWhileHere` for
+    anything else, and name the write and its record in `meta.what`, such as 'The payment to Test Supplier 01', with its Idempotency-Key in
+    `meta.key`, so a late failure is told in a notice that stays until it is closed. A write by hand uses `useStillHere`, `failureTeller` and
+    `useSayDone`. `busy-guard.test.ts` fails a write that names nothing; `late-answers.dom.test.tsx` fails a form that goes on without asking.

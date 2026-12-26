@@ -118,7 +118,7 @@ export function SavingsForm({ branchId, onSaved, onDone }: { branchId: string; o
         () => retail.createSavings(plan.request, key, { salesStaff }),
       );
     },
-    meta: { success: (saved: Savings) => (saved?.amount_minor != null ? `Savings of ${money(saved.amount_minor)} saved` : 'Savings for the day saved') },
+    meta: { success: (saved: Savings) => (saved?.amount_minor != null ? `Savings of ${money(saved.amount_minor)} saved` : 'Savings for the day saved'), what: 'The savings for the day', key },
     onSuccess: (saved) => {
       if (isKept(saved)) {
         discard();

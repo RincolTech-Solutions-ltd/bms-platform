@@ -12,7 +12,7 @@ import { ChangedByOther, ChangedMeanwhile, alreadyIn, useEditForm } from '../../
 import { useStaff } from '../context';
 import { DEFAULT_GRACE, canManageTwoStep, choiceOf, deadlineWords, differs, graceChoices, needsProof, policyOf, ready, reviewLines } from './state';
 import { NoAccess } from '../../../app/ui/EmptyState';
-import { sayDone } from '../retail/toast';
+import { useSayDone } from '../retail/toast';
 
 // Two-step sign-in (issue #348; ADR-046): who must use a code from their phone as well as their password. It is optional until an
 // administrator chooses otherwise. Three choices (nobody, chosen roles, everyone), a grace period, and a plain-words review that is read
@@ -34,6 +34,7 @@ const choiceFrom = (p: Parts): Choice => ({ ...p.who, graceDays: p.days });
 const partValue = (key: string, p: Parts): unknown => (key === 'days' ? p.days : [p.who.policy, p.who.policy === 'roles' ? [...p.who.roles].sort() : []]);
 
 export function TwoStepPolicyScreen() {
+  const sayDone = useSayDone();
   const { me } = useStaff();
   const queryClient = useQueryClient();
   const allowed = canManageTwoStep(me);

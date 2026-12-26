@@ -118,7 +118,7 @@ function ProductForm({ product, currency, onDone }: { product?: InvestmentProduc
       // Opened from an empty product list (issue #619): a new product takes the person back to the form that needed it.
       if (!product) back?.();
     },
-    meta: { success: () => `Investment product ${d.name.trim()} ${product ? 'saved' : 'added'}` },
+    meta: { success: () => `Investment product ${d.name.trim()} ${product ? 'saved' : 'added'}`, what: `The investment product ${d.name.trim()}` },
   });
   const field = (id: string, label: string, value: string, set: (v: string) => void, hint?: string, mode?: 'decimal') => (
     <>
@@ -228,7 +228,7 @@ export function Products() {
   const archive = useMutation({
     mutationFn: (p: InvestmentProduct) => investments.archiveProduct(p.id ?? '', p.version ?? 1),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['lending', 'investment-products'] }),
-    meta: { success: (_: unknown, p: InvestmentProduct) => `${p.name ? `Investment product ${p.name}` : 'Investment product'} archived` },
+    meta: { success: (_: unknown, p: InvestmentProduct) => `${p.name ? `Investment product ${p.name}` : 'Investment product'} archived`, what: (p: InvestmentProduct) => `The change to ${p.name ? `investment product ${p.name}` : 'the investment product'}` },
   });
   const currency = list.data?.[0]?.currency;
   return (

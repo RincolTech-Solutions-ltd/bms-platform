@@ -74,7 +74,7 @@ export function PurchasingSettings() {
       queryClient.setQueryData(['retail', 'purchasing-settings'], next);
     },
     onError: (error) => reloadIfStale(error, queryClient),
-    meta: { success: 'Purchasing tolerances saved' },
+    meta: { success: 'Purchasing tolerances saved', what: 'The change to the purchasing tolerances' },
   });
   if (!on) return null;
   return (

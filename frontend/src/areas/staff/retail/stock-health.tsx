@@ -52,7 +52,7 @@ function LevelToggle({ row }: { row: CoverRow }) {
       <button type="button" className="btn-ghost btn-sm" aria-expanded={open} onClick={() => setOpen(!open)}>
         {open ? 'Close' : row.min_qty ? 'Change the level' : 'Set a level'}
       </button>
-      {open && <StockMinimumEditor productId={row.product_id ?? ''} unit={row.unit} />}
+      {open && <StockMinimumEditor productId={row.product_id ?? ''} item={row.description} unit={row.unit} />}
     </>
   );
 }

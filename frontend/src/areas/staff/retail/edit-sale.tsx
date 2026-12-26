@@ -164,7 +164,7 @@ export function EditSaleAction({ sale }: { sale: Sale }) {
       if (!mayForget(error, key) || editMovedOn(error)) void queryClient.invalidateQueries({ queryKey: ['retail'] });
     },
     onSettled: () => { sending.current = false; },
-    meta: { success: (made: Sale) => editedWords(sale.sale_no, made.sale_no) },
+    meta: { success: (made: Sale) => editedWords(sale.sale_no, made.sale_no), what: `The change to ${sale.sale_no ? `sale ${sale.sale_no}` : 'the sale'}`, key },
   });
   if (sale.status !== 'completed' || !holdsAt(me, SALE_VOID, sale.branch_id) || !holdsAt(me, SALE_CREATE, sale.branch_id)) return null;
   const blocked = editBlocked(sale);

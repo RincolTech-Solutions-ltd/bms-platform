@@ -1,6 +1,6 @@
 import { HowPaid, MONEY_WAYS, type PaidWay } from '../../../app/ui/HowPaid';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, createLazyRoute, useNavigate, useRouterState } from '@tanstack/react-router';
+import { Link, createLazyRoute, useRouterState } from '@tanstack/react-router';
 import { useRef, useState } from 'react';
 import { RETAIL_CURRENCY, businessToday, retail, type Product, type Supplier, type Purchase, type PurchasePayment, type PurchaseRequest } from '../../../api/retail';
 import { branchLabel } from '../../../auth/branch';
@@ -13,7 +13,7 @@ import { chosenUnitHint, listIsStale, redraftOf } from './restock-correct-state'
 import { Gate, Money, Note, Problem, ProductPicker, money, useProfitAccess, buttonAmount } from './ui';
 import { ScanBar } from './scan';
 import { PACK_UNUSABLE, plusOne, scanInto, touchedLine } from './barcode-state';
-import { ScreenToast, sayDone, useItemAdded } from './toast';
+import { ScreenToast, useSayDone, useItemAdded } from './toast';
 import { BACKDATE, PROFIT, TRANSFER, UNITS, canUse, capabilityOn, holdsAt } from './permissions';
 import { entryDate } from './cash-state';
 import { DateField } from './cash-ui';
@@ -48,6 +48,7 @@ import { useChangeReasons } from './change-reasons';
 import { PricesToCheckNote } from './prices-to-check';
 import { Amounts } from '../../../components/Amounts';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
+import { useNavigateHere } from '../../../app/ui/still-here';
 
 // Restock (FR-RET-06): lines with cost, sell price and a quantity per branch, then the supplier last (issue #1045). Saving sets
 // the product's cost and sell price in the same transaction and leaves a price history row.
@@ -308,6 +309,7 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
   /** Edit a delivery (issue #830): saving voids this purchase (the correct-this-purchase path) and saves the form as a new one that names it. */
   replaces?: Purchase;
 }) {
+  const sayDone = useSayDone();
   const { me, branch } = useStaff();
   const phone = useIsPhone();
   const canProfit = useProfitAccess();
@@ -366,7 +368,7 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
   const nextLineId = useRef(0);
   // success-screen: the purchase saved screen that replaces the form; an edited delivery goes back to Past purchases (issue #830)
   const save = useMutation({
-    meta: { success: ({ saved }: { saved: Purchase }) => (replaces ? 'Delivery updated' : saved?.purchase_no ? `Purchase ${saved.purchase_no} saved` : 'Purchase saved') },
+    meta: { success: ({ saved }: { saved: Purchase }) => (replaces ? 'Delivery updated' : saved?.purchase_no ? `Purchase ${saved.purchase_no} saved` : 'Purchase saved'), what: replaces ? `The change to delivery ${replaces.purchase_no ?? ''}`.trim() : `The purchase from ${allSuppliers.find((x) => x.id === supplierId)?.name ?? 'the supplier'}`, key },
     mutationFn: async () => {
       const supplierName = allSuppliers.find((x) => x.id === supplierId)?.name ?? '';
       const before = Object.fromEntries(lines.map((l) => [l.product.id ?? '', { sell: l.product.sell_minor, cost: l.product.cost_minor }]));
@@ -393,8 +395,8 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
       setLeftLines(new Set());
       if (!isKept(result)) {
         // Edit (issue #830): with no new photo chosen, the edited delivery keeps the photo of the one it replaces, as an expense does.
-        if (receipt || !replaces?.id || !replaces.has_receipt_photo) sendReceiptPhotoAfter('delivery', result.saved.id, receipt);
-        else void bounded((signal) => retail.receiptPhoto('delivery', replaces.id ?? '', signal)).then((b) => sendReceiptPhotoAfter('delivery', result.saved.id, new File([b], 'receipt', { type: b.type })), () => sayDone(RECEIPT_LATER));
+        if (receipt || !replaces?.id || !replaces.has_receipt_photo) sendReceiptPhotoAfter('delivery', result.saved.id, receipt, sayDone);
+        else void bounded((signal) => retail.receiptPhoto('delivery', replaces.id ?? '', signal)).then((b) => sendReceiptPhotoAfter('delivery', result.saved.id, new File([b], 'receipt', { type: b.type }), sayDone), () => sayDone(RECEIPT_LATER));
       }
       entry.saved();
       if (isKept(result)) {
@@ -856,6 +858,9 @@ export function Again({ purchaseId, onSaved, edit = false, onEdited }: {
   if (loaded.isPending) return <p className="loading">Loading</p>;
   if (!loaded.data) return <Problem error={loaded.error} />;
   const { purchase } = loaded.data;
+  // One name for the whole visit (review of #1567): a delivery opened to edit and then found voided, by a colleague or by the edit itself when
+  // its answer was lost, keeps what was typed and its key, which the server never records twice.
+  const draftName = `restock-${edit ? 'edit' : 'again'}:${me.user_id ?? ''}:${purchaseId}`;
   // Issue #830: Edit a delivery that is still recorded; one voided already is entered again as before.
   if (edit && purchase.status !== 'voided') {
     return (
@@ -863,7 +868,7 @@ export function Again({ purchaseId, onSaved, edit = false, onEdited }: {
         <Note>
           You are editing delivery {purchase.purchase_no}. Change what was wrong, then save. The old entry is kept in Past purchases, marked Voided, and the new one says it replaces it.
         </Note>
-        <RestockForm draftName={`restock-edit:${me.user_id ?? ''}:${purchaseId}`} initial={loaded.data.draft} onSaved={onEdited ?? onSaved} again replaces={purchase} />
+        <RestockForm draftName={draftName} initial={loaded.data.draft} onSaved={onEdited ?? onSaved} again replaces={purchase} />
       </>
     );
   }
@@ -872,7 +877,7 @@ export function Again({ purchaseId, onSaved, edit = false, onEdited }: {
       <Note>
         You are entering purchase {purchase.purchase_no} again{purchase.status === 'voided' ? ', which you voided' : ''}. Check each quantity, unit and price, then save.
       </Note>
-      <RestockForm draftName={`restock-again:${me.user_id ?? ''}:${purchaseId}`} fixSearch={edit ? { edit: purchaseId } : { again: purchaseId }} fromEdit={edit} initial={loaded.data.draft} onSaved={onSaved} again />
+      <RestockForm draftName={draftName} fixSearch={edit ? { edit: purchaseId } : { again: purchaseId }} fromEdit={edit} initial={loaded.data.draft} onSaved={onSaved} again />
     </>
   );
 }
@@ -881,7 +886,7 @@ export function RestockPage() {
   const [done, setDone] = useState<{ purchase: Purchase; context: RestockContext } | null>(null);
   const [round, setRound] = useState(0);
   const { again, edit } = useRouterState({ select: (state) => state.location.search }) as { again?: string; edit?: string };
-  const navigate = useNavigate();
+  const navigate = useNavigateHere();
   const phone = useIsPhone();
   const past = <Link className="link-row" data-tour="restock-past" to="/staff/retail/restocks">Past purchases, to correct a mistake<RowChevron /></Link>;
   return (

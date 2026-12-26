@@ -201,6 +201,7 @@ export function LandedCostPage() {
   const cost = useQuery({ queryKey: ['retail', 'landed-cost', landedCostId], queryFn: () => retail.getLandedCost(landedCostId), enabled: allowed });
   useCrumbLabel(cost.data?.landed_no);
   const voided = useMutation({
+    meta: { what: `The void of ${cost.data?.landed_no ? `landed cost ${cost.data.landed_no}` : 'the landed cost'}`, key: (reason: string) => keys.keyFor(landedCostId, reason) },
     mutationFn: (reason: string) => retail.voidLandedCost(landedCostId, reason, keys.keyFor(landedCostId, reason)),
     onSuccess: (c) => {
       keys.done(landedCostId);

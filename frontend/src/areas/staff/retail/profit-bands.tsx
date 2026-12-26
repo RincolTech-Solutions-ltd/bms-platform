@@ -250,7 +250,7 @@ export function ProfitBandsSettings() {
     mutationFn: (update: ProfitBandsUpdate) => retail.changeProfitBands(read.data?.version ?? 0, update),
     onSuccess: (next) => queryClient.setQueryData(['retail', 'profit-bands'], next),
     onError: (error) => reloadIfStale(error, queryClient),
-    meta: { success: 'Minimum profit bands saved' },
+    meta: { success: 'Minimum profit bands saved', what: 'The change to the minimum profit bands' },
   });
   if (!on) return null;
   return (

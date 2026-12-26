@@ -68,6 +68,7 @@ export function CreditRecognitionSetting({ read, onSaved }: { read: Capabilities
   const [reviewing, setReviewing] = useState(false);
   // toast-exempt: said elsewhere: the Settings screen shows the success toast through onSaved
   const save = useMutation({
+    meta: { what: 'The change to when a credit sale counts' },
     mutationFn: () => retail.changeCapabilities({ credit_sale_recognition: choice }, read.version),
     onSuccess: (next) => {
       queryClient.setQueryData(['retail', 'capabilities'], next);

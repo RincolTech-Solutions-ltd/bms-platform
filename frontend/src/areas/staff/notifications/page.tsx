@@ -62,7 +62,7 @@ export function PushToggle({ push = defaultPush }: { push?: ReturnType<typeof cr
       void queryClient.invalidateQueries({ queryKey: ['push-devices'] });
     },
     onError: (e) => setError(messageOf(e)),
-    meta: { success: (_: unknown, on: boolean) => (on ? 'Notifications turned on' : 'Notifications turned off') },
+    meta: { success: (_: unknown, on: boolean) => (on ? 'Notifications turned on' : 'Notifications turned off'), what: 'The change to notifications on this phone' },
   });
   const current = state.data;
   const on = current === 'on';
@@ -104,7 +104,7 @@ function Devices({ push }: { push: ReturnType<typeof createPush> }) {
       void queryClient.invalidateQueries({ queryKey: ['push-state'] });
     },
     onError: (e) => setError(messageOf(e)),
-    meta: { success: (_: unknown, device: PushDevice) => `${device.label ?? 'The device'} no longer gets notifications` },
+    meta: { success: (_: unknown, device: PushDevice) => `${device.label ?? 'The device'} no longer gets notifications`, what: (device: PushDevice) => `The removal of ${device.label ?? 'the device'}` },
   });
   const devices = list.data ?? [];
   return (

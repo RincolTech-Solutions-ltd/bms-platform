@@ -225,14 +225,14 @@ function Items({ busyElsewhere = false, list, showCost, startWith }: { /** Anoth
       setAdding(false);
       refresh();
     },
-    meta: { success: (item: PriceListItem) => (item.description ? `Price saved for ${item.description}` : 'Price saved') },
+    meta: { success: (item: PriceListItem) => (item.description ? `Price saved for ${item.description}` : 'Price saved'), what: (form: ItemForm) => `The price of ${form.product?.description ?? 'the item'} on ${list.name ?? 'the price list'}` },
   });
   const end = useMutation({
     mutationFn: (item: PriceListItem) => retail.endPriceListItem(list.id ?? '', item.id ?? '', today),
     onMutate: () => setFailure(null),
     onSuccess: () => refresh(),
     onError: (error) => setFailure(changeFailureText(error, queryClient)),
-    meta: { success: (item: PriceListItem) => (item.description ? `Price ended for ${item.description}` : 'Price ended') },
+    meta: { success: (item: PriceListItem) => (item.description ? `Price ended for ${item.description}` : 'Price ended'), what: (item: PriceListItem) => `The ending of the price of ${item.description ?? 'the item'}` },
   });
   return (
     <section aria-label={`Prices in ${list.name}`} data-tour="price-list-items">
@@ -299,7 +299,7 @@ export function NewListForm({ lists, onMade, onAddPrice }: {
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
       onMade(l);
     },
-    meta: { success: (l: PriceList) => `Price list ${l?.name ?? typed} added` },
+    meta: { success: (l: PriceList) => `Price list ${l?.name ?? typed} added`, what: `The price list ${typed}` },
   });
   const ask = guess !== null && guess.asked === typed ? guess : null;
   const submit = async () => {
@@ -374,7 +374,7 @@ export function PriceLists() {
         `${v.list.name ? `Price list ${v.list.name}` : 'Price list'} ${v.body.active === false ? 'switched off' : v.body.active === true ? 'switched on' : 'saved'}`,
       // A switch on or off can be taken back from the toast (#682): the same change the other way, on the version it made.
       undo: (r: PriceList, v: { body: { active?: boolean } }) =>
-        v.body.active === undefined ? null : () => retail.updatePriceList(r.id ?? '', requireVersion(r.version), { active: !v.body.active }),
+        v.body.active === undefined ? null : () => retail.updatePriceList(r.id ?? '', requireVersion(r.version), { active: !v.body.active }), what: (v: { list: PriceList }) => `The change to ${v.list.name ? `price list ${v.list.name}` : 'the price list'}`
     },
   });
   const all = lists.data ?? [];

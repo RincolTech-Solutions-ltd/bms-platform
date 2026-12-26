@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { createLazyRoute, useNavigate, useSearch } from '@tanstack/react-router';
+import { createLazyRoute, useSearch } from '@tanstack/react-router';
 import { SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { RETAIL_CURRENCY, businessToday, retail, type SupplierBill } from '../../../api/retail';
@@ -25,6 +25,7 @@ import { DateField } from '../../../app/ui/DateField';
 import { Amounts } from '../../../components/Amounts';
 import { parseMinor } from '../../../components/money';
 import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
+import { useNavigateHere } from '../../../app/ui/still-here';
 
 // The supplier credit note form (the purchasing capability, issue #199). Choose the supplier invoice the credit note is against, say
 // whether goods are sent back or a price is adjusted, and type, line by line, how many are sent back (or how much is taken off), then
@@ -158,7 +159,7 @@ export function CreditFormView({ form, bill, loadingLines, busy, error, onChange
 export function SupplierCreditNewPage() {
   const { me } = useStaff();
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
+  const navigate = useNavigateHere();
   const params = useSearch({ strict: false }) as { bill?: string };
   // "Credit note" from an invoice arrives with the invoice chosen. Each has a draft of its own (issue #1563).
   const wanted = typeof params.bill === 'string' ? params.bill : '';
@@ -195,7 +196,7 @@ export function SupplierCreditNewPage() {
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
       void navigate({ to: '/staff/retail/supplier-credits/$creditId', params: { creditId: made.id ?? '' } });
     },
-    meta: { success: (made: { credit_no?: string }) => (made?.credit_no ? `Supplier credit note ${made.credit_no} saved` : 'Supplier credit note saved') },
+    meta: { success: (made: { credit_no?: string }) => (made?.credit_no ? `Supplier credit note ${made.credit_no} saved` : 'Supplier credit note saved'), what: `The credit note${bill.data?.bill_no ? ` against invoice ${bill.data.bill_no}` : ''}`, key },
   });
   // Back to the search for an invoice, with nothing typed.
   const startOver = () => {

@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, createLazyRoute, getRouteApi, useNavigate } from '@tanstack/react-router';
+import { Link, createLazyRoute, getRouteApi } from '@tanstack/react-router';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { asFormError, unknownOutcome } from '../../../api/lending-forms';
 import { useMembersApi } from '../../../api/lending-context';
@@ -8,10 +8,11 @@ import { branchLabel } from '../../../auth/branch';
 import { useStaff } from '../context';
 import { newIdempotencyKey } from '../retail/idempotency';
 import { Problem } from '../retail/ui';
-import { sayDone } from '../retail/toast';
+import { failureTeller, notSavedWords, useSayDone } from '../retail/toast';
 import { Group, SaveBar, SelectField, TextField, useFormErrors } from './form-fields';
 import { FieldsNeededNote } from '../../../app/ui/Field';
-import { BesideSave, TheirsReplaced, alreadyIn, theirWords, isStale, type ChangedByOther, keepMine, saveOver, useOnScreen } from '../../../app/ui/edit-form';
+import { BesideSave, TheirsReplaced, alreadyIn, theirWords, isStale, type ChangedByOther, keepMine, saveOver } from '../../../app/ui/edit-form';
+import { useStillHere } from '../../../app/ui/still-here';
 import { currencyOf, tenantCurrency } from './loan-state';
 import { exponentOf, parseMinor } from '../../../components/money';
 import { MembersGate } from './member-ui';
@@ -26,6 +27,7 @@ import { PhotoQueueControl, usePhotoQueue, type Sender } from './photo-queue';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { useComeBack } from '../../../app/ui/EmptyChoice';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
+import { useNavigateHere } from '../../../app/ui/still-here';
 
 // Create and edit a member (issue #280, FR-MEM-01 to FR-MEM-04, FR-MEM-09, FR-MEM-10). One column, big inputs, a sticky save
 // bar. Before anything is saved the screen asks the server for likely duplicates by phone, national ID and name and shows
@@ -117,9 +119,10 @@ const memberValue = (currency: string) => (key: keyof MemberDraft | 'status', d:
 };
 
 export function MemberForm({ member: loaded, onSaved }: { member?: MemberRecord; onSaved?: (m: MemberRecord) => void }) {
+  const sayDone = useSayDone();
   const { me, branch } = useStaff();
   const api = useMembersApi();
-  const navigate = useNavigate();
+  const navigate = useNavigateHere();
   const queryClient = useQueryClient();
   // The member as last read: a stale version can be replaced by the latest without touching what was typed.
   const [member, setBase] = useState(loaded);
@@ -136,7 +139,7 @@ export function MemberForm({ member: loaded, onSaved }: { member?: MemberRecord;
   const [failure, setFailure] = useState<string | null>(null);
   const [stale, setStale] = useState(false);
   const [refusals, setRefusals] = useState(0);
-  const onScreen = useOnScreen();
+  const onScreen = useStillHere();
   // What someone else put in a field that was changed here too (issue #1436): said before Save replaces it.
   const [both, setBoth] = useState('');
   const withStatus = (m: MemberRecord) => ({ ...draftOf(m), status: m.status ?? 'active' });
@@ -216,6 +219,7 @@ export function MemberForm({ member: loaded, onSaved }: { member?: MemberRecord;
     return candidates.find((c) => (c.match_reasons ?? []).includes('phone') && c.full_name?.trim().toLowerCase() === draft.fullName.trim().toLowerCase()) ?? null;
   };
 
+  const late = member ? `The change to member ${member.full_name ?? ''}`.trim() : `The new member ${draft.fullName}`;
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (busy) return;
@@ -223,6 +227,7 @@ export function MemberForm({ member: loaded, onSaved }: { member?: MemberRecord;
     if (!form.attempt(ORDER)) return;
     if (hold || guard.blocked || photosBusy) return;
     setBusy(true);
+    const tell = failureTeller();
     try {
       if (member) {
         const body = updateBody(member, draft);
@@ -238,16 +243,20 @@ export function MemberForm({ member: loaded, onSaved }: { member?: MemberRecord;
       kept.saved();
       setPhotosFor(created);
       if (idFront.waiting + idBack.waiting === 0 || (await sendPhotos(created.id ?? ''))) finish(created);
+      // Gone from the screen (issue #1568): the screen that sends a photo again is not there to say it.
+      else if (!onScreen()) tell(`Member ${created.full_name ?? draft.fullName} is added, but a photo of the ID did not go through. Open the member to add it again.`);
     } catch (raw) {
       // Said right above Save, with Use their changes and keep mine.
       if (isStale(raw)) {
         const now = (raw as ChangedByOther<MemberRecord>).now;
         // An own save whose answer was lost: it is in there already, so there is nothing to blame on anybody.
         if (member && now && alreadyIn({ ...withStatus(member), confirmedNotDuplicate: draft.confirmedNotDuplicate }, typedOver(member), withStatus(now), memberValue(currencyOf(now.currency)))) return finish(now);
+        if (!onScreen()) return tell(notSavedWords(late, raw, idempotencyKey));
         setRefusals((n) => n + 1);
         return setStale(true);
       }
       const error = asFormError(raw);
+      if (!onScreen()) return tell(notSavedWords(late, error, idempotencyKey));
       form.refuse(error.fields, ORDER);
       if (error.code === 'duplicate_phone') setServerPhone(true);
       if (error.code === 'duplicate_phone' || error.code === 'duplicate_nin') void queryClient.invalidateQueries({ queryKey: ['members', 'duplicates'] });

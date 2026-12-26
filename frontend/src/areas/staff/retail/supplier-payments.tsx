@@ -179,6 +179,7 @@ export function SupplierPaymentPage() {
   const payment = useQuery({ queryKey: ['retail', 'supplier-payment', paymentId], queryFn: () => retail.getSupplierPayment(paymentId), enabled: allowed });
   useCrumbLabel(payment.data?.payment_no);
   const reversed = useMutation({
+    meta: { what: `The reversal of ${payment.data?.payment_no ? `payment ${payment.data.payment_no}` : 'the payment'}`, key: (reason: string) => keys.keyFor(paymentId, reason) },
     mutationFn: (reason: string) => retail.reverseSupplierPayment(paymentId, reason, keys.keyFor(paymentId, reason)),
     onSuccess: (p) => {
       keys.done(paymentId);

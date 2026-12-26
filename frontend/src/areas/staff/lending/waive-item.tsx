@@ -44,7 +44,7 @@ export function WaiveItemSheet({ loan, row, memberName, onClose }: {
   const step = waiveStep(draft, row, c);
   // success-screen: the Waived screen replaces the form in the sheet; one sent for approval raises no toast
   const save = useMutation({
-    meta: { success: (r: { executed?: boolean }) => (r?.executed ? `Waived on item ${row.no ?? ''}`.trim() : null) },
+    meta: { success: (r: { executed?: boolean }) => (r?.executed ? `Waived on item ${row.no ?? ''}`.trim() : null), what: `The waiver on ${loan.loan_no ? `loan ${loan.loan_no}` : 'the loan'}`, key },
     mutationFn: (sent: { component: WaiveComponent; amount_minor: number; reason: string }) => lending.waiveItem(loanId, row.no ?? 0, sent, key),
     onSuccess: () => {
       finish();

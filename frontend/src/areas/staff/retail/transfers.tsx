@@ -113,7 +113,7 @@ function TransferDetail({ id, onClose }: { id: string; onClose: () => void }) {
   const cancel = useMutation({
     mutationFn: () => retail.voidTransfer(id, reason.trim()),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['retail'] }),
-    meta: { success: () => (transfer.data ? `Move of ${showDate(transfer.data.transfer_date)} undone, stock back at ${label(transfer.data.from_branch_id)}` : 'Stock move undone') },
+    meta: { success: () => (transfer.data ? `Move of ${showDate(transfer.data.transfer_date)} undone, stock back at ${label(transfer.data.from_branch_id)}` : 'Stock move undone'), what: `The undoing of the stock move${transfer.data ? ` of ${showDate(transfer.data.transfer_date)}` : ''}` },
   });
   const t = transfer.data;
   useCrumbTail(t ? `Move of ${showDate(t.transfer_date)}` : undefined, onClose);

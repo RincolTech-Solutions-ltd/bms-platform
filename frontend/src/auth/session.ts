@@ -119,8 +119,12 @@ export function sentToSignIn(screen: ReturnTo): void {
   heldFor = null;
 }
 
-/** A deliberate sign-out: nothing is kept to go back to, and the tab forgets whose it was. */
+/**
+ * A deliberate sign-out: nothing is kept to go back to, and the tab forgets whose it was. What was read or told goes here too, not at the
+ * next refresh: with no answer of the server to the sign-out there is none (issue #1568).
+ */
 export function signedOutOnPurpose(): void {
+  droppers.forEach((drop) => drop());
   lastUser = null;
   heldFor = null;
   forgetReturn();

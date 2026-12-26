@@ -239,7 +239,7 @@ export function ReturnNewPage() {
   // success-screen: the return outcome; one that waits for approval says so there and raises no toast
   const send = useMutation({
     mutationFn: (s: Sale) => retail.createSaleReturn(saleId, buildReturnRequest(s, form, back), key),
-    meta: { success: (r: ReturnOutcome) => (!r?.executed ? null : r.sale_return?.credit_note_no ? `Goods taken back, credit note ${r.sale_return.credit_note_no}` : 'Goods taken back') },
+    meta: { success: (r: ReturnOutcome) => (!r?.executed ? null : r.sale_return?.credit_note_no ? `Goods taken back, credit note ${r.sale_return.credit_note_no}` : 'Goods taken back'), what: `The goods taken back${sale.data?.sale_no ? ` from sale ${sale.data.sale_no}` : ''}`, key },
     onSuccess: (r) => {
       discard();
       setOutcome(r);

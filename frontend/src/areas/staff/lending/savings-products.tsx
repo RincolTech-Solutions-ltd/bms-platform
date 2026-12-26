@@ -184,7 +184,7 @@ function ProductFields({ product, currency, onDone, edit }: ProductFormProps & {
       // Opened from an empty product list (issue #619): a new product takes the person back to the form that needed it.
       if (!product) back?.();
     },
-    meta: { success: () => `Savings product ${d.name.trim()} ${product ? 'saved' : 'added'}` },
+    meta: { success: () => `Savings product ${d.name.trim()} ${product ? 'saved' : 'added'}`, what: `The savings product ${d.name.trim()}` },
   });
   return (
     <form aria-label={product ? `Edit ${product.code}` : 'New savings product'} onSubmit={(e) => {

@@ -1,3 +1,5 @@
+import { useStillHere } from '../../../app/ui/still-here';
+import { failureTeller } from './toast';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
 import { useRef, useState, type FormEvent } from 'react';
@@ -154,10 +156,13 @@ export function TidyNamesPage() {
     }
   };
 
+  const stillHere = useStillHere();
   const apply = useMutation({
+    onMutate: failureTeller,
     mutationFn: () => naming.apply(actionsOf(chosen)),
-    onSuccess: (results) => {
+    onSuccess: (results, _none, tell) => {
       const { problems: left } = appliedWords(results, chosen);
+      if (left.length > 0 && !stillHere()) tell(`Some of the changes to names were not saved. ${left.join(' ')}`);
       setProblems(left);
       setTicked(new Set());
       // The AI rows not applied stay; the kept answers stay good after Apply, so checking again costs nothing.
@@ -168,7 +173,7 @@ export function TidyNamesPage() {
     meta: { success: (results: TidyApplied[]) => {
       const done = results.filter((r) => r.done).length;
       return done === 0 ? null : done === 1 ? '1 change applied' : `${done} changes applied`;
-    } },
+    }, what: 'The change to the item names' },
   });
 
   const submit = (e: FormEvent) => {

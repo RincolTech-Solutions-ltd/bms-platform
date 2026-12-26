@@ -59,7 +59,7 @@ export function DeliverPanel({ order, onDone }: { order: Order; onDone: (d: Deli
   // success-screen: OrderActions puts its Delivered, Sale made words in place of the order buttons through onDone
   const deliver = useMutation({
     mutationFn: () => retailOrders.deliver(order.id ?? '', buildDeliverRequest(order, form), key),
-    meta: { success: `${order.order_no ? `Order ${order.order_no}` : 'Order'} delivered, sale made` },
+    meta: { success: `${order.order_no ? `Order ${order.order_no}` : 'Order'} delivered, sale made`, what: `The delivery and sale of ${order.order_no ? `order ${order.order_no}` : 'the order'}`, key },
     onSuccess: (d) => {
       setKey(newIdempotencyKey());
       invalidate(client);
@@ -153,9 +153,9 @@ export function OrderActions({ order, onDelivered }: { order: Order; onDelivered
     invalidate(client);
   };
   const which = order.order_no ? `Order ${order.order_no}` : 'Order';
-  const pack = useMutation({ mutationFn: () => retailOrders.pack(order.id ?? ''), onSuccess: after, meta: { success: `${which} packed` } });
-  const send = useMutation({ mutationFn: () => retailOrders.send(order.id ?? '', rider.trim()), onSuccess: after, meta: { success: `${which} out for delivery${rider.trim() ? ` with ${rider.trim()}` : ''}` } });
-  const cancel = useMutation({ mutationFn: () => retailOrders.cancel(order.id ?? '', reason.trim()), onSuccess: after, meta: { success: `${which} cancelled` } });
+  const pack = useMutation({ mutationFn: () => retailOrders.pack(order.id ?? ''), onSuccess: after, meta: { success: `${which} packed`, what: `The packing of ${order.order_no ? `order ${order.order_no}` : 'the order'}` } });
+  const send = useMutation({ mutationFn: () => retailOrders.send(order.id ?? '', rider.trim()), onSuccess: after, meta: { success: `${which} out for delivery${rider.trim() ? ` with ${rider.trim()}` : ''}`, what: `The sending out of ${order.order_no ? `order ${order.order_no}` : 'the order'}` } });
+  const cancel = useMutation({ mutationFn: () => retailOrders.cancel(order.id ?? '', reason.trim()), onSuccess: after, meta: { success: `${which} cancelled`, what: `The cancelling of ${order.order_no ? `order ${order.order_no}` : 'the order'}` } });
   const steps = nextSteps(order);
   // Delivering records a sale, so it is offered to whoever may sell at the order's shop.
   const maySell = holdsAt(me, 'retail.sale.create', order.branch_id);
@@ -255,7 +255,7 @@ export function OrderForm({ branchId, onSaved }: { branchId: string; onSaved: (o
       finish();
       onSaved(o);
     },
-    meta: { success: (o: Order) => (o.order_no ? `Order ${o.order_no} saved` : 'Order saved') },
+    meta: { success: (o: Order) => (o.order_no ? `Order ${o.order_no} saved` : 'Order saved'), what: 'The new order', key },
   });
   const update = (patch: Partial<OrderDraft>) => setDraft((d) => ({ ...d, ...patch }));
   const setLine = (i: number, patch: { qty?: string; price?: string }) => setDraft((d) => ({ ...d, lines: d.lines.map((l, n) => (n === i ? { ...l, ...patch } : l)) }));

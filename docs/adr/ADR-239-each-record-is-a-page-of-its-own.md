@@ -27,7 +27,7 @@ opened in place over its list (`?sale=` on Credit sales, `?advance=` on Advances
    on a record they now have one each. When another supplier, invoice or advance is chosen in the form, that is going to that record's page: what
    is typed goes to its draft with the same idempotency key, and the address names it (`handTo`, `useRecordAddress`). A save whose answer was
    lost and that is repeated after a reload is therefore one payment. Two exceptions: work already typed for the other record is never written
-   over, so then each keeps its own; and what already went to the server stays with the record it went for, with its key, so the other one
+   over, so then each keeps its own; and what may be recorded already (`api/sent-keys.ts`, not a clear refusal) stays with the record it went for, with its key, so the other one
    starts with nothing of it. The choice waits while a save is on its way.
 6. **A form keeps the draft it opened with.** The address changes before the page does, and the shell draws the old page once more in between, so
    a page that reads the address itself has the next record for a moment. `usePersistedDraft` therefore keeps the name it was first given, and
@@ -42,8 +42,32 @@ back to it, where the form keeps a draft.
 **Worse:** a form without a draft (a member's details, an appraisal, a decision) loses what was typed when the person goes to another record. It
 did not belong to that record. Clear this form on a supplier payment keeps the supplier the address names.
 
-**Not settled here (#1568):** a save still on its way when the page moves on keeps its own record, draft and key, but its answer may take the
-person off the record they are now on, and a failure that comes that late is shown nowhere. Both were so before this.
+## A save answered after the page moved on (issue #1568)
+
+A save still on its way when the page moves on keeps its own record, draft and key. Its answer used to take the person off the record they were
+now on, and a failure that came that late was shown nowhere.
+
+7. **A late answer leaves the page alone.** A form goes to what it saved, back to its list, or closes what is open in place only while it is still
+   on the screen and the person is not already on the way elsewhere: `useNavigateHere` and `useWhileHere` (`app/ui/still-here.ts`), also inside
+   `useLeave` and `useComeBack`. A count, an item or a payment on one sale closes only itself, never another one
+   opened since. What the server said a sale still owes is kept either way.
+8. **A late failure is told where the person is.** Every staff mutation names what it writes in `meta.what`, or states above it that it saves
+   nothing (`busy-guard.test.ts`). When it fails and no form on the screen shows it any more, or while the next page is still being fetched, a
+   notice at the top of the page says it. These notices are a list of their own: no toast hides one, and each stays until the person closes it.
+   The newest is shown with how many more there are, so several leave a form on a small phone usable. A write that sends parts (a changed item,
+   prices to check, a list of items or of names) tells each refused part, or how many, the same way.
+   The words and the key are taken once, as the write is sent, since the form may be filled in for another record by the time the answer comes.
+   With the form still there, the form alone says it. The loan application, its appraisal and
+   decision, a member and an item of collateral save without a mutation and do the same with `failureTeller`. The other forms that save by hand
+   still fail in silence when they were left; they are listed on issue #1576.
+9. **A lost answer is not called a failure.** Only a clear refusal by the server is "not saved"; otherwise the notice says that it may be saved
+   and to check. The app updating is no such refusal, and neither is any answer while an earlier try under the same key has had none
+   (`keyMayBeRecorded`). An application whose last answer was lost is looked up first. Nothing one person sent, saved or failed, is told to the
+   next at a shared phone: a sign-out takes the notices away at once, also with no answer from the server.
+10. **A delivery opened to edit has one draft for the whole visit.** Found voided later, by a colleague or by the edit itself when its answer was
+   lost, it is entered again with what was typed and the same key, so the server refuses it rather than recording a second delivery.
+
+**Worse:** a notice lives in the page, so a reload before it is closed loses it. The draft and the key, where the form has them, are kept.
 
 **Watch for:** `record-pages.dom.test.tsx` holds the list of every name a route or a page reads from the query, each declared as a record or not,
 and fails on a new one. It reads the ways of asking for the query that the app uses today; a page that asks in a new way is not seen. A record

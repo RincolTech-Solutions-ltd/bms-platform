@@ -44,7 +44,7 @@ export function DocumentsPage() {
   const save = useMutation({
     mutationFn: ({ kind, prefix }: { kind: DocumentType; prefix: string }) => retail.setDocumentPrefix(kind, prefix),
     onSuccess: (rows) => queryClient.setQueryData(['retail', 'document-series'], rows),
-    meta: { success: (_: unknown, v: { kind: DocumentType; prefix: string }) => `${TYPE_LABEL[v.kind] ?? 'Document'} numbers now start with ${v.prefix}` },
+    meta: { success: (_: unknown, v: { kind: DocumentType; prefix: string }) => `${TYPE_LABEL[v.kind] ?? 'Document'} numbers now start with ${v.prefix}`, what: 'The change to the document numbers' },
   });
   const help = (
     <p className="hint" data-tour="documents-help">

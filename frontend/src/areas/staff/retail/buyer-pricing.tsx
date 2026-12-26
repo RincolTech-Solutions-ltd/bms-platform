@@ -44,7 +44,7 @@ export function BuyerPricing({ row, onSaved, onRead }: { row: Customer; onSaved?
     )),
     onSuccess: (saved) => { form.close(); onSaved?.(saved); void queryClient.invalidateQueries({ queryKey: ['retail'] }); },
     onError: (error) => reloadIfStale(error, queryClient),
-    meta: { success: `Prices saved for ${row.name ?? 'the customer'}` },
+    meta: { success: `Prices saved for ${row.name ?? 'the customer'}`, what: `The prices for ${row.name ?? 'the customer'}` },
   });
   if (!on) return null;
   const group = (groups.data ?? []).find((g) => g.id === row.customer_group_id);

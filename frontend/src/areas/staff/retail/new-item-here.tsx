@@ -212,6 +212,7 @@ function NewItemForm({ id, qtyLabel, qtyError, counting, askCost, initial = '', 
     onClose(await onAdded({ product, qty: qtyLabel === undefined ? '' : qty.trim(), cost: askCost ? cost.trim() : '', ...(own ? { sell: sell.trim() } : {}) }));
   };
   const save = useMutation({
+    meta: { what: `The new item ${description.trim()}` },
     mutationFn: async (duplicateReason?: string) => {
       const body = {
         description: description.trim(),
@@ -273,6 +274,7 @@ function NewItemForm({ id, qtyLabel, qtyError, counting, askCost, initial = '', 
   });
   // An item already in the list, chosen from the warning: it goes on the line instead, with the quantity typed.
   const pickExisting = useMutation({
+    meta: { what: 'The choice of the item' },
     mutationFn: async (productId: string) => added(await retail.getProduct(productId), false),
     onSettled: () => { sending.current = false; },
   });

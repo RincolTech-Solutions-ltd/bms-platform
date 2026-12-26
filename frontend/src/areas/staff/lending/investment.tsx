@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Link, createLazyRoute, getRouteApi, useNavigate } from '@tanstack/react-router';
+import { Link, createLazyRoute, getRouteApi } from '@tanstack/react-router';
 import { useState } from 'react';
 import { investments, type Investment, type InvestmentSchedule, type InvestmentStatementLine } from '../../../api/investments';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
@@ -22,6 +22,7 @@ import { methodWords, money, words } from './loan-state';
 import { showDate } from '../../../app/ui/DateField';
 import { PhoneRows } from '../../../app/ui/PhoneRows';
 import { Amounts } from '../../../components/Amounts';
+import { useNavigateHere } from '../../../app/ui/still-here';
 
 // One investment (FR-INV-03 to FR-INV-11): its terms and balances, the actions the session may
 // take on it in this status, the accrual and payout schedule, and the statement of every money
@@ -206,7 +207,7 @@ export function StatementList({ inv, lines }: { inv: Investment; lines: Investme
 
 export function InvestmentView({ inv }: { inv: Investment }) {
   const { me } = useStaff();
-  const navigate = useNavigate();
+  const navigate = useNavigateHere();
   const id = inv.id ?? '';
   const [open, setOpen] = useState<InvestmentAction | null>(null);
   const funded = inv.status !== 'pending_funding' && inv.status !== 'cancelled';

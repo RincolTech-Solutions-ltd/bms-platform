@@ -214,7 +214,7 @@ export function ShareReceipt({ sale, madeHere = false, folded = false, second = 
       void queryClient.invalidateQueries({ queryKey: ['retail', 'sale-receipt'] });
       void queryClient.invalidateQueries({ queryKey: ['retail', 'customers'] });
     },
-    meta: { success: () => `Phone number saved for ${facts.data?.buyer_name ?? 'the customer'}` },
+    meta: { success: () => `Phone number saved for ${facts.data?.buyer_name ?? 'the customer'}`, what: `The phone number for ${facts.data?.buyer_name ?? 'the customer'}` },
   });
   if (!allowed) return null;
   const f = facts.data;

@@ -4,6 +4,7 @@ import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import { askConnection } from '../../offline/connectivity';
 import { BusyButton } from './BusyButton';
 import { Field } from './Field';
+import { useWhileHere } from './still-here';
 
 // The empty choice (issue #619, docs/ui-rules.md rule 25): a list a form needs is never a dead end. When a select or picker has
 // no options it shows one plain line ("No units yet.") and one way to fill it: a form right there that adds one by its name and
@@ -165,17 +166,18 @@ function here(): string {
 
 /**
  * Where a screen opened from an empty choice goes back to once it has added what was missing, or null when it was not opened
- * that way. Only a page of the app is followed, never another site.
+ * that way. Only a page of the app is followed, never another site, and only while the screen is still there (issue #1568).
  */
 export function useComeBack(): (() => void) | null {
   const router = useRouter({ warn: false });
+  const whileHere = useWhileHere();
   const back = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('back');
   // A backslash is refused too: a browser reads /\\host as //host, another site.
   if (!back || !back.startsWith('/') || back.startsWith('//') || back.includes('\\')) return null;
-  return () => {
+  return () => whileHere(() => {
     if (router) void router.navigate({ href: back });
     else window.location.assign(back);
-  };
+  });
 }
 
 /**

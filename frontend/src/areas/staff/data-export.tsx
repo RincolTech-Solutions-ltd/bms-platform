@@ -149,7 +149,7 @@ export function DataExportCard({ modules, zone }: { modules?: string[] | null; z
       return queryClient.invalidateQueries({ queryKey: QUERY });
     },
     onError: fail,
-    meta: { success: (run: ReportRun) => (savable(run) ? 'Saving your Excel file' : 'Preparing your Excel file') },
+    meta: { success: (run: ReportRun) => (savable(run) ? 'Saving your Excel file' : 'Preparing your Excel file'), what: 'The request for your Excel file' },
   });
   // busy-exempt: a checkbox, disabled while the change saves
   const weekly = useMutation({
@@ -157,7 +157,7 @@ export function DataExportCard({ modules, zone }: { modules?: string[] | null; z
     onMutate: () => setMessage(null),
     onSuccess: set,
     onError: fail,
-    meta: { success: (next: DataExportStatus) => (next.weekly_email ? 'Weekly email on' : 'Weekly email off') },
+    meta: { success: (next: DataExportStatus) => (next.weekly_email ? 'Weekly email on' : 'Weekly email off'), what: 'The change to the weekly email' },
   });
 
   const data = status.data;

@@ -107,18 +107,18 @@ export function MemberSmsControl({ memberId }: { memberId: string }) {
   const queryClient = useQueryClient();
   const held = me.permissions ?? [];
   const [failure, setFailure] = useState<string | null>(null);
-  const key = ['sms', 'member', memberId];
-  const read = useQuery({ queryKey: key, queryFn: () => sms.memberOptOut(memberId), enabled: held.includes('lending.members.read'), retry: false });
+  const queryKey = ['sms', 'member', memberId];
+  const read = useQuery({ queryKey, queryFn: () => sms.memberOptOut(memberId), enabled: held.includes('lending.members.read'), retry: false });
   const write = useMutation({
     mutationFn: (v: { scope: string; reason?: string } | { lift: string }) =>
       'lift' in v ? sms.liftMemberOptOut(memberId, v.lift) : sms.setMemberOptOut(memberId, v.scope, v.reason),
     onSuccess: (next) => {
       setFailure(null);
-      queryClient.setQueryData(key, next);
+      queryClient.setQueryData(queryKey, next);
       void queryClient.invalidateQueries({ queryKey: ['sms', 'opt-outs'] });
     },
     onError: (error) => setFailure(error instanceof SmsError ? error.message : 'Could not save the choice.'),
-    meta: { success: (_: unknown, v: { scope: string; reason?: string } | { lift: string }) => ('lift' in v ? 'Text messages to the member started again' : v.scope === 'reminders' ? 'Reminders to the member stopped, receipts still sent' : 'Every text message to the member stopped') },
+    meta: { success: (_: unknown, v: { scope: string; reason?: string } | { lift: string }) => ('lift' in v ? 'Text messages to the member started again' : v.scope === 'reminders' ? 'Reminders to the member stopped, receipts still sent' : 'Every text message to the member stopped'), what: 'The change to the text messages of the member' },
   });
   // Without permission to read members the card is not shown at all; the server would refuse the read.
   if (!held.includes('lending.members.read') || read.isPending || !read.data) return null;

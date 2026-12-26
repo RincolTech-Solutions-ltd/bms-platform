@@ -29,6 +29,7 @@ import { PACK_UNUSABLE, plusOne } from './barcode-state';
 import { hasOwnPrice, mayKeepSize, OWN_PRICE_KEEPS_SIZE, quantityIn, unitWord } from './units-state';
 import { Hint } from '../../../app/ui/Hint';
 import { Amounts } from '../../../components/Amounts';
+import { useNavigateHere } from '../../../app/ui/still-here';
 
 // Goods received (the purchasing capability, ADR-033, issue #198): what arrived from a supplier, against an order or with none (a
 // "blind" receipt, which needs the supplier). Saving puts the goods into stock at the cost typed and, when a new selling price
@@ -216,9 +217,9 @@ export function ReceiveFormView({ form, blind, order, suppliers, branches, picke
 /** Issue #624: the receipt saved, and the lines whose "use from now on" was left out, said before opening the receipt. */
 type SizesKept = { receiptId: string; notes: string[] };
 
-function useSaveReceipt(key: string, finish: () => void, build: () => GoodsReceiptRequest, setKept: (kept: SizesKept) => void) {
+function useSaveReceipt(key: string, finish: () => void, build: () => GoodsReceiptRequest, setKept: (kept: SizesKept) => void, what: string) {
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
+  const navigate = useNavigateHere();
   return useMutation({
     mutationFn: () => retail.createGoodsReceipt(build(), key),
     onSuccess: (receipt) => {
@@ -229,7 +230,7 @@ function useSaveReceipt(key: string, finish: () => void, build: () => GoodsRecei
       else void navigate({ to: '/staff/retail/goods-received/$receiptId', params: { receiptId: receipt.id ?? '' } });
     },
     // A receipt with sizes kept opens the Goods received saved note instead, which says it.
-    meta: { success: (r: Awaited<ReturnType<typeof retail.createGoodsReceipt>>) => ((r?.lines ?? []).some((l) => l.size_kept && l.size_kept_note) ? null : r?.receipt_no ? `Goods received ${r.receipt_no} saved` : 'Goods received saved') },
+    meta: { success: (r: Awaited<ReturnType<typeof retail.createGoodsReceipt>>) => ((r?.lines ?? []).some((l) => l.size_kept && l.size_kept_note) ? null : r?.receipt_no ? `Goods received ${r.receipt_no} saved` : 'Goods received saved'), what, key },
   });
 }
 
@@ -267,7 +268,7 @@ export function ReceiveAgainstOrderPage() {
   const priced = new Set(packs.flatMap((q) => (q.data ?? []).filter((k) => hasOwnPrice(k)).map((k) => `${k.product_id}:${k.unit_id}`)));
   const form = priced.size === 0 ? base : { ...base, lines: base.lines.map((l) => (priced.has(`${l.productId}:${l.unitId}`) ? { ...l, packHasOwnPrice: true } : l)) };
   const [kept, setKept] = useState<SizesKept | null>(null);
-  const save = useSaveReceipt(key, finish, () => buildReceiptRequest(form, orderId), setKept);
+  const save = useSaveReceipt(key, finish, () => buildReceiptRequest(form, orderId), setKept, `What was received on ${order.data?.order_no ? `order ${order.data.order_no}` : 'the order'}`);
   const open = order.data?.status === 'sent' || order.data?.status === 'partly_received';
   return (
     <Gate screen="goodsReceived" title={order.data?.order_no ? `Receive goods for ${order.data.order_no}` : 'Receive goods'}>
@@ -292,7 +293,7 @@ export function ReceiveBlindPage() {
   const { key, draft, setDraft, finish, discard } = usePersistedDraft<ReceiveForm>(`goods-received:${me.user_id ?? ''}:blind`, blankReceipt(defaultBranch));
   const suppliers = useSuppliers(draft.supplierId);
   const [kept, setKept] = useState<SizesKept | null>(null);
-  const save = useSaveReceipt(key, finish, () => buildReceiptRequest(draft), setKept);
+  const save = useSaveReceipt(key, finish, () => buildReceiptRequest(draft), setKept, `What was received from ${suppliers.find((s) => s.id === draft.supplierId)?.name ?? 'the supplier'}`);
   // A scan (issue #345): the item arrives at 1, or one more on its line in the pack the barcode is on.
   const scanAdd = (p: Product, unitId?: string) => {
     const fresh = blindLineFor(p, unitsOn, newIdempotencyKey());

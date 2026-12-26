@@ -136,14 +136,17 @@ export function BuyerActions({ buyer, today: asOf }: { buyer: CollectorBuyer; to
   const [tried, setTried] = useState(false);
   const refresh = () => void queryClient.invalidateQueries({ queryKey: LIST_KEY });
   const consent = useMutation({
+    meta: { what: `The consent of ${name}` },
     mutationFn: (v: { status: 'agreed' | 'stopped'; how?: ConsentHow }) => creditCollector.consent(id, v.status, v.how),
     onSuccess: (_r, v) => { show(v.status === 'agreed' ? `${name} agreed to reminders` : `Reminders stopped for ${name}`, 'success'); refresh(); },
   });
   const remind = useMutation({
+    meta: { what: `The reminder to ${name}` },
     mutationFn: (channel: ReminderChannel) => creditCollector.remind(id, channel),
     onSuccess: () => { show(`Reminder to ${name} recorded`, 'success'); refresh(); },
   });
   const promise = useMutation({
+    meta: { what: `The promise from ${name}` },
     mutationFn: (v: { day: string; amount: number }) => creditCollector.promise(id, v.day, v.amount),
     onSuccess: (p) => {
       show(`Promise of ${money(p.amount_minor ?? 0)} from ${name} saved`, 'success');
@@ -154,6 +157,7 @@ export function BuyerActions({ buyer, today: asOf }: { buyer: CollectorBuyer; to
     },
   });
   const cancel = useMutation({
+    meta: { what: `The cancelling of the promise from ${name}` },
     mutationFn: (promiseId: string) => creditCollector.cancelPromise(id, promiseId),
     onSuccess: () => { show(`Promise from ${name} cancelled`, 'success'); refresh(); },
   });
