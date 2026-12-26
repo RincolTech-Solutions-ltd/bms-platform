@@ -6,6 +6,7 @@ import { useStaff } from '../context';
 import { amountOrNull, dateFields, voidOffered, warningWords } from './cash-state';
 import { cashExport, DateField, Saved, VoidRow, Warnings, useEntryDate, useLeftBox, useLeave, useMayVoid, useReadScope, useSavedFor } from './cash-ui';
 import { CashRecords, useCashDays } from './cash-records';
+import { UnsureEntry } from './clear-form';
 import { usePersistedDraft } from './idempotency';
 import { CASHBOOK_READ, holds, needsOf } from './permissions';
 import { AddButton, BranchLink, ScreenLink } from './screen-link';
@@ -71,6 +72,7 @@ export function WithdrawalForm({ branchId, onSaved, onDone }: { branchId: string
       <input id="withdrawal-purpose" maxLength={200} value={draft.purpose} onChange={(e) => setDraft((d) => ({ ...d, purpose: e.target.value }))} />
       <p className="hint">The cash goes into this shop's till.</p>
       <Problem error={save.error} />
+      <UnsureEntry save={save} formKey={key} onClear={() => { discard(); save.reset(); }}>This is a new withdrawal</UnsureEntry>
       <ActionBar>
         <BusyButton type="submit" className="rt-primary" busy={save.isPending} notReady={blocked}>
           <ActionWords amount={buttonAmount(minor)}>Save withdrawal</ActionWords>

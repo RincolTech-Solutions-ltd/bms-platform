@@ -4,6 +4,7 @@ import { PAYMENT_METHODS, lending, type Loan, type PaymentMethod } from '../../.
 import { businessToday } from '../../../api/retail';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { useStaff } from '../context';
+import { UnsureEntry } from '../retail/clear-form';
 import { usePersistedDraft } from '../retail/idempotency';
 import { Problem } from '../retail/ui';
 import { money } from './loan-state';
@@ -30,7 +31,7 @@ export function HeldFeePanel({ loan, held }: { loan: Loan; held: number }) {
   const loanId = loan.id ?? '';
   const queryClient = useQueryClient();
   const amount = money(held, loan.currency);
-  const { key, draft, setDraft, finish, sending } = usePersistedDraft<{ method: PaymentMethod }>(
+  const { key, draft, setDraft, finish, discard, sending } = usePersistedDraft<{ method: PaymentMethod }>(
     `lending-fee-back:${me.user_id ?? ''}:${loanId}`,
     { method: 'cash' },
   );
@@ -56,6 +57,7 @@ export function HeldFeePanel({ loan, held }: { loan: Loan; held: number }) {
       </p>
       <HowPaid label="How is it paid back?" ways={PAYMENT_METHODS} value={draft.method} onChange={(method) => setDraft({ method })} />
       <Problem error={save.error} />
+      <UnsureEntry save={save} formKey={key} onClear={() => { discard(); save.reset(); }} />
       <BusyButton busy={save.isPending} type="button" className="rt-primary" onClick={() => save.mutate()}>
         <span>Hand back <Amounts>{amount}</Amounts></span>
       </BusyButton>

@@ -27,6 +27,17 @@ export function MaybeSaved({ onClear, row = false, className, children = 'Start 
 }
 
 /**
+ * For a money form with no Clear of its own (issue #1576): nothing while nothing is unsure; else that this may already be saved, and the way
+ * to a new entry. Without it a second, genuine entry of the same amount goes under the old key, is answered with the first one and is lost.
+ * A key the server says was used for another entry saves nothing more, so then the way to a new entry is there too, and need not ask.
+ */
+export function UnsureEntry({ save, formKey, onClear, children = 'Start again' }: { save: { isPending: boolean; error: unknown }; formKey: string; onClear: () => void; children?: string }) {
+  const reused = (save.error as { code?: string } | null)?.code === 'idempotency_key_reused';
+  if (!reused && mayForget(save.error, formKey)) return null;
+  return <ClearForm className="btn-ghost" save={save} formKey={formKey} onClear={onClear}>{children}</ClearForm>;
+}
+
+/**
  * The button that empties a money form and starts a new entry. While what was sent may be recorded it asks first (issue #1571): the same
  * entry typed again would be a new one, and recorded twice. Sending the form again asks the server under the same key.
  */

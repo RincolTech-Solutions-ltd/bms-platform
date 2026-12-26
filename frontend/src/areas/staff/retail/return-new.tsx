@@ -9,6 +9,7 @@ import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { SkeletonList } from '../../../components/states';
 import { useStaff } from '../context';
 import { qtyString, showQty } from './maths';
+import { UnsureEntry } from './clear-form';
 import { usePersistedDraft } from './idempotency';
 import { SALE_RETURN, branchesWhere, canOpenAccount, canUse, holdsAt, sellingBranches } from './permissions';
 import {
@@ -271,6 +272,7 @@ export function ReturnNewPage() {
         <>
           {!phone && about}
           <ReturnFormView
+            key={key}
             sale={s}
             back={back}
             form={form}
@@ -282,6 +284,7 @@ export function ReturnNewPage() {
             onSubmit={() => send.mutate(s)}
             {...(line ? { firstLine: line } : {})}
           />
+          <UnsureEntry save={send} formKey={key} onClear={() => { discard(); send.reset(); }} />
           {phone && about}
         </>
       )}

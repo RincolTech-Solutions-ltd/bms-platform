@@ -13,6 +13,7 @@ import { useStaff } from '../context';
 import { monthLabel, voidOffered } from './cash-state';
 import { cashExport, DateField, Saved, VoidRow, useEntryDate, useLeave, useLeftBox, useMayVoid, useReadScope, useSavedFor } from './cash-ui';
 import { CashRecords, useCashDays } from './cash-records';
+import { UnsureEntry } from './clear-form';
 import { usePersistedDraft } from './idempotency';
 import { CASHBOOK_READ, SALE_CREATE, SAVINGS_OVERWRITE, SAVINGS_RECORD, canSeeProfit, holds, savesAsSalesStaff } from './permissions';
 import { SAVINGS_REASONS, afterSavingsConflict, explainSuggestion, nowAboveWords, planSavings, reasonText, seesAmounts } from './savings-state';
@@ -172,7 +173,12 @@ export function SavingsForm({ branchId, onSaved, onDone }: { branchId: string; o
       {entries.offlineMode && <OfflineFormNote what="savings record" />}
       {entries.offlineMode && !s && <Note>The day's figures are not saved on this phone. Open Savings once while online to save them.</Note>}
       {/* Issue #799: sales staff open days of this month only; the server refuses an earlier one too. */}
-      <DateField id="savings-date" label="Date" entry={entry} value={entry.day} chosen={draft.date} reason={draft.dateReason} min={salesStaff ? `${businessToday().slice(0, 8)}01` : undefined} onChange={(date) => { update({ date, ...EMPTY }); setTouched(false); }} onReason={(dateReason) => update({ dateReason })} />
+      <DateField id="savings-date" label="Date" entry={entry} value={entry.day} chosen={draft.date} reason={draft.dateReason} min={salesStaff ? `${businessToday().slice(0, 8)}01` : undefined} onChange={(date) => {
+        // The day on screen is recorded, so what was sent for it is settled: another day is a new entry, under a new key (issue #1576).
+        if (s?.existing_id != null) { discard(); save.reset(); }
+        update({ date, dateReason: draft.dateReason, ...EMPTY });
+        setTouched(false);
+      }} onReason={(dateReason) => update({ dateReason })} />
       {!entries.offlineMode && entry.earlier && <p><ScreenLink screen="cashSummary" to="/staff/retail/cash-summary" search={{ day: entry.day }}>Cash book for {showDate(entry.day)}</ScreenLink></p>}
       {suggestion.isError && <Problem error={suggestion.error} />}
       {suggestion.isPending && <p className="loading">Loading</p>}
@@ -240,6 +246,8 @@ export function SavingsForm({ branchId, onSaved, onDone }: { branchId: string; o
         </>
       )}
       <Problem error={save.error} />
+      {/* A day already recorded takes no second savings, so there nothing is unsure. */}
+      {s?.existing_id == null && <UnsureEntry save={save} formKey={key} onClear={() => { discard(); save.reset(); }} />}
       {/* With no amount typed the suggested one is saved, so that is the amount on the button. */}
       <ActionBar step={String(looks)}>
         <BusyButton type="submit" className="rt-primary" busy={save.isPending} notReady={blocked}>

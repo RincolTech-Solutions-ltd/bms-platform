@@ -8,6 +8,7 @@ import { showDate } from '../../../app/ui/PeriodPicker';
 import { Segmented } from '../../../app/ui/Segmented';
 import { Sheet } from '../../../app/ui/Sheet';
 import { useStaff } from '../context';
+import { UnsureEntry } from '../retail/clear-form';
 import { usePersistedDraft } from '../retail/idempotency';
 import { Problem } from '../retail/ui';
 import { currencyOf, money } from './loan-state';
@@ -36,7 +37,7 @@ export function WaiveItemSheet({ loan, row, memberName, onClose }: {
   const form = useRef<HTMLDivElement>(null);
   const [reviewing, setReviewing] = useState(false);
   const [pressed, setPressed] = useState(false);
-  const { key, draft, setDraft, finish } = usePersistedDraft<WaiveDraft>(`lending-waive:${me.user_id ?? ''}:${loanId}:${row.no ?? ''}`, {
+  const { key, draft, setDraft, finish, discard } = usePersistedDraft<WaiveDraft>(`lending-waive:${me.user_id ?? ''}:${loanId}:${row.no ?? ''}`, {
     component: (row.interest_outstanding_minor ?? 0) > 0 ? 'interest' : 'fee',
     amount: '',
     reason: '',
@@ -71,6 +72,8 @@ export function WaiveItemSheet({ loan, row, memberName, onClose }: {
       </Sheet>
     );
   }
+
+  const unsure = <UnsureEntry save={save} formKey={key} onClear={() => { discard(); save.reset(); setReviewing(false); setPressed(false); }} />;
 
   if (reviewing && step.ready) {
     return (
@@ -113,6 +116,7 @@ export function WaiveItemSheet({ loan, row, memberName, onClose }: {
             : 'Someone with the accountant\'s permission approves it before anything changes. The amount is never income.'}
         </p>
         <Problem error={save.error} />
+        {unsure}
       </Sheet>
     );
   }
@@ -137,6 +141,7 @@ export function WaiveItemSheet({ loan, row, memberName, onClose }: {
     >
       <div ref={form} className="ln-waive">
         <FieldsNeededNote />
+        {unsure}
         <p className="ln-muted">
           {borrower}, loan {loan.loan_no}, item {row.no} due {showDate(row.due_date)}. Principal is never waived: a loan that will
           not be repaid is written off.

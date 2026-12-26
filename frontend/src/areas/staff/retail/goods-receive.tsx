@@ -7,7 +7,7 @@ import { retail, type GoodsReceiptRequest, type Product, type PurchaseOrder } fr
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { SkeletonList } from '../../../components/states';
 import { useOptionalStaff, useStaff } from '../context';
-import { ClearForm } from './clear-form';
+import { ClearForm, UnsureEntry } from './clear-form';
 import { newIdempotencyKey, usePersistedDraft } from './idempotency';
 import { UNITS, canUse, capabilityOn } from './permissions';
 import {
@@ -258,7 +258,7 @@ export function ReceiveAgainstOrderPage() {
   const allowed = canUse(me, 'goodsReceived');
   const order = useQuery({ queryKey: ['retail', 'purchase-order', orderId], queryFn: () => retail.getPurchaseOrder(orderId), enabled: allowed });
   useCrumbLabel(order.data?.order_no ? `Receive ${order.data.order_no}` : undefined);
-  const { key, draft, setDraft, finish } = usePersistedDraft<ReceiveForm>(`goods-received:${me.user_id ?? ''}:${orderId}`, blankReceipt(defaultBranch));
+  const { key, draft, setDraft, finish, discard } = usePersistedDraft<ReceiveForm>(`goods-received:${me.user_id ?? ''}:${orderId}`, blankReceipt(defaultBranch));
   // Until something is edited the form is the order's own: what is still to come, at the cost ordered. The first edit keeps the whole form.
   const base = draft.lines.length === 0 && order.data ? { ...receiveFormFor(order.data, defaultBranch), ...(draft.branchId ? { branchId: draft.branchId } : {}) } : draft;
   // Issue #624: the order's lines carry no packs, so the items' packs are read to know which has its own selling price.
@@ -277,7 +277,11 @@ export function ReceiveAgainstOrderPage() {
       {order.data && !open && <p className="empty-state">Goods can be received only against an order that has been sent and is not yet complete.</p>}
       {kept && <SizesKeptNote kept={kept} />}
       {order.data && open && !kept && (
-        <ReceiveFormView form={form} blind={false} order={order.data} suppliers={[]} branches={branches} busy={save.isPending} error={save.error} onChange={(f) => setDraft(() => f)} onSubmit={() => save.mutate()} />
+        <>
+          {/* Kept as it is sent: what is still to come may be less when it is sent again, and one key is one entry (issue #1576). */}
+          <ReceiveFormView form={form} blind={false} order={order.data} suppliers={[]} branches={branches} busy={save.isPending} error={save.error} onChange={(f) => setDraft(() => f)} onSubmit={() => { setDraft(() => form); save.mutate(); }} />
+          <UnsureEntry save={save} formKey={key} onClear={() => { discard(); save.reset(); }} />
+        </>
       )}
     </Gate>
   );

@@ -14,6 +14,7 @@ import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { useEffect, useRef, useState } from 'react';
 import { businessToday, retail, type Purchase, type PurchasesSummary } from '../../../api/retail';
 import { useStaff } from '../context';
+import { UnsureEntry } from './clear-form';
 import { usePersistedDraft } from './idempotency';
 import { showDate } from './maths';
 import { holdsAt, PURCHASE_CREATE } from './permissions';
@@ -83,6 +84,7 @@ export function CorrectPanel({ purchase, onDone, onCancel }: { purchase: Purchas
       <label htmlFor={`void-${id}`}>Why is it being corrected? (at least {MIN_VOID_REASON} characters)</label>
       <input id={`void-${id}`} value={draft.reason} maxLength={300} onChange={(e) => setDraft({ reason: e.target.value })} autoComplete="off" />
       <Problem error={send.error} />
+      <UnsureEntry save={send} formKey={key} onClear={() => { discard(); send.reset(); }} />
       <p className="cluster">
         <BusyButton type="submit" className="rt-primary" busy={send.isPending && send.variables === true} disabled={ready === null || send.isPending}>Void and enter it again</BusyButton>
         <BusyButton type="button" busy={send.isPending && send.variables === false} disabled={ready === null || send.isPending} onClick={() => press(false)}>Void only</BusyButton>

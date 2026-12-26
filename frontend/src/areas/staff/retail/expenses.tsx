@@ -24,6 +24,7 @@ import { EXPENSE_LEVELS, EXPENSE_ORDER } from './list-chain-state';
 import {
   MIN_EXPLANATION, PAID_FROM_LABELS, PAID_FROM_NEEDS_NETWORK, activeCategories, deleteExpenseReason, draftOfExpense, itemsOf, needsExplanation, paidFromChoices, paidFromWords, planExpense, withItem,
 } from './expenses-state';
+import { UnsureEntry } from './clear-form';
 import { newIdempotencyKey, usePersistedDraft } from './idempotency';
 import { PartyPicker, useCashParties } from './party-picker';
 import { CASHBOOK_READ, EXPENSE_RECORD, PROFIT, WITHDRAWAL_RECORD, holds, holdsAt, needsOf, TILL } from './permissions';
@@ -226,6 +227,7 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel, 
       {needsNetwork && <p role="alert" className="rt-flag">{PAID_FROM_NEEDS_NETWORK}</p>}
       {left && plan.problem && draft.categoryId !== '' && draft.amount.trim() !== '' && <p role="alert" className="rt-flag">{plan.problem}</p>}
       <Problem error={save.error} />
+      <UnsureEntry save={save} formKey={key} onClear={() => { discard(); setReceipt(null); sentReceipt.current = null; save.reset(); }}>{replaces ? 'Start again' : 'This is a new expense'}</UnsureEntry>
       <ActionBar>
         <BusyButton busy={save.isPending} type="submit" className="rt-primary" notReady={blocked}>
           <ActionWords amount={buttonAmount(plan.request?.amount_minor)}>{replaces ? 'Save changes' : 'Save expense'}</ActionWords>

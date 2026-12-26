@@ -21,6 +21,7 @@ import { cashExport, DateField, ImportedBadge, Saved, VoidRow, useEntryDate, use
 import { CashRecords, useCashDays, usePlace } from './cash-records';
 import { DrillTrail, useMissingChoice } from './drill-ui';
 import { dayName } from './sales-days-state';
+import { UnsureEntry } from './clear-form';
 import { usePersistedDraft } from './idempotency';
 import { useRecordAddress } from './record-address';
 import { PartyPicker, useCashParties } from './party-picker';
@@ -34,7 +35,7 @@ import { showDate } from './transfers';
 import { Hint } from '../../../app/ui/Hint';
 import { EmptyChoice, showsEmptyChoice } from '../../../app/ui/EmptyChoice';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
-import { KeptOnPhone, OfflineFormNote, SentNotRead, isKept, useEntrySave } from '../../../offline/keep-entry';
+import { KeptOnPhone, OfflineFormNote, SentNotRead, isKept, mayForget, useEntrySave } from '../../../offline/keep-entry';
 import { useOffline, useOutbox } from '../../../offline/offline-context';
 import { keptWords, type Kept } from '../../../offline/entries';
 import { keptEntries, notInRead, sumOf } from '../../../offline/kept-money';
@@ -167,6 +168,7 @@ export function AdvanceForm({ branchId, onSaved, onDone }: { branchId: string; o
       <input id="advance-purpose" maxLength={300} value={draft.purpose} onChange={(e) => update({ purpose: e.target.value })} />
       <p className="hint">The money is taken out of this shop's till.</p>
       <Problem error={save.error} />
+      <UnsureEntry save={save} formKey={key} onClear={() => { discard(); save.reset(); }}>This is a new advance</UnsureEntry>
       <ActionBar>
         <BusyButton busy={save.isPending} type="submit" className="rt-primary" notReady={blocked}>
           <ActionWords amount={buttonAmount(minor)}>Save advance</ActionWords>
@@ -207,7 +209,10 @@ export function RepaymentForm({ branchId, onSaved, onDone, advanceId, goTo }: { 
   const owing = [...(open.data ?? []), ...kept].map((a) => (keptOn(a.id) > 0 ? { ...a, balance_minor: Math.max(0, (a.balance_minor ?? 0) - keptOn(a.id)) } : a));
   const advance = owing.find((a) => a.id === draft.advanceId);
   const sent = advance ? keptOn(advance.id) - keptOn(advance.id, keptEntries(outbox)) : 0;
-  const problem = repaymentProblem(advance, draft.amount);
+  // Sent again to check (issue #1576): the balance may already be less by this very repayment, and an advance repaid in full is no longer in
+  // the list, so neither stops the same repayment from going again under its key.
+  const checking = draft.advanceId !== '' && !mayForget(null, key);
+  const problem = checking && amountOrNull(draft.amount) !== null ? null : repaymentProblem(advance, draft.amount);
   const { left, box, form } = useLeftBox(draft.amount.trim() !== '');
   const bad = draft.amount.trim() !== '' && problem !== null;
   const wrong = left && bad;
@@ -237,7 +242,7 @@ export function RepaymentForm({ branchId, onSaved, onDone, advanceId, goTo }: { 
       }
       finish();
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
-      if (advance) onSaved?.(saved, advance);
+      onSaved?.(saved, advance ?? { id: draft.advanceId });
     },
   });
   const blocked = problem !== null || (entry.reasonMissing && !entries.offlineMode) || save.isPending;
@@ -254,13 +259,14 @@ export function RepaymentForm({ branchId, onSaved, onDone, advanceId, goTo }: { 
       {entries.offlineMode && <OfflineFormNote what="repayment" />}
       {entries.offlineMode && <p className="hint" data-testid="repay-offline-list">Offline you repay an advance this phone last loaded, or one saved on this phone: that repayment is sent after the advance.</p>}
       {!canList && <p role="note" className="alert alert-info">You need access to the advances list to choose an advance to repay.</p>}
-      {kept.length === 0 && showsEmptyChoice(open) ? (
+      {kept.length === 0 && !checking && showsEmptyChoice(open) ? (
         <EmptyChoice id="repay-advance" label="Advance being repaid" load={open} text="No advance has a balance to repay." />
       ) : (
       <>
       <label htmlFor="repay-advance">Advance being repaid</label>
       <select id="repay-advance" value={draft.advanceId} disabled={save.isPending} onChange={(e) => choose(e.target.value)}>
         <option value="">Choose an advance</option>
+        {checking && !advance && <option value={draft.advanceId}>The advance you chose</option>}
         {owing.map((a) => (
           <option key={a.id} value={a.id}>{advanceLabel(a)}</option>
         ))}
@@ -276,6 +282,7 @@ export function RepaymentForm({ branchId, onSaved, onDone, advanceId, goTo }: { 
       {!entries.offlineMode && <DateField id="repay-date" label="Date" entry={entry} value={entry.day} reason={draft.dateReason} onChange={(date) => update({ date })} onReason={(dateReason) => update({ dateReason })} />}
       <p className="hint">The money goes into this shop's till or account.</p>
       <Problem error={save.error} />
+      <UnsureEntry save={save} formKey={key} onClear={() => { discard(); save.reset(); }}>This is a new repayment</UnsureEntry>
       <ActionBar>
         <BusyButton busy={save.isPending} type="submit" className="rt-primary" notReady={blocked}>
           <ActionWords amount={buttonAmount(problem === null ? amountOrNull(draft.amount) : 0)}>Save repayment</ActionWords>
@@ -689,7 +696,7 @@ export function RepayAdvanceScreen() {
       {branchId === null ? <BranchRequired permissions={[ADVANCE_REPAY]} /> : saved ? (
         <Saved title="Repayment recorded" again="Record another repayment" onAgain={another} onDone={leave}>
           <p>
-            <Amounts>{money(saved.repayment.amount_minor ?? 0)}</Amounts> repaid on {saved.advance.advance_no} ({saved.advance.party_name}).
+            <Amounts>{money(saved.repayment.amount_minor ?? 0)}</Amounts> repaid on {saved.advance.advance_no ?? 'the advance'}{saved.advance.party_name ? ` (${saved.advance.party_name})` : ''}.
             {saved.repayment.balance_minor !== undefined && <> Still owed: <strong><Amounts>{money(saved.repayment.balance_minor)}</Amounts></strong>.</>}
           </p>
         </Saved>
