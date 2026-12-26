@@ -363,6 +363,10 @@ jobs:
         if: steps.scope.outputs.run == 'true'
         # Issue #580: pull-staging.sh keeps every image a container uses and accepts the drill from cron.
         run: bash deploy/tests/cleanup-test.sh
+      - name: The image signer refuses loose key files and signs only with a trusted key (ADR-040, issue #1580)
+        if: steps.scope.outputs.run == 'true'
+        # gh, cosign and crane are fakes; every key is made up.
+        run: python3 deploy/tests/signer-test.py
       - name: A failed staging deploy is announced on Telegram
         if: steps.scope.outputs.run == 'true'
         # Issue #1334: one PROBLEM, STILL FAILING every six hours, RESOLVED on the next good release.
