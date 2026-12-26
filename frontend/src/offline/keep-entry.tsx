@@ -71,7 +71,7 @@ function sameEntry(a: OutboxItem, b: OutboxItem): boolean {
   const mine = a.entry?.body ?? {};
   const theirs = b.entry?.body ?? {};
   const same = (field: string) => field === 'offline' || (field === 'paid_on' && paidOn(a) === paidOn(b)) || JSON.stringify(mine[field]) === JSON.stringify(theirs[field])
-    || (DATE_FIELDS.includes(field) && (mine[field] === undefined || theirs[field] === undefined));
+    || ((DATE_FIELDS.includes(field) || field === 'purchased_on') && (mine[field] === undefined || theirs[field] === undefined));
   return a.entry?.path === b.entry?.path && Object.keys({ ...mine, ...theirs }).every(same);
 }
 

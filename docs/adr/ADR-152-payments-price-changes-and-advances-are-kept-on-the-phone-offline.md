@@ -112,14 +112,16 @@ their work on the phone.
      reads the source only, so not one that draws it at the wrong time, nor one that keeps its key by hand.
    - *Sent again to check, it is the same entry (issue #1576).* Part of a request is worked out as it is sent, and comes out otherwise once
      the entry is recorded or midnight has passed. On an expense, a withdrawal, an advance, a repayment, a banking, a stock move, a
-     fee handed back, goods taken back and a waiver, the body is therefore kept beside the key's mark (`keepSent`, `sentAs` in
+     delivery on Buy stock (issue #1595), a fee handed back, goods taken back and a waiver, the body is therefore kept beside the key's mark (`keepSent`, `sentAs` in
      `api/sent-keys.ts`), for as long as the mark, and the unchanged form goes again with that body. What the entry itself changed
      (less to give back, less still due, less in stock) does not hold it back then; the server judges it. Sent again with no internet it
      goes from the outbox with that same body and its `offline` block (ADR-067 decision 13(c)), so its chosen day and reason stay in it:
      saved the first time, it is found under its key; not saved, it is recorded for the chosen day. The form shows no date box then, so it
      says that day. An entry of an earlier day says that, if it was not saved before, it is recorded for today, when it first went with no
      day in it, or when it goes from the phone with a day that has no reason, which the server does not use. Once the person changes the form it is
-     checked and sent as it stands. The amount to bank and what is still to come on an order are kept in the draft as they are sent, and
+     checked and sent as it stands. An edited delivery also goes again to the route it first went to: when the lost edit was saved, the page
+     opens on a voided delivery, and entered as a new one the server would call the same edit another entry. When the server then says that the
+     delivery was voided, the edit was never saved (the key is looked at first), and it is entered again as a new one. The amount to bank and what is still to come on an order are kept in the draft as they are sent, and
      taken out again after a clear refusal, also one that comes after the person left. A repayment can be sent again also when it
      took its advance off the list, and a delivery also when it completed its order. Savings say the day they were sent for when it is
      not the day on screen. Forms that act once on one record and keep
