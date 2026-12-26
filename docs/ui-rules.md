@@ -783,6 +783,13 @@ back to what opened it.
     (`useStockLevels`), never a sum or a comparison made in the browser, and the chips count the same two lists they show. A report with
     several parts has `CountChips` that show one part, All first; the page keeps the part when the days change.
 
+## Today first (issue #1511)
+
+70. A page about the day opens on today and says one answer first (ADR-236): what was sold, the cash that should be in the shop, how many
+    things are left to do. Under it stand only the lines that have something in them; the ones with nothing are one folded row that says how
+    many they are. A list of what needs somebody shows a row only when there is something to do, and says so when there is nothing. A page
+    that counts what is left never says Nothing while a read failed or the phone is offline: it says it is not sure.
+
 ## Before sign in (issue #1515)
 
 71. A page before sign in asks one thing (ADR-238): one main button, every other way on a link in a row at least 48px high (`auth-links`),

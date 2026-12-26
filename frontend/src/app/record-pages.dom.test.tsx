@@ -660,6 +660,7 @@ describe('Record payment from a customer', () => {
 /** Names a route reads that say no record a form could stay open over, each with why. */
 const NO_RECORD: Record<string, Record<string, string>> = {
   '/staff/feedback': { ask: 'the question to start with; the form has it as its own key' },
+  '/staff/retail/banking/new': { earlier: 'the day up to which cash is not banked; the shop has the one form and its draft, the amount comes from the cash book' },
   '/staff/retail/cash-summary': { day: 'a day to look at' },
   '/staff/retail/cash-summary/why': { branch: 'a shop to look at', day: 'a day to look at' },
   '/staff/retail/catalogue/products': { category: 'a filter', unit: 'a filter', price: 'moved at once to ?item=, below', packs: 'a line of help over the list' },
@@ -688,6 +689,7 @@ const READ_BY_THE_PAGE: Record<string, Record<string, string>> = {
   'areas/staff/insights/page.tsx': { grain: 'a filter', officer: 'a filter', product: 'a filter', range: 'a filter', rows: 'rows to read, no form', tab: 'a tab' },
   'areas/staff/page-menu.tsx': { item: 'which menu to show' },
   'areas/staff/retail/advances.tsx': { advance: 'a record: AdvanceDetail has it as its key, Repay an advance is in RECORD_IN_QUERY', show: 'an old link', tab: 'which list to show', who: 'the person whose advances are listed, no form' },
+  'areas/staff/retail/banking.tsx': { earlier: 'the day up to which cash is not banked, no record' },
   'areas/staff/retail/cash-records.tsx': { by: 'how the list is grouped', day: 'a day to look at', on: 'a day to look at', record: 'a record: CashRecordView has it as its key' },
   'areas/staff/retail/cash-summary.tsx': { day: 'a day to look at' },
   'areas/staff/retail/cash-why.tsx': { branch: 'a shop to look at', day: 'a day to look at' },

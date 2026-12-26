@@ -2748,7 +2748,7 @@ Accepted (this list is the ADR index):
   (only `retail_sales`, `retail_storekeeper`, `retail_purchasing`, with `retail_till`) and the office layout (`/staff`)
   from 720px; a `/staff/...` link opens the page it names; Switch to office view or phone view in the menu's foot keeps the
   choice on the device per person (`bms.layout.<user id>`), which wins; an app installed earlier starting at bare `/staff`
-  standalone is the main address too (frontend `areas/staff/layout-choice.ts`, no migration)
+  standalone is the main address too (frontend `areas/staff/layout-choice.ts`, no migration). ADR-236 amends it: Home opens for everyone
 - ADR-133 The reports open offline from the copy saved on the phone (Accepted, #976, amends ADR-116): All sales, Sales
   analysis, Daily profit and Cash summary are kept in the ADR-116 read cache per business and person, each for its period and
   shop (a chosen period of sales starting more than 30 days ago is not kept at all), shown offline under "Saved at <date and
@@ -3083,6 +3083,9 @@ Accepted (this list is the ADR index):
 - ADR-232 A payment is taken where the customer is (Accepted, #1510; amends ADR-033 and ADR-228): Record payment on Customers who owe,
   Collect credit, the customer in Credit sales and the account opens one page, `/staff/retail/credit-sales/pay/$customerId`; the server's own
   rule says which sales it pays, and without customer accounts the person taps the sale.
+- ADR-236 The app opens on today, and one page closes the day (Accepted, #1511; amends ADR-132, 076 and 168): Home first for everyone,
+  with what was sold today, four quick buttons and what needs somebody; the Cash book opens on today; Close the day
+  (`/staff/retail/close-day`, `closeSteps`) says what is left to do and saves nothing itself.
 - ADR-178 Replies on WhatsApp: an inbound relay route and finding the business from the sender's number (#1148; the
   numbers 175 and 177 went to #1147 and #1150, 179 to #1151)
 

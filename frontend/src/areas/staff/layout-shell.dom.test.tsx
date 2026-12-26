@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, type Me } from '../../api/client';
 import { mockMe } from '../../api/retail-mock';
 import { router as appRouter } from '../../app/router';
+import { saveLayout } from './layout-choice';
 import { endMainEntry, openMainAddress, setAccessToken } from '../../auth/session';
 
 // One address per shop on the real staff shell (issue #969, ADR-132 decision 7): StaffLayout in route.tsx sends an
@@ -63,6 +64,8 @@ beforeEach(() => {
   vi.stubGlobal('fetch', () => Promise.resolve(new Response('ok')));
   onlineManager.setOnline(true);
   phoneWidth();
+  // Retail is the first page only of a person who chose it on this device (issue #1511, ADR-236).
+  saveLayout(admin.user_id, 'phone');
 });
 
 afterEach(() => {
@@ -74,6 +77,16 @@ afterEach(() => {
 });
 
 describe('the Business set-up checklist and the phone layout (#969)', () => {
+  it('opens Home on a phone for a person who made no choice', async () => {
+    window.localStorage.clear();
+    settingsAnswer = () => Promise.resolve({ data: { version: 1, setup_dismissed: true }, response: new Response() });
+    await openMainAddress(async () => undefined);
+    const router = start('/staff');
+    await settingsRead();
+    await settle();
+    expect(router.state.location.pathname).toBe('/staff');
+  }, 20_000);
+
   it('leaves a link to /staff/retail on the shop pages for an administrator who has not dismissed set-up', async () => {
     const router = start('/staff/retail');
     await settingsRead();

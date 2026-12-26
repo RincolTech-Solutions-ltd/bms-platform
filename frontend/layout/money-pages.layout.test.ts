@@ -71,7 +71,7 @@ describe.each(['expenses', 'report', 'savings', 'banking', 'bankingReport', 'wit
     await page.waitForTimeout(200);
     const lastBottom = await page.evaluate(() => {
       const main = document.querySelector('main') as HTMLElement;
-      const rows = [...main.querySelectorAll<HTMLElement>('.list-row, .link-row, .rt-card, .empty-state')].filter((e) => e.getBoundingClientRect().height > 0);
+      const rows = [...main.querySelectorAll<HTMLElement>('.list-row, .link-row, .fold-row, .rt-card, .empty-state')].filter((e) => e.getBoundingClientRect().height > 0);
       return Math.max(...rows.map((e) => e.getBoundingClientRect().bottom));
     });
     expect(await page.evaluate(() => window.scrollY), 'it scrolled').toBeGreaterThan(0);

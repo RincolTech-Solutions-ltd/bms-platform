@@ -17,6 +17,7 @@ export const PAGE_HOME: Readonly<Record<string, string>> = {
   '/staff/money': CASH_BOOK,
   [`${RETAIL}/banking`]: CASH_BOOK,
   [`${RETAIL}/banking-report`]: CASH_BOOK,
+  [`${RETAIL}/close-day`]: CASH_BOOK,
   [`${RETAIL}/withdrawals`]: CASH_BOOK,
   [`${RETAIL}/evening-report`]: CASH_BOOK,
   [`${RETAIL}/expenses-report`]: EXPENSES,

@@ -249,7 +249,8 @@ const retailBankingReportRoute = retailScreen('/banking-report', 'Banking report
 const retailExpensesRoute = retailScreen('/expenses', 'Expenses', textParams('day', 'branch')).lazy(() => screenFile(import('../areas/staff/retail/expenses')).then((m) => m.Route));
 // Issue #1142 (ADR-169): each cash book entry form on its own page under its list in the trail, reached by the list's floating +;
 // for an expense `edit`, `branch` and `day` open it on one expense to change (Edit on a record card).
-const retailAddBankingRoute = retailScreen('/banking/new', 'Add banking').lazy(() => screenFile(import('../areas/staff/retail/banking')).then((m) => m.AddRoute));
+// `earlier`: the last day whose cash is not all banked, from Close the day, so the form starts from that cash (issue #1511).
+const retailAddBankingRoute = retailScreen('/banking/new', 'Add banking', textParams('earlier')).lazy(() => screenFile(import('../areas/staff/retail/banking')).then((m) => m.AddRoute));
 const retailAddSavingsRoute = retailScreen('/savings/new', 'Add savings').lazy(() => screenFile(import('../areas/staff/retail/savings')).then((m) => m.AddRoute));
 const retailAddWithdrawalRoute = retailScreen('/withdrawals/new', 'Add withdrawal').lazy(() => screenFile(import('../areas/staff/retail/withdrawals')).then((m) => m.AddRoute));
 const retailRecordExpenseRoute = retailScreen('/expenses/new', 'Add expense', textParams('edit', 'branch', 'day')).lazy(() => screenFile(import('../areas/staff/retail/expenses')).then((m) => m.RecordRoute));
@@ -262,6 +263,8 @@ const retailRepayAdvanceRoute = retailScreen('/advances/repay', 'Repay an advanc
 const retailAdvancesRoute = retailScreen('/advances', 'Advances').lazy(() => screenFile(import('../areas/staff/retail/advances')).then((m) => m.Route));
 // `day` opens the summary on that one day, from Savings and Expenses (issue #1007).
 const retailCashSummaryRoute = retailScreen('/cash-summary', 'Cash book', textParams('day')).lazy(() => screenFile(import('../areas/staff/retail/cash-summary')).then((m) => m.Route));
+// Issue #1511 (ADR-236): what is left to do before the shop closes.
+const retailCloseDayRoute = retailScreen('/close-day', 'Close the day').lazy(() => screenFile(import('../areas/staff/retail/close-day')).then((m) => m.Route));
 // Issue #1147 (ADR-175): a pasted mobile money statement matched to the shop's sales.
 const retailMomoMatchRoute = retailScreen('/cash-summary/momo', 'Check mobile money').lazy(() => screenFile(import('../areas/staff/retail/momo-match')).then((m) => m.Route));
 // Issue #1146 (ADR-172): why a day's cash looks wrong, opened by the small Why? of a cash summary day or a banking.
@@ -579,6 +582,7 @@ export const router = createRouter({
         retailLabelsRoute,
         retailSavingsRoute,
         retailCashSummaryRoute,
+        retailCloseDayRoute,
         retailCashWhyRoute,
         retailMomoMatchRoute,
         retailAdvancesRoute,

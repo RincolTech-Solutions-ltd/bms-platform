@@ -57,7 +57,7 @@ script names its seed (`seed`, default `demo-shop`). The nightly staging run use
 | --- | --- | --- | --- | --- | --- | --- |
 | Record a sale (cash, mobile money, on credit) | Seller | P1 | record-a-sale | record-a-sale | demo-shop | done |
 | Sell an item in a size and colour | Seller | P1 | sell-a-size-and-colour | sell-a-size-and-colour | clothes-shop | done |
-| Close the day: cash summary, savings and banking | Seller, Owner | P1 | close-the-day | close-the-day | demo-shop | done |
+| Close the day: what is left to do, savings, banking and the cash to count | Seller, Owner | P1 | close-the-day | close-the-day | demo-shop | done |
 | Record stock I bought | Owner, Storekeeper | P1 | buy-stock | buy-stock | demo-shop | done |
 | Add an item and its stock quickly | Owner | P1 | add-an-item-quickly | add-an-item-quickly | new-shop | done |
 | Record an expense paid from the till | Seller, Owner | P1 | missing | missing | demo-shop | 4 |

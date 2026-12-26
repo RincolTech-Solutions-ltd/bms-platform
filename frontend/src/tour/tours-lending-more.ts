@@ -508,7 +508,8 @@ export const staffHomePage: Tour = {
   // Version 6 adds a lender's morning brief (issue #1377).
   // Version 7 adds Ask your business, on top (issue #1393).
   // Version 8 says what Home starts with, under the one-row bar of a phone.
-  version: 8,
+  // Version 9: Home opens on today in the shop, with quick buttons and what needs somebody (issue #1511).
+  version: 9,
   audience: () => true,
   autoStart: false,
   page: '/staff',
@@ -526,14 +527,38 @@ export const staffHomePage: Tour = {
       body: 'Each item in the menu opens one page, grouped under Today, Stock, Money, Lending and Business. You see the pages your role allows. On a phone, tap the menu button at the top left.',
     },
     {
+      id: 'sold',
+      target: 'home-sold',
+      module: 'retail',
+      optional: true,
+      title: 'Sold today',
+      body: 'The first thing you see is what was sold today.',
+    },
+    {
+      id: 'quick',
+      target: 'home-quick',
+      module: 'retail',
+      optional: true,
+      title: 'Quick buttons',
+      body: 'The jobs you do all day are one tap away: sell, buy stock, write an expense and count stock. You see the ones your role may do.',
+    },
+    {
+      id: 'needs-you',
+      target: 'home-needs',
+      module: 'retail',
+      optional: true,
+      title: 'Needs your attention',
+      body: 'Late customers, items low on stock, open orders and approvals show here only when there are some. Tap a row to deal with it. Close the day is always the last row for whoever closes the till.',
+    },
+    {
       // Issue #485: on the Takings card, for whoever sees everybody's money and the cash summary (ADR-076 decision 3).
       id: 'shop-today',
       target: 'home-shop-today',
       module: 'retail',
       needs: ['retail.sale.read', 'retail.sale.all_sellers', 'retail.cashbook.read', 'retail.till.close'],
       optional: true,
-      title: 'Your shop today',
-      body: 'See the money taken today by cash and by mobile money. Below it: what customers owe, the best selling items and each shop. Tap the link under a card to open the full page.',
+      title: 'How the money came in',
+      body: 'See the money taken today by cash and by mobile money, the best selling items and what customers owe. Tap the link under a card to open the full page.',
     },
     {
       // Issue #1393: drawn only for a business that is offered it.

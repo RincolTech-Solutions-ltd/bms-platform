@@ -58,7 +58,11 @@ async function open(page: Page, row: Locator) {
 describe('the Cash summary at 412px (issue #1164)', () => {
   it('shows the first row without scrolling and keeps every total inside the phone at every level', async () => {
     const page = await browser.newPage({ viewport: { width: WIDTH, height: HEIGHT }, hasTouch: true, isMobile: true });
-    await openLayout(page, 'layout/cash-summary.html', page.locator('.rt-group-trail').first());
+    await openLayout(page, 'layout/cash-summary.html', page.locator('.cash-day').first());
+    await page.locator('.rh-days').click();
+    await page.getByRole('dialog').getByText('Last 7 days', { exact: true }).click();
+    await page.locator('.rt-group-trail').first().waitFor();
+    await page.locator('.sheet-panel').waitFor({ state: 'detached' });
     // The period picker stays on top, above the drill-down.
     const picker = await page.locator('[data-tour="cash-window"]').boundingBox();
     const days = await page.locator('[data-tour="cash-days"]').boundingBox();
@@ -70,7 +74,7 @@ describe('the Cash summary at 412px (issue #1164)', () => {
     await page.waitForTimeout(300);
     await level(page);
     const shop = (await page.locator('.rt-drill-list .list-row', { hasText: 'Test Branch A' }).textContent()) ?? '';
-    for (const word of ['3 days', 'In UGX', 'Out UGX', 'Other changes UGX', 'Expected UGX', 'Closing']) expect(shop).toContain(word);
+    for (const word of ['3 days', 'In UGX', 'Out UGX', 'Other changes UGX', 'Expected UGX', 'In the shop']) expect(shop).toContain(word);
 
     // Down through the shop, its year and its month to the days.
     await open(page, page.locator('.rt-drill-list .list-row', { hasText: 'Test Branch A' }));
@@ -81,9 +85,9 @@ describe('the Cash summary at 412px (issue #1164)', () => {
     await level(page);
     expect(await page.locator('.rt-drill-list .list-row', { hasText: 'Shortfall' }).count(), 'a shortfall said in words on a day').toBeGreaterThan(0);
 
-    // A day opens onto its card, inside the phone.
+    // A day opens onto its lines, inside the phone.
     await open(page, page.locator('.rt-drill-list > li > .list-row').filter({ hasNotText: /^All/ }).first());
-    const card = page.locator('.rt-card').first();
+    const card = page.locator('.cash-day').first();
     expect((await card.boundingBox())?.x ?? -1, 'the card inside the phone').toBeGreaterThanOrEqual(0);
     expect(((await card.boundingBox())?.x ?? 0) + ((await card.boundingBox())?.width ?? WIDTH + 1), 'the card inside the phone').toBeLessThanOrEqual(WIDTH);
     expect(await page.evaluate(() => document.documentElement.scrollWidth), 'page width').toBeLessThanOrEqual(WIDTH);

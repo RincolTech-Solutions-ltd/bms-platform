@@ -305,14 +305,14 @@ export const bankingReportPage: Tour = {
   id: 'page-banking-report',
   // Version 2: Add banking is the round + at the bottom (issue #1142). Version 3: the + has its own anchor (review of #1143).
   // Version 4: the button says its name in the bar at the bottom, no round + any more (issue #1506).
-  // Version 5: the days are one button beside the title (issue #1507).
-  version: 5,
+  // Version 5: the days are one button beside the title (issue #1507). Version 6: one line for each day (issue #1511).
+  version: 6,
   audience: (me) => held(me, CASHBOOK_READ),
   autoStart: false,
   page: '/staff/retail/banking-report',
   steps: [
     step({ id: 'window', target: 'banking-report-window', title: 'Choose the days', body: 'It opens on the last 30 days. Tap here to choose other days.' }),
-    step({ id: 'days', target: 'banking-report-days', title: 'One card for each day', body: 'Each card shows the cash expected and the cash banked. A day with a gap is marked, so you can look into it.' }),
+    step({ id: 'days', target: 'banking-report-days', title: 'One line for each day', body: 'Each line says the cash to bank, what was banked and, in words, a shortfall. The last day says what is still to bank; an earlier day says what was unbanked by then. Tap a day to see its records.' }),
     step({ id: 'record', target: 'banking-report-add', needs: [BANKING], optional: true, title: 'Add banking', body: 'Tap Add banking when you have banked more cash.' }),
   ],
 };
@@ -468,14 +468,16 @@ export const cashSummaryPage: Tour = {
   id: 'page-cash-summary',
   // Version 3: a day that looks wrong has one small Why? beside its name (issue #1146). Version 4: shop, year, month and day,
   // each row with its totals, a day opening onto its lines (issue #1164), the Why? kept on the day's card.
-  // Version 5: the days are one button beside the title (issue #1507).
-  version: 5,
+  // Version 5: the days are one button beside the title (issue #1507). Version 6: it opens on today, and Close the day is at the
+  // bottom (issue #1511).
+  version: 6,
   audience: (me) => held(me, CASHBOOK_READ),
   autoStart: false,
   page: '/staff/retail/cash-summary',
   steps: [
-    step({ id: 'window', target: 'cash-window', title: 'Choose the days', body: 'It opens on the last 7 days. Tap here to choose other days.' }),
-    step({ id: 'days', target: 'cash-days', title: 'Shop, year, month, then day', body: 'Each row shows the closing cash. The card of a day has the cash in, the cash out and every line. Tap a row to go down one level; a day opens onto every line. A shortfall or surplus is said in words. Back goes up one level. A day that looks wrong has Why? beside its name: tap it to see the likely causes.' }),
+    step({ id: 'window', target: 'cash-window', title: 'Choose the days', body: 'It opens on today. Tap here for yesterday, the last 7 days or any other days.' }),
+    step({ id: 'days', target: 'cash-days', title: 'The cash of the day', body: 'The big figure is the cash that should be in the shop. Under it are the money in and the money out, line by line. With more days or shops each is one row: tap it to open it, and Back goes up one level. A day that looks wrong says so and has Why? to show the likely causes.' }),
+    step({ id: 'close', target: 'cash-close-day', needs: [TILL], optional: true, title: 'Close the day', body: 'In the evening, tap Close the day to see what is left to do.' }),
   ],
 };
 
@@ -489,6 +491,19 @@ export const cashWhyPage: Tour = {
   steps: [
     step({ id: 'day', target: 'cash-why-day', title: 'The shop and the day', body: 'This is the day you tapped Why? on.' }),
     step({ id: 'causes', target: 'cash-why-result', title: 'What looks wrong and why', body: 'The note says what does not add up: the opening cash, the banking, or cash not banked for days. Below it, the most likely cause is first. Tap one to open the record and fix it, for example to say an expense was paid from savings.' }),
+  ],
+};
+
+/** Issue #1511 (ADR-236): one page that says what is left to do before the day is closed. */
+export const closeDayPage: Tour = {
+  id: 'page-close-day',
+  version: 1,
+  audience: (me) => held(me, CASHBOOK_READ) && held(me, TILL),
+  autoStart: false,
+  page: '/staff/retail/close-day',
+  steps: [
+    step({ id: 'left', target: 'close-day-left', title: 'What is left to do today', body: 'It counts what is still to do in this shop today: savings to set aside and cash to bank. Cash left from an earlier day counts too. Each thing is a row under it: tap it to do it. It says Nothing only when it could check everything you may see.' }),
+    step({ id: 'next', target: 'close-day-next', optional: true, title: 'Start with the next one', body: 'This button opens the form for the next thing. Tap Done after saving and you are back here for the rest.' }),
   ],
 };
 
@@ -582,7 +597,7 @@ export const customerAgeingPage: Tour = {
 
 export const RETAIL_CASH_TOURS: readonly Tour[] = [
   productsPage, sizesNewPage, sizesJoinPage, sizesPage, categoriesPage, categoryPage, tidyNamesPage, unitsPage, suppliersPage, supplierPage, buyersPage, importPage, shopSetupPage, labelsPage,
-  bankingPage, bankingAddPage, bankingReportPage, expensesPage, expenseAddPage, expensesReportPage, expenseListsPage, withdrawalsPage, withdrawalAddPage, advancesPage, advanceAddPage, advanceRepayPage, cashSummaryPage, cashWhyPage, momoMatchPage,
+  bankingPage, bankingAddPage, bankingReportPage, expensesPage, expenseAddPage, expensesReportPage, expenseListsPage, withdrawalsPage, withdrawalAddPage, advancesPage, advanceAddPage, advanceRepayPage, cashSummaryPage, closeDayPage, cashWhyPage, momoMatchPage,
   savingsPage, savingsAddPage,
   branchRolesPage, customerGroupsPage, customerAgeingPage,
 ];

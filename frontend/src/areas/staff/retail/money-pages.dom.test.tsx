@@ -93,7 +93,7 @@ describe('a money list or report page draws no form (issue #1142)', () => {
     const { container } = draw(path, screen());
     // The page has drawn its list (the days button and the main button), so the check is of the page as it opens, not a loading line.
     await waitFor(() => expect(container.querySelector('.rh-days, .count-chips')).not.toBeNull());
-    // A record is drawn: a group row of the drill-down, or a report card.
+    // A record is drawn: a row of the list, or a day of the report.
     expect(container.querySelector('.list-row, .rt-card')).not.toBeNull();
     expect(container.querySelector('.action-bar a.rt-primary')).not.toBeNull();
     noForm(container);

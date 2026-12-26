@@ -5,7 +5,8 @@
 Proposed (issue #969, the Dev Lead's decision of 27 Nov 2026 in the issue: "Dev Lead chooses, must be seamless"), accepted on
 merge. Amends ADR-086 (the staff shell: one grouped menu, a drawer on a phone and a sidebar from 720px) with which page the
 business's main address opens, and ADR-050 and ADR-066 (the installed app's manifest) with its `start_url`. Frontend, plus the
-one manifest value; no migration, no new route, no permission added.
+one manifest value; no migration, no new route, no permission added. Decisions 2, 3 and 5 are amended by ADR-236 (issue #1511): the
+main address opens Home for everyone, whatever the screen and the role, unless the person chose Start on Retail on that device.
 
 ## Context
 

@@ -28,6 +28,12 @@
   overflow-wrap: anywhere;
 }
 
+/* The muted line under both the name and what is set. */
+.fold-row-meta {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
 /* At a large text size what is set goes under the name of the row, whole; a word never parts. */
 .fold-row > .list-row {
   flex-wrap: wrap;

@@ -86,7 +86,7 @@ describe('retail permission gating', () => {
       [
         'sale', 'buyers', 'creditSales', 'salesHistory', 'orders', 'ordersReport', 'restock', 'usage', 'stock', 'pricesAndStock', 'stocktake', 'quickAdd', 'transfer', 'transfers', 'valuation', 'evaluation', 'profit',
         'salesAnalysis', 'margins', 'stockHealth', 'creditControl', 'controls', 'catalogue',
-        'banking', 'savings', 'expenses', 'withdrawals', 'advances', 'cashSummary', 'momoMatch', 'bankingReport', 'expensesReport', 'expenseSetup',
+        'banking', 'savings', 'expenses', 'withdrawals', 'advances', 'closeDay', 'cashSummary', 'momoMatch', 'bankingReport', 'expensesReport', 'expenseSetup',
         // Paying suppliers and what is owed need no capability (issue #557): they pay what Buy stock bought on credit.
         'supplierPayments', 'supplierPayables',
         'settings',
@@ -106,8 +106,8 @@ describe('retail permission gating', () => {
     expect(only('retail.advance.repay')).toEqual(['advances']);
     // The lists and reports need the cash book read; setting up the lists needs expense.manage as well.
     expect(only('retail.cashbook.read')).toEqual(['bankingReport', 'expensesReport']);
-    // Issue #1147: Check mobile money is the till's, as the Cash summary is.
-    expect(only('retail.cashbook.read', 'retail.till.close')).toEqual(['cashSummary', 'momoMatch', 'bankingReport', 'expensesReport']);
+    // Issue #1147: Check mobile money is the till's, as the Cash summary and Close the day (#1511) are.
+    expect(only('retail.cashbook.read', 'retail.till.close')).toEqual(['closeDay', 'cashSummary', 'momoMatch', 'bankingReport', 'expensesReport']);
     expect(only('retail.expense.manage')).toEqual([]);
     expect(only('retail.expense.manage', 'retail.cashbook.read')).toEqual(['bankingReport', 'expensesReport', 'expenseSetup']);
     expect(only('retail.cashbook.void', 'retail.savings.overwrite', 'retail.profit.read')).toEqual(['evaluation', 'profit', 'margins']);

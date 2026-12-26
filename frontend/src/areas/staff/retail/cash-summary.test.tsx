@@ -22,7 +22,7 @@ const adminRow: CashDailyRow = {
 describe('cash summary', () => {
   it('shows a cashier the lines the server sent and none of the figures it left out', () => {
     const out = page('cashier', <DaysList rows={[cashierRow]} />);
-    expect(out).toContain('Cash takings');
+    expect(out).toContain('Cash sales and payments');
     expect(out).toContain('UGX 200,000');
     expect(out).toContain('Cash sales voided');
     expect(out).toContain('Expenses');
@@ -31,14 +31,14 @@ describe('cash summary', () => {
     expect(out).toContain('Withdrawals from the bank');
     expect(out).toContain('Banked');
     expect(out).toContain('Cash expected');
-    for (const hidden of ['Opening cash', 'Closing cash', 'Other changes', 'Cash restocks', 'Savings set aside', 'Expected to bank', 'Unbanked so far', 'Profit for the day', 'Savings voided']) {
+    for (const hidden of ['Started the day with', 'should be in the shop', 'Other changes', 'Cash restocks', 'Savings set aside', 'Expected to bank', 'Unbanked so far', 'Profit for the day', 'Savings voided']) {
       expect(out).not.toContain(hidden);
     }
   });
 
   it('shows the extra lines only when present', () => {
     const out = page('admin', <DaysList rows={[adminRow]} />);
-    for (const shown of ['Opening cash', 'Closing cash', 'Other changes', 'Stock bought with cash, at buying price', 'Savings set aside', 'Expected to bank', 'Unbanked so far', 'Profit for the day', 'Savings voided']) {
+    for (const shown of ['Started the day with', 'Cash that should be in the shop', 'Other changes', 'Stock bought with cash, at buying price', 'Savings set aside', 'Expected to bank', 'Unbanked so far', 'Profit for the day', 'Savings voided']) {
       expect(out).toContain(shown);
     }
     expect(out).toContain('UGX 120,000');
@@ -62,7 +62,7 @@ describe('cash summary', () => {
 
   it('draws every line of the day with no Show every line: the drill-down\'s day row opens it (issue #1164)', () => {
     const out = page('admin', <DaysList rows={[adminRow]} />);
-    for (const line of ['Opening cash', 'Cash takings', 'Banked', 'Closing cash', 'Cash expected', 'Profit for the day']) expect(out).toContain(line);
+    for (const line of ['Started the day with', 'Cash sales and payments', 'Banked', 'Cash that should be in the shop', 'Cash expected', 'Profit for the day']) expect(out).toContain(line);
     expect(out).not.toContain('Show every line');
     expect(out).not.toContain('Show less');
   });

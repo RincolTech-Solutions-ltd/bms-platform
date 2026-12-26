@@ -49,6 +49,11 @@ function when(iso: string): string {
 
 const METHOD_WORDS: Record<string, string> = { cash: 'Cash', mobile_money: 'Mobile money', bank: 'Bank', credit: 'Credit' };
 
+const OPEN_WAITING = 'bms:open-waiting';
+
+/** Opens the list of what waits on this phone from a page that counts it (Close the day, issue #1511): the bar's own sheet. */
+export const openWaiting = (): void => void window.dispatchEvent(new Event(OPEN_WAITING));
+
 /**
  * `quiet` (the one-row bar of a phone's list, issue #1395): nothing while all is well, for a manager too, whose way to the sheet is
  * then `opener`, a row of the account menu.
@@ -73,6 +78,10 @@ export function SyncStatus({ quiet = false, opener }: { quiet?: boolean; opener?
     if (!opener) return;
     opener.current = show;
     return () => { opener.current = null; };
+  });
+  useEffect(() => {
+    window.addEventListener(OPEN_WAITING, show);
+    return () => window.removeEventListener(OPEN_WAITING, show);
   });
   if (!offline) return null;
   const list = waiting(outbox.items, outbox.formHeld);

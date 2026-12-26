@@ -15,8 +15,10 @@ export function FoldedRows({ label, children }: { label: string; children: React
   );
 }
 
-export function FoldedRow({ label, value, forced = false, disabled = false, tour, testId, children }: {
+export function FoldedRow({ label, meta, value, forced = false, disabled = false, tour, testId, children }: {
   label: string;
+  /** One muted line under the name, as a ListRow has (a day's two amounts in a report, issue #1511). */
+  meta?: ReactNode;
   /** What is set now ("Change UGX 5,000", a customer's name), or "None". */
   value?: ReactNode;
   /** A field in it has an error: it stays open. */
@@ -46,6 +48,8 @@ export function FoldedRow({ label, value, forced = false, disabled = false, tour
           {value !== undefined && <span className="fold-row-value"><Amounts>{value}</Amounts></span>}
           <span className="list-row-chevron">{icons.chevron}</span>
         </span>
+        {/* The whole width of the row, so a day's amounts are one line on a phone too. */}
+        {meta !== undefined && <>{' '}<span className="list-row-meta fold-row-meta"><Amounts>{meta}</Amounts></span></>}
       </button>
       {/* Once a person is in a field the row is theirs: it does not fold under them when the error goes. */}
       <fieldset ref={body} id={id} className="fold-row-body" aria-label={label} hidden={!open} disabled={disabled} onFocus={() => setChosen(true)}>
