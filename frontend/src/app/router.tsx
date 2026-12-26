@@ -248,7 +248,8 @@ const retailBankingReportRoute = retailScreen('/banking-report', 'Banking report
 const retailExpensesRoute = retailScreen('/expenses', 'Expenses', textParams('day', 'branch')).lazy(() => screenFile(import('../areas/staff/retail/expenses')).then((m) => m.Route));
 // Issue #1142 (ADR-169): each cash book entry form on its own page under its list in the trail, reached by the list's floating +;
 // for an expense `edit`, `branch` and `day` open it on one expense to change (Edit on a record card).
-const retailAddBankingRoute = retailScreen('/banking/new', 'Add banking').lazy(() => screenFile(import('../areas/staff/retail/banking')).then((m) => m.AddRoute));
+// `earlier`: the last day whose cash is not all banked, from Close the day, so the form starts from that cash (issue #1511).
+const retailAddBankingRoute = retailScreen('/banking/new', 'Add banking', textParams('earlier')).lazy(() => screenFile(import('../areas/staff/retail/banking')).then((m) => m.AddRoute));
 const retailAddSavingsRoute = retailScreen('/savings/new', 'Add savings').lazy(() => screenFile(import('../areas/staff/retail/savings')).then((m) => m.AddRoute));
 const retailAddWithdrawalRoute = retailScreen('/withdrawals/new', 'Add withdrawal').lazy(() => screenFile(import('../areas/staff/retail/withdrawals')).then((m) => m.AddRoute));
 const retailRecordExpenseRoute = retailScreen('/expenses/new', 'Add expense', textParams('edit', 'branch', 'day')).lazy(() => screenFile(import('../areas/staff/retail/expenses')).then((m) => m.RecordRoute));

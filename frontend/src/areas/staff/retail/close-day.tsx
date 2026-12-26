@@ -33,6 +33,10 @@ const EVERY_SHOP = 'Entries of every shop on this phone are counted.';
 
 const earlierTitle = (step: CloseStep, today: string) => (step.day ? `Cash up to ${shortRange(step.day, step.day, today)} is not all banked` : 'Cash of earlier days is not all banked');
 
+const bankedMeta = (step: CloseStep) => (step.part ? <>Already banked today: <Money minor={step.part} /></> : 'Take it to the bank, then write it here');
+/** Add banking starts from the earlier days' cash, which it reads again itself. */
+const earlierSearch = (step: CloseStep, today: string) => ({ earlier: step.day ?? today });
+
 /** A step in words, with the way to do it. */
 function StepRow({ step, branchId, day }: { step: CloseStep; branchId: string; day: string }) {
   const { me } = useStaff();
@@ -47,7 +51,7 @@ function StepRow({ step, branchId, day }: { step: CloseStep; branchId: string; d
     case 'earlier':
       // To the form for whoever may add the banking; the day itself, or the report, for a person who may only look.
       return canUse(me, 'recordBanking')
-        ? <ListRow title={earlierTitle(step, day)} meta="Take it to the bank, then write it here" amount={amount} to={ADD_BANKING} />
+        ? <ListRow title={earlierTitle(step, day)} meta={bankedMeta(step)} amount={amount} to={ADD_BANKING} search={earlierSearch(step, day)} />
         : <ListRow title={earlierTitle(step, day)}
         meta={step.day ? 'Open that day to see what is not finished' : 'See the days in the banking report'} amount={amount}
         {...(step.day ? { to: CASH_BOOK, search: { day: step.day } } : canUse(me, 'bankingReport') ? { to: '/staff/retail/banking-report' } : {})} />;
@@ -58,7 +62,7 @@ function StepRow({ step, branchId, day }: { step: CloseStep; branchId: string; d
     case 'banking':
       if (step.state === 'done') return <ListRow title="Cash banked" amount={amount} to="/staff/retail/banking" />;
       if (step.state === 'none') return <ListRow title="No cash to bank" />;
-      return <ListRow title="Bank the cash" meta={step.part ? <>Already banked today: <Money minor={step.part} /></> : 'Take it to the bank, then write it here'} amount={amount} to={ADD_BANKING} />;
+      return <ListRow title="Bank the cash" meta={bankedMeta(step)} amount={amount} to={ADD_BANKING} />;
     case 'check':
       return <ListRow title="The cash looks wrong" meta="See the likely causes and put it right" tag="Check" tone="warning" {...(canUse(me, 'cashWhy') ? { to: CASH_WHY, search: { branch: branchId, day } } : {})} />;
   }
@@ -159,7 +163,7 @@ function CloseDayOf({ branchId, branchName }: { branchId: string; branchName: st
       </PageColumns>
       {next && (next.id === 'savings'
         ? <AddButton screen="recordSavings" to={ADD_SAVINGS} label="Add savings" tour="close-day-next" />
-        : <AddButton screen="recordBanking" to={ADD_BANKING} label="Add banking" tour="close-day-next" />)}
+        : <AddButton screen="recordBanking" to={ADD_BANKING} search={next.id === 'earlier' ? earlierSearch(next, today) : undefined} label="Add banking" tour="close-day-next" />)}
     </>
   );
 }

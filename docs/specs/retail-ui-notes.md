@@ -3022,7 +3022,7 @@ lead widened it the same day: no page cluttered, a report is a report. Now:
 - **When it says Nothing.** `justRead` in `close-day-state.ts`: every read answered, idle, no failed try, no copy kept on the phone, read
   less than 5 minutes ago and today. Else it says Checking, or Not sure offline and after a failed read. The page asks again each time
   it opens and every 4 minutes. Without the right to the savings or the banking it says Nothing for you; what was not checked is named.
-- **Earlier days.** Cash up to a day is not all banked, with the amount, opens Add banking (the day in the Cash book for a person who may
+- **Earlier days.** Cash up to a day is not all banked, with the amount, opens Add banking with that amount filled in and its day named (`?earlier=`; the form reads the amount from the cash book again; the day in the Cash book for a person who may
   not add one) and is the button at the bottom when it is all that is left: the cash book's own running
   total on the last day before today, less what today's banking took off it. Closing late? See yesterday is always there. Not banked for
   days (`unbanked_growing`) is this row, never The cash looks wrong.

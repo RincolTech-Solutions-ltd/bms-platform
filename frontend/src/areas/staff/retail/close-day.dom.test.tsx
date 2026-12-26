@@ -7,7 +7,7 @@ import { businessToday, daysBefore, lastDays, retail, type CashDailyRow } from '
 import { mockMe } from '../../../api/retail-mock';
 import { ALL_BRANCHES } from '../../../auth/branch';
 import { StaffContext } from '../context';
-import { BankingReportScreen } from './banking';
+import { AddBankingScreen, BankingReportScreen } from './banking';
 import { CashSummary } from './cash-summary';
 import { CashWhyScreen } from './cash-why';
 import { CloseDayScreen } from './close-day';
@@ -33,10 +33,10 @@ const day = (over: Partial<CashDailyRow> = {}): CashDailyRow => ({
 const book = (items: CashDailyRow[]) => vi.spyOn(retail, 'cashDaily').mockResolvedValue({ currency: 'UGX', from: today, to: today, items });
 
 const fresh = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
-function show(page: 'close' | 'book' | 'why' | 'banking', { me = admin as Me, branch = a as string, client = fresh() } = {}) {
+function show(page: 'close' | 'book' | 'why' | 'banking' | 'add', { me = admin as Me, branch = a as string, client = fresh() } = {}) {
   render(
     <QueryClientProvider client={client}>
-      <StaffContext.Provider value={{ me, branch }}>{page === 'close' ? <CloseDayScreen /> : page === 'book' ? <CashSummary /> : page === 'banking' ? <BankingReportScreen /> : <CashWhyScreen />}</StaffContext.Provider>
+      <StaffContext.Provider value={{ me, branch }}>{page === 'close' ? <CloseDayScreen /> : page === 'book' ? <CashSummary /> : page === 'banking' ? <BankingReportScreen /> : page === 'add' ? <AddBankingScreen /> : <CashWhyScreen />}</StaffContext.Provider>
     </QueryClientProvider>,
   );
 }
@@ -120,8 +120,9 @@ describe('Close the day', () => {
     expect(await screen.findByText('1 thing')).toBeTruthy();
     const row = within(screen.getByRole('list', { name: 'To do' })).getByRole('link');
     expect(row.textContent).toMatch(/^Cash up to \d+ \w+ is not all banked.*UGX 70,000/);
-    expect(row.getAttribute('href')).toBe('/staff/retail/banking/new');
+    expect(row.getAttribute('href')).toBe(`/staff/retail/banking/new?earlier=${last}`);
     expect(document.querySelector('.action-bar')?.textContent).toBe('Add banking');
+    expect(document.querySelector('.action-bar a')?.getAttribute('href')).toBe(`/staff/retail/banking/new?earlier=${last}`);
     expect(document.body.textContent).not.toContain('is done');
     // A person who may only look opens the day, and is offered no banking.
     cleanup();
@@ -129,6 +130,43 @@ describe('Close the day', () => {
     expect(await screen.findByText('1 thing')).toBeTruthy();
     expect(within(screen.getByRole('list', { name: 'To do' })).getByRole('link').getAttribute('href')).toBe(`/staff/retail/cash-summary?day=${last}`);
     expect(document.querySelector('.action-bar')).toBeNull();
+  });
+
+  describe('Add banking opened for the cash of earlier days', () => {
+    const last = daysBefore(today, 1);
+    const amount = () => (screen.getByLabelText('Amount banked') as HTMLInputElement).value.replace(/\D/g, '');
+    const open = (search = `?earlier=${last}`) => {
+      sessionStorage.clear();
+      window.history.replaceState(null, '', `/staff/retail/banking/new${search}`);
+      show('add');
+    };
+
+    it('starts from that cash and names its day, not from the 0 of the new day', async () => {
+      vi.spyOn(retail, 'bankingExpected').mockResolvedValue({ expected_minor: 0, banked_so_far_minor: 0 });
+      book([day({ business_date: last })]);
+      open();
+      await waitFor(() => expect(amount()).toBe('70000'));
+      expect(screen.getByLabelText('Cash of earlier days').textContent).toMatch(/^Not banked, up to \d+ \w+UGX 70,000$/);
+    });
+
+    it('takes the amount from the cash book, so what was banked since is not offered again', async () => {
+      vi.spyOn(retail, 'bankingExpected').mockResolvedValue({ expected_minor: 0, banked_so_far_minor: 70_000 });
+      book([day({ business_date: last }), day({ unbanked_running_minor: 0, banked_minor: 70_000 })]);
+      open();
+      await waitFor(() => expect(amount()).toBe('0'));
+      expect(screen.queryByLabelText('Cash of earlier days')).toBeNull();
+    });
+
+    it('fills in no amount when the cash book could not be read, and starts from today without the link', async () => {
+      vi.spyOn(retail, 'cashDaily').mockRejectedValue(new Error('down'));
+      open();
+      expect(await screen.findByRole('alert')).toBeTruthy();
+      expect(amount()).toBe('');
+      cleanup();
+      open('');
+      await waitFor(() => expect(amount()).toBe('70000'));
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
   });
 
   it('offers yesterday, and says earlier days were not checked, to a person not sent the profit figures', async () => {

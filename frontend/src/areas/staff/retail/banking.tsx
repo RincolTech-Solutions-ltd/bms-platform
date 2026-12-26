@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
 import { useState } from 'react';
 import { BusyButton } from '../../../app/ui/BusyButton';
-import { businessToday, retail, type Banking, type BankingDay, type BankingExpected } from '../../../api/retail';
+import { businessToday, lastDays, retail, type Banking, type BankingDay, type BankingExpected } from '../../../api/retail';
 import { Figures } from '../../../app/ui/Figures';
 import { FoldedRow, FoldedRows } from '../../../app/ui/FoldedRow';
 import { KeyFigure } from '../../../app/ui/KeyFigure';
@@ -15,6 +15,7 @@ import { alreadyBankedLabel, bankingPrefill } from './banking-state';
 import { amountOrNull, clockTime, dateFields, flagWords, groupByShopMonth, voidOffered, warningWords, type BankingFlag } from './cash-state';
 import { cashExport, DateField, ImportedBadge, Saved, VoidRow, Warnings, WindowFields, useEntryDate, useLeave, useLeftBox, useMayVoid, useReadScope, useSavedFor, useWindow } from './cash-ui';
 import { CashRecords, useCashDays } from './cash-records';
+import { earlierCash } from './close-day-state';
 import { usePersistedDraft } from './idempotency';
 import { CASHBOOK_READ, branchesWhere, holds, needsOf, sellingBranches } from './permissions';
 import { AddButton, BranchLink, ScreenLink } from './screen-link';
@@ -22,7 +23,6 @@ import { useToast } from './toast';
 import { WhyLink } from './cash-why';
 import { BranchRequired, Gate, Problem, money, useBranchName, useIsPhone, useSingleBranch, buttonAmount } from './ui';
 import { showDate } from './transfers';
-import { FoldedRows } from '../../../app/ui/FoldedRow';
 import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
 import { Hint } from '../../../app/ui/Hint';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
@@ -62,13 +62,23 @@ export function ExpectedFigures({ expected, date }: { expected: BankingExpected;
 }
 
 /** `onDone`: the form is on its own page (issue #1142), so its kept-on-the-phone screen has Done, back to the list. */
-export function BankingForm({ branchId, onSaved, onDone }: { branchId: string; onSaved?: (saved: Banking) => void; onDone?: () => void }) {
+export function BankingForm({ branchId, earlier, onSaved, onDone }: { branchId: string; /** From Close the day: the last day whose cash is not all banked. */ earlier?: string; onSaved?: (saved: Banking) => void; onDone?: () => void }) {
   const queryClient = useQueryClient();
   const { me } = useStaff();
   const { key, draft, setDraft, finish, discard, name } = usePersistedDraft<BankingDraft>(`banking:${me.user_id ?? ''}:${branchId}`, { date: businessToday(), amount: null, reference: '' });
   const entry = useEntryDate(branchId, draft.date, draft.dateReason);
+  const today = useBusinessToday();
   const expected = useQuery({ queryKey: ['retail', 'banking-expected', branchId, entry.day], queryFn: () => retail.bankingExpected({ branchId, date: entry.day }) });
-  const shown = draft.amount ?? bankingPrefill(expected.data);
+  // Issue #1511: opened for the cash of earlier days, the form starts from that cash. It is read again here, never taken from the
+  // address, so it is what the cash book has now. The book counts a banking to today's own cash first (close-day-state.ts), so with
+  // cash of today too some of the earlier amount can still stand after it: the total left is right.
+  const { from } = lastDays(7, today);
+  const book = useQuery({ queryKey: ['retail', 'cash-daily', [branchId], from, today], queryFn: () => retail.cashDaily({ branchIds: [branchId], from, to: today }), enabled: earlier !== undefined, refetchOnMount: 'always' });
+  const ofEarlier = earlier !== undefined && entry.day === today;
+  const reading = ofEarlier && !book.isFetchedAfterMount;
+  const waits = ofEarlier && !reading && !book.isError ? earlierCash(book.data?.items ?? [], today) : undefined;
+  const ofBefore = waits !== undefined && waits.minor > 0 ? waits : undefined;
+  const shown = draft.amount ?? (reading || (ofEarlier && book.isError) ? '' : ofBefore ? String(ofBefore.minor) : bankingPrefill(expected.data));
   const minor = amountOrNull(shown);
   const phone = useIsPhone();
   const { left, box, form } = useLeftBox(!!draft.amount?.trim());
@@ -98,12 +108,18 @@ export function BankingForm({ branchId, onSaved, onDone }: { branchId: string; o
     },
   });
   // Offline the date is the phone's (issue #812): the figures and the owner's earlier day wait for the network.
-  const blocked = minor === null || ((expected.isPending || entry.reasonMissing) && !entries.offlineMode) || save.isPending;
+  const blocked = minor === null || ((expected.isPending || reading || entry.reasonMissing) && !entries.offlineMode) || save.isPending;
   if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} onDone={onDone} />;
   const figures = (
     <>
       {expected.isError && <Problem error={expected.error} />}
-      {expected.isPending && !entries.offlineMode && <p className="loading">Loading</p>}
+      {(expected.isPending || reading) && !entries.offlineMode && <p className="loading">Loading</p>}
+      {ofEarlier && book.isError && <Problem error={book.error} />}
+      {ofBefore && (
+        <div className="rt-card" aria-label="Cash of earlier days">
+          <p className="rt-row"><span>{ofBefore.day ? `Not banked, up to ${shortRange(ofBefore.day, ofBefore.day, today)}` : 'Not banked from earlier days'}</span><strong><Amounts>{money(ofBefore.minor)}</Amounts></strong></p>
+        </div>
+      )}
       {expected.data && <ExpectedFigures expected={expected.data} date={entry.day} />}
     </>
   );
@@ -219,6 +235,8 @@ export function AddBankingScreen() {
   const [saved, setSaved] = useSavedFor<Banking>(branchId);
   const [round, setRound] = useState(0);
   const leave = useLeave('/staff/retail/banking');
+  const asked = new URLSearchParams(globalThis.location?.search ?? '').get('earlier') ?? '';
+  const earlier = /^\d{4}-\d{2}-\d{2}$/.test(asked) ? asked : undefined;
   return (
     <Gate screen="recordBanking" title="Add banking">
       <div data-tour="banking-form">
@@ -233,7 +251,7 @@ export function AddBankingScreen() {
           <BankingResult saved={saved} shop={branchName} />
         </Saved>
       ) : (
-        <BankingForm key={`${branchId}-${round}`} branchId={branchId} onSaved={setSaved} onDone={leave} />
+        <BankingForm key={`${branchId}-${round}`} branchId={branchId} earlier={earlier} onSaved={setSaved} onDone={leave} />
       )}
       </div>
     </Gate>

@@ -28,14 +28,14 @@ export function ScreenLink({ screen, to, search, children, label, tour, action =
  * The main button of a list or report page (issues #1142, #1506, ADR-169, ADR-229): it opens the entry form's own page from the same bar at
  * the bottom as Save on a form, saying in words what it adds ("Add expense"). Drawn only for a session that may open the form.
  */
-export function AddButton({ screen, to, label, tour, holds }: { screen: RetailScreen; to: string; label: string; tour?: string; holds?: string }) {
+export function AddButton({ screen, to, search, label, tour, holds }: { screen: RetailScreen; to: string; /** What the form starts from. */ search?: Record<string, string>; label: string; tour?: string; holds?: string }) {
   const { me } = useStaff();
-  return canUse(me, screen) ? <AddLink to={to} label={label} tour={tour} holds={holds} /> : null;
+  return canUse(me, screen) ? <AddLink to={to} search={search} label={label} tour={tour} holds={holds} /> : null;
 }
 
 /** The button itself, for a page that has already decided the person may add (the lender's lists, issue #1404). */
-export function AddLink({ to, label, tour, holds }: { to: string; label: string; tour?: string; holds?: string }) {
-  return <ActionBar><Link className="btn rt-primary" to={to as never} data-tour={tour} data-tour-also={holds}>{label}</Link></ActionBar>;
+export function AddLink({ to, search, label, tour, holds }: { to: string; search?: Record<string, string>; label: string; tour?: string; holds?: string }) {
+  return <ActionBar><Link className="btn rt-primary" to={to as never} {...(search ? { search: search as never } : {})} data-tour={tour} data-tour-also={holds}>{label}</Link></ActionBar>;
 }
 
 /** The same button where the form opens on the page itself (issue #1402). `holds` names the other ways in that a tour points at. */

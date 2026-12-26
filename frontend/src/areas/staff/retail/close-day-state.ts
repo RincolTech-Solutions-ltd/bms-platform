@@ -42,7 +42,7 @@ export function savesDaily(days: readonly CashDailyRow[], today: string): boolea
  * Cash of the days before today that is still not banked (after midnight, or an evening forgotten). Every amount is the cash book's own:
  * its running total to bank at the end of the last day before today, less what today's banking took off it since.
  */
-function earlierCash(days: readonly CashDailyRow[], today: string): { minor: number; day?: string } {
+export function earlierCash(days: readonly CashDailyRow[], today: string): { minor: number; day?: string } {
   const runs = days.filter((d) => d.unbanked_running_minor !== undefined).sort((a, b) => ((a.business_date ?? '') < (b.business_date ?? '') ? -1 : 1));
   const before = runs.filter((d) => (d.business_date ?? '') < today).at(-1);
   const now = runs.find((d) => d.business_date === today);
@@ -61,7 +61,8 @@ export function closeSteps({ unsent, stuck = 0, others = 0, savings, banking, da
   if (unsent > 0) steps.push({ id: 'send', state: 'left', count: unsent, ...(stuck > 0 ? { part: stuck } : {}) });
   if (others > 0) steps.push({ id: 'others', state: 'left', count: others });
   const earlier = earlierCash(days ?? [], today);
-  if (earlier.minor > 0) steps.push({ id: 'earlier', state: 'left', ...earlier });
+  const bankedToday = banking?.banked_so_far_minor ?? 0;
+  if (earlier.minor > 0) steps.push({ id: 'earlier', state: 'left', ...earlier, ...(bankedToday > 0 ? { part: bankedToday } : {}) });
   if (savings) {
     if (savings.existing_id) steps.push({ id: 'savings', state: 'done', minor: savings.existing_amount_minor });
     // Without the amount (a person not shown it) a day with sales has savings to set aside; the form says when there are none.
