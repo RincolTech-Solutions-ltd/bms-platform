@@ -201,7 +201,8 @@ every day: Daily profit, Stock value and Not selling lately. The rest is filed a
    and says there are more, as the screen's list does.
 4. **Shops as columns.** With more than one shop: the daily profit by shop and each day's profit with a column per shop
    and a Total last; the stock value by shop and, only when cost shows in every shop of the file, each category's stock at
-   selling price with a column per shop and a Total last. Not selling lately is one shop's list. A day is a real date
+   selling price with a column per shop and a Total last. The stock value holds a closed shop only with `include_closed: yes`
+   (ADR-041 amendment, issue #1582), and says which shops it covers. Not selling lately is one shop's list. A day is a real date
    with its weekday beside it; `ShopColumns` now writes the word Total in the first text column, so a date can lead a row.
 5. **Checked again at download.** Daily profit: profit read over every shop of the file. Stock value: stock read over
    the shops, profit read in each shop whose cost the file shows, the selling price still seen, and profit read anywhere

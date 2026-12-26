@@ -72,6 +72,14 @@ public final class RetailTestSupport {
                 .update();
     }
 
+    /** Closes a shop in the database (ADR-041), whatever it still holds: what the closing itself checks has its own tests. */
+    public static void closeShop(UUID branch) {
+        TestDatabase.owner()
+                .sql("UPDATE branches SET status = 'inactive', closed_at = now() WHERE id = ?")
+                .params(branch)
+                .update();
+    }
+
     /**
      * Issue #1289 (ADR-203): low stock counts only items that sold at the branch in the selling window, 30 days by default.
      * A test of the level rule alone (items stocked and never sold) switches the selling rule off first, as the owner's

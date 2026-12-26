@@ -8,6 +8,8 @@ import com.rincoltech.bms.core.tenancy.TenantSequences;
 import com.rincoltech.bms.kernel.ApiException;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
@@ -71,6 +73,15 @@ class JdbcTenancy implements Branches, CurrentTenant, TenantModules, TenantSeque
         return jdbc.sql(
                         "SELECT id, code, name, is_head_office, status, stocks_goods, sells_goods, logo_document_id FROM branches ORDER BY is_head_office DESC, code")
                 .query(JdbcTenancy::branch)
+                .list();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<UUID> closedSince(Instant at) {
+        return jdbc.sql("SELECT id FROM branches WHERE status = 'inactive' AND closed_at >= ?")
+                .param(Timestamp.from(at))
+                .query(UUID.class)
                 .list();
     }
 

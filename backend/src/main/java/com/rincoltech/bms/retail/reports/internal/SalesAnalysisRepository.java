@@ -294,15 +294,19 @@ class SalesAnalysisRepository {
     record Stocked(
             UUID productId, String code, String description, String unit, BigDecimal qty, long sellMinor, int total) {}
 
-    /** Items with stock on hand and no completed sale from {@code since} to {@code today} in the reported branches. */
-    List<Stocked> slowMovers(List<UUID> branchIds, LocalDate since, LocalDate today, int limit) {
-        if (branchIds != null && branchIds.isEmpty()) {
+    /**
+     * Items with stock on hand in {@code stockedIn} and no completed sale from {@code since} to {@code today} in {@code soldIn}.
+     * Two filters, each null for every branch (ADR-041 amendment, issue #1582): a closed branch's sale is still a sale, while
+     * its stock is not counted, so {@code soldIn} is the whole scope and {@code stockedIn} its open branches.
+     */
+    List<Stocked> slowMovers(List<UUID> soldIn, List<UUID> stockedIn, LocalDate since, LocalDate today, int limit) {
+        if (stockedIn != null && stockedIn.isEmpty()) {
             return List.of();
         }
-        Map<String, Object> params = params(branchIds, since, today);
+        Map<String, Object> params = params(soldIn, since, today);
         params.put("limit", limit);
-        String stockBranch = branchIds == null ? "" : " AND b.branch_id IN (:branchIds)";
-        return jdbc.sql("WITH sold AS (SELECT DISTINCT l.product_id" + GROSS_LINES + WHERE + branchClause(branchIds)
+        String stockBranch = stockBranch(params, "b.branch_id", stockedIn);
+        return jdbc.sql("WITH sold AS (SELECT DISTINCT l.product_id" + GROSS_LINES + WHERE + branchClause(soldIn)
                         + ")"
                         + " SELECT p.id, p.code, p.description, u.name AS unit, sum(b.qty) AS qty, p.sell_minor,"
                         + " count(*) OVER () AS total"
@@ -318,27 +322,43 @@ class SalesAnalysisRepository {
                 .list();
     }
 
-    /** Active items with no completed sale in the window, with their stock on hand in the reported branches. */
-    List<Stocked> noSales(List<UUID> branchIds, LocalDate from, LocalDate to, int limit) {
-        if (branchIds != null && branchIds.isEmpty()) {
+    /**
+     * Active items with no completed sale in the window in {@code soldIn}, with their stock on hand in {@code stockedIn}; the two
+     * filters are those of {@link #slowMovers}. With no open branch in scope the items are still listed, holding nothing.
+     */
+    List<Stocked> noSales(List<UUID> soldIn, List<UUID> stockedIn, LocalDate from, LocalDate to, int limit) {
+        if (soldIn != null && soldIn.isEmpty()) {
             return List.of();
         }
-        Map<String, Object> params = params(branchIds, from, to);
+        Map<String, Object> params = params(soldIn, from, to);
         params.put("limit", limit);
-        String stockBranch = branchIds == null ? "" : " WHERE branch_id IN (:branchIds)";
-        return jdbc.sql("WITH sold AS (SELECT DISTINCT l.product_id" + GROSS_LINES + WHERE + branchClause(branchIds)
+        String stockBranch = stockBranch(params, "sb.branch_id", stockedIn);
+        return jdbc.sql("WITH sold AS (SELECT DISTINCT l.product_id" + GROSS_LINES + WHERE + branchClause(soldIn)
                         + ")"
                         + " SELECT p.id, p.code, p.description, u.name AS unit, coalesce(st.qty, 0) AS qty, p.sell_minor,"
                         + " count(*) OVER () AS total"
                         + "  FROM retail_products p"
                         + "  JOIN retail_units u ON u.tenant_id = p.tenant_id AND u.id = p.unit_id"
-                        + "  LEFT JOIN (SELECT product_id, sum(qty) AS qty FROM retail_stock_balances" + stockBranch
+                        + "  LEFT JOIN (SELECT product_id, sum(sb.qty) AS qty FROM retail_stock_balances sb WHERE true"
+                        + stockBranch
                         + "              GROUP BY product_id) st ON st.product_id = p.id"
                         + " WHERE p.active AND NOT EXISTS (SELECT 1 FROM sold WHERE sold.product_id = p.id)"
                         + " ORDER BY p.code, p.id LIMIT :limit")
                 .params(params)
                 .query(SalesAnalysisRepository::stocked)
                 .list();
+    }
+
+    /** SQL: the balance is of one of {@code stockedIn} (null for every branch); binds them as {@code stockedIn}. */
+    private static String stockBranch(Map<String, Object> params, String column, List<UUID> stockedIn) {
+        if (stockedIn == null) {
+            return "";
+        }
+        if (stockedIn.isEmpty()) {
+            return " AND false";
+        }
+        params.put("stockedIn", stockedIn);
+        return " AND " + column + " IN (:stockedIn)";
     }
 
     private static Stocked stocked(java.sql.ResultSet rs, int n) throws java.sql.SQLException {

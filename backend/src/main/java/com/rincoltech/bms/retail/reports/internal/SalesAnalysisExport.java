@@ -9,6 +9,7 @@ import com.rincoltech.bms.core.reporting.ReportOutput.Kind;
 import com.rincoltech.bms.core.reporting.ReportParams;
 import com.rincoltech.bms.core.reporting.ScreenExport;
 import com.rincoltech.bms.core.reporting.ScreenExports;
+import com.rincoltech.bms.core.tenancy.Branches;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
@@ -51,6 +52,7 @@ class SalesAnalysisExport implements ScreenExport {
     private final ReportShops shops;
     private final CurrentTenant tenant;
     private final BusinessClock clock;
+    private final Branches places;
     private final int rows;
 
     SalesAnalysisExport(
@@ -58,11 +60,13 @@ class SalesAnalysisExport implements ScreenExport {
             ReportShops shops,
             CurrentTenant tenant,
             BusinessClock clock,
+            Branches places,
             @Value("${bms.exports.list-rows:" + SalesTables.ROWS + "}") int rows) {
         this.repo = repo;
         this.shops = shops;
         this.tenant = tenant;
         this.clock = clock;
+        this.places = places;
         this.rows = rows;
     }
 
@@ -232,7 +236,10 @@ class SalesAnalysisExport implements ScreenExport {
         List<Agg> sellers = repo.grouped(Dimension.SELLER, filter, from, to, Order.SALES, null, SalesTables.ROWS);
         SalesTables.write(out, "by_seller", "Sales by salesperson", "Salesperson", sellers, false, profit, null);
         if (Boolean.TRUE.equals(run.scope().get("stocked"))) {
+            // As on screen (ADR-041 amendment, issue #1582): a closed branch's sales count as sales, its stock is left
+            // out.
             List<UUID> stock = stockBranches(run);
+            List<UUID> open = places.withoutClosed(stock);
             int slowDays = ((Number) run.params().get(SLOW_DAYS)).intValue();
             // Counted back from the export's business day, as the screen counts back from today, whatever the dates.
             LocalDate today = run.asOf();
@@ -240,9 +247,10 @@ class SalesAnalysisExport implements ScreenExport {
                     out,
                     "slow_movers",
                     "Slow movers, no sale in " + slowDays + " days",
-                    repo.slowMovers(stock, today.minusDays(slowDays - 1L), today, rows),
+                    repo.slowMovers(stock, open, today.minusDays(slowDays - 1L), today, rows),
                     profit);
-            writeStocked(out, "not_sold", "Items not sold in the period", repo.noSales(stock, from, to, rows), profit);
+            writeStocked(
+                    out, "not_sold", "Items not sold in the period", repo.noSales(stock, open, from, to, rows), profit);
         }
     }
 

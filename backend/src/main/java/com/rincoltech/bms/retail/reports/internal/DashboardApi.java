@@ -92,6 +92,18 @@ final class DashboardApi {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     record Shop(
             UUID branchId,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = ReportsApi.BRANCH_NAME)
+            String branchName,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = ReportsApi.BRANCH_CODE)
+            String branchCode,
+
+            @Schema(
+                    description =
+                            "True for a closed shop (ADR-041), listed for its sales; its stock is not counted unless asked")
+            boolean closed,
+
             @Schema(description = SALES_ONLY) Long todaySalesMinor,
 
             @Schema(description = SALES_ONLY + "; absent with a range")

@@ -84,6 +84,8 @@ describe('the word under how many there are (issue #1512)', () => {
     await waitFor(() => expect(every).toHaveBeenCalledWith(expect.objectContaining({ level: 'out', query: 'TST-0001' })));
     await waitFor(() => expect(client.isFetching()).toBe(0));
     expect(word()).toBe('');
+    // As the page's own total, a closed shop is left out: its stock must not hide that the open shops have none (issue #1582).
+    expect(every).toHaveBeenCalledWith(expect.objectContaining({ level: 'out', includeClosed: false }));
   });
 
   it('says it of the shop in use from that shop\'s own list, also when no movement is shown', async () => {
@@ -159,5 +161,21 @@ describe('the item page (issue #813)', () => {
     const none = { ...me, permissions: (me.permissions ?? []).filter((p) => p !== 'retail.stock.read') };
     render(<StaffContext.Provider value={{ me: none, branch: '' }}><ItemPageLink productId="p1" name="Test lamp" /></StaffContext.Provider>);
     expect(screen.queryByRole('link')).toBeNull();
+  });
+
+  it('says a closed shop with stock is not counted, and never leaves its movement without a shop (issue #1582)', () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    client.setQueryData(movementsKey('p1', '', '', ''), { pages: [{ items: [{ ...moves(false)[0], branch_id: 'b-closed' }] }], pageParams: [''] });
+    const me = mockMe('admin');
+    render(
+      <QueryClientProvider client={client}>
+        <StaffContext.Provider value={{ me, branch: me.branches?.[0]?.id ?? '' }}><ItemPageView item={{ ...item(false), closed_branches: 1 }} productId="p1" /></StaffContext.Provider>
+      </QueryClientProvider>,
+    );
+    expect(screen.getByText('1 closed shop with stock is not counted.')).toBeTruthy();
+    expect(screen.getByTestId('item-move').textContent).toContain('Another shop');
+    cleanup();
+    show('admin', false);
+    expect(screen.queryByText(/not counted/)).toBeNull();
   });
 });

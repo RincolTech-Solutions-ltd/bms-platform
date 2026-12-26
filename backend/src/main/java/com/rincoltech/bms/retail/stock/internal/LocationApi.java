@@ -139,7 +139,13 @@ final class LocationApi {
             List<LocationBranch> branches,
             List<LocationRow> items,
             LocationTotals totals,
-            String nextCursor) {}
+            String nextCursor,
+
+            @Schema(
+                    description =
+                            "How many closed branches in scope still hold stock and were left out (ADR-041 amendment, issue"
+                                    + " #1582); 0 with include_closed")
+            int closedBranches) {}
 
     @Schema(name = "RetailInFlightTransfer")
     record InFlightTransfer(

@@ -8,7 +8,7 @@ import { branchLabel } from '../../../auth/branch';
 import { EmptyState, SkeletonList } from '../../../components/states';
 import { showQty } from './maths';
 import { qtyWords } from './units-state';
-import { CategoryLabel, Gate, Problem, money, useIsPhone, useProfitAccess } from './ui';
+import { CategoryLabel, ClosedNotCounted, Gate, Problem, money, useIsPhone, useProfitAccess } from './ui';
 import { BranchLink, ItemLink } from './screen-link';
 import { Hint } from '../../../app/ui/Hint';
 import { Amounts } from '../../../components/Amounts';
@@ -177,6 +177,7 @@ export function StockByLocationPage() {
         <input type="checkbox" style={{ width: 'auto', minHeight: 24, marginRight: 8 }} checked={negativeOnly} onChange={(e) => setNegativeOnly(e.target.checked)} />
         Show only negative stock
       </label>
+      <ClosedNotCounted count={report.data?.closed_branches} />
       <div data-tour="location-report">
         {report.isPending && <SkeletonList label="Loading stock" />}
         <Problem error={report.error} />

@@ -28,15 +28,17 @@ class LocationController {
     @RequiresPermission("retail.stock.read")
     @Operation(
             summary = "Every product's balance in each store and shop the caller may read, subtotals by role,"
-                    + " stock in transit and the combined total (ADR-033)",
+                    + " stock in transit and the combined total (ADR-033); a closed branch that still holds stock only with"
+                    + " include_closed (ADR-041 amendment, issue #1582)",
             operationId = "getRetailStockByLocation")
     LocationReport stockByLocation(
             @RequestParam(name = "query", required = false) String query,
             @RequestParam(name = "category_id", required = false) UUID categoryId,
             @RequestParam(name = "negative_only", required = false, defaultValue = "false") boolean negativeOnly,
             @RequestParam(name = "limit", required = false) Integer limit,
-            @RequestParam(name = "cursor", required = false) String cursor) {
-        return service.stockByLocation(query, categoryId, negativeOnly, limit, cursor);
+            @RequestParam(name = "cursor", required = false) String cursor,
+            @RequestParam(name = "include_closed", required = false, defaultValue = "false") boolean includeClosed) {
+        return service.stockByLocation(query, categoryId, negativeOnly, limit, cursor, includeClosed);
     }
 
     @GetMapping("/transfers-in-flight")

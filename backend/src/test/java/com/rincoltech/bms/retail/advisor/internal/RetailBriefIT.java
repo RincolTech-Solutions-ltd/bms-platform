@@ -323,4 +323,46 @@ class RetailBriefIT extends IntegrationTest {
         assertThat(accepted.getBody().get("acknowledged_by").asString())
                 .isEqualTo(api.userId().toString());
     }
+
+    /**
+     * Issue #1582, ADR-041 amendment: a closed shop's stock is in no stock count of the brief and its sales still count. The one
+     * item sold in branch two yesterday, which closed holding 1 of it; the head office holds 40 it never sold.
+     */
+    @Test
+    void gAClosedShopsStockIsInNoCountAndItsSalesStillSayAnItemSells() {
+        TestDatabase.Fixture t = TestDatabase.tenant("rbrief-closed", false, true);
+        RetailTestSupport shop = new RetailTestSupport(http, t);
+        UUID item = shop.product("BRC-1", 1_000, 1_500);
+        shop.stockUp(t.headOffice(), item, "40");
+        shop.stockUp(t.secondBranch(), item, "3");
+        ResponseEntity<JsonNode> sale = shop.postKeyed(
+                "/sales",
+                Map.of(
+                        "branch_id",
+                        t.secondBranch(),
+                        "sale_date",
+                        today().minusDays(1).toString(),
+                        "payment_method",
+                        "cash",
+                        "lines",
+                        List.of(Map.of("product_id", item, "qty", "2"))),
+                RetailTestSupport.ADMIN,
+                "*",
+                UUID.randomUUID().toString());
+        assertThat(sale.getStatusCode()).as("%s", sale.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(count(t, "stock.low")).isEqualTo(1);
+        RetailTestSupport.closeShop(t.secondBranch());
+
+        assertThat(count(t, "stock.low")).isZero();
+        assertThat(count(t, "stock.out")).isZero();
+        assertThat(count(t, "stock.slow_items")).isZero();
+    }
+
+    long count(TestDatabase.Fixture t, String key) {
+        return TenantContext.callAs(t.tenantId(), () -> briefFacts.forOwner(today())).facts().stream()
+                .filter(f -> f.key().equals(key))
+                .findFirst()
+                .orElseThrow()
+                .value();
+    }
 }
