@@ -127,27 +127,28 @@ const daysWord = (n: number) => (n === 1 ? '1 day' : `${n} days`);
  * shortfall); cash in, cash out and the cash expected of the day are in its card, one tap away.
  * Issue #1406: a day has three figures at most, in, out and in the shop, and a day below zero says so in words; the cash expected and
  * the ledger's other changes of a day are in the day itself.
+ * `brief`: only its days and its closing cash, with no in, out and expected; a day on a phone, and the All row over the days of a month
+ * there, whose own row one step up has just said them.
  */
-export function levelFigures(rows: CashDailyRow[], day: boolean, phone = false): RowFigures {
+export function levelFigures(rows: CashDailyRow[], day: boolean, phone = false, brief = day && phone): RowFigures {
   const t = cashPeriodTotals(rows);
   const only = rows.length === 1 ? rows[0] : undefined;
   const flag = day && only ? dayFlagWords(only, money) : '';
   const closing = t.closingMinor;
   const parts: ReactNode[] = [];
-  const brief = day && phone;
   if (!day) parts.push(<span key="days">{daysWord(t.days)}</span>);
   if (!brief && t.inMinor !== undefined) parts.push(<span key="in">In <Money minor={t.inMinor} /></span>);
   if (!brief && t.outMinor !== undefined) parts.push(<span key="out">Out <Money minor={t.outMinor} /></span>);
   // The ledger's other changes (a manual journal), only when there are some, so opening + in - out + other is the closing.
-  if (!day && t.otherMinor !== undefined && t.otherMinor !== 0) parts.push(<span key="other">Other changes <Money minor={t.otherMinor} /></span>);
-  if (!day && closing !== undefined && t.expectedMinor !== undefined) parts.push(<span key="expected">Expected <Money minor={t.expectedMinor} /></span>);
-  if (t.imported > 0) parts.push(<span key="imported">{day ? 'Imported from the old app' : `${daysWord(t.imported)} imported from the old app`}</span>);
-  if (flag) parts.push(<strong key="flag" className="rt-cash-flag"><Amounts>{flag}</Amounts></strong>);
-  if (closing !== undefined && closing < 0) parts.push(<strong key="below" className="rt-cash-flag">{BELOW_ZERO}</strong>);
+  if (!day && !brief && t.otherMinor !== undefined && t.otherMinor !== 0) parts.push(<span key="other">Other changes <Money minor={t.otherMinor} /></span>);
+  if (!day && !brief && closing !== undefined && t.expectedMinor !== undefined) parts.push(<span key="expected">Expected <Money minor={t.expectedMinor} /></span>);
+  if (t.imported > 0) parts.push(<span key="imported" className="rt-cash-wide">{day ? 'Imported from the old app' : `${daysWord(t.imported)} imported from the old app`}</span>);
+  if (flag) parts.push(<strong key="flag" className={only?.banking_flag === 'not_banked' ? 'rt-cash-flag' : 'rt-cash-flag rt-cash-wide'}><Amounts>{flag}</Amounts></strong>);
+  if (closing !== undefined && closing < 0) parts.push(<strong key="below" className="rt-cash-flag rt-cash-wide">{BELOW_ZERO}</strong>);
   const end = closing !== undefined ? { word: 'In the shop', minor: closing } : t.expectedMinor !== undefined ? { word: 'Expected', minor: t.expectedMinor } : undefined;
   return {
     meta: parts.length > 0 ? <span className="rt-cash-figs">{parts.flatMap((p, i) => (i === 0 ? [p] : [' ', p]))}</span> : undefined,
-    amount: end ? <span className="rt-cash-end"><span className="rt-cash-word">{end.word}</span> <Money minor={end.minor} /></span> : undefined,
+    amount: end ? <span className={brief ? 'rt-cash-end rt-cash-brief' : 'rt-cash-end'}><span className="rt-cash-word">{end.word}</span> <Money minor={end.minor} /></span> : undefined,
   };
 }
 
@@ -233,7 +234,7 @@ function CashTree({ rows, links, levels, within, oneDay, covers }: { rows: CashD
     figures: (level, g, sel) => levelFigures(rowsIn(rows, selectIn(sel, level, g)), oneDay || level === 'day', phone),
     nothing: 'No cash recorded in this period.',
     // Every day of the period is in hand (one request), so the All row's totals are always complete.
-    allFigures: (_items, sel) => levelFigures(rowsIn(rows, sel), oneDay, phone),
+    allFigures: (items, sel, _more, above) => levelFigures(rowsIn(rows, sel), oneDay, phone, phone && (oneDay || (above !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(items[0]?.key ?? '')))),
     oneEach: true,
   };
   const exporting: ListExport<CashLevel> = {

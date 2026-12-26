@@ -30,7 +30,7 @@ const OF_ONE_RECORD: Record<string, number> = {
   'retail/orders.tsx': 2, // the order being written, and what is paid as it is handed over
   'retail/purchase-order-form.tsx': 1,
   'retail/quotations.tsx': 1,
-  'retail/restock.tsx': 2,
+  'retail/restock.tsx': 1, // the delivery being typed; who reads no profit has the total on the button (issue #1508)
   'retail/sale-change.tsx': 1,
   'retail/sale.tsx': 1,
 };

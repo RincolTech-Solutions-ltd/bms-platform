@@ -6,7 +6,8 @@ Accepted (issue #1161; the asks of a pilot owner with several shops of 16 Dec 20
 to 16:26: "why do you make buying prices optional, how will the app analyze if buying price is optional", "every item which
 comes to the shop is always bought from suppliers", and his layout of Quick add). Amends ADR-101 (decision 4, its amendment of
 28 Oct 2026 on paying from cash, and its amendment of 6 Nov 2026 on Import items). No migration. Decision 3 amended by
-ADR-181 (17 Dec 2026, #1153): the Category on Quick add is optional and starts on General.
+ADR-181 (17 Dec 2026, #1153): the Category on Quick add is optional and starts on General. Decision 3 amended by ADR-233 (#1508): the
+packages are asked right after the unit, before the prices, and the question names rolls.
 
 ## Context
 

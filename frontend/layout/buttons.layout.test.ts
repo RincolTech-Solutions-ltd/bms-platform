@@ -36,13 +36,13 @@ const GUTTER = 16;
 const PRIMARY = '.rt-primary, .btn-primary, .btn-brand, .btn-danger';
 
 /**
- * The screens, the selector of the main action of the ones that have one, of a secondary action under it, and of links drawn as
- * buttons that must be found and measured by name (`sized`): an opened stock line's Open the item and Correct.
+ * The screens, the selector of the main action of the ones that have one, of a secondary action over it (Clear, the last folded row
+ * since issue #1508), and of links drawn as buttons that must be found and measured by name (`sized`): an opened stock line's Open the item and Correct.
  */
 const SCREENS: { screen: string; ready: string; main?: string; secondary?: string; sized?: string }[] = [
   { screen: 'sell', ready: '.action-bar .rt-primary', main: '.action-bar .rt-primary' },
   { screen: 'stock', ready: '.ps-line, .cat-head', sized: '.ps-detail > :is(a, button)' },
-  { screen: 'buy', ready: 'main .rt-primary', main: 'main .rt-primary', secondary: 'main .action-bar + button' },
+  { screen: 'buy', ready: 'main .rt-primary', main: 'main .rt-primary', secondary: 'main .fold-rows button.list-row:has(.list-row-danger)' },
   { screen: 'money', ready: '.list-row' },
   { screen: 'expenses', ready: '.action-bar .rt-primary', main: '.action-bar .rt-primary' },
   { screen: 'savings', ready: '.action-bar .rt-primary', main: '.action-bar .rt-primary' },
@@ -298,7 +298,7 @@ describe.each(SCREENS)('the buttons of $screen (#825)', ({ screen, ready, main, 
       }
     }
     // Measured at the top of the page, at its foot, and with the ActionBar put back in the flow of the form, where it stands on a
-    // page short enough not to stick: there its buttons are measured against the page around it (Clear this purchase under it).
+    // page short enough not to stick: there its buttons are measured against the page around it.
     // On a screen with a main action, once more after a press of it while its fields are not ready (Buy: the cost is empty), when
     // the form points at what is missing.
     const passes = main ? (['top', 'foot', 'flow', 'pressed'] as const) : (['top', 'foot', 'flow'] as const);
@@ -369,8 +369,8 @@ describe.each(SCREENS)('the buttons of $screen (#825)', ({ screen, ready, main, 
       expect(stuck.bottom, 'the main action shows above the bottom tabs').toBeLessThanOrEqual(stuck.tabs + 0.5);
     }
     if (secondary) {
-      // A secondary action under the bar keeps the width of the form; its distance from the bar is measured above.
-      expect((await page.locator(secondary).first().boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(PHONE.width - 2 * GUTTER - 1);
+      // The row of a secondary action keeps the width of the form, less the 1px edges of its card.
+      expect((await page.locator(secondary).first().boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(PHONE.width - 2 * GUTTER - 3);
     }
     await page.close();
   });
@@ -398,13 +398,21 @@ describe.each(SCREENS)('the buttons of $screen (#825)', ({ screen, ready, main, 
       expect(Math.abs(placed.formRight - placed.right), 'the main action stands at the right of its form').toBeLessThanOrEqual(1);
     }
     if (secondary) {
-      const under = await page.locator(secondary).first().evaluate((el) => {
+      // It is a row, not a button of its own, so the 320px of a button is not its limit (as for every .list-row above): it is not
+      // stretched past its card, stands under the rows it belongs to with the same edges, and comes before the main action.
+      const row = await page.locator(secondary).first().evaluate((el) => {
         const r = el.getBoundingClientRect();
-        const form = (el.closest('form') ?? el.parentElement) as HTMLElement;
-        return { width: r.width, right: r.right, formRight: form.getBoundingClientRect().right - parseFloat(getComputedStyle(form).paddingRight) };
+        const card = (el.closest('.ui-card') as HTMLElement).getBoundingClientRect();
+        const first = (el.closest('.fold-rows')?.querySelector('.list-row') as HTMLElement).getBoundingClientRect();
+        const form = (el.closest('form') as HTMLElement).getBoundingClientRect();
+        const bar = (document.querySelector('main .action-bar') as HTMLElement);
+        return { height: r.height, past: Math.max(card.left - r.left, r.right - card.right, r.right - form.right), edges: Math.abs(r.left - first.left) + Math.abs(r.right - first.right), under: r.top - first.bottom, beforeBar: Boolean(el.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING) };
       });
-      expect(under.width).toBeLessThanOrEqual(MAX + 0.5);
-      expect(Math.abs(under.formRight - under.right), 'the secondary action stands under the main one, at the right').toBeLessThanOrEqual(1);
+      expect(row.past, 'the secondary action stays inside its card').toBeLessThanOrEqual(0.5);
+      expect(row.edges, 'the secondary action has the edges of the rows over it').toBeLessThanOrEqual(1);
+      expect(row.under, 'the secondary action is the last row').toBeGreaterThanOrEqual(-0.5);
+      expect(row.height).toBeGreaterThanOrEqual(TAP);
+      expect(row.beforeBar, 'the secondary action comes before the main one').toBe(true);
     }
     // What is seen matches the Tab order: the buttons of an ActionBar or a sheet run left to right in the order of the page, 8 to
     // 12px apart, the last, the primary, at the right of the bar.

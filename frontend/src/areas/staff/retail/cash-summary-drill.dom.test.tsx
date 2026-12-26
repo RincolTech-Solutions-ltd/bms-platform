@@ -7,7 +7,7 @@ import { businessToday, retail, type CashDailyRow } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
 import { ALL_BRANCHES } from '../../../auth/branch';
 import { StaffContext } from '../context';
-import { CashDays, CashSummary } from './cash-summary';
+import { CashDays, CashSummary, levelFigures } from './cash-summary';
 import { otherDays } from '../../../app/ui/days-kit';
 
 // Issue #1164 (ADR-168 as amended): the Cash summary is the drill-down of the other reports, shop, year, month, day, then the
@@ -241,5 +241,19 @@ describe('the Cash summary page (issue #1164)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(screen.getByText('Cash that should be in the shop')).toBeTruthy();
+  });
+});
+
+describe('the figures of a row on a phone (issue #1406)', () => {
+  const words = (node: unknown) => render(<div>{node as never}</div>).container.textContent;
+  it('says of a day only what needs a look beside its cash, and of the days of a month together how many they are', () => {
+    const low = day(a, '2026-10-07', { closing_minor: -500, banking_flag: 'not_banked' });
+    const one = levelFigures([low], true, true);
+    expect(words(one.meta)).toBe('Not banked yet Below zero: something was entered wrongly.');
+    expect(words(one.amount)).toMatch(/^In the shop /);
+    const all = rows.filter((r) => r.branch_id === a);
+    expect(words(levelFigures(all, false, true, true).meta)).toBe('3 days');
+    // The row of the month one step up, and a laptop, say the rest.
+    expect(words(levelFigures(all, false, true).meta)).toMatch(/^3 days In .* Out .* Expected /);
   });
 });

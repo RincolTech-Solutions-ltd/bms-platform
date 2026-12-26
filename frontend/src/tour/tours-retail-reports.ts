@@ -56,7 +56,7 @@ export const restockPage: Tour = {
   autoStart: false,
   page: '/staff/retail/restock',
   steps: [
-    retail({ id: 'search', target: 'restock-search', title: 'Add the items', body: 'Type part of the name or code, and tap each item you bought in the list under the box. Then fill in the buying price, the selling price and how many went to each branch.' }),
+    retail({ id: 'search', target: 'restock-search', title: 'Add the items', body: 'Type the start of a word in the name, or the code. Tap each item you bought in the list under the box. Then fill in the buying price, the selling price and how many went to each branch.' }),
     retail({ id: 'scan', target: 'scan-bar', title: 'Scan here', body: 'Or scan each item: with the barcode button in the search on a phone, or in the Scan box. It is added for the branch at the top, and a second scan adds one more.' }),
     retail({ id: 'paid', target: 'restock-paid', title: 'How you paid', body: 'Choose Cash, Mobile money, Bank or On credit. On credit means you pay the supplier later.' }),
     retail({ id: 'supplier', target: 'restock-supplier', title: 'Who supplied it', body: 'Last, pick the supplier you bought from, or add a new one with + Add a supplier. Every purchase needs one.' }),
@@ -68,16 +68,18 @@ export const usagePage: Tour = {
   id: 'page-usage',
   // Version 2 words the Add the items step for the picker that lists items only while you type (issue #534).
   // Version 3 adds the link to Past usage and damage (issue #145).
-  version: 3,
+  // Version 4 adds the items before the reason, adds Scan here and names the button for what it records (issue #1508).
+  version: 4,
   audience: (me) => held(me, USAGE),
   autoStart: false,
   page: '/staff/retail/usage',
   steps: [
     retail({ id: 'past', target: 'usage-past', needs: [STOCK_READ], optional: true, title: 'What was used before', body: 'Tap Past usage and damage to see what was used or damaged, by day, branch and item.' }),
     retail({ id: 'kind', target: 'usage-kind', title: 'What happened', body: 'Choose Used in the shop, or Damaged or lost.' }),
+    retail({ id: 'search', target: 'usage-search', title: 'Add the items', body: 'Type the start of a word in the name, or the code. Tap the item in the list under the box. It says the price and what is left. Then set the quantity for each item.' }),
+    retail({ id: 'scan', target: 'scan-bar', title: 'Scan here', body: 'Or scan each item: with the barcode button in the search on a phone, or in the Scan box. A second scan adds one more.' }),
     retail({ id: 'reason', target: 'usage-reason', title: 'Say why', body: 'Type a short reason. It is kept with the record.' }),
-    retail({ id: 'search', target: 'usage-search', title: 'Add the items', body: 'Type part of the name or code, and tap the item in the list under the box. Then type the quantity for each item.' }),
-    retail({ id: 'save', target: 'usage-save', title: 'Save', body: 'Tap Save. The items leave your stock.' }),
+    retail({ id: 'save', target: 'usage-save', title: 'Record it', body: 'Tap Record usage, or Record damage. The items leave your stock.' }),
   ],
 };
 
@@ -92,7 +94,7 @@ export const usageHistoryPage: Tour = {
   page: '/staff/retail/usage-history',
   steps: [
     retail({ id: 'days', target: 'usage-history-days', title: 'Pick the days', body: 'It opens on the last 30 days. Tap here to choose other days.' }),
-    retail({ id: 'filters', target: 'usage-history-filters', title: 'Find the record', body: 'Type part of an item name to see only that item. The branch at the top picks the shop.' }),
+    retail({ id: 'filters', target: 'usage-history-filters', title: 'Find the record', body: 'Type the start of a word in an item name to see only that item. The branch at the top picks the shop.' }),
     retail({ id: 'list', target: 'usage-history-list', title: 'What was taken out', body: 'Tap a year, a month and a day, then the category and the item. Each line says the item, how many, the day and the reason. Choose Flat list to see every line, newest first.' }),
   ],
 };
@@ -104,7 +106,7 @@ export const pricesAndStockPage: Tour = {
   autoStart: false,
   page: '/staff/retail/prices-and-stock',
   steps: [
-    retail({ id: 'search', target: 'prices-stock-search', title: 'Find an item', body: 'Type part of the name, the code or the barcode. The list gets shorter as you type.' }),
+    retail({ id: 'search', target: 'prices-stock-search', title: 'Find an item', body: 'Type the start of a word in the name, the code or the barcode. The list gets shorter as you type.' }),
     retail({ id: 'list', target: 'prices-stock-list', title: 'Quantity and prices', body: 'Each line is one item: how many you have and its prices. Tap it to open the item. With all shops chosen, tap it to see each shop.' }),
   ],
 };
@@ -155,7 +157,7 @@ export const transferPage: Tour = {
   page: '/staff/retail/transfer',
   steps: [
     retail({ id: 'to', target: 'transfer-to', title: 'Where it goes', body: 'The branch chosen at the top is where the stock leaves from. Pick the branch it goes to.' }),
-    retail({ id: 'search', target: 'transfer-search', title: 'Add the items', body: 'Type part of the name or code, and tap each item to move in the list under the box.' }),
+    retail({ id: 'search', target: 'transfer-search', title: 'Add the items', body: 'Type the start of a word in the name, or the code. Tap each item to move in the list under the box.' }),
     retail({ id: 'scan', target: 'scan-bar', title: 'Scan here', body: 'Or scan each item: with the barcode button in the search on a phone, or in the Scan box. It is added, and a second scan adds one more.' }),
     retail({ id: 'items', target: 'transfer-items', title: 'How many', body: 'Type the quantity for each item. You cannot move more than the branch holds.' }),
     retail({ id: 'save', target: 'transfer-save', title: 'Save the move', body: 'Tap Move stock, or Send stock if the other branch must receive it first. If a quantity is unusual for an item, a note beside it asks you to Confirm or Change it first.' }),

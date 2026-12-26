@@ -507,7 +507,7 @@ export function JoinPage() {
         <h2 id="join-step-1">1. Pick the items</h2>
         <TickPicker picked={rows} onToggle={toggle} />
         {rows.length === 0 ? (
-          <p className="hint">{target ? 'Tick the items that become new sizes.' : 'Tick 2 or more items. Type part of a name to find them.'}</p>
+          <p className="hint">{target ? 'Tick the items that become new sizes.' : 'Tick 2 or more items. Type the start of a word in a name to find them.'}</p>
         ) : (
           <ul className="stack" style={{ listStyle: 'none', padding: 0 }} aria-label="Ticked items">
             {rows.map((r) => (

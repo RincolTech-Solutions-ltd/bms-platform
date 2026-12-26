@@ -1461,6 +1461,54 @@ th[scope='rowgroup'] .cat-head {
   font-weight: var(--weight-regular);
 }
 
+/* A day on a phone (issue #1406): its name with Not banked yet under it beside the cash, and a longer word over the whole width, so
+   five days stand on the first screen of a small phone. Where a large text leaves no room the row wraps as every other one does. */
+.rt-drill-list > li:has(.rt-cash-brief) {
+  container: cash-row / inline-size;
+}
+
+@container cash-row (min-width: 17rem) {
+  .list-row:has(.rt-cash-brief) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    row-gap: 0;
+    min-height: 3.5rem;
+    padding-block: var(--space-1);
+    line-height: 1.25;
+  }
+
+  .list-row:has(.rt-cash-brief) :is(.list-row-text, .list-row-meta, .rt-cash-figs) {
+    display: contents;
+  }
+
+  .list-row:has(.rt-cash-brief) > :is(.list-row-amount, .list-row-chevron) {
+    grid-row: 1 / span 2;
+  }
+
+  .list-row:has(.rt-cash-brief) > .list-row-amount {
+    grid-column: 2;
+  }
+
+  .list-row:has(.rt-cash-brief) > .list-row-chevron {
+    grid-column: 3;
+  }
+
+  .list-row:has(.rt-cash-brief) :is(.list-row-title, .rt-cash-figs > *) {
+    grid-column: 1;
+  }
+
+  /* In the text colour, at the regular weight, so Below zero is one line at 360px. */
+  .list-row:has(.rt-cash-brief) .rt-cash-figs > .rt-cash-wide {
+    grid-column: 1 / -1;
+    font-weight: var(--weight-regular);
+  }
+
+  /* With no word under it the name stands in the middle of the row. */
+  .list-row:has(.rt-cash-brief):not(:has(.rt-cash-figs > :not(.rt-cash-wide))) .list-row-title {
+    grid-row: 1 / span 2;
+  }
+}
+
 .rt-group-trail ol {
   display: flex;
   flex-wrap: nowrap;

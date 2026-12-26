@@ -37,6 +37,7 @@ import { SaleDocuments } from './documents-ui';
 import { ShareReceipt, useShareReady } from './receipt-share';
 import { ChangePanel, ReceiptChange } from './sale-change';
 import { changeDue, readReceived, receivedFor, receivedProblem, takesCash } from './sale-change-state';
+import { LinesTitle } from './entry-lines';
 import { ScanBar } from './scan';
 import { PACK_UNUSABLE, plusOne, scanInto, touchedLine } from './barcode-state';
 import { ScreenToast, addedMessage, useToast } from './toast';
@@ -839,15 +840,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
 
       {canChooseList && <PriceListChoice value={draft.priceListId} onChange={(priceListId) => update({ priceListId })} customer={buyerRow} answer={checking ? undefined : resolution.data} refused={!checking && listRefused(resolution.error)} />}
 
-      <h2 className="sale-label">
-        Items{' '}
-        {shown.lines.length > 0 && (
-          <span key={pops} className={pops > 0 ? 'badge count-badge count-pop' : 'badge count-badge'}>
-            {shown.lines.length}
-            <span className="visually-hidden"> on the sale</span>
-          </span>
-        )}
-      </h2>
+      <LinesTitle count={shown.lines.length} on="on the sale" pops={pops} />
       {draft.lines.length === 0 && <EmptyState title="No items yet.">Search or scan to add.</EmptyState>}
       {pricesOn && !canChooseList && resolution.data?.price_list && !checking && (
         <p className="hint" data-tour="sale-price-list" data-testid="price-list-in-force">

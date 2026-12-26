@@ -13,7 +13,7 @@ Stock leaves from the branch you are working in. So first switch to the store, t
    ![Choose the store with Switch branch](move-stock-store-to-shop-1.webp)
 2. Open **Move stock** under Stock. Check that From shows the store, then pick the shop in **To branch**.
    ![Pick the shop in To branch](move-stock-store-to-shop-2.webp)
-3. Type part of each item's name or code and tap it. Type how many you are moving. For an item kept in cartons and pieces, type the full cartons and the pieces, or all of it in pieces: BMS shows the total in pieces before you move it. You cannot move more than the store holds.
+3. Type the start of a word in each item's name, or its code, and tap it. Type how many you are moving. For an item kept in cartons and pieces, type the full cartons and the pieces, or all of it in pieces: BMS shows the total in pieces before you move it. You cannot move more than the store holds.
    ![Add the items and how many](move-stock-store-to-shop-3.webp)
 4. Tap **Move stock**. The stock leaves the store and is in the shop at once.
    ![Tap Move stock](move-stock-store-to-shop-4.webp)

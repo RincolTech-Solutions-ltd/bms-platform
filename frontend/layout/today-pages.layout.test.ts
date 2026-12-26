@@ -125,6 +125,9 @@ describe.each([[412, 915], [360, 760]])('the days at %i by %i (issue #1406)', (w
     await page.locator('.rh-days').click();
     await page.getByRole('dialog').getByText('Last 7 days', { exact: true }).click();
     await page.locator('.rt-drill-list').waitFor();
+    // The first screen is what stands there with the sheet gone and nothing scrolled.
+    await page.locator('.sheet-panel').waitFor({ state: 'detached' });
+    await page.evaluate(() => window.scrollTo(0, 0));
     // The week may begin in the month before; the newest month's days are open, so all of them only when it does not.
     const inMonth = await page.locator(DAYS).count();
     await settle(page.locator('main'));

@@ -516,9 +516,9 @@ describe('a photo while adding an item (issue #617)', () => {
       expect(labels.length, `part ${i + 1}`).toBeGreaterThan(0);
       for (const label of labels) expect(code, `part ${i + 1}: ${label}`).toMatch(whole(label));
     });
-    // The introduction says the photo shows when the item is picked in a sale: the Sell search, ProductPicker, draws it.
+    // The introduction says the photo shows when the item is picked in a sale: the Sell search, ProductPicker, draws it (PickerOption).
     expect(articleText(photo)).toContain('when you pick the item in a sale');
-    expect(source(['areas/staff/retail/ui.tsx'])).toMatch(/export function ProductPicker[\s\S]*?<ItemPhoto photoId=\{shownPhoto\(p\)\}/);
+    expect(source(['areas/staff/retail/ui.tsx'])).toMatch(/export function PickerOption[\s\S]*?<ItemPhoto photoId=\{shownPhoto\(p\)\}/);
     expect(source(['areas/staff/retail/sale.tsx'])).toMatch(/<ProductPicker\n\s*id="sale-search"/);
     const step = boldIn([articleById('add-an-item')!.steps[1]!.text]).filter((l) => /photo|picture/.test(l));
     expect(step).toEqual(['Take a picture', 'Choose a photo']);
@@ -708,10 +708,11 @@ describe('adding an item quickly (issue #632)', () => {
   const PARTS = [
     ['areas/staff/menu.tsx', 'areas/staff/tabs.tsx', 'areas/staff/retail/permissions.ts', 'areas/staff/retail/first-items.tsx'],
     ['areas/staff/retail/quick-add.tsx', 'app/glossary.ts'],
+    // Issue #695: the packages questions are the shared rows of Add an item; issue #1508: they come before the prices.
+    ['areas/staff/retail/quick-add.tsx', 'areas/staff/retail/new-item-packs.tsx'],
+    ['areas/staff/retail/quick-add.tsx'],
     // Issue #1161: each shop's box and how it is paid.
     ['areas/staff/retail/quick-add.tsx', 'app/ui/HowPaid.tsx'],
-    // Issue #695: the packages questions are the shared rows of Add an item.
-    ['areas/staff/retail/quick-add.tsx', 'areas/staff/retail/new-item-packs.tsx'],
     // Issue #700: the buttons after the add (Add another, Sell it, Count it now) are the Next row in next-steps.tsx.
     ['areas/staff/retail/quick-add.tsx', 'areas/staff/retail/item-photo.tsx', 'areas/staff/retail/next-steps.tsx'],
     ['areas/staff/retail/quick-add.tsx'],

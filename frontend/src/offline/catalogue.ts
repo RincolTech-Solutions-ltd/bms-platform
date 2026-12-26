@@ -1,5 +1,6 @@
 import type { Me } from '../api/client';
 import type { Customer, Product, SaleRequest } from '../api/retail';
+import { filterItems } from '../app/ui/itemFilter';
 import { qtyString } from '../areas/staff/retail/maths';
 import { branchesWhere, sellingBranches } from '../areas/staff/retail/permissions';
 import { baseQtyMilli, chosenPack } from '../areas/staff/retail/units-state';
@@ -52,7 +53,7 @@ export async function refreshCatalogue(source: CatalogueSource, me: Me, scope: s
   } catch {
     // A person who may not read buyers sells without naming one.
   }
-  const catalogue: Catalogue = { pricesAsOf: serverTime ?? now.toISOString(), products, customers };
+  const catalogue: Catalogue = { pricesAsOf: serverTime ?? now.toISOString(), readAt: now.getTime(), products, customers };
   await store.putCatalogue(scope, catalogue);
   await store.putProfile(scope, me);
   return catalogue;
@@ -97,17 +98,10 @@ export function serverIso(date: string | null | undefined): string | undefined {
   return Number.isNaN(at) ? undefined : new Date(at).toISOString();
 }
 
-/** The items of a branch matching the words, as the server's search does: code, name, category or an other name (#1286), any case. */
+/** The items of a branch found by the one item search (`filterItems`, issue #1548), the server's rule too: name, category, other names, code. */
 export function searchCatalogue(catalogue: Catalogue | null, branchId: string, term: string, limit = 50): Product[] {
   const rows = catalogue?.products[branchId] ?? [];
-  const words = term.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  if (words.length === 0) return rows.slice(0, limit);
-  return rows
-    .filter((p) => {
-      const text = `${p.code ?? ''} ${p.description ?? ''} ${p.category ?? ''} ${(p.also_called ?? []).join(' ')}`.toLowerCase();
-      return words.every((w) => text.includes(w));
-    })
-    .slice(0, limit);
+  return filterItems(rows, term, (p) => [p.description ?? '', p.code ?? '', p.category ?? ''], (p) => p.also_called).slice(0, limit);
 }
 
 /**
@@ -122,6 +116,9 @@ export function searchSaved(catalogue: Catalogue | null, branchId: string | unde
   for (const rows of Object.values(catalogue.products)) for (const p of rows) if (p.id && !once.has(p.id)) once.set(p.id, { ...p, qty: undefined });
   return searchCatalogue({ ...catalogue, products: { all: [...once.values()] } }, 'all', term, limit);
 }
+
+/** When the phone read its copy, by its own clock as far as it is known (issue #1508); 0 with no copy. */
+export const copyReadAt = (copy: Pick<Catalogue, 'pricesAsOf' | 'readAt'> | null | undefined): number => copy?.readAt ?? (Date.parse(copy?.pricesAsOf ?? '') || 0);
 
 /** "Prices as of 22 Oct, 09:14", in the device's own words for the time. */
 export function pricesAsOfWords(pricesAsOf: string | undefined): string {
