@@ -11,8 +11,10 @@
 #      (state/last_failed_tag), stop too: a broken release is not retried every two minutes. While a remote
 #      offline restore drill's database is on the host, stop and deploy on a later run (issue #951).
 #   3. Resolve the api, web and proxy images to their digests and verify each one's cosign
-#      signature against /opt/bms/cosign.pub, the key provisioned once by hand
-#      (docs/runbooks/provision-host.md), never taken from the release itself (ADR-018 finding H2).
+#      signature against the keys provisioned once by hand (docs/runbooks/provision-host.md), never
+#      taken from the release itself (ADR-018 finding H2): /opt/bms/cosign.pub (the Mac signer) and
+#      every non-empty /opt/bms/cosign.d/*.pub (the backup signer, ADR-040 amendment 2026-12-26). A
+#      digest passes when any one key verifies it; with no key at all, nothing is trusted.
 #      Nothing from the release is extracted or run before every signature verifies.
 #   4. Copy that release's host files out of its verified proxy image (/usr/share/bms-deploy, built
 #      from the repository's deploy/ at the same commit) into releases/<tag>/, never touching the
@@ -360,17 +362,32 @@ resolve_digest() {
 # readable copy of the registry credentials. It lives under $ROOT, which only this user can enter.
 install -d -m 755 "$ROOT/dockercfg"
 install -m 644 "${DOCKER_CONFIG:-$HOME/.docker}/config.json" "$ROOT/dockercfg/config.json"
-verify_signature() {
-    local digest_ref="$1"
-    docker run --rm \
-        --volume "$ROOT/cosign.pub:/cosign.pub:ro" \
-        --volume "$ROOT/dockercfg:/home/nonroot/.docker:ro" \
-        --env DOCKER_CONFIG=/home/nonroot/.docker \
-        "$COSIGN_IMAGE" verify --key /cosign.pub --insecure-ignore-tlog=true "$digest_ref" \
-        > /dev/null 2>&1
+# Every key this host trusts, one path a line: cosign.pub and each non-empty cosign.d/*.pub (ADR-040 amendment 2026-12-26).
+# A key is revoked by deleting its file. deploy/tests/cosign-keys-test.sh runs this and verify_signature with a stub docker.
+trusted_keys() {
+    local key
+    for key in "$ROOT/cosign.pub" "$ROOT"/cosign.d/*.pub; do
+        if [[ -f "$key" && -s "$key" ]]; then printf '%s\n' "$key"; fi
+    done
+    return 0
 }
-if [[ ! -s "$ROOT/cosign.pub" ]]; then
-    log "no cosign.pub provisioned on this host; refusing to trust any release (docs/runbooks/provision-host.md)"
+verify_signature() {
+    local digest_ref="$1" key keys
+    mapfile -t keys < <(trusted_keys)
+    for key in "${keys[@]}"; do
+        if docker run --rm \
+            --volume "$key:/cosign.pub:ro" \
+            --volume "$ROOT/dockercfg:/home/nonroot/.docker:ro" \
+            --env DOCKER_CONFIG=/home/nonroot/.docker \
+            "$COSIGN_IMAGE" verify --key /cosign.pub --insecure-ignore-tlog=true "$digest_ref" \
+            > /dev/null 2>&1; then
+            return 0
+        fi
+    done
+    return 1
+}
+if [[ -z "$(trusted_keys)" ]]; then
+    log "no cosign.pub (or cosign.d/*.pub) provisioned on this host; refusing to trust any release (docs/runbooks/provision-host.md)"
     deploy_blocked cosign-key "no cosign.pub on the host, so no release is trusted" || true
     exit 1
 fi
@@ -384,7 +401,7 @@ fi
 deploy_unblocked cosign-key images || true
 for ref in "$api_digest" "$web_digest" "$proxy_digest"; do
     if ! verify_signature "$ref"; then
-        log "cosign signature did not verify for ${ref}; refusing this release"
+        log "cosign signature did not verify for ${ref} with any trusted key; refusing this release"
         write_state "state/last_failed_tag" "$tag"
         deploy_alert_failed "$tag" "a cosign signature did not verify" || true
         exit 1
