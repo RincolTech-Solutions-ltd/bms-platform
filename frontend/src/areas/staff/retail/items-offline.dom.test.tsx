@@ -86,7 +86,7 @@ function show({ online = false, copy = COPY, branch = one, me = admin, path = '/
   return { client, offline };
 }
 
-const rows = () => within(screen.getByRole('list', { name: 'Items' })).getAllByRole('button').map((b) => b.textContent ?? '');
+const rows = () => within(screen.getByRole('list', { name: 'Items', hidden: true })).getAllByRole('button', { hidden: true }).map((b) => b.textContent ?? '');
 const chips = () => within(screen.getByRole('group', { name: 'Filters', hidden: true })).getAllByRole('button', { hidden: true }).map((b) => `${b.getAttribute('aria-pressed') === 'true' ? '+' : ''}${b.textContent}`);
 const tapChip = (name: RegExp) => fireEvent.click(within(screen.getByRole('group', { name: 'Filters' })).getByRole('button', { name }));
 const type = (text: string) => fireEvent.change(screen.getByRole('searchbox'), { target: { value: text } });
@@ -195,7 +195,7 @@ describe('Items with no internet', () => {
     await choose('Deleted only');
     expect(await screen.findByText(DELETED_NOT_KEPT)).toBeTruthy();
     expect(screen.queryByText(/No items found/)).toBeNull();
-    expect(screen.queryByRole('list', { name: 'Items' })).toBeNull();
+    expect(screen.queryByRole('list', { name: 'Items', hidden: true })).toBeNull();
     expect(chips().some((c) => /\d/.test(c))).toBe(false);
     fireEvent.click(await screen.findByRole('radio', { name: 'Show deleted too' }));
     await waitFor(() => expect(rows()).toHaveLength(50));
@@ -307,7 +307,8 @@ describe('Items when the read fails', () => {
   it('shows the phone\'s list, says so, and reads again on Try again', async () => {
     listCatalogue.mockRejectedValue(new RetailError('Something broke.', 500));
     show({ online: true });
-    expect((await note()).textContent).toMatch(/^Could not load the list, so/);
+    // At once, not after the wait for a slow answer.
+    expect((await screen.findByTestId('phone-list', {}, { timeout: 2000 })).textContent).toMatch(/^Could not load the list, so/);
     expect(rows()).toHaveLength(50);
     listCatalogue.mockResolvedValue({ items: [bulb('3.000')] });
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
@@ -320,7 +321,7 @@ describe('Items when the read fails', () => {
     show({ online: true });
     expect(await screen.findByText('You may not see items.')).toBeTruthy();
     expect(screen.queryByTestId('phone-list')).toBeNull();
-    expect(screen.queryByRole('list', { name: 'Items' })).toBeNull();
+    expect(screen.queryByRole('list', { name: 'Items', hidden: true })).toBeNull();
   });
 });
 
