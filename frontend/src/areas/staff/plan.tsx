@@ -4,7 +4,7 @@ import { api, problemOf } from '../../api/client';
 import { BusyButton } from '../../app/ui/BusyButton';
 import type { components } from '../../api/schema';
 import { resetProofProblem } from './users/state';
-import { sayDone } from './retail/toast';
+import { useSayDone } from './retail/toast';
 
 // The Plan and modules card of Business set-up and the end-date notices (issue #472, ADR-073). Administrators see the card;
 // only the Owner (ADR-062) asks for a module, stops one, cancels or undoes. Adding, stopping and cancelling say plainly what
@@ -132,6 +132,7 @@ type Confirm = { kind: 'add'; module: string } | { kind: 'stop'; module: string 
 
 /** The Plan and modules card of Business set-up. */
 export function PlanCard({ mfaEnabled }: { mfaEnabled: boolean }) {
+  const sayDone = useSayDone();
   const queryClient = useQueryClient();
   const plan = useQuery({
     queryKey: PLAN_QUERY,

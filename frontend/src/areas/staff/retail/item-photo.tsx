@@ -80,12 +80,12 @@ export function PhotoEditor({ inputId, photoId, shownId, label, onUpload, onClea
   const upload = useMutation({
     mutationFn: (file: File) => onUpload(file),
     onSuccess: () => { void queryClient.invalidateQueries({ queryKey: ['retail'] }); onSaved?.(`Saved the photo of ${label}.`); },
-    meta: { success: () => (onSaved ? null : `Photo of ${label} saved`) },
+    meta: { success: () => (onSaved ? null : `Photo of ${label} saved`), what: `The photo of ${label}` },
   });
   const clear = useMutation({
     mutationFn: () => onClear(),
     onSuccess: () => { void queryClient.invalidateQueries({ queryKey: ['retail'] }); onSaved?.(`Took the photo of ${label} off.`); },
-    meta: { success: () => (onSaved ? null : `Photo of ${label} removed`) },
+    meta: { success: () => (onSaved ? null : `Photo of ${label} removed`), what: `The removal of the photo of ${label}` },
   });
   const id = `photo-${inputId}`;
   return (

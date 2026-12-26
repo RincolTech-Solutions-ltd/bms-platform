@@ -134,7 +134,7 @@ export function PayPanel({ sale, full, bar = false, onDone, onPaid, onFirstTry, 
         isKept(result) ? keptWords(result.kept) : (result.sale_balance_minor ?? 0) <= 0
           ? `${sale.sale_no ? `Sale ${sale.sale_no}` : 'Sale'} paid in full`
           : `${result.payment?.amount_minor !== undefined ? `Payment of ${money(result.payment.amount_minor)}` : 'Payment'} recorded${sale.sale_no ? ` on sale ${sale.sale_no}` : ''}`,
-      what: `The payment on ${sale.sale_no ? `sale ${sale.sale_no}` : 'the sale'}`,
+      what: `The payment on ${sale.sale_no ? `sale ${sale.sale_no}` : 'the sale'}`, key
     },
   });
   const settled = !draft.tried && mayForget(send.error, key);
@@ -275,7 +275,7 @@ export function VoidSaleAction({ sale, branchName }: { sale: Sale; branchName?: 
       if (error instanceof RetailError && ['sale_voided', 'sale_has_payments', 'sale_has_returns'].includes(error.code ?? '')) void queryClient.invalidateQueries({ queryKey: ['retail'] });
     },
     onSettled: () => { sending.current = false; },
-    meta: { success: (outcome: object) => (isWaiting(outcome) ? null : `${sale.sale_no ? `Sale ${sale.sale_no}` : 'Sale'} deleted, stock put back`) },
+    meta: { success: (outcome: object) => (isWaiting(outcome) ? null : `${sale.sale_no ? `Sale ${sale.sale_no}` : 'Sale'} deleted, stock put back`), what: `The deletion of ${sale.sale_no ? `sale ${sale.sale_no}` : 'the sale'}`, doneCode: 'sale_voided' },
   });
   if (waiting) return <WaitingForApproval what="Deleting this sale waits for an administrator." />;
   if (sale.status !== 'completed' || voided || !holdsAt(me, SALE_VOID, sale.branch_id)) return null;
@@ -342,7 +342,7 @@ export function WriteOffSaleAction({ sale }: { sale: Sale }) {
   // success-screen: the write off words replace the form; one sent for approval says so there and raises no toast
   const send = useMutation({
     mutationFn: (reason: string) => retail.writeOffSale(saleId, reason, key),
-    meta: { success: (outcome: { executed?: boolean }) => (outcome?.executed === true ? 'Debt written off' : null), what: `The write off of ${sale.sale_no ? `sale ${sale.sale_no}` : 'the debt'}` },
+    meta: { success: (outcome: { executed?: boolean }) => (outcome?.executed === true ? 'Debt written off' : null), what: `The write off of ${sale.sale_no ? `sale ${sale.sale_no}` : 'the debt'}`, key },
     onSuccess: (outcome) => {
       discard();
       setOpen(false);

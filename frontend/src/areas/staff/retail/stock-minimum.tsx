@@ -29,7 +29,7 @@ export function StockMinimumEditor({ productId, unit }: { productId: string; uni
       setEvery(null);
       done(next);
     },
-    meta: { success: levelWords },
+    meta: { success: levelWords, what: 'The minimum stock level' },
   });
   if (level.isPending) return <p className="loading">Loading</p>;
   if (!level.data) return <Problem error={level.error} />;
@@ -90,7 +90,7 @@ function BranchLevel({ productId, branch, per, onSaved }: { productId: string; b
       setTyped(null);
       onSaved(next);
     },
-    meta: { success: levelWords },
+    meta: { success: levelWords, what: 'The minimum stock level' },
   });
   const applies = branch.applies_qty ? `warns below ${showLevel(branch.applies_qty)}${per}` : 'no level, watched by its pace';
   return (

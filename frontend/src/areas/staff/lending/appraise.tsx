@@ -8,7 +8,7 @@ import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { exponentOf } from '../../../components/money';
 import { useStaff } from '../context';
 import { Problem } from '../retail/ui';
-import { failureTeller, notSavedWords, sayDone } from '../retail/toast';
+import { failureTeller, notSavedWords, useSayDone } from '../retail/toast';
 import { APPRAISAL_ORDER, appraisalBody, appraisalProblems, type AppraisalDraft } from './application-state';
 import { ApplicationFacts } from './application-view';
 import { AskedFor, borrowerOf } from './loan-top';
@@ -20,7 +20,7 @@ import { applicationSteps } from './permissions';
 import { Amounts } from '../../../components/Amounts';
 import { StepRefused } from './step-refused';
 import { useNavigateHere } from '../../../app/ui/still-here';
-import { useOnScreen } from '../../../app/ui/edit-form';
+import { useStillHere } from '../../../app/ui/still-here';
 
 // Appraise an application (issue #280 slice 4, FR-ORG-04, FR-ORG-05): the member's income and what they already pay each month,
 // and notes from the visit. The server scores the loan with the business's weights, looks at the member's other loans, the loans
@@ -28,11 +28,12 @@ import { useOnScreen } from '../../../app/ui/edit-form';
 // records a newer snapshot. Nothing here is a field the form needs, so it has no starred field.
 
 export function AppraiseForm({ loan }: { loan: Loan }) {
+  const sayDone = useSayDone();
   const { me } = useStaff();
   const api = useApplicationsApi();
   const members = useMembersApi();
   const navigate = useNavigateHere();
-  const onScreen = useOnScreen();
+  const onScreen = useStillHere();
   const queryClient = useQueryClient();
   const currency = currencyOf(loan.currency);
   const [draft, setDraft] = useState<AppraisalDraft>({ income: '', obligations: '', notes: '' });

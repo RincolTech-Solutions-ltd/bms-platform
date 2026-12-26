@@ -16,6 +16,7 @@ import type { MemberRecord } from '../api/members';
 import { createCollateralMock, createMembersMock } from '../api/members-mock';
 import { RetailError, businessToday, retail } from '../api/retail';
 import { mockMe } from '../api/retail-mock';
+import { markSent } from '../api/sent-keys';
 import { EditRoute as EditApplicationRoute } from '../areas/staff/lending/application-form';
 import { Route as AppraiseRoute } from '../areas/staff/lending/appraise';
 import { EditRoute as EditCollateralRoute } from '../areas/staff/lending/collateral-form';
@@ -99,6 +100,8 @@ beforeEach(() => {
   vi.spyOn(investments, 'statement').mockResolvedValue({ investment: { currency: 'UGX' }, lines: [] } as never);
 });
 afterEach(() => {
+  // A failure told late stays until it is closed, so it would be here in the next test.
+  document.querySelectorAll<HTMLElement>('.toast-late button').forEach((close) => fireEvent.click(close));
   cleanup();
   vi.restoreAllMocks();
   window.history.replaceState(null, '', '/');
@@ -208,6 +211,7 @@ const CASES: Case[] = [
 const refusal = (says: string) => (says.includes('loan') || says.includes('application') || says.includes('member') || says.includes('collateral') ? new FormError('The server said no.', 422, 'refused') : new RetailError('The server said no.', 422, 'refused'));
 const lost = () => new TypeError('Failed to fetch');
 const notices = () => screen.queryAllByRole('alert').filter((a) => a.classList.contains('toast'));
+const said = () => notices().map((n) => n.querySelector('span:not(.toast-icon)')?.textContent);
 
 describe.each(CASES)('$name', ({ path, component, address, next, before, hold, fill, saved, goes, says }) => {
   const start = async () => {
@@ -299,7 +303,7 @@ describe('a count waiting for the owner', () => {
     const answer = await start();
     await openB();
     await answer.refuse(new RetailError('The server said no.', 422, 'refused'));
-    await waitFor(() => expect(notices().map((n) => n.textContent)).toEqual(['The approval of the count by Test Counter a was not saved. The server said no.']));
+    await waitFor(() => expect(said()).toEqual(['The approval of the count by Test Counter a was not saved. The server said no.']));
   });
 });
 
@@ -355,7 +359,7 @@ describe('a payment on one sale of a customer', () => {
     show('a2');
     await paying('RS-a2');
     await answer.refuse(new RetailError('The server said no.', 422, 'refused'));
-    await waitFor(() => expect(notices().map((n) => n.textContent)).toEqual(['The payment on sale RS-a1 was not saved. The server said no.']));
+    await waitFor(() => expect(said()).toEqual(['The payment on sale RS-a1 was not saved. The server said no.']));
     await paying('RS-a2');
   });
 });
@@ -372,6 +376,62 @@ it('a failure of one person is never told to the next at a shared phone', async 
   act(() => showsFor('person-2'));
   await answer.refuse(lost());
   expect(notices()).toHaveLength(0);
+});
+
+describe('a late failure', () => {
+  const [first] = CASES;
+  const start = async (slow?: Promise<unknown>) => {
+    const answer = held();
+    const send = first!.hold(answer.promise);
+    const page = await openRecord(first!.path, first!.component(), first!.address, { me, branch, toast: true, slow });
+    await first!.fill();
+    await waitFor(() => expect(send.mock.calls).toHaveLength(1));
+    return { ...page, answer, key: send.mock.calls[0]?.[1] as string };
+  };
+
+  it('that lands while the next page still loads is told', async () => {
+    const load = held();
+    const { answer, router } = await start(load.promise);
+    act(() => router.history.push('/slow'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/slow'));
+    expect(router.state.resolvedLocation?.pathname).toBe(first!.path); // the form is still drawn
+    await answer.refuse(new RetailError('The server said no.', 422, 'refused'));
+    await waitFor(() => expect(said()).toHaveLength(1));
+    await load.give(null);
+    await screen.findByText('Another page');
+    expect(said()[0]).toContain(first!.says);
+  });
+
+  it.each([['the app updating', new RetailError('The app is updating.', 409, 'app_updating')], ['no permission', new RetailError('No permission.', 403, 'forbidden')], ['a business that is read only', new RetailError('Read only.', 423, 'read_only')]])(
+    'refused for %s after a first try whose answer was lost is not called not saved', async (_why, error) => {
+      const { answer, go, key } = await start();
+      await markSent(key, () => Promise.reject(lost())).catch(() => undefined);
+      await go('/staff/other');
+      await answer.refuse(error);
+      await waitFor(() => expect(said()).toHaveLength(1));
+      expect(said()[0]).toMatch(/may not be saved: the answer was lost/);
+    });
+
+  it('names the supplier it was sent for, whatever the form is filled in with next', async () => {
+    const { answer, go, at } = await start();
+    await go(at('b'));
+    await answer.refuse(new RetailError('The server said no.', 422, 'refused'));
+    await waitFor(() => expect(said()).toEqual(['The payment to Test Supplier 01 was not saved. The server said no.']));
+  });
+});
+
+it('a success of one person is never told to the next at a shared phone, by a form that saves by hand either', async () => {
+  showsFor('person-1');
+  const { path, component, address, hold, fill, saved } = CASES.find((c) => c.name === 'a change to collateral')!;
+  const answer = held();
+  const send = hold(answer.promise);
+  const { go } = await openRecord(path, component(), address, { me, branch, wrap: apis, toast: true });
+  await fill();
+  await waitFor(() => expect(send.mock.calls).toHaveLength(1));
+  await go('/staff/other');
+  act(() => showsFor('person-2'));
+  await answer.give(saved);
+  expect(document.querySelector('.toast')).toBeNull();
 });
 
 describe('a new member', () => {
@@ -396,14 +456,14 @@ describe('a new member', () => {
   it('refused after the form was left is told by name', async () => {
     const { answer } = await start(false);
     await answer.refuse(new FormError('The server said no.', 422, 'refused'));
-    await waitFor(() => expect(notices().map((n) => n.textContent)).toEqual(['The new member Test Borrower 09 was not saved. The server said no.']));
+    await waitFor(() => expect(said()).toEqual(['The new member Test Borrower 09 was not saved. The server said no.']));
   });
 
   it('added after the form was left, with a photo that did not go through, says both', async () => {
     vi.spyOn(members, 'uploadDocument').mockRejectedValue(new FormError('The server said no.', 422, 'refused'));
     const { answer, router } = await start(true);
     await answer.give({ ...member('m9'), full_name: 'Test Borrower 09' });
-    await waitFor(() => expect(notices().map((n) => n.textContent)).toEqual(['Member Test Borrower 09 is added, but a photo of the ID did not go through. Open the member to add it again.']));
+    await waitFor(() => expect(said()).toEqual(['Member Test Borrower 09 is added, but a photo of the ID did not go through. Open the member to add it again.']));
     expect(router.state.location.pathname).toBe('/staff/other');
   });
 });

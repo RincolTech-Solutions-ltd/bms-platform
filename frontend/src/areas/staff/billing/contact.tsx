@@ -51,7 +51,7 @@ export function BillingContactCard({ view }: { view: BillingView }) {
       queryClient.setQueryData(['billing'], saved);
       setEditing(false);
     },
-    meta: { success: 'Billing contact saved' },
+    meta: { success: 'Billing contact saved', what: 'The billing contact' },
   });
   const remove = useMutation({
     mutationFn: clearBillingContact,
@@ -61,7 +61,7 @@ export function BillingContactCard({ view }: { view: BillingView }) {
       setEmail('');
       setPhone('');
     },
-    meta: { success: 'Bills go to the owner again' },
+    meta: { success: 'Bills go to the owner again', what: 'The removal of the billing contact' },
   });
 
   const problems = { name: nameProblem(name), email: emailProblem(email), phone: phoneProblem(phone) };

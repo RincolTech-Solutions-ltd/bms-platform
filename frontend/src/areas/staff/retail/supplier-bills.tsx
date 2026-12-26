@@ -204,6 +204,7 @@ export function SupplierBillPage() {
     enabled: allowed && isLanded && canUse(me, 'landedCosts'),
   });
   const voided = useMutation({
+    meta: { what: `The void of ${bill.data?.bill_no ? `invoice ${bill.data.bill_no}` : 'the invoice'}`, key: (reason: string) => keys.keyFor(billId, reason) },
     mutationFn: (reason: string) => retail.voidSupplierBill(billId, reason, keys.keyFor(billId, reason)),
     onSuccess: (b) => {
       keys.done(billId);

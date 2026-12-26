@@ -2,6 +2,7 @@
 import { QueryClient, QueryClientProvider, useMutation } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { showsFor } from '../../../auth/session';
 import { DoneToast, type DoneWords, TOAST_MS, Toast, doneToasts, sayDone, useToast } from './toast';
 
 // The dark toast (#508, docs/ui-rules.md rule 15): a leading icon for its kind, announced by kind, gone after about four seconds.
@@ -195,6 +196,73 @@ describe('DoneToast (#682)', () => {
 
 // Issue #1203: "Added Baby bodysuit (0-3m, White). Type how many." sat over that very Counted box for its whole life, and on a
 // phone over the box just above the keyboard. A toast at the bottom that would cover the focused field shows at the top instead.
+// Issue #1568: a write whose form has left the screen.
+describe('a write answered after its form is gone', () => {
+  let answer: { give: (v: unknown) => void; refuse: (e: unknown) => void };
+  const start = async (meta: object, variables?: unknown) => {
+    const client = new QueryClient({ mutationCache: doneToasts() });
+    const mutationFn = () => new Promise((give, refuse) => { answer = { give, refuse }; });
+    render(<QueryClientProvider client={client}><DoneToast /></QueryClientProvider>);
+    const form = renderHook((props: { meta: object }) => useMutation({ mutationFn, meta: props.meta }), { initialProps: { meta }, wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> });
+    await act(async () => form.result.current.mutate(variables as never));
+    return form;
+  };
+  const refusal = (code: string) => Object.assign(new Error('The server said no.'), { status: 422, code });
+  const late = () => [...document.querySelectorAll('.toast-late .toast > span:not(.toast-icon)')].map((s) => s.textContent);
+  afterEach(() => { document.querySelectorAll<HTMLElement>('.toast-late button').forEach((b) => fireEvent.click(b)); });
+
+  it('keeps its failure on the screen until it is closed, whatever else is said and however long it takes', async () => {
+    const { unmount } = await start({ what: 'The payment to Test Supplier 01' });
+    unmount();
+    vi.useFakeTimers();
+    await act(async () => answer.refuse(refusal('refused')));
+    act(() => sayDone('Sale saved'));
+    const other = renderHook(() => useToast());
+    act(() => other.result.current.show('You are now in Test Shop 02.', 'info'));
+    act(() => { vi.advanceTimersByTime(TOAST_MS * 100); });
+    vi.useRealTimers();
+    expect(late()).toEqual(['The payment to Test Supplier 01 was not saved. The server said no.']);
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(late()).toEqual([]);
+  });
+
+  it('keeps every failure, one under the other', async () => {
+    (await start({ what: 'The payment to Test Supplier 01' })).unmount();
+    const one = answer;
+    (await start({ what: 'The payment to Test Supplier 02' })).unmount();
+    cleanup();
+    render(<QueryClientProvider client={new QueryClient()}><DoneToast /></QueryClientProvider>);
+    await act(async () => { one.refuse(refusal('refused')); answer.refuse(refusal('refused')); });
+    expect(late()).toHaveLength(2);
+  });
+
+  it('takes its words and its key once, as it is sent', async () => {
+    const form = await start({ what: 'The purchase from Test Supplier 01', key: 'key-1' });
+    form.rerender({ meta: { what: 'The purchase from Test Supplier 02', key: 'key-2' } });
+    form.unmount();
+    await act(async () => answer.refuse(refusal('refused')));
+    expect(late()).toEqual(['The purchase from Test Supplier 01 was not saved. The server said no.']);
+  });
+
+  it('says nothing for a refusal that means it was done already', async () => {
+    (await start({ what: 'The deletion of sale RS-1', doneCode: 'sale_voided' })).unmount();
+    await act(async () => answer.refuse(refusal('sale_voided')));
+    expect(late()).toEqual([]);
+  });
+
+  it('never tells its success, nor leaves its failure, to the next person at a shared phone', async () => {
+    showsFor('person-1');
+    (await start({ success: 'Payment recorded', what: 'The payment' })).unmount();
+    const sent = answer;
+    (await start({ what: 'The purchase' })).unmount();
+    await act(async () => answer.refuse(refusal('refused')));
+    expect(late().length).toBeGreaterThan(0);
+    act(() => showsFor('person-2'));
+    await act(async () => sent.give({}));
+    expect(document.querySelector('.toast')).toBeNull();
+  });
+});
+
 describe('a toast clear of the field being typed in', () => {
   const box = (top: number, height: number) => ({ top, bottom: top + height, left: 16, right: 396, width: 380, height, x: 16, y: top, toJSON: () => ({}) }) as DOMRect;
   /** The toast at the bottom of a 900 high phone screen, and each field where its data-top says. */

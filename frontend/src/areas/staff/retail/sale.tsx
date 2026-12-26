@@ -320,7 +320,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
   const [receipt, setReceipt] = useState<File | null>(null);
   const [photoRefused, setPhotoRefused] = useState(false);
   const save = useMutation({
-    meta: { success: (r: { sale: Sale } | { kept: OutboxItem }) => (r && 'kept' in r ? 'Sale saved on this phone' : r?.sale?.total_minor !== undefined ? `Sale of ${money(r.sale.total_minor)} saved` : 'Sale saved') },
+    meta: { success: (r: { sale: Sale } | { kept: OutboxItem }) => (r && 'kept' in r ? 'Sale saved on this phone' : r?.sale?.total_minor !== undefined ? `Sale of ${money(r.sale.total_minor)} saved` : 'Sale saved'), what: () => `The sale of ${money(draftTotal(shown.lines))}`, key },
     mutationFn: async ({ body, at, pricesAt }: { body: SaleRequest; at: string; pricesAt?: string }): Promise<{ sale: Sale } | { kept: OutboxItem }> => {
       if (!offline || !mayKeepOnPhone({ body })) return { sale: await retail.createSale(body, key) };
       // Priced online from the items as they were read (`pricesAt`), never from Save's time or the copy on the phone; absent
@@ -391,7 +391,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
       setDraft((d) => ({ ...d, customerId: c.id ?? '', newBuyerName: '', newBuyerContact: '' }));
       setAddingBuyer(false);
     },
-    meta: { success: (c: { name?: string }) => (c?.name ? `Customer ${c.name} added` : 'Customer added') },
+    meta: { success: (c: { name?: string }) => (c?.name ? `Customer ${c.name} added` : 'Customer added'), what: `The new customer ${draft.newBuyerName.trim()}` },
   });
   const update = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
   const setLine = (i: number, patch: { qty?: string; price?: string; typed?: boolean; reason?: string }) =>
@@ -714,7 +714,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
   const lost = locked && !save.isPending && !(save.error instanceof RetailError);
   // success-screen: the queued notice, the provisional receipt headed Sale saved on this phone through onQueued
   const keep = useMutation({
-    meta: { success: 'Sale saved on this phone' },
+    meta: { success: 'Sale saved on this phone', what: 'The sale kept on this phone', key },
     mutationFn: async () => {
       if (!offline) throw new Error('Offline sales are not available');
       const item = offlineSale({
@@ -1142,7 +1142,7 @@ function HeldCountTick({ held, commit, onCommitted, onFailed, onCancel }: {
 }) {
   const [ok, setOk] = useState(false);
   // Its own press: another item's count on its way never makes this one look busy or idle.
-  const sending = useMutation({ mutationFn: () => commit(held), onSuccess: () => onCommitted(held), onError: (e) => onFailed(held, e) });
+  const sending = useMutation({ meta: { what: 'The sale' }, mutationFn: () => commit(held), onSuccess: () => onCommitted(held), onError: (e) => onFailed(held, e) });
   const busy = sending.isPending;
   const wordsId = useId();
   const name = held.product.description ?? 'this item';

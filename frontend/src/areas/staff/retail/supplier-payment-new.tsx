@@ -174,7 +174,7 @@ export function SupplierPaymentNewPage() {
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
       void navigate({ to: '/staff/retail/supplier-payments/$paymentId', params: { paymentId: payment.id ?? '' } });
     },
-    meta: { success: (payment: { payment_no?: string; amount_minor?: number }) => `${payment?.payment_no ? `Supplier payment ${payment.payment_no}` : 'Supplier payment'}${payment?.amount_minor !== undefined ? ` of ${money(payment.amount_minor)}` : ''} recorded`, what: `The payment to ${suppliers.find((s) => s.id === draft.supplierId)?.name ?? 'the supplier'}` },
+    meta: { success: (payment: { payment_no?: string; amount_minor?: number }) => `${payment?.payment_no ? `Supplier payment ${payment.payment_no}` : 'Supplier payment'}${payment?.amount_minor !== undefined ? ` of ${money(payment.amount_minor)}` : ''} recorded`, what: `The payment to ${suppliers.find((s) => s.id === draft.supplierId)?.name ?? 'the supplier'}`, key },
   });
   // Issue #1407: on a phone the supplier comes first and the ways to other pages stand after the form.
   const phone = useIsPhone();

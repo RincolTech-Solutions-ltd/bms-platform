@@ -13,7 +13,7 @@ import { chosenUnitHint, listIsStale, redraftOf } from './restock-correct-state'
 import { Gate, Money, Note, Problem, ProductPicker, money, useProfitAccess, buttonAmount } from './ui';
 import { ScanBar } from './scan';
 import { PACK_UNUSABLE, plusOne, scanInto, touchedLine } from './barcode-state';
-import { ScreenToast, sayDone, useItemAdded } from './toast';
+import { ScreenToast, useSayDone, useItemAdded } from './toast';
 import { BACKDATE, PROFIT, TRANSFER, UNITS, canUse, capabilityOn, holdsAt } from './permissions';
 import { entryDate } from './cash-state';
 import { DateField } from './cash-ui';
@@ -309,6 +309,7 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
   /** Edit a delivery (issue #830): saving voids this purchase (the correct-this-purchase path) and saves the form as a new one that names it. */
   replaces?: Purchase;
 }) {
+  const sayDone = useSayDone();
   const { me, branch } = useStaff();
   const phone = useIsPhone();
   const canProfit = useProfitAccess();
@@ -367,7 +368,7 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
   const nextLineId = useRef(0);
   // success-screen: the purchase saved screen that replaces the form; an edited delivery goes back to Past purchases (issue #830)
   const save = useMutation({
-    meta: { success: ({ saved }: { saved: Purchase }) => (replaces ? 'Delivery updated' : saved?.purchase_no ? `Purchase ${saved.purchase_no} saved` : 'Purchase saved'), what: replaces ? `The change to delivery ${replaces.purchase_no ?? ''}`.trim() : `The purchase from ${allSuppliers.find((x) => x.id === supplierId)?.name ?? 'the supplier'}` },
+    meta: { success: ({ saved }: { saved: Purchase }) => (replaces ? 'Delivery updated' : saved?.purchase_no ? `Purchase ${saved.purchase_no} saved` : 'Purchase saved'), what: replaces ? `The change to delivery ${replaces.purchase_no ?? ''}`.trim() : `The purchase from ${allSuppliers.find((x) => x.id === supplierId)?.name ?? 'the supplier'}`, key },
     mutationFn: async () => {
       const supplierName = allSuppliers.find((x) => x.id === supplierId)?.name ?? '';
       const before = Object.fromEntries(lines.map((l) => [l.product.id ?? '', { sell: l.product.sell_minor, cost: l.product.cost_minor }]));

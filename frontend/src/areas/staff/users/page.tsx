@@ -19,7 +19,7 @@ import { TransferOwner } from './transfer-owner';
 import { ContactEditor } from './contact-editor';
 import { canActOn, canManageUsers, canResetSignIn, contactLine, matchesSearch, offeredChoices, ownershipTargets, roleChoices, roleLines, showUsers, statusWords } from './state';
 import { NoAccess } from '../../../app/ui/EmptyState';
-import { sayDone } from '../retail/toast';
+import { useSayDone } from '../retail/toast';
 
 // Staff users (issue #319; FR-IAM-01, FR-IAM-02, FR-IAM-08): who works in the business, what each person may do, and who has not
 // joined yet. Anyone who may read the list sees it; an administrator also invites, sends a new link, changes roles and deactivates.
@@ -37,6 +37,7 @@ const BADGE: Record<string, string> = { invited: 'badge badge-warning', active: 
 type Mode = { kind: 'roles' | 'contact' | 'deactivate' | 'reset' | 'sign-out'; id: string } | null;
 
 export function UsersScreen() {
+  const sayDone = useSayDone();
   const { me } = useStaff();
   const queryClient = useQueryClient();
   const brand = useShellBrand();

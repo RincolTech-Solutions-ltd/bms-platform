@@ -211,7 +211,7 @@ export function SaleDocuments({ saleId, status, branchId }: { saleId: string; st
       void queryClient.invalidateQueries({ queryKey: ['retail', 'sale-documents', saleId] });
       void queryClient.invalidateQueries({ queryKey: ['retail', 'documents'] });
     },
-    meta: { success: (_: unknown, type: 'invoice' | 'delivery_note') => `${typeLabel(type) || 'Document'} made` },
+    meta: { success: (_: unknown, type: 'invoice' | 'delivery_note') => `${typeLabel(type) || 'Document'} made`, what: 'The document of the sale' },
   });
   if (!allowed) return null;
   const items = docs.data ?? [];
@@ -250,7 +250,7 @@ export function TransferDocument({ transferId, branchId, status }: { transferId:
   const { me } = useStaff();
   const allowed = canIssueDocuments(me) && holdsAt(me, DOCUMENT_ISSUE, branchId) && status !== 'voided' && status !== 'cancelled';
   const [made, setMade] = useState<RetailDocument | null>(null);
-  const issue = useMutation({ mutationFn: () => retail.issueTransferDocument(transferId, newIdempotencyKey()), onSuccess: setMade, meta: { success: (d: RetailDocument) => (d?.number ? `Delivery note ${d.number} made` : 'Delivery note made') } });
+  const issue = useMutation({ mutationFn: () => retail.issueTransferDocument(transferId, newIdempotencyKey()), onSuccess: setMade, meta: { success: (d: RetailDocument) => (d?.number ? `Delivery note ${d.number} made` : 'Delivery note made'), what: 'The delivery note' } });
   if (!allowed) return null;
   return (
     <section aria-label="Delivery note of this move" data-tour="transfer-document">

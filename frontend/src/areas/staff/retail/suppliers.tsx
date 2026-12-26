@@ -229,6 +229,7 @@ export function SuppliersPage() {
   const finding = rows.isPlaceholderData || rows.isFetching;
   const people = rows.data ?? [];
   const add = useMutation({
+    meta: { what: (sent: SupplierDraft) => `The new supplier ${sent.name.trim()}` },
     mutationFn: (draft: SupplierDraft) => retail.createSupplier(createBody(draft)),
     onSuccess: (row) => {
       setAdding(false);
@@ -293,6 +294,7 @@ export function SupplierPage({ supplierId }: { supplierId: string }) {
   useCrumbLabel(s?.name);
   const canEdit = holds(me, 'retail.catalogue.manage');
   const change = useMutation({
+    meta: { what: 'The change to the supplier' },
     mutationFn: (v: { body: Parameters<typeof retail.updateSupplier>[2]; text: (row: Supplier) => string }) =>
       retail.updateSupplier(supplierId, requireVersion(s?.version), v.body).then((row) => ({ row, text: v.text })),
     onMutate: () => setFailure(null),
@@ -303,6 +305,7 @@ export function SupplierPage({ supplierId }: { supplierId: string }) {
     onError: (error) => setFailure(changeFailureText(error, queryClient)),
   });
   const saveEdit = useMutation({
+    meta: { what: 'The change to the supplier' },
     mutationFn: ({ body, yours }: { body: ReturnType<typeof editBody>; yours: string }) => edit.save({
       send: (version) => retail.updateSupplier(supplierId, version, body), read: () => retail.getSupplier(supplierId), fields: draftOf,
     }, yours),

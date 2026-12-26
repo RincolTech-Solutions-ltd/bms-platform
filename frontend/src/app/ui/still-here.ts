@@ -6,16 +6,27 @@ import { useOnScreen } from './edit-form';
 // then the screen may show another record with something half typed in it, so a form that leaves its page once it has saved does so only
 // while it is still there.
 
-/** Runs what it is given only while the component is on the screen and the person is not already on the way to another page. */
-export function useWhileHere(): (then: () => void) => void {
+type Where = { state: { location: { pathname: string }; resolvedLocation?: { pathname: string } } };
+
+/** True while the next page is still being fetched: the old one is drawn until it is here. */
+export function isLeaving(router: Where | undefined): boolean {
+  const { location, resolvedLocation } = router?.state ?? {};
+  return resolvedLocation !== undefined && location?.pathname !== resolvedLocation.pathname;
+}
+
+/** Whether the component is on the screen and the person is not already on the way to another page. */
+export function useStillHere(): () => boolean {
   const onScreen = useOnScreen();
-  const router = useRouter({ warn: false });
+  const router = useRouter({ warn: false }) as Where | undefined;
+  return useCallback(() => onScreen() && !isLeaving(router), [onScreen, router]);
+}
+
+/** Runs what it is given only while {@link useStillHere} holds. */
+export function useWhileHere(): (then: () => void) => void {
+  const here = useStillHere();
   return useCallback((then) => {
-    const { location, resolvedLocation } = router?.state ?? {};
-    // A page still being fetched: the old one is drawn until it is here.
-    const leaving = resolvedLocation !== undefined && location?.pathname !== resolvedLocation.pathname;
-    if (onScreen() && !leaving) then();
-  }, [onScreen, router]);
+    if (here()) then();
+  }, [here]);
 }
 
 /** `useNavigate` for a form that goes to what it saved. */

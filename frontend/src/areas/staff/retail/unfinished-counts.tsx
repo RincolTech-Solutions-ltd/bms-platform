@@ -81,6 +81,7 @@ function UnfinishedCount({ count, branchId, onFinish, onThrown }: { count: OpenS
   const id = count.id ?? '';
   const saving = useSaving(id);
   const drop = useMutation({
+    meta: { what: 'The removal of the unfinished count' },
     mutationFn: () => retail.discardStocktake(id),
     onSuccess: () => {
       onThrown();

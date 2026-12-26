@@ -8,10 +8,11 @@ import { branchLabel } from '../../../auth/branch';
 import { useStaff } from '../context';
 import { newIdempotencyKey } from '../retail/idempotency';
 import { Problem } from '../retail/ui';
-import { failureTeller, notSavedWords, sayDone } from '../retail/toast';
+import { failureTeller, notSavedWords, useSayDone } from '../retail/toast';
 import { Group, SaveBar, SelectField, TextField, useFormErrors } from './form-fields';
 import { FieldsNeededNote } from '../../../app/ui/Field';
-import { BesideSave, TheirsReplaced, alreadyIn, theirWords, isStale, type ChangedByOther, keepMine, saveOver, useOnScreen } from '../../../app/ui/edit-form';
+import { BesideSave, TheirsReplaced, alreadyIn, theirWords, isStale, type ChangedByOther, keepMine, saveOver } from '../../../app/ui/edit-form';
+import { useStillHere } from '../../../app/ui/still-here';
 import { currencyOf, tenantCurrency } from './loan-state';
 import { exponentOf, parseMinor } from '../../../components/money';
 import { MembersGate } from './member-ui';
@@ -118,6 +119,7 @@ const memberValue = (currency: string) => (key: keyof MemberDraft | 'status', d:
 };
 
 export function MemberForm({ member: loaded, onSaved }: { member?: MemberRecord; onSaved?: (m: MemberRecord) => void }) {
+  const sayDone = useSayDone();
   const { me, branch } = useStaff();
   const api = useMembersApi();
   const navigate = useNavigateHere();
@@ -137,7 +139,7 @@ export function MemberForm({ member: loaded, onSaved }: { member?: MemberRecord;
   const [failure, setFailure] = useState<string | null>(null);
   const [stale, setStale] = useState(false);
   const [refusals, setRefusals] = useState(0);
-  const onScreen = useOnScreen();
+  const onScreen = useStillHere();
   // What someone else put in a field that was changed here too (issue #1436): said before Save replaces it.
   const [both, setBoth] = useState('');
   const withStatus = (m: MemberRecord) => ({ ...draftOf(m), status: m.status ?? 'active' });
@@ -249,12 +251,12 @@ export function MemberForm({ member: loaded, onSaved }: { member?: MemberRecord;
         const now = (raw as ChangedByOther<MemberRecord>).now;
         // An own save whose answer was lost: it is in there already, so there is nothing to blame on anybody.
         if (member && now && alreadyIn({ ...withStatus(member), confirmedNotDuplicate: draft.confirmedNotDuplicate }, typedOver(member), withStatus(now), memberValue(currencyOf(now.currency)))) return finish(now);
-        if (!onScreen()) return tell(notSavedWords(late, raw));
+        if (!onScreen()) return tell(notSavedWords(late, raw, idempotencyKey));
         setRefusals((n) => n + 1);
         return setStale(true);
       }
       const error = asFormError(raw);
-      if (!onScreen()) return tell(notSavedWords(late, error));
+      if (!onScreen()) return tell(notSavedWords(late, error, idempotencyKey));
       form.refuse(error.fields, ORDER);
       if (error.code === 'duplicate_phone') setServerPhone(true);
       if (error.code === 'duplicate_phone' || error.code === 'duplicate_nin') void queryClient.invalidateQueries({ queryKey: ['members', 'duplicates'] });

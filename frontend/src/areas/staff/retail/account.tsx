@@ -310,7 +310,7 @@ export function AccountScreen({ customerId, me }: { customerId: string; me: Retu
     onError: (error) => reloadIfStale(error, queryClient),
   });
   const reverse = useMutation({
-    meta: { what: (v: { receipt: AccountPayment }) => `The reversal of ${v.receipt.receipt_no ? `receipt ${v.receipt.receipt_no}` : 'the payment'}` },
+    meta: { what: (v: { receipt: AccountPayment }) => `The reversal of ${v.receipt.receipt_no ? `receipt ${v.receipt.receipt_no}` : 'the payment'}`, key: (v: { receipt: AccountPayment; reason: string }) => reverseKeys.current.keyFor(v.receipt.id ?? '', v.reason) },
     mutationFn: (v: { receipt: AccountPayment; reason: string }) => {
       const id = v.receipt.id ?? '';
       const reverseKey = reverseKeys.current.keyFor(id, v.reason);

@@ -196,7 +196,7 @@ export function SupplierCreditNewPage() {
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
       void navigate({ to: '/staff/retail/supplier-credits/$creditId', params: { creditId: made.id ?? '' } });
     },
-    meta: { success: (made: { credit_no?: string }) => (made?.credit_no ? `Supplier credit note ${made.credit_no} saved` : 'Supplier credit note saved'), what: `The credit note${bill.data?.bill_no ? ` against invoice ${bill.data.bill_no}` : ''}` },
+    meta: { success: (made: { credit_no?: string }) => (made?.credit_no ? `Supplier credit note ${made.credit_no} saved` : 'Supplier credit note saved'), what: `The credit note${bill.data?.bill_no ? ` against invoice ${bill.data.bill_no}` : ''}`, key },
   });
   // Back to the search for an invoice, with nothing typed.
   const startOver = () => {

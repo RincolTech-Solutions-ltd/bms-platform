@@ -6,13 +6,14 @@ import { useApplicationsApi, useCollateralApi, useMembersApi } from '../../../ap
 import type { Loan, LoanListItem } from '../../../api/lending';
 import { FieldsNeededNote } from '../../../app/ui/Field';
 import { showChoice } from '../../../app/ui/clash';
-import { isStale, useOnScreen } from '../../../app/ui/edit-form';
+import { isStale } from '../../../app/ui/edit-form';
+import { useStillHere } from '../../../app/ui/still-here';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { exponentOf } from '../../../components/money';
 import { useIsPhone } from '../../../components/side-menu';
 import { useStaff } from '../context';
 import { Problem } from '../retail/ui';
-import { failureTeller, notSavedWords, sayDone } from '../retail/toast';
+import { failureTeller, notSavedWords, useSayDone } from '../retail/toast';
 import {
   applicationOrder, applicationProblems, blankApplication, createBody, draftOf, draftQuestion, guarantorsBody, mendApplication, mergeApplication, partiesChanged, pledgeable, pledgesBody,
   PURPOSES, rateWords, sameSent, termsOf, termWords, updateBody, type ApplicationDraft, type ApplicationField, type ChosenMember, type GuarantorDraft,
@@ -48,13 +49,14 @@ interface Props {
 }
 
 export function ApplicationForm({ loan: loaded, memberId }: Props) {
+  const sayDone = useSayDone();
   const { me } = useStaff();
   const phone = useIsPhone();
   const api = useApplicationsApi();
   const members = useMembersApi();
   const collateralApi = useCollateralApi();
   const navigate = useNavigateHere();
-  const onScreen = useOnScreen();
+  const onScreen = useStillHere();
   const queryClient = useQueryClient();
   const [base, setBase] = useState<Loan | undefined>(loaded);
   const [draft, setDraft] = useState<ApplicationDraft>(() => (loaded ? draftOf(loaded) : blankApplication(memberId)));

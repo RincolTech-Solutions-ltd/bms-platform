@@ -11,7 +11,7 @@ import { useHashSection } from '../../../app/ui/useHashSection';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { Hint } from '../../../app/ui/Hint';
 import { MoneyInput } from '../../../app/ui/MoneyInput';
-import { sayDone } from '../retail/toast';
+import { useSayDone } from '../retail/toast';
 import { useStaff } from '../context';
 import { type Draft, GENERIC_WAIT, MODULE_TITLES, WHILE_IT_WAITS, changesOf, draftOf, loosens, reviewLines, ruleWords, zeroWords } from './state';
 import { Amounts } from '../../../components/Amounts';
@@ -57,6 +57,7 @@ function RuleCard({ rule, draft, busy, onChange }: {
 }
 
 export function ApprovalRulesScreen() {
+  const sayDone = useSayDone();
   const { me } = useStaff();
   const queryClient = useQueryClient();
   const allowed = (me.permissions ?? []).includes(MANAGE);

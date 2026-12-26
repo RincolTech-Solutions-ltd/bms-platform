@@ -40,6 +40,7 @@ function PrefixEditor({ category, onSaved }: { category: Category; onSaved: (tex
   const [failure, setFailure] = useState<string | null>(null);
   const problem = prefixProblem(prefix);
   const save = useMutation({
+    meta: { what: `The change to category ${category.name ?? ''}`.trim() },
     mutationFn: () => retail.updateCategory(category.id ?? '', requireVersion(category.version), { code_prefix: prefix.trim().toUpperCase() }),
     onMutate: () => setFailure(null),
     onSuccess: (row) => { setOpen(false); onSaved(`Item codes in ${row.name} now start with ${row.code_prefix}. Items made before keep their codes.`); },

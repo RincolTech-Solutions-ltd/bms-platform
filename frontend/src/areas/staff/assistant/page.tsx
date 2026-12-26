@@ -172,7 +172,7 @@ export function AssistantSettingsPage() {
       void queryClient.invalidateQueries({ queryKey: ['retail', 'advisor', 'brief'] });
     },
     onError: () => void queryClient.invalidateQueries({ queryKey: side?.key ?? ['advisor', 'settings'] }),
-    meta: { success: 'Assistant settings saved' },
+    meta: { success: 'Assistant settings saved', what: 'The change to the assistant settings' },
   });
   if (side === null) {
     return (

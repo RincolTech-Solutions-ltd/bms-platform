@@ -148,7 +148,7 @@ export function ReorderPage() {
       setMade((was) => [...was, { scope: press.scope, madeAt: Date.now(), built: result }]);
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
     },
-    meta: { success: (result: ReorderBuilt) => ((result.orders?.length ?? 0) === 1 ? '1 draft order made' : `${result.orders?.length ?? 0} draft orders made`) },
+    meta: { success: (result: ReorderBuilt) => ((result.orders?.length ?? 0) === 1 ? '1 draft order made' : `${result.orders?.length ?? 0} draft orders made`), what: 'The draft purchase orders', key: ({ press }: { press: MakePress }) => press.key },
   });
   const onMake = (lines: ReorderBuildLine[], scope: MakeScope) => {
     // Every Make action waits while a press is in flight, so a tap in between never spends a second key.

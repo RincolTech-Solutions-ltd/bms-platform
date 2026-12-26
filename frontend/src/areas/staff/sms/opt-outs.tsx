@@ -90,7 +90,7 @@ function AddNumber({ onAdded, primary = true }: { onAdded: () => void; primary?:
   const add = useMutation({
     mutationFn: () => sms.addOptOut(phone, scope, reason.trim() === '' ? undefined : reason.trim()),
     onSuccess: () => { setPhone(''); setReason(''); onAdded(); },
-    meta: { success: () => `${phone.trim()} added to the numbers that get no texts` },
+    meta: { success: () => `${phone.trim()} added to the numbers that get no texts`, what: 'The number that gets no texts' },
   });
   const error = add.error instanceof SmsError ? add.error : null;
   return (
@@ -137,7 +137,7 @@ function PasteList({ onAdded, onChecked }: { onAdded: () => void; onChecked?: (r
         onAdded();
       }
     },
-    meta: { success: (result: SmsImportResult) => (result.dry_run ? null : result.added + result.changed === 1 ? '1 number added' : `${result.added + result.changed} numbers added`) },
+    meta: { success: (result: SmsImportResult) => (result.dry_run ? null : result.added + result.changed === 1 ? '1 number added' : `${result.added + result.changed} numbers added`), what: 'The list of numbers that get no texts' },
   });
   const error = run.error instanceof SmsError ? run.error : null;
   const invalid = checked?.rows.filter((r) => r.outcome === 'invalid_phone') ?? [];
@@ -204,7 +204,7 @@ export function OptOutsScreen() {
       return refresh();
     },
     onError: refresh,
-    meta: { success: (_: unknown, v: { item: SmsOptOut }) => `${v.item.recipient_masked ?? 'The number'} taken off the list and gets texts again` },
+    meta: { success: (_: unknown, v: { item: SmsOptOut }) => `${v.item.recipient_masked ?? 'The number'} taken off the list and gets texts again`, what: 'The taking off of the number' },
   });
   if (!allowed) return <NoAccess what="the numbers that get no texts" />;
   const canManage = mayManageSettings(me);

@@ -198,7 +198,7 @@ function AddManyFields() {
 
   const save = useMutation({
     // An entry kept on the phone is said by the toast itself (doneToasts); a saved list says how many were added.
-    meta: { success: (done: ImportResult) => resultLine((done?.added ?? 0) + (done?.stock_added ?? 0), 0).replace(/\.$/, '') },
+    meta: { success: (done: ImportResult) => resultLine((done?.added ?? 0) + (done?.stock_added ?? 0), 0).replace(/\.$/, ''), what: 'The list of items' },
     mutationFn: async (plan: Plan) => {
       setDraft((d) => ({ ...d, pending: plan }));
       const count = plan.keys.length;

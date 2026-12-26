@@ -64,7 +64,7 @@ function ChangeDetails({ order }: { order: Order }) {
       void client.invalidateQueries({ queryKey: ['retail', 'order', order.id] });
       void client.invalidateQueries({ queryKey: ['retail', 'orders'] });
     },
-    meta: { success: `Changes to ${order.order_no ? `order ${order.order_no}` : 'the order'} saved` },
+    meta: { success: `Changes to ${order.order_no ? `order ${order.order_no}` : 'the order'} saved`, what: `The change to ${order.order_no ? `order ${order.order_no}` : 'the order'}` },
   });
   const problem = name.trim() === '' ? 'Type the name of the customer.' : feeOf(fee) === null ? 'The delivery fee is a whole number of shillings.' : null;
   if (!open) return <button type="button" className="btn-sm" data-tour="order-change" onClick={() => setOpen(true)}>Change the delivery details</button>;
@@ -124,7 +124,7 @@ function ChangeItems({ order }: { order: Order }) {
       void client.invalidateQueries({ queryKey: ['retail', 'orders'] });
       void client.invalidateQueries({ queryKey: ['retail', 'stock'] });
     },
-    meta: { success: `Items on ${order.order_no ? `order ${order.order_no}` : 'the order'} saved` },
+    meta: { success: `Items on ${order.order_no ? `order ${order.order_no}` : 'the order'} saved`, what: `The change to the items on ${order.order_no ? `order ${order.order_no}` : 'the order'}`, key },
   });
   if (!open) return <button type="button" className="btn-sm" data-tour="order-items-change" onClick={() => setOpen(true)}>Change the items</button>;
   const edit = (f: (ls: DraftLine[]) => DraftLine[]) => setLines(f(shown ?? []));
@@ -187,7 +187,7 @@ function PayFee({ order }: { order: Order }) {
       void client.invalidateQueries({ queryKey: ['retail', 'order', order.id] });
       void client.invalidateQueries({ queryKey: ['retail', 'orders'] });
     },
-    meta: { success: `Delivery fee paid on ${order.order_no ? `order ${order.order_no}` : 'the order'}` },
+    meta: { success: `Delivery fee paid on ${order.order_no ? `order ${order.order_no}` : 'the order'}`, what: `The delivery fee on ${order.order_no ? `order ${order.order_no}` : 'the order'}`, key },
   });
   return (
     <fieldset>

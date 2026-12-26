@@ -41,7 +41,7 @@ export function UploadStatement({ onUploaded }: { onUploaded: (s: PaymentStateme
       return statements.upload(file, file.name, from && to ? { from, to } : undefined);
     },
     onSuccess: (r) => onUploaded(r.detail, r.replayed),
-    meta: { success: () => (file?.name ? `Statement ${file.name} uploaded` : 'Statement uploaded') },
+    meta: { success: () => (file?.name ? `Statement ${file.name} uploaded` : 'Statement uploaded'), what: `The statement ${file?.name ?? ''}`.trim() },
   });
   const problem = file ? fileProblem(file) : null;
   const lines = upload.error instanceof FormError ? Object.entries(upload.error.fields ?? {}) : [];
@@ -105,7 +105,7 @@ export function StatementView({ detail, canMark }: { detail: PaymentStatementDet
       setNote('');
       void queryClient.invalidateQueries({ queryKey: ['payments', 'reconciliation'] });
     },
-    meta: { success: 'Asked a second person to confirm' },
+    meta: { success: 'Asked a second person to confirm', what: 'The request to mark the payment as from outside' },
   });
   return (
     <section className="rt-card stack" aria-labelledby="stmt-result">
@@ -258,7 +258,7 @@ export function ReconciliationPage() {
   const run = useMutation({
     mutationFn: reconciliation.run,
     onSuccess: (r) => queryClient.setQueryData(['payments', 'reconciliation'], r),
-    meta: { success: 'Payment reconciliation run' },
+    meta: { success: 'Payment reconciliation run', what: 'The payment reconciliation' },
   });
   if (!allowed) {
     return (

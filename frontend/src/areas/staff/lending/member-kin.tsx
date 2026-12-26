@@ -66,7 +66,7 @@ function KinFields({ kin, memberId, onDone, edit }: KinFormProps & { edit: EditF
       // No other save of a new next of kin until a look at the list has worked: the answer may have been lost.
       if (!kin && unknownOutcome(e)) void guard.check(lookUp);
     },
-    meta: { success: () => `Next of kin ${draft.fullName.trim()} ${kin ? 'saved' : 'added'}` },
+    meta: { success: () => `Next of kin ${draft.fullName.trim()} ${kin ? 'saved' : 'added'}`, what: 'The next of kin' },
   });
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -106,12 +106,12 @@ function KinRow({ kin, memberId, canChange, onEdit }: { kin: NextOfKin; memberId
   const [asking, setAsking] = useState(false);
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ['members', 'kin', memberId] });
   const fail = (e: unknown) => setError(e instanceof Error ? e.message : 'Something went wrong. Try again.');
-  const remove = useMutation({ mutationFn: () => api.removeKin(kin.id ?? '', kin.version ?? 0), onSuccess: () => { setAsking(false); refresh(); }, onError: fail, meta: { success: `${kin.full_name ? `Next of kin ${kin.full_name}` : 'Next of kin'} removed` } });
+  const remove = useMutation({ mutationFn: () => api.removeKin(kin.id ?? '', kin.version ?? 0), onSuccess: () => { setAsking(false); refresh(); }, onError: fail, meta: { success: `${kin.full_name ? `Next of kin ${kin.full_name}` : 'Next of kin'} removed`, what: `The removal of ${kin.full_name ? `next of kin ${kin.full_name}` : 'the next of kin'}` } });
   const decide = useMutation({
     mutationFn: (d: 'confirm' | 'reject') => api.decideKinLink(kin.id ?? '', kin.version ?? 0, d),
     onSuccess: refresh,
     onError: fail,
-    meta: { success: (_r: unknown, d: 'confirm' | 'reject') => (d === 'confirm' ? 'Link confirmed' : 'Link refused') },
+    meta: { success: (_r: unknown, d: 'confirm' | 'reject') => (d === 'confirm' ? 'Link confirmed' : 'Link refused'), what: `The answer on the link of ${kin.full_name ?? 'the next of kin'}` },
   });
   return (
     <li className="rt-card stack">

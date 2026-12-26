@@ -27,7 +27,7 @@ import { newIdempotencyKey } from './idempotency';
 import { milliOf, parseCount, qtyString, showDate, showQty } from './maths';
 import { PURCHASING, canUse, capabilityOn, holds, holdsAt } from './permissions';
 import { REASONS, correctionRequest, correctionWords, differenceWords, movementTitle, quantityProblem, signedQty } from './stock-correct-state';
-import { sayDone } from './toast';
+import { useSayDone } from './toast';
 import { Problem, WaitingForApproval, money, useProfitAccess } from './ui';
 import { qtyWords } from './units-state';
 
@@ -150,6 +150,7 @@ async function answered<R>(send: () => Promise<R>, moved: () => Promise<boolean>
 }
 
 function ChangeForm({ productId, product, stock, branchId, offline = false, online, onClose, onChanged }: SheetProps & Opened & { online: boolean; onChanged: () => void }) {
+  const sayDone = useSayDone();
   const { me, branch } = useStaff();
   const router = useRouter({ warn: false });
   const profit = useProfitAccess();
@@ -321,6 +322,7 @@ function ChangeForm({ productId, product, stock, branchId, offline = false, onli
 
   // toast-exempt: said elsewhere: sayDone names exactly the parts that were saved, and the sheet the ones that were not
   const save = useMutation({
+    meta: { what: `The change to ${product.description ?? 'the item'}` },
     mutationFn: async ({ sure, duplicateReason }: { sure?: boolean; duplicateReason?: string }): Promise<Part[] | null> => {
       // The name is looked up before anything is sent, so a name that is taken stops the whole save (issue #352).
       if (nameChanged && !sure && accepted !== name.trim()) {

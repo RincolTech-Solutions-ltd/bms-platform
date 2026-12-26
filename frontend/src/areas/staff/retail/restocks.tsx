@@ -67,7 +67,7 @@ export function CorrectPanel({ purchase, onDone, onCancel }: { purchase: Purchas
       if (alreadyVoided(error)) onDone(`Purchase ${purchase.purchase_no ?? ''} was voided already.`);
     },
     onSettled: () => { sending.current = false; },
-    meta: { success: () => (purchase.purchase_no ? `Purchase ${purchase.purchase_no} voided` : 'Purchase voided'), what: `The void of ${purchase.purchase_no ? `purchase ${purchase.purchase_no}` : 'the purchase'}` },
+    meta: { success: () => (purchase.purchase_no ? `Purchase ${purchase.purchase_no} voided` : 'Purchase voided'), what: `The void of ${purchase.purchase_no ? `purchase ${purchase.purchase_no}` : 'the purchase'}`, key },
   });
   const press = (again: boolean) => {
     if (!ready || sending.current) return;

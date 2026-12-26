@@ -96,7 +96,7 @@ export function BankingForm({ branchId, earlier, onSaved, onDone }: { branchId: 
     meta: { success: (saved: Banking) => {
       const amount = saved?.amount_minor ?? minor;
       return amount != null ? `Banking of ${money(amount)} saved` : 'Banking for the day saved';
-    } },
+    }, what: `The banking of ${minor != null ? money(minor) : 'the day'}`, key },
     onSuccess: (saved) => {
       if (isKept(saved)) {
         discard();

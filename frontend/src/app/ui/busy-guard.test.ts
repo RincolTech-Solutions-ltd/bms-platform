@@ -513,6 +513,41 @@ const hookOpts = new Map(sources.flatMap(({ text }) => hookOptions(text)));
 const staff = sources.filter((s) => /^(?:areas\/staff|areas\/platform|offline)\//.test(s.file));
 const shop = staff.filter((s) => !s.file.startsWith('areas/platform/'));
 
+// Issue #1568: a write that fails after its form left the screen is told by the name in `meta.what`; with none it fails in silence. A write
+// under an Idempotency-Key names it too, so one that may be recorded is never called not saved. One that saves nothing states it above it.
+const SAVES_NOTHING = /^\/\/\s*toast-exempt:\s*saves nothing:\s*\S/;
+
+function unnamed(text: string): string[] {
+  return [...text.matchAll(/\buseMutation\s*(?:<[^(]*>)?\(/g)].flatMap((m) => {
+    if (exempted(text, m.index, SAVES_NOTHING)) return [];
+    const options = balanced(text, m.index + m[0].length - 1);
+    const at = options.search(/\bmeta:\s*\{/);
+    const meta = at < 0 ? '' : balanced(options, options.indexOf('{', at));
+    const rest = options.replace(meta, '').replace(/\/\/.*/g, '');
+    const line = text.slice(0, m.index).split('\n').length;
+    if (!/[{,]\s*what\s*[:,}]/.test(meta)) return [`${line} what`];
+    const keyed = /\bkeyFor\(|\bidempotencyKey\b|(?<![\w.])key(?:\.current)?(?=\s*[,)}])/.test(rest) && !/const key = newIdempotencyKey\(\)/.test(rest);
+    return keyed && !/[{,]\s*key\s*[:,}]/.test(meta) ? [`${line} key`] : [];
+  });
+}
+
+describe('late failure guard (#1568)', () => {
+  const area = sources.filter(({ file }) => file.startsWith('areas/staff/'));
+
+  it('every staff write names what it writes, and its key, or states that it saves nothing', () => {
+    expect(area.flatMap(({ file, text }) => unnamed(text).map((u) => `${file}:${u}`))).toEqual([]);
+  });
+
+  it('fails a write with neither a name nor a stated reason, or without its key', () => {
+    expect(unnamed("const save = useMutation({ mutationFn: send, meta: { success: 'Payment recorded' } });")).toEqual(['1 what']);
+    expect(unnamed('const save = useMutation({ mutationFn: send });')).toEqual(['1 what']);
+    expect(unnamed("// toast-exempt: said elsewhere: the screen says it\nconst save = useMutation({ mutationFn: send });")).toEqual(['2 what']);
+    expect(unnamed("const save = useMutation({ mutationFn: () => send(body, key), meta: { what: 'The payment' } });")).toEqual(['1 key']);
+    expect(unnamed("const save = useMutation({ mutationFn: () => send(body, key), meta: { what: 'The payment', key } });")).toEqual([]);
+    expect(unnamed('// toast-exempt: saves nothing: it only opens the file\nconst open = useMutation({ mutationFn: read });')).toEqual([]);
+  });
+});
+
 describe('success toast guard', () => {
   it('finds the staff mutations it guards', () => {
     expect(staff.flatMap(({ text }) => mutations(text, hooks)).length).toBeGreaterThan(150);

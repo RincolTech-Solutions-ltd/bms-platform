@@ -56,7 +56,7 @@ export function BranchRoles() {
     onError: (error) => reloadIfStale(error, queryClient),
     meta: {
       // The branch is named from the request, the row the role was changed on, so the words never wait for the list.
-      success: (_: unknown, v: { role: Role; name: string }) => `${v.name} now ${ROLE_DONE[v.role]}`,
+      success: (_: unknown, v: { role: Role; name: string }) => `${v.name} now ${ROLE_DONE[v.role]}`, what: (v: { name: string }) => `The change to ${v.name}`
     },
   });
   return (

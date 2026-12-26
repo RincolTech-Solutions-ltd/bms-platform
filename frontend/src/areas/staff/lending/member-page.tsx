@@ -57,7 +57,7 @@ function KycPanel({ member, kinCount, hasIdFront, aside }: { member: MemberRecor
       setRejecting(false);
       void queryClient.invalidateQueries({ queryKey: ['members'] });
     },
-    meta: { success: (_r: unknown, v: { decision: 'verified' | 'rejected' }) => (v.decision === 'verified' ? 'Details accepted' : 'Details not accepted') },
+    meta: { success: (_r: unknown, v: { decision: 'verified' | 'rejected' }) => (v.decision === 'verified' ? 'Details accepted' : 'Details not accepted'), what: `The answer on the details of ${member.full_name ?? 'the member'}` },
   });
   const missing = kycMissing(member, kinCount, hasIdFront);
   const canCheck = mayVerifyKyc(me, member.branch_id) && member.kyc_status === 'pending_verification';

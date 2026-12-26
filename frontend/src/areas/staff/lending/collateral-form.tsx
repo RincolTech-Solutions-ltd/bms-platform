@@ -7,12 +7,13 @@ import { useCollateralApi, useMembersApi } from '../../../api/lending-context';
 import { useStaff } from '../context';
 import { newIdempotencyKey } from '../retail/idempotency';
 import { Problem } from '../retail/ui';
-import { failureTeller, notSavedWords, sayDone } from '../retail/toast';
+import { failureTeller, notSavedWords, useSayDone } from '../retail/toast';
 import { blankCollateral, collateralProblems, createBody, CUSTODY, draftOf, OWNERS, referenceLabel, TYPES, updateBody, type CollateralDraft } from './collateral-state';
 import { CollateralGate } from './member-ui';
 import { Group, SaveBar, SelectField, TextField, useFormErrors } from './form-fields';
 import { FieldsNeededNote } from '../../../app/ui/Field';
-import { BesideSave, TheirsReplaced, alreadyIn, theirWords, isStale, type ChangedByOther, keepMine, saveOver, useOnScreen } from '../../../app/ui/edit-form';
+import { BesideSave, TheirsReplaced, alreadyIn, theirWords, isStale, type ChangedByOther, keepMine, saveOver } from '../../../app/ui/edit-form';
+import { useStillHere } from '../../../app/ui/still-here';
 import { mayManageCollateral } from './member-permissions';
 import { MemberPicker } from './member-picker';
 import { PhotoQueueControl, usePhotoQueue, type Sender } from './photo-queue';
@@ -43,6 +44,7 @@ const shownOf = (c: CollateralItem) => {
 const itemValue = (c: CollateralItem) => (key: keyof CollateralDraft, d: CollateralDraft): unknown => (key === 'value' ? (parseMinor(d.value, currencyOf(c.currency)) ?? d.value.trim()) : d[key].trim());
 
 export function CollateralForm({ item: loaded, memberId }: { item?: CollateralItem; memberId?: string }) {
+  const sayDone = useSayDone();
   const { me } = useStaff();
   const phone = useIsPhone();
   const api = useCollateralApi();
@@ -61,7 +63,7 @@ export function CollateralForm({ item: loaded, memberId }: { item?: CollateralIt
   const [tried, setTried] = useState(false);
   const [stale, setStale] = useState(false);
   const [refusals, setRefusals] = useState(0);
-  const onScreen = useOnScreen();
+  const onScreen = useStillHere();
   // What someone else put in a field that was changed here too (issue #1436): said before Save replaces it.
   const [both, setBoth] = useState('');
   /** What was typed; a value cannot be emptied, so an empty one is the saved one. */
@@ -136,12 +138,12 @@ export function CollateralForm({ item: loaded, memberId }: { item?: CollateralIt
         const now = (raw as ChangedByOther<CollateralItem>).now;
         // An own save whose answer was lost: it is in there already, so there is nothing to blame on anybody.
         if (item && now && alreadyIn(draftOf(item), typedOver(item), draftOf(now), itemValue(now))) return done(now);
-        if (!onScreen()) return tell(notSavedWords(late, raw));
+        if (!onScreen()) return tell(notSavedWords(late, raw, idempotencyKey));
         setRefusals((n) => n + 1);
         return setStale(true);
       }
       const error = asFormError(raw);
-      if (!onScreen()) return tell(notSavedWords(late, error));
+      if (!onScreen()) return tell(notSavedWords(late, error, idempotencyKey));
       form.refuse(error.fields, ORDER);
       setFailure(Object.keys(error.fields).length > 0 ? null : error.message);
       // The answer may have been lost, and an item with no reference number has nothing on the server to stop a second one:

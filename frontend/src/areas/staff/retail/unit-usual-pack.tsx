@@ -83,6 +83,7 @@ export function UsualPackSheet({ unit, units, onClose, onSaved }: {
   const [sent, setSent] = useState(false);
   // toast-exempt: said elsewhere: the Units list in catalogue-lists shows the success toast through onSaved
   const save = useMutation({
+    meta: { what: `The change to unit ${unit.name ?? ''}`.trim() },
     mutationFn: (body: { usual_pack?: UsualPackRequest; clear_usual_pack?: boolean }) => retail.updateUnit(unit.id ?? '', requireVersion(unit.version), body),
     onSuccess: (row, body) => {
       void queryClient.invalidateQueries({ queryKey: ['retail'] });

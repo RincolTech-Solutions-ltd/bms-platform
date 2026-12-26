@@ -452,6 +452,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
   // success-screen: for a holder of commit it opens the review and saves nothing; for anyone else the count is saved as
   // waiting for the owner (issue #1069) and Sent to the owner replaces the sheet, with a toast
   const review = useMutation({
+    meta: { what: 'The stock count' },
     mutationFn: async () => {
       // Storage holds a commit this tab missed: it is taken in first, so the sheet drops what went in, and no review is made.
       if (saving.catchUp()) return null;
@@ -561,6 +562,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
   // success-screen: the review turns into Stock updated for N items, with the toast issue #681 asks for too;
   // setDone there is the list of counted items, not a success note
   const commit = useMutation({
+    meta: { what: 'The stock count' },
     mutationFn: (acknowledged: string[]) => savingCount(draft?.id ?? '', retail.commitStocktake(draft?.id ?? '', acknowledged)),
     // Re-review of #1071 (ADR-158): the review has no Keep the app number, so the items the server names go back to the sheet
     // empty, with a line saying so; nothing was saved, and the review made here is thrown away.
@@ -614,7 +616,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
   // count's do; Fix of a refusal brings them back.
   // success-screen: Saved on this phone (kept), or Stock updated for N items (sent at once), replaces the review
   const keep = useMutation({
-    meta: { success: (answer: Stocktake | Kept) => (isKept(answer) ? keptWords(answer.kept) : `${answer.status === 'waiting' ? 'Count sent to the owner' : 'Stock updated'} for ${answer.lines?.length ?? 0} ${answer.lines?.length === 1 ? 'item' : 'items'}`) },
+    meta: { success: (answer: Stocktake | Kept) => (isKept(answer) ? keptWords(answer.kept) : `${answer.status === 'waiting' ? 'Count sent to the owner' : 'Stock updated'} for ${answer.lines?.length ?? 0} ${answer.lines?.length === 1 ? 'item' : 'items'}`), what: 'The stock count' },
     mutationFn: ({ acknowledged, from }: { acknowledged: string[]; from: Stocktake }) => {
       const lines = (from.lines ?? []).map((l) => {
         const since = carried.current[l.product_id ?? ''];

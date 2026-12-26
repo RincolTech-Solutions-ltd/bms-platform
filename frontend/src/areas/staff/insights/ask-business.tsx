@@ -189,7 +189,7 @@ export const UNDO_MS = 6_000;
  */
 function Wrong({ questionId, disabled }: { questionId: string; disabled: boolean }) {
   // toast-exempt: success note: the thank you line under the answer says it was noted
-  const wrong = useMutation({ mutationFn: () => askBusiness.wrong(questionId) });
+  const wrong = useMutation({ meta: { what: 'Your note that the answer was wrong' }, mutationFn: () => askBusiness.wrong(questionId) });
   const [marked, setMarked] = useState(false);
   const unsent = useRef(false);
   unsent.current = marked && wrong.isIdle;

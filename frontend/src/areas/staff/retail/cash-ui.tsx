@@ -196,7 +196,7 @@ export function VoidAction({ what, run, onVoided, day, landsOn, from, onClose }:
   const id = useId();
   // toast-exempt: said elsewhere: each screen says it through onVoided (Expenses, Banking, Savings, Withdrawals and Advances call show with success)
   const void_ = useMutation({
-    meta: { what: `The void of the ${what}${day ? ` of ${showDate(day)}` : ''}` },
+    meta: { what: `The void of the ${what}${day ? ` of ${showDate(day)}` : ''}`, key: () => key.current },
     mutationFn: () => run(reason.trim(), key.current),
     onSuccess: () => {
       key.current = newIdempotencyKey();

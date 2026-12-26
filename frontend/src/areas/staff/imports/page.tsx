@@ -110,7 +110,7 @@ function ReconciliationScreen({ runId, onBack }: { runId: string; onBack: () => 
   // success-screen: the sign-off answers at once and runs in the background (issue #874); the screen shows it pending, then
   // the signed reconciliation replaces the form, with who signed and when, or the refusal says why nothing was signed
   const sign = useMutation({
-    meta: { success: 'Signing started' },
+    meta: { success: 'Signing started', what: 'The signing of the import' },
     mutationFn: (r: Reconciliation) =>
       signOff(runId, { reconciliation_id: r.id ?? '', sha256: r.sha256 ?? '', sections: [...ticked], name: name.trim(), date }),
     onSuccess: async (answer, sent) => {
@@ -142,7 +142,7 @@ function ReconciliationScreen({ runId, onBack }: { runId: string; onBack: () => 
   // it, or after a correction (review of #873). The new version replaces the one on screen; nothing is ticked any more.
   const canRemake = (me.permissions ?? []).includes('core.imports.manage');
   const remake = useMutation({
-    meta: { success: 'Reconciliation made again' },
+    meta: { success: 'Reconciliation made again', what: 'The new reconciliation' },
     mutationFn: () => reconcileAgain(runId),
     onSuccess: async (made) => {
       queryClient.setQueryData(reconciliationKey(runId), made);

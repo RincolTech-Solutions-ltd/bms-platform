@@ -96,7 +96,7 @@ export function TransferForm({ fromBranchId, onSaved, prefill }: { fromBranchId:
       },
       () => retail.createTransfer(body, key),
     ),
-    meta: { success: (t: Transfer) => (t?.status === 'in_transit' ? `Stock sent to ${label(t.to_branch_id)}` : `Stock moved to ${label(t?.to_branch_id)}`) },
+    meta: { success: (t: Transfer) => (t?.status === 'in_transit' ? `Stock sent to ${label(t.to_branch_id)}` : `Stock moved to ${label(t?.to_branch_id)}`), what: `The move of stock to ${label(draft.toBranchId)}`, key },
     onSuccess: (t) => {
       entry.saved();
       if (isKept(t)) {

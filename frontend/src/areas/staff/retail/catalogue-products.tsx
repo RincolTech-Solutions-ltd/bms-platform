@@ -148,6 +148,7 @@ export function DeleteItem({ product, onDone }: { product: Product; onDone: (tex
   const off = product.active === false;
   // toast-exempt: the Items page says it through onDone (the same success toast as Save changes)
   const change = useMutation({
+    meta: { what: `The change to ${product.description ?? 'the item'}` },
     mutationFn: () => retail.updateProduct(product.id ?? '', product.version ?? 1, { active: off }),
     onSuccess: (saved) => {
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
@@ -723,7 +724,7 @@ function PriceFields({ product, edit, onSaved, onCancel }: PriceFormProps & { ed
   };
   const yours = inWords(sellChanged && `selling price ${money(sellMinor ?? 0)}`, costChanged && `last paid ${money(costMinor ?? 0)}`);
   const save = useMutation({
-    meta: { what: `The price of ${product.description ?? 'the item'}` },
+    meta: { what: `The price of ${product.description ?? 'the item'}`, key },
     // Offline, or when the network drops, the change is kept on the phone and sent with the version it was made against: a
     // price changed by someone else since is refused, and Fix opens this form on the item again (issue #1055, ADR-152).
     mutationFn: () => edit.save({

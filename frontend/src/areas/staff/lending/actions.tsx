@@ -117,7 +117,7 @@ export function RepaymentForm({ loan, onDone }: { loan: Pick<Loan, 'id' | 'loan_
   const valid = amountMinor !== null && isIsoDate(draft.valueDate);
   // success-screen: the loan page shows the repayment receipt card instead of the form through onDone
   const save = useMutation({
-    meta: { success: () => `Repayment${amountMinor != null ? ` of ${money(amountMinor, loan.currency)}` : ''} recorded on ${loan.loan_no ? `loan ${loan.loan_no}` : 'the loan'}`, what: `The repayment on ${loan.loan_no ? `loan ${loan.loan_no}` : 'the loan'}` },
+    meta: { success: () => `Repayment${amountMinor != null ? ` of ${money(amountMinor, loan.currency)}` : ''} recorded on ${loan.loan_no ? `loan ${loan.loan_no}` : 'the loan'}`, what: `The repayment on ${loan.loan_no ? `loan ${loan.loan_no}` : 'the loan'}`, key },
     mutationFn: () => {
       sending();
       return lending.repay(
@@ -175,7 +175,7 @@ export function DisburseForm({ loan }: { loan: Loan }) {
   const update = (patch: Partial<DisburseDraft>) => setDraft((d) => ({ ...d, ...patch }));
   // success-screen: the Disbursed screen replaces the form; one sent for approval says so there and raises no toast
   const save = useMutation({
-    meta: { success: (r: { executed?: boolean }) => (r?.executed ? `${loan.loan_no ? `Loan ${loan.loan_no}` : 'Loan'} disbursed` : null), what: `The disbursement of ${loan.loan_no ? `loan ${loan.loan_no}` : 'the loan'}` },
+    meta: { success: (r: { executed?: boolean }) => (r?.executed ? `${loan.loan_no ? `Loan ${loan.loan_no}` : 'Loan'} disbursed` : null), what: `The disbursement of ${loan.loan_no ? `loan ${loan.loan_no}` : 'the loan'}`, key },
     mutationFn: () => {
       sending();
       return lending.disburse(loanId, { disbursement_date: draft.date, payment_method_key: draft.method, external_reference: draft.reference.trim() || undefined }, key);
@@ -260,7 +260,7 @@ function ReasonForm({ id, label, submit, toastWords, what, draftName, send }: {
   send: (reason: string, key: string) => Promise<{ executed: boolean }>;
 }) {
   const { key, draft, setDraft, finish } = usePersistedDraft<string>(draftName, '');
-  const save = useMutation({ mutationFn: () => send(draft.trim(), key), onSuccess: finish, meta: { success: (r: { executed: boolean }) => (r.executed ? toastWords : null), what } });
+  const save = useMutation({ mutationFn: () => send(draft.trim(), key), onSuccess: finish, meta: { success: (r: { executed: boolean }) => (r.executed ? toastWords : null), what, key } });
   if (save.data) {
     return save.data.executed ? null : (
       <p role="status" className="alert alert-info">Sent for approval. It is waiting for a checker in the approvals inbox.</p>

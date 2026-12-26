@@ -440,7 +440,7 @@ export function JoinPage() {
               : !target && name.trim() === '' ? 'Say what customers call the item.' : null;
   // success-screen: the saved sizes and colours replace the form
   const save = useMutation({
-    meta: { success: (family: { name?: string }) => `${rows.length} ${rows.length === 1 ? 'item' : 'items'} saved as sizes and colours of ${family?.name ?? target?.name ?? name.trim()}` },
+    meta: { success: (family: { name?: string }) => `${rows.length} ${rows.length === 1 ? 'item' : 'items'} saved as sizes and colours of ${family?.name ?? target?.name ?? name.trim()}`, what: `The sizes and colours of ${target?.name ?? name.trim()}` },
     mutationFn: (duplicateReason?: string) => retail.joinFamily(target?.id ?? null, {
       // An item that exists keeps its name and category: only the items go with it.
       ...(target ? {} : { name: name.trim() }),

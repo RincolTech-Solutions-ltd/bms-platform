@@ -168,7 +168,7 @@ export function TidyNamesPage() {
     meta: { success: (results: TidyApplied[]) => {
       const done = results.filter((r) => r.done).length;
       return done === 0 ? null : done === 1 ? '1 change applied' : `${done} changes applied`;
-    } },
+    }, what: 'The change to the item names' },
   });
 
   const submit = (e: FormEvent) => {

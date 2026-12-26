@@ -219,7 +219,7 @@ function AccountPayment({ customerId, name, open, read, nothing, onKept, onDone 
     meta: {
       success: (r: { receipt_no?: string; amount_minor?: number }) =>
         isKept(r) ? keptWords(r.kept) : `${r.amount_minor !== undefined ? `Payment of ${money(r.amount_minor)}` : 'Payment'} saved${r.receipt_no ? `, receipt ${r.receipt_no}` : ''}`,
-      what: `The payment of ${name ?? 'the customer'}`,
+      what: `The payment of ${name ?? 'the customer'}`, key
     },
   });
   if (otherwise) return <SharedOtherwise parts={otherwise} shopOf={shopOf} onDone={onDone} />;

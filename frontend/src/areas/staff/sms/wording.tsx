@@ -118,7 +118,7 @@ function TestMessage({ eventKey, text, canSend }: { eventKey: string; text: stri
   const [to, setTo] = useState('');
   const send = useMutation({
     mutationFn: () => sms.testMessage(eventKey, text, to),
-    meta: { success: (r: SmsTestResult) => (r.outcome === 'sent' ? 'Test message sent' : r.outcome === 'sunk' ? 'Test message recorded' : null) },
+    meta: { success: (r: SmsTestResult) => (r.outcome === 'sent' ? 'Test message sent' : r.outcome === 'sunk' ? 'Test message recorded' : null), what: 'The test message' },
   });
   if (!canSend) return null;
   const error = send.error instanceof SmsError ? send.error : null;
@@ -176,13 +176,13 @@ export function TemplateEditor({ template, canManage, onNotice, tour = false }: 
     mutationFn: () => sms.saveTemplate(template.event_key, version, text),
     onSuccess: () => { onNotice(null); return refresh(); },
     onError: (error) => { if (error instanceof SmsError && error.code === 'version_conflict') onNotice(error.message); return refresh(); },
-    meta: { success: `Wording of ${template.title ?? 'the message'} saved` },
+    meta: { success: `Wording of ${template.title ?? 'the message'} saved`, what: `The wording of ${template.title ?? 'the message'}` },
   });
   const revert = useMutation({
     mutationFn: () => sms.revertTemplate(template.event_key, version),
     onSuccess: () => { onNotice(null); return refresh(); },
     onError: (error) => { if (error instanceof SmsError && error.code === 'version_conflict') onNotice(error.message); return refresh(); },
-    meta: { success: `Usual wording of ${template.title ?? 'the message'} restored` },
+    meta: { success: `Usual wording of ${template.title ?? 'the message'} restored`, what: `The usual wording of ${template.title ?? 'the message'}` },
   });
   const saveError = save.error instanceof SmsError ? save.error : null;
   useUnsavedWork(dirty);

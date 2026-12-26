@@ -251,7 +251,7 @@ export function PackCard({ entry, branchIds, onQueued }: { entry: ReportCatalogu
       return reports.request(entry.key, params, PACK_FORMAT);
     },
     onSuccess: onQueued,
-    meta: { success: `Report pack ${entry.title} requested` },
+    meta: { success: `Report pack ${entry.title} requested`, what: `The request for report pack ${entry.title}` },
   });
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -320,7 +320,7 @@ function RunForm({ entry, branchIds, onQueued }: { entry: ReportCatalogueEntry; 
       return reports.request(entry.key, params, format);
     },
     onSuccess: onQueued,
-    meta: { success: `Report ${entry.title} requested` },
+    meta: { success: `Report ${entry.title} requested`, what: `The request for report ${entry.title}` },
   });
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -424,12 +424,12 @@ export function RunsTable({
 }) {
   const [problem, setProblem] = useState<unknown>(null);
   const [show, setShow] = useState<Show>('all');
-  const cancel = useMutation({ mutationFn: (id: string) => reports.cancel(id), onSuccess: onChange, onError: setProblem, meta: { success: 'Report run cancelled' } });
+  const cancel = useMutation({ mutationFn: (id: string) => reports.cancel(id), onSuccess: onChange, onError: setProblem, meta: { success: 'Report run cancelled', what: 'The cancelling of the report' } });
   const again = useMutation({
     mutationFn: (r: ReportRun) => reports.request(r.report_key, r.params, r.format),
     onSuccess: onChange,
     onError: setProblem,
-    meta: { success: 'Report requested again' },
+    meta: { success: 'Report requested again', what: 'The new request for the report' },
   });
   async function download(file: ReportRunFile) {
     setProblem(null);

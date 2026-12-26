@@ -297,7 +297,7 @@ export function ItemLadder({ product, packs, mayManage, mayPrice = true }: {
       setPending(null);
       refresh();
     },
-    meta: { success: (_r: unknown, p: Pending) => `1 ${one(p.rung.unit)} of ${product.description ?? 'the item'} now holds ${p.value.trim()} ${many(p.rung.holdsUnit)}` },
+    meta: { success: (_r: unknown, p: Pending) => `1 ${one(p.rung.unit)} of ${product.description ?? 'the item'} now holds ${p.value.trim()} ${many(p.rung.holdsUnit)}`, what: `The change to the packs of ${product.description ?? 'the item'}` },
   });
   const remove = useMutation({
     mutationFn: (r: Rung) => retail.updatePack(id, r.unitId, r.pack?.version ?? 1, { active: false }),
@@ -307,7 +307,7 @@ export function ItemLadder({ product, packs, mayManage, mayPrice = true }: {
       // A pack made before ADR-107 says nothing of what it holds and may be 12.5 pieces: it comes back with its own factor.
       undo: (done: Pack, r: Rung) => () => retail.updatePack(id, r.unitId, done.version ?? 1, r.pack?.holds_qty === undefined
         ? { active: true, factor: r.pack?.factor ?? '' }
-        : { active: true, holds_unit_id: r.holdsUnitId, holds_qty: r.pack.holds_qty }),
+        : { active: true, holds_unit_id: r.holdsUnitId, holds_qty: r.pack.holds_qty }), what: `The removal of a pack of ${product.description ?? 'the item'}`
     },
   });
   const changes = pending && holdsProblem(pending.value, pending.rung) === null
@@ -439,7 +439,7 @@ function AddBigger({ product, rungs, taken, mayPrice, onDone }: {
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
       onDone();
     },
-    meta: { success: `${unitWord(chosen?.name)} added. 1 ${name} holds ${value.trim()} ${many(holdsUnit)}` },
+    meta: { success: `${unitWord(chosen?.name)} added. 1 ${name} holds ${value.trim()} ${many(holdsUnit)}`, what: `The new pack of ${product.description ?? 'the item'}` },
   });
   // The unit It holds counts: the biggest package, or the single unit (a pack beside the others, or a unit with a fixed count).
   const holdsIdOf = (h: 'top' | 'single') => (h === 'top' && top !== undefined ? top.unitId : (product.unit_id ?? ''));

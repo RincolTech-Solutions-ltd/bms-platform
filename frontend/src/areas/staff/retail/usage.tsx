@@ -141,7 +141,7 @@ export function UsageForm({ branchId, onSaved }: { branchId: string; onSaved?: (
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
       onSaved?.(u);
     },
-    meta: { success: (u: Usage) => (u?.kind === 'damaged' ? 'Damage recorded, stock reduced' : 'Usage recorded, stock reduced') },
+    meta: { success: (u: Usage) => (u?.kind === 'damaged' ? 'Damage recorded, stock reduced' : 'Usage recorded, stock reduced'), what: kind === 'damaged' ? 'The damaged stock' : 'The stock used', key },
   });
   const reasonsAsked = useChangeReasons();
   const valid = lines.length > 0 && reasonGiven(reasonsAsked, reason.trim() !== '') && lines.every((l) => usageQtyProblem(l.qty) === null);

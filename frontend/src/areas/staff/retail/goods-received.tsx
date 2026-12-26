@@ -193,6 +193,7 @@ export function GoodsReceiptPage() {
   const receipt = useQuery({ queryKey: ['retail', 'goods-receipt', receiptId], queryFn: () => retail.getGoodsReceipt(receiptId), enabled: allowed });
   useCrumbLabel(receipt.data?.receipt_no);
   const voided = useMutation({
+    meta: { what: `The void of ${receipt.data?.receipt_no ? `delivery ${receipt.data.receipt_no}` : 'the delivery'}`, key: (reason: string) => keys.keyFor(receiptId, reason) },
     mutationFn: (reason: string) => retail.voidGoodsReceipt(receiptId, reason, keys.keyFor(receiptId, reason)),
     onSuccess: (r) => {
       keys.done(receiptId);
@@ -203,6 +204,7 @@ export function GoodsReceiptPage() {
   // Releasing a hold is a different action from voiding, so it has keys of its own.
   const releaseKeys = useActionKeys();
   const released = useMutation({
+    meta: { what: `The release of ${receipt.data?.receipt_no ? `delivery ${receipt.data.receipt_no}` : 'the delivery'}`, key: (reason: string) => releaseKeys.keyFor(receiptId, reason) },
     mutationFn: (reason: string) => retail.releaseReceiptHold(receiptId, reason, releaseKeys.keyFor(receiptId, reason)),
     onSuccess: (r) => {
       releaseKeys.done(receiptId);

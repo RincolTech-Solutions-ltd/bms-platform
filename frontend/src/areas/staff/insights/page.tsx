@@ -746,7 +746,7 @@ export function DigestSettings() {
       if (error.now) setTyped(null);
       void queryClient.invalidateQueries({ queryKey: ['insights', 'digest'], exact: true });
     },
-    meta: { success: 'Digest settings saved' },
+    meta: { success: 'Digest settings saved', what: 'The change to the settings of the figures' },
   });
   const s = settings.data;
   if (!s) return <>{settings.error ? <Problem error={settings.error} /> : <p className="loading">Loading</p>}</>;

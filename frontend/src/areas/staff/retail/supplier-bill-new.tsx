@@ -200,7 +200,7 @@ export function SupplierBillNewPage() {
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
       void navigate({ to: '/staff/retail/supplier-bills/$billId', params: { billId: bill.id ?? '' } });
     },
-    meta: { success: (bill: { bill_no?: string }) => (bill?.bill_no ? `Supplier invoice ${bill.bill_no} saved` : 'Supplier invoice saved'), what: `The invoice${form.supplierRef.trim() ? ` ${form.supplierRef.trim()}` : ''} from ${suppliers.find((s) => s.id === draft.supplierId)?.name ?? 'the supplier'}` },
+    meta: { success: (bill: { bill_no?: string }) => (bill?.bill_no ? `Supplier invoice ${bill.bill_no} saved` : 'Supplier invoice saved'), what: `The invoice${form.supplierRef.trim() ? ` ${form.supplierRef.trim()}` : ''} from ${suppliers.find((s) => s.id === draft.supplierId)?.name ?? 'the supplier'}`, key },
   });
   return (
     <Gate screen="supplierBills" title="New supplier invoice">

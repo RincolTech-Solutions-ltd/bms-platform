@@ -9,7 +9,7 @@ import { useStaff } from '../context';
 import { STATUS_WORDS, canChangePaymentAccount, codeProblem, credentialProblem, failureWords, nextStep, showReceivePayments } from './state';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { Hint } from '../../../app/ui/Hint';
-import { sayDone } from '../retail/toast';
+import { useSayDone } from '../retail/toast';
 
 // "Receive payments" (extras slice A7, issue #233; ADR-035 amendment of 2026-10-18): money owed to the business lands only in
 // the business's own Pesapal account. A business administrator enters the consumer key and secret (the secret is write-only: it
@@ -162,6 +162,7 @@ export function RemoveAccount({ busy, error, onRemove }: { busy: boolean; error:
 }
 
 export function ReceivePaymentsPage() {
+  const sayDone = useSayDone();
   const { me } = useStaff();
   const queryClient = useQueryClient();
   // The key, the secret and the code go through local handlers and are never given to a mutation or a query: the query
@@ -177,7 +178,7 @@ export function ReceivePaymentsPage() {
     mutationFn: payments.test,
     onSuccess: keep,
     onError: () => void queryClient.invalidateQueries({ queryKey: ['payments', 'account'] }),
-    meta: { success: (r: MerchantAccount) => (r.status === 'verified' ? 'Connection works' : null) },
+    meta: { success: (r: MerchantAccount) => (r.status === 'verified' ? 'Connection works' : null), what: 'The test of the connection' },
   });
   async function save(key: string, secret: string, code: string) {
     setSaving(true);

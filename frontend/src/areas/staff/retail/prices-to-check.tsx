@@ -183,7 +183,7 @@ export function PricesToCheckPage() {
       setProblem(updateProblem(result));
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
     },
-    meta: { success: ({ done }: UpdateResult) => (done === 0 ? null : done === 1 ? '1 price updated' : `${done} prices updated`) },
+    meta: { success: ({ done }: UpdateResult) => (done === 0 ? null : done === 1 ? '1 price updated' : `${done} prices updated`), what: 'The change to the prices' },
   });
   const list = rows.data ?? [];
   // ADR-169: the list alone; the way to every item to check is a link row under it.

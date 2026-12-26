@@ -10,7 +10,7 @@ import { FieldsNeededNote } from '../../../app/ui/Field';
 import { exponentOf } from '../../../components/money';
 import { useStaff } from '../context';
 import { Problem } from '../retail/ui';
-import { failureTeller, notSavedWords, sayDone } from '../retail/toast';
+import { failureTeller, notSavedWords, useSayDone } from '../retail/toast';
 import { blankDecision, DECISION_ORDER, decisionBody, decisionProblems, selfApproval, termWords, type DecisionDraft } from './application-state';
 import { AppraisalCard, ApplicationFacts } from './application-view';
 import { AlreadyOwes, AppraisalInShort, ApprovalWarnings, AskedFor, borrowerOf, holdsApproval, useOwing } from './loan-top';
@@ -20,7 +20,7 @@ import { currencyOf, money } from './loan-state';
 import { applicationSteps } from './permissions';
 import { StepRefused } from './step-refused';
 import { useNavigateHere } from '../../../app/ui/still-here';
-import { useOnScreen } from '../../../app/ui/edit-form';
+import { useStillHere } from '../../../app/ui/still-here';
 
 // The decision on an appraised application (issue #280 slice 4, FR-ORG-06, FR-ORG-07, FR-APR-03): approve at or below what was
 // asked for, or decline with a reason. The appraisal advises; this decides. Maker-checker: the person who sent or appraised the
@@ -30,10 +30,11 @@ import { useOnScreen } from '../../../app/ui/edit-form';
 const LABELS: Record<DecisionDraft['decision'], string> = { '': 'Record the decision', approve: 'Approve the loan', reject: 'Decline the application' };
 
 export function DecisionForm({ loan, appraisal }: { loan: Loan; appraisal?: LoanAppraisal }) {
+  const sayDone = useSayDone();
   const { me } = useStaff();
   const api = useApplicationsApi();
   const navigate = useNavigateHere();
-  const onScreen = useOnScreen();
+  const onScreen = useStillHere();
   const queryClient = useQueryClient();
   const currency = currencyOf(loan.currency);
   const [draft, setDraft] = useState<DecisionDraft>(() => blankDecision(loan));

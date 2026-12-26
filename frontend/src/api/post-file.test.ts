@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // a stopped upload that never starts, a lost connection and a timeout as unknown outcomes, and progress passed on.
 
 const refresh = vi.hoisted(() => vi.fn(async () => true));
-vi.mock('../auth/session', () => ({ getAccessToken: () => 'token-1', refreshSession: refresh, tenantHeaders: () => ({}) }));
+vi.mock('../auth/session', () => ({ getAccessToken: () => 'token-1', refreshSession: refresh, tenantHeaders: () => ({}), onPersonLeft: () => () => undefined }));
 
 import { FormError, postFile, unknownOutcome } from './lending-forms';
 

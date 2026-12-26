@@ -110,6 +110,7 @@ export function PurchaseOrderPage() {
   };
   // toast-exempt: said elsewhere: done above shows the success toast through show(text, tone), its tone 'success' unless it waits for approval
   const send = useMutation({
+    meta: { what: `The sending of ${order.data?.order_no ? `purchase order ${order.data.order_no}` : 'the purchase order'}`, key: () => keys.keyFor(orderId, 'send') },
     mutationFn: () => retail.sendPurchaseOrder(orderId, keys.keyFor(orderId, 'send')),
     onSuccess: (r) => {
       keys.done(orderId);
@@ -118,6 +119,7 @@ export function PurchaseOrderPage() {
   });
   // toast-exempt: said elsewhere: done above shows the success toast through show(text, tone), its tone 'success' by default
   const cancel = useMutation({
+    meta: { what: `The cancelling of ${order.data?.order_no ? `purchase order ${order.data.order_no}` : 'the purchase order'}`, key: (reason: string) => keys.keyFor(orderId, reason) },
     mutationFn: (reason: string) => retail.cancelPurchaseOrder(orderId, reason, keys.keyFor(orderId, reason)),
     onSuccess: (o) => {
       keys.done(orderId);

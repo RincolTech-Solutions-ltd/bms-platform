@@ -121,7 +121,7 @@ export function CustomerGroups() {
   const create = useMutation({
     mutationFn: () => retail.createCustomerGroup({ name: name.trim(), ...(listId ? { price_list_id: listId } : {}) }),
     onSuccess: () => { setName(''); setListId(''); setAdding(false); void queryClient.invalidateQueries({ queryKey: ['retail'] }); },
-    meta: { success: () => `Customer group ${name.trim()} added` },
+    meta: { success: () => `Customer group ${name.trim()} added`, what: `The customer group ${name.trim()}` },
   });
   const change = useMutation({
     mutationFn: (v: { group: CustomerGroup; body: GroupBody; version: number }) => retail.updateCustomerGroup(v.group.id ?? '', v.version, v.body),
@@ -136,7 +136,7 @@ export function CustomerGroups() {
         `Customer group ${v.body.name} ${v.body.active === (v.group.active !== false) ? 'saved' : v.body.active ? 'switched on' : 'switched off'}`,
       // A switch on or off can be taken back from the toast (#682): the same change the other way, on the version it made.
       undo: (r: CustomerGroup, v: { group: CustomerGroup; body: { name: string; price_list_id?: string; active: boolean } }) =>
-        v.body.active === (v.group.active !== false) ? null : () => retail.updateCustomerGroup(r.id ?? '', requireVersion(r.version), { ...v.body, active: !v.body.active }),
+        v.body.active === (v.group.active !== false) ? null : () => retail.updateCustomerGroup(r.id ?? '', requireVersion(r.version), { ...v.body, active: !v.body.active }), what: (v: { group: CustomerGroup }) => `The change to customer group ${v.group.name ?? ''}`.trim()
     },
   });
   return (

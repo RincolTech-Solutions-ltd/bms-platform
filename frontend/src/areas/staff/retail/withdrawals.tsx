@@ -46,7 +46,7 @@ export function WithdrawalForm({ branchId, onSaved, onDone }: { branchId: string
     meta: { success: (saved: Withdrawal) => {
       const amount = saved?.amount_minor ?? minor;
       return amount != null ? `Withdrawal of ${money(amount)} saved` : 'Withdrawal for the day saved';
-    } },
+    }, what: `The withdrawal of ${minor != null ? money(minor) : 'the day'}`, key },
     onSuccess: (saved) => {
       if (isKept(saved)) {
         discard();

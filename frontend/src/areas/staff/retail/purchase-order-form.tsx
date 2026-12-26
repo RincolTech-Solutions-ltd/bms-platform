@@ -155,7 +155,7 @@ export function PurchaseOrderNewPage() {
       void queryClient.invalidateQueries({ queryKey: ['retail', 'purchase-orders'] });
       void navigate({ to: '/staff/retail/purchase-orders/$orderId', params: { orderId: order.id ?? '' } });
     },
-    meta: { success: (order: { order_no?: string }) => (order?.order_no ? `Purchase order ${order.order_no} saved` : 'Purchase order saved'), what: `The purchase order${suppliers.find((s) => s.id === draft.supplierId)?.name ? ` to ${suppliers.find((s) => s.id === draft.supplierId)?.name}` : ''}` },
+    meta: { success: (order: { order_no?: string }) => (order?.order_no ? `Purchase order ${order.order_no} saved` : 'Purchase order saved'), what: `The purchase order${suppliers.find((s) => s.id === draft.supplierId)?.name ? ` to ${suppliers.find((s) => s.id === draft.supplierId)?.name}` : ''}`, key },
   });
   const picker = useItemPicker((line) => setDraft((d) => ({ ...d, lines: [...d.lines, line] })));
   return (

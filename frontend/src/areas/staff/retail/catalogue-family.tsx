@@ -160,6 +160,7 @@ function AddVariants({ family, onDone }: { family: Family; onDone: (text: string
   const preview = usePreview(plan);
   const problem = previewProblem(preview.rows);
   const save = useMutation({
+    meta: { what: `The new sizes and colours of ${family.name ?? 'the item'}` },
     mutationFn: () => retail.addVariants(family.id ?? '', { sizes: splitOptions(sizes), colours: splitOptions(colours), variants: linesOf(preview.rows, profit) }),
     onSuccess: (saved) => {
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
@@ -200,6 +201,7 @@ function RenameFamily({ family, onDone }: { family: Family; onDone: (text: strin
     ...(categoryId !== from.category_id ? { category_id: categoryId } : {}),
   };
   const save = useMutation({
+    meta: { what: `The change to ${family.name ?? 'the item'}` },
     mutationFn: () => edit.save({
       send: (version) => retail.updateFamily(family.id ?? '', version, body), read: () => retail.getFamily(family.id ?? ''), fields: (f) => [f.name, f.category_id],
     }, inWords(body.name !== undefined && `name ${body.name}`, body.category_id !== undefined && `category ${(categories.data ?? []).find((c) => c.id === body.category_id)?.name ?? ''}`)),
@@ -234,6 +236,7 @@ function VariantForm({ product, onSaved, onCancel }: { product: Product; onSaved
   const [code, setCode] = useState(product.code ?? '');
   const [active, setActive] = useState(product.active !== false);
   const save = useMutation({
+    meta: { what: `The change to ${product.description ?? 'the item'}` },
     mutationFn: () => retail.updateProduct(product.id ?? '', product.version ?? 1, { code: code.trim(), active, variant_size: size.trim(), variant_colour: colour.trim() }),
     onSuccess: (saved) => {
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
