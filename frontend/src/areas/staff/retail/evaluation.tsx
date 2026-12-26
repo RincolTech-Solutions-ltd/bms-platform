@@ -71,7 +71,7 @@ export function PlaceCard({ title, sub, figures, period, closed, stockCovers, on
       <div className="ev-block">
         <h3 className="ev-block-title">If you sell today's stock</h3>
         {stockCovers && <p className="hint"><Covers of={stockCovers} days="as of today" /></p>}
-        {closed ? <p className="hint">This shop is closed. Its stock is not counted.</p> : <dl className="ev-figures">
+        {closed ? <p className="hint">This shop is closed, so its stock is not counted.</p> : <dl className="ev-figures">
           <div className="ev-figure"><dt>{WORDS.youPaid}</dt><dd className="num"><Amounts>{money(stock.at_cost_minor ?? 0)}</Amounts></dd></div>
           <div className="ev-figure"><dt>{WORDS.youCanSellItFor}</dt><dd className="num"><Amounts>{money(stock.at_price_minor ?? 0)}</Amounts></dd></div>
           <div className="ev-figure">
@@ -182,7 +182,7 @@ function ShopDetailBody({ branchId, from, to, top }: { branchId: string; from: s
       {branch && (
         <>
           <p className="hint">
-            Sales a day over the last 30 days <Amounts>{money(run?.avg_daily_sales_minor ?? 0)}</Amounts>{branch.closed ? '. This shop is closed. Its stock is not counted.' : `; at that pace the stock lasts ${run?.days_of_stock ? `${run.days_of_stock_capped ? 'over ' : ''}${run.days_of_stock} days` : 'n/a'}.`}
+            Sales a day over the last 30 days <Amounts>{money(run?.avg_daily_sales_minor ?? 0)}</Amounts>{branch.closed ? '. This shop is closed, so its stock is not counted.' : `; at that pace the stock lasts ${run?.days_of_stock ? `${run.days_of_stock_capped ? 'over ' : ''}${run.days_of_stock} days` : 'n/a'}.`}
           </p>
           {(branch.categories ?? []).map((c) => <CategoryDetail key={c.category_id} c={c} />)}
         </>

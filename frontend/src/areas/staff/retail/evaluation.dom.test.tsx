@@ -239,7 +239,7 @@ describe('the page (issue #1248)', () => {
     await waitFor(() => expect(cards()).toHaveLength(3));
     expect(cards().map((c) => c.querySelector('h2')?.textContent)).toEqual(['Test Shop A', 'Test Old Shop (OLD) (closed)', 'All shops together']);
     const old = within(cards()[1]!);
-    expect(old.getByText('This shop is closed. Its stock is not counted.')).toBeTruthy();
+    expect(old.getByText('This shop is closed, so its stock is not counted.')).toBeTruthy();
     expect(old.queryByText('Expected profit')).toBeNull();
     expect(old.getByText('UGX 300,000')).toBeTruthy();
     expect(within(cards()[2]!).getByText('All open shops, as of today')).toBeTruthy();
