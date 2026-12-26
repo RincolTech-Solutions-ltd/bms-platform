@@ -3,7 +3,7 @@ import { RetailError, type Category, type Product } from '../../../api/retail';
 import { branchLabel } from '../../../auth/branch';
 import { Amounts } from '../../../components/Amounts';
 import { copyReadAt, findItems, savedItems } from '../../../offline/catalogue';
-import { useCatalogue, useOffline, useOnline } from '../../../offline/offline-context';
+import { useCatalogue, useOffline, useOnline, useOutbox } from '../../../offline/offline-context';
 import { asOfWords } from '../../../offline/saved-stock';
 import { useStaff } from '../context';
 import { findByBarcodeIn } from './barcode-state';
@@ -94,29 +94,38 @@ export function PhoneListNote({ why, at, onRetry }: { why: PhoneWhy; at: number;
 
 export interface SavedItem {
   product: Product;
-  /** Added on this phone, and not in the server's list yet. */
+  /** Added on this phone, and not in the phone's copy yet: no version to change, no stock and no time it was read. */
   added: boolean;
+  /** Added on this phone and not sent: the server does not know it. */
+  unsent: boolean;
   /** How many each shop the person may read held, when the phone read it. */
   shops: { id: string; name: string; qty: string }[];
   at: number;
 }
 
-/** One item as this phone has it: in the shop in use, or in every shop it has. */
+/** The id the server gave an item added on this phone, once it was sent; any other id as it is. The server knows no temporary id. */
+export function useSentId(id: string): string {
+  const sent = useOutbox().items.find((i) => i.entry?.newItem?.id === id && i.state === 'sent')?.recorded;
+  return sent && !sent.waiting && sent.id !== '' ? sent.id : id;
+}
+
+/** One item as this phone has it: in the shop in use, or in every shop it has. `id` may be the temporary one of an item added here. */
 export function useSavedItem(id: string, branchId: string | null): SavedItem | null {
+  const realId = useSentId(id);
   const { me } = useStaff();
   const read = useOffline()?.catalogue ?? null;
   const withNew = useCatalogue();
   return useMemo(() => {
     if (!read || !withNew) return null;
-    const real = Object.values(read.products).flat().find((p) => p.id === id);
+    const real = Object.values(read.products).flat().find((p) => p.id === realId);
     const product = real ?? Object.values(withNew.products).flat().find((p) => p.id === id);
     if (!product) return null;
     const shops = (me.branches ?? []).flatMap((b) => {
-      const qty = read.products[b.id ?? '']?.find((p) => p.id === id)?.qty;
+      const qty = read.products[b.id ?? '']?.find((p) => p.id === realId)?.qty;
       return b.id && qty !== undefined && (branchId === null || branchId === b.id) && holdsAt(me, 'retail.stock.read', b.id) ? [{ id: b.id, name: branchLabel(b), qty }] : [];
     });
-    return { product, added: real === undefined, shops, at: copyReadAt(read) };
-  }, [read, withNew, id, branchId, me]);
+    return { product, added: real === undefined, unsent: real === undefined && realId === id, shops, at: copyReadAt(read) };
+  }, [read, withNew, id, realId, branchId, me]);
 }
 
 /**
@@ -131,7 +140,7 @@ export function useKeepWhileChanging(id: string, saved: SavedItem | null, wanted
 }
 
 /** One item read from the phone while the server's own cannot be had: what it is, what it sells for and how many there were. */
-export function ItemOnPhone({ saved: { product: p, added, shops, at }, branchId, onChanging }: { saved: SavedItem; branchId: string | null; /** The price sheet was opened or closed. */ onChanging: (open: boolean) => void }) {
+export function ItemOnPhone({ saved: { product: p, added, unsent, shops, at }, branchId, onChanging }: { saved: SavedItem; branchId: string | null; /** The price sheet was opened or closed. */ onChanging: (open: boolean) => void }) {
   const { me } = useStaff();
   const online = useOnline();
   const profit = useProfitAccess();
@@ -146,7 +155,7 @@ export function ItemOnPhone({ saved: { product: p, added, shops, at }, branchId,
       {shops.map((s) => <p key={s.id}>In stock at {s.name}: <strong className="num">{qtyWords(s.qty, p.unit)}</strong></p>)}
       {!added && <p className="hint">Saved on this phone at {asOfWords(at, Math.max(Date.now(), at))}.</p>}
       {(mayPrice || changing) && <p><ChangeItem main productId={p.id ?? ''} name={p.description ?? 'this item'} branchId={branchId} label="Change the price" onOpen={(open) => { setChanging(open); onChanging(open); }} /></p>}
-      <p className="hint">{added ? NEW_NOT_SENT : REST_NEEDS_NET}</p>
+      <p className="hint">{unsent ? NEW_NOT_SENT : REST_NEEDS_NET}</p>
     </section>
   );
 }

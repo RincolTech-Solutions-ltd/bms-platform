@@ -82,23 +82,26 @@ const shopItems = (qty: string) => [...Array.from({ length: SOME }, (_, i) => ca
 const copyOf = (products: Record<string, Product[]>): Catalogue => ({ pricesAsOf: '2026-04-01T07:30:00Z', readAt: Date.parse('2026-04-01T07:30:00Z'), products, customers: [] });
 const COPY = copyOf({ [one]: shopItems('7.000'), [two]: shopItems('9.000') });
 
-interface Setup { online?: boolean; copy?: Catalogue | null; branch?: string; me?: Me; path?: string; page?: ReactNode; kept?: (client: QueryClient) => void }
+interface Setup { online?: boolean; copy?: Catalogue | null; branch?: string; me?: Me; path?: string; page?: ReactNode; send?: () => Promise<{ status: number; body: unknown }>; kept?: (client: QueryClient) => void }
 
-function show({ online = false, copy = COPY, branch = one, me = admin, path = '/staff/retail/catalogue/products', page = <ProductsPage />, kept }: Setup = {}) {
+function show({ online = false, copy = COPY, branch = one, me = admin, path = '/staff/retail/catalogue/products', page = <ProductsPage />, send, kept }: Setup = {}) {
   onlineManager.setOnline(online);
   window.history.replaceState({}, '', path);
   const router = createRouter({ routeTree: appRouter.routeTree, history: createMemoryHistory({ initialEntries: [path] }) });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   kept?.(client);
-  const offline = testOffline(me, { online, catalogue: copy });
-  render(
+  const offline = testOffline(me, { online, catalogue: copy, ...(send ? { deps: { send } } : {}) });
+  const tree = (support: typeof offline) => (
     <RouterContextProvider router={router}>
       <QueryClientProvider client={client}>
-        <StaffContext.Provider value={{ me, branch }}><OfflineProvider value={offline}>{page}</OfflineProvider></StaffContext.Provider>
+        <StaffContext.Provider value={{ me, branch }}><OfflineProvider value={support}>{page}</OfflineProvider></StaffContext.Provider>
       </QueryClientProvider>
-    </RouterContextProvider>,
+    </RouterContextProvider>
   );
-  return { client, offline };
+  const { rerender } = render(tree(offline));
+  /** The phone reads its copy again. */
+  const readAgain = (catalogue: Catalogue) => rerender(tree(offline && { ...offline, catalogue }));
+  return { client, offline, readAgain };
 }
 
 const rows = () => within(screen.getByRole('list', { name: 'Items', hidden: true })).getAllByRole('button', { hidden: true }).map((b) => b.textContent ?? '');
@@ -132,6 +135,13 @@ afterEach(() => {
   for (const f of [listCatalogue, listCategories, listUnits, getProduct, editPrices, itemStock]) f.mockReset();
 });
 
+/** An item added on this phone, waiting to be sent. */
+const addLamp = (offline: ReturnType<typeof testOffline>) => act(async () => {
+  await offline?.engine.queue({
+    id: 'new-1', scope: offline.scope, key: 'new-1', occurredAt: '2026-04-01T08:00:00Z', branchId: one, branchName: 'Test Shop', totalMinor: 0, lines: [], provisionalNo: 'OFF-1', state: 'queued', attempts: 0, nextAttemptAt: Date.now() + 1e9,
+    entry: { kind: 'item', path: '/api/v1/retail/products', body: {}, newItem: { id: 'new-1', code: 'New item', description: 'Test new lamp', category_id: 'c2', category: 'Test Lighting', unit: 'piece', sell_minor: 900, active: true, qty: '0', version: 1 } },
+  } as never);
+});
 const withCategories = (client: QueryClient) => client.setQueryData(['retail', 'catalogue', 'categories'], CATEGORIES);
 
 describe('Items with no internet', () => {
@@ -231,12 +241,7 @@ describe('Items with no internet', () => {
   it('shows an item added on this phone, its stock not known, and opens it', async () => {
     const { offline } = show();
     await note();
-    await act(async () => {
-      await offline?.engine.queue({
-        id: 'new-1', scope: offline.scope, key: 'new-1', occurredAt: '2026-04-01T08:00:00Z', branchId: one, branchName: 'Test Shop', totalMinor: 0, lines: [], provisionalNo: 'OFF-1', state: 'queued', attempts: 0, nextAttemptAt: Date.now() + 1e9,
-        entry: { kind: 'item', path: '/api/v1/retail/products', body: {}, newItem: { id: 'new-1', code: 'New item', description: 'Test new lamp', category_id: 'c2', category: 'Test Lighting', unit: 'piece', sell_minor: 900, active: true, qty: '0', version: 1 } },
-      } as never);
-    });
+    await addLamp(offline);
     await waitFor(() => expect(rows()[0]).toContain('Test new lamp'));
     expect(rows()[0]).toContain('Not known yet');
     fireEvent.click(screen.getByRole('button', { name: /Test new lamp/ }));
@@ -350,6 +355,55 @@ describe('a price typed with no internet, when the internet comes back', () => {
     expect(box().value).toBe('6,500');
     fireEvent.submit(box().closest('form') as HTMLFormElement);
     await waitFor(() => expect(editPrices).toHaveBeenCalledWith('b1', 2, { sell_minor: 6500, reason: '' }, expect.any(String)));
+  });
+});
+
+describe('an item added on this phone, once it was sent', () => {
+  const send = async () => ({ status: 201, body: { id: 'real-1', code: 'LG-0002', description: 'Test new lamp' } });
+  const lamp: Product = { ...bulb('4.000'), id: 'real-1', code: 'LG-0002', description: 'Test new lamp' };
+
+  it('is no longer called not sent on Items, and is asked for by the id the server gave it', async () => {
+    const answer = later(getProduct);
+    const shown = show({ send });
+    await note();
+    await addLamp(shown.offline);
+    fireEvent.click(await screen.findByRole('button', { name: /Test new lamp/ }));
+    expect(await screen.findByText(NEW_NOT_SENT)).toBeTruthy();
+    await backOnline(shown);
+    await act(async () => { await shown.offline?.engine.syncNow(); });
+    expect(screen.queryByText(NEW_NOT_SENT)).toBeNull();
+    await waitFor(() => expect(getProduct).toHaveBeenCalledWith('real-1'));
+    // On a weak signal it is what the phone has of it, and its price cannot be changed without the server's version.
+    const item = await screen.findByTestId('item-on-phone');
+    expect(item.textContent).toContain('Test new lamp');
+    expect(item.textContent).toContain(REST_NEEDS_NET);
+    // The phone's copy has the real item now, and the temporary id is in neither list.
+    shown.readAgain(copyOf({ [one]: [lamp] }));
+    expect(screen.getByTestId('item-on-phone').textContent).toMatch(/In stock at .+: 4 /);
+    await answer({ ...lamp, description: 'Test lamp from the server' });
+    expect(await screen.findByDisplayValue('Test lamp from the server')).toBeTruthy();
+    expect(getProduct).not.toHaveBeenCalledWith('new-1');
+  });
+
+  it('is asked for on its own page by the id the server gave it, and never by the temporary one', async () => {
+    opened = 'new-1';
+    itemStock.mockImplementation(async (id: string) => {
+      if (id !== 'real-1') throw new RetailError('Item not found.', 404);
+      return { product_id: 'real-1', description: 'Test new lamp', unit: 'piece', total_qty: '4.000', shops: [] };
+    });
+    const shown = show({ page: <ItemPage />, path: '/staff/retail/items/new-1', send });
+    await addLamp(shown.offline);
+    expect(await screen.findByText(NEW_NOT_SENT)).toBeTruthy();
+    await backOnline(shown);
+    // Online and not sent yet: the server does not know it, which is never said as an item not found.
+    expect(screen.getByText(NEW_NOT_SENT)).toBeTruthy();
+    expect(screen.queryByText('Item not found.')).toBeNull();
+    itemStock.mockClear();
+    await act(async () => { await shown.offline?.engine.syncNow(); });
+    expect(await screen.findByText('Every movement, newest first')).toBeTruthy();
+    shown.readAgain(copyOf({ [one]: [lamp] }));
+    expect(screen.getByText('Every movement, newest first')).toBeTruthy();
+    expect(new Set(itemStock.mock.calls.map(([id]) => id))).toEqual(new Set(['real-1']));
   });
 });
 
