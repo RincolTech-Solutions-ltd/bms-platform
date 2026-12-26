@@ -8,9 +8,9 @@ import { presetRange, showRange } from '../../../app/ui/PeriodPicker';
 import { PageDays } from '../../../app/ui/ReportHead';
 import { Choice, Empty, MAX_RANGE_DAYS, ToItems, ToStock, percentOrNone } from './analytics-ui';
 import { qtyWords } from './units-state';
-import { Gate, Problem, money, useBranchName, useIsPhone } from './ui';
+import { Gate, Problem, money, useIsPhone, useReportBranchName } from './ui';
 import { useStaff } from '../context';
-import { useSaysCovers } from '../covers';
+import { Covers, useSaysCovers } from '../covers';
 import { WORDS } from '../../../app/glossary';
 import { LeakageCard } from './leakage-card';
 import { useAddressText } from '../../../app/back';
@@ -47,7 +47,7 @@ type Figures = {
 const profitWords = (minor: number) => `${money(minor)}${minor < 0 ? ' (loss)' : ''}`;
 
 /** One card: Made so far first and largest, then If you sell today's stock (issue #1248). */
-export function PlaceCard({ title, sub, figures, period, onDrill }: { title: ReactNode; sub?: string; figures: Figures; period: string; onDrill?: () => void }) {
+export function PlaceCard({ title, sub, figures, period, onDrill, stockCovers }: { title: ReactNode; sub?: string; figures: Figures; period: string; onDrill?: () => void; /** What the stock block counts, on the together card (issue #1582). */ stockCovers?: Evaluation['stock_covers'] }) {
   const id = useId();
   const stock = figures.stock ?? {};
   const over = percentOrNone(stock.over_cost_bp);
@@ -67,6 +67,7 @@ export function PlaceCard({ title, sub, figures, period, onDrill }: { title: Rea
       </div>
       <div className="ev-block">
         <h3 className="ev-block-title">If you sell today's stock</h3>
+        {stockCovers && <p className="hint"><Covers of={stockCovers} /></p>}
         <dl className="ev-figures">
           <div className="ev-figure"><dt>{WORDS.youPaid}</dt><dd className="num"><Amounts>{money(stock.at_cost_minor ?? 0)}</Amounts></dd></div>
           <div className="ev-figure"><dt>{WORDS.youCanSellItFor}</dt><dd className="num"><Amounts>{money(stock.at_price_minor ?? 0)}</Amounts></dd></div>
@@ -98,7 +99,7 @@ export function EvaluationCards({ data, nameOf, scoped, onDrill }: { data: Evalu
   return (
     <div className="ev-cards">
       {branches.map((b) => <PlaceCard key={b.branch_id} title={<ToStock branch={b.branch_id}>{nameOf(b.branch_id)}</ToStock>} figures={b} period={period} onDrill={onDrill && (() => onDrill(b.branch_id ?? ''))} />)}
-      <PlaceCard title={scoped ? 'Your shops together' : 'All shops together'} figures={data.total ?? {}} period={period} onDrill={onDrill && (() => onDrill(''))} />
+      <PlaceCard title={scoped ? 'Your shops together' : 'All shops together'} figures={data.total ?? {}} period={period} onDrill={onDrill && (() => onDrill(''))} stockCovers={data.stock_covers} />
     </div>
   );
 }
@@ -204,7 +205,6 @@ export function ShopDetail({ branchId, name, from, to, top, atPrice }: { branchI
 
 export function EvaluationPage() {
   const { me } = useStaff();
-  const nameOf = useBranchName();
   // The server keeps the report to the retail.profit.read scope, not the header's All branches, so only profit read in every
   // shop earns the word All (ADR-198 decision 2).
   const scoped = !profitInEveryShop(me);
@@ -215,6 +215,8 @@ export function EvaluationPage() {
     queryFn: () => retailAnalytics.evaluation({ from: range.from, to: range.to, top: 1, detail: false }),
   });
   const branches = summary.data?.branches ?? [];
+  // Issue #1582: a closed shop with sales in the period has a card, but no place in me.branches.
+  const nameOf = useReportBranchName(branches);
   useSaysCovers(summary.data?.covers);
   // The profit drill's shop and Gross | Net, in the address (ADR-159): Back undoes each, a reload keeps them.
   const [shop, setShop] = useAddressText<string>('shop', '');

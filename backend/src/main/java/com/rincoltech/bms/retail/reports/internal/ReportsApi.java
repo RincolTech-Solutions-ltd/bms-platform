@@ -159,9 +159,8 @@ final class ReportsApi {
             @JsonInclude(JsonInclude.Include.NON_NULL) FiguresCover covers,
 
             @Schema(
-                    description =
-                            "How many closed branches in scope hold stock or an inventory balance and were left out (ADR-041"
-                                    + " amendment, issue #1582); 0 with include_closed")
+                    description = "How many closed branches in scope hold stock and were left out (ADR-041"
+                            + " amendment, issue #1582); 0 with include_closed")
             int closedBranches) {}
 
     @Schema(name = "RetailDailyProfitRow")

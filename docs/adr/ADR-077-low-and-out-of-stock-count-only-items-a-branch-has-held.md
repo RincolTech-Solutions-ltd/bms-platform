@@ -61,3 +61,9 @@ makes an item held at its branch: a movement never has a quantity of zero (the c
 that wrote an opening movement of every catalogue item at every branch would make them all held again, so an importer writes
 movements only for what a branch carries. With a closed branch that still holds stock, the overall counts include it while All
 branches shows its column only with `include_closed=true`.
+
+## Amendment (2026-12-26, issue #1582)
+
+The overall out of stock and low counts no longer include a closed branch: ADR-041's amendment of the same day leaves a closed
+branch out of every stock total over all shops unless `include_closed=true` asks for it. The sentence above, "the overall counts
+include it", holds only with `include_closed=true`.

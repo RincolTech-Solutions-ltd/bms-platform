@@ -64,7 +64,8 @@ class RetailShopSheets {
 
     /**
      * A row per item and shop that holds, sold, bought or used it, the items with none of these on one row with no shop. The
-     * rules are Item by shop's (ADR-197 decision 2), so the two agree for the same days: Bought is the {@code purchase}
+     * rules are Item by shop's (ADR-197 decision 2), so the two agree for the same days on sales, purchases and use; on stock
+     * this copy keeps a closed shop's balance while Item by shop leaves it out (ADR-041 amendment, issue #1582): Bought is the {@code purchase}
      * stock movements of the period (restocks and goods receipts alike), in the item's own unit, that no void dated by the
      * period's last day reversed; Used is the own use and damage reports that were not undone, whenever the undo, with their
      * cost. A zero balance is no figure, so a closed shop's column is still dropped when it holds nothing.

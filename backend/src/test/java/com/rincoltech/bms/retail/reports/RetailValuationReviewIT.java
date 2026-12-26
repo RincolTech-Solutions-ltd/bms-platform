@@ -191,6 +191,83 @@ class RetailValuationReviewIT extends IntegrationTest {
         assertThat(row.get("branch_code").asString()).isEqualTo("BR2");
     }
 
+    /**
+     * Review of #1583, point 1: the same shops as above. Item C sold 2 today, all at branch two, which then closed; the head
+     * office still holds 5. Sales analysis counts that sale as sold, so C is neither in "No sales at all in this range" nor a
+     * slow mover, though only the head office's stock is counted. A second item held only at the head office and never sold
+     * is in both lists with its 3 at the head office.
+     */
+    @Test
+    void aClosedShopsSaleStillCountsAsSoldInSalesAnalysis() {
+        UUID quiet = api.product("VAL-Q", 100, 200);
+        restock(c, t.headOffice(), "5", 100, today);
+        restock(quiet, t.headOffice(), "3", 100, today);
+        restock(c, t.secondBranch(), "10", 100, today);
+        assertThat(api.sell(t.secondBranch(), "cash", c, "2").getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        TestDatabase.owner()
+                .sql("UPDATE branches SET status = 'inactive', closed_at = now() WHERE id = ?")
+                .params(t.secondBranch())
+                .update();
+
+        ResponseEntity<JsonNode> r =
+                api.get("/reports/sales-analysis?from=" + today + "&to=" + today + "&slow_days=7", ADMIN);
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.OK);
+        JsonNode a = r.getBody();
+        assertThat(codes(a.get("no_sales"))).as("%s", a).containsExactly("VAL-Q");
+        assertThat(a.get("no_sales_total").asInt()).isEqualTo(1);
+        assertThat(a.get("no_sales").get(0).get("qty_on_hand").asString()).isEqualTo("3.000");
+        assertThat(codes(a.get("slow_movers"))).as("%s", a).containsExactly("VAL-Q");
+        assertThat(a.get("slow_movers_total").asInt()).isEqualTo(1);
+    }
+
+    /**
+     * Review of #1583, point 2: What my stock is worth. Item C sells at 200. The head office bought 5 and sold 1 (400 a sale
+     * of 2 is at branch two, which bought 10 and then closed). The stock counted is the head office's 4, 800 at price, so
+     * stock_covers says the open shops while covers still counts both. The days of stock are worked from the open shops'
+     * sales alone: 800 times 30 over 200 is 120.0 (with branch two's 400 too it would read 40.0). Branch two keeps its card
+     * for its sale, named and flagged closed, with no days of stock.
+     */
+    @Test
+    void stockWorthCountsOpenShopsStockAndSaysSo() {
+        restock(c, t.headOffice(), "5", 100, today);
+        restock(c, t.secondBranch(), "10", 100, today);
+        assertThat(api.sell(t.headOffice(), "cash", c, "1").getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(api.sell(t.secondBranch(), "cash", c, "2").getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        TestDatabase.owner()
+                .sql("UPDATE branches SET status = 'inactive', closed_at = now() WHERE id = ?")
+                .params(t.secondBranch())
+                .update();
+
+        ResponseEntity<JsonNode> r =
+                api.get("/reports/business-evaluation?from=" + today + "&to=" + today + "&detail=false", ADMIN);
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.OK);
+        JsonNode e = r.getBody();
+        assertThat(e.get("stock_covers").get("open_only").asBoolean())
+                .as("%s", e)
+                .isTrue();
+        assertThat(e.get("covers").has("open_only")
+                        && e.get("covers").get("open_only").asBoolean())
+                .isFalse();
+        JsonNode total = e.get("total");
+        assertThat(total.get("stock").get("at_price_minor").asLong()).isEqualTo(800);
+        assertThat(total.get("period").get("sales_minor").asLong()).isEqualTo(600);
+        assertThat(total.get("run_rate").get("days_of_stock").asString()).isEqualTo("120.0");
+        JsonNode two = branchOf(e.get("branches"), t.secondBranch());
+        assertThat(two).as("%s", e).isNotNull();
+        assertThat(two.get("branch_name").asString()).isEqualTo("Test Branch Two");
+        assertThat(two.get("closed").asBoolean()).isTrue();
+        assertThat(two.get("stock").get("at_price_minor").asLong()).isZero();
+        assertThat(two.get("run_rate").has("days_of_stock")
+                        && !two.get("run_rate").get("days_of_stock").isNull())
+                .isFalse();
+    }
+
+    static java.util.List<String> codes(JsonNode items) {
+        java.util.List<String> codes = new java.util.ArrayList<>();
+        items.forEach(i -> codes.add(i.get("code").asString()));
+        return codes;
+    }
+
     static JsonNode branchOf(JsonNode lines, UUID branch) {
         for (JsonNode b : lines) {
             if (b.get("branch_id").asString().equals(branch.toString())) {

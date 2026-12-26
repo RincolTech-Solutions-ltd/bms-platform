@@ -109,7 +109,7 @@ export function useIsOut(where: { branchId: string | null; code: string; id: str
   const client = useQueryClient();
   const { branchId, code, id, qty } = where;
   const since = useMemo(() => sinceWhen(client, `item|${branchId ?? ''}`, { rows: [{ id, qty }], at }), [client, branchId, id, qty, at]);
-  const { level } = useLevel('out', { branchId, includeInactive: true, includeClosed: true, query: code }, since, milliOf(qty) === 0 && code !== '');
+  const { level } = useLevel('out', { branchId, includeInactive: true, includeClosed: false, query: code }, since, milliOf(qty) === 0 && code !== '');
   return isOut(id, qty, { out: level });
 }
 

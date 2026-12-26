@@ -1255,11 +1255,13 @@ class CatalogueRepository {
     /** The balances of an item's variants that are not zero, for the item's stock (the stock module's table). */
     record VariantBalance(UUID productId, UUID branchId, BigDecimal qty) {}
 
+    /** The variants' balances in open branches: a closed branch's stock is in no stock total (ADR-041 amendment, issue #1582). */
     List<VariantBalance> familyBalances(UUID familyId) {
         return jdbc.sql("""
                         SELECT b.product_id, b.branch_id, b.qty
                           FROM retail_stock_balances b JOIN retail_products p ON p.id = b.product_id
-                         WHERE p.family_id = ? AND b.qty <> 0
+                          JOIN branches br ON br.tenant_id = b.tenant_id AND br.id = b.branch_id
+                         WHERE p.family_id = ? AND b.qty <> 0 AND br.status = 'active'
                         """)
                 .param(familyId)
                 .query((rs, n) -> new VariantBalance(

@@ -89,7 +89,8 @@ The product owner decided on 26 Dec 2026 to change one point of the decision abo
 for with `include_closed=true`:
 
 - `GET /retail/reports/valuation` leaves out a closed branch's branch line, its item rows and its part of every total, and says
-  how many closed branches in scope hold stock or an inventory balance and were left out (`closed_branches`). Stock value offers
+  how many closed branches in scope hold stock and were left out (`closed_branches`; a closed branch with only an
+  inventory balance is not one). Stock value offers
   Show closed shops, which asks with `include_closed=true` and shows those shops flagged "(closed)". This replaces "the
   valuation keeps a closed branch that holds stock, flagged `closed`" in the decision above.
 - The owner dashboard's stock value and out of stock and low counts (`GET /retail/reports/dashboard`, which also takes
@@ -98,13 +99,25 @@ for with `include_closed=true`:
   columns, one item's page (`GET /retail/stock/items/{product_id}`, `include_closed`) and Stock by location
   (`GET /retail/reports/stock-by-location`, `include_closed`). My stock in All shops already left closed branches out unless
   asked (`/retail/stock/all-branches`, `/retail/stock/summary`).
+- An item with sizes (`GET /retail/product-families/{family_id}`): its total, each size's stock and its branch lines count open
+  branches only, as My stock and Stock value do.
+- Sales analysis's stock lists (Slow movers, No sales at all in this range, the brief's `stock.slow_items`) count the stock of
+  open shops, but what was sold is read over the whole scope, a closed shop too: an item sold only at a shop that has since
+  closed is neither slow nor unsold. Sales stay as they were (review of #1583).
+- What my stock is worth answers `stock_covers` beside `covers`: the stock block says the open shops while the sales still count
+  the closed one, and the days of stock are worked from the open shops' sales, so a recent closing does not shorten them. A
+  closed shop keeps its card for its sales, named and flagged, with no days of stock.
+- The Export of Stock value takes `include_closed`, sent from the Show closed shops box, so the file is what the screen shows;
+  the default file says "All open shops" when a closed shop was left out.
 - The figures' `covers` say "All open shops" when a closed shop was left out (`Branches.withoutClosed`, then
   `Branches.cover`, as issue #1401 has it).
 
 **What does not change.** Nothing is deleted, moved or written off: the closing stock stays recorded on the closed branch, and
 `include_closed=true` shows it. Its sales, profit, credit and history stay in every sales and profit report, and the stock-take
-differences of past days (Daily profit, Stock health's shrinkage) still count it. The Export of Stock value and the owner's data
-copy are unchanged in what they hold, except that the Export follows the default and leaves closed shops out.
+differences of past days (Daily profit, Stock health's shrinkage) still count it. The owner's data copy (ADR-202) keeps a closed
+branch's stock: its Overview and Shops at a glance sheets are a record of every branch, so their stock totals differ from the
+dashboard's and Item by shop's by the closed shops' stock, and they no longer agree with Item by shop on stock (they still do on
+sales, purchases and use).
 
 **Issue #1401, for stock totals only.** Issue #1401 made every total over all shops include closed branches and name their part.
 For stock totals that is undone: a closed branch is not counted unless asked for, and the `covers` line says so. For money totals

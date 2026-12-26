@@ -361,6 +361,36 @@ class RetailVariantsIT extends IntegrationTest {
         }
     }
 
+    /**
+     * Review of #1583, point 3 (ADR-041 amendment, issue #1582): 4 of one size at the head office and 8 at branch two, which
+     * then closes. The item says 4 in all, as My stock and Stock value do: branch two is in neither the item's total, its
+     * size's stock nor its branch lines.
+     */
+    @Test
+    void frRet52AnItemWithSizesLeavesAClosedShopsStockOut() {
+        JsonNode f = romper();
+        UUID familyId = UUID.fromString(f.get("id").asString());
+        UUID small = variant(f, "0-3m", "Blue");
+        restock(hq, small, "4");
+        restock(br2, small, "8");
+        TestDatabase.owner()
+                .sql("UPDATE branches SET status = 'inactive', closed_at = now() WHERE id = ?")
+                .params(br2)
+                .update();
+
+        JsonNode item = family(familyId);
+        assertThat(item.get("stock_on_hand").asString()).as("%s", item).isEqualTo("4.000");
+        List<String> branches = new ArrayList<>();
+        item.get("stock_by_branch").forEach(b -> branches.add(b.get("branch_id").asString()));
+        assertThat(branches).containsExactly(hq.toString());
+        for (JsonNode v : item.get("variants")) {
+            if (v.get("id").asString().equals(small.toString())) {
+                assertThat(v.get("stock_on_hand").asString()).isEqualTo("4.000");
+                assertThat(v.get("stock_branches").asInt()).isEqualTo(1);
+            }
+        }
+    }
+
     @Test
     void frRet52AReturnGoesBackToTheVariantThatWasSold() {
         capability("returns", true);

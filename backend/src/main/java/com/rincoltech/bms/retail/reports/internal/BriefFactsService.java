@@ -154,7 +154,8 @@ class BriefFactsService implements RetailBriefFacts {
             int[] counts = dashboard.counts(stockFilter);
             facts.add(d.count("stock.out", "Items out of stock", Polarity.HIGHER_IS_WORSE, counts[0], null));
             facts.add(d.count("stock.low", "Items low on stock", Polarity.HIGHER_IS_WORSE, counts[1], null));
-            List<SalesAnalysisRepository.Stocked> slow = analysis.slowMovers(stockFilter, y.minusDays(29), y, 1);
+            // Sold over the full scope, a closed shop too; the repository counts stock in open shops only.
+            List<SalesAnalysisRepository.Stocked> slow = analysis.slowMovers(view.stockFilter(), y.minusDays(29), y, 1);
             long slowCount = slow.isEmpty() ? 0 : slow.get(0).total();
             facts.add(d.count(
                     "stock.slow_items",

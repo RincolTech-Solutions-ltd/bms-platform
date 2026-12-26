@@ -10,6 +10,10 @@ import { router as appRouter } from '../../../app/router';
 import { ALL_BRANCHES } from '../../../auth/branch';
 import { StaffContext } from '../context';
 import { ProfitPage, ValuationPage } from './profit';
+import { EvaluationCards } from './evaluation';
+import { useReportBranchName } from './ui';
+import { exportsClient } from '../../../app/ui/ExportButton';
+import type { Evaluation } from '../../../api/retail-analytics';
 
 // Issue #1582: a closed shop (ADR-041) is in Daily profit over all shops, and in Stock value when Show closed shops is ticked
 // (ADR-041 amendment of 2026-12-26), but /me leaves it out of me.branches. Its name comes from the answer itself, and a row the
@@ -114,6 +118,53 @@ describe('a shop outside me.branches (issue #1582)', () => {
     await waitFor(() => expect(within(byBranch).getAllByRole('row')).toHaveLength(3));
     const names = within(byBranch).getAllByRole('row').slice(1).map((r) => r.querySelector('td')?.textContent ?? '');
     expect(names[1]).toBe('Old Market Shop (OMS) (closed)');
+  });
+
+  it('Stock value exports what is on screen: include_closed only while Show closed shops is ticked (review of #1583)', async () => {
+    const openLine = { branch_id: open?.id, branch_name: open?.name, branch_code: open?.code, closed: false, ...totals };
+    vi.spyOn(retail, 'valuation').mockResolvedValue({ as_of: today, currency: 'UGX', ...totals, categories: [], rows: [], branches: [openLine], closed_branches: 1 } as never);
+    const run = { id: 'run-1', export_key: 'retail.export.valuation', format: 'xlsx', status: 'queued', file_name: 'Stock value.xlsx' };
+    const create = vi.spyOn(exportsClient, 'create').mockResolvedValue(run as never);
+    vi.spyOn(exportsClient, 'get').mockResolvedValue(run as never);
+    show(<ValuationPage />);
+    const exportOnce = async () => {
+      fireEvent.click(await screen.findByRole('button', { name: 'Export' }));
+      fireEvent.click(await screen.findByRole('button', { name: /Excel/ }));
+    };
+    await exportOnce();
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    expect(create.mock.calls[0]?.[2]).not.toHaveProperty('include_closed', 'true');
+    cleanup();
+    create.mockClear();
+    show(<ValuationPage />);
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Show closed shops/ }));
+    await exportOnce();
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    expect(create.mock.calls[0]?.[2]).toEqual(expect.objectContaining({ include_closed: 'true' }));
+  });
+
+  it('What my stock is worth names a closed shop card and says which shops the stock counts (review of #1583)', () => {
+    const figures = { period: { sales_minor: 400, profit_minor: 100 }, today: { sales_minor: 0, profit_minor: 0 }, stock: { at_cost_minor: 0, at_price_minor: 0, expected_profit_minor: 0 }, run_rate: {} };
+    const data = {
+      from: today, to: today, currency: 'UGX',
+      total: figures,
+      branches: [
+        { branch_id: open?.id, branch_name: open?.name, branch_code: open?.code, closed: false, ...figures },
+        { branch_id: closed, branch_name: 'Old Market Shop', branch_code: 'OMS', closed: true, ...figures },
+      ],
+      covers: { count: 2, of: 2, every: true, open_only: false, branch_closed: false },
+      stock_covers: { count: 1, of: 1, every: true, open_only: true, branch_closed: false },
+    } as unknown as Evaluation;
+    function Cards() {
+      const nameOf = useReportBranchName(data.branches);
+      return <EvaluationCards data={data} nameOf={nameOf} scoped={false} />;
+    }
+    show(<Cards />);
+    const titles = screen.getAllByTestId('ev-card').map((c) => c.querySelector('h2')?.textContent ?? '');
+    expect(titles[1]).toBe('Old Market Shop (OMS) (closed)');
+    expect(titles.every((t) => t.trim() !== '')).toBe(true);
+    const together = screen.getAllByTestId('ev-card')[2] as HTMLElement;
+    expect(within(together).getByText('All open shops')).toBeTruthy();
   });
 
   it('Stock value offers no Show closed shops when no closed shop holds stock', async () => {

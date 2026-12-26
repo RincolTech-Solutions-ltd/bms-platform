@@ -10,7 +10,7 @@ import { qtyWords } from './units-state';
 import { StockMinimumEditor } from './stock-minimum';
 import { SlowMoversSection } from './slow-movers';
 import { DamageShareSection } from './damage-share';
-import { Gate, Problem, money, useBranchName, useBranchView, useIsPhone } from './ui';
+import { Gate, Problem, money, useBranchView, useIsPhone, useReportBranchName } from './ui';
 import { Hint } from '../../../app/ui/Hint';
 import { ListFilter } from '../../../app/ui/ListHeader';
 import { ReportToolsSlot } from '../../../app/ui/PeriodPicker';
@@ -231,7 +231,8 @@ export function StockHealthView({ data, nameOf, range = {}, days, chosen }: { da
 
 export function StockHealthPage() {
   const { all, branchId } = useBranchView();
-  const nameOf = useBranchName();
+  // Issue #1582: a closed shop's shrinkage stays, so a shop outside me.branches is at worst "Another shop", never blank.
+  const nameOf = useReportBranchName(undefined);
   const phone = useIsPhone();
   const days = useReportDays('health', 'Last 30 days');
   const { from, to } = days;

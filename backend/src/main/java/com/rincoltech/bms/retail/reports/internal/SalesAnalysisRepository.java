@@ -294,7 +294,18 @@ class SalesAnalysisRepository {
     record Stocked(
             UUID productId, String code, String description, String unit, BigDecimal qty, long sellMinor, int total) {}
 
-    /** Items with stock on hand and no completed sale from {@code since} to {@code today} in the reported branches. */
+    /**
+     * The stock of an open branch only (ADR-041 amendment, issue #1582): a closed branch's stock is in no stock list, while
+     * what it sold still counts as sold, so an item sold only there is neither slow nor unsold.
+     */
+    private static final String OPEN_BRANCH =
+            " AND EXISTS (SELECT 1 FROM branches br WHERE br.tenant_id = b.tenant_id AND br.id = b.branch_id"
+                    + " AND br.status = 'active')";
+
+    /**
+     * Items with stock on hand in an open reported branch and no completed sale from {@code since} to {@code today} in any
+     * reported branch, a closed one too.
+     */
     List<Stocked> slowMovers(List<UUID> branchIds, LocalDate since, LocalDate today, int limit) {
         if (branchIds != null && branchIds.isEmpty()) {
             return List.of();
@@ -309,7 +320,7 @@ class SalesAnalysisRepository {
                         + "  FROM retail_stock_balances b"
                         + "  JOIN retail_products p ON p.tenant_id = b.tenant_id AND p.id = b.product_id"
                         + "  JOIN retail_units u ON u.tenant_id = p.tenant_id AND u.id = p.unit_id"
-                        + " WHERE b.qty > 0 AND p.active" + stockBranch
+                        + " WHERE b.qty > 0 AND p.active" + stockBranch + OPEN_BRANCH
                         + "   AND NOT EXISTS (SELECT 1 FROM sold WHERE sold.product_id = p.id)"
                         + " GROUP BY p.id, p.code, p.description, u.name, p.sell_minor"
                         + " ORDER BY sum(b.qty) * p.sell_minor DESC, p.code, p.id LIMIT :limit")
@@ -318,14 +329,17 @@ class SalesAnalysisRepository {
                 .list();
     }
 
-    /** Active items with no completed sale in the window, with their stock on hand in the reported branches. */
+    /**
+     * Active items with no completed sale in the window in any reported branch, a closed one too, with their stock on hand in
+     * the open reported branches.
+     */
     List<Stocked> noSales(List<UUID> branchIds, LocalDate from, LocalDate to, int limit) {
         if (branchIds != null && branchIds.isEmpty()) {
             return List.of();
         }
         Map<String, Object> params = params(branchIds, from, to);
         params.put("limit", limit);
-        String stockBranch = branchIds == null ? "" : " WHERE branch_id IN (:branchIds)";
+        String stockBranch = " b WHERE " + (branchIds == null ? "true" : "b.branch_id IN (:branchIds)") + OPEN_BRANCH;
         return jdbc.sql("WITH sold AS (SELECT DISTINCT l.product_id" + GROSS_LINES + WHERE + branchClause(branchIds)
                         + ")"
                         + " SELECT p.id, p.code, p.description, u.name AS unit, coalesce(st.qty, 0) AS qty, p.sell_minor,"

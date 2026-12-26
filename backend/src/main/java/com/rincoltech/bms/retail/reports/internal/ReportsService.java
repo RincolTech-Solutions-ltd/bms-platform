@@ -113,7 +113,7 @@ class ReportsService {
     /**
      * FR-RET-09 for the branches {@code filter} (null for every branch), as {@code sight} lets its reader see it. A closed branch
      * is left out unless {@code includeClosed} (ADR-041 amendment of 2026-12-26, issue #1582): its stock stays recorded on it,
-     * and {@code closed_branches} says how many in scope hold stock or an inventory balance and were left out.
+     * and {@code closed_branches} says how many in scope hold stock and were left out.
      */
     @Transactional(readOnly = true)
     Valuation valuationOf(
@@ -188,7 +188,11 @@ class ReportsService {
                         && sight.costIn().test(e.getKey()))
                 .map(Map.Entry::getKey)
                 .sorted()
-                .forEach(b -> (counted == null || counted.contains(b) ? reported : leftOut).add(b));
+                // Review of #1583: closed_branches counts closed shops with stock left out, as the screen says; a
+                // closed
+                // shop with only an inventory balance is not one.
+                .filter(b -> counted == null || counted.contains(b))
+                .forEach(reported::add);
         // Issue #1582: each branch is named here, so a closed branch (ADR-041) shown with include_closed is not a blank
         // row.
         List<BranchTotal> branches = new ArrayList<>();

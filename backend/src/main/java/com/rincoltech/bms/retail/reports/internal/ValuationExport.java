@@ -46,6 +46,12 @@ class ValuationExport implements ScreenExport {
     static final String KEY = "retail.export.valuation";
     static final String STOCK_READ = "retail.stock.read";
 
+    /**
+     * The Show closed shops box of the screen (ADR-041 amendment, issue #1582): {@code true} puts a closed shop's stock in the
+     * file as the screen shows it. Kept in the run's parameters only when true, so the two files are never taken for one.
+     */
+    static final String INCLUDE_CLOSED = "include_closed";
+
     /** The most item rows in the file; the rest are said in a note (review of #1309). */
     static final int ROWS = 5_000;
 
@@ -95,7 +101,15 @@ class ValuationExport implements ScreenExport {
 
     @Override
     public List<Param> params() {
-        return ScreenExports.common(List.of(), false, List.of());
+        return ScreenExports.common(
+                List.of(),
+                false,
+                List.of(new Param(
+                        INCLUDE_CLOSED,
+                        "enum",
+                        false,
+                        "true when Show closed shops is ticked: a closed shop's stock is in the file; absent, it is left out.",
+                        List.of("true", "false"))));
     }
 
     @Override
@@ -105,14 +119,26 @@ class ValuationExport implements ScreenExport {
         List<UUID> filter = principal.branchFilter(STOCK_READ, asked.isEmpty() ? null : asked);
         LocalDate today = clock.today(tenant.profile().timezone());
         Map<UUID, String> names = SalesAnalysisExport.within(shops.visible(STOCK_READ, asked), filter);
+        boolean includeClosed =
+                "true".equals(ReportParams.choice(params, INCLUDE_CLOSED, List.of("true", "false"), "false"));
+        List<UUID> closed = shops.closedOf(STOCK_READ, names);
         Map<String, Object> normal = new LinkedHashMap<>();
         if (!asked.isEmpty()) {
             normal.put(
                     ScreenExports.BRANCHES, asked.stream().map(UUID::toString).toList());
         }
-        ScreenExports.stamp(normal, ScreenExports.shopWords(List.copyOf(names.values()), asked.isEmpty()), null, today);
+        if (includeClosed) {
+            normal.put(INCLUDE_CLOSED, "true");
+        }
+        String words = ScreenExports.shopWords(List.copyOf(names.values()), asked.isEmpty());
+        // ADR-041 amendment (issue #1582): a file of every shop that leaves a closed one out says so, as the screen
+        // does.
+        if (!includeClosed && asked.isEmpty() && !closed.isEmpty()) {
+            words = "All open shops";
+        }
+        ScreenExports.stamp(normal, words, null, today);
         Map<String, Object> scope = new LinkedHashMap<>();
-        ReportShops.freeze(scope, filter, names, shops.closedOf(STOCK_READ, names));
+        ReportShops.freeze(scope, filter, names, closed);
         // ADR-055: what the caller may see, frozen with the rest of the scope; the job has no principal. Cost is frozen
         // for the shops the file covers that the caller may read profit in (review of #1318): an unseen shop must not
         // blank the totals, and narrowing profit read in a shop outside the file must not refuse it (review of #1320).
@@ -179,7 +205,12 @@ class ValuationExport implements ScreenExport {
         ValuationSight sight = new ValuationSight(
                 costIn, sellPrice, Boolean.TRUE.equals(run.scope().get("profit_read")));
         // The stock now, as the screen reads it, dated the business day frozen at the request (the job reads no clock).
-        Valuation report = service.valuationOf(ReportShops.branches(run), null, run.asOf(), sight, false);
+        Valuation report = service.valuationOf(
+                ReportShops.branches(run),
+                null,
+                run.asOf(),
+                sight,
+                "true".equals(run.params().get(INCLUDE_CLOSED)));
         Map<UUID, String> names = ReportShops.shops(run);
         boolean anyCost = names.keySet().stream().anyMatch(costIn);
         Set<UUID> withFigures = new HashSet<>();

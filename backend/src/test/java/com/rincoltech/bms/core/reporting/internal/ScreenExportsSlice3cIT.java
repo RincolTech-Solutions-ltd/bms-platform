@@ -135,6 +135,34 @@ class ScreenExportsSlice3cIT extends ScreenExportsItSupport {
     // ---- stock value
     // -------------------------------------------------------------------------------------------------
 
+    /**
+     * Review of #1583, point 4 (ADR-041 amendment, issue #1582): the second shop closes holding its 6,800 at cost. The
+     * default file is the screen's default, the head office's 6,800, and says All open shops; with include_closed, as when
+     * Show closed shops is ticked, it holds both, 13,600, and says All shops.
+     */
+    @Test
+    void stockValueFollowsShowClosedShopsAndSaysWhenAClosedShopIsLeftOut() throws Exception {
+        Biz b = biz();
+        String key = "retail.export.valuation";
+        String full = perms(STOCK_READ, PROFIT);
+        TestDatabase.owner()
+                .sql("UPDATE branches SET status = 'inactive', closed_at = now() WHERE id = ?")
+                .params(b.t().secondBranch())
+                .update();
+
+        XlsxReader open = workbook(b.t(), UUID.randomUUID(), full, key, Map.of());
+        assertThat(text(open, false) + text(open, true)).contains("All open shops");
+        XlsxReader.Sheet openItems = ScreenExportsSlice2IT.sheet(open, "Stock value by item");
+        assertThat(ScreenExportsSlice2IT.totalRow(openItems, "At buying price (UGX)"))
+                .isEqualByComparingTo("6800");
+
+        XlsxReader all = workbook(b.t(), UUID.randomUUID(), full, key, Map.of("include_closed", "true"));
+        assertThat(text(all, false) + text(all, true)).doesNotContain("All open shops");
+        XlsxReader.Sheet allItems = ScreenExportsSlice2IT.sheet(all, "Stock value by item");
+        assertThat(ScreenExportsSlice2IT.totalRow(allItems, "At buying price (UGX)"))
+                .isEqualByComparingTo("13600");
+    }
+
     @Test
     void stockValueShowsCostOnlyWhereItMayBeSeenAndSaysWhenTheItemsAreCut() throws Exception {
         Biz b = biz();

@@ -90,6 +90,16 @@ final class EvaluationApi {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     record Branch(
             UUID branchId,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = ReportsApi.BRANCH_NAME)
+            String branchName,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = ReportsApi.BRANCH_CODE)
+            String branchCode,
+
+            @Schema(description = "True for a closed shop (ADR-041), here for its sales; its stock is not counted")
+            boolean closed,
+
             Period period,
 
             // What was sold today, the business's date, from the sale line snapshots (issue #1248).
@@ -127,5 +137,12 @@ final class EvaluationApi {
             Total total,
             List<Branch> branches,
 
-            @JsonInclude(JsonInclude.Include.NON_NULL) FiguresCover covers) {}
+            @JsonInclude(JsonInclude.Include.NON_NULL) FiguresCover covers,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Schema(
+                    description =
+                            "What the stock figures cover (ADR-041 amendment, issue #1582): the open shops of the scope, since a"
+                                    + " closed shop's stock is left out while its sales stay in covers")
+            FiguresCover stockCovers) {}
 }
