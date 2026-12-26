@@ -126,7 +126,7 @@ afterEach(() => {
 describe('a buyer\'s credit limit and terms', () => {
   it('a limit a colleague lowered stands when only the terms are changed here', async () => {
     kept = { customer_id: 'b1', name: 'Test Buyer 01', credit_limit_minor: 500000, terms_days: 30, balance_minor: 0, version: 4 };
-    shell(<AccountScreen customerId="b1" me={me as never} branch={null} />);
+    shell(<AccountScreen customerId="b1" me={me as never} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Change the limit and terms' }));
     type(/^Payment terms in days/, '14');
     await colleague({ credit_limit_minor: 100000 });
@@ -143,7 +143,7 @@ describe('a buyer\'s credit limit and terms', () => {
 
   const open = async () => {
     kept = { customer_id: 'b1', name: 'Test Buyer 01', credit_limit_minor: 500000, terms_days: 30, balance_minor: 0, version: 4 };
-    shell(<AccountScreen customerId="b1" me={me as never} branch={null} />);
+    shell(<AccountScreen customerId="b1" me={me as never} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Change the limit and terms' }));
   };
 

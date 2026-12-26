@@ -3,8 +3,9 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AccountPayment, CustomerAccount, OpenSale } from '../../../api/retail';
-import { AccountSummary, PaymentPanel, ReceiptList, blankPayment } from './account';
+import { AccountSummary, ReceiptList } from './account';
 import { buildPaymentRequest, settledPayment, type PaymentForm } from './account-state';
+import { PaymentPanel, blankPayment } from './customer-payment';
 
 /** A button that may be pressed: not disabled, and not a primary button whose form is still not ready (issue #526). */
 const ready = (b: unknown) => !(b as HTMLButtonElement).disabled && (b as HTMLElement).getAttribute('data-not-ready') !== 'true';
@@ -27,7 +28,7 @@ function Panel({ onSubmit }: { onSubmit: (form: PaymentForm) => void }) {
 }
 
 const type = (label: RegExp | string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
-const saveButton = () => screen.getByRole('button', { name: 'Save payment' }) as HTMLButtonElement;
+const saveButton = () => screen.getByRole('button', { name: /^Save payment/ }) as HTMLButtonElement;
 
 function CountedPanel({ open: sales, paidOn, onSubmit }: { open: OpenSale[]; paidOn: string; onSubmit: (form: PaymentForm) => void }) {
   const [form, setForm] = useState({ ...blankPayment('b1', '2026-04-01'), paidOn });

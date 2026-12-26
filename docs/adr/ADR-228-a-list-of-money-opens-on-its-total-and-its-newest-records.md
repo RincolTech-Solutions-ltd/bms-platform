@@ -4,6 +4,7 @@
 
 Issue #1509, part of #1501, and part of what #1403 asked for. Amends ADR-140, ADR-155 and ADR-168 (which view a list opens on) for All
 sales, Credit sales and Past purchases. Their levels, and every rule about them, stand.
+Amended by ADR-232 (issue #1510): Record payment is on the customer opened in Credit sales too, so taking money is not a tap more.
 
 ## Context
 

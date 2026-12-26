@@ -442,6 +442,16 @@ describe('the tabs and their pages, read from /me (issue #539)', () => {
     expect(currentTab(tabs, '/staff/retail/banking')).toBe('money');
   });
 
+  // Issue #1510: the pages of what customers owe are one job, so each of them lights Money, whichever the person came through.
+  it('lights the same tab on every page of what customers owe', () => {
+    const on = (me: Me) => ({ ...me, module_capabilities: { retail: ['customer_accounts'] } }) as Me;
+    for (const me of [admin, seller, on(admin), on(seller)]) {
+      const tabs = staffTabs(me, { sells: true });
+      const pages = ['credit-sales', 'credit-sales/pay/c1', 'catalogue/buyers', 'credit-control', 'credit-collector', 'accounts', 'accounts/c1', 'customer-ageing'];
+      expect(pages.map((p) => [p, currentTab(tabs, `/staff/retail/${p}`)])).toEqual(pages.map((p) => [p, 'money']));
+    }
+  });
+
   it('lists only the money pages the session may use, the capability ones only while switched on', () => {
     expect(moneyLinks(admin).map((l) => l.to)).not.toContain('/staff/retail/accounts');
     // Customer accounts has its one home under Wholesale (issue #1412), also while it is switched on.
