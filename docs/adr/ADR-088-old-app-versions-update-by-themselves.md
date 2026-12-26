@@ -215,11 +215,12 @@ commit time as well.
      1, 23, 39, 61, 76, 95 and 100% of the files against 14, 30, 47, 63, 79, 95 and 100% of the bytes. The two tell the same story, except that files
      say less at the start, and bytes would need a change to the worker, which decides whether a phone can update at all.
    - **Honest at the ends.** Rounded down, 99% at most until every file and the page are there, then "Opening the new version". It never goes
-     back: should less be saved than was said (an even newer build, a cleared storage), there is no number until it is past that. With
+     back: should less be saved than was said (an even newer build, also one that begins once everything was saved, or a cleared storage), there is no number until it is past that. With
      nothing saved yet, no new worker, or a storage that cannot be read, the bar moves without a number.
    - **Words for each trouble.** Ten seconds with nothing new saved: "Slow internet. Keep the app open, it goes on from here." The browser says there
      is no network: "No internet. The update goes on when the internet is back." It could not finish: "The app could not finish updating" and one
-     button, Try again, which goes on with what is saved. A page still there 15 seconds after it was asked to load again counts as that.
+     button, Try again, which goes on with what is saved. When the phone is full it says that instead of "Check your internet", and only when it is
+     known: after a failure, with no worker saving, the page tries to keep 1 MB for a moment and the browser refuses it as over its quota. A page still there 15 seconds after it was asked to load again counts as that.
    - **Looking never holds the update.** Only the screen looks, with a limit on each look; a look that fails says nothing. `loadFreshApp` waits for no look.
    - **What changed in the wait,** each because the words above would not be true without it. (a) The 45 s limit starts over as long as the
      screen saw more files saved during it: a reload at that moment cut off a download that was getting there. While the new worker is still
@@ -231,6 +232,8 @@ commit time as well.
      screen never loads the page again while a new worker was found and is not in charge, also when its install failed: the wait can now be
      longer than the minute between two reloads, so the old app, refused again, would have started over by itself. It offers Try again. When a
      worker takes over did not change.
+   - **Heard and reachable.** A screen reader hears "Updating the app" at the start, then each quarter and each change of state. A sheet the
+     browser draws over everything (`showModal`) is closed when the screen comes, or its button could not be tapped.
    - **No flash.** The icon and the title stand where the cover has them, and `loadFreshApp` marks the next page as covered (`coverStays`), so the
      old page, the reload and the new page look like one.
 

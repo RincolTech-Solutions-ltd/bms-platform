@@ -1,6 +1,6 @@
-import { useEffect, useId, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { SLOW_AFTER, useUpdateProgress } from './update-progress';
+import { phoneIsFull, SLOW_AFTER, useUpdateProgress } from './update-progress';
 
 // The one screen of the app while it gets a new version (issue #1594, ADR-088 decision 9): the calm cover of #1519 with the bar and the
 // words under it, drawn by RouteError, ScreenNotSaved and AutoUpdateLayer alike. The icon and the title stand where the cover has them, so
@@ -13,10 +13,13 @@ export const SLOW_WORDS = 'Slow internet. Keep the app open, it goes on from her
 export const NO_INTERNET_WORDS = 'No internet. The update goes on when the internet is back.';
 export const FAILED_TITLE = 'The app could not finish updating';
 export const FAILED_WORDS = 'What is already saved stays on the phone. Check your internet, then try again.';
+export const FULL_WORDS = 'The phone is full. Delete some photos or apps, then try again. What is already saved stays on the phone.';
 export const TRY_AGAIN = 'Try again';
 
 /** `getting`: the new version is on its way. `offline`: it waits for the network. `failed`: it needs the person. */
 export type UpdatingState = 'getting' | 'offline' | 'failed';
+
+const BEGUN_MS = 300;
 
 const watchNetwork = (changed: () => void) => {
   window.addEventListener('online', changed);
@@ -36,15 +39,28 @@ export function UpdatingScreen({ state = 'getting', onTry }: { state?: UpdatingS
   const cutOff = useSyncExternalStore(watchNetwork, () => navigator.onLine === false);
   const offline = state === 'offline' || (state === 'getting' && cutOff && !whole);
   const slow = state === 'getting' && !offline && !whole && still >= SLOW_AFTER;
+  const [full, setFull] = useState(false);
   useEffect(() => {
-    if (failed) button.current?.focus();
+    if (!failed) return;
+    button.current?.focus();
+    let over = false;
+    void phoneIsFull().then((is) => !over && setFull(is));
+    return () => void (over = true);
   }, [failed]);
+  // A screen reader says what changes in a line that is there already, so the first words come a moment after the screen.
+  const [begun, setBegun] = useState(false);
+  useEffect(() => {
+    // The browser draws an open dialog over everything, this screen and its button included: it closes.
+    document.querySelectorAll('dialog').forEach((d) => d.open && d.close?.());
+    const timer = setTimeout(() => setBegun(true), BEGUN_MS);
+    return () => clearTimeout(timer);
+  }, []);
 
-  const note = failed ? FAILED_WORDS : offline ? NO_INTERNET_WORDS : slow ? SLOW_WORDS : null;
+  const note = failed ? (full ? FULL_WORDS : FAILED_WORDS) : offline ? NO_INTERNET_WORDS : slow ? SLOW_WORDS : null;
   const shareWords = whole ? OPENING_WORDS : share === null ? null : `${share}%`;
   // A screen reader hears each quarter, not every percent, and each change of what is going on.
   const quarter = share === null ? 0 : Math.floor(share / 25) * 25;
-  const spoken = note ?? (whole ? OPENING_WORDS : quarter > 0 ? `${quarter}% saved` : '');
+  const spoken = note ?? (whole ? OPENING_WORDS : quarter > 0 ? `${quarter}% saved` : begun ? UPDATING_WORDS : '');
   return createPortal(
     <div className="update-cover update-cover-on" role="alertdialog" aria-modal="true" aria-labelledby={title}>
       <img src="/icon.svg" alt="" width={72} height={72} />

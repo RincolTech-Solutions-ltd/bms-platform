@@ -55,7 +55,8 @@ export const NOTHING_YET: Progress = { share: null, top: 0, build: '', saved: 0,
  * said before (an even newer version, or a phone that cleared its storage), there is no number until it is past that again.
  */
 export function progressAfter(before: Progress, seen: SavedBuild | null): Progress {
-  if (!seen || before.whole) return before;
+  // Everything saved stays said, unless an even newer version has begun since.
+  if (!seen || (before.whole && seen.build === before.build)) return before;
   const moved = seen.whole || (seen.build === before.build ? seen.saved > before.saved : seen.saved > 0);
   const share = seen.whole ? 100 : Math.min(99, Math.floor((100 * seen.saved) / seen.needed));
   return {
@@ -66,6 +67,31 @@ export function progressAfter(before: Progress, seen: SavedBuild | null): Progre
     whole: seen.whole,
     still: moved ? 0 : before.still,
   };
+}
+
+/** What phoneIsFull tries to keep for a moment: as much as the biggest file of a build, so a phone that refuses it has no room for one. */
+const PROBE_BYTES = 1_000_000;
+const PROBE_CACHE = 'bms-room-probe';
+
+/**
+ * Whether this phone is known to have no room left, asked once an update has failed: it tries to keep a file and takes it away again. The
+ * browser's own figure of what is free is no use here, since it leaves out what the rest of the phone takes. Never asked while a new worker is
+ * still saving, whose room the try would take. Anything but the browser's word for a full storage counts as not known.
+ */
+export async function phoneIsFull(): Promise<boolean> {
+  try {
+    const regs = await navigator.serviceWorker.getRegistrations();
+    if (regs.some((r) => r.installing)) return false;
+    try {
+      const probe = await caches.open(PROBE_CACHE);
+      await probe.put('/room', new Response(new Uint8Array(PROBE_BYTES)));
+      return false;
+    } finally {
+      await caches.delete(PROBE_CACHE).catch(() => false);
+    }
+  } catch (e) {
+    return (e as { name?: string } | null)?.name === 'QuotaExceededError';
+  }
 }
 
 let advances = 0;

@@ -238,6 +238,62 @@ describe('the update screen', () => {
     expect(share()).toBe('70');
   });
 
+  it('a screen reader hears that the update began: in a line that was there, empty, before the words came', async () => {
+    render(<UpdatingScreen />);
+    const line = screen.getByRole('status');
+    expect(line.textContent).toBe('');
+    await pass(1);
+    expect(line.textContent).toBe('Updating the app');
+  });
+
+  it.each([
+    ['QuotaExceededError', null, 'The phone is full. Delete some photos or apps, then try again. What is already saved stays on the phone.'],
+    ['SecurityError', null, 'What is already saved stays on the phone. Check your internet, then try again.'],
+    ['', null, 'What is already saved stays on the phone. Check your internet, then try again.'],
+    ['QuotaExceededError', 'a worker still saving', 'What is already saved stays on the phone. Check your internet, then try again.'],
+  ])('failed, and the storage answers a try with "%s" (%s): the words that help', async (refusal, saving, words) => {
+    installing = saving ? newWorker(NEW) : null;
+    const put = vi.fn(async () => {
+      if (refusal) throw new DOMException('no', refusal);
+    });
+    const gone = vi.fn(async () => true);
+    vi.stubGlobal('caches', { open: async () => ({ put }), delete: gone });
+    render(<UpdatingScreen state="failed" />);
+    await pass(1);
+    expect(said()).toBe(words);
+    expect(put).toHaveBeenCalledTimes(saving ? 0 : 1);
+    expect(gone.mock.calls).toEqual(saving ? [] : [['bms-room-probe']]);
+  });
+
+  it('closes a sheet the browser would draw over it, so the button can be tapped', () => {
+    const sheet = document.createElement('dialog');
+    sheet.setAttribute('open', '');
+    sheet.close = vi.fn();
+    document.body.append(sheet);
+    render(<UpdatingScreen state="failed" />);
+    expect(sheet.close).toHaveBeenCalledTimes(1);
+    sheet.remove();
+  });
+
+  it('an even newer version that begins once everything was saved: no longer Opening, no number, and its files count as going on', async () => {
+    begin(NEW);
+    save(NEW, 10);
+    kept.get(`bms-assets-${NEW}`)!.set('/index.html', 'x');
+    render(<UpdatingScreen />);
+    await pass(2);
+    expect(bar().getAttribute('aria-valuetext')).toBe('Opening the new version');
+    installing = newWorker(CUT_SHORT);
+    begin(CUT_SHORT);
+    save(CUT_SHORT, 2);
+    await pass(2);
+    expect(share()).toBeNull();
+    expect(bar().getAttribute('aria-valuetext')).toBeNull();
+    const before = savedSoFar();
+    save(CUT_SHORT, 5);
+    await pass(2);
+    expect(savedSoFar()).toBe(before + 1);
+  });
+
   it('a screen reader hears each quarter and not every percent', async () => {
     begin(NEW);
     render(<UpdatingScreen />);
@@ -248,7 +304,7 @@ describe('the update screen', () => {
       const now = said() ?? '';
       if (now !== heard[heard.length - 1]) heard.push(now);
     }
-    expect(heard).toEqual(['', '25% saved', '50% saved', '75% saved']);
+    expect(heard).toEqual(['Updating the app', '25% saved', '50% saved', '75% saved']);
   });
 
   it('only more files of the same build count as going on, so what an earlier try had saved does not', async () => {
