@@ -70,6 +70,12 @@ export function restoreDraft<T>(name: string, draft: T, store: DraftStore | null
   return true;
 }
 
+/** The event a form hears when the key in `detail` is on the phone with another entry, so its own draft needs a new one. */
+const KEY_SPENT = 'retail-key-spent';
+export function spendKey(key: string): void {
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(KEY_SPENT, { detail: key }));
+}
+
 /** The form under `name` holds a draft with changes in this tab (kept beside the draft, whose shape stays as it was). */
 export function draftInProgress(name: string, store: DraftStore | null = tabStore()): boolean {
   try {
@@ -77,6 +83,15 @@ export function draftInProgress(name: string, store: DraftStore | null = tabStor
   } catch {
     return false;
   }
+}
+
+/**
+ * The draft after a change of the form: only what the person changed goes in. What the form filled in by itself (today, the shop in use,
+ * the whole balance) stays out, so it is worked out again each time and never sent as if it had been chosen.
+ */
+export function withChoices<D extends object, F extends D>(draft: D, shown: F, next: F): D {
+  const changed = (Object.keys(next) as (keyof F)[]).filter((k) => next[k] !== shown[k]);
+  return { ...draft, ...Object.fromEntries(changed.map((k) => [k, next[k]])) };
 }
 
 function markInProgress(store: DraftStore | null, name: string, busy: boolean): void {
@@ -175,6 +190,15 @@ export function usePersistedDraft<T>(
     window.addEventListener(DRAFT_RESTORED, hear);
     return () => window.removeEventListener(DRAFT_RESTORED, hear);
   }, [store, name, blank]);
+  // Another entry went on the phone under this key: what is typed here goes on under a new one.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const hear = (e: Event) => {
+      if ((e as CustomEvent<string>).detail === current.current.key) setSaved((s) => ({ key: newIdempotencyKey(), draft: s.draft }));
+    };
+    window.addEventListener(KEY_SPENT, hear);
+    return () => window.removeEventListener(KEY_SPENT, hear);
+  }, []);
   const latest = useRef(saved.draft);
   latest.current = saved.draft;
   // The draft as it was finished, so a change that leaves it as it was starts nothing new.

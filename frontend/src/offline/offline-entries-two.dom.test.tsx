@@ -48,6 +48,7 @@ const { Editing, PRICE_NOT_ON_PHONE, PRICE_WAITS, PriceForm } = await import('..
 const { REVERSE_OFFLINE_BEFORE } = await import('../areas/staff/retail/account');
 const { PaySaleAction } = await import('../areas/staff/retail/sale-actions');
 const { AccountScreen } = await import('../areas/staff/retail/account');
+const { CustomerPaymentScreen } = await import('../areas/staff/retail/customer-payment');
 const { StocktakePage, COUNT_OFFLINE_BEFORE } = await import('../areas/staff/retail/stocktake');
 const { OfflineProvider } = await import('./offline-context');
 const { testOffline } = await import('./test-kit');
@@ -65,6 +66,8 @@ afterEach(() => {
 
 function seed(name: string, key: string, draft: unknown) {
   sessionStorage.setItem(`retail-draft:${name}`, JSON.stringify({ key, draft }));
+  // The mark the app keeps beside a draft somebody changed.
+  sessionStorage.setItem(`retail-draft-busy:${name}`, '1');
 }
 
 /** A server that records each key once: a repeated key answers the same record. */
@@ -123,7 +126,7 @@ const FORMS = [
   {
     kind: 'sale-payment', path: '/api/v1/retail/sales/s1/payments', key: 'k-sale-payment', save: 'Save payment', dated: true,
     seed: () => seed(`sale-pay:${uid}:s1:part`, 'k-sale-payment', { amount: '1000', method: 'cash', paidOn: today }),
-    form: () => <PaySaleAction sale={sale} />,
+    form: () => <PaySaleAction sale={sale} read={{ data: undefined, dataUpdatedAt: 0 }} />,
     open: 'Record payment',
     fix: { to: '/staff/retail/sales/s1' },
   },
@@ -165,7 +168,7 @@ describe('the second slice of entries kept on the phone (issue #1055)', () => {
     const yesterday = daysBefore(today, 1);
     seed(`sale-pay:${uid}:s1:part`, 'k-chosen', { amount: '1000', method: 'cash', paidOn: yesterday });
     const offline = testOffline(admin, { online: false });
-    mount(<PaySaleAction sale={sale} />, offline);
+    mount(<PaySaleAction sale={sale} read={{ data: undefined, dataUpdatedAt: 0 }} />, offline);
     fireEvent.click(screen.getByRole('button', { name: 'Record payment' }));
     submit('Save payment');
     await screen.findByTestId('kept-on-phone');
@@ -230,19 +233,21 @@ describe('the second slice of entries kept on the phone (issue #1055)', () => {
     seed(`account-payment:${uid}:c1`, 'k-account', { branchId: branch, amount: '1000', method: 'cash', paidOn: today, manual: false, rows: [] });
     const api = server();
     const offline = testOffline(admin, { online: false, deps: { send: api.send } });
-    mount(<AccountScreen customerId="c1" me={admin} branch={branch} />, offline);
+    mount(<CustomerPaymentScreen customerId="c1" />, offline);
+    await screen.findByRole('button', { name: /^Save payment/ });
     expect(screen.getByTestId('offline-form-note').textContent).toContain('payment');
-    await screen.findByRole('button', { name: 'Save payment' });
-    // Before Reverse is pressed, it says the reversal is checked against the account when it is sent (ADR-152 decision 3).
-    expect((await screen.findByTestId('reverse-offline-before')).textContent).toBe(REVERSE_OFFLINE_BEFORE);
     submit('Save payment');
     await screen.findByTestId('kept-on-phone');
+    cleanup();
+    mount(<AccountScreen customerId="c1" me={admin} />, offline);
+    // Before Reverse is pressed, it says the reversal is checked against the account when it is sent (ADR-152 decision 3).
+    expect((await screen.findByTestId('reverse-offline-before')).textContent).toBe(REVERSE_OFFLINE_BEFORE);
     fireEvent.click(await screen.findByRole('button', { name: 'Reverse payment RC00000001' }));
     fireEvent.change(screen.getByLabelText(/Why is it reversed/), { target: { value: 'Test wrong buyer' } });
     fireEvent.click(screen.getByRole('button', { name: 'Reverse this payment' }));
     await waitFor(() => expect(offline?.engine.snapshot().items.length).toBe(2));
     expect(online).not.toHaveBeenCalled();
-    // Review of #1057: the reversal kept is not offered again, and the payment kept is said above the form.
+    // Review of #1057: the reversal kept is not offered again, and the payment kept is said on the account.
     expect((await screen.findByTestId('reversal-waiting')).textContent).toContain('Reversal saved on this phone');
     expect(screen.queryByRole('button', { name: 'Reverse payment RC00000001' })).toBeNull();
     expect(screen.getByTestId('payments-waiting').textContent).toContain('saved on this phone and not sent yet');
@@ -254,6 +259,7 @@ describe('the second slice of entries kept on the phone (issue #1055)', () => {
     expect(reversal?.entry?.path).toBe('/api/v1/retail/customers/c1/payments/r-1/reverse');
     expect(reversal?.entry?.body).toEqual({ reason: 'Test wrong buyer' });
     expect(reversal?.key).not.toBe(pay?.key);
+    expect(pay?.entry?.fix?.to).toBe('/staff/retail/credit-sales/pay/c1');
     offline?.connectivity.set(true);
     await act(async () => {
       await offline?.engine.syncNow();
@@ -311,7 +317,7 @@ describe('the second slice of entries kept on the phone (issue #1055)', () => {
   it('counts a sale payment kept on the phone off what the sale still owes there (review of #1057)', async () => {
     seed(`sale-pay:${uid}:s1:full`, 'k-full', { amount: '3000', method: 'cash', paidOn: today });
     const offline = testOffline(admin, { online: false });
-    mount(<PaySaleAction sale={sale} />, offline);
+    mount(<PaySaleAction sale={sale} read={{ data: undefined, dataUpdatedAt: 0 }} />, offline);
     fireEvent.click(screen.getByRole('button', { name: 'Mark as paid' }));
     submit('Mark as paid');
     await waitFor(() => expect(offline?.engine.snapshot().items.length).toBe(1));
@@ -324,7 +330,7 @@ describe('the second slice of entries kept on the phone (issue #1055)', () => {
     seed(`sale-pay:${uid}:s1:part`, 'k-refused', { amount: '1000', method: 'cash', paidOn: today });
     const api = server(() => ({ status: 422, body: { code: 'sale_not_payable', detail: 'Only a completed credit sale takes payments.' } }));
     const offline = testOffline(admin, { online: false, deps: { send: api.send } });
-    mount(<PaySaleAction sale={sale} />, offline);
+    mount(<PaySaleAction sale={sale} read={{ data: undefined, dataUpdatedAt: 0 }} />, offline);
     fireEvent.click(screen.getByRole('button', { name: 'Record payment' }));
     submit('Save payment');
     await screen.findByTestId('sale-payment-waiting');

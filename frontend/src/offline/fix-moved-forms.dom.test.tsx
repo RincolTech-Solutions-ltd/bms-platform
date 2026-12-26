@@ -44,6 +44,7 @@ describe('Fix of an entry kept before the forms moved (issue #1142)', () => {
   it('sends an advance and a repayment to their own pages, and leaves a current address alone', () => {
     expect(fixTarget({ to: '/staff/retail/advances', search: { show: 'new' } })).toEqual({ to: '/staff/retail/advances/new' });
     expect(fixTarget({ to: '/staff/retail/advances', search: { show: 'repay' } })).toEqual({ to: '/staff/retail/advances/repay' });
+    expect(fixTarget({ to: '/staff/retail/accounts/c1' })).toEqual({ to: '/staff/retail/credit-sales/pay/c1' });
     expect(fixTarget({ to: '/staff/retail/expenses/new' })).toEqual({ to: '/staff/retail/expenses/new' });
     expect(fixTarget({ to: '/staff/retail/restock', search: { again: 'r1' } })).toEqual({ to: '/staff/retail/restock', search: { again: 'r1' } });
   });

@@ -3,7 +3,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute, useNavigate, useSearch } from '@tanstack/react-router';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { RETAIL_CURRENCY, RetailError, retail, type Category, type Product, type QuickAdd, type QuickAddRequest, type Unit } from '../../../api/retail';
-import { IDEMPOTENCY_UNSURE_CODES } from '../../../api/retail-errors';
 import { branchLabel } from '../../../auth/branch';
 import { plural } from '../../../app/glossary';
 import { BusyButton } from '../../../app/ui/BusyButton';
@@ -16,7 +15,7 @@ import { parseMinor } from '../../../components/money';
 import { useOffline, useOnline } from '../../../offline/offline-context';
 import { NamingHints } from './naming-hints';
 import { isKept, keptWords } from '../../../offline/entries';
-import { KeptOnPhone, useEntrySave } from '../../../offline/keep-entry';
+import { KeptOnPhone, refusedForCertain, useEntrySave } from '../../../offline/keep-entry';
 import type { OutboxItem } from '../../../offline/outbox';
 import { useStaff } from '../context';
 import { CategoryPicker } from './category-picker';
@@ -132,15 +131,6 @@ export function writeLastGroup(userId: string, branchId: string, categoryId: str
 /** The fetch never reached the server: no status and no problem body. */
 function unreachable(error: unknown): boolean {
   return error instanceof TypeError || (error instanceof RetailError && error.status === 0);
-}
-
-/**
- * The server answered for certain that nothing was done: a 4xx refusal other than the key's own answers. A 5xx, a gateway timeout,
- * a lost answer, a key still being worked on or a key sent with another body may hide a request that went through.
- */
-export function refusedForCertain(error: unknown): boolean {
-  return error instanceof RetailError && error.status >= 400 && error.status < 500
-    && !IDEMPOTENCY_UNSURE_CODES.includes(error.code ?? '');
 }
 
 /** The answer was lost; `button` is the one that sends again, since Add is off while the name panel shows (issue #641). */
