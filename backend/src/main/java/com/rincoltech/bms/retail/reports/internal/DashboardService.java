@@ -162,6 +162,15 @@ class DashboardService {
 
     @Transactional(readOnly = true)
     Report dashboard(List<UUID> branchIds, String period, LocalDate from, LocalDate to) {
+        return dashboard(branchIds, period, from, to, false);
+    }
+
+    /**
+     * The dashboard; its stock value and counts leave closed branches out unless {@code includeClosed} (ADR-041 amendment of
+     * 2026-12-26, issue #1582). Sales and profit count every branch in scope, closed ones too.
+     */
+    @Transactional(readOnly = true)
+    Report dashboard(List<UUID> branchIds, String period, LocalDate from, LocalDate to, boolean includeClosed) {
         Principal principal = CurrentPrincipal.require();
         List<UUID> filter = AnalyticsSupport.everySellerFilter(principal, branchIds);
         LocalDate today = clock.today(tenant.profile().timezone());
@@ -222,7 +231,8 @@ class DashboardService {
         }
 
         boolean stockRead = principal.hasPermission(STOCK_READ);
-        List<UUID> stockFilter = principal.branchFilter(STOCK_READ, branchIds);
+        List<UUID> stockScope = principal.branchFilter(STOCK_READ, branchIds);
+        List<UUID> stockFilter = includeClosed ? stockScope : places.withoutClosed(stockScope);
         Map<UUID, Position> positions = new LinkedHashMap<>();
         if (stockRead) {
             repo.positions(stockFilter).forEach(p -> positions.put(p.branchId(), p));

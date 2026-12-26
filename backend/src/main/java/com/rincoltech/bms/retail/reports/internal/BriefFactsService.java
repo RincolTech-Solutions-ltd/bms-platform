@@ -1,5 +1,6 @@
 package com.rincoltech.bms.retail.reports.internal;
 
+import com.rincoltech.bms.core.tenancy.Branches;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
 import com.rincoltech.bms.kernel.Principal;
@@ -72,6 +73,7 @@ class BriefFactsService implements RetailBriefFacts {
     private final HomeRepository home;
     private final RetailCapabilities capabilities;
     private final CurrentTenant tenant;
+    private final Branches places;
 
     BriefFactsService(
             DashboardRepository dashboard,
@@ -80,7 +82,9 @@ class BriefFactsService implements RetailBriefFacts {
             ControlsRepository controls,
             HomeRepository home,
             RetailCapabilities capabilities,
-            CurrentTenant tenant) {
+            CurrentTenant tenant,
+            Branches places) {
+        this.places = places;
         this.dashboard = dashboard;
         this.credit = credit;
         this.analysis = analysis;
@@ -145,10 +149,12 @@ class BriefFactsService implements RetailBriefFacts {
             own(view, y, d, facts);
         }
         if (view.stock()) {
-            int[] counts = dashboard.counts(view.stockFilter());
+            // ADR-041 amendment (issue #1582): a closed branch's stock is in no stock count over all shops.
+            List<UUID> stockFilter = places.withoutClosed(view.stockFilter());
+            int[] counts = dashboard.counts(stockFilter);
             facts.add(d.count("stock.out", "Items out of stock", Polarity.HIGHER_IS_WORSE, counts[0], null));
             facts.add(d.count("stock.low", "Items low on stock", Polarity.HIGHER_IS_WORSE, counts[1], null));
-            List<SalesAnalysisRepository.Stocked> slow = analysis.slowMovers(view.stockFilter(), y.minusDays(29), y, 1);
+            List<SalesAnalysisRepository.Stocked> slow = analysis.slowMovers(stockFilter, y.minusDays(29), y, 1);
             long slowCount = slow.isEmpty() ? 0 : slow.get(0).total();
             facts.add(d.count(
                     "stock.slow_items",

@@ -4,6 +4,7 @@
 
 Proposed (2026-10-20, issue #329; not yet accepted by the product owner). Builds on ADR-017 and ADR-020. The migration is `V61`, the first free number after `V60`. Amended by ADR-089
 (`POST /branches` also takes `stocks_goods`, so a branch that keeps no goods is created as one).
+Amended 2026-12-26 (issue #1582): a closed branch is left out of every stock total by default; see the amendment at the end.
 
 ## Context
 
@@ -77,3 +78,43 @@ screen.
 - A closed branch's stock stays on its books until the owner moves it or writes it off before closing; the default stock
   total no longer includes it, while the valuation still does. The warning says so.
 - The migration adds three columns to `branches` (expand only). The real `V` number must be set at merge.
+
+## Amendment (2026-12-26, issue #1582): a closed branch is left out of stock totals by default
+
+**Why.** A client closed a shop long ago and threw its stock away without recording it. The stock stayed on that branch's books,
+and the valuation, the owner dashboard and the other totals over all shops kept counting it, so the owner's stock totals were wrong.
+The product owner decided on 26 Dec 2026 to change one point of the decision above.
+
+**What changes.** A closed branch (`inactive`) is left out of every stock total over all shops unless closed branches are asked
+for with `include_closed=true`:
+
+- `GET /retail/reports/valuation` leaves out a closed branch's branch line, its item rows and its part of every total, and says
+  how many closed branches in scope hold stock or an inventory balance and were left out (`closed_branches`). Stock value offers
+  Show closed shops, which asks with `include_closed=true` and shows those shops flagged "(closed)". This replaces "the
+  valuation keeps a closed branch that holds stock, flagged `closed`" in the decision above.
+- The owner dashboard's stock value and out of stock and low counts (`GET /retail/reports/dashboard`, which also takes
+  `include_closed`), the low stock count on the retail home, the owner's brief facts, the stock lists of Sales analysis, Stock
+  health's cover, reorder, dead stock and slow movers, What my stock is worth (business evaluation) and Item by shop's stock
+  columns, one item's page (`GET /retail/stock/items/{product_id}`, `include_closed`) and Stock by location
+  (`GET /retail/reports/stock-by-location`, `include_closed`). My stock in All shops already left closed branches out unless
+  asked (`/retail/stock/all-branches`, `/retail/stock/summary`).
+- The figures' `covers` say "All open shops" when a closed shop was left out (`Branches.withoutClosed`, then
+  `Branches.cover`, as issue #1401 has it).
+
+**What does not change.** Nothing is deleted, moved or written off: the closing stock stays recorded on the closed branch, and
+`include_closed=true` shows it. Its sales, profit, credit and history stay in every sales and profit report, and the stock-take
+differences of past days (Daily profit, Stock health's shrinkage) still count it. The Export of Stock value and the owner's data
+copy are unchanged in what they hold, except that the Export follows the default and leaves closed shops out.
+
+**Issue #1401, for stock totals only.** Issue #1401 made every total over all shops include closed branches and name their part.
+For stock totals that is undone: a closed branch is not counted unless asked for, and the `covers` line says so. For money totals
+(sales, profit, what buyers owe, what is owed to suppliers) issue #1401 stands.
+
+**Consequence, said plainly.** Closing stock left out of the totals is not shown as a loss anywhere. The inventory account still
+holds it, so the valuation of open shops no longer agrees with the inventory account over every branch, and the difference is the
+hidden closing stock. A real loss is recorded with a write-off (a damage or usage report, or a stock count, before or after
+closing), which posts it to profit; hiding a closed shop records nothing.
+
+**Better:** the owner's stock totals are what the open shops hold. **Worse:** stock forgotten on a closed shop no longer shows in
+the totals, so it can stay unnoticed; the "N closed shops with stock left out" line on Stock value and My stock is what tells them.
+

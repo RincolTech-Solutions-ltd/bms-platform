@@ -760,7 +760,8 @@ export interface RetailApi {
   /** Every product with its balance in each branch the caller may read (#144). */
   listStockAllBranches(q: { query?: string; categoryId?: string; negativeOnly?: boolean; level?: StockLevel; includeClosed?: boolean; includeInactive?: boolean; signal?: AbortSignal }): Promise<AllBranchesStock>;
   /** One branch, or every branch in the caller's scope when `branchId` is absent (#144). */
-  valuation(q: { branchId?: string; asOf?: string }): Promise<Valuation>;
+  /** Closed shops are left out unless includeClosed (ADR-041 amendment, issue #1582). */
+  valuation(q: { branchId?: string; asOf?: string; includeClosed?: boolean }): Promise<Valuation>;
   /** The branches in the caller's stock scope holding a quantity above zero of anything (#103). */
   stockedBranches(): Promise<string[]>;
   /** The branches in the caller's stock scope with their roles (ADR-033); 404 capability_not_enabled while branch_roles is off. */
@@ -1764,8 +1765,8 @@ const realRetail: RetailApi = {
     return unwrap(await api.POST('/api/v1/retail/quick-add', { params: { header: { 'Idempotency-Key': key } }, body }));
   },
 
-  async valuation({ branchId, asOf }) {
-    return unwrap(await api.GET('/api/v1/retail/reports/valuation', { params: { query: { branch_id: branchId ? [branchId] : undefined, as_of: asOf } } }));
+  async valuation({ branchId, asOf, includeClosed }) {
+    return unwrap(await api.GET('/api/v1/retail/reports/valuation', { params: { query: { branch_id: branchId ? [branchId] : undefined, as_of: asOf, include_closed: includeClosed || undefined } } }));
   },
 
   async stockedBranches() {

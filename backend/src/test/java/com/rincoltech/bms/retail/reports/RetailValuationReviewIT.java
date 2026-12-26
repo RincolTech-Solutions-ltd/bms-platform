@@ -127,42 +127,83 @@ class RetailValuationReviewIT extends IntegrationTest {
     }
 
     /**
-     * Issue #1582: a closed branch (ADR-041) that still holds stock and has sales stays in the valuation and the daily
-     * profit read over every branch, but /me leaves it out of the reader's branch list. Each of its rows carries its name and
-     * code, and the valuation flags it closed, so the screens never show a branch with no name.
+     * Issue #1582, ADR-041 amendment of 2026-12-26: a closed branch is left out of the stock totals unless asked for. The head
+     * office holds 5 bought at 100 (500 at cost, 1,000 at 200). Branch two bought 10 at 100, sold 2 and closed holding 8 (800
+     * at cost, 1,600 at price). By default the valuation and the dashboard count the head office alone, 500 and 1,000, and say
+     * one closed branch was left out; with include_closed both count 1,300 and 2,600 and branch two is named and flagged
+     * closed. Its sale stays in the daily profit and the dashboard's sales either way.
      */
     @Test
-    void aClosedBranchOutsideTheReadersListIsCountedAndNamed() {
+    void aClosedBranchIsLeftOutOfStockTotalsUnlessAskedFor() {
+        restock(c, t.headOffice(), "5", 100, today);
         restock(c, t.secondBranch(), "10", 100, today);
         assertThat(api.sell(t.secondBranch(), "cash", c, "2").getStatusCode()).isEqualTo(HttpStatus.CREATED);
         TestDatabase.owner()
-                .sql("UPDATE branches SET status = 'inactive' WHERE id = ?")
+                .sql("UPDATE branches SET status = 'inactive', closed_at = now() WHERE id = ?")
                 .params(t.secondBranch())
                 .update();
 
-        JsonNode all = valuation("");
-        JsonNode two = null;
-        for (JsonNode b : all.get("branches")) {
-            if (b.get("branch_id").asString().equals(t.secondBranch().toString())) {
-                two = b;
-            }
+        JsonNode plain = valuation("");
+        assertThat(branchOf(plain.get("branches"), t.secondBranch()))
+                .as("%s", plain)
+                .isNull();
+        for (JsonNode r : plain.get("rows")) {
+            assertThat(r.get("branch_id").asString()).isEqualTo(t.headOffice().toString());
         }
+        assertThat(plain.get("value_at_cost_minor").asLong()).isEqualTo(500);
+        assertThat(plain.get("expected_sales_minor").asLong()).isEqualTo(1_000);
+        assertThat(plain.get("closed_branches").asInt()).isEqualTo(1);
+        assertThat(plain.get("covers").get("open_only").asBoolean()).isTrue();
+
+        JsonNode all = valuation("?include_closed=true");
+        JsonNode two = branchOf(all.get("branches"), t.secondBranch());
         assertThat(two).as("%s", all).isNotNull();
         assertThat(two.get("branch_name").asString()).isEqualTo("Test Branch Two");
         assertThat(two.get("branch_code").asString()).isEqualTo("BR2");
         assertThat(two.get("closed").asBoolean()).isTrue();
+        assertThat(two.get("value_at_cost_minor").asLong()).isEqualTo(800);
+        assertThat(all.get("value_at_cost_minor").asLong()).isEqualTo(1_300);
+        assertThat(all.get("expected_sales_minor").asLong()).isEqualTo(2_600);
+        assertThat(all.get("closed_branches").asInt()).isZero();
+
+        // The owner dashboard: the same default for its stock value, and the sale still counted.
+        JsonNode dash = dashboard("");
+        assertThat(dash.get("stock").get("value_at_cost_minor").asLong()).isEqualTo(500);
+        assertThat(dash.get("stock").get("value_at_price_minor").asLong()).isEqualTo(1_000);
+        assertThat(dash.get("stock_covers").get("open_only").asBoolean()).isTrue();
+        assertThat(dash.get("today").get("sales_minor").asLong()).isEqualTo(400);
+        JsonNode shop = branchOf(dash.get("shops"), t.secondBranch());
+        assertThat(shop).as("its line stays for the sale").isNotNull();
+        assertThat(shop.has("stock_at_cost_minor")).isFalse();
+        JsonNode dashAll = dashboard("?include_closed=true");
+        assertThat(dashAll.get("stock").get("value_at_cost_minor").asLong()).isEqualTo(1_300);
+        assertThat(dashAll.get("stock").get("value_at_price_minor").asLong()).isEqualTo(2_600);
+        assertThat(branchOf(dashAll.get("shops"), t.secondBranch())
+                        .get("stock_at_cost_minor")
+                        .asLong())
+                .isEqualTo(800);
 
         ResponseEntity<JsonNode> profit = api.get("/reports/profit/daily?from=" + today + "&to=" + today, ADMIN);
         assertThat(profit.getStatusCode()).as("%s", profit.getBody()).isEqualTo(HttpStatus.OK);
-        JsonNode row = null;
-        for (JsonNode r : profit.getBody().get("rows")) {
-            if (r.get("branch_id").asString().equals(t.secondBranch().toString())) {
-                row = r;
-            }
-        }
+        JsonNode row = branchOf(profit.getBody().get("rows"), t.secondBranch());
         assertThat(row).as("%s", profit.getBody()).isNotNull();
         assertThat(row.get("branch_name").asString()).isEqualTo("Test Branch Two");
         assertThat(row.get("branch_code").asString()).isEqualTo("BR2");
+    }
+
+    static JsonNode branchOf(JsonNode lines, UUID branch) {
+        for (JsonNode b : lines) {
+            if (b.get("branch_id").asString().equals(branch.toString())) {
+                return b;
+            }
+        }
+        return null;
+    }
+
+    JsonNode dashboard(String query) {
+        ResponseEntity<JsonNode> r = api.get("/reports/dashboard" + query, ADMIN);
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.OK);
+        return r.getBody();
     }
 
     JsonNode valuation(String query) {

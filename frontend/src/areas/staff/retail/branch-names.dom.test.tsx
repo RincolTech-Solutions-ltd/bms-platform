@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { businessToday, retail } from '../../../api/retail';
@@ -11,9 +11,9 @@ import { ALL_BRANCHES } from '../../../auth/branch';
 import { StaffContext } from '../context';
 import { ProfitPage, ValuationPage } from './profit';
 
-// Issue #1582: a closed shop (ADR-041) is counted in Stock value and Daily profit over all shops, but /me leaves it out of
-// me.branches. Its name comes from the answer itself, and a row the answer does not name says Another shop, never nothing.
-// Every name and amount is invented.
+// Issue #1582: a closed shop (ADR-041) is in Daily profit over all shops, and in Stock value when Show closed shops is ticked
+// (ADR-041 amendment of 2026-12-26), but /me leaves it out of me.branches. Its name comes from the answer itself, and a row the
+// answer does not name says Another shop, never nothing. Every name and amount is invented.
 
 vi.setConfig({ testTimeout: 30_000 });
 const me = mockMe('admin');
@@ -87,5 +87,40 @@ describe('a shop outside me.branches (issue #1582)', () => {
     const byBranch = (await screen.findByRole('heading', { name: 'By branch' })).nextElementSibling as HTMLElement;
     const names = within(byBranch).getAllByRole('row').slice(1).map((r) => r.querySelector('td')?.textContent ?? '');
     expect(names).toEqual([expect.stringContaining(open?.name ?? 'missing'), 'Old Market Shop (OMS)', 'Another shop']);
+  });
+
+  it('Stock value leaves closed shops out until Show closed shops is ticked, then shows them flagged (closed)', async () => {
+    const asked: (boolean | undefined)[] = [];
+    vi.spyOn(retail, 'valuation').mockImplementation(async ({ includeClosed }) => {
+      asked.push(includeClosed);
+      const openLine = { branch_id: open?.id, branch_name: open?.name, branch_code: open?.code, closed: false, ...totals };
+      const closedLine = { branch_id: closed, branch_name: 'Old Market Shop', branch_code: 'OMS', closed: true, ...totals };
+      return {
+        as_of: today, currency: 'UGX', ...totals, categories: [], rows: [],
+        branches: includeClosed ? [openLine, closedLine] : [openLine],
+        closed_branches: includeClosed ? 0 : 1,
+      } as never;
+    });
+    show(<ValuationPage />);
+    const toggle = await screen.findByRole('checkbox', { name: /Show closed shops/ });
+    expect(asked).toEqual([false]);
+    expect((toggle as HTMLInputElement).checked).toBe(false);
+    expect(toggle.closest('label')?.textContent).toContain('1 closed shop with stock left out');
+    expect(screen.queryByText(/Old Market Shop/)).toBeNull();
+
+    fireEvent.click(toggle);
+    await waitFor(() => expect(asked).toContain(true));
+    const byBranch = (await screen.findByRole('heading', { name: 'By branch' })).nextElementSibling as HTMLElement;
+    await waitFor(() => expect(within(byBranch).getAllByRole('row')).toHaveLength(3));
+    const names = within(byBranch).getAllByRole('row').slice(1).map((r) => r.querySelector('td')?.textContent ?? '');
+    expect(names[1]).toBe('Old Market Shop (OMS) (closed)');
+  });
+
+  it('Stock value offers no Show closed shops when no closed shop holds stock', async () => {
+    const openLine = { branch_id: open?.id, branch_name: open?.name, branch_code: open?.code, closed: false, ...totals };
+    vi.spyOn(retail, 'valuation').mockResolvedValue({ as_of: today, currency: 'UGX', ...totals, categories: [], rows: [], branches: [openLine], closed_branches: 0 } as never);
+    show(<ValuationPage />);
+    await screen.findByRole('heading', { name: 'By branch' });
+    expect(screen.queryByRole('checkbox', { name: /Show closed shops/ })).toBeNull();
   });
 });

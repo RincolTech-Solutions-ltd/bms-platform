@@ -95,9 +95,13 @@ class LocationService {
     }
 
     @Transactional(readOnly = true)
-    LocationReport stockByLocation(String query, UUID categoryId, boolean negativeOnly, Integer limit, String cursor) {
+    LocationReport stockByLocation(
+            String query, UUID categoryId, boolean negativeOnly, Integer limit, String cursor, boolean includeClosed) {
         Principal principal = CurrentPrincipal.require();
-        List<Branch> visible = context.visible(READ, stockRepo.branchesHoldingBalance(context.inactiveInScope(READ)));
+        // ADR-041 amendment (issue #1582): a closed branch is a column only when asked for.
+        List<Branch> visible = context.visible(
+                READ,
+                includeClosed ? stockRepo.branchesHoldingBalance(context.inactiveInScope(READ)) : java.util.Set.of());
         Map<UUID, BranchRole> role = new LinkedHashMap<>();
         visible.forEach(b -> role.put(b.id(), roles.roleOf(b)));
         List<Branch> columns = ordered(visible, role);

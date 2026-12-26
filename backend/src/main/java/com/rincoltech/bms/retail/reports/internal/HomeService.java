@@ -109,7 +109,8 @@ class HomeService {
         }
 
         Integer lowStock = null;
-        List<UUID> stockFilter = principal.branchFilter(DashboardService.STOCK_READ, branchIds);
+        // ADR-041 amendment (issue #1582): a closed branch's stock is in no stock count over all shops.
+        List<UUID> stockFilter = places.withoutClosed(principal.branchFilter(DashboardService.STOCK_READ, branchIds));
         if (principal.hasPermission(DashboardService.STOCK_READ) && (stockFilter == null || !stockFilter.isEmpty())) {
             lowStock = dashboard.counts(stockFilter)[1];
         }
