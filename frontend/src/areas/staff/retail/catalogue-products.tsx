@@ -48,7 +48,7 @@ import { ListChips, ListFilter, ListHeader, type ListChip } from '../../../app/u
 import { ReportToolsSlot } from '../../../app/ui/PeriodPicker';
 import { Segmented } from '../../../app/ui/Segmented';
 import { allOf, placesWord } from '../covers-words';
-import { DELETED_NOT_KEPT, ItemOnPhone, PhoneListNote, ROWS_AT_A_TIME, findOnPhone, saidNo, usePhoneCopy, useSavedItem, useSlow } from './phone-items';
+import { DELETED_NOT_KEPT, ItemOnPhone, PhoneListNote, ROWS_AT_A_TIME, findOnPhone, saidNo, useKeepWhileChanging, usePhoneCopy, useSavedItem, useSlow } from './phone-items';
 import { ListPending, ShopNow, toTop, useTopOnSearch } from './phone-list';
 import { ScreenToast } from './toast';
 import { Gate, ItemPageLink, Problem, money, useBranchView, useIsPhone, useProfitAccess, useToast, reloadIfStale } from './ui';
@@ -818,13 +818,17 @@ export function Editing({ id, mode, onSaved, onCancel, onOpen }: { id: string; m
   const kept = useOffline()?.catalogue;
   // Only an item whose copy carries its version (review of #1057): a change sent with a guessed one would always be refused.
   const copy = !online && mode === 'price' ? Object.values(kept?.products ?? {}).flat().find((p) => p.id === id && typeof p.version === 'number') : undefined;
-  const shown = product.data ?? copy;
+  // A price form opened on it stays while the server's item is on its way or cannot be read, so nothing typed is lost as the internet returns.
+  const openedOn = useRef(copy);
+  if (copy) openedOn.current = copy;
+  const shown = product.data ?? copy ?? (mode === 'price' && openedOn.current?.id === id ? openedOn.current : undefined);
+  const onPhone = useKeepWhileChanging(id, saved, !shown && saved !== null && (saved.added || (mode === 'edit' && !saidNo(product.error) && (!online || slow || product.isError))));
   useCrumbTail(shown?.description ?? saved?.product.description, onCancel);
   // Issue #1472: the quantity, the name and the price are one tap from here; the form under it is the rest of the item, and starts again
   // from the item as the sheet left it.
   const [round, setRound] = useState(0);
   const change = mode === 'edit' && <p className="cluster"><ChangeItem main productId={id} name="this item" branchId={branchId} label="Change quantity, name or price" onSaved={() => void product.refetch().then(() => setRound((n) => n + 1))} /> <span className="hint">What is saved there starts this form again, so save what you typed below first.</span></p>;
-  if (!shown && saved && (saved.added || (mode === 'edit' && !saidNo(product.error) && (!online || slow || product.isError)))) return <ItemOnPhone saved={saved} branchId={branchId} />;
+  if (onPhone.shown) return <ItemOnPhone saved={onPhone.shown} branchId={branchId} onChanging={onPhone.onChanging} />;
   if (!shown && product.isPending && online) return <>{change}<p className="loading">Loading</p></>;
   if (!shown && !online) return <p role="status" className="alert alert-warning" data-testid="item-offline-before">{mode === 'price' ? PRICE_NOT_ON_PHONE : CHANGE_ITEM_OFFLINE}</p>;
   if (!shown) return <Problem error={product.error} />;

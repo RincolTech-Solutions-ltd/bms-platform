@@ -23,6 +23,7 @@ const listCatalogue = vi.fn();
 const listCategories = vi.fn();
 const listUnits = vi.fn();
 const getProduct = vi.fn();
+const editPrices = vi.fn();
 const never = () => new Promise(() => undefined);
 
 vi.mock('../../../api/retail', async (original) => {
@@ -35,6 +36,8 @@ vi.mock('../../../api/retail', async (original) => {
       listCategories: () => listCategories(),
       listUnits: () => listUnits(),
       getProduct: (id: string) => getProduct(id),
+      editPrices: (...sent: unknown[]) => editPrices(...sent),
+      priceHistory: () => Promise.resolve([]),
       listStock: () => Promise.resolve([]),
       findByBarcode: () => new Promise(() => undefined),
     },
@@ -116,6 +119,7 @@ beforeEach(() => {
   listUnits.mockResolvedValue([{ id: 'u1', name: 'roll', active: true, version: 1 }, { id: 'u2', name: 'piece', active: true, version: 1 }]);
   getProduct.mockImplementation(never);
   itemStock.mockImplementation(never);
+  editPrices.mockImplementation(async (_id: string, _version: number, body: { sell_minor: number }) => ({ ...bulb('7.000'), ...body, version: 3 }));
   vi.stubGlobal('matchMedia', (media: string) => ({ matches: media === '(max-width: 719px)', media, addEventListener: () => undefined, removeEventListener: () => undefined }));
   vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
 });
@@ -125,7 +129,7 @@ afterEach(() => {
   onlineManager.setOnline(true);
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
-  for (const f of [listCatalogue, listCategories, listUnits, getProduct, itemStock]) f.mockReset();
+  for (const f of [listCatalogue, listCategories, listUnits, getProduct, editPrices, itemStock]) f.mockReset();
 });
 
 const withCategories = (client: QueryClient) => client.setQueryData(['retail', 'catalogue', 'categories'], CATEGORIES);
@@ -271,6 +275,81 @@ describe('Items with no internet', () => {
     show({ copy });
     expect(await screen.findByText(NOT_HERE)).toBeTruthy();
     expect(screen.queryByText(/No items found/)).toBeNull();
+  });
+});
+
+const noReasons = { ...admin, require_change_reasons: false } as Me;
+type Shown = ReturnType<typeof show>;
+const backOnline = ({ offline }: Shown) => act(async () => { offline?.connectivity.set(true); onlineManager.setOnline(true); });
+/** A read that answers when the test says so, and at once from then on. */
+function later(read: typeof getProduct) {
+  const waiting: ((item: unknown) => void)[] = [];
+  read.mockImplementation(() => new Promise((resolve) => { waiting.push(resolve); }));
+  return async (item: unknown) => {
+    expect(waiting.length).toBeGreaterThan(0);
+    read.mockResolvedValue(item);
+    await act(async () => waiting.forEach((resolve) => resolve(item)));
+  };
+}
+const priceBox = () => screen.getByLabelText(/^Selling price/) as HTMLInputElement;
+/** The item's price sheet, opened with no internet, with a new price typed and not saved. */
+async function typePrice() {
+  fireEvent.click(within(await screen.findByTestId('item-on-phone')).getByRole('button', { name: /^Change the price/ }));
+  await screen.findByRole('dialog', { name: 'Change the price' });
+  fireEvent.change(priceBox(), { target: { value: '6500' } });
+}
+const savePrice = () => fireEvent.submit(priceBox().closest('form') as HTMLFormElement);
+
+describe('a price typed with no internet, when the internet comes back', () => {
+  it('stays on Items as the server\'s item arrives, is saved online, and then the server\'s item shows', async () => {
+    const answer = later(getProduct);
+    const shown = show({ me: noReasons });
+    await note();
+    type('bulb');
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    fireEvent.click(screen.getByRole('button', { name: /Test bulb/ }));
+    await typePrice();
+    await backOnline(shown);
+    expect(priceBox().value).toBe('6,500');
+    // The server's own item is in, and still nothing typed is taken away.
+    await answer({ ...bulb('7.000'), description: 'Test bulb from the server' });
+    expect(shown.client.getQueryData(['retail', 'product', 'b1'])).toBeTruthy();
+    expect(priceBox().value).toBe('6,500');
+    savePrice();
+    await waitFor(() => expect(editPrices).toHaveBeenCalledWith('b1', 2, { sell_minor: 6500, reason: '' }, expect.any(String)));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.queryByTestId('item-on-phone')).toBeNull();
+    expect(await screen.findByDisplayValue('Test bulb from the server')).toBeTruthy();
+  });
+
+  it('stays on the item\'s own page until its sheet is closed', async () => {
+    opened = 'b1';
+    const answer = later(itemStock);
+    const shown = show({ page: <ItemPage />, path: '/staff/retail/items/b1' });
+    await typePrice();
+    await backOnline(shown);
+    expect(priceBox().value).toBe('6,500');
+    await answer({ product_id: 'b1', description: 'Test bulb', unit: 'piece', total_qty: '3.000', shops: [] });
+    expect(shown.client.getQueryData(['retail', 'item-stock', 'b1'])).toBeTruthy();
+    expect(priceBox().value).toBe('6,500');
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByTestId('item-on-phone')).toBeNull());
+    expect(await screen.findByText('Every movement, newest first')).toBeTruthy();
+  });
+
+  it('stays in the price form of a laptop while the server\'s item is on its way', async () => {
+    vi.stubGlobal('matchMedia', (media: string) => ({ matches: false, media, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    const shown = show({ me: noReasons });
+    await note();
+    type('bulb');
+    fireEvent.click(await screen.findByRole('button', { name: 'Change the price of Test bulb' }));
+    const box = () => screen.getByLabelText(/^New selling price/) as HTMLInputElement;
+    await waitFor(() => expect(box()).toBeTruthy());
+    fireEvent.change(box(), { target: { value: '6500' } });
+    await backOnline(shown);
+    expect(box().value).toBe('6,500');
+    fireEvent.submit(box().closest('form') as HTMLFormElement);
+    await waitFor(() => expect(editPrices).toHaveBeenCalledWith('b1', 2, { sell_minor: 6500, reason: '' }, expect.any(String)));
   });
 });
 

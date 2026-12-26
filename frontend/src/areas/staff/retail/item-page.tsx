@@ -15,7 +15,7 @@ import { useOnline } from '../../../offline/offline-context';
 import { useStaff } from '../context';
 import { ChangeItem } from './change-item';
 import { canUse } from './permissions';
-import { ItemOnPhone, useSavedItem } from './phone-items';
+import { ItemOnPhone, useKeepWhileChanging, useSavedItem } from './phone-items';
 import { BranchLink } from './screen-link';
 import { milliOf, showDate } from './maths';
 import { StockTag, stockWord, useIsOut, type StockWord } from './stock-rows';
@@ -229,15 +229,16 @@ export function ItemPage() {
     queryFn: ({ signal }) => itemPageApi.item(productId, signal),
     enabled: canUse(me, 'stock') && saved?.added !== true,
   });
+  const onPhone = useKeepWhileChanging(productId, saved, item.isPending && (!online || saved?.added === true));
   useCrumbLabel(item.data?.description);
   return (
     <Gate screen="stock" title={item.data?.description ?? 'Item'}>
-      {item.isPending && (online && !saved?.added ? <SkeletonList label="Loading the item" />
-        : saved ? <ItemOnPhone saved={saved} branchId={branchId} />
+      {onPhone.shown ? <ItemOnPhone saved={onPhone.shown} branchId={branchId} onChanging={onPhone.onChanging} />
+        : item.isPending && (online ? <SkeletonList label="Loading the item" />
           : <p className="empty-state" role="status">This item is not on this phone yet. It shows when you are online.</p>)}
       <Problem error={item.error} />
       {/* Keyed on the shop: this page stays mounted when `?branch=` or the shop at the top changes, and the shop is chosen on mount. */}
-      {item.data && <ItemPageView key={branch ?? ''} item={item.data} productId={productId} branch={branch} readAt={item.dataUpdatedAt} />}
+      {item.data && !onPhone.shown && <ItemPageView key={branch ?? ''} item={item.data} productId={productId} branch={branch} readAt={item.dataUpdatedAt} />}
     </Gate>
   );
 }

@@ -119,12 +119,24 @@ export function useSavedItem(id: string, branchId: string | null): SavedItem | n
   }, [read, withNew, id, branchId, me]);
 }
 
+/**
+ * The item a page shows from the phone, or null. An item whose price is being changed stays, whatever comes meanwhile (the internet, the
+ * server's own item, a newer copy without it), until its sheet is closed: what was typed there is only in that sheet.
+ */
+export function useKeepWhileChanging(id: string, saved: SavedItem | null, wanted: boolean): { shown: SavedItem | null; onChanging: (open: boolean) => void } {
+  const [held, setHeld] = useState<{ id: string; saved: SavedItem } | null>(null);
+  const changing = held?.id === id ? (saved ?? held.saved) : null;
+  const shown = changing ?? (wanted ? saved : null);
+  return { shown, onChanging: (open) => setHeld(open && shown ? { id, saved: shown } : null) };
+}
+
 /** One item read from the phone while the server's own cannot be had: what it is, what it sells for and how many there were. */
-export function ItemOnPhone({ saved: { product: p, added, shops, at }, branchId }: { saved: SavedItem; branchId: string | null }) {
+export function ItemOnPhone({ saved: { product: p, added, shops, at }, branchId, onChanging }: { saved: SavedItem; branchId: string | null; /** The price sheet was opened or closed. */ onChanging: (open: boolean) => void }) {
   const { me } = useStaff();
   const online = useOnline();
   const profit = useProfitAccess();
-  // The price is the one thing changed offline (ADR-152), on a copy that carries its version.
+  const [changing, setChanging] = useState(false);
+  // The price is the one thing changed offline (ADR-152), on a copy that carries its version. A sheet that is open stays when the internet is back.
   const mayPrice = !online && !added && typeof p.version === 'number' && holds(me, 'retail.price.edit');
   return (
     <section aria-label={p.description} data-testid="item-on-phone">
@@ -133,7 +145,7 @@ export function ItemOnPhone({ saved: { product: p, added, shops, at }, branchId 
       {p.sell_minor !== undefined && <p>Sells at <strong><Amounts>{money(p.sell_minor)}</Amounts></strong>{profit && p.cost_minor !== undefined && <>, last paid <Amounts>{money(p.cost_minor)}</Amounts></>}</p>}
       {shops.map((s) => <p key={s.id}>In stock at {s.name}: <strong className="num">{qtyWords(s.qty, p.unit)}</strong></p>)}
       {!added && <p className="hint">Saved on this phone at {asOfWords(at, Math.max(Date.now(), at))}.</p>}
-      {mayPrice && <p><ChangeItem main productId={p.id ?? ''} name={p.description ?? 'this item'} branchId={branchId} label="Change the price" /></p>}
+      {(mayPrice || changing) && <p><ChangeItem main productId={p.id ?? ''} name={p.description ?? 'this item'} branchId={branchId} label="Change the price" onOpen={(open) => { setChanging(open); onChanging(open); }} /></p>}
       <p className="hint">{added ? NEW_NOT_SENT : REST_NEEDS_NET}</p>
     </section>
   );
