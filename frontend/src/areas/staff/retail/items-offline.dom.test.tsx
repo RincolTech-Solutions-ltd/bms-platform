@@ -87,7 +87,7 @@ function show({ online = false, copy = COPY, branch = one, me = admin, path = '/
 }
 
 const rows = () => within(screen.getByRole('list', { name: 'Items' })).getAllByRole('button').map((b) => b.textContent ?? '');
-const chips = () => within(screen.getByRole('group', { name: 'Filters' })).getAllByRole('button').map((b) => `${b.getAttribute('aria-pressed') === 'true' ? '+' : ''}${b.textContent}`);
+const chips = () => within(screen.getByRole('group', { name: 'Filters', hidden: true })).getAllByRole('button', { hidden: true }).map((b) => `${b.getAttribute('aria-pressed') === 'true' ? '+' : ''}${b.textContent}`);
 const tapChip = (name: RegExp) => fireEvent.click(within(screen.getByRole('group', { name: 'Filters' })).getByRole('button', { name }));
 const type = (text: string) => fireEvent.change(screen.getByRole('searchbox'), { target: { value: text } });
 const choose = async (name: string) => {
