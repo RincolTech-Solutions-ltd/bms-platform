@@ -60,6 +60,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  window.history.replaceState(null, '', '/');
 });
 
 const open = (path: string, component: RouteComponent | undefined, first: string, more: Partial<Parameters<typeof openRecord>[3]> = {}) => openRecord(path, component, first, { me, branch, ...more });
@@ -180,6 +181,28 @@ describe('a payment to one supplier', () => {
     expect((await amount()).value).toBe('');
     await go(to('b'));
     await waitFor(() => expect(chosen()).toBe('b'));
+    expect((await amount()).value).toBe('45,000');
+  });
+
+  it('added in the form is chosen with what was typed, also once its sheet has closed', async () => {
+    const added = { id: 'c', name: 'Test Supplier 03', active: true };
+    vi.spyOn(retail, 'createSupplier').mockImplementation(async () => {
+      vi.spyOn(retail, 'listSuppliers').mockResolvedValue([...suppliers, added] as never);
+      return added as never;
+    });
+    const { router } = await page({ browser: true, straight: true });
+    await waitFor(() => expect(chosen()).toBe('a'));
+    fireEvent.change(await amount(), { target: { value: '45000' } });
+    const field = screen.getByLabelText(/^Supplier/) as HTMLSelectElement;
+    fireEvent.change(field, { target: { value: [...field.options].find((o) => o.text.includes('Add a supplier'))!.value } });
+    fireEvent.change(await screen.findByLabelText(/^Name of the new supplier/), { target: { value: added.name } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add supplier' }));
+    await waitFor(() => expect(chosen()).toBe('c'));
+    // The step of the sheet goes off the history after it closes: the address must still name the new one.
+    await act(async () => { await new Promise((r) => setTimeout(r, 100)); });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(router.state.location.href).toBe(at.replace('RECORD', 'c'));
+    expect(chosen()).toBe('c');
     expect((await amount()).value).toBe('45,000');
   });
 

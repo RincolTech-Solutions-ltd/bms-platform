@@ -72,7 +72,7 @@ describe('Buy stock asks for the supplier last (issue #1045)', () => {
     fireEvent.change(document.getElementById(`q-0-${branch}`) as HTMLInputElement, { target: { value: '3' } });
     await suppliersRead();
     const search = screen.getAllByRole('combobox', { name: /Find an item/ })[0] ?? null;
-    const items = screen.getByRole('heading', { name: 'Items' });
+    const items = screen.getByRole('heading', { name: /^Items/ });
     const line = document.querySelector('.line-card');
     const paid = screen.getByRole('radiogroup', { name: /How is it paid/ });
     const total = screen.getByTestId('restock-total');

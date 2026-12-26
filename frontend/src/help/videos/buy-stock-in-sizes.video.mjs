@@ -26,7 +26,7 @@ export default {
     },
     {
       caption: 'Find the first size',
-      say: 'Each size and colour is a line of its own. Tap Find an item, type the name and the size, and tap the colour. Here, T-shirt, M, black.',
+      say: 'Each size and colour is a line of its own. Tap the search box, type the name and the size, and tap the colour. Here, T-shirt, M, black.',
       async run(d) {
         await d.tap(picker(d.page));
         await d.type(search(d.page), 't-shirt m', { clear: false });

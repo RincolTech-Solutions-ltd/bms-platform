@@ -81,7 +81,7 @@ back to what opened it.
     action is in the `ActionBar` at the bottom, full width when alone, taking the width that is left beside another button; these rules hold in the app's phone layout, under 720px, which holds the
     phone of issue #825 (up to 600px). On a laptop (from 1024px) a button is as wide as its label, never wider than
     `--button-max` (320px; a main button with an amount on it 30rem), the main action at least `--button-min-wide` (160px) and at the right edge of the page in its bar, a secondary
-    action right under it (Clear this purchase) under it at the right, any other block button at its start, still 48px tall
+    action right under it at the right (Clear on the forms of rule 66 is the last folded row instead), any other block button at its start, still 48px tall
     for a touch laptop (issue #825). The gap rules hold under 720px and the width rules from 1024px; at every width a button
     is at least 48px wide, the shop chart ranges and a search's Clear are 48px, and the buttons of a bar or sheet keep the
     order below (the primary last), so between 720 and 1023px those change while the sizes of the laptop do not. The ActionBar and a sheet's buttons stand
@@ -744,6 +744,10 @@ back to what opened it.
     or the saved item, never from a sum made in the browser. A price that is not known is said in words with a way to ask again, never
     drawn as another price, and the total with it is left out. A choice from a list the shop makes itself is a `PickOne`: up to three in
     sight, more in a sheet. The total of a form with a stuck save button is on that button, once; a live line says it to a screen reader.
+    Buy stock, Move stock and Usage follow it (issue #1508, ADR-233): class `sale-form`, `LinesTitle` over the lines, one `.line-cards` card
+    with a `LineHead` on each line (`areas/staff/retail/entry-lines.tsx`), and `FoldedRows` with Clear last. Every item search says the price
+    and what the branch holds, and never a stock the person may not see: a blind counter reads the price alone. How an item is packed is
+    asked before its price, its stock and the payment, and the question names boxes, cartons and rolls.
 
 ## One page frame (issue #1505)
 
@@ -768,6 +772,8 @@ back to what opened it.
 
 ## One page for each record (issue #1563)
 
-72. A page of one record is drawn anew for another record (ADR-239). The router does it for an id in the path, so a page needs no `key` for it.
-    A form that opens on a record named in the query is listed in `RECORD_IN_QUERY` (`app/record-pages.ts`), and a kept draft has the record in
-    its name. `record-pages.dom.test.tsx` holds it.
+72. A form opened on one record is never open over another (ADR-239). An id in the path: the router draws the page anew, so it needs no `key`. A
+    record in the query (`?supplier=`): add its name to `RECORD_IN_QUERY`. A record opened in place over a list (`useAddressRecord`, or one kept
+    in the page's state): give what is drawn for it `key={id}`. A form with a kept draft has the record in the draft's name; when the record can
+    be chosen in the form itself, use `useRecordAddress` and `handTo`, so the typed work and its key go along. `record-pages.dom.test.tsx` fails
+    on a name read from the query that nobody declared.

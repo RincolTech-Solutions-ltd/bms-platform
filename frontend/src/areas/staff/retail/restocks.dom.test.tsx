@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Product, Purchase } from '../../../api/retail';
@@ -152,8 +152,8 @@ describe('the unit hint on Buy stock (issue #1080)', () => {
 
   it('draws no hint on a line bought by a box the item has', async () => {
     screenOf(withUnits, <RestockForm initial={draft(packed(true))} />);
-    expect(await screen.findByLabelText('Bought by')).toBeTruthy();
-    expect((screen.getByLabelText('Bought by') as HTMLSelectElement).value).toBe('u-box');
+    const units = within(await screen.findByRole('radiogroup', { name: /^Bought by, / }));
+    expect(units.getByRole('radio', { checked: true }).textContent).toMatch(/^By the box/);
     expect(screen.queryByTestId('unit-hint')).toBeNull();
   });
 });

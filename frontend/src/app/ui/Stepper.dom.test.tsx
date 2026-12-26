@@ -82,9 +82,11 @@ describe('Stepper', () => {
     expect(field().value).toBe('12');
   });
 
-  it('steps without drift, counts an empty or unreadable value as min, and keeps within the bounds', () => {
+  it('steps without drift, takes an empty or unreadable value as nothing, and keeps within the bounds', () => {
     expect(stepped('0.2', 0.1, 0)).toBe('0.3');
-    expect(stepped('', 1, 1)).toBe('2');
+    expect(stepped('', 1, 1)).toBe('1');
+    expect(stepped('', 1, 0)).toBe('1');
+    expect(stepped('', 1, 2)).toBe('2');
     expect(stepped('abc', -1, 1)).toBe('1');
     expect(stepped('1.5', -1, 1)).toBe('1');
     expect(stepped('8', 5, 0, 10)).toBe('10');

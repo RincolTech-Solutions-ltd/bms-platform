@@ -28,7 +28,11 @@ import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { useIsPhone } from '../../../components/side-menu';
 import { WORDS, howManyInEach, useFromNowOn } from '../../../app/glossary';
 import { NewItemHere, type AddedItem } from './new-item-here';
-import { RowChevron } from '../../../app/ui/ListRow';
+import { ListRow, RowChevron } from '../../../app/ui/ListRow';
+import { FoldedRow, FoldedRows } from '../../../app/ui/FoldedRow';
+import { Segmented } from '../../../app/ui/Segmented';
+import { EmptyState } from '../../../components/states';
+import { LineHead, LinesTitle } from './entry-lines';
 import { Stepper } from '../../../app/ui/Stepper';
 import { entryWarnings, type EntryWarning } from './entry-checks-state';
 import { useEntryChecks, useEntryNorms } from './entry-checks';
@@ -102,6 +106,12 @@ export function restockLineProblem(l: RestockLine): string | null {
     return `A quantity does not convert exactly to ${l.product.unit ? unitWords(l.product.unit) : 'items'}. Change it.`;
   }
   return null;
+}
+
+/** Issue #1508: what one of the unit last cost ("Last paid UGX 3,000"), under it in Bought by; nothing for whoever may not read buying prices. */
+function lastPaid(p: Product, factor?: string): string | undefined {
+  if (p.cost_minor === undefined) return undefined;
+  return `Last paid ${money(factor === undefined ? p.cost_minor : packPriceMinor(p.cost_minor, factor))}`;
 }
 
 export function restockTotal(lines: RestockLine[]): number {
@@ -338,6 +348,7 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
   // Issue #819: the optional receipt photo goes after the delivery is saved and said, never holding the form, and never with one
   // kept on the phone; it is cleared on every save, so it never goes with the next delivery.
   const [receipt, setReceipt] = useState<File | null>(null);
+  const [photoRefused, setPhotoRefused] = useState(false);
   // Issue #1045: Save was pressed, so a missing supplier says so under its field; never before, as the items come first.
   const [tried, setTried] = useState(false);
   // Issue #1203: a line's problem ("Enter a quantity for at least one branch.") shows once the person has typed in that line
@@ -439,6 +450,8 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
     const fresh = { ...lineOf(product, qty), ...(cost ? { cost } : {}), ...(sell !== undefined ? { sell } : {}) };
     land(product, scanInto(current.current, product, undefined, (l) => (here && milli ? { ...l, qtyByBranch: { ...l.qtyByBranch, [here]: plusOne(l.qtyByBranch[here], milli) } } : l), () => fresh));
   };
+  // Issue #1508: the search says what this branch holds, as on Sell, for whoever reads stock there; the server refuses it to anyone else.
+  const stockAt = here && holdsAt(me, 'retail.stock.read', here) ? here : undefined;
   const hereBranch = branches.find((b) => b.id === here);
   // Issue #967: each item's stock per branch the person may read, from the one-product read, so each quantity says what the
   // branch holds now and after this purchase. Offline, or when that read fails, the quantity last saved on this phone stands in, always with
@@ -494,6 +507,7 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
   const dateLater = phone && !again && !oldDay;
   return (
     <form
+      className="sale-form"
       onSubmit={(e) => { e.preventDefault(); if (!blocked && !save.isPending && !editOffline) entry.check(); }}
       // Issue #1045: a press of Save, or Enter in a field of this form (never of the add sheet over it), shows what is missing.
       onClickCapture={(e) => { if (e.target instanceof Element && e.target.closest('[data-restock-save]')) setTried(true); }}
@@ -511,15 +525,16 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
       )}
 
       <div data-tour="restock-search">
-      <ProductPicker id="restock-search" scanBar="restock-scan" showStock={false} onAdd={add} newItems={replaces === undefined && !fromEdit} />
+      <ProductPicker id="restock-search" scanBar="restock-scan" branchId={stockAt} live showPrice showStock={stockAt !== undefined} warnStock={stockAt !== undefined} onAdd={add} newItems={replaces === undefined && !fromEdit} />
       </div>
       <ScreenToast.Provider value={show}>
         <NewItemHere id="restock-new" askCost keepsOffline={replaces === undefined && !fromEdit} qtyLabel={hereBranch ? `Quantity bought (${branchLabel(hereBranch)})` : undefined} onAdded={addNew} />
       </ScreenToast.Provider>
-      <ScanBar id="restock-scan" inSearch onFound={scanAdd} autoFocus toasts />
+      <ScanBar id="restock-scan" inSearch live onFound={scanAdd} autoFocus toasts />
 
-      <h2>Items</h2>
-      {lines.length === 0 && <p className="empty-state">No items yet. Type an item above and tap it in the list, or scan it.</p>}
+      <LinesTitle count={lines.length} on="on the purchase" />
+      {lines.length === 0 && <EmptyState title="No items yet.">Search or scan to add.</EmptyState>}
+      {lines.length > 0 && <div className="line-cards">
       {lines.map((l, i) => {
         const newSell = parseMinor(l.sell, RETAIL_CURRENCY);
         const enteredCost = parseMinor(l.cost, RETAIL_CURRENCY);
@@ -542,15 +557,21 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
             onBlur={(e) => { if (typedLines.current.has(lineKey) && !(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) leaveLine(lineKey); }}
           >
             {flashOf(String(i))}
-            <strong>{l.product.description}</strong>
+            <LineHead product={l.product} onRemove={() => removeLine(i)} />
             {packs.length > 0 && (
-              <div>
-                <label htmlFor={`unit-${i}`}>Bought by</label>
-                {/* empty: drawn only when the item has packs; its own unit is always there. */}
-                <select id={`unit-${i}`} value={pack?.unit_id ?? ''} onChange={(e) => patchWhole(i, withUnit(l, e.target.value))}>
-                  <option value="">{unitWord(l.product.unit)}</option>
-                  {packs.map((k) => <option key={k.unit_id} value={k.unit_id}>{unitWord(k.unit)} ({quantityIn(k.factor ?? '', l.product.unit ?? '')})</option>)}
-                </select>
+              // Issue #1508: the unit is chosen as on Sell, each with the last buying price of one where the person reads it.
+              <div id={`unit-${i}`} tabIndex={-1}>
+                <Segmented
+                  label={`Bought by, ${l.product.description ?? ''}`}
+                  tour="restock-unit"
+                  equal
+                  value={pack?.unit_id ?? ''}
+                  onChange={(unitId) => { typedLines.current.add(lineKey); patchWhole(i, withUnit(l, unitId)); }}
+                  options={[
+                    { value: '', label: `By the ${unitWord(l.product.unit)}`, note: lastPaid(l.product) },
+                    ...packs.map((k) => ({ value: k.unit_id ?? '', label: `By the ${unitWord(k.unit)} (${quantityIn(k.factor ?? '', l.product.unit ?? '')})`, note: lastPaid(l.product, k.factor) })),
+                  ]}
+                />
               </div>
             )}
             {unitsOn && chosenUnitHint(l.product, l.unitId) && <p className="hint" data-testid="unit-hint">{chosenUnitHint(l.product, l.unitId)}</p>}
@@ -583,8 +604,8 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
                 hint={canPrice ? undefined : 'Only the owner changes selling prices.'}
                 control={(props) => <MoneyAmountInput {...props} value={l.sell} onChange={(v) => patch(i, { sell: v })} disabled={!canPrice} />} />
             </div>
-            <fieldset>
-              <legend>Quantity bought per branch ({unitWords(pack?.unit ?? l.product.unit)})</legend>
+            <fieldset className="line-shops">
+              <legend className="field-label">Quantity bought per branch ({unitWords(pack?.unit ?? l.product.unit)})</legend>
               {branches.map((b, nth) => {
                 const id = b.id ?? '';
                 // Issue #967: the stock there now and after this purchase, only where the person reads stock; the amount for the
@@ -630,10 +651,10 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
               <Amounts>{canProfit && newCost !== null && l.product.cost_minor !== undefined && newCost !== l.product.cost_minor ? ` Last paid will change from ${money(l.product.cost_minor)} to ${money(newCost)}.` : ''}</Amounts>
             </p>
             {flagged && <p className="rt-flag" id={`line-problem-${i}`} data-testid={`line-problem-${i}`}>{problems[i]}</p>}
-            <button type="button" className="btn-ghost" onClick={() => removeLine(i)} aria-label={`Remove ${l.product.description}`}>Remove</button>
           </div>
         );
       })}
+      </div>}
       {/* Issue #1048: the next item is added right here; the cursor lands in the new line's quantity for the branch in use, or,
           with none chosen at the top or that box not drawn, the first quantity box the line has. */}
       <AddItemBelow picker="restock-search" lines={lines.map((l) => l.product.id ?? '')} focus={(i) => {
@@ -649,13 +670,24 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
         {method === 'credit' && <p className="hint">The supplier is owed this. Pay them later from Money, {WORDS.whatIOweSuppliers}.</p>}
       </div>
 
-      {/* Issue #821: who reads profit at every branch on the form sees what the delivery should sell for; anyone else, the total cost as before. */}
+      {/* Issue #821: who reads profit at every branch on the form sees what the delivery should sell for; anyone else hears the
+          total cost, which the button shows (issue #1508). */}
       {worthShown ? (
-        <div className="rt-total rt-total-figures" aria-live="polite" data-testid="restock-total"><DeliveryWorth paid={restockTotal(lines)} worth={lines.length ? restockWorth(lines) : undefined} label="This delivery" percent /></div>
+        <div className={lines.length > 0 ? undefined : 'visually-hidden'}>
+          <div className="rt-total rt-total-figures" aria-live="polite" data-testid="restock-total"><DeliveryWorth paid={restockTotal(lines)} worth={lines.length ? restockWorth(lines) : undefined} label="This delivery" percent /></div>
+        </div>
       ) : (
-        <p className="rt-total" aria-live="polite" data-testid="restock-total">Total cost <Money minor={restockTotal(lines)} /></p>
+        <p className="visually-hidden" aria-live="polite" data-testid="restock-total">Total cost <Money minor={restockTotal(lines)} /></p>
       )}
-      <ReceiptPhotoChoice id="restock-receipt" file={receipt} onChange={setReceipt} />
+      {/* Issue #1508: what a purchase may need is one row each, as on Sell; the Supplier stays last, right before Save (issue #1045). */}
+      <FoldedRows label="More about this purchase">
+        <FoldedRow label="Receipt photo" forced={photoRefused} value={entries.offlineMode ? 'Needs the internet' : receipt ? 'Added' : 'None'}>
+          <ReceiptPhotoChoice id="restock-receipt" file={receipt} onChange={setReceipt} onRefused={setPhotoRefused} />
+        </FoldedRow>
+        {lines.length > 0 && !save.isPending && (
+          <ListRow title="Clear this purchase" tone="danger" chevron={false} onClick={() => { discard(); setReceipt(null); setPhotoRefused(false); setTried(false); setLeftLines(new Set()); save.reset(); }} />
+        )}
+      </FoldedRows>
       <div data-tour="restock-supplier">
       {/* Issue #1045: the supplier comes last, after the items, just before Save; it is asked for only once Save is pressed.
           Issue #1049 (ADR-138): it is the shared data picker, every supplier A to Z, typed filters, "+ Add a supplier" last. */}
@@ -726,9 +758,6 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
         </BusyButton>
       </ActionBar>
 
-      {lines.length > 0 && !save.isPending && (
-        <button type="button" onClick={() => { discard(); setReceipt(null); setTried(false); setLeftLines(new Set()); save.reset(); }}>Clear this purchase</button>
-      )}
       {toast}
     </form>
   );
