@@ -7,9 +7,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Investment, InvestmentTransaction } from '../../../api/investments';
 import type { Loan, LoanScheduleRow, LoanTransaction } from '../../../api/lending';
 import { RetailError, businessToday, daysBefore, retail, type Advance, type Expense, type Purchase, type Sale } from '../../../api/retail';
+import { retailMessage } from '../../../api/retail-errors';
 import { createMockRetail, mockMe } from '../../../api/retail-mock';
 import type { SavingsAccount, SavingsTransaction } from '../../../api/savings';
 import { markSent } from '../../../api/sent-keys';
+import { showDate } from '../../../app/ui/PeriodPicker';
 import { StaffContext } from '../context';
 import { DisburseForm, ReverseForm as ReversePayment, WriteOffForm } from '../lending/actions';
 import { CollectForm, type CollectTarget } from '../lending/collect';
@@ -51,13 +53,13 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function show(node: ReactElement, path = '/', at = path) {
+function show(node: ReactElement, path = '/', at = path, client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   const root = createRootRoute();
   const page = createRoute({ getParentRoute: () => root, path, component: () => node });
   const rest = createRoute({ getParentRoute: () => root, path: '$', component: () => null });
   const router = createRouter({ routeTree: root.addChildren([page, rest]), history: createMemoryHistory({ initialEntries: [at] }) });
   return render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={client}>
       <StaffContext.Provider value={{ me: admin, branch: BRANCH }}>
         <RouterProvider router={router as never} />
       </StaffContext.Provider>
@@ -152,13 +154,19 @@ describe('a money form without Clear', () => {
     expect(screen.queryByRole('button', { name: 'This is a new withdrawal' })).toBeNull();
   });
 
-  it('is not stuck on a key the server says was used for another entry', async () => {
-    vi.spyOn(retail, 'createWithdrawal').mockRejectedValue(new RetailError('Used for a different entry.', 422, 'idempotency_key_reused'));
+  it('on a key the server says was used: says the first one is saved, and asks before it starts another', async () => {
+    const write = vi.fn(async () => { throw new RetailError(retailMessage({ code: 'idempotency_key_reused' }, 422), 422, 'idempotency_key_reused'); });
+    Object.assign(retail, { createWithdrawal: write });
     show(<WithdrawalForm branchId={BRANCH} />);
     await screen.findByLabelText('Amount withdrawn');
     type('Amount withdrawn', '400');
     press(/^Save withdrawal/);
-    fireEvent.click(await screen.findByRole('button', { name: 'This is a new withdrawal' }));
+    expect((await screen.findByText(/^The first entry sent from this form was saved/)).textContent).toContain('Look at the first one before you enter another.');
+    expect(document.body.textContent).not.toMatch(/enter it again|This may already be saved/);
+    press('This is a new withdrawal');
+    expect(screen.getByTestId('confirm-clear').textContent).toContain('The first one is saved.');
+    expect((screen.getByLabelText('Amount withdrawn') as HTMLInputElement).value).toBe('400');
+    press('Clear it');
     expect((screen.getByLabelText('Amount withdrawn') as HTMLInputElement).value).toBe('');
   });
 });
@@ -232,6 +240,74 @@ describe('Add banking sent again', () => {
     await waitFor(() => expect(loadDraft(sessionStorage, `banking:${ME}:${BRANCH}`, null).draft).toEqual(banking));
   });
 
+  it('fills the amount in anew when the form was left before the refusal came', async () => {
+    let refuse: () => void = () => undefined;
+    Object.assign(retail, {
+      bankingExpected: async () => ({ cash_expected_minor: 700, banked_so_far_minor: 0 }),
+      createBanking: () => new Promise((_, no) => { refuse = () => no(new RetailError('Refused.', 422, 'validation_failed')); }),
+    });
+    const stored = () => loadDraft<{ amount?: string | null } | null>(sessionStorage, `banking:${ME}:${BRANCH}`, null).draft;
+    show(<BankingForm branchId={BRANCH} />);
+    await waitFor(() => expect((screen.getByLabelText('Amount banked') as HTMLInputElement).value).toBe('700'), wait);
+    press(/^Save banking/);
+    await waitFor(() => expect(stored()?.amount).toBe('700'));
+    cleanup();
+    refuse();
+    await waitFor(() => expect(stored()).toEqual(banking));
+  });
+
+  it.each([['today', false], ['earlier days', true]])('started anew for the cash of %s, fills in nothing until figures read after that are in', async (_of, ofEarlier) => {
+    let left = 700;
+    let held: (() => void)[] | null = null;
+    const answer = async <T,>(make: () => T): Promise<T> => {
+      const made = make();
+      await new Promise<void>((done) => { if (held) held.push(done); else done(); });
+      return made;
+    };
+    const { kept, write } = keyedServer<{ amount_minor?: number }>((body) => ({ id: 'b1', business_date: today, amount_minor: body.amount_minor }));
+    Object.assign(retail, {
+      createBanking: write,
+      bankingExpected: () => answer(() => ({ cash_expected_minor: left, banked_so_far_minor: 0 })),
+      cashDaily: () => answer(() => ({ items: [{ branch_id: BRANCH, business_date: daysBefore(today, 1), unbanked_running_minor: left }, { branch_id: BRANCH, business_date: today, unbanked_running_minor: left }] })),
+    });
+    const amount = () => (screen.getByLabelText('Amount banked') as HTMLInputElement).value;
+    show(<BankingForm branchId={BRANCH} earlier={ofEarlier ? daysBefore(today, 1) : undefined} />);
+    await waitFor(() => expect(amount()).toBe('700'), wait);
+    press(/^Save banking/);
+    await screen.findByText(WRONG);
+    left = 50;
+    held = [];
+    press('This is a new banking');
+    press('Clear it');
+    expect(amount()).toBe('');
+    await waitFor(() => expect(held?.length).toBe(ofEarlier ? 2 : 1));
+    expect(amount()).toBe('');
+    press(/^Save banking/);
+    expect(kept.size).toBe(1);
+    held.forEach((done) => done());
+    held = null;
+    await waitFor(() => expect(amount()).toBe('50'));
+  });
+
+  it('started anew and the app loaded again, does not fill in from the figures the phone kept before that', async () => {
+    const figures = { cash_expected_minor: 700, banked_so_far_minor: 0 };
+    let down = false;
+    Object.assign(retail, { bankingExpected: () => (down ? new Promise(() => undefined) : Promise.resolve(figures)), createBanking: keyedServer(() => ({})).write });
+    show(<BankingForm branchId={BRANCH} />);
+    await waitFor(() => expect((screen.getByLabelText('Amount banked') as HTMLInputElement).value).toBe('700'), wait);
+    press(/^Save banking/);
+    await screen.findByText(WRONG);
+    down = true;
+    press('This is a new banking');
+    press('Clear it');
+    cleanup();
+    const client = new QueryClient();
+    client.setQueryData(['retail', 'banking-expected', BRANCH, today], figures, { updatedAt: Date.now() - 60_000 });
+    show(<BankingForm branchId={BRANCH} />, '/', '/', client);
+    await screen.findByText('Cash expected', undefined, wait);
+    expect((screen.getByLabelText('Amount banked') as HTMLInputElement).value).toBe('');
+  });
+
   // Issue #1575: the read of the cash book holds Save back only while it still has an amount to give.
   it('from Close the day can be saved with a typed amount while the cash book is still being read', async () => {
     const createBanking = vi.fn(async () => ({ id: 'b1', business_date: today, amount_minor: 300 }));
@@ -273,17 +349,84 @@ describe('Goods received against an order', () => {
   });
 });
 
+describe('Goods received against an order, after the first try', () => {
+  const lines = (received: string) => [{ id: 'ol1', line_no: 1, product_id: 'p1', code: 'P1', description: 'Test item', unit: 'pc', qty: '5.000', received_qty: received, unit_cost_minor: 100 }];
+  const page = () => show(<ReceiveAgainstOrderPage />, '/staff/retail/purchase-orders/$orderId/receive', '/staff/retail/purchase-orders/o1/receive');
+  const order = (status: string, received: string) => ({ getPurchaseOrder: async () => ({ id: 'o1', order_no: 'PO-000001', status, branch_id: BRANCH, supplier_id: 's1', lines: lines(received) }) });
+
+  it('can still be checked when that delivery completed the order, and a new one can be started', async () => {
+    const { kept, write } = keyedServer<object>(() => ({ id: 'g1', lines: [] }));
+    const createGoodsReceipt = vi.fn(write);
+    Object.assign(retail, { createGoodsReceipt, ...order('sent', '0.000') });
+    page();
+    fireEvent.click(await screen.findByRole('button', { name: /^(Save|Record|Receive)/ }, wait));
+    await screen.findByText(WRONG);
+    cleanup();
+    Object.assign(retail, order('received', '5.000'));
+    page();
+    expect((await screen.findByText(/^This order takes no more goods/, undefined, wait)).textContent).toContain('may already be in it');
+    expect(screen.getByRole('button', { name: 'Start again' })).toBeTruthy();
+    press(/^(Save|Record|Receive)/);
+    await waitFor(() => expect(createGoodsReceipt).toHaveBeenCalledTimes(2));
+    expect(createGoodsReceipt.mock.calls[1]).toEqual(createGoodsReceipt.mock.calls[0]);
+    expect(kept.size).toBe(1);
+  });
+
+  it('fills in what is still to come anew after a clear refusal, also when the form was left before it came', async () => {
+    let refuse: () => void = () => undefined;
+    Object.assign(retail, { createGoodsReceipt: () => new Promise((_, no) => { refuse = () => no(new RetailError('Refused.', 422, 'validation_failed')); }), ...order('sent', '0.000') });
+    const stored = () => (loadDraft(sessionStorage, `goods-received:${ME}:o1`, null) as { draft: { lines: unknown[] } | null }).draft?.lines.length;
+    page();
+    fireEvent.click(await screen.findByRole('button', { name: /^(Save|Record|Receive)/ }, wait));
+    await waitFor(() => expect(stored()).toBe(1));
+    cleanup();
+    refuse();
+    await waitFor(() => expect(stored()).toBe(0));
+  });
+});
+
 describe('Add savings', () => {
-  it('starts a new entry under a new key for another day, once the day on screen is recorded', async () => {
-    const name = `savings:${ME}:${BRANCH}`;
-    Object.assign(retail, { savingsSuggestion: async ({ date }: { date?: string }) => ({ suggestion_token: 't', business_date: date, total_sold_minor: 900, suggested_minor: 100, daily_profit_minor: 300, ...(date === today ? { existing_id: 'x', existing_amount_minor: 100 } : {}) }) });
-    saveDraft(sessionStorage, name, { key: 'key-1', draft: { date: today, amount: '', reason: '', other: '' } });
-    await markSent('key-1', answered(500));
+  const name = `savings:${ME}:${BRANCH}`;
+  const yesterday = daysBefore(today, 1);
+  const before = daysBefore(today, 2);
+  const choose = (day: string) => fireEvent.change(document.getElementById('savings-date') as HTMLInputElement, { target: { value: day } });
+  let recorded: string[] = [];
+  const open = async () => {
+    recorded = [];
+    Object.assign(retail, {
+      savingsSuggestion: async ({ date }: { date?: string }) => ({ suggestion_token: 't', business_date: date, total_sold_minor: 900, suggested_minor: 100, daily_profit_minor: 300, ...(recorded.includes(date ?? '') ? { existing_id: 'x', existing_amount_minor: 100 } : {}) }),
+      createSavings: async (_body: unknown, key: string) => { await markSent(key, answered(500)); throw new RetailError(WRONG, 500); },
+    });
+    show(<SavingsForm branchId={BRANCH} />);
+    await screen.findByText('Suggested savings', undefined, wait);
+    press(/^Save savings/);
+    await screen.findByText(WRONG);
+    const { key } = loadDraft(sessionStorage, name, null);
+    cleanup();
+    return key;
+  };
+
+  it('starts a new entry under a new key for another day, once the day it was sent for is recorded', async () => {
+    const key = await open();
+    recorded = [today];
     show(<SavingsForm branchId={BRANCH} />);
     await screen.findByText(/Savings are already recorded for this shop on this day/, undefined, wait);
     expect(screen.queryByTestId('maybe-saved')).toBeNull();
-    fireEvent.change(document.getElementById('savings-date') as HTMLInputElement, { target: { value: daysBefore(today, 1) } });
-    await waitFor(() => expect(loadDraft(sessionStorage, name, null)).toMatchObject({ draft: { date: daysBefore(today, 1) } }));
-    expect(loadDraft(sessionStorage, name, null).key).not.toBe('key-1');
+    choose(yesterday);
+    await waitFor(() => expect(loadDraft(sessionStorage, name, null)).toMatchObject({ draft: { date: yesterday } }));
+    expect(loadDraft(sessionStorage, name, null).key).not.toBe(key);
+  });
+
+  it('goes on saying it, for the day it was sent for, when only another day is recorded', async () => {
+    const key = await open();
+    recorded = [yesterday];
+    show(<SavingsForm branchId={BRANCH} />);
+    await screen.findByText('Suggested savings', undefined, wait);
+    choose(yesterday);
+    await screen.findByText(/Savings are already recorded for this shop on this day/, undefined, wait);
+    expect(screen.getByTestId('maybe-saved').textContent).toContain(`It was sent for ${showDate(today)}.`);
+    choose(before);
+    await waitFor(() => expect(loadDraft(sessionStorage, name, null)).toMatchObject({ draft: { date: before } }));
+    expect(loadDraft(sessionStorage, name, null).key).toBe(key);
   });
 });

@@ -2,6 +2,7 @@ import { HowPaid } from '../../../app/ui/HowPaid';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { PAYMENT_METHODS, lending, type Loan, type PaymentMethod } from '../../../api/lending';
 import { businessToday } from '../../../api/retail';
+import { keepSent, sentAs } from '../../../api/sent-keys';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { useStaff } from '../context';
 import { UnsureEntry } from '../retail/clear-form';
@@ -40,7 +41,10 @@ export function HeldFeePanel({ loan, held }: { loan: Loan; held: number }) {
     meta: { success: () => `${amount} handed back to the member`, what: `The fee handed back on ${loan.loan_no ? `loan ${loan.loan_no}` : 'the loan'}`, key },
     mutationFn: () => {
       sending();
-      return lending.refundRenewalFee(loanId, { value_date: businessToday(), payment_method_key: draft.method }, key);
+      // Sent again while it may be recorded, it goes with the day it first went with (issue #1576).
+      const body = sentAs<Parameters<typeof lending.refundRenewalFee>[1]>(key, draft) ?? { value_date: businessToday(), payment_method_key: draft.method };
+      keepSent(key, draft, body);
+      return lending.refundRenewalFee(loanId, body, key);
     },
     onSuccess: () => {
       finish();

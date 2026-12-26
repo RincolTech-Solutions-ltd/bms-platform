@@ -821,5 +821,8 @@ back to what opened it.
 73. A form that keeps its draft with its key says when what it sent may already be saved, and offers a new entry, which asks first (ADR-152
     decision 7). With a Clear button that is `ClearForm`; with a Cancel, `MaybeSaved`; with neither, `UnsureEntry` right under the error, which
     shows nothing until it is needed. All three are in `areas/staff/retail/clear-form.tsx`; never write the words again.
-    `kept-draft-guard.test.ts` fails a form that has none. An amount the form fills in by itself leaves out nothing that waits on the
-    phone: when it cannot know, it fills in nothing and says why, as Add banking does (issue #1575).
+    `kept-draft-guard.test.ts` fails a form that draws none of them; when it is drawn, and a key kept without `usePersistedDraft`, are for the
+    form's own test. "Send it again to check" must really send: a form that works part of its request out itself (the day, how a refund is paid)
+    keeps it with `keepSent` and sends `sentAs` while the form is unchanged, and no check of its own holds that back. No words ever say to
+    enter it again: they say to look at the first one. An amount to bank is not filled in while a banking of the shop waits on the phone,
+    whoever kept it, nor after an unsure one was cleared until the figures are read again (issue #1575).

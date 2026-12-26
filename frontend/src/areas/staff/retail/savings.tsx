@@ -13,6 +13,7 @@ import { useStaff } from '../context';
 import { monthLabel, voidOffered } from './cash-state';
 import { cashExport, DateField, Saved, VoidRow, useEntryDate, useLeave, useLeftBox, useMayVoid, useReadScope, useSavedFor } from './cash-ui';
 import { CashRecords, useCashDays } from './cash-records';
+import { keepSent, sentForms } from '../../../api/sent-keys';
 import { UnsureEntry } from './clear-form';
 import { usePersistedDraft } from './idempotency';
 import { CASHBOOK_READ, SALE_CREATE, SAVINGS_OVERWRITE, SAVINGS_RECORD, canSeeProfit, holds, savesAsSalesStaff } from './permissions';
@@ -110,6 +111,7 @@ export function SavingsForm({ branchId, onSaved, onDone }: { branchId: string; o
   const save = useMutation({
     mutationFn: () => {
       if (!plan) throw new Error('The suggestion has not loaded');
+      keepSent(key, day, plan.request);
       return entries.save(
         {
           kind: 'savings', path: salesStaff ? '/api/v1/retail/savings/sales-staff' : undefined, body: plan.request, key, branchId,
@@ -144,6 +146,11 @@ export function SavingsForm({ branchId, onSaved, onDone }: { branchId: string; o
     },
   });
 
+  // Issue #1576: the days sent under this key that may be recorded. A day takes one savings only, so once the day it went for is recorded
+  // nothing is unsure; a record of another day says nothing of it.
+  const sentFor = sentForms(key) as string[];
+  const settled = s?.existing_id != null && sentFor.length > 0 && sentFor.every((d) => d === day);
+  const elsewhere = sentFor.filter((d) => d !== day);
   const blocked = !s || !plan || plan.problem !== null || s.existing_id != null || entry.reasonMissing || save.isPending;
   const update = (patch: Partial<SavingsDraft>) => setDraft((d) => ({ ...d, ...patch }));
   // Validation shows on blur (docs/ui-rules.md rule 10) or when Save is pressed; the cap never waits for the server.
@@ -174,8 +181,8 @@ export function SavingsForm({ branchId, onSaved, onDone }: { branchId: string; o
       {entries.offlineMode && !s && <Note>The day's figures are not saved on this phone. Open Savings once while online to save them.</Note>}
       {/* Issue #799: sales staff open days of this month only; the server refuses an earlier one too. */}
       <DateField id="savings-date" label="Date" entry={entry} value={entry.day} chosen={draft.date} reason={draft.dateReason} min={salesStaff ? `${businessToday().slice(0, 8)}01` : undefined} onChange={(date) => {
-        // The day on screen is recorded, so what was sent for it is settled: another day is a new entry, under a new key (issue #1576).
-        if (s?.existing_id != null) { discard(); save.reset(); }
+        // What was sent is settled: another day is a new entry, under a new key.
+        if (settled) { discard(); save.reset(); }
         update({ date, dateReason: draft.dateReason, ...EMPTY });
         setTouched(false);
       }} onReason={(dateReason) => update({ dateReason })} />
@@ -246,8 +253,7 @@ export function SavingsForm({ branchId, onSaved, onDone }: { branchId: string; o
         </>
       )}
       <Problem error={save.error} />
-      {/* A day already recorded takes no second savings, so there nothing is unsure. */}
-      {s?.existing_id == null && <UnsureEntry save={save} formKey={key} onClear={() => { discard(); save.reset(); }} />}
+      {!settled && <UnsureEntry save={save} formKey={key} onClear={() => { discard(); save.reset(); }} note={elsewhere.length > 0 ? `It was sent for ${elsewhere.map((d) => showDate(d)).join(' and ')}.` : undefined} />}
       {/* With no amount typed the suggested one is saved, so that is the amount on the button. */}
       <ActionBar step={String(looks)}>
         <BusyButton type="submit" className="rt-primary" busy={save.isPending} notReady={blocked}>

@@ -59,7 +59,7 @@ now on, and a failure that came that late was shown nowhere.
    The words and the key are taken once, as the write is sent, since the form may be filled in for another record by the time the answer comes.
    With the form still there, the form alone says it. The loan application, its appraisal and
    decision, a member and an item of collateral save without a mutation and do the same with `failureTeller`. The other forms that save by hand
-   still fail in silence when they were left; they are listed on issue #1576. None of them moves money: they are settings, people, sign-in,
+   still fail in silence when they were left; they are listed on issue #1595. None of them moves money: they are settings, people, sign-in,
    the notes and sending of an application, and the valuation, custody and release of collateral.
 9. **A lost answer is not called a failure.** Only a clear refusal by the server is "not saved"; otherwise the notice says that it may be saved
    and to check. The app updating is no such refusal, and neither is any answer while an earlier try under the same key has had none

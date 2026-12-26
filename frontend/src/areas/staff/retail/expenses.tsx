@@ -24,7 +24,8 @@ import { EXPENSE_LEVELS, EXPENSE_ORDER } from './list-chain-state';
 import {
   MIN_EXPLANATION, PAID_FROM_LABELS, PAID_FROM_NEEDS_NETWORK, activeCategories, deleteExpenseReason, draftOfExpense, itemsOf, needsExplanation, paidFromChoices, paidFromWords, planExpense, withItem,
 } from './expenses-state';
-import { UnsureEntry } from './clear-form';
+import { keepSent, sentAs } from '../../../api/sent-keys';
+import { UnsureEntry, datedAgain } from './clear-form';
 import { newIdempotencyKey, usePersistedDraft } from './idempotency';
 import { PartyPicker, useCashParties } from './party-picker';
 import { CASHBOOK_READ, EXPENSE_RECORD, PROFIT, WITHDRAWAL_RECORD, holds, holdsAt, needsOf, TILL } from './permissions';
@@ -84,7 +85,10 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel, 
   const paidFrom: PaidFrom = draft.paidFrom ?? 'cash';
   const fixedSource = !sources.includes(paidFrom);
   const needsNetwork = entries.offlineMode && paidFrom !== 'cash';
-  const plan = planExpense({ branchId, ...draft, paidFrom, editing: replaces !== undefined, entry }, list);
+  const built = planExpense({ branchId, ...draft, paidFrom, editing: replaces !== undefined, entry }, list);
+  // Sent again while it may be recorded, it goes as it first went: after midnight the day would be in it too (issue #1576).
+  const again = sentAs<typeof built.request>(key, draft);
+  const plan = again ? { ...built, problem: null, request: again } : built;
   const detail = [list.find((c) => c.id === draft.categoryId)?.name, items.find((i) => i.id === draft.itemId)?.name, entry.earlier ? `for ${showDate(entry.day)}` : undefined].filter(Boolean).join(', ');
   // Issue #819: the photo is sent once per file chosen, so a retry under the same key names the same document; an edit keeps
   // the photo the expense had unless another is chosen. A photo that fails, or takes longer than RECEIPT_SEND_MS, is left out,
@@ -109,6 +113,7 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel, 
   const save = useMutation({
     // Edit (issue #830): one call voids the old expense and saves this one naming it, in one transaction on the server, so any
     // refusal (an amount that would wait for an administrator, an item switched off) leaves the old expense as it was.
+    onMutate: () => keepSent(key, draft, plan.request),
     mutationFn: async (): Promise<Expense | ApprovalWaiting | Kept> => {
       const request = await withReceipt();
       // The lead's decision on the second review of #846: an expense kept on the phone never carries its photo (the server's
@@ -227,7 +232,7 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel, 
       {needsNetwork && <p role="alert" className="rt-flag">{PAID_FROM_NEEDS_NETWORK}</p>}
       {left && plan.problem && draft.categoryId !== '' && draft.amount.trim() !== '' && <p role="alert" className="rt-flag">{plan.problem}</p>}
       <Problem error={save.error} />
-      <UnsureEntry save={save} formKey={key} onClear={() => { discard(); setReceipt(null); sentReceipt.current = null; save.reset(); }}>{replaces ? 'Start again' : 'This is a new expense'}</UnsureEntry>
+      <UnsureEntry save={save} formKey={key} onClear={() => { discard(); setReceipt(null); sentReceipt.current = null; save.reset(); }} note={datedAgain(again, entry)}>{replaces ? 'Start again' : 'This is a new expense'}</UnsureEntry>
       <ActionBar>
         <BusyButton busy={save.isPending} type="submit" className="rt-primary" notReady={blocked}>
           <ActionWords amount={buttonAmount(plan.request?.amount_minor)}>{replaces ? 'Save changes' : 'Save expense'}</ActionWords>

@@ -8,12 +8,58 @@ const MARK = 'bms-key-sent:';
 /** For a browser that keeps nothing: the marks of this page. */
 const here = new Set<string>();
 
+/** Beside a mark: what went out under the key, for each state of the form it went out from (issue #1576). */
+const BODIES = 'bms-key-body:';
+const bodies = new Map<string, string>();
+
+interface Went { form: string; body: unknown }
+
+function went(key: string): Went[] {
+  if (!keyMayBeRecorded(key)) return [];
+  try {
+    return JSON.parse(sessionStorage.getItem(BODIES + key) ?? bodies.get(key) ?? '[]') as Went[];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Called as a form sends `body` under `key`: `form` is what the person has in the form. Much of a body is worked out as it is sent (the day,
+ * how a refund is paid), and comes out otherwise once the entry is recorded or midnight has passed. One key is one entry, so the same form
+ * sent again goes out with the body it first had: {@link sentAs}. Kept no longer than the mark that the key may be recorded.
+ */
+export function keepSent(key: string, form: unknown, body: unknown): void {
+  const typed = JSON.stringify(form);
+  const before = went(key);
+  if (before.some((w) => w.form === typed)) return;
+  const all = JSON.stringify([...before, { form: typed, body }]);
+  bodies.set(key, all);
+  try {
+    sessionStorage.setItem(BODIES + key, all);
+  } catch {
+    // Full or blocked storage: kept as long as the page.
+  }
+}
+
+/** The body that went out under `key` from a form that stood as `form` does now, while it may be recorded; else null. */
+export function sentAs<B>(key: string, form: unknown): B | null {
+  const typed = JSON.stringify(form);
+  return (went(key).find((w) => w.form === typed)?.body as B | undefined) ?? null;
+}
+
+/** Every form that went out under `key` while it may be recorded, the first one first. */
+export const sentForms = (key: string): unknown[] => went(key).map((w) => JSON.parse(w.form) as unknown);
+
 function mark(key: string, sent: boolean): void {
+  if (!sent) bodies.delete(key);
   if (sent) here.add(key);
   else here.delete(key);
   try {
     if (sent) sessionStorage.setItem(MARK + key, '1');
-    else sessionStorage.removeItem(MARK + key);
+    else {
+      sessionStorage.removeItem(MARK + key);
+      sessionStorage.removeItem(BODIES + key);
+    }
   } catch {
     // Full or blocked storage: the mark lasts as long as the page.
   }

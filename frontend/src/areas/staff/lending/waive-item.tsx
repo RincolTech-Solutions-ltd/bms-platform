@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { lending, type Loan, type LoanScheduleRow } from '../../../api/lending';
+import { keepSent, sentAs } from '../../../api/sent-keys';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { Field, FieldsNeededNote, focusFirstMissing } from '../../../app/ui/Field';
 import { KeyFigure, KeyFigureRow } from '../../../app/ui/KeyFigure';
@@ -24,6 +25,8 @@ import { Amounts } from '../../../components/Amounts';
 
 const WHAT: Record<WaiveComponent, string> = { interest: 'Interest', fee: 'Fees' };
 
+interface Waiver { component: WaiveComponent; amount_minor: number; reason: string }
+
 export function WaiveItemSheet({ loan, row, memberName, onClose }: {
   loan: Loan;
   row: LoanScheduleRow;
@@ -42,11 +45,17 @@ export function WaiveItemSheet({ loan, row, memberName, onClose }: {
     amount: '',
     reason: '',
   });
-  const step = waiveStep(draft, row, c);
+  // Sent and maybe recorded (issue #1576): what is still due may be less by this very waiver, so the same waiver goes again as it was sent.
+  const again = sentAs<Waiver>(key, draft);
+  const checked = waiveStep(draft, row, c);
+  const step = again ? { ...checked, amountMinor: again.amount_minor, amountProblem: null, reasonProblem: null, ready: true } : checked;
   // success-screen: the Waived screen replaces the form in the sheet; one sent for approval raises no toast
   const save = useMutation({
     meta: { success: (r: { executed?: boolean }) => (r?.executed ? `Waived on item ${row.no ?? ''}`.trim() : null), what: `The waiver on ${loan.loan_no ? `loan ${loan.loan_no}` : 'the loan'}`, key },
-    mutationFn: (sent: { component: WaiveComponent; amount_minor: number; reason: string }) => lending.waiveItem(loanId, row.no ?? 0, sent, key),
+    mutationFn: (sent: Waiver) => {
+      keepSent(key, draft, sent);
+      return lending.waiveItem(loanId, row.no ?? 0, sent, key);
+    },
     onSuccess: () => {
       finish();
       void queryClient.invalidateQueries({ queryKey: ['lending', 'loan', loanId] });
@@ -86,7 +95,7 @@ export function WaiveItemSheet({ loan, row, memberName, onClose }: {
             <button type="button" onClick={() => setReviewing(false)}>
               Change it
             </button>
-            <BusyButton key="send" busy={save.isPending} type="button" className="rt-primary" onClick={() => save.mutate({ component: draft.component, amount_minor: step.amountMinor ?? 0, reason: draft.reason.trim() })}>
+            <BusyButton key="send" busy={save.isPending} type="button" className="rt-primary" onClick={() => save.mutate(again ?? { component: draft.component, amount_minor: step.amountMinor ?? 0, reason: draft.reason.trim() })}>
               <span>Send waiver of <Amounts>{money(step.amountMinor ?? 0, c)}</Amounts></span>
             </BusyButton>
           </>
@@ -94,7 +103,7 @@ export function WaiveItemSheet({ loan, row, memberName, onClose }: {
       >
         <KeyFigure label={`${WHAT[draft.component]} to waive`} covers="one record" value={money(step.amountMinor ?? 0, c)}>
           <KeyFigureRow label="Still due now" value={money(step.dueMinor, c)} />
-          <KeyFigureRow label="Still due after" value={money(step.dueMinor - (step.amountMinor ?? 0), c)} />
+          {!again && <KeyFigureRow label="Still due after" value={money(step.dueMinor - (step.amountMinor ?? 0), c)} />}
         </KeyFigure>
         <dl className="ln-facts ln-review" aria-label="The waiver">
           <dt>Borrower</dt>

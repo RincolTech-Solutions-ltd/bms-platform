@@ -141,10 +141,39 @@ describe('Add banking while a banking of this shop waits on the phone', () => {
         <StaffContext.Provider value={{ me: admin, branch }}><OfflineProvider value={phone}><BankingForm branchId={branch} /></OfflineProvider></StaffContext.Provider>
       </QueryClientProvider>,
     );
-    expect(amount()).toBe('700');
+    await waitFor(() => expect(amount()).toBe('700'));
     save();
     fireEvent.click(await screen.findByRole('button', { name: 'Record another' }));
     expect(amount()).toBe('');
     expect(screen.getByTestId('banking-waits')).toBeTruthy();
+  });
+
+  // A shared phone: one person keeps a banking and signs out, and another signs in.
+  const byAnother = (over: { branchId?: string; scope?: string } = {}) => offlineEntry({
+    kind: 'banking', body: { branch_id: over.branchId ?? branch, amount_minor: 640 }, key: 'k-other', branchId: over.branchId ?? branch, branchName: 'Test Shop', amountMinor: 640, detail: 'Test note', scope: over.scope ?? 'test.example|someone-else', now: new Date(),
+  });
+
+  it('kept by someone else, fills in no amount and says only that it waits', async () => {
+    const phone = phoneWith();
+    await phone.store.putItem(byAnother());
+    open(phone);
+    const said = await screen.findByTestId('banking-waits');
+    await screen.findByText('Cash expected');
+    expect(amount()).toBe('');
+    expect(said.textContent).toContain("Someone else's banking of this shop waits on this phone until they sign in here.");
+    expect(said.textContent).not.toMatch(/640|Test note|someone-else/);
+    save();
+    expect(createBanking).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('Amount banked'), { target: { value: '200' } });
+    save();
+    await waitFor(() => expect(createBanking).toHaveBeenCalledTimes(1));
+  });
+
+  it.each([['of another shop', { branchId: other }], ['of another business', { scope: 'other.example|someone-else' }]])('kept by someone else %s, changes nothing', async (_of, over) => {
+    const phone = phoneWith();
+    await phone.store.putItem(byAnother(over));
+    open(phone);
+    await waitFor(() => expect(amount()).toBe('700'));
+    expect(screen.queryByTestId('banking-waits')).toBeNull();
   });
 });

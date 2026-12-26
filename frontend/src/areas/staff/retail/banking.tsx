@@ -15,7 +15,8 @@ import { alreadyBankedLabel, bankingPrefill } from './banking-state';
 import { amountOrNull, clockTime, dateFields, flagWords, groupByShopMonth, voidOffered, warningWords, type BankingFlag } from './cash-state';
 import { cashExport, DateField, ImportedBadge, Saved, VoidRow, Warnings, WindowFields, useEntryDate, useLeave, useLeftBox, useMayVoid, useReadScope, useSavedFor, useWindow } from './cash-ui';
 import { CashRecords, useCashDays } from './cash-records';
-import { UnsureEntry } from './clear-form';
+import { keepSent, sentAs } from '../../../api/sent-keys';
+import { UnsureEntry, datedAgain } from './clear-form';
 import { earlierCash } from './close-day-state';
 import { usePersistedDraft } from './idempotency';
 import { CASHBOOK_READ, branchesWhere, holds, needsOf, sellingBranches } from './permissions';
@@ -29,7 +30,7 @@ import { Hint } from '../../../app/ui/Hint';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { KeptOnPhone, OfflineFormNote, isKept, mayForget, useEntrySave } from '../../../offline/keep-entry';
 import { notInRead } from '../../../offline/kept-money';
-import { useOutbox } from '../../../offline/offline-context';
+import { useOthersWaiting, useOutbox } from '../../../offline/offline-context';
 import type { OutboxItem } from '../../../offline/outbox';
 import { openWaiting } from '../../../offline/sync-status';
 import { Amounts } from '../../../components/Amounts';
@@ -70,14 +71,18 @@ export function ExpectedFigures({ expected, date }: { expected: BankingExpected;
 const waitsWords = (item: OutboxItem): string =>
   item.state === 'sent' ? 'is sent. The figures are being loaded again.' : item.state === 'failed' ? 'is on this phone and did not go through.' : 'is on this phone and not sent yet.';
 
-/** The bankings of this shop that the figures of the form do not hold yet (issue #1575), each with its amount and day, and why no amount is filled in. */
-function BankingsNotCounted({ items }: { items: readonly OutboxItem[] }) {
+/**
+ * The bankings of this shop that the figures of the form do not hold yet (issue #1575), each with its amount and day, and why no amount is
+ * filled in. Of someone else's only that it waits: what they entered is theirs to see.
+ */
+function BankingsNotCounted({ items, others }: { items: readonly OutboxItem[]; others: number }) {
   return (
     <div role="status" className="alert alert-warning" data-testid="banking-waits">
       <div className="stack">
         {items.map((i) => (
           <p key={i.id}>A banking of <strong><Amounts>{money(i.totalMinor)}</Amounts></strong> for {showDate(String(i.entry?.body.business_date ?? businessToday(new Date(i.occurredAt))))} {waitsWords(i)}</p>
         ))}
+        {others > 0 && <p>Someone else&apos;s banking of this shop waits on this phone until they sign in here.</p>}
         <p>It is not in the figures here, so no amount is filled in. Type one only for other cash you banked.</p>
         {items.some((i) => i.state === 'failed') && <p><button type="button" className="btn-sm" onClick={openWaiting}>See what to do</button></p>}
       </div>
@@ -85,11 +90,25 @@ function BankingsNotCounted({ items }: { items: readonly OutboxItem[] }) {
   );
 }
 
+/**
+ * When an unsure banking of the shop was last cleared in this tab (issue #1575). Figures read before that may not have it in them, and a copy
+ * kept on the phone for reading offline can bring those back after the app is loaded again.
+ */
+const CLEARED = 'banking-cleared:';
+function clearedAt(shop: string, now?: number): number {
+  try {
+    if (now !== undefined) sessionStorage.setItem(CLEARED + shop, String(now));
+    return now ?? Number(sessionStorage.getItem(CLEARED + shop) ?? 0);
+  } catch {
+    return now ?? 0;
+  }
+}
+
 /** `onDone`: the form is on its own page (issue #1142), so its kept-on-the-phone screen has Done, back to the list. */
 export function BankingForm({ branchId, earlier, onSaved, onDone }: { branchId: string; /** From Close the day: the last day whose cash is not all banked. */ earlier?: string; onSaved?: (saved: Banking) => void; onDone?: () => void }) {
   const queryClient = useQueryClient();
   const { me } = useStaff();
-  const { key, draft, setDraft, finish, discard, name } = usePersistedDraft<BankingDraft>(`banking:${me.user_id ?? ''}:${branchId}`, { date: businessToday(), amount: null, reference: '' });
+  const { key, draft, setDraft, finish, discard, putBack, name } = usePersistedDraft<BankingDraft>(`banking:${me.user_id ?? ''}:${branchId}`, { date: businessToday(), amount: null, reference: '' });
   const entry = useEntryDate(branchId, draft.date, draft.dateReason);
   const today = useBusinessToday();
   const expected = useQuery({ queryKey: ['retail', 'banking-expected', branchId, entry.day], queryFn: () => retail.bankingExpected({ branchId, date: entry.day }) });
@@ -99,7 +118,9 @@ export function BankingForm({ branchId, earlier, onSaved, onDone }: { branchId: 
   const { from } = lastDays(7, today);
   const book = useQuery({ queryKey: ['retail', 'cash-daily', [branchId], from, today], queryFn: () => retail.cashDaily({ branchIds: [branchId], from, to: today }), enabled: earlier !== undefined, refetchOnMount: 'always' });
   const ofEarlier = earlier !== undefined && entry.day === today;
-  const reading = ofEarlier && !book.isFetchedAfterMount;
+  // Cleared after an unsure save: the figures were thrown away with it, so what is there now was read since.
+  const [cleared, setCleared] = useState(false);
+  const reading = ofEarlier && (cleared ? book.isPending : !book.isFetchedAfterMount);
   const waits = ofEarlier && !reading && !book.isError ? earlierCash(book.data?.items ?? [], today) : undefined;
   const ofBefore = waits !== undefined && waits.minor > 0 ? waits : undefined;
   // Issue #1575: a banking of this shop that the server does not have, or that these figures were read without, is still in the cash to bank
@@ -107,7 +128,8 @@ export function BankingForm({ branchId, earlier, onSaved, onDone }: { branchId: 
   const outbox = useOutbox();
   const notCounted = [...new Set([...notInRead(outbox, expected), ...notInRead(outbox, book), ...outbox.items.filter((i) => i.state === 'failed')])]
     .filter((i) => i.entry?.kind === 'banking' && i.branchId === branchId);
-  const shown = draft.amount ?? (notCounted.length > 0 || reading || (ofEarlier && book.isError) ? '' : ofBefore ? String(ofBefore.minor) : bankingPrefill(expected.data));
+  const others = useOthersWaiting('banking', branchId);
+  const shown = draft.amount ?? (notCounted.length > 0 || others !== 0 || expected.dataUpdatedAt < clearedAt(branchId) || reading || (ofEarlier && book.isError) ? '' : ofBefore ? String(ofBefore.minor) : bankingPrefill(expected.data));
   const minor = amountOrNull(shown);
   const phone = useIsPhone();
   const { left, box, form } = useLeftBox(!!draft.amount?.trim());
@@ -115,16 +137,21 @@ export function BankingForm({ branchId, earlier, onSaved, onDone }: { branchId: 
   const wrong = left && bad;
   // Issue #812: offline, or when the network drops, the banking is kept on the phone; the figures wait for the network.
   const entries = useEntrySave();
-  const body = { branch_id: branchId, ...dateFields(entry), amount_minor: minor ?? 0, ...(draft.reference.trim() ? { reference: draft.reference.trim() } : {}) };
+  // Sent again while it may be recorded, it goes as it first went: after midnight the day would be in it too (issue #1576).
+  const filled = { ...draft, amount: shown };
+  const built = { branch_id: branchId, ...dateFields(entry), amount_minor: minor ?? 0, ...(draft.reference.trim() ? { reference: draft.reference.trim() } : {}) };
+  const again = sentAs<typeof built>(key, filled);
+  const body = again ?? built;
   // success-screen: the Saved panel replaces the form
   const save = useMutation({
     // The amount the form filled in by itself is kept as it was sent: the figures may be others by the next try, and one key is one entry.
     onMutate: () => {
+      keepSent(key, filled, body);
       setDraft((d) => ({ ...d, amount: shown }));
       return { typed: draft.amount };
     },
     onError: (error, _sent, before) => {
-      if (before && mayForget(error, key)) setDraft((d) => ({ ...d, amount: before.typed }));
+      if (before && mayForget(error, key)) putBack((d) => ({ ...d, amount: before.typed }));
     },
     mutationFn: () => entries.save(
       { kind: 'banking', body, key, branchId, detail: draft.reference.trim() || undefined, amountMinor: body.amount_minor, fix: { to: ADD_BANKING, draftName: name, draft } },
@@ -144,8 +171,18 @@ export function BankingForm({ branchId, earlier, onSaved, onDone }: { branchId: 
       onSaved?.(saved);
     },
   });
+  // Issue #1575: what was sent may be recorded, and the figures here may be from before it. Filled in from those the same cash would be banked
+  // twice, so they are thrown away, any read under way with them, and nothing is filled in until a read that starts now is in.
+  const startNew = () => {
+    setCleared(true);
+    clearedAt(branchId, Date.now());
+    discard();
+    save.reset();
+    void queryClient.resetQueries({ queryKey: ['retail', 'banking-expected', branchId] });
+    void queryClient.resetQueries({ queryKey: ['retail', 'cash-daily', [branchId]] });
+  };
   // Offline the date is the phone's (issue #812): the figures and the owner's earlier day wait for the network.
-  const blocked = minor === null || ((expected.isPending || (reading && draft.amount === null) || entry.reasonMissing) && !entries.offlineMode) || save.isPending;
+  const blocked = minor === null || ((expected.isPending || (reading && draft.amount === null) || entry.reasonMissing) && !again && !entries.offlineMode) || save.isPending;
   if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} onDone={onDone} />;
   const figures = (
     <>
@@ -164,7 +201,7 @@ export function BankingForm({ branchId, earlier, onSaved, onDone }: { branchId: 
     <form {...form} onSubmit={(e) => { e.preventDefault(); if (!blocked) save.mutate(); }}>
       {entries.offlineMode && <OfflineFormNote what="banking" />}
       {!entries.offlineMode && <DateField id="banking-date" label="Date" entry={entry} value={entry.day} reason={draft.dateReason} onChange={(date) => setDraft((d) => ({ ...d, date, amount: null }))} onReason={(dateReason) => setDraft((d) => ({ ...d, dateReason }))} />}
-      {notCounted.length > 0 && <BankingsNotCounted items={notCounted} />}
+      {(notCounted.length > 0 || !!others) && <BankingsNotCounted items={notCounted} others={others ?? 0} />}
       {!phone && figures}
       <label htmlFor="banking-amount">Amount banked</label>
       <MoneyAmountInput id="banking-amount" value={shown} onChange={(v) => setDraft((d) => ({ ...d, amount: v }))} {...box} aria-invalid={wrong} data-needed={bad || undefined} />
@@ -174,7 +211,7 @@ export function BankingForm({ branchId, earlier, onSaved, onDone }: { branchId: 
       <label htmlFor="banking-reference">Bank reference (optional)</label>
       <input id="banking-reference" maxLength={100} value={draft.reference} onChange={(e) => setDraft((d) => ({ ...d, reference: e.target.value }))} />
       <Problem error={save.error} />
-      <UnsureEntry save={save} formKey={key} onClear={() => { discard(); save.reset(); }}>This is a new banking</UnsureEntry>
+      <UnsureEntry save={save} formKey={key} onClear={startNew} note={datedAgain(again, entry)}>This is a new banking</UnsureEntry>
       <ActionBar>
         <BusyButton busy={save.isPending} type="submit" className="rt-primary" notReady={blocked}>
           <ActionWords amount={buttonAmount(minor)}>Save banking</ActionWords>
