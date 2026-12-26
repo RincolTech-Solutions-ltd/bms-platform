@@ -47,7 +47,7 @@ The pointer job waits 25 minutes for the signatures and then fails, leaving `sta
 needs BOTH signers to be off or refusing. Causes on the Mac, in order: the Mac is off or asleep, the agent is
 not loaded, the Keychain is locked, `gh` is logged out, or the signer refused the run (the log says why, for
 example "build ran on ... refused"). On the server: `systemctl status bms-signer`, `journalctl -u bms-signer`
-(a refused key file, an expired gh token, `deploy/cosign.d/backup.pub` not yet on main). Fix the cause, then
+(a refused key file, an expired gh token or gh log token, `deploy/cosign.d/backup.pub` not yet on main). Fix the cause, then
 re-run the failed `staging-pointer` job (or the whole run) from the Actions page; nothing needs rebuilding.
 The job's notice says which key verified each image.
 
@@ -104,15 +104,27 @@ sudo cat /home/bmssigner/keys/cosign.pub            # the public half: safe to c
 `cosign.key` and `cosign.password` never leave the server: not into git, a chat, a pull request or a backup outside the
 server. Losing them only means generating a new pair and replacing the public half in the two places below.
 
-### The gh token (once, and when it expires)
+### The two gh tokens (once, and when they expire)
 
 A classic personal access token of an account that may write the organisation's packages, named for this server, with
-an expiry: scope `write:packages` (add `repo` while the repository is private, to read the deploy job logs). Not the
+an expiry: scope `write:packages` and nothing else. Not the
 Mac's token. Fine-grained tokens cannot write GHCR packages.
 
 ```sh
 sudo -u bmssigner -H bash -c 'umask 077; cat > ~/keys/gh-token'    # paste the token, Enter, then Ctrl-D
 ```
+
+That token cannot read the build logs: GitHub answers 403 "Must have admin rights to Repository", also while the
+repository is public. Do not give it `repo` or `public_repo` for that; both can change code. Make a second, fine-grained
+token instead: resource owner the organisation, only this repository, permission Actions "Read-only" (Metadata comes with
+it), and an expiry.
+
+```sh
+sudo -u bmssigner -H bash -c 'umask 077; cat > ~/keys/gh-log-token'
+```
+
+The signer gives it to the one call that reads a job log and to nothing else. Both tokens made on 2026-12-26 expire on
+2027-03-26. When one has expired the backup signs nothing and says so in its journal; the Mac carries on.
 
 ### Trust the new key, then start
 

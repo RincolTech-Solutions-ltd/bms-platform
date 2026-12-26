@@ -170,6 +170,47 @@ class GhToken(Base):
             self.signer.run(["cosign", "version"])
         self.assertEqual(seen, {"gh": "ghp_fabricated", "cosign": None})
 
+    def test_the_log_token_file_must_be_private(self):
+        self.signer.GH_LOG_TOKEN_FILE = self.secret("gh-log-token", "github_pat_fabricated", 0o644)
+        self.assertFalse(self.signer.load_gh_log_token())
+        self.assertIsNone(self.signer.GH_LOG_TOKEN)
+
+    def test_a_missing_log_token_file_stops_the_pass_before_any_call(self):
+        self.signer.GH_TOKEN_FILE = self.secret("gh-token", "ghp_fabricated")
+        self.signer.GH_LOG_TOKEN_FILE = str(self.dir / "absent")
+        with mock.patch.object(self.signer.subprocess, "run", side_effect=AssertionError("called")):
+            self.signer.one_pass(dry=True)
+
+    def test_the_log_token_reads_job_logs_and_nothing_else(self):
+        self.signer.GH_TOKEN_FILE = self.secret("gh-token", "ghp_fabricated")
+        self.signer.GH_LOG_TOKEN_FILE = self.secret("gh-log-token", "github_pat_fabricated\n")
+        self.assertTrue(self.signer.load_gh_token())
+        self.assertTrue(self.signer.load_gh_log_token())
+        seen = []
+
+        def fake(cmd, env, **_kwargs):
+            seen.append((" ".join(cmd), env.get("GH_TOKEN")))
+            return self.signer.subprocess.CompletedProcess(cmd, 0, "{}", "")
+
+        with mock.patch.dict(os.environ):
+            os.environ.pop("GH_TOKEN", None)
+            with mock.patch.object(self.signer.subprocess, "run", fake):
+                self.signer.digest_from_log(7, "api", "a" * 40)
+                self.signer.gh_api("repos/x/actions/runs/7/jobs")
+                self.signer.run(["cosign", "version"])
+        self.assertEqual([token for _cmd, token in seen], ["github_pat_fabricated", "ghp_fabricated", None])
+        self.assertTrue(seen[0][0].endswith("/actions/jobs/7/logs"))
+
+    def test_without_a_log_token_the_log_is_read_with_the_same_token_as_the_rest(self):
+        self.signer.GH_TOKEN_FILE = self.secret("gh-token", "ghp_fabricated")
+        self.signer.GH_LOG_TOKEN_FILE = ""
+        self.assertTrue(self.signer.load_gh_token())
+        self.assertTrue(self.signer.load_gh_log_token())
+        with mock.patch.object(self.signer.subprocess, "run") as called:
+            called.return_value = self.signer.subprocess.CompletedProcess([], 0, "", "")
+            self.signer.digest_from_log(7, "api", "a" * 40)
+        self.assertEqual(called.call_args.kwargs["env"]["GH_TOKEN"], "ghp_fabricated")
+
     def test_without_a_token_file_gh_keeps_its_own_login(self):
         self.signer.GH_TOKEN_FILE = ""
         self.assertTrue(self.signer.load_gh_token())

@@ -198,7 +198,8 @@ manual one in `docs/runbooks/sms-setup.md`.
   verified digests (`docker buildx imagetools create` copies no content, so nothing needs signing twice). If the signer is off the pointer simply does not move.
   **Backup signer (ADR-040 amendment 2026-12-26, issue #1580).** The same script runs on the owner's always-on Linux server
   as the dedicated user `bmssigner` under `bms-signer.service` (`MemoryMax=150M`, `CPUQuota=20%`), with its own key pair
-  generated there and read from mode-600 files (`BMS_SIGNER_KEY_FILE`, `BMS_SIGNER_PASSWORD_FILE`); its key must equal
+  generated there and read from mode-600 files (`BMS_SIGNER_KEY_FILE`, `BMS_SIGNER_PASSWORD_FILE`), a gh token for the registry, and a second one that only reads this
+  repository's job logs (`BMS_SIGNER_GH_LOG_TOKEN_FILE`); its key must equal
   `deploy/cosign.d/backup.pub` on main. It waits two minutes after the build; each signer skips a digest only when its own key
   already signed it, so the Mac also signs what the backup signed. `staging-pointer` and `promote` accept a signature by
   `deploy/cosign.pub` or any `deploy/cosign.d/*.pub` of main's HEAD, read by `deploy/main-keys.sh` (an absent or empty file, a

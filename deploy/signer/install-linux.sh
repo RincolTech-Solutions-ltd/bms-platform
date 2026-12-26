@@ -14,7 +14,7 @@
 # What it sets up:
 #   * the user bmssigner (system user, shell nologin, password locked, no sudo, not in docker, adm or wheel), home
 #     /home/bmssigner (700);
-#   * /home/bmssigner/keys (700) for the key, its password and the gh token, which a human puts there (never this script);
+#   * /home/bmssigner/keys (700) for the key, its password and the two gh tokens, which a human puts there (never this script);
 #   * /home/bmssigner/bms-ops/signer for the signer's state;
 #   * /opt/bms-signer (root-owned, read-only to bmssigner): bms_signer.py, signer.env, and the pinned tools cosign v2.4.1,
 #     crane v0.20.6 and gh v2.83.2, each checked against a hash kept in this file on EVERY run (also when already
@@ -126,7 +126,7 @@ systemctl daemon-reload
 
 # The key files are a human's job (the runbook): generated on this server as bmssigner, never copied from the Mac.
 missing=""
-for name in cosign.key cosign.password gh-token; do
+for name in cosign.key cosign.password gh-token gh-log-token; do
   file="$SIGNER_HOME/keys/$name"
   if [ ! -s "$file" ]; then
     missing="$missing $name"
@@ -137,7 +137,7 @@ done
 if [ -n "$missing" ]; then
   systemctl disable --now bms-signer.service > /dev/null 2>&1 || true
   echo "installed, NOT started: missing in $SIGNER_HOME/keys:$missing"
-  echo "generate the key pair on this server and add the gh token (docs/runbooks/deploy-signer.md, 'Backup signer'), then run this again"
+  echo "generate the key pair on this server and add the two gh tokens (docs/runbooks/deploy-signer.md, 'Backup signer'), then run this again"
   exit 0
 fi
 if [ -z "$HOST_KEY_INSTALLED" ]; then

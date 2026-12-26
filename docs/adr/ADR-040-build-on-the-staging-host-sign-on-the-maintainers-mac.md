@@ -272,6 +272,14 @@ replaced only after a good deploy.
 `/opt/bms/cosign.d/backup.pub` and compared there with `cmp`, then committed as `deploy/cosign.d/backup.pub` (decision 6's
 order). SHA-256 of the file: `0327d3ad1a0a26d6169fb42726f45324e50e1a90da1e1dbd2a11a5189c8d4664`.
 
+**A second token for the logs, 2026-12-26.** On its first pass the backup refused every run: GitHub gives job logs (REST) only
+to a token with rights on the repository, and `write:packages` has none, although the repository is public. Two wider ways
+were rejected. The classic scopes `repo` and `public_repo` can change code, which the server must not be able to do. The
+`bms-image-digest` annotation is public, but a check run can be updated through the API, which is why this ADR reads the
+log and never an annotation. Instead the server holds a second, fine-grained token: this repository only, Actions read.
+The signer uses it for the call that reads a job log and for nothing else (`BMS_SIGNER_GH_LOG_TOKEN_FILE`); without that
+setting, as on the Mac, everything works as before. A thief of this token can read logs that are not secret.
+
 **Review of PR #1581.** An independent security review found that production trusted only `deploy/cosign.pub` while the
 signers counted any trusted key as "already signed", so a backup-only release could never reach production; and that the
 signers' notion of "trusted" (main's keys) could differ from the staging host's. Decisions 2, 4 and 6 above are the fixes.
