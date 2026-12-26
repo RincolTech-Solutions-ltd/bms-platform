@@ -93,7 +93,7 @@ it.each([[360, 760], [412, 915]])('shows the shop in use large and the others on
   const page = await browser.newPage({ viewport: { width, height }, hasTouch: true, isMobile: true });
   await openLayout(page, 'layout/item-page.html?', page.getByTestId('item-here'));
   // Drawn in the browser's own wider font, before Open Sans has loaded, a line at 360px takes one more.
-  await settle(page.locator('main'));
+  await settle(page.locator('#root'));
   const here = await page.locator('.key-figure-value').evaluate((q) => ({ text: q.textContent, size: Number.parseFloat(getComputedStyle(q).fontSize) }));
   expect(here.text).toBe('1234560 pieces');
   expect(here.size).toBeGreaterThanOrEqual(28);
