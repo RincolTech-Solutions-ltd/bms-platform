@@ -114,7 +114,7 @@ export function CreditFormView({ form, bill, loadingLines, busy, error, onChange
           <p>
             Credit note against <strong>{bill.bill_no}</strong> (invoice {bill.supplier_ref}) from {bill.supplier_name}. The invoice is for <Amounts>{money(bill.total_minor ?? 0)}</Amounts> and still has <strong><Amounts>{money(bill.open_minor ?? 0)}</Amounts></strong> to pay.
           </p>
-          <button type="button" className="btn-ghost" disabled={busy === true} onClick={onOtherInvoice}>Choose another invoice</button>
+          <button type="button" className="btn-ghost" /* busy-exempt: sends nothing, only waits for the save */ disabled={busy === true} onClick={onOtherInvoice}>Choose another invoice</button>
         </section>
       )}
       <fieldset data-tour="credit-kind">
