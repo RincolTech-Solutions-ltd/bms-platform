@@ -240,6 +240,7 @@ export function OptOutsScreen() {
       {pages.error instanceof Error && <p role="alert" className="alert alert-danger">{pages.error.message}</p>}
       {lifting && (
         <LiftConfirm
+          key={lifting.id}
           what={lifting.recipient_masked ?? 'this member'}
           busy={lift.isPending}
           error={lift.error instanceof Error ? lift.error.message : null}

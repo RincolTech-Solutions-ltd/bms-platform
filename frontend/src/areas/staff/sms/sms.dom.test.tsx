@@ -516,6 +516,16 @@ describe('the opt-out list', () => {
     expect(screen.queryByText(/Done: 3 read, 2 added/)).toBeNull();
   });
 
+  it('never keeps the reason typed for one number when another is chosen (ADR-239)', async () => {
+    api.optOuts.mockResolvedValue({ items: [row(), { ...row(), id: 'other-row', recipient_masked: '+256*****0602' }], next_cursor: null });
+    shell(<OptOutsScreen />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Allow again: +256*****0601' }));
+    fireEvent.change(await screen.findByLabelText('Why?'), { target: { value: 'Typed for the first' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Allow again: +256*****0602' }));
+    expect(await screen.findByText('Allow texts to +256*****0602 again?')).toBeTruthy();
+    expect((screen.getByLabelText('Why?') as HTMLTextAreaElement).value).toBe('');
+  });
+
   it('lifts a row, and offers neither adding nor lifting to someone who may only look', async () => {
     api.optOuts.mockResolvedValue({ items: [row()], next_cursor: null });
     api.removeOptOut.mockResolvedValue(undefined);

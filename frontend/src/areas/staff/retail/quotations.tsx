@@ -362,7 +362,7 @@ export function QuotationsPage() {
     <section aria-label="New quotation">
       <h2>New quotation for {single.branchName}</h2>
       <QuotationForm
-        key={formKey}
+        key={`${single.branchId}-${formKey}`}
         branchId={single.branchId}
         onSaved={() => {
           setMaking(false);

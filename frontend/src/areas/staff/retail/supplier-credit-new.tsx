@@ -1,6 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute, useNavigate, useSearch } from '@tanstack/react-router';
-import { useEffect, useRef } from 'react';
 import { SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { RETAIL_CURRENCY, businessToday, retail, type SupplierBill } from '../../../api/retail';
@@ -11,6 +10,7 @@ import {
   type CreditForm, type CreditLineForm,
 } from './credits-state';
 import { usePersistedDraft } from './idempotency';
+import { useRecordAddress } from './record-address';
 import { qtyString } from './maths';
 import { qtyWords } from './units-state';
 import { showDate } from './transfers';
@@ -114,7 +114,7 @@ export function CreditFormView({ form, bill, loadingLines, busy, error, onChange
           <p>
             Credit note against <strong>{bill.bill_no}</strong> (invoice {bill.supplier_ref}) from {bill.supplier_name}. The invoice is for <Amounts>{money(bill.total_minor ?? 0)}</Amounts> and still has <strong><Amounts>{money(bill.open_minor ?? 0)}</Amounts></strong> to pay.
           </p>
-          <button type="button" className="btn-ghost" onClick={onOtherInvoice}>Choose another invoice</button>
+          <button type="button" className="btn-ghost" /* busy-exempt: sends nothing, only waits for the save */ disabled={busy === true} onClick={onOtherInvoice}>Choose another invoice</button>
         </section>
       )}
       <fieldset data-tour="credit-kind">
@@ -157,16 +157,18 @@ export function SupplierCreditNewPage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const params = useSearch({ strict: false }) as { bill?: string };
-  const { key, draft, setDraft, finish, discard } = usePersistedDraft<CreditForm>(`supplier-credit:${me.user_id ?? ''}`, blankCredit(businessToday()));
-  // "Credit note" from an invoice arrives with the invoice chosen.
+  // "Credit note" from an invoice arrives with the invoice chosen. Each has a draft of its own (issue #1563).
   const wanted = typeof params.bill === 'string' ? params.bill : '';
-  const applied = useRef('');
-  useEffect(() => {
-    if (wanted && applied.current !== wanted) {
-      applied.current = wanted;
-      setDraft((d) => (d.billId === wanted ? d : { ...d, billId: wanted, lines: [], total: '' }));
-    }
-  }, [wanted, setDraft]);
+  const draftOf = (invoice: string) => `supplier-credit:${me.user_id ?? ''}${invoice && `:${invoice}`}`;
+  const { key, draft, setDraft, finish, discard, sending, handTo } = usePersistedDraft<CreditForm>(draftOf(wanted), { ...blankCredit(businessToday()), billId: wanted });
+  // An invoice picked here is that invoice's page: the draft goes there with its key, and the address names it.
+  const goTo = useRecordAddress('/staff/retail/supplier-credits/new', 'bill');
+  const pick = (id: string) => {
+    const next = { ...draft, billId: id, lines: [], total: '' };
+    if (!goTo) return setDraft(() => next);
+    handTo(draftOf(id), next);
+    goTo(id);
+  };
   const billId = draft.billId;
   const bill = useQuery({ queryKey: ['retail', 'supplier-bill', billId], queryFn: () => retail.getSupplierBill(billId), enabled: billId !== '' });
   // What earlier credit notes that stand have taken from each line, so the limits shown are the real ones.
@@ -181,7 +183,10 @@ export function SupplierCreditNewPage() {
   // Until the person types, the lines are the invoice's own; the first change keeps the whole form.
   const form: CreditForm = draft.lines.length === 0 && bill.data && earlier.data && billId !== '' ? { ...draft, lines: creditLinesFrom(bill.data, earlier.data) } : draft;
   const save = useMutation({
-    mutationFn: () => retail.createSupplierCredit(buildCreditRequest(form), key),
+    mutationFn: () => {
+      sending();
+      return retail.createSupplierCredit(buildCreditRequest(form), key);
+    },
     onSuccess: (made) => {
       finish();
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
@@ -189,11 +194,17 @@ export function SupplierCreditNewPage() {
     },
     meta: { success: (made: { credit_no?: string }) => (made?.credit_no ? `Supplier credit note ${made.credit_no} saved` : 'Supplier credit note saved') },
   });
+  // Back to the search for an invoice, with nothing typed.
+  const startOver = () => {
+    discard();
+    save.reset();
+    if (wanted) goTo?.('');
+  };
   return (
     <Gate screen="supplierCredits" title="New supplier credit note">
       <Hint>Record a credit note the supplier gave you. Use the number, the date and the total printed on it.</Hint>
       {billId === '' ? (
-        <InvoicePicker onPick={(b) => setDraft((d) => ({ ...d, billId: b.id ?? '', lines: [], total: '' }))} />
+        <InvoicePicker onPick={(b) => pick(b.id ?? '')} />
       ) : (
         <>
           <Problem error={bill.error ?? earlier.error} />
@@ -205,11 +216,11 @@ export function SupplierCreditNewPage() {
             error={save.error}
             onChange={(f) => setDraft(() => f)}
             onSubmit={() => save.mutate()}
-            onOtherInvoice={() => { discard(); save.reset(); }}
+            onOtherInvoice={startOver}
           />
         </>
       )}
-      {billId !== '' && !save.isPending && <button type="button" className="btn-ghost" onClick={() => { discard(); save.reset(); }}>Clear this form</button>}
+      {billId !== '' && !save.isPending && <button type="button" className="btn-ghost" onClick={startOver}>Clear this form</button>}
     </Gate>
   );
 }
