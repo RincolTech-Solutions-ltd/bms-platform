@@ -29,7 +29,9 @@ name: Deploy
 #     launchd job on the maintainer's Mac (deploy/signer/bms_signer.py) signs the three image digests that
 #     the build jobs write in a `bms-image-digest` log line, and only for a run on main. The pointer
 #     job moves `staging` only after cosign verifies those signatures with deploy/cosign.pub, because the
-#     staging host's puller marks a release failed for good when a signature does not verify.
+#     staging host's puller marks a release failed for good when a signature does not verify. A backup signer on the
+#     owner's Linux server signs with its own key when the Mac does not; deploy/cosign-backup.pub is trusted the same way
+#     (ADR-040 amendment 2026-12-26).
 #   * DEPLOY_RUNS_ON (repository variable, JSON list) overrides where meta, build, staging-pointer and promote run. Unset means
 #     the bms-deploy runner above. Set to ["ubuntu-latest"] only while the repository is public (hosted minutes are free then);
 #     the signing rule does not change, since nothing on any runner can sign (ADR-040 amendment 2026-10-21).
@@ -297,10 +299,12 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      # ADR-040: the signature is made on the maintainer's Mac a few seconds after the build. The staging
-      # host marks a release failed for good when a signature does not verify, so the pointer moves only
-      # after cosign verifies all three digests here with the same public key the host trusts. If the
-      # signer is off, this job times out and the pointer stays where it was: fail closed.
+      # ADR-040: the signature is made on the maintainer's Mac a few seconds after the build, or, when the Mac is off, by the
+      # backup signer on the owner's Linux server with its own key a few minutes later (amendment 2026-12-26). The staging
+      # host marks a release failed for good when a signature does not verify, so the pointer moves only after cosign
+      # verifies all three digests here with a public key the host also trusts: deploy/cosign.pub or deploy/cosign-backup.pub
+      # (either is enough; one that is absent or empty is skipped). If no signer runs, this job times out and the pointer
+      # stays where it was: fail closed.
       - uses: sigstore/cosign-installer@v3
         with:
           cosign-release: "v2.4.1"
@@ -309,22 +313,30 @@ jobs:
           SHA_TAG: ${{ needs.meta.outputs.sha_tag }}
         run: |
           : > verified-digests.txt
+          keys=""
+          for pub in deploy/cosign.pub deploy/cosign-backup.pub; do
+            if [ -s "$pub" ]; then keys="$keys $pub"; fi
+          done
+          [ -n "$keys" ] || { echo "::error::no public key in deploy/cosign.pub or deploy/cosign-backup.pub; nothing can be verified"; exit 1; }
+          echo "trusted keys:$keys"
           deadline=$((SECONDS + 1500))   # one shared 25 minute budget for all three images
           for image in api web proxy; do
             ref="${IMAGE_PREFIX}-${image}:${SHA_TAG}"
             digest="$(docker buildx imagetools inspect "$ref" --format '{{ .Manifest.Digest }}')"
             printf '%s' "$digest" | grep -Eq '^sha256:[0-9a-f]{64}$' || { echo "::error::no digest for $ref"; exit 1; }
             ok=""
-            while [ "$SECONDS" -lt "$deadline" ]; do
-              if err="$(cosign verify --key deploy/cosign.pub --insecure-ignore-tlog=true "${IMAGE_PREFIX}-${image}@${digest}" 2>&1 > /dev/null)"; then ok=yes; break; fi
-              sleep 20
+            while [ -z "$ok" ] && [ "$SECONDS" -lt "$deadline" ]; do
+              for pub in $keys; do
+                if err="$(cosign verify --key "$pub" --insecure-ignore-tlog=true "${IMAGE_PREFIX}-${image}@${digest}" 2>&1 > /dev/null)"; then ok="$pub"; break; fi
+              done
+              [ -n "$ok" ] || sleep 20
             done
             if [ -z "$ok" ]; then
-              echo "::error::${image}@${digest} was not signed in time (last cosign message: $(printf '%s' "$err" | tail -1 | cut -c1-160)): is the signer on the maintainer's Mac running? (docs/runbooks/deploy-signer.md)"
+              echo "::error::${image}@${digest} was not signed in time (last cosign message: $(printf '%s' "$err" | tail -1 | cut -c1-160)): is the signer on the maintainer's Mac or the backup signer running? (docs/runbooks/deploy-signer.md)"
               exit 1
             fi
             echo "${image} ${digest}" >> verified-digests.txt
-            echo "::notice::${image} signed: ${digest}"
+            echo "::notice::${image} signed: ${digest} (verified with ${ok})"
           done
       - name: Move the staging tag to the images just built (no rebuild)
         env:
