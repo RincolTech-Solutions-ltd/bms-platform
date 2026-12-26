@@ -19,7 +19,7 @@ vi.mock('@tanstack/react-router', async (original) => {
   return { ...real, Link: ({ children, to }: { children: unknown; to: string }) => <a href={to}>{children as never}</a> };
 });
 
-const { EditExpense, EditFromAddress, ExpenseRowActions, editExpenseSearch } = await import('./expenses');
+const { EditExpense, EditFromAddress, ExpenseActions, editExpenseSearch } = await import('./expenses');
 const { VoidAction } = await import('./cash-ui');
 const { DoneToast, doneToasts } = await import('./toast');
 const { EXPENSE_DELETE_REASON, deleteExpenseReason } = await import('./expenses-state');
@@ -63,15 +63,15 @@ const all = () => retail.listExpenses({ branchIds: [branch], includeVoided: true
 describe('Delete and Edit name the day the server says the void lands on (issue #1132)', () => {
   it('words the question from void_lands_on, and says nothing when the server sent no day', async () => {
     const row = { ...(await expense()), business_date: '2026-11-30', void_lands_on: '2026-12-15' };
-    screenOf(admin, <ExpenseRowActions row={row} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    screenOf(admin, <ExpenseActions row={row} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete this expense' }));
     expect(screen.getByTestId('delete-expense-question').textContent).toContain("It comes off today's cash book (15 Dec 2026), not that of 30 Nov 2026");
     cleanup();
     screenOf(admin, <EditExpense row={{ ...row, void_lands_on: '2026-11-30' }} onDone={() => undefined} />);
     expect(screen.getByTestId('edit-expense-lands-on').textContent).toBe('Saving deletes the old expense. It comes off the cash book of 30 Nov 2026, the day it is dated.');
     cleanup();
-    screenOf(admin, <ExpenseRowActions row={{ ...row, void_lands_on: undefined }} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    screenOf(admin, <ExpenseActions row={{ ...row, void_lands_on: undefined }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete this expense' }));
     expect(screen.getByTestId('delete-expense-question').textContent).not.toContain('It comes off');
   });
 
@@ -81,8 +81,8 @@ describe('Delete and Edit name the day the server says the void lands on (issue 
       ['savings', "It comes off the shop's savings on 30 Nov 2026."],
       ['bank', 'It comes off the bank on 30 Nov 2026.'],
     ] as const) {
-      screenOf(admin, <ExpenseRowActions row={{ ...row, paid_from: from }} />);
-      fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+      screenOf(admin, <ExpenseActions row={{ ...row, paid_from: from }} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Delete this expense' }));
       const question = screen.getByTestId('delete-expense-question').textContent ?? '';
       expect(question).toContain(words);
       expect(question).not.toContain('cash book');
@@ -116,13 +116,13 @@ describe('Delete an expense (issue #830)', () => {
     const row = await expense();
     const voidSpy = vi.spyOn(retail, 'voidExpense');
     const deleted = vi.fn();
-    screenOf(admin, <ExpenseRowActions row={row} onDeleted={deleted} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    screenOf(admin, <ExpenseActions row={row} onDeleted={deleted} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete this expense' }));
     expect(screen.getByTestId('delete-expense-question').textContent).toMatch(/^Delete this expense\? It stops counting in the cash book/);
     expect(voidSpy).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Keep it' }));
-    expect(screen.queryByTestId('delete-expense-question')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(screen.getByRole('button', { name: 'Delete this expense' }).getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(screen.getByRole('button', { name: 'Delete this expense' }));
     fireEvent.click(screen.getByRole('button', { name: 'Yes, delete it' }));
     await waitFor(() => expect(deleted).toHaveBeenCalledTimes(1));
     expect(voidSpy).toHaveBeenCalledWith(row.id, EXPENSE_DELETE_REASON, expect.any(String));
@@ -137,8 +137,8 @@ describe('Delete an expense (issue #830)', () => {
     expect(deleteExpenseReason('Entered twice')).toBe('Entered twice');
     const row = await expense();
     const voidSpy = vi.spyOn(retail, 'voidExpense');
-    screenOf(admin, <ExpenseRowActions row={row} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    screenOf(admin, <ExpenseActions row={row} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete this expense' }));
     fireEvent.change(screen.getByLabelText('Why? (optional)'), { target: { value: 'dup' } });
     fireEvent.click(screen.getByRole('button', { name: 'Yes, delete it' }));
     await waitFor(() => expect(voidSpy).toHaveBeenCalledWith(row.id, `${EXPENSE_DELETE_REASON}: dup`, expect.any(String)));
@@ -147,16 +147,16 @@ describe('Delete an expense (issue #830)', () => {
   it('offers Edit only to someone who may also record expenses there', async () => {
     const row = await expense();
     const voidOnly = { ...admin, permissions: (admin.permissions ?? []).filter((p) => p !== 'retail.expense.record') };
-    screenOf(voidOnly, <ExpenseRowActions row={row} />);
-    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Delete' })).toBeTruthy();
+    screenOf(voidOnly, <ExpenseActions row={row} />);
+    expect(screen.queryByRole('button', { name: 'Edit this expense' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Delete this expense' })).toBeTruthy();
   });
 
   it('opens the form page on the expense from Edit (issue #1142): its id, shop and day in the address', async () => {
     const row = await expense();
     expect(editExpenseSearch(row)).toEqual({ edit: row.id, branch: row.branch_id, day: row.business_date });
-    screenOf(admin, <ExpenseRowActions row={row} />);
-    expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy();
+    screenOf(admin, <ExpenseActions row={row} />);
+    expect(screen.getByRole('button', { name: 'Edit this expense' })).toBeTruthy();
     // Edit no longer opens the form inside the card: the card stays as it is.
     expect(screen.queryByLabelText('Amount')).toBeNull();
   });

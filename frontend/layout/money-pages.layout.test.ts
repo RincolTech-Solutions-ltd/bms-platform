@@ -22,7 +22,7 @@ const HEIGHT = 915;
 describe.each(['expenses', 'report', 'savings', 'banking', 'bankingReport', 'withdrawals', 'advances'])('the %s page at 412px (#1142)', (name) => {
   it('starts with the period, keeps the button that adds above the tabs and never hides the last row under it', async () => {
     const page = await browser.newPage({ viewport: { width: WIDTH, height: HEIGHT }, hasTouch: true, isMobile: true });
-    await openLayout(page, `layout/money-pages.html?page=${name}`, page.locator('.action-bar .rt-primary'));
+    await openLayout(page, `layout/money-pages.html?page=${name}${name === 'advances' ? '&tab=all' : ''}`, page.locator('.action-bar .rt-primary'));
     // The app's own font, not the wider one drawn while it loads (issue #775).
     await settle(page.locator('main'));
 

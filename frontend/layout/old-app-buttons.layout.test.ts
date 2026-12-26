@@ -39,9 +39,9 @@ describe.each([1, 1.5])('The old app buttons at 412px, font scale %s (#830)', (f
     await tappable(page, 'section[aria-label="Sale"]', 'Yes, delete it');
     await tappable(page, 'section[aria-label="Sale"]', 'Keep the sale');
 
-    await tappable(page, 'section[aria-label="Expense"]', 'Edit');
-    await tappable(page, 'section[aria-label="Expense"]', 'Delete');
-    await page.locator('section[aria-label="Expense"]').getByRole('button', { name: 'Delete', exact: true }).click();
+    await tappable(page, 'section[aria-label="Expense"]', 'Edit this expense');
+    await tappable(page, 'section[aria-label="Expense"]', 'Delete this expense');
+    await page.locator('section[aria-label="Expense"]').getByRole('button', { name: 'Delete this expense', exact: true }).click();
     await inside(page, '[data-testid="delete-expense-question"]');
     await tappable(page, 'section[aria-label="Expense"]', 'Yes, delete it');
     await tappable(page, 'section[aria-label="Expense"]', 'Keep it');

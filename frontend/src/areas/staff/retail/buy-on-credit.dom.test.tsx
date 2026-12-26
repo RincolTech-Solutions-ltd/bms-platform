@@ -147,13 +147,21 @@ describe('what I owe suppliers', () => {
   it('shows the total first, then each supplier with what is owed, Pay and Statement', () => {
     render(<OwedList report={report} />);
     expect(screen.getByTestId('payables-total').textContent).toMatch(/^You owe suppliers.*as of .*UGX 57,000$/);
+    const rows = screen.getAllByRole('listitem');
+    expect(rows.map((r) => r.textContent)).toEqual(['Test Supplier 01 UGX 50,000', 'Test Supplier 02 UGX 7,000']);
+    expect(screen.queryByRole('link')).toBeNull();
+    cleanup();
+    render(<OwedList report={report} who="s1" />);
     const first = screen.getByTestId('payable-s1');
-    expect(first.textContent).toContain('Test Supplier 01');
-    expect(first.textContent).toContain('Owed UGX 50,000');
+    expect(first.querySelector('.key-figure')?.textContent).toBe('You owe Test Supplier 01UGX 50,000');
     expect(within(first).getByRole('link', { name: 'Pay Test Supplier 01' }).className).toContain('btn');
-    expect(within(first).getByRole('link', { name: 'Statement of Test Supplier 01' }).getAttribute('href')).toBe('/staff/retail/suppliers/$supplierId/statement');
-    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    expect(within(first).getByRole('link', { name: /^Statement/ }).getAttribute('href')).toBe('/staff/retail/suppliers/s1/statement');
     expect(screen.queryByText(/days late|invoiced/)).toBeNull();
+    // The supplier's own page is offered only to who may open it (review of #1560).
+    expect(screen.queryByRole('link', { name: /^Phone and details/ })).toBeNull();
+    cleanup();
+    render(<OwedList report={report} who="s1" details />);
+    expect(screen.getByRole('link', { name: /^Phone and details/ }).getAttribute('href')).toBe('/staff/retail/catalogue/suppliers/s1');
   });
 
   it('says so when no supplier is owed anything', () => {
@@ -238,12 +246,13 @@ describe('amounts on the screen', () => {
     const report: SupplierPayables = { as_of: '2026-10-08', currency: 'UGX', totals: { owed_minor: 7000 }, suppliers: [{ supplier_id: 's2', supplier_name: 'Test Supplier 02', owed_minor: 7000, not_due_minor: 7000, unbilled_receipts_minor: 300 }] };
     const owed = render(<OwedList report={report} />);
     // The main figure takes its amount as text, so a long one gets the smaller size (issue #1409): its own class has the tabular figures.
-    const AMOUNTS = '.num, .key-figure-value';
+    const AMOUNTS = '.num, .key-figure-value, .list-row-amount';
     expect([...owed.container.querySelectorAll(AMOUNTS)].map((n) => n.textContent)).toEqual(['UGX 7,000', 'UGX 7,000']);
     owed.unmount();
     const phone = render(<PayablesReport report={report} phone />);
-    // What is owed in all, first (issue #1401); then owed in all, the five ages, received not invoiced; and the same for the totals card.
-    expect(phone.container.querySelectorAll(AMOUNTS)).toHaveLength(15);
+    // What is owed in all, first (issue #1401); the supplier's row (issue #1513); then the five ages and received not invoiced of them all.
+    expect(phone.container.querySelectorAll(AMOUNTS)).toHaveLength(2);
+    expect(phone.container.querySelectorAll('.rt-figures dd')).toHaveLength(6);
   });
 });
 

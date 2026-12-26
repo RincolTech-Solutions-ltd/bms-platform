@@ -2944,7 +2944,7 @@ lead widened it the same day: no page cluttered, a report is a report. Now:
 - **The button that adds.** In the bar at the bottom, on a phone and a laptop (issue #1506, ADR-229; it was a round + before), it says
   its name and opens the form's own page: Add expense (`/staff/retail/expenses/new`), Add savings, Add banking, Add withdrawal
   (`.../new`). The page keeps room under its last row so the bar never covers it.
-- **Advances (review of #1143).** The list alone: the period, then Show (All, Owing, Who owes and, since #1277, Repaid: one line on a 412px phone,
+- **Advances (review of #1143; what it opens on was changed by issue #1513, ADR-237, last section).** The list alone: the period, then Show (All, Owing, Who owes and, since #1277, Repaid: one line on a 412px phone,
   said in full to a screen reader) as its one small control, then the advances, the line about older advances that still owe kept. No Cash book link above the period. New advance
   is the button at the bottom (`/staff/retail/advances/new`); Repay is on an advance's own page and opens Repay an advance
   (`/staff/retail/advances/repay?advance=<id>`, which starts fresh when the tab kept a draft for another advance); a person who
@@ -3031,6 +3031,36 @@ lead widened it the same day: no page cluttered, a report is a report. Now:
 - **Shared part.** `SyncStatus` opens its sheet on `openWaiting()`. `FoldedRow` takes an optional `meta`, one muted line over the whole width of the row, under its name and what is set.
 - **Tours.** `page-staff-home` v9, `page-cash-summary` v6, `page-banking-report` v6, new `page-close-day` v1. The article and the video
   script Close the day start from the new page.
+
+## The cash lists and the suppliers as rows (issue #1513, ADR-237, FR-RET-146)
+
+- **One part, `CashRecords`** (`cash-records.tsx`), draws Banking, Expenses, Shop savings, Cash withdrawals, All advances, Still owing and
+  Repayments: the total (`KeyFigure`, with the count, the days, and the voided and imported ones counted apart), the newest day as its
+  records (the first ten, then "See all"), a row for each earlier day, and a day with one record as that record (the newest day too, so the list then has one card). A day's row says the day
+  and what it was; who it was for and who entered it are in the record. Beside them on a laptop,
+  under them on a phone: what the days are made of (the category of an expense, the shop when every shop is shown).
+- **In the address:** `?record=` the record open, `?on=` the day open, `?by=levels` the levels, so Back closes one step at a time and the
+  list comes back where it was left, after an advance too. A record that is gone from the days is closed.
+- **The shop over a total** is the one that was read. A link (`?day=`, `?branch=`, from Add savings) keeps its shop until another is
+  chosen at the top, and its day until other days are chosen. With every shop shown it says All shops, also when one shop alone has records.
+- **An edited expense** opens as it was saved: saving voids the old one, so Back never lands on it. Cancel goes back to the old one.
+- **Group by** has Day by day first (Largest first on Still owing). A person's own order of levels is kept, and so is the last choice.
+- **Where each control went.** Void on Banking, Shop savings and Cash withdrawals: the row "Void this ..." at the end of the opened record.
+  Edit and Delete on an expense: the rows "Edit this expense" and "Delete this expense" there. Open on an advance: the row itself. Repay:
+  the bar of the opened advance. Void on an advance and on a repayment: rows at the end of the advance. The receipt photo: in the opened expense.
+- **Advances:** Show is Who owes (first), Still owing, All advances, Repayments (`?tab=`). A person opens (`?who=`) with Call, Text and
+  WhatsApp and their open advances. The groups of Still owing add up what is owed. A voided advance says what was advanced, and that nothing is owed.
+  Who owes says how many people or companies in the line over the amount, and on a phone the search of Suppliers is one row with its words
+  inside the box, so 7 rows stand on the first screen of 412 by 915 and 4 on 360 by 760.
+- **Shop savings of sales staff:** Saved so far, then a row for each month, which opens on who saved and the days.
+- **Expenses report, Totals:** the total of the days, then a row for each category, item, shop or month. Its days are remembered.
+- **Suppliers:** a row with the type and the last delivery; the phone and the ways to reach them are on the supplier's page, which opens on
+  what they are owed (when the person may see it), with Pay this supplier in the bar, and Edit and Switch off as rows at its end.
+- **What I owe suppliers:** the total, then a row for each supplier, the most owed first, with what is late in words. It opens (`?who=`) on
+  what is owed and how late it is, Statement, Phone and details, and Pay in the bar. With purchasing on, a laptop keeps the table. Pay a
+  supplier is the main button; Supplier payments and Supplier invoices are link rows under the list.
+- **Tours.** `page-banking` v7, `page-expenses` v10, `page-savings` v8, `page-withdrawals` v7, `page-advances` v9, `page-suppliers` v4,
+  `page-supplier` v2, `page-supplier-payables` v3.
 
 ## Record payment where the customer is (issue #1510, ADR-232, FR-RET-145)
 

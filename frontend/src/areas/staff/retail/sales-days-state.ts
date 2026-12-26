@@ -22,12 +22,16 @@ const NAMED: Record<string, string> = {
 };
 const PAID: Record<SalePayment, string> = { cash: 'by cash', mobile_money: 'by mobile money', bank: 'by bank', credit: 'on credit' };
 
+/** The days after a word: "today", "on Tuesday 22 Dec", "this week", "in these days". */
+export function whenWords(from: string, to: string, day: string, today: string): string {
+  if (day) return day === today ? 'today' : day === daysBefore(today, 1) ? 'yesterday' : `on ${dayName(day, today)}`;
+  return NAMED[periodName(from, to, today)] ?? 'in these days';
+}
+
 /** What the one big amount is: "Sold this week", "Sold this month by cash", "Profit on Tuesday 22 Dec". */
 export function figureLabel({ from, to, day, method, profit }: { from: string; to: string; day: string; method: SalePayment | ''; profit: boolean }): string {
   const today = businessToday();
-  const near = day === today ? 'today' : day === daysBefore(today, 1) ? 'yesterday' : undefined;
-  const when = day ? (near ?? `on ${dayName(day, today)}`) : (NAMED[periodName(from, to, today)] ?? 'in these days');
-  return [profit ? 'Profit' : 'Sold', when, method && PAID[method]].filter(Boolean).join(' ');
+  return [profit ? 'Profit' : 'Sold', whenWords(from, to, day, today), method && PAID[method]].filter(Boolean).join(' ');
 }
 
 /** The line under it: "20 sales, 21 to 24 Dec". */

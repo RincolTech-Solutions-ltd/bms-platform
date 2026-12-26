@@ -36,15 +36,14 @@ describe('withdrawals screen', () => {
     expect(html(<Warnings words={[warningWords('bank_balance_negative') ?? '']} />)).toContain('role="note"');
   });
 
-  it('lists withdrawals with the purpose and a Void for a holder of the void permission', () => {
+  it('lists withdrawals with the purpose and no Void on the list (issue #1513)', () => {
     const rows: Withdrawal[] = [{ id: 'w1', branch_id: branch, business_date: today, amount_minor: 200000, purpose: 'Stock money', by_name: 'Test Admin 01', voided: false }];
     const client = new QueryClient();
     client.setQueryData(['retail', 'withdrawals', [branch], daysBefore(today, 29), today], rows);
     const admin = page('admin', <WithdrawalRecords />, client);
     expect(admin).toContain('UGX 200,000');
     expect(admin).toContain('Stock money');
-    expect(admin).toContain('>Void<');
-    expect(page('cashier', <WithdrawalRecords />, client)).not.toContain('>Void<');
+    expect(admin).not.toContain('Void');
   });
 });
 

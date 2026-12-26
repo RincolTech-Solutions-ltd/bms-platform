@@ -6,18 +6,23 @@ import { BusyButton } from '../../../app/ui/BusyButton';
 import { ChangedMeanwhile, inWords, isStale, useEditForm } from '../../../app/ui/edit-form';
 import { useComeBack } from '../../../app/ui/EmptyChoice';
 import { Field, FieldsNeededNote, focusFirstMissing } from '../../../app/ui/Field';
-import { Card, ListRow, RowChevron, RowList } from '../../../app/ui/ListRow';
+import { FoldedRow, FoldedRows } from '../../../app/ui/FoldedRow';
+import { KeyFigure } from '../../../app/ui/KeyFigure';
+import { Card, ListRow, RowList } from '../../../app/ui/ListRow';
 import { ExportButton } from '../../../app/ui/ExportButton';
 import { NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { useStaff } from '../context';
+import { Covers } from '../covers';
+import { asOf } from '../covers-words';
 import { AddPanel } from './catalogue';
 import { ContactLinks } from './contact-links';
+import { shortRange } from '../../../app/ui/ReportHead';
+import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 import { showDate } from './maths';
-import { holds } from './permissions';
-import { ScreenLink } from './screen-link';
-import { Gate, Problem, changeFailureText, requireVersion, useToast, reloadIfStale } from './ui';
+import { canUse, holds } from './permissions';
+import { Gate, Problem, changeFailureText, money, requireVersion, useToast, reloadIfStale, useIsPhone } from './ui';
 import { ActionBar } from '../../../app/ui/ActionBar';
 
 // Suppliers (issue #820, ADR-125, FR-RET-90), as the owner's old app kept them: a name and a phone, and the optional email,
@@ -187,23 +192,24 @@ export function SupplierForm({ supplier, showBank, busy, onSave, onCancel, saveL
   );
 }
 
-/** One supplier on the list: who, how to reach them, the last delivery, and the way to its page. */
-function SupplierCard({ s }: { s: Supplier }) {
-  const type = s.details?.supplier_type;
+/** One supplier on the list: who they are and their last delivery, as one row that opens their page (issue #1513). */
+function SupplierRow({ s }: { s: Supplier }) {
+  const today = useBusinessToday();
   return (
-    <li className="rt-card">
-      <p>
-        <strong>{s.name}</strong> {s.active === false && <span className="badge badge-warning">Switched off</span>}
-      </p>
-      <p className="hint">{[type, s.contact || 'No contact saved.'].filter(Boolean).join(', ')}</p>
-      <ContactLinks contact={s.contact} name={s.name} />
-      <p className="hint">{s.last_delivery_on ? `Last delivery ${showDate(s.last_delivery_on)}` : 'No deliveries yet.'}</p>
-      <Link className="link-row" to="/staff/retail/catalogue/suppliers/$supplierId" params={{ supplierId: s.id ?? '' }} aria-label={`Open ${s.name}`}>
-        Details and deliveries<RowChevron />
-      </Link>
-      <ScreenLink screen="supplierPayments" to="/staff/retail/supplier-payments/new" search={{ supplier: s.id ?? '' }} label={`Open items of ${s.name}`}>Open items</ScreenLink>
-    </li>
+    <ListRow
+      to={`/staff/retail/catalogue/suppliers/${s.id ?? ''}`} title={s.name} tag={s.active === false ? 'Switched off' : undefined} tone={s.active === false ? 'warning' : undefined}
+      meta={[s.details?.supplier_type, s.last_delivery_on ? s.active !== false && `last delivery ${shortRange(s.last_delivery_on, s.last_delivery_on, today)}` : 'no deliveries yet'].filter(Boolean).join(', ') || undefined}
+    />
   );
+}
+
+/** What this supplier is owed, first on their page, for those who may see it; Pay is in the bar. */
+function SupplierOwes({ supplier }: { supplier: Supplier }) {
+  const { me } = useStaff();
+  const report = useQuery({ queryKey: ['retail', 'supplier-payables'], queryFn: () => retail.supplierPayables(), enabled: canUse(me, 'supplierPayables') });
+  if (!report.data) return null;
+  const owed = report.data.suppliers?.find((r) => r.supplier_id === supplier.id)?.owed_minor ?? 0;
+  return <KeyFigure label={owed > 0 ? 'You owe them' : 'You owe them nothing'} covers={<Covers of={report.data.covers} days={asOf(report.data.as_of)} />} value={money(owed)} />;
 }
 
 export function SuppliersPage() {
@@ -212,6 +218,7 @@ export function SuppliersPage() {
   const back = useComeBack();
   const { show, toast } = useToast();
   const [adding, setAdding] = useState(false);
+  const phone = useIsPhone();
   const search = useLiveSearch();
   const query = search.term;
   const rows = useQuery({
@@ -239,8 +246,8 @@ export function SuppliersPage() {
           <Problem error={add.error} />
         </AddPanel>
       </div>
-      <div data-tour="person-search">
-        <SearchBox id="search-suppliers" label="Search by name, phone or type" search={search} fetching={finding} count={rows.data ? people.length : undefined} />
+      <div className="search-over-rows" data-tour="person-search">
+        <SearchBox id="search-suppliers" label="Search by name, phone or type" placeholder={phone ? 'Name, phone or type' : undefined} search={search} fetching={finding} count={rows.data ? people.length : undefined} />
       </div>
       {/* Issue #1317 (ADR-196): every supplier the search finds, with the details shown here; the search is kept masked. */}
       <ExportButton exportKey="retail.export.suppliers" what="the suppliers on screen" params={{ q: query || undefined }} />
@@ -249,9 +256,7 @@ export function SuppliersPage() {
       {rows.data && people.length === 0 && (query ? <NoResults term={query} onClear={search.clear} noun="suppliers" /> : <p className="empty-state">No suppliers yet. Add the first one with Add a supplier.</p>)}
       <div data-tour="person-list">
         <SearchResults fetching={finding}>
-          <ul style={{ listStyle: 'none', padding: 0 }}>
-            {people.map((s) => <SupplierCard key={s.id} s={s} />)}
-          </ul>
+          {people.length > 0 && <Card><RowList label="Suppliers">{people.map((s) => <SupplierRow key={s.id} s={s} />)}</RowList></Card>}
         </SearchResults>
       </div>
       {toast}
@@ -320,8 +325,22 @@ export function SupplierPage({ supplierId }: { supplierId: string }) {
       <Problem error={supplier.error} />
       <Problem error={failure && new Error(failure)} />
       {supplier.isPending && <p className="loading">Loading</p>}
+      {s?.active === false && <p><span className="badge badge-warning">Switched off</span></p>}
+      {s && !editing && <SupplierOwes supplier={s} />}
+      <div data-tour="supplier-contact">
+        {s && !editing && (
+          <>
+            <ContactLinks contact={s.contact} name={s.name} />
+            {(d.email || site) && (
+              <p className="contact-links">
+                {d.email && <a className="btn btn-sm" href={`mailto:${d.email}`} aria-label={`Email ${s.name}`}>Email</a>}
+                {site && <a className="btn btn-sm" href={site} target="_blank" rel="noopener noreferrer" aria-label={`Open the website of ${s.name}`}>Website</a>}
+              </p>
+            )}
+          </>
+        )}
+      </div>
       <section data-tour="supplier-details" aria-label="Details">
-        {s?.active === false && <p><span className="badge badge-warning">Switched off</span></p>}
         {s && !editing && (
           <dl className="receipt-facts">
             <Fact label="Supplier type" value={d.supplier_type} />
@@ -339,59 +358,6 @@ export function SupplierPage({ supplierId }: { supplierId: string }) {
         )}
         {s && !editing && d.notes && <p className="supplier-notes">{d.notes}</p>}
       </section>
-      <div data-tour="supplier-contact">
-        {s && !editing && (
-          <>
-            <ContactLinks contact={s.contact} name={s.name} />
-            {(d.email || site) && (
-              <p className="contact-links">
-                {d.email && <a className="btn btn-sm" href={`mailto:${d.email}`} aria-label={`Email ${s.name}`}>Email</a>}
-                {site && <a className="btn btn-sm" href={site} target="_blank" rel="noopener noreferrer" aria-label={`Open the website of ${s.name}`}>Website</a>}
-              </p>
-            )}
-          </>
-        )}
-      </div>
-      {canEdit && (
-        // The anchor of the page tour is drawn before the supplier arrives, so it is there when the tour starts.
-        <div data-tour="supplier-edit">
-          {!s ? null : edit.from ? (
-            <>
-              <ChangedMeanwhile name={s.name ?? 'the supplier'} refused={edit.refused} />
-              <SupplierForm
-                key={edit.round}
-                supplier={edit.from}
-                showBank
-                busy={saveEdit.isPending}
-                saveLabel="Save"
-                onCancel={edit.close}
-                onSave={(draft) => {
-                  const body = editBody(edit.from ?? {}, draft);
-                  if (Object.keys(body).length > 0) saveEdit.mutate({ body, yours: supplierWords(body) });
-                  else if (!edit.nothingToSave()) edit.close();
-                }}
-              />
-            </>
-          ) : (
-            <p className="cluster">
-              <button type="button" onClick={() => edit.open(s)} aria-label={`Edit ${s.name}`}>Edit</button>
-              <BusyButton
-                busy={change.isPending}
-                type="button"
-                aria-label={`${s.active === false ? 'Switch on' : 'Switch off'} ${s.name}`}
-                onClick={() => change.mutate({
-                  body: { active: s.active === false },
-                  text: (x) => (x.active === false
-                    ? `"${x.name}" is switched off. It stays on past purchases; new purchases cannot choose it.`
-                    : `"${x.name}" is switched on again.`),
-                })}
-              >
-                {s.active === false ? 'Switch on' : 'Switch off'}
-              </BusyButton>
-            </p>
-          )}
-        </div>
-      )}
       <div data-tour="supplier-deliveries">
         <Card title="Deliveries">
           {deliveries.isPending && <p className="loading">Loading</p>}
@@ -416,6 +382,51 @@ export function SupplierPage({ supplierId }: { supplierId: string }) {
           )}
         </Card>
       </div>
+      {canEdit && (
+        // The anchor of the page tour is drawn before the supplier arrives, so it is there when the tour starts.
+        <div data-tour="supplier-edit">
+          {!s ? null : edit.from ? (
+            <>
+              <ChangedMeanwhile name={s.name ?? 'the supplier'} refused={edit.refused} />
+              <SupplierForm
+                key={edit.round}
+                supplier={edit.from}
+                showBank
+                busy={saveEdit.isPending}
+                saveLabel="Save"
+                onCancel={edit.close}
+                onSave={(draft) => {
+                  const body = editBody(edit.from ?? {}, draft);
+                  if (Object.keys(body).length > 0) saveEdit.mutate({ body, yours: supplierWords(body) });
+                  else if (!edit.nothingToSave()) edit.close();
+                }}
+              />
+            </>
+          ) : (
+            <FoldedRows label="Change this supplier">
+              <ListRow title={`Edit ${s.name}`} onClick={() => edit.open(s)} />
+              <FoldedRow label={`${s.active === false ? 'Switch on' : 'Switch off'} ${s.name}`}>
+                <p className="hint">{s.active === false ? 'New purchases can choose it again.' : 'It stays on past purchases, and new purchases cannot choose it. You can switch it on again.'}</p>
+                <BusyButton
+                  busy={change.isPending}
+                  type="button"
+                  onClick={() => change.mutate({
+                    body: { active: s.active === false },
+                    text: (x) => (x.active === false
+                      ? `"${x.name}" is switched off. It stays on past purchases; new purchases cannot choose it.`
+                      : `"${x.name}" is switched on again.`),
+                  })}
+                >
+                  {s.active === false ? 'Switch on' : 'Switch off'}
+                </BusyButton>
+              </FoldedRow>
+            </FoldedRows>
+          )}
+        </div>
+      )}
+      {s && !editing && canUse(me, 'supplierPayments') && (
+        <ActionBar><Link className="btn rt-primary" to="/staff/retail/supplier-payments/new" search={{ supplier: s.id ?? '' } as never} aria-label={`Pay ${s.name}`}>Pay this supplier</Link></ActionBar>
+      )}
       {toast}
     </Gate>
   );

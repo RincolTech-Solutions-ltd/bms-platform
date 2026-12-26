@@ -2,7 +2,7 @@ import { QueryClient } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { RetailError, businessToday, daysBefore, type Advance, type AdvanceReport } from '../../../api/retail';
 import { createMockRetail, setMockProfitAccess } from '../../../api/retail-mock';
-import { AdvanceDetailView, AdvanceForm, AdvanceList, OutstandingView, RepaymentForm, advanceLabel, repaymentProblem } from './advances';
+import { AdvanceDetailView, AdvanceForm, AdvanceList, AllAdvances, OutstandingView, RepaymentForm, advanceLabel, repaymentProblem } from './advances';
 import { branch, page } from './cashbook-test-utils';
 import { canUse } from './permissions';
 import { sessionOf } from './cashbook-test-utils';
@@ -81,20 +81,21 @@ describe('advance list, detail and outstanding report', () => {
   it('shows the balance of each advance and the filter', () => {
     const client = new QueryClient();
     client.setQueryData(['retail', 'advances', undefined, false, daysBefore(today, 29), today], [owing, settled]);
-    const out = page('admin', <AdvanceList onOpen={() => undefined} />, client, null);
-    // Issue #1139: the days at the top, above Show, as on the other cash book lists.
+    const out = page('admin', <AllAdvances onOpen={() => undefined} onOwing={() => undefined} />, client, null);
     expect(out.indexOf('rh-days')).toBeGreaterThan(-1);
-    expect(out.indexOf('rh-days')).toBeLessThan(out.indexOf('aria-label="All advances"'));
+    expect(out.indexOf('rh-days')).toBeLessThan(out.indexOf('key-figure'));
     expect(out).not.toContain('advances-owing-outside');
     // The check of older advances says so while it runs, never nothing.
     expect(out).toContain('Checking older advances');
     expect(out).toContain('owes UGX 400,000');
     expect(out).toContain('fully repaid');
-    expect(out).toMatch(/<button[^>]*aria-checked="true"[^>]*>All</);
-    expect(out).toMatch(/<button[^>]*aria-label="Still owing"[^>]*>Owing</);
-    // Who owes is a view of the list (issue #1142), in the same Show control.
-    expect(out).toContain('>Who owes<');
     expect(out).not.toContain('<form');
+  });
+
+  it('opens on Who owes, with the other lists one tap away (issue #1513)', () => {
+    const out = page('admin', <AdvanceList onOpen={() => undefined} />, new QueryClient(), null);
+    expect(out).toMatch(/aria-checked="true"[^>]*>Who owes</);
+    for (const label of ['Still owing', 'All advances', 'Repayments']) expect(out).toMatch(new RegExp(`aria-checked="false"[^>]*>${label}<`));
   });
 
   it('says under All advances what older advances outside the days still owe, with a way to Still owing (issue #1139)', () => {
@@ -104,10 +105,10 @@ describe('advance list, detail and outstanding report', () => {
     const voidedOld: Advance = { ...old2, id: 'a5', voided: true };
     client.setQueryData(['retail', 'advances', undefined, false, daysBefore(today, 29), today], [owing]);
     client.setQueryData(['retail', 'advances', undefined, true, undefined, undefined], [owing, old1, old2, voidedOld]);
-    const out = page('admin', <AdvanceList onOpen={() => undefined} />, client, null);
+    const out = page('admin', <AllAdvances onOpen={() => undefined} onOwing={() => undefined} />, client, null);
     expect(out).toContain('2 advances from other days still owe');
     expect(out).toContain('UGX 100,000');
-    expect(out).toContain('>Show Still owing<');
+    expect(out).toContain('See Still owing');
   });
 
   it('says plainly when older advances could not be checked, with a way to Still owing', () => {
@@ -115,9 +116,9 @@ describe('advance list, detail and outstanding report', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, retryOnMount: false } } });
     client.setQueryData(['retail', 'advances', undefined, false, daysBefore(today, 29), today], [owing]);
     client.getQueryCache().build(client, { queryKey: ['retail', 'advances', undefined, true, undefined, undefined] }).setState({ status: 'error', error: new Error('offline'), fetchStatus: 'idle' });
-    const out = page('admin', <AdvanceList onOpen={() => undefined} />, client, null);
-    expect(out).toContain('Could not check older advances.<');
-    expect(out).toContain('>Show Still owing<');
+    const out = page('admin', <AllAdvances onOpen={() => undefined} onOwing={() => undefined} />, client, null);
+    expect(out).toContain('Could not check older advances<');
+    expect(out).toContain('See Still owing');
     expect(out).not.toContain('Checking older advances');
   });
 
@@ -131,8 +132,9 @@ describe('advance list, detail and outstanding report', () => {
     expect(admin).toContain('Mobile money');
     expect(admin).toContain('Typing error');
     expect(admin).toContain('Void them first');
-    expect((admin.match(/>Void</g) ?? []).length).toBe(2);
-    expect(page('cashier', <AdvanceDetailView advance={detail} />)).not.toContain('>Void<');
+    // The advance and its one live repayment, each a folded row at the end.
+    expect((admin.match(/list-row-title">Void (this|the)/g) ?? []).length).toBe(2);
+    expect(page('cashier', <AdvanceDetailView advance={detail} />)).not.toContain('Void th');
   });
 
   it('offers Repay on an advance that still owes, to a person who may take repayments (issue #1142)', () => {
@@ -147,8 +149,8 @@ describe('advance list, detail and outstanding report', () => {
     const report: AdvanceReport = { balance_minor: 400000, items: [{ party_id: 'p1', party_name: 'Test Owner 01', count: 2, principal_minor: 600000, repaid_minor: 200000, balance_minor: 400000, oldest_advance_date: '2026-09-01' }] };
     const out = page('admin', <OutstandingView report={report} />);
     expect(out).toContain('Test Owner 01');
-    expect(out).toContain('2 advances, the oldest from 1 Sep 2026');
-    expect(out).toContain('Total owed UGX 400,000');
+    expect(out).toContain('2 advances, since 1 Sep');
+    expect(out).toMatch(/Still owed to you by 1 person or company.*UGX 400,000/);
     expect(page('admin', <OutstandingView report={{ items: [] }} />)).toContain('No advance has a balance');
   });
 });

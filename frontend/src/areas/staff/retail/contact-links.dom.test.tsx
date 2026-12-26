@@ -40,7 +40,7 @@ const { PersonRow } = await import('./catalogue-people');
 const { AccountRow } = await import('./accounts');
 const { AccountScreen } = await import('./account');
 const { SaleDetail } = await import('./sales');
-const { AdvanceDetailView, OutstandingView } = await import('./advances');
+const { AdvanceDetailView, PersonOwes } = await import('./advances');
 const { QuotationCard } = await import('./quotations');
 const { OrderSummary } = await import('./orders');
 
@@ -209,11 +209,13 @@ describe('an advance', () => {
     noLinks();
   });
 
-  it('offers the links on Who owes, for each party with a number', () => {
-    const report = { items: [{ party_id: 'p1', party_name: 'Test Owner 01', balance_minor: 1, count: 1 }, { party_id: 'p2', party_name: 'Test Staff 01', balance_minor: 1, count: 1 }] };
-    screenOf(<OutstandingView report={report} contactOf={(id) => (id === 'p1' ? NUMBER : undefined)} />);
+  it('offers the links on a person opened from Who owes, only with a number', () => {
+    const advances = { data: [advance] } as never;
+    screenOf(<PersonOwes person={{ party_id: 'p1', party_name: 'Test Owner 01', balance_minor: 1, count: 1 }} contact={NUMBER} advances={advances} onOpen={() => undefined} />);
     expectLinks('Test Owner 01');
-    expect(screen.queryByRole('link', { name: 'Call Test Staff 01' })).toBeNull();
+    cleanup();
+    screenOf(<PersonOwes person={{ party_id: 'p2', party_name: 'Test Staff 01', balance_minor: 1, count: 1 }} advances={advances} onOpen={() => undefined} />);
+    noLinks();
   });
 });
 

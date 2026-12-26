@@ -1,16 +1,26 @@
 import { HowPaid, MONEY_WAYS } from '../../../app/ui/HowPaid';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import { BusyButton } from '../../../app/ui/BusyButton';
-import { Segmented } from '../../../app/ui/Segmented';
+import { CountChips } from '../../../app/ui/CountChips';
+import { EmptyState } from '../../../app/ui/EmptyState';
+import { Figures } from '../../../app/ui/Figures';
+import { FoldedRows } from '../../../app/ui/FoldedRow';
+import { KeyFigure } from '../../../app/ui/KeyFigure';
+import { Card, ListRow, RowList } from '../../../app/ui/ListRow';
+import { shortRange } from '../../../app/ui/ReportHead';
+import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 import { businessToday, retail, type Advance, type AdvanceReport, type Repayment, type RepaymentListed } from '../../../api/retail';
 import { REPAYMENT_ORDER } from './list-chain-state';
 import { Covers } from '../covers';
 import { asOf } from '../covers-words';
 import { useStaff } from '../context';
 import { amountOrNull, dateFields, enteredBy, voidOffered } from './cash-state';
-import { cashExport, DateField, ImportedBadge, RecordsByShop, Saved, VoidAction, WindowFields, useEntryDate, useLeftBox, useLeave, useMayVoid, useReadScope, useSavedFor, useWindow } from './cash-ui';
+import { cashExport, DateField, ImportedBadge, Saved, VoidRow, useEntryDate, useLeftBox, useLeave, useMayVoid, useReadScope, useSavedFor } from './cash-ui';
+import { CashRecords, useCashDays, usePlace } from './cash-records';
+import { DrillTrail, useMissingChoice } from './drill-ui';
+import { dayName } from './sales-days-state';
 import { forgetDraft, restoredDraft, usePersistedDraft } from './idempotency';
 import { PartyPicker, useCashParties } from './party-picker';
 import { CASHBOOK_READ, canUse, holds } from './permissions';
@@ -18,7 +28,7 @@ import { ContactLinks } from './contact-links';
 import { AddButton, BranchLink, ScreenLink, useAddress } from './screen-link';
 import { useToast } from './toast';
 import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
-import { BranchRequired, Gate, Money, Problem, money, useBranchName, useIsPhone, useSingleBranch, buttonAmount } from './ui';
+import { BranchRequired, Gate, Problem, money, useBranchName, useIsPhone, useSingleBranch, buttonAmount } from './ui';
 import { showDate } from './transfers';
 import { Hint } from '../../../app/ui/Hint';
 import { EmptyChoice, showsEmptyChoice } from '../../../app/ui/EmptyChoice';
@@ -28,7 +38,7 @@ import { useOffline, useOutbox } from '../../../offline/offline-context';
 import { keptWords, type Kept } from '../../../offline/entries';
 import { keptEntries, notInRead, sumOf } from '../../../offline/kept-money';
 import type { OutboxItem } from '../../../offline/outbox';
-import { useAddressRecord } from '../../../app/back';
+import { DRILL_PARAM, useAddressRecord, useAddressText, writeParams } from '../../../app/back';
 import { Amounts } from '../../../components/Amounts';
 
 // Advances to the owner or the company, and their repayments (FR-RET-26). Not the lending module: no
@@ -277,61 +287,52 @@ export function RepaymentForm({ branchId, onSaved, onDone, advanceId }: { branch
 }
 
 /**
- * Show, the one small control of the list (issue #1142): every advance of the period, those still owing, or who owes, by person;
- * issue #1277 adds every repayment of the period in one list, by person, year and month.
+ * What the page shows (issue #1513): who owes, person by person, to open with; then every advance with a balance, the advances of the
+ * days chosen and the repayments of the days chosen. It is in the address (`?tab=`), so an advance closes back onto the list it was in.
  */
-export type AdvanceShow = 'all' | 'owing' | 'outstanding' | 'repayments';
-// Four choices on one line of a 412px phone, so the first row of figures stays near the top (#1159): All, Owing and Repaid are
-// short forms, said in full to a screen reader.
-const SHOW = [
-  { value: 'all', label: 'All', ariaLabel: 'All advances' },
-  { value: 'owing', label: 'Owing', ariaLabel: 'Still owing' },
+export type AdvanceShow = 'outstanding' | 'owing' | 'all' | 'repayments';
+const SHOW: { value: AdvanceShow; label: string }[] = [
   { value: 'outstanding', label: 'Who owes' },
-  { value: 'repayments', label: 'Repaid', ariaLabel: 'Repayments' },
-] as const;
+  { value: 'owing', label: 'Still owing' },
+  { value: 'all', label: 'All advances' },
+  { value: 'repayments', label: 'Repayments' },
+];
 
 // JUSTIFICATION-A3: issue #1277 asks for every repayment in one list; no screen listed repayments outside one advance.
-/** A listed repayment as the grouped list reads it (issue #1277): dated by the day it was paid. */
+/** A listed repayment as the list reads it (issue #1277): dated by the day it was paid. */
 type RepaymentRow = RepaymentListed & { business_date?: string };
 export const repaymentRows = (rows: readonly RepaymentListed[]): RepaymentRow[] => rows.map((r) => ({ ...r, business_date: r.paid_on }));
 
+const methodWords = (method: string | undefined): string => MONEY_WAYS.find((m) => m.value === method)?.label ?? method ?? '';
+
 /**
- * Repayments (issue #1277, AppSheet parity gap 8): every repayment of the period in one list, grouped by the person who repaid,
- * then the year and the month, with the total repaid at every level; voided ones counted apart. Each opens its advance.
+ * Repayments (issue #1277, AppSheet parity gap 8): every repayment of the days, day by day, or by the person who repaid, then the year
+ * and the month under Group by; voided ones counted apart. Each opens its advance.
  */
-export function RepaymentList({ onOpen, window, show }: { onOpen: (id: string) => void; window: ReturnType<typeof useWindow>; show: ReactNode }) {
+export function RepaymentList({ onOpen }: { onOpen: (id: string) => void }) {
   const scope = useReadScope();
-  const rows = useQuery({ queryKey: ['retail', 'repayments', scope, window.from, window.to], queryFn: () => retail.listRepayments({ branchIds: scope, ...window.query }) });
+  const days = useCashDays('repayments');
+  const query = useQuery({
+    queryKey: ['retail', 'repayments', scope, days.from, days.to],
+    queryFn: () => retail.listRepayments({ branchIds: scope, from: days.from, to: days.to }),
+    select: repaymentRows,
+  });
   return (
-    <section aria-label="Repayments">
-      <WindowFields window={window} />
-      {show}
-      {rows.isError && <Problem error={rows.error} />}
-      {rows.isPending && <p className="loading">Loading</p>}
-      {rows.data && (
-        <RecordsByShop
-          rows={repaymentRows(rows.data)}
-          empty="Nothing repaid in this period."
-          what="repayment"
-          list="repayments"
-          levels={REPAYMENT_ORDER}
-          // Issue #1317 (ADR-196): the repayments of the shop, days and person on screen.
-          exporting={cashExport('retail.export.repayments', 'the repayments on screen', scope)}
-          range={window.query}
-          figures={{ amount: (r) => r.amount_minor, person: (r) => ({ id: r.party_id, name: r.party_name }) }}
-          totalWord="Repaid"
-          renderRow={(r) => (
-            <>
-              <strong>{showDate(r.paid_on)}</strong> <span className="muted"><Amounts>{money(r.amount_minor ?? 0)}</Amounts> by {MONEY_WAYS.find((m) => m.value === r.method)?.label ?? r.method}</span>
-              <br />
-              {r.party_name}, {r.advance_no}
-              <br />
-              <button type="button" className="btn-sm" onClick={() => onOpen(r.advance_id ?? '')} aria-label={`Open ${r.advance_no ?? 'the advance'}`}>Open the advance</button>
-            </>
-          )}
-        />
-      )}
-    </section>
+    <CashRecords
+      query={query}
+      days={days}
+      list="repayments"
+      scope={scope}
+      what="repayment"
+      totalWord="Repaid"
+      empty="Nothing repaid in these days."
+      levels={REPAYMENT_ORDER}
+      // Issue #1317 (ADR-196): the repayments of the shop, days and person on screen.
+      exporting={cashExport('retail.export.repayments', 'the repayments on screen', scope)}
+      figures={{ amount: (r) => r.amount_minor, person: (r) => ({ id: r.party_id, name: r.party_name }) }}
+      words={(r) => ({ title: r.party_name ?? 'Repayment', about: [r.advance_no], tag: methodWords(r.method) })}
+      onOpen={(r) => onOpen(r.advance_id ?? '')}
+    />
   );
 }
 
@@ -340,80 +341,94 @@ export function owingOutside(owing: readonly Advance[], range: { from: string; t
   return owing.filter((a) => !a.voided && (a.balance_minor ?? 0) > 0 && ((a.business_date ?? '') < range.from || (a.business_date ?? '') > range.to));
 }
 
-export function AdvanceList({ onOpen, start = 'all' }: { onOpen: (id: string) => void; start?: AdvanceShow }) {
+/** Every advance with a balance, whatever its day, so a debt is never hidden by the days (issue #1139). */
+function useOwing(enabled = true) {
   const scope = useReadScope();
-  const [showing, setShowing] = useState<AdvanceShow>(start);
-  const openOnly = showing === 'owing';
-  const setOpenOnly = (owing: boolean) => setShowing(owing ? 'owing' : 'all');
-  // Issue #1139: the days at the top, above Show, as on the other cash book lists. Still owing is every advance with a balance,
-  // whatever its day, so a debt is never hidden by the period; the period then gives way to a line that says so.
-  const window = useWindow();
-  const range: { from?: string; to?: string } = openOnly ? {} : window.query;
-  const rows = useQuery({ queryKey: ['retail', 'advances', scope, openOnly, range.from, range.to], queryFn: () => retail.listAdvances({ branchIds: scope, openOnly, ...range }) });
-  // Under All advances, the advances outside the period that still owe are said in one line, so the money owed is never
-  // quietly left out of what the list shows (the same request as Still owing, so switching to it is instant).
-  const owing = useQuery({ queryKey: ['retail', 'advances', scope, true, undefined, undefined], queryFn: () => retail.listAdvances({ branchIds: scope, openOnly: true }), enabled: showing === 'all' });
-  const outside = showing === 'all' ? owingOutside(owing.data ?? [], window.query) : [];
-  // Repayments (issue #1277): every repayment of the period, by person, year and month.
-  if (showing === 'repayments') {
-    return <RepaymentList onOpen={onOpen} window={window} show={<Segmented label="Show" tour="advance-show" options={SHOW} value={showing} onChange={setShowing} />} />;
-  }
-  // Who owes (issue #1142): a view of the list, the balances by person, whatever the day, so it has no period either.
-  if (showing === 'outstanding') {
-    return (
-      <section aria-label="Advances">
-        <p className="hint" data-testid="advances-any-day">Every advance with a balance, whatever its day.</p>
-        <Segmented label="Show" tour="advance-show" options={SHOW} value={showing} onChange={setShowing} />
-        <Outstanding />
-      </section>
-    );
-  }
+  return useQuery({ queryKey: ['retail', 'advances', scope, true, undefined, undefined], queryFn: () => retail.listAdvances({ branchIds: scope, openOnly: true }), enabled });
+}
+
+const advanceFigures = { amount: (a: Advance) => a.principal_minor, owed: (a: Advance) => a.balance_minor };
+
+function StillOwing({ onOpen }: { onOpen: (id: string) => void }) {
+  const scope = useReadScope();
   return (
-    <section aria-label="Advances">
-      {openOnly ? <p className="hint" data-testid="advances-any-day">Every advance with a balance, whatever its day.</p> : <WindowFields window={window} />}
-      <Segmented label="Show" tour="advance-show" options={SHOW} value={showing} onChange={setShowing} />
-      {/* The line about older advances never just goes missing: it says it is checking, or that it could not. */}
-      {!openOnly && owing.isPending && <p className="hint" data-testid="advances-owing-checking">Checking older advances…</p>}
-      {!openOnly && owing.isError && (
-        <div className="cluster" data-testid="advances-owing-failed">
-          <p className="hint">Could not check older advances.</p>
-          <button type="button" className="btn-sm" onClick={() => setOpenOnly(true)}>Show Still owing</button>
-        </div>
+    <CashRecords
+      query={useOwing()}
+      list="advances"
+      scope={scope}
+      what="advance"
+      totalWord="Still owed to you"
+      empty="No advance has a balance."
+      owing
+      exporting={cashExport('retail.export.advances', 'the advances on screen', scope, { open_only: 'true' })}
+      figures={advanceFigures}
+      words={(a) => ({ title: a.party_name ?? 'Advance', about: [a.advance_no, a.purpose], amountMinor: a.balance_minor ?? 0, tag: (a.repaid_minor ?? 0) > 0 ? `of ${money(a.principal_minor ?? 0)}` : undefined })}
+      onOpen={(a) => onOpen(a.id ?? '')}
+    />
+  );
+}
+
+export function AllAdvances({ onOpen, onOwing }: { onOpen: (id: string) => void; onOwing: () => void }) {
+  const scope = useReadScope();
+  const days = useCashDays('advances');
+  const query = useQuery({
+    queryKey: ['retail', 'advances', scope, false, days.from, days.to],
+    queryFn: () => retail.listAdvances({ branchIds: scope, openOnly: false, from: days.from, to: days.to }),
+  });
+  // The advances outside the days that still owe are said in one row, so the money owed is never quietly left out of what the list
+  // shows (the same request as Still owing, so switching to it is instant). The row never just goes missing: it says it is checking,
+  // or that it could not.
+  const owing = useOwing();
+  const outside = owingOutside(owing.data ?? [], days);
+  return (
+    <>
+      <CashRecords
+        query={query}
+        days={days}
+        list="advances"
+        scope={scope}
+        what="advance"
+        totalWord="Advanced"
+        empty="No advances recorded in these days."
+        exporting={cashExport('retail.export.advances', 'the advances on screen', scope)}
+        figures={advanceFigures}
+        words={(a) => ({ title: a.party_name ?? 'Advance', about: [a.advance_no, a.purpose], tag: (a.balance_minor ?? 0) > 0 ? `owes ${money(a.balance_minor ?? 0)}` : 'fully repaid' })}
+        onOpen={(a) => onOpen(a.id ?? '')}
+      />
+      {owing.isPending && <p className="hint" data-testid="advances-owing-checking">Checking older advances…</p>}
+      {owing.isError && (
+        <div data-testid="advances-owing-failed"><Card><RowList label="Other days"><ListRow title="Could not check older advances" meta="See Still owing" onClick={onOwing} /></RowList></Card></div>
       )}
       {outside.length > 0 && (
-        <div className="cluster" data-testid="advances-owing-outside">
-          <p className="hint">
-            {outside.length === 1 ? '1 advance from other days still owes' : `${outside.length} advances from other days still owe`}{' '}
-            <Money minor={outside.reduce((n, a) => n + (a.balance_minor ?? 0), 0)} />.
-          </p>
-          <button type="button" className="btn-sm" onClick={() => setOpenOnly(true)}>Show Still owing</button>
+        <div data-testid="advances-owing-outside">
+          <Card>
+            <RowList label="Other days">
+              <ListRow
+                title={outside.length === 1 ? '1 advance from other days still owes' : `${outside.length} advances from other days still owe`} meta="See Still owing"
+                amount={money(outside.reduce((n, a) => n + (a.balance_minor ?? 0), 0))} onClick={onOwing}
+              />
+            </RowList>
+          </Card>
         </div>
       )}
-      {rows.isError && <Problem error={rows.error} />}
-      {rows.isPending && <p className="loading">Loading</p>}
-      {rows.data && (
-        <RecordsByShop
-          rows={rows.data}
-          empty={openOnly ? 'No advance has a balance.' : 'No advances recorded in this period.'}
-          what="advance"
-          list="advances"
-          exporting={cashExport('retail.export.advances', 'the advances on screen', scope, openOnly ? { open_only: 'true' } : {})}
-          range={range}
-          figures={{ amount: (a) => a.principal_minor, owed: (a) => a.balance_minor }}
-          totalWord="Advanced"
-          renderRow={(a) => (
-            <>
-              <strong>{a.advance_no}</strong> <span className="muted">{showDate(a.business_date)}</span>
-              <br />
-              {a.party_name}{a.purpose ? `, ${a.purpose}` : ''}
-              <br />
-              Advanced <Amounts>{money(a.principal_minor ?? 0)}</Amounts>, repaid <Amounts>{money(a.repaid_minor ?? 0)}</Amounts>, <strong><Amounts>{(a.balance_minor ?? 0) > 0 ? `owes ${money(a.balance_minor ?? 0)}` : 'fully repaid'}</Amounts></strong>
-              <br />
-              <button type="button" className="btn-sm" onClick={() => onOpen(a.id ?? '')} aria-label={`Open ${a.advance_no}`}>Open</button>
-            </>
-          )}
-        />
-      )}
+    </>
+  );
+}
+
+export function AdvanceList({ onOpen }: { onOpen: (id: string) => void }) {
+  const [showing, setShowing] = useAddressText<AdvanceShow>('tab', 'outstanding', (raw) => SHOW.some((s) => s.value === raw));
+  const pick = (next: AdvanceShow) => {
+    setShowing(next);
+    // Each list opens at its own start: a day or a person opened in the last one is not in this one.
+    writeParams({ on: null, by: null, who: null, [DRILL_PARAM]: null }, false);
+  };
+  return (
+    <section aria-label={showing === 'repayments' ? 'Repayments' : 'Advances'}>
+      <CountChips label="Show" tour="advance-show" chips={SHOW} value={showing} onChange={pick} />
+      {showing === 'outstanding' && <Outstanding key="who" onOpen={onOpen} />}
+      {showing === 'owing' && <StillOwing key="owing" onOpen={onOpen} />}
+      {showing === 'all' && <AllAdvances key="all" onOpen={onOpen} onOwing={() => pick('owing')} />}
+      {showing === 'repayments' && <RepaymentList key="repayments" onOpen={onOpen} />}
     </section>
   );
 }
@@ -424,56 +439,74 @@ function usePartyContact(): (partyId: string | undefined) => string | undefined 
   return (partyId) => (parties.data ?? []).find((p) => p.id === partyId)?.contact;
 }
 
+/** One advance: what is still owed, how to reach the person, Repay in the bar, its repayments, and Void as rows at its end. */
 export function AdvanceDetailView({ advance, contact, onVoided }: { advance: Advance; contact?: string; onVoided?: (message: string) => void }) {
   const { me } = useStaff();
   const { go } = useAddress();
+  const today = useBusinessToday();
   const repays = !advance.voided && (advance.balance_minor ?? 0) > 0 && canUse(me, 'repayAdvance');
   const mayVoid = useMayVoid()(advance.branch_id);
   const shopName = useBranchName();
   const repayments = advance.repayments ?? [];
+  const voidable = repayments.filter((r) => voidOffered(r, mayVoid));
   return (
-    <section aria-label="Advance">
-      <h2>
-        {advance.advance_no} {advance.voided && <span className="badge badge-warning">Voided</span>} {advance.historical && <ImportedBadge />}
-      </h2>
-      <div className="table-wrap facts-table"><table>
-        <tbody>
-          <tr><td>For</td><td className="num">{advance.party_name}</td></tr>
-          {contact && <tr><td>Contact</td><td className="num">{contact}</td></tr>}
-          {advance.taken_by_name && <tr><td>Taken by</td><td className="num">{advance.taken_by_name}</td></tr>}
-          <tr><td>Date</td><td className="num">{showDate(advance.business_date)}</td></tr>
-          <tr><td>Shop</td><td className="num">{shopName(advance.branch_id)}</td></tr>
-          {advance.purpose && <tr><td>Purpose</td><td className="num">{advance.purpose}</td></tr>}
-          <tr><td>Advanced</td><td className="num">{money(advance.principal_minor ?? 0)}</td></tr>
-          <tr><td>Repaid</td><td className="num">{money(advance.repaid_minor ?? 0)}</td></tr>
-          <tr><td>Still owed</td><td className="num"><strong><Amounts>{money(advance.balance_minor ?? 0)}</Amounts></strong></td></tr>
-        </tbody>
-      </table></div>
+    <section aria-label="Advance" className="sale-detail">
+      <KeyFigure
+        // The server sends a balance for a voided advance too, but nobody owes it.
+        label={advance.voided ? 'Advanced, then voided' : (advance.balance_minor ?? 0) > 0 ? `${advance.party_name ?? 'This person'} still owes` : 'Fully repaid'}
+        covers="one record" value={money((advance.voided ? advance.principal_minor : advance.balance_minor) ?? 0)}
+        note={advance.voided ? 'Nothing is owed on it' : `${money(advance.repaid_minor ?? 0)} repaid of ${money(advance.principal_minor ?? 0)}`}
+      />
+      {(advance.voided || advance.historical) && (
+        <p className="hint">
+          {advance.historical && <ImportedBadge />} {advance.voided && <><span className="badge badge-warning">Voided</span>{advance.void_reason ? ` because: ${advance.void_reason}` : ''}</>}
+        </p>
+      )}
       <ContactLinks contact={contact} name={advance.party_name} />
-      {/* Repay opens its own page on this advance (issue #1142): the list and this page hold no form. */}
-      {repays && <p><button type="button" data-tour="advance-repay-link" onClick={() => go(REPAY_ADVANCE, { advance: advance.id ?? '' })}>Repay</button></p>}
-      <p className="hint">{enteredBy(advance.by_name, advance.at)}{advance.voided && advance.void_reason ? `. Voided because: ${advance.void_reason}` : ''}</p>
-      {voidOffered(advance, mayVoid) && (
+      <Card title="Repayments">
+        {repayments.length === 0 ? <p className="empty-state">Nothing repaid yet.</p> : (
+          <RowList label="Repayments">
+            {repayments.map((r) => (
+              <ListRow
+                key={r.id} title={dayName(r.paid_on ?? '', today)} amount={money(r.amount_minor ?? 0)}
+                meta={[methodWords(r.method), enteredBy(r.by_name, r.at), r.historical && 'from the old app', r.voided && r.void_reason && `voided because: ${r.void_reason}`].filter(Boolean).join(', ')}
+                tag={r.voided ? 'Voided' : undefined} tone={r.voided ? 'warning' : undefined}
+              />
+            ))}
+          </RowList>
+        )}
+      </Card>
+      <Figures
+        label="Details"
+        rows={[
+          { label: 'Advance', value: advance.advance_no },
+          { label: 'For', value: advance.party_name },
+          !!contact && { label: 'Contact', value: contact },
+          !!advance.taken_by_name && { label: 'Taken by', value: advance.taken_by_name },
+          { label: 'Date', value: showDate(advance.business_date) },
+          { label: 'Shop', value: shopName(advance.branch_id) },
+          !!advance.purpose && { label: 'Purpose', value: advance.purpose },
+          { label: 'Entered', value: enteredBy(advance.by_name, advance.at) },
+        ]}
+      />
+      {(voidable.length > 0 || voidOffered(advance, mayVoid)) && (
         <>
-          {repayments.some((r) => !r.voided) && <Hint full>This advance has repayments. Void them first, then the advance.</Hint>}
-          <VoidAction what="advance" run={(reason, key) => retail.voidAdvance(advance.id ?? '', reason, key)} onVoided={() => onVoided?.('Advance voided.')} day={advance.business_date} landsOn={advance.void_lands_on} />
+          <FoldedRows label="Change this advance">
+            {voidable.map((r) => (
+              <VoidRow
+                key={r.id} what="repayment" label={`Void the repayment of ${dayName(r.paid_on ?? '', today)}`} value={money(r.amount_minor ?? 0)}
+                run={(reason, key) => retail.voidRepayment(advance.id ?? '', r.id ?? '', reason, key)} onVoided={() => onVoided?.('Repayment voided.')} day={r.paid_on} landsOn={r.void_lands_on} from={r.method}
+              />
+            ))}
+            {voidOffered(advance, mayVoid) && (
+              <VoidRow what="advance" run={(reason, key) => retail.voidAdvance(advance.id ?? '', reason, key)} onVoided={() => onVoided?.('Advance voided.')} day={advance.business_date} landsOn={advance.void_lands_on} />
+            )}
+          </FoldedRows>
+          {voidOffered(advance, mayVoid) && repayments.some((r) => !r.voided) && <Hint full>This advance has repayments. Void them first, then the advance.</Hint>}
         </>
       )}
-      <h3>Repayments</h3>
-      {repayments.length === 0 && <p className="empty-state">Nothing repaid yet.</p>}
-      <ul style={{ listStyle: 'none', padding: 0 }}>
-        {repayments.map((r) => (
-          <li key={r.id} className="rt-card">
-            <strong>{showDate(r.paid_on)}</strong> <span className="muted"><Amounts>{money(r.amount_minor ?? 0)}</Amounts> by {MONEY_WAYS.find((m) => m.value === r.method)?.label ?? r.method}</span>
-            <p className="hint">
-              {enteredBy(r.by_name, r.at)}
-              {r.historical && <> <ImportedBadge /></>}
-              {r.voided && <> <span className="badge badge-warning">Voided</span>{r.void_reason ? ` because: ${r.void_reason}` : ''}</>}
-            </p>
-            {voidOffered(r, mayVoid) && <VoidAction what="repayment" run={(reason, key) => retail.voidRepayment(advance.id ?? '', r.id ?? '', reason, key)} onVoided={() => onVoided?.('Repayment voided.')} day={r.paid_on} landsOn={r.void_lands_on} from={r.method} />}
-          </li>
-        ))}
-      </ul>
+      {/* Repay opens its own page on this advance (issue #1142): the list and this page hold no form. */}
+      {repays && <ActionBar><button type="button" className="rt-primary" data-tour="advance-repay-link" onClick={() => go(REPAY_ADVANCE, { advance: advance.id ?? '' })}>Repay</button></ActionBar>}
     </section>
   );
 }
@@ -481,9 +514,15 @@ export function AdvanceDetailView({ advance, contact, onVoided }: { advance: Adv
 function AdvanceDetail({ id, onClose, onVoided }: { id: string; onClose: () => void; onVoided: (message: string) => void }) {
   const advance = useQuery({ queryKey: ['retail', 'advance', id], queryFn: () => retail.getAdvance(id) });
   const contactOf = usePartyContact();
+  // All goes to the list itself, past the person or the day the advance was opened from; the arrow in the header goes back one step.
+  const toList = () => {
+    const at = new URLSearchParams(window.location.search);
+    if (at.has('who') || at.has('on')) writeParams({ who: null, on: null, advance: null }, true);
+    else onClose();
+  };
   return (
     <>
-      <button type="button" onClick={onClose}>Back to the list</button>
+      <DrillTrail crumbs={[{ key: id, label: advance.data?.advance_no ?? 'Advance' }]} onRoot={toList} onJump={() => undefined} backButton={false} />
       {advance.isError && <Problem error={advance.error} />}
       {advance.isPending && <p className="loading">Loading</p>}
       {advance.data && <AdvanceDetailView advance={advance.data} contact={contactOf(advance.data.party_id)} onVoided={onVoided} />}
@@ -491,46 +530,82 @@ function AdvanceDetail({ id, onClose, onVoided }: { id: string; onClose: () => v
   );
 }
 
-export function OutstandingView({ report, contactOf }: { report: AdvanceReport; contactOf?: (partyId: string | undefined) => string | undefined }) {
-  const parties = report.items ?? [];
-  if (parties.length === 0) return <p className="empty-state">No advance has a balance.</p>;
+type PersonOwing = NonNullable<AdvanceReport['items']>[number];
+const advancesWord = (count: number | undefined) => `${count ?? 0} ${count === 1 ? 'advance' : 'advances'}`;
+
+/** What every person owes, the largest first: the total, then a row for each. */
+export function OutstandingView({ report, onWho }: { report: AdvanceReport; onWho?: (partyId: string) => void }) {
+  const today = useBusinessToday();
+  const people = [...(report.items ?? [])].sort((a, b) => (b.balance_minor ?? 0) - (a.balance_minor ?? 0));
+  if (people.length === 0) return <EmptyState text="No advance has a balance." />;
   return (
     <>
-      <ul style={{ listStyle: 'none', padding: 0 }}>
-        {parties.map((p) => ({ p, contact: contactOf?.(p.party_id) })).map(({ p, contact }) => (
-          <li key={p.party_id} className="rt-card">
-            <strong>{p.party_name}</strong>
-            {contact && <p className="hint">{contact}</p>}
-            <p className="rt-row"><span>Advanced</span><span><Amounts>{money(p.principal_minor ?? 0)}</Amounts></span></p>
-            <p className="rt-row"><span>Repaid</span><span><Amounts>{money(p.repaid_minor ?? 0)}</Amounts></span></p>
-            <p className="rt-row"><span>Owes</span><strong><Amounts>{money(p.balance_minor ?? 0)}</Amounts></strong></p>
-            <p className="hint">{p.count} {p.count === 1 ? 'advance' : 'advances'}, the oldest from {showDate(p.oldest_advance_date)}</p>
-            <ContactLinks contact={contact} name={p.party_name} />
-          </li>
-        ))}
-      </ul>
-      <p className="rt-total"><Covers of={report.covers} days={asOf(report.as_of)} />Total owed <Amounts>{money(report.balance_minor ?? 0)}</Amounts></p>
+      <KeyFigure
+        label={`Still owed to you by ${people.length} ${people.length === 1 ? 'person or company' : 'people or companies'}`}
+        covers={<Covers of={report.covers} days={asOf(report.as_of)} />} value={money(report.balance_minor ?? 0)}
+      />
+      <Card>
+        <RowList label="Who owes">
+          {people.map((p) => (
+            <ListRow
+              key={p.party_id} title={p.party_name} amount={money(p.balance_minor ?? 0)}
+              meta={`${advancesWord(p.count)}${p.oldest_advance_date ? `, since ${shortRange(p.oldest_advance_date, p.oldest_advance_date, today)}` : ''}`}
+              onClick={onWho && (() => onWho(p.party_id ?? ''))}
+            />
+          ))}
+        </RowList>
+      </Card>
     </>
   );
 }
 
-function Outstanding() {
+/** One person: what they owe, how to reach them, and each of their advances that still owes. */
+export function PersonOwes({ person, contact, advances, onOpen }: { person: PersonOwing; contact?: string; advances: ReturnType<typeof useOwing>; onOpen: (id: string) => void }) {
+  const today = useBusinessToday();
+  const theirs = (advances.data ?? []).filter((a) => a.party_id === person.party_id && !a.voided).sort((a, b) => (a.business_date ?? '').localeCompare(b.business_date ?? ''));
+  return (
+    <>
+      <KeyFigure label={`${person.party_name ?? 'This person'} owes`} covers="one record" value={money(person.balance_minor ?? 0)} note={`${money(person.repaid_minor ?? 0)} repaid of ${money(person.principal_minor ?? 0)}`} />
+      {contact && <p className="hint">{contact}</p>}
+      <ContactLinks contact={contact} name={person.party_name} />
+      {advances.isError && !advances.data && <Problem error={advances.error} />}
+      {advances.isPending && <p className="loading">Loading</p>}
+      {theirs.length > 0 && (
+        <Card title="Advances still owing">
+          <RowList label="Advances still owing">
+            {theirs.map((a) => (
+              <ListRow key={a.id} title={dayName(a.business_date ?? '', today)} meta={[a.advance_no, a.purpose].filter(Boolean).join(', ')} amount={money(a.balance_minor ?? 0)} tag={(a.repaid_minor ?? 0) > 0 ? `of ${money(a.principal_minor ?? 0)}` : undefined} onClick={() => onOpen(a.id ?? '')} />
+            ))}
+          </RowList>
+        </Card>
+      )}
+    </>
+  );
+}
+
+function Outstanding({ onOpen }: { onOpen: (id: string) => void }) {
   const scope = useReadScope();
   const report = useQuery({ queryKey: ['retail', 'advances-report', scope], queryFn: () => retail.advancesReport({ branchIds: scope }) });
+  const [who, openWho, closeWho] = useAddressRecord('who');
+  const place = usePlace(who ?? '');
+  const advances = useOwing(who !== null);
   const contactOf = usePartyContact();
+  const person = who === null ? undefined : report.data?.items?.find((p) => p.party_id === who);
+  useMissingChoice(who !== null && !person, { settled: report.data !== undefined && !report.isFetching, fetchNextPage: () => undefined }, closeWho);
   return (
-    <section aria-label="Outstanding advances">
+    <section className="advance-owed" aria-label="Outstanding advances">
+      {who !== null && <DrillTrail crumbs={[{ key: who, label: person?.party_name ?? 'Person' }]} onRoot={closeWho} onJump={() => undefined} backButton={false} />}
       {report.isError && <Problem error={report.error} />}
-      {report.isPending && <p className="loading">Loading</p>}
-      {report.data && <OutstandingView report={report.data} contactOf={contactOf} />}
+      {(report.isPending || (who !== null && report.data && !person)) && <p className="loading">Loading</p>}
+      {report.data && who === null && <OutstandingView report={report.data} onWho={(id) => { place.leave(); openWho(id); }} />}
+      {person && <PersonOwes person={person} contact={contactOf(person.party_id)} advances={advances} onOpen={onOpen} />}
     </section>
   );
 }
 
 /**
- * Advances (issue #1142, ADR-169, review of #1143): only the list. The period first, then Show (All advances, Still owing, Who
- * owes) as its one small control, then the advances; an advance opens with its repayments and Repay. A new advance is the round
- * + ; a person who may only take repayments has Repay an advance as one link row under the list. Who opens it is unchanged: a
+ * Advances (issue #1142, ADR-169, issue #1513): only the list. Show first (Who owes, Still owing, All advances, Repayments), then its
+ * total and its rows; an advance opens on what it still owes, with Repay in the bar. New advance is in the bar of the list; a person who may only take repayments has Repay an advance as one link row under the list. Who opens it is unchanged: a
  * recorder of advances or of repayments; the list itself needs the cash book.
  */
 export function AdvancesScreen() {
@@ -546,12 +621,14 @@ export function AdvancesScreen() {
     if (askedFor) go(askedFor, {}, true);
   }, [askedFor, go]);
   const [open, openAdvance, closeAdvance] = useAddressRecord('advance');
+  // Kept here: the list is off the page while an advance is open.
+  const place = usePlace(open ?? '');
   const { show, toast } = useToast();
   return (
     <Gate screen="advances" title="Advances">
       <div data-tour="advance-body">
         {canRead
-          ? (open ? <AdvanceDetail id={open} onClose={closeAdvance} onVoided={(text) => show(text, 'success')} /> : <AdvanceList onOpen={openAdvance} start={oldTab === 'outstanding' ? 'outstanding' : 'all'} />)
+          ? (open ? <AdvanceDetail id={open} onClose={closeAdvance} onVoided={(text) => show(text, 'success')} /> : <AdvanceList onOpen={(id) => { place.leave(); openAdvance(id); }} />)
           : <p className="empty-state">The list of advances needs access to the cash book. You can still record here.</p>}
       </div>
       {/* Repay is on an advance's page; whoever cannot get there that way (no list without the cash book, ADR-154's offline
@@ -559,7 +636,7 @@ export function AdvancesScreen() {
       {!open && canUse(me, 'repayAdvance') && (!canRead || !holds(me, ADVANCE_CREATE)) && <ScreenLink screen="repayAdvance" to={REPAY_ADVANCE} tour="advance-repay-row">Repay an advance</ScreenLink>}
       {!open && <ScreenLink screen="cashSummary" to="/staff/retail/cash-summary">Cash book</ScreenLink>}
       {toast}
-      <AddButton screen="recordAdvance" to={ADD_ADVANCE} label="New advance" tour="advance-add-link" />
+      {!open && <AddButton screen="recordAdvance" to={ADD_ADVANCE} label="New advance" tour="advance-add-link" />}
     </Gate>
   );
 }

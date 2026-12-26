@@ -12,8 +12,9 @@ import { useStaff } from '../context';
 import { Covers } from '../covers';
 import { asOf } from '../covers-words';
 import { alreadyBankedLabel, bankingPrefill } from './banking-state';
-import { amountOrNull, clockTime, dateFields, flagWords, groupByShopMonth, warningWords, type BankingFlag } from './cash-state';
-import { cashExport, DateField, ImportedBadge, RecordsByShop, Saved, Warnings, WindowFields, useEntryDate, useLeave, useLeftBox, useReadScope, useSavedFor, useWindow } from './cash-ui';
+import { amountOrNull, clockTime, dateFields, flagWords, groupByShopMonth, voidOffered, warningWords, type BankingFlag } from './cash-state';
+import { cashExport, DateField, ImportedBadge, Saved, VoidRow, Warnings, WindowFields, useEntryDate, useLeave, useLeftBox, useMayVoid, useReadScope, useSavedFor, useWindow } from './cash-ui';
+import { CashRecords, useCashDays } from './cash-records';
 import { usePersistedDraft } from './idempotency';
 import { CASHBOOK_READ, branchesWhere, holds, needsOf, sellingBranches } from './permissions';
 import { AddButton, BranchLink, ScreenLink } from './screen-link';
@@ -21,6 +22,7 @@ import { useToast } from './toast';
 import { WhyLink } from './cash-why';
 import { BranchRequired, Gate, Problem, money, useBranchName, useIsPhone, useSingleBranch, buttonAmount } from './ui';
 import { showDate } from './transfers';
+import { FoldedRows } from '../../../app/ui/FoldedRow';
 import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
 import { Hint } from '../../../app/ui/Hint';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
@@ -154,39 +156,40 @@ export const bankingWarnings = (saved: Banking): string[] => (saved.warnings ?? 
 
 export function BankingRecords({ onVoided }: { onVoided?: (message: string) => void }) {
   const scope = useReadScope();
-  const window = useWindow();
-  const rows = useQuery({
-    queryKey: ['retail', 'bankings', scope, window.from, window.to],
-    queryFn: () => retail.listBankings({ branchIds: scope, ...window.query, includeVoided: true }),
+  const days = useCashDays('bankings');
+  const mayVoid = useMayVoid();
+  const query = useQuery({
+    queryKey: ['retail', 'bankings', scope, days.from, days.to],
+    queryFn: () => retail.listBankings({ branchIds: scope, from: days.from, to: days.to, includeVoided: true }),
   });
   return (
     <section aria-label="Banking records" data-tour="banking-records">
-      <WindowFields window={window} />
-      {rows.isError && <Problem error={rows.error} />}
-      {rows.isPending && <p className="loading">Loading</p>}
-      {rows.data && (
-        <RecordsByShop
-          rows={rows.data}
-          empty="Nothing banked in this period."
-          what="banking record"
-          list="bankings"
-          exporting={cashExport('retail.export.banking', 'the bankings on screen', scope)}
-          range={window.query}
-          figures={{ amount: (r) => r.amount_minor }}
-          totalWord="Banked"
-          voidWith={(row, reason, key) => retail.voidBanking(row.id ?? '', reason, key)}
-          onVoided={() => onVoided?.('Banking record voided.')}
-          renderRow={(row) => (
-            <>
-              <strong>{showDate(row.business_date)}</strong> <span className="muted">{clockTime(row.banked_at)}</span>
-              <br />
-              Banked <Amounts>{money(row.amount_minor ?? 0)}</Amounts>
-              {row.reference ? `, reference ${row.reference}` : ''}
-              {row.flag && <><br /><Amounts>{flagWords(row.flag as BankingFlag, row.difference_minor, money)}</Amounts></>}
-            </>
-          )}
-        />
-      )}
+      <CashRecords
+        query={query}
+        days={days}
+        list="bankings"
+        scope={scope}
+        what="banking record"
+        totalWord="Banked"
+        empty="Nothing banked in these days."
+        exporting={cashExport('retail.export.banking', 'the bankings on screen', scope)}
+        figures={{ amount: (r) => r.amount_minor }}
+        words={(row) => ({
+          title: row.reference ? `Reference ${row.reference}` : 'Cash banked', about: [clockTime(row.banked_at)],
+          tag: { shortfall: 'Less than expected', surplus: 'More than expected', ok: 'As expected', not_banked: undefined }[row.flag as BankingFlag], act: row.flag === 'shortfall' || row.flag === 'surplus',
+        })}
+        facts={(row) => [
+          { label: 'Time', value: clockTime(row.banked_at) },
+          row.reference !== undefined && row.reference !== '' && { label: 'Bank reference', value: row.reference },
+          row.expected_minor !== undefined && { label: 'Expected to bank', value: money(row.expected_minor) },
+          !!row.flag && { label: 'Compared', value: flagWords(row.flag as BankingFlag, row.difference_minor, money) },
+        ]}
+        record={(row) => voidOffered(row, mayVoid(row.branch_id)) && (
+          <FoldedRows label="Change this banking record">
+            <VoidRow what="banking record" run={(reason, key) => retail.voidBanking(row.id ?? '', reason, key)} onVoided={() => onVoided?.('Banking record voided.')} day={row.business_date} landsOn={row.void_lands_on} />
+          </FoldedRows>
+        )}
+      />
     </section>
   );
 }
