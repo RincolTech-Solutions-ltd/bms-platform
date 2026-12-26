@@ -29,21 +29,28 @@ export function keyMayBeRecorded(key: string): boolean {
   }
 }
 
+/** Keys being sent, one of whose tries got no certain answer: the client sends once more by itself (ADR-083). */
+const lost = new Set<string>();
+export function tryWasLost(key: string): void {
+  lost.add(key);
+}
+
 /**
  * Sends a request that carries `key`, marked from before it goes until an answer settles it: saved, refused for certain, or a key
  * already used for another entry, which the person is then told. A 5xx, a lost answer or a key still being worked on leaves the mark.
  *
- * A refusal speaks for its own request alone, never for an earlier one under the key. Much is refused before the server looks at the key:
+ * A refusal speaks for its own request alone, never for an earlier one under the key, nor for the client's own first try. Much is refused before the server looks at the key:
  * not signed in, no permission, a feature switched off, a business that is read only, a field that is not valid, too many requests.
  */
 export async function markSent<T>(key: string, send: () => Promise<T>): Promise<T> {
   const before = keyMayBeRecorded(key);
+  lost.delete(key);
   mark(key, true);
   const answer = await send();
   const { response, error } = answer as { response?: Response; error?: { code?: string; detail?: string } };
   const status = response?.status ?? 0;
   if (response?.ok || error?.code === 'idempotency_key_reused') mark(key, false);
-  else if (error?.detail === APP_UPDATING || refusedStatus(status, error?.code)) mark(key, before);
+  else if (error?.detail === APP_UPDATING || refusedStatus(status, error?.code)) mark(key, before || lost.has(key));
   return answer;
 }
 
