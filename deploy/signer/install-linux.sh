@@ -4,7 +4,7 @@
 # after the script changes (the service runs the installed copy, not the checkout).
 #
 #   sudo deploy/signer/install-linux.sh                       installs, never starts the service
-#   sudo deploy/signer/install-linux.sh --host-key-installed  also starts it, once the three key files exist AND the
+#   sudo deploy/signer/install-linux.sh --host-key-installed  also starts it, once the four files of keys/ exist AND the
 #                                                             operator has installed the backup public key on the staging
 #                                                             host as /opt/bms/cosign.d/backup.pub (runbook step 4)
 #
@@ -20,7 +20,7 @@
 #     crane v0.20.6 and gh v2.83.2, each checked against a hash kept in this file on EVERY run (also when already
 #     installed), and downloaded again (and checked against the upstream checksum) when the installed file does not match;
 #   * /etc/systemd/system/bms-signer.service: a long-running service, MemoryMax=150M, CPUQuota=20%. It is started only with
-#     --host-key-installed and once the three key files exist; otherwise it is stopped and disabled.
+#     --host-key-installed and once the four files of keys/ exist; otherwise it is stopped and disabled.
 #
 # cosign must be v2.4.1, the version the staging puller and the pointer job verify with: a newer cosign (v3) writes signatures
 # in a format they cannot read, and the puller would then mark every release failed for good. gh holds a token that may write

@@ -88,7 +88,7 @@ sudo /root/bms-platform/deploy/signer/install-linux.sh
 The script creates `bmssigner` (nologin shell, locked password, no group but its own; an existing account that differs is
 refused), `/home/bmssigner/keys` (700) and `/home/bmssigner/bms-ops/signer` (state), installs cosign v2.4.1, crane v0.20.6
 and gh v2.83.2 into root-owned `/opt/bms-signer/bin`, checked against the upstream checksums and re-hashed on every run,
-copies the script, settings and unit, and stops there with "installed, NOT started" until the three files below exist AND you pass
+copies the script, settings and unit, and stops there with "installed, NOT started" until the four files below exist AND you pass
 `--host-key-installed` (step 3 of "Trust the new key, then start").
 
 ### Generate the key pair on the server (once)
@@ -107,8 +107,7 @@ server. Losing them only means generating a new pair and replacing the public ha
 ### The two gh tokens (once, and when they expire)
 
 A classic personal access token of an account that may write the organisation's packages, named for this server, with
-an expiry: scope `write:packages` and nothing else. Not the
-Mac's token. Fine-grained tokens cannot write GHCR packages.
+an expiry: scope `write:packages` and nothing else. Not the Mac's token. Fine-grained tokens cannot write GHCR packages.
 
 ```sh
 sudo -u bmssigner -H bash -c 'umask 077; cat > ~/keys/gh-token'    # paste the token, Enter, then Ctrl-D
@@ -126,6 +125,10 @@ sudo -u bmssigner -H bash -c 'umask 077; cat > ~/keys/gh-log-token'
 The signer gives it to the one call that reads a job log and to nothing else. Both tokens made on 2026-12-26 expire on
 2027-03-26. When one has expired the backup signs nothing and says so in its journal; the Mac carries on.
 
+This holds while the repository is public. Should it become private, the first token can no longer read its runs, commits,
+pull requests and files, and the backup stops signing (safe, the Mac carries on). Then give the fine-grained token
+Contents and Pull requests "Read-only" as well, and let the signer use it for every read of the repository (a code change).
+
 ### Trust the new key, then start
 
 In this order; the service must not start before step 1 is done, because the pointer job trusts a key as soon as it
@@ -136,7 +139,7 @@ is on main, and the staging host marks a release failed for good when no key IT 
 2. Commit the same file as `deploy/cosign.d/backup.pub` in a pull request and merge it. Until then the signer would refuse
    every run ("does not match deploy/cosign.d/backup.pub on main"). Production picks it up at its next deploy.
 3. Run `sudo /root/bms-platform/deploy/signer/install-linux.sh --host-key-installed`: the flag is your confirmation that
-   step 1 is done. It checks the three files are owned by `bmssigner` and mode 600, then enables and starts
+   step 1 is done. It checks the four files are owned by `bmssigner` and mode 600, then enables and starts
    `bms-signer.service`. Without the flag it stops and disables the service and says why.
 
 ### Check it

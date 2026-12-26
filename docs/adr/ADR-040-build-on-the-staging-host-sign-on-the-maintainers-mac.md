@@ -246,7 +246,7 @@ the other.
    (`deploy/signer/install-linux.sh`: cosign, crane and gh pinned, hashes equal to the upstream checksum files and checked
    against the installed binaries on every run). The account's shell must be `nologin` and its password locked. The unit
    also sets `SystemCallFilter=@system-service`, `PrivateUsers=yes`, `KeyringMode=private`, `RemoveIPC=yes` and an explicit `ReadWritePaths=` for the
-   state folder. The key, its password and its own `gh` token are files in `/home/bmssigner/keys`; the signer opens each
+   state folder. The key, its password and its own `gh` token (two since the log below) are files in `/home/bmssigner/keys`; the signer opens each
    with `O_NOFOLLOW` and checks the open descriptor (`fstat`): it refuses a link, a file not owned by the running user or
    readable by anyone else, and refuses to run as root. Nothing secret is logged. The installer never starts the service
    unless the operator passes `--host-key-installed`, confirming the backup public key is already on the staging host.
@@ -262,7 +262,7 @@ the other.
 **Consequences.** Better: a deploy no longer waits for the Mac; the server is on around the clock. The two keys are
 independent, so the loss of either is a one-file revocation, not a rotation of both. Worse, and accepted: a second machine
 can now sign, so the signature is as trustworthy as the weaker of the two. The server is a production box, which is why the
-signer is boxed in as above and holds nothing but its key and a token that may write packages; a root compromise of that box
+signer is boxed in as above and holds nothing but its key, a token that may write packages and one that may read this repository's Actions; a root compromise of that box
 can sign images that staging (and later production) will run, the same exposure a stolen Mac has had since this ADR began.
 The threat model row "The Mac is off or the signer is stopped" now reads: deploys wait only when both signers are off. The
 first release that carries this change must still be signed by the Mac, because the host's live `pull-staging.sh` is
@@ -278,7 +278,9 @@ were rejected. The classic scopes `repo` and `public_repo` can change code, whic
 `bms-image-digest` annotation is public, but a check run can be updated through the API, which is why this ADR reads the
 log and never an annotation. Instead the server holds a second, fine-grained token: this repository only, Actions read.
 The signer uses it for the call that reads a job log and for nothing else (`BMS_SIGNER_GH_LOG_TOKEN_FILE`); without that
-setting, as on the Mac, everything works as before. A thief of this token can read logs that are not secret.
+setting, as on the Mac, everything works as before. A thief of this token can read what Actions holds of
+this repository (runs, logs, artifacts), which is public today. If the repository becomes private that changes, and the
+backup stops signing until its tokens are widened for reading (runbook).
 
 **Review of PR #1581.** An independent security review found that production trusted only `deploy/cosign.pub` while the
 signers counted any trusted key as "already signed", so a backup-only release could never reach production; and that the
@@ -290,5 +292,5 @@ the workflow and the action themselves run from the tagged commit, so a tag of a
 uses that commit's own key set. That reaches only `deploy/cosign.pub` (the Mac key), because `deploy/cosign.d/` is
 introduced by this change; if the Mac key is ever revoked, do not release a tag of a commit older than this change.
 
-**Runbooks.** `docs/runbooks/deploy-signer.md` ("Backup signer": install, key generation on the server, the gh token,
+**Runbooks.** `docs/runbooks/deploy-signer.md` ("Backup signer": install, key generation on the server, the gh tokens,
 check, revoke) and `docs/runbooks/provision-host.md` section 8.1a (installing the second public key in `/opt/bms/cosign.d/`).

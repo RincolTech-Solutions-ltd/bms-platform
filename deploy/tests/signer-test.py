@@ -7,6 +7,7 @@ import base64
 import contextlib
 import importlib.util
 import io
+import json
 import os
 import pathlib
 import tempfile
@@ -175,6 +176,14 @@ class GhToken(Base):
         self.assertFalse(self.signer.load_gh_log_token())
         self.assertIsNone(self.signer.GH_LOG_TOKEN)
 
+    def test_an_unusable_log_token_file_never_leaves_an_older_token_in_use(self):
+        (self.dir / "folder").mkdir()
+        for path in (self.secret("empty", "  \n"), str(self.dir / "absent"), str(self.dir / "folder")):
+            self.signer.GH_LOG_TOKEN = "github_pat_older"
+            self.signer.GH_LOG_TOKEN_FILE = path
+            self.assertFalse(self.signer.load_gh_log_token(), path)
+            self.assertFalse(self.signer.GH_LOG_TOKEN, path)
+
     def test_a_missing_log_token_file_stops_the_pass_before_any_call(self):
         self.signer.GH_TOKEN_FILE = self.secret("gh-token", "ghp_fabricated")
         self.signer.GH_LOG_TOKEN_FILE = str(self.dir / "absent")
@@ -322,6 +331,24 @@ class SignOnce(Base):
         state = self.process()
         self.assertEqual(self.sign_calls, self.refs())
         self.assertIn("7:1", state["done"])
+
+    def test_the_registry_never_sees_the_log_token_and_nothing_prints_a_token(self):
+        self.signer.GH_TOKEN, self.signer.GH_LOG_TOKEN = "ghp_fabricated", "github_pat_fabricated"
+        passwords = set()
+        plain = self.fake_run
+
+        def looking(cmd, env=None, timeout=120):
+            if env and "DOCKER_CONFIG" in env:
+                config = json.loads(pathlib.Path(env["DOCKER_CONFIG"], "config.json").read_text())
+                passwords.add(base64.b64decode(config["auths"]["ghcr.io"]["auth"]).decode().split(":", 1)[1])
+                self.assertNotIn("github_pat_fabricated", list(env.values()))
+            return plain(cmd, env, timeout)
+
+        self.fake_run = looking
+        self.process()
+        self.assertEqual(self.sign_calls, self.refs())
+        self.assertEqual(passwords, {"ghp_fabricated"})
+        self.assertNotIn("fabricated", self.logs.getvalue())
 
     def test_the_backup_skips_only_what_its_own_key_signed(self):
         refs = self.refs()

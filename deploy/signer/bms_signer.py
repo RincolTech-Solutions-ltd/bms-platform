@@ -151,17 +151,19 @@ def private_file(path: str, what: str) -> str | None:
     except OSError:
         log(f"the {what} file {path} cannot be opened (a link?); refusing")
         return None
+    refusal = ""
+    info = os.fstat(fd)   # before fdopen, which raises on a directory
+    if not stat.S_ISREG(info.st_mode):
+        refusal = "is not a regular file"
+    elif info.st_uid != os.geteuid():
+        refusal = "is not owned by the user running the signer"
+    elif stat.S_IMODE(info.st_mode) & 0o077:
+        refusal = f"is mode {stat.S_IMODE(info.st_mode):o}, readable by others; chmod 600 it"
+    if refusal:
+        os.close(fd)
+        log(f"the {what} file {path} {refusal}; refusing")
+        return None
     with os.fdopen(fd, "rb") as handle:
-        info = os.fstat(handle.fileno())
-        if not stat.S_ISREG(info.st_mode):
-            log(f"the {what} file {path} is not a regular file; refusing")
-            return None
-        if info.st_uid != os.geteuid():
-            log(f"the {what} file {path} is not owned by the user running the signer; refusing")
-            return None
-        if stat.S_IMODE(info.st_mode) & 0o077:
-            log(f"the {what} file {path} is mode {stat.S_IMODE(info.st_mode):o}, readable by others; chmod 600 it; refusing")
-            return None
         try:
             return handle.read().decode("utf-8")
         except (OSError, UnicodeDecodeError):
@@ -226,8 +228,8 @@ def load_gh_token() -> bool:
 def load_gh_log_token() -> bool:
     """With BMS_SIGNER_GH_LOG_TOKEN_FILE set, job logs are read with that token (else with the same one as the rest)."""
     global GH_LOG_TOKEN
+    GH_LOG_TOKEN = None   # never the one of an earlier pass
     if not GH_LOG_TOKEN_FILE:
-        GH_LOG_TOKEN = None
         return True
     token = private_file(GH_LOG_TOKEN_FILE, "gh log token")
     GH_LOG_TOKEN = token.strip() if token else None
