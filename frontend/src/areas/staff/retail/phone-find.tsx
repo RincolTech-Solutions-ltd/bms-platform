@@ -17,8 +17,9 @@ import { chipsOf, knownChip, looksLikeBarcode, noItemCase, noItemText, readChip,
  * The page's chosen chip, remembered per page. `ready` is false while a remembered chip waits for the categories, so the list
  * never asks with a category that has gone; one that has gone reads as All and is forgotten. `visit` (issue #798, a category
  * link) chooses a chip for this visit only: the remembered chip changes only when the person taps one, so it is left as it was.
+ * With `whole` false the categories are only those the phone's copy has items of: one missing there is not gone, so it stays remembered.
  */
-export function useChosenChip(page: FindPage, categories: Category[] | undefined, failed = false): [string, (id: string) => void, boolean, (id: string) => void] {
+export function useChosenChip(page: FindPage, categories: Category[] | undefined, failed = false, whole = true): [string, (id: string) => void, boolean, (id: string) => void] {
   const [id, setId] = useState(() => readChip(page));
   // True while the chip on screen came from a link, not from a tap: nothing about it is written.
   const visiting = useRef(false);
@@ -33,8 +34,8 @@ export function useChosenChip(page: FindPage, categories: Category[] | undefined
   }, []);
   const known = knownChip(id, categories);
   useEffect(() => {
-    if (categories && id && !known && !visiting.current) writeChip(page, '');
-  }, [categories, id, known, page]);
+    if (whole && categories && id && !known && !visiting.current) writeChip(page, '');
+  }, [categories, id, known, page, whole]);
   // Categories that cannot load (offline, a server error) never hold the list back: it shows All (review of #703).
   if (failed && categories === undefined) return ['', choose, true, visit];
   return [known, choose, id === '' || categories !== undefined, visit];

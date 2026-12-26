@@ -60,6 +60,7 @@ const { ProductsPage } = await import('./catalogue-products');
 const { ItemPage } = await import('./item-page');
 const { StockPage } = await import('./stock');
 const { DELETED_NOT_KEPT, NEW_NOT_SENT, REST_NEEDS_NET, SLOW_AFTER_MS, phoneListWords } = await import('./phone-items');
+const { readChip, writeChip } = await import('./phone-find-state');
 const { RetailError } = await import('../../../api/retail');
 
 const admin = { ...mockMe('admin') } as Me;
@@ -209,6 +210,20 @@ describe('Items with no internet', () => {
     await waitFor(() => expect(rows()).toHaveLength(1));
   });
 
+  it('still remembers a category the phone\'s copy has no item of', async () => {
+    writeChip('items', 'c9');
+    show();
+    await note();
+    expect(chips()).toEqual([`Test Cables ${SOME}`, 'Test Lighting 1']);
+    expect(readChip('items')).toBe('c9');
+  });
+
+  it('says no count for a category it has only from the phone, over a list the server gave', async () => {
+    show({ kept: (client) => client.setQueryData(['retail', 'catalogue', 'products', '', '', '', 'active', one], { pages: [{ items: [bulb('5.000')] }], pageParams: [''] }) });
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    expect(chips()).toEqual(['Test Cables', 'Test Lighting']);
+  });
+
   it('narrows to one unit, by name though the units were never read here', async () => {
     show({ path: '/staff/retail/catalogue/products?unit=u2' });
     await note();
@@ -274,6 +289,19 @@ describe('Items with no internet', () => {
     const item = await screen.findByTestId('item-on-phone');
     expect(item.textContent).toContain('2,001');
     expect(item.textContent).not.toContain('1,111');
+  });
+
+  it('shows the stock only of a shop the person may read the stock of, and no price to change without the right to', async () => {
+    const held = admin.permission_scopes ?? {};
+    const other = { ...held, 'retail.stock.read': { all_branches: false, branch_ids: [two] } };
+    const seller = { ...admin, roles: [], permissions: (admin.permissions ?? []).filter((p) => p !== 'retail.price.edit'), permission_scopes: other } as unknown as Me;
+    show({ me: seller });
+    await note();
+    fireEvent.click(screen.getByRole('button', { name: /Test cable 001/ }));
+    const item = await screen.findByTestId('item-on-phone');
+    expect(item.textContent).toContain('2,001');
+    expect(item.textContent).not.toMatch(/In stock at/);
+    expect(within(item).queryByRole('button', { name: /^Change the price/ })).toBeNull();
   });
 
   it.each([['no copy at all', null], ['a person who sells nowhere', copyOf({})]])('says the list is not on the phone with %s', async (_name, copy) => {
@@ -407,6 +435,17 @@ describe('an item added on this phone, once it was sent', () => {
   });
 });
 
+it('an item not sent yet is not asked of the server when its own page is opened online', async () => {
+  opened = 'b1';
+  const shown = show({ online: true, page: <ItemPage />, path: '/staff/retail/items/b1' });
+  await addLamp(shown.offline);
+  opened = 'new-1';
+  shown.readAgain(COPY);
+  expect(await screen.findByText(NEW_NOT_SENT)).toBeTruthy();
+  expect(itemStock).toHaveBeenCalledWith('b1');
+  expect(itemStock).not.toHaveBeenCalledWith('new-1');
+});
+
 describe('Items on a weak signal', () => {
   it('shows the phone\'s list after a few seconds, and the server\'s answer in its place with what was typed', async () => {
     let answer: (page: unknown) => void = () => undefined;
@@ -525,14 +564,42 @@ describe('the item\'s own page with no internet', () => {
     opened = 'b1';
     show({ page: <ItemPage />, path: '/staff/retail/items/b1' });
     expect((await screen.findByTestId('item-on-phone')).textContent).toMatch(/In stock at .+: 7 /);
-    expect(screen.queryByLabelText('Loading the item')).toBeNull();
+    expect(screen.queryByText('Loading the item')).toBeNull();
   });
 
   it('says an item the phone does not have is not on it', async () => {
     opened = 'gone';
     show({ page: <ItemPage />, path: '/staff/retail/items/gone' });
     expect(await screen.findByText('This item is not on this phone yet. It shows when you are online.')).toBeTruthy();
-    expect(screen.queryByLabelText('Loading the item')).toBeNull();
+    expect(screen.queryByText('Loading the item')).toBeNull();
+  });
+});
+
+describe('the item\'s own page on a weak signal', () => {
+  it('shows what the phone has after a few seconds, and then the server\'s item', async () => {
+    opened = 'b1';
+    const answer = later(itemStock);
+    show({ online: true, page: <ItemPage />, path: '/staff/retail/items/b1' });
+    expect(screen.getByText('Loading the item')).toBeTruthy();
+    expect(screen.queryByTestId('item-on-phone')).toBeNull();
+    expect((await screen.findByTestId('item-on-phone')).textContent).toMatch(/In stock at .+: 7 /);
+    await answer({ product_id: 'b1', description: 'Test bulb', unit: 'piece', total_qty: '3.000', shops: [] });
+    expect(await screen.findByText('Every movement, newest first')).toBeTruthy();
+    expect(screen.queryByTestId('item-on-phone')).toBeNull();
+  });
+
+  it('shows it with what went wrong when the read failed, and only the refusal when the server says no', async () => {
+    opened = 'b1';
+    itemStock.mockRejectedValue(new RetailError('Something broke.', 500));
+    show({ online: true, page: <ItemPage />, path: '/staff/retail/items/b1' });
+    expect(await screen.findByTestId('item-on-phone', {}, { timeout: 2000 })).toBeTruthy();
+    expect(screen.getByText('Something broke.')).toBeTruthy();
+    cleanup();
+    itemStock.mockRejectedValue(new RetailError('You may not see this item.', 403));
+    show({ online: true, page: <ItemPage />, path: '/staff/retail/items/b1' });
+    expect(await screen.findByText('You may not see this item.')).toBeTruthy();
+    await act(() => new Promise((done) => { setTimeout(done, SLOW_AFTER_MS + 500); }));
+    expect(screen.queryByTestId('item-on-phone')).toBeNull();
   });
 });
 
@@ -540,7 +607,7 @@ it('My stock says a view is not on the phone when its read dropped as the intern
   // The support of the staff layout leaves such a read waiting, not paused.
   show({ page: <StockPage />, path: '/staff/retail/stock?item=p1' });
   expect(await screen.findByText(NOT_HERE)).toBeTruthy();
-  expect(screen.queryByLabelText('Loading stock')).toBeNull();
+  expect(screen.queryByText('Loading stock')).toBeNull();
 });
 
 it('the line over the phone\'s list is one short sentence', () => {

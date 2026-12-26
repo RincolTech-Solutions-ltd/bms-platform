@@ -15,7 +15,7 @@ import { useOnline } from '../../../offline/offline-context';
 import { useStaff } from '../context';
 import { ChangeItem } from './change-item';
 import { canUse } from './permissions';
-import { ItemOnPhone, useKeepWhileChanging, useSavedItem, useSentId } from './phone-items';
+import { ItemOnPhone, saidNo, useKeepWhileChanging, useSavedItem, useSentId, useSlow } from './phone-items';
 import { BranchLink } from './screen-link';
 import { milliOf, showDate } from './maths';
 import { StockTag, stockWord, useIsOut, type StockWord } from './stock-rows';
@@ -223,7 +223,7 @@ export function ItemPage() {
   const productId = useSentId(asked);
   const { branchId } = useBranchView();
   const branch = route.useSearch().branch ?? branchId ?? undefined;
-  // Issue #1597: with no internet the item is what this phone has of it; one added on this phone is not on the server yet.
+  // Issue #1597: while the server's item cannot be had, the item is what this phone has of it; one added on this phone is not on the server yet.
   const online = useOnline();
   const saved = useSavedItem(asked, branchId);
   const item = useQuery({
@@ -231,7 +231,8 @@ export function ItemPage() {
     queryFn: ({ signal }) => itemPageApi.item(productId, signal),
     enabled: canUse(me, 'stock') && saved?.unsent !== true,
   });
-  const onPhone = useKeepWhileChanging(productId, saved, saved?.unsent === true || (item.isPending && !online));
+  const slow = useSlow(item.data === undefined && !saidNo(item.error));
+  const onPhone = useKeepWhileChanging(productId, saved, saved?.unsent === true || (!item.data && !saidNo(item.error) && (!online || slow || item.isError)));
   useCrumbLabel(item.data?.description);
   return (
     <Gate screen="stock" title={item.data?.description ?? 'Item'}>

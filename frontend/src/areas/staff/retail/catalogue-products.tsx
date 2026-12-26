@@ -884,7 +884,7 @@ export function ProductList({ onEdit, onPrice, onAdd, added }: { onEdit: (id: st
   const noCategories = !online || categories.isError || categories.fetchStatus === 'paused';
   const lateCategories = useSlow(categories.data === undefined && !saidNo(categories.error));
   const known = categories.data ?? (!saidNo(categories.error) && (noCategories || lateCategories) ? copy?.categories : undefined);
-  const [categoryId, setCategoryId, chipReady, visitCategory] = useChosenChip('items', known, noCategories);
+  const [categoryId, setCategoryId, chipReady, visitCategory] = useChosenChip('items', known, noCategories, categories.data !== undefined);
   // Issue #798: `?category=<id>` chooses that category's chip for this visit only (the remembered chip is left as it was), then
   // leaves the address, so a category elsewhere opens its items.
   const { search: asked, go } = useAddress();
@@ -963,7 +963,7 @@ export function ProductList({ onEdit, onPrice, onAdd, added }: { onEdit: (id: st
   const g = useCategoryGroups({ screen: 'items', items, categoryOf: (p) => p.category, resetKey: [query, categoryId, shownUnit, activeFilter].join('|'), searching: query !== '', pending: page.isPlaceholderData && !fromPhone });
   const card = (p: Product) => <ProductCard key={p.id} product={p} showCost={profit} canPrice={canPrice} onEdit={() => onEdit(p.id ?? '')} onPrice={() => onPrice(p.id ?? '')} extra={<><ScreenLink screen="stock" to="/staff/retail/stock" search={p.id ? { item: p.id } : undefined} label={`See the stock of ${p.description}`}>Stock</ScreenLink> <ItemPageLink productId={p.id} name={p.description} /></>} />;
   // Each chip counts what a tap on it shows: on the phone's list, what is on the phone.
-  const chipCounts = !fromPhone || activeFilter !== 'off';
+  const chipCounts = fromPhone ? activeFilter !== 'off' : categories.data !== undefined;
   const shownCategories = fromPhone ? (known ?? []).map((c) => ({ ...c, product_count: onPhone?.counts.get(c.id ?? '') ?? 0 })) : (known ?? []);
   const chosenName = shownCategories.find((c) => c.id === categoryId)?.name;
   // Issue #690: search first, the category chips under it, both kept at the top on a phone, where each item is one row that opens it.
