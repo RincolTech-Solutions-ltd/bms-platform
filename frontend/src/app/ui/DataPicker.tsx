@@ -22,9 +22,11 @@ export interface Choice {
 const BLANK = '';
 /** The key of the add row, never a record's id. */
 const ADD = '+add';
+/** The key of the row that says the rest of the list is not here. */
+const UNREAD = '+unread';
 
 interface Row extends Choice {
-  kind: 'blank' | 'choice' | 'add';
+  kind: 'blank' | 'choice' | 'add' | 'unread';
 }
 
 /** A to Z by name, case and accents blind, so "apple" and "Apple" sit together and a number sorts as a number. */
@@ -53,12 +55,14 @@ export interface DataPickerProps {
   onOpen?: () => void;
   /** "+ Add a supplier": the last row of the list, for whoever may add one (useAddInPlace's `open`). */
   add?: { label: string; onAdd: () => void };
+  /** The entries are only those added on this phone, the list itself never read (issue #1584): why, as a last row nobody can pick. */
+  unread?: string;
   /** What the button says for a chosen value the loaded list does not hold ("Supplier no longer listed"); the value itself when left out. */
   missing?: string;
 }
 
 /** A value picker over a whole list. See the header of this file. */
-export function DataPicker({ id, label, noun, options, value, onChange, placeholder = 'Choose', blank, required = false, disabled = false, error, hint, onOpen, add, missing }: DataPickerProps) {
+export function DataPicker({ id, label, noun, options, value, onChange, placeholder = 'Choose', blank, required = false, disabled = false, error, hint, onOpen, add, unread, missing }: DataPickerProps) {
   const search = useLiveSearch({ minLength: 1 });
   const rows = useMemo<Row[] | undefined>(() => (options ? [...options].sort(byName).map((o) => ({ ...o, kind: 'choice' as const })) : undefined), [options]);
   const typed = search.text.trim() !== '';
@@ -69,9 +73,10 @@ export function DataPicker({ id, label, noun, options, value, onChange, placehol
     return [
       ...(blank !== undefined && !typed ? [{ value: BLANK, label: blank, kind: 'blank' as const }] : []),
       ...found,
+      ...(unread !== undefined ? [{ value: UNREAD, label: unread, kind: 'unread' as const, disabled: true }] : []),
       ...(add ? [{ value: ADD, label: add.label, kind: 'add' as const }] : []),
     ];
-  }, [rows, search.text, typed, blank, add]);
+  }, [rows, search.text, typed, blank, add, unread]);
   const chosen = options?.find((o) => o.value === value);
   // A value the list does not hold (a role no longer offered) is shown as it is, or in the screen's own words (`missing`, issue
   // #1095), never as nothing chosen.

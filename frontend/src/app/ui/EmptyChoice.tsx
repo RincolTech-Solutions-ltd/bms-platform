@@ -26,6 +26,33 @@ export function useNetworkUp(): boolean {
   return useSyncExternalStore((notify) => onlineManager.subscribe(notify), () => onlineManager.isOnline(), () => true);
 }
 
+/** Try again on a list with no internet: the ping first, as with no internet a read only waits, and says nothing. */
+function TryAgain({ refetch, ...props }: { id?: string; refetch?: () => unknown }) {
+  const [asking, setAsking] = useState(false);
+  const retry = () => {
+    setAsking(true);
+    void askConnection().then(() => { setAsking(false); void refetch?.(); });
+  };
+  return <BusyButton type="button" {...props} busy={asking} onClick={retry}>Try again</BusyButton>;
+}
+
+/** Why a list never read on this phone is not here: its read failed, there is no internet, or it is on its way (issue #1584). */
+export const unreadWords = (things: string, online: boolean, failed: boolean) =>
+  failed ? LOAD_FAILED : online ? loadingWords(things) : noInternetWords(things);
+
+/**
+ * Under a picker that offers only what was added on this phone, while the rest of its list was never read (issue #1584): the words,
+ * with Try again unless the list is on its way, so a part of the list never looks like all of it.
+ */
+export function UnreadNote({ id, words, refetch }: { id: string; words: string; refetch?: () => unknown }) {
+  return (
+    <div className="empty-choice" data-testid={`${id}-unread`}>
+      <p role="status">{words}</p>
+      {refetch && <TryAgain refetch={refetch} />}
+    </div>
+  );
+}
+
 /** True when a form shows the EmptyChoice for a list: it answered with none, or its read failed. Never while it loads. */
 export const showsEmptyChoice = (load: { isError: boolean; data?: readonly unknown[] }, rows = load.data): boolean =>
   load.isError || (rows !== undefined && rows.length === 0);
@@ -247,7 +274,6 @@ export function EmptyChoice<T>({ id, label, text, ask, add, required = false, lo
   required?: boolean;
 }) {
   const [adding, setAdding] = useState(false);
-  const [asking, setAsking] = useState(false);
   const needed = required ? { 'data-needed': '' } : {};
   if (add && isInline(add) && adding) {
     return <AddByName id={id} title={add.label} add={{ ...add, onAdded: (row) => { setAdding(false); add.onAdded(row); } }} onCancel={() => setAdding(false)} />;
@@ -263,19 +289,7 @@ export function EmptyChoice<T>({ id, label, text, ask, add, required = false, lo
       {noInternet !== undefined ? (
         <>
           <p role="status">{noInternet}</p>
-          <BusyButton
-            type="button"
-            id={id}
-            {...needed}
-            busy={asking}
-            onClick={() => {
-              setAsking(true);
-              // The ping first: with no internet a read only waits, and says nothing.
-              void askConnection().then(() => { setAsking(false); void load?.refetch(); });
-            }}
-          >
-            Try again
-          </BusyButton>
+          <TryAgain id={id} {...needed} refetch={load?.refetch} />
         </>
       ) : load?.isError ? (
         <>

@@ -148,7 +148,7 @@ export function SupplierField({ id, label = 'Supplier', value, suppliers, disabl
       disabled={disabled}
       canAdd={!disabled && !!me && canUse(me, 'suppliers')}
       required={required}
-      loading={!failed && suppliers.length === 0 && read?.data === undefined}
+      loading={read?.data === undefined}
       load={{ isError: failed, refetch: () => queryClient?.refetchQueries({ queryKey: ['retail', 'suppliers'] }) }}
       empty="No suppliers yet."
       ask="Ask the owner to add your suppliers first."

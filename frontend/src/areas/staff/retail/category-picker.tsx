@@ -2,7 +2,7 @@ import * as Popover from '@radix-ui/react-popover';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useContext, useEffect, useId, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { BusyButton } from '../../../app/ui/BusyButton';
-import { EmptyChoice, LOAD_FAILED, loadingWords, noInternetWords, useNetworkUp } from '../../../app/ui/EmptyChoice';
+import { EmptyChoice, UnreadNote, unreadWords, useNetworkUp } from '../../../app/ui/EmptyChoice';
 import { Field, type FieldControlProps } from '../../../app/ui/Field';
 import { addChoice, useAddInPlace } from '../../../app/ui/PickerWithAdd';
 import { Sheet } from '../../../app/ui/Sheet';
@@ -367,27 +367,26 @@ export function CategoryPicker({ id, label = 'Category', thing = 'category', cat
   const startAdd = (name: string) => { setAddName(name); setOpen(false); document.getElementById(id)?.focus(); add.open(); };
   const things = thing === 'category' ? 'categories' : `${thing}s`;
   // Issue #1584: a list never read on this phone is said to be on its way or waiting for the internet, with no way to add a category
-  // that may already exist. One added on this phone does not make the list known.
+  // that may already exist. One added on this phone does not make the list known: it is offered beside those words.
   const unknown = given.length === 0 && all.data === undefined;
-  if (unknown && !all.isError && !online && noneLabel === undefined && !chosen) {
+  const words = unreadWords(things, online, all.isError);
+  const coming = unknown && online && !all.isError;
+  if (unknown && !all.isError && !online && noneLabel === undefined && choicesList.length === 0) {
     return (
       <>
-        <EmptyChoice id={id} label={label} required={required} load={all} text="" noInternet={noInternetWords(things)} />
+        <EmptyChoice id={id} label={label} required={required} load={all} text="" noInternet={words} />
         {add.sheet}
       </>
     );
   }
-  const shown = chosen ? nameOf(chosen) : value === '' && noneLabel !== undefined ? noneLabel : unknown ? loadingWords(things) : placeholder;
-  const unread = !unknown ? undefined
-    : all.isError ? { words: LOAD_FAILED, retry: all.refetch }
-      : online ? { words: loadingWords(things) }
-        : { words: noInternetWords(things), retry: () => askConnection().then(() => all.refetch()) };
+  const shown = chosen ? nameOf(chosen) : value === '' && noneLabel !== undefined ? noneLabel : coming ? words : placeholder;
+  const unread = unknown ? { words, retry: coming ? undefined : () => askConnection().then(() => all.refetch()) } : undefined;
   // Issue #619: with no category to choose, the field says so and adds the first one in the sheet, or says who to ask.
-  if ((choicesList.length === 0 || unknown) && noneLabel === undefined && (all.data !== undefined || all.isError)) {
+  if (choicesList.length === 0 && noneLabel === undefined && (all.data !== undefined || all.isError)) {
     const addFirst = canAdd ? { label: addChoice(thing), onClick: () => startAdd('') } : null;
     return (
       <>
-        <EmptyChoice id={id} label={label} required={required} load={all} text={`No ${things} yet.`} ask={`Ask the owner to add a ${thing} first.`} add={addFirst} />
+        <EmptyChoice id={id} label={label} required={required} load={unknown ? all : undefined} text={`No ${things} yet.`} ask={`Ask the owner to add a ${thing} first.`} add={addFirst} />
         {/* A Save with none chosen says why under the field, as the list's own field does (Quick add's "Choose a category."). */}
         {showError && error && <span className="field-error" role="alert" data-testid={`${id}-error`}>{icons.error}{error}</span>}
         {add.sheet}
@@ -453,6 +452,7 @@ export function CategoryPicker({ id, label = 'Category', thing = 'category', cat
           </Popover.Portal>
         </Popover.Root>
       )}
+      {unread && noneLabel === undefined && choicesList.length > 0 && <UnreadNote id={id} words={unread.words} refetch={coming ? undefined : all.refetch} />}
       <p className="visually-hidden" role="status" aria-live="polite" data-testid={`${id}-said`}>{said}</p>
       {add.sheet}
     </>

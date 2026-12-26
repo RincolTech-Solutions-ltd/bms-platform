@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { useState, type ReactElement, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../api/client';
-import { retail } from '../api/retail';
+import { businessToday, retail } from '../api/retail';
 import { mockMe } from '../api/retail-mock';
 import { LOAD_FAILED } from '../app/ui/EmptyChoice';
 import { DataPickerWithAdd } from '../app/ui/PickerWithAdd';
@@ -12,12 +12,14 @@ import { StaffContext } from '../areas/staff/context';
 import { CategoryPicker } from '../areas/staff/retail/category-picker';
 import { CustomerPicker } from '../areas/staff/retail/customer-picker';
 import { NewItemHere } from '../areas/staff/retail/new-item-here';
+import { RestockForm } from '../areas/staff/retail/restock';
 import { SupplierField, useSuppliers } from '../areas/staff/retail/purchasing-ui';
 import { UnitPicker } from '../areas/staff/retail/unit-picker';
 import { OfflineProvider, useOfflineSupport, type OfflineServices } from './offline-context';
 import { accessOf, followConnectivity, keepReads } from './read-cache';
 import { memoryStore, scopeOf } from './store';
-import { testConnectivity } from './test-kit';
+import type { OutboxItem } from './outbox';
+import { testConnectivity, testOffline } from './test-kit';
 
 // A list that is not loaded yet is never drawn as an empty choice (issue #1584): while it is on its way the field says so, a read
 // that failed or has no internet says that with Try again, and the lists already read on this phone are there at once on the next
@@ -206,5 +208,67 @@ describe('a cold start with no internet (issue #1584)', () => {
     fireEvent.click(document.getElementById('new-category') as HTMLElement);
     expect(await screen.findByRole('option', { name: 'Test Ropes' })).toBeTruthy();
     expect(screen.queryByText(noInternet('units'))).toBeNull();
+  });
+});
+
+describe('records added on this phone, while the list was never read (review of #1589)', () => {
+  /** One record the phone added, already sent, so it is offered online and offline. */
+  const added = (kind: 'unit' | 'category' | 'supplier', name: string): OutboxItem =>
+    ({ id: `o-${kind}`, key: `k-${kind}`, state: 'sent', recorded: { id: `real-${kind}` }, entry: { kind, path: '', body: {}, newRecord: { id: `temp-${kind}`, name } } }) as unknown as OutboxItem;
+  function withAdded(ui: ReactElement, item: OutboxItem, connected: boolean) {
+    const base = testOffline(me, { online: connected });
+    if (!base) throw new Error('an administrator works offline');
+    const snap = { items: [item], syncing: false, needsSignIn: false };
+    const engine = { subscribe: () => () => undefined, snapshot: () => snap };
+    show(<OfflineProvider value={{ ...base, engine } as never}>{ui}</OfflineProvider>);
+  }
+  const buyStock = <RestockForm initial={{ supplierId: '', purchasedOn: businessToday(), method: 'cash', lines: [] } as never} />;
+
+  it('Buy stock says the suppliers could not be loaded, beside the one added here, with Try again and no add', async () => {
+    net = 'down';
+    withAdded(buyStock, added('supplier', 'Test Offline Depot'), true);
+    expect(await screen.findByText(LOAD_FAILED)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^Supplier/ }));
+    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['Test Offline Depot', LOAD_FAILED]);
+    fireEvent.click(screen.getByRole('option', { name: 'Test Offline Depot' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Supplier/ }).textContent).toContain('Test Offline Depot'));
+    net = 'up';
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(screen.queryByText(LOAD_FAILED)).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: /^Supplier/ }));
+    expect(await screen.findByRole('option', { name: 'Test Supplier 01' })).toBeTruthy();
+    expect(screen.getByRole('option', { name: '+ Add a supplier' })).toBeTruthy();
+  });
+
+  it.each([['unit', 'units'], ['category', 'categories']] as const)('Add a new item offers the %s added here with no internet, beside the words, with no add', async (kind, things) => {
+    net = 'down';
+    onlineManager.setOnline(false);
+    withAdded(<NewItemHere id="new" ask="Ask the owner." askCost keepsOffline onAdded={() => undefined} />, added(kind, 'Test Added Here'), false);
+    fireEvent.click(await screen.findByRole('button', { name: 'Not in the list? Add it here' }));
+    expect((await screen.findByTestId(`new-${kind}-unread`)).textContent).toContain(noInternet(things));
+    const field = document.getElementById(`new-${kind}`) as HTMLSelectElement;
+    if (kind === 'category') fireEvent.click(field);
+    else expect([...field.options].map((o) => o.text)).toEqual(['Choose a unit', 'Test Added Here']);
+    const option = await screen.findByRole('option', { name: 'Test Added Here' });
+    if (kind === 'category') fireEvent.click(option);
+    else fireEvent.change(field, { target: { value: 'temp-unit' } });
+    await waitFor(() => expect((document.getElementById(`new-${kind}`) as HTMLSelectElement).value).toBe(`temp-${kind}`));
+    expect(screen.queryByText(/^\+ Add/)).toBeNull();
+  });
+});
+
+describe('a list known to be empty (review of #1589)', () => {
+  it.each(FIELDS)('%s keeps its add when reading it again fails', async (_name, _things, field) => {
+    vi.mocked(api.GET).mockImplementation((() => (net === 'down' ? Promise.reject(new TypeError('Failed to fetch')) : Promise.resolve({ data: { items: [] }, response: new Response(null, { status: 200 }) }))) as never);
+    const client = show(field());
+    expect(await screen.findByText(/^\+ Add a/)).toBeTruthy();
+    net = 'down';
+    await act(async () => {
+      await client.refetchQueries();
+      await new Promise((r) => setTimeout(r, 30));
+    });
+    expect(client.getQueryCache().getAll().some((q) => q.state.status === 'error')).toBe(true);
+    expect(screen.getByText(/^\+ Add a/)).toBeTruthy();
+    expect(screen.queryByText(LOAD_FAILED)).toBeNull();
   });
 });

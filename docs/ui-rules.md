@@ -230,9 +230,10 @@ back to what opened it.
     chooses it (`AddByName`); otherwise it opens the screen that adds one with `?back=` the form, and that screen comes back
     once it is added (`useComeBack`). Someone who may not add one reads who can ("Ask the owner to add a unit first."). Never
     only a "Choose a unit" with nothing under it, and never shown while the list is still loading. A list not known yet says so
-    (issue #1584, FR-UXN-40): "Loading your units", with no choice and no add; with no internet, "No
+    (issue #1584, FR-UXN-40): "Loading your units", with no add and no choice but the records added on this phone, which stay choosable beside the words; with no internet, "No
     internet, so your units cannot be loaded yet. Nothing is deleted." with Try again. A list the phone already holds stays in use
-    when reading it again fails. Pass `loading` as "never read" (`data === undefined`) and `load` as the read itself. A needed field's way to add
+    when reading it again fails. Pass `loading` as "never read" (`data === undefined`, never
+    "and not failed") and `load` as the read itself, or a part of the list looks like all of it. A needed field's way to add
     is where Save takes the person (`data-needed`, read by `focusFirstMissing`). Counted in on both item forms always offers
     Add a new unit (`UnitPicker`). An info toast never hides an error toast still showing: it is said after it. The design
     guard fails a `<select>` of a list read at run time that has no `EmptyChoice` near it and no `empty:` comment saying why it
