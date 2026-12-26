@@ -107,12 +107,13 @@ export function PickerWithAdd({ id, label, thing, things = `${thing}s`, options,
   // sheet by accident (review of #691). The add opens from a click, a tap, or Enter in the open list.
   const arrowing = useRef(false);
   const add = useAddInPlace({ thing, form, keep, onAdded: (row) => { setKept(row); onChange(row.value); } });
-  const list = kept && !options.some((o) => o.value === kept.value) ? [...options, kept] : options;
+  const known = kept && !options.some((o) => o.value === kept.value) ? [...options, kept] : options;
   // A read that failed says so only while there is no list: one the phone already holds stays in use (issue #1584).
-  const failed = load?.isError === true && (loading || list.length === 0);
+  const failed = load?.isError === true && (loading || known.length === 0);
   // Not known yet: only what is chosen already, or why nothing can be chosen. The same select, so the focus stays when the list comes.
   const waiting = loading && !failed;
-  const chosen = list.find((o) => o.value === value)?.label;
+  const chosen = known.find((o) => o.value === value)?.label;
+  const list = waiting ? [] : known;
   const online = useNetworkUp();
   const waitingWords = online ? loadingWords(things) : noInternetWords(things);
   if (waiting && !online && chosen === undefined) {
@@ -148,7 +149,7 @@ export function PickerWithAdd({ id, label, thing, things = `${thing}s`, options,
             }}
           >
             {waiting ? <option value={value}>{chosen ?? waitingWords}</option> : <option value="">{placeholder}</option>}
-            {!waiting && list.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            {list.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
             {!waiting && canAdd && !disabled && <option value={ADD_CHOICE}>{addText ?? addChoice(thing)}</option>}
           </select>
         )}

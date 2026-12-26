@@ -42,6 +42,7 @@ const LISTS: Record<string, unknown> = {
 
 type Net = 'up' | 'slow' | 'down';
 let net: Net = 'up';
+let stopFollowing: () => void = () => undefined;
 
 beforeEach(() => {
   net = 'up';
@@ -54,6 +55,8 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  stopFollowing();
+  stopFollowing = () => undefined;
   vi.restoreAllMocks();
   onlineManager.setOnline(true);
 });
@@ -131,7 +134,7 @@ describe('a failed read (issue #1584)', () => {
     net = 'down';
     const connectivity = testConnectivity(false);
     const client = newClient();
-    const off = followConnectivity(client, connectivity);
+    stopFollowing = followConnectivity(client, connectivity);
     show(field(), client);
     expect(await screen.findByText(noInternet(things))).toBeTruthy();
     expect(screen.queryByText(/^\+ Add/)).toBeNull();
@@ -140,7 +143,6 @@ describe('a failed read (issue #1584)', () => {
     fireEvent.click(screen.queryByRole('button', { name: 'Try again' }) ?? document.body);
     await waitFor(() => expect(screen.queryByText(noInternet(things))).toBeNull());
     await waitFor(() => expect(screen.queryByText(`Loading your ${things}`)).toBeNull());
-    off();
   });
 
   it.each(FIELDS)('%s says a read that failed could not be loaded, and Try again reads it', async (_name, things, field) => {
@@ -157,7 +159,11 @@ describe('a failed read (issue #1584)', () => {
     const client = show(<Units />);
     await screen.findByRole('option', { name: 'Test metre' });
     net = 'down';
-    await act(() => client.refetchQueries({ queryKey: ['retail', 'catalogue', 'units'] }));
+    await act(async () => {
+      await client.refetchQueries({ queryKey: ['retail', 'catalogue', 'units'] });
+      // The field is told a moment after the cache is.
+      await new Promise((r) => setTimeout(r, 30));
+    });
     expect(client.getQueryState(['retail', 'catalogue', 'units'])?.status).toBe('error');
     expect(screen.getByRole('option', { name: 'Test metre' })).toBeTruthy();
     expect(screen.queryByText(LOAD_FAILED)).toBeNull();
