@@ -4,7 +4,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RetailError, businessToday, retail, type Purchase } from '../../../api/retail';
-import { markSent } from '../../../api/sent-keys';
+import { keepSent, markSent } from '../../../api/sent-keys';
+import { loadDraft } from './idempotency';
 import { createMockRetail, mockMe } from '../../../api/retail-mock';
 import { StaffContext } from '../context';
 
@@ -263,5 +264,33 @@ describe('Edit a delivery (issue #830)', () => {
     expect(create.mock.calls).toHaveLength(2);
     expect(create.mock.calls[1]).toEqual(create.mock.calls[0]);
     expect(new Set([...create.mock.calls.map((c) => c[1]), ...replace.mock.calls.map((c) => c[2])]).size).toBe(1);
+  });
+
+  it('found recorded, then refused before the server looks at the key, still asks before it is cleared', async () => {
+    const purchase = { ...(await delivery()), status: 'voided' as const };
+    vi.spyOn(retail, 'getPurchase').mockResolvedValue(purchase);
+    // As the API client does, each answer settles the key's mark.
+    const answered = (key: string, status: number, code: string) => markSent(key, async () => ({ response: new Response(null, { status }), error: { code } }))
+      .then(() => { throw new RetailError('Test refusal.', status, code); });
+    vi.spyOn(retail, 'replacePurchase').mockImplementation((_id, _body, key) => answered(key, 422, 'idempotency_key_reused'));
+    const create = vi.spyOn(retail, 'createPurchase').mockImplementation((_body, key) => answered(key, 429, 'too_many_requests'));
+    const open = () => screenOf(admin, <Again purchaseId={purchase.id ?? ''} edit onEdited={() => undefined} onSaved={() => undefined} />);
+    open();
+    await screen.findByRole('button', { name: /^Save the purchase/ });
+    // The edit went before, and its answer was lost.
+    const name = `restock-edit:${admin.user_id ?? ''}:${purchase.id ?? ''}`;
+    const { key, draft } = loadDraft<Record<string, unknown>>(sessionStorage, name, {});
+    cleanup();
+    keepSent(key, { ...draft, edits: purchase.id }, { payment_method: 'cash', lines: [] });
+    await lost(key).catch(() => undefined);
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: /^Save the purchase/ }));
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    await screen.findByText('Test refusal.');
+    expect(screen.getByTestId('maybe-saved')).toBeTruthy();
+    // Sent again it is still the same body.
+    fireEvent.click(screen.getByRole('button', { name: /^Save the purchase/ }));
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
+    expect(create.mock.calls[1]).toEqual(create.mock.calls[0]);
   });
 });

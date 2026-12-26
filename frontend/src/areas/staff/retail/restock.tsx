@@ -6,7 +6,7 @@ import { RETAIL_CURRENCY, RetailError, businessToday, retail, type Product, type
 import { branchLabel } from '../../../auth/branch';
 import { parseMinor } from '../../../components/money';
 import { useStaff } from '../context';
-import { keepSent, sentAs } from '../../../api/sent-keys';
+import { keepSent, keyIsRecorded, sentAs } from '../../../api/sent-keys';
 import { ClearForm, dayNote } from './clear-form';
 import { usePersistedDraft } from './idempotency';
 import { lineTotalMinor, milliOf, parseQty, qtyString, showDate, showQty } from './maths';
@@ -399,6 +399,11 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
           // The server looks at the key first, so a voided delivery says the edit was never saved: someone else voided it, and it is entered
           // again. A key already used says that was done before and only its answer was lost: the same entry finds it, and saves nothing twice.
           if (replaces || !(e instanceof RetailError) || !['purchase_voided', 'idempotency_key_reused'].includes(e.code ?? '')) throw e;
+          // Until it is found, Clear still asks first, also when the next request is refused before the server looks at the key.
+          if (e.code === 'idempotency_key_reused') {
+            keyIsRecorded(key);
+            keepSent(key, asEdit(edited), body);
+          }
         }
       }
       // Opened from Edit (a delivery voided already, entered again): online only like an edit, so a dropped connection is an
@@ -436,6 +441,8 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
       const { saved, context } = result;
       finish();
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
+      // The network went for a moment and took the photo off the form: said here too, though the delivery was saved online.
+      if (photoStays && !receipt) sayDone(RECEIPT_LATER);
       onSaved?.(saved, context);
     },
     onError: (e) => { if (replaces && listIsStale(e)) void queryClient.invalidateQueries({ queryKey: ['retail'] }); },

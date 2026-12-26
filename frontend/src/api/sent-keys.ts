@@ -65,6 +65,9 @@ function mark(key: string, sent: boolean): void {
   }
 }
 
+/** The server says that `key` was already used, for this very entry on another route: it is recorded, whatever the next request is told (#1604). */
+export const keyIsRecorded = (key: string): void => mark(key, true);
+
 /** A request under `key` went out, and no answer has said for certain that it was not recorded. */
 export function keyMayBeRecorded(key: string): boolean {
   if (here.has(key)) return true;

@@ -70,7 +70,8 @@ yes. A second storage or a second image check would be one more thing to keep sa
    entry once you are online." Images are never queued offline: a phone photo is megabytes and the outbox is for small
    requests. An edited delivery keeps the photo of the one it replaces unless another is chosen, as an edited expense
    keeps its receipt. A delivery kept on the phone after a photo was chosen for it says so in the same words as an expense
-   (issue #1604), also when the network went before it was sent again. A photo chosen before a reload is not known any more.
+   (issue #1604), also when the network went before it was sent again. When the network
+   came back and the delivery was saved online, it says that the photo did not go. A photo chosen before a reload is not known any more.
 8. **Audited, and unclaimed photos deleted after 24 hours.** Every upload is audited: each photo added writes
    `<entity>.receipt_photo_added` with the document id, and a photo sent before its expense writes
    `retail.expense.receipt_photo_sent`; the bytes are never logged. A photo no expense names within 24 hours

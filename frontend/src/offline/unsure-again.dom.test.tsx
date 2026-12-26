@@ -14,7 +14,7 @@ import { AdvanceForm, RepaymentForm } from '../areas/staff/retail/advances';
 import { BankingForm } from '../areas/staff/retail/banking';
 import { loadDraft, saveDraft } from '../areas/staff/retail/idempotency';
 import { RestockForm, buildPurchase, type RestockLine } from '../areas/staff/retail/restock';
-import { RECEIPT_KEPT } from '../areas/staff/retail/receipt-photo';
+import { RECEIPT_KEPT, RECEIPT_LATER } from '../areas/staff/retail/receipt-photo';
 import { DoneToast } from '../areas/staff/retail/toast';
 import { TransferForm } from '../areas/staff/retail/transfer';
 import { WithdrawalForm } from '../areas/staff/retail/withdrawals';
@@ -143,6 +143,61 @@ describe('an unsure entry of an earlier day, sent again with no internet', () =>
     expect(rows.map((r) => r.day)).toEqual([yesterday]);
   });
 
+  it('a delivery kept with no day, saved again after midnight with the day it was for, is the same one', async () => {
+    // Kept yesterday, when its day was today, so no day went with it. After midnight the form, unchanged, asks why and sends the day.
+    Object.assign(retail, { createPurchase: () => Promise.reject(markDropped(new TypeError('Failed to fetch'))) });
+    const draft = bought({});
+    const body = buildPurchase({ supplierId: 's1', method: 'cash', lines: draft.lines as unknown as RestockLine[] });
+    const phone = newPhone();
+    phone.connectivity.set(false);
+    await phone.engine.queue(offlineEntry({
+      kind: 'purchase', body: { ...body }, key: 'k-midnight', branchId: branch, branchName: 'Test Shop', scope: phone.scope, now: new Date(), lost: true,
+      fix: { to: '/staff/retail/restock', draftName: `restock:${uid}`, draft: { ...draft, dateReason: undefined } },
+    }));
+    saveDraft(sessionStorage, `restock:${uid}`, { key: 'k-midnight', draft });
+    vi.spyOn(phone.engine, 'sync').mockResolvedValue(undefined as never);
+    phone.connectivity.set(true);
+    show(phone, <RestockForm />);
+    fireEvent.click(await screen.findByRole('button', { name: /^Save the purchase/ }));
+    await screen.findByTestId('kept-on-phone');
+    expect(phone.engine.snapshot().items.map((i) => i.key)).toEqual(['k-midnight']);
+  });
+
+  // Review of #1606: the first save is still on its way when the app is reloaded, and only the day is put right.
+  it.each([
+    { how: 'today to yesterday', first: today, then: yesterday },
+    { how: 'yesterday to today', first: yesterday, then: today },
+  ])('a delivery whose day is changed from $how is another entry: it is said, and nothing typed is lost', async ({ how, first, then }) => {
+    const name = `restock:${uid}`;
+    const key = `key-day-${how}`;
+    // On its way, and never answered: as the API client does, the key is marked when it goes.
+    Object.assign(retail, { createPurchase: (_body: unknown, k: string) => markSent(k, () => new Promise<never>(() => undefined)) });
+    saveDraft(sessionStorage, name, { key, draft: bought({ purchasedOn: first, dateReason: first === today ? undefined : WHY }) });
+    const phone = newPhone();
+    show(phone, <RestockForm />);
+    fireEvent.click(await screen.findByRole('button', { name: /^Save the purchase/ }));
+    await waitFor(() => expect(phone.engine.snapshot().items).toHaveLength(1));
+    cleanup();
+    show(phone, <RestockForm />);
+    await screen.findByTestId('maybe-saved');
+    fireEvent.change(document.getElementById('bought-on') as HTMLInputElement, { target: { value: then } });
+    if (then !== today) fireEvent.change(document.getElementById('bought-on-reason') as HTMLElement, { target: { value: WHY } });
+    press(/^Save the purchase/);
+    await screen.findByText(/^Not saved\. This form already saved another entry on this phone/);
+    expect(screen.queryByTestId('kept-on-phone')).toBeNull();
+    const kept = loadDraft<{ purchasedOn: string } | null>(sessionStorage, name, null);
+    expect(kept.draft?.purchasedOn).toBe(then);
+    expect(kept.key).not.toBe(key);
+    // The first one is on the phone as it was. Saved again, the changed one is an entry of its own, on the day chosen.
+    expect(phone.engine.snapshot().items.map((i) => i.key)).toEqual([key]);
+    const second = vi.fn(async (_body: Record<string, unknown>, _key: string) => ({ id: 'x2' }));
+    Object.assign(retail, { createPurchase: second });
+    press(/^Save the purchase/);
+    await waitFor(() => expect(second).toHaveBeenCalledTimes(1));
+    expect(second.mock.calls[0]?.[0].purchased_on).toBe(then === today ? undefined : then);
+    expect(second.mock.calls[0]?.[1]).toBe(kept.key);
+  });
+
   it('a delivery changed since goes without its day, and the form says it is then recorded for today', async () => {
     firstSaved = false;
     const form = FORMS.find((f) => f.form === 'a delivery')!;
@@ -176,6 +231,22 @@ describe('an unsure entry of an earlier day, sent again with no internet', () =>
     }
     await screen.findByTestId('kept-on-phone');
     await waitFor(() => expect(document.querySelector('.toast-success')?.textContent).toBe(RECEIPT_KEPT));
+  });
+
+  it('a delivery saved online after a moment without network says that the photo chosen before did not go', async () => {
+    Object.assign(retail, { createPurchase: async () => ({ id: 'x1', purchase_no: 'PUR-1' }) });
+    const form = FORMS.find((f) => f.form === 'a delivery')!;
+    saveDraft(sessionStorage, form.name, { key: 'key-photo-moment', draft: form.draft });
+    const phone = newPhone();
+    show(phone, <>{form.node()}<DoneToast /></>);
+    fireEvent.click(await screen.findByRole('button', { name: /^Receipt photo/ }));
+    fireEvent.change(screen.getByLabelText('Add receipt photo'), { target: { files: [new File([new Uint8Array([137, 80, 78, 71])], 'receipt.png', { type: 'image/png' })] } });
+    act(() => phone.connectivity.set(false));
+    await screen.findByTestId('restock-receipt-offline');
+    act(() => phone.connectivity.set(true));
+    await screen.findByLabelText('Add receipt photo');
+    press(form.save);
+    await waitFor(() => expect(document.querySelector('.toast-success')?.textContent).toBe(RECEIPT_LATER));
   });
 
   it('with no reason in it, says before it is sent that the server will date it today', async () => {
