@@ -857,6 +857,9 @@ export function Again({ purchaseId, onSaved, edit = false, onEdited }: {
   if (loaded.isPending) return <p className="loading">Loading</p>;
   if (!loaded.data) return <Problem error={loaded.error} />;
   const { purchase } = loaded.data;
+  // One name for the whole visit (review of #1567): a delivery opened to edit and then found voided, by a colleague or by the edit itself when
+  // its answer was lost, keeps what was typed and its key, which the server never records twice.
+  const draftName = `restock-${edit ? 'edit' : 'again'}:${me.user_id ?? ''}:${purchaseId}`;
   // Issue #830: Edit a delivery that is still recorded; one voided already is entered again as before.
   if (edit && purchase.status !== 'voided') {
     return (
@@ -864,7 +867,7 @@ export function Again({ purchaseId, onSaved, edit = false, onEdited }: {
         <Note>
           You are editing delivery {purchase.purchase_no}. Change what was wrong, then save. The old entry is kept in Past purchases, marked Voided, and the new one says it replaces it.
         </Note>
-        <RestockForm draftName={`restock-edit:${me.user_id ?? ''}:${purchaseId}`} initial={loaded.data.draft} onSaved={onEdited ?? onSaved} again replaces={purchase} />
+        <RestockForm draftName={draftName} initial={loaded.data.draft} onSaved={onEdited ?? onSaved} again replaces={purchase} />
       </>
     );
   }
@@ -873,7 +876,7 @@ export function Again({ purchaseId, onSaved, edit = false, onEdited }: {
       <Note>
         You are entering purchase {purchase.purchase_no} again{purchase.status === 'voided' ? ', which you voided' : ''}. Check each quantity, unit and price, then save.
       </Note>
-      <RestockForm draftName={`restock-again:${me.user_id ?? ''}:${purchaseId}`} fixSearch={edit ? { edit: purchaseId } : { again: purchaseId }} fromEdit={edit} initial={loaded.data.draft} onSaved={onSaved} again />
+      <RestockForm draftName={draftName} fixSearch={edit ? { edit: purchaseId } : { again: purchaseId }} fromEdit={edit} initial={loaded.data.draft} onSaved={onSaved} again />
     </>
   );
 }

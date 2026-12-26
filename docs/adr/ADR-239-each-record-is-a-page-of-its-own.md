@@ -55,6 +55,8 @@ now on, and a failure that came that late was shown nowhere.
    lending forms that save without a mutation do the same with `failureTeller`.
 9. **A lost answer is not called a failure.** Only a clear refusal by the server is "not saved"; otherwise the toast says that it may be saved
    and to check. An application whose last answer was lost is looked up first. Nothing one person sent is told to the next at a shared phone.
+10. **A delivery opened to edit has one draft for the whole visit.** Found voided later, by a colleague or by the edit itself when its answer was
+   lost, it is entered again with what was typed and the same key, so the server refuses it rather than recording a second delivery.
 
 **Worse:** the toast goes away by itself, so a failure can still be missed. The draft and the key, where the form has them, are kept.
 
