@@ -103,6 +103,15 @@ class KeyFiles(Base):
             self.assertIsNone(self.signer.load_key())
         self.assertIn("as root", self.logs.getvalue())
 
+    def test_a_fifo_is_refused_without_blocking(self):
+        fifo = self.dir / "cosign.key"
+        os.mkfifo(fifo, 0o600)
+        if self.uid == 0:
+            os.chown(fifo, 4242, 4242)
+        self.files(str(fifo), self.secret("pw", "made-up"))
+        self.assertIsNone(self.signer.load_key())
+        self.assertIn("not a regular file", self.logs.getvalue())
+
     def test_a_missing_file_is_refused(self):
         self.files(str(self.dir / "absent.key"), self.secret("pw", "made-up"))
         self.assertIsNone(self.signer.load_key())
@@ -183,10 +192,14 @@ class TrustedPub(Base):
         self.signer.TRUSTED_PUB = "deploy/cosign-backup.pub"
         with self.contents({"deploy/cosign.pub": MAC_PUB, "deploy/cosign-backup.pub": None}):
             self.assertFalse(self.signer.key_matches_trusted(BACKUP_PUB, HEAD))
-            self.assertEqual(self.signer.trusted_pub_texts(HEAD), [MAC_PUB])
+            self.assertEqual(self.signer.skip_pub_texts(HEAD), [MAC_PUB])
         with self.contents({"deploy/cosign.pub": MAC_PUB, "deploy/cosign-backup.pub": "\n"}):
             self.assertFalse(self.signer.key_matches_trusted("", HEAD))
-            self.assertEqual(self.signer.trusted_pub_texts(HEAD), [MAC_PUB])
+            self.assertEqual(self.signer.skip_pub_texts(HEAD), [MAC_PUB])
+
+    def test_the_mac_skips_only_for_its_own_key(self):
+        with self.contents({"deploy/cosign.pub": MAC_PUB, "deploy/cosign-backup.pub": BACKUP_PUB}):
+            self.assertEqual(self.signer.skip_pub_texts(HEAD), [])
 
     def test_any_other_trusted_pub_path_is_refused(self):
         self.signer.TRUSTED_PUB = "deploy/../somewhere.pub"
@@ -265,13 +278,28 @@ class SignOnce(Base):
         self.process()
         self.assertEqual(self.sign_calls, self.refs()[2:])
 
-    def test_the_mac_does_not_sign_again_what_the_backup_signed(self):
+    def test_the_mac_still_signs_what_only_the_backup_signed(self):
+        # A host that does not (yet, or any more) hold the backup key still finds a Mac signature (review of #1581, must-fix 2).
         self.signer.TRUSTED_PUB, self.key_pub = "deploy/cosign.pub", MAC_PUB
         for ref in self.refs():
             self.signed_by[ref] = (BACKUP_PUB,)
         state = self.process()
+        self.assertEqual(self.sign_calls, self.refs())
+        self.assertIn("7:1", state["done"])
+
+    def test_the_mac_does_not_sign_again_what_it_signed(self):
+        self.signer.TRUSTED_PUB, self.key_pub = "deploy/cosign.pub", MAC_PUB
+        for ref in self.refs():
+            self.signed_by[ref] = (MAC_PUB, BACKUP_PUB)
+        state = self.process()
         self.assertEqual(self.sign_calls, [])
         self.assertIn("7:1", state["done"])
+
+    def test_the_backup_does_not_sign_again_what_it_signed(self):
+        for ref in self.refs():
+            self.signed_by[ref] = (BACKUP_PUB,)
+        self.process()
+        self.assertEqual(self.sign_calls, [])
 
     def test_the_backup_refuses_while_its_public_key_is_not_on_main(self):
         del self.repo["deploy/cosign-backup.pub"]

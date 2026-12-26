@@ -326,13 +326,15 @@ jobs:
             printf '%s' "$digest" | grep -Eq '^sha256:[0-9a-f]{64}$' || { echo "::error::no digest for $ref"; exit 1; }
             ok=""
             while [ -z "$ok" ] && [ "$SECONDS" -lt "$deadline" ]; do
+              errs=""
               for pub in $keys; do
                 if err="$(cosign verify --key "$pub" --insecure-ignore-tlog=true "${IMAGE_PREFIX}-${image}@${digest}" 2>&1 > /dev/null)"; then ok="$pub"; break; fi
+                errs="${errs}${pub}: $(printf '%s' "$err" | tail -1 | cut -c1-120); "
               done
               [ -n "$ok" ] || sleep 20
             done
             if [ -z "$ok" ]; then
-              echo "::error::${image}@${digest} was not signed in time (last cosign message: $(printf '%s' "$err" | tail -1 | cut -c1-160)): is the signer on the maintainer's Mac or the backup signer running? (docs/runbooks/deploy-signer.md)"
+              echo "::error::${image}@${digest} was not signed in time (last cosign messages: ${errs}): is the signer on the maintainer's Mac or the backup signer running? (docs/runbooks/deploy-signer.md)"
               exit 1
             fi
             echo "${image} ${digest}" >> verified-digests.txt

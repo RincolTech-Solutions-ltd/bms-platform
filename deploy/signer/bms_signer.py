@@ -21,10 +21,11 @@ run only when ALL of these hold:
     the Mac, `deploy/cosign-backup.pub` for the backup (BMS_SIGNER_TRUSTED_PUB). A wrong key would make the
     staging host mark every release failed for good.
 
-A digest that already verifies with any trusted key on main (`deploy/cosign.pub`, `deploy/cosign-backup.pub`)
-is not signed again, and the backup waits BMS_SIGNER_GRACE_SECONDS after the last build job before it signs,
-so it signs only what the Mac did not. If both sign the same digest anyway, cosign keeps both signatures next
-to the image and every verifier accepts either; a lost race leaves at least one.
+The Mac (the primary, `deploy/cosign.pub`) skips a digest only when its OWN key already verifies it, so every
+release ends up with a Mac signature once the Mac is on, which every host holds. The backup waits
+BMS_SIGNER_GRACE_SECONDS after the last build job and skips a digest its own key or the Mac's key already
+verifies, so it signs only what the Mac did not. A second signature on a digest is harmless: cosign keeps both
+next to the image and every verifier accepts either; a lost race leaves at least one.
 
 It signs `image@digest`, never a tag. The tools are pinned: cosign v2.4.1 is what the staging puller and the
 pointer job verify with, and a newer cosign writes a signature format they cannot read.
@@ -87,7 +88,8 @@ PASSWORD_FILE = os.environ.get("BMS_SIGNER_PASSWORD_FILE", "")
 GH_TOKEN_FILE = os.environ.get("BMS_SIGNER_GH_TOKEN_FILE", "")
 # The public key file on main that this signer's key must match, and every key a verifier trusts.
 TRUSTED_PUB = os.environ.get("BMS_SIGNER_TRUSTED_PUB", "deploy/cosign.pub")
-TRUSTED_PUB_FILES = ("deploy/cosign.pub", "deploy/cosign-backup.pub")
+PRIMARY_PUB = "deploy/cosign.pub"   # the Mac's key, which every host holds
+TRUSTED_PUB_FILES = (PRIMARY_PUB, "deploy/cosign-backup.pub")
 GRACE_SECONDS = int(os.environ.get("BMS_SIGNER_GRACE_SECONDS", "0"))   # wait after the last build job (backup: 120)
 ALLOW_DIRECT = os.environ.get("BMS_SIGNER_ALLOW_DIRECT") == "1"   # sign a commit that did not come through a merged PR
 DIGEST_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
@@ -138,12 +140,19 @@ def private_file(path: str, what: str) -> str | None:
         log(f"refusing to read the {what} as root: run the signer as its own user (bmssigner)")
         return None
     try:
-        info = os.lstat(path)
-    except OSError:
+        # O_NOFOLLOW and fstat on the open descriptor: what is checked is what is read, even if the path is swapped.
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except FileNotFoundError:
         log(f"the {what} file {path} is missing")
         return None
+    except OSError:
+        log(f"the {what} file {path} is not a regular file (a link?) or cannot be opened; refusing")
+        return None
+    with os.fdopen(fd, "rb") as handle:
+        info = os.fstat(handle.fileno())
+        text = handle.read() if stat.S_ISREG(info.st_mode) else b""
     if not stat.S_ISREG(info.st_mode):
-        log(f"the {what} file {path} is not a regular file (a link?); refusing")
+        log(f"the {what} file {path} is not a regular file; refusing")
         return None
     if info.st_uid != os.geteuid():
         log(f"the {what} file {path} is not owned by the user running the signer; refusing")
@@ -152,9 +161,8 @@ def private_file(path: str, what: str) -> str | None:
         log(f"the {what} file {path} is mode {stat.S_IMODE(info.st_mode):o}, readable by others; chmod 600 it; refusing")
         return None
     try:
-        with open(path, encoding="utf-8") as handle:
-            return handle.read()
-    except (OSError, UnicodeDecodeError):
+        return text.decode("utf-8")
+    except UnicodeDecodeError:
         log(f"the {what} file {path} cannot be read")
         return None
 
@@ -266,10 +274,13 @@ def key_matches_trusted(pub: str, head: str) -> bool:
     return bool(published and squash(published) and squash(pub) == squash(published))
 
 
-def trusted_pub_texts(head: str) -> list[str]:
-    """Every non-empty trusted public key on main: a digest signed by any of them needs no second signature."""
-    texts = [main_public_key(head, path) for path in TRUSTED_PUB_FILES]
-    return [text for text in texts if text and squash(text)]
+def skip_pub_texts(head: str) -> list[str]:
+    """Besides its own key, the keys whose signature lets this signer skip a digest: none for the Mac (it signs whatever
+    it has not signed itself, so every host, which always holds the Mac key, can verify), the Mac's for the backup."""
+    if TRUSTED_PUB == PRIMARY_PUB:
+        return []
+    text = main_public_key(head, PRIMARY_PUB)
+    return [text] if text and squash(text) else []
 
 
 def digest_from_log(job_id: int, image: str, sha: str) -> str | None:
@@ -385,7 +396,7 @@ def process(run_info: dict, key: tuple[str, str], state: dict, dry: bool, head: 
             refuse(f"the signing key does not match {TRUSTED_PUB} on main (rotation not finished, or the public key not committed yet?)")
             return
         pub_files = []
-        for number, text in enumerate([pub] + trusted_pub_texts(head)):
+        for number, text in enumerate([pub] + skip_pub_texts(head)):
             pub_file = os.path.join(workdir, f"trusted-{number}.pub")
             Path(pub_file).write_text(text)
             pub_files.append(pub_file)

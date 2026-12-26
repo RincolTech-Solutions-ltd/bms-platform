@@ -105,6 +105,15 @@ for script in pull-staging.sh deploy.sh; do
     fi
 
     fresh
+    printf 'BACKUP-KEY-fabricated\n' > "$ROOT/cosign.d/bad:name.pub"
+    printf 'BACKUP-KEY-fabricated\n' > "$ROOT/cosign.d/bad,name.pub"
+    if [[ "$(trusted_keys | tr '\n' ' ')" == "$ROOT/cosign.pub $ROOT/cosign.d/backup.pub " ]]; then
+        ok "$script: a key file whose name docker --volume cannot take is skipped"
+    else
+        fail "$script: a key file whose name docker --volume cannot take is skipped: $(trusted_keys)"
+    fi
+
+    fresh
     rm -rf "$ROOT/cosign.pub" "$ROOT/cosign.d"
     SIGNED_BY="MAC-KEY-fabricated"
     if [[ -z "$(trusted_keys)" ]] && ! verify_signature "$ref" && [[ ! -s "$WORK/tried" ]]; then
@@ -113,6 +122,53 @@ for script in pull-staging.sh deploy.sh; do
         fail "$script: with no key at all nothing is trusted"
     fi
 done
+
+# Production (review of #1581, must-fix 1): the ssh-deploy action ships main's deploy/cosign-backup.pub as cosign.d/backup.pub,
+# where deploy.sh looks, and removes the host's copy when main no longer has one. The action's own commands run here, with ssh
+# replaced by a local shell and /opt/bms by a scratch folder.
+REPO="$WORK/repo"
+PROD="$WORK/prod"
+mkdir -p "$REPO/deploy/postgres" "$REPO/deploy/sql" "$REPO/deploy/systemd" "$PROD"
+for f in compose.yml deploy.sh backup.sh restore-drill.sh monitor.sh; do : > "$REPO/deploy/$f"; done
+printf 'MAC-KEY-fabricated\n' > "$REPO/deploy/cosign.pub"
+awk '/- name: Copy deployment files/ { found = 1 } found && /^ *run: \|/ { body = 1; next } body && /^    - name:/ { exit } body' \
+    "$HERE/../../.github/actions/ssh-deploy/action.yml" | sed 's/^        //' > "$WORK/copy.sh"
+grep -q 'cosign-backup' "$WORK/copy.sh" || { echo "FAIL could not copy the Copy deployment files step out of ssh-deploy"; exit 1; }
+ship() {
+    (
+        cd "$REPO" || exit 1
+        # shellcheck disable=SC2034 # read by the copied step
+        TARGET=deploy@prod
+        # shellcheck disable=SC2317 # called by the copied step
+        ssh() { local remote="${!#}"; bash -c "${remote//\/opt\/bms/$PROD}"; }
+        # shellcheck source=/dev/null
+        . "$WORK/copy.sh"
+    )
+}
+printf 'BACKUP-KEY-fabricated\n' > "$REPO/deploy/cosign-backup.pub"
+ship
+sed -n -e '/^trusted_keys() {/,/^}/p' -e '/^verify_signature() {/,/^}/p' "$HERE/../deploy.sh" > "$WORK/functions.sh"
+# shellcheck source=/dev/null
+. "$WORK/functions.sh"
+# shellcheck disable=SC2034 # both read by the copied functions
+{
+    COSIGN_PUBKEY="$PROD/cosign.pub"
+    COSIGN_PUBKEY_DIR="$PROD/cosign.d"
+}
+SIGNED_BY="BACKUP-KEY-fabricated"
+: > "$WORK/tried"
+if cmp -s "$PROD/cosign.d/backup.pub" "$REPO/deploy/cosign-backup.pub" && verify_signature "$ref"; then
+    ok "production: the backup key is shipped to cosign.d/backup.pub and a backup-only signature passes deploy.sh"
+else
+    fail "production: the backup key is shipped and a backup-only signature passes deploy.sh"
+fi
+rm "$REPO/deploy/cosign-backup.pub"
+ship
+if [[ ! -e "$PROD/cosign.d/backup.pub" ]] && ! verify_signature "$ref" && [[ -s "$PROD/cosign.pub" ]]; then
+    ok "production: removing deploy/cosign-backup.pub from main revokes the host's copy on the next deploy"
+else
+    fail "production: removing deploy/cosign-backup.pub from main revokes the host's copy"
+fi
 
 # The puller's own refusal before any image is pulled when no key is provisioned (fail closed) is still there.
 # shellcheck disable=SC2016 # the pattern is the script's literal text

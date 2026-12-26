@@ -367,6 +367,8 @@ install -m 644 "${DOCKER_CONFIG:-$HOME/.docker}/config.json" "$ROOT/dockercfg/co
 trusted_keys() {
     local key
     for key in "$ROOT/cosign.pub" "$ROOT"/cosign.d/*.pub; do
+        # Only plain names: a ':' or ',' would break the docker --volume argument, a newline the list (review of #1581).
+        if [[ "$key" != "$ROOT/cosign.pub" && ! "$(basename "$key")" =~ ^[A-Za-z0-9._-]+\.pub$ ]]; then continue; fi
         if [[ -f "$key" && -s "$key" ]]; then printf '%s\n' "$key"; fi
     done
     return 0

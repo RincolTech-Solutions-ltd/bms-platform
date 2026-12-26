@@ -198,7 +198,8 @@ manual one in `docs/runbooks/sms-setup.md`.
   **Backup signer (ADR-040 amendment 2026-12-26, issue #1580).** The same script runs on the owner's always-on Linux server
   as the dedicated user `bmssigner` under `bms-signer.service` (`MemoryMax=150M`, `CPUQuota=20%`), with its own key pair
   generated there and read from mode-600 files (`BMS_SIGNER_KEY_FILE`, `BMS_SIGNER_PASSWORD_FILE`); its key must equal
-  `deploy/cosign-backup.pub` on main. It waits two minutes after the build and signs only a digest no trusted key has signed.
+  `deploy/cosign-backup.pub` on main. It waits two minutes after the build and signs only a digest that neither its key nor
+  the Mac's has signed; the Mac skips only what its own key signed, so every release ends up with a Mac signature too.
   `staging-pointer` accepts a signature by `deploy/cosign.pub` or `deploy/cosign-backup.pub` (an absent or empty file is
   skipped), so the pointer stays put only when both signers are off.
 - Only `build`, `staging-pointer` and `promote` have `packages: write`, and only on `bms-deploy-laptop`

@@ -216,26 +216,35 @@ the other.
    `deploy/cosign-backup.pub` (the backup). The `staging-pointer` job accepts a digest that verifies with either file,
    skipping one that is absent or empty. The staging host trusts `/opt/bms/cosign.pub` and every non-empty
    `/opt/bms/cosign.d/*.pub` (the backup's is `/opt/bms/cosign.d/backup.pub`); `pull-staging.sh` and `deploy.sh` pass a
-   digest when any one of them verifies it. With no key at all the host still refuses every release (fail closed). The
-   production host follows the same rule through `deploy.sh` (`cosign.d/` next to its `cosign.pub`).
+   digest when any one of them verifies it (a key file whose name is not plain letters, digits, `.`, `_` or `-` is
+   ignored). With no key at all the host still refuses every release (fail closed). The production host follows the same
+   rule through `deploy.sh` (`cosign.d/` next to its `cosign.pub`): the `ssh-deploy` action ships main's
+   `deploy/cosign-backup.pub` there as `cosign.d/backup.pub` and removes the host's copy when main has none.
 3. **Every check of decision 5 stands, for both signers.** `main` only, a merged pull request, the revision and the labels
    on both platforms, the build on a trusted runner, the digest from the job's own log, cosign exactly v2.4.1. Each signer
    also checks that its own key's public half equals its trusted file on main (`BMS_SIGNER_TRUSTED_PUB`:
    `deploy/cosign.pub` on the Mac, `deploy/cosign-backup.pub` on the server), so a copied Mac key on the server is refused.
-4. **The backup signs only what the Mac did not.** It waits two minutes after the last build job
-   (`BMS_SIGNER_GRACE_SECONDS=120`), and neither signer signs a digest that already verifies with any trusted key on main.
-   If both sign the same digest anyway (a race), cosign keeps both signatures next to the image and every verifier
-   accepts either; a lost write still leaves at least one. Harmless either way.
+4. **The backup signs only what the Mac did not; the Mac always signs.** The backup waits two minutes after the last
+   build job (`BMS_SIGNER_GRACE_SECONDS=120`) and skips a digest that its own key or the Mac's key already verifies. The
+   Mac skips a digest only when its OWN key verifies it, so once the Mac is back every release also carries the Mac's
+   signature, which every host holds: a host that does not (yet, or any more) hold the backup key, or a release promoted
+   later, never depends on the backup alone. Two signatures on a digest are harmless: cosign keeps both next to the image
+   and every verifier accepts either; a lost write in a race still leaves at least one.
 5. **The backup's boundary.** It runs as a dedicated system user `bmssigner`: no login shell, no sudo, no group but its
    own (not `docker`, `adm` or `wheel`), under `bms-signer.service` with `MemoryMax=150M`, `CPUQuota=20%`, a read-only
    system (`ProtectSystem=strict`), no other home visible (`ProtectHome=tmpfs`), no capabilities and no link-local
    addresses (the cloud metadata service). The script and the pinned tools are root-owned in `/opt/bms-signer`
-   (`deploy/signer/install-linux.sh`, hashes in the script). The key, its password and its own `gh` token are files in
-   `/home/bmssigner/keys`; the signer refuses a file that is a link, not owned by the running user or readable by anyone
-   else, and refuses to run as root. Nothing secret is logged.
-6. **Each key is revoked on its own.** The backup: delete `/opt/bms/cosign.d/backup.pub` on the staging host (and on
-   production when it exists) and remove `deploy/cosign-backup.pub` from main; stop and disable `bms-signer.service`. The
-   Mac: the same with `/opt/bms/cosign.pub` and `deploy/cosign.pub`. The other signer keeps deploys going.
+   (`deploy/signer/install-linux.sh`: cosign, crane and gh pinned to the upstream release checksums, and every run
+   re-hashes the installed binaries). The account must have no login shell and a locked password. The key, its password
+   and its own `gh` token are files in `/home/bmssigner/keys`; the signer opens them without following links and refuses
+   one that is not a regular file, not owned by the running user or readable by anyone else, and refuses to run as root.
+   Nothing secret is logged.
+6. **Each key is revoked on its own, and the order matters.** The pointer job trusts the keys on main and the host the
+   keys it holds, so a key must never be on main without being on the host. Adding: install
+   `/opt/bms/cosign.d/backup.pub` on the staging host first, then merge `deploy/cosign-backup.pub`. Revoking the backup:
+   stop and disable `bms-signer.service`, remove `deploy/cosign-backup.pub` from main, then delete
+   `/opt/bms/cosign.d/backup.pub` on the staging host (production drops its copy at its next deploy). The Mac: the same
+   with `deploy/cosign.pub` and `/opt/bms/cosign.pub`. The other signer keeps deploys going.
 
 **Consequences.** Better: a deploy no longer waits for the Mac; the server is on around the clock. The two keys are
 independent, so the loss of either is a one-file revocation, not a rotation of both. Worse, and accepted: a second machine

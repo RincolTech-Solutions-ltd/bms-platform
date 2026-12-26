@@ -62,29 +62,30 @@ The job's notice says which key verified each image.
 
 `launchctl bootout gui/$(id -u)/com.rindzo.bms-signer; rm ~/Library/LaunchAgents/com.rindzo.bms-signer.plist`
 
-To revoke the Mac key while the backup carries on: delete `/opt/bms/cosign.pub` on the staging host and remove
-`deploy/cosign.pub` from main in a pull request (the host keeps trusting `/opt/bms/cosign.d/backup.pub`).
+To revoke the Mac key while the backup carries on: remove `deploy/cosign.pub` from main in a pull request first, then
+delete `/opt/bms/cosign.pub` on the staging host (the host keeps trusting `/opt/bms/cosign.d/backup.pub`).
 
 ## Backup signer (the owner's Linux server)
 
 The same `bms_signer.py`, run by systemd as the dedicated user `bmssigner` (no sudo, no group but its own), with its OWN
 key pair, generated on the server. Never copy the Mac's key there: the backup's key must match
 `deploy/cosign-backup.pub`, and the signer refuses any other. It waits two minutes after the last build job
-(`BMS_SIGNER_GRACE_SECONDS`) and signs only digests that no trusted key has signed, so while the Mac is on it
-normally signs nothing. Settings are in `deploy/signer/signer.env`; caps in `deploy/signer/bms-signer.service`
+(`BMS_SIGNER_GRACE_SECONDS`) and signs only digests that neither its own key nor the Mac's has signed, so while the
+Mac is on it normally signs nothing. The Mac still adds its own signature to anything only the backup signed. Settings are in `deploy/signer/signer.env`; caps in `deploy/signer/bms-signer.service`
 (`MemoryMax=150M`, `CPUQuota=20%`).
 
 ### Install (once, as root on the server)
 
 ```sh
-apt install -y gh python3 curl                      # Debian or Ubuntu; gh only runs `gh api`, its token comes from a file
+apt install -y python3 curl                         # Debian or Ubuntu; gh is installed pinned by the script, not from apt
 git clone https://github.com/RincolTech-Solutions-ltd/bms-platform.git /root/bms-platform   # or pull an existing checkout
 sudo /root/bms-platform/deploy/signer/install-linux.sh
 ```
 
-The script creates `bmssigner`, `/home/bmssigner/keys` (700) and `/home/bmssigner/bms-ops/signer` (state), installs
-cosign v2.4.1 and crane v0.20.6 into root-owned `/opt/bms-signer/bin` with pinned hashes, copies the script, settings and
-unit, and stops there with "installed, NOT started" until the three files below exist.
+The script creates `bmssigner` (no login shell, locked password, no group but its own; an existing account that differs is
+refused), `/home/bmssigner/keys` (700) and `/home/bmssigner/bms-ops/signer` (state), installs cosign v2.4.1, crane v0.20.6
+and gh v2.83.2 into root-owned `/opt/bms-signer/bin`, checked against the upstream checksums and re-hashed on every run,
+copies the script, settings and unit, and stops there with "installed, NOT started" until the three files below exist.
 
 ### Generate the key pair on the server (once)
 
@@ -111,10 +112,13 @@ sudo -u bmssigner -H bash -c 'umask 077; cat > ~/keys/gh-token'    # paste the t
 
 ### Trust the new key, then start
 
-1. Commit `/home/bmssigner/keys/cosign.pub` as `deploy/cosign-backup.pub` in a pull request and merge it. Until then the
+In this order, so that main never trusts a key the host does not hold (the pointer job moves `staging` on main's keys, and
+the host marks a release failed for good when no key it holds verifies):
+
+1. Install it on the staging host as `/opt/bms/cosign.d/backup.pub` (`docs/runbooks/provision-host.md` section 8.1a).
+2. Commit `/home/bmssigner/keys/cosign.pub` as `deploy/cosign-backup.pub` in a pull request and merge it. Until then the
    signer refuses every run ("does not match deploy/cosign-backup.pub on main") and the pointer job ignores the missing file.
-2. Install it on the staging host as `/opt/bms/cosign.d/backup.pub` (`docs/runbooks/provision-host.md` section 8.1a).
-   Both before the first release the backup signs: the host marks a release failed for good when no key it holds verifies.
+   Production, once it exists, receives the key with its next deploy.
 3. Run `sudo /root/bms-platform/deploy/signer/install-linux.sh` again: it checks the three files are owned by `bmssigner`
    and mode 600, then enables and starts `bms-signer.service`.
 
@@ -123,7 +127,12 @@ sudo -u bmssigner -H bash -c 'umask 077; cat > ~/keys/gh-token'    # paste the t
 - `systemctl status bms-signer` and `journalctl -u bms-signer -f`
 - A dry run (stop the service first, or it says "another signer is running"):
   `sudo systemctl stop bms-signer; sudo -u bmssigner -H bash -c 'set -a; . /opt/bms-signer/signer.env; set +a; python3 /opt/bms-signer/bms_signer.py --once --dry-run'; sudo systemctl start bms-signer`
-- `systemctl show bms-signer -p MemoryMax -p CPUQuotaPerSecUSec` shows the caps.
+- `systemctl show bms-signer -p MemoryMax -p CPUQuotaPerSecUSec` shows the caps; `systemd-analyze security bms-signer`
+  scores the sandbox.
+- The first time, confirm the sandbox lets it work: after a pass, `ls -l /home/bmssigner/bms-ops/signer/state.json` exists
+  and the journal shows no "Operation not permitted" or "Read-only file system". If it does, report it with the line; the
+  unit's sandbox (`SystemCallFilter`, `PrivateUsers`, `BindPaths`) was checked with `systemd-analyze verify`, not on a
+  running systemd.
 - To prove it end to end, stop the Mac agent before a merge and watch the pointer job's notice name
   `deploy/cosign-backup.pub`.
 
@@ -133,7 +142,8 @@ Pull the repository and run `install-linux.sh` again; it replaces the script and
 
 ### Revoke the backup key
 
-Delete `/opt/bms/cosign.d/backup.pub` on the staging host (and on production once it exists), remove
-`deploy/cosign-backup.pub` from main in a pull request, then `sudo systemctl disable --now bms-signer` and delete
-`/home/bmssigner/keys/cosign.key`. The Mac keeps signing. To rotate instead, generate a new pair as above and replace the
-two public copies.
+In this order: `sudo systemctl disable --now bms-signer`; remove `deploy/cosign-backup.pub` from main in a pull request and
+merge it; then delete `/opt/bms/cosign.d/backup.pub` on the staging host (production drops its copy at its next deploy);
+then delete `/home/bmssigner/keys/cosign.key`. Main first, so the pointer job stops accepting the key before the host
+stops holding it. The Mac keeps signing. To rotate instead, generate a new pair as above and replace the two public
+copies, host first.

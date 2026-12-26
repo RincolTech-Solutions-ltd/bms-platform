@@ -49,6 +49,11 @@ ProtectHostname=yes
 ProtectProc=invisible
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+PrivateUsers=yes
+KeyringMode=private
+RemoveIPC=yes
 # The cloud metadata service and other link-local addresses are never needed (GitHub and ghcr.io are public).
 IPAddressDeny=link-local multicast
 

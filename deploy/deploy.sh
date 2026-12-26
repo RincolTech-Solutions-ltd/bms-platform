@@ -147,6 +147,8 @@ fi
 trusted_keys() {
     local key
     for key in "$COSIGN_PUBKEY" "$COSIGN_PUBKEY_DIR"/*.pub; do
+        # Only plain names: a ':' or ',' would break the docker --volume argument, a newline the list (review of #1581).
+        if [[ "$key" != "$COSIGN_PUBKEY" && ! "$(basename "$key")" =~ ^[A-Za-z0-9._-]+\.pub$ ]]; then continue; fi
         if [[ -f "$key" && -s "$key" ]]; then printf '%s\n' "$key"; fi
     done
     return 0
