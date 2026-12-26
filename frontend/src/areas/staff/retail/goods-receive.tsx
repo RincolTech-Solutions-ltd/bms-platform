@@ -7,6 +7,7 @@ import { retail, type GoodsReceiptRequest, type Product, type PurchaseOrder } fr
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { SkeletonList } from '../../../components/states';
 import { useOptionalStaff, useStaff } from '../context';
+import { ClearForm } from './clear-form';
 import { newIdempotencyKey, usePersistedDraft } from './idempotency';
 import { UNITS, canUse, capabilityOn } from './permissions';
 import {
@@ -316,7 +317,7 @@ export function ReceiveBlindPage() {
     <Gate screen="goodsReceived" title="Receive goods without an order">
       {!phone && help}
       {kept ? <SizesKeptNote kept={kept} /> : <ReceiveFormView form={draft} blind suppliers={suppliers} branches={branches} picker={picker} busy={save.isPending} error={save.error} onChange={(f) => setDraft(() => f)} onSubmit={() => save.mutate()} />}
-      {!kept && draft.lines.length > 0 && !save.isPending && <button type="button" className="btn-ghost" onClick={() => { discard(); save.reset(); }}>Clear this form</button>}
+      {!kept && draft.lines.length > 0 && <ClearForm className="btn-ghost" save={save} formKey={key} onClear={() => { discard(); save.reset(); }} />}
       {phone && help}
     </Gate>
   );

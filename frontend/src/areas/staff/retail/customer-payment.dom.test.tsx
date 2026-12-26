@@ -266,7 +266,7 @@ describe('with customer accounts on', () => {
     expect(screen.queryByLabelText('Amount received')).toBeNull();
     act(() => offline?.connectivity.set(false));
     await amount();
-    expect(screen.getByTestId('saved-since').textContent).toContain('may owe less now');
+    expect(screen.getByTestId('saved-since').textContent).toBe('These figures were loaded earlier. They may owe less now, so check before you take more.');
     act(() => offline?.connectivity.set(true));
     await waitFor(() => expect(screen.queryByLabelText('Amount received')).toBeNull());
     // Kept offline, it says so until Done is pressed, also when the network is back before the figures are.

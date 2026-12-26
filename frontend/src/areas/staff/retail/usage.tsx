@@ -3,6 +3,7 @@ import { Link, createLazyRoute } from '@tanstack/react-router';
 import { useRef, useState, type KeyboardEvent } from 'react';
 import { retail, type Product, type Usage, type UsageRequest } from '../../../api/retail';
 import { useStaff } from '../context';
+import { ClearForm } from './clear-form';
 import { usePersistedDraft } from './idempotency';
 import { parseQty, qtyString } from './maths';
 import { BranchRequired, Gate, Problem, ProductPicker, useIsPhone, useStockingBranch } from './ui';
@@ -11,7 +12,7 @@ import { useWhereNow } from './entry-location';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { ActionBar } from '../../../app/ui/ActionBar';
 import { AddItemBelow } from '../../../app/ui/ItemCombobox';
-import { ListRow, RowChevron } from '../../../app/ui/ListRow';
+import { RowChevron } from '../../../app/ui/ListRow';
 import { FoldedRow, FoldedRows } from '../../../app/ui/FoldedRow';
 import { Segmented } from '../../../app/ui/Segmented';
 import { Stepper } from '../../../app/ui/Stepper';
@@ -182,8 +183,8 @@ export function UsageForm({ branchId, onSaved }: { branchId: string; onSaved?: (
         <FoldedRow label="Receipt photo" forced={photoRefused} value={entries.offlineMode ? 'Needs the internet' : receipt ? 'Added' : 'None'}>
           <ReceiptPhotoChoice id="usage-receipt" file={receipt} onChange={setReceipt} onRefused={setPhotoRefused} />
         </FoldedRow>
-        {(lines.length > 0 || reason !== '') && !save.isPending && (
-          <ListRow title="Clear this form" tone="danger" chevron={false} onClick={() => { discard(); setReceipt(null); setPhotoRefused(false); save.reset(); }} />
+        {(lines.length > 0 || reason !== '') && (
+          <ClearForm row save={save} formKey={key} onClear={() => { discard(); setReceipt(null); setPhotoRefused(false); save.reset(); }} />
         )}
       </FoldedRows>
       <Problem error={save.error} />

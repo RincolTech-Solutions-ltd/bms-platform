@@ -15,7 +15,7 @@ import {
   WRITE_OFF_CHECKER, WRITE_OFF_PENDING, canWriteOff, writeOffAlreadyPending, writeOffFailureWords, writeOffMovedOn, writeOffReasonOf, writeOffAmount, writeOffWarning, writeOffWords, } from './sale-actions-state';
 import { Problem, Success, WaitingForApproval, buttonAmount, money } from './ui';
 import { useChangeReasons } from './change-reasons';
-import { KeptOnPhone, NotSaved, OfflineFormNote, SentNotRead, isKept, refusedForCertain, useEntrySave, useKeptShown } from '../../../offline/keep-entry';
+import { KeptOnPhone, OfflineFormNote, SentNotRead, isKept, mayForget, refusedForCertain, useEntrySave, useKeptShown } from '../../../offline/keep-entry';
 import { useOutbox } from '../../../offline/offline-context';
 import { keptWords } from '../../../offline/entries';
 import { keptEntries, notInRead, type Read } from '../../../offline/kept-money';
@@ -151,8 +151,8 @@ export function PayPanel({ sale, full, bar = false, onDone, onPaid = onDone, onF
         send.mutate();
       }}
       onCancel={() => {
-        // Keep the draft only when a request went out and its answer may have been lost (the same key then makes the retry safe).
-        if (!(send.error && !(send.error instanceof RetailError || send.error instanceof NotSaved))) discard();
+        // Kept while a payment that was sent may be recorded: the same key then makes the next try safe (issue #1571).
+        if (!draft.tried && mayForget(send.error, key)) discard();
         onDone();
       }}
     />
@@ -368,7 +368,7 @@ export function WriteOffSaleAction({ sale }: { sale: Sale }) {
         sending.current = true;
         send.mutate(reason);
       }}
-      onCancel={() => { discard(); setOpen(false); }}
+      onCancel={() => { if (mayForget(send.error, key)) discard(); setOpen(false); }}
     />
   );
 }

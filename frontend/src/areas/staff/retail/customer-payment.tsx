@@ -394,7 +394,7 @@ export function CustomerPaymentScreen({ customerId }: { customerId: string }) {
           <NotHereNote {...notHere} />
           {kept > 0 && <p className="hint" data-testid="payments-waiting"><Amounts>{money(kept)}</Amounts> from this customer is saved on this phone and not sent yet. What they owe above is as last loaded.</p>}
           {sent > 0 && <SentNotRead minor={sent} />}
-          {offline && old && <p className="hint" data-testid="saved-since">Something was saved after these figures were loaded, such as a payment. They may owe less now, so check before you take more.</p>}
+          {offline && old && <p className="hint" data-testid="saved-since">These figures were loaded earlier. They may owe less now, so check before you take more.</p>}
           {accounts
             ? <AccountPayment key={customerId} customerId={customerId} name={name} open={open} read={balance} nothing={nothing} onKept={setKeptShown} onDone={leave} />
             : <SalePayment key={customerId} sales={items} read={sales} nothing={nothing} onKept={setKeptShown} onDone={leave} />}

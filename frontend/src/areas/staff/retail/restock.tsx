@@ -6,6 +6,7 @@ import { RETAIL_CURRENCY, businessToday, retail, type Product, type Supplier, ty
 import { branchLabel } from '../../../auth/branch';
 import { parseMinor } from '../../../components/money';
 import { useStaff } from '../context';
+import { ClearForm } from './clear-form';
 import { usePersistedDraft } from './idempotency';
 import { lineTotalMinor, milliOf, parseQty, qtyString, showDate, showQty } from './maths';
 import { chosenUnitHint, listIsStale, redraftOf } from './restock-correct-state';
@@ -28,7 +29,7 @@ import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { useIsPhone } from '../../../components/side-menu';
 import { WORDS, howManyInEach, useFromNowOn } from '../../../app/glossary';
 import { NewItemHere, type AddedItem } from './new-item-here';
-import { ListRow, RowChevron } from '../../../app/ui/ListRow';
+import { RowChevron } from '../../../app/ui/ListRow';
 import { FoldedRow, FoldedRows } from '../../../app/ui/FoldedRow';
 import { Segmented } from '../../../app/ui/Segmented';
 import { EmptyState } from '../../../components/states';
@@ -684,8 +685,8 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
         <FoldedRow label="Receipt photo" forced={photoRefused} value={entries.offlineMode ? 'Needs the internet' : receipt ? 'Added' : 'None'}>
           <ReceiptPhotoChoice id="restock-receipt" file={receipt} onChange={setReceipt} onRefused={setPhotoRefused} />
         </FoldedRow>
-        {lines.length > 0 && !save.isPending && (
-          <ListRow title="Clear this purchase" tone="danger" chevron={false} onClick={() => { discard(); setReceipt(null); setPhotoRefused(false); setTried(false); setLeftLines(new Set()); save.reset(); }} />
+        {lines.length > 0 && (
+          <ClearForm row save={save} formKey={key} onClear={() => { discard(); setReceipt(null); setPhotoRefused(false); setTried(false); setLeftLines(new Set()); save.reset(); }}>Clear this purchase</ClearForm>
         )}
       </FoldedRows>
       <div data-tour="restock-supplier">

@@ -10,6 +10,7 @@ import {
   CREDIT_KINDS, blankCredit, buildCreditRequest, canCredit, creditLineProblem, creditLinesFrom, creditProblem, creditTotal, leftMinor, leftQtyMilli, lineCredit, lineUsed, usedLines,
   type CreditForm, type CreditLineForm,
 } from './credits-state';
+import { ClearForm } from './clear-form';
 import { usePersistedDraft } from './idempotency';
 import { qtyString } from './maths';
 import { qtyWords } from './units-state';
@@ -209,7 +210,7 @@ export function SupplierCreditNewPage() {
           />
         </>
       )}
-      {billId !== '' && !save.isPending && <button type="button" className="btn-ghost" onClick={() => { discard(); save.reset(); }}>Clear this form</button>}
+      {billId !== '' && <ClearForm className="btn-ghost" save={save} formKey={key} onClear={() => { discard(); save.reset(); }} />}
     </Gate>
   );
 }

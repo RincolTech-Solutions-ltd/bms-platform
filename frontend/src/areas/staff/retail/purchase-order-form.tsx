@@ -6,6 +6,7 @@ import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { SkeletonList } from '../../../components/states';
 import { useStaff } from '../context';
+import { ClearForm } from './clear-form';
 import { usePersistedDraft } from './idempotency';
 import { PURCHASE_CREATE, UNITS, branchesWhere, canUse, capabilityOn } from './permissions';
 import {
@@ -159,7 +160,7 @@ export function PurchaseOrderNewPage() {
   return (
     <Gate screen="purchaseOrders" title="New purchase order">
       <OrderFormView form={draft} suppliers={suppliers} branches={branches} picker={picker} busy={save.isPending} error={save.error} onChange={(f) => setDraft(() => f)} onSubmit={() => save.mutate()} />
-      {draft.lines.length > 0 && !save.isPending && <button type="button" className="btn-ghost" onClick={() => { discard(); save.reset(); }}>Clear this order</button>}
+      {draft.lines.length > 0 && <ClearForm className="btn-ghost" save={save} formKey={key} onClear={() => { discard(); save.reset(); }}>Clear this order</ClearForm>}
     </Gate>
   );
 }

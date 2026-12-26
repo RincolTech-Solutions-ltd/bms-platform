@@ -27,6 +27,7 @@ import { APP_UPDATING, APP_UPDATING_CHECK, APP_UPDATING_MAYBE_SAVED, api, droppe
 import { FormError, asFormError, unknownOutcome } from './lending-forms';
 import { realMembers } from './members';
 import { retailMessage } from './retail-errors';
+import { keyMayBeRecorded } from './sent-keys';
 
 updatingRetry.delayMs = 0;
 
@@ -268,5 +269,33 @@ describe('the server is off and Cloudflare answers for it (ADR-222)', () => {
     expect(response.ok).toBe(false);
     expect(droppedConnection(error)).toBe(true);
     expect(fetchImpl.seen.map((r) => r.headers.get('Idempotency-Key'))).toEqual(['key-1', 'key-1']);
+  });
+});
+
+describe('what is known of a key after the answer (#1571)', () => {
+  const after = async (key: string, ...answers: (() => Promise<Response>)[]) => {
+    fetchImpl.answers = answers;
+    await move(key).catch(() => undefined);
+    return keyMayBeRecorded(key);
+  };
+  const refused = (status: number, code: string) => async () => json(status, { code }, 'application/problem+json');
+
+  it('may be recorded after a 5xx, a lost answer or a first request still running, until an answer settles it', async () => {
+    expect(await after('u1', refused(500, 'internal'))).toBe(true);
+    // Refused before the server looked at the key, or not delivered: nothing new is known of the first request.
+    expect(await after('u1', refused(429, 'too_many_requests'))).toBe(true);
+    expect(await after('u1', gap(), gap())).toBe(true);
+    expect(await after('u1', refused(409, 'idempotency_in_progress'))).toBe(true);
+    expect(await after('u1', refused(422, 'insufficient_stock'))).toBe(false);
+    expect(await after('u2', dropped, dropped)).toBe(true);
+    expect(await after('u2', async () => json(201, {}))).toBe(false);
+    expect(await after('u3', reset(), refused(409, 'idempotency_in_progress'))).toBe(true);
+  });
+
+  it('is not recorded when nothing reached the server, or when it was refused or used for another entry', async () => {
+    expect(await after('n1', gap(), gap())).toBe(false);
+    expect(await after('n2', refused(422, 'insufficient_stock'))).toBe(false);
+    expect(await after('n3', refused(500, 'internal'))).toBe(true);
+    expect(await after('n3', refused(422, 'idempotency_key_reused'))).toBe(false);
   });
 });

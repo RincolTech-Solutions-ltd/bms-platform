@@ -4,6 +4,7 @@ import { Link, createLazyRoute, useNavigate, useSearch } from '@tanstack/react-r
 import { useEffect, useRef } from 'react';
 import { retail, type SupplierOpenItem } from '../../../api/retail';
 import { useStaff } from '../context';
+import { ClearForm } from './clear-form';
 import { usePersistedDraft } from './idempotency';
 import { PAYABLE_MANAGE, branchesWhere } from './permissions';
 import {
@@ -194,7 +195,7 @@ export function SupplierPaymentNewPage() {
         onChange={(f) => setDraft(() => f)}
         onSubmit={() => save.mutate()}
       />
-      {draft.amount !== '' && !save.isPending && <button type="button" className="btn-ghost" onClick={() => { discard(); save.reset(); }}>Clear this form</button>}
+      {draft.amount !== '' && <ClearForm className="btn-ghost" save={save} formKey={key} onClear={() => { discard(); save.reset(); }} />}
       {phone && links}
     </Gate>
   );

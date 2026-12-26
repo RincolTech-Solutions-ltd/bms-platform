@@ -10,6 +10,7 @@ import { useStaff } from '../context';
 import {
   EDIT_ALLOWED, EDIT_REFUSED, blankEdit, buildEditRequest, editBlocked, editFailureWords, editMovedOn, editProblem, editedWords, floorCheckLines, lineTotal, newTotal, type EditForm,
 } from './edit-sale-state';
+import { mayForget } from '../../../offline/keep-entry';
 import { usePersistedDraft } from './idempotency';
 import { PRICE_BELOW_COST, SALE_VOID, holdsAt } from './permissions';
 import { PRICE_FLOOR_BAND_CONFIRM, PRICE_FLOOR_CONFIRM, PRICE_FLOOR_MESSAGE, PRICE_FLOOR_UNKNOWN_MESSAGE, useFloorChecks } from './price-floor-state';
@@ -187,7 +188,7 @@ export function EditSaleAction({ sale }: { sale: Sale }) {
         sending.current = true;
         send.mutate();
       }}
-      onCancel={() => { discard(); setOpen(false); }}
+      onCancel={() => { if (mayForget(send.error, key)) discard(); setOpen(false); }}
     />
   );
 }
