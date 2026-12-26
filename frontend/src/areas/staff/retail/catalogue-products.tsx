@@ -812,7 +812,7 @@ export function Editing({ id, mode, onSaved, onCancel, onOpen }: { id: string; m
   // Issue #1597: the item as the phone has it, while the server's own cannot be had. One added on this phone is not on the server yet.
   const saved = useSavedItem(id, branchId);
   const product = useQuery({ queryKey: ['retail', 'product', id], queryFn: () => retail.getProduct(id), gcTime: 0, enabled: saved?.added !== true });
-  const slow = useSlow(product.data === undefined);
+  const slow = useSlow(product.data === undefined && !saidNo(product.error));
   // Issue #1055 (ADR-152): offline the price is changed on the item as the phone's copy has it (its prices and version).
   const online = useOnline();
   const kept = useOffline()?.catalogue;
@@ -880,8 +880,8 @@ export function ProductList({ onEdit, onPrice, onAdd, added }: { onEdit: (id: st
   const copyLoading = useOffline()?.catalogueLoading === true;
   const copy = usePhoneCopy(all ? undefined : (branchId ?? undefined));
   const noCategories = !online || categories.isError || categories.fetchStatus === 'paused';
-  const lateCategories = useSlow(categories.data === undefined);
-  const known = categories.data ?? (noCategories || lateCategories ? copy?.categories : undefined);
+  const lateCategories = useSlow(categories.data === undefined && !saidNo(categories.error));
+  const known = categories.data ?? (!saidNo(categories.error) && (noCategories || lateCategories) ? copy?.categories : undefined);
   const [categoryId, setCategoryId, chipReady, visitCategory] = useChosenChip('items', known, noCategories);
   // Issue #798: `?category=<id>` chooses that category's chip for this visit only (the remembered chip is left as it was), then
   // leaves the address, so a category elsewhere opens its items.
@@ -925,11 +925,13 @@ export function ProductList({ onEdit, onPrice, onAdd, added }: { onEdit: (id: st
   const rows = further ? gone.rows : ROWS_AT_A_TIME;
   const unanswered = page.data === undefined || page.isPlaceholderData;
   const unreachable = !online || page.fetchStatus === 'paused';
-  const late = useSlow(unanswered);
+  // A refusal is an answer: the wait ends there, and the next search or filter starts one of its own (review of #1601).
+  const refused = saidNo(page.error);
+  const late = useSlow(unanswered && !refused);
   const onPhone = useMemo(() => (copy && (unanswered || further) ? findOnPhone(copy.items, { term: search.term, unitId: shownUnit, categoryId }) : null), [copy, unanswered, further, search.term, shownUnit, categoryId]);
   // The server's answer takes the place of the phone's list only once it reaches as far down, so nothing jumps under the person's thumb.
-  const behind = further && !unanswered && page.hasNextPage && listed.length < Math.min(rows, onPhone?.found.length ?? 0);
-  const fromPhone = onPhone !== null && (unanswered ? !saidNo(page.error) && (unreachable || late || page.isError) : behind);
+  const behind = further && !unanswered && !refused && page.hasNextPage && listed.length < Math.min(rows, onPhone?.found.length ?? 0);
+  const fromPhone = onPhone !== null && (unanswered ? !refused && (unreachable || late || page.isError) : behind);
   const { fetchNextPage } = page;
   useEffect(() => {
     if (behind && !unreachable && !page.isFetching && !page.isError) void fetchNextPage();

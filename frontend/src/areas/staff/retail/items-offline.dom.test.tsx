@@ -59,7 +59,7 @@ const { router: appRouter } = await import('../../../app/router');
 const { ProductsPage } = await import('./catalogue-products');
 const { ItemPage } = await import('./item-page');
 const { StockPage } = await import('./stock');
-const { DELETED_NOT_KEPT, NEW_NOT_SENT, REST_NEEDS_NET, phoneListWords } = await import('./phone-items');
+const { DELETED_NOT_KEPT, NEW_NOT_SENT, REST_NEEDS_NET, SLOW_AFTER_MS, phoneListWords } = await import('./phone-items');
 const { RetailError } = await import('../../../api/retail');
 
 const admin = { ...mockMe('admin') } as Me;
@@ -417,6 +417,52 @@ describe('Items when the read fails', () => {
     expect(await screen.findByText('You may not see items.')).toBeTruthy();
     expect(screen.queryByTestId('phone-list')).toBeNull();
     expect(screen.queryByRole('list', { name: 'Items', hidden: true })).toBeNull();
+  });
+});
+
+describe('the phone\'s list never stands in for a refusal', () => {
+  const NO = 'You may not see items.';
+  const past = (ms: number) => act(() => new Promise((done) => { setTimeout(done, ms); }));
+
+  it('nor for the next search, chip or filter after one that has been on screen a while', async () => {
+    listCatalogue.mockRejectedValue(new RetailError(NO, 403));
+    show({ online: true });
+    expect(await screen.findByText(NO)).toBeTruthy();
+    await past(SLOW_AFTER_MS + 500);
+    listCatalogue.mockReset();
+    let refuse: (error: unknown) => void = () => undefined;
+    listCatalogue.mockImplementation(() => new Promise((_done, no) => { refuse = no; }));
+    tapChip(/^Test Lighting/);
+    await waitFor(() => expect(listCatalogue).toHaveBeenCalled());
+    await past(300);
+    expect(screen.queryByTestId('phone-list')).toBeNull();
+    expect(screen.queryByRole('list', { name: 'Items', hidden: true })).toBeNull();
+    await act(async () => refuse(new RetailError(NO, 403)));
+    expect(await screen.findByText(NO)).toBeTruthy();
+    expect(screen.queryByTestId('phone-list')).toBeNull();
+  });
+
+  it('nor for a further page that is refused', async () => {
+    const answers: { yes: (page: unknown) => void; no: (error: unknown) => void }[] = [];
+    listCatalogue.mockImplementation(() => new Promise((yes, no) => { answers.push({ yes, no }); }));
+    show({ online: true });
+    await note();
+    fireEvent.click(screen.getByRole('button', { name: 'Show more items' }));
+    await act(async () => answers[0]?.yes({ items: shopItems('3.000').slice(0, 50), next_cursor: 'n1' }));
+    await waitFor(() => expect(answers).toHaveLength(2));
+    await act(async () => answers[1]?.no(new RetailError(NO, 403)));
+    expect(await screen.findByText(NO)).toBeTruthy();
+    expect(screen.queryByTestId('phone-list')).toBeNull();
+    expect(rows()).toHaveLength(50);
+  });
+
+  it('nor its categories for categories that were refused', async () => {
+    listCategories.mockRejectedValue(new RetailError('You may not see categories.', 403));
+    listCatalogue.mockResolvedValue({ items: [bulb('3.000')] });
+    show({ online: true });
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    await past(300);
+    expect(screen.queryByRole('button', { name: /^Test Cables/ })).toBeNull();
   });
 });
 

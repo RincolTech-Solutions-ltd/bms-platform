@@ -333,7 +333,8 @@ left, the branch, the period, the person's roles.
     (this shop, this category, this search), so Items was empty offline on any other view while the catalogue copy of decision 2 held
     every active item. Items now shows that copy (`savedItems` and `findItems` in `offline/catalogue.ts`, the search of Sell and Buy stock)
     when the view was not kept or stops at its first pages: at once with no network, after 3 seconds with no answer, and after a failed
-    read. A refusal (a 4xx) is shown as it is, and the copy never stands in for it. What it does not know it says: it holds active items
+    read. A refusal (a 4xx) is shown as it is, and the copy never stands in for it: it ends the wait, so the
+    next search waits its own 3 seconds, and a further page that is refused leaves the server's rows with the refusal. What it does not know it says: it holds active items
     only, a stock figure belongs to one shop and is left out of All shops, and the stock of an item added on the phone is not known. The
     server's list replaces it once as many rows are loaded as the person has reached, so the page does not jump; until then the pages are
     asked for one after another. An item opened from the copy is read only, apart from its price (ADR-152);
