@@ -44,6 +44,10 @@ class EvaluationRepository {
             long atPrice,
             long atCost) {}
 
+    /** SQL: the balance {@code b} is of an open branch (ADR-041 amendment of 2026-12-26, issue #1582). */
+    static final String OPEN_BRANCH =
+            " AND EXISTS (SELECT 1 FROM branches sb WHERE sb.tenant_id = b.tenant_id AND sb.id = b.branch_id AND sb.status = 'active')";
+
     List<Row> rows(List<UUID> branchIds, LocalDate from, LocalDate to, int perCategory) {
         if (branchIds != null && branchIds.isEmpty()) {
             return List.of();
@@ -68,7 +72,8 @@ class EvaluationRepository {
                         + " round(b.qty * p.sell_minor) AS at_price, round(b.qty * b.avg_cost_minor) AS at_cost"
                         + "  FROM retail_stock_balances b JOIN retail_products p"
                         + "    ON p.tenant_id = b.tenant_id AND p.id = b.product_id"
-                        + " WHERE b.qty > 0" + stockBranch + "),"
+                        // ADR-041 amendment (issue #1582): a closed branch's stock is left out; its sales stay.
+                        + " WHERE b.qty > 0" + stockBranch + OPEN_BRANCH + "),"
                         + " merged AS (SELECT branch_id, product_id, coalesce(sold.sales, 0) AS sales,"
                         + " coalesce(sold.cost, 0) AS cost, coalesce(stock.qty, 0) AS qty,"
                         + " coalesce(stock.at_price, 0) AS at_price, coalesce(stock.at_cost, 0) AS at_cost"

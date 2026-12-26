@@ -1305,4 +1305,29 @@ class RetailVariantsIT extends IntegrationTest {
         assertThat(margin.get("cost_minor").asLong()).isEqualTo(5 * 4_000);
         assertThat(margin.get("profit_minor").asLong()).isEqualTo(5 * 5_000);
     }
+
+    /** Issue #1582, ADR-041 amendment: the item's stock over its sizes leaves a closed shop out, as My stock does, and says so. */
+    @Test
+    void anItemsStockOverItsSizesLeavesAClosedShopOut() {
+        JsonNode f = romper();
+        UUID id = UUID.fromString(f.get("id").asString());
+        UUID blue = variant(f, "0-3m", "Blue");
+        restock(hq, blue, "5");
+        restock(br2, blue, "3");
+        assertThat(family(id).get("stock_on_hand").asString()).isEqualTo("8.000");
+        assertThat(family(id).get("closed_branches").asInt()).isZero();
+        RetailTestSupport.closeShop(br2);
+
+        JsonNode item = family(id);
+        assertThat(item.get("stock_on_hand").asString()).isEqualTo("5.000");
+        assertThat(item.get("stock_by_branch")).hasSize(1);
+        assertThat(item.get("stock_by_branch").get(0).get("branch_id").asString())
+                .isEqualTo(hq.toString());
+        assertThat(item.get("closed_branches").asInt()).isEqualTo(1);
+        for (JsonNode v : item.get("variants")) {
+            if (v.get("id").asString().equals(blue.toString())) {
+                assertThat(v.get("stock_on_hand").asString()).isEqualTo("5.000");
+            }
+        }
+    }
 }

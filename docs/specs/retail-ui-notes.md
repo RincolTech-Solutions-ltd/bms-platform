@@ -1686,7 +1686,8 @@ The owner checks that stock tallies by opening one item, as the old app allowed.
   the item, a full size ghost button (`ItemPageLink`), sits on each item of My stock (the phone card, the table, every shop's
   table and cards), on each item of Items and on each line of a sale opened from the sales lists, for whoever may read stock.
 - **Top.** The item code and category, then In stock: a card per shop with its quantity in tabular figures (below zero
-  flagged in words), a closed shop only while it still holds the item, and All shops with the sum when there are two or more.
+  flagged in words) and All shops with the sum when there are two or more. A closed shop that still holds the item is not listed or
+  summed; a line under them says how many are not counted (issue #1582).
   The owner sees the average buying price per shop under it.
 - **Movements.** "Every movement, newest first": a card per movement with what it was in plain words (Delivery, Sale, Moved
   in, Moved out, Used in the shop, Damaged, Count, Correction, Customer brought back, Sale cancelled, Delivery cancelled), the

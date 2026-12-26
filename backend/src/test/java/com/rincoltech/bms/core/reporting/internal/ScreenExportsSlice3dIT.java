@@ -242,4 +242,30 @@ class ScreenExportsSlice3dIT extends ScreenExportsItSupport {
         assertThat(figure(changes, "SX3D-01", "Sold before")).isEqualByComparingTo("0");
         assertThat(text(book, false)).doesNotContain("SX3D-QA");
     }
+
+    /**
+     * Issue #1582, ADR-041 amendment: as on screen, an item a closed shop sold is not in Items not sold, and the closed shop's
+     * stock is not counted. SX3D-QA sold in the second shop, which then closed; each shop holds 5 of the other two.
+     */
+    @Test
+    void theStockedListsCountAClosedShopsSalesAndNotItsStock() throws Exception {
+        Biz b = biz();
+        ResponseEntity<JsonNode> sale =
+                b.api().sell(b.t().secondBranch(), "cash", b.quiet().getFirst(), "1");
+        assertThat(sale.getStatusCode().is2xxSuccessful())
+                .as("%s", sale.getBody())
+                .isTrue();
+        RetailTestSupport.closeShop(b.t().secondBranch());
+
+        XlsxReader book = workbook(
+                b.t(),
+                UUID.randomUUID(),
+                perms(SALE_READ, ALL_SELLERS, PROFIT, STOCK_READ),
+                "retail.export.sales_analysis",
+                params("slow_days", 14));
+        XlsxReader.Sheet unsold = ScreenExportsSlice2IT.sheet(book, "Items not sold");
+        assertThat(rows(unsold)).noneSatisfy(r -> assertThat(r).containsValue("SX3D-QA"));
+        assertThat(figure(unsold, "SX3D-QB", "In stock")).isEqualByComparingTo("5");
+        assertThat(figure(unsold, "SX3D-QC", "In stock")).isEqualByComparingTo("5");
+    }
 }

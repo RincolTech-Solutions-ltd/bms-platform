@@ -90,6 +90,16 @@ describe('the owner dashboard range', () => {
     expect(readRange('00000000-0000-4000-8000-0000000000f2')).toEqual({ period: '7d' });
   });
 
+  it('names a closed shop with sales from the answer, as it is not in the own list of shops (issue #1582)', async () => {
+    dashboard.mockResolvedValue({
+      ...body('7d'),
+      shops: [{ branch_id: '0b5e0000-0000-4000-8000-00000000c105', branch_name: 'Old Market Shop', branch_code: 'OMS', closed: true, range_sales_minor: 400 }],
+    });
+    cashDaily.mockResolvedValue({ items: [] });
+    show(<RetailDashboard />, mockMe('admin'));
+    expect(await screen.findByText('Old Market Shop (OMS) (closed)')).toBeTruthy();
+  });
+
   it('keeps the figures on screen named for their own days while the next range loads', async () => {
     dashboard.mockImplementation((q: { period: 'today' | '7d' }) => (q.period === '7d' ? Promise.resolve(body('7d')) : new Promise(() => undefined)));
     cashDaily.mockResolvedValue({ items: [] });
