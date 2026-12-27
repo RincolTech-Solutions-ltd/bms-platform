@@ -1,9 +1,11 @@
-import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query';
 import { memo, useEffect, useId, useMemo, useRef, type ReactNode } from 'react';
 import { retail, type StockLevel } from '../../../api/retail';
+import { smallReadsFirst } from '../../../api/saved-items';
+import { figuresOf, useListBehind, useReadingAgain, type Scope } from '../../../offline/item-figures';
 import { RowChevron } from '../../../app/ui/ListRow';
 import { icons } from '../../../components/icons';
-import { inPacks, type PriceLine } from './item-lines';
+import { READING_AGAIN, inPacks, type PriceLine } from './item-lines';
 import { milliOf, showQty } from './maths';
 import { money } from './ui';
 import { qtyWords, unitWord } from './units-state';
@@ -21,7 +23,7 @@ export interface Level {
   unsure: ReadonlySet<string>;
 }
 /** The items the server calls low and out; each absent until its list is here. */
-export interface Levels { low?: Level; out?: Level }
+export interface Levels { low?: Level; out?: Level; /** Items just changed whose quantity has not come yet (issue #1603): the number shown is the old one. */ again?: ReadonlySet<string> }
 
 /** Whether an item is in a list; undefined while the list is not here, or older than the item's quantity. */
 const says = (level: Level | undefined, id: string) => (level === undefined || level.unsure.has(id) ? undefined : level.ids.has(id));
@@ -31,20 +33,22 @@ export const isOut = (id: string, qty: string, { out }: Levels) => milliOf(qty) 
 export const isLow = (id: string, { low }: Levels) => says(low, id) === true;
 
 /** What is on the screen: each item with its quantity (over every shop, each shop's too), and when it was read (0: not its own answer). */
-export interface OnScreen { rows: readonly { id: string; qty: string }[] | undefined; at: number }
+export interface OnScreen { rows: readonly { id: string; qty: string }[] | undefined; at: number; /** Which list it is (offline/item-figures.ts): an item just changed was read on its own, after the rest. */ scope: Scope }
 
 interface Where { /** One shop, or null for every shop. */ branchId: string | null; includeInactive: boolean; includeClosed: boolean; /** Only what this finds; empty for the whole shop. */ query?: string }
 
 /** Since when each quantity has been what it is, by shop and item: a search, or a read that changed nothing, makes no list old. */
 const SINCE = new WeakMap<QueryClient, Map<string, { qty: string; at: number }>>();
 
-function sinceWhen(client: QueryClient, scope: string, { rows, at }: OnScreen): ReadonlyMap<string, number> {
+function sinceWhen(client: QueryClient, scope: string, { rows, at: listAt, scope: list }: OnScreen): ReadonlyMap<string, number> {
+  const known = figuresOf(client);
   const seen = SINCE.get(client) ?? new Map<string, { qty: string; at: number }>();
   SINCE.set(client, seen);
   const since = new Map<string, number>();
   for (const { id, qty } of rows ?? []) {
     const key = `${scope}|${id}`;
     const before = seen.get(key);
+    const at = listAt === 0 ? 0 : Math.max(listAt, known?.readAt(list, id) ?? 0);
     if (before?.qty === qty) since.set(id, before.at);
     else {
       since.set(id, at);
@@ -63,6 +67,9 @@ function useLevel(level: StockLevel, { branchId, includeInactive, includeClosed,
     // ['retail', 'stock', ...] takes them for rows.
     queryKey: ['retail', 'stock-level', branchId ?? 'all-branches', level, query, includeClosed, includeInactive],
     queryFn: async ({ signal }) => {
+      // After the items just changed, or the list would be older than their rows and be read twice (issue #1603).
+      const first = smallReadsFirst(signal);
+      if (first) await first;
       // When it was asked, not when it came: a sale in between is not in it.
       const at = Math.max(Date.now(), newest);
       const filter = { query, categoryId: '', negativeOnly: false, level, includeInactive, signal };
@@ -96,11 +103,12 @@ function useLevel(level: StockLevel, { branchId, includeInactive, includeClosed,
 export function useStockLevels(where: Where, screen: OnScreen, enabled: boolean) {
   const client = useQueryClient();
   const scope = `${where.branchId ?? 'all-branches'}|${where.query ?? ''}`;
-  const { rows, at } = screen;
-  const since = useMemo(() => sinceWhen(client, scope, { rows, at }), [client, scope, rows, at]);
+  const { rows, at, scope: list } = screen;
+  const again = useReadingAgain(list);
+  const since = useMemo(() => sinceWhen(client, scope, { rows, at, scope: list }), [client, scope, rows, at, list]);
   const low = useLevel('low', where, since, enabled);
   const out = useLevel('out', where, since, enabled);
-  const levels = useMemo<Levels>(() => ({ low: low.level, out: out.level }), [low.level, out.level]);
+  const levels = useMemo<Levels>(() => ({ low: low.level, out: out.level, again }), [low.level, out.level, again]);
   return { levels, reads: { low, out } };
 }
 
@@ -108,15 +116,21 @@ export function useStockLevels(where: Where, screen: OnScreen, enabled: boolean)
 export function useIsOut(where: { branchId: string | null; code: string; id: string; qty: string }, at: number): boolean {
   const client = useQueryClient();
   const { branchId, code, id, qty } = where;
-  const since = useMemo(() => sinceWhen(client, `item|${branchId ?? ''}`, { rows: [{ id, qty }], at }), [client, branchId, id, qty, at]);
+  const since = useMemo(() => sinceWhen(client, `item|${branchId ?? ''}`, { rows: [{ id, qty }], at, scope: '' }), [client, branchId, id, qty, at]);
   const { level } = useLevel('out', { branchId, includeInactive: true, includeClosed: false, query: code }, since, milliOf(qty) === 0 && code !== '');
   return isOut(id, qty, { out: level });
+}
+
+/** The one quiet sign that the rest of a list is being read again after a save (issue #1603). */
+export function ReadingRest({ queryKey, fetching }: { queryKey: QueryKey; fetching: boolean }) {
+  return useListBehind(queryKey) && fetching ? <p className="hint" role="status">Reading the rest of the list again.</p> : null;
 }
 
 /** What to say of an item's stock in a word or two; `tone` is set only where the person must act. */
 export interface StockWord { words: string; tone?: 'warning' | 'danger' }
 
 export function stockWord({ id, qty, shops }: { id: string; qty: string; shops?: readonly { qty: string }[] }, levels: Levels): StockWord | null {
+  if (levels.again?.has(id)) return { words: READING_AGAIN };
   if (milliOf(qty) < 0) return { words: 'Below zero', tone: 'danger' };
   // 4 in one shop and 4 below zero in another add up to 0, and there are 4 on a shelf.
   if (shops?.some((s) => milliOf(s.qty) < 0)) return { words: 'Below zero in a shop', tone: 'danger' };

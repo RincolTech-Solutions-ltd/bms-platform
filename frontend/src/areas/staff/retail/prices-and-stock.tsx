@@ -9,11 +9,13 @@ import { filterItems } from '../../../app/ui/itemFilter';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { EmptyState, SkeletonList } from '../../../components/states';
 import { useStaff } from '../context';
-import { EachShop, IN_ALL, IN_STOCK, PhoneHeadings, PhoneLines, Price, Quantity, Warnings, columnsOf, inPacks, linesOf, useOpenLines, type LinesProps, type Read } from './item-lines';
+import { stockScope, useReadingAgain } from '../../../offline/item-figures';
+import { EachShop, IN_ALL, IN_STOCK, PhoneHeadings, PhoneLines, Price, Quantity, READING_AGAIN, Warnings, columnsOf, inPacks, linesOf, useOpenLines, type LinesProps, type Read } from './item-lines';
 import { PRICES_AND_STOCK, PRICE_LISTS, canUse, capabilityOn, needsOf } from './permissions';
 import { FindBar, NoItem, onlyMatch, useFindTerm } from './phone-find';
 import { ItemLink } from './screen-link';
 import { allBranchesKey } from './stock-elsewhere';
+import { ReadingRest } from './stock-rows';
 import { BranchRequired, ClosedNotCounted, Gate, NoStockHere, Problem, useBranchView, useIsPhone } from './ui';
 
 // Prices and stock (issue #1384, FR-RET-142): one line per item with the quantity, the buying price and the selling price, and
@@ -42,6 +44,7 @@ const TableLines = memo(function TableLines({ lines, columns, open, onToggle }: 
               <td><ItemLink productId={l.id}>{l.name}</ItemLink><Warnings line={l} /></td>
               <td className="num">
                 <Quantity line={l} />
+                {l.again && <div className="hint">{READING_AGAIN}</div>}
                 {inPacks(l) && <div className="hint">{inPacks(l)}</div>}
                 {l.kept && <div className="hint">{l.kept}</div>}
                 {l.shops && <div><button type="button" className="btn-sm" aria-expanded={open.has(l.id)} aria-controls={open.has(l.id) ? `${base}-${l.id}` : undefined} aria-label={`Each shop: ${l.name}`} onClick={() => onToggle(l.id)}>Each shop</button></div>}
@@ -78,11 +81,16 @@ function useLines(allowed: boolean, all: boolean, branchId: string | null, term:
   const { match } = find;
   const answer = useMemo(() => found.data && onlyMatch(linesOf(found.data), match, (l) => l.id), [found.data, match]);
   const answered = searching && !find.looking && answer !== undefined;
+  // An item just changed says so until its new figures are here (issue #1603).
+  const again = useReadingAgain(stockScope(all ? null : branchId));
+  const shown = answered ? answer : here;
+  const marked = useMemo(() => (again.size === 0 ? shown : shown?.map((l) => (again.has(l.id) ? { ...l, again: true } : l))), [shown, again]);
   // Paused is React Query's word for no network: the search on the phone is then the answer there is.
   const offline = searching && !answered && found.fetchStatus === 'paused';
   return {
-    lines: answered ? answer : here,
+    lines: marked,
     first: whole,
+    wholeKey: read('').queryKey,
     answered: searching ? answered : whole.data !== undefined,
     offline,
     searching: searching && !answered && !offline && !found.error,
@@ -123,6 +131,7 @@ export function PricesAndStockPage() {
           {none && search.term !== '' && list.answered && <NoItem term={search.term} onClear={search.clear} />}
           {none && list.offline && <p className="empty-state" role="status">Not in the list kept on this phone. Search again when you are online.</p>}
           <div data-tour="prices-stock-list">
+            <ReadingRest queryKey={list.wholeKey} fetching={list.first.isFetching} />
             {some && <Lines lines={lines} columns={columns} open={open} onToggle={toggle} />}
           </div>
         </div>

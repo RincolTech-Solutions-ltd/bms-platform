@@ -29,6 +29,8 @@ export interface PriceLine {
   cost?: number;
   /** The quantity in each shop, when every shop is chosen. */
   shops?: { id: string; name: string; qty: string; kept: string | null; worth?: string }[];
+  /** A save has changed it and the new figures are not here yet (issue #1603). */
+  again?: boolean;
   /** What My stock says under the figures as well: where the item is when none is here, or what it is worth (issue #1395). */
   notes?: string[];
 }
@@ -95,6 +97,9 @@ export function useOpenLines(first?: string): [ReadonlySet<string>, (id: string)
   return [open, toggle];
 }
 
+/** Under a quantity that a save has changed, until the new one is here (issue #1603). */
+export const READING_AGAIN = 'Reading again';
+
 /** Out of stock is said only when no shop has any: 4 in one shop and 4 below zero in another add up to 0, and there are 4 on a shelf. */
 export function Quantity({ line: { qty, unit, shops } }: { line: PriceLine }) {
   if (milliOf(qty) === 0 && !shops?.some((s) => milliOf(s.qty) > 0)) return <span className="ps-word">Out of stock</span>;
@@ -141,6 +146,7 @@ function LineBody({ line, columns, chevron }: { line: PriceLine; columns: Column
         {columns.cost && <Figure name={WORDS.buyingPrice}><Price minor={line.cost} /></Figure>}
         {columns.sell && <Figure name={WORDS.sellingPrice}><Price minor={line.sell} /></Figure>}
       </span>
+      {line.again && <span className="ps-note">{READING_AGAIN}</span>}
       {line.kept && <span className="ps-note">{line.kept}</span>}
       {line.notes?.map((note) => <span key={note} className="ps-note">{note}</span>)}
       <Warnings line={line} />
