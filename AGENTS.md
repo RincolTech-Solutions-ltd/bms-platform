@@ -3084,7 +3084,7 @@ Accepted (this list is the ADR index):
   Collect credit, the customer in Credit sales and the account opens one page, `/staff/retail/credit-sales/pay/$customerId`; the server's own
   rule says which sales it pays, and without customer accounts the person taps the sale.
 - ADR-228 amendment (2026-12-27, #1614): a person who saved their own order of levels opens All sales, the cash lists, the Expenses
-  report, Past purchases and Past usage on those levels, on every day, never on the day view; Day by day chosen is kept (`opensOnLevels`,
+  report and Past purchases on those levels, on every day, never on the day view; Day by day chosen is kept (`opensOnLevels`,
   `opensWide` in `remembered.ts`, `hasOwnChain`, `hasOwnOrder`).
 - ADR-236 The app opens on today, and one page closes the day (Accepted, #1511; amends ADR-132, 076 and 168): Home first for everyone,
   with what was sold today, four quick buttons and what needs somebody; the Cash book opens on today; Close the day

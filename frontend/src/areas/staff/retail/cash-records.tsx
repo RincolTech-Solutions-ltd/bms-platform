@@ -6,7 +6,7 @@ import { Figures, type FigurePair } from '../../../app/ui/Figures';
 import { KeyFigure } from '../../../app/ui/KeyFigure';
 import { Card, ListRow, RowList } from '../../../app/ui/ListRow';
 import { PageColumns } from '../../../app/ui/PageFrame';
-import { PageDays, shortRange } from '../../../app/ui/ReportHead';
+import { PageDays, reportChoices, shortRange } from '../../../app/ui/ReportHead';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 import { useStaff } from '../context';
 import { Covers } from '../covers';
@@ -107,7 +107,8 @@ export function CashRecords<T extends RecordLike>(props: CashRecordsProps<T>) {
   // The one shop that was read, never the one chosen at the top: a link may name another (Savings to its day's expenses).
   const branchId = props.scope?.length === 1 ? props.scope[0]! : null;
   const known = props.known ?? cashLevelsFor(list, me.is_owner === true, levels);
-  const [opening] = useState<'days' | 'levels'>(() => (currentDrill().size > 0 || opensOnLevels(user, list, hasOwnOrder(user, list)) ? 'levels' : 'days'));
+  // Issue #1614: a saved order opens the levels; Still owing (`owing`) keeps its own rule, Largest first unless the levels were chosen (ADR-237).
+  const [opening] = useState<'days' | 'levels'>(() => (currentDrill().size > 0 || opensOnLevels(user, list, !owing && hasOwnOrder(user, list)) ? 'levels' : 'days'));
   const [by, setBy] = useAddressText<'days' | 'levels'>('by', opening, (raw) => raw === 'days' || raw === 'levels', true, false, 'days');
   const [on, openDay, closeDay] = useAddressRecord('on');
   const [id, openRecord, closeRecord] = useAddressRecord('record');
@@ -172,8 +173,13 @@ export function CashRecords<T extends RecordLike>(props: CashRecordsProps<T>) {
     onPick: () => {
       setBy('days');
       writeParams({ [DRILL_PARAM]: null }, false);
-      // Issue #1614: kept as a choice, so a saved order of levels never takes its place.
-      keep(user, `${list}.by`, 'days');
+      // Issue #1614: kept as a choice, so a saved order of levels never takes its place. Still owing keeps its old rule (no choice stored).
+      keep(user, `${list}.by`, owing ? null : 'days');
+      // Every day was the levels' start, not a choice: the days go back to the usual 30, so the unpaged list never sums all of history.
+      if (days && days.from === '' && days.name === undefined) {
+        const usual = reportChoices(today).find((c) => c.label === 'Last 30 days');
+        if (usual) days.set({ from: usual.from, to: usual.to }, usual.label);
+      }
     },
   };
   if (!byDays) {

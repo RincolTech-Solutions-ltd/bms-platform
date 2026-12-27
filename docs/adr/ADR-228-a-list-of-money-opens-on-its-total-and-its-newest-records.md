@@ -54,12 +54,17 @@ standing order is that his reports open in his order.
 
 1. **A saved order of levels counts as choosing the levels.** Whoever saved an order in Group by (on Past purchases, an order of their own,
    as before) and never chose the view opens All sales, Banking, Expenses, the Expenses report, Shop savings, Cash withdrawals, Advances,
-   Repayments, Past purchases and Past usage and damage on the levels, in that order, with All first on every level. Never on the day view.
-2. **On every day.** Those levels open on every day up to today (`from` empty), not on this week or the last 30 days; Past usage and
-   damage, whose levels the server sums for at most a year, on the last 365 days. The days button says Every day and offers it again
-   (the cash lists and the Expenses report now offer Every day too). Days chosen afterwards hold for the visit, in the address.
+   Repayments and Past purchases on the levels, in that order, with All first on every level. Never on the day view.
+   Each list reads its own saved order (`bms.listChain.<list>.<user>`; All sales `bms.salesChain.all.<user>`): the Expenses report, which
+   always opens on its levels (issue #1139), reads `expensesReport`, not the Expenses list's order. Still owing on Advances keeps its own
+   rule (Largest first unless the levels were chosen, ADR-237).
+2. **On every day.** Those levels open on every day up to today (`from` empty), not on this week or the last 30 days. The days button
+   says Every day and offers it again (the cash lists and the Expenses report now offer Every day too). Days chosen afterwards hold for
+   the visit, in the address. Past usage and damage is left as it is: it already opens on its levels (issue #1139) and has no order a
+   person can save.
 3. **Day by day is a choice that is kept.** Choosing Day by day stores it (`<list>.by` = `days`, where it used to forget the choice), so a
-   person who chose it keeps it, whatever order of levels they saved. Choosing the levels is kept as before, with its days.
+   person who chose it keeps it, whatever order of levels they saved. Choosing the levels is kept as before, with its days. On a cash
+   list, Day by day from that every-day start goes back to the last 30 days, since a cash list is not paged and would sum all of history.
 4. **Nobody else changes.** A person with no saved order and no choice opens as decisions 1 and 5 and ADR-237 say. The usual order of All
    sales stays the #1060 chain: shop, year, month, salesperson, day, category, item.
 5. The figures, the server's sums, the saved copy for offline (ADR-116) and the boot path are as they were.
@@ -69,8 +74,9 @@ standing order is that his reports open in his order.
 - The owner opens his reports where he left them: his order, every day, All first.
 - A person who chose Day by day before this change was stored as no choice; if they had saved an order, they now open on the levels once
   and choose Day by day again, which is then kept.
-- Reversible: delete the two `opensWide` and `opensOnLevels` reads (`remembered.ts`) and the `wide` argument of `useReportDays`; what was
-  stored keeps working.
+- Reversible: delete `opensWide` and `opensOnLevels` (`remembered.ts`), `hasOwnChain` (`sales-chain-state.ts`), `hasOwnOrder` and
+  `opensOnOwnOrder` (`list-chain-state.ts`), the `wide` argument of `useReportDays` and `useAddressReportDays`, and the `openStart` added to
+  the cash lists' and the Expenses report's days button; what was stored keeps working (`days` is read as no choice by older code).
 - The last consequence of decision 5 above ("This holds on All sales also for a person who had set their own order of levels") no longer
   holds.
 

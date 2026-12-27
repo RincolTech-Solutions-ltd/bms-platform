@@ -614,6 +614,10 @@ describe('the past restocks, grouped', () => {
     // The group's year is narrowed by the page's own dates, so a restock outside them is never asked for.
     // The groups' own question, not the page's suppliers (one level), which ask for every day here (issue #1614: an own order opens wide).
     const asked = purchasesSummary.mock.calls.map((c) => c[0]).find((q) => q.level === 'supplier' && q.chain.length > 1);
+    // And the page's own suppliers, one level, ask for every day: the start of an own order (issue #1614).
+    const page = purchasesSummary.mock.calls.map((c) => c[0]).find((q) => q.level === 'supplier' && q.chain.length === 1);
+    expect(page?.from).toBeFalsy();
+    expect(page?.to).toBe(businessToday());
     expect(asked?.from?.slice(0, 4)).toBe('2026');
     expect(asked?.to?.slice(0, 4)).toBe('2026');
     expect((asked?.from ?? '') >= '2026-01-01' && (asked?.to ?? '') <= '2026-12-31').toBe(true);

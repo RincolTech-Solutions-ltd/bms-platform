@@ -9,12 +9,14 @@ import { businessToday, daysBefore, retail, type Advance, type Banking, type Exp
 import { mockMe } from '../../../api/retail-mock';
 import { StaffContext } from '../context';
 import { ALL_BRANCHES } from '../../../auth/branch';
-import { AdvanceDetailView, AdvancesScreen } from './advances';
+import { AdvanceDetailView, AdvancesScreen, AllAdvances, RepaymentList } from './advances';
 import { BankingRecords } from './banking';
 import { useCashDays } from './cash-records';
-import { ExpenseRecords } from './expenses';
-import { listUser, writeChainOf } from './list-chain-state';
-import { keep } from './remembered';
+import { ExpenseRecords, ExpensesReportScreen } from './expenses';
+import { SavingsRecords } from './savings';
+import { WithdrawalRecords } from './withdrawals';
+import { hasOwnOrder, listUser, writeChainOf, type CashList } from './list-chain-state';
+import { keep, readKept } from './remembered';
 import { dayName } from './sales-days-state';
 
 // The cash lists (issue #1513, ADR-228): the total of the days first, then the newest day as its records and each earlier day as one
@@ -215,6 +217,67 @@ describe('a cash list of a person who saved their own order of levels (issue #16
   it('opens a person with no saved order day by day, as before', () => {
     draw(<BankingRecords />, seedBankings);
     expect(rowsOf('Earlier days').length).toBeGreaterThan(0);
+  });
+
+  it('goes back to the last 30 days when Day by day is tapped from the every-day start, and keeps that choice (review of #1615)', () => {
+    writeChainOf(user, 'bankings', ['year', 'month', 'day']);
+    draw(<BankingRecords />, (c) => { everyDay(c); seedBankings(c); });
+    expect(screen.getByRole('button', { name: 'Days: Every day' })).toBeTruthy();
+    fireEvent.click(document.body.querySelector('[data-tour="list-group-by"]') as HTMLElement);
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /^Day by day/ }));
+    expect(screen.getByRole('button', { name: 'Days: Last 30 days' })).toBeTruthy();
+    expect(rowsOf('Earlier days').length).toBeGreaterThan(0);
+    expect(figure()).toContain('UGX 16,000');
+    expect(readKept(user, 'bankings.by')).toBe('days');
+    expect(new URLSearchParams(window.location.search).get('days')).toBeNull();
+  });
+
+  // The other cash lists share CashRecords; each is drawn with its own saved order and its own every-day records.
+  const day = { branch_id: branch, business_date: today, voided: false };
+  const LISTS: { list: CashList; key: unknown[]; rows: unknown[]; node: ReactElement }[] = [
+    { list: 'expenses', key: ['retail', 'expenses', [branch], '', today], rows: [{ ...day, id: 'e1', amount_minor: 4000, item_name: 'Test Fuel' }], node: <ExpenseRecords /> },
+    { list: 'savings', key: ['retail', 'savings', [branch], '', today], rows: [{ ...day, id: 's1', amount_minor: 4000 }], node: <SavingsRecords /> },
+    { list: 'withdrawals', key: ['retail', 'withdrawals', [branch], '', today], rows: [{ ...day, id: 'w1', amount_minor: 4000 }], node: <WithdrawalRecords /> },
+    { list: 'repayments', key: ['retail', 'repayments', [branch], '', today], rows: [{ id: 'r1', branch_id: branch, paid_on: today, amount_minor: 4000, party_id: 'p1', party_name: 'Test Owner 01', advance_id: 'a1' }], node: <RepaymentList onOpen={() => undefined} /> },
+    { list: 'advances', key: ['retail', 'advances', [branch], false, '', today], rows: [{ ...day, id: 'a1', advance_no: 'ADV-000001', principal_minor: 4000, balance_minor: 0, repaid_minor: 4000 }], node: <AllAdvances onOpen={() => undefined} onOwing={() => undefined} /> },
+  ];
+  it.each(LISTS)('opens $list on its saved order, on every day, All first', ({ list, key, rows, node }) => {
+    writeChainOf(user, list, ['year', 'month', 'day']);
+    draw(node, (c) => { c.setQueryData(key, rows); c.setQueryData(['retail', 'advances', [branch], true, undefined, undefined], []); });
+    expect(screen.getByRole('button', { name: 'Days: Every day' })).toBeTruthy();
+    expect(screen.queryByText('Earlier days')).toBeNull();
+    // The levels, opened on the newest month (issue #816), where one record on its day stands as that record.
+    expect(screen.getByRole('navigation', { name: 'Where you are' }).textContent).toContain(today.slice(0, 4));
+    expect(document.querySelector('.list-row')?.textContent ?? '').toContain('UGX 4,000');
+  });
+
+  it('opens the Expenses report on every day for a person who saved the report\'s own order', () => {
+    writeChainOf(user, 'expensesReport', ['year', 'month', 'day']);
+    draw(<ExpensesReportScreen />, (c) => c.setQueryData(['retail', 'expenses', [branch], '', today], [{ ...day, id: 'e1', amount_minor: 4000, item_name: 'Test Fuel' }]), me, '/staff/retail/expenses/report');
+    expect(screen.getByRole('button', { name: 'Days: Every day' })).toBeTruthy();
+    // The report starts at the top of its levels: the years.
+    expect(document.querySelector('.list-row')?.textContent ?? '').toMatch(new RegExp(`^${today.slice(0, 4)}.*UGX 4,000`));
+  });
+
+  it('keeps Still owing on Largest first, whatever order of Advances was saved (ADR-237)', () => {
+    writeChainOf(user, 'advances', ['year', 'month', 'day']);
+    const owing = [{ ...day, id: 'a2', advance_no: 'ADV-000002', party_id: 'p1', party_name: 'Test Owner 01', principal_minor: 9000, repaid_minor: 0, balance_minor: 9000 }];
+    draw(<AdvancesScreen />, (c) => {
+      c.setQueryData(['retail', 'cash-parties'], []);
+      c.setQueryData(['retail', 'advances', [branch], true, undefined, undefined], owing);
+      c.setQueryData(['retail', 'advances-report', [branch]], { balance_minor: 9000, items: [] });
+    }, me, '/staff/retail/advances?tab=owing');
+    expect(rowsOf('Each advance').length).toBe(1);
+    expect(screen.queryByRole('navigation', { name: 'Where you are' })).toBeNull();
+  });
+
+  it('counts only an order of levels the list has as the person\'s own', () => {
+    localStorage.setItem(`bms.listChain.bankings.${user}`, '["bogus"]');
+    expect(hasOwnOrder(user, 'bankings')).toBe(false);
+    localStorage.setItem(`bms.listChain.bankings.${user}`, 'not json');
+    expect(hasOwnOrder(user, 'bankings')).toBe(false);
+    writeChainOf(user, 'bankings', ['month', 'day']);
+    expect(hasOwnOrder(user, 'bankings')).toBe(true);
   });
 });
 

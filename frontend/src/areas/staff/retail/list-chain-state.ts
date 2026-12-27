@@ -184,12 +184,19 @@ export function hasOwnOrder(user: string, list: ListName): boolean {
     }
   }
   try {
-    const value: unknown = JSON.parse(localStorage.getItem(chainKey(user, list)) ?? 'null');
-    return Array.isArray(value) && value.length > 0;
+    // Only levels this list has, each once: a garbled or outdated store is no order of the person's own (review of #1615).
+    return parseOf(localStorage.getItem(chainKey(user, list)), KNOWN_LEVELS[list]) !== null;
   } catch {
     return false;
   }
 }
+
+/** Every level each list can store, for {@link hasOwnOrder}. */
+const KNOWN_LEVELS: Record<Exclude<ListName, 'restocks'>, readonly string[]> = {
+  stock: STOCK_ORDER, usage: USAGE_ORDER, cashSummary: CASH_ORDER,
+  expenses: Object.keys(CASH_NAMES), bankings: Object.keys(CASH_NAMES), savings: Object.keys(CASH_NAMES), withdrawals: Object.keys(CASH_NAMES),
+  advances: Object.keys(CASH_NAMES), repayments: Object.keys(CASH_NAMES), expensesReport: Object.keys(CASH_NAMES),
+};
 
 /** Issue #1614: Past purchases opens grouped, on every day, because the person saved their own order and never chose the view. */
 export function opensOnOwnOrder(user: string, list: ListName): boolean {
