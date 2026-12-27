@@ -297,9 +297,13 @@
   background: none;
 }
 
-/* A row that opens in a line runs to the edges of the card, so its words stand under the line's own (issue #1613). */
-.line-cards .line-fold {
-  margin-inline: calc(-1 * var(--space-4));
+/* A row that opens in a line stays inside the line, so its words stand under the line's own (issue #1613). */
+.line-cards .line-fold > li > :is(.list-row, .fold-row-body) {
+  padding-inline: 0;
+}
+
+.line-cards .line-fold .list-row-chevron {
+  margin-right: 0;
 }
 
 .line-price {
