@@ -857,7 +857,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
           Priced from the list {resolution.data.price_list}{resolution.data.origin === 'customer_group' ? ' (the customer group)' : resolution.data.origin === 'customer' ? ' (the customer)' : ''}.
         </p>
       )}
-      {offlineMode && capabilityOn(me, 'retail', PRICE_LISTS) && (draft.priceListId || draft.customerId) && (
+      {offlineMode && !sentLines && capabilityOn(me, 'retail', PRICE_LISTS) && (draft.priceListId || draft.customerId) && (
         <p className="hint" role="status" data-testid="offline-normal-prices">With no internet this sale uses the normal prices, not a price list.</p>
       )}
       {listsOn && usesUnsent && (

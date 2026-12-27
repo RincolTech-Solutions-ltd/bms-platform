@@ -34,30 +34,38 @@ export function searchPriceWords(price: SearchPrice, each = ''): string {
   return `${formatMinor(price.minor, RETAIL_CURRENCY)}${each}${price.normal ? ' (normal price)' : ''}`;
 }
 
-/** The rows of a list are drawn together, and so asked for together: every item asked for within this time goes in one call. */
-const TOGETHER_MS = 30;
+/**
+ * The rows drawn are asked for in one call once no new row has come for this long: a list flicked past asks for nothing, only for the
+ * rows it stops at (a shop may have a thousand items and a slow connection).
+ */
+const STILL_MS = 150;
 /** An answer is used this long, so scrolling back up asks nothing again. */
 const FRESH_MS = 30_000;
 
-type Waiting = Map<string, ((price: SearchPrice) => void)[]>;
+type Tell = (price: SearchPrice) => void;
+interface Waiting { rows: Map<string, Set<Tell>>; timer?: ReturnType<typeof setTimeout> }
 const waiting = new Map<string, Waiting>();
 
-function askTogether(asked: SalePricedFor['asked'], productId: string): Promise<SearchPrice> {
+/** `gone` says the row has left the screen: one not asked for yet is then not asked for at all. */
+function askWhenStill(asked: SalePricedFor['asked'], productId: string, gone: AbortSignal): Promise<SearchPrice> {
   const key = JSON.stringify(asked);
-  return new Promise((answer) => {
-    let batch = waiting.get(key);
-    if (!batch) {
-      const made: Waiting = new Map();
-      batch = made;
-      waiting.set(key, made);
-      setTimeout(() => {
-        waiting.delete(key);
-        const ids = [...made.keys()];
-        void askPricesAs({ ...asked, lines: ids.map((id) => ({ product_id: id, qty: qtyString(1000) })) }, readPrice)
-          .then((prices) => ids.forEach((id, i) => made.get(id)?.forEach((tell) => tell(prices[i] ?? 'failed'))));
-      }, TOGETHER_MS);
-    }
-    batch.set(productId, [...(batch.get(productId) ?? []), answer]);
+  return new Promise((tell) => {
+    const batch: Waiting = waiting.get(key) ?? { rows: new Map<string, Set<Tell>>() };
+    waiting.set(key, batch);
+    const tells = batch.rows.get(productId) ?? new Set<Tell>();
+    batch.rows.set(productId, tells.add(tell));
+    gone.addEventListener('abort', () => {
+      tells.delete(tell);
+      if (tells.size === 0 && batch.rows.get(productId) === tells) batch.rows.delete(productId);
+    });
+    clearTimeout(batch.timer);
+    batch.timer = setTimeout(() => {
+      waiting.delete(key);
+      const rows = [...batch.rows];
+      if (rows.length === 0) return;
+      void askPricesAs({ ...asked, lines: rows.map(([id]) => ({ product_id: id, qty: qtyString(1000) })) }, readPrice)
+        .then((prices) => rows.forEach(([, tellAll], i) => tellAll.forEach((t) => t(prices[i] ?? 'failed'))));
+    }, STILL_MS);
   });
 }
 
@@ -68,8 +76,8 @@ export function useSearchPrices(items: readonly Product[]): (SearchPrice | undef
   const answers = useQueries({
     queries: ask.map((p) => ({
       queryKey: ['retail', 'prices', 'search', sale?.asked, p.id],
-      queryFn: async () => {
-        const price = await askTogether(sale?.asked ?? {}, p.id ?? '');
+      queryFn: async ({ signal }) => {
+        const price = await askWhenStill(sale?.asked ?? {}, p.id ?? '', signal);
         // Not kept as an answer: the next time the item is drawn it is asked for again.
         if (price === 'failed') throw new Error('The price could not be read');
         return price;

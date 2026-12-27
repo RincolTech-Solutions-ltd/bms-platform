@@ -628,8 +628,8 @@ reason (`units-state.ts` and `price-state.ts` hold the pure rules). With the fea
 ready in `capabilities-state.ts` with its tour (`capability-price-lists`: an introduction, the Price lists tile, the lists) and a Help page tour (`page-price-lists`).
 
 Issue #1610: Add a price scrolls to its form under the bars and focuses the item to choose (the price, when the item is known). While a list or a customer is on
-the sale, the search and the pictures on Sell show the price the sale takes for one of the item's own unit (`sale-search-prices.ts`): the rows drawn are asked for
-in one `prices/resolve` call and the answer is kept for 30 seconds. The retail price never stands in for it: while it is asked the row shows "...", then the price, "(normal price)"
+the sale, the search and the pictures on Sell show the price the sale takes for one of the item's own unit (`sale-search-prices.ts`): the rows on
+the screen are asked for in one `prices/resolve` call once they have stood still for 150 ms, so rows scrolled past are not asked for, and the answer is kept for 30 seconds. The retail price never stands in for it: while it is asked the row shows "...", then the price, "(normal price)"
 after it when the list has none, "No price in the list" on a strict list, or "Price not known". A sale kept on the phone is priced from the phone, so offline the rows show
 the item's own price and one line says that the sale uses the normal prices.
 

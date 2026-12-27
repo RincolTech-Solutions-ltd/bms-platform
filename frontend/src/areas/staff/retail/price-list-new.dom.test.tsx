@@ -87,14 +87,20 @@ describe('the hint on a list made for one item', () => {
   const one = { ...shopA, id: 'l9', name: 'Test blender 2L', current_items: 1, current_products: 1 };
 
   it('shows on a list named after its one item when the business has another list, naming the usual list', () => {
-    expect(singleItemHint(one, [wholesale, one], blender)).toBe('This list has prices for only one item. If they belong in Wholesale, add them there and switch this list off.');
+    expect(singleItemHint(one, [wholesale, one], blender)).toBe('Only one item: if it belongs in Wholesale, price it there and switch this list off.');
     expect(singleItemHint({ ...one, name: 'blender' }, [wholesale, one], blender)).toContain('Wholesale');
     expect(singleItemHint({ ...one, name: 'Test blender 2L wholesale' }, [wholesale, one], blender)).toContain('Wholesale');
     expect(singleItemHint({ ...one, name: 'tst-0042' }, [wholesale, one], blender)).toContain('Wholesale');
   });
 
+  it('stays within a help line of 90 characters, also beside a list with a long name', () => {
+    const long = singleItemHint(one, [{ ...wholesale, name: 'Wholesale for the shops upcountry' }, one], blender);
+    expect(long).toBe('Only one item: if it belongs in another list, price it there and switch this list off.');
+    expect(long?.length).toBeLessThanOrEqual(90);
+  });
+
   it('counts items, not prices: one item priced by the piece and by the carton still shows it', () => {
-    expect(singleItemHint({ ...one, current_items: 2 }, [wholesale, one], blender)).toContain('prices for only one item');
+    expect(singleItemHint({ ...one, current_items: 2 }, [wholesale, one], blender)).toContain('Only one item');
     expect(singleItemHint({ ...one, current_items: 2, current_products: 2 }, [wholesale, one], blender)).toBeNull();
   });
 

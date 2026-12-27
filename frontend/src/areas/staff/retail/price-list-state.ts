@@ -154,6 +154,8 @@ export function namedAfter(name: string, item: { code?: string; description?: st
  */
 export function singleItemHint(list: PriceList, lists: readonly PriceList[], item: { code?: string; description?: string } | undefined): string | null {
   if (!item || !mayBeOneItemsList(list, lists) || !namedAfter(list.name ?? '', item)) return null;
-  const where = usualList(lists, list.id)?.name ?? 'another list';
-  return `This list has prices for only one item. If they belong in ${where}, add them there and switch this list off.`;
+  const words = (where: string) => `Only one item: if it belongs in ${where}, price it there and switch this list off.`;
+  const named = words(usualList(lists, list.id)?.name ?? 'another list');
+  // A help line is at most 90 characters; a list with a long name is not named in it.
+  return named.length <= 90 ? named : words('another list');
 }

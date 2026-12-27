@@ -91,8 +91,8 @@ describe('a price list', () => {
     const one = { ...list, id: 'l2', name: 'Test pen', current_items: 1 };
     const html = renderToString(<ListCard list={one} selected={false} hint={singleItemHint(one, [list, one], pen)} onOpen={() => undefined} onChange={() => undefined} />);
     expect(html).toContain('role="note"');
-    expect(html).toContain('This list has prices for only one item. If they belong in Wholesale, add them there and switch this list off.');
-    expect(card(list)).not.toContain('only one item');
+    expect(html).toContain('Only one item: if it belongs in Wholesale, price it there and switch this list off.');
+    expect(card(list)).not.toContain('Only one item');
   });
 
   // Issue #1610: "1 prices" was said, and two prices of one item looked like two items.
@@ -156,9 +156,9 @@ describe('the price lists screen with lists', () => {
     ]);
     for (const id of ['l1', 'l2']) client.setQueryData(['retail', 'price-list-items', id, 'only-item'], { items: [item] });
     const html = page(admin, <PriceLists />, client);
-    expect(html.match(/This list has prices for only one item/g)?.length).toBe(1);
-    expect(html.indexOf('Prices in Test pen')).toBeGreaterThan(html.indexOf('This list has prices for only one item'));
-    expect(html.indexOf('Prices in Wholesale')).toBeLessThan(html.indexOf('This list has prices for only one item'));
+    expect(html.match(/Only one item:/g)?.length).toBe(1);
+    expect(html.indexOf('Prices in Test pen')).toBeGreaterThan(html.indexOf('Only one item:'));
+    expect(html.indexOf('Prices in Wholesale')).toBeLessThan(html.indexOf('Only one item:'));
   });
 });
 

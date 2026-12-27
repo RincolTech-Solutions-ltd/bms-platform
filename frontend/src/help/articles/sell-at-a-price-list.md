@@ -10,7 +10,7 @@ words: carton, cartons, piece, pieces, wholesale price, retail price, price list
 The customer you choose on the sale sets the prices: its own price list, or the list of its group. An item can be on the sale twice, in cartons and in loose pieces.
 
 1. Tap **Sell**, then **Customer**, and choose who is buying. Under **Prices for this sale** the customer's list is chosen for you.
-2. Find the item and tap it. The price beside its name is the price at that list, for one of its own unit; **normal price** after it means the list has no price for it. Each unit it is sold in shows its price in this sale.
+2. Find the item and tap it. The price beside its name is the price at that list, for one of its own unit; **normal price** after it means the list has no price for one of it. Each unit it is sold in shows its price in this sale.
 3. Tap the carton, and type how many cartons.
 4. To add loose pieces too, find the item again. It comes on its own line, in pieces.
 5. To sell at another list for this one sale, tap it under **Prices for this sale**. A list you choose stays, whoever the customer is. Tap the customer's own list to go back to it. Only someone allowed to choose a list sees this.

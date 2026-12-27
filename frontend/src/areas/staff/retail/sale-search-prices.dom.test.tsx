@@ -10,6 +10,7 @@ import { PICKER_LABEL } from '../../../test-utils/item-picker';
 import { StaffContext } from '../context';
 import { saveDraft } from './idempotency';
 import { SaleForm } from './sale';
+import { SalePrices, searchPriceWords, useSearchPrices } from './sale-search-prices';
 import type { Draft } from './sale-state';
 
 // The search and the pictures on Sell show the price that goes on the sale (issue #1610): with Wholesale chosen they said the retail
@@ -51,10 +52,10 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function sell(kept: Partial<Draft> = {}, { online = true, pictures = false } = {}) {
+function sell(kept: Partial<Draft> & { sent?: object } = {}, { online = true, pictures = false, items = [CABLE, TAPE] } = {}) {
   const draft: Draft = { branchId: BRANCH, method: 'cash', customerId: '', newBuyerName: '', newBuyerContact: '', dueDate: '', lines: [], ...kept };
   saveDraft(sessionStorage, `sale:${me.user_id}:${BRANCH}`, { key: 'k1', draft });
-  const offline = testOffline(me, { online, catalogue: { pricesAsOf: new Date().toISOString(), products: { [BRANCH]: [CABLE, TAPE] }, customers: [] } });
+  const offline = testOffline(me, { online, catalogue: { pricesAsOf: new Date().toISOString(), products: { [BRANCH]: items }, customers: [] } });
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <StaffContext.Provider value={{ me, branch: BRANCH }}>
@@ -125,7 +126,7 @@ describe('the item search on Sell', () => {
     sell();
     openSearch();
     await says('Test cable', 'UGX 1,000');
-    await act(async () => { await new Promise((r) => setTimeout(r, 60)); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 300)); });
     expect(retail.resolvePrices).not.toHaveBeenCalled();
   });
 
@@ -149,6 +150,33 @@ describe('the item search on Sell', () => {
     sell({}, { online: false });
     expect(screen.queryByTestId('offline-normal-prices')).toBeNull();
   });
+
+  it('offline says nothing of normal prices on a sale already sent: it can only go again at the prices it was sent with', async () => {
+    const line = { product: CABLE, qty: '1', price: '800' };
+    const body = { branch_id: BRANCH, payment_method: 'credit', price_list_id: 'w', new_customer: { name: 'Test Buyer 02' }, lines: [{ product_id: 'p1', qty: '1.000' }] };
+    sell({ priceListId: 'w', method: 'credit', newBuyerName: 'Test Buyer 02', lines: [line], sent: { body, at: '2026-12-01T09:30:00.000Z', lines: [line] } }, { online: false });
+    await waitFor(() => expect(document.querySelector('.line-card')?.textContent).toContain('UGX 800'));
+    expect(screen.getByRole('button', { name: /^Try again/ }).textContent).toContain('UGX 800');
+    expect(screen.queryByTestId('offline-normal-prices')).toBeNull();
+  });
+
+  it('asks only for the rows the list stops at, never for the ones flicked past', async () => {
+    const SALE = { asked: { branch_id: BRANCH, price_list_id: 'w' }, unsent: new Set<string>() };
+    const Row = ({ p }: { p: Product }) => <p>{searchPriceWords(useSearchPrices([p])[0] ?? 'failed')}</p>;
+    const client = new QueryClient();
+    const at = (screenful: number) => (
+      <QueryClientProvider client={client}>
+        <SalePrices.Provider value={SALE}>{Array.from({ length: 8 }, (_, i) => item(`s${screenful}-${i}`, 'Test item', 1)).map((p) => <Row key={p.id} p={p} />)}</SalePrices.Provider>
+      </QueryClientProvider>
+    );
+    const { rerender } = render(at(0));
+    for (let n = 1; n <= 6; n++) {
+      await act(async () => { await new Promise((r) => setTimeout(r, 40)); });
+      rerender(at(n));
+    }
+    await waitFor(() => expect(screen.getAllByText('UGX 500 (normal price)')).toHaveLength(8));
+    expect(vi.mocked(retail.resolvePrices).mock.calls.map(([q]) => q.lines.map((l) => l.product_id))).toEqual([Array.from({ length: 8 }, (_, i) => `s6-${i}`)]);
+  });
 });
 
 describe('the pictures on Sell', () => {
@@ -156,5 +184,44 @@ describe('the pictures on Sell', () => {
     sell({ priceListId: 'w' }, { pictures: true });
     expect(await screen.findByRole('button', { name: 'Test cable, UGX 800' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Test tape, UGX 500 (normal price)' })).toBeTruthy();
+  });
+
+  // Retail: the single is 25,000 and the double 30,000. Wholesale: the single 21,000 and the double 19,000, so the order is the other way round.
+  const size = (id: string, name: string, position: number, sell: number) =>
+    item(id, `Test sheet ${name}`, sell, { variant: { family_id: 'f', family_name: 'Test sheet', size: name, position } });
+  const SHEETS = [size('v1', 'Single', 0, 25_000), size('v2', 'Double', 1, 30_000)];
+  const atWholesale = (prices: Record<string, number>) => vi.mocked(retail.resolvePrices).mockImplementation((r) => Promise.resolve({
+    price_list_id: 'w', price_list: 'Wholesale', origin: 'request',
+    lines: r.lines.map((l) => ({ product_id: l.product_id, qty: l.qty, ...(prices[l.product_id] === undefined ? { problem: 'no_price_in_list' } : { price_source: 'list', unit_price_minor: prices[l.product_id] }) })),
+  } as PriceResolution));
+  const chooser = () => screen.getByTestId('variant-chooser');
+
+  it('show an item with sizes from its lowest price on the list, and the size chosen at its own, which goes on the sale', async () => {
+    atWholesale({ v1: 21_000, v2: 19_000 });
+    sell({ priceListId: 'w' }, { pictures: true, items: SHEETS });
+    fireEvent.click(await screen.findByRole('button', { name: 'Test sheet, from UGX 19,000, choose size and colour' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Single' }));
+    await waitFor(() => expect(chooser().textContent).toContain('UGX 21,000'));
+    fireEvent.click(screen.getByRole('button', { name: 'Double' }));
+    await waitFor(() => expect(chooser().textContent).toContain('UGX 19,000'));
+    expect(chooser().textContent).not.toMatch(/25,000|30,000/);
+    fireEvent.click(screen.getByRole('button', { name: 'Add Test sheet Double' }));
+    await waitFor(() => expect(document.querySelector('.line-card')?.textContent).toContain('UGX 19,000'));
+    expect(document.querySelector('.line-card')?.textContent).not.toContain('30,000');
+  });
+
+  it('say of the size a strict list does not price that it has no price, never its retail one', async () => {
+    atWholesale({ v2: 19_000 });
+    sell({ priceListId: 'w' }, { pictures: true, items: SHEETS });
+    fireEvent.click(await screen.findByRole('button', { name: 'Test sheet, UGX 19,000, choose size and colour' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Single' }));
+    await waitFor(() => expect(chooser().textContent).toContain('No price in the list'));
+    expect(chooser().textContent).not.toContain('UGX');
+    fireEvent.click(screen.getByRole('button', { name: 'Double' }));
+    await waitFor(() => expect(chooser().textContent).toContain('UGX 19,000'));
+    fireEvent.click(screen.getByRole('button', { name: 'Single' }));
+    await waitFor(() => expect(chooser().textContent).toContain('No price in the list'));
+    fireEvent.click(screen.getByRole('button', { name: 'Add Test sheet Single' }));
+    await waitFor(() => expect(document.querySelector('.line-card')?.textContent).toContain('This item has no price in the list.'));
   });
 });
