@@ -1,6 +1,6 @@
 import type { Query, QueryClient, QueryKey } from '@tanstack/react-query';
 import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useSyncExternalStore } from 'react';
+import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import { retail, type Product } from '../api/retail';
 import { onItemsSaved, readFirst, type SavedItems } from '../api/saved-items';
 import { putServerRows } from './read-cache';
@@ -93,11 +93,18 @@ async function readRow(scope: Scope, id: string, code: string): Promise<Pick<Ans
 export interface ItemsCopy {
   /** The shops whose copy holds the item, and its code there. */
   holds(id: string): { branchId: string; code?: string }[];
+  /** The item of this code, when a copy holds it. */
+  idOf(code: string): string | undefined;
   put(branchId: string, row: Product): void;
 }
 
 /** More items than this in one save are not read one by one: the whole list is as quick, and until then their rows say they are being read again. */
 export const MOST_ITEMS = 20;
+/**
+ * The most small reads for one save, over all its items and lists: the lists on screen first, then those of the shops the save names. A list
+ * that got none says its rows are being read again when it is opened, and is read whole then.
+ */
+export const MOST_READS = 30;
 /** How many small reads are on their way at a time. */
 const AT_A_TIME = 6;
 const NONE: ReadonlySet<string> = new Set();
@@ -107,6 +114,11 @@ export interface ItemFigures {
   again(scope: Scope): ReadonlySet<string>;
   /** When an item's row was read on its own (epoch milliseconds); undefined when it came with its list. */
   readAt(scope: Scope, id: string): number | undefined;
+  /**
+   * Of these rows of the phone's own copy, those whose figures are not all in yet: being read again, or with a price a save has changed since
+   * the copy was read. The copy takes the new quantity alone (ADR-067), so its price is old until the next whole copy.
+   */
+  againInCopy(scope: Scope, rows: Product[]): ReadonlySet<string>;
   /** Whether the list was read before the last save, so the rest of it is still to be read again. */
   behind(query: Query | undefined): boolean;
   /**
@@ -124,7 +136,7 @@ const figures = new WeakMap<QueryClient, ItemFigures>();
 export const figuresOf = (client: QueryClient | undefined): ItemFigures | undefined => client && figures.get(client);
 
 /** The records read on this phone that an address can name: what an undone, voided or replaced one held is known only from there. */
-const RECORDS = new Set(['sale', 'sales', 'restocks', 'usage-history', 'transfer', 'transfers', 'goods-receipt', 'return', 'returns']);
+const RECORDS = new Set(['sale', 'sales', 'quotations', 'restocks', 'usage-history', 'transfer', 'transfers', 'goods-receipt', 'return', 'returns']);
 
 function itemsOfRecords(client: QueryClient, records: string[]): string[] {
   const found: string[] = [];
@@ -152,6 +164,8 @@ export function followItemFigures(client: QueryClient): () => void {
   /** The newest row of each item read on its own, by scope and item. */
   const answers = new Map<string, Answer>();
   const waiting = new Map<Scope, ReadonlySet<string>>();
+  /** The step at which the items copy of each shop was read. */
+  const copied = new Map<Scope, number>();
   const listeners = new Set<() => void>();
   const copies = new Set<ItemsCopy>();
   const keyOf = (scope: Scope, id: string) => `${scope}|${id}`;
@@ -187,11 +201,20 @@ export function followItemFigures(client: QueryClient): () => void {
     const all = lists(scope).map((q) => put(q, id, answer)).every(Boolean);
     if (scope.startsWith('items:')) for (const copy of copies) for (const { branchId } of copy.holds(id)) if (itemsScope(branchId) === scope) copy.put(branchId, answer.row as Product);
     if (all) mark(scope, id, false);
+    // The price in it may be newer than the copy's.
+    tell();
   };
 
-  const onSaved = ({ items, records }: SavedItems) => {
-    const ids = [...new Set([...items, ...itemsOfRecords(client, records)])];
-    if (ids.length === 0) return;
+  const idsOfCodes = (codes: string[]): string[] => {
+    if (codes.length === 0) return [];
+    const wanted = new Set(codes);
+    const inLists = lists().flatMap((q) => rowsOf(q.state.data)).filter((r) => typeof r.code === 'string' && wanted.has(r.code)).map(idOf);
+    return [...inLists, ...codes.flatMap((code) => [...copies].map((copy) => copy.idOf(code)))].filter((id) => id !== undefined);
+  };
+
+  const onSaved = ({ items, codes: named, records, shops }: SavedItems) => {
+    const ids = [...new Set([...items, ...idsOfCodes(named), ...itemsOfRecords(client, records)])];
+    // An item in no list here has no old number to put right, but a list on its way may still bring one.
     const step = nextStep();
     lastSave = step;
     ids.forEach((id) => saved.set(id, step));
@@ -221,8 +244,10 @@ export function followItemFigures(client: QueryClient): () => void {
     for (const [scope, at] of wanted) at.ids.forEach((id) => mark(scope, id, true));
 
     const few = new Set(ids.slice(0, MOST_ITEMS));
-    const tasks = [...wanted].sort(([, a], [, b]) => Number(b.shown) - Number(a.shown))
-      .flatMap(([scope, at]) => [...at.ids].filter((id) => few.has(id) && codes.has(id)).map((id) => ({ scope, id })));
+    const rank = ([scope, at]: [Scope, { shown: boolean }]) => (at.shown ? 0 : shops.some((s) => scope.endsWith(`:${s}`)) ? 1 : 2);
+    const tasks = [...wanted].sort((a, b) => rank(a) - rank(b))
+      .flatMap(([scope, at]) => [...at.ids].filter((id) => few.has(id) && codes.has(id)).map((id) => ({ scope, id })))
+      .slice(0, MOST_READS);
     const next = async (): Promise<void> => {
       const task = tasks.shift();
       if (!task) return;
@@ -239,9 +264,15 @@ export function followItemFigures(client: QueryClient): () => void {
     // Every list is older than the save now; those that were stopped start again, and the screen that saved asks for the others.
     for (const q of lists()) void client.invalidateQueries({ queryKey: q.queryKey, exact: true, refetchType: stopped.includes(q) ? 'active' : 'none' });
     if (!some) reread([...wanted.keys()]);
+    tell();
   };
-  /** A list on screen with a row still waiting is read whole, unless it is being read already. */
+  const isBehind = (query: Query | undefined) => query?.state.data !== undefined && lastSave > (landed.get(query) ?? 0);
+  /**
+   * A list on screen with a row still waiting is read whole, unless it is being read already. So is one whose totals wait for it: a kept
+   * entry the outbox sent has no screen that asks.
+   */
   const reread = (scopes: Scope[]) => {
+    for (const q of lists(PLACES)) if (q.isActive() && q.state.fetchStatus === 'idle' && isBehind(q)) void client.refetchQueries({ queryKey: q.queryKey, exact: true });
     for (const scope of scopes) {
       const left = waiting.get(scope);
       if (!left?.size) continue;
@@ -254,6 +285,9 @@ export function followItemFigures(client: QueryClient): () => void {
   const offReads = cache.subscribe((event) => {
     if (event.type !== 'updated') return;
     const { query, action } = event;
+    // A read called off, as when its screen is left, puts back the state from before it began, where the list was not yet marked to be read
+    // again.
+    if (action.type === 'setState' && !query.state.isInvalidated && scopeOfKey(query.queryKey) !== null && isBehind(query)) query.invalidate();
     // Show more adds to the pages already read, so the list is as old as its first page.
     if (action.type === 'fetch') started.set(query, action.meta?.fetchMore ? landed.get(query) ?? 0 : nextStep());
     if (action.type !== 'success' || action.manual) return;
@@ -275,9 +309,23 @@ export function followItemFigures(client: QueryClient): () => void {
   figures.set(client, {
     again: (scope) => waiting.get(scope) ?? NONE,
     readAt: (scope, id) => answers.get(keyOf(scope, id))?.at,
-    behind: (query) => query?.state.data !== undefined && lastSave > (landed.get(query) ?? 0),
+    againInCopy: (scope, rows) => {
+      // Over every shop, the copy of any of them may have given the row.
+      const own = scope === itemsScope(undefined) ? [...new Set([scope, ...copied.keys(), ...waiting.keys()])].filter((s) => s.startsWith('items:')) : [scope];
+      // One refresh reads the copies of every shop.
+      const readAt = (s: Scope) => (s === itemsScope(undefined) ? Math.max(0, ...copied.values()) : copied.get(s) ?? 0);
+      const old = ({ id = '', sell_minor: sell, cost_minor: cost }: Product) => own.some((s) => {
+        if (waiting.get(s)?.has(id)) return true;
+        const newer = answers.get(keyOf(s, id));
+        return newer !== undefined && newer.step > readAt(s) && (newer.row.sell_minor !== sell || newer.row.cost_minor !== cost);
+      });
+      const found = rows.filter(old).map((r) => r.id ?? '');
+      return found.length === 0 ? NONE : new Set(found);
+    },
+    behind: isBehind,
     copyCame: (step, branchId, rows) => {
       const scope = itemsScope(branchId);
+      copied.set(scope, step);
       const left = waiting.get(scope) ?? NONE;
       for (const row of rows) if (left.has(row.id ?? '')) settle(scope, row.id ?? '', { row, step, at: Date.now() });
       return {
@@ -289,6 +337,7 @@ export function followItemFigures(client: QueryClient): () => void {
       saved.clear();
       answers.clear();
       waiting.clear();
+      copied.clear();
       lastSave = 0;
       tell();
     },
@@ -317,8 +366,19 @@ export function useReadingAgain(scope: Scope): ReadonlySet<string> {
   return useSyncExternalStore(known?.subscribe ?? NO_FIGURES, now, now);
 }
 
-/** Whether the list under `queryKey` is being read whole again after a save. `fetching` is its own read's. */
-export function useListBehind(queryKey: QueryKey, fetching: boolean): boolean {
+/** Of these rows of the phone's own copy, the items that still say they are being read again (see `againInCopy`). */
+export function useCopyAgain(scope: Scope, rows: Product[] | undefined): ReadonlySet<string> {
+  const known = figuresOf(useQueryClient());
+  // Said in words, so the same items are the same answer.
+  const now = useCallback(() => [...((rows && known?.againInCopy(scope, rows)) ?? NONE)].join(' '), [known, scope, rows]);
+  const key = useSyncExternalStore(known?.subscribe ?? NO_FIGURES, now, now);
+  return useMemo(() => (key === '' ? NONE : new Set(key.split(' '))), [key]);
+}
+
+/** Whether the list under `queryKey` was read before the last save, whether or not it is being read now: what counts all of it is out of date. */
+export function useListBehind(queryKey: QueryKey): boolean {
   const client = useQueryClient();
-  return fetching && figuresOf(client)?.behind(client.getQueryCache().find({ queryKey, exact: true })) === true;
+  const known = figuresOf(client);
+  const now = () => known?.behind(client.getQueryCache().find({ queryKey, exact: true })) === true;
+  return useSyncExternalStore(known?.subscribe ?? NO_FIGURES, now, now);
 }

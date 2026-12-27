@@ -1,11 +1,13 @@
 import { useSyncExternalStore } from 'react';
 import { Toast } from '../areas/staff/retail/toast';
-import { claimReload, loadFreshApp, loadOnTap, OFFLINE_MESSAGE, reloadClaimState, reloadOnce } from './stale-app';
+import { claimReload, LEAVE_MS, loadFreshApp, loadOnTap, reloadClaimState, reloadOnce } from './stale-app';
 import { pageHasWork, watchPageWork } from './page-work';
 import { hasUnsavedWork } from './unsaved-work';
 import { appKnownOffline } from '../offline/connectivity';
 import { buildInCharge, pageBuild, replacedByWorker } from '../offline/readiness';
 import { coverGone, coverStays } from './update-cover';
+import { clearRoomTry } from './update-progress';
+import { UPDATING_WORDS, UpdatingScreen } from './updating-screen';
 
 // A phone on an old app updates by itself (#576, ADR-088), but never under the person's hands (#1031, ADR-088 amended).
 // Android keeps the app's tab alive for days, and a new service worker that takes over leaves the old JavaScript running until
@@ -18,8 +20,8 @@ import { coverGone, coverStays } from './update-cover';
 //    never applied at a move between screens any more: that used to reload mid-tap and is why #1031 was raised.
 //    Opening the app and coming back to it stay a safe moment until the first touch (#1519): the new worker needs some seconds to
 //    save its files, and a version that arrives within ARRIVE_MS, with nothing touched, applies by itself, with no notice first.
-// 3. is made to: an API answer 426 app_too_old (BMS_MIN_CLIENT_BUILD on the server) covers the app with "A new version of the app
-//    is ready. Updating…" and loads the new app as "Load the page again" does (#543).
+// 3. is made to: an API answer 426 app_too_old (BMS_MIN_CLIENT_BUILD on the server) covers the app with the update screen
+//    (updating-screen.tsx, #1594) and loads the new app as "Load the page again" does (#543).
 // A browser with no service worker for the app (Chrome on an iPhone, #1425) has nothing that takes over: there the checks of step 1 ask
 // the web server for its build (without-worker.ts), and another build is the "ready" of step 2. The reload then needs the network,
 // so the server is asked again before the toast shows, and any touch, key or scroll since the safe moment calls it off.
@@ -47,7 +49,6 @@ const CHECK_AGAIN_MS = 3_000;
 export const COVER_LEAD_MS = 600;
 /** The same with nobody looking: an iPhone puts a hidden app to sleep within seconds, so only time for a write to the phone to end. */
 export const HIDDEN_LEAD_MS = 200;
-export const UPDATING_WORDS = 'Updating the app…';
 /** The third safe moment (#1031): no touch, key or scroll for this long, with nothing unsaved, typed or on its way. */
 export const IDLE_MS = 3 * 60_000;
 export const NOTICE_WORDS = 'A new version is ready. It starts when you are not busy.';
@@ -358,7 +359,10 @@ type Shown =
   | { kind: 'none' }
   | { kind: 'notice'; hint?: string }
   | { kind: 'updating' }
-  | { kind: 'forced'; state: 'updating' | 'offline' | 'stuck' }
+  /** A screen's own file is gone, or Load the page again was tapped on its notice: the new app is on its way (#1594). */
+  | { kind: 'getting'; failed?: boolean }
+  /** `begun`: this page was already getting the new app when the network went, so it goes on without a new claim. */
+  | { kind: 'forced'; state: 'updating' | 'offline' | 'stuck'; begun?: boolean }
   | { kind: 'preload-error'; hint?: string; busy?: boolean };
 let shown: Shown = { kind: 'none' };
 const watchers = new Set<() => void>();
@@ -366,6 +370,14 @@ const show = (next: Shown) => {
   shown = next;
   watchers.forEach((w) => w());
 };
+const watch = (w: () => void) => {
+  watchers.add(w);
+  return () => void watchers.delete(w);
+};
+/** The update screen stands: nothing but its own end takes it away. */
+const screenStands = () => shown.kind === 'forced' || shown.kind === 'getting';
+/** The same, for a screen under it that would otherwise draw its own. */
+export const useScreenStands = () => useSyncExternalStore(watch, screenStands);
 let hintHandle: ReturnType<typeof setTimeout> | undefined;
 /**
  * Flashes `text` over the notice or preload-error pill for a few seconds when its one button did nothing, so a tap never
@@ -473,14 +485,14 @@ export const updater = createUpdater({
   },
   hide: (why) => {
     clearInterval(coverTimer);
-    if (shown.kind !== 'forced' && shown.kind !== 'notice') show({ kind: 'notice' });
+    if (!screenStands() && shown.kind !== 'notice') show({ kind: 'notice' });
     if (tapped) flashHint('notice', HINTS[why]);
     tapped = false;
   },
   now: () => Date.now(),
   // A preload-error notice already up falls back to this one (review of #1031): without it, a worker taking over while a
   // screen could not open (something unsaved) would never be announced at all, since nothing else revisits that state.
-  notify: () => shown.kind !== 'forced' && show({ kind: 'notice' }),
+  notify: () => !screenStands() && show({ kind: 'notice' }),
   forget: () => shown.kind === 'notice' && show({ kind: 'none' }),
   armIdleTimer: (fn, ms) => {
     if (idleHandle !== undefined) clearTimeout(idleHandle);
@@ -509,11 +521,22 @@ export function forceUpdate(load: () => Promise<'reloaded' | 'offline' | 'waitin
 
 function getNewApp(load: () => Promise<'reloaded' | 'offline' | 'waiting'> = loadPastOld): void {
   show({ kind: 'forced', state: 'updating' });
-  // A load that fails, or a new app still not in charge, offers the button rather than leaving "Updating…" on screen for ever.
-  void load().then(
-    (r) => (r === 'offline' || r === 'waiting') && show({ kind: 'forced', state: r === 'offline' ? 'offline' : 'stuck' }),
-    () => show({ kind: 'forced', state: 'stuck' }),
-  );
+  const mine = shown;
+  const stuck = () => shown === mine && show({ kind: 'forced', state: 'stuck' });
+  // A load that fails, a new app still not in charge, or a page that never went offers the button rather than leaving "Updating the app"
+  // on screen for ever.
+  void load().then((r) => {
+    if (r === 'offline') show({ kind: 'forced', state: 'offline', begun: true });
+    else if (r === 'waiting') stuck();
+    else setTimeout(stuck, LEAVE_MS);
+  }, stuck);
+}
+
+/** The network is back under the too-old screen: what was begun goes on, else it starts as at the 426. */
+function backOnline(): void {
+  if (shown.kind !== 'forced' || shown.state !== 'offline' || !isOnline()) return;
+  if (shown.begun) getNewApp();
+  else forceUpdate();
 }
 
 /**
@@ -522,7 +545,7 @@ function getNewApp(load: () => Promise<'reloaded' | 'offline' | 'waiting'> = loa
  * instead; with nothing unsaved the window listener in main.tsx reloads at once, as it always has.
  */
 export function reportPreloadError(): void {
-  if (shown.kind !== 'forced') show({ kind: 'preload-error' });
+  if (!screenStands()) show({ kind: 'preload-error' });
 }
 
 /**
@@ -579,6 +602,7 @@ export function startAutoUpdate(renewing: () => boolean = () => false): () => vo
   const over = new AbortController();
   const { signal } = over;
   const unwatch = watchPageWork();
+  void clearRoomTry();
   // Either way counts as a safe moment (#1031): the person left, or came back.
   let hiddenAt = Date.now();
   let awake = Date.now();
@@ -610,7 +634,8 @@ export function startAutoUpdate(renewing: () => boolean = () => false): () => vo
     if (event.persisted) back(Number.POSITIVE_INFINITY);
   }, { signal });
   window.addEventListener('focus', wake, { signal });
-  const ticks = [setInterval(wake, AWAKE_EVERY_MS), setInterval(updater.check, CHECK_EVERY_MS)];
+  // A server that did not answer for a while brings no online event when it does again: the too-old screen looks by itself.
+  const ticks = [setInterval(wake, AWAKE_EVERY_MS), setInterval(backOnline, AWAKE_EVERY_MS), setInterval(updater.check, CHECK_EVERY_MS)];
   // A worker that took over while nobody was told: the page was asleep or still loading, or an earlier install had failed, after which
   // the plugin hears of no other (#1519). Each worker says when its build is saved.
   if (typeof navigator !== 'undefined') {
@@ -621,7 +646,7 @@ export function startAutoUpdate(renewing: () => boolean = () => false): () => vo
   window.addEventListener('online', () => {
     updater.check();
     updater.trySoon();
-    if (shown.kind === 'forced' && shown.state === 'offline') forceUpdate();
+    backOnline();
   }, { signal });
   const onActivity = (event: Event) => {
     // A second tap on the notice itself is no work to protect: it must not call off the update it asks for (#1425).
@@ -645,22 +670,47 @@ export function startAutoUpdate(renewing: () => boolean = () => false): () => vo
 
 /** The preload-error notice's button. Offline it goes to the build saved whole on the phone, when that is another one, else says why not. */
 function loadAgain(): void {
-  if (reloadOnce()) return;
+  if (reloadOnce(undefined, undefined, () => getNow(PRELOAD_NOTICE))) return;
   if (isOnline()) return flashHint('preload-error', PRELOAD_RETRY_HINT);
   // Every saved file is looked at first, a moment on a slow phone: the button says it is working.
   show({ kind: 'preload-error', busy: true });
   void loadOnTap().then((r) => r === 'offline' && flashHint('preload-error', PRELOAD_OFFLINE_HINT));
 }
 
+const PRELOAD_NOTICE: Shown = { kind: 'preload-error' };
+
+/**
+ * The new app under the update screen (#1594), then `after` should the page not go: the notice where something is unsaved, else the
+ * screen's own Try again. Offline the page itself comes back, since what is saved on the phone can still be used.
+ */
+function getNow(after: Shown): void {
+  show({ kind: 'getting' });
+  const mine = shown;
+  const back = (to: Shown) => shown === mine && show(to);
+  void loadFreshApp().then((r) => {
+    if (r === 'reloaded') {
+      setTimeout(back, LEAVE_MS, after);
+    } else {
+      back(after.kind === 'getting' ? { kind: 'none' } : after);
+      flashHint('preload-error', PRELOAD_OFFLINE_HINT);
+    }
+  }, () => back(after));
+}
+
+/**
+ * Vite could not preload a screen's own file, as after a deploy that replaced it. With nothing unsaved the new app loads once, under the
+ * update screen: this is how most people meet a missing file, before the router hears of it. With a cart or a form in progress nothing
+ * reloads by itself (#1031) and the notice shows. The event is never prevented: Vite would then resolve the import to undefined, and
+ * RouteError, which stands under the update screen, could not tell a stale screen from a broken one.
+ */
+export function screenFileGone(): void {
+  if (hasUnsavedWork()) reportPreloadError();
+  else if (!screenStands()) reloadOnce(undefined, undefined, () => getNow({ kind: 'getting', failed: true }));
+}
+
 /** The notice, the cover and the full screen of the update. Drawn once, beside the router. */
 export function AutoUpdateLayer() {
-  const now = useSyncExternalStore(
-    (w) => {
-      watchers.add(w);
-      return () => void watchers.delete(w);
-    },
-    () => shown,
-  );
+  const now = useSyncExternalStore(watch, () => shown);
   if (now.kind === 'updating') {
     return (
       <div className="update-cover update-cover-on" role="status">
@@ -700,18 +750,7 @@ export function AutoUpdateLayer() {
       />
     );
   }
+  if (now.kind === 'getting') return <UpdatingScreen state={now.failed ? 'failed' : 'getting'} onTry={() => getNow({ kind: 'getting', failed: true })} />;
   if (now.kind !== 'forced') return null;
-  return (
-    <div className="app-update-screen" role="alertdialog" aria-modal="true" aria-labelledby="app-update-words">
-      <p id="app-update-words" className="app-update-words" role="status">
-        {now.state === 'offline' ? OFFLINE_MESSAGE : 'A new version of the app is ready. Updating…'}
-      </p>
-      {now.state === 'updating' && <p className="app-update-hint">This can take a minute on a phone.</p>}
-      {now.state === 'stuck' && (
-        <button type="button" className="btn btn-primary" onClick={() => getNewApp()}>
-          Load the page again
-        </button>
-      )}
-    </div>
-  );
+  return <UpdatingScreen state={now.state === 'stuck' ? 'failed' : now.state === 'offline' ? 'offline' : 'getting'} onTry={() => getNewApp()} />;
 }

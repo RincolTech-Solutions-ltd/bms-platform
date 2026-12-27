@@ -28,6 +28,10 @@ of decision 7. Decision 2's rule that nothing reloads under a person's hands (#1
 
 **Amended by issue #1541 (25 Dec 2026):** decision 8 below is added: no notice for the build already on the page.
 
+**Amended by issue #1594 (26 Dec 2026, the product owner):** decision 9 below is added: one update screen with a real progress bar in place
+of one line of text on an empty screen. It replaces the words of decision 3's full screen, and changes two things about when a page that
+is getting the new app loads again (decision 9, "What changed in the wait").
+
 ## Context
 
 The owner asked that "someone on an old version always gets forced to refresh and get new updates". Phones stayed on old builds
@@ -97,11 +101,10 @@ commit time as well.
    callback, an app from before this change) is never refused. The API image carries its own commit time (`BMS_GIT_TIME`);
    a minimum later than it is ignored with a warning at start, so a rollback to an older release with the setting left in
    `.env` does not refuse every app the web container now serves. On a 426 the app covers everything with a full screen, "A new
-   version of the app is ready. Updating…", so nothing more is typed or sent, and loads the new app as #543's "Load the page
-   again" does: it waits up to 45 s for the new worker, then reloads. While it waits it asks a waiting worker to take over
-   (`BMS_TAKE_OVER`) at once, and an installing one as soon as it is installed (#1578); a new worker still not in charge after
-   the 45 s gets the button rather than a reload into the same old app, which the server would refuse again. Offline it shows "You are offline. The app will update
-   when you are back online." and updates when the network returns; if it already reloaded within the minute it offers the
+   version of the app is ready. Updating…" (the update screen of decision 9 since #1594), so nothing more is typed or sent, and loads the new app as #543's "Load the page
+   again" does: it waits for the new worker (45 s, longer while files are being saved, decision 9), then reloads. While it waits it asks a waiting worker to take over
+   (`BMS_TAKE_OVER`) at once, and an installing one as soon as it is installed (#1578); a new worker still not in charge at
+   the end of the wait gets the button rather than a reload into the same old app, which the server would refuse again. Offline it says so and updates when the network returns; if it already reloaded within the minute it offers the
    button instead of reloading again.
 4. **#543's guards hold, and now cover unsaved work too (#1031).** Every automatic reload claims the one reload a minute
    (`claimReload`), none runs offline, and nothing unregisters the service worker or deletes stored data: push notices keep
@@ -185,7 +188,7 @@ commit time as well.
      workbox-window stops listening after one worker it did not ask for, so a version after a failed install was never told; the page
      now also compares its build with the one the worker
      says were on this phone before it (`replacedByWorker`), all of them, since a page may sleep through more than one release.
-   - **The change itself** is one cover in the app's own colours with its icon and "Updating the app…". The old page ends on it, the new
+   - **The change itself** is one cover in the app's own colours with its icon and "Updating the app". The old page ends on it, the new
      page starts under it from its first paint (`public/theme-init.js`), and it goes when the screen has its figures, after two seconds
      at most, at the same address and the same place on the page. An ordinary opening never shows it.
    - **A release taken back** is a new version like any other and comes the same way.
@@ -195,6 +198,48 @@ commit time as well.
    (`BMS_WHICH_BUILD`). Of the page's own build it says nothing and loads nothing, and a notice already showing goes. A worker that does not say
    within 1.5 seconds, one from before this change, is a new version as before. Why a second worker of one build came at all, and why an
    update now arrives in seconds, is in ADR-150 decisions 10 to 12. The 90 seconds of decision 7 stay, for a phone that has to fetch file by file.
+
+9. **One update screen, with a share that is counted and never guessed (added by #1594).** Wherever a page stands still for a new version it
+   shows the same screen (`UpdatingScreen`, `frontend/src/app/updating-screen.tsx`): the cover of decision 7 with a bar under it. That is a
+   screen's own file that is gone after a deploy (`screenFileGone` for `vite:preloadError`, the way most people meet it, and `RouteError`), one
+   that never came (`ScreenNotSaved`), the too-old screen of decision 3, and Load the page again on the notice of decision 4, which showed
+   nothing after the tap. The `vite:preloadError` event is no longer prevented: prevented, the import gave nothing and the router showed "This
+   screen could not open." over a download nobody was told of.
+   - **The share** is the files of the new build saved on the phone out of the files it needs. The page reads it each second from the
+     cache the new worker fills, `bms-assets-<build>`, whose first entry is the list of needed files (ADR-150). The worker sends nothing and did not
+     change, so this also works with the worker of a release from before this change, as when a release is taken back.
+   - **Which build:** the page asks the new worker (`BMS_WHICH_BUILD`), so a half saved build of an earlier visit is never counted. A worker
+     that does not say is taken to be of the newest build noted on the phone.
+   - **Files, not bytes.** A file copied from an older build and one kept from a try cut short are in the new cache like any other, so both count.
+     Files arrive in packs, so the share moves in steps. Worked out on the build of 25 Dec (340 files), after each of its seven packs:
+     1, 23, 39, 61, 76, 95 and 100% of the files against 14, 30, 47, 63, 79, 95 and 100% of the bytes. The two tell the same story, except that files
+     say less at the start, and bytes would need a change to the worker, which decides whether a phone can update at all.
+   - **Honest at the ends.** Rounded down, 99% at most until every file and the page are there, then "Opening the new version". It never goes
+     back: should less be saved than was said (an even newer build, also one that begins once everything was saved, or a cleared storage), there is no number until it is past that. With
+     nothing saved yet, no new worker, or a storage that cannot be read, the bar moves without a number.
+   - **Words for each trouble.** Ten seconds with nothing new saved: "Slow internet. Keep the app open, it goes on from here." The browser says there
+     is no network: "No internet. The update goes on when the internet is back." It could not finish: "The app could not finish updating" and one
+     button, Try again, which goes on with what is saved. When the phone is full it says that instead of "Check your internet", and only when it is
+     known: after a failure, with no worker saving, the page tries to keep 1 MB for a moment and the browser refuses it as over its quota. Should the app be closed in that moment, the next start takes the 1 MB away. A page still there 15 seconds after it was asked to load again counts as that.
+   - **Looking never holds the update.** Only the screen looks, with a limit on each look; a look that fails says nothing. `loadFreshApp` waits for no look.
+   - **What changed in the wait,** each because the words above would not be true without it. (a) The 45 s limit starts over as long as the
+     screen saw more files saved during it: a reload at that moment cut off a download that was getting there. While the new worker is still
+     saving it also goes on with nothing new to see, since files land only when a whole pack has come: 3 minutes with no new file and 9 minutes in all
+     at most, enough for three packs together at about 23 kbps and for the whole app at about 18 kbps. A file that never answers has no other limit, so
+     the wait must have one. Then the too-old screen offers Try again and the others load the page again, as before; what is saved stays. (b) With the browser offline and the new worker not in charge, nothing reloads at the end of the wait; the page says it is offline and
+     goes on when the network is back, on the too-old screen without a second claim of the one reload a minute. (c) The too-old screen also
+     looks each ten seconds whether it is still offline, since a server that did not answer for a while brings no online event. (d) The too-old
+     screen never loads the page again while a new worker was found and is not in charge, also when its install failed: the wait can now be
+     longer than the minute between two reloads, so the old app, refused again, would have started over by itself. It offers Try again. When a
+     worker takes over did not change. (e) For the same reason the minute between two reloads starts over at the reload itself, whoever asked for
+     it. A page that comes back with its screen file still missing, because the new worker never took over or the new version lacks the file
+     too, starts nothing by itself: it shows "A new version of the app is ready." and Load the page again.
+   - **One screen at a time.** While the update screen of a missing file stands, the page under it starts nothing when the network drops and returns.
+   - **Heard and reachable.** A screen reader hears "Updating the app" at the start, then each quarter and each change of state. A sheet the
+     browser draws over everything (`showModal`) is closed when the screen comes, or its button could not be tapped. An open `Sheet` stays, and
+     Try again takes the focus from it.
+   - **No flash.** The icon and the title stand where the cover has them, and `loadFreshApp` marks the next page as covered (`coverStays`), so the
+     old page, the reload and the new page look like one.
 
 ## Consequences
 
@@ -212,8 +257,13 @@ commit time as well.
   open": no second overlay system for the app to maintain.
 
 - Opened or come back to after a release, the app is on the new version some seconds later with no tap (#1519).
+- Somebody who has to wait for a new version sees how far it is, and what to do when it does not move (#1594).
 
 **Worse:**
+
+- The update screen covers the whole app, also on a stale screen, where the one line before it left the menu usable (#1594). It was going to
+  load the page again in any case.
+- The share stands still between two packs, for some seconds on a slow link; only the light on the bar moves then (#1594).
 
 - Somebody who opens the app and only reads sees the old version for some seconds, then the cover for about a second (#1519).
 

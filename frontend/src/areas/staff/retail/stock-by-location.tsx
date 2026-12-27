@@ -176,7 +176,7 @@ export function StockByLocationPage() {
     placeholderData: keepPreviousData,
   });
   // The totals are of the whole list, so they wait for it rather than contradict a row just changed (issue #1603).
-  const behind = useListBehind(queryKey, report.isFetching);
+  const behind = useListBehind(queryKey);
   const finding = report.isPlaceholderData || report.isFetching;
   return (
     <Gate screen="stockByLocation" title="Stores and shops">
@@ -198,6 +198,7 @@ export function StockByLocationPage() {
           {report.data && (phone ? <LocationList report={report.data} /> : <LocationTable report={report.data} />)}
         </SearchResults>
         {report.data && canProfit && !behind && <LocationTotals report={report.data} />}
+        {report.data?.totals?.combined_value_minor !== undefined && canProfit && behind && !report.isFetching && <p className="hint" role="status">The totals show once the whole list is read again.</p>}
       </div>
     </Gate>
   );

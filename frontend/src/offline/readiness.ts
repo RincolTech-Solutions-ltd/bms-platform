@@ -5,6 +5,7 @@
 const STATUS_CACHE = 'bms-offline-status';
 const READY_KEY = '/__bms-offline-ready';
 const ACTIVE_KEY = '/__bms-offline-active';
+const BUILDS_KEY = '/__bms-offline-builds';
 
 export interface Readiness {
   ready: boolean;
@@ -23,8 +24,10 @@ export const pageBuild = (): string => document.querySelector('meta[name="bms-bu
 export const WHICH_BUILD_MS = 1_500;
 
 /** The build of the worker in charge of this page, asked of the worker itself; empty when it does not say. */
-export function buildInCharge(): Promise<string> {
-  const worker = typeof navigator === 'undefined' ? null : navigator.serviceWorker?.controller;
+export const buildInCharge = (): Promise<string> => buildOf(typeof navigator === 'undefined' ? null : navigator.serviceWorker?.controller);
+
+/** The build of any worker of this phone, one that is installing too, asked of the worker itself; empty when it does not say. */
+export function buildOf(worker: ServiceWorker | null | undefined): Promise<string> {
   if (!worker?.postMessage || typeof MessageChannel === 'undefined') return Promise.resolve('');
   return new Promise((resolve) => {
     const { port1, port2 } = new MessageChannel();
@@ -68,6 +71,42 @@ export async function offlineReadiness(
   } catch {
     return { ready: false };
   }
+}
+
+/**
+ * The newest build a worker of this phone noted, which it does before it saves the first file (public/offline-sw.js); empty when that is
+ * the build in charge, so nothing new is known. For a new worker that does not say its build itself.
+ */
+export async function newestNoted(store: CacheStorage = caches): Promise<string> {
+  const builds = await json<string[]>(await store.match(BUILDS_KEY, { cacheName: STATUS_CACHE }));
+  const active = await json<{ build?: string }>(await store.match(ACTIVE_KEY, { cacheName: STATUS_CACHE }));
+  const newest = builds?.[builds.length - 1] ?? '';
+  return newest === active?.build ? '' : newest;
+}
+
+/** How much of a build is on this phone: the files saved out of the files it needs, and whether that is all of it, its page included. */
+export interface SavedBuild {
+  build: string;
+  saved: number;
+  needed: number;
+  whole: boolean;
+}
+
+/**
+ * Counts what the phone holds of `build` (issue #1594), from the list the worker writes there first and the files themselves. A file copied
+ * from an older build and one kept from a try that was cut short are there like any other; what the list does not name is not counted. Null
+ * while there is nothing to count. It only reads: a cache that is not there is never made.
+ */
+export async function savedOf(build: string, store: CacheStorage = caches): Promise<SavedBuild | null> {
+  const name = `bms-assets-${build}`;
+  if (!build || !(await store.has(name))) return null;
+  const own = await store.open(name);
+  const files = await json<{ build?: string; shell?: string[]; required?: string[] }>(await own.match('/offline-files.json'));
+  const needed = [...(files?.shell ?? []), ...(files?.required ?? [])].map((path) => `/${path}`);
+  if (files?.build !== build || needed.length === 0) return null;
+  const held = new Set((await own.keys()).map((request) => new URL(request.url).pathname));
+  const saved = needed.filter((path) => held.has(path)).length;
+  return { build, saved, needed: needed.length, whole: saved === needed.length && held.has('/index.html') };
 }
 
 /**

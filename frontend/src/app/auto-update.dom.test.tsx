@@ -71,7 +71,7 @@ describe('the app is too old for the server (426 app_too_old)', () => {
       await api.GET('/api/v1/me');
     });
     expect(sent[0]?.headers.get('Bms-Client-Build')).toBe('sha-old0001; built=20261025120000');
-    expect(screen.getByRole('alertdialog').textContent).toContain('A new version of the app is ready. Updating…');
+    expect(screen.getByRole('alertdialog', { name: 'Updating the app' })).toBeTruthy();
     await act(async () => {
       await new Promise((r) => setTimeout(r, 0));
     });
@@ -86,12 +86,13 @@ describe('the app is too old for the server (426 app_too_old)', () => {
     const load = vi.fn(async () => 'reloaded' as const);
     render(<AutoUpdateLayer />);
     act(() => forceUpdate(load, () => true));
-    expect(screen.getByRole('alertdialog').textContent).toContain('You are offline. The app will update when you are back online.');
+    expect(screen.getByRole('alertdialog').textContent).toContain('No internet. The update goes on when the internet is back.');
     expect(load).not.toHaveBeenCalled();
     setOnline(true);
     act(() => forceUpdate(load, () => true));
     expect(load).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole('alertdialog').textContent).toContain('Updating…');
+    expect(screen.getByRole('alertdialog').textContent).not.toContain('No internet');
+    expect(screen.getByRole('progressbar')).toBeTruthy();
   });
 
   it('after a reload within the minute it offers the button instead of reloading again', async () => {
@@ -100,7 +101,8 @@ describe('the app is too old for the server (426 app_too_old)', () => {
     render(<AutoUpdateLayer />);
     act(() => forceUpdate(load, () => false));
     expect(load).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'Load the page again' })).toBeTruthy();
+    expect(screen.getByRole('alertdialog', { name: 'The app could not finish updating' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
   });
 
   it('a new app still not in charge after the wait offers the button instead of reloading into the old one (#1578)', async () => {
@@ -109,8 +111,8 @@ describe('the app is too old for the server (426 app_too_old)', () => {
     render(<AutoUpdateLayer />);
     await act(async () => forceUpdate(load, () => true));
     expect(load).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole('alertdialog').textContent).toContain('A new version of the app is ready. Updating…');
-    expect(screen.getByRole('button', { name: 'Load the page again' })).toBeTruthy();
+    expect(screen.getByRole('alertdialog', { name: 'The app could not finish updating' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
   });
 });
 
@@ -130,14 +132,14 @@ describe('the notice that a new version is ready, and the three safe moments (#1
     expect(screen.getByText('A new version is ready. It starts when you are not busy.')).toBeTruthy();
   });
 
-  it('the cover "Updating the app…" shows right before it reloads, once a safe moment comes (#1519)', async () => {
+  it('the cover "Updating the app" shows right before it reloads, once a safe moment comes (#1519)', async () => {
     vi.useFakeTimers();
     const { AutoUpdateLayer, updater } = await import('./auto-update');
     render(<AutoUpdateLayer />);
     act(() => (updater.activity(), updater.workerChanged()));
     act(() => updater.trySoon());
     const cover = screen.getByRole('status');
-    expect(cover.textContent).toBe('Updating the app…');
+    expect(cover.textContent).toBe('Updating the app');
     expect(cover.className).toContain('update-cover');
   });
 
@@ -149,7 +151,7 @@ describe('the notice that a new version is ready, and the three safe moments (#1
     render(<AutoUpdateLayer />);
     act(() => (updater.activity(), updater.workerChanged()));
     act(() => screen.getByRole('button', { name: 'Update now' }).click());
-    expect(screen.getByRole('status').textContent).toBe('Updating the app…');
+    expect(screen.getByRole('status').textContent).toBe('Updating the app');
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1_200);
     });
@@ -174,7 +176,7 @@ describe('the notice that a new version is ready, and the three safe moments (#1
     act(() => form?.setDraft({ lines: ['Test Item 01'] }));
     act(() => (updater.activity(), updater.workerChanged()));
     act(() => screen.getByRole('button', { name: 'Update now' }).click());
-    expect(screen.queryByText('Updating the app…')).toBeNull();
+    expect(screen.queryByText('Updating the app')).toBeNull();
     expect(screen.queryByText(NOTICE_WORDS)).toBeNull();
     expect(screen.getByText(NOTICE_BUSY_HINT)).toBeTruthy();
     // The hint is only a flash: the usual words come back on their own, and the button still works once safe.
@@ -186,7 +188,7 @@ describe('the notice that a new version is ready, and the three safe moments (#1
     // shown the moment the claim is taken, well before the reload itself runs).
     act(() => form?.setDraft({ lines: [] }));
     act(() => screen.getByRole('button', { name: 'Update now' }).click());
-    expect(screen.getByText('Updating the app…')).toBeTruthy();
+    expect(screen.getByText('Updating the app')).toBeTruthy();
   });
 
   it('Update now says a neutral word, not the sale hint, when nothing is unsaved but a reload already ran (review of #1031)', async () => {
@@ -327,6 +329,14 @@ describe('the notice that a new version is ready, and the three safe moments (#1
     expect(field.value).toBe('Test Supplier 01');
   });
 
+  it('a try for room that the app was closed in the middle of is cleared at the next start (review of #1594)', async () => {
+    const gone = vi.fn(async () => true);
+    vi.stubGlobal('caches', { delete: gone });
+    const { startAutoUpdate } = await import('./auto-update');
+    running.push(startAutoUpdate());
+    expect(gone.mock.calls).toEqual([['bms-room-probe']]);
+  });
+
   it('startAutoUpdate takes no router any more: a move between screens has no hook left to reload through', async () => {
     const mod = await import('./auto-update');
     expect((mod.startAutoUpdate as (...args: unknown[]) => void).length).toBe(0);
@@ -429,22 +439,22 @@ describe('a save that never ends (second review of #579, revised for #1031)', ()
     expect(updater.writing).toBe(1);
     // The new worker took over while the save hangs: the update waits for it.
     act(() => (updater.activity(), updater.workerChanged()));
-    expect(screen.queryByText('Updating the app…')).toBeNull();
+    expect(screen.queryByText('Updating the app')).toBeNull();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(WRITE_DEADLINE_MS - 1);
     });
     expect(updater.writing).toBe(1);
-    expect(screen.queryByText('Updating the app…')).toBeNull();
+    expect(screen.queryByText('Updating the app')).toBeNull();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1);
     });
     expect(updater.writing).toBe(0);
     // The hang abandoning mid-tap, on a weak network, is exactly the #1031 complaint moved to a fourth trigger: the write
     // force-ending must not itself reload, however long it was held.
-    expect(screen.queryByText('Updating the app…')).toBeNull();
+    expect(screen.queryByText('Updating the app')).toBeNull();
     // Only the next real safe moment, whenever it comes, finds nothing in the way any more and applies it.
     act(() => updater.trySoon());
-    expect(screen.getByText('Updating the app…')).toBeTruthy();
+    expect(screen.getByText('Updating the app')).toBeTruthy();
   });
 });
 
@@ -456,7 +466,87 @@ describe('the update screen never hangs', () => {
       forceUpdate(() => Promise.reject(new Error('no worker')), () => true);
       await Promise.resolve();
     });
-    expect(screen.getByRole('button', { name: 'Load the page again' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+  });
+
+  it('a page that was asked to load again and never went offers the button (#1594)', async () => {
+    vi.useFakeTimers();
+    const { AutoUpdateLayer, forceUpdate } = await import('./auto-update');
+    render(<AutoUpdateLayer />);
+    await act(async () => {
+      forceUpdate(async () => 'reloaded', () => true);
+      await vi.advanceTimersByTimeAsync(14_000);
+    });
+    expect(screen.queryByRole('button')).toBeNull();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(2_000)));
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+  });
+
+  it('too old, two minutes of files and then a failed install: the button, no reload into the old app and no second start (#1594)', async () => {
+    vi.useFakeTimers();
+    let change = () => undefined as void;
+    const next = { state: 'installing', addEventListener: (_: string, fn: () => void) => void (change = fn) };
+    const update = vi.fn(async () => undefined);
+    Object.defineProperty(window.navigator, 'serviceWorker', { configurable: true, value: { getRegistrations: async () => [{ update, installing: next }], addEventListener: vi.fn() } });
+    let saved = 0;
+    vi.doMock('./update-progress', async (real) => ({ ...(await real<object>()), savedSoFar: () => saved }));
+    const { AutoUpdateLayer, forceUpdate } = await import('./auto-update');
+    const reload = vi.fn();
+    Object.defineProperty(window, 'location', { value: { ...window.location, reload }, configurable: true });
+    render(<AutoUpdateLayer />);
+    act(() => forceUpdate());
+    for (let i = 0; i < 12; i++) {
+      saved += 1;
+      await act(async () => void (await vi.advanceTimersByTimeAsync(10_000)));
+    }
+    expect(screen.getByRole('alertdialog', { name: 'Updating the app' })).toBeTruthy();
+    next.state = 'redundant';
+    await act(async () => {
+      change();
+      await vi.advanceTimersByTimeAsync(120_000);
+    });
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    expect(reload).not.toHaveBeenCalled();
+    expect(update).toHaveBeenCalledTimes(1);
+    vi.doUnmock('./update-progress');
+    Reflect.deleteProperty(window.navigator, 'serviceWorker');
+  });
+
+  it('the network goes in the middle: the too-old screen says so, and goes on by itself, inside the same minute (#1594)', async () => {
+    const mod = await import('./auto-update');
+    const reload = vi.fn();
+    Object.defineProperty(window, 'location', { value: { ...window.location, reload }, configurable: true });
+    render(<mod.AutoUpdateLayer />);
+    running.push(mod.startAutoUpdate());
+    await act(async () => mod.forceUpdate(async () => { setOnline(false); return 'offline'; }));
+    expect(screen.getByRole('alertdialog').textContent).toContain('No internet. The update goes on when the internet is back.');
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(reload).not.toHaveBeenCalled();
+    setOnline(true);
+    await act(async () => {
+      window.dispatchEvent(new Event('online'));
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('alertdialog', { name: 'Updating the app' })).toBeTruthy();
+  });
+
+  it('too old while the server did not answer: it goes on when the server does, though the browser tells of nothing (#1594)', async () => {
+    vi.useFakeTimers();
+    let answers = false;
+    vi.doMock('../offline/connectivity', async (real) => ({ ...(await real<object>()), appKnownOffline: () => !answers }));
+    const mod = await import('./auto-update');
+    const reload = vi.fn();
+    Object.defineProperty(window, 'location', { value: { ...window.location, reload }, configurable: true });
+    render(<mod.AutoUpdateLayer />);
+    running.push(mod.startAutoUpdate());
+    act(() => mod.forceUpdate());
+    await act(async () => void (await vi.advanceTimersByTimeAsync(30_000)));
+    expect(reload).not.toHaveBeenCalled();
+    answers = true;
+    await act(async () => void (await vi.advanceTimersByTimeAsync(11_000)));
+    expect(reload).toHaveBeenCalledTimes(1);
+    vi.doUnmock('../offline/connectivity');
   });
 });
 
@@ -536,35 +626,175 @@ describe('a screen file could not load, with something unsaved (#1031)', () => {
   });
 
   it('its button still goes through the one-reload-a-minute claim (#543)', async () => {
+    vi.useFakeTimers();
     const { AutoUpdateLayer, reportPreloadError } = await import('./auto-update');
+    const { LEAVE_MS } = await import('./stale-app');
     const reload = vi.fn();
     Object.defineProperty(window, 'location', { value: { ...window.location, reload }, configurable: true });
     render(<AutoUpdateLayer />);
     act(() => reportPreloadError());
     await act(async () => {
       screen.getByRole('button', { name: 'Load the page again' }).click();
-      await new Promise((r) => setTimeout(r, 0));
+      await vi.advanceTimersByTimeAsync(0);
     });
     expect(reload).toHaveBeenCalledTimes(1);
+    // The update screen stands until the page goes (#1594); here it never does, so the notice is back after a while.
+    expect(screen.getByRole('alertdialog', { name: 'Updating the app' })).toBeTruthy();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(LEAVE_MS)));
     // Claimed a moment ago: a second tap inside the minute does nothing more.
     await act(async () => {
       screen.getByRole('button', { name: 'Load the page again' }).click();
-      await new Promise((r) => setTimeout(r, 0));
+      await vi.advanceTimersByTimeAsync(0);
     });
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
-  it('main.tsx reloads at once with nothing unsaved, but reports it instead with something unsaved', () => {
-    // main.tsx has no test of its own (it runs registerSW on import); this reads its wiring as "the plugin leaves the reload
-    // to the app" above already does for onNeedReload. import.meta.url does not resolve to a real file under the jsdom
-    // environment's Vite transform, so this reads relative to the package root like SuccessScreen.dom.test.tsx does.
-    const source = readFileSync(join(process.cwd(), 'src/main.tsx'), 'utf8');
-    expect(source).toMatch(/if \(hasUnsavedWork\(\)\) \{[\s\S]*?reportPreloadError\(\)/);
-    expect(source).toMatch(/if \(reloadOnce\(\)\) event\.preventDefault\(\)/);
-    // The unsaved branch must never prevent the default (review verdict on #1031): doing so resolves the broken import to
-    // undefined instead of rejecting it, which RouteError could then no longer recognise as a stale screen.
-    const unsavedBranch = source.match(/if \(hasUnsavedWork\(\)\) \{([\s\S]*?)\}/)?.[1] ?? '';
-    expect(unsavedBranch).not.toMatch(/preventDefault/);
+  // main.tsx has no test of its own (it runs registerSW on import), so its wiring is read. The rest is the real path (review of #1594): Vite
+  // sends its event and rethrows unless it was prevented (handlePreloadError in its preload helper), the router's import then takes Route from
+  // the file, and what that throws is what RouteError gets.
+  const openMissing = async () => {
+    expect(readFileSync(join(process.cwd(), 'src/main.tsx'), 'utf8')).toContain("window.addEventListener('vite:preloadError', screenFileGone);");
+    const { AutoUpdateLayer, screenFileGone } = await import('./auto-update');
+    const { RouteError, screenFile } = await import('./stale-app');
+    window.addEventListener('vite:preloadError', screenFileGone);
+    running.push(() => window.removeEventListener('vite:preloadError', screenFileGone));
+    const file = Promise.reject(new Error('Failed to fetch dynamically imported module: /assets/sales-1.js')).catch((e: unknown) => {
+      const event = new Event('vite:preloadError', { cancelable: true });
+      window.dispatchEvent(event);
+      if (!event.defaultPrevented) throw e;
+    });
+    render(<AutoUpdateLayer />);
+    await act(async () => {
+      const error = await screenFile(file as Promise<unknown>).then((m) => (m as { Route: unknown }).Route).catch((e: unknown) => e);
+      render(<RouteError {...({ error } as unknown as Parameters<typeof RouteError>[0])} />);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+  };
+  const installingPhone = () =>
+    Object.defineProperty(window.navigator, 'serviceWorker', {
+      configurable: true,
+      value: { getRegistrations: async () => [{ update: async () => undefined, installing: { state: 'installing', addEventListener: () => undefined } }], addEventListener: () => undefined },
+    });
+
+  it('a missing screen file with nothing unsaved: the update screen stands while the new app is saved, and ends on Try again (#1594)', async () => {
+    vi.useFakeTimers();
+    installingPhone();
+    const reload = vi.fn();
+    Object.defineProperty(window, 'location', { value: { ...window.location, reload }, configurable: true });
+    await openMissing();
+    expect(screen.getAllByRole('progressbar')).toHaveLength(1);
+    expect(screen.queryByText('This screen could not open.')).toBeNull();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(30_000)));
+    expect(screen.getAllByRole('progressbar')).toHaveLength(1);
+    expect(reload).not.toHaveBeenCalled();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(15 * 60_000)));
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    Reflect.deleteProperty(window.navigator, 'serviceWorker');
+  });
+
+  // Review of #1594: the claim of one reload a minute ran out during the wait, so the old app that came back started over by itself for ever.
+  it.each([
+    ['never ends', 0, ''],
+    ['fails after 90 s', 90_000, 'redundant'],
+    ['takes over after 90 s, and the file is gone from the new version too', 90_000, 'activated'],
+  ])('an install that %s: one reload by itself, and the page that comes back has the button and stays (#1594)', async (_, after, end) => {
+    vi.useFakeTimers();
+    const reload = vi.fn();
+    Object.defineProperty(window, 'location', { value: { ...window.location, reload }, configurable: true });
+    /** The page opens afresh, in the same tab, and its screen file is missing again. */
+    const openPage = async () => {
+      running.splice(0).forEach((stop) => stop());
+      cleanup();
+      vi.resetModules();
+      let change = () => undefined as void;
+      let took = () => undefined as void;
+      const next = { state: 'installing', postMessage: () => undefined, addEventListener: (__: string, fn: () => void) => void (change = fn) };
+      const sw = {
+        getRegistrations: async () => [{ update: async () => undefined, installing: next }],
+        addEventListener: (type: string, fn: () => void) => void (type === 'controllerchange' && (took = fn)),
+      };
+      Object.defineProperty(window.navigator, 'serviceWorker', { configurable: true, value: sw });
+      if (after) {
+        const timer = setTimeout(() => {
+          next.state = end;
+          if (end === 'activated') took();
+          else change();
+        }, after);
+        running.push(() => clearTimeout(timer));
+      }
+      await openMissing();
+    };
+    /** Until the page is loaded again, or ten minutes: longer than any wait. */
+    const untilReload = async () => {
+      const before = reload.mock.calls.length;
+      for (let s = 0; s < 600 && reload.mock.calls.length === before; s += 5) await act(async () => void (await vi.advanceTimersByTimeAsync(5_000)));
+      return reload.mock.calls.length - before;
+    };
+    await openPage();
+    const began = Date.now();
+    expect(await untilReload()).toBe(1);
+    expect(Date.now() - began).toBeGreaterThan(60_000);
+
+    await openPage();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Load the page again' })).toBeTruthy();
+    expect(await untilReload()).toBe(0);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+
+    // A tap is the person's own, and gives one reload too: the page after it has the button again.
+    fireEvent.click(screen.getByRole('button', { name: 'Load the page again' }));
+    expect(await untilReload()).toBe(1);
+    await openPage();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Load the page again' })).toBeTruthy();
+    Reflect.deleteProperty(window.navigator, 'serviceWorker');
+  });
+
+  it('a missing screen file, and the network drops for two seconds: still one update screen, not two (review of #1594)', async () => {
+    vi.useFakeTimers();
+    installingPhone();
+    await openMissing();
+    for (const online of [false, true]) {
+      setOnline(online);
+      await act(async () => {
+        window.dispatchEvent(new Event(online ? 'online' : 'offline'));
+        await vi.advanceTimersByTimeAsync(2_000);
+      });
+      expect(screen.getAllByRole('alertdialog')).toHaveLength(1);
+    }
+    expect(screen.getAllByRole('progressbar')).toHaveLength(1);
+    Reflect.deleteProperty(window.navigator, 'serviceWorker');
+  });
+
+  it('a missing screen file, and the network goes meanwhile: the page says so and goes on when it is back (#1594)', async () => {
+    vi.useFakeTimers();
+    installingPhone();
+    await openMissing();
+    setOnline(false);
+    await act(async () => {
+      window.dispatchEvent(new Event('offline'));
+      await vi.advanceTimersByTimeAsync(15 * 60_000);
+    });
+    expect(screen.queryByRole('progressbar')).toBeNull();
+    expect(screen.getByText('You are offline. The app will update when you are back online.')).toBeTruthy();
+    setOnline(true);
+    await act(async () => {
+      window.dispatchEvent(new Event('online'));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(screen.getByRole('progressbar')).toBeTruthy();
+    Reflect.deleteProperty(window.navigator, 'serviceWorker');
+  });
+
+  it('a missing screen file with something unsaved: only the notice, and nothing loads (#1031)', async () => {
+    vi.useFakeTimers();
+    const { setUnsavedWork } = await import('./unsaved-work');
+    setUnsavedWork('test-missing', true);
+    await openMissing();
+    expect(screen.getAllByText('This screen could not open.')).toHaveLength(1);
+    expect(screen.queryByRole('progressbar')).toBeNull();
+    setUnsavedWork('test-missing', false);
   });
 
   it("RouteError never auto-reloads a stale screen while something is unsaved: it defers to the one shared notice, never a second screen of its own (rule 32)", async () => {
@@ -581,7 +811,7 @@ describe('a screen file could not load, with something unsaved (#1031)', () => {
         </>,
       );
       expect(screen.getByText('This screen could not open.')).toBeTruthy();
-      expect(screen.queryByText('Getting the new version of the app… This can take a minute on a phone.')).toBeNull();
+      expect(screen.queryByText('Updating the app')).toBeNull();
       expect(screen.getByRole('button', { name: 'Load the page again' })).toBeTruthy();
       expect(screen.getAllByText('This screen could not open.')).toHaveLength(1);
       // RouteError itself renders nothing: the only notice on screen is AutoUpdateLayer's.
@@ -599,8 +829,26 @@ describe('a screen file could not load, with something unsaved (#1031)', () => {
       render(<RouteError {...({ error: new Error('Importing a module script failed.') } as unknown as Parameters<typeof RouteError>[0])} />);
       await new Promise((r) => setTimeout(r, 0));
     });
-    expect(screen.getByText('Getting the new version of the app… This can take a minute on a phone.')).toBeTruthy();
+    expect(screen.getByRole('alertdialog', { name: 'Updating the app' })).toBeTruthy();
     expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('a screen file that never came shows the same update screen on a tap, and by itself once the server answers (#1594)', async () => {
+    const { ScreenNotSaved } = await import('./stale-app');
+    const reload = vi.fn();
+    Object.defineProperty(window, 'location', { value: { ...window.location, reload }, configurable: true });
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}')));
+    for (const begin of [() => screen.getByRole('button', { name: 'Load the page again' }).click(), () => window.dispatchEvent(new Event('online'))]) {
+      render(<ScreenNotSaved />);
+      await act(async () => {
+        begin();
+        await new Promise((r) => setTimeout(r, 20));
+      });
+      expect(screen.getByRole('alertdialog', { name: 'Updating the app' })).toBeTruthy();
+      expect(screen.queryByRole('button')).toBeNull();
+      cleanup();
+    }
+    expect(reload).toHaveBeenCalledTimes(2);
   });
 
   // JUSTIFICATION-A3: review of #1031 found a real gap (the offline-then-online listener was never gated on unsaved work,
@@ -665,7 +913,7 @@ describe('opened or come back to, with a service worker (#1519)', () => {
     const mod = await start();
     await pass(30_000);
     act(() => mod.updater.workerChanged());
-    expect(screen.getByText('Updating the app…')).toBeTruthy();
+    expect(screen.getByText('Updating the app')).toBeTruthy();
     expect(screen.queryByText(mod.NOTICE_WORDS)).toBeNull();
     await pass(mod.COVER_LEAD_MS);
     expect(reload).toHaveBeenCalledTimes(1);
@@ -788,7 +1036,7 @@ describe('opened or come back to, with a service worker (#1519)', () => {
     expect(reload).toHaveBeenCalledTimes(2);
     // That one is lost too: the cover goes by itself, the reload with it, and the app is usable.
     await pass(mod.COVER_MAX_MS + 300);
-    expect(screen.queryByText('Updating the app…')).toBeNull();
+    expect(screen.queryByText('Updating the app')).toBeNull();
     expect(screen.getByText(mod.NOTICE_WORDS)).toBeTruthy();
     expect(window.stop).toHaveBeenCalled();
     expect(sessionStorage.getItem('bms.updateCover')).toBeNull();
@@ -796,7 +1044,7 @@ describe('opened or come back to, with a service worker (#1519)', () => {
     see('hidden');
     see('visible');
     await pass(mod.COVER_MAX_MS + 1_000);
-    expect(screen.queryByText('Updating the app…')).toBeNull();
+    expect(screen.queryByText('Updating the app')).toBeNull();
   });
 
   it('back from a lost reload with something unsaved: the cover goes at once and nothing is asked for', async () => {
@@ -810,7 +1058,7 @@ describe('opened or come back to, with a service worker (#1519)', () => {
     act(() => setUnsavedWork('late', true));
     see('visible');
     expect(reload).toHaveBeenCalledTimes(1);
-    expect(screen.queryByText('Updating the app…')).toBeNull();
+    expect(screen.queryByText('Updating the app')).toBeNull();
   });
 
   it('the cover has a limit of its own, whoever comes back or not, and a page that sleeps does not use it up', async () => {
@@ -820,10 +1068,10 @@ describe('opened or come back to, with a service worker (#1519)', () => {
     expect(reload).toHaveBeenCalledTimes(1);
     Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
     await pass(60_000);
-    expect(screen.getByText('Updating the app…')).toBeTruthy();
+    expect(screen.getByText('Updating the app')).toBeTruthy();
     Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
     await pass(mod.COVER_MAX_MS);
-    expect(screen.queryByText('Updating the app…')).toBeNull();
+    expect(screen.queryByText('Updating the app')).toBeNull();
   });
 
   it.each(['return', 'leave', 'idle'])('Feedback half filled, then a %s: never reloaded away, though the focus is on a radio button', async (moment) => {
@@ -931,9 +1179,9 @@ describe('opened or come back to, with a service worker (#1519)', () => {
     act(() => mod.updater.workerChanged(true));
     await pass(mod.COVER_LEAD_MS + mod.COVER_MAX_MS + 1_000);
     expect(reload).toHaveBeenCalledTimes(1);
-    expect(screen.getByText('Updating the app…')).toBeTruthy();
+    expect(screen.getByText('Updating the app')).toBeTruthy();
     await pass(mod.COVER_NETWORK_MAX_MS);
-    expect(screen.queryByText('Updating the app…')).toBeNull();
+    expect(screen.queryByText('Updating the app')).toBeNull();
     expect(screen.getByText(mod.NOTICE_WORDS)).toBeTruthy();
   });
 

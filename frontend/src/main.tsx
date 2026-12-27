@@ -3,15 +3,13 @@ import { RouterProvider } from '@tanstack/react-router';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
-import { AutoUpdateLayer, reportPreloadError, setWorkerRegistration, startAutoUpdate, workerTookOver } from './app/auto-update';
+import { AutoUpdateLayer, screenFileGone, setWorkerRegistration, startAutoUpdate, workerTookOver } from './app/auto-update';
 import { startWithoutWorker } from './app/without-worker';
 import { router } from './app/router';
 import { DoneToast, doneToasts } from './areas/staff/retail/toast';
 import { refusedForReason } from './areas/staff/retail/change-reasons';
 import { isLeaving } from './app/ui/still-here';
 import { followPages, pageSaved } from './app/page-work';
-import { reloadOnce } from './app/stale-app';
-import { hasUnsavedWork } from './app/unsaved-work';
 import { startOfflineSaving } from './offline/ready';
 import { keepEveningLink } from './auth/evening-link';
 import { onPersonLeft, refreshing } from './auth/session';
@@ -63,18 +61,8 @@ startOfflineSaving();
 // Loaded again for a new version: the cover stays until this screen has its figures (#1519).
 liftCover(() => router.state.status === 'idle' && queryClient.isFetching() === 0);
 
-// Vite reports a screen file it could not preload (a deploy replaced it). With nothing unsaved, load the new app once, as
-// before. With a cart or a form in progress, never reload by itself (#1031): show the plain notice instead, and leave the
-// error itself alone, since preventing it here would resolve the broken import to undefined instead of rejecting it, which
-// the router's own RouteError (stale-app.tsx) could no longer recognise as a stale screen. RouteError calls reportPreloadError
-// itself when that happens during an open screen, so the notice shows either way.
-window.addEventListener('vite:preloadError', (event) => {
-  if (hasUnsavedWork()) {
-    reportPreloadError();
-    return;
-  }
-  if (reloadOnce()) event.preventDefault();
-});
+// Vite reports a screen file it could not preload (a deploy replaced it): the new app is loaded, or said to be needed (auto-update.tsx).
+window.addEventListener('vite:preloadError', screenFileGone);
 
 // An evening message's link (issue #1307, ADR-204): its token is kept for this tab and taken out of the address.
 keepEveningLink();

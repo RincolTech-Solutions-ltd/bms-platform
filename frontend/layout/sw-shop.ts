@@ -88,6 +88,8 @@ export interface Shop {
   oldPage: boolean;
   /** Refreshes sent with a cookie that was already used: a real server ends the session on one (ADR-014). */
   reused: number;
+  /** How many API answers from now on refuse the app as too old (426, ADR-088 decision 3); one is enough for its update screen. */
+  tooOld: number;
   /** The link: how long each answer takes to start, and how fast all of them together come (their gzipped size). Null is no limit. */
   link: { ms: number; kbps: number } | null;
 }
@@ -101,7 +103,7 @@ export async function openShop(dropOnce: (path: string) => boolean = () => false
   const served: string[] = [];
   const dropped = new Set<string>();
   let session = 0;
-  const shop: Pick<Shop, 'hang' | 'slow' | 'nextWorker' | 'root' | 'other' | 'oldPage' | 'reused' | 'link'> = { hang: (_path: string) => false, slow: (_path: string) => 0, nextWorker: '', root: DIST, other: (_path: string) => false, oldPage: false, reused: 0, link: null };
+  const shop: Pick<Shop, 'hang' | 'slow' | 'nextWorker' | 'root' | 'other' | 'oldPage' | 'reused' | 'tooOld' | 'link'> = { hang: (_path: string) => false, slow: (_path: string) => 0, nextWorker: '', root: DIST, other: (_path: string) => false, oldPage: false, reused: 0, tooOld: 0, link: null };
   // One link for the whole phone: answers wait their turn for its speed, as page, worker and install do on a real one. Done here and
   // not in the browser, whose own throttling leaves the service worker's requests out.
   let free = 0;
@@ -137,6 +139,11 @@ export async function openShop(dropOnce: (path: string) => boolean = () => false
     }
     if (path === '/app-config.json') {
       send(res, 200, 'application/json', 'no-cache', JSON.stringify({ tenantHostPattern: '{slug}.localhost', platformHost: 'localhost' }));
+      return;
+    }
+    if (path === '/api/v1/me' && shop.tooOld > 0) {
+      shop.tooOld -= 1;
+      send(res, 426, 'application/problem+json', 'no-store', JSON.stringify({ code: 'app_too_old', detail: 'A new version of the app is ready.' }));
       return;
     }
     if (path === '/api/v1/auth/refresh') {

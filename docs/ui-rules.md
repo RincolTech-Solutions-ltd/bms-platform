@@ -318,8 +318,11 @@ back to what opened it.
     `AutoUpdateLayer` (`frontend/src/app/auto-update.tsx`) and never duplicated by a screen of its own. "A new version is
     ready. It starts when you are not busy." shows the moment a new version is ready and stays until it applies, with its one
     button, Update now. Opened or come back to with nothing touched since, the app takes a new version by itself, with no notice
-    (issue #1519). The change is always the one cover (`.update-cover`: the page colour, the app's icon, "Updating the app…"), over
-    the old page and the new one alike, so nothing flashes or jumps; over the old page it never stands longer than 5 seconds. Anything
+    (issue #1519). The change is always the one cover (`.update-cover`: the page colour, the app's icon, "Updating the app"), over
+    the old page and the new one alike, so nothing flashes or jumps; over the old page it never stands longer than 5 seconds. Where the
+    person has to wait for the new version it is `UpdatingScreen` (issue #1594), the same cover with a bar and the share in words, and no
+    screen writes a waiting line of its own: the share is counted from what is saved, never guessed, never goes back and never says 100%;
+    not known, the bar moves without a number; each trouble has its plain words (a full phone is told to free space, never to check its internet), and only a failure has a button, Try again. Anything
     typed, chosen or attached on the page and not saved or left (`page-work.ts`) leaves only the notice and Update now, whether or not
     the form registered it. Otherwise the update never applies at a move between screens, only when the tab is hidden or shown again,
     when 3 minutes pass with no touch, key or scroll and nothing is unsaved, typed or on its way to the server, or when Update
@@ -575,7 +578,8 @@ back to what opened it.
     and a list that moves to it adds the same measures. A list with nothing to filter has no chips row. A list that is not a tab of its
     own keeps the back arrow, before the menu. A row carries no button: a tap opens the record, or its sheet, where every action is, and
     adding is the main button in the bar at the bottom (rule 6), which opens the form used most (Items: Quick add). A record is a line of who, a word, a day and an amount (`RecordLines`), always two lines: a long name is cut before the number; help and the pages beside a list come after its
-    rows. A list this phone never loaded says so offline.
+    rows. A list this phone never loaded says so offline. Items shows the phone's own copy instead (ADR-067 decision 15): with no internet, after 3
+    seconds with no answer, or when the read failed, under one line that says why and from when, and the server's answer never moves the rows.
     Export is in the top bar, beside the account. How a list is shown (item by item, by category, by shop) is one labelled menu at the end of
     the chips (`PickMenu`): one tap chooses and closes, with nothing to order, take out or finish; a report's Group by does the same on
     a phone (`GroupPick`), with More choices as its last line for the full order. Filter shows a number only from two filters. Groups with two amounts are one line a row (`stock-worth.tsx`):
@@ -790,7 +794,7 @@ back to what opened it.
     (`useStockLevels`), never a sum or a comparison made in the browser, and the chips count the same two lists they show. A report with
     several parts has `CountChips` that show one part, All first; the page keeps the part when the days change.
     After a save the row of the item takes its new number before the list is read whole (ADR-240). Until it is here the word under the old one
-    is Reading again, and `ReadingRest` says in one line that the rest is being read. A new list of items gets its scope in `scopeOfKey`
+    is Reading again, and `ReadingRest` says in one line that the rest is being read. A total over a whole list is not shown while `useListBehind` says it is behind. A new list of items gets its scope in `scopeOfKey`
     (`offline/item-figures.ts`), and a write of stock goes through the API client, never a bare `fetch`.
 
 ## Today first (issue #1511)

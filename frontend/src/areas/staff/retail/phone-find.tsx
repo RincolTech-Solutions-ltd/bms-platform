@@ -17,8 +17,9 @@ import { chipsOf, knownChip, looksLikeBarcode, noItemCase, noItemText, readChip,
  * The page's chosen chip, remembered per page. `ready` is false while a remembered chip waits for the categories, so the list
  * never asks with a category that has gone; one that has gone reads as All and is forgotten. `visit` (issue #798, a category
  * link) chooses a chip for this visit only: the remembered chip changes only when the person taps one, so it is left as it was.
+ * With `whole` false the categories are only those the phone's copy has items of: one missing there is not gone, so it stays remembered.
  */
-export function useChosenChip(page: FindPage, categories: Category[] | undefined, failed = false): [string, (id: string) => void, boolean, (id: string) => void] {
+export function useChosenChip(page: FindPage, categories: Category[] | undefined, failed = false, whole = true): [string, (id: string) => void, boolean, (id: string) => void] {
   const [id, setId] = useState(() => readChip(page));
   // True while the chip on screen came from a link, not from a tap: nothing about it is written.
   const visiting = useRef(false);
@@ -33,8 +34,8 @@ export function useChosenChip(page: FindPage, categories: Category[] | undefined
   }, []);
   const known = knownChip(id, categories);
   useEffect(() => {
-    if (categories && id && !known && !visiting.current) writeChip(page, '');
-  }, [categories, id, known, page]);
+    if (whole && categories && id && !known && !visiting.current) writeChip(page, '');
+  }, [categories, id, known, page, whole]);
   // Categories that cannot load (offline, a server error) never hold the list back: it shows All (review of #703).
   if (failed && categories === undefined) return ['', choose, true, visit];
   return [known, choose, id === '' || categories !== undefined, visit];
@@ -86,7 +87,7 @@ export function FindBar({ children, tour }: { children: ReactNode; tour?: string
 }
 
 /** One row of chips, All first, each category with its item count; the chosen one is pressed and scrolled into the row's view. */
-export function CategoryChips({ categories, value, onChange }: { categories: Category[]; value: string; onChange: (id: string) => void }) {
+export function CategoryChips({ categories, value, onChange, counts = true }: { categories: Category[]; value: string; onChange: (id: string) => void; /** False where how many each holds is not known. */ counts?: boolean }) {
   const row = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let live = true;
@@ -106,7 +107,7 @@ export function CategoryChips({ categories, value, onChange }: { categories: Cat
   }, [value, categories.length]);
   return (
     <div className="find-chips" ref={row} role="group" aria-label="Categories">
-      {chipsOf(categories, value).map((c) => (
+      {chipsOf(categories, value, counts).map((c) => (
         <button key={c.id || 'all'} type="button" className="find-chip" aria-pressed={c.id === value} onClick={() => onChange(c.id)}>
           {c.name}{c.count !== undefined && <> <span className="find-chip-count num">{c.count}</span></>}
         </button>
@@ -120,7 +121,7 @@ export function CategoryChips({ categories, value, onChange }: { categories: Cat
  * Search all categories, which clears the chip and the filters, shows inactive items too and searches again, whatever was typed;
  * digits are a code or a barcode and never offer Add it; only a name that nothing narrowed offers Add it.
  */
-export function NoItem({ term, onClear, category, onSearchAll, filtered = false }: {
+export function NoItem({ term, onClear, category, onSearchAll, filtered = false, onPhone = false }: {
   term: string;
   onClear: () => void;
   /** The name of the chosen chip's category, when one is chosen. */
@@ -129,12 +130,14 @@ export function NoItem({ term, onClear, category, onSearchAll, filtered = false 
   onSearchAll?: () => void;
   /** Another filter narrowed the search: a level, negative only, inactive items only. */
   filtered?: boolean;
+  /** Only the phone's own list was searched, so nothing is said of the server's (issue #1597). */
+  onPhone?: boolean;
 }) {
   const why = noItemCase(term, category, filtered);
   const name = term.trim();
   return (
     <div className="empty-state find-none">
-      <p>{noItemText(term, why)}</p>
+      <p>{onPhone ? `${noItemText(term, why).slice(0, -1)} on this phone.` : noItemText(term, why)}</p>
       <p className="cluster">
         {(why.kind === 'category' || why.kind === 'filtered') && onSearchAll && <button type="button" className="rt-primary" onClick={onSearchAll}>Search all categories</button>}
         {why.kind === 'add' && <ScreenLink screen="quickAdd" to="/staff/retail/quick-add" search={{ name }} label={`Add ${name}`} action>Add it</ScreenLink>}
@@ -176,7 +179,9 @@ export function ItemLines({ items, columns: { stock, price }, levels, onOpen }: 
                       ? <><span className="list-row-amount"><RowQty qty={line.qty} unit={line.unit} /></span>{' '}<StockTag word={stockWord(line, levels)} /></>
                       : <span className="list-row-tag">Not known yet</span>}
                   </span>
-                ) : price && <span className="list-row-amount"><Price minor={p.sell_minor} /></span>}
+                ) : price && (levels.again?.has(line.id)
+                  ? <span className="list-row-end"><span className="list-row-amount"><Price minor={p.sell_minor} /></span>{' '}<StockTag word={stockWord(line, levels)} /></span>
+                  : <span className="list-row-amount"><Price minor={p.sell_minor} /></span>)}
                 <RowChevron />
               </button>
             </li>

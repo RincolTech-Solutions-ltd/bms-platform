@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, QueryObserver, onlineManager } from '@tanstack/react-query';
 import { act, cleanup, configure, render, renderHook, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -25,17 +25,22 @@ const server = vi.hoisted(() => {
 vi.mock('@tanstack/react-router', async (original) => ({
   ...(await original<typeof import('@tanstack/react-router')>()),
   useNavigate: () => vi.fn(),
+  useRouterState: () => ({ location: { pathname: '/staff/retail' } }),
   Link: ({ children }: { children: ReactNode }) => <a href="#top">{children}</a>,
 }));
 
 import { api, type Me } from '../api/client';
 import { retail, type StockRow } from '../api/retail';
 import { mockMe } from '../api/retail-mock';
-import { SMALL_FIRST_MS } from '../api/saved-items';
+import { SMALL_FIRST_MS, onItemsSaved } from '../api/saved-items';
 import { StaffContext } from '../areas/staff/context';
+import { ProductCard, ProductsPage } from '../areas/staff/retail/catalogue-products';
+import { ItemLines } from '../areas/staff/retail/phone-find';
+import { SLOW_AFTER_MS } from '../areas/staff/retail/phone-items';
 import { StockPage } from '../areas/staff/retail/stock';
-import { MOST_ITEMS, followItemFigures, figuresOf, stockScope } from './item-figures';
-import { browserServices, useOfflineSupport, type OfflineServices } from './offline-context';
+import { StockByLocationPage } from '../areas/staff/retail/stock-by-location';
+import { MOST_ITEMS, MOST_READS, followItemFigures, figuresOf, itemsScope, stockScope } from './item-figures';
+import { COPY_TRIES, OfflineProvider, browserServices, useOfflineSupport, type OfflineServices } from './offline-context';
 import type { OutboxItem } from './outbox';
 import { isSavedCopy, keepReads, restore } from './read-cache';
 import { memoryStore } from './store';
@@ -54,6 +59,7 @@ let shelf: Record<string, { qty: number; sell: number }>;
 let whole: { path: string; let: () => void; signal: AbortSignal }[];
 let hold: boolean;
 let smallFails: boolean;
+let wholeFails: boolean;
 let smallWaits: Promise<void> | undefined;
 let asked: string[];
 /** What a write answers; it has already changed the shelf. */
@@ -70,6 +76,7 @@ beforeEach(() => {
   whole = [];
   hold = false;
   smallFails = false;
+  wholeFails = false;
   smallWaits = undefined;
   asked = [];
   write = async () => json({});
@@ -84,7 +91,12 @@ beforeEach(() => {
     const items = Object.keys(shelf).filter((i) => code(i).includes(query));
     const list = path === '/stock' ? { items: level ? [] : items.map((i) => ({ product_id: i, ...line(i) })) }
       : path === '/stock/all-branches' ? { branches: [{ id: shop, name: 'Test Shop' }, { id: id(501), name: 'Test Store' }], items: items.map((i) => { const { qty, ...rest } = line(i); return { product_id: i, ...rest, total_qty: qty, balances: [{ branch_id: id(501), qty: '0.000' }, { branch_id: shop, qty }] }; }) }
-        : path === '/products' ? { items: items.map((i) => ({ id: i, ...line(i) })) } : undefined;
+        : path === '/products' ? { items: items.map((i) => ({ id: i, ...line(i) })) }
+          : path === '/reports/stock-by-location' ? {
+            branches: [{ id: shop, name: 'Test Shop', role: 'shop' }],
+            items: items.map((i) => { const { qty, ...rest } = line(i); return { product_id: i, ...rest, combined_qty: qty, combined_value_minor: Number(qty) * 800, balances: [{ branch_id: shop, qty }] }; }),
+            totals: { by_role: [], combined_value_minor: items.reduce((sum, i) => sum + (shelf[i]?.qty ?? 0) * 800, 0) },
+          } : undefined;
     if (!list) return json({ items: [] });
     asked.push(`${path}${query ? `?${query}` : ''}${level ? ` ${level}` : ''}`);
     // The answer is what the shelf held when it was asked, however late it comes.
@@ -94,6 +106,7 @@ beforeEach(() => {
       return smallFails ? json({ detail: 'Test failure' }, 500) : answer;
     }
     if (hold) await new Promise<void>((done) => whole.push({ path, let: done, signal: request.signal }));
+    if (wholeFails) return json({ detail: 'Test failure' }, 500);
     return answer;
   };
 });
@@ -108,6 +121,7 @@ afterEach(() => {
   cleanup();
   stop?.();
   client.clear();
+  onlineManager.setOnline(true);
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -302,6 +316,56 @@ describe('an item just changed, on the lists already on the phone', () => {
     off();
   });
 
+  it('keeps its mark to be read again when the screen is left while the whole list is on its way', async () => {
+    await listStock();
+    const off = watch();
+    await settled();
+    hold = true;
+    await buy(cable, 6);
+    await waitFor(() => expect(whole).toHaveLength(1));
+    off();
+    await settled();
+    expect(held()).toBe('10.000');
+    expect(client.getQueryState(key)).toMatchObject({ fetchStatus: 'idle', isInvalidated: true });
+  });
+
+  it('never makes a save the server confirmed look refused, whatever goes wrong with the figures', async () => {
+    const said = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const heard = vi.fn();
+    const offs = [onItemsSaved(() => { throw new Error('Test fault'); }), onItemsSaved(heard)];
+    write = async () => json({ id: id(700), purchase_no: 'TST-1', lines: [{ product_id: cable }] });
+    await expect(retail.createPurchase({ lines: [] } as never, 'key-fault')).resolves.toMatchObject({ purchase_no: 'TST-1' });
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(said).toHaveBeenCalledTimes(1);
+    offs.forEach((off) => off());
+    said.mockRestore();
+  });
+
+  it('asks a bounded number of small reads after a long sale with several shops: the list on screen first, then the shop of the sale', async () => {
+    const lines = Array.from({ length: 10 }, (_, n) => id(100 + n));
+    lines.forEach((i) => { shelf[i] = { qty: 5, sell: 100 }; });
+    await listStock();
+    const off = watch();
+    const others = [id(502), id(503), id(504)];
+    for (const branchId of [...others, shop]) await client.fetchQuery({ queryKey: ['retail', 'products', 'all-active', branchId], queryFn: () => retail.listAllProducts({ branchId }) });
+    await client.fetchQuery({ queryKey: ['retail', 'stock', 'all-branches', '', '', false, '', false, false], queryFn: () => retail.listStockAllBranches({}) });
+    await settled();
+    hold = true;
+    asked = [];
+    write = async () => { lines.forEach((i) => { shelf[i] = { qty: 4, sell: 100 }; }); return json({ id: sale, branch_id: shop, lines: lines.map((i) => ({ product_id: i })) }); };
+    await api.POST('/api/v1/retail/sales', { params: { header: { 'Idempotency-Key': 'key-long' } }, body: {} } as never);
+    await settled();
+    const small = asked.filter((a) => a.includes('?'));
+    expect(small).toHaveLength(MOST_READS);
+    expect(small.slice(0, 10)).toEqual(lines.map((i) => `/stock?${code(i)}`));
+    expect(held(lines[9])).toBe('4.000');
+    const known = figuresOf(client);
+    expect([stockScope(shop), itemsScope(shop)].map((s) => known?.again(s).size)).toEqual([0, 0]);
+    // The lists that got no small read say so, and are read whole when they are opened.
+    expect(others.map((b) => known?.again(itemsScope(b)).size)).toEqual([0, 10, 10]);
+    off();
+  });
+
   it('leaves a save of very many items to the whole list, their rows marked meanwhile', async () => {
     const many = Array.from({ length: MOST_ITEMS + 5 }, (_, n) => id(100 + n));
     many.forEach((i) => { shelf[i] = { qty: 1, sell: 100 }; });
@@ -338,6 +402,38 @@ describe('which items a save changed', () => {
     expect([held(cable), held(bulb)]).toEqual(['5.000', '8.000']);
   });
 
+  it('knows those of a quotation made a sale, whose answer names none, and leaves the making and cancelling of one alone', async () => {
+    const quotation = id(650);
+    await listStock();
+    asked = [];
+    write = async () => json({ id: quotation, status: 'open', lines: [{ product_id: cable }] });
+    await retail.createQuotation({ lines: [] } as never, 'key-quote');
+    await retail.cancelQuotation(quotation, 'Test reason');
+    await settled();
+    expect(asked).toEqual([]);
+    client.setQueryData(['retail', 'quotations', shop, 'open', ''], { pages: [{ items: [{ id: quotation, lines: [{ product_id: cable }] }, { id: id(651), lines: [{ product_id: bulb }] }] }], pageParams: [''] });
+    write = async () => { shelf[cable] = { qty: 1, sell: 1000 }; return json({ quotation_id: quotation, sale_id: sale, sale_no: 'TST-S1' }); };
+    await retail.convertQuotation(quotation, { payment_method: 'cash' } as never, 'key-convert');
+    await settled();
+    expect(asked).toEqual([`/stock?${code(cable)}`]);
+    expect(held()).toBe('1.000');
+  });
+
+  it('knows an item that a list sent in at once added to, by its code, and not from its trial run', async () => {
+    await listStock();
+    asked = [];
+    const rows = [{ line: 1, outcome: 'stock', existing_code: code(cable), qty: '3' }, { line: 2, outcome: 'skipped', existing_code: code(bulb) }, { line: 3, outcome: 'added', code: 'TST-NEW' }];
+    write = async () => json({ dry_run: true, rows });
+    await retail.importProducts('', true);
+    await settled();
+    expect(asked).toEqual([]);
+    write = async () => { shelf[cable] = { qty: 7, sell: 1000 }; return json({ dry_run: false, rows }); };
+    await retail.importProducts('', false);
+    await settled();
+    expect(asked).toEqual([`/stock?${code(cable)}`]);
+    expect(held()).toBe('7.000');
+  });
+
   it('leaves a count alone until it is committed, and then reads only what was different', async () => {
     await listStock();
     asked = [];
@@ -351,6 +447,51 @@ describe('which items a save changed', () => {
     await settled();
     expect(asked).toEqual([`/stock?${code(cable)}`]);
     expect(held()).toBe('6.000');
+  });
+});
+
+describe('the totals of Stores and shops', () => {
+  const REST = 'The totals show once the whole list is read again.';
+  const totals = () => screen.queryByRole('region', { name: 'Totals' });
+  const open = async () => {
+    render(<QueryClientProvider client={client}><StaffContext.Provider value={{ me: { ...me, module_capabilities: { retail: ['branch_roles'] } } as Me, branch: shop }}><StockByLocationPage /></StaffContext.Provider></QueryClientProvider>);
+    await waitFor(() => expect(totals()?.textContent).toContain('10,400'));
+  };
+  const newRow = () => waitFor(() => expect(document.body.textContent).toMatch(/Combined 10\b/));
+
+  it('are not shown beside a new row while the whole list is read, nor after that read failed', async () => {
+    await open();
+    hold = true;
+    await act(() => buy(cable, 6));
+    await newRow();
+    expect(totals()).toBeNull();
+    expect(screen.getByText('Reading the rest of the list again.')).toBeTruthy();
+    wholeFails = true;
+    hold = false;
+    await act(async () => { whole.forEach((w) => w.let()); });
+    await screen.findByText(REST);
+    expect(totals()).toBeNull();
+    expect(screen.queryByText('Reading the rest of the list again.')).toBeNull();
+    wholeFails = false;
+    await act(() => client.refetchQueries({ queryKey: ['retail', 'stock-by-location'] }));
+    await waitFor(() => expect(totals()?.textContent).toContain('15,200'));
+    expect(screen.queryByText(REST)).toBeNull();
+  });
+
+  it('nor while that read waits for the internet', async () => {
+    await open();
+    act(() => onlineManager.setOnline(false));
+    await act(() => buy(cable, 6));
+    await newRow();
+    expect(client.getQueryCache().findAll({ queryKey: ['retail', 'stock-by-location'] })[0]?.state.fetchStatus).toBe('paused');
+    expect(totals()).toBeNull();
+    expect(screen.getByText(REST)).toBeTruthy();
+  });
+
+  it('come back by themselves after an entry the outbox sent, which no screen asks about', async () => {
+    await open();
+    await act(() => buy(cable, 6, false));
+    await waitFor(() => expect(totals()?.textContent).toContain('15,200'));
   });
 });
 
@@ -436,6 +577,151 @@ describe('entries kept on the phone, and the copies it keeps', () => {
     await act(async () => { late.forEach((w) => w.let()); whole.forEach((w) => w.let()); await done; });
     expect(inCopy(result.current?.catalogue)?.qty).toBe('10.000');
     expect(inCopy(await svc.store.catalogue(result.current?.scope ?? ''))?.qty).toBe('10.000');
+  });
+
+  /** A copy on its way, asked for and not answered: how to let it come, and how to wait for it. */
+  const copying = async (svc: OfflineServices, before: () => void = () => undefined) => {
+    const make = () => svc;
+    const { result } = renderHook(() => useOfflineSupport(me, true, make, client));
+    await waitFor(() => expect(inCopy(result.current?.catalogue)?.qty).toBe('4.000'));
+    await settled();
+    before();
+    hold = true;
+    let done!: Promise<void>;
+    act(() => { done = result.current?.refresh() as Promise<void>; });
+    /** Answers the reads on their way and waits for the next one. */
+    const next = async () => {
+      const now = whole.splice(0);
+      await act(async () => { now.forEach((w) => w.let()); });
+      await waitFor(() => expect(whole.length).toBeGreaterThan(0));
+    };
+    const finish = () => act(async () => {
+      hold = false;
+      whole.splice(0).forEach((w) => w.let());
+      await done;
+    });
+    await waitFor(() => expect(whole.length).toBeGreaterThan(0));
+    return { shown: (item = cable) => result.current?.catalogue?.products[shop]?.find((p) => p.id === item)?.qty, stored: async () => inCopy(await svc.store.catalogue(result.current?.scope ?? ''))?.qty, next, finish };
+  };
+  /** The shops of the copy, read one after another. */
+  const oneShop = (over: Partial<OfflineServices['source']> = {}) => {
+    const { products } = browserServices().source;
+    return services({ products: (branchId, cursor) => (branchId === shop ? products(branchId, cursor) : Promise.resolve({ items: [] })), ...over });
+  };
+
+  it('nor lets the copy read a second time take back a save made while that one was on its way', async () => {
+    const copy = await copying(oneShop());
+    smallFails = true;
+    await act(() => buy(cable, 6, false));
+    await settled();
+    // The first copy does not know of the save, and neither does the phone, so it is read once more.
+    await copy.next();
+    smallFails = false;
+    write = async () => { shelf[cable] = { qty: 3, sell: 1000 }; return json({ id: sale, lines: [{ product_id: cable }] }); };
+    await act(async () => { await api.POST('/api/v1/retail/sales', { params: { header: { 'Idempotency-Key': 'key-b' } }, body: {} } as never); });
+    await waitFor(() => expect(copy.shown()).toBe('3.000'));
+    // The second copy was read when there were 10.
+    await copy.finish();
+    expect([copy.shown(), await copy.stored()]).toEqual(['3.000', '3.000']);
+  });
+
+  it('reads the copy again a few times at most', async () => {
+    let reads = 0;
+    const { products } = browserServices().source;
+    const copy = await copying(oneShop({ products: async (branchId, cursor) => {
+      if (branchId !== shop) return { items: [] };
+      reads += 1;
+      return products(branchId, cursor);
+    } }));
+    reads = 1;
+    smallFails = true;
+    // A save during every read, none of whose items could be read on its own.
+    await act(() => buy(cable, 1, false));
+    for (let n = 1; n < COPY_TRIES; n++) {
+      await copy.next();
+      await act(() => buy(cable, 1, false));
+    }
+    await copy.finish();
+    expect(reads).toBe(COPY_TRIES);
+    expect(copy.shown()).toBe(`${3 + COPY_TRIES}.000`);
+  });
+
+  it('keeps the copy that came when the one read after it fails', async () => {
+    let reads = 0;
+    const { products } = browserServices().source;
+    const copy = await copying(oneShop({ products: async (branchId, cursor) => {
+      if (branchId !== shop) return { items: [] };
+      reads += 1;
+      if (reads > 2) throw new Error('Test failure');
+      return products(branchId, cursor);
+    } }), () => { shelf[bulb] = { qty: 20, sell: 500 }; });
+    smallFails = true;
+    await act(() => buy(cable, 6, false));
+    await copy.finish();
+    expect(reads).toBe(3);
+    expect([copy.shown(), copy.shown(bulb)]).toEqual(['4.000', '20.000']);
+  });
+
+  it('writes the copy a few times for a save of many items, not once for each', async () => {
+    const many = Array.from({ length: MOST_ITEMS }, (_, n) => id(100 + n));
+    many.forEach((i) => { shelf[i] = { qty: 1, sell: 100 }; });
+    const svc = oneShop();
+    const make = () => svc;
+    const { result } = renderHook(() => useOfflineSupport(me, true, make, client));
+    await waitFor(() => expect(result.current?.catalogue?.products[shop]).toHaveLength(MOST_ITEMS + 2));
+    await settled();
+    const real = svc.store.putCatalogue;
+    const puts = vi.spyOn(svc.store, 'putCatalogue').mockImplementation(async (...args) => {
+      await new Promise((done) => { setTimeout(done, 20); });
+      await real(...args);
+    });
+    write = async () => { many.forEach((i) => { shelf[i] = { qty: 8, sell: 100 }; }); return json({ id: id(700), lines: many.map((i) => ({ product_id: i })) }); };
+    await act(async () => { await retail.createPurchase({ lines: [] } as never, 'key-many'); });
+    await waitFor(async () => expect((await svc.store.catalogue(result.current?.scope ?? ''))?.products[shop]?.filter((p) => p.qty === '8.000')).toHaveLength(MOST_ITEMS));
+    expect(puts.mock.calls.length).toBeLessThan(5);
+  });
+
+  it('goes on saying Reading again on Items while the row there is the copy, with the price from before the save', async () => {
+    const svc = oneShop();
+    const make = () => svc;
+    function Layout({ open }: { open: boolean }) {
+      const offline = useOfflineSupport(me, true, make, client);
+      return <StaffContext.Provider value={{ me, branch: shop }}><OfflineProvider value={offline}>{open && <ProductsPage />}<p data-testid="copy">{inCopy(offline?.catalogue)?.qty}</p><button type="button" onClick={() => void offline?.refresh()}>Test refresh</button></OfflineProvider></StaffContext.Provider>;
+    }
+    const tree = (open: boolean) => <QueryClientProvider client={client}><Layout open={open} /></QueryClientProvider>;
+    const { rerender } = render(tree(false));
+    await waitFor(() => expect(screen.getByTestId('copy').textContent).toBe('4.000'));
+    await settled();
+    hold = true;
+    rerender(tree(true));
+    // The server's list does not come, so Items shows what is on the phone.
+    await screen.findByTestId('phone-list', {}, { timeout: SLOW_AFTER_MS + 2000 });
+    const row = () => screen.getByRole('button', { name: /Test cable/ });
+    expect(row().textContent).toContain('1,000');
+    write = async () => { shelf[cable] = { qty: 10, sell: 1500 }; return json({ id: cable, sell_minor: 1500 }); };
+    await act(async () => { await api.PATCH('/api/v1/retail/products/{product_id}', { params: { path: { product_id: cable } }, body: {} } as never); });
+    await waitFor(() => expect(row().querySelector('.list-row-amount')?.textContent).toMatch(/^10\b/));
+    expect(row().textContent).toContain('1,000');
+    expect(row().textContent).toContain('Reading again');
+    expect(screen.getByRole('button', { name: /Test item 2/ }).textContent).not.toContain('Reading again');
+    // The next whole copy has the new price.
+    whole = whole.filter((w) => w.path !== '/products');
+    act(() => screen.getByRole('button', { name: 'Test refresh' }).click());
+    await waitFor(() => expect(whole.some((w) => w.path === '/products')).toBe(true));
+    await act(async () => { whole.filter((w) => w.path === '/products').at(-1)?.let(); });
+    await waitFor(() => expect(row().textContent).toContain('1,500'));
+    expect(row().textContent).not.toContain('Reading again');
+  });
+
+  it('says Reading again on Items with no shop chosen too, and on the cards of a wide screen', () => {
+    const product = { id: cable, ...line(cable) };
+    render(
+      <QueryClientProvider client={client}>
+        <ItemLines items={[product]} columns={{ stock: false, price: true }} levels={{ again: new Set([cable]) }} onOpen={() => undefined} />
+        <ul><ProductCard product={product} again showCost={false} canPrice={false} onEdit={() => undefined} onPrice={() => undefined} /></ul>
+      </QueryClientProvider>,
+    );
+    expect(screen.getAllByText('Reading again')).toHaveLength(2);
   });
 
   it('forgets what it read for one person before the next', async () => {

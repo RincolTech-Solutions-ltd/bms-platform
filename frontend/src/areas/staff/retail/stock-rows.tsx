@@ -123,7 +123,7 @@ export function useIsOut(where: { branchId: string | null; code: string; id: str
 
 /** The one quiet sign that the rest of a list is being read again after a save (issue #1603). */
 export function ReadingRest({ queryKey, fetching }: { queryKey: QueryKey; fetching: boolean }) {
-  return useListBehind(queryKey, fetching) ? <p className="hint" role="status">Reading the rest of the list again.</p> : null;
+  return useListBehind(queryKey) && fetching ? <p className="hint" role="status">Reading the rest of the list again.</p> : null;
 }
 
 /** What to say of an item's stock in a word or two; `tone` is set only where the person must act. */

@@ -309,8 +309,8 @@ export function keepReads(
   confirm: () => Promise<boolean> = () => Promise.resolve(false),
 ): ReadKeeper {
   // Each kept read with its size, and the answer it was made from: a poll that brings the same answer (React Query keeps the
-  // same object) only moves the time, without measuring the read again.
-  const mine = new Map<string, { entry: ReadEntry; size: number; raw?: unknown }>();
+  // same object) only moves the time, without measuring the read again. Measured as it is written: rows put in one after the other cost one.
+  const mine = new Map<string, { entry: ReadEntry; size?: number; raw?: unknown }>();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
   let writing: Promise<void> = Promise.resolve();
@@ -319,7 +319,7 @@ export function keepReads(
   let confirmed = false;
   const take = (entry: ReadEntry, raw?: unknown) => {
     const before = mine.get(entry.queryHash);
-    const size = before && raw !== undefined && before.raw === raw ? before.size : JSON.stringify(entry).length;
+    const size = before && raw !== undefined && before.raw === raw ? before.size : undefined;
     mine.set(entry.queryHash, { entry, size, raw });
   };
   const save = () => {
@@ -335,7 +335,7 @@ export function keepReads(
         }
         // A copy of the older form of these rights is written again under the new form here (issue #847).
         const kept = usable(before, access) ? entriesUnder(before, access) : [];
-        const sizes = new Map([...mine.values()].map((m) => [m.entry, m.size]));
+        const sizes = new Map([...mine.values()].map((m) => [m.entry, (m.size ??= JSON.stringify(m.entry).length)]));
         const entries = merged(kept, [...mine.values()].map((m) => m.entry), now(), READ_CACHE_MAX_BYTES, (e) => sizes.get(e) ?? JSON.stringify(e).length);
         if (!stopped) await store.putReadCache(scope, { savedAt: now(), access, entries });
       })
