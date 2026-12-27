@@ -20,7 +20,7 @@ import { entryDate } from './cash-state';
 import { DateField } from './cash-ui';
 import { NextSteps } from './next-steps';
 import { usualBuyingPack } from './ladder-state';
-import { OWN_PRICE_KEEPS_SIZE, baseCostMinor, baseQtyMilli, buyingPacks, chosenPack, deliveredFactor, mayKeepSize, packPriceMinor, qtyWords, quantityIn, sameFactor, sellingPacks, unitWord, unitWords } from './units-state';
+import { OWN_PRICE_KEEPS_SIZE, baseCostMinor, baseQtyMilli, buyingPacks, chosenPack, deliveredFactor, mayKeepSize, packPriceMinor, packWalkInPrice, qtyWords, quantityIn, sameFactor, sellingPacks, unitWord, unitWords } from './units-state';
 import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
 import { AddItemBelow } from '../../../app/ui/ItemCombobox';
 import { BusyButton } from '../../../app/ui/BusyButton';
@@ -605,6 +605,8 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
         // The product's cost is per base unit: a pack cost is divided by this delivery's size, rounded half up, as the server does.
         const factor = lineFactor(l);
         const newCost = enteredCost !== null && pack ? (factor ? baseCostMinor(enteredCost, factor) : null) : enteredCost;
+        // What one sells for at retail once this is saved.
+        const retailNow = parseMinor(l.sell, RETAIL_CURRENCY) ?? l.product.sell_minor ?? null;
         const sizeDiffers = pack !== undefined && factor !== null && factor !== undefined && !sameFactor(factor, pack.factor);
         const lineKey = lineIds.current[i] ?? `${l.product.id}-${i}`;
         const flagged = problems[i] !== null && (tried || leftLines.has(lineKey));
@@ -673,10 +675,12 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
                   name={l.product.description}
                   wholesale={wholesale}
                   units={[
-                    { id: '', word: unitWord(l.product.unit) || 'item', costMinor: canProfit ? newCost ?? l.product.cost_minor : undefined },
+                    { id: '', word: unitWord(l.product.unit) || 'item', costMinor: canProfit ? newCost ?? l.product.cost_minor : undefined, retailMinor: retailNow },
                     ...(unitsOn ? sellingPacks(l.product) : []).map((k) => {
                       const each = canProfit ? newCost ?? l.product.cost_minor : undefined;
-                      return { id: k.unit_id ?? '', word: unitWord(k.unit) || 'pack', costMinor: each === undefined || each === null ? undefined : packPriceMinor(each, k.factor) };
+                      // The size it has once this is saved.
+                      const size = l.fromNowOn && l.unitId === k.unit_id ? lineFactor(l) ?? k.factor : k.factor;
+                      return { id: k.unit_id ?? '', word: unitWord(k.unit) || 'pack', costMinor: each === undefined || each === null ? undefined : packPriceMinor(each, k.factor), retailMinor: retailNow === null ? null : packWalkInPrice(retailNow, { ...k, factor: size }), holds: size, ownWords: unitWords(l.product.unit).toLowerCase() || 'items' };
                     }),
                   ]}
                   typed={l.wholesale}

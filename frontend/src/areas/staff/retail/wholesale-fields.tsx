@@ -17,7 +17,7 @@ import { newerWords } from '../../../offline/entries';
 import { priceFlag } from './price-list-state';
 import { ScreenLink } from './screen-link';
 import { Note, money } from './ui';
-import { listState, listToSend, pricesNow, shownPrice, typePrice, typedFor, wholesaleHold, wholesaleWrong, type ListName, type ListState, type PricesNow, type TypedPrices, type WholesaleHold } from './wholesale-state';
+import { emptyWords, listState, listToSend, pricesNow, shownPrice, typePrice, typedFor, wholesaleHold, wholesaleWrong, type ListName, type ListState, type PricesNow, type TypedPrices, type WholesaleHold, type WholesaleUnit } from './wholesale-state';
 
 // The wholesale prices on Quick add and on each line of Buy stock (issue #1613, ADR-243): one folded row under the item's own price, so the
 // page stays short for a shop that sells only at retail. Whoever may not change price lists has no row; the server refuses the prices too.
@@ -46,8 +46,8 @@ export function useWholesale(chosen: string | undefined, items: readonly Pick<Pr
   const own = useRef<string>();
   own.current ??= newIdempotencyKey();
   const read = useQuery({ queryKey: ['retail', 'price-lists'], queryFn: () => retail.listPriceLists(), enabled: on && !offlineMode });
-  const phone: ListName[] | undefined = copy?.priceLists?.map((l) => ({ id: l.id, name: l.name, ...(l.made ? { made: l.made } : {}) }));
-  const server: ListName[] | undefined = read.data?.filter((l) => l.active !== false).map((l) => ({ id: l.id ?? '', name: l.name ?? '' }));
+  const phone: ListName[] | undefined = copy?.priceLists?.map((l) => ({ id: l.id, name: l.name, ...(l.made ? { made: l.made } : {}), ...(l.strict ? { strict: true as const } : {}) }));
+  const server: ListName[] | undefined = read.data?.filter((l) => l.active !== false).map((l) => ({ id: l.id ?? '', name: l.name ?? '', ...(l.strict ? { strict: true as const } : {}) }));
   const fromPhone = phone !== undefined && (offlineMode || server === undefined);
   const state = fromPhone
     ? listState(phone, copy?.listsOff === true, chosen)
@@ -73,9 +73,6 @@ export function useWholesale(chosen: string | undefined, items: readonly Pick<Pr
   return { on, state, unread: offlineMode ? WHOLESALE_UNREAD : read.isError ? WHOLESALE_FAILED : 'Reading the price lists.', send: listToSend(state, refInUse(outbox) ?? own.current), nowOf };
 }
 
-/** A unit the item is sold in: '' for its own, its word ("roll"), and what one costs for whoever may see it. */
-export interface WholesaleUnit { id: string; word: string; costMinor?: number | null }
-
 export const WHOLESALE_PRICES = 'Wholesale prices';
 export const WHOLESALE_UNREAD = 'The price lists are not on this phone yet. Connect once, then set wholesale prices.';
 export const WHOLESALE_FAILED = 'The price lists could not be read. Check the connection.';
@@ -93,6 +90,10 @@ export function holdWords(hold: WholesaleHold): string {
     case 'amount': return 'Check the wholesale prices.';
   }
 }
+
+/** What the prices do, and what a unit left empty does then: a list that needs a price for everything refuses it. */
+export const listLine = (list: Pick<ListName, 'name' | 'strict'>): string =>
+  `Sell takes these prices when ${list.name} is chosen; one left empty ${list.strict ? 'is not sold there' : 'sells at its retail price'}.`;
 
 export function WholesaleRow({ id, wholesale, units, typed, now, onTyped, onList, showErrors = false, name }: {
   id: string;
@@ -116,7 +117,8 @@ export function WholesaleRow({ id, wholesale, units, typed, now, onTyped, onList
     const minor = parseMinor(shownPrice(typed, now, u.id), RETAIL_CURRENCY);
     return minor === null ? [] : [`${money(minor)} for one ${u.word}`];
   });
-  const listName = state.kind === 'one' ? state.list.name : WHOLESALE;
+  const list = state.kind === 'one' ? state.list : { name: WHOLESALE };
+  const empty = emptyWords(units, typed, now, list);
   const stopped = showErrors && hold !== null;
   const why = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -128,7 +130,7 @@ export function WholesaleRow({ id, wholesale, units, typed, now, onTyped, onList
       testId={`${id}-wholesale`}
       forced={stopped}
       value={state.kind === 'choose' ? 'Choose the list' : said.length === 0 ? 'None' : undefined}
-      meta={said.length > 0 ? said.join(', ') : undefined}
+      meta={said.length > 0 ? [...said, ...(empty.row ? [empty.row] : [])].join(', ') : undefined}
     >
       {name && <p className="visually-hidden">{name}</p>}
       {hold && (stopped || !ready) && (
@@ -148,7 +150,7 @@ export function WholesaleRow({ id, wholesale, units, typed, now, onTyped, onList
         <PickOne label="Price list" value={state.kind === 'one' ? state.list.id : null} options={state.on.map((l) => ({ value: l.id, label: l.name }))} onChange={(value) => { const list = state.on.find((l) => l.id === value); if (list) onList(list); }} />
       )}
       {state.kind === 'choose' && <p className="hint">{WHOLESALE_CHOOSE}</p>}
-      {ready && <p className="hint" data-testid={`${id}-wholesale-list`}>{`Sell takes these prices when ${listName} is chosen; leave one empty for none.`}</p>}
+      {ready && <p className="hint" data-testid={`${id}-wholesale-list`}>{listLine(list)}</p>}
       {ready && units.map((u) => {
         const text = shownPrice(typed, now, u.id);
         const minor = parseMinor(text, RETAIL_CURRENCY);
@@ -156,7 +158,7 @@ export function WholesaleRow({ id, wholesale, units, typed, now, onTyped, onList
         const hint = dated ? 'This price has dates. Change it on Price lists.'
           : typed?.[u.id] && text.trim() === '' ? 'This price is taken off when you save.'
             : now === undefined && text.trim() === '' ? 'Leave it empty to keep the price it has now.'
-              : minor !== null && u.costMinor !== undefined && u.costMinor !== null && u.costMinor > 0 && minor <= u.costMinor ? `This is not above the cost, ${money(u.costMinor)}.` : undefined;
+              : minor !== null && u.costMinor !== undefined && u.costMinor !== null && u.costMinor > 0 && minor <= u.costMinor ? `This is not above the cost, ${money(u.costMinor)}.` : empty.under(u.id) ?? undefined;
         return (
           <Field
             key={u.id}

@@ -290,6 +290,38 @@ class RetailWholesaleWithStockIT extends IntegrationTest {
     }
 
     @Test
+    void aDeliverySentAgainAfterAnUnsureAnswerSavesItsStockAndItsPricesOnce() {
+        UUID product = productOf(quickAdd(cable("Test Cable Twice")));
+        String key = UUID.randomUUID().toString();
+        Map<String, Object> b = delivery(product, List.of(price(null, 1_300), price(roll, 126_000)));
+        long purchases = count("SELECT count(*) FROM retail_purchases WHERE tenant_id = ?", t.tenantId());
+        long moves = count("SELECT count(*) FROM retail_stock_movements WHERE tenant_id = ?", t.tenantId());
+        ResponseEntity<JsonNode> first = api.postKeyed("/purchases", b, OWNER, "*", key);
+        assertThat(first.getStatusCode()).as("%s", first.getBody()).isEqualTo(HttpStatus.CREATED);
+        ResponseEntity<JsonNode> again = api.postKeyed("/purchases", b, OWNER, "*", key);
+        assertThat(again.getHeaders().getFirst("Idempotent-Replayed")).isEqualTo("true");
+        assertThat(listOf(again)).isEqualTo(listOf(first));
+        assertThat(count("SELECT count(*) FROM retail_purchases WHERE tenant_id = ?", t.tenantId()))
+                .isEqualTo(purchases + 1);
+        assertThat(count("SELECT count(*) FROM retail_stock_movements WHERE tenant_id = ?", t.tenantId()))
+                .isEqualTo(moves + 1);
+        assertThat(lists()).isEqualTo(1);
+        assertThat(count("SELECT count(*) FROM retail_price_list_items WHERE tenant_id = ?", t.tenantId()))
+                .isEqualTo(2);
+    }
+
+    @Test
+    void aListCalledWholesaleInOtherLettersIsTheOneAmongSeveral() {
+        list("Test Contractors");
+        UUID capitals = list("WHOLESALE");
+        ResponseEntity<JsonNode> r =
+                quickAdd(cable("Test Cable Capitals", "wholesale_prices", List.of(price(null, 1_300))));
+        productOf(r);
+        assertThat(listOf(r)).isEqualTo(capitals);
+        assertThat(lists()).isEqualTo(2);
+    }
+
+    @Test
     void aRefusedWholesalePriceSavesNeitherTheItemNorItsStockNorAList() {
         UUID box = api.unit("u-box");
         ResponseEntity<JsonNode> r = quickAdd(

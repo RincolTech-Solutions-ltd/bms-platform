@@ -1,5 +1,5 @@
 import type { Me } from '../api/client';
-import { daysBefore } from '../api/business-day';
+import { businessToday, daysBefore } from '../api/business-day';
 import type { PriceList, PriceListItem, Product, ResolvedLine, WholesalePrice, WholesaleSaved } from '../api/retail';
 import type { ListChange } from '../api/saved-items';
 import { lineTotalMinor, milliOf, qtyString } from '../areas/staff/retail/maths';
@@ -55,15 +55,16 @@ export function withSavedPrices(catalogue: Catalogue, saved: WholesaleSaved): Ca
 }
 
 /** The list with one price as the Price lists page has just left it: added from a day, or ended on one. */
-function withRow(list: SavedPriceList, item: PriceListItem): SavedPriceList {
+function withRow(list: SavedPriceList, item: PriceListItem, today: string): SavedPriceList {
   const row = savedPriceOf(item);
   const from = row.valid_from ?? '';
   const over = item.status === 'ended' || (row.valid_to !== undefined && row.valid_to < from);
   const rest = list.prices.flatMap((p) => {
     if (p.product_id !== row.product_id || !sameUnit(p, row.unit_id, undefined) || milliOf(p.min_qty) !== milliOf(row.min_qty)) return [p];
-    // One the phone put in itself has no first day: it is the price of today.
-    if (!p.valid_from || p.valid_from === from) return [];
-    const givesWay = !row.valid_to && p.valid_from < from && (!p.valid_to || p.valid_to >= from);
+    // One the phone put in itself has no first day: it is the price of today, so only one from today takes its place at once.
+    const since = p.valid_from ?? (from < today ? from : today);
+    if (since === from) return [];
+    const givesWay = !over && !row.valid_to && since < from && (!p.valid_to || p.valid_to >= from);
     return [givesWay ? { ...p, valid_to: daysBefore(from, 1) } : p];
   });
   return { ...list, prices: over ? rest : [...rest, row] };
@@ -74,11 +75,11 @@ export const listToRead = (catalogue: Catalogue, change: ListChange): boolean =>
   'list' in change && change.list.active !== false && (change.list.current_items ?? 0) > 0 && !catalogue.priceLists?.some((l) => l.id === change.list.id);
 
 /** The copy with a change the server has just made to the price lists; unchanged when no lists are kept. */
-export function withListChange(catalogue: Catalogue, change: ListChange): Catalogue {
+export function withListChange(catalogue: Catalogue, change: ListChange, today: string = businessToday()): Catalogue {
   const lists = catalogue.priceLists;
   if (!lists) return catalogue;
   if ('prices' in change) return withSavedPrices(catalogue, change.prices);
-  if ('item' in change) return { ...catalogue, priceLists: lists.map((l) => (l.id === change.item.price_list_id ? withRow(l, change.item) : l)) };
+  if ('item' in change) return { ...catalogue, priceLists: lists.map((l) => (l.id === change.item.price_list_id ? withRow(l, change.item, today) : l)) };
   return withList(catalogue, lists, change.list);
 }
 

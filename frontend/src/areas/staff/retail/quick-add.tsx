@@ -27,13 +27,13 @@ import { PacksTurnOn } from './catalogue-packs';
 import { NewItemPackages, forSmallest, newPackageRow, oneOf, packErrorOf, packageAsUnit, packsToSend, rowPieces, rowProblem, type PackageRow } from './new-item-packs';
 import { perPieceMinor } from './ladder-state';
 import { ADD_NEEDS_COST, UNITS, branchesWhere, canUse, capabilityOn, holds, holdsAt } from './permissions';
-import { spellingsOf } from './units-state';
+import { packPriceMinor, spellingsOf } from './units-state';
 import { UnitPicker } from './unit-picker';
 import { QuickAddedNext } from './next-steps';
 import { useNoItemsYet } from './first-items';
 import { SupplierField, useSuppliers } from './purchasing-ui';
-import { WholesaleRow, WholesaleSavedNote, useWholesale, type WholesaleUnit } from './wholesale-fields';
-import { forOtherList, pricesToSend, typedFor, wholesaleHold, type TypedPrices } from './wholesale-state';
+import { WholesaleRow, WholesaleSavedNote, useWholesale } from './wholesale-fields';
+import { forOtherList, pricesToSend, typedFor, wholesaleHold, type TypedPrices, type WholesaleUnit } from './wholesale-state';
 import { FoldedRows } from '../../../app/ui/FoldedRow';
 import { ScreenLink } from './screen-link';
 import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
@@ -329,10 +329,11 @@ function QuickAddFields({ initialName, onSell, firstItem, emptyShop }: { initial
   const totalMinor = costMinor !== null ? given.reduce((t, s) => t + shareMinor(s.milli ?? 0, costMinor, boughtIn), 0) : null;
   // Issue #1613: one price for the single unit and one for each package the item is sold in, whose cost is what was typed or its pieces' cost.
   const wholesaleUnits: WholesaleUnit[] = [
-    { id: '', word: oneOf(chosenUnit, 'piece'), costMinor },
+    { id: '', word: oneOf(chosenUnit, 'piece'), costMinor, retailMinor: sellMinor },
     ...packages.filter((r) => r.unitId !== '' && r.unitId !== unitId && r.purpose !== 'buy').map((r) => {
       const holds = rowPieces(packages, r);
-      return { id: r.unitId, word: oneOf(switchedOn.find((u) => u.id === r.unitId), 'package'), costMinor: r.key === perRow?.key ? typedCost : costMinor === null || holds === null ? null : shareMinor(Number(holds) * 1000, costMinor) };
+      return { id: r.unitId, word: oneOf(switchedOn.find((u) => u.id === r.unitId), 'package'), costMinor: r.key === perRow?.key ? typedCost : costMinor === null || holds === null ? null : shareMinor(Number(holds) * 1000, costMinor),
+        retailMinor: r.priceMinor ?? (sellMinor === null || holds === null ? null : packPriceMinor(sellMinor, String(holds))), holds: holds === null ? null : String(holds), ownWords: plural(unitName).toLowerCase() };
     }),
   ];
   const wholesaleIds = wholesaleUnits.map((u) => u.id);

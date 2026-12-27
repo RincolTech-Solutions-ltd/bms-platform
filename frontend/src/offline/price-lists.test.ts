@@ -6,7 +6,7 @@ import { newLine, type Draft } from '../areas/staff/retail/sale-state';
 import { offlineProblem, offlineSale, readPriceLists, refreshCatalogue, type CatalogueSource } from './catalogue';
 import { sentWords } from './entries';
 import { classifyEntry, sendable, waitsOnWords, type OutboxItem } from './outbox';
-import { defaultList, listRefOf, listsToOffer, realListId, refInUse, resolvedHere, withKeptPrices, withListChange, withSavedPrices, type SavedPriceList } from './price-lists';
+import { defaultList, listRefOf, listsToOffer, realListId, refInUse, resolvedHere, withKeptPrices, withListChange as changed, withSavedPrices, type SavedPriceList } from './price-lists';
 import { memoryStore, type Catalogue } from './store';
 
 // The price lists on the phone (issue #1613, ADR-243): what the copy keeps, what a save puts in it, what an entry still on the phone adds,
@@ -22,6 +22,7 @@ const entry = (kind: 'purchase' | 'quick-add', body: object, over: Partial<Outbo
   id: `e${++n}`, scope: 's', key: `k${n}`, occurredAt: `2026-12-28T09:00:${String(n).padStart(2, '0')}Z`, branchId: 'b1', branchName: 'Test Shop', totalMinor: 0, lines: [], provisionalNo: 'OFF', state: 'queued', attempts: 0, nextAttemptAt: 0,
   entry: { kind, path: '/x', body: body as Record<string, unknown>, words: 'Delivery' }, ...over,
 });
+const withListChange = (c: Catalogue, change: Parameters<typeof changed>[1]) => changed(c, change, today);
 const now = (c: Catalogue | null, unit?: string, qty = 1_000, item: Product = cable) => c?.priceLists?.map((l) => [l.name, resolvedHere(l, item, unit, qty, 1_000, today).unit_price_minor]);
 
 describe('a wholesale price in the copy', () => {
@@ -183,6 +184,29 @@ describe('a change made on Price lists', () => {
     expect(now(withListChange(right, item(850, { valid_to: '2026-12-27', status: 'ended' })))).toEqual([['Wholesale', 1_000]]);
     expect(now(withListChange(right, item(850, { valid_to: today })))).toEqual([['Wholesale', 850]]);
     expect(now(withListChange(held, item(700, { price_list_id: 'other' })))).toEqual([['Wholesale', 900]]);
+  });
+
+  it('leaves the price of today in place under one for a later day, also a price the phone put in itself', () => {
+    const mine = withSavedPrices(held, { price_list_id: 'w', prices: [{ product_id: 'p1', unit_id: 'metre', price_minor: 870 }] });
+    const on = (c: Catalogue, day: string, qty = 1_000) => { const l = c.priceLists?.[0]; return l && resolvedHere(l, cable, undefined, qty, 1_000, day).unit_price_minor; };
+    const later = withListChange(mine, item(700, { valid_from: '2026-12-30', status: 'scheduled' }));
+    expect(['2026-12-28', '2026-12-29', '2026-12-30', '2027-01-15'].map((d) => on(later, d))).toEqual([870, 870, 700, 700]);
+    expect(later.priceLists?.[0]?.prices.filter((p) => p.unit_id === 'metre')).toEqual([expect.objectContaining({ price_minor: 870, valid_to: '2026-12-29' }), expect.objectContaining({ price_minor: 700 })]);
+    // The sale kept with no network takes it, today and on the later day.
+    const line = { ...newLine(cable), qty: '1' };
+    for (const [day, minor] of [['2026-12-28', 870], ['2026-12-30', 700]] as const) {
+      const l = later.priceLists?.[0];
+      expect(l && resolvedHere(l, line.product, undefined, 1_000, 1_000, day)).toMatchObject({ unit_price_minor: minor, price_source: 'list' });
+    }
+    // The later one stopped before it began: today's stays with the last day the server gave it.
+    const stopped = withListChange(later, item(700, { valid_from: '2026-12-30', valid_to: '2026-12-29', status: 'ended' }));
+    expect(['2026-12-29', '2026-12-30'].map((d) => on(stopped, d))).toEqual([870, 1_000]);
+    // From a larger quantity it is another price: neither touches the other.
+    const more = withListChange(mine, item(600, { valid_from: '2026-12-30', min_qty: '50.000', status: 'scheduled' }));
+    expect([on(more, '2026-12-30'), on(more, '2026-12-30', 50_000), on(more, today, 50_000)]).toEqual([870, 600, 870]);
+    // With a last day of its own it ends nothing.
+    const dated = withListChange(mine, item(700, { valid_from: '2026-12-30', valid_to: '2026-12-31', min_qty: '50.000', status: 'scheduled' }));
+    expect([on(dated, '2026-12-31', 50_000), on(dated, '2027-01-01', 50_000)]).toEqual([700, 870]);
   });
 
   it('takes a list switched off away, and never offers one switched on without its prices', () => {

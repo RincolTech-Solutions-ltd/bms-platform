@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Product } from '../../../api/retail';
 import { buildPurchase, type RestockLine } from './restock';
-import { forOtherList, listState, listToSend, pricesNow, pricesToSend, shownPrice, typePrice, typedFor, wholesaleHold, wholesaleWrong } from './wholesale-state';
+import { forOtherList, listState, listToSend, pricesNow, pricesToSend, shownPrice, typePrice, typedFor, wholesaleHold, wholesaleWrong, emptyWords, type PricesNow, type WholesaleUnit } from './wholesale-state';
 
 // The wholesale prices on Quick add and Buy stock (issue #1613, ADR-243): the list they go in and what is sent. Invented figures.
 
@@ -92,6 +92,44 @@ describe('what was typed for one list', () => {
   });
   it('a price whose last day is today gives way to a new one', () => {
     expect(pricesNow([row(900, { valid_to: today })], 'metre', today)).toEqual({ '': { minor: 900, dated: false } });
+  });
+});
+
+describe('what a unit left empty sells at', () => {
+  const piece: WholesaleUnit = { id: '', word: 'piece', retailMinor: 6_000 };
+  const roll: WholesaleUnit = { id: 'roll', word: 'roll', retailMinor: 600_000, holds: '100.000', ownWords: 'pieces' };
+  const list = { name: 'Wholesale' };
+  const words = (units: WholesaleUnit[], typed: Record<string, string>, now: PricesNow | undefined = {}, of: { name: string; strict?: true } = list) =>
+    emptyWords(units, Object.fromEntries(Object.entries(typed).map(([u, text]) => [u, { text }])), now, of);
+
+  it('only the piece priced: says the dearer roll with both figures, and the closed row names it', () => {
+    const w = words([piece, roll], { '': '4400' });
+    expect(w.under('roll')).toBe('Left empty, one roll sells at UGX 600,000. 100 pieces at wholesale are UGX 440,000.');
+    expect(w.under('')).toBeNull();
+    expect(w.row).toBe('roll at the retail price');
+    // The price in the list now counts as one typed does.
+    expect(words([piece, roll], {}, { '': { minor: 4_400, dated: false } }).under('roll')).toContain('UGX 440,000');
+  });
+  it('a roll with a retail price of its own: that price is said, and no figures where the roll is not dearer', () => {
+    expect(words([piece, { ...roll, retailMinor: 550_000 }], { '': '4400' }).under('roll')).toContain('one roll sells at UGX 550,000.');
+    for (const retailMinor of [440_000, 400_000, null]) expect(words([piece, { ...roll, retailMinor }], { '': '4400' }).under('roll')).toBe('Left empty, one roll sells at its retail price.');
+  });
+  it('only the roll priced: the piece sells at retail', () => {
+    const w = words([piece, roll], { roll: '430000' });
+    expect(w.under('')).toBe('Left empty, one piece sells at its retail price.');
+    expect(w.row).toBe('piece at the retail price');
+  });
+  it('says nothing with both priced, with none, for an item without a package, or while the prices now are not known', () => {
+    for (const w of [words([piece, roll], { '': '4400', roll: '430000' }), words([piece, roll], {}), words([piece], { '': '4400' }), emptyWords([piece, roll], { '': { text: '4400' } }, undefined, list)]) {
+      expect([w.under(''), w.under('roll'), w.row]).toEqual([null, null, null]);
+    }
+  });
+  it('names every package left empty, and says that a strict list does not sell them', () => {
+    const box = { ...roll, id: 'box', word: 'box' };
+    expect(words([piece, roll, box], { '': '4400' }).row).toBe('roll and box at the retail price');
+    const strict = words([piece, roll], { '': '4400' }, {}, { name: 'Trade', strict: true });
+    expect(strict.under('roll')).toBe('Left empty, one roll cannot be sold at Trade.');
+    expect(strict.row).toBe('no price for roll');
   });
 });
 

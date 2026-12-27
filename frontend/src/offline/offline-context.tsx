@@ -370,7 +370,7 @@ export function useOfflineSupport(me: Me | undefined, signedIn: boolean, service
         const read = await readPriceLists(svc.source, current);
         // Another person may have signed in meanwhile: their copy is not this one's.
         if (read && held.current && profile.current?.user_id === current.user_id) {
-          held.current = mine.since.reduce(withListChange, { ...held.current, ...read });
+          held.current = mine.since.reduce((c, change) => withListChange(c, change), { ...held.current, ...read });
           setCatalogue(held.current);
           await svc.store.putCatalogue(scope, held.current);
         }

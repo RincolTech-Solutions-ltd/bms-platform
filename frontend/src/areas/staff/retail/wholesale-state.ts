@@ -1,14 +1,15 @@
 import { RETAIL_CURRENCY, type PriceListItem, type WholesalePrice } from '../../../api/retail';
-import { parseMinor } from '../../../components/money';
+import { formatMinor, parseMinor } from '../../../components/money';
 import { WHOLESALE, defaultList } from '../../../offline/price-lists';
-import { milliOf } from './maths';
+import { milliOf, showQty } from './maths';
+import { packPriceMinor } from './units-state';
 
 // The wholesale prices filled in where an item is added (Quick add) or restocked (Buy stock), issue #1613 (ADR-243): which price list they
 // go in, what the shop has now, and what is sent. Only a price the person changed is sent, so one changed elsewhere since the page was
 // opened is never put back. The server keeps the rules; this decides what the fields show.
 
 /** A list as the choice shows it. */
-export interface ListName { id: string; name: string; /** Made on this phone and not sent yet: it is named by its temporary id. */ made?: true }
+export interface ListName { id: string; name: string; /** Made on this phone and not sent yet: it is named by its temporary id. */ made?: true; /** It sells only what it has a price for. */ strict?: true }
 
 /**
  * The list the prices go in. `new`: the business has none, so the first price makes Wholesale; `one`: known; `choose`: several and none
@@ -49,6 +50,50 @@ export function pricesNow(rows: Pick<PriceListItem, 'unit_id' | 'min_qty' | 'pri
 
 /** What the field shows: what was typed, else the price now. */
 export const shownPrice = (typed: TypedPrices | undefined, now: PricesNow | undefined, unit: string): string => typed?.[unit]?.text ?? (now?.[unit] ? String(now[unit]?.minor) : '');
+
+/** A unit the item is sold in: '' for its own, its word ("roll"), and what one costs for whoever may see it. */
+export interface WholesaleUnit {
+  id: string;
+  word: string;
+  costMinor?: number | null;
+  /** What one sells for at retail: a package's own price, else its size times the price of the single unit. */
+  retailMinor?: number | null;
+  /** For a package: how many of the item's own unit it holds ("100.000"), and that unit's word for many ("metres"). */
+  holds?: string | null;
+  ownWords?: string;
+}
+
+/** What the units left empty sell at, once another has a price; null where there is nothing to say. */
+export interface EmptyWords { /** Under the empty field of a unit. */ under: (unitId: string) => string | null; /** On the closed row, after the prices. */ row: string | null }
+
+/**
+ * Issue #1613: a unit with no price in the list sells at its retail price (ADR-033), so a roll can cost a wholesale buyer more than its
+ * metres do. The owner is told where the price is left out, with both figures when the roll is the dearer one. Words only: the sale
+ * takes what the server says.
+ */
+export function emptyWords(units: readonly WholesaleUnit[], typed: TypedPrices | undefined, now: PricesNow | undefined, list: Pick<ListName, 'name' | 'strict'>): EmptyWords {
+  const texts = units.map((u) => shownPrice(typed, now, u.id).trim());
+  const prices = texts.map((t) => (t === '' ? null : parseMinor(t, RETAIL_CURRENCY)));
+  // Without the prices now, an empty box may well have one.
+  if (now === undefined || prices.every((p) => p === null)) return { under: () => null, row: null };
+  const empty = units.filter((_, i) => texts[i] === '');
+  const names = empty.map((u) => u.word).join(' and ');
+  const single = prices[units.findIndex((u) => u.id === '')] ?? null;
+  const said = (minor: number) => formatMinor(minor, RETAIL_CURRENCY);
+  return {
+    row: empty.length === 0 ? null : list.strict ? `no price for ${names}` : `${names} at the retail price`,
+    under: (unitId) => {
+      const u = empty.find((x) => x.id === unitId);
+      if (!u) return null;
+      if (list.strict) return `Left empty, one ${u.word} cannot be sold at ${list.name}.`;
+      const loose = u.id !== '' && single !== null && u.holds ? packPriceMinor(single, u.holds) : null;
+      if (loose !== null && u.holds && u.retailMinor && u.retailMinor > loose) {
+        return `Left empty, one ${u.word} sells at ${said(u.retailMinor)}. ${Number(showQty(u.holds)).toLocaleString('en-GB')} ${u.ownWords ?? 'of its unit'} at wholesale are ${said(loose)}.`;
+      }
+      return `Left empty, one ${u.word} sells at its retail price.`;
+    },
+  };
+}
 
 /** The list as a typed price remembers it; undefined while none is known. */
 export function typedFor(state: ListState): TypedFor | undefined {
