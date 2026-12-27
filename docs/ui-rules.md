@@ -831,3 +831,10 @@ back to what opened it.
     enter it again: they say to look at the first one. The same holds for an entry on the phone (`EntryState`): a key already used shows those
     words, no Fix and no Send again, and opens as a new entry only after a question. Whatever the refusal, an entry has a button that leads on: `unsure-again.dom.test.tsx` walks every kind, refusal and state. An amount to bank is not filled in while a banking of the shop waits on the phone,
     whoever kept it, nor after an unsure one was cleared until the figures are read again (issue #1575).
+
+## A price says what it is for (issue #1610)
+
+74. A price shown before an item is picked is the price the record will take: while a price list, or a customer who may have one, is on the sale
+    the search and the pictures ask the server (`useSearchPrices`), and until it answers they show no figure, never the retail one. A field
+    for the price or the quantity of an item that is sold in several units names the unit chosen ("Price for one roll"), never "per unit". A form
+    that a button at the bottom opens somewhere else on the page comes into view under the bars (`--under-the-bars`) with the focus in it.

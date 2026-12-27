@@ -14,4 +14,6 @@ BMS compares what you type with the item's own history. When a number looks unus
 2. If the number is right, tap **Confirm** and it is saved. If it is a mistake, tap **Change**: you go back to the number to fix it.
    ![Confirm or Change](entry-warnings-2.webp)
 
+If you sell an item in two ways, such as by the metre and by the roll, both are normal. BMS asks about the unit only when you almost never use it for that item.
+
 > These notes show on Sell, Buy stock, Move stock and Count stock. Your manager can see which ones were confirmed.

@@ -2635,7 +2635,7 @@ Accepted (this list is the ADR index):
   newest 20 purchases, sales and moves (from 3 lines), ten times or a tenth for quantities, twice or half the last price for a typed
   selling price, a count against the records; Confirm records an audit row and saves, Change keeps the form; Did you mean and the
   category of similar items while a new item is named; Confirm re-checks the screen and is recorded after the save; no AI
-  (proposed, #353; migration `V104`, indexes only)
+  (proposed, #353; migration `V104`, indexes only; amended by ADR-241)
 - ADR-094 A purchase order is sent only while every item on it is active: `POST /retail/purchase-orders/{id}/send` refuses a
   draft holding an inactive item with 422 `product_inactive`, checked before a checker is asked and again when the approval
   sends it (the request then ends stale, ADR-091); goods against an order already sent are still received (proposed, #376; amends ADR-045; no migration)
@@ -3080,6 +3080,8 @@ Accepted (this list is the ADR index):
   page's head, or `PageDays` in a list further down; the bar of Today, Week, Month and Custom is gone and the design guard refuses it.
 - ADR-231 How money is paid is asked in one way (Accepted, #1507): `HowPaid`, "How is it paid?" and the ways in one row, as Sell has it,
   wherever money comes in or goes out; never a select or a list of radios of ways to pay (the design guard refuses it).
+- ADR-241 Only a unit that is really rare for an item is asked about (Accepted, #1610; amends ADR-093): from 10 lines, with at most 1 in the
+  unit entered; on Buy stock and Sell a quantity is compared with the lines in its own unit (`units` of the entry norms)
 - ADR-232 A payment is taken where the customer is (Accepted, #1510; amends ADR-033 and ADR-228): Record payment on Customers who owe,
   Collect credit, the customer in Credit sales and the account opens one page, `/staff/retail/credit-sales/pay/$customerId`; the server's own
   rule says which sales it pays, and without customer accounts the person taps the sale.

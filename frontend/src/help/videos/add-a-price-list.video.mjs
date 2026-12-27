@@ -53,7 +53,7 @@ export default {
       say: 'Choose what the price is for. Here, a carton of 24. Type the price of one carton, 19,500.',
       async run(d) {
         await d.choose(d.page.getByLabel('Price for', { exact: true }), 'carton (24 pieces)');
-        await d.type(d.page.getByLabel('Price per unit'), '19500');
+        await d.type(d.page.getByLabel('Price for one carton'), '19500');
       },
     },
     {
@@ -71,7 +71,7 @@ export default {
       async run(d) {
         await d.tap(d.page.getByRole('button', { name: 'Add a price', exact: true }));
         await pick(d, itemPicker(d.page), 'soda', 'Soda 300ml');
-        await d.type(d.page.getByLabel('Price per unit'), '850');
+        await d.type(d.page.getByLabel('Price for one piece'), '850');
         await d.tap(d.page.getByRole('button', { name: 'Save price' }));
         await d.see(d.page.locator('main').getByText('850').first(), 'the piece price is in the list');
         await d.pause(1200);

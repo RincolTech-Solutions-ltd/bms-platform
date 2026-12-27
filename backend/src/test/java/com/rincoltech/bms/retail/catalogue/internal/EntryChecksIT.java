@@ -169,6 +169,25 @@ class EntryChecksIT extends IntegrationTest {
         assertThat(EntryChecksService.perBaseUnit(1_000, n("6"))).isEqualTo(167);
     }
 
+    /** Issue #1610, ADR-241: each unit keeps its own count and median, so a roll is never compared with the metres. */
+    @Test
+    void eachUnitTheLinesAreInKeepsItsOwnCountAndMedian() {
+        var both = EntryChecksService.usage(
+                List.of(
+                        line("100", roll, "roll"),
+                        line("2", null, null),
+                        line("300", roll, "roll"),
+                        line("4", null, null),
+                        line("3", null, null)),
+                "metre");
+        assertThat(both.units())
+                .containsExactly(
+                        new EntryChecksApi.UnitUse(roll, 2, "200"), new EntryChecksApi.UnitUse(null, 3, "3"));
+        assertThat(EntryChecksService.usage(List.of(line("2", null, null)), "metre")
+                        .units())
+                .isNull();
+    }
+
     static java.math.BigDecimal n(String v) {
         return new java.math.BigDecimal(v);
     }
@@ -189,6 +208,9 @@ class EntryChecksIT extends IntegrationTest {
         assertThat(empty.get("quantity_factor").asInt()).isEqualTo(10);
         assertThat(empty.get("price_factor").asInt()).isEqualTo(2);
         assertThat(empty.get("min_lines").asInt()).isEqualTo(3);
+        assertThat(empty.get("rare_unit_from_lines").asInt()).isEqualTo(10);
+        assertThat(empty.get("rare_unit_most_lines").asInt()).isEqualTo(1);
+        assertThat(empty.get("sell").has("units")).isFalse();
 
         buy(roll, "2", 3_000);
         buy(roll, "3", 3_000);
@@ -292,6 +314,10 @@ class EntryChecksIT extends IntegrationTest {
         assertThat(sell.get("median_qty").asString()).isEqualTo("100");
         assertThat(sell.get("usual_unit_id").asString()).isEqualTo(roll.toString());
         assertThat(sell.get("usual_unit").asString()).isEqualTo("roll");
+        assertThat(sell.get("units")).hasSize(1);
+        assertThat(sell.get("units").get(0).get("unit_id").asString()).isEqualTo(roll.toString());
+        assertThat(sell.get("units").get(0).get("lines").asInt()).isEqualTo(3);
+        assertThat(sell.get("units").get(0).get("median_qty").asString()).isEqualTo("100");
         // 6,000 for 100 metres is 60 a metre.
         assertThat(norms(ADMIN).get("last_sell_minor").asLong()).isEqualTo(60);
     }

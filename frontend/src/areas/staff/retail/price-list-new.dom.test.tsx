@@ -2,7 +2,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PriceList, Product } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
 import { router as appRouter } from '../../../app/router';
@@ -82,24 +83,35 @@ describe('the list a price most likely belongs in', () => {
   });
 });
 
-describe('the single-price hint', () => {
-  const one = { ...shopA, id: 'l9', name: 'Test blender 2L', current_items: 1 };
+describe('the hint on a list made for one item', () => {
+  const one = { ...shopA, id: 'l9', name: 'Test blender 2L', current_items: 1, current_products: 1 };
 
-  it('shows on a list with one price when the business has two lists or more switched on, naming the usual list', () => {
-    expect(singleItemHint(one, [wholesale, one])).toContain('If these prices belong in Wholesale');
+  it('shows on a list named after its one item when the business has another list, naming the usual list', () => {
+    expect(singleItemHint(one, [wholesale, one], blender)).toBe('This list has prices for only one item. If they belong in Wholesale, add them there and switch this list off.');
+    expect(singleItemHint({ ...one, name: 'blender' }, [wholesale, one], blender)).toContain('Wholesale');
+    expect(singleItemHint({ ...one, name: 'Test blender 2L wholesale' }, [wholesale, one], blender)).toContain('Wholesale');
+    expect(singleItemHint({ ...one, name: 'tst-0042' }, [wholesale, one], blender)).toContain('Wholesale');
   });
 
   it('counts items, not prices: one item priced by the piece and by the carton still shows it', () => {
-    expect(singleItemHint({ ...one, current_items: 2, current_products: 1 }, [wholesale, one])).toContain('prices for only one item');
-    expect(singleItemHint({ ...one, current_items: 2, current_products: 2 }, [wholesale, one])).toBeNull();
+    expect(singleItemHint({ ...one, current_items: 2 }, [wholesale, one], blender)).toContain('prices for only one item');
+    expect(singleItemHint({ ...one, current_items: 2, current_products: 2 }, [wholesale, one], blender)).toBeNull();
+  });
+
+  // Issue #1610: a real list with its first item, priced by the metre and by the roll, was told to be switched off.
+  it('says nothing on a list with a name of its own, or while its item is not known', () => {
+    const begun = { ...wholesale, current_items: 2, current_products: 1 };
+    expect(singleItemHint(begun, [begun, shopA], blender)).toBeNull();
+    expect(singleItemHint({ ...shopA, current_items: 1, current_products: 1 }, [wholesale, shopA], blender)).toBeNull();
+    expect(singleItemHint(one, [wholesale, one], undefined)).toBeNull();
   });
 
   it('stays away from the only list, a list with more prices, an empty list and a list switched off', () => {
-    expect(singleItemHint(one, [one])).toBeNull();
-    expect(singleItemHint(one, [{ ...wholesale, active: false }, one])).toBeNull();
-    expect(singleItemHint(wholesale, [wholesale, one])).toBeNull();
-    expect(singleItemHint({ ...one, current_items: 0 }, [wholesale, one])).toBeNull();
-    expect(singleItemHint({ ...one, active: false }, [wholesale, one])).toBeNull();
+    expect(singleItemHint(one, [one], blender)).toBeNull();
+    expect(singleItemHint(one, [{ ...wholesale, active: false }, one], blender)).toBeNull();
+    expect(singleItemHint(wholesale, [wholesale, one], blender)).toBeNull();
+    expect(singleItemHint({ ...one, current_items: 0, current_products: 0 }, [wholesale, one], blender)).toBeNull();
+    expect(singleItemHint({ ...one, active: false }, [wholesale, one], blender)).toBeNull();
   });
 });
 
@@ -238,6 +250,71 @@ describe('the focus after a move (review of #1346)', () => {
   });
 });
 
+describe('Add a price (issue #1610)', () => {
+  const cable: Product = {
+    id: 'p3', code: 'TST-0044', description: 'Test cable', unit: 'metre', unit_id: 'u-metre', sell_minor: 1_000, active: true,
+    packs: [{ unit_id: 'u-roll', unit: 'roll', factor: '100.000', active: true, sell_minor: 90_000 }],
+  } as Product;
+
+  const phone = (on: boolean) => vi.stubGlobal('matchMedia', (query: string) => ({ matches: on && query.includes('max-width'), media: query, addEventListener: () => undefined, removeEventListener: () => undefined }));
+  const shown: Element[] = [];
+  beforeEach(() => {
+    shown.length = 0;
+    Element.prototype.scrollIntoView = function (this: Element) { shown.push(this); };
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+    window.history.replaceState(null, '', '/');
+  });
+
+  it.each([[true, 1], [true, 3], [false, 1], [false, 3]])('brings the form into view with the focus in it (phone %s, %s lists)', async (small, n) => {
+    phone(small);
+    window.history.replaceState(null, '', '/?list=l1');
+    const lists = [wholesale, shopA, { ...shopA, id: 'l3', name: 'Hotels' }].slice(0, n);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    client.setQueryData(['retail', 'price-lists'], lists);
+    const price = { id: 'i1', product_id: 'p1', description: 'Test blender 2L', unit: 'piece', price_minor: 80_000, valid_from: '2026-10-12', status: 'current' };
+    client.setQueryData(['retail', 'price-list-items', 'l1', '', false], { pages: [{ items: [price], next_cursor: '' }], pageParams: [''] });
+    listProducts.mockResolvedValue([]);
+    const me = { ...mockMe('admin'), module_capabilities: { retail: ['price_lists'] } };
+    const router = createRouter({ routeTree: appRouter.routeTree, history: createMemoryHistory({ initialEntries: ['/staff'] }) });
+    render(
+      <RouterContextProvider router={router}>
+        <QueryClientProvider client={client}>
+          <StaffContext.Provider value={{ me, branch: me.branches?.[0]?.id ?? '' }}><PriceLists /></StaffContext.Provider>
+        </QueryClientProvider>
+      </RouterContextProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Add a price' }));
+    const form = screen.getByRole('region', { name: 'Add a price' });
+    expect(shown).toEqual([form]);
+    expect(form.className).toContain('price-form');
+    expect(document.activeElement).toBe(document.getElementById(small ? 'price-item-search-open' : 'price-item-search'));
+    expect(form.contains(document.activeElement)).toBe(true);
+  });
+
+  it('comes to rest under the bars at the top, not behind them', () => {
+    expect(readFileSync('src/app/ui/retail.css', 'utf8')).toMatch(/\.price-form \{\s*scroll-margin-top: calc\(var\(--under-the-bars, 56px\)/);
+  });
+
+  it('names the unit chosen on the price and the quantity, with the retail price of that unit', () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AddPriceForm today="2026-10-12" initial={cable} onSubmit={() => undefined} onCancel={() => undefined} />
+      </QueryClientProvider>,
+    );
+    const form = screen.getByRole('region', { name: 'Add a price' });
+    expect(screen.getByLabelText('Price for one metre')).toBeTruthy();
+    expect(form.textContent).toContain('retail price UGX 1,000 per metre');
+    fireEvent.change(screen.getByLabelText('Price for', { exact: true }), { target: { value: 'u-roll' } });
+    expect(screen.getByLabelText('Price for one roll')).toBeTruthy();
+    expect(screen.queryByLabelText('Price for one metre')).toBeNull();
+    expect(screen.getByLabelText('From how many rolls (leave empty for any number)')).toBeTruthy();
+    expect(form.textContent).toContain('retail price UGX 90,000 per roll');
+  });
+});
+
 it('has one bar with both forms open: the new list has it, and the price takes it back when the new list is shut (issue #1506)', async () => {
   window.history.replaceState(null, '', '/?list=l1');
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
@@ -260,7 +337,7 @@ it('has one bar with both forms open: the new list has it, and the price takes i
   fireEvent.change(name(), { target: { value: 'Test blender 2L' } });
   fireEvent.click(screen.getByRole('button', { name: 'Add price list' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Add a price to Wholesale' }));
-  expect(await screen.findByLabelText('Price per unit')).toBeTruthy();
+  expect(await screen.findByLabelText('Price for one piece')).toBeTruthy();
   expect(bars()).toEqual(['CancelSave price']);
   fireEvent.click(screen.getByRole('button', { name: 'Add a price list' }));
   expect(bars()).toEqual(['Add price list']);

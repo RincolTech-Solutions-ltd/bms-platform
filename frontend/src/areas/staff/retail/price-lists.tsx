@@ -1,4 +1,4 @@
-import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
@@ -7,9 +7,12 @@ import { RETAIL_CURRENCY, retail, type PriceList, type PriceListItem, type Produ
 import { formatMinor } from '../../../components/money';
 import { useStaff } from '../context';
 import { AddPanel } from './catalogue';
-import { STATUS_LABEL, belowCostHint, priceFlag, buildItemRequest, emptyItemForm, fromQty, itemNamed, itemProblem, singleItemHint, unitChoices, usualList, withProduct, type ItemForm } from './price-list-state';
+import { STATUS_LABEL, belowCostHint, priceFlag, buildItemRequest, emptyItemForm, fromQty, itemNamed, itemProblem, mayBeOneItemsList, pricedUnit, pricesIn, singleItemHint, unitChoices, usualList, withProduct, type ItemForm } from './price-list-state';
 import { Gate, Note, ProductPicker, Problem, changeFailureText, requireVersion } from './ui';
 import { AddHere, ItemLink } from './screen-link';
+import { defaultPrice } from './sale-state';
+import { unitWords } from './units-state';
+import { useUnderTheBars } from './under-the-bars';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { Hint } from '../../../app/ui/Hint';
 import { DateRangeFields } from '../../../app/ui/DateField';
@@ -30,8 +33,8 @@ import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 // retail.profit.read (issue #1077). On a phone (up to 600px) each price is a card instead of the wide table.
 // Issue #1345: an owner made one list per item instead of adding the items to Wholesale. Inside a list, Add a price is the
 // main action; a new list is a quiet action under the lists with one line on what a list is; a new list named like an
-// item asks first whether a price for that item was meant, in the list it most likely belongs in; and a list with a single
-// price, in a business with two lists or more, says so.
+// item asks first whether a price for that item was meant, in the list it most likely belongs in; and a list named
+// after the only item it prices, in a business with two lists or more, says so.
 
 const money = (minor: number): string => formatMinor(minor, RETAIL_CURRENCY);
 
@@ -39,7 +42,7 @@ export function ListCard({ list, selected, busy, hint, takeFocus, onFocused, onO
   list: PriceList;
   selected: boolean;
   busy?: boolean;
-  /** Issue #1345: the single-price hint, from singleItemHint. */
+  /** Issue #1345: the hint on a list made for one item, from singleItemHint. */
   hint?: string | null;
   /** Issue #1345: a list that just moved between the sections takes the focus on its Prices button, once. */
   takeFocus?: boolean;
@@ -67,7 +70,7 @@ export function ListCard({ list, selected, busy, hint, takeFocus, onFocused, onO
         {off && <span className="badge badge-warning">Switched off</span>}{' '}
         {list.strict && <span className="badge">Strict</span>}
       </p>
-      <p className="hint">{list.current_items ?? 0} prices in force or coming. {list.strict ? 'An item missing from this list cannot be sold to its customers.' : 'An item missing from this list is sold at the retail price.'}</p>
+      <p className="hint">{pricesIn(list)}. {list.strict ? 'An item missing from this list cannot be sold to its customers.' : 'An item missing from this list is sold at the retail price.'}</p>
       {hint && <Note>{hint}</Note>}
       {editing ? (
         <div className="stack">
@@ -150,13 +153,18 @@ export function AddPriceForm({ today, initial, aside = false, busy, error, onSub
   const problem = itemProblem(form, today);
   const warn = belowCostHint(form);
   const units = form.product ? unitChoices(form.product) : [];
+  const unit = pricedUnit(form);
   const box = useRef<HTMLElement>(null);
-  // Issue #1345: a form opened on a chosen item puts the focus in its price.
+  useUnderTheBars();
+  // Issue #1610: the button stays at the bottom of the screen while the form opens above the prices or below the lists, so the form is
+  // brought under the bars at the top, with the focus in the item to choose, or in the price when the item is known (issue #1345).
   useEffect(() => {
-    if (initial) box.current?.querySelector<HTMLInputElement>('#price-amount')?.focus();
+    box.current?.scrollIntoView?.({ block: 'start' });
+    const first = initial ? '#price-amount' : '#price-item-search-open, #price-item-search';
+    box.current?.querySelector<HTMLElement>(first)?.focus();
   }, [initial]);
   return (
-    <section ref={box} className="rt-card" aria-label="Add a price" data-tour="price-list-add">
+    <section ref={box} className="rt-card price-form" aria-label="Add a price" data-tour="price-list-add">
       <ProductPicker id="price-item-search" showPrice showStock={false} addLabel="Choose" onAdd={(p) => setForm((f) => withProduct(f, p))} />
       {form.product && (
         <form
@@ -166,15 +174,15 @@ export function AddPriceForm({ today, initial, aside = false, busy, error, onSub
             if (!problem && !busy) onSubmit(form);
           }}
         >
-          <p><strong>{form.product.description}</strong> ({form.product.code}), retail price <Amounts>{money(form.product.sell_minor ?? 0)}</Amounts> per {form.product.unit}</p>
+          <p><strong>{form.product.description}</strong> ({form.product.code}), retail price <Amounts>{money(defaultPrice(form.product, form.unitId))}</Amounts> per {unit}</p>
           <label htmlFor="price-unit">Price for</label>
           {/* empty: the item's own unit is always the first choice. */}
           <select id="price-unit" value={form.unitId} onChange={(e) => setForm({ ...form, unitId: e.target.value })}>
             {units.map((u) => <option key={u.id} value={u.id}>{u.label}</option>)}
           </select>
-          <label htmlFor="price-min">From quantity (leave empty for any quantity)</label>
+          <label htmlFor="price-min">From how many {unitWords(unit).toLowerCase()} (leave empty for any number)</label>
           <input id="price-min" inputMode="decimal" value={form.minQty} onChange={(e) => setForm({ ...form, minQty: e.target.value })} />
-          <label htmlFor="price-amount">Price per unit</label>
+          <label htmlFor="price-amount">Price for one {unit}</label>
           <MoneyAmountInput id="price-amount" value={form.price} onChange={(v) => setForm({ ...form, price: v })} aria-invalid={form.price !== '' && problem !== null} />
           <DateRangeFields
             id="price"
@@ -388,8 +396,14 @@ export function PriceLists() {
   useEffect(() => {
     if (openOff && folded.current) folded.current.open = true;
   }, [openOff]);
+  // Issue #1610: a list with a single item is only advised against when it is named after that item, so the item is read.
+  const single = all.filter((l) => mayBeOneItemsList(l, all));
+  const only = useQueries({
+    queries: single.map((l) => ({ queryKey: ['retail', 'price-list-items', l.id, 'only-item'], queryFn: () => retail.listPriceListItems(l.id ?? '', {}) })),
+  });
+  const onlyItem = (l: PriceList) => only[single.indexOf(l)]?.data?.items?.[0];
   const card = (l: PriceList) => (
-    <ListCard key={l.id} list={l} selected={open === l.id} busy={change.isPending} hint={singleItemHint(l, all)} takeFocus={moved !== null && moved.id === l.id && (l.active !== false) === moved.active} onFocused={clearMoved} onOpen={() => { setStart(null); if (open === l.id) closeList(); else if (l.id) setOpen(l.id); }} onChange={(body) => change.mutate({ list: l, body })} />
+    <ListCard key={l.id} list={l} selected={open === l.id} busy={change.isPending} hint={singleItemHint(l, all, onlyItem(l))} takeFocus={moved !== null && moved.id === l.id && (l.active !== false) === moved.active} onFocused={clearMoved} onOpen={() => { setStart(null); if (open === l.id) closeList(); else if (l.id) setOpen(l.id); }} onChange={(body) => change.mutate({ list: l, body })} />
   );
   return (
     <Gate screen="priceLists" title="Price lists">

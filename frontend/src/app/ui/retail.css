@@ -203,6 +203,11 @@ li.item-shop {
   background: none;
 }
 
+/* Issue #1610: Add a price opens clear of the bars at the top of the screen. */
+.price-form {
+  scroll-margin-top: calc(var(--under-the-bars, 56px) + var(--space-2));
+}
+
 .price-card {
   overflow-wrap: anywhere;
 }

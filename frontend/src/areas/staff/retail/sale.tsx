@@ -1,7 +1,7 @@
 import { HowPaid, MONEY_WAYS, type PaidWay } from '../../../app/ui/HowPaid';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute, useNavigate, useSearch } from '@tanstack/react-router';
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { SEARCH_DELAY_MS, useSettledValue } from '../../../app/ui/useLiveSearch';
 import { FoldedRow, FoldedRows } from '../../../app/ui/FoldedRow';
@@ -57,6 +57,7 @@ import { PickViewSwitch, PictureGrid, usePickView, type PickView } from './sale-
 import { CashCustomerName } from './cash-customer';
 import { SaleLineCard } from './sale-line';
 import { PriceListChoice, PricesNotRead, listRefused } from './sale-price-list';
+import { SalePrices, type SalePricedFor } from './sale-search-prices';
 import { useUnitPrices } from './unit-prices';
 import { dropWords } from './stocktake';
 import { useBranchHold } from '../branch-picker';
@@ -274,6 +275,12 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
   // The price the sale takes is not known while the server is asked, or when it did not answer: then no figure is shown for it (#1502).
   // It is known with no customer and no list (the item's own price), and for a price the seller typed.
   const priceState = (i: number) => (!pricesOn || sentLines || (!draft.customerId && !draft.priceListId) || draft.lines[i]?.typed || resolved?.[i] ? undefined : resolution.isError && !checking ? 'failed' as const : 'checking' as const);
+  // Issue #1610: the search and the pictures show the price the sale will take, not the item's own, once a list may be in use.
+  const unsentIds = [...unsent].join(' ');
+  const searchPrices = useMemo<SalePricedFor | null>(() => (pricesOn && (draft.customerId || draft.priceListId) ? {
+    asked: { branch_id: branchId, ...(draft.customerId ? { customer_id: draft.customerId } : {}), ...(draft.priceListId ? { price_list_id: draft.priceListId } : {}) },
+    unsent: new Set(unsentIds.split(' ')),
+  } : null), [pricesOn, branchId, draft.customerId, draft.priceListId, unsentIds]);
   const unitPrices = useUnitPrices(draft, pricesOn, capabilityOn(me, 'retail', UNITS));
   // Issue #1022: the live floor check, debounced, one question per line at the price the sale would actually charge
   // (after price lists). Disabled offline: spec step 3, no message, the existing offline clash is unchanged.
@@ -797,6 +804,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
       {/* Issue #1153 (ADR-181): the search comes first; the location question waits for a saved sale. */}
       <fieldset disabled={locked} className="sale-lock" style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
       <div data-tour="sale-search">
+        <SalePrices.Provider value={searchPrices}>
         {pickView === 'pictures' ? (
           <PictureGrid branchId={branchId} onAdd={(p, readAt) => add(p, offlineMode ? offline?.catalogue?.pricesAsOf : readAt)} />
         ) : offlineMode ? (
@@ -828,6 +836,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
             )}
           />
         )}
+        </SalePrices.Provider>
       </div>
       <ScanBar id="sale-scan" inSearch={pickView !== 'pictures'} branchId={branchId} onFound={scanAdd} autoFocus toasts />
       {held.map((h) => (
@@ -847,6 +856,9 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
         <p className="hint" data-tour="sale-price-list" data-testid="price-list-in-force">
           Priced from the list {resolution.data.price_list}{resolution.data.origin === 'customer_group' ? ' (the customer group)' : resolution.data.origin === 'customer' ? ' (the customer)' : ''}.
         </p>
+      )}
+      {offlineMode && capabilityOn(me, 'retail', PRICE_LISTS) && (draft.priceListId || draft.customerId) && (
+        <p className="hint" role="status" data-testid="offline-normal-prices">With no internet this sale uses the normal prices, not a price list.</p>
       )}
       {listsOn && usesUnsent && (
         <p className="hint" role="status" data-testid="kept-prices">Something on this sale was added on this phone and is not sent yet. The sale is kept on this phone at the prices shown here, not at a price list.</p>

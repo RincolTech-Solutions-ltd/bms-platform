@@ -21,6 +21,7 @@ import { ladderLevels, packsAndPieces, packsAndPiecesMilli, packsAndPiecesProble
 import { plural } from '../../../app/glossary';
 import { BRANCH_ROLES, branchesWhere, canSeeProfit, canUse, capabilityOn, sellingBranches, type RetailScreen } from './permissions';
 import { keptWords } from './orders-state';
+import { searchPriceWords, useSearchPrices } from './sale-search-prices';
 import { stockWarning } from './sale-state';
 import { icons } from '../../../components/icons';
 import { copyReadAt, newItemsOf, searchSaved, withAdded } from '../../../offline/catalogue';
@@ -366,13 +367,15 @@ export function AlsoCalled({ product: p, term }: { product: Product; term: strin
 /** The full screen picker's row (issue #996): name and code, then the price, the stock and Out or Low; no photo and no verb. */
 export function PickerRow({ product: p, term, showPrice, showStock, warnStock, showCategory = false }: { product: Product; term: string; showPrice: boolean; showStock: boolean; warnStock: boolean; /** Count stock, whose sheet is walked shelf by shelf. */ showCategory?: boolean }) {
   const words = (showStock || warnStock) && p.qty !== undefined ? stockWarning(p) : null;
+  const inSale = useSearchPrices([p])[0];
   return (
     <span className="cb-text">
       <span className="pr-name"><strong><Highlight text={p.description ?? ''} term={term} /></strong> (<Highlight text={p.code ?? ''} term={term} />)</span>
       <AlsoCalled product={p} term={term} />
       <span className="cb-meta">
         {showCategory && p.category && <span>{p.category}</span>}
-        {showPrice && p.sell_minor !== undefined && <Money minor={p.sell_minor} />}
+        {showPrice && inSale !== undefined && <span className="num"><Amounts>{searchPriceWords(inSale)}</Amounts></span>}
+        {showPrice && inSale === undefined && p.sell_minor !== undefined && <Money minor={p.sell_minor} />}
         {showStock && p.qty !== undefined && <span>{p.qty !== undefined && p.qty.startsWith('-') ? `${qtyWords(p.qty, p.unit)} (negative)` : qtyWords(p.qty ?? '0', p.unit)}</span>}
         {words !== null && (
           <span className={`badge stock-warning ${words === 'Out of stock' ? 'badge-danger' : 'badge-warning'}`} data-testid="stock-warning">
@@ -386,7 +389,9 @@ export function PickerRow({ product: p, term, showPrice, showStock, warnStock, s
 
 /** The same facts as a row of the list under the box on a laptop: the photo, the name and code, then the price and the stock. */
 export function PickerOption({ product: p, term, showPrice, showStock, warnStock, verb }: { product: Product; term: string; showPrice: boolean; showStock: boolean; warnStock: boolean; verb: string }) {
-  const facts = [p.category, showPrice && p.sell_minor !== undefined ? `${money(p.sell_minor)} each` : null].filter(Boolean).join(', ');
+  const inSale = useSearchPrices([p])[0];
+  const price = inSale !== undefined ? searchPriceWords(inSale, ' each') : p.sell_minor !== undefined ? `${money(p.sell_minor)} each` : null;
+  const facts = [p.category, showPrice ? price : null].filter(Boolean).join(', ');
   return (
     <>
       <ItemPhoto photoId={shownPhoto(p)} label={p.description ?? ''} size={40} />
