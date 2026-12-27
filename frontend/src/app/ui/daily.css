@@ -10,6 +10,11 @@
   padding-block: var(--space-1);
 }
 
+/* The wholesale prices set, under the name of their row, can take two lines (issue #1613). */
+:is(.form-flow .fold-rows, .line-fold) > li > .list-row {
+  padding-block: var(--space-2);
+}
+
 .fold-row-end {
   display: flex;
   flex: 0 1 auto;

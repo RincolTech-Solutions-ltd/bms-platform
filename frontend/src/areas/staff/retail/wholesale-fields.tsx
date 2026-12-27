@@ -148,7 +148,7 @@ export function WholesaleRow({ id, wholesale, units, typed, now, onTyped, onList
         <PickOne label="Price list" value={state.kind === 'one' ? state.list.id : null} options={state.on.map((l) => ({ value: l.id, label: l.name }))} onChange={(value) => { const list = state.on.find((l) => l.id === value); if (list) onList(list); }} />
       )}
       {state.kind === 'choose' && <p className="hint">{WHOLESALE_CHOOSE}</p>}
-      {ready && <p className="hint" data-testid={`${id}-wholesale-list`}>{`Sell takes these prices when ${listName} is chosen. Leave one empty for none.`}</p>}
+      {ready && <p className="hint" data-testid={`${id}-wholesale-list`}>{`Sell takes these prices when ${listName} is chosen; leave one empty for none.`}</p>}
       {ready && units.map((u) => {
         const text = shownPrice(typed, now, u.id);
         const minor = parseMinor(text, RETAIL_CURRENCY);
