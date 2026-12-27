@@ -251,6 +251,11 @@ export type StocktakeSummary = S['RetailStocktakeSummary'];
 /** Quick add (issue #632): an item, its prices and how many there are at a branch, in one request. */
 export type QuickAddRequest = S['RetailQuickAddRequest'];
 export type QuickAdd = S['RetailQuickAdd'];
+/** Issue #1613 (ADR-243): a price of a price list set with an item or a delivery, and what the server saved. */
+export type WholesalePrice = S['RetailWholesalePrice'];
+export type WholesaleSaved = S['RetailWholesaleSaved'];
+/** What is read from the price lists: read again after a list price is saved. */
+export const LIST_PRICE_KEYS = [['retail', 'price-lists'], ['retail', 'price-list-items'], ['retail', 'prices']] as const;
 export type StocktakeLine = S['RetailStocktakeLine'];
 export type Valuation = S['RetailValuation'];
 export type ValuationRow = S['RetailValuationRow'];
@@ -594,10 +599,12 @@ export interface RetailApi {
   createCustomer(body: { name: string; contact?: string; client_ref?: string }): Promise<Customer>;
   /** The price lists, their items and customer groups (the price_lists capability, issue #195); 404 capability_not_enabled while it is off. */
   listPriceLists(): Promise<PriceList[]>;
+  /** Issue #1613 (ADR-243): the list Wholesale of a business that has no list yet, made on this first use; the usual list otherwise. */
+  openWholesaleList(): Promise<PriceList>;
   createPriceList(body: { name: string; strict?: boolean }): Promise<PriceList>;
   /** Under If-Match with the list's version: rename, make strict or switch off; never deleted. */
   updatePriceList(id: string, version: number, body: { name?: string; strict?: boolean; active?: boolean }): Promise<PriceList>;
-  listPriceListItems(listId: string, q: { query?: string; includeEnded?: boolean; cursor?: string; signal?: AbortSignal }): Promise<PriceListItemPage>;
+  listPriceListItems(listId: string, q: { query?: string; productId?: string; includeEnded?: boolean; cursor?: string; limit?: number; signal?: AbortSignal }): Promise<PriceListItemPage>;
   /** A new price; an open ended one takes over from the current open ended one from its first day (409 price_item_overlap otherwise). */
   addPriceListItem(listId: string, body: NewPriceListItem): Promise<PriceListItem>;
   /** Ends an open price: it applies up to and including `validTo`. */
@@ -1317,6 +1324,10 @@ const realRetail: RetailApi = {
     return unwrap(await api.GET('/api/v1/retail/price-lists')).items ?? [];
   },
 
+  async openWholesaleList() {
+    return unwrap(await api.PUT('/api/v1/retail/price-lists/wholesale'));
+  },
+
   async createPriceList(body) {
     return unwrap(await api.POST('/api/v1/retail/price-lists', { body }));
   },
@@ -1325,10 +1336,10 @@ const realRetail: RetailApi = {
     return unwrap(await api.PATCH('/api/v1/retail/price-lists/{price_list_id}', { params: { path: { price_list_id: id }, header: { 'If-Match': `"${version}"` } }, body }));
   },
 
-  async listPriceListItems(listId, { query, includeEnded, cursor, signal }) {
+  async listPriceListItems(listId, { query, productId, includeEnded, cursor, limit = 50, signal }) {
     return unwrap(
       await api.GET('/api/v1/retail/price-lists/{price_list_id}/items', {
-        params: { path: { price_list_id: listId }, query: { query: query || undefined, include_ended: includeEnded || undefined, limit: 50, cursor } },
+        params: { path: { price_list_id: listId }, query: { query: query || undefined, product_id: productId, include_ended: includeEnded || undefined, limit, cursor } },
         signal,
       }),
     );

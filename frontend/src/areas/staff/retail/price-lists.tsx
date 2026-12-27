@@ -3,8 +3,9 @@ import { createLazyRoute } from '@tanstack/react-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
-import { RETAIL_CURRENCY, retail, type PriceList, type PriceListItem, type Product } from '../../../api/retail';
+import { LIST_PRICE_KEYS, RETAIL_CURRENCY, retail, type PriceList, type PriceListItem, type Product } from '../../../api/retail';
 import { formatMinor } from '../../../components/money';
+import { WHOLESALE } from '../../../offline/price-lists';
 import { useStaff } from '../context';
 import { AddPanel } from './catalogue';
 import { STATUS_LABEL, belowCostHint, priceFlag, buildItemRequest, emptyItemForm, fromQty, itemNamed, itemProblem, singleItemHint, unitChoices, usualList, withProduct, type ItemForm } from './price-list-state';
@@ -377,6 +378,15 @@ export function PriceLists() {
         v.body.active === undefined ? null : () => retail.updatePriceList(r.id ?? '', requireVersion(r.version), { active: !v.body.active }), what: (v: { list: PriceList }) => `The change to ${v.list.name ? `price list ${v.list.name}` : 'the price list'}`
     },
   });
+  // toast-exempt: opens the list every business has; the first price saved in it is what is said.
+  const first = useMutation({
+    mutationFn: () => retail.openWholesaleList(),
+    onSuccess: (l) => {
+      queryClient.setQueryData<PriceList[]>(['retail', 'price-lists'], (was) => [...(was ?? []).filter((x) => x.id !== l.id), l]);
+      for (const key of LIST_PRICE_KEYS) void queryClient.invalidateQueries({ queryKey: [...key] });
+      if (l.id) setOpen(l.id);
+    },
+  });
   const all = lists.data ?? [];
   const clearMoved = useCallback(() => setMoved(null), []);
   const selected = all.find((l) => l.id === open);
@@ -397,8 +407,16 @@ export function PriceLists() {
       <Problem error={failure && new Error(failure)} />
       {lists.isPending && <p className="loading">Loading</p>}
       <Problem error={lists.error} />
-      {lists.data && lists.data.length === 0 && <p className="empty-state">No price lists yet. Make one with Add a price list.</p>}
       <ul className="price-list-cards" data-tour="price-list-lists">
+        {lists.data && lists.data.length === 0 && (
+          // Issue #1613 (ADR-243): Wholesale is there from the start. It is made on the server when it is first opened.
+          <li className="rt-card" data-testid="price-list-card">
+            <p><strong>{WHOLESALE}</strong></p>
+            <p className="hint">0 prices in force or coming. An item missing from this list is sold at the retail price.</p>
+            <p className="cluster"><BusyButton type="button" className="btn-sm" busy={first.isPending} onClick={() => first.mutate()} aria-label={`Prices in ${WHOLESALE}`}>Prices</BusyButton></p>
+            <Problem error={first.error} />
+          </li>
+        )}
         {active.map(card)}
       </ul>
       {selected && <Items key={`${selected.id}:${startWith?.n ?? 0}`} list={selected} busyElsewhere={adding} startWith={startWith?.item} showCost={(me.permissions ?? []).includes('retail.profit.read')} />}
@@ -419,8 +437,8 @@ export function PriceLists() {
         </AddPanel>
       ) : (
         <div className="stack" data-testid="new-list-quiet">
-          {all.length === 0 ? <AddHere label="Add a price list" onClick={() => setAdding(true)} /> : <p><button type="button" className="btn-ghost" onClick={() => setAdding(true)}>Add a price list</button></p>}
-          <Hint full>A price list is a group of prices, like Wholesale. To price an item, open a list and tap Add a price.</Hint>
+          <p><button type="button" className="btn-ghost" onClick={() => setAdding(true)}>Add a price list</button></p>
+          <Hint full>A price list is for a group of customers, not for one item. To price an item, open a list and tap Add a price.</Hint>
         </div>
       )}
       {/* Issue #1345: lists switched off are folded at the bottom, each with its Switch on. */}

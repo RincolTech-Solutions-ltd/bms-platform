@@ -20,7 +20,7 @@ import { entryDate } from './cash-state';
 import { DateField } from './cash-ui';
 import { NextSteps } from './next-steps';
 import { usualBuyingPack } from './ladder-state';
-import { OWN_PRICE_KEEPS_SIZE, baseCostMinor, baseQtyMilli, buyingPacks, chosenPack, deliveredFactor, mayKeepSize, packPriceMinor, qtyWords, quantityIn, sameFactor, unitWord, unitWords } from './units-state';
+import { OWN_PRICE_KEEPS_SIZE, baseCostMinor, baseQtyMilli, buyingPacks, chosenPack, deliveredFactor, mayKeepSize, packPriceMinor, qtyWords, quantityIn, sameFactor, sellingPacks, unitWord, unitWords } from './units-state';
 import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
 import { AddItemBelow } from '../../../app/ui/ItemCombobox';
 import { BusyButton } from '../../../app/ui/BusyButton';
@@ -50,6 +50,8 @@ import { PricesToCheckNote } from './prices-to-check';
 import { Amounts } from '../../../components/Amounts';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 import { useNavigateHere } from '../../../app/ui/still-here';
+import { WholesaleRow, WholesaleSavedNote, useWholesale } from './wholesale-fields';
+import { forOtherList, pricesToSend, wholesaleWrong, type TypedPrices } from './wholesale-state';
 
 // Restock (FR-RET-06): lines with cost, sell price and a quantity per branch, then the supplier last (issue #1045). Saving sets
 // the product's cost and sell price in the same transaction and leaves a price history row.
@@ -65,7 +67,14 @@ export interface RestockLine {
   packSize?: string;
   /** D23 (#554): make packSize the pack's usual size from now on. */
   fromNowOn?: boolean;
+  /** Issue #1613 (ADR-243): the wholesale prices typed for the item, by unit; only what was changed. */
+  wholesale?: TypedPrices;
 }
+
+/** Issue #1613: the units an item has a wholesale price for: its own (''), then each package it is sold in. */
+export const wholesaleUnitsOf = (p: Product, unitsOn: boolean): string[] => ['', ...(unitsOn ? sellingPacks(p).map((k) => k.unit_id ?? '') : [])];
+/** Issue #1613: an item bought in boxes and loose is on two lines and has its wholesale prices on the first. */
+const firstOfItem = (lines: RestockLine[], i: number): boolean => lines.findIndex((l) => l.product.id === lines[i]?.product.id) === i;
 
 /**
  * The line in another unit: the cost goes to that unit's equivalent of the current cost (a pack costs factor times a piece),
@@ -110,6 +119,9 @@ export function restockLineProblem(l: RestockLine): string | null {
   }
   return null;
 }
+
+/** Issue #1613: said on the line while a wholesale price cannot be read. */
+const CHECK_WHOLESALE = 'Check the wholesale prices.';
 
 /** Issue #1508: what one of the unit last cost ("Last paid UGX 3,000"), under it in Bought by; nothing for whoever may not read buying prices. */
 function lastPaid(p: Product, factor?: string): string | undefined {
@@ -221,14 +233,17 @@ export function DeliveryWorth({ paid, worth, label, percent = false }: { paid: n
   );
 }
 
-export function buildPurchase(input: { supplierId: string; purchasedOn?: string; dateReason?: string; method: PurchasePayment; lines: RestockLine[] }): PurchaseRequest {
+export function buildPurchase(input: { supplierId: string; purchasedOn?: string; dateReason?: string; method: PurchasePayment; lines: RestockLine[]; /** Issue #1613: the list the wholesale prices go in; absent, none is sent. */ wholesale?: { send: Pick<PurchaseRequest, 'wholesale_list_id' | 'wholesale_list_ref'>; unitsOn: boolean } }): PurchaseRequest {
+  const { wholesale } = input;
+  const listPrices = input.lines.map((l, i) => (wholesale && firstOfItem(input.lines, i) ? pricesToSend(l.wholesale, wholesaleUnitsOf(l.product, wholesale.unitsOn)) : []));
   return {
+    ...(wholesale && listPrices.some((p) => p.length > 0) ? wholesale.send : {}),
     ...(input.supplierId ? { supplier_id: input.supplierId } : {}),
     // ADR-120: no date for today, so the server dates the purchase itself; an owner's earlier day goes with its reason.
     ...(input.purchasedOn ? { purchased_on: input.purchasedOn } : {}),
     ...(input.dateReason ? { date_reason: input.dateReason } : {}),
     payment_method: input.method,
-    lines: input.lines.map((l) => ({
+    lines: input.lines.map((l, i) => ({
       product_id: l.product.id ?? '',
       ...(chosenPack(l.product, l.unitId) ? { unit_id: l.unitId, ...packSizeOf(l) } : {}),
       cost_minor: parseMinor(l.cost, RETAIL_CURRENCY) ?? 0,
@@ -238,6 +253,7 @@ export function buildPurchase(input: { supplierId: string; purchasedOn?: string;
         .map(([branchId, q]) => ({ branchId, milli: branchQty(q) ?? 0 }))
         .filter((q) => q.milli > 0)
         .map((q) => ({ branch_id: q.branchId, qty: qtyString(q.milli) })),
+      ...(listPrices[i]?.length ? { wholesale_prices: listPrices[i] } : {}),
     })),
   };
 }
@@ -275,6 +291,8 @@ export interface RestockDraft {
   dateReason?: string;
   method: PurchasePayment;
   lines: RestockLine[];
+  /** Issue #1613: the price list chosen for the wholesale prices, when the shop has several. */
+  wholesaleList?: string;
 }
 
 /**
@@ -353,7 +371,11 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
   const dated = entryDate(into.every((b) => holdsAt(me, BACKDATE, b)) && holdsAt(me, BACKDATE, undefined), entries.offlineMode ? today : purchasedOn, draft.dateReason, today, false, reasonsRequired);
   // Edit (issue #830): one call voids the old delivery and saves this one naming it, in one transaction on the server, so any refusal (its
   // stock moved, an item switched off) leaves the old delivery as it was. The draft's key covers a retry.
-  const built = buildPurchase({ supplierId, purchasedOn: dated.sent?.date, dateReason: dated.sent?.reason, method, lines });
+  // Issue #1613 (ADR-243): the wholesale prices of each item as they are now, sent with the delivery only where they were changed.
+  const unitsOn = capabilityOn(me, 'retail', UNITS);
+  const wholesale = useWholesale(draft.wholesaleList, lines.filter((_, i) => firstOfItem(lines, i)).map((l) => l.product));
+  const wholesaleReady = wholesale.on && (wholesale.state.kind === 'new' || wholesale.state.kind === 'one');
+  const built = buildPurchase({ supplierId, purchasedOn: dated.sent?.date, dateReason: dated.sent?.reason, method, lines, ...(wholesaleReady ? { wholesale: { send: wholesale.send, unitsOn } } : {}) });
   // Sent again while it may be recorded, it goes as it first went, its day and reason with it (issues #1576 and #1604). An edit also goes to
   // the route it first went to, or the server would call it another entry: so its form is kept with the delivery it edits.
   const asEdit = (of: Purchase | undefined) => ({ ...draft, edits: of?.id });
@@ -448,7 +470,6 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
     onError: (e) => { if (replaces && listIsStale(e)) void queryClient.invalidateQueries({ queryKey: ['retail'] }); },
   });
 
-  const unitsOn = capabilityOn(me, 'retail', UNITS);
   // A scan (issue #345): the item at 1 for this branch, or one more on its line in the pack the barcode is on.
   const here = branch && branches.some((b) => b.id === branch) ? branch : undefined;
   /** A new line of the item at its current prices, with the quantity at this branch. */
@@ -518,7 +539,7 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
 
   // Issue #821: who reads profit at every branch on the form sees what it is worth; issue #967, the amount per branch the same.
   const worthShown = canProfit && into.every((b) => holdsAt(me, PROFIT, b));
-  const problems = lines.map(restockLineProblem);
+  const problems = lines.map((l, i) => restockLineProblem(l) ?? (wholesaleReady && firstOfItem(lines, i) && wholesaleWrong(l.wholesale, wholesaleUnitsOf(l.product, unitsOn)) ? CHECK_WHOLESALE : null));
   const supplierProblem = supplierMissing(supplierId);
   const blocked = lines.length === 0 || problems.some((p) => p !== null) || supplierProblem !== null || (dated.reasonMissing && !resent);
   // Issue #353: each line against the item's own purchases, said before saving, never blocking.
@@ -588,7 +609,7 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
         const flagged = problems[i] !== null && (tried || leftLines.has(lineKey));
         // The cost and the price are required Fields of their own, found empty by focusFirstMissing; any other problem is the
         // quantities'.
-        const qtyHeld = problems[i] !== null && problems[i] !== 'Enter the cost.' && problems[i] !== 'Enter the sell price.';
+        const qtyHeld = problems[i] !== null && problems[i] !== 'Enter the cost.' && problems[i] !== 'Enter the sell price.' && problems[i] !== CHECK_WHOLESALE;
         return (
           <div
             key={lineKey}
@@ -644,6 +665,27 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
                 hint={canPrice ? undefined : 'Only the owner changes selling prices.'}
                 control={(props) => <MoneyAmountInput {...props} value={l.sell} onChange={(v) => patch(i, { sell: v })} disabled={!canPrice} />} />
             </div>
+            {wholesale.on && firstOfItem(lines, i) && (
+              <ul className="row-list fold-rows line-fold">
+                <WholesaleRow
+                  id={`line-${i}`}
+                  name={l.product.description}
+                  wholesale={wholesale}
+                  units={[
+                    { id: '', word: unitWord(l.product.unit) || 'item', costMinor: canProfit ? newCost ?? l.product.cost_minor : undefined },
+                    ...(unitsOn ? sellingPacks(l.product) : []).map((k) => {
+                      const each = canProfit ? newCost ?? l.product.cost_minor : undefined;
+                      return { id: k.unit_id ?? '', word: unitWord(k.unit) || 'pack', costMinor: each === undefined || each === null ? undefined : packPriceMinor(each, k.factor) };
+                    }),
+                  ]}
+                  typed={l.wholesale}
+                  now={wholesale.nowOf(l.product.id)}
+                  onTyped={(next) => patch(i, { wholesale: next })}
+                  onList={(id) => setDraft((d) => ({ ...d, wholesaleList: id, lines: d.lines.map((x) => (x.wholesale ? { ...x, wholesale: forOtherList(x.wholesale) } : x)) }))}
+                  showErrors={flagged}
+                />
+              </ul>
+            )}
             <fieldset className="line-shops">
               <legend className="field-label">Quantity bought per branch ({unitWords(pack?.unit ?? l.product.unit)})</legend>
               {branches.map((b, nth) => {
@@ -858,6 +900,7 @@ export function RestockSaved({ purchase, context, onNew }: { purchase: Purchase;
       ) : (
         <p>No price changed.</p>
       )}
+      <WholesaleSavedNote saved={purchase.wholesale} />
       {/* Issue #700: the next jobs. Goods bought into a store are moved to a shop from that store, so the store is chosen first. */}
       {/* Buy more stock stays the primary: a clear form here, or Buy stock where the purchase is only shown. */}
       <NextSteps at="buyDone" lead steps={[

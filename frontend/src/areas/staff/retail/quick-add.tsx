@@ -2,7 +2,7 @@ import { HowPaid, type PaidWay } from '../../../app/ui/HowPaid';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute, useNavigate, useSearch } from '@tanstack/react-router';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { RETAIL_CURRENCY, RetailError, retail, type Category, type Product, type QuickAdd, type QuickAddRequest, type Unit } from '../../../api/retail';
+import { LIST_PRICE_KEYS, RETAIL_CURRENCY, RetailError, retail, type Category, type Product, type QuickAdd, type QuickAddRequest, type Unit } from '../../../api/retail';
 import { branchLabel } from '../../../auth/branch';
 import { plural } from '../../../app/glossary';
 import { BusyButton } from '../../../app/ui/BusyButton';
@@ -32,6 +32,9 @@ import { UnitPicker } from './unit-picker';
 import { QuickAddedNext } from './next-steps';
 import { useNoItemsYet } from './first-items';
 import { SupplierField, useSuppliers } from './purchasing-ui';
+import { WholesaleRow, WholesaleSavedNote, useWholesale, type WholesaleUnit } from './wholesale-fields';
+import { forOtherList, pricesToSend, wholesaleWrong, type TypedPrices } from './wholesale-state';
+import { FoldedRows } from '../../../app/ui/FoldedRow';
 import { ScreenLink } from './screen-link';
 import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
 import { Gate, Problem, buttonAmount, money, useIsPhone, useProfitAccess, useStockingBranch } from './ui';
@@ -192,6 +195,10 @@ function QuickAddFields({ initialName, onSell, firstItem, emptyShop }: { initial
   const [name, setName] = useState(initialName.trim());
   const [sell, setSell] = useState('');
   const [cost, setCost] = useState('');
+  // Issue #1613 (ADR-243): the wholesale prices typed, and the list they go in when the shop has several.
+  const [wholesaleList, setWholesaleList] = useState<string>();
+  const [wholesaleTyped, setWholesaleTyped] = useState<TypedPrices>({});
+  const wholesale = useWholesale(wholesaleList);
   // Issue #1161: the one buying price is typed per piece or per package (a row's key); the app divides, never the owner.
   const [buyPer, setBuyPer] = useState(0);
   // Issue #1161: the pieces typed for each shop, by branch id.
@@ -320,10 +327,22 @@ function QuickAddFields({ initialName, onSell, firstItem, emptyShop }: { initial
   const cannotBuyAt = paying ? given.filter((s) => !holdsAt(me, BUY, s.branchId)) : [];
   const shopName = (id: string) => branchLabel(places.find((b) => b.id === id) ?? (me.branches ?? []).find((b) => b.id === id)) || 'this shop';
   const totalMinor = costMinor !== null ? given.reduce((t, s) => t + shareMinor(s.milli ?? 0, costMinor, boughtIn), 0) : null;
+  // Issue #1613: one price for the single unit and one for each package the item is sold in, whose cost is what was typed or its pieces' cost.
+  const wholesaleUnits: WholesaleUnit[] = [
+    { id: '', word: oneOf(chosenUnit, 'piece'), costMinor },
+    ...packages.filter((r) => r.unitId !== '' && r.unitId !== unitId && r.purpose !== 'buy').map((r) => {
+      const holds = rowPieces(packages, r);
+      return { id: r.unitId, word: oneOf(switchedOn.find((u) => u.id === r.unitId), 'package'), costMinor: r.key === perRow?.key ? typedCost : costMinor === null || holds === null ? null : shareMinor(Number(holds) * 1000, costMinor) };
+    }),
+  ];
+  const wholesaleIds = wholesaleUnits.map((u) => u.id);
+  const wholesaleReady = wholesale.on && (wholesale.state.kind === 'new' || wholesale.state.kind === 'one');
+  const wholesalePrices = wholesaleReady ? pricesToSend(wholesaleTyped, wholesaleIds) : [];
+  const wholesaleBad = wholesaleReady && wholesaleWrong(wholesaleTyped, wholesaleIds);
   const countDone = !mayCount || (!badShare && (!paying || given.length > 0));
   const complete = name.trim() !== '' && sellMinor !== null && costMinor !== null && costMinor > 0 && countDone
     && (!pieceOff || unitId !== '') && (categoryId !== '' || !generalOff) && unitProblem === null && packages.every((r) => rowProblem(r, packages) === null)
-    && cannotBuyAt.length === 0 && (paidWith !== 'credit' || supplierId !== '');
+    && !wholesaleBad && cannotBuyAt.length === 0 && (paidWith !== 'credit' || supplierId !== '');
   const canAddAnyway = (me.permissions ?? []).includes('core.settings.manage');
   const openLabel = mayCount ? 'Use the existing one and just add stock' : 'Keep the existing one';
   // The button that sends the held request again: Add is off while the name panel shows, so then the panel button that sent it.
@@ -349,6 +368,7 @@ function QuickAddFields({ initialName, onSell, firstItem, emptyShop }: { initial
                 ...(unitId ? { unit_id: unitId } : {}),
                 ...(extra.duplicateReason ? { duplicate_reason: extra.duplicateReason } : {}),
                 ...(packages.length > 0 ? { packs: packsToSend(packages, mayPrice, perRow ? perRow.key : null) } : {}),
+                ...(wholesalePrices.length > 0 ? { wholesale_prices: wholesalePrices, ...wholesale.send } : {}),
               }),
           ...(costMinor ? { cost_minor: costMinor } : {}),
           ...stock,
@@ -397,7 +417,7 @@ function QuickAddFields({ initialName, onSell, firstItem, emptyShop }: { initial
       setExists(null);
       setDone({ added, note });
       // The first-run card, the item search, the stock lists and Home all read again with the new item.
-      for (const k of [['retail', 'catalogue'], ['retail', 'products'], ['retail', 'stock'], ['retail', 'stocked-branches'], ['retail', 'home']]) {
+      for (const k of [['retail', 'catalogue'], ['retail', 'products'], ['retail', 'stock'], ['retail', 'stocked-branches'], ['retail', 'home'], ...(added.wholesale ? LIST_PRICE_KEYS : [])]) {
         void queryClient.invalidateQueries({ queryKey: k });
       }
     },
@@ -451,6 +471,7 @@ function QuickAddFields({ initialName, onSell, firstItem, emptyShop }: { initial
     setCost('');
     setBuyPer(0);
     setCostCleared(null);
+    setWholesaleTyped({});
     setTyped({});
     clearPackages();
     setPhoto(null);
@@ -504,6 +525,7 @@ function QuickAddFields({ initialName, onSell, firstItem, emptyShop }: { initial
             {`, recorded as Buy stock ${done.added.purchase_no ?? ''}.`}
           </p>
         )}
+        <WholesaleSavedNote saved={done.added.wholesale} />
         {done.note && <p className="hint" data-testid="qa-photo-note">{done.note}</p>}
         {notHere && <p className="hint" data-testid="qa-not-here">{sellsThere ? `You do not sell at ${atName}, so Sell it is not offered here.` : `${atName} is a store, so the item is sold from a shop.`}</p>}
         <QuickAddedNext added={done.added} onAnother={another} onSell={canSell ? () => onSell(done.added.product_id ?? '', at) : undefined} sellFirst={firstItem} />
@@ -633,6 +655,12 @@ function QuickAddFields({ initialName, onSell, firstItem, emptyShop }: { initial
           control={(props) => <MoneyAmountInput {...props} value={sell} onChange={setSell} autoComplete="off" />}
         />
       </div>
+      {wholesale.on && (
+        <FoldedRows label="More prices">
+          <WholesaleRow id="qa" wholesale={wholesale} units={wholesaleUnits} typed={wholesaleTyped} now={{}} onTyped={setWholesaleTyped} showErrors={showErrors}
+            onList={(next) => { setWholesaleList(next); setWholesaleTyped(forOtherList(wholesaleTyped)); }} />
+        </FoldedRows>
+      )}
       {mayCount ? (
         <>
           {places.length === 1 ? (
@@ -718,6 +746,10 @@ function QuickAddFields({ initialName, onSell, firstItem, emptyShop }: { initial
       {exists && packages.length > 0 && (
         // Review of #716: the existing item keeps its own packages.
         <p className="hint" data-testid="qa-packs-not-added">The packages you typed are not added to {exists.name}.</p>
+      )}
+      {exists && wholesalePrices.length > 0 && (
+        // Issue #1613: the item in the list keeps its own wholesale prices.
+        <p className="hint" data-testid="qa-wholesale-not-added">The wholesale prices you typed are not saved with {exists.name}. Change them on Buy stock.</p>
       )}
       {exists && panelNote && <p role="alert" className="alert alert-warning" data-testid="qa-panel-note">{panelNote}</p>}
       {exists && (

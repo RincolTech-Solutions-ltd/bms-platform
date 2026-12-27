@@ -292,6 +292,11 @@
   background: none;
 }
 
+/* A row that opens in a line runs to the edges of the card, so its words stand under the line's own (issue #1613). */
+.line-cards .line-fold {
+  margin-inline: calc(-1 * var(--space-4));
+}
+
 .line-price {
   flex-direction: column;
   align-items: flex-end;

@@ -173,6 +173,8 @@ export function recordNoun(item: OutboxItem): string {
 export function newRecordWords(item: OutboxItem): string {
   const e = item.entry;
   if (e?.kind === 'stocktake') return 'the stock count';
+  // Issue #1613: the delivery whose first wholesale price makes the list a sale uses.
+  if (e?.kind === 'purchase') return 'the delivery with the wholesale prices';
   const name = e?.newItem?.description ?? e?.newRecord?.name ?? '';
   return name ? `the new ${recordNoun(item)} ${name}` : `a new ${recordNoun(item)}`;
 }
@@ -189,7 +191,11 @@ export function waitsOn(item: OutboxItem, items: OutboxItem[]): OutboxItem[] {
   // The route too (ADR-154): a repayment names the advance it repays in its path, as `/advances/<id>/repayments`.
   const text = JSON.stringify([item.request ?? item.entry?.body ?? {}, ...(item.entry?.path.split(/[/?]/) ?? [])]);
   const named = parents.filter((p) => text.includes(`"${newItemRef(p) ?? ''}"`));
-  return inOrder([...named, ...countsBefore(item, items, text)]);
+  // Issue #1613 (ADR-243): a sale at the list Wholesale made on this phone goes after the entry that makes it. A refused one made nothing,
+  // and the server records such a sale as a clash, so it never holds a sale back.
+  const list = item.request?.price_list_id;
+  const makes = list ? items.filter((i) => i.entry?.body.wholesale_list_ref === list && i.state !== 'sent' && i.state !== 'discarded' && i.state !== 'failed') : [];
+  return inOrder([...new Set([...named, ...makes, ...countsBefore(item, items, text)])]);
 }
 
 /** The kinds that move stock, besides a sale, and so wait behind an earlier count of their items still on the phone. */

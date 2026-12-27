@@ -2,6 +2,8 @@
 // on the phone, so it is noticed there, once, when the server has said it is saved; no screen has to say so itself. What is done about
 // it is in offline/item-figures.ts.
 
+import type { WholesaleSaved } from './retail';
+
 /**
  * A save the server confirmed: the items its request or answer names, by id or (a list of items sent in at once) by code, the records its
  * address names, which are all an undo or a quotation made a sale says, and the shops it names.
@@ -43,8 +45,30 @@ function namesIn(value: unknown, into: Named): void {
 interface Sent { body?: unknown; params?: { path?: Record<string, unknown> } }
 interface Answer { data?: unknown; response?: Response }
 
+type PriceListener = (saved: WholesaleSaved) => void;
+const priceListeners = new Set<PriceListener>();
+
+/** Tells `listener` of the price list prices saved with an item or a delivery (issue #1613), each as the server has it now. */
+export function onPricesSaved(listener: PriceListener): () => void {
+  priceListeners.add(listener);
+  return () => void priceListeners.delete(listener);
+}
+
+function notePrices(answer: Answer | undefined): void {
+  const saved = answer?.response?.ok ? (answer.data as { wholesale?: WholesaleSaved } | null | undefined)?.wholesale : undefined;
+  if (!saved) return;
+  for (const listener of priceListeners) {
+    try {
+      listener(saved);
+    } catch (error) {
+      console.error(error);
+    }
+  }
+}
+
 /** Called by the API client with every write that was answered. */
 export function noteAnswered(path: string, sent: Sent | undefined, answer: Answer | undefined): void {
+  notePrices(answer);
   if (listeners.size === 0 || !answer?.response?.ok || !CHANGES.test(path) || LEAVES.test(path)) return;
   // 202: it waits for someone's approval, so nothing has changed.
   if (answer.response.status === 202) return;

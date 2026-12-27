@@ -7125,6 +7125,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/retail/price-lists/wholesale": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Open the list Wholesale, which every business has from the start: made here when the business has no list at all; one that has lists gets nothing new, and 422 when it must choose (issue #1613, ADR-243) */
+        put: operations["openRetailWholesaleList"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/retail/price-lists/{price_list_id}": {
         parameters: {
             query?: never;
@@ -21413,6 +21430,11 @@ export interface components {
             /** Format: uuid */
             id?: string;
             name?: string;
+            /**
+             * Format: int32
+             * @description Prices that apply today, those still to start left out (issue #1613)
+             */
+            prices_today?: number;
             strict?: boolean;
             /**
              * Format: int32
@@ -21996,6 +22018,7 @@ export interface components {
              * @description The business date of the void, the day the cash book gives the cash back
              */
             voided_on?: string;
+            wholesale?: components["schemas"]["RetailWholesaleSaved"];
         };
         RetailPurchaseLine: {
             /** @description The unit the item is usually kept in (issue #351), to tell a line entered in another unit */
@@ -22077,6 +22100,8 @@ export interface components {
             unit_id?: string;
             /** @description With pack_size: also make it the pack's usual size from now on (needs retail.catalogue.manage). Selling always uses the usual size */
             use_from_now_on?: boolean;
+            /** @description Issue #1613 (ADR-243): prices of the item in the wholesale list, one per unit, from any quantity and from now on (price_lists capability, retail.pricelist.manage); saved with the rest or not at all. Send only the prices to change */
+            wholesale_prices?: components["schemas"]["RetailWholesalePrice"][];
         };
         /** @description A purchase order. A list carries no lines */
         RetailPurchaseOrder: {
@@ -22260,6 +22285,16 @@ export interface components {
              * @description Required for a credit purchase
              */
             supplier_id?: string;
+            /**
+             * Format: uuid
+             * @description Issue #1613 (ADR-243): the price list wholesale_prices go in, one that is switched on. Left out: the list named Wholesale, made when the business has no list at all; else its only list that is switched on; else 422, so the person chooses
+             */
+            wholesale_list_id?: string;
+            /**
+             * Format: uuid
+             * @description Issue #1613 (ADR-243): without wholesale_list_id, the temporary id a phone with no network gave the list Wholesale, so a sale it priced from that list names the same list once both are sent
+             */
+            wholesale_list_ref?: string;
         };
         RetailPurchaseVoidRequest: {
             /** @description At least 5 characters while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Voided' is kept (ADR-148) */
@@ -22391,6 +22426,7 @@ export interface components {
             unit?: string;
             /** @description True when this add made the Piece unit */
             unit_made?: boolean;
+            wholesale?: components["schemas"]["RetailWholesaleSaved"];
         };
         /** @description As RetailPackRequest: a size, or what it holds and how many */
         RetailQuickAddPack: {
@@ -22475,6 +22511,18 @@ export interface components {
              * @description Left out: the shop's piece unit (Piece or pc), made when the business has none
              */
             unit_id?: string;
+            /**
+             * Format: uuid
+             * @description Issue #1613 (ADR-243): the price list wholesale_prices go in, one that is switched on. Left out: the list named Wholesale, made when the business has no list at all; else its only list that is switched on; else 422, so the person chooses
+             */
+            wholesale_list_id?: string;
+            /**
+             * Format: uuid
+             * @description Issue #1613 (ADR-243): without wholesale_list_id, the temporary id a phone with no network gave the list Wholesale, so a sale it priced from that list names the same list once both are sent
+             */
+            wholesale_list_ref?: string;
+            /** @description Issue #1613 (ADR-243): prices of the item in the wholesale list, one per unit, from any quantity and from now on (price_lists capability, retail.pricelist.manage); saved with the rest or not at all. Send only the prices to change. Ignored with product_id */
+            wholesale_prices?: components["schemas"]["RetailWholesalePrice"][];
         };
         /** @description Issue #1161: one shop of a Quick add split across shops */
         RetailQuickAddShop: {
@@ -25879,6 +25927,48 @@ export interface components {
         RetailVoidRequest: {
             /** @description Needed while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Voided' is kept (ADR-148) */
             reason?: string;
+        };
+        /** @description Issue #1613: a wholesale price of one unit, or clear to take it off */
+        RetailWholesalePrice: {
+            /** @description True takes the unit's price off the list; sent without price_minor */
+            clear?: boolean;
+            /**
+             * Format: int64
+             * @description For one of the unit, in minor units; required unless clear is true
+             */
+            price_minor?: number;
+            /**
+             * Format: uuid
+             * @description The item's own unit when left out, or one of the packs it is sold in
+             */
+            unit_id?: string;
+        };
+        /** @description Issue #1613: the price list the prices went in, and each as it is now */
+        RetailWholesaleSaved: {
+            price_list?: string;
+            /** Format: uuid */
+            price_list_id?: string;
+            prices?: components["schemas"]["RetailWholesaleSavedPrice"][];
+        };
+        RetailWholesaleSavedPrice: {
+            /** @description As on the price list; present only with retail.profit.read */
+            below_cost?: boolean;
+            description?: string;
+            /**
+             * Format: int64
+             * @description As on the price list: the lowest price allowed, when below_cost and a minimum profit applies
+             */
+            lowest_price_minor?: number;
+            /**
+             * Format: int64
+             * @description Absent when the price was taken off
+             */
+            price_minor?: number;
+            /** Format: uuid */
+            product_id?: string;
+            unit?: string;
+            /** Format: uuid */
+            unit_id?: string;
         };
         RetailWithdrawal: {
             /** Format: int64 */
@@ -39433,6 +39523,26 @@ export interface operations {
                 "application/json": components["schemas"]["RetailPriceListRequest"];
             };
         };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailPriceList"];
+                };
+            };
+        };
+    };
+    openRetailWholesaleList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description OK */
             200: {

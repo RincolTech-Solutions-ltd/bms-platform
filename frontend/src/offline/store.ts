@@ -1,6 +1,7 @@
 import type { Me } from '../api/client';
 import type { Customer, Product } from '../api/retail';
 import type { OutboxItem } from './outbox';
+import type { SavedPriceList } from './price-lists';
 import type { ReadCache } from './read-cache';
 
 // Where the device keeps what it needs to sell offline (issue #458, ADR-067 decisions 2, 3 and 9): IndexedDB database
@@ -17,6 +18,10 @@ export interface Catalogue {
   /** The active items of each branch the person may sell at, with their packs and stock when refreshed. */
   products: Record<string, Product[]>;
   customers: Customer[];
+  /** Issue #1613 (ADR-243): the price lists that are switched on, for whoever sets them; absent for anyone else and on an older copy. */
+  priceLists?: SavedPriceList[];
+  /** The business has lists and all are switched off, so none is made on the phone. */
+  listsOff?: boolean;
 }
 
 export interface OfflineStore {

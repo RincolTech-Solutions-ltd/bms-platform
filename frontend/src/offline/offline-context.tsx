@@ -1,15 +1,16 @@
 import { QueryClientContext, type QueryClient } from '@tanstack/react-query';
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { api, type Me } from '../api/client';
-import { retail } from '../api/retail';
+import { LIST_PRICE_KEYS, retail, type WholesaleSaved } from '../api/retail';
 import { getAccessToken, refreshFailedOffline, refreshSession, signedInUser, subscribe as onToken } from '../auth/session';
-import { smallReadsFirst } from '../api/saved-items';
+import { onPricesSaved, smallReadsFirst } from '../api/saved-items';
 import { REFRESH_EVERY_MS, refreshCatalogue, withNewItems, withQuantities, type CatalogueSource } from './catalogue';
 import { browserConnectivity, type Connectivity } from './connectivity';
 import { sayDone } from '../areas/staff/retail/toast';
 import { sentWords } from './entries';
 import { formMayHold, isMoneyOwed, waiting, type EntryKind, type NewRecord, type OutboxItem } from './outbox';
 import { figuresOf } from './item-figures';
+import { savedPriceOf, withKeptPrices, withSavedPrices, type SavedPriceList } from './price-lists';
 import { followReads, nextStep, readAgain } from './read-order';
 import { accessOf, followConnectivity, forgetInMemory, keepReads, keptUnderOlderForm, rereadUnderNewRights, restore, usable, type ReadKeeper } from './read-cache';
 import { deviceStore, scopeOf, type Catalogue, type OfflineStore } from './store';
@@ -149,7 +150,7 @@ export function useOutbox(): SyncSnapshot {
 export function useCatalogue(sentOnly = false): Catalogue | null {
   const catalogue = useOffline()?.catalogue ?? null;
   const items = useOutbox().items;
-  return useMemo(() => withNewItems(catalogue, items, sentOnly), [catalogue, items, sentOnly]);
+  return useMemo(() => withKeptPrices(withNewItems(catalogue, items, sentOnly), items), [catalogue, items, sentOnly]);
 }
 
 /**
@@ -235,6 +236,21 @@ export function browserServices(): OfflineServices {
         return { ...data, serverTime: response.headers.get('Date') ?? undefined };
       },
       customers: () => retail.listCustomers(),
+      priceLists: async () => {
+        const all = await retail.listPriceLists();
+        const lists: SavedPriceList[] = [];
+        for (const l of all.filter((x) => x.active !== false && x.id)) {
+          const prices: SavedPriceList['prices'] = [];
+          let cursor: string | undefined;
+          do {
+            const page = await retail.listPriceListItems(l.id ?? '', { cursor, limit: 200 });
+            prices.push(...(page.items ?? []).map(savedPriceOf));
+            cursor = page.next_cursor || undefined;
+          } while (cursor);
+          lists.push({ id: l.id ?? '', name: l.name ?? '', strict: l.strict === true, prices });
+        }
+        return { lists, off: all.length > 0 && lists.length === 0 };
+      },
     },
     reportWaiting: async (items) => {
       const { error } = await api.POST('/api/v1/retail/offline-waiting', { body: { items } });
@@ -337,6 +353,8 @@ export function useOfflineSupport(me: Me | undefined, signedIn: boolean, service
   // while that read is on its way: a second call gets the same answer. A refresh never invalidates a query, so no read of the
   // items it serves can call it again.
   const reading = useRef<Promise<void> | null>(null);
+  /** The list prices saved since the last copy was asked for (issue #1613). */
+  const pricesSaved = useRef<WholesaleSaved[]>([]);
   const refresh = useMemo(
     () => () => {
       const current = profile.current;
@@ -348,18 +366,21 @@ export function useOfflineSupport(me: Me | undefined, signedIn: boolean, service
           // one not read since has the copy read again, a few times at most, and a copy that fails then leaves the one before it.
           const known = figuresOf(client);
           const before = held.current;
+          pricesSaved.current = [];
           const heldTo = (step: number, copy: Catalogue) => Object.entries(copy.products).map(([branch, rows]) => ({ branch, ...(known?.copyCame(step, branch, rows) ?? { newer: [], again: false }) }));
           let step = nextStep();
-          let copy = await refreshCatalogue(svc.source, current, scope, svc.store, svc.now());
+          let copy = await refreshCatalogue(svc.source, current, scope, svc.store, svc.now(), held.current);
           let tries = 1;
           for (; tries < COPY_TRIES && heldTo(step, copy).some((b) => b.again); tries++) {
             const next = nextStep();
-            const newer = await refreshCatalogue(svc.source, current, scope, svc.store, svc.now()).catch(() => undefined);
+            const newer = await refreshCatalogue(svc.source, current, scope, svc.store, svc.now(), held.current).catch(() => undefined);
             if (!newer) break;
             [step, copy] = [next, newer];
           }
           const came = heldTo(step, copy);
           copy = came.reduce((c, b) => withQuantities(c, b.branch, b.newer), copy);
+          // Issue #1613: a list price saved while the copy was on its way may not be in it.
+          copy = pricesSaved.current.reduce(withSavedPrices, copy);
           // What the phone has written may be another: the old copy with a row put in it meanwhile, or one read again.
           const write = tries > 1 || held.current !== before || came.some((b) => b.newer.length > 0);
           // In use before it is written, so a row that comes during the writing goes into this one.
@@ -407,9 +428,21 @@ export function useOfflineSupport(me: Me | undefined, signedIn: boolean, service
         write();
       },
     });
+    // Issue #1613: a list price saved with an item or a delivery, from its form or from the phone, is in the copy at once, and what is
+    // on screen from the lists is read again.
+    const offPrices = onPricesSaved((saved) => {
+      pricesSaved.current.push(saved);
+      if (held.current) {
+        held.current = withSavedPrices(held.current, saved);
+        setCatalogue(held.current);
+        write();
+      }
+      for (const key of LIST_PRICE_KEYS) void client?.invalidateQueries({ queryKey: [...key] });
+    });
     return () => {
       live = false;
       off?.();
+      offPrices();
     };
   }, [svc, scope, client]);
 

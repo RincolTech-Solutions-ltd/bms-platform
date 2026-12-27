@@ -1,0 +1,122 @@
+import type { Me } from '../api/client';
+import type { PriceListItem, Product, ResolvedLine, WholesalePrice, WholesaleSaved } from '../api/retail';
+import { lineTotalMinor, milliOf, qtyString } from '../areas/staff/retail/maths';
+import { PRICELIST_MANAGE, PRICE_LISTS, capabilityOn, holds } from '../areas/staff/retail/permissions';
+import { newItemRef, type OutboxItem } from './outbox';
+import type { Catalogue } from './store';
+
+// The price lists on the phone (issue #1613, ADR-243): kept with the items copy, for whoever sets them, so Sell takes a price from a list
+// and Buy stock shows the prices as they are now with no network. A price saved with Quick add or Buy stock is put in the copy from the
+// server's answer; one still waiting on the phone is read from the entry that holds it. Only the prices are kept, never a cost.
+
+/** The list a business starts with, as the server names it (WholesalePrices.LIST_NAME). */
+export const WHOLESALE = 'Wholesale';
+
+/** A price in a list. `unit_id` is empty for the unit the item is counted in, when only that is known. */
+export interface SavedPrice { product_id: string; unit_id: string; min_qty: string; price_minor: number; valid_from?: string; valid_to?: string }
+
+/** A list that is switched on. `made`: made on this phone and not sent yet, under its temporary id. */
+export interface SavedPriceList { id: string; name: string; strict: boolean; prices: SavedPrice[]; made?: true }
+
+/** Whoever sets the lists has them on the phone: a list is what a customer was promised, so nobody else does. */
+export const keepsPriceLists = (me: Pick<Me, 'permissions' | 'module_capabilities'>): boolean => capabilityOn(me, 'retail', PRICE_LISTS) && holds(me, PRICELIST_MANAGE);
+
+/** A row of a list as the phone keeps it. */
+export const savedPriceOf = (i: PriceListItem): SavedPrice => ({
+  product_id: i.product_id ?? '', unit_id: i.unit_id ?? '', min_qty: i.min_qty ?? '0', price_minor: i.price_minor ?? 0,
+  ...(i.valid_from ? { valid_from: i.valid_from } : {}), ...(i.valid_to ? { valid_to: i.valid_to } : {}),
+});
+
+/** The list prices go in when none is named, by the server's rule (ADR-243): Wholesale, else the only one that is switched on. */
+export function defaultList<T extends { name?: string }>(on: readonly T[]): T | undefined {
+  return on.find((l) => (l.name ?? '').trim().toLowerCase() === WHOLESALE.toLowerCase()) ?? (on.length === 1 ? on[0] : undefined);
+}
+
+const sameUnit = (p: SavedPrice, unitId: string, own: string | undefined): boolean => p.unit_id === unitId || (own !== undefined && own !== '' && [p.unit_id, unitId].every((u) => u === '' || u === own));
+const anyQty = (p: SavedPrice): boolean => milliOf(p.min_qty) === 0;
+
+interface Change { productId: string; unitId: string; own?: string; priceMinor?: number }
+
+/** The list with one price changed, or taken off when `priceMinor` is absent. */
+function withChange(list: SavedPriceList, c: Change): SavedPriceList {
+  const rest = list.prices.filter((p) => !(p.product_id === c.productId && anyQty(p) && sameUnit(p, c.unitId, c.own)));
+  return { ...list, prices: c.priceMinor === undefined ? rest : [...rest, { product_id: c.productId, unit_id: c.unitId, min_qty: '0', price_minor: c.priceMinor }] };
+}
+
+/** The copy with the prices the server has just saved (the `wholesale` of its answer); unchanged when no lists are kept. */
+export function withSavedPrices(catalogue: Catalogue, saved: WholesaleSaved): Catalogue {
+  const lists = catalogue.priceLists;
+  if (!lists || !saved.price_list_id) return catalogue;
+  const now = lists.find((l) => l.id === saved.price_list_id) ?? { id: saved.price_list_id, name: saved.price_list ?? WHOLESALE, strict: false, prices: [] };
+  const next = (saved.prices ?? []).reduce((l, p) => withChange(l, { productId: p.product_id ?? '', unitId: p.unit_id ?? '', priceMinor: p.price_minor }), now);
+  return { ...catalogue, priceLists: [...lists.filter((l) => l.id !== next.id), next] };
+}
+
+interface Body { wholesale_list_id?: string; wholesale_list_ref?: string; wholesale_prices?: WholesalePrice[]; lines?: { product_id: string; wholesale_prices?: WholesalePrice[] }[] }
+
+/** The temporary id an entry kept on the phone gives the list Wholesale it makes; undefined for any other entry. */
+export function listRefOf(item: OutboxItem): string | undefined {
+  const { wholesale_list_id: named, wholesale_list_ref: ref } = (item.entry?.body ?? {}) as Body;
+  return named === undefined && typeof ref === 'string' ? ref : undefined;
+}
+
+/** The temporary id of a list some entry on this phone has still to make: the next entry gives it the same, so there is one list. */
+export const refInUse = (items: readonly OutboxItem[]): string | undefined => items.filter((i) => i.state !== 'sent' && i.state !== 'discarded').map(listRefOf).find((r) => r !== undefined);
+
+/**
+ * The copy with the prices of the entries still on the phone, oldest first. One the server refused is not a price of the shop. A new item
+ * keeps its prices under its temporary id until the real one is in the copy, as the item itself does (withNewItems).
+ */
+export function withKeptPrices(catalogue: Catalogue | null, items: readonly OutboxItem[]): Catalogue | null {
+  if (!catalogue?.priceLists) return catalogue;
+  let lists = catalogue.priceLists;
+  const own = new Map(Object.values(catalogue.products).flat().map((p: Product) => [p.id, p.unit_id]));
+  for (const item of [...items].sort((a, b) => a.occurredAt.localeCompare(b.occurredAt))) {
+    if (item.state === 'discarded' || item.state === 'failed' || !item.entry) continue;
+    const body = item.entry.body as Body;
+    const ref = newItemRef(item);
+    const entries = item.entry.kind === 'quick-add' && ref ? [{ product_id: ref, wholesale_prices: body.wholesale_prices }]
+      // What was sent is in the copy from the answer to it.
+      : item.entry.kind === 'purchase' && item.state !== 'sent' ? body.lines ?? [] : [];
+    const changes = entries.flatMap((e) => (e.wholesale_prices ?? []).map((p): Change => ({ productId: e.product_id, unitId: p.unit_id ?? '', own: own.get(e.product_id) ?? item.entry?.newItem?.unit_id, ...(p.clear ? {} : { priceMinor: p.price_minor }) })));
+    if (changes.length === 0) continue;
+    const target: SavedPriceList | undefined = body.wholesale_list_id ? lists.find((l) => l.id === body.wholesale_list_id)
+      : defaultList(lists) ?? (lists.length === 0 && catalogue.listsOff !== true && listRefOf(item) ? { id: listRefOf(item) ?? '', name: WHOLESALE, strict: false, prices: [], made: true } : undefined);
+    if (!target) continue;
+    const next = changes.reduce(withChange, target);
+    lists = [...lists.filter((l) => l.id !== next.id), next];
+  }
+  return lists === catalogue.priceLists ? catalogue : { ...catalogue, priceLists: lists };
+}
+
+/**
+ * The list a sale names, when it was made on this phone and has been sent since: the server's own list then. The sale keeps any other id.
+ */
+export function realListId(id: string | undefined, items: readonly OutboxItem[], lists: readonly { id?: string; name?: string; active?: boolean }[] | undefined): string | undefined {
+  if (!id || !lists || lists.some((l) => l.id === id) || !items.some((i) => i.state === 'sent' && listRefOf(i) === id)) return id;
+  return defaultList(lists.filter((l) => l.active !== false))?.id ?? id;
+}
+
+const counts = (p: SavedPrice, today: string): boolean => (p.valid_from ?? '') <= today && (!p.valid_to || p.valid_to >= today);
+
+/** The price of an item in a list for a quantity of a unit, by the server's rule: the largest quantity break it reaches, on the day. */
+export function listPrice(list: SavedPriceList, item: Pick<Product, 'id' | 'unit_id'>, unitId: string | undefined, qtyMilli: number, today: string): SavedPrice | undefined {
+  return list.prices
+    .filter((p) => p.product_id === item.id && sameUnit(p, unitId ?? '', unitId ? undefined : item.unit_id) && milliOf(p.min_qty) <= qtyMilli && counts(p, today))
+    .sort((a, b) => milliOf(b.min_qty) - milliOf(a.min_qty))[0];
+}
+
+/** What the server would say of a line's price, from the phone: the list's, or `normalMinor` when the list has none (a strict list refuses it). */
+export function resolvedHere(list: SavedPriceList, item: Pick<Product, 'id' | 'unit_id'>, unitId: string | undefined, qtyMilli: number, normalMinor: number, today: string): ResolvedLine {
+  const hit = listPrice(list, item, unitId, qtyMilli, today);
+  const price = hit?.price_minor ?? normalMinor;
+  return {
+    product_id: item.id ?? '', ...(unitId ? { unit_id: unitId } : {}), qty: qtyString(qtyMilli), unit_price_minor: price, line_total_minor: lineTotalMinor(price, qtyMilli),
+    price_source: hit ? 'list' : 'retail', ...(hit ? { price_list_id: list.id, break_min_qty: hit.min_qty } : list.strict ? { problem: 'no_price_in_list' } : {}),
+  } as ResolvedLine;
+}
+
+/** The lists on the phone that Sell offers: none while no list has a price that counts today, so a shop without them sees no choice. */
+export function listsToOffer(lists: readonly SavedPriceList[] | undefined, today: string): SavedPriceList[] {
+  return lists?.some((l) => l.prices.some((p) => counts(p, today))) ? [...lists] : [];
+}
