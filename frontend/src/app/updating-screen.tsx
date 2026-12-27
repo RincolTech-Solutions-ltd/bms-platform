@@ -1,0 +1,120 @@
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
+import { phoneIsFull, SLOW_AFTER, useUpdateProgress } from './update-progress';
+
+// The one screen of the app while it gets a new version (issue #1594, ADR-088 decision 9): the calm cover of #1519 with the bar and the
+// words under it, drawn by RouteError, ScreenNotSaved and AutoUpdateLayer alike. The icon and the title stand where the cover has them, so
+// the change from one to the other shows nothing but the bar going.
+
+/** The title, also of the cover before and after the page loads again (auto-update.tsx, index.html). */
+export const UPDATING_WORDS = 'Updating the app';
+export const OPENING_WORDS = 'Opening the new version';
+export const SLOW_WORDS = 'Slow internet. Keep the app open, it goes on from here.';
+export const NO_INTERNET_WORDS = 'No internet. The update goes on when the internet is back.';
+export const FAILED_TITLE = 'The app could not finish updating';
+export const FAILED_WORDS = 'What is already saved stays on the phone. Check your internet, then try again.';
+export const FULL_WORDS = 'The phone is full. Delete some photos or apps, then try again. What is already saved stays on the phone.';
+export const TRY_AGAIN = 'Try again';
+
+/** `getting`: the new version is on its way. `offline`: it waits for the network. `failed`: it needs the person. */
+export type UpdatingState = 'getting' | 'offline' | 'failed';
+
+const BEGUN_MS = 300;
+
+const watchNetwork = (changed: () => void) => {
+  window.addEventListener('online', changed);
+  window.addEventListener('offline', changed);
+  return () => {
+    window.removeEventListener('online', changed);
+    window.removeEventListener('offline', changed);
+  };
+};
+
+export function UpdatingScreen({ state = 'getting', onTry }: { state?: UpdatingState; onTry?: () => void }) {
+  const title = useId();
+  const button = useRef<HTMLButtonElement>(null);
+  const cover = useRef<HTMLDivElement>(null);
+  const failed = state === 'failed';
+  const { share, whole, still } = useUpdateProgress(!failed);
+  // The browser's own word only: on a slow line the app's health check goes unanswered while files still arrive.
+  const cutOff = useSyncExternalStore(watchNetwork, () => navigator.onLine === false);
+  const offline = state === 'offline' || (state === 'getting' && cutOff && !whole);
+  const slow = state === 'getting' && !offline && !whole && still >= SLOW_AFTER;
+  const [full, setFull] = useState(false);
+  // An open Sheet (Radix) listens on the document and takes the focus back whenever it goes elsewhere, so Try again could not have it. What
+  // moves the focus to this screen stops at the body, below that listener and where React, which must still hear it, has its own. Before the
+  // effect that moves the focus.
+  useEffect(() => {
+    const toHere = (e: FocusEvent) => {
+      const to = e.type === 'focusin' ? e.target : e.relatedTarget;
+      if (to instanceof Node && cover.current?.contains(to)) e.stopPropagation();
+    };
+    document.body.addEventListener('focusin', toHere);
+    document.body.addEventListener('focusout', toHere);
+    return () => {
+      document.body.removeEventListener('focusin', toHere);
+      document.body.removeEventListener('focusout', toHere);
+    };
+  }, []);
+  useEffect(() => {
+    if (!failed) return;
+    button.current?.focus();
+    let over = false;
+    void phoneIsFull().then((is) => !over && setFull(is));
+    return () => void (over = true);
+  }, [failed]);
+  // A screen reader says what changes in a line that is there already, so the first words come a moment after the screen.
+  const [begun, setBegun] = useState(false);
+  useEffect(() => {
+    // The browser draws an open dialog over everything, this screen and its button included: it closes.
+    document.querySelectorAll('dialog').forEach((d) => d.open && d.close?.());
+    const timer = setTimeout(() => setBegun(true), BEGUN_MS);
+    return () => clearTimeout(timer);
+  }, []);
+
+  const note = failed ? (full ? FULL_WORDS : FAILED_WORDS) : offline ? NO_INTERNET_WORDS : slow ? SLOW_WORDS : null;
+  const shareWords = whole ? OPENING_WORDS : share === null ? null : `${share}%`;
+  // A screen reader hears each quarter, not every percent, and each change of what is going on.
+  const quarter = share === null ? 0 : Math.floor(share / 25) * 25;
+  const spoken = note ?? (whole ? OPENING_WORDS : quarter > 0 ? `${quarter}% saved` : begun ? UPDATING_WORDS : '');
+  return createPortal(
+    <div ref={cover} className="update-cover update-cover-on" role="alertdialog" aria-modal="true" aria-labelledby={title}>
+      <img src="/icon.svg" alt="" width={72} height={72} />
+      <p id={title}>{failed ? FAILED_TITLE : UPDATING_WORDS}</p>
+      <div className={failed ? 'update-more update-more-failed' : 'update-more'}>
+        {!failed && (
+          <div
+            className={`update-bar${share === null ? ' update-bar-unknown' : ''}${offline ? ' update-bar-still' : ''}`}
+            role="progressbar"
+            aria-labelledby={title}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={share ?? undefined}
+            aria-valuetext={shareWords ?? undefined}
+          >
+            <span className="update-bar-fill" style={share === null ? undefined : { transform: `translateX(${share - 100}%)` }} />
+          </div>
+        )}
+        {!failed && shareWords && (
+          <p className="update-share" aria-hidden="true">
+            {shareWords}
+          </p>
+        )}
+        {note && (
+          <p className="update-note" aria-hidden="true">
+            {note}
+          </p>
+        )}
+        {failed && (
+          <button ref={button} type="button" className="btn btn-primary" onClick={onTry}>
+            {TRY_AGAIN}
+          </button>
+        )}
+        <p className="visually-hidden" role="status">
+          {spoken}
+        </p>
+      </div>
+    </div>,
+    document.body,
+  );
+}
