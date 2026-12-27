@@ -251,6 +251,7 @@
 /* The app's own button is in a stylesheet that may be what did not come. */
 #update-cover button {
   min-height: var(--tap);
+  margin-top: var(--space-2);
   padding: 10px 20px;
   border: 1px solid transparent;
   border-radius: var(--radius-control);
