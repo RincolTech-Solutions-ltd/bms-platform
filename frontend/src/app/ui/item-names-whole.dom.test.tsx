@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { useState } from 'react';
+import { useState, type ReactElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Product } from '../../api/retail';
 import { PickerRow } from '../../areas/staff/retail/ui';
@@ -34,8 +35,11 @@ function sizes(heightOf: (el: HTMLElement) => number, widthOf: () => number = ()
   });
 }
 
+/** With the query client the app always gives: a row on Sell reads its price through it (issue #1610). */
+const draw = (ui: ReactElement) => render(<QueryClientProvider client={new QueryClient()}>{ui}</QueryClientProvider>);
+
 function picker(list: Product[]) {
-  render(
+  draw(
     <ItemCombobox id="names" label="Find an item" search={search} results={list} optionKey={(p) => p.id ?? ''} onPick={() => undefined}
       fullScreen local modal renderOption={(p) => <PickerRow product={p} term="" showPrice showStock warnStock />} />,
   );
@@ -217,7 +221,7 @@ describe('the windowed list keeps its place as rows are measured (issue #1072)',
           optionKey={(p) => p.id ?? ''} onPick={() => undefined} fullScreen local modal renderOption={(p) => <PickerRow product={p} term="" showPrice showStock warnStock />} />
       );
     }
-    render(<Typed />);
+    draw(<Typed />);
     fireEvent.click(screen.getByRole('button', { name: /Find an item/ }));
     const box = scrollBox();
     report();

@@ -54,7 +54,7 @@ function askTogether(asked: SalePricedFor['asked'], productId: string): Promise<
         waiting.delete(key);
         const ids = [...made.keys()];
         void askPricesAs({ ...asked, lines: ids.map((id) => ({ product_id: id, qty: qtyString(1000) })) }, readPrice)
-          .then((prices) => ids.forEach((id, i) => made.get(id)?.forEach((done) => done(prices[i] ?? 'failed'))));
+          .then((prices) => ids.forEach((id, i) => made.get(id)?.forEach((tell) => tell(prices[i] ?? 'failed'))));
       }, TOGETHER_MS);
     }
     batch.set(productId, [...(batch.get(productId) ?? []), answer]);
