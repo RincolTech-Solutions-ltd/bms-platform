@@ -3049,6 +3049,7 @@ lead widened it the same day: no page cluttered, a report is a report. Now:
   chosen at the top, and its day until other days are chosen. With every shop shown it says All shops, also when one shop alone has records.
 - **An edited expense** opens as it was saved: saving voids the old one, so Back never lands on it. Cancel goes back to the old one.
 - **Group by** has Day by day first (Largest first on Still owing). A person's own order of levels is kept, and so is the last choice.
+  A person who saved an order and never chose the view opens on the levels, on every day (issue #1614); Day by day chosen is kept.
 - **Where each control went.** Void on Banking, Shop savings and Cash withdrawals: the row "Void this ..." at the end of the opened record.
   Edit and Delete on an expense: the rows "Edit this expense" and "Delete this expense" there. Open on an advance: the row itself. Repay:
   the bar of the opened advance. Void on an advance and on a repayment: rows at the end of the advance. The receipt photo: in the opened expense.

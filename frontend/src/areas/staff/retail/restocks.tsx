@@ -23,7 +23,7 @@ import { alreadyVoided, listIsStale, quantityWords, stateOf, voidReasonOf, MIN_V
 import { Gate, Problem, Success, money, useBranchView, useIsPhone, useProfitAccess } from './ui';
 import { ItemLink } from './screen-link';
 import { ListGroupBy, ViewSwitch, useListView } from './list-chain';
-import { PURCHASE_ALL, PURCHASE_NAMES, PURCHASE_ORDER, listUser, restocksWord, withoutShop } from './list-chain-state';
+import { PURCHASE_ALL, PURCHASE_NAMES, PURCHASE_ORDER, listUser, opensOnOwnOrder, restocksWord, withoutShop } from './list-chain-state';
 import { useRestockVariantLevel } from './catalogue-variants';
 import { GroupedRestocks } from './restocks-grouped';
 import { BusyButton } from '../../../app/ui/BusyButton';
@@ -213,10 +213,12 @@ function usePurchaseFigures(range: { from: string; to: string; branchId?: string
 
 export function RestocksPage() {
   const today = businessToday();
-  const { from, to, name, set } = useAddressReportDays('restocks', 'Last 30 days');
+  const { me } = useStaff();
+  // Issue #1614: grouped by the person's own order, never chosen, opens on every day, not on the last 30.
+  const [wide] = useState(() => opensOnOwnOrder(listUser(me), 'restocks'));
+  const { from, to, name, set } = useAddressReportDays('restocks', 'Last 30 days', wide);
   // In the address, as the days picked by hand are, so Back from a purchase finds the list as it was.
   const [status, setStatus] = useAddressText<'all' | 'posted' | 'voided'>('show', 'all', (raw) => raw === 'posted' || raw === 'voided');
-  const { me } = useStaff();
   const list = useListView(listUser(me), 'restocks', PURCHASE_ORDER, PURCHASE_ALL);
   // Issue #384: the Size and colour level is offered once the business has an item with sizes and colours.
   const variants = useRestockVariantLevel(list.view === 'grouped');

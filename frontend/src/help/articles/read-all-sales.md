@@ -17,6 +17,8 @@ All sales opens on this week: the total at the top, then today's sales, then eac
 6. To go by shop, year, month, salesperson, item and more, tap **Day by day** and choose. Tap a row to go one level down, and a name in the line at the top to go back up. **Day by day** in the same place brings the days back.
 7. To find one buyer or one item, tap **Filter**.
 
+> If you set your own order of levels, All sales opens on it, on every day, with **All** first on every level. Choose **Day by day** if you would rather open on the days: that is kept too.
+
 > In **Profit**, by shop, year or month, each row also shows the share of the sales that was profit, such as **28% of sales**. The row with the best share is tagged as the best, and the one with the least as the lowest. **Sort**, under **Filter**, puts the biggest profit or the best share first.
 
 > Under a salesperson you see only that person's sales. Sales brought in from your old app show the name the old app had for the person who sold, even if that person has no account in BMS. **Unknown** is only for old sales that came with no name.
