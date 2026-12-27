@@ -23,6 +23,6 @@ All sales opens on this week: the total at the top, then today's sales, then eac
 
 > Under a salesperson you see only that person's sales. Sales brought in from your old app show the name the old app had for the person who sold, even if that person has no account in BMS. **Unknown** is only for old sales that came with no name.
 
-> To see every item sold in the days shown, one line each with how many were sold, the amount and the profit, tap **Day by day** and choose **All items**. The big amount stays the same as on the days. To see one person's sales only, tap **Filter** and choose them under **Salesperson**.
+> To see every item sold in the days shown, one line each with how many were sold, the amount and the profit, tap **Day by day** and choose **All items**. The big amount stays the same as on the days. Every item is there, so the item search is not offered on this view. To see one person's sales only, tap **Filter** and choose them under **Salesperson**.
 
 > The profit and the share show only to someone who may see buying prices. Who sold shows only to someone who sees every seller's sales.

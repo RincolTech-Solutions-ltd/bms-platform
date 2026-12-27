@@ -3125,10 +3125,13 @@ ADR-242, FR-RET-149.
   Profit beside it, Export, then one row per item, the item that took most first: its name; a muted line with the quantity sold ("12 sold")
   and the other figure ("profit UGX 3,000", or "for UGX 30,000" in Profit); the amount or the profit on the right in tabular figures. 50 rows,
   then Show more items. With All shops at the top, Which shop beside the list narrows it to one shop, as on Day by day.
-- **Filters.** The days button, Paid by, the buyer, the item and, new for the whole page, **Salesperson** (for whoever may see every
-  seller's figures; Anyone, then who sold in these days). The line under the head says what is on: "Showing: Test Shop One, Sold by Test
+- **Filters.** The days button, Paid by, the buyer and, new for the whole page, **Salesperson** (for whoever may see every seller's
+  figures; Anyone, then who sold in these days; anyone else ignores one in a link). The item search is not there: every item is a row, and
+  an item chosen on Day by day comes back on Day by day (review of #1617). The line under the head says what is on: "Showing: Test Shop One, Sold by Test
   Seller Two". Group by amount does not apply to items and is not offered there.
 - **Kept.** In the address (`by=items`, `seller`) only. The next visit opens as before: the person's own order of levels, or Day by day
   (ADR-228 as amended, issue #1614).
 - **Offline.** The saved copy, under the saved line; a phone that never opened it says so.
-- Tests: `sales-items.dom.test.tsx`, `sales-items-state.test.ts`, `offline-reports.dom.test.tsx`; the server's sums in `RetailSalesAllItemsIT`.
+- **Export** at the item level: the item, its sales, the quantity sold, the amount and the profit; the Total counts each sale once.
+- Tests: `sales-items.dom.test.tsx`, `sales-items-state.test.ts`, `offline-reports.dom.test.tsx`; the server's sums in `RetailSalesAllItemsIT`
+  and the export in `ScreenExportsAllItemsIT`.

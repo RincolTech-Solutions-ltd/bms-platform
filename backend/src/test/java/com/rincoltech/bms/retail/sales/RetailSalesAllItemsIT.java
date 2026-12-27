@@ -222,10 +222,39 @@ class RetailSalesAllItemsIT extends IntegrationTest {
                 "payment_method=cash",
                 "payment_method=credit&" + october,
                 hq + "&seller_id=" + one.userId() + "&from=2026-10-19&to=2026-10-19",
-                "seller_id=" + two.userId() + "&from=2026-09-01&to=2026-09-30")) {
+                "seller_id=" + two.userId() + "&from=2026-09-01&to=2026-09-30",
+                // Review of #1617: the buyer search is a filter of sales, the same for the items and the receipts.
+                "buyer=Test+Buyer+01",
+                "buyer=Test+Buyer+01&" + october,
+                "buyer=Nobody+Like+This")) {
             sameEverywhere(figures(filters), filters.isEmpty() ? "no filter" : filters);
         }
         Figures seller = figures("seller_id=" + two.userId());
         assertThat(seller.paidTotal()).as("Test Seller Two's sales alone").isEqualTo(2_000 + 1_200 + 2_000 + 25);
+    }
+
+    /**
+     * Review of #1617: an item filter keeps that item's own lines over lines, while the receipts and the Paid by total keep
+     * the whole sales that hold it. The two would not add up, so All items sends no item filter (the screen hides it); the
+     * item's row in the unfiltered list is what the filter would have shown.
+     */
+    @Test
+    void anItemFilterIsLeftOutOfAllItemsBecauseItKeepsOnlyThatItemsLines() {
+        String october = "from=2026-10-01&to=2026-10-31";
+        JsonNode filtered = get("/sales/summary?group_by=item&" + october + "&product_id=" + a);
+        assertThat(filtered.get("items")).hasSize(1);
+        JsonNode only = filtered.get("items").get(0);
+        assertThat(only.get("total_minor").asLong()).isEqualTo(8_000);
+        Figures whole = figures(october + "&product_id=" + a);
+        assertThat(whole.paidTotal())
+                .as("the sales that hold A, with their other items")
+                .isEqualTo(8_000 + 300 + 75 + 1_200 + 25);
+        assertThat(only.get("total_minor").asLong()).isLessThan(whole.paidTotal());
+        JsonNode unfiltered = get("/sales/summary?group_by=item&" + october);
+        assertThat(RetailSalesGroupingChainIT.only(unfiltered, a.toString())
+                        .get("total_minor")
+                        .asLong())
+                .as("the row of A in All items is the filter's answer")
+                .isEqualTo(only.get("total_minor").asLong());
     }
 }

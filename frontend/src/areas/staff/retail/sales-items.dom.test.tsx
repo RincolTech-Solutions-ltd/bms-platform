@@ -153,6 +153,41 @@ describe('All items on All sales (issue #1616)', () => {
     await waitFor(() => expect(listSales).toHaveBeenLastCalledWith(expect.objectContaining({ sellerId: 'u1' })));
   });
 
+  it('takes no item filter: every item is a row, so the rows and the big amount stay one sum (review of #1617)', async () => {
+    window.history.replaceState(null, '', '/?by=items&product=p2');
+    show();
+    await screen.findByRole('list', { name: 'All items' });
+    expect(asked('item').at(-1)?.productId).toBeFalsy();
+    expect(asked('method').at(-1)?.productId).toBeFalsy();
+    expect(screen.queryByText(/^Showing: /)).toBeNull();
+    await openFilters();
+    expect(document.getElementById('sales-item-search')).toBeNull();
+    await shutFilters();
+    // Day by day takes the item chosen again: it is still in the address.
+    fireEvent.click(await screen.findByRole('button', { name: 'Group by: All items' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Day by day' }));
+    await waitFor(() => expect(asked('day').at(-1)).toMatchObject({ productId: 'p2' }));
+  });
+
+  it('ignores a salesperson in a link opened by someone who sees only their own sales (review of #1617)', async () => {
+    window.history.replaceState(null, '', '/?by=items&seller=u2');
+    show(shopA, mockMe('sales'));
+    await screen.findByRole('list', { name: 'All items' });
+    expect(asked('item').at(-1)?.sellerId).toBeUndefined();
+    expect(asked('method').at(-1)?.sellerId).toBeUndefined();
+    expect(asked('seller')).toEqual([]);
+    expect(screen.queryByText(/Sold by/)).toBeNull();
+    await openFilters();
+    expect(screen.queryByRole('button', { name: /^Salesperson: / })).toBeNull();
+  });
+
+  it('narrows the levels to the salesperson chosen, at every level (review of #1617)', async () => {
+    window.history.replaceState(null, '', '/?by=levels&seller=u1');
+    show();
+    await waitFor(() => expect(asked('year').at(-1)).toMatchObject({ sellerId: 'u1' }));
+    expect(await screen.findByText(/^Showing: Sold by Test Seller One/)).toBeTruthy();
+  });
+
   it('narrows to one shop from Which shop, with All branches at the top', async () => {
     window.history.replaceState(null, '', '/?by=items');
     show(ALL_BRANCHES);

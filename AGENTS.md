@@ -3091,7 +3091,8 @@ Accepted (this list is the ADR index):
   (`/staff/retail/close-day`, `closeSteps`) says what is left to do and saves nothing itself.
 - ADR-242 All sales lists every item once for the days chosen (Accepted, #1616): All items, the second choice of Group by, one row
   per item from `group_by=item` with the quantity, amount and profit; the big amount is the Paid by total of the day view; in the address
-  only (`by=items`), never kept, so the opening view of ADR-228 as amended stands; a Salesperson filter for the whole page.
+  only (`by=items`), never kept, so the opening view of ADR-228 as amended stands; no item filter there; a Salesperson filter for the
+  whole page, ignored by whoever may not use it; the item level's export has the quantity and counts each sale once in its Total.
 - ADR-178 Replies on WhatsApp: an inbound relay route and finding the business from the sender's number (#1148; the
   numbers 175 and 177 went to #1147 and #1150, 179 to #1151)
 

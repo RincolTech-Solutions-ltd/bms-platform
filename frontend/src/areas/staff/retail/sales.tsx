@@ -750,9 +750,14 @@ export function AllSales() {
   const levels = usableLevels(canRankSellers(me, scope), variants, true);
   const shown = usableChain(groups.chain, canRankSellers(me, scope), variants, true);
   const chain = effectiveChain(shown, !all || shop !== null);
-  // Issue #1616: who sold, for a person who may see colleagues' figures; the levels and both views read it.
-  const [sellerId, setSellerId] = useAddressText<string>('seller', '', undefined, true, stale, '');
-  const filter = { branchId: all ? (shop ?? undefined) : (branchId ?? undefined), buyer: search.term, paymentMethod: method || undefined, productId, sellerId: sellerId || undefined };
+  // Issue #1616: who sold, for a person who may see colleagues' figures; the levels and both views read it. Anyone else ignores a
+  // `seller` in the address (a link from someone who may), so their reads, words and Filter are as if it were not there.
+  const [chosenSeller, setSellerId] = useAddressText<string>('seller', '', undefined, true, stale, '');
+  const sellerId = canRankSellers(me, scope) ? chosenSeller : '';
+  // Issue #1616 (review): All items lists every item, so it takes no item filter. Over lines the server keeps only the chosen item's
+  // lines while the total counts the whole sales that hold it; with the filter left out, the rows and the total stay one sum.
+  const itemFilter = allItems ? '' : productId;
+  const filter = { branchId: all ? (shop ?? undefined) : (branchId ?? undefined), buyer: search.term, paymentMethod: method || undefined, productId: itemFilter, sellerId: sellerId || undefined };
   const { nothing, ...figures } = useRootFigures(filter, daily && opened ? { from: opened, to: opened } : { from, to }, (all || branchId !== null) && from <= to);
   // Each shop's total under the same filters, from the summary's own shop level (issue #975): only with All branches at the top.
   const { shops, profitSent, state: shopsState } = useShopFigures({ ...filter, branchId: undefined }, { from, to }, all && from <= to);
@@ -816,7 +821,7 @@ export function AllSales() {
   // The people of the days on screen: the day opened alone, where one is.
   const sellers = useSellers(filter, daily && opened ? opened : from, daily && opened ? opened : to, canRankSellers(me, scope) && (all || branchId !== null));
   const sellerName = sellerId ? (sellers.find((p) => p.id === sellerId)?.name ?? 'One salesperson') : '';
-  const filtersOn = [shopName, sellerName && `Sold by ${sellerName}`, filterWords({ from: '', to: today, today, buyer: search.term, method: method && !daily ? methodLabel(method) : '', item: productId ? ((products.data ?? []).find((p) => p.id === productId)?.description ?? itemSearch) : itemSearch, byAmount })].filter(Boolean).join(', ');
+  const filtersOn = [shopName, sellerName && `Sold by ${sellerName}`, filterWords({ from: '', to: today, today, buyer: search.term, method: method && !daily ? methodLabel(method) : '', item: allItems ? '' : productId ? ((products.data ?? []).find((p) => p.id === productId)?.description ?? itemSearch) : itemSearch, byAmount })].filter(Boolean).join(', ');
   const groupBy = <GroupBy chain={shown} levels={levels} usual={usualLevels(levels)} onChange={setLevels} first={{ label: 'Day by day', on: daily, onPick: showDays }} also={{ label: 'All items', on: allItems, onPick: showItems }} />;
   const cashOrProfit = offerProfit && <ReportViewSwitch view={view} onChange={(next) => setView(next)} />;
   // With nothing sold there is nothing to group and no profit to see, so the words that say so stand near the top. A way of paying keeps
@@ -836,8 +841,8 @@ export function AllSales() {
           </select>
         </>
       )}
-      <SearchBox id="sales-item-search" label="Item (start of a word in its name, or its code)" search={itemBox} fetching={products.isPlaceholderData || products.isFetching} count={itemSearch !== '' && products.data ? products.data.length : undefined} />
-      {itemSearch !== '' && (
+      {!allItems && <SearchBox id="sales-item-search" label="Item (start of a word in its name, or its code)" search={itemBox} fetching={products.isPlaceholderData || products.isFetching} count={itemSearch !== '' && products.data ? products.data.length : undefined} />}
+      {!allItems && itemSearch !== '' && (
         <>
           <label htmlFor="sales-item">Choose the item</label>
           {/* empty: a filter of what the search found; Any of these is always there. */}
@@ -864,7 +869,7 @@ export function AllSales() {
     </>
   );
   const clear = () => { search.clear(); itemBox.clear(); setMethod(''); setProductId(''); setByAmount(false); setSellerId(''); if (daily || allItems) setShopPick({ key, id: null }); };
-  const on = Number(search.term !== '') + Number(method !== '' && !daily) + Number(itemSearch !== '') + Number(byAmount && !allItems) + Number(shopName !== '') + Number(sellerId !== '');
+  const on = Number(search.term !== '') + Number(method !== '' && !daily) + Number(itemSearch !== '' && !allItems) + Number(byAmount && !allItems) + Number(shopName !== '') + Number(sellerId !== '');
   const head = !(open && !router) && (
     <>
       <PeriodButton from={from} to={to} openStart tour="sales-range" onChange={setRange} />
@@ -876,7 +881,7 @@ export function AllSales() {
   const switches = <>{!bare && cashOrProfit}{phone && grouping}</>;
   // What emptied the list has its way out in the list's place: the search, else the item or the shop.
   const none = search.term ? <NoResults term={search.term} onClear={search.clear} noun="sales" />
-    : productId || shopName || sellerId ? <EmptyState text="No sales with this filter in these days." action={{ label: 'Clear the filter', onClick: clear }} /> : undefined;
+    : itemFilter || shopName || sellerId ? <EmptyState text="No sales with this filter in these days." action={{ label: 'Clear the filter', onClick: clear }} /> : undefined;
   return (
     <Gate screen="salesHistory" title="All sales" head={head}>
       {open && !router ? (
