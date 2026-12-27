@@ -578,7 +578,8 @@ back to what opened it.
     and a list that moves to it adds the same measures. A list with nothing to filter has no chips row. A list that is not a tab of its
     own keeps the back arrow, before the menu. A row carries no button: a tap opens the record, or its sheet, where every action is, and
     adding is the main button in the bar at the bottom (rule 6), which opens the form used most (Items: Quick add). A record is a line of who, a word, a day and an amount (`RecordLines`), always two lines: a long name is cut before the number; help and the pages beside a list come after its
-    rows. A list this phone never loaded says so offline.
+    rows. A list this phone never loaded says so offline. Items shows the phone's own copy instead (ADR-067 decision 15): with no internet, after 3
+    seconds with no answer, or when the read failed, under one line that says why and from when, and the server's answer never moves the rows.
     Export is in the top bar, beside the account. How a list is shown (item by item, by category, by shop) is one labelled menu at the end of
     the chips (`PickMenu`): one tap chooses and closes, with nothing to order, take out or finish; a report's Group by does the same on
     a phone (`GroupPick`), with More choices as its last line for the full order. Filter shows a number only from two filters. Groups with two amounts are one line a row (`stock-worth.tsx`):

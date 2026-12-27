@@ -1,3 +1,4 @@
+import type { components } from '../api/schema';
 import type { Product, SalePayment, SaleRequest } from '../api/retail';
 import { SALE_ANSWER_MS } from './connectivity';
 
@@ -361,12 +362,14 @@ export function classify(status: number, body: unknown): SendOutcome {
 export function classifyEntry(status: number, body: unknown, kind?: EntryKind): SendOutcome {
   const b = (body ?? {}) as { id?: string; approval_id?: string };
   if (status >= 200 && status < 300) {
-    const waiting = typeof b.approval_id === 'string' && b.id === undefined;
+    // Quick add answers with the item as `product_id` and has no `id`; every other route that makes a record answers with `id`.
+    const id = kind === 'quick-add' ? (body as components['schemas']['RetailQuickAdd'] | undefined)?.product_id : b.id;
+    const waiting = typeof b.approval_id === 'string' && id === undefined;
     // A new item (issue #1055): the item as the server made it, which the phone then shows (review of #1056: a Fix sent
     // after a lost answer is not the name the server kept).
     const p = (body ?? {}) as { code?: string; description?: string; sell_minor?: number };
     const made = p.description !== undefined && p.code !== undefined ? { code: p.code, description: p.description, sell_minor: p.sell_minor } : undefined;
-    return { kind: 'sent', recorded: { id: b.id ?? b.approval_id ?? '', waiting }, ...(made ? { made } : {}) };
+    return { kind: 'sent', recorded: { id: id ?? b.approval_id ?? '', waiting }, ...(made ? { made } : {}) };
   }
   const read = classify(status, body);
   if (read.kind === 'retry' && IN_PROGRESS_CODES.includes(read.code ?? '')) return { ...read, message: 'The server is still recording this entry.' };

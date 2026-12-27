@@ -11,9 +11,11 @@ import { Hint } from '../../../app/ui/Hint';
 import { KeyFigure, KeyFigureRow } from '../../../app/ui/KeyFigure';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { SkeletonList } from '../../../components/states';
+import { useOnline } from '../../../offline/offline-context';
 import { useStaff } from '../context';
 import { ChangeItem } from './change-item';
 import { canUse } from './permissions';
+import { ItemOnPhone, wasRefused, useKeepWhileChanging, useSavedItem, useSentId, useSlow } from './phone-items';
 import { BranchLink } from './screen-link';
 import { milliOf, showDate } from './maths';
 import { StockTag, stockWord, useIsOut, type StockWord } from './stock-rows';
@@ -216,21 +218,31 @@ const route = getRouteApi('/staff/retail/items/$productId');
 
 export function ItemPage() {
   const { me } = useStaff();
-  const { productId } = route.useParams();
+  const { productId: asked } = route.useParams();
+  // An item added on this phone has the id the server gave it once it was sent.
+  const productId = useSentId(asked);
   const { branchId } = useBranchView();
   const branch = route.useSearch().branch ?? branchId ?? undefined;
+  // Issue #1597: while the server's item cannot be had, the item is what this phone has of it; one added on this phone is not on the server yet.
+  const online = useOnline();
+  const saved = useSavedItem(asked, branchId);
   const item = useQuery({
     queryKey: ['retail', 'item-stock', productId],
     queryFn: ({ signal }) => itemPageApi.item(productId, signal),
-    enabled: canUse(me, 'stock'),
+    enabled: canUse(me, 'stock') && saved?.noServerId !== true,
   });
+  const slow = useSlow(item.data === undefined && !wasRefused(item));
+  const onPhone = useKeepWhileChanging(productId, saved, saved?.noServerId === true || (!item.data && !wasRefused(item) && (!online || slow || item.isError)));
   useCrumbLabel(item.data?.description);
   return (
     <Gate screen="stock" title={item.data?.description ?? 'Item'}>
-      {item.isPending && <SkeletonList label="Loading the item" />}
-      <Problem error={item.error} />
+      {onPhone.shown ? <ItemOnPhone saved={onPhone.shown} branchId={branchId} onChanging={onPhone.onChanging} />
+        : item.isPending && (online ? <SkeletonList label="Loading the item" />
+          : <p className="empty-state" role="status">This item is not on this phone yet. It shows when you are online.</p>)}
+      {/* A read that was waiting for the internet may still ask for an item not sent yet: that the server does not know it is no news. */}
+      <Problem error={saved?.noServerId ? null : item.error} />
       {/* Keyed on the shop: this page stays mounted when `?branch=` or the shop at the top changes, and the shop is chosen on mount. */}
-      {item.data && <ItemPageView key={branch ?? ''} item={item.data} productId={productId} branch={branch} readAt={item.dataUpdatedAt} />}
+      {item.data && !onPhone.shown && <ItemPageView key={branch ?? ''} item={item.data} productId={productId} branch={branch} readAt={item.dataUpdatedAt} />}
     </Gate>
   );
 }

@@ -48,6 +48,7 @@ import { ListChips, ListFilter, ListHeader, type ListChip } from '../../../app/u
 import { ReportToolsSlot } from '../../../app/ui/PeriodPicker';
 import { Segmented } from '../../../app/ui/Segmented';
 import { allOf, placesWord } from '../covers-words';
+import { DELETED_NOT_KEPT, ItemOnPhone, PhoneListNote, ROWS_AT_A_TIME, findOnPhone, wasRefused, useKeepWhileChanging, usePhoneCopy, useSavedItem, useSentId, useSlow } from './phone-items';
 import { ListPending, ShopNow, toTop, useTopOnSearch } from './phone-list';
 import { ScreenToast } from './toast';
 import { Gate, ItemPageLink, Problem, money, useBranchView, useIsPhone, useProfitAccess, useToast, reloadIfStale } from './ui';
@@ -806,20 +807,30 @@ export function useCloseSaved(view: View, back: () => void): (also: () => void) 
   });
 }
 
-export function Editing({ id, mode, onSaved, onCancel, onOpen }: { id: string; mode: 'edit' | 'price'; onSaved: (text: string) => void; onCancel: () => void; onOpen: (id: string) => void }) {
+export function Editing({ id: asked, mode, onSaved, onCancel, onOpen }: { id: string; mode: 'edit' | 'price'; onSaved: (text: string) => void; onCancel: () => void; onOpen: (id: string) => void }) {
   const { branchId } = useBranchView();
-  const product = useQuery({ queryKey: ['retail', 'product', id], queryFn: () => retail.getProduct(id), gcTime: 0 });
+  // Issue #1597: the item as the phone has it, while the server's own cannot be had. One added on this phone is not on the server yet.
+  const saved = useSavedItem(asked, branchId);
+  // Once it was sent, the item is asked for and changed under the id the server gave it.
+  const id = useSentId(asked);
+  const product = useQuery({ queryKey: ['retail', 'product', id], queryFn: () => retail.getProduct(id), gcTime: 0, enabled: saved?.noServerId !== true });
+  const slow = useSlow(product.data === undefined && !wasRefused(product));
   // Issue #1055 (ADR-152): offline the price is changed on the item as the phone's copy has it (its prices and version).
   const online = useOnline();
   const kept = useOffline()?.catalogue;
   // Only an item whose copy carries its version (review of #1057): a change sent with a guessed one would always be refused.
   const copy = !online && mode === 'price' ? Object.values(kept?.products ?? {}).flat().find((p) => p.id === id && typeof p.version === 'number') : undefined;
-  const shown = product.data ?? copy;
-  useCrumbTail(shown?.description, onCancel);
+  // A price form opened on it stays while the server's item is on its way or cannot be read, so nothing typed is lost as the internet returns.
+  const openedOn = useRef(copy);
+  if (copy) openedOn.current = copy;
+  const shown = product.data ?? copy ?? (mode === 'price' && openedOn.current?.id === id ? openedOn.current : undefined);
+  const onPhone = useKeepWhileChanging(id, saved, !shown && saved !== null && (saved.noServerId || (mode === 'edit' && !wasRefused(product) && (!online || slow || product.isError))));
+  useCrumbTail(shown?.description ?? saved?.product.description, onCancel);
   // Issue #1472: the quantity, the name and the price are one tap from here; the form under it is the rest of the item, and starts again
   // from the item as the sheet left it.
   const [round, setRound] = useState(0);
   const change = mode === 'edit' && <p className="cluster"><ChangeItem main productId={id} name="this item" branchId={branchId} label="Change quantity, name or price" onSaved={() => void product.refetch().then(() => setRound((n) => n + 1))} /> <span className="hint">What is saved there starts this form again, so save what you typed below first.</span></p>;
+  if (onPhone.shown) return <ItemOnPhone saved={onPhone.shown} branchId={branchId} onChanging={onPhone.onChanging} />;
   if (!shown && product.isPending && online) return <>{change}<p className="loading">Loading</p></>;
   if (!shown && !online) return <p role="status" className="alert alert-warning" data-testid="item-offline-before">{mode === 'price' ? PRICE_NOT_ON_PHONE : CHANGE_ITEM_OFFLINE}</p>;
   if (!shown) return <Problem error={product.error} />;
@@ -866,7 +877,14 @@ export function ProductList({ onEdit, onPrice, onAdd, added }: { onEdit: (id: st
   const stockAt = !all && branchId && holdsAt(me, 'retail.stock.read', branchId) ? branchId : '';
   const [activeFilter, setActiveFilter] = useState<'active' | 'off' | 'all'>('active');
   const categories = useQuery({ queryKey: ['retail', 'catalogue', 'categories'], queryFn: () => retail.listCategories() });
-  const [categoryId, setCategoryId, chipReady, visitCategory] = useChosenChip('items', categories.data, categories.isError || categories.fetchStatus === 'paused');
+  // Issue #1597: the phone's own copy of these items stands in for a list the server has not answered.
+  const online = useOnline();
+  const copyLoading = useOffline()?.catalogueLoading === true;
+  const copy = usePhoneCopy(all ? undefined : (branchId ?? undefined));
+  const noCategories = !online || categories.isError || categories.fetchStatus === 'paused';
+  const lateCategories = useSlow(categories.data === undefined && !wasRefused(categories));
+  const known = categories.data ?? (!wasRefused(categories) && (noCategories || lateCategories) ? copy?.categories : undefined);
+  const [categoryId, setCategoryId, chipReady, visitCategory] = useChosenChip('items', known, noCategories, categories.data !== undefined);
   // Issue #798: `?category=<id>` chooses that category's chip for this visit only (the remembered chip is left as it was), then
   // leaves the address, so a category elsewhere opens its items.
   const { search: asked, go } = useAddress();
@@ -886,7 +904,8 @@ export function ProductList({ onEdit, onPrice, onAdd, added }: { onEdit: (id: st
   }, [fromAddress, fromUnit, visitCategory, go]);
   const unknownCategory = askedCategory !== '' && categories.data !== undefined && !categories.data.some((c) => c.id === askedCategory);
   const units = useQuery({ queryKey: ['retail', 'catalogue', 'units'], queryFn: () => retail.listUnits(), enabled: unitId !== '' });
-  const unitName = (units.data ?? []).find((u) => u.id === unitId)?.name;
+  const unitName = (units.data ?? []).find((u) => u.id === unitId)?.name
+    ?? (units.data === undefined && unitId !== '' ? copy?.items.flatMap((p) => [{ id: p.unit_id, name: p.unit }, ...(p.packs ?? []).map((k) => ({ id: k.unit_id, name: k.unit }))]).find((u) => u.id === unitId)?.name : undefined);
   const unknownUnit = unitId !== '' && units.data !== undefined && unitName === undefined;
   const shownUnit = unknownUnit ? '' : unitId;
   const active = activeFilter === 'all' ? undefined : activeFilter === 'active';
@@ -898,23 +917,55 @@ export function ProductList({ onEdit, onPrice, onAdd, added }: { onEdit: (id: st
     // Another shop never shows the last one's stock under its name (issue #1395).
     placeholderData: (last, asked) => (asked?.queryKey[7] === stockAt ? last : undefined),
     // A unit from the address waits for the unit list, so one that is gone never shows an empty list first.
-    enabled: chipReady && (unitId === '' || units.data !== undefined || units.isError || units.fetchStatus === 'paused'),
+    enabled: chipReady && (unitId === '' || units.data !== undefined || units.isError || units.fetchStatus === 'paused' || !online),
   });
-  const finding = page.isPlaceholderData || (page.isFetching && !page.isFetchingNextPage);
   const listed = onlyMatch((page.data?.pages ?? []).flatMap((p) => p.items ?? []), match, (p) => p.id) ?? [];
+  // How far down the phone's list the person has gone, for this very list.
+  const listKey = [search.term, categoryId, shownUnit, activeFilter, all ? 'all' : (branchId ?? '')].join('|');
+  const [gone, setGone] = useState({ key: '', rows: ROWS_AT_A_TIME });
+  const further = gone.key === listKey;
+  const rows = further ? gone.rows : ROWS_AT_A_TIME;
+  const unanswered = page.data === undefined || page.isPlaceholderData;
+  const unreachable = !online || page.fetchStatus === 'paused';
+  // A refusal is an answer: the wait ends there, and the next search or filter starts one of its own (review of #1601).
+  const refused = wasRefused(page);
+  const late = useSlow(unanswered && !refused);
+  const onPhone = useMemo(() => (copy && (unanswered || further) ? findOnPhone(copy.items, { term: search.term, unitId: shownUnit, categoryId }) : null), [copy, unanswered, further, search.term, shownUnit, categoryId]);
+  // The server's answer takes the place of the phone's list only once it reaches as far down, so nothing jumps under the person's thumb.
+  const behind = further && !unanswered && !refused && page.hasNextPage && listed.length < Math.min(rows, onPhone?.found.length ?? 0);
+  const fromPhone = onPhone !== null && (unanswered ? !refused && (unreachable || late || page.isError) : behind);
+  const { fetchNextPage } = page;
+  useEffect(() => {
+    if (behind && !unreachable && !page.isFetching && !page.isError) void fetchNextPage();
+  }, [behind, unreachable, page.isFetching, page.isError, fetchNextPage]);
+  // With no internet and no copy the last filter's answer is not this one's.
+  const waiting = !fromPhone && (page.isPending || (page.isPlaceholderData && unreachable));
+  const finding = !fromPhone && !waiting && (page.isPlaceholderData || (page.isFetching && !page.isFetchingNextPage));
   // Issue #689: the item just added leads the unfiltered list, wherever it would fall in the pages, as the list last read it.
-  const items = added && page.data && query === '' && categoryId === '' && shownUnit === '' && activeFilter !== 'off'
-    ? [listed.find((p) => p.id === added.id) ?? added, ...listed.filter((p) => p.id !== added.id)]
-    : listed;
+  const leads = added && (page.data || fromPhone) && query === '' && categoryId === '' && shownUnit === '' && activeFilter !== 'off' ? added : undefined;
+  // The phone holds only the items in use: none of its rows is an answer to Deleted only.
+  const every = waiting ? [] : !fromPhone ? listed : activeFilter === 'off' ? [] : (onPhone?.found ?? []);
+  const whole = leads && !waiting ? [every.find((p) => p.id === leads.id) ?? leads, ...every.filter((p) => p.id !== leads.id)] : every;
+  const items = fromPhone ? whole.slice(0, rows) : whole;
+  const more = fromPhone ? items.length < whole.length : page.hasNextPage && !waiting;
+  const showMore = () => {
+    // A list kept from an earlier visit may stop at its first pages; with no internet the phone's copy goes on from there.
+    if (fromPhone || (unreachable && copy && activeFilter === 'active')) setGone({ key: listKey, rows: items.length + ROWS_AT_A_TIME });
+    else void page.fetchNextPage();
+  };
   const columns = { stock: stockAt !== '', price: items.some((p) => p.sell_minor !== undefined) };
   // Which are low or finished, as My stock has them, read after the list and only where a row says its stock.
   // An item switched off is asked for too when the list shows them, or one that is finished would look as if the shop never had it.
-  const screen = useMemo(() => ({ at: page.dataUpdatedAt, rows: page.data?.pages.flatMap((p) => (p.items ?? []).filter((i) => i.qty !== undefined).map((i) => ({ id: i.id ?? '', qty: i.qty ?? '0' }))) }), [page.data, page.dataUpdatedAt]);
-  const { levels } = useStockLevels({ branchId: stockAt, includeInactive: activeFilter !== 'active', includeClosed: false }, screen, phone && stockAt !== '' && page.data !== undefined);
+  const phoneRows = fromPhone ? onPhone : null;
+  const screen = useMemo(() => (phoneRows ? { at: copy?.at ?? 0, rows: phoneRows.found.filter((i) => i.qty !== undefined).map((i) => ({ id: i.id ?? '', qty: i.qty ?? '0' })) } : { at: page.dataUpdatedAt, rows: page.data?.pages.flatMap((p) => (p.items ?? []).filter((i) => i.qty !== undefined).map((i) => ({ id: i.id ?? '', qty: i.qty ?? '0' }))) }), [phoneRows, copy, page.data, page.dataUpdatedAt]);
+  const { levels } = useStockLevels({ branchId: stockAt, includeInactive: activeFilter !== 'active', includeClosed: false }, screen, phone && stockAt !== '' && page.data !== undefined && !fromPhone);
   const canPrice = (me.permissions ?? []).includes(PRICE);
-  const g = useCategoryGroups({ screen: 'items', items, categoryOf: (p) => p.category, resetKey: [query, categoryId, shownUnit, activeFilter].join('|'), searching: query !== '', pending: page.isPlaceholderData });
+  const g = useCategoryGroups({ screen: 'items', items, categoryOf: (p) => p.category, resetKey: [query, categoryId, shownUnit, activeFilter].join('|'), searching: query !== '', pending: page.isPlaceholderData && !fromPhone });
   const card = (p: Product) => <ProductCard key={p.id} product={p} showCost={profit} canPrice={canPrice} onEdit={() => onEdit(p.id ?? '')} onPrice={() => onPrice(p.id ?? '')} extra={<><ScreenLink screen="stock" to="/staff/retail/stock" search={p.id ? { item: p.id } : undefined} label={`See the stock of ${p.description}`}>Stock</ScreenLink> <ItemPageLink productId={p.id} name={p.description} /></>} />;
-  const chosenName = (categories.data ?? []).find((c) => c.id === categoryId)?.name;
+  // Each chip counts what a tap on it shows: on the phone's list, what is on the phone.
+  const chipCounts = fromPhone ? activeFilter !== 'off' : categories.data !== undefined;
+  const shownCategories = fromPhone ? (known ?? []).map((c) => ({ ...c, product_count: onPhone?.counts.get(c.id ?? '') ?? 0 })) : (known ?? []);
+  const chosenName = shownCategories.find((c) => c.id === categoryId)?.name;
   // Issue #690: search first, the category chips under it, both kept at the top on a phone, where each item is one row that opens it.
   const exporting = <ExportButton exportKey="retail.export.items" what="the items on screen, every one, not only the ones loaded" params={{ q: query || undefined, category_id: categoryId || undefined, unit_id: shownUnit || undefined, active: active === undefined ? undefined : String(active) }} />;
   const unknown = (
@@ -924,16 +975,17 @@ export function ProductList({ onEdit, onPrice, onAdd, added }: { onEdit: (id: st
     </>
   );
   // How many there are is known only once the last page is in.
-  const counted = page.data && !page.hasNextPage && !finding ? items.length : undefined;
+  const counted = fromPhone ? (activeFilter === 'off' ? undefined : whole.length) : page.data && !page.hasNextPage && !finding && !waiting ? items.length : undefined;
+  const count = fromPhone ? whole.length : page.data && !waiting ? items.length : undefined;
   const words = (n: number) => `${n.toLocaleString('en')} ${n === 1 ? 'item' : 'items'}`;
   const pick = (id: string) => { setCategoryId(id); toTop(); };
   // The category is what this list is narrowed by most, so each one is a chip, the chosen one first; the sheet has them too.
-  const chosen = (categories.data ?? []).find((c) => c.id === categoryId);
+  const chosen = shownCategories.find((c) => c.id === categoryId);
   const chips: ListChip[] = [
     ...(shownUnit !== '' ? [{ key: 'unit', label: `Unit: ${unitName ?? 'one unit'}`, on: true, onTap: () => { setUnitId(''); toTop(); } }] : []),
     ...(activeFilter !== 'active' ? [{ key: 'active', label: activeFilter === 'off' ? 'Deleted only' : 'With deleted', on: true, onTap: () => { setActiveFilter('active'); toTop(); } }] : []),
     ...(chosen ? [{ key: chosen.id ?? '', label: chosen.name ?? '', count: counted, on: true, onTap: () => pick('') }] : []),
-    ...chipsOf(categories.data ?? [], categoryId).filter((c) => c.id !== '' && c.id !== categoryId).map((c) => ({ key: c.id, label: c.name, count: c.count, on: false, onTap: () => pick(c.id) })),
+    ...chipsOf(shownCategories, categoryId, chipCounts).filter((c) => c.id !== '' && c.id !== categoryId).map((c) => ({ key: c.id, label: c.name, count: c.count, on: false, onTap: () => pick(c.id) })),
   ];
   const top = phone ? (
     <>
@@ -942,7 +994,7 @@ export function ProductList({ onEdit, onPrice, onAdd, added }: { onEdit: (id: st
         tour="product-search"
         search={
           <SearchBox
-            id="items-search" label="Search by name, code, barcode or category" search={search} fetching={finding} count={page.data ? items.length : undefined} more={page.hasNextPage}
+            id="items-search" label="Search by name, code, barcode or category" search={search} fetching={finding} count={count} more={!fromPhone && page.hasNextPage}
             placeholder={counted ? `Search ${words(counted)}` : 'Search items'}
             trailing={
               <ListFilter
@@ -951,7 +1003,7 @@ export function ProductList({ onEdit, onPrice, onAdd, added }: { onEdit: (id: st
               >
                 <div>
                   <h3>Category</h3>
-                  <CategoryChips categories={categories.data ?? []} value={categoryId} onChange={pick} />
+                  <CategoryChips categories={shownCategories} value={categoryId} onChange={pick} counts={chipCounts} />
                 </div>
                 <div>
                   <h3>Show</h3>
@@ -970,13 +1022,13 @@ export function ProductList({ onEdit, onPrice, onAdd, added }: { onEdit: (id: st
   ) : (
     <>
       <FindBar>
-        <div data-tour="product-search"><SearchBox id="items-search" label="Search by name, code, barcode or category" search={search} fetching={finding} count={page.data ? items.length : undefined} more={page.hasNextPage} /></div>
-        <CategoryChips categories={categories.data ?? []} value={categoryId} onChange={setCategoryId} />
+        <div data-tour="product-search"><SearchBox id="items-search" label="Search by name, code, barcode or category" search={search} fetching={finding} count={count} more={!fromPhone && page.hasNextPage} /></div>
+        <CategoryChips categories={shownCategories} value={categoryId} onChange={setCategoryId} counts={chipCounts} />
       </FindBar>
       {/* Issue #1317 (ADR-196): every item under the search, category, unit and in use switch on screen; the search is kept masked. */}
       {exporting}
       {unknown}
-      {shownUnit !== '' && (unitName !== undefined || units.isError) && (
+      {shownUnit !== '' && (unitName !== undefined || units.isError || fromPhone) && (
         <div role="status" className="alert alert-info" data-testid="one-unit">
           <p>Showing only the items whose single unit or package is {unitName ?? 'this unit'}.</p>
           <button type="button" className="btn-sm" onClick={() => setUnitId('')}>Show every unit</button>
@@ -1007,15 +1059,19 @@ export function ProductList({ onEdit, onPrice, onAdd, added }: { onEdit: (id: st
   return (
     <>
       {top}
-      {page.isPending && <ListPending paused={page.fetchStatus === 'paused'} />}
-      <Problem error={page.error} />
-      {page.data && items.length === 0 && !looking && (search.term ? (
+      {waiting && (copyLoading ? <p className="loading">Loading</p> : <ListPending paused={unreachable} />)}
+      {fromPhone && <PhoneListNote why={unreachable ? 'offline' : page.isError ? 'failed' : 'slow'} at={copy?.at ?? 0} onRetry={() => void page.refetch()} />}
+      {fromPhone && activeFilter === 'all' && <p className="hint" role="status">{DELETED_NOT_KEPT}</p>}
+      <Problem error={fromPhone ? null : page.error} />
+      {fromPhone && activeFilter === 'off' && <p className="empty-state" role="status">{DELETED_NOT_KEPT}</p>}
+      {(fromPhone ? activeFilter !== 'off' : page.data && !waiting && !looking) && items.length === 0 && (search.term ? (
         <NoItem
           term={search.term}
           onClear={search.clear}
           category={chosenName}
           onSearchAll={() => { setCategoryId(''); setActiveFilter('all'); }}
           filtered={activeFilter === 'off'}
+          onPhone={fromPhone}
         />
       ) : shownUnit !== ''
         ? <p className="empty-state">No items use this unit. Choose Show every unit, or give an item this unit with Change.</p>
@@ -1026,13 +1082,13 @@ export function ProductList({ onEdit, onPrice, onAdd, added }: { onEdit: (id: st
             items.length > 0 && <ItemLines items={items} columns={columns} levels={levels} onOpen={onEdit} />
           ) : (
             <>
-              {items.length > 0 && <GroupControls state={g} paged={page.hasNextPage} />}
+              {items.length > 0 && <GroupControls state={g} paged={more} />}
               {g.active ? <GroupedCards state={g} renderItem={card} /> : <ul style={{ listStyle: 'none', padding: 0 }}>{items.map(card)}</ul>}
             </>
           )}
         </SearchResults>
       </div>
-      {page.hasNextPage && <button type="button" onClick={() => void page.fetchNextPage()} disabled={page.isFetchingNextPage || page.isPlaceholderData}>{page.isFetchingNextPage ? 'Loading' : 'Show more items'}</button>}
+      {more && <button type="button" onClick={showMore} disabled={!fromPhone && ((page.isFetchingNextPage && !unreachable) || page.isPlaceholderData)}>{page.isFetchingNextPage && !fromPhone && !unreachable ? 'Loading' : 'Show more items'}</button>}
       {mayAddItems(me)
         // Quick add is what a shop owner uses daily, so it is the one tap; its page leads to Add an item (review of #1424). Whoever may
         // add an item here may use it: both need the same rights.

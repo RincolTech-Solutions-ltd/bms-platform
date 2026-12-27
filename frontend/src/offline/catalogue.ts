@@ -75,13 +75,24 @@ export function withNewItems(catalogue: Catalogue | null, items: OutboxItem[], s
 }
 
 /**
+ * The item of `list` that an item added on the phone became once it was sent. A Quick add sent by an app from before issue #1597 was kept
+ * without the server's id: it is known by the code the server gave it, which no other item of the business has.
+ */
+export function realItemOf(item: OutboxItem, list: Product[]): Product | undefined {
+  if (item.state !== 'sent') return undefined;
+  const id = item.recorded?.id;
+  const code = item.entry?.newItem?.code?.toLowerCase();
+  return list.find((p) => (id ? p.id === id : code !== undefined && p.code?.toLowerCase() === code));
+}
+
+/**
  * The new items added on the phone (issue #1055), as `list` does not hold them yet (a sent one, until it holds the real item).
  * `sentOnly`, online: only those the server already has, so an online save never names one it does not know yet.
  */
 export function newItemsOf(items: OutboxItem[], list: Product[] = [], sentOnly = false): Product[] {
   return items
     .filter((i) => (i.entry?.kind === 'item' || i.entry?.kind === 'quick-add') && i.entry.newItem && i.state !== 'discarded' && (!sentOnly || i.state === 'sent'))
-    .filter((i) => i.state !== 'sent' || !list.some((p) => p.id === i.recorded?.id))
+    .filter((i) => !realItemOf(i, list))
     .map((i) => i.entry?.newItem as Product)
     .filter((n) => !list.some((p) => p.id === n.id));
 }
@@ -98,23 +109,33 @@ export function serverIso(date: string | null | undefined): string | undefined {
   return Number.isNaN(at) ? undefined : new Date(at).toISOString();
 }
 
-/** The items of a branch found by the one item search (`filterItems`, issue #1548), the server's rule too: name, category, other names, code. */
+/** The items found by the one item search (`filterItems`, issue #1548), the server's rule too: name, category, other names, code. */
+export const findItems = (items: Product[], term: string): Product[] =>
+  filterItems(items, term, (p) => [p.description ?? '', p.code ?? '', p.category ?? ''], (p) => p.also_called);
+
+/** The items of a branch found by {@link findItems}. */
 export function searchCatalogue(catalogue: Catalogue | null, branchId: string, term: string, limit = 50): Product[] {
-  const rows = catalogue?.products[branchId] ?? [];
-  return filterItems(rows, term, (p) => [p.description ?? '', p.code ?? '', p.category ?? ''], (p) => p.also_called).slice(0, limit);
+  return findItems(catalogue?.products[branchId] ?? [], term).slice(0, limit);
 }
 
 /**
- * The items saved on the phone for a form kept offline (issue #812): the branch's list when the phone has one, otherwise
- * every saved branch's items once each (Buy stock names no branch; a store sells nothing, so has no list of its own).
+ * Every item saved on the phone, for a form kept offline (issue #812) and the Items page (issue #1597): the branch's list when the
+ * phone has one, otherwise every saved branch's items once each (Buy stock names no branch; a store sells nothing, so has no list
+ * of its own; All shops is no one shop).
  */
-export function searchSaved(catalogue: Catalogue | null, branchId: string | undefined, term: string, limit = 50): Product[] {
+export function savedItems(catalogue: Catalogue | null, branchId: string | undefined): Product[] {
   if (!catalogue) return [];
-  if (branchId && catalogue.products[branchId]) return searchCatalogue(catalogue, branchId, term, limit);
+  const own = branchId ? catalogue.products[branchId] : undefined;
+  if (own) return own;
   const once = new Map<string, Product>();
   // Another branch's stock figure is not this branch's, so the merged list carries none.
   for (const rows of Object.values(catalogue.products)) for (const p of rows) if (p.id && !once.has(p.id)) once.set(p.id, { ...p, qty: undefined });
-  return searchCatalogue({ ...catalogue, products: { all: [...once.values()] } }, 'all', term, limit);
+  return [...once.values()];
+}
+
+/** The first items of {@link savedItems} found by the one item search. */
+export function searchSaved(catalogue: Catalogue | null, branchId: string | undefined, term: string, limit = 50): Product[] {
+  return findItems(savedItems(catalogue, branchId), term).slice(0, limit);
 }
 
 /** When the phone read its copy, by its own clock as far as it is known (issue #1508); 0 with no copy. */

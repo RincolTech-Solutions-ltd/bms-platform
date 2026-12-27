@@ -42,6 +42,9 @@ Amended by issue #844 (5 Nov 2026, the lead's decision 9 on the third review of 
 entry sent online is written to the outbox at save, before its request goes, so an app closed or killed during the 8 second
 wait still has it on the phone. No migration.
 
+Amended by issue #1597 (27 Dec 2026): decision 15 below. The Items page shows the catalogue copy of decision 2 when the server's
+list cannot be had. No migration, no new endpoint, no new permission, and nothing more is kept on the phone.
+
 ## Context
 
 A shop on a slow or dropped mobile connection could not ring up a sale: the sale screen searched items on the server and
@@ -327,6 +330,22 @@ left, the branch, the period, the person's roles.
     and kept after a lost answer as before. A form whose item is on the phone already (Try again after a reload) leaves that
     item as it is, under its own key. The bound: a tab frozen past its 13 seconds while a second tab of the app is open lets
     that second tab send the item; the key keeps it one record, and a refusal there is reported as any refused sale is.
+
+15. **The Items page reads the same copy (issue #1597).** The read copy of ADR-116 keeps an answer only for the very view that was opened
+    (this shop, this category, this search), so Items was empty offline on any other view while the catalogue copy of decision 2 held
+    every active item. Items now shows that copy (`savedItems` and `findItems` in `offline/catalogue.ts`, the search of Sell and Buy stock)
+    when the view was not kept or stops at its first pages: at once with no network, after 3 seconds with no answer, and after a failed
+    read. A refusal (a 4xx) is shown as it is, and the copy never stands in for it: it ends the wait, so the
+    next search waits its own 3 seconds, and a further page that is refused leaves the server's rows with the refusal. What it does not know it says: it holds active items
+    only, a stock figure belongs to one shop and is left out of All shops, and the stock of an item added on the phone is not known. The
+    server's list replaces it once as many rows are loaded as the person has reached, so the page does not jump; until then the pages are
+    asked for one after another. An item opened from the copy is read only, apart from its price (ADR-152);
+    an item added on this phone is asked
+    of the server only once it was sent, and then under the id the server gave it, never its temporary one
+    (Quick add answers with it as `product_id`, the other routes as `id`; an entry sent before that was kept is matched by its item code);
+    while its price is open to change, nothing that arrives takes the item's place, so what was typed is never lost. My stock does not use the
+    copy: its buying price is the shop's average while the copy has the last price paid, and its All shops view adds up every shop,
+    also those the person does not sell in, which the copy does not hold. The same rows would say something else.
 
 ## Consequences
 
