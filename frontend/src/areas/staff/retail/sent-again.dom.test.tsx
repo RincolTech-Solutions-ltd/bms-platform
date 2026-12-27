@@ -15,6 +15,7 @@ import { AdvanceForm, RepaymentForm } from './advances';
 import { BankingForm } from './banking';
 import { ExpenseForm } from './expenses';
 import { saveDraft } from './idempotency';
+import { RestockForm } from './restock';
 import { ReturnNewPage } from './return-new';
 import { TransferForm } from './transfer';
 import { WithdrawalForm } from './withdrawals';
@@ -88,6 +89,11 @@ const DATED: { form: string; name: string; draft: unknown; save: RegExp; node: (
     form: 'a stock move', name: `transfer:${ME}:${BRANCH}`, save: /^(Move|Send|Save)/, node: () => <TransferForm fromBranchId={BRANCH} />,
     draft: { toBranchId: OTHER, transferDate: today, note: '', lines: [{ product: { id: 'p1', code: 'P1', description: 'Test item', unit: 'pc', qty: '9.000', price_minor: 100 }, qty: '1' }] },
     server: () => Object.assign(retail, { createTransfer: (body: unknown, key: string) => answer(key, body) }),
+  },
+  {
+    form: 'a delivery', name: `restock:${ME}`, save: /^Save the purchase/, node: () => <RestockForm />,
+    draft: { supplierId: 's1', purchasedOn: today, method: 'cash', lines: [{ product: { id: 'p1', code: 'P1', description: 'Test item', unit: 'pc' }, cost: '100', sell: '150', qtyByBranch: { [BRANCH]: '5' } }] },
+    server: () => Object.assign(retail, { createPurchase: (body: unknown, key: string) => answer(key, body) }),
   },
 ];
 

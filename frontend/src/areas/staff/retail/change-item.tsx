@@ -56,9 +56,10 @@ export function mayChange(me: Session, branchId: string | null): boolean {
 }
 
 /** The one button, wherever an item is shown, and its sheet. `branchId`: the shop chosen at the top, null while every shop is. */
-export function ChangeItem({ productId, name, branchId, label = 'Change', main = false, bar = false, onSaved }: { productId: string; name: string; branchId: string | null; label?: string; main?: boolean; /** The main button of an item's own page: in the bar at the bottom (rule 6). */ bar?: boolean; onSaved?: () => void }) {
+export function ChangeItem({ productId, name, branchId, label = 'Change', main = false, bar = false, onSaved, onOpen }: { productId: string; name: string; branchId: string | null; label?: string; main?: boolean; /** The main button of an item's own page: in the bar at the bottom (rule 6). */ bar?: boolean; onSaved?: () => void; /** The sheet was opened or closed, for a page that must keep it while something is typed. */ onOpen?: (open: boolean) => void }) {
   const { me } = useStaff();
-  const [open, setOpen] = useState(false);
+  const [open, setOpened] = useState(false);
+  const setOpen = (next: boolean) => { setOpened(next); onOpen?.(next); };
   if (!mayChange(me, branchId)) return null;
   const button = <button type="button" className={bar ? 'rt-primary' : main ? 'btn-secondary' : 'btn-sm'} data-tour="item-change" aria-haspopup="dialog" aria-label={`${label}: ${name}`} onClick={() => setOpen(true)}>{label}</button>;
   return (

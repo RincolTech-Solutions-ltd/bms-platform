@@ -87,7 +87,8 @@ their work on the phone.
    - *One key is one entry (issue #1558).* The outbox never writes over an entry. When another entry of the same form is on the
      phone under the same key (the form was opened again while its first request was on its way), the form says that this one was not
      saved, names the earlier one, and keeps what was typed under a new key. The same entry saved again stays one entry. This holds
-     for every form that saves through `useEntrySave`.
+     for every form that saves through `useEntrySave`. A repayment and a delivery send no day for today, so their day is then read from
+     the form's draft (`paidOn`, `purchasedOn`): only the day changed is another entry, in either direction (issue #1604).
    - *A form throws its key away only when nothing sent under it can have been recorded (issue #1571).* Clear and Cancel start
      a new entry under a new key, so after a 5xx, a lost answer or a key still being worked on the same entry typed again
      would be recorded twice. The form then says that it may already be saved and to send it again. Clear asks first, as Sell
@@ -112,8 +113,8 @@ their work on the phone.
      reads the source only, so not one that draws it at the wrong time, nor one that keeps its key by hand.
    - *Sent again to check, it is the same entry (issue #1576).* Part of a request is worked out as it is sent, and comes out otherwise once
      the entry is recorded or midnight has passed. On an expense, a withdrawal, an advance, a repayment, a banking, a stock move, a
-     fee handed back, goods taken back and a waiver, the body is therefore kept beside the key's mark (`keepSent`, `sentAs` in
-     `api/sent-keys.ts`), for as long as the mark, and the unchanged form goes again with that body. What the entry itself changed
+     delivery on Buy stock (issue #1604), a fee handed back, goods taken back and a waiver, the body is therefore kept beside the
+     key's mark (`keepSent`, `sentAs` in `api/sent-keys.ts`), for as long as the mark, and the unchanged form goes again with that body. What the entry itself changed
      (less to give back, less still due, less in stock) does not hold it back then; the server judges it. Sent again with no internet it
      goes from the outbox with that same body and its `offline` block (ADR-067 decision 13(c)), so its chosen day and reason stay in it:
      saved the first time, it is found under its key; not saved, it is recorded for the chosen day. The form shows no date box then, so it
@@ -125,6 +126,11 @@ their work on the phone.
      not the day on screen. Forms that act once on one record and keep
      nothing when they are closed (a void, a deletion, a delivery, a stock move received) are left as they are: the server
      refuses the second one.
+   - *An edited delivery goes again to the route it first went to (issue #1604).* When the lost edit was saved, the page opens on a voided
+     delivery; entered there as a new one, the server would call the same edit another entry. When the server then says that the delivery was
+     voided, the edit was never saved, since it looks at the key first: someone else voided it, and it is entered again as a new one
+     under the same key. When it says that the key was already used, that was done before and only its answer was lost, so the new entry
+     is asked for again and found; until then the key stays marked, so Clear still asks first. An edit stays online only.
    - *A key already used, found by the outbox (issue #1576).* The first entry is saved and the one on the phone is not. It says so in the
      form's words, never the server's, and offers no Send again, which is only refused again, and no Fix, which would record the same money
      twice without a word. "This is a new entry" asks first, then opens it in its form under a new key (an advance also under a new

@@ -10,11 +10,11 @@ export type Chip = { id: string; name: string; count?: number };
 
 /**
  * All, then each category in the server's order with its item count. A switched-off category shows only while it still holds
- * items or is the one chosen, so a chip never leads to a list that cannot be reached.
+ * items or is the one chosen, so a chip never leads to a list that cannot be reached. Without `counts` none is said, where it is not known.
  */
-export function chipsOf(categories: Category[], chosen: string): Chip[] {
+export function chipsOf(categories: Category[], chosen: string, counts = true): Chip[] {
   const shown = categories.filter((c) => c.active !== false || (c.product_count ?? 0) > 0 || c.id === chosen);
-  return [{ id: '', name: 'All' }, ...shown.map((c) => ({ id: c.id ?? '', name: c.name ?? '', count: c.product_count ?? 0 }))];
+  return [{ id: '', name: 'All' }, ...shown.map((c) => ({ id: c.id ?? '', name: c.name ?? '', ...(counts ? { count: c.product_count ?? 0 } : {}) }))];
 }
 
 /** A search of digits only, 8 to 14 of them, is looked up as a barcode first (EAN-8 to the 14 of a carton's GTIN). */

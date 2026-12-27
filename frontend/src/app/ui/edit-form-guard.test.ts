@@ -36,6 +36,8 @@ const USES: Record<string, number> = {
   'staff/retail/order.tsx': 2,
   'staff/retail/package-ladder.tsx': 3,
   'staff/retail/price-lists.tsx': 2,
+  // Saves nothing: it only looks whether the phone's copy has a version, without which no price is changed offline (#1597).
+  'staff/retail/phone-items.tsx': 1,
   'staff/retail/prices-to-check.tsx': 1,
   'staff/retail/profit-bands.tsx': 1,
   'staff/retail/purchase-order-form.tsx': 3,
