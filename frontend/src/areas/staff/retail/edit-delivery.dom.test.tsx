@@ -3,7 +3,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { businessToday, retail, type Purchase } from '../../../api/retail';
+import { RetailError, businessToday, retail, type Purchase } from '../../../api/retail';
+import { keepSent, markSent } from '../../../api/sent-keys';
+import { loadDraft } from './idempotency';
 import { createMockRetail, mockMe } from '../../../api/retail-mock';
 import { StaffContext } from '../context';
 
@@ -188,5 +190,107 @@ describe('Edit a delivery (issue #830)', () => {
     await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
     // The server refuses a key it has seen with another request, so nothing is recorded twice.
     expect(create.mock.calls[0]?.[1]).toBe(replace.mock.calls[0]?.[2]);
+  });
+
+  // Issue #1604: as the API client does, the key is marked when the request goes and the answer is a 500.
+  const lost = async (key: string): Promise<never> => {
+    await markSent(key, async () => ({ response: new Response(null, { status: 500 }) }));
+    throw new RetailError('Something went wrong.', 500);
+  };
+
+  it('sent again unchanged after its answer was lost, goes to the same route with the same body, so the server finds it, and keeps the photo', async () => {
+    const purchase = { ...(await delivery()), has_receipt_photo: true };
+    await retail.addReceiptPhoto('delivery', purchase.id ?? '', new File([new Uint8Array([137, 80, 78, 71])], 'receipt.png', { type: 'image/png' }));
+    vi.spyOn(retail, 'getPurchase').mockResolvedValue(purchase);
+    const replace = vi.spyOn(retail, 'replacePurchase').mockImplementationOnce((_id, _body, key) => lost(key)).mockResolvedValue({ ...purchase, id: 'new-1', purchase_no: 'PUR-2' });
+    const create = vi.spyOn(retail, 'createPurchase');
+    const photo = vi.spyOn(retail, 'addReceiptPhoto').mockResolvedValue(undefined as never);
+    const saved = vi.fn();
+    const open = () => screenOf(admin, <Again purchaseId={purchase.id ?? ''} edit onEdited={() => undefined} onSaved={saved} />);
+    open();
+    fireEvent.change((await screen.findByDisplayValue('4')) as HTMLInputElement, { target: { value: '3' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Save changes/ }));
+    await screen.findByTestId('maybe-saved');
+    cleanup();
+    vi.spyOn(retail, 'getPurchase').mockResolvedValue({ ...purchase, status: 'voided' });
+    open();
+    expect(await screen.findByText(/which you voided/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^Save the purchase/ }));
+    await waitFor(() => expect(saved).toHaveBeenCalledTimes(1));
+    expect(create).not.toHaveBeenCalled();
+    expect(replace.mock.calls).toHaveLength(2);
+    expect(replace.mock.calls[1]).toEqual(replace.mock.calls[0]);
+    await waitFor(() => expect(photo.mock.calls[0]?.slice(0, 2)).toEqual(['delivery', 'new-1']));
+  });
+
+  it('is entered again when the lost edit was never saved and someone else voided the delivery meanwhile', async () => {
+    const purchase = await delivery();
+    const replace = vi.spyOn(retail, 'replacePurchase').mockImplementationOnce((_id, _body, key) => lost(key)).mockRejectedValue(new RetailError('This purchase has been voided already.', 409, 'purchase_voided'));
+    const create = vi.spyOn(retail, 'createPurchase');
+    const saved = vi.fn();
+    const open = () => screenOf(admin, <Again purchaseId={purchase.id ?? ''} edit onEdited={() => undefined} onSaved={saved} />);
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: /^Save changes/ }));
+    await screen.findByTestId('maybe-saved');
+    cleanup();
+    await retail.voidPurchase(purchase.id ?? '', 'Voided by a colleague', 'k-colleague');
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: /^Save the purchase/ }));
+    await waitFor(() => expect(saved).toHaveBeenCalledTimes(1));
+    expect(create.mock.calls.map((c) => c[1])).toEqual([replace.mock.calls[0]?.[2]]);
+  });
+
+  it('entered again with that answer lost too, is found under its key and never called another entry', async () => {
+    const purchase = await delivery();
+    // As the server does: the key is held by the entry made as a new delivery, so the edit's own route calls it used.
+    const replace = vi.spyOn(retail, 'replacePurchase').mockImplementationOnce((_id, _body, key) => lost(key))
+      .mockRejectedValueOnce(new RetailError('This purchase has been voided already.', 409, 'purchase_voided'))
+      .mockRejectedValue(new RetailError('This Idempotency-Key was used for a different request.', 422, 'idempotency_key_reused'));
+    const create = vi.spyOn(retail, 'createPurchase').mockImplementationOnce((_body, key) => lost(key)).mockResolvedValue({ ...purchase, id: 'new-1', purchase_no: 'PUR-2' });
+    const saved = vi.fn();
+    const open = () => screenOf(admin, <Again purchaseId={purchase.id ?? ''} edit onEdited={() => undefined} onSaved={saved} />);
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: /^Save changes/ }));
+    await screen.findByTestId('maybe-saved');
+    cleanup();
+    await retail.voidPurchase(purchase.id ?? '', 'Voided by a colleague', 'k-colleague');
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: /^Save the purchase/ }));
+    await screen.findByRole('alert');
+    cleanup();
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: /^Save the purchase/ }));
+    await waitFor(() => expect(saved).toHaveBeenCalledTimes(1));
+    expect(create.mock.calls).toHaveLength(2);
+    expect(create.mock.calls[1]).toEqual(create.mock.calls[0]);
+    expect(new Set([...create.mock.calls.map((c) => c[1]), ...replace.mock.calls.map((c) => c[2])]).size).toBe(1);
+  });
+
+  it('found recorded, then refused before the server looks at the key, still asks before it is cleared', async () => {
+    const purchase = { ...(await delivery()), status: 'voided' as const };
+    vi.spyOn(retail, 'getPurchase').mockResolvedValue(purchase);
+    // As the API client does, each answer settles the key's mark.
+    const answered = (key: string, status: number, code: string) => markSent(key, async () => ({ response: new Response(null, { status }), error: { code } }))
+      .then(() => { throw new RetailError('Test refusal.', status, code); });
+    vi.spyOn(retail, 'replacePurchase').mockImplementation((_id, _body, key) => answered(key, 422, 'idempotency_key_reused'));
+    const create = vi.spyOn(retail, 'createPurchase').mockImplementation((_body, key) => answered(key, 429, 'too_many_requests'));
+    const open = () => screenOf(admin, <Again purchaseId={purchase.id ?? ''} edit onEdited={() => undefined} onSaved={() => undefined} />);
+    open();
+    await screen.findByRole('button', { name: /^Save the purchase/ });
+    // The edit went before, and its answer was lost.
+    const name = `restock-edit:${admin.user_id ?? ''}:${purchase.id ?? ''}`;
+    const { key, draft } = loadDraft<Record<string, unknown>>(sessionStorage, name, {});
+    cleanup();
+    keepSent(key, { ...draft, edits: purchase.id }, { payment_method: 'cash', lines: [] });
+    await lost(key).catch(() => undefined);
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: /^Save the purchase/ }));
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    await screen.findByText('Test refusal.');
+    expect(screen.getByTestId('maybe-saved')).toBeTruthy();
+    // Sent again it is still the same body.
+    fireEvent.click(screen.getByRole('button', { name: /^Save the purchase/ }));
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
+    expect(create.mock.calls[1]).toEqual(create.mock.calls[0]);
   });
 });

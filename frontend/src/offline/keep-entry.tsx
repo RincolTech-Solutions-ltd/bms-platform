@@ -65,12 +65,14 @@ export function mayForget(error: unknown, key: string): boolean {
 
 /** The day an entry is for: the one it sends, else the one its form holds, which a repayment does not send offline nor for today. */
 const paidOn = (item: OutboxItem): unknown => item.entry?.body.paid_on ?? (item.entry?.fix?.draft as { date?: unknown } | undefined)?.date;
+/** The same for a delivery, which sends no day for today, nor when it is made offline: "today" and "yesterday" are two entries (issue #1604). */
+const purchasedOn = (item: OutboxItem): unknown => item.entry?.body.purchased_on ?? (item.entry?.fix?.draft as { purchasedOn?: unknown } | undefined)?.purchasedOn;
 
 /** Two entries that are one. The days and the offline block may stand in one of them alone (entries.ts). */
 function sameEntry(a: OutboxItem, b: OutboxItem): boolean {
   const mine = a.entry?.body ?? {};
   const theirs = b.entry?.body ?? {};
-  const same = (field: string) => field === 'offline' || (field === 'paid_on' && paidOn(a) === paidOn(b)) || JSON.stringify(mine[field]) === JSON.stringify(theirs[field])
+  const same = (field: string) => field === 'offline' || (field === 'paid_on' && paidOn(a) === paidOn(b)) || (field === 'purchased_on' && purchasedOn(a) === purchasedOn(b)) || JSON.stringify(mine[field]) === JSON.stringify(theirs[field])
     || (DATE_FIELDS.includes(field) && (mine[field] === undefined || theirs[field] === undefined));
   return a.entry?.path === b.entry?.path && Object.keys({ ...mine, ...theirs }).every(same);
 }
