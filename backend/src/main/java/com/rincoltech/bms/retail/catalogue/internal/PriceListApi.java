@@ -49,6 +49,9 @@ final class PriceListApi {
             @Schema(description = "Different items with a price that applies today or later (issue #1345)")
             int currentProducts,
 
+            @Schema(description = "Prices that apply today, those still to start left out (issue #1613)")
+            int pricesToday,
+
             @Schema(description = "Send as If-Match when updating")
             int version) {}
 
@@ -81,7 +84,11 @@ final class PriceListApi {
             @Schema(description = "The last day it applies; absent means open ended")
             LocalDate validTo) {}
 
-    @Schema(name = "RetailPriceListItemEnd", description = "Ends an open item: it applies up to and including valid_to")
+    @Schema(
+            name = "RetailPriceListItemEnd",
+            description =
+                    "Ends an open item: it applies up to and including valid_to. For one that starts today or later,"
+                            + " the day before valid_from stops it at once (ADR-243)")
     record EndItemRequest(@NotNull LocalDate validTo) {}
 
     @Schema(name = "RetailPriceListItem")
@@ -101,7 +108,10 @@ final class PriceListApi {
             LocalDate validFrom,
             LocalDate validTo,
 
-            @Schema(description = "scheduled (starts later), current, or ended")
+            @Schema(
+                    description =
+                            "scheduled (starts later), current, or ended. An ended item whose valid_to is before its"
+                                    + " valid_from was changed or taken off by its first day (ADR-243)")
             String status,
 
             @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = COST_ONLY)

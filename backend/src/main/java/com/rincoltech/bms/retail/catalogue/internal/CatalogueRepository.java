@@ -1337,7 +1337,8 @@ class CatalogueRepository {
                           LEFT JOIN retail_product_units k
                             ON k.tenant_id = i.tenant_id AND k.product_id = i.product_id AND k.unit_id = i.unit_id
                            AND k.active
-                         WHERE i.product_id = :product AND (i.valid_to IS NULL OR i.valid_to >= :today)
+                         WHERE i.product_id = :product
+                           AND (i.valid_to IS NULL OR i.valid_to >= :today AND i.valid_to >= i.valid_from)
                          ORDER BY i.price_list_id, i.unit_id, i.min_qty, i.valid_from, i.id
                         """)
                 .param("product", productId)

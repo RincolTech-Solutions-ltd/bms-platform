@@ -9,6 +9,7 @@ import { Highlight } from '../app/ui/SearchBox';
 import { useLiveSearch } from '../app/ui/useLiveSearch';
 import { showQty } from '../areas/staff/retail/maths';
 import { AlsoCalled, StockWarning, money, productOtherNames } from '../areas/staff/retail/ui';
+import { searchPriceWords, useSearchPrices } from '../areas/staff/retail/sale-search-prices';
 import { pricesAsOfWords, searchCatalogue } from './catalogue';
 import { useCatalogue, useOffline, useOutbox } from './offline-context';
 import type { OutboxItem } from './outbox';
@@ -38,6 +39,26 @@ export function OfflineNote({ branchId }: { branchId: string }) {
   );
 }
 
+/** One saved item: its price is the one the kept sale takes, so the list's while a list is chosen (issue #1613). */
+function SavedOption({ product: p, term }: { product: Product; term: string }) {
+  const inSale = useSearchPrices([p])[0];
+  const price = inSale !== undefined ? searchPriceWords(inSale, ' each') : p.sell_minor !== undefined ? `${money(p.sell_minor)} each` : null;
+  return (
+    <>
+      <span className="cb-text">
+        <strong><Highlight text={p.description ?? ''} term={term} /></strong> (<Highlight text={p.code ?? ''} term={term} />)
+        <AlsoCalled product={p} term={term} />
+        <span className="cb-meta">
+          <Amounts>{price !== null && `${price}, `}</Amounts>
+          in stock when saved: {qtyWords(p.qty ?? '0', p.unit)}
+        </span>
+        <StockWarning product={p} />
+      </span>
+      <span className="cb-verb" aria-hidden="true">Add</span>
+    </>
+  );
+}
+
 /** Search the items saved on this phone for the branch, with the price and the stock when the copy was made. */
 export function OfflineProductPicker({ branchId, onAdd }: { branchId: string; onAdd: (p: Product) => void }) {
   const search = useLiveSearch();
@@ -63,20 +84,7 @@ export function OfflineProductPicker({ branchId, onAdd }: { branchId: string; on
       emptyText={(term) => (catalogue ? `No item on this phone matches "${term}". Items are saved while the phone is online.` : 'No items are saved on this phone yet. Items are saved while the phone is online.')}
       optionKey={(p) => p.id ?? p.code ?? ''}
       onPick={onAdd}
-      renderOption={(p) => (
-        <>
-          <span className="cb-text">
-            <strong><Highlight text={p.description ?? ''} term={search.term} /></strong> (<Highlight text={p.code ?? ''} term={search.term} />)
-            <AlsoCalled product={p} term={search.term} />
-            <span className="cb-meta">
-              <Amounts>{p.sell_minor !== undefined && `${money(p.sell_minor)} each, `}</Amounts>
-              in stock when saved: {qtyWords(p.qty ?? '0', p.unit)}
-            </span>
-            <StockWarning product={p} />
-          </span>
-          <span className="cb-verb" aria-hidden="true">Add</span>
-        </>
-      )}
+      renderOption={(p) => <SavedOption product={p} term={search.term} />}
     />
   );
 }

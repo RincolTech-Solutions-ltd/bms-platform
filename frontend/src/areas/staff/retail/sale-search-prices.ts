@@ -8,13 +8,16 @@ import { askPricesAs } from './unit-prices';
 
 // The prices the item search and the pictures show on Sell while a price list, or a customer who may have one, is on the sale (issue #1610):
 // the same answer the line gets, from the same call, for one of the item's own unit, which is how a pick goes on the sale. Only the items
-// drawn are asked for, together in one call, so a phone that holds thousands of items asks for a handful. With no list and no customer, and
-// for a sale kept on the phone (offline, or with an item not sent yet), the sale takes the item's own price, so that is what shows.
+// drawn are asked for, together in one call, so a phone that holds thousands of items asks for a handful. A sale kept on the phone (offline, or
+// with an item not sent yet) takes the prices of the chosen list from the phone's copy (issue #1613), so those show and nobody is asked. With
+// no list and no customer, or a list the phone does not hold, the sale takes the item's own price, so that is what shows.
 
 /** The sale the search prices for, and the items the server does not know yet, which keep their own price. */
 export interface SalePricedFor {
   asked: Pick<ResolveRequest, 'branch_id' | 'customer_id' | 'price_list_id'>;
   unsent: ReadonlySet<string>;
+  /** Kept on the phone at a list it holds: the price of an item from the copy, undefined where it has none at all. The server is not asked. */
+  here?: (item: Product) => ResolvedLine | undefined;
 }
 
 /** Given by Sell round its search; without it every item shows its own price. */
@@ -23,10 +26,11 @@ export const SalePrices = createContext<SalePricedFor | null>(null);
 /** `normal`: the list in use has no price for this item, so the sale takes the item's own. */
 export type SearchPrice = { minor: number; normal: boolean } | PriceState;
 
-const readPrice = (line: ResolvedLine | undefined, answer: PriceResolution): SearchPrice => {
+const priceSaid = (line: ResolvedLine | undefined, atList: boolean): SearchPrice => {
   const price = answeredPrice(line);
-  return typeof price === 'number' ? { minor: price, normal: answer.price_list_id !== undefined && line?.price_source === 'retail' } : price;
+  return typeof price === 'number' ? { minor: price, normal: atList && line?.price_source === 'retail' } : price;
 };
+const readPrice = (line: ResolvedLine | undefined, answer: PriceResolution): SearchPrice => priceSaid(line, answer.price_list_id !== undefined);
 
 /** What a row says of the price: the figure, that it is the item's normal price, or why there is none. `each` stands after a figure. */
 export function searchPriceWords(price: SearchPrice, each = ''): string {
@@ -72,7 +76,7 @@ function askWhenStill(asked: SalePricedFor['asked'], productId: string, gone: Ab
 /** What each item costs on the sale being made; undefined where the item's own price is the one it takes. */
 export function useSearchPrices(items: readonly Product[]): (SearchPrice | undefined)[] {
   const sale = useContext(SalePrices);
-  const ask = sale ? items.filter((p) => p.id !== undefined && !sale.unsent.has(p.id)) : [];
+  const ask = sale && !sale.here ? items.filter((p) => p.id !== undefined && !sale.unsent.has(p.id)) : [];
   const answers = useQueries({
     queries: ask.map((p) => ({
       queryKey: ['retail', 'prices', 'search', sale?.asked, p.id],
@@ -87,6 +91,10 @@ export function useSearchPrices(items: readonly Product[]): (SearchPrice | undef
     })),
   });
   return items.map((p) => {
+    if (sale?.here) {
+      const line = sale.here(p);
+      return line && priceSaid(line, true);
+    }
     const at = ask.indexOf(p);
     if (at < 0) return undefined;
     const a = answers[at];

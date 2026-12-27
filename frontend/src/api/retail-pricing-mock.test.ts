@@ -57,7 +57,7 @@ describe('price lists in the mock', () => {
     const l = await api.createPriceList({ name: 'Wholesale' });
     const id = l.id ?? '';
     await api.addPriceListItem(id, { product_id: productId, unit_id: unitId, price_minor: 5000 });
-    await expect(api.addPriceListItem(id, { product_id: productId, unit_id: unitId, price_minor: 4900 })).rejects.toMatchObject({ status: 409, code: 'price_item_overlap' });
+    await expect(api.addPriceListItem(id, { product_id: productId, unit_id: unitId, price_minor: 4900, valid_to: today })).rejects.toMatchObject({ status: 409, code: 'price_item_overlap' });
     await expect(api.addPriceListItem(id, { product_id: productId, unit_id: unitId, price_minor: 4900, valid_from: daysBefore(today, 1) })).rejects.toMatchObject({ status: 422 });
     const next = daysBefore(today, -3);
     await api.addPriceListItem(id, { product_id: productId, unit_id: unitId, price_minor: 4800, valid_from: next });

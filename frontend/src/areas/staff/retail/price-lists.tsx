@@ -3,11 +3,12 @@ import { createLazyRoute } from '@tanstack/react-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
-import { RETAIL_CURRENCY, retail, type PriceList, type PriceListItem, type Product } from '../../../api/retail';
+import { LIST_PRICE_KEYS, RETAIL_CURRENCY, retail, type PriceList, type PriceListItem, type Product } from '../../../api/retail';
 import { formatMinor } from '../../../components/money';
+import { WHOLESALE } from '../../../offline/price-lists';
 import { useStaff } from '../context';
 import { AddPanel } from './catalogue';
-import { STATUS_LABEL, belowCostHint, priceFlag, buildItemRequest, emptyItemForm, fromQty, itemNamed, itemProblem, mayBeOneItemsList, pricedUnit, pricesIn, singleItemHint, unitChoices, usualList, withProduct, type ItemForm } from './price-list-state';
+import { STATUS_LABEL, belowCostHint, priceFlag, buildItemRequest, emptyItemForm, endDay, fromQty, itemNamed, itemProblem, lastDayWords, mayBeOneItemsList, pricedUnit, pricesIn, singleItemHint, unitChoices, usualList, withProduct, type ItemForm } from './price-list-state';
 import { Gate, Note, ProductPicker, Problem, changeFailureText, requireVersion } from './ui';
 import { AddHere, ItemLink } from './screen-link';
 import { defaultPrice } from './sale-state';
@@ -104,7 +105,7 @@ export function ItemRow({ item, showCost, busy, ending, onEnd }: { item: PriceLi
       <td>{fromQty(item.min_qty)}</td>
       <td className="num"><Amounts>{money(item.price_minor ?? 0)}</Amounts>{flag && <> <span className="badge badge-warning"><span><Amounts>{flag}</Amounts></span></span></>}</td>
       <td>{showDate(item.valid_from)}</td>
-      <td>{item.valid_to ? showDate(item.valid_to) : 'No end'}</td>
+      <td>{lastDayWords(item, showDate)}</td>
       <td>{STATUS_LABEL[item.status ?? 'current'] ?? item.status}</td>
       <td>
         {!item.valid_to && item.status !== 'ended' && (
@@ -127,7 +128,7 @@ export function PriceCard({ item, showCost, busy, ending, onEnd }: { item: Price
         <div><dt>Quantity</dt><dd>{fromQty(item.min_qty)}</dd></div>
         <div><dt>Selling price</dt><dd className="num"><Amounts>{money(item.price_minor ?? 0)}</Amounts></dd></div>
         {item.valid_from && <div><dt>First day</dt><dd>{showDate(item.valid_from)}</dd></div>}
-        <div><dt>Status</dt><dd>{STATUS_LABEL[item.status ?? 'current'] ?? item.status}{item.valid_to ? `, last day ${showDate(item.valid_to)}` : ''}</dd></div>
+        <div><dt>Status</dt><dd>{STATUS_LABEL[item.status ?? 'current'] ?? item.status}{!item.valid_to ? '' : item.valid_to < (item.valid_from ?? '') ? ', changed by its first day' : `, last day ${showDate(item.valid_to)}`}</dd></div>
       </dl>
       {flag && <p><span className="badge badge-warning"><span><Amounts>{flag}</Amounts></span></span></p>}
       {!item.valid_to && item.status !== 'ended' && (
@@ -236,7 +237,7 @@ function Items({ busyElsewhere = false, list, showCost, startWith }: { /** Anoth
     meta: { success: (item: PriceListItem) => (item.description ? `Price saved for ${item.description}` : 'Price saved'), what: (form: ItemForm) => `The price of ${form.product?.description ?? 'the item'} on ${list.name ?? 'the price list'}` },
   });
   const end = useMutation({
-    mutationFn: (item: PriceListItem) => retail.endPriceListItem(list.id ?? '', item.id ?? '', today),
+    mutationFn: (item: PriceListItem) => retail.endPriceListItem(list.id ?? '', item.id ?? '', endDay(item, today)),
     onMutate: () => setFailure(null),
     onSuccess: () => refresh(),
     onError: (error) => setFailure(changeFailureText(error, queryClient)),
@@ -385,6 +386,17 @@ export function PriceLists() {
         v.body.active === undefined ? null : () => retail.updatePriceList(r.id ?? '', requireVersion(r.version), { active: !v.body.active }), what: (v: { list: PriceList }) => `The change to ${v.list.name ? `price list ${v.list.name}` : 'the price list'}`
     },
   });
+  // toast-exempt: opens the list every business has; the first price saved in it is what is said.
+  // toast-exempt: success note: Wholesale, already on the page as a card, opens with its prices
+  const first = useMutation({
+    meta: { what: `The price list ${WHOLESALE}` },
+    mutationFn: () => retail.openWholesaleList(),
+    onSuccess: (l) => {
+      queryClient.setQueryData<PriceList[]>(['retail', 'price-lists'], (was) => [...(was ?? []).filter((x) => x.id !== l.id), l]);
+      for (const key of LIST_PRICE_KEYS) void queryClient.invalidateQueries({ queryKey: [...key] });
+      if (l.id) setOpen(l.id);
+    },
+  });
   const all = lists.data ?? [];
   const clearMoved = useCallback(() => setMoved(null), []);
   const selected = all.find((l) => l.id === open);
@@ -411,8 +423,16 @@ export function PriceLists() {
       <Problem error={failure && new Error(failure)} />
       {lists.isPending && <p className="loading">Loading</p>}
       <Problem error={lists.error} />
-      {lists.data && lists.data.length === 0 && <p className="empty-state">No price lists yet. Make one with Add a price list.</p>}
       <ul className="price-list-cards" data-tour="price-list-lists">
+        {lists.data && lists.data.length === 0 && (
+          // Issue #1613 (ADR-243): Wholesale is there from the start. It is made on the server when it is first opened.
+          <li className="rt-card" data-testid="price-list-card">
+            <p><strong>{WHOLESALE}</strong></p>
+            <p className="hint">No prices yet, so every item is sold at its retail price.</p>
+            <p className="cluster"><BusyButton type="button" className="btn-sm" busy={first.isPending} onClick={() => first.mutate()} aria-label={`Prices in ${WHOLESALE}`}>Prices</BusyButton></p>
+            <Problem error={first.error} />
+          </li>
+        )}
         {active.map(card)}
       </ul>
       {selected && <Items key={`${selected.id}:${startWith?.n ?? 0}`} list={selected} busyElsewhere={adding} startWith={startWith?.item} showCost={(me.permissions ?? []).includes('retail.profit.read')} />}
@@ -433,8 +453,8 @@ export function PriceLists() {
         </AddPanel>
       ) : (
         <div className="stack" data-testid="new-list-quiet">
-          {all.length === 0 ? <AddHere label="Add a price list" onClick={() => setAdding(true)} /> : <p><button type="button" className="btn-ghost" onClick={() => setAdding(true)}>Add a price list</button></p>}
-          <Hint full>A price list is a group of prices, like Wholesale. To price an item, open a list and tap Add a price.</Hint>
+          <p><button type="button" className="btn-ghost" onClick={() => setAdding(true)}>Add a price list</button></p>
+          <Hint full>A price list is for a group of customers, not for one item. To price an item, open a list and tap Add a price.</Hint>
         </div>
       )}
       {/* Issue #1345: lists switched off are folded at the bottom, each with its Switch on. */}

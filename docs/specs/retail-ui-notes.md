@@ -616,7 +616,7 @@ in `SCREEN_CAPABILITY`, so they are offered nowhere while the feature is off and
 off, never delete) and Prices, which opens the list's items with the usual search (`type="search"`, the debounced query of the other lists), "Show ended prices" and
 Show more. Add a price finds an item with the product search, then the unit (its base unit or an active pack), the quantity break ("From how many rolls (leave empty for any number)"), the
 price, whose label names the unit chosen ("Price for one roll", issue #1610), the first day (today or later) and the optional last day; a price not above cost is flagged before saving, but only for a session that holds `retail.profit.read`.
-A price is never edited: an open price is ended ("End" sets today as its last day), and a new open ended price takes over from the current one on its first day. The Credit
+A price is never edited: an open price is ended ("End" sets today as its last day, and stops one that starts today or later at once, shown as "Changed by its first day"; ADR-243), and a new open ended price takes over from the current one on its first day, also from one set the same day. The Credit
 buyers screen shows each buyer's group and own list and, for `retail.pricelist.manage`, a Change prices form; the buyer's own list wins over the group's.
 
 On the sale screen, while the feature is on, a customer can be named on any sale ("Customer (optional): sets the price list"); the form asks `POST /retail/prices/resolve`
@@ -627,11 +627,20 @@ for the resolution and is refused for a line a strict list has no price for. The
 reason (`units-state.ts` and `price-state.ts` hold the pure rules). With the feature off none of this is drawn and the form is exactly what it was. `price_lists` is marked
 ready in `capabilities-state.ts` with its tour (`capability-price-lists`: an introduction, the Price lists tile, the lists) and a Help page tour (`page-price-lists`).
 
+Issue #1613 (ADR-243): a business with no list sees the card Wholesale, whose Prices makes the list. Quick add (under the selling price) and each item of Buy stock
+(its first line) have one closed row, Wholesale prices, that says the prices set ("UGX 900 for one metre, UGX 85,000 for one roll") or None, and opens to one field
+per unit, "Wholesale price for one roll". Inside, one line names the list, the choice of a list shows when several are on, and a price with days still to come
+is read only with "This price has dates. Change it on Price lists." A unit left empty while another has a price says so under its field and on the closed row ("roll at the retail price"):
+"Left empty, one roll sells at UGX 100,000. 100 metres at wholesale are UGX 90,000." when the roll is the dearer one, else "Left empty, one roll sells at its retail price.", and on a strict list that it
+cannot be sold there (`emptyWords`). Prices typed for a list that is not there any more hold Save: the row opens, says why, and offers Save them in the list shown, or Take them off
+(`wholesale-state.ts`, `wholesale-fields.tsx`). Prices for this sale on Sell is not drawn until a list has a price that counts today.
+
 Issue #1610: Add a price scrolls to its form under the bars and focuses the item to choose (the price, when the item is known). While a list or a customer is on
 the sale, the search and the pictures on Sell show the price the sale takes for one of the item's own unit (`sale-search-prices.ts`): the rows on
 the screen are asked for in one `prices/resolve` call once they have stood still for 150 ms, so rows scrolled past are not asked for, and the answer is kept for 30 seconds. The retail price never stands in for it: while it is asked the row shows "...", then the price, "(normal price)"
-after it when the list has none, "No price in the list" on a strict list, or "Price not known". A sale kept on the phone is priced from the phone, so offline the rows show
-the item's own price and one line says that the sale uses the normal prices.
+after it when the list has none, "No price in the list" on a strict list, or "Price not known". A sale kept on the phone is priced from the phone, so the rows
+show the price of the chosen list in the phone's copy, in the same words, and the server is not asked. Where the phone does not hold that list the rows show the item's own price
+and one line says that the sale uses the normal prices; so does a sale to a customer with a list of its own, which is applied only online.
 
 ## Customer accounts (#196, ADR-033)
 
@@ -1911,7 +1920,7 @@ profile, refreshed when the app comes online, at sign-in and every 15 minutes (`
 
 - **Offline**, the form shows "You are offline. This sale is kept on this phone and sent when the phone is back online." with
   "Prices as of 22 Oct, 09:14". The item search reads the copy ("in stock when saved"); Credit (pay later) is greyed with "A credit
-  sale needs the internet."; price lists are not applied, so a line is priced at the item's price or its pack price saved on the phone; only a holder of
+  sale needs the internet."; a price list kept on the phone can be chosen (issue #1613, for whoever may choose and set lists), else a line is priced at the item's price or its pack price saved on the phone; only a holder of
   `retail.price.override` may type another, with a reason (at least 5 characters), as online; for anyone else the price field is
   read only with "The sale is kept on this phone, so the price saved here is used. You do not have permission to change it." and a **Use the price
   saved on this phone** button on a line typed before the phone went offline;

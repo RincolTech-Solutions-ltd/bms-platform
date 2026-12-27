@@ -214,7 +214,7 @@ class SalesService {
         // Issue #1055 (ADR-151): a new item added on the phone offline is named by its temporary id until it is
         // recorded.
         // Issue #1055 (ADR-153): so is a customer added on the phone offline, resolved first too.
-        SaleRequest r = withCustomer(withNewItems(request));
+        SaleRequest r = withNewRecords(withNewItems(request), refs);
         // ADR-067: a sale already recorded with this client sale id is the same sale, whatever key it comes with, so a
         // send after the key expired, or with a new key after a lost answer, answers it again and does nothing.
         // Issue #769: it is looked up before the key, and the key's hash leaves out how the sale was delivered, so an
@@ -251,14 +251,14 @@ class SalesService {
         return withRefs(r, catalogue.resolveNewItems(productIds(r)));
     }
 
-    /** The request naming the customer a temporary id became (issue #1055, ADR-153), or the request itself. */
-    private SaleRequest withCustomer(SaleRequest r) {
-        return withCustomerId(r, refs.resolved(NewRecordRefs.Kind.CUSTOMER, r.customerId()));
-    }
-
-    /** The request naming {@code customer} in place of its customer id (issue #1055, ADR-153), or the request itself. */
-    static SaleRequest withCustomerId(SaleRequest r, UUID customer) {
-        if (Objects.equals(customer, r.customerId())) {
+    /**
+     * The request naming the customer (issue #1055, ADR-153) and the price list (issue #1613, ADR-243) a temporary id became,
+     * or the request itself.
+     */
+    static SaleRequest withNewRecords(SaleRequest r, NewRecordRefs refs) {
+        UUID customer = refs.resolved(NewRecordRefs.Kind.CUSTOMER, r.customerId());
+        UUID priceList = refs.resolved(NewRecordRefs.Kind.PRICE_LIST, r.priceListId());
+        if (Objects.equals(customer, r.customerId()) && Objects.equals(priceList, r.priceListId())) {
             return r;
         }
         return new SaleRequest(
@@ -269,7 +269,7 @@ class SalesService {
                 r.buyerName(),
                 r.buyerContact(),
                 r.dueDate(),
-                r.priceListId(),
+                priceList,
                 r.creditOverrideReason(),
                 r.lines(),
                 r.clientSaleId(),
@@ -819,11 +819,19 @@ class SalesService {
         String currency = tenant.profile().currency();
         Principal principal = CurrentPrincipal.require();
         boolean priced = pricing.on();
-        if (!priced && priceListId != null) {
+        // Issue #1613 (ADR-243): goods sold with no network are gone, so a list that is off, unknown or not this
+        // seller's by
+        // now never refuses the sale: it is recorded as charged and marked, as an item switched off meanwhile is. What
+        // the
+        // phone charged is still held against that list, so a figure it never had is a typed one.
+        boolean listGone = offline && priceListId != null && (!priced || !pricing.usable(branch, priceListId, buyer));
+        boolean listUnknown = listGone && !pricing.known(priceListId);
+        UUID asked = listGone ? null : priceListId;
+        if (!priced && asked != null) {
             problems.add(new FieldProblem(
                     "price_list_id", "capability_not_enabled", "Price lists are not enabled for this business."));
         }
-        Chosen list = priced ? pricing.choose(branch, priceListId, buyer, problems) : null;
+        Chosen list = priced ? pricing.choose(branch, asked, buyer, problems) : null;
         List<NewLine> lines = new ArrayList<>();
         for (int i = 0; i < requests.size(); i++) {
             SaleLineRequest l = requests.get(i);
@@ -866,20 +874,39 @@ class SalesService {
             // ADR-067 decision 11: offline, the price rules of an online sale. A device price stands when it is the
             // catalogue or pack price in force when the phone saved its prices (or today's), or when the seller may
             // change prices and gave a reason; any other is recorded as charged with a price_typed clash.
+            UUID soldIn = pack == null ? p.unitId() : pack.unitId();
             OfflinePrice offlinePrice = offline && l.unitPriceMinor() != null
                     ? offlinePrice(p, pack, l, defaultPrice, pricesAsOf, branch, principal)
                     : null;
+            // Issue #1613: a price of the list chosen on the phone is one the phone had saved, as the item's own is.
+            // Where changed prices need no reason, one that says none may be either, so it is looked up all the same.
+            if ((offlinePrice == OfflinePrice.TYPED
+                            || offlinePrice == OfflinePrice.ALLOWED && blankToNull(l.priceOverrideReason()) == null)
+                    && pricing.hadPrice(
+                            listGone ? priceListId : list == null ? null : list.id(),
+                            p.id(),
+                            soldIn,
+                            l.qty(),
+                            l.unitPriceMinor(),
+                            pricesAsOf)) {
+                offlinePrice = OfflinePrice.PHONE;
+            } else if (listUnknown && offlinePrice != OfflinePrice.PHONE && offlinePrice != null) {
+                // Nobody can say what that list held, so the price is not passed as one the seller may give either.
+                offlinePrice = OfflinePrice.TYPED;
+            }
             if (!priced && offlinePrice == OfflinePrice.TYPED) {
-                clashes.add(typedClash(i + 1, p));
+                clashes.add(typedClash(i + 1, p, listUnknown));
             } else if (!priced && offlinePrice == OfflinePrice.PHONE && l.unitPriceMinor() != defaultPrice) {
                 clashes.add(priceClash(i + 1, p, "its price is different now"));
             }
             LinePricing linePricing = null;
             if (priced) {
                 // ADR-033, issue #195: the server resolves the price; a different typed price is an override.
-                Decision d = pricing.decide(
-                        list, p.id(), pack == null ? p.unitId() : pack.unitId(), l.qty(), defaultPrice, saleDate);
                 boolean devicePrice = offline && l.unitPriceMinor() != null;
+                Decision d = devicePrice
+                        ? pricing.decideOffline(
+                                list, p.id(), soldIn, l.qty(), defaultPrice, saleDate, l.unitPriceMinor())
+                        : pricing.decide(list, p.id(), soldIn, l.qty(), defaultPrice, saleDate);
                 if (d.refused() && !devicePrice) {
                     throw ApiException.rule(
                             "no_price_in_list",
@@ -908,7 +935,7 @@ class SalesService {
                     // reason and no clash; the saved price that the list prices otherwise is price_changed; any other
                     // typed price is price_typed.
                     if (offlinePrice == OfflinePrice.TYPED) {
-                        clashes.add(typedClash(i + 1, p));
+                        clashes.add(typedClash(i + 1, p, listUnknown));
                     } else if (offlinePrice == OfflinePrice.PHONE || d.refused()) {
                         clashes.add(priceClash(
                                 i + 1,
@@ -1074,7 +1101,15 @@ class SalesService {
                 : OfflinePrice.TYPED;
     }
 
-    private static PendingClash typedClash(int lineNo, ProductSnapshot p) {
+    private static PendingClash typedClash(int lineNo, ProductSnapshot p, boolean listUnknown) {
+        if (listUnknown) {
+            return new PendingClash(
+                    lineNo,
+                    p.id(),
+                    "price_typed",
+                    "The sale names a price list that is not here, so the price of " + p.description() + " on line "
+                            + lineNo + " could not be checked. The sale keeps the price the customer paid; check it.");
+        }
         return new PendingClash(
                 lineNo,
                 p.id(),

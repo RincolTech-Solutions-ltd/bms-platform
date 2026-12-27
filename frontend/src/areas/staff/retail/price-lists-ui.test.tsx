@@ -10,7 +10,7 @@ import { BuyerPricing } from './buyer-pricing';
 import { PersonRow } from './catalogue-people';
 import { CustomerGroups, GroupCard } from './customer-groups';
 import { AddPriceForm, ItemRow, ListCard, PriceCard, PriceLists } from './price-lists';
-import { priceFlag, singleItemHint } from './price-list-state';
+import { endDay, lastDayWords, priceFlag, singleItemHint } from './price-list-state';
 import { Receipt, SaleForm } from './sale';
 import { SaleLineCard } from './sale-line';
 import { newLine } from './sale-state';
@@ -116,14 +116,18 @@ describe('the price lists screen with lists', () => {
   it('makes a new list a quiet action with one plain line under it', () => {
     const html = withLists([list]);
     expect(html).toMatch(/<button type="button" class="btn-ghost">Add a price list<\/button>/);
-    expect(html).toContain('A price list is a group of prices, like Wholesale. To price an item, open a list and tap Add a price.');
+    expect(html).toContain('A price list is for a group of customers, not for one item. To price an item, open a list and tap Add a price.');
     expect(html).not.toMatch(/class="rt-primary">Add a price list/);
   });
 
-  it('keeps Add a price list the main action while there is no list yet', () => {
+  it('has Wholesale there from the start, and never an empty page that asks for a list first (issue #1613)', () => {
     const html = withLists([]);
-    expect(html).toMatch(/<button type="button" class="rt-primary">Add a price list<\/button>/);
-    expect(html).toContain('No price lists yet. Make one with Add a price list.');
+    expect(html).toContain('aria-label="Prices in Wholesale"');
+    expect(html).not.toContain('No price lists yet');
+    expect(html).not.toMatch(/class="rt-primary">Add a price list/);
+    // A business with a list, on or off, gets nothing new.
+    expect(withLists([{ ...list, id: 'h', name: 'Hotels' }])).not.toContain('Prices in Wholesale');
+    expect(withLists([{ ...list, id: 'h', name: 'Hotels', active: false }])).not.toContain('Prices in Wholesale');
   });
 
   it('shows the lists switched on first and folds the ones switched off at the bottom, each with Switch on', () => {
@@ -368,5 +372,20 @@ describe('the receipt', () => {
     const html = page(mockMe('sales'), <Receipt sale={sale} />);
     expect(html).toContain('Price list Wholesale, from 10');
     expect(html.match(/data-testid="price-note"/g)).toHaveLength(1);
+  });
+});
+
+describe('a price ended (issue #1613)', () => {
+  it('stops at once when it started today or later, and after today when it is older', () => {
+    expect(endDay({ valid_from: '2026-10-05' }, '2026-10-05')).toBe('2026-10-04');
+    expect(endDay({ valid_from: '2026-10-09' }, '2026-10-05')).toBe('2026-10-08');
+    expect(endDay({ valid_from: '2026-10-01' }, '2026-10-05')).toBe('2026-10-05');
+  });
+
+  it('says in words that a price never counted', () => {
+    const show = (d: string | undefined) => `day ${d}`;
+    expect(lastDayWords({ valid_from: '2026-10-05', valid_to: '2026-10-04' }, show)).toBe('Changed by its first day');
+    expect(lastDayWords({ valid_from: '2026-10-05', valid_to: '2026-10-05' }, show)).toBe('day 2026-10-05');
+    expect(lastDayWords({ valid_from: '2026-10-05' }, show)).toBe('No end');
   });
 });

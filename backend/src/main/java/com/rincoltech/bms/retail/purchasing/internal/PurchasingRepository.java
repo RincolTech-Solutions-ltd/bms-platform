@@ -508,6 +508,7 @@ class PurchasingRepository {
                 false,
                 null,
                 null,
+                null,
                 null);
     }
 }

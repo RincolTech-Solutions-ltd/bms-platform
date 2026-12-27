@@ -1,5 +1,5 @@
 import type {
-  Customer, CustomerGroup, PriceFloorCheckResult, PriceList, PriceListItem, ProfitBand, ProfitBandSet, ProfitBands, PriceResolution, ResolvedLine, RetailApi,
+  Customer, CustomerGroup, PriceFloorCheckResult, PriceList, PriceListItem, ProfitBand, ProfitBandSet, ProfitBands, PriceResolution, ResolvedLine, RetailApi, WholesalePrice, WholesaleSaved,
 } from './retail';
 import { filterItems } from '../app/ui/itemFilter';
 
@@ -31,12 +31,16 @@ export interface PricingEnv {
 
 export type PricingMock = Pick<
   RetailApi,
-  | 'listPriceLists' | 'createPriceList' | 'updatePriceList' | 'listPriceListItems' | 'addPriceListItem' | 'endPriceListItem'
+  | 'listPriceLists' | 'openWholesaleList' | 'createPriceList' | 'updatePriceList' | 'listPriceListItems' | 'addPriceListItem' | 'endPriceListItem'
   | 'listCustomerGroups' | 'createCustomerGroup' | 'updateCustomerGroup' | 'resolvePrices'
   | 'profitBands' | 'changeProfitBands' | 'checkPriceFloor'
 > & {
   /** The list and break a line takes, for the mock's sale: undefined when no list applies or none has a price. */
   resolveFor: (customerId: string | undefined, listId: string | undefined, productId: string, unitId: string | undefined, qty: string, date: string) => { price: number; list: PriceList; minQty: string } | undefined;
+  /** Issue #1613 (ADR-243): the list prices go in, as WholesalePriceService.open: the named one, else Wholesale made on first use, else the only one on. */
+  wholesaleList: (listId?: string) => PriceList;
+  /** Issue #1613: saves the prices of one item in a list from today, or takes them off. */
+  setWholesale: (list: PriceList, productId: string, prices: WholesalePrice[]) => WholesaleSaved;
   /** Refuses a chosen list that is switched off or not there. */
   listChosen: (listId: string | undefined) => void;
 };
@@ -79,11 +83,11 @@ export function createPricingMock(env: PricingEnv): PricingMock {
     if ((row.version ?? 1) !== version) env.refuse(409, 'version_conflict', 'This was changed by someone else. Reload and try again.');
   };
   const statusOf = (i: PriceListItem): 'scheduled' | 'current' | 'ended' =>
-    (i.valid_from ?? '') > env.today() ? 'scheduled' : i.valid_to && i.valid_to < env.today() ? 'ended' : 'current';
+    i.valid_to && (i.valid_to < env.today() || i.valid_to < (i.valid_from ?? '')) ? 'ended' : (i.valid_from ?? '') > env.today() ? 'scheduled' : 'current';
   const withStatus = (i: PriceListItem): PriceListItem => ({ ...i, status: statusOf(i) });
   const counted = (l: PriceList): PriceList => {
     const live = items.filter((i) => i.price_list_id === l.id && statusOf(i) !== 'ended');
-    return { ...l, current_items: live.length, current_products: new Set(live.map((i) => i.product_id)).size };
+    return { ...l, current_items: live.length, current_products: new Set(live.map((i) => i.product_id)).size, prices_today: live.filter((i) => statusOf(i) === 'current').length };
   };
   const grouped = (g: CustomerGroup): CustomerGroup => ({ ...g, customer_count: env.customerCount(g.id ?? ''), ...(g.price_list_id ? { price_list: lists.find((l) => l.id === g.price_list_id)?.name } : {}) });
   const active = (id: string | undefined): PriceList | undefined => lists.find((l) => l.id === id && l.active);
@@ -104,17 +108,49 @@ export function createPricingMock(env: PricingEnv): PricingMock {
     if (listId && !active(listId)) env.refuse(422, 'validation_failed', 'No such price list, or it is switched off.', { errors: [{ field: 'price_list_id', code: 'unknown_price_list', message: 'No such price list, or it is switched off.' }] });
   };
 
+  const add = (name: string, strict: boolean): PriceList => {
+    const l: PriceList = { id: env.nextId('d'), name, currency: 'UGX', strict, active: true, current_items: 0, current_products: 0, version: 1 };
+    lists.push(l);
+    return l;
+  };
+  const wholesaleList: PricingMock['wholesaleList'] = (listId) => {
+    if (lists.length === 0) return add('Wholesale', false);
+    const on = lists.filter((l) => l.active);
+    const list = listId ? on.find((l) => l.id === listId) : on.find((l) => l.name?.toLowerCase() === 'wholesale') ?? (on.length === 1 ? on[0] : undefined);
+    return list ?? env.refuse(422, 'validation_failed', 'Choose the price list the wholesale prices go in.', { errors: [{ field: 'wholesale_list_id', code: 'unknown_price_list', message: 'Choose the price list the wholesale prices go in.' }] });
+  };
+  const setWholesale: PricingMock['setWholesale'] = (list, productId, prices) => {
+    const p = env.product(productId);
+    if (!p) return env.refuse(422, 'validation_failed', 'No such product.');
+    const today = env.today();
+    const saved = prices.map((x) => {
+      const unitId = x.unit_id ?? p.unitId;
+      const unit = unitId === p.unitId ? p.unit : env.pack(productId, unitId)?.unit ?? p.unit;
+      const at = items.findIndex((i) => i.price_list_id === list.id && i.product_id === productId && i.unit_id === unitId && milli(i.min_qty ?? '0') === 0 && statusOf(i) !== 'ended');
+      const now = at < 0 ? undefined : items[at];
+      if (now && ((now.valid_to && now.valid_to > today) || statusOf(now) === 'scheduled')) env.refuse(422, 'price_item_dated', `The wholesale price of ${p.description} has dates. Change it on Price lists.`);
+      const row = { product_id: productId, description: p.description, unit_id: unitId, unit };
+      if (!x.clear && now && !now.valid_to && now.price_minor === x.price_minor) return { ...row, price_minor: x.price_minor };
+      if (now) now.valid_to = dayBefore(today);
+      if (x.clear) return row;
+      items.push({ id: env.nextId('f'), price_list_id: list.id, product_id: productId, code: p.code, description: p.description, unit_id: unitId, unit, min_qty: '0.000', price_minor: x.price_minor, valid_from: today, status: 'current' });
+      return { ...row, price_minor: x.price_minor };
+    });
+    return { price_list_id: list.id, price_list: list.name, prices: saved };
+  };
+
   return {
     resolveFor,
     listChosen,
+    wholesaleList,
+    setWholesale,
+    openWholesaleList: () => gate(() => counted(wholesaleList())),
     listPriceLists: () => gate(() => lists.map(counted)),
 
     createPriceList: (body) =>
       gate(() => {
         if (lists.some((l) => l.name?.toLowerCase() === body.name.trim().toLowerCase())) env.refuse(409, 'duplicate_price_list', 'A price list with this name exists.');
-        const l: PriceList = { id: env.nextId('d'), name: body.name.trim(), currency: 'UGX', strict: body.strict === true, active: true, current_items: 0, current_products: 0, version: 1 };
-        lists.push(l);
-        return counted(l);
+        return counted(add(body.name.trim(), body.strict === true));
       }),
 
     updatePriceList: (id, version, body) =>
@@ -126,10 +162,10 @@ export function createPricingMock(env: PricingEnv): PricingMock {
         return counted(l);
       }),
 
-    listPriceListItems: (listId, { query, includeEnded }) =>
+    listPriceListItems: (listId, { query, productId, includeEnded }) =>
       gate(() => {
         const rows = items
-          .filter((i) => i.price_list_id === listId && (includeEnded || statusOf(i) !== 'ended'))
+          .filter((i) => i.price_list_id === listId && (!productId || i.product_id === productId) && (includeEnded || statusOf(i) !== 'ended'))
           .map(withStatus)
           .filter((i) => filterItems([i], query ?? '', (x) => [x.description ?? '', x.code ?? '']).length > 0)
           .sort((a, b) => (a.description ?? '').localeCompare(b.description ?? '') || milli(a.min_qty ?? '0') - milli(b.min_qty ?? '0'));
@@ -147,8 +183,8 @@ export function createPricingMock(env: PricingEnv): PricingMock {
         if (from < today) env.refuse(422, 'validation_failed', 'A price cannot start in the past.');
         if (body.valid_to && body.valid_to < from) env.refuse(422, 'validation_failed', 'The last day cannot be before the first day.');
         const min = three(body.min_qty);
-        const same = items.filter((i) => i.price_list_id === listId && i.product_id === body.product_id && i.unit_id === body.unit_id && three(i.min_qty) === min && (!i.valid_to || i.valid_to >= from) && (!body.valid_to || (i.valid_from ?? '') <= body.valid_to));
-        const takeOver = same.length === 1 && !body.valid_to && !same[0]?.valid_to && (same[0]?.valid_from ?? '') < from ? same[0] : undefined;
+        const same = items.filter((i) => i.price_list_id === listId && i.product_id === body.product_id && i.unit_id === body.unit_id && three(i.min_qty) === min && (!i.valid_to || (i.valid_to >= from && i.valid_to >= (i.valid_from ?? ''))) && (!body.valid_to || (i.valid_from ?? '') <= body.valid_to));
+        const takeOver = same.length === 1 && !body.valid_to && (same[0]?.valid_to ?? today) <= today && (same[0]?.valid_from ?? '') <= from ? same[0] : undefined;
         if (same.length > 0 && !takeOver) env.refuse(409, 'price_item_overlap', 'This list already has a price for that item in those dates.');
         if (takeOver) takeOver.valid_to = dayBefore(from);
         const item: PriceListItem = {
@@ -166,7 +202,8 @@ export function createPricingMock(env: PricingEnv): PricingMock {
         const i = items.find((x) => x.id === itemId && x.price_list_id === listId);
         if (!i) return env.refuse(404, 'not_found', 'That could not be found.');
         if (i.valid_to) env.refuse(422, 'price_item_closed', 'This price has an end date already.');
-        if (validTo < env.today() || validTo < (i.valid_from ?? '')) env.refuse(422, 'validation_failed', 'The last day cannot be before today or before the first day.');
+        const never = (i.valid_from ?? '') >= env.today() && validTo === dayBefore(i.valid_from ?? '');
+        if (!never && (validTo < env.today() || validTo < (i.valid_from ?? ''))) env.refuse(422, 'validation_failed', 'The last day cannot be before today or before the first day.');
         i.valid_to = validTo;
         return withStatus(i);
       }),

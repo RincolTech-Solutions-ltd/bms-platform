@@ -108,3 +108,5 @@ the temporary ids on the server:
   ADR-067 (the outbox; decision 13 amended), ADR-137 decision 8 and issue #1041 (a refusal on the entry, Fix, the chosen day
   kept), ADR-146 (a request that hangs reads as offline), ADR-150 (the installed app opens offline), ADR-147 (a switched-off
   party is offered back online), ADR-055 (the cash book is the till's).
+
+Amended by ADR-243 (issue #1613): the kind `price_list`, for the first list Wholesale a phone shows and prices from before it is sent.

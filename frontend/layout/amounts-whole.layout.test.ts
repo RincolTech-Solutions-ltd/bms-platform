@@ -65,6 +65,8 @@ async function go(page: Page, path: string): Promise<void> {
 describe.each([[412, 915], [360, 760]])('every amount of the shop at %s by %s', (width, height) => {
   it('stays on one line and on the phone', async () => {
     const page = await browser.newPage({ viewport: { width, height }, hasTouch: true, isMobile: true });
+    // A Sunday: the shop sold 3 days ago and before, so early in a week Sales draws no day of it (issue #1627).
+    await page.clock.setFixedTime(new Date('2026-12-27T09:00:00Z'));
     await page.goto(`${server.resolvedUrls?.local[0] ?? ''}layout/every-page.html`);
     await page.locator('main h1').first().waitFor({ timeout: 30_000 });
     const found: Record<string, string[]> = {};

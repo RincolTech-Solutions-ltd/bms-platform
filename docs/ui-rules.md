@@ -844,6 +844,8 @@ back to what opened it.
 ## A price says what it is for (issue #1610)
 
 74. A price shown before an item is picked is the price the record will take: while a price list, or a customer who may have one, is on the sale
-    the search and the pictures ask the server (`useSearchPrices`), and until it answers they show no figure, never the retail one. A field
+    the search and the pictures ask the server (`useSearchPrices`), and until it answers they show no figure, never the retail one. A sale kept on
+    the phone shows the price of the chosen list in the phone's copy (issue #1613); only where the phone does not hold that list does it show the
+    item's own price, with one line that says so. A field
     for the price or the quantity of an item that is sold in several units names the unit chosen ("Price for one roll"), never "per unit". A form
     that a button at the bottom opens somewhere else on the page comes into view under the bars (`--under-the-bars`) with the focus in it.
