@@ -707,9 +707,26 @@ class RetailPriceListsIT extends IntegrationTest {
         assertThat(item(wholesale, pen, piece, "0", 90, null, null).getStatusCode())
                 .isEqualTo(HttpStatus.CREATED);
 
+        // ADR-243: a wrong price is put right the day it was set; the one it replaces counts on no day.
         ResponseEntity<JsonNode> same = item(wholesale, pen, piece, "0", 91, null, null);
-        assertThat(same.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(code(same)).isEqualTo("price_item_overlap");
+        assertThat(same.getStatusCode()).as("%s", same.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(item(wholesale, pen, piece, "0", 91, null, null).getBody().get("id"))
+                .as("sent again, it is the price that is there")
+                .isEqualTo(same.getBody().get("id"));
+        JsonNode now = api.get("/price-lists/" + wholesale + "/items?product_id=" + pen, MANAGER)
+                .getBody()
+                .get("items");
+        assertThat(now).hasSize(1);
+        assertThat(now.get(0).get("price_minor").asLong()).isEqualTo(91);
+        // What was charged this morning stays in the history, as ended.
+        JsonNode all = api.get("/price-lists/" + wholesale + "/items?include_ended=true&product_id=" + pen, MANAGER)
+                .getBody()
+                .get("items");
+        assertThat(all).hasSize(2);
+        for (JsonNode i : all) {
+            boolean old = i.get("price_minor").asLong() == 90;
+            assertThat(i.get("status").asString()).isEqualTo(old ? "ended" : "current");
+        }
         // A bounded range inside the open one overlaps too; another break or another unit does not.
         assertThat(code(item(
                         wholesale,
@@ -751,7 +768,7 @@ class RetailPriceListsIT extends IntegrationTest {
                         .getStatusCode())
                 .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
 
-        // Ending an open item: valid_to is its last day, not before today.
+        // Ending an open item: valid_to is its last day, or the day before its first to stop it at once.
         String id = api.get("/price-lists/" + wholesale + "/items?product_id=" + ream, MANAGER)
                 .getBody()
                 .get("items")
@@ -761,7 +778,7 @@ class RetailPriceListsIT extends IntegrationTest {
         ResponseEntity<JsonNode> early = api.call(
                 HttpMethod.PATCH,
                 "/price-lists/" + wholesale + "/items/" + id,
-                Map.of("valid_to", today.minusDays(1).toString()),
+                Map.of("valid_to", today.minusDays(2).toString()),
                 MANAGER,
                 "*",
                 Map.of());
@@ -808,9 +825,9 @@ class RetailPriceListsIT extends IntegrationTest {
         assertThat(code(changed)).isEqualTo("unit_in_use_by_price_list");
     }
 
-    /** Spec 3.4: concurrent edits of one list serialise under the list's row lock, and the second gets 409. */
+    /** Spec 3.4, ADR-243: concurrent edits of one list serialise under the list's row lock, and one price is left. */
     @Test
-    void twoConcurrentEditsOfTheSamePriceCannotBothWin() throws Exception {
+    void concurrentEditsOfTheSamePriceLeaveOne() throws Exception {
         UUID wholesale = list("Wholesale", false);
         today();
         ExecutorService pool = Executors.newFixedThreadPool(6);
@@ -832,13 +849,14 @@ class RetailPriceListsIT extends IntegrationTest {
                     conflicts++;
                 }
             }
-            assertThat(created).isEqualTo(1);
-            assertThat(conflicts).isEqualTo(5);
+            assertThat(created).isEqualTo(6);
+            assertThat(conflicts).isZero();
         } finally {
             pool.shutdownNow();
         }
         assertThat(TestDatabase.owner()
-                        .sql("SELECT count(*) FROM retail_price_list_items WHERE price_list_id = ? AND min_qty = 3")
+                        .sql(
+                                "SELECT count(*) FROM retail_price_list_items WHERE price_list_id = ? AND min_qty = 3 AND valid_to IS NULL")
                         .param(wholesale)
                         .query(Long.class)
                         .single())
@@ -1032,6 +1050,21 @@ class RetailPriceListsIT extends IntegrationTest {
                 .isEqualTo(1);
         assertThatThrownBy(() -> owner.sql("UPDATE retail_price_list_items SET valid_to = valid_from + 4 WHERE id = ?")
                         .param(item)
+                        .update())
+                .hasStackTraceContaining("only valid_to may be set");
+        // ADR-243: brought forward, yes; a price that ran is never made to say that it did not.
+        assertThat(owner.sql("UPDATE retail_price_list_items SET valid_to = valid_from WHERE id = ?")
+                        .param(item)
+                        .update())
+                .isEqualTo(1);
+        UUID ran = UUID.randomUUID();
+        owner.sql("""
+                        INSERT INTO retail_price_list_items (id, tenant_id, price_list_id, product_id, unit_id, min_qty,
+                            price_minor, valid_from)
+                        VALUES (?, ?, ?, ?, ?, 7, 90, current_date - 30)
+                        """).params(ran, t.tenantId(), wholesale, pen, piece).update();
+        assertThatThrownBy(() -> owner.sql("UPDATE retail_price_list_items SET valid_to = valid_from - 1 WHERE id = ?")
+                        .param(ran)
                         .update())
                 .hasStackTraceContaining("only valid_to may be set");
         // The sale line check: a half-recorded price is refused by the database, not only by the service.

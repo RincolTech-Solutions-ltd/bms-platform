@@ -22148,7 +22148,7 @@
             "type" : "string"
           },
           "status" : {
-            "description" : "scheduled (starts later), current, or ended",
+            "description" : "scheduled (starts later), current, or ended. An ended item whose valid_to is before its valid_from was changed or taken off by its first day (ADR-243)",
             "type" : "string"
           },
           "unit" : {
@@ -22169,7 +22169,7 @@
         }
       },
       "RetailPriceListItemEnd" : {
-        "description" : "Ends an open item: it applies up to and including valid_to",
+        "description" : "Ends an open item: it applies up to and including valid_to. For one that starts today or later, the day before valid_from stops it at once (ADR-243)",
         "properties" : {
           "valid_to" : {
             "format" : "date",
@@ -23682,7 +23682,7 @@
             "type" : "string"
           },
           "wholesale_list_ref" : {
-            "description" : "Issue #1613 (ADR-243): without wholesale_list_id, the temporary id a phone with no network gave the list Wholesale, so a sale it priced from that list names the same list once both are sent",
+            "description" : "Issue #1613 (ADR-243): without wholesale_list_id, the temporary id a phone gave the list Wholesale it showed (no list of another name is used), so a sale it priced from that list names the same list once both are sent",
             "format" : "uuid",
             "type" : "string"
           }
@@ -24064,7 +24064,7 @@
             "type" : "string"
           },
           "wholesale_list_ref" : {
-            "description" : "Issue #1613 (ADR-243): without wholesale_list_id, the temporary id a phone with no network gave the list Wholesale, so a sale it priced from that list names the same list once both are sent",
+            "description" : "Issue #1613 (ADR-243): without wholesale_list_id, the temporary id a phone gave the list Wholesale it showed (no list of another name is used), so a sale it priced from that list names the same list once both are sent",
             "format" : "uuid",
             "type" : "string"
           },
@@ -30522,6 +30522,10 @@
             "description" : "As on the price list: the lowest price allowed, when below_cost and a minimum profit applies",
             "format" : "int64",
             "type" : "integer"
+          },
+          "newer_kept" : {
+            "description" : "True when the price sent was not saved: it was kept on a phone with no network and the price was set or taken off after that. What is given is the price as it stays",
+            "type" : "boolean"
           },
           "price_minor" : {
             "description" : "Absent when the price was taken off",

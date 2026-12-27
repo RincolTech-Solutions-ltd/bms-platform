@@ -43,8 +43,14 @@ class PricingLookup implements RetailPricing {
     @Override
     @Transactional(readOnly = true)
     public boolean hadPrice(
-            UUID priceListId, UUID productId, UUID unitId, BigDecimal qty, long priceMinor, LocalDate since) {
-        return repo.hadPrice(priceListId, productId, unitId, qty, priceMinor, since);
+            UUID priceListId,
+            UUID productId,
+            UUID unitId,
+            BigDecimal qty,
+            long priceMinor,
+            LocalDate since,
+            LocalDate today) {
+        return repo.hadPrice(priceListId, productId, unitId, qty, priceMinor, since, today);
     }
 
     @Override

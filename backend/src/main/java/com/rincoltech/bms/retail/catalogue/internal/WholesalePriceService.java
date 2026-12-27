@@ -15,10 +15,13 @@ import com.rincoltech.bms.retail.catalogue.internal.PriceListApi.Item;
 import com.rincoltech.bms.retail.catalogue.internal.PriceListApi.PriceList;
 import com.rincoltech.bms.retail.catalogue.internal.PriceListRepository.Range;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -76,7 +79,8 @@ class WholesalePriceService implements WholesalePrices {
         UUID made = listId != null || listRef == null
                 ? null
                 : refs.lock(Kind.PRICE_LIST, listRef).orElse(null);
-        PriceList list = repo.lockList(listId != null ? listId : made != null ? made : unnamed(), today())
+        PriceList list = repo.lockList(
+                        listId != null ? listId : made != null ? made : unnamed(listRef != null), today())
                 .filter(PriceList::active)
                 .orElseThrow(WholesalePriceService::choose);
         if (listId == null && listRef != null && made == null) {
@@ -94,9 +98,10 @@ class WholesalePriceService implements WholesalePrices {
     /**
      * The list of a request that names none. A business with no list at all, on or off, gets Wholesale here; one that has
      * lists gets nothing new: its list named Wholesale when that is on, else the only one that is on, else the person
-     * chooses. A list switched off is never switched on.
+     * chooses. A list switched off is never switched on. {@code asWholesale}: a phone showed the prices as going in Wholesale, so
+     * no list of another name takes them.
      */
-    private UUID unnamed() {
+    private UUID unnamed(boolean asWholesale) {
         if (repo.lists(today()).isEmpty()) {
             UUID id = UUID.randomUUID();
             if (repo.insertListIfNew(
@@ -113,7 +118,7 @@ class WholesalePriceService implements WholesalePrices {
         return on.stream()
                 .filter(l -> LIST_NAME.equalsIgnoreCase(l.name()))
                 .findFirst()
-                .or(() -> on.size() == 1 ? Optional.of(on.getFirst()) : Optional.empty())
+                .or(() -> on.size() == 1 && !asWholesale ? Optional.of(on.getFirst()) : Optional.empty())
                 .map(PriceList::id)
                 .orElseThrow(WholesalePriceService::choose);
     }
@@ -127,8 +132,9 @@ class WholesalePriceService implements WholesalePrices {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public Saved save(Target target, List<ItemPrices> items) {
+    public Saved save(Target target, List<ItemPrices> items, Instant madeAt) {
         LocalDate today = today();
+        Set<List<UUID>> seen = new HashSet<>();
         List<SavedPrice> saved = new ArrayList<>();
         for (ItemPrices item : items) {
             Product product = catalogue
@@ -138,14 +144,22 @@ class WholesalePriceService implements WholesalePrices {
                 throw problem(item.field(), "currency_mismatch", "The item is priced in " + product.currency() + ".");
             }
             for (int i = 0; i < item.prices().size(); i++) {
-                saved.add(set(target, product, item.prices().get(i), item.field() + "[" + i + "]", today));
+                Price price = item.prices().get(i);
+                String field = item.field() + "[" + i + "]";
+                // Judged on the unit itself: left out or by its id, and on any line of the item, it is one unit.
+                UUID unitId = price.unitId() == null ? product.unitId() : refs.resolved(Kind.UNIT, price.unitId());
+                if (!seen.add(List.of(product.id(), unitId))) {
+                    throw problem(
+                            field + ".unit_id", "duplicate", "Name each unit of " + product.description() + " once.");
+                }
+                saved.add(set(target, product, unitId, price, field, today, madeAt));
             }
         }
         return new Saved(target.listId(), target.name(), saved);
     }
 
-    private SavedPrice set(Target target, Product product, Price price, String field, LocalDate today) {
-        UUID unitId = price.unitId() == null ? product.unitId() : refs.resolved(Kind.UNIT, price.unitId());
+    private SavedPrice set(
+            Target target, Product product, UUID unitId, Price price, String field, LocalDate today, Instant madeAt) {
         boolean clear = Boolean.TRUE.equals(price.clear());
         if (!clear && !lists.soldIn(product, unitId)) {
             throw problem(
@@ -155,36 +169,51 @@ class WholesalePriceService implements WholesalePrices {
         }
         List<Range> now = repo.overlapping(target.listId(), product.id(), unitId, BigDecimal.ZERO, today, null);
         Range open = now.isEmpty() ? null : now.getFirst();
+        if (madeAt != null && repo.decidedAfter(target.listId(), product.id(), unitId, madeAt)) {
+            // Set or taken off by someone since this was typed with no network: the newer decision stays.
+            Item stays = open == null || open.validFrom().isAfter(today) ? null : lists.shown(open.id());
+            return new SavedPrice(
+                    product.id(),
+                    product.description(),
+                    unitId,
+                    unitName(product, unitId, field),
+                    stays == null ? null : stays.priceMinor(),
+                    stays == null ? null : stays.belowCost(),
+                    stays == null ? null : stays.lowestPriceMinor(),
+                    true);
+        }
+        // One whose last day is today is over anyway, so it gives way; any other date was planned on Price lists.
         if (open != null
-                && (now.size() > 1 || open.validTo() != null || open.validFrom().isAfter(today))) {
+                && (now.size() > 1
+                        || open.validTo() != null && open.validTo().isAfter(today)
+                        || open.validFrom().isAfter(today))) {
             // A price with dates was planned on Price lists: neither this save nor a clear guesses what becomes of it.
             throw problem(
                     field + ".price_minor",
                     "price_item_dated",
                     "The wholesale price of " + product.description() + " has dates. Change it on Price lists.");
         }
-        String unit = product.unit();
-        if (!unitId.equals(product.unitId())) {
-            unit = catalogue
-                    .pack(product.id(), unitId)
-                    .map(CatalogueApi.Pack::unit)
-                    .orElseThrow(() -> problem(
-                            field + ".unit_id",
-                            "unknown_pack_unit",
-                            product.description() + " is not sold in that package, so it has no wholesale price."));
-        }
+        String unit = unitName(product, unitId, field);
         if (clear) {
             if (open != null) {
                 // The day before today, so it stops counting now; a price that started today is left with no day at
                 // all.
-                lists.close(open.id(), today.minusDays(1));
+                lists.close(open.id(), today.minusDays(1), madeAt);
             }
-            return new SavedPrice(product.id(), product.description(), unitId, unit, null, null, null);
+            return new SavedPrice(product.id(), product.description(), unitId, unit, null, null, null, null);
         }
         Item item = open == null ? null : lists.shown(open.id());
-        if (item == null || item.priceMinor() != price.priceMinor()) {
+        if (item == null || item.priceMinor() != price.priceMinor() || item.validTo() != null) {
             item = lists.insert(
-                    target.listId(), product.id(), unitId, BigDecimal.ZERO, price.priceMinor(), today, null, open);
+                    target.listId(),
+                    product.id(),
+                    unitId,
+                    BigDecimal.ZERO,
+                    price.priceMinor(),
+                    today,
+                    null,
+                    open,
+                    madeAt);
         }
         return new SavedPrice(
                 product.id(),
@@ -193,7 +222,20 @@ class WholesalePriceService implements WholesalePrices {
                 unit,
                 item.priceMinor(),
                 item.belowCost(),
-                item.lowestPriceMinor());
+                item.lowestPriceMinor(),
+                null);
+    }
+
+    private String unitName(Product product, UUID unitId, String field) {
+        return unitId.equals(product.unitId())
+                ? product.unit()
+                : catalogue
+                        .pack(product.id(), unitId)
+                        .map(CatalogueApi.Pack::unit)
+                        .orElseThrow(() -> problem(
+                                field + ".unit_id",
+                                "unknown_pack_unit",
+                                product.description() + " is not sold in that package, so it has no wholesale price."));
     }
 
     private static ApiException problem(String field, String code, String message) {

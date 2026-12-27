@@ -2,7 +2,7 @@
 // on the phone, so it is noticed there, once, when the server has said it is saved; no screen has to say so itself. What is done about
 // it is in offline/item-figures.ts.
 
-import type { WholesaleSaved } from './retail';
+import type { PriceList, PriceListItem, WholesaleSaved } from './retail';
 
 /**
  * A save the server confirmed: the items its request or answer names, by id or (a list of items sent in at once) by code, the records its
@@ -45,17 +45,28 @@ function namesIn(value: unknown, into: Named): void {
 interface Sent { body?: unknown; params?: { path?: Record<string, unknown> } }
 interface Answer { data?: unknown; response?: Response }
 
-type PriceListener = (saved: WholesaleSaved) => void;
+/** What a write changed in the price lists: the prices saved with an item or a delivery, one price or one list of the Price lists page. */
+export type ListChange = { prices: WholesaleSaved } | { item: PriceListItem } | { list: PriceList };
+type PriceListener = (change: ListChange) => void;
 const priceListeners = new Set<PriceListener>();
 
-/** Tells `listener` of the price list prices saved with an item or a delivery (issue #1613), each as the server has it now. */
-export function onPricesSaved(listener: PriceListener): () => void {
+/** Tells `listener` of every change to a price list (issue #1613), each as the server has it now. */
+export function onListsChanged(listener: PriceListener): () => void {
   priceListeners.add(listener);
   return () => void priceListeners.delete(listener);
 }
 
-function notePrices(answer: Answer | undefined): void {
-  const saved = answer?.response?.ok ? (answer.data as { wholesale?: WholesaleSaved } | null | undefined)?.wholesale : undefined;
+const LISTS = '/api/v1/retail/price-lists';
+
+function listChange(path: string, answer: Answer | undefined): ListChange | undefined {
+  const data = answer?.response?.ok ? answer.data as { wholesale?: WholesaleSaved } | null | undefined : undefined;
+  if (!data) return undefined;
+  if (path.startsWith(LISTS)) return path.includes('/items') ? { item: data as PriceListItem } : { list: data as PriceList };
+  return data.wholesale ? { prices: data.wholesale } : undefined;
+}
+
+function noteLists(path: string, answer: Answer | undefined): void {
+  const saved = listChange(path, answer);
   if (!saved) return;
   for (const listener of priceListeners) {
     try {
@@ -68,7 +79,7 @@ function notePrices(answer: Answer | undefined): void {
 
 /** Called by the API client with every write that was answered. */
 export function noteAnswered(path: string, sent: Sent | undefined, answer: Answer | undefined): void {
-  notePrices(answer);
+  noteLists(path, answer);
   if (listeners.size === 0 || !answer?.response?.ok || !CHANGES.test(path) || LEAVES.test(path)) return;
   // 202: it waits for someone's approval, so nothing has changed.
   if (answer.response.status === 202) return;

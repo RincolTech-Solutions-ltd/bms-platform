@@ -21462,7 +21462,7 @@ export interface components {
             price_minor?: number;
             /** Format: uuid */
             product_id?: string;
-            /** @description scheduled (starts later), current, or ended */
+            /** @description scheduled (starts later), current, or ended. An ended item whose valid_to is before its valid_from was changed or taken off by its first day (ADR-243) */
             status?: string;
             unit?: string;
             /** Format: uuid */
@@ -21472,7 +21472,7 @@ export interface components {
             /** Format: date */
             valid_to?: string;
         };
-        /** @description Ends an open item: it applies up to and including valid_to */
+        /** @description Ends an open item: it applies up to and including valid_to. For one that starts today or later, the day before valid_from stops it at once (ADR-243) */
         RetailPriceListItemEnd: {
             /** Format: date */
             valid_to: string;
@@ -22292,7 +22292,7 @@ export interface components {
             wholesale_list_id?: string;
             /**
              * Format: uuid
-             * @description Issue #1613 (ADR-243): without wholesale_list_id, the temporary id a phone with no network gave the list Wholesale, so a sale it priced from that list names the same list once both are sent
+             * @description Issue #1613 (ADR-243): without wholesale_list_id, the temporary id a phone gave the list Wholesale it showed (no list of another name is used), so a sale it priced from that list names the same list once both are sent
              */
             wholesale_list_ref?: string;
         };
@@ -22518,7 +22518,7 @@ export interface components {
             wholesale_list_id?: string;
             /**
              * Format: uuid
-             * @description Issue #1613 (ADR-243): without wholesale_list_id, the temporary id a phone with no network gave the list Wholesale, so a sale it priced from that list names the same list once both are sent
+             * @description Issue #1613 (ADR-243): without wholesale_list_id, the temporary id a phone gave the list Wholesale it showed (no list of another name is used), so a sale it priced from that list names the same list once both are sent
              */
             wholesale_list_ref?: string;
             /** @description Issue #1613 (ADR-243): prices of the item in the wholesale list, one per unit, from any quantity and from now on (price_lists capability, retail.pricelist.manage); saved with the rest or not at all. Send only the prices to change. Ignored with product_id */
@@ -25959,6 +25959,8 @@ export interface components {
              * @description As on the price list: the lowest price allowed, when below_cost and a minimum profit applies
              */
             lowest_price_minor?: number;
+            /** @description True when the price sent was not saved: it was kept on a phone with no network and the price was set or taken off after that. What is given is the price as it stays */
+            newer_kept?: boolean;
             /**
              * Format: int64
              * @description Absent when the price was taken off

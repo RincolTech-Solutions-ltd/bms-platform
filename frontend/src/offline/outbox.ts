@@ -1,5 +1,5 @@
 import type { components } from '../api/schema';
-import type { Product, SalePayment, SaleRequest } from '../api/retail';
+import type { Product, SalePayment, SaleRequest, WholesaleSaved } from '../api/retail';
 import { SALE_ANSWER_MS } from './connectivity';
 
 // The outbox of sales made offline (issue #458, ADR-067): what one queued sale holds, the order they go in, the backoff
@@ -112,7 +112,7 @@ export interface OutboxItem {
   /** The server's sale, once sent. */
   sale?: { id: string; saleNo: string };
   /** An entry the server took: its id, and whether it waits for an administrator to approve it (ADR-091). */
-  recorded?: { id: string; waiting: boolean };
+  recorded?: { id: string; waiting: boolean; /** Issue #1613: wholesale prices set later than this entry was made, which stay. */ newer?: WholesaleSaved['prices'] };
   sentAt?: number;
   /** When the phone learnt that a manager discarded it (epoch ms). */
   discardedAt?: number;
@@ -323,7 +323,7 @@ export const STALE_PRICE_WORDS =
 
 /** The answer to one try, as the engine reads it. */
 export type SendOutcome =
-  | { kind: 'sent'; sale?: { id: string; saleNo: string }; recorded?: { id: string; waiting: boolean }; made?: Partial<Product> }
+  | { kind: 'sent'; sale?: { id: string; saleNo: string }; recorded?: OutboxItem['recorded']; made?: Partial<Product> }
   | { kind: 'retry'; code?: string; message: string; answered?: boolean }
   | { kind: 'auth' }
   | { kind: 'held' }
@@ -375,7 +375,8 @@ export function classifyEntry(status: number, body: unknown, kind?: EntryKind): 
     // after a lost answer is not the name the server kept).
     const p = (body ?? {}) as { code?: string; description?: string; sell_minor?: number };
     const made = p.description !== undefined && p.code !== undefined ? { code: p.code, description: p.description, sell_minor: p.sell_minor } : undefined;
-    return { kind: 'sent', recorded: { id: id ?? b.approval_id ?? '', waiting }, ...(made ? { made } : {}) };
+    const newer = (body as { wholesale?: WholesaleSaved } | undefined)?.wholesale?.prices?.filter((x) => x.newer_kept === true) ?? [];
+    return { kind: 'sent', recorded: { id: id ?? b.approval_id ?? '', waiting, ...(newer.length > 0 ? { newer } : {}) }, ...(made ? { made } : {}) };
   }
   const read = classify(status, body);
   if (read.kind === 'retry' && IN_PROGRESS_CODES.includes(read.code ?? '')) return { ...read, message: 'The server is still recording this entry.' };

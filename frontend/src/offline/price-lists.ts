@@ -1,5 +1,7 @@
 import type { Me } from '../api/client';
-import type { PriceListItem, Product, ResolvedLine, WholesalePrice, WholesaleSaved } from '../api/retail';
+import { daysBefore } from '../api/business-day';
+import type { PriceList, PriceListItem, Product, ResolvedLine, WholesalePrice, WholesaleSaved } from '../api/retail';
+import type { ListChange } from '../api/saved-items';
 import { lineTotalMinor, milliOf, qtyString } from '../areas/staff/retail/maths';
 import { PRICELIST_MANAGE, PRICE_LISTS, capabilityOn, holds } from '../areas/staff/retail/permissions';
 import { newItemRef, type OutboxItem } from './outbox';
@@ -50,6 +52,42 @@ export function withSavedPrices(catalogue: Catalogue, saved: WholesaleSaved): Ca
   const now = lists.find((l) => l.id === saved.price_list_id) ?? { id: saved.price_list_id, name: saved.price_list ?? WHOLESALE, strict: false, prices: [] };
   const next = (saved.prices ?? []).reduce((l, p) => withChange(l, { productId: p.product_id ?? '', unitId: p.unit_id ?? '', priceMinor: p.price_minor }), now);
   return { ...catalogue, priceLists: [...lists.filter((l) => l.id !== next.id), next] };
+}
+
+/** The list with one price as the Price lists page has just left it: added from a day, or ended on one. */
+function withRow(list: SavedPriceList, item: PriceListItem): SavedPriceList {
+  const row = savedPriceOf(item);
+  const from = row.valid_from ?? '';
+  const over = item.status === 'ended' || (row.valid_to !== undefined && row.valid_to < from);
+  const rest = list.prices.flatMap((p) => {
+    if (p.product_id !== row.product_id || !sameUnit(p, row.unit_id, undefined) || milliOf(p.min_qty) !== milliOf(row.min_qty)) return [p];
+    // One the phone put in itself has no first day: it is the price of today.
+    if (!p.valid_from || p.valid_from === from) return [];
+    const givesWay = !row.valid_to && p.valid_from < from && (!p.valid_to || p.valid_to >= from);
+    return [givesWay ? { ...p, valid_to: daysBefore(from, 1) } : p];
+  });
+  return { ...list, prices: over ? rest : [...rest, row] };
+}
+
+/** Whether a list was switched on whose prices the phone has not: it is read before Sell offers it, never shown without its prices. */
+export const listToRead = (catalogue: Catalogue, change: ListChange): boolean =>
+  'list' in change && change.list.active !== false && (change.list.current_items ?? 0) > 0 && !catalogue.priceLists?.some((l) => l.id === change.list.id);
+
+/** The copy with a change the server has just made to the price lists; unchanged when no lists are kept. */
+export function withListChange(catalogue: Catalogue, change: ListChange): Catalogue {
+  const lists = catalogue.priceLists;
+  if (!lists) return catalogue;
+  if ('prices' in change) return withSavedPrices(catalogue, change.prices);
+  if ('item' in change) return { ...catalogue, priceLists: lists.map((l) => (l.id === change.item.price_list_id ? withRow(l, change.item) : l)) };
+  return withList(catalogue, lists, change.list);
+}
+
+function withList(catalogue: Catalogue, lists: SavedPriceList[], list: PriceList): Catalogue {
+  const rest = lists.filter((l) => l.id !== list.id);
+  if (list.active === false) return { ...catalogue, priceLists: rest, listsOff: rest.length === 0 };
+  if (listToRead(catalogue, { list })) return { ...catalogue, listsOff: false };
+  const held = lists.find((l) => l.id === list.id);
+  return { ...catalogue, listsOff: false, priceLists: [...rest, { id: list.id ?? '', name: list.name ?? '', strict: list.strict === true, prices: held?.prices ?? [] }] };
 }
 
 interface Body { wholesale_list_id?: string; wholesale_list_ref?: string; wholesale_prices?: WholesalePrice[]; lines?: { product_id: string; wholesale_prices?: WholesalePrice[] }[] }

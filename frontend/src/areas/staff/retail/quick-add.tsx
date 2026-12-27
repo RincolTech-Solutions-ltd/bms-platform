@@ -33,7 +33,7 @@ import { QuickAddedNext } from './next-steps';
 import { useNoItemsYet } from './first-items';
 import { SupplierField, useSuppliers } from './purchasing-ui';
 import { WholesaleRow, WholesaleSavedNote, useWholesale, type WholesaleUnit } from './wholesale-fields';
-import { forOtherList, pricesToSend, wholesaleWrong, type TypedPrices } from './wholesale-state';
+import { forOtherList, pricesToSend, typedFor, wholesaleHold, type TypedPrices } from './wholesale-state';
 import { FoldedRows } from '../../../app/ui/FoldedRow';
 import { ScreenLink } from './screen-link';
 import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
@@ -336,13 +336,13 @@ function QuickAddFields({ initialName, onSell, firstItem, emptyShop }: { initial
     }),
   ];
   const wholesaleIds = wholesaleUnits.map((u) => u.id);
-  const wholesaleReady = wholesale.on && (wholesale.state.kind === 'new' || wholesale.state.kind === 'one');
-  const wholesalePrices = wholesaleReady ? pricesToSend(wholesaleTyped, wholesaleIds) : [];
-  const wholesaleBad = wholesaleReady && wholesaleWrong(wholesaleTyped, wholesaleIds);
+  const wholesalePrices = wholesale.on ? pricesToSend(wholesaleTyped, wholesaleIds) : [];
+  // Nothing typed is dropped or put in another list: the save waits until the list they were typed for is there.
+  const wholesaleHeld = wholesale.on && wholesaleHold(wholesaleTyped, wholesaleIds, wholesale.state) !== null;
   const countDone = !mayCount || (!badShare && (!paying || given.length > 0));
   const complete = name.trim() !== '' && sellMinor !== null && costMinor !== null && costMinor > 0 && countDone
     && (!pieceOff || unitId !== '') && (categoryId !== '' || !generalOff) && unitProblem === null && packages.every((r) => rowProblem(r, packages) === null)
-    && !wholesaleBad && cannotBuyAt.length === 0 && (paidWith !== 'credit' || supplierId !== '');
+    && !wholesaleHeld && cannotBuyAt.length === 0 && (paidWith !== 'credit' || supplierId !== '');
   const canAddAnyway = (me.permissions ?? []).includes('core.settings.manage');
   const openLabel = mayCount ? 'Use the existing one and just add stock' : 'Keep the existing one';
   // The button that sends the held request again: Add is off while the name panel shows, so then the panel button that sent it.
@@ -658,7 +658,7 @@ function QuickAddFields({ initialName, onSell, firstItem, emptyShop }: { initial
       {wholesale.on && (
         <FoldedRows label="More prices">
           <WholesaleRow id="qa" wholesale={wholesale} units={wholesaleUnits} typed={wholesaleTyped} now={{}} onTyped={setWholesaleTyped} showErrors={showErrors}
-            onList={(next) => { setWholesaleList(next); setWholesaleTyped(forOtherList(wholesaleTyped)); }} />
+            onList={(next) => { setWholesaleList(next.id); setWholesaleTyped(forOtherList(wholesaleTyped, typedFor({ kind: 'one', list: next, on: [] }))); }} />
         </FoldedRows>
       )}
       {mayCount ? (

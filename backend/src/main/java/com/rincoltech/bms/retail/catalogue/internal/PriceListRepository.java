@@ -9,6 +9,8 @@ import java.math.BigDecimal;
 import java.sql.Date;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -36,9 +38,11 @@ class PriceListRepository {
     private static final String SELECT_LIST = """
             SELECT l.id, l.name, l.currency, l.strict, l.active, l.version,
                    (SELECT count(*) FROM retail_price_list_items i
-                     WHERE i.price_list_id = l.id AND (i.valid_to IS NULL OR i.valid_to >= :today)) AS current_items,
+                     WHERE i.price_list_id = l.id
+                       AND (i.valid_to IS NULL OR i.valid_to >= :today AND i.valid_to >= i.valid_from)) AS current_items,
                    (SELECT count(DISTINCT i.product_id) FROM retail_price_list_items i
-                     WHERE i.price_list_id = l.id AND (i.valid_to IS NULL OR i.valid_to >= :today)) AS current_products,
+                     WHERE i.price_list_id = l.id
+                       AND (i.valid_to IS NULL OR i.valid_to >= :today AND i.valid_to >= i.valid_from)) AS current_products,
                    (SELECT count(*) FROM retail_price_list_items i
                      WHERE i.price_list_id = l.id AND i.valid_from <= :today
                        AND (i.valid_to IS NULL OR i.valid_to >= :today)) AS prices_today
@@ -147,7 +151,9 @@ class PriceListRepository {
         Date to = rs.getDate("valid_to");
         LocalDate from = rs.getDate("valid_from").toLocalDate();
         LocalDate end = to == null ? null : to.toLocalDate();
-        String status = from.isAfter(today) ? "scheduled" : end != null && end.isBefore(today) ? "ended" : "current";
+        // A price changed or taken off by its first day applied on no day (V199, ADR-243).
+        boolean over = end != null && (end.isBefore(today) || end.isBefore(from));
+        String status = over ? "ended" : from.isAfter(today) ? "scheduled" : "current";
         return new ItemRow(
                 new Item(
                         rs.getObject("id", UUID.class),
@@ -197,9 +203,7 @@ class PriceListRepository {
         String select = match == null
                 ? SELECT_ITEM
                 : SELECT_ITEM.replace("SELECT i.id,", "SELECT " + match.rank() + " AS search_rank, i.id,");
-        // A price changed or taken off on its first day applied on no day (V199, ADR-243), so it is never listed.
-        StringBuilder sql = new StringBuilder(
-                select + " WHERE i.price_list_id = :list AND (i.valid_to IS NULL OR i.valid_to >= i.valid_from)");
+        StringBuilder sql = new StringBuilder(select + " WHERE i.price_list_id = :list");
         Map<String, Object> params = new LinkedHashMap<>();
         params.put("list", listId);
         if (productId != null) {
@@ -211,7 +215,7 @@ class PriceListRepository {
             params.putAll(match.params());
         }
         if (!includeEnded) {
-            sql.append(" AND (i.valid_to IS NULL OR i.valid_to >= :today)");
+            sql.append(" AND (i.valid_to IS NULL OR i.valid_to >= :today AND i.valid_to >= i.valid_from)");
             params.put("today", Date.valueOf(today));
         }
         String statement;
@@ -244,7 +248,7 @@ class PriceListRepository {
         return jdbc.sql("""
                         SELECT id, valid_from, valid_to FROM retail_price_list_items
                          WHERE price_list_id = :list AND product_id = :product AND unit_id = :unit AND min_qty = :min
-                           AND (valid_to IS NULL OR valid_to >= :from)
+                           AND (valid_to IS NULL OR valid_to >= :from AND valid_to >= valid_from)
                            AND (CAST(:to AS date) IS NULL OR valid_from <= CAST(:to AS date))
                          ORDER BY valid_from, id
                         """)
@@ -273,11 +277,12 @@ class PriceListRepository {
             long priceMinor,
             LocalDate validFrom,
             LocalDate validTo,
-            UUID by) {
+            UUID by,
+            Instant decidedAt) {
         jdbc.sql("""
                         INSERT INTO retail_price_list_items (id, tenant_id, price_list_id, product_id, unit_id, min_qty,
-                            price_minor, valid_from, valid_to, created_by)
-                        VALUES (?, current_setting('app.tenant_id')::uuid, ?, ?, ?, ?, ?, ?, ?, ?)
+                            price_minor, valid_from, valid_to, created_by, decided_at)
+                        VALUES (?, current_setting('app.tenant_id')::uuid, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         """)
                 .params(
                         id,
@@ -288,15 +293,39 @@ class PriceListRepository {
                         priceMinor,
                         Date.valueOf(validFrom),
                         validTo == null ? null : Date.valueOf(validTo),
-                        by)
+                        by,
+                        decidedAt == null ? null : Timestamp.from(decidedAt))
                 .update();
     }
 
-    /** Sets the last day of an open item: the only change an item ever takes (a guard trigger enforces it). */
-    void closeItem(UUID id, LocalDate validTo) {
-        jdbc.sql("UPDATE retail_price_list_items SET valid_to = ? WHERE id = ? AND valid_to IS NULL")
-                .params(Date.valueOf(validTo), id)
+    /**
+     * Sets the last day of an item, or brings it forward: the only change an item ever takes (a guard trigger enforces it).
+     * {@code decidedAt} is when the person did it, null for now.
+     */
+    void closeItem(UUID id, LocalDate validTo, Instant decidedAt) {
+        jdbc.sql("""
+                        UPDATE retail_price_list_items SET valid_to = :to, decided_at = coalesce(:at, now())
+                         WHERE id = :id AND (valid_to IS NULL OR valid_to > :to)
+                        """)
+                .param("to", Date.valueOf(validTo))
+                .param(
+                        "at",
+                        decidedAt == null ? null : Timestamp.from(decidedAt),
+                        java.sql.Types.TIMESTAMP_WITH_TIMEZONE)
+                .param("id", id)
                 .update();
+    }
+
+    /** Whether the price from any quantity was set or taken off after {@code at} (issue #1613, ADR-243). */
+    boolean decidedAfter(UUID listId, UUID productId, UUID unitId, Instant at) {
+        return jdbc.sql("""
+                        SELECT EXISTS (SELECT 1 FROM retail_price_list_items
+                         WHERE price_list_id = ? AND product_id = ? AND unit_id = ? AND min_qty = 0
+                           AND coalesce(decided_at, created_at) > ?)
+                        """)
+                .params(listId, productId, unitId, Timestamp.from(at))
+                .query(Boolean.class)
+                .single();
     }
 
     /** The price a sale line takes, for the sale path. */
@@ -313,13 +342,27 @@ class PriceListRepository {
     }
 
     /** Whether the list had the price since that day; a price changed on its first day has a last day before it (V199). */
-    boolean hadPrice(UUID listId, UUID productId, UUID unitId, BigDecimal qty, long priceMinor, LocalDate since) {
+    boolean hadPrice(
+            UUID listId,
+            UUID productId,
+            UUID unitId,
+            BigDecimal qty,
+            long priceMinor,
+            LocalDate since,
+            LocalDate today) {
         return jdbc.sql("""
                         SELECT EXISTS (SELECT 1 FROM retail_price_list_items
                          WHERE price_list_id = ? AND product_id = ? AND unit_id = ? AND min_qty <= ? AND price_minor = ?
-                           AND (valid_to IS NULL OR valid_to >= ?))
+                           AND valid_from <= ? AND (valid_to IS NULL OR valid_to >= ?))
                         """)
-                .params(listId, productId, unitId, qty, priceMinor, Date.valueOf(since.minusDays(1)))
+                .params(
+                        listId,
+                        productId,
+                        unitId,
+                        qty,
+                        priceMinor,
+                        Date.valueOf(today),
+                        Date.valueOf(since.minusDays(1)))
                 .query(Boolean.class)
                 .single();
     }

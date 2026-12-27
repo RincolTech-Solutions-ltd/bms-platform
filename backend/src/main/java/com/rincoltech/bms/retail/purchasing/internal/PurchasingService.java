@@ -691,7 +691,10 @@ class PurchasingService implements QuickAddPurchase {
                 into.size() == 1 ? into.iterator().next() : null);
         Purchase made = repo.find(id).orElseThrow();
         if (priceList != null) {
-            made = made.withWholesale(wholesale.save(priceList, wholesaleOf(r)));
+            made = made.withWholesale(wholesale.save(
+                    priceList,
+                    wholesaleOf(r),
+                    r.offline() == null ? null : r.offline().madeAt(clock.now())));
         }
         Map<UUID, Long> paidByBranch = Map.copyOf(valueByBranch);
         if (sizesKept.isEmpty()) {

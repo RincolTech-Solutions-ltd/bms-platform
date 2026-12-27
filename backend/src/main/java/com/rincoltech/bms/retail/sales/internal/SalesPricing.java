@@ -168,18 +168,24 @@ class SalesPricing {
         return "list".equals(now.source()) && now.priceMinor() == charged ? now : onTheDay;
     }
 
+    /** Whether this business has the list, switched on or off, for this seller or not (issue #1613). */
+    boolean known(UUID listId) {
+        return pricing.priceList(listId).isPresent();
+    }
+
     /** Whether the list had the price a phone charged, on the day its prices were saved or since (issue #1613). */
-    boolean hadPrice(Chosen list, UUID productId, UUID unitId, BigDecimal qty, long charged, Instant pricesAsOf) {
-        return list != null
+    boolean hadPrice(UUID listId, UUID productId, UUID unitId, BigDecimal qty, long charged, Instant pricesAsOf) {
+        return listId != null
                 && pricing.hadPrice(
-                        list.id(),
+                        listId,
                         productId,
                         unitId,
                         qty,
                         charged,
                         pricesAsOf == null
                                 ? today()
-                                : pricesAsOf.atZone(tenant.profile().timezone()).toLocalDate());
+                                : pricesAsOf.atZone(tenant.profile().timezone()).toLocalDate(),
+                        today());
     }
 
     private LocalDate today() {

@@ -8,7 +8,7 @@ import { formatMinor } from '../../../components/money';
 import { WHOLESALE } from '../../../offline/price-lists';
 import { useStaff } from '../context';
 import { AddPanel } from './catalogue';
-import { STATUS_LABEL, belowCostHint, priceFlag, buildItemRequest, emptyItemForm, fromQty, itemNamed, itemProblem, singleItemHint, unitChoices, usualList, withProduct, type ItemForm } from './price-list-state';
+import { STATUS_LABEL, belowCostHint, priceFlag, buildItemRequest, emptyItemForm, endDay, lastDayWords, fromQty, itemNamed, itemProblem, singleItemHint, unitChoices, usualList, withProduct, type ItemForm } from './price-list-state';
 import { Gate, Note, ProductPicker, Problem, changeFailureText, requireVersion } from './ui';
 import { AddHere, ItemLink } from './screen-link';
 import { BusyButton } from '../../../app/ui/BusyButton';
@@ -102,7 +102,7 @@ export function ItemRow({ item, showCost, busy, ending, onEnd }: { item: PriceLi
       <td>{fromQty(item.min_qty)}</td>
       <td className="num"><Amounts>{money(item.price_minor ?? 0)}</Amounts>{flag && <> <span className="badge badge-warning"><span><Amounts>{flag}</Amounts></span></span></>}</td>
       <td>{showDate(item.valid_from)}</td>
-      <td>{item.valid_to ? showDate(item.valid_to) : 'No end'}</td>
+      <td>{lastDayWords(item, showDate)}</td>
       <td>{STATUS_LABEL[item.status ?? 'current'] ?? item.status}</td>
       <td>
         {!item.valid_to && item.status !== 'ended' && (
@@ -125,7 +125,7 @@ export function PriceCard({ item, showCost, busy, ending, onEnd }: { item: Price
         <div><dt>Quantity</dt><dd>{fromQty(item.min_qty)}</dd></div>
         <div><dt>Selling price</dt><dd className="num"><Amounts>{money(item.price_minor ?? 0)}</Amounts></dd></div>
         {item.valid_from && <div><dt>First day</dt><dd>{showDate(item.valid_from)}</dd></div>}
-        <div><dt>Status</dt><dd>{STATUS_LABEL[item.status ?? 'current'] ?? item.status}{item.valid_to ? `, last day ${showDate(item.valid_to)}` : ''}</dd></div>
+        <div><dt>Status</dt><dd>{STATUS_LABEL[item.status ?? 'current'] ?? item.status}{!item.valid_to ? '' : item.valid_to < (item.valid_from ?? '') ? ', changed by its first day' : `, last day ${showDate(item.valid_to)}`}</dd></div>
       </dl>
       {flag && <p><span className="badge badge-warning"><span><Amounts>{flag}</Amounts></span></span></p>}
       {!item.valid_to && item.status !== 'ended' && (
@@ -229,7 +229,7 @@ function Items({ busyElsewhere = false, list, showCost, startWith }: { /** Anoth
     meta: { success: (item: PriceListItem) => (item.description ? `Price saved for ${item.description}` : 'Price saved'), what: (form: ItemForm) => `The price of ${form.product?.description ?? 'the item'} on ${list.name ?? 'the price list'}` },
   });
   const end = useMutation({
-    mutationFn: (item: PriceListItem) => retail.endPriceListItem(list.id ?? '', item.id ?? '', today),
+    mutationFn: (item: PriceListItem) => retail.endPriceListItem(list.id ?? '', item.id ?? '', endDay(item, today)),
     onMutate: () => setFailure(null),
     onSuccess: () => refresh(),
     onError: (error) => setFailure(changeFailureText(error, queryClient)),

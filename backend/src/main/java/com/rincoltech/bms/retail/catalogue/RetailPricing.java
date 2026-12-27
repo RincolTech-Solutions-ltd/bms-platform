@@ -29,10 +29,17 @@ public interface RetailPricing {
 
     /**
      * Whether the list had this price for the product in the unit, at this quantity or a smaller one, on some day from
-     * {@code since} on, one changed again on its first day included (issue #1613, ADR-243): the check that a price a phone
+     * {@code since} to {@code today}, one changed again on its first day included (issue #1613, ADR-243): the check that a price a phone
      * charged with no network was the list's and not typed.
      */
-    boolean hadPrice(UUID priceListId, UUID productId, UUID unitId, BigDecimal qty, long priceMinor, LocalDate since);
+    boolean hadPrice(
+            UUID priceListId,
+            UUID productId,
+            UUID unitId,
+            BigDecimal qty,
+            long priceMinor,
+            LocalDate since,
+            LocalDate today);
 
     /**
      * The minimum price per piece for a cost per piece (issue #1022, ADR-020 decision 5 as amended): the owner's

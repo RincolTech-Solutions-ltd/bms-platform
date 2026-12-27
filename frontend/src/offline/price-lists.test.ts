@@ -1,11 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Me } from '../api/client';
 import type { Product } from '../api/retail';
 import { hasNoPrice } from '../areas/staff/retail/price-state';
 import { newLine, type Draft } from '../areas/staff/retail/sale-state';
-import { offlineProblem, offlineSale, refreshCatalogue, type CatalogueSource } from './catalogue';
-import { sendable, waitsOnWords, type OutboxItem } from './outbox';
-import { defaultList, listRefOf, listsToOffer, realListId, refInUse, resolvedHere, withKeptPrices, withSavedPrices, type SavedPriceList } from './price-lists';
+import { offlineProblem, offlineSale, readPriceLists, refreshCatalogue, type CatalogueSource } from './catalogue';
+import { sentWords } from './entries';
+import { classifyEntry, sendable, waitsOnWords, type OutboxItem } from './outbox';
+import { defaultList, listRefOf, listsToOffer, realListId, refInUse, resolvedHere, withKeptPrices, withListChange, withSavedPrices, type SavedPriceList } from './price-lists';
 import { memoryStore, type Catalogue } from './store';
 
 // The price lists on the phone (issue #1613, ADR-243): what the copy keeps, what a save puts in it, what an entry still on the phone adds,
@@ -147,14 +148,61 @@ describe('reading the copy', () => {
   const lists = async () => ({ lists: [list({ prices: [price(900)] })], off: false });
 
   it('keeps the lists only for whoever sets them, while the business uses price lists', async () => {
-    expect((await read(me(['retail.pricelist.manage']), source(lists))).priceLists).toHaveLength(1);
-    expect((await read(me([]), source(lists))).priceLists).toBeUndefined();
-    expect((await read(me(['retail.pricelist.manage'], []), source(lists))).priceLists).toBeUndefined();
+    const held = copy([list({ prices: [price(900)] })]);
+    for (const [who, kept] of [[me(['retail.pricelist.manage']), 1], [me([]), undefined], [me(['retail.pricelist.manage'], []), undefined]] as const) {
+      expect((await readPriceLists(source(lists), who))?.priceLists?.length).toBe(kept);
+      expect((await read(who, source(lists), held)).priceLists?.length).toBe(kept);
+    }
   });
 
-  it('keeps the lists it has when they cannot be read this time, and the items all the same', async () => {
-    const c = await read(me(['retail.pricelist.manage']), source(() => Promise.reject(new Error('x'))), copy([list({ prices: [price(900)] })]));
+  it('never waits for the lists, and at a cold start keeps the ones saved on the phone', async () => {
+    const store = memoryStore();
+    await store.putCatalogue('s', copy([list({ prices: [price(900)] })]));
+    const asked = vi.fn(() => new Promise<never>(() => undefined));
+    const c = await refreshCatalogue(source(asked), me(['retail.pricelist.manage']), 's', store, new Date(), null);
+    expect(asked).not.toHaveBeenCalled();
     expect(now(c)).toEqual([['Wholesale', 900]]);
-    expect(Object.values(c.products).flat()).toHaveLength(1);
+    expect(now(await store.catalogue('s') ?? null)).toEqual([['Wholesale', 900]]);
+  });
+});
+
+describe('a change made on Price lists', () => {
+  const item = (minor: number, over: object = {}) => ({ item: { ...price(minor), price_list_id: 'w', valid_from: today, status: 'current' as const, ...over } });
+  const held = copy([list({ prices: [price(900, { valid_from: '2026-12-01' }), price(80_000, { unit_id: 'roll', valid_from: '2026-12-01' })] })]);
+
+  it('is in the copy at once: a price put right, one from another day, and one ended', () => {
+    const right = withListChange(held, item(850));
+    expect([now(right), now(right, 'roll')]).toEqual([[['Wholesale', 850]], [['Wholesale', 80_000]]]);
+    // Put right again the same day, also over one the phone had put in itself.
+    expect(now(withListChange(right, item(840)))).toEqual([['Wholesale', 840]]);
+    const mine = withSavedPrices(held, { price_list_id: 'w', prices: [{ product_id: 'p1', unit_id: 'metre', price_minor: 870 }] });
+    expect(now(withListChange(mine, item(840)))).toEqual([['Wholesale', 840]]);
+    // From another day: today is as it was.
+    expect(now(withListChange(held, item(700, { valid_from: '2026-12-30', status: 'scheduled' })))).toEqual([['Wholesale', 900]]);
+    // Stopped at once, and ended with today as its last day.
+    expect(now(withListChange(right, item(850, { valid_to: '2026-12-27', status: 'ended' })))).toEqual([['Wholesale', 1_000]]);
+    expect(now(withListChange(right, item(850, { valid_to: today })))).toEqual([['Wholesale', 850]]);
+    expect(now(withListChange(held, item(700, { price_list_id: 'other' })))).toEqual([['Wholesale', 900]]);
+  });
+
+  it('takes a list switched off away, and never offers one switched on without its prices', () => {
+    const off = withListChange(held, { list: { id: 'w', name: 'Wholesale', active: false, current_items: 2 } });
+    expect([off.priceLists, off.listsOff]).toEqual([[], true]);
+    const on = withListChange(off, { list: { id: 'w', name: 'Wholesale', active: true, current_items: 2 } });
+    expect([on.priceLists, on.listsOff]).toEqual([[], false]);
+    expect(withListChange(copy([]), { list: { id: 'n', name: 'Hotels', active: true, current_items: 0 } }).priceLists?.map((l) => l.name)).toEqual(['Hotels']);
+    expect(withListChange(held, { list: { id: 'w', name: 'Trade', active: true, strict: true, current_items: 2 } }).priceLists?.[0]).toMatchObject({ name: 'Trade', strict: true, prices: [{}, {}] });
+    expect(withListChange(copy(), item(1)).priceLists).toBeUndefined();
+  });
+});
+
+describe('an entry whose wholesale price was changed after it was made', () => {
+  it('says the newer price stays, in the words for the person', () => {
+    const answer = { id: 'd', wholesale: { price_list_id: 'w', prices: [{ description: 'Test Cable', unit: 'Metre', price_minor: 1_000, newer_kept: true }, { description: 'Test Cable', unit: 'Roll', newer_kept: true }, { description: 'Test Rope', unit: 'Metre', price_minor: 1 }] } };
+    const sent = classifyEntry(201, answer, 'purchase');
+    const item = entry('purchase', {}, { state: 'sent', ...(sent.kind === 'sent' ? { recorded: sent.recorded } : {}) });
+    expect(sentWords(item)).toContain('Test Cable: the wholesale price for one metre stays UGX 1,000. It was changed after you typed yours. Test Cable: no wholesale price for one roll. It was taken off after you typed yours.');
+    expect(sentWords(item)).not.toContain('Rope');
+    expect(classifyEntry(201, { id: 'd' }, 'purchase')).toEqual({ kind: 'sent', recorded: { id: 'd', waiting: false } });
   });
 });

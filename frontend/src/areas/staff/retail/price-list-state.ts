@@ -1,4 +1,5 @@
 import { RETAIL_CURRENCY, type NewPriceListItem, type PriceList, type PriceListItem, type Product } from '../../../api/retail';
+import { daysBefore } from '../../../api/business-day';
 import { nameKey } from './add-many-state';
 import { formatMinor, parseMinor } from '../../../components/money';
 import { parseCount, qtyString } from './maths';
@@ -75,6 +76,13 @@ export function belowCostHint(form: ItemForm): boolean | null {
 
 /** "From any quantity" for no break, else "From 10". */
 export const fromQty = (minQty: string | undefined): string => (Number(minQty ?? '0') > 0 ? `From ${Number(minQty)}` : 'Any quantity');
+
+/** The day to end a price on now: today, or the day before it began for one that starts today or later, so it stops at once (ADR-243). */
+export const endDay = (item: Pick<PriceListItem, 'valid_from'>, today: string): string => ((item.valid_from ?? '') >= today ? daysBefore(item.valid_from ?? today, 1) : today);
+
+/** The last day of a price; one changed or taken off by its first day counted on none. */
+export const lastDayWords = (item: Pick<PriceListItem, 'valid_from' | 'valid_to'>, show: (day: string | undefined) => string): string =>
+  !item.valid_to ? 'No end' : item.valid_to < (item.valid_from ?? '') ? 'Changed by its first day' : show(item.valid_to);
 
 export const STATUS_LABEL: Record<string, string> = { scheduled: 'Starts later', current: 'In force', ended: 'Ended' };
 

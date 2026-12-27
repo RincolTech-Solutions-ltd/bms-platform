@@ -1,6 +1,6 @@
 import { RETAIL_CURRENCY, type PriceListItem, type WholesalePrice } from '../../../api/retail';
 import { parseMinor } from '../../../components/money';
-import { defaultList } from '../../../offline/price-lists';
+import { WHOLESALE, defaultList } from '../../../offline/price-lists';
 import { milliOf } from './maths';
 
 // The wholesale prices filled in where an item is added (Quick add) or restocked (Buy stock), issue #1613 (ADR-243): which price list they
@@ -24,12 +24,14 @@ export function listState(on: ListName[] | undefined, anyOff: boolean, chosen: s
   return on.length > 0 ? { kind: 'choose', on } : { kind: anyOff ? 'off' : 'new', on };
 }
 
-/** A price typed: its text, and what the list held when it was typed (undefined: not known here). */
-export interface TypedPrice { text: string; was?: number | null }
+/** The list a price was typed for: by its id, or by its name while the server has not made it yet. */
+export interface TypedFor { id?: string; name: string }
+/** A price typed: its text, what the list held when it was typed (undefined: not known here), and which list that is. */
+export interface TypedPrice { text: string; was?: number | null; list?: TypedFor }
 /** What is typed for one item, by unit; the item's own unit is ''. */
 export type TypedPrices = Record<string, TypedPrice>;
 
-/** The price in force now for each unit; `dated`: it has days of its own, so it is changed on Price lists only. */
+/** The price in force now for each unit; `dated`: it has days still to come of its own, so it is changed on Price lists only. */
 export type PricesNow = Record<string, { minor: number; dated: boolean } | undefined>;
 
 /** The prices of one item from any quantity, by unit ('' for its own), from the rows of its list. */
@@ -40,7 +42,7 @@ export function pricesNow(rows: Pick<PriceListItem, 'unit_id' | 'min_qty' | 'pri
     const unit = r.unit_id === ownUnitId ? '' : (r.unit_id ?? '');
     const later = (r.valid_from ?? '') > today;
     const was = now[unit];
-    now[unit] = { minor: later && was ? was.minor : (r.price_minor ?? 0), dated: later || Boolean(r.valid_to) || was !== undefined };
+    now[unit] = { minor: later && was ? was.minor : (r.price_minor ?? 0), dated: later || Boolean(r.valid_to && r.valid_to > today) || was !== undefined };
   }
   return now;
 }
@@ -48,22 +50,47 @@ export function pricesNow(rows: Pick<PriceListItem, 'unit_id' | 'min_qty' | 'pri
 /** What the field shows: what was typed, else the price now. */
 export const shownPrice = (typed: TypedPrices | undefined, now: PricesNow | undefined, unit: string): string => typed?.[unit]?.text ?? (now?.[unit] ? String(now[unit]?.minor) : '');
 
+/** The list as a typed price remembers it; undefined while none is known. */
+export function typedFor(state: ListState): TypedFor | undefined {
+  if (state.kind === 'one') return { ...(state.list.made ? {} : { id: state.list.id }), name: state.list.name };
+  return state.kind === 'new' ? { name: WHOLESALE } : undefined;
+}
+
 /** `typed` with one field changed; `now` undefined when the prices now are not known. Back at what the list holds, nothing is typed. */
-export function typePrice(typed: TypedPrices | undefined, now: PricesNow | undefined, unit: string, text: string): TypedPrices {
+export function typePrice(typed: TypedPrices | undefined, now: PricesNow | undefined, unit: string, text: string, list?: TypedFor): TypedPrices {
   const was = typed?.[unit] ? typed[unit]?.was : now ? (now[unit]?.minor ?? null) : undefined;
   const { [unit]: _old, ...rest } = typed ?? {};
   const same = was === undefined || was === null ? text.trim() === '' : parseMinor(text, RETAIL_CURRENCY) === was;
-  return same ? rest : { ...rest, [unit]: { text, ...(was === undefined ? {} : { was }) } };
+  return same ? rest : { ...rest, [unit]: { text, ...(was === undefined ? {} : { was }), ...(list ? { list } : {}) } };
 }
 
 /** Another list: a price typed stays, one taken off is forgotten, since it was another list's. */
-export function forOtherList(typed: TypedPrices | undefined): TypedPrices {
-  return Object.fromEntries(Object.entries(typed ?? {}).filter(([, t]) => t.text.trim() !== '').map(([unit, t]) => [unit, { text: t.text }]));
+export function forOtherList(typed: TypedPrices | undefined, list?: TypedFor): TypedPrices {
+  return Object.fromEntries(Object.entries(typed ?? {}).filter(([, t]) => t.text.trim() !== '').map(([unit, t]) => [unit, { text: t.text, ...(list ? { list } : {}) }]));
 }
 
 /** True while a price typed cannot be read as an amount. */
 export const wholesaleWrong = (typed: TypedPrices | undefined, units: readonly string[]): boolean =>
   units.some((u) => { const text = typed?.[u]?.text.trim() ?? ''; return text !== '' && parseMinor(text, RETAIL_CURRENCY) === null; });
+
+/** Whether something typed would change a list if it were sent. */
+const changes = (t: TypedPrice | undefined): t is TypedPrice => t !== undefined && (t.text.trim() !== '' || typeof t.was === 'number');
+const sameName = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase();
+const typedInto = (t: TypedPrice, list: TypedFor | undefined): boolean => t.list === undefined || (list !== undefined && ((t.list.id !== undefined && t.list.id === list.id) || sameName(t.list.name, list.name)));
+
+/** What keeps a form with these prices from being saved, so that nothing typed is dropped or put in another list. */
+export type WholesaleHold = { kind: 'unread' | 'off' | 'choose' | 'amount' | 'dated' } | { kind: 'other'; name: string };
+
+export function wholesaleHold(typed: TypedPrices | undefined, units: readonly string[], state: ListState, now?: PricesNow): WholesaleHold | null {
+  const some = units.filter((u) => changes(typed?.[u]));
+  if (some.length === 0) return null;
+  if (state.kind !== 'one' && state.kind !== 'new') return { kind: state.kind };
+  const list = typedFor(state);
+  const other = some.map((u) => typed?.[u]).find((t) => t !== undefined && !typedInto(t, list));
+  if (other?.list) return { kind: 'other', name: other.list.name };
+  if (wholesaleWrong(typed, units)) return { kind: 'amount' };
+  return some.some((u) => now?.[u]?.dated === true) ? { kind: 'dated' } : null;
+}
 
 /** The prices to send for the units on the form, only those changed; a price emptied is taken off the list. */
 export function pricesToSend(typed: TypedPrices | undefined, units: readonly string[]): WholesalePrice[] {

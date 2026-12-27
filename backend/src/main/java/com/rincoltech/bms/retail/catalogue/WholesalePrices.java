@@ -5,6 +5,7 @@ import com.rincoltech.bms.kernel.ApiException.FieldProblem;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.PositiveOrZero;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -25,9 +26,8 @@ public interface WholesalePrices {
                     + " list named Wholesale, made when the business has no list at all; else its only list that is switched on; else"
                     + " 422, so the person chooses";
 
-    String REF_DOC =
-            "Issue #1613 (ADR-243): without wholesale_list_id, the temporary id a phone with no network gave the list"
-                    + " Wholesale, so a sale it priced from that list names the same list once both are sent";
+    String REF_DOC = "Issue #1613 (ADR-243): without wholesale_list_id, the temporary id a phone gave the list"
+            + " Wholesale it showed (no list of another name is used), so a sale it priced from that list names the same list once both are sent";
 
     String PRICES_DOC =
             "Issue #1613 (ADR-243): prices of the item in the wholesale list, one per unit, from any quantity and from"
@@ -82,7 +82,14 @@ public interface WholesalePrices {
             @Schema(
                     description =
                             "As on the price list: the lowest price allowed, when below_cost and a minimum profit applies")
-            Long lowestPriceMinor) {}
+            Long lowestPriceMinor,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Schema(
+                    description =
+                            "True when the price sent was not saved: it was kept on a phone with no network and the"
+                                    + " price was set or taken off after that. What is given is the price as it stays")
+            Boolean newerKept) {}
 
     /** What is wrong with {@code prices} as sent: each names a price or clear, never both, and each unit once. */
     static void check(String field, List<Price> prices, List<FieldProblem> problems) {
@@ -110,6 +117,9 @@ public interface WholesalePrices {
      */
     Target open(UUID listId, UUID listRef);
 
-    /** Sets or takes off each price, from now on. Called after the item's cost is as this save leaves it. */
-    Saved save(Target target, List<ItemPrices> items);
+    /**
+     * Sets or takes off each price, from now on. Called after the item's cost is as this save leaves it. {@code madeAt} is when
+     * a save kept on a phone with no network was made, null for any other: a price decided after that stays as it is.
+     */
+    Saved save(Target target, List<ItemPrices> items, Instant madeAt);
 }

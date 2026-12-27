@@ -83,7 +83,7 @@ export function createPricingMock(env: PricingEnv): PricingMock {
     if ((row.version ?? 1) !== version) env.refuse(409, 'version_conflict', 'This was changed by someone else. Reload and try again.');
   };
   const statusOf = (i: PriceListItem): 'scheduled' | 'current' | 'ended' =>
-    (i.valid_from ?? '') > env.today() ? 'scheduled' : i.valid_to && i.valid_to < env.today() ? 'ended' : 'current';
+    i.valid_to && (i.valid_to < env.today() || i.valid_to < (i.valid_from ?? '')) ? 'ended' : (i.valid_from ?? '') > env.today() ? 'scheduled' : 'current';
   const withStatus = (i: PriceListItem): PriceListItem => ({ ...i, status: statusOf(i) });
   const counted = (l: PriceList): PriceList => {
     const live = items.filter((i) => i.price_list_id === l.id && statusOf(i) !== 'ended');
@@ -128,11 +128,10 @@ export function createPricingMock(env: PricingEnv): PricingMock {
       const unit = unitId === p.unitId ? p.unit : env.pack(productId, unitId)?.unit ?? p.unit;
       const at = items.findIndex((i) => i.price_list_id === list.id && i.product_id === productId && i.unit_id === unitId && milli(i.min_qty ?? '0') === 0 && statusOf(i) !== 'ended');
       const now = at < 0 ? undefined : items[at];
-      if (now && (now.valid_to || statusOf(now) === 'scheduled')) env.refuse(422, 'price_item_dated', `The wholesale price of ${p.description} has dates. Change it on Price lists.`);
+      if (now && ((now.valid_to && now.valid_to > today) || statusOf(now) === 'scheduled')) env.refuse(422, 'price_item_dated', `The wholesale price of ${p.description} has dates. Change it on Price lists.`);
       const row = { product_id: productId, description: p.description, unit_id: unitId, unit };
-      if (!x.clear && now?.price_minor === x.price_minor && now) return { ...row, price_minor: x.price_minor };
-      if (now && now.valid_from === today) items.splice(at, 1);
-      else if (now) now.valid_to = dayBefore(today);
+      if (!x.clear && now && !now.valid_to && now.price_minor === x.price_minor) return { ...row, price_minor: x.price_minor };
+      if (now) now.valid_to = dayBefore(today);
       if (x.clear) return row;
       items.push({ id: env.nextId('f'), price_list_id: list.id, product_id: productId, code: p.code, description: p.description, unit_id: unitId, unit, min_qty: '0.000', price_minor: x.price_minor, valid_from: today, status: 'current' });
       return { ...row, price_minor: x.price_minor };
@@ -184,8 +183,8 @@ export function createPricingMock(env: PricingEnv): PricingMock {
         if (from < today) env.refuse(422, 'validation_failed', 'A price cannot start in the past.');
         if (body.valid_to && body.valid_to < from) env.refuse(422, 'validation_failed', 'The last day cannot be before the first day.');
         const min = three(body.min_qty);
-        const same = items.filter((i) => i.price_list_id === listId && i.product_id === body.product_id && i.unit_id === body.unit_id && three(i.min_qty) === min && (!i.valid_to || i.valid_to >= from) && (!body.valid_to || (i.valid_from ?? '') <= body.valid_to));
-        const takeOver = same.length === 1 && !body.valid_to && !same[0]?.valid_to && (same[0]?.valid_from ?? '') < from ? same[0] : undefined;
+        const same = items.filter((i) => i.price_list_id === listId && i.product_id === body.product_id && i.unit_id === body.unit_id && three(i.min_qty) === min && (!i.valid_to || (i.valid_to >= from && i.valid_to >= (i.valid_from ?? ''))) && (!body.valid_to || (i.valid_from ?? '') <= body.valid_to));
+        const takeOver = same.length === 1 && !body.valid_to && (same[0]?.valid_to ?? today) <= today && (same[0]?.valid_from ?? '') <= from ? same[0] : undefined;
         if (same.length > 0 && !takeOver) env.refuse(409, 'price_item_overlap', 'This list already has a price for that item in those dates.');
         if (takeOver) takeOver.valid_to = dayBefore(from);
         const item: PriceListItem = {
@@ -203,7 +202,8 @@ export function createPricingMock(env: PricingEnv): PricingMock {
         const i = items.find((x) => x.id === itemId && x.price_list_id === listId);
         if (!i) return env.refuse(404, 'not_found', 'That could not be found.');
         if (i.valid_to) env.refuse(422, 'price_item_closed', 'This price has an end date already.');
-        if (validTo < env.today() || validTo < (i.valid_from ?? '')) env.refuse(422, 'validation_failed', 'The last day cannot be before today or before the first day.');
+        const never = (i.valid_from ?? '') >= env.today() && validTo === dayBefore(i.valid_from ?? '');
+        if (!never && (validTo < env.today() || validTo < (i.valid_from ?? ''))) env.refuse(422, 'validation_failed', 'The last day cannot be before today or before the first day.');
         i.valid_to = validTo;
         return withStatus(i);
       }),

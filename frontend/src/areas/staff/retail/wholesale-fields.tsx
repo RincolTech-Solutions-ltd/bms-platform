@@ -1,5 +1,5 @@
 import { useQueries, useQuery } from '@tanstack/react-query';
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { RETAIL_CURRENCY, retail, type Product, type WholesaleSaved } from '../../../api/retail';
 import { Field } from '../../../app/ui/Field';
 import { FoldedRow } from '../../../app/ui/FoldedRow';
@@ -13,10 +13,11 @@ import { newItemRef } from '../../../offline/outbox';
 import { WHOLESALE, keepsPriceLists, refInUse } from '../../../offline/price-lists';
 import { useStaff } from '../context';
 import { newIdempotencyKey } from './idempotency';
+import { newerWords } from '../../../offline/entries';
 import { priceFlag } from './price-list-state';
 import { ScreenLink } from './screen-link';
 import { Note, money } from './ui';
-import { listState, listToSend, pricesNow, shownPrice, typePrice, wholesaleWrong, type ListName, type ListState, type PricesNow, type TypedPrices } from './wholesale-state';
+import { listState, listToSend, pricesNow, shownPrice, typePrice, typedFor, wholesaleHold, wholesaleWrong, type ListName, type ListState, type PricesNow, type TypedPrices, type WholesaleHold } from './wholesale-state';
 
 // The wholesale prices on Quick add and on each line of Buy stock (issue #1613, ADR-243): one folded row under the item's own price, so the
 // page stays short for a shop that sells only at retail. Whoever may not change price lists has no row; the server refuses the prices too.
@@ -81,6 +82,18 @@ export const WHOLESALE_FAILED = 'The price lists could not be read. Check the co
 export const WHOLESALE_OFF = 'Your price lists are switched off. Switch one on in Price lists first.';
 export const WHOLESALE_CHOOSE = 'Choose the price list first. The prices are typed after that.';
 
+/** Why a form with wholesale prices waits, in one line. */
+export function holdWords(hold: WholesaleHold): string {
+  switch (hold.kind) {
+    case 'unread': return 'Wait until the price lists are read, or take the wholesale prices off.';
+    case 'off': return 'Your price lists are switched off. Take the wholesale prices off to save.';
+    case 'choose': return 'Choose the price list for the wholesale prices.';
+    case 'other': return `These prices were typed for ${hold.name}. Choose what to do with them.`;
+    case 'dated': return 'A price here has dates. Empty it, and change it on Price lists.';
+    case 'amount': return 'Check the wholesale prices.';
+  }
+}
+
 export function WholesaleRow({ id, wholesale, units, typed, now, onTyped, onList, showErrors = false, name }: {
   id: string;
   wholesale: Wholesale;
@@ -89,31 +102,50 @@ export function WholesaleRow({ id, wholesale, units, typed, now, onTyped, onList
   /** What the item has in the list now; undefined when it is not known. */
   now: PricesNow | undefined;
   onTyped: (next: TypedPrices) => void;
-  onList: (listId: string) => void;
+  onList: (list: ListName) => void;
   showErrors?: boolean;
   /** The item, said to a screen reader where several items have this row. */
   name?: string;
 }) {
   const { state } = wholesale;
-  const ready = state.kind === 'new' || state.kind === 'one';
+  const ids = units.map((u) => u.id);
+  const hold = wholesaleHold(typed, ids, state, now);
+  // Prices typed for another list stay out of the fields of this one until the person says where they go.
+  const ready = (state.kind === 'new' || state.kind === 'one') && hold?.kind !== 'other';
   const said = units.flatMap((u) => {
     const minor = parseMinor(shownPrice(typed, now, u.id), RETAIL_CURRENCY);
     return minor === null ? [] : [`${money(minor)} for one ${u.word}`];
   });
   const listName = state.kind === 'one' ? state.list.name : WHOLESALE;
+  const stopped = showErrors && hold !== null;
+  const why = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (stopped) why.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [stopped]);
   return (
     <FoldedRow
       label={WHOLESALE_PRICES}
       testId={`${id}-wholesale`}
-      forced={showErrors && wholesaleWrong(typed, units.map((u) => u.id))}
+      forced={stopped}
       value={state.kind === 'choose' ? 'Choose the list' : said.length === 0 ? 'None' : undefined}
-      meta={ready && said.length > 0 ? said.join(', ') : undefined}
+      meta={said.length > 0 ? said.join(', ') : undefined}
     >
       {name && <p className="visually-hidden">{name}</p>}
+      {hold && (stopped || !ready) && (
+        <div ref={why} className="stack" data-testid={`${id}-wholesale-hold`}>
+          <p role="alert" className="rt-flag">{holdWords(hold)}</p>
+          {!ready && (
+            <p className="cluster">
+              {hold.kind === 'other' && state.kind === 'one' && <button type="button" className="btn-sm" onClick={() => onList(state.list)}>{`Save them in ${state.list.name}`}</button>}
+              <button type="button" className="btn-sm" onClick={() => onTyped({})}>Take them off</button>
+            </p>
+          )}
+        </div>
+      )}
       {state.kind === 'unread' && <Note>{wholesale.unread}</Note>}
       {state.kind === 'off' && <><Note>{WHOLESALE_OFF}</Note><p><ScreenLink screen="priceLists" to="/staff/retail/price-lists">Open Price lists</ScreenLink></p></>}
       {state.on.length > 1 && (
-        <PickOne label="Price list" value={state.kind === 'one' ? state.list.id : null} options={state.on.map((l) => ({ value: l.id, label: l.name }))} onChange={onList} />
+        <PickOne label="Price list" value={state.kind === 'one' ? state.list.id : null} options={state.on.map((l) => ({ value: l.id, label: l.name }))} onChange={(value) => { const list = state.on.find((l) => l.id === value); if (list) onList(list); }} />
       )}
       {state.kind === 'choose' && <p className="hint">{WHOLESALE_CHOOSE}</p>}
       {ready && <p className="hint" data-testid={`${id}-wholesale-list`}>{`Sell takes these prices when ${listName} is chosen. Leave one empty for none.`}</p>}
@@ -133,7 +165,7 @@ export function WholesaleRow({ id, wholesale, units, typed, now, onTyped, onList
             hint={hint}
             error={wholesaleWrong(typed, [u.id]) ? `Type the price in ${RETAIL_CURRENCY}, or leave it empty.` : null}
             showError={showErrors}
-            control={(props) => <MoneyAmountInput {...props} value={text} disabled={dated} onChange={(v) => onTyped(typePrice(typed, now, u.id, v))} autoComplete="off" />}
+            control={(props) => <MoneyAmountInput {...props} value={text} disabled={dated && !typed?.[u.id]} onChange={(v) => onTyped(typePrice(typed, now, u.id, v, typedFor(state)))} autoComplete="off" />}
           />
         );
       })}
@@ -151,7 +183,7 @@ export function WholesaleSavedNote({ saved }: { saved: WholesaleSaved | undefine
         const flag = priceFlag(p);
         return (
           <li key={`${p.product_id}-${p.unit_id}`}>
-            <Amounts>{p.price_minor === undefined ? `${p.description}: price for one ${(p.unit ?? 'item').toLowerCase()} taken off ${saved?.price_list}.` : `${p.description}: ${money(p.price_minor)} for one ${(p.unit ?? 'item').toLowerCase()} in ${saved?.price_list}.`}</Amounts>
+            <Amounts>{p.newer_kept ? newerWords(p) : p.price_minor === undefined ? `${p.description}: price for one ${(p.unit ?? 'item').toLowerCase()} taken off ${saved?.price_list}.` : `${p.description}: ${money(p.price_minor)} for one ${(p.unit ?? 'item').toLowerCase()} in ${saved?.price_list}.`}</Amounts>
             {flag && <>{' '}<span className="badge badge-warning"><span><Amounts>{flag}</Amounts></span></span></>}
           </li>
         );

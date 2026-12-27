@@ -28,6 +28,7 @@ import com.rincoltech.bms.retail.catalogue.internal.PriceListApi.UpdatePriceList
 import com.rincoltech.bms.retail.catalogue.internal.PriceListRepository.ItemRow;
 import com.rincoltech.bms.retail.catalogue.internal.PriceListRepository.Range;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -203,7 +204,8 @@ class PriceListService {
 
     /**
      * A new item of a list. An open ended item takes over from the current open ended one of the same product, unit
-     * and break: the old one is closed the day before. Anything else that overlaps in time is refused with 409
+     * and break: the old one is closed the day before, also when it began that same day or ends today, so a wrong price is
+     * put right the day it was set (ADR-243). Anything else that overlaps in time is refused with 409
      * {@code price_item_overlap}; the list row is locked first, so two concurrent edits of one list serialise.
      */
     @Transactional
@@ -242,16 +244,22 @@ class PriceListService {
             Range only = overlapping.getFirst();
             boolean replaces = r.validTo() == null
                     && overlapping.size() == 1
-                    && only.validTo() == null
-                    && only.validFrom().isBefore(from);
+                    && (only.validTo() == null || !only.validTo().isAfter(today))
+                    && !only.validFrom().isAfter(from);
             if (!replaces) {
                 throw duplicate(
                         "price_item_overlap",
                         "This list already has a price for the item, unit and quantity in those dates. End it first or choose other dates.");
             }
+            if (only.validTo() == null
+                    && only.validFrom().equals(from)
+                    && repo.item(only.id(), today).orElseThrow().item().priceMinor() == r.priceMinor()) {
+                // Sent again after an answer that never came: the price is there.
+                return shown(only.id());
+            }
             takeOver = only;
         }
-        return insert(listId, product.id(), r.unitId(), minQty, r.priceMinor(), from, r.validTo(), takeOver);
+        return insert(listId, product.id(), r.unitId(), minQty, r.priceMinor(), from, r.validTo(), takeOver, null);
     }
 
     /** The item's own unit, or a pack it is sold in while packs are on. */
@@ -267,7 +275,7 @@ class PriceListService {
                         .orElse(false);
     }
 
-    /** Writes a checked price and its audit entry; {@code takeOver}, the open one it replaces, ends the day before. */
+    /** Writes a checked price and its audit entry; {@code takeOver}, the one it replaces, ends the day before. */
     Item insert(
             UUID listId,
             UUID productId,
@@ -276,10 +284,11 @@ class PriceListService {
             long priceMinor,
             LocalDate from,
             LocalDate to,
-            Range takeOver) {
+            Range takeOver,
+            Instant decidedAt) {
         UUID id = UUID.randomUUID();
         if (takeOver != null) {
-            repo.closeItem(takeOver.id(), from.minusDays(1));
+            repo.closeItem(takeOver.id(), from.minusDays(1), decidedAt);
         }
         repo.insertItem(
                 id,
@@ -290,7 +299,8 @@ class PriceListService {
                 priceMinor,
                 from,
                 to,
-                CurrentPrincipal.require().userId());
+                CurrentPrincipal.require().userId(),
+                decidedAt);
         Map<String, Object> after = new LinkedHashMap<>();
         after.put("price_list_id", listId);
         after.put("product_id", productId);
@@ -308,7 +318,10 @@ class PriceListService {
         return shown(id);
     }
 
-    /** Ends an open item: it applies up to and including {@code valid_to}, never earlier than today or its first day. */
+    /**
+     * Ends an open item: it applies up to and including {@code valid_to}, never earlier than today. One that starts today or
+     * later may end the day before its first, which stops it at once (ADR-243).
+     */
     @Transactional
     Item endItem(UUID listId, UUID itemId, EndItemRequest r) {
         requireCapability();
@@ -321,11 +334,13 @@ class PriceListService {
         if (item.validTo() != null) {
             throw ApiException.rule("price_item_closed", "This price has an end date already.");
         }
-        if (r.validTo().isBefore(today) || r.validTo().isBefore(item.validFrom())) {
+        boolean never = !item.validFrom().isBefore(today)
+                && r.validTo().equals(item.validFrom().minusDays(1));
+        if (!never && (r.validTo().isBefore(today) || r.validTo().isBefore(item.validFrom()))) {
             throw ApiException.validation(List.of(new FieldProblem(
                     "valid_to", "invalid", "The last day cannot be before today or before the first day.")));
         }
-        close(itemId, r.validTo());
+        close(itemId, r.validTo(), null);
         return shown(itemId);
     }
 
@@ -334,9 +349,9 @@ class PriceListService {
         return visible(repo.item(itemId, today()).orElseThrow().item());
     }
 
-    /** Ends an open item after {@code lastDay}, with its audit entry. */
-    void close(UUID itemId, LocalDate lastDay) {
-        repo.closeItem(itemId, lastDay);
+    /** Ends an item after {@code lastDay}, with its audit entry; {@code decidedAt} as {@link #insert}. */
+    void close(UUID itemId, LocalDate lastDay, Instant decidedAt) {
+        repo.closeItem(itemId, lastDay, decidedAt);
         Map<String, Object> now = new LinkedHashMap<>();
         now.put("valid_to", lastDay.toString());
         audit.record(new AuditLog.Entry("retail.price_list_item.ended", ITEM, itemId, null, Map.of(), now));

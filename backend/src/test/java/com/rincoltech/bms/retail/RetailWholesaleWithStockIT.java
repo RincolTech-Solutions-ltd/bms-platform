@@ -600,10 +600,156 @@ class RetailWholesaleWithStockIT extends IntegrationTest {
                 .containsExactly("price_typed");
         // The list switched off, or one that never arrived: the goods are gone, so the sale is never refused.
         switchOff(wholesale);
-        for (UUID gone : List.of(wholesale, UUID.randomUUID())) {
-            ResponseEntity<JsonNode> r = soldOffline(product, null, 1_350, gone, OWNER);
-            assertThat(clashKinds(r)).containsExactly("price_changed");
+        String clerk = OWNER.replace(",retail.price.override", "").replace(",retail.pricelist.use", "");
+        ResponseEntity<JsonNode> off = soldOffline(product, null, 1_350, wholesale, clerk);
+        assertThat(clashKinds(off)).containsExactly("price_changed");
+        assertThat(off.getBody().get("total_minor").asLong()).isEqualTo(1_350);
+        // A figure the list never had is a typed one, also when the list is off or not this seller's; and of a list
+        // nobody
+        // knows, nothing can be said of the price, whoever sold.
+        assertThat(clashKinds(soldOffline(product, null, 1, wholesale, clerk))).contains("price_typed");
+        for (String perms : List.of(clerk, OWNER)) {
+            ResponseEntity<JsonNode> r = soldOffline(product, null, 1_350, UUID.randomUUID(), perms);
+            assertThat(clashKinds(r)).containsExactly("price_typed");
+            assertThat(r.getBody().get("device").get("clashes").toString()).contains("not here");
             assertThat(r.getBody().get("total_minor").asLong()).isEqualTo(1_350);
         }
+        // At the normal price there is nothing to check.
+        assertThat(clashKinds(soldOffline(product, null, 1_500, UUID.randomUUID(), clerk)))
+                .isEmpty();
+    }
+
+    Map<String, Object> offlineBlock(Instant madeAt) {
+        return body(
+                "occurred_at",
+                madeAt.toString(),
+                "online_as_of",
+                madeAt.minus(Duration.ofMinutes(5)).toString());
+    }
+
+    @Test
+    void aDeliveryKeptOnAPhoneNeverPutsBackAPriceSetSince() {
+        Instant now = Instant.now();
+        ResponseEntity<JsonNode> added = quickAdd(cable(
+                "Test Cable Late",
+                "wholesale_prices",
+                List.of(price(null, 1_300)),
+                "offline",
+                offlineBlock(now.minus(Duration.ofMinutes(50)))));
+        UUID product = productOf(added);
+        UUID wholesale = listOf(added);
+        // Two kept on one phone go in the order they were made, though both arrive now.
+        ResponseEntity<JsonNode> second = buy(delivery(
+                product,
+                List.of(price(null, 1_320), price(roll, 126_000)),
+                "offline",
+                offlineBlock(now.minus(Duration.ofMinutes(40)))));
+        assertThat(second.getStatusCode()).as("%s", second.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(listed(wholesale, product, metre)).isEqualTo(1_320);
+        assertThat(second.getBody().get("wholesale").get("prices").get(0).has("newer_kept"))
+                .isFalse();
+        // Set online since, and taken off online since: both stay, the delivery is saved, and the answer says so.
+        buy(delivery(product, List.of(price(null, 1_400), clear(roll))));
+        long before = count("SELECT count(*) FROM retail_purchases WHERE tenant_id = ?", t.tenantId());
+        ResponseEntity<JsonNode> late = buy(delivery(
+                product,
+                List.of(price(null, 900), price(roll, 90_000)),
+                "offline",
+                offlineBlock(now.minus(Duration.ofMinutes(30)))));
+        assertThat(late.getStatusCode()).as("%s", late.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(count("SELECT count(*) FROM retail_purchases WHERE tenant_id = ?", t.tenantId()))
+                .isEqualTo(before + 1);
+        assertThat(listed(wholesale, product, metre)).isEqualTo(1_400);
+        assertThat(listed(wholesale, product, roll)).isEqualTo(-1);
+        JsonNode prices = late.getBody().get("wholesale").get("prices");
+        assertThat(prices.get(0).get("newer_kept").asBoolean()).isTrue();
+        assertThat(prices.get(0).get("price_minor").asLong()).isEqualTo(1_400);
+        assertThat(prices.get(1).get("newer_kept").asBoolean()).isTrue();
+        assertThat(prices.get(1).has("price_minor")).isFalse();
+    }
+
+    @Test
+    void pricesAPhoneShowedInWholesaleNeverGoInAListOfAnotherName() {
+        list("Test Staff");
+        ResponseEntity<JsonNode> r = quickAdd(cable(
+                "Test Cable Ref",
+                "wholesale_list_ref",
+                UUID.randomUUID(),
+                "wholesale_prices",
+                List.of(price(null, 1_300))));
+        assertThat(r.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(field(r)).isEqualTo("wholesale_list_id");
+        assertThat(count("SELECT count(*) FROM retail_products WHERE tenant_id = ?", t.tenantId()))
+                .isZero();
+    }
+
+    // ---- A wrong price put right the same day ------------------------------------------------
+
+    ResponseEntity<JsonNode> end(UUID list, String item, LocalDate last) {
+        return api.call(
+                HttpMethod.PATCH,
+                "/price-lists/" + list + "/items/" + item,
+                Map.of("valid_to", last.toString()),
+                OWNER,
+                "*",
+                Map.of());
+    }
+
+    @Test
+    void aWrongPriceSetTodayIsPutRightTodayOnPriceListsAndOnBuyStock() {
+        LocalDate today = LocalDate.now(BusinessClock.DEFAULT_ZONE);
+        ResponseEntity<JsonNode> added =
+                quickAdd(cable("Test Cable Wrong", "wholesale_prices", List.of(price(null, 13_000))));
+        UUID product = productOf(added);
+        UUID wholesale = listOf(added);
+        // On Price lists: a new price from today takes over.
+        ResponseEntity<JsonNode> right = api.post(
+                "/price-lists/" + wholesale + "/items",
+                body("product_id", product, "unit_id", metre, "price_minor", 1_300),
+                OWNER);
+        assertThat(right.getStatusCode()).as("%s", right.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(listed(wholesale, product, metre)).isEqualTo(1_300);
+        // Ended with today as its last day (as the app before this one asks), it still gives way to a new one, on Buy
+        // stock
+        // and on Price lists.
+        assertThat(end(wholesale, right.getBody().get("id").asString(), today).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(listed(wholesale, product, metre)).as("its last day").isEqualTo(1_300);
+        assertThat(buy(delivery(product, List.of(price(null, 1_310)))).getStatusCode())
+                .isEqualTo(HttpStatus.CREATED);
+        assertThat(listed(wholesale, product, metre)).isEqualTo(1_310);
+        String second = api.get("/price-lists/" + wholesale + "/items?product_id=" + product, OWNER)
+                .getBody()
+                .get("items")
+                .get(0)
+                .get("id")
+                .asString();
+        end(wholesale, second, today);
+        ResponseEntity<JsonNode> third = api.post(
+                "/price-lists/" + wholesale + "/items",
+                body("product_id", product, "unit_id", metre, "price_minor", 1_320),
+                OWNER);
+        assertThat(third.getStatusCode()).as("%s", third.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(listed(wholesale, product, metre)).isEqualTo(1_320);
+        // Stopped at once: no price from now on.
+        ResponseEntity<JsonNode> stopped =
+                end(wholesale, third.getBody().get("id").asString(), today.minusDays(1));
+        assertThat(stopped.getStatusCode()).as("%s", stopped.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(stopped.getBody().get("status").asString()).isEqualTo("ended");
+        assertThat(listed(wholesale, product, metre)).isEqualTo(-1);
+        assertThat(api.get("/price-lists/" + wholesale, OWNER)
+                        .getBody()
+                        .get("current_items")
+                        .asInt())
+                .isZero();
+    }
+
+    @Test
+    void oneUnitNamedTwiceInTwoWaysOrOnTwoLinesIsRefused() {
+        UUID product = productOf(quickAdd(cable("Test Cable Twice")));
+        ResponseEntity<JsonNode> r = buy(delivery(product, List.of(price(null, 1_300), price(metre, 1_200))));
+        assertThat(r.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(errorCode(r)).isEqualTo("duplicate");
+        assertThat(lists()).isZero();
     }
 }

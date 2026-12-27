@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Product } from '../../../api/retail';
 import { buildPurchase, type RestockLine } from './restock';
-import { forOtherList, listState, listToSend, pricesNow, pricesToSend, shownPrice, typePrice, wholesaleWrong } from './wholesale-state';
+import { forOtherList, listState, listToSend, pricesNow, pricesToSend, shownPrice, typePrice, typedFor, wholesaleHold, wholesaleWrong } from './wholesale-state';
 
 // The wholesale prices on Quick add and Buy stock (issue #1613, ADR-243): the list they go in and what is sent. Invented figures.
 
@@ -57,6 +57,41 @@ describe('the prices', () => {
     expect(pricesToSend(forOtherList(typed), ['', 'roll'])).toEqual([{ unit_id: 'roll', price_minor: 80_000 }]);
     expect(wholesaleWrong({ '': { text: 'abc' } }, [''])).toBe(true);
     expect(wholesaleWrong({ roll: { text: 'abc' } }, [''])).toBe(false);
+  });
+});
+
+describe('what was typed for one list', () => {
+  const wholesale = { id: 'w', name: 'Wholesale' };
+  const staff = { id: 's', name: 'Staff' };
+  const one = listState([wholesale], false, undefined);
+  const typed = typePrice(undefined, {}, '', '900', typedFor(one));
+  const hold = (state: ReturnType<typeof listState>, t = typed) => wholesaleHold(t, [''], state)?.kind;
+
+  it('holds the save while the list is not there, or is another one', () => {
+    expect(hold(one)).toBeUndefined();
+    expect(hold(listState(undefined, false, undefined))).toBe('unread');
+    expect(hold(listState([], true, undefined))).toBe('off');
+    expect(hold(listState([staff, { id: 'h', name: 'Hotels' }], false, undefined))).toBe('choose');
+    expect(wholesaleHold(typed, [''], listState([staff], false, undefined))).toEqual({ kind: 'other', name: 'Wholesale' });
+    // One emptied for Wholesale is held too: it never takes a price off the other list.
+    expect(hold(listState([staff], false, undefined), typePrice(undefined, { '': { minor: 900, dated: false } }, '', '', typedFor(one)))).toBe('other');
+    // Put in the other list by the person.
+    expect(hold(listState([staff], false, undefined), forOtherList(typed, typedFor(listState([staff], false, undefined))))).toBeUndefined();
+  });
+  it('is the same list once the server has made it, or after it got another name', () => {
+    const first = typePrice(undefined, {}, '', '900', typedFor(listState([], false, undefined)));
+    expect(hold(one, first)).toBeUndefined();
+    expect(hold(listState([staff], false, undefined), first)).toBe('other');
+    expect(hold(listState([{ id: 'w', name: 'Trade' }], false, undefined))).toBeUndefined();
+  });
+  it('holds nothing where nothing would be sent, and a price typed over one with dates', () => {
+    expect(hold(listState(undefined, false, undefined), {})).toBeUndefined();
+    expect(wholesaleHold(typed, ['roll'], listState(undefined, false, undefined))).toBeNull();
+    expect(wholesaleHold(typed, [''], one, { '': { minor: 1, dated: true } })?.kind).toBe('dated');
+    expect(wholesaleHold({ '': { text: 'abc' } }, [''], one)?.kind).toBe('amount');
+  });
+  it('a price whose last day is today gives way to a new one', () => {
+    expect(pricesNow([row(900, { valid_to: today })], 'metre', today)).toEqual({ '': { minor: 900, dated: false } });
   });
 });
 

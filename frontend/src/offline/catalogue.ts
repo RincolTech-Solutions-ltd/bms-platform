@@ -35,8 +35,9 @@ export interface CatalogueSource {
 /**
  * Fetches the whole copy, then writes it at once, so a refresh cut half way leaves the last full copy in place. The prices
  * are as of the server's time (its Date header on the first page), not the phone's, so the server can tell a phone clock
- * that is behind (ADR-067 decision 6); the phone's time is used only when the server sent none. `before` is the copy now held: price
- * lists that could not be read this time stay as they were (issue #1613).
+ * that is behind (ADR-067 decision 6); the phone's time is used only when the server sent none. The price lists (issue #1613) are read after
+ * it, on their own (readPriceLists), so the items never wait for them: the ones in `before`, the copy now held, or else in the copy
+ * saved on the phone, stay with it.
  */
 export async function refreshCatalogue(source: CatalogueSource, me: Me, scope: string, store: OfflineStore, now: Date, before?: Catalogue | null): Promise<Catalogue> {
   const products: Record<string, Product[]> = {};
@@ -59,18 +60,21 @@ export async function refreshCatalogue(source: CatalogueSource, me: Me, scope: s
     // A person who may not read buyers sells without naming one.
   }
   let priced: Pick<Catalogue, 'priceLists' | 'listsOff'> = {};
-  if (source.priceLists && keepsPriceLists(me)) {
-    try {
-      const { lists, off } = await source.priceLists();
-      priced = { priceLists: lists, listsOff: off };
-    } catch {
-      if (before?.priceLists) priced = { priceLists: before.priceLists, listsOff: before.listsOff };
-    }
+  if (keepsPriceLists(me)) {
+    const kept = before ?? (await store.catalogue(scope).catch(() => null));
+    if (kept?.priceLists) priced = { priceLists: kept.priceLists, listsOff: kept.listsOff };
   }
   const catalogue: Catalogue = { pricesAsOf: serverTime ?? now.toISOString(), readAt: now.getTime(), products, customers, ...priced };
   await store.putCatalogue(scope, catalogue);
   await store.putProfile(scope, me);
   return catalogue;
+}
+
+/** The price lists for whoever keeps them on the phone (issue #1613); undefined for anyone else. A list that cannot be read whole rejects. */
+export async function readPriceLists(source: CatalogueSource, me: Me): Promise<Pick<Catalogue, 'priceLists' | 'listsOff'> | undefined> {
+  if (!source.priceLists || !keepsPriceLists(me)) return undefined;
+  const { lists, off } = await source.priceLists();
+  return { priceLists: lists, listsOff: off };
 }
 
 /**

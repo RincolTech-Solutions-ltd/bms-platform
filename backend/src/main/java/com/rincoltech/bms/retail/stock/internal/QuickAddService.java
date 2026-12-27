@@ -311,7 +311,8 @@ class QuickAddService {
                 : added.withWholesale(wholesale.save(
                         prices,
                         List.of(new WholesalePrices.ItemPrices(
-                                "wholesale_prices", added.productId(), r.wholesalePrices()))));
+                                "wholesale_prices", added.productId(), r.wholesalePrices())),
+                        r.offline() == null ? null : r.offline().madeAt(clock.now())));
     }
 
     /**

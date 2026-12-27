@@ -33,7 +33,7 @@ const { StaffContext } = await import('../areas/staff/context');
 const { QuickAddForm } = await import('../areas/staff/retail/quick-add');
 const { RecordSale } = await import('../areas/staff/retail/sale');
 const { OfflineProvider, useOfflineSupport } = await import('./offline-context');
-const { memoryStore } = await import('./store');
+const { memoryStore, scopeOf } = await import('./store');
 const { testConnectivity, testOffline } = await import('./test-kit');
 const { pickItem } = await import('../test-utils/item-picker');
 const { setAccessToken } = await import('../auth/session');
@@ -118,7 +118,7 @@ describe('a wholesale price saved online', () => {
     data: { id: 'd-1', lines: [], wholesale: { price_list_id: 'w', price_list: 'Wholesale', prices: [{ product_id: 'p-1', unit_id: 'u1', price_minor: minor }] } }, response: new Response('{}', { status: 201 }),
   });
 
-  it('is in the copy at once, on the phone too, and is not lost to a copy that was on its way', async () => {
+  it('is in the copy at once, on the phone too, and is not lost to lists that were on their way; the items never wait for those', async () => {
     let let_: (() => void) | undefined;
     const store = memoryStore();
     const services = {
@@ -146,10 +146,32 @@ describe('a wholesale price saved online', () => {
     const waits = let_;
     let done: Promise<void> | undefined;
     act(() => { done = result.current?.refresh(); });
+    await act(async () => { await done; });
     await waitFor(() => expect(let_).not.toBe(waits));
     act(() => saved(2_300));
-    await act(async () => { let_?.(); await done; });
+    await act(async () => { let_?.(); await Promise.resolve(); });
     expect(price()).toBe(2_300);
     await waitFor(async () => expect((await store.catalogue(result.current?.scope ?? ''))?.priceLists?.[0]?.prices[0]?.price_minor).toBe(2_300));
+    // A change made on the Price lists page, from its answer.
+    act(() => noteAnswered('/api/v1/retail/price-lists/{price_list_id}', undefined, { data: { id: 'w', name: 'Wholesale', active: false }, response: new Response('{}') }));
+    expect(result.current?.catalogue?.priceLists).toEqual([]);
+  });
+
+  it('is still there after a start on a weak line that reads the items and not the lists', async () => {
+    const store = memoryStore();
+    const services = {
+      store, connectivity: testConnectivity(true), host: 'test.example', now: () => new Date(),
+      source: { products: async () => ({ items: [rope], serverTime: new Date().toUTCString() }), customers: async () => [], priceLists: () => Promise.reject(new TypeError('Failed to fetch')) },
+      reportWaiting: async () => {},
+      engineDeps: (s: typeof store, scope: string) => ({ store: s, scope, send: async () => ({ status: 503, body: {} }), refreshSession: async () => false, report: async (i: { id: string }) => ({ id: i.id, client_sale_id: i.id, status: 'open' as const }), decisions: async () => [], now: () => Date.now(), later: () => () => {} }),
+    };
+    const make = () => services as never;
+    const scope = scopeOf('test.example', me.user_id ?? '');
+    await store.putCatalogue(scope, copy({ priceLists: wholesale(2_500), products: { [branch]: [] } }));
+    const { result } = renderHook(() => useOfflineSupport(me, true, make, new QueryClient()));
+    await waitFor(() => expect(result.current?.catalogue?.products[branch]).toHaveLength(1));
+    await settle();
+    expect(result.current?.catalogue?.priceLists?.[0]?.prices[0]?.price_minor).toBe(2_500);
+    expect((await store.catalogue(scope))?.priceLists).toHaveLength(1);
   });
 });

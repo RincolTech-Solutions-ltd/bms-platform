@@ -821,8 +821,11 @@ class SalesService {
         boolean priced = pricing.on();
         // Issue #1613 (ADR-243): goods sold with no network are gone, so a list that is off, unknown or not this
         // seller's by
-        // now never refuses the sale: it is recorded as charged and marked, as an item switched off meanwhile is.
+        // now never refuses the sale: it is recorded as charged and marked, as an item switched off meanwhile is. What
+        // the
+        // phone charged is still held against that list, so a figure it never had is a typed one.
         boolean listGone = offline && priceListId != null && (!priced || !pricing.usable(branch, priceListId, buyer));
+        boolean listUnknown = listGone && !pricing.known(priceListId);
         UUID asked = listGone ? null : priceListId;
         if (!priced && asked != null) {
             problems.add(new FieldProblem(
@@ -879,11 +882,20 @@ class SalesService {
             // Where changed prices need no reason, one that says none may be either, so it is looked up all the same.
             if ((offlinePrice == OfflinePrice.TYPED
                             || offlinePrice == OfflinePrice.ALLOWED && blankToNull(l.priceOverrideReason()) == null)
-                    && (listGone || pricing.hadPrice(list, p.id(), soldIn, l.qty(), l.unitPriceMinor(), pricesAsOf))) {
+                    && pricing.hadPrice(
+                            listGone ? priceListId : list == null ? null : list.id(),
+                            p.id(),
+                            soldIn,
+                            l.qty(),
+                            l.unitPriceMinor(),
+                            pricesAsOf)) {
                 offlinePrice = OfflinePrice.PHONE;
+            } else if (listUnknown && offlinePrice != OfflinePrice.PHONE && offlinePrice != null) {
+                // Nobody can say what that list held, so the price is not passed as one the seller may give either.
+                offlinePrice = OfflinePrice.TYPED;
             }
             if (!priced && offlinePrice == OfflinePrice.TYPED) {
-                clashes.add(typedClash(i + 1, p));
+                clashes.add(typedClash(i + 1, p, listUnknown));
             } else if (!priced && offlinePrice == OfflinePrice.PHONE && l.unitPriceMinor() != defaultPrice) {
                 clashes.add(priceClash(i + 1, p, "its price is different now"));
             }
@@ -923,7 +935,7 @@ class SalesService {
                     // reason and no clash; the saved price that the list prices otherwise is price_changed; any other
                     // typed price is price_typed.
                     if (offlinePrice == OfflinePrice.TYPED) {
-                        clashes.add(typedClash(i + 1, p));
+                        clashes.add(typedClash(i + 1, p, listUnknown));
                     } else if (offlinePrice == OfflinePrice.PHONE || d.refused()) {
                         clashes.add(priceClash(
                                 i + 1,
@@ -1089,7 +1101,15 @@ class SalesService {
                 : OfflinePrice.TYPED;
     }
 
-    private static PendingClash typedClash(int lineNo, ProductSnapshot p) {
+    private static PendingClash typedClash(int lineNo, ProductSnapshot p, boolean listUnknown) {
+        if (listUnknown) {
+            return new PendingClash(
+                    lineNo,
+                    p.id(),
+                    "price_typed",
+                    "The sale names a price list that is not here, so the price of " + p.description() + " on line "
+                            + lineNo + " could not be checked. The sale keeps the price the customer paid; check it.");
+        }
         return new PendingClash(
                 lineNo,
                 p.id(),

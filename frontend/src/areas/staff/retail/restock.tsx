@@ -51,7 +51,7 @@ import { Amounts } from '../../../components/Amounts';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 import { useNavigateHere } from '../../../app/ui/still-here';
 import { WholesaleRow, WholesaleSavedNote, useWholesale } from './wholesale-fields';
-import { forOtherList, pricesToSend, wholesaleWrong, type TypedPrices } from './wholesale-state';
+import { forOtherList, pricesToSend, typedFor, wholesaleHold, type TypedPrices } from './wholesale-state';
 
 // Restock (FR-RET-06): lines with cost, sell price and a quantity per branch, then the supplier last (issue #1045). Saving sets
 // the product's cost and sell price in the same transaction and leaves a price history row.
@@ -120,7 +120,7 @@ export function restockLineProblem(l: RestockLine): string | null {
   return null;
 }
 
-/** Issue #1613: said on the line while a wholesale price cannot be read. */
+/** Issue #1613: said on the line while its wholesale prices cannot be saved; the row says why. */
 const CHECK_WHOLESALE = 'Check the wholesale prices.';
 
 /** Issue #1508: what one of the unit last cost ("Last paid UGX 3,000"), under it in Bought by; nothing for whoever may not read buying prices. */
@@ -374,8 +374,7 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
   // Issue #1613 (ADR-243): the wholesale prices of each item as they are now, sent with the delivery only where they were changed.
   const unitsOn = capabilityOn(me, 'retail', UNITS);
   const wholesale = useWholesale(draft.wholesaleList, lines.filter((_, i) => firstOfItem(lines, i)).map((l) => l.product));
-  const wholesaleReady = wholesale.on && (wholesale.state.kind === 'new' || wholesale.state.kind === 'one');
-  const built = buildPurchase({ supplierId, purchasedOn: dated.sent?.date, dateReason: dated.sent?.reason, method, lines, ...(wholesaleReady ? { wholesale: { send: wholesale.send, unitsOn } } : {}) });
+  const built = buildPurchase({ supplierId, purchasedOn: dated.sent?.date, dateReason: dated.sent?.reason, method, lines, ...(wholesale.on ? { wholesale: { send: wholesale.send, unitsOn } } : {}) });
   // Sent again while it may be recorded, it goes as it first went, its day and reason with it (issues #1576 and #1604). An edit also goes to
   // the route it first went to, or the server would call it another entry: so its form is kept with the delivery it edits.
   const asEdit = (of: Purchase | undefined) => ({ ...draft, edits: of?.id });
@@ -539,7 +538,9 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
 
   // Issue #821: who reads profit at every branch on the form sees what it is worth; issue #967, the amount per branch the same.
   const worthShown = canProfit && into.every((b) => holdsAt(me, PROFIT, b));
-  const problems = lines.map((l, i) => restockLineProblem(l) ?? (wholesaleReady && firstOfItem(lines, i) && wholesaleWrong(l.wholesale, wholesaleUnitsOf(l.product, unitsOn)) ? CHECK_WHOLESALE : null));
+  // Issue #1613: nothing typed is dropped or put in another list. A delivery sent again goes as it first went, so it does not wait.
+  const wholesaleHeld = (l: RestockLine, i: number) => wholesale.on && !resent && firstOfItem(lines, i) && wholesaleHold(l.wholesale, wholesaleUnitsOf(l.product, unitsOn), wholesale.state, wholesale.nowOf(l.product.id)) !== null;
+  const problems = lines.map((l, i) => restockLineProblem(l) ?? (wholesaleHeld(l, i) ? CHECK_WHOLESALE : null));
   const supplierProblem = supplierMissing(supplierId);
   const blocked = lines.length === 0 || problems.some((p) => p !== null) || supplierProblem !== null || (dated.reasonMissing && !resent);
   // Issue #353: each line against the item's own purchases, said before saving, never blocking.
@@ -681,7 +682,7 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
                   typed={l.wholesale}
                   now={wholesale.nowOf(l.product.id)}
                   onTyped={(next) => patch(i, { wholesale: next })}
-                  onList={(id) => setDraft((d) => ({ ...d, wholesaleList: id, lines: d.lines.map((x) => (x.wholesale ? { ...x, wholesale: forOtherList(x.wholesale) } : x)) }))}
+                  onList={(list) => setDraft((d) => ({ ...d, wholesaleList: list.id, lines: d.lines.map((x) => (x.wholesale ? { ...x, wholesale: forOtherList(x.wholesale, typedFor({ kind: 'one', list, on: [] })) } : x)) }))}
                   showErrors={flagged}
                 />
               </ul>
