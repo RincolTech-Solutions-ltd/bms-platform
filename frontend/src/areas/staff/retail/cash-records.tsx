@@ -78,16 +78,22 @@ export interface CashRecordsProps<T extends RecordLike> {
   tour?: string;
 }
 
+const ONE_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** A link names one day (`?day=`, Savings to that day's expenses): the list opens on it, day by day, like a drill-down place opens the levels. */
+const linkedDay = (): boolean => typeof window !== 'undefined' && ONE_DAY.test(new URLSearchParams(window.location.search).get('day') ?? '');
+
 /**
  * The days of a cash list, the last 30 to start with, remembered by name (issue #1509). A link may name one day (`?day=`); days chosen
  * afterwards take its place in the address too, so they stand when the person comes back from a record or a form. Issue #1614: a person
- * who saved their own order of levels and never chose the view opens on the levels, so on every day.
+ * who saved their own order of levels and never chose the view opens on the levels, so on every day; a link that names a day never
+ * does, and Still owing (`owing`) keeps its own rule, as in CashRecords.
  */
-export function useCashDays(list: CashList): ReportDays {
+export function useCashDays(list: CashList, owing = false): ReportDays {
   const user = listUser(useStaff().me);
-  const [wide] = useState(() => opensWide(user, list, hasOwnOrder(user, list)));
+  const [wide] = useState(() => !linkedDay() && opensWide(user, list, !owing && hasOwnOrder(user, list)));
   const kept = useAddressReportDays(list, 'Last 30 days', wide);
-  const [day, setDay] = useAddressValue('day', '', (d) => d || null, (raw) => (/^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : undefined), false);
+  const [day, setDay] = useAddressValue('day', '', (d) => d || null, (raw) => (ONE_DAY.test(raw) ? raw : undefined), false);
   return {
     ...kept,
     ...(day ? { from: day, to: day, name: undefined } : {}),
@@ -108,7 +114,8 @@ export function CashRecords<T extends RecordLike>(props: CashRecordsProps<T>) {
   const branchId = props.scope?.length === 1 ? props.scope[0]! : null;
   const known = props.known ?? cashLevelsFor(list, me.is_owner === true, levels);
   // Issue #1614: a saved order opens the levels; Still owing (`owing`) keeps its own rule, Largest first unless the levels were chosen (ADR-237).
-  const [opening] = useState<'days' | 'levels'>(() => (currentDrill().size > 0 || opensOnLevels(user, list, !owing && hasOwnOrder(user, list)) ? 'levels' : 'days'));
+  // A link that names a day opens on that day, day by day, whatever was saved or chosen.
+  const [opening] = useState<'days' | 'levels'>(() => (currentDrill().size > 0 || (!linkedDay() && opensOnLevels(user, list, !owing && hasOwnOrder(user, list))) ? 'levels' : 'days'));
   const [by, setBy] = useAddressText<'days' | 'levels'>('by', opening, (raw) => raw === 'days' || raw === 'levels', true, false, 'days');
   const [on, openDay, closeDay] = useAddressRecord('on');
   const [id, openRecord, closeRecord] = useAddressRecord('record');

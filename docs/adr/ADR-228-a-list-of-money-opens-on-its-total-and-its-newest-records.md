@@ -65,6 +65,8 @@ standing order is that his reports open in his order.
 3. **Day by day is a choice that is kept.** Choosing Day by day stores it (`<list>.by` = `days`, where it used to forget the choice), so a
    person who chose it keeps it, whatever order of levels they saved. Choosing the levels is kept as before, with its days. On a cash
    list, Day by day from that every-day start goes back to the last 30 days, since a cash list is not paged and would sum all of history.
+   A link that names one day (`?day=`, Savings to that day's expenses) opens the cash list on that day, day by day, whatever order or view
+   was saved, as a link that names a drill-down place opens the levels.
 4. **Nobody else changes.** A person with no saved order and no choice opens as decisions 1 and 5 and ADR-237 say. The usual order of All
    sales stays the #1060 chain: shop, year, month, salesperson, day, category, item.
 5. The figures, the server's sums, the saved copy for offline (ADR-116) and the boot path are as they were.
