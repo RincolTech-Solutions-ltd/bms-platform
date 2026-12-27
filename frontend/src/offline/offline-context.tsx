@@ -1,15 +1,16 @@
 import { QueryClientContext, type QueryClient } from '@tanstack/react-query';
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { api, type Me } from '../api/client';
-import { retail } from '../api/retail';
+import { LIST_PRICE_KEYS, retail } from '../api/retail';
 import { getAccessToken, refreshFailedOffline, refreshSession, signedInUser, subscribe as onToken } from '../auth/session';
-import { smallReadsFirst } from '../api/saved-items';
-import { REFRESH_EVERY_MS, refreshCatalogue, withNewItems, withQuantities, type CatalogueSource } from './catalogue';
+import { onListsChanged, smallReadsFirst, type ListChange } from '../api/saved-items';
+import { REFRESH_EVERY_MS, readPriceLists, refreshCatalogue, withNewItems, withQuantities, type CatalogueSource } from './catalogue';
 import { browserConnectivity, type Connectivity } from './connectivity';
 import { sayDone } from '../areas/staff/retail/toast';
 import { sentWords } from './entries';
 import { formMayHold, isMoneyOwed, waiting, type EntryKind, type NewRecord, type OutboxItem } from './outbox';
 import { figuresOf } from './item-figures';
+import { keepsPriceLists, listToRead, savedPriceOf, withKeptPrices, withListChange, type SavedPriceList } from './price-lists';
 import { followReads, nextStep, readAgain } from './read-order';
 import { accessOf, followConnectivity, forgetInMemory, keepReads, keptUnderOlderForm, rereadUnderNewRights, restore, usable, type ReadKeeper } from './read-cache';
 import { deviceStore, scopeOf, type Catalogue, type OfflineStore } from './store';
@@ -149,7 +150,7 @@ export function useOutbox(): SyncSnapshot {
 export function useCatalogue(sentOnly = false): Catalogue | null {
   const catalogue = useOffline()?.catalogue ?? null;
   const items = useOutbox().items;
-  return useMemo(() => withNewItems(catalogue, items, sentOnly), [catalogue, items, sentOnly]);
+  return useMemo(() => withKeptPrices(withNewItems(catalogue, items, sentOnly), items), [catalogue, items, sentOnly]);
 }
 
 /**
@@ -235,6 +236,21 @@ export function browserServices(): OfflineServices {
         return { ...data, serverTime: response.headers.get('Date') ?? undefined };
       },
       customers: () => retail.listCustomers(),
+      priceLists: async () => {
+        const all = await retail.listPriceLists();
+        const lists: SavedPriceList[] = [];
+        for (const l of all.filter((x) => x.active !== false && x.id)) {
+          const prices: SavedPriceList['prices'] = [];
+          let cursor: string | undefined;
+          do {
+            const page = await retail.listPriceListItems(l.id ?? '', { cursor, limit: 200 });
+            prices.push(...(page.items ?? []).map(savedPriceOf));
+            cursor = page.next_cursor || undefined;
+          } while (cursor);
+          lists.push({ id: l.id ?? '', name: l.name ?? '', strict: l.strict === true, prices });
+        }
+        return { lists, off: all.length > 0 && lists.length === 0 };
+      },
     },
     reportWaiting: async (items) => {
       const { error } = await api.POST('/api/v1/retail/offline-waiting', { body: { items } });
@@ -337,6 +353,36 @@ export function useOfflineSupport(me: Me | undefined, signedIn: boolean, service
   // while that read is on its way: a second call gets the same answer. A refresh never invalidates a query, so no read of the
   // items it serves can call it again.
   const reading = useRef<Promise<void> | null>(null);
+  // Issue #1613 (ADR-243): the price lists are read after the items are in use, on their own, so the items never wait for them and a read
+  // that fails leaves the lists of before. A price saved while they are on their way may not be in the answer, so it is put in it.
+  const listsReading = useRef<{ again: boolean; since: ListChange[] } | null>(null);
+  const readLists = useMemo(
+    () => async (): Promise<void> => {
+      const current = profile.current;
+      if (!svc || !scope || !current || !svc.connectivity.online()) return;
+      if (listsReading.current) {
+        listsReading.current.again = true;
+        return;
+      }
+      const mine = { again: false, since: [] as ListChange[] };
+      listsReading.current = mine;
+      try {
+        const read = await readPriceLists(svc.source, current);
+        // Another person may have signed in meanwhile: their copy is not this one's.
+        if (read && held.current && profile.current?.user_id === current.user_id) {
+          held.current = mine.since.reduce((c, change) => withListChange(c, change), { ...held.current, ...read });
+          setCatalogue(held.current);
+          await svc.store.putCatalogue(scope, held.current);
+        }
+      } catch {
+        // The lists of before stay; the next refresh tries again.
+      } finally {
+        listsReading.current = null;
+      }
+      if (mine.again) await readLists();
+    },
+    [svc, scope],
+  );
   const refresh = useMemo(
     () => () => {
       const current = profile.current;
@@ -350,21 +396,24 @@ export function useOfflineSupport(me: Me | undefined, signedIn: boolean, service
           const before = held.current;
           const heldTo = (step: number, copy: Catalogue) => Object.entries(copy.products).map(([branch, rows]) => ({ branch, ...(known?.copyCame(step, branch, rows) ?? { newer: [], again: false }) }));
           let step = nextStep();
-          let copy = await refreshCatalogue(svc.source, current, scope, svc.store, svc.now());
+          let copy = await refreshCatalogue(svc.source, current, scope, svc.store, svc.now(), held.current);
           let tries = 1;
           for (; tries < COPY_TRIES && heldTo(step, copy).some((b) => b.again); tries++) {
             const next = nextStep();
-            const newer = await refreshCatalogue(svc.source, current, scope, svc.store, svc.now()).catch(() => undefined);
+            const newer = await refreshCatalogue(svc.source, current, scope, svc.store, svc.now(), held.current).catch(() => undefined);
             if (!newer) break;
             [step, copy] = [next, newer];
           }
           const came = heldTo(step, copy);
           copy = came.reduce((c, b) => withQuantities(c, b.branch, b.newer), copy);
+          // Issue #1613: the lists as they are now, with what was saved while the copy was on its way.
+          if (held.current?.priceLists && keepsPriceLists(current)) copy = { ...copy, priceLists: held.current.priceLists, listsOff: held.current.listsOff };
           // What the phone has written may be another: the old copy with a row put in it meanwhile, or one read again.
           const write = tries > 1 || held.current !== before || came.some((b) => b.newer.length > 0);
           // In use before it is written, so a row that comes during the writing goes into this one.
           held.current = copy;
           setCatalogue(copy);
+          void readLists();
           if (write) await svc.store.putCatalogue(scope, copy);
           await svc.store.setLastPerson(svc.host, current.user_id ?? null);
         } catch {
@@ -377,7 +426,7 @@ export function useOfflineSupport(me: Me | undefined, signedIn: boolean, service
       reading.current = run;
       return run;
     },
-    [svc, scope, lookAtOthers, client],
+    [svc, scope, lookAtOthers, client, readLists],
   );
 
   // Issue #1603: what a save changed is put in the copy too, as soon as the server has said how many there are.
@@ -407,11 +456,25 @@ export function useOfflineSupport(me: Me | undefined, signedIn: boolean, service
         write();
       },
     });
+    // Issue #1613: a list price saved with an item or a delivery, from its form or from the phone, and every change made on Price lists, is
+    // in the copy at once, and what is on screen from the lists is read again.
+    const offPrices = onListsChanged((change) => {
+      listsReading.current?.since.push(change);
+      if (held.current) {
+        const read = listToRead(held.current, change);
+        held.current = withListChange(held.current, change);
+        setCatalogue(held.current);
+        write();
+        if (read) void readLists();
+      }
+      for (const key of LIST_PRICE_KEYS) void client?.invalidateQueries({ queryKey: [...key] });
+    });
     return () => {
       live = false;
       off?.();
+      offPrices();
     };
-  }, [svc, scope, client]);
+  }, [svc, scope, client, readLists]);
 
   useEffect(() => {
     if (!svc || !scope || !engine) return;

@@ -28,6 +28,7 @@ import com.rincoltech.bms.retail.catalogue.internal.PriceListApi.UpdatePriceList
 import com.rincoltech.bms.retail.catalogue.internal.PriceListRepository.ItemRow;
 import com.rincoltech.bms.retail.catalogue.internal.PriceListRepository.Range;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -123,11 +124,15 @@ class PriceListService {
         } catch (DuplicateKeyException e) {
             throw duplicate("duplicate_price_list", "A price list with this name exists (names ignore case).");
         }
+        auditCreated(id, name, Boolean.TRUE.equals(r.strict()));
+        return repo.list(id, today()).orElseThrow();
+    }
+
+    void auditCreated(UUID id, String name, boolean strict) {
         Map<String, Object> after = new LinkedHashMap<>();
         after.put("name", name);
-        after.put("strict", Boolean.TRUE.equals(r.strict()));
+        after.put("strict", strict);
         audit.record(AuditLog.Entry.created("retail.price_list.created", LIST, id, null, after));
-        return repo.list(id, today()).orElseThrow();
     }
 
     @Transactional
@@ -199,7 +204,8 @@ class PriceListService {
 
     /**
      * A new item of a list. An open ended item takes over from the current open ended one of the same product, unit
-     * and break: the old one is closed the day before. Anything else that overlaps in time is refused with 409
+     * and break: the old one is closed the day before, also when it began that same day or ends today, so a wrong price is
+     * put right the day it was set (ADR-243). Anything else that overlaps in time is refused with 409
      * {@code price_item_overlap}; the list row is locked first, so two concurrent edits of one list serialise.
      */
     @Transactional
@@ -216,17 +222,9 @@ class PriceListService {
             throw ApiException.validation(List.of(new FieldProblem(
                     "product_id", "currency_mismatch", "The product is priced in " + product.currency())));
         }
-        if (!r.unitId().equals(product.unitId())) {
-            boolean packOn = Boolean.TRUE.equals(settings.group("retail").get(RetailCatalogue.UNITS_CAPABILITY));
-            if (!packOn
-                    || !catalogue
-                            .pack(product.id(), r.unitId())
-                            // Issue #624: a pack only for buying is never sold, so a list does not price it.
-                            .map(k -> k.active() && k.sells())
-                            .orElse(false)) {
-                throw ApiException.validation(List.of(
-                        new FieldProblem("unit_id", "unknown_pack_unit", "This item is not sold in that unit.")));
-            }
+        if (!soldIn(product, r.unitId())) {
+            throw ApiException.validation(
+                    List.of(new FieldProblem("unit_id", "unknown_pack_unit", "This item is not sold in that unit.")));
         }
         BigDecimal minQty = r.minQty() == null ? BigDecimal.ZERO : r.minQty();
         LocalDate from = r.validFrom() == null ? today : r.validFrom();
@@ -246,47 +244,84 @@ class PriceListService {
             Range only = overlapping.getFirst();
             boolean replaces = r.validTo() == null
                     && overlapping.size() == 1
-                    && only.validTo() == null
-                    && only.validFrom().isBefore(from);
+                    && (only.validTo() == null || !only.validTo().isAfter(today))
+                    && !only.validFrom().isAfter(from);
             if (!replaces) {
                 throw duplicate(
                         "price_item_overlap",
                         "This list already has a price for the item, unit and quantity in those dates. End it first or choose other dates.");
             }
+            if (only.validTo() == null
+                    && only.validFrom().equals(from)
+                    && repo.item(only.id(), today).orElseThrow().item().priceMinor() == r.priceMinor()) {
+                // Sent again after an answer that never came: the price is there.
+                return shown(only.id());
+            }
             takeOver = only;
         }
+        return insert(listId, product.id(), r.unitId(), minQty, r.priceMinor(), from, r.validTo(), takeOver, null);
+    }
+
+    /** The item's own unit, or a pack it is sold in while packs are on. */
+    boolean soldIn(Product product, UUID unitId) {
+        if (unitId.equals(product.unitId())) {
+            return true;
+        }
+        return Boolean.TRUE.equals(settings.group("retail").get(RetailCatalogue.UNITS_CAPABILITY))
+                && catalogue
+                        .pack(product.id(), unitId)
+                        // Issue #624: a pack only for buying is never sold, so a list does not price it.
+                        .map(k -> k.active() && k.sells())
+                        .orElse(false);
+    }
+
+    /** Writes a checked price and its audit entry; {@code takeOver}, the one it replaces, ends the day before. */
+    Item insert(
+            UUID listId,
+            UUID productId,
+            UUID unitId,
+            BigDecimal minQty,
+            long priceMinor,
+            LocalDate from,
+            LocalDate to,
+            Range takeOver,
+            Instant decidedAt) {
         UUID id = UUID.randomUUID();
         if (takeOver != null) {
-            repo.closeItem(takeOver.id(), from.minusDays(1));
+            repo.closeItem(takeOver.id(), from.minusDays(1), decidedAt);
         }
         repo.insertItem(
                 id,
                 listId,
-                product.id(),
-                r.unitId(),
+                productId,
+                unitId,
                 minQty,
-                r.priceMinor(),
+                priceMinor,
                 from,
-                r.validTo(),
-                CurrentPrincipal.require().userId());
+                to,
+                CurrentPrincipal.require().userId(),
+                decidedAt);
         Map<String, Object> after = new LinkedHashMap<>();
         after.put("price_list_id", listId);
-        after.put("product_id", product.id());
-        after.put("unit_id", r.unitId());
+        after.put("product_id", productId);
+        after.put("unit_id", unitId);
         after.put("min_qty", minQty.setScale(3).toPlainString());
-        after.put("price_minor", r.priceMinor());
+        after.put("price_minor", priceMinor);
         after.put("valid_from", from.toString());
-        if (r.validTo() != null) {
-            after.put("valid_to", r.validTo().toString());
+        if (to != null) {
+            after.put("valid_to", to.toString());
         }
         if (takeOver != null) {
             after.put("replaced_item_id", takeOver.id());
         }
         audit.record(AuditLog.Entry.created("retail.price_list_item.created", ITEM, id, null, after));
-        return visible(repo.item(id, today).orElseThrow().item());
+        return shown(id);
     }
 
-    /** Ends an open item: it applies up to and including {@code valid_to}, never earlier than today or its first day. */
+    /**
+     * Ends an open item: it applies up to and including {@code valid_to}, never earlier than today. One that starts today or
+     * later may end the day before its first, which stops it at once (ADR-243).
+     */
     @Transactional
     Item endItem(UUID listId, UUID itemId, EndItemRequest r) {
         requireCapability();
@@ -299,15 +334,27 @@ class PriceListService {
         if (item.validTo() != null) {
             throw ApiException.rule("price_item_closed", "This price has an end date already.");
         }
-        if (r.validTo().isBefore(today) || r.validTo().isBefore(item.validFrom())) {
+        boolean never = !item.validFrom().isBefore(today)
+                && r.validTo().equals(item.validFrom().minusDays(1));
+        if (!never && (r.validTo().isBefore(today) || r.validTo().isBefore(item.validFrom()))) {
             throw ApiException.validation(List.of(new FieldProblem(
                     "valid_to", "invalid", "The last day cannot be before today or before the first day.")));
         }
-        repo.closeItem(itemId, r.validTo());
+        close(itemId, r.validTo(), null);
+        return shown(itemId);
+    }
+
+    /** An item as this caller may read it. */
+    Item shown(UUID itemId) {
+        return visible(repo.item(itemId, today()).orElseThrow().item());
+    }
+
+    /** Ends an item after {@code lastDay}, with its audit entry; {@code decidedAt} as {@link #insert}. */
+    void close(UUID itemId, LocalDate lastDay, Instant decidedAt) {
+        repo.closeItem(itemId, lastDay, decidedAt);
         Map<String, Object> now = new LinkedHashMap<>();
-        now.put("valid_to", r.validTo().toString());
+        now.put("valid_to", lastDay.toString());
         audit.record(new AuditLog.Entry("retail.price_list_item.ended", ITEM, itemId, null, Map.of(), now));
-        return visible(repo.item(itemId, today).orElseThrow().item());
     }
 
     /** The cost flag leaves this service only for a caller who may read cost (ADR-020 decision 10). */

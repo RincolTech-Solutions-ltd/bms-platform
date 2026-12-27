@@ -18,4 +18,6 @@ The customer you choose on the sale sets the prices: its own price list, or the 
 
 > When the list has no price for a unit, the item says so in words, and the normal price is used. To see or change the price of an item, tap its amount.
 
-**Price not known** means the prices could not be read, often because the connection dropped. Tap **Check the prices again**. **No price in the list** means this list only sells what it has a price for: choose another unit or another list, or ask the owner to add the price. If the list you chose was switched off, the sale says so: tap **Use the normal prices**. A sale with an item or a customer you added on this phone, not sent yet, is kept on the phone at the prices shown, not at a price list. With no internet a sale uses the normal prices too, and says so.
+**Price not known** means the prices could not be read, often because the connection dropped. Tap **Check the prices again**. **No price in the list** means this list only sells what it has a price for: choose another unit or another list, or ask the owner to add the price. If the list you chose was switched off, the sale says so: tap **Use the normal prices**. A sale with an item or a customer you added on this phone, not sent yet, is kept on the phone at the prices shown.
+
+With no internet the sale uses the list prices saved on this phone. A phone without them uses the normal prices, and says so. A customer's own list is used only with internet: without it, choose the list above the items if you see it there.

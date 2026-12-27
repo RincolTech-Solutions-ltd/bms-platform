@@ -592,7 +592,7 @@ export function createMockRetail(): RetailApi {
   };
 
   // Price lists, items and customer groups (ADR-033, issue #195); they answer 404 while the capability is off.
-  const { resolveFor, listChosen, ...pricingApi } = createPricingMock({
+  const { resolveFor, listChosen, wholesaleList, setWholesale, ...pricingApi } = createPricingMock({
     on: () => caps.value['price_lists'] === true,
     today, nextId, delay, run, refuse,
     customer: (id) => customers.find((c) => c.id === id),
@@ -1607,6 +1607,7 @@ export function createMockRetail(): RetailApi {
       run(() => once(`purchase|${key}`, body, (): Purchase => {
       let total = 0;
       const before: Record<string, { cost: number; sell: number }> = {};
+      const list = body.lines.some((l) => l.wholesale_prices?.length) ? wholesaleList(body.wholesale_list_id) : undefined;
       const lines = body.lines.map((l, n) => {
         const p = find(l.product_id);
         before[p.id] ??= { cost: p.costMinor, sell: p.sellMinor };
@@ -1639,7 +1640,9 @@ export function createMockRetail(): RetailApi {
       if (body.payment_method === 'credit' && body.supplier_id) {
         purchasingApi.recordCreditRestock({ id: made.id ?? '', purchase_no: made.purchase_no ?? '', supplier_id: body.supplier_id, date: made.purchased_on ?? today(), total_minor: total });
       }
-      return made;
+      if (!list) return made;
+      const each = body.lines.flatMap((l) => (l.wholesale_prices?.length ? [setWholesale(list, l.product_id, l.wholesale_prices)] : []));
+      return { ...made, wholesale: { price_list_id: list.id, price_list: list.name, prices: each.flatMap((x) => x.prices ?? []) } };
       })),
 
     correctStock: (body, key) =>
@@ -1864,6 +1867,8 @@ export function createMockRetail(): RetailApi {
     quickAdd: (body, key) =>
       run(() => once(`quick-add|${key}`, body, () => {
         const branchId = body.branch_id ?? BRANCH_A;
+        // Issue #1613 (ADR-243): the list first, so a list that cannot be told is refused before the item is made.
+        const list = !body.product_id && body.wholesale_prices?.length ? wholesaleList(body.wholesale_list_id) : undefined;
         let p: MockProduct;
         let categoryMade = false;
         let unitMade = false;
@@ -1922,6 +1927,7 @@ export function createMockRetail(): RetailApi {
           product_id: p.id, code: p.code, description: p.description, unit: p.unit, item_made: !body.product_id, category_made: categoryMade, unit_made: unitMade,
           ...(added !== null ? { branch_id: branchId, qty: plainQty(fromMilli(added)), total_qty: plainQty(fromMilli(bal(branchId, p.id))), ...(added > 0 && !paid ? { movement_id: nextId('9') } : {}) } : {}),
           ...(paid ?? {}),
+          ...(list && body.wholesale_prices ? { wholesale: setWholesale(list, p.id, body.wholesale_prices) } : {}),
         };
       })),
 

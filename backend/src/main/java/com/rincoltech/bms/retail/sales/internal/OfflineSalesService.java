@@ -353,9 +353,9 @@ class OfflineSalesService {
         // Refusing nothing (review of #1056): a refusal thrown through the catalogue would mark the report's
         // transaction
         // rollback-only. An unknown id stays as sent, so the hash cannot match the recorded sale.
-        // Issue #1055 (ADR-153): a customer added on the phone offline is resolved as the sale route resolves it.
+        // Issue #1055 (ADR-153): a customer added on the phone offline (and its first price list) is resolved as the
+        // sale route resolves it.
         SalesApi.SaleRequest resolved = SalesService.withRefs(r, catalogue.newItemRefs(SalesService.productIds(r)));
-        return SalesService.requestHash(SalesService.withCustomerId(
-                resolved, refs.resolved(NewRecordRefs.Kind.CUSTOMER, resolved.customerId())));
+        return SalesService.requestHash(SalesService.withNewRecords(resolved, refs));
     }
 }

@@ -3,6 +3,7 @@ package com.rincoltech.bms.retail.stock.internal;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue.NewPack;
+import com.rincoltech.bms.retail.catalogue.WholesalePrices;
 import com.rincoltech.bms.retail.stock.OfflineEntry;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
@@ -360,6 +361,18 @@ final class StockApi {
                                     + " Ignored with product_id")
             UUID clientRef,
 
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = WholesalePrices.LIST_DOC)
+            UUID wholesaleListId,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = WholesalePrices.REF_DOC)
+            UUID wholesaleListRef,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Size(max = 11)
+            @Valid
+            @Schema(description = WholesalePrices.PRICES_DOC + ". Ignored with product_id")
+            List<WholesalePrices.@NotNull @Valid Price> wholesalePrices,
+
             // Left out of the key's hash when absent, so a key stored before ADR-153 still replays.
             @JsonInclude(JsonInclude.Include.NON_NULL)
             @Valid
@@ -392,6 +405,9 @@ final class StockApi {
                             supplierId,
                             shops,
                             clientRef,
+                            wholesaleListId,
+                            wholesaleListRef,
+                            wholesalePrices,
                             null);
         }
     }
@@ -464,7 +480,32 @@ final class StockApi {
                     description =
                             "Issue #1161: present only for a split across shops, each shop that received stock; branch_id"
                                     + " and total_qty are then absent and qty is the total of the shops")
-            List<ShopAdded> shops) {}
+            List<ShopAdded> shops,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Schema(description = "Issue #1613 (ADR-243): the wholesale prices saved with the item, and their list")
+            WholesalePrices.Saved wholesale) {
+
+        QuickAdd withWholesale(WholesalePrices.Saved saved) {
+            return new QuickAdd(
+                    productId,
+                    code,
+                    description,
+                    unit,
+                    itemMade,
+                    categoryMade,
+                    unitMade,
+                    branchId,
+                    qty,
+                    totalQty,
+                    movementId,
+                    paidFrom,
+                    purchaseNo,
+                    paidMinor,
+                    shops,
+                    saved);
+        }
+    }
 
     @Schema(
             name = "RetailStockCorrectionRequest",

@@ -671,7 +671,8 @@ class FamilyService {
                             item.priceMinor(),
                             item.validFrom(),
                             item.validTo(),
-                            by);
+                            by,
+                            null);
                     Map<String, Object> after = new LinkedHashMap<>();
                     after.put("price_list_id", item.priceListId());
                     after.put("product_id", id);

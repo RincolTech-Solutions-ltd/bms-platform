@@ -16,4 +16,6 @@ When goods arrive from a supplier, record them on Buy stock. The stock goes up a
 3. Last, pick the **Supplier** you bought from, or add a new one with **+ Add a supplier**. Every purchase needs one. Then tap **Save the purchase**, which shows the total.
    ![Pick the supplier, then save](buy-stock-3.webp)
 
+Do you sell wholesale too? Tap **Wholesale prices** on the item. It shows the prices you have now. Change the ones you want, such as **Wholesale price for one roll**, or empty a box to take that price off. A box left empty sells at the retail price of that piece or package, which can be dearer for a whole roll than the same metres at wholesale; the form then shows both amounts. If the price list is one that needs a price for every item, what has no price cannot be sold at it. They are saved with the purchase. If the row asks you to choose a price list, choose where the prices go. Only someone who may change price lists sees this row.
+
 > Bought on credit? Pay the supplier later from Money, **What I owe suppliers**.

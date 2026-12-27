@@ -1222,7 +1222,8 @@ button.ps-line[aria-expanded='true'] .list-row-chevron > svg {
     margin-bottom: 0;
   }
 
-  .form-flow .stack + .stack {
+  .form-flow .stack + .stack,
+  .form-flow .stack > .ui-card {
     margin-top: var(--space-4);
   }
 

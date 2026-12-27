@@ -30,7 +30,7 @@ export const normalName = (active: readonly PriceList[]): string => (active.some
 export const listRefused = (error: unknown): boolean =>
   error instanceof RetailError && Array.isArray(error.problem?.errors) && error.problem.errors.some((e: { field?: string }) => e.field === 'price_list_id');
 
-export function PriceListChoice({ value, onChange, customer, answer, refused = false }: {
+export function PriceListChoice({ value, onChange, customer, answer, refused = false, saved }: {
   /** The list the seller chose, if any. */
   value: string | undefined;
   onChange: (listId: string | undefined) => void;
@@ -39,13 +39,18 @@ export function PriceListChoice({ value, onChange, customer, answer, refused = f
   answer: PriceResolution | undefined;
   /** The server refused the chosen list (listRefused). */
   refused?: boolean;
+  /** Issue #1613: the lists on the phone, for a sale kept there; the server is then not asked. */
+  saved?: readonly { id: string; name: string }[];
 }) {
-  const lists = useQuery({ queryKey: ['retail', 'price-lists'], queryFn: () => retail.listPriceLists() });
+  const lists = useQuery({ queryKey: ['retail', 'price-lists'], queryFn: () => retail.listPriceLists(), enabled: saved === undefined });
   const groups = useQuery({ queryKey: ['retail', 'customer-groups'], queryFn: () => retail.listCustomerGroups(), enabled: customer?.customer_group_id !== undefined });
-  if (lists.isError) return <EmptyChoice id="price-list" label="Prices for this sale" load={lists} text="No price lists yet." />;
-  const active = (lists.data ?? []).filter((l) => l.active && !(refused && l.id === value));
+  if (lists.isError && !saved) return <EmptyChoice id="price-list" label="Prices for this sale" load={lists} text="No price lists yet." />;
+  const active: PriceList[] = saved ? saved.map((l) => ({ ...l, active: true })) : (lists.data ?? []).filter((l) => l.active && !(refused && l.id === value));
+  // Issue #1613 (ADR-243): with no price that counts today in any list there is nothing to choose, so a retail shop sees nothing here. A
+  // server from before says no figure, and the lists show as they did.
+  if (value === undefined && !saved && active.every((l) => l.prices_today === 0)) return null;
   // A sale kept from before may hold a list switched off since: the server refuses it, so the way out is said here.
-  const off = value !== undefined && lists.data !== undefined && !active.some((l) => l.id === value);
+  const off = value !== undefined && lists.data !== undefined && !saved && !active.some((l) => l.id === value);
   if (active.length === 0 && !off) return null;
   const said: Own | null = customer && answer?.price_list_id && answer.origin !== 'request' ? { id: answer.price_list_id, from: answer.origin === 'customer' ? 'customer' : 'group' } : null;
   const own = ownListOf(customer, groups.data, active) ?? said;

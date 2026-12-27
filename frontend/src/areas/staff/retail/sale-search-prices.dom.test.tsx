@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { retail, type Customer, type PriceList, type PriceResolution, type Product, type ResolveRequest } from '../../../api/retail';
 import { createMockRetail, mockMe } from '../../../api/retail-mock';
 import { OfflineProvider } from '../../../offline/offline-context';
+import type { SavedPriceList } from '../../../offline/price-lists';
 import { testOffline } from '../../../offline/test-kit';
 import { PICKER_LABEL } from '../../../test-utils/item-picker';
 import { StaffContext } from '../context';
@@ -27,6 +28,7 @@ const item = (id: string, description: string, sell_minor: number, more: object 
 const CABLE = item('p1', 'Test cable', 1_000, { packs: [{ unit_id: 'u', unit: 'roll', factor: '100.000', active: true, sell_minor: 90_000 }] });
 const TAPE = item('p2', 'Test tape', 500);
 const WHOLESALE = { id: 'w', name: 'Wholesale', active: true } as PriceList;
+const PLAIN = { id: 'b', name: 'Test Buyer 02' } as Customer;
 const BUYER = { id: 'a', name: 'Test Buyer 01', price_list_id: 'w' } as Customer;
 
 /** Wholesale has a price for the cable only: 800 a metre. */
@@ -52,10 +54,10 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function sell(kept: Partial<Draft> & { sent?: object } = {}, { online = true, pictures = false, items = [CABLE, TAPE] } = {}) {
+function sell(kept: Partial<Draft> & { sent?: object } = {}, { online = true, pictures = false, items = [CABLE, TAPE], lists }: { items?: Product[]; online?: boolean; pictures?: boolean; lists?: SavedPriceList[] } = {}) {
   const draft: Draft = { branchId: BRANCH, method: 'cash', customerId: '', newBuyerName: '', newBuyerContact: '', dueDate: '', lines: [], ...kept };
   saveDraft(sessionStorage, `sale:${me.user_id}:${BRANCH}`, { key: 'k1', draft });
-  const offline = testOffline(me, { online, catalogue: { pricesAsOf: new Date().toISOString(), products: { [BRANCH]: items }, customers: [] } });
+  const offline = testOffline(me, { online, catalogue: { pricesAsOf: new Date().toISOString(), products: { [BRANCH]: items }, customers: [BUYER, PLAIN], ...(lists ? { priceLists: lists } : {}) } });
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <StaffContext.Provider value={{ me, branch: BRANCH }}>
@@ -138,7 +140,24 @@ describe('the item search on Sell', () => {
     await says('Test tape', 'UGX 500 each (normal price)');
   });
 
-  it('offline shows the normal price, which is the one the kept sale takes, and says so', async () => {
+  it('offline shows the price of the list from the copy on the phone, which is the one the kept sale takes', async () => {
+    const lists = [{ id: 'w', name: 'Wholesale', strict: false, prices: [{ product_id: 'p1', unit_id: '', min_qty: '0', price_minor: 750 }] }];
+    sell({ priceListId: 'w' }, { online: false, lists });
+    expect(screen.queryByTestId('offline-normal-prices')).toBeNull();
+    openSearch();
+    expect(await says('Test cable', 'UGX 750')).not.toContain('normal price');
+    await says('Test tape', 'UGX 500 each (normal price)');
+    fireEvent.click(await option('Test cable'));
+    await waitFor(() => expect(document.querySelector('.line-card')?.textContent).toContain('UGX 750'));
+    expect(document.querySelector('.line-card')?.textContent).not.toContain('UGX 1,000');
+    cleanup();
+    sell({ priceListId: 'w' }, { online: false, lists: [{ ...lists[0], strict: true } as SavedPriceList] });
+    openSearch();
+    expect(await says('Test tape', 'No price in the list')).not.toContain('UGX');
+    expect(retail.resolvePrices).not.toHaveBeenCalled();
+  });
+
+  it('offline without the list on the phone shows the normal price, which is the one the kept sale takes, and says so', async () => {
     sell({ priceListId: 'w' }, { online: false });
     expect(screen.getByTestId('offline-normal-prices').textContent).toBe('With no internet this sale uses the normal prices, not a price list.');
     openSearch();
@@ -148,6 +167,13 @@ describe('the item search on Sell', () => {
     expect(retail.resolvePrices).not.toHaveBeenCalled();
     cleanup();
     sell({}, { online: false });
+    expect(screen.queryByTestId('offline-normal-prices')).toBeNull();
+    cleanup();
+    // A customer with a list of its own: the phone does not apply it, so the sale says so. One without a list has nothing to say.
+    sell({ customerId: 'a' }, { online: false });
+    expect(screen.getByTestId('offline-normal-prices')).toBeTruthy();
+    cleanup();
+    sell({ customerId: 'b' }, { online: false });
     expect(screen.queryByTestId('offline-normal-prices')).toBeNull();
   });
 
@@ -183,6 +209,12 @@ describe('the pictures on Sell', () => {
   it('show the price of the list too', async () => {
     sell({ priceListId: 'w' }, { pictures: true });
     expect(await screen.findByRole('button', { name: 'Test cable, UGX 800' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Test tape, UGX 500 (normal price)' })).toBeTruthy();
+  });
+
+  it('show it offline as well, from the copy on the phone', async () => {
+    sell({ priceListId: 'w' }, { pictures: true, online: false, lists: [{ id: 'w', name: 'Wholesale', strict: false, prices: [{ product_id: 'p1', unit_id: '', min_qty: '0', price_minor: 750 }] }] });
+    expect(await screen.findByRole('button', { name: 'Test cable, UGX 750' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Test tape, UGX 500 (normal price)' })).toBeTruthy();
   });
 

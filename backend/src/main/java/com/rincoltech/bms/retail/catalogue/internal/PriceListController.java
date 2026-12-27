@@ -43,9 +43,11 @@ import org.springframework.web.bind.annotation.RestController;
 class PriceListController {
 
     private final PriceListService service;
+    private final WholesalePriceService wholesale;
 
-    PriceListController(PriceListService service) {
+    PriceListController(PriceListService service, WholesalePriceService wholesale) {
         this.service = service;
+        this.wholesale = wholesale;
     }
 
     @GetMapping("/price-lists")
@@ -63,6 +65,18 @@ class PriceListController {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .eTag(String.valueOf(created.version()))
                 .body(created);
+    }
+
+    @PutMapping("/price-lists/wholesale")
+    @RequiresPermission("retail.pricelist.manage")
+    @Operation(
+            summary =
+                    "Open the list Wholesale, which every business has from the start: made here when the business has no"
+                            + " list at all; one that has lists gets nothing new, and 422 when it must choose (issue #1613, ADR-243)",
+            operationId = "openRetailWholesaleList")
+    ResponseEntity<PriceList> openWholesale() {
+        PriceList l = wholesale.openDefault();
+        return ResponseEntity.ok().eTag(String.valueOf(l.version())).body(l);
     }
 
     @GetMapping("/price-lists/{price_list_id}")

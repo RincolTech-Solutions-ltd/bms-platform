@@ -1,3 +1,5 @@
+import type { WholesaleSaved } from '../api/retail';
+import { formatMinor } from '../components/money';
 import { provisionalNumber, type EntryKind, type OutboxEntry, type OutboxItem } from './outbox';
 
 // The other daily forms kept on the phone while offline (issue #812, ADR-067 decision 13): what route each goes to, its name
@@ -227,8 +229,20 @@ export function keptWords(item: OutboxItem): string {
   return `${item.entry?.words ?? 'Entry'} saved on this phone. It is sent when the phone is back online.`;
 }
 
+type WholesaleSavedPrice = NonNullable<WholesaleSaved['prices']>[number];
+
+/** A wholesale price typed with no network that was not saved, since the price was changed after that (issue #1613, ADR-243). */
+export function newerWords(p: WholesaleSavedPrice): string {
+  const unit = (p.unit ?? 'item').toLowerCase();
+  return p.price_minor === undefined
+    ? `${p.description}: no wholesale price for one ${unit}. It was taken off after you typed yours.`
+    : `${p.description}: the wholesale price for one ${unit} stays ${formatMinor(p.price_minor, 'UGX')}. It was changed after you typed yours.`;
+}
+
 /** The toast when an entry kept on the phone has reached the server. */
 export function sentWords(item: OutboxItem): string {
   const name = item.entry ? ENTRY_NAMES[item.entry.kind] : 'Entry';
-  return item.recorded?.waiting ? `${name} sent. It waits for an administrator to approve it.` : `${name} sent`;
+  if (item.recorded?.waiting) return `${name} sent. It waits for an administrator to approve it.`;
+  const newer = item.recorded?.newer ?? [];
+  return newer.length > 0 ? `${name} sent. ${newer.map(newerWords).join(' ')}` : `${name} sent`;
 }

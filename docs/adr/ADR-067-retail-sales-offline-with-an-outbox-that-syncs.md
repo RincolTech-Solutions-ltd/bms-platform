@@ -75,6 +75,8 @@ left, the branch, the period, the person's roles.
    `customer_id` or `buyer_name`.
    Price lists are not cached: a seller may not read them (`retail.pricelist.manage`), so an offline sale is priced at the
    retail price or the pack price on the device, or a price typed under the rules of decision 11.
+   *Amended by ADR-243 (issue #1613):* whoever may read and set the lists has them on the phone, read after the items, and may choose one
+   offline; the sale names it and a price the list had is not a typed one. For anyone else nothing changes.
 3. **The outbox.** A sale saved offline, or sent online (written at save, decision 14), is added to the outbox store (never written over: a second
    add under the same client sale id leaves the first as it is) with its whole request, a
    `client_sale_id` (a UUID made when the draft starts), an `Idempotency-Key`, `occurred_at` (the device time of Save),

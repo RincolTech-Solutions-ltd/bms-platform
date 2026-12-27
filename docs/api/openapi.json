@@ -22132,6 +22132,11 @@
           "name" : {
             "type" : "string"
           },
+          "prices_today" : {
+            "description" : "Prices that apply today, those still to start left out (issue #1613)",
+            "format" : "int32",
+            "type" : "integer"
+          },
           "strict" : {
             "type" : "boolean"
           },
@@ -22180,7 +22185,7 @@
             "type" : "string"
           },
           "status" : {
-            "description" : "scheduled (starts later), current, or ended",
+            "description" : "scheduled (starts later), current, or ended. An ended item whose valid_to is before its valid_from was changed or taken off by its first day (ADR-243)",
             "type" : "string"
           },
           "unit" : {
@@ -22201,7 +22206,7 @@
         }
       },
       "RetailPriceListItemEnd" : {
-        "description" : "Ends an open item: it applies up to and including valid_to",
+        "description" : "Ends an open item: it applies up to and including valid_to. For one that starts today or later, the day before valid_from stops it at once (ADR-243)",
         "properties" : {
           "valid_to" : {
             "format" : "date",
@@ -23193,6 +23198,9 @@
             "description" : "The business date of the void, the day the cash book gives the cash back",
             "format" : "date",
             "type" : "string"
+          },
+          "wholesale" : {
+            "$ref" : "#/components/schemas/RetailWholesaleSaved"
           }
         }
       },
@@ -23332,6 +23340,15 @@
           "use_from_now_on" : {
             "description" : "With pack_size: also make it the pack's usual size from now on (needs retail.catalogue.manage). Selling always uses the usual size",
             "type" : "boolean"
+          },
+          "wholesale_prices" : {
+            "description" : "Issue #1613 (ADR-243): prices of the item in the wholesale list, one per unit, from any quantity and from now on (price_lists capability, retail.pricelist.manage); saved with the rest or not at all. Send only the prices to change",
+            "items" : {
+              "$ref" : "#/components/schemas/RetailWholesalePrice"
+            },
+            "maxItems" : 11,
+            "minItems" : 0,
+            "type" : "array"
           }
         },
         "required" : [ "cost_minor", "product_id", "qty_by_branch" ]
@@ -23695,6 +23712,16 @@
             "description" : "Required for a credit purchase",
             "format" : "uuid",
             "type" : "string"
+          },
+          "wholesale_list_id" : {
+            "description" : "Issue #1613 (ADR-243): the price list wholesale_prices go in, one that is switched on. Left out: the list named Wholesale, made when the business has no list at all; else its only list that is switched on; else 422, so the person chooses",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "wholesale_list_ref" : {
+            "description" : "Issue #1613 (ADR-243): without wholesale_list_id, the temporary id a phone gave the list Wholesale it showed (no list of another name is used), so a sale it priced from that list names the same list once both are sent",
+            "format" : "uuid",
+            "type" : "string"
           }
         },
         "required" : [ "lines", "payment_method" ]
@@ -23923,6 +23950,9 @@
           "unit_made" : {
             "description" : "True when this add made the Piece unit",
             "type" : "boolean"
+          },
+          "wholesale" : {
+            "$ref" : "#/components/schemas/RetailWholesaleSaved"
           }
         }
       },
@@ -24064,6 +24094,25 @@
             "description" : "Left out: the shop's piece unit (Piece or pc), made when the business has none",
             "format" : "uuid",
             "type" : "string"
+          },
+          "wholesale_list_id" : {
+            "description" : "Issue #1613 (ADR-243): the price list wholesale_prices go in, one that is switched on. Left out: the list named Wholesale, made when the business has no list at all; else its only list that is switched on; else 422, so the person chooses",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "wholesale_list_ref" : {
+            "description" : "Issue #1613 (ADR-243): without wholesale_list_id, the temporary id a phone gave the list Wholesale it showed (no list of another name is used), so a sale it priced from that list names the same list once both are sent",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "wholesale_prices" : {
+            "description" : "Issue #1613 (ADR-243): prices of the item in the wholesale list, one per unit, from any quantity and from now on (price_lists capability, retail.pricelist.manage); saved with the rest or not at all. Send only the prices to change. Ignored with product_id",
+            "items" : {
+              "$ref" : "#/components/schemas/RetailWholesalePrice"
+            },
+            "maxItems" : 11,
+            "minItems" : 0,
+            "type" : "array"
           }
         }
       },
@@ -30454,6 +30503,81 @@
             "description" : "Needed while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Voided' is kept (ADR-148)",
             "maxLength" : 300,
             "minLength" : 0,
+            "type" : "string"
+          }
+        }
+      },
+      "RetailWholesalePrice" : {
+        "description" : "Issue #1613: a wholesale price of one unit, or clear to take it off",
+        "properties" : {
+          "clear" : {
+            "description" : "True takes the unit's price off the list; sent without price_minor",
+            "type" : "boolean"
+          },
+          "price_minor" : {
+            "description" : "For one of the unit, in minor units; required unless clear is true",
+            "format" : "int64",
+            "maximum" : 10000000000000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "unit_id" : {
+            "description" : "The item's own unit when left out, or one of the packs it is sold in",
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }
+      },
+      "RetailWholesaleSaved" : {
+        "description" : "Issue #1613: the price list the prices went in, and each as it is now",
+        "properties" : {
+          "price_list" : {
+            "type" : "string"
+          },
+          "price_list_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "prices" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RetailWholesaleSavedPrice"
+            },
+            "type" : "array"
+          }
+        }
+      },
+      "RetailWholesaleSavedPrice" : {
+        "properties" : {
+          "below_cost" : {
+            "description" : "As on the price list; present only with retail.profit.read",
+            "type" : "boolean"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "lowest_price_minor" : {
+            "description" : "As on the price list: the lowest price allowed, when below_cost and a minimum profit applies",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "newer_kept" : {
+            "description" : "True when the price sent was not saved: it was kept on a phone with no network and the price was set or taken off after that. What is given is the price as it stays",
+            "type" : "boolean"
+          },
+          "price_minor" : {
+            "description" : "Absent when the price was taken off",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "product_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "unit" : {
+            "type" : "string"
+          },
+          "unit_id" : {
+            "format" : "uuid",
             "type" : "string"
           }
         }
@@ -51503,6 +51627,25 @@
           }
         },
         "summary" : "Create a price list (issue #195)",
+        "tags" : [ "retail-price-lists" ]
+      }
+    },
+    "/api/v1/retail/price-lists/wholesale" : {
+      "put" : {
+        "operationId" : "openRetailWholesaleList",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetailPriceList"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Open the list Wholesale, which every business has from the start: made here when the business has no list at all; one that has lists gets nothing new, and 422 when it must choose (issue #1613, ADR-243)",
         "tags" : [ "retail-price-lists" ]
       }
     },

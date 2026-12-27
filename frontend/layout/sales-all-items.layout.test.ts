@@ -24,6 +24,8 @@ const ROWS = '[aria-label="All items"] .list-row';
 
 async function open(width: number, height: number): Promise<Page> {
   const page = await browser.newPage({ viewport: { width, height }, hasTouch: true, isMobile: true });
+  // A Sunday, the last day of a week: on a Monday the page rightly says "Sold today" (issue #1627).
+  await page.clock.setFixedTime(new Date('2026-12-27T09:00:00Z'));
   await openLayout(page, 'layout/sales-all-items.html', page.locator(ROWS).first());
   await settle(page.locator(ROWS).first());
   return page;
