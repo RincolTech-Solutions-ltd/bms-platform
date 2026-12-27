@@ -200,6 +200,14 @@ describe('what the cover says while the page loads (#1622)', () => {
     expect(says()).toBe('opening');
   });
 
+  it("so does the app's stylesheet, without which the app is not drawn", () => {
+    coverStays();
+    firstPaint();
+    const link = document.body.appendChild(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: '/assets/index-a1.css' }));
+    link.dispatchEvent(new Event('error'));
+    expect(says()).toBe('opening failed');
+  });
+
   it('the internet went meanwhile: it says so and goes on by itself, no more than once a minute', () => {
     coverStays();
     firstPaint();

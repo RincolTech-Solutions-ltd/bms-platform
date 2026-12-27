@@ -91,7 +91,7 @@ export interface OfflineFiles {
 /**
  * The page with the app's stylesheet under the cover of an update instead of in the head (issue #1622): a browser paints nothing before the
  * stylesheets of the head are there, so one with no service worker showed an empty page until this one had come. It paints what stands above a
- * stylesheet in the body, and still runs the app's script only after it.
+ * stylesheet in the body. WebKit does not hold the app's script back for it: src/app/once-styled.ts does.
  */
 export function styleBelowCover(html: string): string {
   const links = html.match(/[ \t]*<link rel="stylesheet"[^>]* href="\/assets\/[^>]*>\n?/g) ?? [];

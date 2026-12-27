@@ -48,6 +48,7 @@ if (worker) {
 }
 if (!readFileSync(new URL('index.html', dist), 'utf8').includes(`<meta name="bms-build" content="${files.build}" />`)) problems.push('index.html does not carry the build mark the worker checks');
 // The app's stylesheet stands below the cover of an update (issue #1622): in the head it would keep the cover from being drawn until it is here.
+if (!/href="\/update-cover\.css"[\s\S]*<script src="\/theme-init\.js"/.test(readFileSync(new URL('index.html', dist), 'utf8'))) problems.push("index.html has theme-init.js above update-cover.css, so WebKit draws no cover while the app's stylesheet is on its way (issue #1622)");
 if (!/<div id="update-cover"[\s\S]*<link rel="stylesheet"[^>]* href="\/assets\//.test(readFileSync(new URL('index.html', dist), 'utf8'))) problems.push("index.html has the app's stylesheet above the cover of an update");
 // What a browser with no service worker asks the server (issue #1425) names this build and is never answered from the phone.
 if (JSON.parse(readFileSync(new URL('app-build.json', dist), 'utf8')).build !== files.build) problems.push('app-build.json does not name the build of offline-files.json');

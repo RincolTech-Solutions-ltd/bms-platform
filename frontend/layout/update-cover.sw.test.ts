@@ -91,8 +91,8 @@ describe.each([
     await running(page, next);
     const since = shop.served.length;
     await figures(page);
-    // But for the font of the page itself: only in this test does its name change with every build.
-    const files = shop.served.slice(since).filter((path) => /^\/(assets|help)\//.test(path) && !/open-sans-latin-wght/.test(path));
+    // But for the font of the page itself, whose name changes with every build only in this test, and the browser's own check of the worker.
+    const files = shop.served.slice(since).filter((path) => /^\/(assets|help)\//.test(path) && !/open-sans-latin-wght|offline-worker-/.test(path));
     expect(files, 'files asked for between the reload and the figures').toEqual([]);
     await calm(page);
     // What no staff screen needs still comes, once the page is quiet.
@@ -133,6 +133,8 @@ describe.each([
     const paint = await page.waitForFunction(() => performance.getEntriesByName('first-contentful-paint')[0]?.startTime, undefined, { timeout: 8_000 });
     expect(await paint.jsonValue()).toBeLessThan(6_000);
     expect(await page.evaluate(() => [...document.styleSheets].some((sheet) => sheet.href?.includes('/assets/')))).toBe(false);
+    // Nor does the app draw itself bare meanwhile: WebKit runs its script before that stylesheet is here.
+    expect(await page.locator('#root').textContent()).toBe('');
     await said(page, 'Slow internet. Keep the app open, it goes on from here.');
     shop.slow = () => 0;
     await figures(page);

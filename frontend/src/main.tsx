@@ -15,6 +15,7 @@ import { keepEveningLink } from './auth/evening-link';
 import { onPersonLeft, refreshing } from './auth/session';
 import { figuresOf, followItemFigures } from './offline/item-figures';
 import { liftCover } from './app/update-cover';
+import { onceStyled } from './app/once-styled';
 import './app/theme.css';
 import './app/ui/index.css';
 
@@ -59,9 +60,6 @@ startAutoUpdate(refreshing);
 const quiet = () => router.state.status === 'idle' && queryClient.isFetching() === 0;
 startOfflineSaving(quiet);
 
-// Loaded again for a new version: the cover stays until this screen has its figures (#1519).
-liftCover(quiet);
-
 // Vite reports a screen file it could not preload (a deploy replaced it): the new app is loaded, or said to be needed (auto-update.tsx).
 window.addEventListener('vite:preloadError', screenFileGone);
 
@@ -71,12 +69,16 @@ keepEveningLink();
 const root = document.getElementById('root');
 if (!root) throw new Error('missing #root');
 
-createRoot(root).render(
-  <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
-      <AutoUpdateLayer />
-      <DoneToast />
-    </QueryClientProvider>
-  </StrictMode>,
-);
+onceStyled(() => {
+  // Loaded again for a new version: the cover stays until this screen has its figures (#1519).
+  liftCover(quiet);
+  createRoot(root).render(
+    <StrictMode>
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={router} />
+        <AutoUpdateLayer />
+        <DoneToast />
+      </QueryClientProvider>
+    </StrictMode>,
+  );
+});

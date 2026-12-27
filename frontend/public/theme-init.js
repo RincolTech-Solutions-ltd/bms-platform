@@ -119,10 +119,10 @@
     }, GIVE_UP_MS);
     window.addEventListener('online', network);
     window.addEventListener('offline', network);
-    // The app's own script did not come, or cannot run: without this the page stayed empty.
+    // The app's own script or stylesheet did not come, or it cannot run: without this the page stayed empty.
     window.addEventListener('error', function (event) {
       var from = event.target;
-      if (!starting() || !(from === window || (from && from.tagName === 'SCRIPT'))) return;
+      if (!starting() || !(from === window || (from && (from.tagName === 'SCRIPT' || (from.rel === 'stylesheet' && /\/assets\//.test(from.href)))))) return;
       missing = true;
       fail();
     }, true);

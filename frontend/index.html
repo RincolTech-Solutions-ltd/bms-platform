@@ -7,11 +7,13 @@
     <link rel="icon" type="image/png" sizes="192x192" href="/api/v1/branding/app/icon-192.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#0077b6" />
+    <!-- The cover of an update, drawn before the app's own stylesheet is here (issue #1622). The build moves that one below the cover
+         (vite.config.ts), so a browser that takes it from the network shows the cover meanwhile and not an empty page.
+         Before the script on purpose: that one waits for it, so the browser has used it before it finds the app's. WebKit uses no stylesheet
+         at all while its first one is not used and another is on its way. -->
+    <link rel="stylesheet" href="/update-cover.css" />
     <!-- The saved theme, set before the first paint so the page never flashes the wrong one (issue #429). -->
     <script src="/theme-init.js"></script>
-    <!-- The cover of an update, drawn before the app's own stylesheet is here (issue #1622). The build moves that one below the cover
-         (vite.config.ts), so a browser that takes it from the network shows the cover meanwhile and not an empty page. -->
-    <link rel="stylesheet" href="/update-cover.css" />
     <!-- The installed app's manifest and icon are the business's own, from its logo and name (ADR-066); the API
          answers with the BMS ones where there is no logo or no business. -->
     <link rel="manifest" href="/api/v1/branding/app/manifest.webmanifest" />
