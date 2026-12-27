@@ -181,8 +181,7 @@ class EntryChecksIT extends IntegrationTest {
                         line("3", null, null)),
                 "metre");
         assertThat(both.units())
-                .containsExactly(
-                        new EntryChecksApi.UnitUse(roll, 2, "200"), new EntryChecksApi.UnitUse(null, 3, "3"));
+                .containsExactly(new EntryChecksApi.UnitUse(roll, 2, "200"), new EntryChecksApi.UnitUse(null, 3, "3"));
         assertThat(EntryChecksService.usage(List.of(line("2", null, null)), "metre")
                         .units())
                 .isNull();
