@@ -252,7 +252,9 @@ commit time as well.
       also began on the fonts and pictures the moment it took over, beside the first figures (ADR-150 decision 10). Both are mended there.
     - **The cover has the bar and the words.** It is markup in `index.html` with a stylesheet of its own, `public/update-cover.css`, and
       `public/theme-init.js` turns the words on; the app's big stylesheet is linked below it in the page, so the cover is painted without waiting for that
-      file. The words are those of decision 9. "Opening the new version" shows only when the build of the page is another than the one before the
+      file. Two things of WebKit, the browser of every iPhone, were seen on CI and measured: it runs the app's script before a stylesheet in the body has come,
+      so the app waits for it itself (`once-styled.ts`); and it uses no stylesheet while its first one is unused and another is on its way, so
+      `theme-init.js` stands after `update-cover.css`, which makes the browser use that one first. The words are those of decision 9. "Opening the new version" shows only when the build of the page is another than the one before the
       reload, and the bar is full only when a worker answered the page; else it moves with no share.
     - **It ends on something.** The cover stays over an empty page and over the starting screen, and goes when a screen has its figures, or by a touch or
       after two seconds once a screen is there. After 10 seconds it says that the internet is slow, and with no internet that there is none; it goes on by itself
