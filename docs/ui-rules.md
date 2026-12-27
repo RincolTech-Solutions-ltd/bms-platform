@@ -783,6 +783,8 @@ back to what opened it.
     the other filters are behind Filter, and every other way to group the list is one choice of the Group by button.
     The cash lists (Banking, Expenses, Shop savings, Cash withdrawals, Advances) follow this rule too (ADR-237, `CashRecords`): they are not paged,
     so the page adds up the rows it holds; Day by day is the first choice of Group by, and rules 42 and 50 hold for the levels behind it.
+    A person who saved their own order of levels and never chose the view opens on those levels instead, on every day, All first on every
+    level (issue #1614, ADR-228 amendment); Day by day chosen is kept (`opensOnLevels`, `opensWide` in `remembered.ts`).
     A record in a list is one row that opens it, at most 72px high unless its name wraps, and no button stands on a row (`layout/cash-lists.layout.test.ts`). What a person does most with an opened record stands right under its amount (Record payment,
     Share receipt); what is done now and then is a folded row at its end (`FoldedRow`), shown only to whoever may do it.
 

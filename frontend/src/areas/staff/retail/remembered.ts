@@ -29,6 +29,18 @@ export function keep(user: string, name: string, value: string | null): void {
   }
 }
 
+/**
+ * Issue #1614 (ADR-228 amendment): whether a dated report with levels opens on them. A view the person chose (`<name>.by`, Day by day or
+ * the levels) stands; otherwise a person who saved their own order of levels opens on it, as the owner asked in #1019, #1060 and #1139.
+ */
+export function opensOnLevels(user: string, name: string, ownOrder: boolean): boolean {
+  const chosen = readKept(user, `${name}.by`);
+  return chosen === 'levels' || (chosen !== 'days' && ownOrder);
+}
+
+/** Issue #1614: the levels open because of the person's own order and no choice of view, so on every day, never on a few. */
+export const opensWide = (user: string, name: string, ownOrder: boolean) => readKept(user, `${name}.by`) === null && ownOrder;
+
 /** One choice of a report, `usual` until this person takes another of `options`. */
 export function useRemembered<T extends string | number>(name: string, usual: T, options: readonly { value: T }[]): [T, (value: T) => void] {
   const user = chainUser(useStaff().me);
@@ -48,11 +60,12 @@ export interface ReportDays {
 }
 
 /** The days of a report, `usual` (the name of a choice) until this person takes others. A choice named is worked out from today. */
-export function useReportDays(name: string, usual: string): ReportDays {
+export function useReportDays(name: string, usual: string, wide = false): ReportDays {
   const user = chainUser(useStaff().me);
   const choices = reportChoices(businessToday());
   const named = (label: string | null) => choices.find((c) => c.label === label);
-  const [chosen, setChosen] = useState<{ label: string } | { from: string; to: string }>(() => ({ label: named(readKept(user, `${name}.days`))?.label ?? usual }));
+  // Issue #1614: `wide` opens on every day, up to today, as the levels of a person's own order do.
+  const [chosen, setChosen] = useState<{ label: string } | { from: string; to: string }>(() => (wide ? { from: '', to: businessToday() } : { label: named(readKept(user, `${name}.days`))?.label ?? usual }));
   const range = 'label' in chosen ? named(chosen.label) : chosen;
   return {
     from: range?.from ?? '',
@@ -75,8 +88,8 @@ const EVERY = { from: '', to: '' };
  * As {@link useReportDays}, with days picked by hand kept in the address (issue #1509): a list whose rows open a page of their own finds
  * the same days on Back.
  */
-export function useAddressReportDays(name: string, usual: string): ReportDays {
-  const kept = useReportDays(name, usual);
+export function useAddressReportDays(name: string, usual: string, wide = false): ReportDays {
+  const kept = useReportDays(name, usual, wide);
   const [picked, setPicked] = useAddressValue<{ from: string; to: string } | null>('days', null, (d) => d && `${d.from}~${d.to}`, (raw) => {
     if (raw === '~') return EVERY;
     const [, from = '', to] = DAYS.exec(raw) ?? [];

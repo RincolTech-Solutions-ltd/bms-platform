@@ -5,6 +5,7 @@
 Issue #1513, part of #1501, and part of what #1408 asked for. Takes ADR-228 to the cash lists and the supplier pages. Amends ADR-140,
 ADR-155, ADR-168 and ADR-169 (which view a list opens on, and that Advances starts with its days) for Banking, Expenses, Shop savings, Cash
 withdrawals and Advances. Their levels, rights and figures stand.
+Amended by the 2026-12-27 amendment of ADR-228 (issue #1614): a person who saved their own order of levels opens on them, on every day.
 
 ## Context
 
