@@ -42,7 +42,11 @@ afterEach(() => {
 describe('the item picker row (issue #1201)', () => {
   const row = (qty: string, unit = 'piece') => {
     const p: Product = { id: 'p1', code: 'TSH-M-BLK', description: 'T-shirt (M, Black)', qty, unit, sell_minor: 25000 };
-    return render(<PickerRow product={p} term="" showPrice={false} showStock warnStock={false} />);
+    return render(
+      <QueryClientProvider client={new QueryClient()}>
+        <PickerRow product={p} term="" showPrice={false} showStock warnStock={false} />
+      </QueryClientProvider>,
+    );
   };
 
   it('makes the unit plural after a count other than one', () => {

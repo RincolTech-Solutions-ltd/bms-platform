@@ -6,6 +6,7 @@ import { Segmented } from '../../../app/ui/Segmented';
 import { Sheet } from '../../../app/ui/Sheet';
 import { useOffline } from '../../../offline/offline-context';
 import { shownPhoto, usePhotoUrl } from './item-photo';
+import { searchPriceWords, useSearchPrices, type SearchPrice } from './sale-search-prices';
 import { ALL_ITEMS_KEY, ITEMS_FRESH_MS, StockWarning, money } from './ui';
 import { Amounts } from '../../../components/Amounts';
 
@@ -138,6 +139,29 @@ function CardPhoto({ photoId, label }: { photoId?: string; label: string }) {
   );
 }
 
+/** What a card says of its price: on the sale being made (issue #1610), else the item's own; an item with sizes from its lowest. */
+function cardPrice(card: PictureCard, inSale: (SearchPrice | undefined)[]): string | null {
+  const known = inSale.filter((p) => p !== undefined);
+  // Every size of an item is asked for or none is: with none, the card's own price is the one the sale takes.
+  if (known.length < card.items.length) return card.priceMinor === undefined ? null : `${card.from ? 'from ' : ''}${money(card.priceMinor)}`;
+  const priced = known.filter((p) => typeof p !== 'string').sort((a, b) => a.minor - b.minor);
+  const [lowest] = priced;
+  if (!lowest || known.includes('checking')) return searchPriceWords(known.includes('checking') ? 'checking' : known[0] ?? 'failed');
+  return `${priced.some((p) => p.minor !== lowest.minor) ? 'from ' : ''}${searchPriceWords(lowest)}`;
+}
+
+function CardButton({ card, onTap }: { card: PictureCard; onTap: () => void }) {
+  const price = cardPrice(card, useSearchPrices(card.items));
+  return (
+    <button type="button" className="pic-card" onClick={onTap} aria-label={`${card.name}, ${price ?? 'no price'}${card.key.startsWith('family:') ? ', choose size and colour' : ''}`}>
+      <CardPhoto photoId={card.photoId} label={card.name} />
+      <span className="pic-card-name">{card.name}</span>
+      {price !== null && <span className="pic-card-price"><Amounts>{price}</Amounts></span>}
+      {card.items.length === 1 && card.items[0] && <StockWarning product={card.items[0]} />}
+    </button>
+  );
+}
+
 /**
  * The Pictures view: the cards of the items on sale at `branchId`. `onAdd` gets the item (the variant chosen, for an item with
  * sizes and colours) and when its price was read, as the search's picks do.
@@ -172,12 +196,7 @@ export function PictureGrid({ branchId, onAdd }: { branchId: string; onAdd: (p: 
       <ul className="pic-grid">
         {cards.slice(0, shown).map((card) => (
           <li key={card.key}>
-            <button type="button" className="pic-card" onClick={() => tap(card)} aria-label={`${card.name}, ${card.priceMinor !== undefined ? `${card.from ? 'from ' : ''}${money(card.priceMinor)}` : 'no price'}${card.key.startsWith('family:') ? ', choose size and colour' : ''}`}>
-              <CardPhoto photoId={card.photoId} label={card.name} />
-              <span className="pic-card-name">{card.name}</span>
-              {card.priceMinor !== undefined && <span className="pic-card-price">{card.from ? 'from ' : ''}<Amounts>{money(card.priceMinor)}</Amounts></span>}
-              {card.items.length === 1 && card.items[0] && <StockWarning product={card.items[0]} />}
-            </button>
+            <CardButton card={card} onTap={() => tap(card)} />
           </li>
         ))}
       </ul>
@@ -217,6 +236,8 @@ export function VariantChooser({ card, onClose, onPick }: { card: PictureCard | 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [card?.key]);
   const picked = (sizes.length === 0 || size !== null) && (colours.length === 0 || colour !== null) ? variantFor(items, size, colour) : undefined;
+  const inSale = useSearchPrices(picked ? [picked] : [])[0];
+  const pickedPrice = inSale !== undefined ? searchPriceWords(inSale) : picked?.sell_minor !== undefined ? money(picked.sell_minor) : null;
   const ofColour = (c: string | null) => items.find((v) => (v.variant?.colour ?? null) === c);
   const heroId = shownPhoto(picked ?? ofColour(colour) ?? items[0] ?? {}) ?? card?.photoId;
   const hero = usePhotoUrl(heroId, true);
@@ -234,7 +255,7 @@ export function VariantChooser({ card, onClose, onPick }: { card: PictureCard | 
     >
       <div className="pic-choose" data-testid="variant-chooser">
         <span className="pic-choose-photo">{hero ? <img src={hero} alt={`Photo of ${card?.name ?? ''}${colour ? `, ${colour}` : ''}`} data-photo={heroId} /> : <span className="pic-card-none" aria-hidden="true" />}</span>
-        {picked?.sell_minor !== undefined && <p className="pic-card-price"><Amounts>{money(picked.sell_minor)}</Amounts></p>}
+        {pickedPrice !== null && <p className="pic-card-price"><Amounts>{pickedPrice}</Amounts></p>}
         {asked && !picked && <p role="alert" className="rt-flag">{`Choose ${[sizes.length > 0 && size === null ? 'a size' : null, colours.length > 0 && colour === null ? 'a colour' : null].filter(Boolean).join(' and ') || 'a size and colour the item has'} first.`}</p>}
         {colours.length > 0 && (
           <div className="chip-row" role="group" aria-label="Colour">

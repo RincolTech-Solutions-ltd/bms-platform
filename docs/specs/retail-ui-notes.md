@@ -614,8 +614,8 @@ Two screens exist while `/me` lists `price_lists` and the user holds `retail.pri
 **Price lists** (`/staff/retail/price-lists`, crumb "Price lists") and **Customer groups** (`/staff/retail/customer-groups`, crumb "Customer groups"); both are
 in `SCREEN_CAPABILITY`, so they are offered nowhere while the feature is off and a seller never sees them. Price lists: a card per list (rename, make strict, switch
 off, never delete) and Prices, which opens the list's items with the usual search (`type="search"`, the debounced query of the other lists), "Show ended prices" and
-Show more. Add a price finds an item with the product search, then the unit (its base unit or an active pack), the quantity break ("leave empty for any quantity"), the
-price, the first day (today or later) and the optional last day; a price not above cost is flagged before saving, but only for a session that holds `retail.profit.read`.
+Show more. Add a price finds an item with the product search, then the unit (its base unit or an active pack), the quantity break ("From how many rolls (leave empty for any number)"), the
+price, whose label names the unit chosen ("Price for one roll", issue #1610), the first day (today or later) and the optional last day; a price not above cost is flagged before saving, but only for a session that holds `retail.profit.read`.
 A price is never edited: an open price is ended ("End" sets today as its last day), and a new open ended price takes over from the current one on its first day. The Credit
 buyers screen shows each buyer's group and own list and, for `retail.pricelist.manage`, a Change prices form; the buyer's own list wins over the group's.
 
@@ -626,6 +626,12 @@ read only and a sentence saying so; with it, typing another price shows the old 
 for the resolution and is refused for a line a strict list has no price for. The receipt and All sales show each line's note and, for a changed price, the old price and the
 reason (`units-state.ts` and `price-state.ts` hold the pure rules). With the feature off none of this is drawn and the form is exactly what it was. `price_lists` is marked
 ready in `capabilities-state.ts` with its tour (`capability-price-lists`: an introduction, the Price lists tile, the lists) and a Help page tour (`page-price-lists`).
+
+Issue #1610: Add a price scrolls to its form under the bars and focuses the item to choose (the price, when the item is known). While a list or a customer is on
+the sale, the search and the pictures on Sell show the price the sale takes for one of the item's own unit (`sale-search-prices.ts`): the rows on
+the screen are asked for in one `prices/resolve` call once they have stood still for 150 ms, so rows scrolled past are not asked for, and the answer is kept for 30 seconds. The retail price never stands in for it: while it is asked the row shows "...", then the price, "(normal price)"
+after it when the list has none, "No price in the list" on a strict list, or "Price not known". A sale kept on the phone is priced from the phone, so offline the rows show
+the item's own price and one line says that the sale uses the normal prices.
 
 ## Customer accounts (#196, ADR-033)
 
@@ -922,8 +928,8 @@ Rule based only (no AI call): each check is a sentence from the item's own recor
 - **Before saving, on Buy stock, Sell, Move stock and Count stock.** Each screen reads an item's norms once
   (`GET /retail/products/{id}/entry-norms`, kept five minutes). On Save, a line that looks wrong shows one plain warning next to its field,
   a tinted note with the warning icon, Confirm and Change (48px buttons; no stripe, no gradient, no emoji): "You usually buy this in rolls;
-  you entered 200 metres. Is that right?" (a unit other than the usual one, Buy stock and Sell only, where a unit is chosen), "You usually
-  buy about 3.5 rolls of this at a time; you entered 40 rolls. Is that right?" (ten times the usual or a tenth of it), "The records show 10
+  you entered 200 metres. Is that right?" (a unit really rare for the item, ADR-241: 10 lines or more were read and at most 1 is in it; Buy stock and Sell only, where a unit is chosen), "You usually
+  buy about 3.5 rolls of this at a time; you entered 40 rolls. Is that right?" (ten times the usual or a tenth of it, on Buy stock and Sell against the lines in the same unit), "The records show 10
   pieces here; you counted 1,000 pieces. Is that right?" (Count stock; where the records hold nothing, against the usual purchase), and on
   Sell, for a price the seller typed, "You last sold this at UGX 6,000 a piece; you entered UGX 60,000. Is that right?". Confirm checks
   the screen as it is now (a line edited since loses its warning, a new one shows) and, once none is open, saves what the screen shows;

@@ -1437,7 +1437,7 @@ export const MONEY_INPUT_ALLOWLIST: Record<string, string> = {
   'areas/staff/setup-helper/setup-helper.tsx Field #4': 'a loan\'s total to repay, typed from a paper register, in the tenant currency, which may have cents; moved to #1029',
   'areas/staff/setup-helper/setup-helper.tsx Field #5': 'one of a loan\'s past payments, typed from a paper register, in the tenant currency, which may have cents; moved to #1029',
   // These two keep the word "price" in an id from an earlier refactor, but hold a quantity, not an amount.
-  'areas/staff/retail/price-lists.tsx input #1': 'price-min is "From quantity", a quantity break, not an amount',
+  'areas/staff/retail/price-lists.tsx input #1': 'price-min is "From how many", a quantity break, not an amount',
   'areas/platform/plans.tsx input #2': 'price-annual is "Months charged for a year", a month count, not an amount',
   // Converted (the owner's scope decision on #1021): groups live through the shared grouped()/nextCaret() (a valid
   // whole number) and groupDigitRuns()/nextCaretKept() (an invalid entry, review verdict on head 793a6e2 must-fix

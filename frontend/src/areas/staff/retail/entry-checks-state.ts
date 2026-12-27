@@ -5,7 +5,7 @@ import { parseQty, qtyString, showQty } from './maths';
 import { baseQtyMilli } from './units-state';
 
 // The entry warnings (issue #353, ADR-093): rule based checks of a line against the item's own history, read once per item from
-// GET /retail/products/{id}/entry-norms. A line in another unit than the item's usual one, a quantity ten times the usual or a
+// GET /retail/products/{id}/entry-norms. A line in a unit the item is hardly ever in (ADR-241), a quantity ten times the usual or a
 // tenth of it, and a selling price twice or half the last one are each said in one plain sentence before saving. A warning never
 // blocks: the person confirms it (and it is recorded) or changes the line. No history, a history too short, or an item whose
 // history could not be read gives no warning. The server's own refusals (the price floor, stock) are not touched here.
@@ -125,20 +125,28 @@ export function entryWarnings(norms: EntryNorms | undefined, e: LineEntry): Entr
   });
 
   // The unit: Buy stock and Sell, where a unit is chosen; Move stock and Count stock are always in the item's own unit.
+  // Issue #1610, ADR-241: many shops sell an item both by the metre and by the roll, so only a unit that is really rare is asked about:
+  // ten lines or more were read and at most one is in it. Each unit is compared with its own lines, never a roll with the metres.
   const usual = usage?.usual_unit;
-  const unitDiffers = (e.screen === 'buy' || e.screen === 'sell') && e.unitChoosable === true && usual !== undefined && (usage?.usual_unit_id ?? undefined) !== (e.unitId ?? undefined);
-  if (unitDiffers) {
+  const choosable = (e.screen === 'buy' || e.screen === 'sell') && e.unitChoosable === true;
+  const differs = choosable && usual !== undefined && (usage?.usual_unit_id ?? undefined) !== (e.unitId ?? undefined);
+  const inUnit = usage?.units?.find((u) => (u.unit_id ?? undefined) === (e.unitId ?? undefined));
+  const rare = differs && (usage?.lines_read ?? 0) >= (norms.rare_unit_from_lines ?? 10) && (inUnit?.lines ?? 0) <= (norms.rare_unit_most_lines ?? 1);
+  if (rare) {
     out.push(record('unit', `You usually ${verb} this in ${plural(usual)}; you entered ${amountOf(e.qtyMilli, entered)}. Is that right?`, e.unitFieldId ?? e.qtyFieldId));
   } else if (base !== null) {
     const recorded = e.screen === 'count' && e.recordedMilli !== undefined && e.recordedMilli > 0 ? e.recordedMilli : null;
-    const median = recorded ?? medianMilli(usage);
-    if (median !== null && farFrom(base, median, norms.quantity_factor ?? 10)) {
+    const compared = choosable && (usage?.units || differs) ? inUnit : usage;
+    const median = recorded ?? medianMilli(compared);
+    // One or two lines in this unit do not say what is usual, so only far more than them is asked about: 200 rolls after 1 roll.
+    const few = compared === inUnit && (inUnit?.lines ?? 0) < (norms.min_lines ?? 3);
+    if (median !== null && farFrom(base, median, norms.quantity_factor ?? 10) && !(few && base < median)) {
       const text = recorded !== null
         ? `The records show ${amountOf(recorded, own)} here; you counted ${amountOf(base, own)}. Is that right?`
         : e.screen === 'count'
           ? `You usually buy about ${amountOf(roundedMilli(median), own)} of this at a time; you counted ${amountOf(base, own)}. Is that right?`
           : `You usually ${verb} about ${amountOf(inEnteredUnit(median, e.factor), entered)} of this at a time; you entered ${amountOf(e.qtyMilli, entered)}. Is that right?`;
-      out.push(record('quantity', text, e.qtyFieldId, recorded !== null ? { median_qty: showQty(qtyString(recorded)) } : {}));
+      out.push(record('quantity', text, e.qtyFieldId, recorded !== null ? { median_qty: showQty(qtyString(recorded)) } : { median_qty: compared?.median_qty }));
     }
   }
 

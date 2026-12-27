@@ -18992,12 +18992,40 @@ export interface components {
              * @description A quantity this many times the median or more, or this many times less, is warned about
              */
             quantity_factor?: number;
+            /**
+             * Format: int32
+             * @description Issue #1610, ADR-241: a line in another unit than the usual one is asked about only when at least this many lines were read
+             */
+            rare_unit_from_lines?: number;
+            /**
+             * Format: int32
+             * @description And only when at most this many of the lines read are in the unit entered
+             */
+            rare_unit_most_lines?: number;
             sell?: components["schemas"]["RetailEntryUsage"];
             /**
              * @description The item's own (base) unit
              * @example metre
              */
             unit?: string;
+        };
+        /** @description Issue #1610: how often one unit was used on the lines read, and how much at a time */
+        RetailEntryUnitUse: {
+            /**
+             * Format: int32
+             * @description How many of the lines read are in this unit
+             */
+            lines?: number;
+            /**
+             * @description The median quantity of those lines in the item's own unit (base units), as plain text
+             * @example 100
+             */
+            median_qty?: string;
+            /**
+             * Format: uuid
+             * @description The pack's unit id; absent for the item's own unit
+             */
+            unit_id?: string;
         };
         /** @description Issue #353: what the item's last lines of one kind say, read newest first and at most 20 */
         RetailEntryUsage: {
@@ -19011,6 +19039,8 @@ export interface components {
              * @example 50
              */
             median_qty?: string;
+            /** @description Issue #1610, ADR-241: each unit those lines are in, the one used last first, so a line is compared with the lines in its own unit; absent under 3 lines */
+            units?: components["schemas"]["RetailEntryUnitUse"][];
             /**
              * @description The name of that usual unit (the item's own unit when usual_unit_id is absent); absent when there is no usual unit
              * @example roll

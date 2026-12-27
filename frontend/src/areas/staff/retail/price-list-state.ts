@@ -2,7 +2,7 @@ import { RETAIL_CURRENCY, type NewPriceListItem, type PriceList, type PriceListI
 import { nameKey } from './add-many-state';
 import { formatMinor, parseMinor } from '../../../components/money';
 import { parseCount, qtyString } from './maths';
-import { factorMilli, quantityIn, sellingPacks } from './units-state';
+import { factorMilli, quantityIn, sellingPacks, unitWord } from './units-state';
 
 // The price list editor's pure rules (ADR-033, issue #195): what a new price needs before it is sent, the units an
 // item may be priced in, and the early warning when a price is not above cost. The server is the authority and
@@ -24,10 +24,16 @@ export interface ItemForm {
 
 export const emptyItemForm = (today: string): ItemForm => ({ unitId: '', minQty: '', price: '', validFrom: today, validTo: '' });
 
-/** The units an item can be priced in: its base unit, then its active packs (the units capability). */
-export function unitChoices(product: Product): { id: string; label: string; base: boolean }[] {
-  const base = { id: product.unit_id ?? '', label: product.unit ?? 'unit', base: true };
-  return [base, ...sellingPacks(product).map((k) => ({ id: k.unit_id ?? '', label: `${k.unit} (${quantityIn(k.factor ?? '', product.unit ?? '')})`, base: false }))];
+/** The units an item can be priced in: its base unit, then its active packs (the units capability). `name` is the unit alone. */
+export function unitChoices(product: Product): { id: string; label: string; name: string; base: boolean }[] {
+  const base = { id: product.unit_id ?? '', label: product.unit ?? 'unit', name: product.unit ?? 'unit', base: true };
+  return [base, ...sellingPacks(product).map((k) => ({ id: k.unit_id ?? '', label: `${k.unit} (${quantityIn(k.factor ?? '', product.unit ?? '')})`, name: k.unit ?? 'unit', base: false }))];
+}
+
+/** Issue #1610: the unit the price is for, as its fields say it: "Price for one roll". */
+export function pricedUnit(form: ItemForm): string {
+  const units = form.product ? unitChoices(form.product) : [];
+  return unitWord((units.find((u) => u.id === form.unitId) ?? units[0])?.name ?? 'unit').toLowerCase();
 }
 
 /** The form after choosing an item: its base unit is chosen first. */
@@ -117,16 +123,39 @@ export function usualList(lists: readonly PriceList[], except?: string): PriceLi
     ?? open.reduce<PriceList | undefined>((best, l) => (best === undefined || (l.current_items ?? 0) > (best.current_items ?? 0) ? l : best), undefined);
 }
 
-/**
- * The hint on a list that holds the prices of a single item while the business has two lists or more switched on
- * (issue #1345): they most likely belong in another list. Null when there is nothing to say.
- */
-export function singleItemHint(list: PriceList, lists: readonly PriceList[]): string | null {
-  // Items, not prices: one item priced by the piece and by the carton is still one item (current_products, issue #1345).
-  const items = list.current_products ?? list.current_items ?? 0;
-  if (lists.filter((l) => l.active !== false).length < 2 || list.active === false || items !== 1) return null;
-  const other = usualList(lists, list.id);
-  const where = other?.name ? other.name : 'the list it belongs in';
-  return `This list has prices for only one item. A price list is a group of prices, like Wholesale, not one item. If these prices belong in ${where}, add them there with Add a price and switch this list off.`;
+/** The items of a list, not its prices: one item priced by the piece and by the carton is still one item (current_products, #1345). */
+export const itemsIn = (list: PriceList): number => list.current_products ?? list.current_items ?? 0;
+
+/** "1 price in force or coming", "2 prices for 1 item, in force or coming" (issue #1610). */
+export function pricesIn(list: PriceList): string {
+  const prices = list.current_items ?? 0;
+  const items = itemsIn(list);
+  return `${prices} ${prices === 1 ? 'price' : 'prices'}${items !== prices ? ` for ${items} ${items === 1 ? 'item' : 'items'},` : ''} in force or coming`;
 }
 
+/** The lists whose one item has to be known before singleItemHint can speak: switched on, a single item, beside another list. */
+export const mayBeOneItemsList = (list: PriceList, lists: readonly PriceList[]): boolean =>
+  list.active !== false && itemsIn(list) === 1 && lists.filter((l) => l.active !== false).length > 1;
+
+/** True when a list is named after an item: its code, or the words of the one name are all in the other. */
+export function namedAfter(name: string, item: { code?: string; description?: string }): boolean {
+  if ((item.code ?? '') !== '' && name.trim().toLowerCase() === item.code?.trim().toLowerCase()) return true;
+  const words = (text: string) => foldedKey(text).split(' ').filter(Boolean);
+  const list = words(name);
+  const named = words(item.description ?? '');
+  if (list.length === 0 || named.length === 0) return false;
+  return list.every((w) => named.includes(w)) || named.every((w) => list.includes(w));
+}
+
+/**
+ * The hint on a list made for one item by mistake (issue #1345): it is named after the only item it prices (`item`), and there is another
+ * list its prices belong in. A list with a name of its own, such as Wholesale with its first item, is a real list just begun, so nothing
+ * is said on it (issue #1610). Null too while the item is not known.
+ */
+export function singleItemHint(list: PriceList, lists: readonly PriceList[], item: { code?: string; description?: string } | undefined): string | null {
+  if (!item || !mayBeOneItemsList(list, lists) || !namedAfter(list.name ?? '', item)) return null;
+  const words = (where: string) => `Only one item: if it belongs in ${where}, price it there and switch this list off.`;
+  const named = words(usualList(lists, list.id)?.name ?? 'another list');
+  // A help line is at most 90 characters; a list with a long name is not named in it.
+  return named.length <= 90 ? named : words('another list');
+}

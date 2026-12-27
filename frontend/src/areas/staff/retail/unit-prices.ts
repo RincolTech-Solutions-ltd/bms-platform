@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { RetailError, retail, type ResolveRequest } from '../../../api/retail';
+import { RetailError, retail, type PriceResolution, type ResolvedLine, type ResolveRequest } from '../../../api/retail';
 import { SEARCH_DELAY_MS, useSettledValue } from '../../../app/ui/useLiveSearch';
 import { answeredPrice, type PriceState } from './price-state';
 import { askable, defaultPrice, resolveRequestOf, type Draft } from './sale-state';
@@ -45,11 +45,14 @@ function refusedLines(e: unknown): Set<number> | null {
  * The price of each line asked for, in parts the server takes. A unit the server refuses (a pack switched off since the item was picked, a
  * quantity it cannot be sold in) is said on that unit alone, and the rest is asked once more without it. It never throws.
  */
-export async function askPrices(request: ResolveRequest): Promise<(number | PriceState)[]> {
-  const part = async (lines: ResolveRequest['lines'], again: boolean): Promise<(number | PriceState)[]> => {
+export const askPrices = (request: ResolveRequest): Promise<(number | PriceState)[]> => askPricesAs(request, answeredPrice);
+
+/** The same, with `read` saying what is kept of each line's answer (the item search keeps more than the figure, issue #1610). */
+export async function askPricesAs<T>(request: ResolveRequest, read: (line: ResolvedLine | undefined, answer: PriceResolution) => T | PriceState): Promise<(T | PriceState)[]> {
+  const part = async (lines: ResolveRequest['lines'], again: boolean): Promise<(T | PriceState)[]> => {
     try {
       const answer = await retail.resolvePrices({ ...request, lines });
-      return lines.map((_, i) => answeredPrice(answer.lines?.[i]));
+      return lines.map((_, i) => read(answer.lines?.[i], answer));
     } catch (e) {
       const bad = again ? refusedLines(e) : null;
       if (bad === null) return lines.map(() => 'failed');
@@ -58,7 +61,7 @@ export async function askPrices(request: ResolveRequest): Promise<(number | Pric
       return lines.map((_, i) => (bad.has(i) ? 'refused' : rest.shift() ?? 'failed'));
     }
   };
-  const parts: Promise<(number | PriceState)[]>[] = [];
+  const parts: Promise<(T | PriceState)[]>[] = [];
   for (let at = 0; at < request.lines.length; at += MOST) parts.push(part(request.lines.slice(at, at + MOST), true));
   return (await Promise.all(parts)).flat();
 }
