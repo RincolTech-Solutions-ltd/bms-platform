@@ -126,6 +126,7 @@ function phone() {
       await Promise.all(waits);
     };
     const save = () => during('message', { data: { type: 'BMS_SAVE_FOR_OFFLINE' } });
+    const rest = () => during('message', { data: { type: 'BMS_SAVE_THE_REST' } });
     const worker: Worker = { postMessage: (data, ports) => void during('message', { data, ports }) };
     await during('install');
     if (registration.active) registration.waiting = worker;
@@ -140,7 +141,7 @@ function phone() {
       on.get('fetch')?.({ request: { method: 'GET', mode, url }, respondWith: (r: Promise<Response>) => (answer = r), stopImmediatePropagation: () => undefined, waitUntil });
       return (await (await answer)?.text()) ?? '';
     };
-    return Object.assign(get, { save, during, takeOver });
+    return Object.assign(get, { save, rest, during, takeOver });
   };
   /** A worker of this build: it installs and, when that went well, takes over, as the browser does. */
   const update = async (build: string, made?: Release) => {
@@ -224,6 +225,19 @@ describe('an update fetches little, and in few questions (issue #1541)', () => {
     await deploy(NEXT, release(NEXT, same));
     expect(assets()).toEqual([`/assets/offline-pack-shell-${NEXT}.js`, `/assets/sell-${NEXT}.js`]);
     expect(files(NEXT)).toHaveLength(4);
+  });
+});
+
+describe('what no staff screen needs comes last (issue #1622)', () => {
+  it('a new version that takes over asks for no picture beside the first figures; they come when the page says it is quiet', async () => {
+    const { deploy, server, ready } = phone();
+    await (await deploy(FIRST)).rest();
+    server.asked.length = 0;
+    const open = await deploy(NEXT);
+    expect(ready()).toMatchObject({ build: NEXT });
+    expect(server.asked.filter((path) => path.startsWith('/help/'))).toEqual([]);
+    await Promise.all([open.rest(), open.rest()]);
+    expect(server.asked.filter((path) => path.startsWith('/help/')).sort()).toEqual([`/help/${NEXT}-1.webp?v=1`, `/help/${NEXT}-2.webp?v=1`]);
   });
 });
 
@@ -327,7 +341,7 @@ describe('an update that cannot be whole leaves the build on the phone in charge
     server.fault = () => undefined;
     // Room for its notes and one of its two pictures.
     room.size = used() + 1;
-    await open.save();
+    await open.rest();
     expect(files(NEXT)).toEqual(half);
   });
 
@@ -339,7 +353,7 @@ describe('an update that cannot be whole leaves the build on the phone in charge
     const open = await install(NEXT);
     server.fault = () => undefined;
     room.size = used() + 1;
-    await old.save();
+    await old.rest();
     expect(files(NEXT)).toHaveLength(4);
     // The line drops before it takes over: nothing can be fetched again.
     server.off = true;

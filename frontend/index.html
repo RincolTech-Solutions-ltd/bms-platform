@@ -9,6 +9,9 @@
     <meta name="theme-color" content="#0077b6" />
     <!-- The saved theme, set before the first paint so the page never flashes the wrong one (issue #429). -->
     <script src="/theme-init.js"></script>
+    <!-- The cover of an update, drawn before the app's own stylesheet is here (issue #1622). The build moves that one below the cover
+         (vite.config.ts), so a browser that takes it from the network shows the cover meanwhile and not an empty page. -->
+    <link rel="stylesheet" href="/update-cover.css" />
     <!-- The installed app's manifest and icon are the business's own, from its logo and name (ADR-066); the API
          answers with the BMS ones where there is no logo or no business. -->
     <link rel="manifest" href="/api/v1/branding/app/manifest.webmanifest" />
@@ -23,10 +26,20 @@
   </head>
   <body>
     <div id="root"></div>
-    <!-- Shown only while the app loads again for a new version (theme-init.js marks it, src/app/update-cover.ts takes it away). -->
+    <!-- Shown only while the app loads again for a new version: theme-init.js marks it and says which of these words are true (update-cover.css
+         shows them), src/app/update-cover.ts takes it away. The words are those of src/app/updating-screen.tsx. -->
     <div id="update-cover" class="update-cover" role="status" hidden>
       <img src="/icon.svg" alt="" width="72" height="72" />
-      <p>Updating the app</p>
+      <p data-until="failed">Updating the app</p>
+      <p data-when="failed">The app could not finish updating</p>
+      <div class="update-more">
+        <div class="update-bar update-bar-unknown" data-until="failed"><span class="update-bar-fill"></span></div>
+        <p class="update-share" data-when="opening">Opening the new version</p>
+        <p class="update-note" data-when="slow">Slow internet. Keep the app open, it goes on from here.</p>
+        <p class="update-note" data-when="offline">No internet. The update goes on when the internet is back.</p>
+        <p class="update-note" data-when="failed">What is already saved stays on the phone. Check your internet, then try again.</p>
+        <button type="button" data-when="failed">Try again</button>
+      </div>
     </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

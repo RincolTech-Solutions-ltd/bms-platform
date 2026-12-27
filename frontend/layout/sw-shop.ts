@@ -74,6 +74,8 @@ export interface Shop {
   served: string[];
   /** The network goes away: the server stops answering and drops every open connection. */
   stop(): Promise<void>;
+  /** Every connection breaks off, and the server is there again at once: what was on its way never comes. */
+  cut(): void;
   /** Paths this returns true for are left unanswered for good: a link that never answers (the request hangs, never fails). */
   hang: (path: string) => boolean;
   /** How long the answer to a path takes to start, on top of the link: a weak line. */
@@ -184,6 +186,7 @@ export async function openShop(dropOnce: (path: string) => boolean = () => false
     // A business host, as the shop's own address is ({slug}.localhost under the app-config above).
     origin: `http://shop1053.localhost:${port}`,
     served,
+    cut: () => server.closeAllConnections(),
     stop: () =>
       new Promise<void>((done) => {
         server.close(() => done());

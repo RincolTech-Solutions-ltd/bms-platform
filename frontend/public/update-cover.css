@@ -1,0 +1,263 @@
+/* The cover of an update (#1519, #1594, #1622): in the app (ui/index.css imports this file) and as a small file of its own that index.html
+   links, since the cover of a page that has just begun to load must not wait for the app's stylesheet, which a browser with no service
+   worker takes from the network. Until that one is here the values below stand in; :where has no weight, so the tokens of theme.css win.
+   src/app/update-cover.dom.test.ts holds the two equal. */
+:where(:root) {
+  --color-bg: #f5f7f9;
+  --color-border: #e5e5e5;
+  --color-text: #1d2939;
+  --color-text-muted: #5c6370;
+  --color-link: #0077b6;
+  --color-primary: #0077b6;
+  --color-on-primary: #ffffff;
+  --font-sans: 'Open Sans Variable', 'Open Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --weight-regular: 400;
+  --weight-semibold: 600;
+  --leading: 1.5;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --radius-control: 28px;
+  --z-toast: 400;
+  --tap: 48px;
+  --motion-slow: 250ms;
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+}
+
+:where(:root[data-theme='dark']) {
+  --color-bg: #0e141b;
+  --color-border: #2f3b4b;
+  --color-text: #e8edf3;
+  --color-text-muted: #a9b4c3;
+  --color-link: #5cc0f2;
+}
+
+:where(html) {
+  background: var(--color-bg);
+}
+
+/* The moment of change to a new version (#1519): one plain cover with the app's own icon, drawn by the old page as it leaves
+   (AutoUpdateLayer) and by the new one until its figures are there (index.html), so nothing flashes or jumps in between. */
+.update-cover {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-toast) + 1);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-4);
+  padding: var(--space-6) var(--space-4);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  line-height: var(--leading);
+  text-align: center;
+  overflow-y: auto;
+  /* An open sheet switches the pointer off for the whole page; the button of the update screen still works over it. */
+  pointer-events: auto;
+  transition: opacity 200ms var(--ease-out);
+}
+
+.update-cover,
+.update-cover * {
+  box-sizing: border-box;
+}
+
+.update-cover > * {
+  flex: none;
+}
+
+.update-cover p {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+}
+
+.update-cover-on {
+  animation: update-cover-in 200ms var(--ease-out);
+}
+
+.update-cover[hidden] {
+  display: none;
+}
+
+:root[data-updating] .update-cover[hidden] {
+  display: flex;
+}
+
+:root[data-updating='done'] .update-cover[hidden] {
+  opacity: 0;
+}
+
+@keyframes update-cover-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* What the cover says while the phone gets a new version (#1594, updating-screen.tsx), under the title. It takes no height of its own, so
+   the icon and the title stand where the plain cover has them and only this part comes and goes. */
+.update-more {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  width: min(100%, 18rem);
+  height: 0;
+  margin-top: calc(-1 * var(--space-4));
+}
+
+.update-more > :first-child {
+  margin-top: var(--space-5);
+}
+
+.update-more > * {
+  flex: none;
+}
+
+.update-bar {
+  width: 100%;
+  height: 8px;
+  overflow: hidden;
+  border-radius: var(--radius-control);
+  background: var(--color-border);
+}
+
+.update-bar-fill {
+  position: relative;
+  display: block;
+  height: 100%;
+  overflow: hidden;
+  border-radius: inherit;
+  background: var(--color-link);
+  transition: transform var(--motion-slow) var(--ease-out);
+}
+
+/* A light runs along what is saved, and along the whole bar while the share is not known: it works, also between two files. */
+.update-bar-fill::after {
+  content: '';
+  position: absolute;
+  inset: 0 60% 0 0;
+  border-radius: inherit;
+  background: var(--color-bg);
+  opacity: 0.2;
+  animation: update-bar-run 1.6s linear infinite;
+}
+
+.update-bar-unknown .update-bar-fill {
+  background: transparent;
+}
+
+.update-bar-unknown .update-bar-fill::after {
+  background: var(--color-link);
+  opacity: 1;
+}
+
+.update-bar-still .update-bar-fill::after {
+  display: none;
+}
+
+@keyframes update-bar-run {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+
+@keyframes update-bar-breathe {
+  50% {
+    opacity: 0.2;
+  }
+}
+
+/* Reduced motion: nothing travels; the light fades in and out in its place. */
+@media (prefers-reduced-motion: reduce) {
+  .update-bar-fill::after {
+    inset: 0;
+    animation: update-bar-breathe 2.4s var(--ease-out) infinite !important;
+    animation-duration: 2.4s !important;
+    animation-iteration-count: infinite !important;
+  }
+}
+
+.update-cover .update-share {
+  font-size: var(--text-base);
+  font-variant-numeric: tabular-nums;
+}
+
+.update-cover .update-note {
+  color: var(--color-text-muted);
+  font-size: var(--text-base);
+  font-weight: var(--weight-regular);
+}
+
+.update-more .btn {
+  min-height: var(--tap);
+  margin-top: var(--space-2);
+}
+
+/* It could not finish: nothing follows without a tap, so the whole is centred and the button has its room on a small phone too. */
+.update-more-failed {
+  height: auto;
+  margin-top: 0;
+}
+
+.update-more-failed > :first-child {
+  margin-top: 0;
+}
+
+/* The cover of the page that loads (index.html, #1622). It has all its words from the start; public/theme-init.js says on :root which of
+   them are true now: `opening` it is a new version, `whole` all of it is on the phone, `slow`, `offline`, `failed`. */
+#update-cover [data-when] {
+  display: none;
+}
+
+:root[data-update-now~='opening'] #update-cover [data-when='opening'],
+:root[data-update-now~='slow'] #update-cover [data-when='slow'],
+:root[data-update-now~='offline'] #update-cover [data-when='offline'],
+:root[data-update-now~='failed'] #update-cover [data-when='failed'] {
+  display: block;
+}
+
+:root[data-update-now~='failed'] #update-cover :is([data-when='opening'], [data-when='slow'], [data-when='offline'], [data-until='failed']) {
+  display: none;
+}
+
+:root[data-update-now~='whole'] #update-cover .update-bar-fill {
+  background: var(--color-link);
+}
+
+:root[data-update-now~='whole'] #update-cover .update-bar-fill::after {
+  background: var(--color-bg);
+  opacity: 0.2;
+}
+
+:root[data-update-now~='offline'] #update-cover .update-bar-fill::after {
+  display: none;
+}
+
+:root[data-update-now~='failed'] #update-cover .update-more {
+  height: auto;
+  margin-top: 0;
+}
+
+/* The app's own button is in a stylesheet that may be what did not come. */
+#update-cover button {
+  min-height: var(--tap);
+  padding: 10px 20px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font: inherit;
+  font-size: var(--text-base);
+  font-weight: var(--weight-semibold);
+  line-height: 1.2;
+}

@@ -54,7 +54,7 @@ export function helpCorpus(): Plugin {
 }
 
 // The offline shell (issues #1053 and #1541, ADR-150). Everything a build needs to open is saved by public/offline-sw.js in a cache of
-// the build's own; workbox's precache holds only what no build owns (the icons, theme-init.js). `shell` are the entry scripts with
+// the build's own; workbox's precache holds only what no build owns (the icons, theme-init.js, update-cover.css). `shell` are the entry scripts with
 // every script they import at once and their CSS; `required` the scripts and styles of the staff screens; `optional` the fonts, the
 // help pictures (with a content hash in the query, so a changed picture is fetched again) and the areas a business's staff never
 // open on their phone (the platform console, the member area, the style guide), welcome but never what readiness waits for.
@@ -88,6 +88,16 @@ export interface OfflineFiles {
   packs: [string, number, number, number][];
 }
 
+/**
+ * The page with the app's stylesheet under the cover of an update instead of in the head (issue #1622): a browser paints nothing before the
+ * stylesheets of the head are there, so one with no service worker showed an empty page until this one had come. It paints what stands above a
+ * stylesheet in the body, and still runs the app's script only after it.
+ */
+export function styleBelowCover(html: string): string {
+  const links = html.match(/[ \t]*<link rel="stylesheet"[^>]* href="\/assets\/[^>]*>\n?/g) ?? [];
+  return links.reduce((page, link) => page.replace(link, ''), html).replace(/[ \t]*<\/body>/, (end) => `${links.join('')}${end}`);
+}
+
 export function offlineFiles(): Plugin {
   return {
     name: 'bms-offline-files',
@@ -110,11 +120,16 @@ export function offlineFiles(): Plugin {
         };
         for (const chunk of chunks.values()) if (chunk.isEntry) visit(chunk.fileName);
         const names = Object.keys(bundle).sort();
-        const elsewhere = (n: string) => {
+        const scripts = names.filter((n) => /\.(js|css)$/.test(n) && !SHELL.has(n));
+        const ofAnotherArea = (n: string) => {
           const chunk = chunks.get(n);
           return chunk !== undefined && chunk.moduleIds.length > 0 && chunk.moduleIds.every((id) => NOT_STAFF.test(id));
         };
-        const scripts = names.filter((n) => /\.(js|css)$/.test(n) && !SHELL.has(n));
+        // A file of another area that a staff screen imports is needed as much as the screen (issue #1622): the staff layout imports one of the
+        // console's, so no screen opened after an update until that one had come over the network, and with no internet none did.
+        const needs = new Set(scripts.filter((n) => !ofAnotherArea(n)));
+        for (const n of needs) for (const used of chunks.get(n)?.imports ?? []) if (!SHELL.has(used)) needs.add(used);
+        const elsewhere = (n: string) => !needs.has(n);
         const required = scripts.filter((n) => !elsewhere(n));
         const pictures = readdirSync(HELP_PICTURES)
           .filter((n) => n.endsWith('.webp'))
@@ -123,7 +138,7 @@ export function offlineFiles(): Plugin {
         const optional = [...scripts.filter(elsewhere), ...names.filter((n) => /\.woff2?$/.test(n)), ...pictures];
         const shell = [...SHELL].sort();
         const page = bundle['index.html'];
-        const pageSource = page?.type === 'asset' ? String(page.source) : '';
+        const pageSource = page?.type === 'asset' ? styleBelowCover(String(page.source)) : '';
         const build = sha(JSON.stringify([shell, required, optional, pageSource]), 16);
 
         const text = (name: string) => {
@@ -199,6 +214,7 @@ export default defineConfig({
         'icons/icon-maskable-192.png',
         'icons/icon-maskable-512.png',
         'theme-init.js',
+        'update-cover.css',
         // The pictures of the help articles (issue #598) are saved at run time since issue #1053 (offline-files.json, ADR-150),
         // so How do I...? still works offline once the app has saved itself, without one picture failing the install.
       ],
