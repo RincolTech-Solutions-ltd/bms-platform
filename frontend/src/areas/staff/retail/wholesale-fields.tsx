@@ -25,6 +25,8 @@ export interface Wholesale {
   /** This person may set list prices, and the business uses price lists. */
   on: boolean;
   state: ListState;
+  /** Why the lists are not known, while they are not. */
+  unread: string;
   /** What the list is called in the request. */
   send: { wholesale_list_id?: string; wholesale_list_ref?: string };
   /** The prices an item has in that list now; undefined while they are not known. */
@@ -45,7 +47,8 @@ export function useWholesale(chosen: string | undefined, items: readonly Pick<Pr
   const read = useQuery({ queryKey: ['retail', 'price-lists'], queryFn: () => retail.listPriceLists(), enabled: on && !offlineMode });
   const phone: ListName[] | undefined = copy?.priceLists?.map((l) => ({ id: l.id, name: l.name, ...(l.made ? { made: l.made } : {}) }));
   const server: ListName[] | undefined = read.data?.filter((l) => l.active !== false).map((l) => ({ id: l.id ?? '', name: l.name ?? '' }));
-  const state = offlineMode && phone
+  const fromPhone = phone !== undefined && (offlineMode || server === undefined);
+  const state = fromPhone
     ? listState(phone, copy?.listsOff === true, chosen)
     : listState(server, (read.data?.length ?? 0) > 0, chosen);
   const list = state.kind === 'one' ? state.list : undefined;
@@ -66,7 +69,7 @@ export function useWholesale(chosen: string | undefined, items: readonly Pick<Pr
     const rows = (offlineMode ? undefined : asked[at]?.data?.items) ?? saved ?? (added.has(productId ?? '') && list ? [] : undefined);
     return rows && pricesNow(rows.map((r) => (r.unit_id === '' ? { ...r, unit_id: items[at]?.unit_id } : r)), items[at]?.unit_id, today);
   };
-  return { on, state, send: listToSend(state, refInUse(outbox) ?? own.current), nowOf };
+  return { on, state, unread: offlineMode ? WHOLESALE_UNREAD : read.isError ? WHOLESALE_FAILED : 'Reading the price lists.', send: listToSend(state, refInUse(outbox) ?? own.current), nowOf };
 }
 
 /** A unit the item is sold in: '' for its own, its word ("roll"), and what one costs for whoever may see it. */
@@ -74,6 +77,7 @@ export interface WholesaleUnit { id: string; word: string; costMinor?: number | 
 
 export const WHOLESALE_PRICES = 'Wholesale prices';
 export const WHOLESALE_UNREAD = 'The price lists are not on this phone yet. Connect once, then set wholesale prices.';
+export const WHOLESALE_FAILED = 'The price lists could not be read. Check the connection.';
 export const WHOLESALE_OFF = 'Your price lists are switched off. Switch one on in Price lists first.';
 export const WHOLESALE_CHOOSE = 'Choose the price list first. The prices are typed after that.';
 
@@ -106,7 +110,7 @@ export function WholesaleRow({ id, wholesale, units, typed, now, onTyped, onList
       meta={ready && said.length > 0 ? said.join(', ') : undefined}
     >
       {name && <p className="visually-hidden">{name}</p>}
-      {state.kind === 'unread' && <Note>{WHOLESALE_UNREAD}</Note>}
+      {state.kind === 'unread' && <Note>{wholesale.unread}</Note>}
       {state.kind === 'off' && <><Note>{WHOLESALE_OFF}</Note><p><ScreenLink screen="priceLists" to="/staff/retail/price-lists">Open Price lists</ScreenLink></p></>}
       {state.on.length > 1 && (
         <PickOne label="Price list" value={state.kind === 'one' ? state.list.id : null} options={state.on.map((l) => ({ value: l.id, label: l.name }))} onChange={onList} />

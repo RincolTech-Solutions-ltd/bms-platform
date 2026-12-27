@@ -1,0 +1,232 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Me } from '../../../api/client';
+import type { Product, RetailApi } from '../../../api/retail';
+import { createMockRetail, mockMe } from '../../../api/retail-mock';
+import { router as appRouter } from '../../../app/router';
+import { pickData, pickItem } from '../../../test-utils/item-picker';
+import { StaffContext } from '../context';
+
+// Wholesale prices filled in where an item is added (Quick add) or restocked (Buy stock), Wholesale on Price lists from the start, and the
+// choice on Sell once there is a price (issue #1613, ADR-243), against the mock that follows the server's rules. Invented names and figures.
+
+vi.setConfig({ testTimeout: 30000 });
+
+let shop: RetailApi;
+vi.mock('../../../api/retail', async (original) => ({
+  ...(await original<typeof import('../../../api/retail')>()),
+  retail: new Proxy({}, { get: (_, name: keyof RetailApi) => (...a: never[]) => (shop[name] as (...x: never[]) => unknown)(...a) }),
+}));
+
+const { QuickAddForm } = await import('./quick-add');
+const { RestockPage } = await import('./restock');
+const { PriceLists } = await import('./price-lists');
+const { PriceListChoice } = await import('./sale-price-list');
+
+const base = mockMe('admin');
+const owner: Me = { ...base, branches: [base.branches![0]!], module_capabilities: { retail: ['price_lists', 'units'] } };
+const branch = owner.branches?.[0]?.id ?? '';
+const without = (permission: string): Me => {
+  const scopes = { ...(owner.permission_scopes ?? {}) };
+  delete scopes[permission];
+  return { ...owner, permissions: (owner.permissions ?? []).filter((p) => p !== permission), permission_scopes: scopes };
+};
+
+function open(node: ReactNode, me: Me = owner, at = '/staff/retail/restock') {
+  const router = createRouter({ routeTree: appRouter.routeTree, history: createMemoryHistory({ initialEntries: [at] }) });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <RouterContextProvider router={router}>
+      <QueryClientProvider client={client}>
+        <StaffContext.Provider value={{ me, branch, chooseBranch: () => undefined }}>{node}</StaffContext.Provider>
+      </QueryClientProvider>
+    </RouterContextProvider>,
+  );
+}
+
+const type = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+const box = (unit: string) => screen.getByLabelText(new RegExp(`^Wholesale price for one ${unit}`)) as HTMLInputElement;
+const openRow = async () => {
+  fireEvent.click(await screen.findByRole('button', { name: /^Wholesale prices/ }));
+  await screen.findByText(/^Sell takes these prices|switched off\. Switch one on/);
+};
+const listed = async (productId: string) => Promise.all((await shop.listPriceLists()).map(async (l) => [l.name, ((await shop.listPriceListItems(l.id ?? '', { productId })).items ?? []).map((i) => [i.unit, i.price_minor])]));
+let bulb: Product;
+
+beforeEach(async () => {
+  shop = createMockRetail();
+  await shop.changeCapabilities({ price_lists: true, units: true }, (await shop.capabilities()).version);
+  const [found] = await shop.listProducts({ query: 'P003' });
+  bulb = await shop.getProduct(found?.id ?? '');
+});
+afterEach(() => {
+  cleanup();
+  sessionStorage.clear();
+  localStorage.clear();
+});
+
+/** Fills Quick add with an item it had before; what is typed for wholesale is up to the test. */
+function item(name: string) {
+  type(/^Name/, name);
+  type(/^Buying price per/, '700');
+  type(/^Selling price per/, '1000');
+  fireEvent.click(screen.getByRole('radio', { name: 'Stock I had before using the app' }));
+  type(/^How many/, '5');
+}
+const add = async () => {
+  await settle();
+  fireEvent.click(screen.getByRole('button', { name: /^Add$/ }));
+  await screen.findByTestId('qa-done');
+};
+
+describe('Quick add', () => {
+  it('saves the first wholesale price with the item, in a list Wholesale nobody had to make', async () => {
+    open(<QuickAddForm />);
+    await openRow();
+    item('Test Cable 01');
+    fireEvent.change(box('.*'), { target: { value: '900' } });
+    await add();
+    expect(screen.getByTestId('wholesale-saved').textContent).toContain('UGX 900 for one');
+    const [made] = await shop.listProducts({ query: 'Test Cable 01' });
+    expect(await listed(made?.id ?? '')).toEqual([['Wholesale', [[made?.unit, 900]]]]);
+  });
+
+  it('stays one closed row, and sends nothing of it when it is left alone', async () => {
+    const send = vi.spyOn(shop, 'quickAdd');
+    open(<QuickAddForm />);
+    const row = await screen.findByRole('button', { name: /^Wholesale prices None/ });
+    expect(row.getAttribute('aria-expanded')).toBe('false');
+    item('Test Cable 02');
+    await add();
+    expect(Object.keys(send.mock.calls[0]?.[0] ?? {}).filter((k) => k.startsWith('wholesale'))).toEqual([]);
+    expect(await shop.listPriceLists()).toEqual([]);
+  });
+
+  it('warns whoever sees costs of a price that is not above the cost, and still saves it', async () => {
+    open(<QuickAddForm />);
+    await openRow();
+    item('Test Cable 03');
+    fireEvent.change(box('.*'), { target: { value: '700' } });
+    expect(screen.getByTestId('qa-wholesale').textContent).toContain('This is not above the cost, UGX 700.');
+    await add();
+  });
+
+  it('is not there for someone who may not change price lists, nor where the business has none', async () => {
+    open(<QuickAddForm />, without('retail.pricelist.manage'));
+    await settle();
+    expect(screen.queryByText('Wholesale prices')).toBeNull();
+    cleanup();
+    open(<QuickAddForm />, { ...owner, module_capabilities: { retail: ['units'] } });
+    await settle();
+    expect(screen.queryByText('Wholesale prices')).toBeNull();
+  });
+
+  it('with several lists and none named Wholesale asks which, and takes a price only then', async () => {
+    await shop.createPriceList({ name: 'Hotels' });
+    const schools = await shop.createPriceList({ name: 'Schools' });
+    const send = vi.spyOn(shop, 'quickAdd');
+    open(<QuickAddForm />);
+    fireEvent.click(await screen.findByRole('button', { name: /^Wholesale prices Choose the list/ }));
+    expect(screen.queryByLabelText(/^Wholesale price for one/)).toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: 'Schools' }));
+    expect(screen.getByTestId('qa-wholesale-list').textContent).toContain('Schools');
+    item('Test Cable 04');
+    fireEvent.change(box('.*'), { target: { value: '900' } });
+    await add();
+    expect(send.mock.calls[0]?.[0]).toMatchObject({ wholesale_list_id: schools.id });
+  });
+
+  it('says so when every list is switched off, and makes no new one', async () => {
+    const l = await shop.createPriceList({ name: 'Hotels' });
+    await shop.updatePriceList(l.id ?? '', l.version ?? 1, { active: false });
+    open(<QuickAddForm />);
+    await openRow();
+    expect(await screen.findByText('Your price lists are switched off. Switch one on in Price lists first.')).toBeTruthy();
+    expect(screen.queryByLabelText(/^Wholesale price for one/)).toBeNull();
+  });
+});
+
+describe('Buy stock', () => {
+  const line = async () => {
+    await pickItem(bulb.description ?? '');
+    await openRow();
+  };
+  const save = async () => {
+    type(/^Buying price each/, '700');
+    fireEvent.change(document.querySelector('input[id^="q-0-"]') as HTMLInputElement, { target: { value: '5' } });
+    await pickData('Supplier', (await shop.listSuppliers())[0]?.name ?? '');
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: /^Save the purchase/ }));
+    await screen.findByText(/^Purchase saved/, { selector: 'h2' });
+  };
+
+  it('shows the price as it is now, sends only what was changed, and says what was saved', async () => {
+    const l = await shop.openWholesaleList();
+    await shop.addPriceListItem(l.id ?? '', { product_id: bulb.id ?? '', unit_id: bulb.unit_id ?? '', price_minor: 4_400, min_qty: '0' });
+    const send = vi.spyOn(shop, 'createPurchase');
+    open(<RestockPage />);
+    await line();
+    await waitFor(() => expect(box('.*').value).toBe('4,400'));
+    fireEvent.change(box('.*'), { target: { value: '4300' } });
+    await save();
+    expect(send.mock.calls[0]?.[0]).toMatchObject({ wholesale_list_id: l.id, lines: [{ wholesale_prices: [{ price_minor: 4_300 }] }] });
+    expect(screen.getByTestId('wholesale-saved').textContent).toContain('UGX 4,300');
+    expect(await listed(bulb.id ?? '')).toEqual([['Wholesale', [[bulb.unit, 4_300]]]]);
+  });
+
+  it('takes a price off when its box is emptied, and says so first', async () => {
+    const l = await shop.openWholesaleList();
+    await shop.addPriceListItem(l.id ?? '', { product_id: bulb.id ?? '', unit_id: bulb.unit_id ?? '', price_minor: 4_400, min_qty: '0' });
+    open(<RestockPage />);
+    await line();
+    await waitFor(() => expect(box('.*').value).toBe('4,400'));
+    fireEvent.change(box('.*'), { target: { value: '' } });
+    expect(screen.getByText('This price is taken off when you save.')).toBeTruthy();
+    await save();
+    expect(await listed(bulb.id ?? '')).toEqual([['Wholesale', []]]);
+  });
+
+  it('leaves a price with days of its own to Price lists', async () => {
+    const l = await shop.openWholesaleList();
+    await shop.addPriceListItem(l.id ?? '', { product_id: bulb.id ?? '', unit_id: bulb.unit_id ?? '', price_minor: 4_400, min_qty: '0', valid_to: '2099-12-31' });
+    open(<RestockPage />);
+    await line();
+    expect(await screen.findByText('This price has dates. Change it on Price lists.')).toBeTruthy();
+    expect(box('.*').disabled).toBe(true);
+  });
+});
+
+describe('Price lists and Sell', () => {
+  it('Price lists opens Wholesale from the start, and makes it once', async () => {
+    const make = vi.spyOn(shop, 'openWholesaleList');
+    open(<PriceLists />, owner, '/staff/retail/price-lists');
+    fireEvent.click(await screen.findByRole('button', { name: 'Prices in Wholesale' }));
+    await waitFor(() => expect(make).toHaveBeenCalledTimes(1));
+    await waitFor(async () => expect((await shop.listPriceLists()).map((l) => l.name)).toEqual(['Wholesale']));
+    expect((await shop.listPriceLists()).length).toBe(1);
+  });
+
+  it('Sell shows no choice until a list has a price that counts today', async () => {
+    const l = await shop.openWholesaleList();
+    const choice = <PriceListChoice value={undefined} onChange={() => undefined} customer={undefined} answer={undefined} />;
+    open(choice);
+    await settle();
+    await settle();
+    expect(screen.queryByText('Prices for this sale')).toBeNull();
+    cleanup();
+    await shop.addPriceListItem(l.id ?? '', { product_id: bulb.id ?? '', unit_id: bulb.unit_id ?? '', price_minor: 4_400, min_qty: '0', valid_from: '2099-01-01' });
+    open(choice);
+    await settle();
+    await settle();
+    expect(screen.queryByText('Prices for this sale')).toBeNull();
+    cleanup();
+    await shop.addPriceListItem(l.id ?? '', { product_id: bulb.id ?? '', unit_id: bulb.unit_id ?? '', price_minor: 4_400, min_qty: '5' });
+    open(choice);
+    expect(await screen.findByRole('radio', { name: 'Wholesale' })).toBeTruthy();
+  });
+});
