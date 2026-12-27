@@ -797,6 +797,9 @@ back to what opened it.
     and `StockTag` (`areas/staff/retail/stock-rows.tsx`) draw it on My stock and Items. What is low or out is the server's answer
     (`useStockLevels`), never a sum or a comparison made in the browser, and the chips count the same two lists they show. A report with
     several parts has `CountChips` that show one part, All first; the page keeps the part when the days change.
+    After a save the row of the item takes its new number before the list is read whole (ADR-240). Until it is here the word under the old one
+    is Reading again, and `ReadingRest` says in one line that the rest is being read. A total over a whole list is not shown while `useListBehind` says it is behind. A new list of items gets its scope in `scopeOfKey`
+    (`offline/item-figures.ts`), and a write of stock goes through the API client, never a bare `fetch`.
 
 ## Today first (issue #1511)
 

@@ -36,7 +36,7 @@ describe('a large shop', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     function Page() {
       const list = useQuery({ queryKey: ['retail', 'stock', 'b1', '', '', false, '', false], queryFn: () => retail.listStock({ branchId: 'b1', query: '', categoryId: '', negativeOnly: false }) });
-      const screen = useMemo(() => ({ at: list.dataUpdatedAt, rows: list.data?.map((r) => ({ id: r.product_id ?? '', qty: r.qty ?? '0' })) }), [list.data, list.dataUpdatedAt]);
+      const screen = useMemo(() => ({ scope: 'stock:b1', at: list.dataUpdatedAt, rows: list.data?.map((r) => ({ id: r.product_id ?? '', qty: r.qty ?? '0' })) }), [list.data, list.dataUpdatedAt]);
       const { levels } = useStockLevels({ branchId: 'b1', includeInactive: false, includeClosed: false }, screen, list.data !== undefined);
       return <p>{levels.low && levels.out ? 'ready' : 'not yet'}</p>;
     }

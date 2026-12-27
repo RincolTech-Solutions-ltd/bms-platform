@@ -3,12 +3,14 @@ import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef,
 import { api, type Me } from '../api/client';
 import { retail } from '../api/retail';
 import { getAccessToken, refreshFailedOffline, refreshSession, signedInUser, subscribe as onToken } from '../auth/session';
-import { REFRESH_EVERY_MS, refreshCatalogue, withNewItems, type CatalogueSource } from './catalogue';
+import { smallReadsFirst } from '../api/saved-items';
+import { REFRESH_EVERY_MS, refreshCatalogue, withNewItems, withQuantities, type CatalogueSource } from './catalogue';
 import { browserConnectivity, type Connectivity } from './connectivity';
 import { sayDone } from '../areas/staff/retail/toast';
 import { sentWords } from './entries';
 import { formMayHold, isMoneyOwed, waiting, type EntryKind, type NewRecord, type OutboxItem } from './outbox';
-import { followReads, readAgain } from './read-order';
+import { figuresOf } from './item-figures';
+import { followReads, nextStep, readAgain } from './read-order';
 import { accessOf, followConnectivity, forgetInMemory, keepReads, keptUnderOlderForm, rereadUnderNewRights, restore, usable, type ReadKeeper } from './read-cache';
 import { deviceStore, scopeOf, type Catalogue, type OfflineStore } from './store';
 import { SyncEngine, browserTabLock, type SyncDeps, type SyncSnapshot } from './sync-engine';
@@ -212,6 +214,9 @@ function bodyOf(item: OutboxItem) {
   return item.request as NonNullable<OutboxItem['request']>;
 }
 
+/** How often one refresh reads the items copy, when a save made on the way leaves it out of date. */
+export const COPY_TRIES = 3;
+
 export function browserServices(): OfflineServices {
   const connectivity = browserConnectivity(refreshFailedOffline);
   return {
@@ -221,6 +226,8 @@ export function browserServices(): OfflineServices {
     now: () => new Date(),
     source: {
       products: async (branchId, cursor) => {
+        const first = smallReadsFirst();
+        if (first) await first;
         const { data, error, response } = await api.GET('/api/v1/retail/products', {
           params: { query: { branch_id: branchId, active: true, limit: 200, cursor } },
         });
@@ -324,6 +331,8 @@ export function useOfflineSupport(me: Me | undefined, signedIn: boolean, service
     [svc, scope],
   );
 
+  const held = useRef(catalogue);
+  held.current = catalogue;
   // Issue #999: the item picker asks for a refresh each time it opens past 2 minutes, so a copy being read is not read again
   // while that read is on its way: a second call gets the same answer. A refresh never invalidates a query, so no read of the
   // items it serves can call it again.
@@ -335,7 +344,28 @@ export function useOfflineSupport(me: Me | undefined, signedIn: boolean, service
       if (reading.current) return reading.current;
       const run = (async () => {
         try {
-          setCatalogue(await refreshCatalogue(svc.source, current, scope, svc.store, svc.now()));
+          // Issue #1603: every copy is held against the saves made while it was on its way. An item saved since keeps the quantity read since;
+          // one not read since has the copy read again, a few times at most, and a copy that fails then leaves the one before it.
+          const known = figuresOf(client);
+          const before = held.current;
+          const heldTo = (step: number, copy: Catalogue) => Object.entries(copy.products).map(([branch, rows]) => ({ branch, ...(known?.copyCame(step, branch, rows) ?? { newer: [], again: false }) }));
+          let step = nextStep();
+          let copy = await refreshCatalogue(svc.source, current, scope, svc.store, svc.now());
+          let tries = 1;
+          for (; tries < COPY_TRIES && heldTo(step, copy).some((b) => b.again); tries++) {
+            const next = nextStep();
+            const newer = await refreshCatalogue(svc.source, current, scope, svc.store, svc.now()).catch(() => undefined);
+            if (!newer) break;
+            [step, copy] = [next, newer];
+          }
+          const came = heldTo(step, copy);
+          copy = came.reduce((c, b) => withQuantities(c, b.branch, b.newer), copy);
+          // What the phone has written may be another: the old copy with a row put in it meanwhile, or one read again.
+          const write = tries > 1 || held.current !== before || came.some((b) => b.newer.length > 0);
+          // In use before it is written, so a row that comes during the writing goes into this one.
+          held.current = copy;
+          setCatalogue(copy);
+          if (write) await svc.store.putCatalogue(scope, copy);
           await svc.store.setLastPerson(svc.host, current.user_id ?? null);
         } catch {
           // The last full copy stays; the next refresh tries again.
@@ -347,8 +377,41 @@ export function useOfflineSupport(me: Me | undefined, signedIn: boolean, service
       reading.current = run;
       return run;
     },
-    [svc, scope, lookAtOthers],
+    [svc, scope, lookAtOthers, client],
   );
+
+  // Issue #1603: what a save changed is put in the copy too, as soon as the server has said how many there are.
+  useEffect(() => {
+    if (!svc || !scope) return undefined;
+    let live = true;
+    let writing = false;
+    let changed = false;
+    // One write at a time, of the copy as it then is: twenty rows that come together are not twenty writes of the whole copy.
+    const write = () => {
+      changed = writing;
+      if (writing || !held.current || !live) return;
+      writing = true;
+      void svc.store.putCatalogue(scope, held.current).catch(() => undefined).finally(() => {
+        writing = false;
+        if (changed) write();
+      });
+    };
+    const off = figuresOf(client)?.follow({
+      holds: (id) => Object.entries(held.current?.products ?? {}).flatMap(([branchId, rows]) => rows.filter((p) => p.id === id).map((p) => ({ branchId, code: p.code }))),
+      idOf: (code) => Object.values(held.current?.products ?? {}).flat().find((p) => p.code === code)?.id,
+      put: (branchId, row) => {
+        if (!held.current) return;
+        // Kept here at once, so two rows that come together both stay.
+        held.current = withQuantities(held.current, branchId, [row]);
+        setCatalogue(held.current);
+        write();
+      },
+    });
+    return () => {
+      live = false;
+      off?.();
+    };
+  }, [svc, scope, client]);
 
   useEffect(() => {
     if (!svc || !scope || !engine) return;
@@ -393,6 +456,7 @@ export function useOfflineSupport(me: Me | undefined, signedIn: boolean, service
     if (!client) return;
     const before = accessBefore.current;
     if (before !== null && before !== access) {
+      figuresOf(client)?.forget();
       // The same page goes on under other rights, or the profile comes or goes (nothing to read again for).
       if (before !== '' && access !== '') rereadUnderNewRights(client, before, access);
       else forgetInMemory(client);

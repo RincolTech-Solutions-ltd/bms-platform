@@ -13,6 +13,7 @@ import { followPages, pageSaved } from './app/page-work';
 import { startOfflineSaving } from './offline/ready';
 import { keepEveningLink } from './auth/evening-link';
 import { onPersonLeft, refreshing } from './auth/session';
+import { figuresOf, followItemFigures } from './offline/item-figures';
 import { liftCover } from './app/update-cover';
 import './app/theme.css';
 import './app/ui/index.css';
@@ -36,7 +37,13 @@ queryClient.getMutationCache().subscribe((event) => {
 followPages(router.history);
 
 // Nothing read for one person is ever shown to the next one at a shared phone (session.ts).
-onPersonLeft(() => queryClient.clear());
+onPersonLeft(() => {
+  queryClient.clear();
+  figuresOf(queryClient)?.forget();
+});
+
+// The items a save changed show their new figures at once, on every list (issue #1603, ADR-240).
+followItemFigures(queryClient);
 
 // A new worker that has taken over replaces the old app at a safe moment, never by an immediate reload (#576, ADR-088): the
 // plugin's own answer to a new worker is location.reload(), which could land in the middle of a sale.

@@ -45,6 +45,9 @@ wait still has it on the phone. No migration.
 Amended by issue #1597 (27 Dec 2026): decision 15 below. The Items page shows the catalogue copy of decision 2 when the server's
 list cannot be had. No migration, no new endpoint, no new permission, and nothing more is kept on the phone.
 
+Amended by issue #1603 (27 Dec 2026, ADR-240): the quantity of an item a save changed is put in the copy of decision 2 as soon as the server
+has answered it, and a refresh that left before the save never takes it back. The copy's prices still change only together.
+
 ## Context
 
 A shop on a slow or dropped mobile connection could not ring up a sale: the sale screen searched items on the server and

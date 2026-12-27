@@ -102,6 +102,19 @@ export function withAdded(rows: Product[] | undefined, added: Product[]): Produc
   return rows === undefined || added.length === 0 ? rows : [...added, ...rows];
 }
 
+/**
+ * The copy with what a branch holds of these items as the server has just answered it (issue #1603). Only how many there are: the copy's
+ * prices are all of one time, `pricesAsOf`, which goes with an offline sale, so a newer price comes with the next whole copy.
+ */
+export function withQuantities(catalogue: Catalogue, branchId: string, rows: Product[]): Catalogue {
+  const newer = new Map(rows.map((r) => [r.id, r]));
+  const products = (catalogue.products[branchId] ?? []).map((p) => {
+    const row = newer.get(p.id);
+    return row ? { ...p, qty: row.qty, negative: row.negative, reserved_qty: row.reserved_qty, low_stock_level: row.low_stock_level } : p;
+  });
+  return rows.length === 0 || !catalogue.products[branchId] ? catalogue : { ...catalogue, products: { ...catalogue.products, [branchId]: products } };
+}
+
 /** An HTTP Date header as an ISO time, or undefined when absent or unreadable. */
 export function serverIso(date: string | null | undefined): string | undefined {
   if (!date) return undefined;
