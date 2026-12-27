@@ -3112,3 +3112,22 @@ lead widened it the same day: no page cluttered, a report is a report. Now:
 - **Tours.** `page-notifications` v4, `page-setup` v3, `page-sms-settings` v2, `page-sms-wording` v2 and `page-sms-opt-outs` v2.
 - Tests: `setup.dom.test.tsx`, `sms.dom.test.tsx`, `state.test.ts`, `notifications.dom.test.tsx`, `app/public-pages.dom.test.tsx`,
   `layout/settings-pages.layout.test.ts`, `layout/public-pages.layout.test.ts`.
+
+## All sales, All items (issue #1616)
+
+A shop owner asked for an **All** choice on the sales report: every item sold in the period at once, instead of item lines sale by sale.
+ADR-242, FR-RET-149.
+
+- **Where.** Group by on All sales: Day by day, then **All items**, then By shop, By year and the rest, with More choices last. On a laptop it
+  is the same button. The button then reads Group by: All items.
+- **What it shows.** The big amount and the number of sales of Day by day for the same days and filters (the Paid by total), Sales or
+  Profit beside it, Export, then one row per item, the item that took most first: its name; a muted line with the quantity sold ("12 sold")
+  and the other figure ("profit UGX 3,000", or "for UGX 30,000" in Profit); the amount or the profit on the right in tabular figures. 50 rows,
+  then Show more items. With All shops at the top, Which shop beside the list narrows it to one shop, as on Day by day.
+- **Filters.** The days button, Paid by, the buyer, the item and, new for the whole page, **Salesperson** (for whoever may see every
+  seller's figures; Anyone, then who sold in these days). The line under the head says what is on: "Showing: Test Shop One, Sold by Test
+  Seller Two". Group by amount does not apply to items and is not offered there.
+- **Kept.** In the address (`by=items`, `seller`) only. The next visit opens as before: the person's own order of levels, or Day by day
+  (ADR-228 as amended, issue #1614).
+- **Offline.** The saved copy, under the saved line; a phone that never opened it says so.
+- Tests: `sales-items.dom.test.tsx`, `sales-items-state.test.ts`, `offline-reports.dom.test.tsx`; the server's sums in `RetailSalesAllItemsIT`.

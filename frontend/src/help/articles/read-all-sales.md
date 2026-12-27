@@ -5,7 +5,7 @@ order: 35
 module: retail
 needs: retail.sale.read
 screens: /staff/retail/sales
-words: all sales, today, this week, day by day, cash, momo, bank, credit, sales history, by month, by year, salesperson, seller, who sold, profit, percent, share of sales, sort, unknown, imported, old app, appsheet
+words: all sales, all items, every item, items sold, quantity sold, today, this week, day by day, cash, momo, bank, credit, sales history, by month, by year, salesperson, seller, who sold, profit, percent, share of sales, sort, unknown, imported, old app, appsheet
 ---
 All sales opens on this week: the total at the top, then today's sales, then each earlier day. From there you can also go shop by shop, year by year, or by who sold.
 
@@ -20,5 +20,7 @@ All sales opens on this week: the total at the top, then today's sales, then eac
 > In **Profit**, by shop, year or month, each row also shows the share of the sales that was profit, such as **28% of sales**. The row with the best share is tagged as the best, and the one with the least as the lowest. **Sort**, under **Filter**, puts the biggest profit or the best share first.
 
 > Under a salesperson you see only that person's sales. Sales brought in from your old app show the name the old app had for the person who sold, even if that person has no account in BMS. **Unknown** is only for old sales that came with no name.
+
+> To see every item sold in the days shown, one line each with how many were sold, the amount and the profit, tap **Day by day** and choose **All items**. The big amount stays the same as on the days. To see one person's sales only, tap **Filter** and choose them under **Salesperson**.
 
 > The profit and the share show only to someone who may see buying prices. Who sold shows only to someone who sees every seller's sales.

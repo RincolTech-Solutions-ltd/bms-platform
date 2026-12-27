@@ -765,7 +765,7 @@ const READ_BY_THE_PAGE: Record<string, Record<string, string>> = {
   'areas/staff/retail/sale.tsx': { branch: 'the shop to sell from', item: 'an item to put in the cart' },
   'areas/staff/retail/sales.tsx': {
     amounts: 'a filter', by: 'a filter', day: 'a filter', days: 'a filter', due: 'a filter', paid: 'a filter', product: 'a filter', sale: 'a record: OpenSale has it as its key',
-    shop: 'a filter', show: 'a filter', sort: 'a filter', view: 'a filter', who: 'the buyer whose row is open',
+    seller: 'a filter', shop: 'a filter', show: 'a filter', sort: 'a filter', view: 'a filter', who: 'the buyer whose row is open',
   },
   'areas/staff/retail/screen-link.tsx': { '*': 'hands the query on to the pages above and below' },
   'areas/staff/retail/stock.tsx': { branch: 'the shop to show', item: 'the item to show in the list' },
