@@ -179,7 +179,9 @@ export function ItemLines({ items, columns: { stock, price }, levels, onOpen }: 
                       ? <><span className="list-row-amount"><RowQty qty={line.qty} unit={line.unit} /></span>{' '}<StockTag word={stockWord(line, levels)} /></>
                       : <span className="list-row-tag">Not known yet</span>}
                   </span>
-                ) : price && <span className="list-row-amount"><Price minor={p.sell_minor} /></span>}
+                ) : price && (levels.again?.has(line.id)
+                  ? <span className="list-row-end"><span className="list-row-amount"><Price minor={p.sell_minor} /></span>{' '}<StockTag word={stockWord(line, levels)} /></span>
+                  : <span className="list-row-amount"><Price minor={p.sell_minor} /></span>)}
                 <RowChevron />
               </button>
             </li>

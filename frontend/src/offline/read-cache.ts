@@ -10,7 +10,8 @@ import type { OfflineStore } from './store';
 // (and older credit sales still owing), stock, customers and what they owe, past usage and damage, the open orders count, and
 // the reports already made (Download my data, and the report runs other than lending ones). Never kept: lending, the profile,
 // tokens or anything of sign-in, any read not named below, and anything the app wrote into the cache itself (an optimistic
-// change, a sale not yet sent): only answers fetched from the server by this person. The copy carries what the person was
+// change, a sale not yet sent): only answers fetched from the server by this person, and the server's own row of an item just
+// changed, put into a list already read (issue #1603, ADR-240). The copy carries what the person was
 // allowed to see when it was made, and is thrown away when that changes. It is capped in size, newest reads first, and goes at
 // sign-out, with the reads it put back.
 
@@ -258,6 +259,21 @@ export function restore(client: QueryClient, cache: ReadCache | null, now: numbe
   return entries;
 }
 
+/** Whether what is being written into the query cache now is the server's own answer, for the keeper below. */
+let serverRows = false;
+
+/** Puts rows the server has just answered into a list already read. The list keeps its own time and its mark to be read again: the rest of it is no newer. */
+export function putServerRows(client: QueryClient, query: Query, data: unknown): void {
+  const { isInvalidated, dataUpdatedAt } = query.state;
+  serverRows = true;
+  try {
+    client.setQueryData(query.queryKey, data, { updatedAt: dataUpdatedAt });
+  } finally {
+    serverRows = false;
+  }
+  if (isInvalidated) query.invalidate();
+}
+
 export interface ReadKeeper {
   /** Takes in the reads put back from this person's own copy, so they stay kept even when no screen reads them again. */
   adopt(entries: ReadEntry[]): void;
@@ -293,8 +309,8 @@ export function keepReads(
   confirm: () => Promise<boolean> = () => Promise.resolve(false),
 ): ReadKeeper {
   // Each kept read with its size, and the answer it was made from: a poll that brings the same answer (React Query keeps the
-  // same object) only moves the time, without measuring the read again.
-  const mine = new Map<string, { entry: ReadEntry; size: number; raw?: unknown }>();
+  // same object) only moves the time, without measuring the read again. Measured as it is written: rows put in one after the other cost one.
+  const mine = new Map<string, { entry: ReadEntry; size?: number; raw?: unknown }>();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
   let writing: Promise<void> = Promise.resolve();
@@ -303,7 +319,7 @@ export function keepReads(
   let confirmed = false;
   const take = (entry: ReadEntry, raw?: unknown) => {
     const before = mine.get(entry.queryHash);
-    const size = before && raw !== undefined && before.raw === raw ? before.size : JSON.stringify(entry).length;
+    const size = before && raw !== undefined && before.raw === raw ? before.size : undefined;
     mine.set(entry.queryHash, { entry, size, raw });
   };
   const save = () => {
@@ -319,7 +335,7 @@ export function keepReads(
         }
         // A copy of the older form of these rights is written again under the new form here (issue #847).
         const kept = usable(before, access) ? entriesUnder(before, access) : [];
-        const sizes = new Map([...mine.values()].map((m) => [m.entry, m.size]));
+        const sizes = new Map([...mine.values()].map((m) => [m.entry, (m.size ??= JSON.stringify(m.entry).length)]));
         const entries = merged(kept, [...mine.values()].map((m) => m.entry), now(), READ_CACHE_MAX_BYTES, (e) => sizes.get(e) ?? JSON.stringify(e).length);
         if (!stopped) await store.putReadCache(scope, { savedAt: now(), access, entries });
       })
@@ -327,7 +343,7 @@ export function keepReads(
       .catch(() => undefined);
   };
   const off = client.getQueryCache().subscribe((event) => {
-    if (stopped || event.type !== 'updated' || event.action.type !== 'success' || event.action.manual) return;
+    if (stopped || event.type !== 'updated' || event.action.type !== 'success' || (event.action.manual && !serverRows)) return;
     const entry = entryOf(event.query, now());
     if (entry) take(entry, event.query.state.data);
     else if (keptForReading(event.query.queryKey)) mine.delete(event.query.queryHash);

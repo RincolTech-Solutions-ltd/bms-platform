@@ -36,7 +36,9 @@ import { Star } from './purchasing-ui';
 import { ADD_NEEDS_COST, PRICES_AND_PACKS, UNITS, canUse, capabilityOn, holds, holdsAt, mayAddItems, mayAddPacks } from './permissions';
 import { NewItemPackages, UsualLevel, answeredPieces, forSmallest, newPackageRow, packErrorOf, packageAsUnit, oneOf, packsToSend, piecePriceOf, rowPieces, rowProblem, withPackages, type PackageRow, type UsualAnswer } from './new-item-packs';
 import { StockMinimumEditor } from './stock-minimum';
-import { useStockLevels } from './stock-rows';
+import { ReadingRest, useStockLevels } from './stock-rows';
+import { itemsScope, useCopyAgain } from '../../../offline/item-figures';
+import { READING_AGAIN } from './item-lines';
 import { ItemElsewhere } from './stock-elsewhere';
 import { UnitPicker } from './unit-picker';
 import { GroupControls, GroupedCards, useCategoryGroups } from './category-groups';
@@ -108,8 +110,10 @@ export function PriceHistory({ changes }: { changes: PriceChange[] }) {
   return <ul style={{ listStyle: 'none', padding: 0 }}>{[...changes].reverse().map((c) => <ChangeLine key={c.id} change={c} />)}</ul>;
 }
 
-export function ProductCard({ product, showCost, canPrice, onEdit, onPrice, extra }: {
+export function ProductCard({ product, again, showCost, canPrice, onEdit, onPrice, extra }: {
   product: Product;
+  /** A save has changed it and its new figures are not here yet (issue #1603). */
+  again?: boolean;
   /** More beside the buttons, such as a link to the item's stock. */
   extra?: ReactNode;
   showCost: boolean;
@@ -129,6 +133,7 @@ export function ProductCard({ product, showCost, canPrice, onEdit, onPrice, extr
         Sells at <strong><Amounts>{money(product.sell_minor ?? 0)}</Amounts></strong>
         {showCost && product.cost_minor !== undefined && <>, last paid <Amounts>{money(product.cost_minor)}</Amounts></>}
       </p>
+      {again && <p className="hint">{READING_AGAIN}</p>}
       <p className="cluster">
         <button type="button" className="btn-sm" onClick={onEdit} aria-label={`Edit ${product.description}`}>Edit</button>
         {canPrice && <button type="button" className="btn-sm" onClick={onPrice} aria-label={`Change the price of ${product.description}`}>Change price</button>}
@@ -909,8 +914,9 @@ export function ProductList({ onEdit, onPrice, onAdd, added }: { onEdit: (id: st
   const unknownUnit = unitId !== '' && units.data !== undefined && unitName === undefined;
   const shownUnit = unknownUnit ? '' : unitId;
   const active = activeFilter === 'all' ? undefined : activeFilter === 'active';
+  const pageKey = ['retail', 'catalogue', 'products', query, categoryId, shownUnit, activeFilter, stockAt];
   const page = useInfiniteQuery({
-    queryKey: ['retail', 'catalogue', 'products', query, categoryId, shownUnit, activeFilter, stockAt],
+    queryKey: pageKey,
     queryFn: ({ pageParam, signal }) => retail.listCatalogue({ query, categoryId, unitId: shownUnit, branchId: stockAt, ...(active === undefined ? {} : { active }), ...(pageParam ? { cursor: pageParam } : {}), signal }),
     initialPageParam: '',
     getNextPageParam: (last) => last.next_cursor || undefined,
@@ -957,11 +963,14 @@ export function ProductList({ onEdit, onPrice, onAdd, added }: { onEdit: (id: st
   // Which are low or finished, as My stock has them, read after the list and only where a row says its stock.
   // An item switched off is asked for too when the list shows them, or one that is finished would look as if the shop never had it.
   const phoneRows = fromPhone ? onPhone : null;
-  const screen = useMemo(() => (phoneRows ? { at: copy?.at ?? 0, rows: phoneRows.found.filter((i) => i.qty !== undefined).map((i) => ({ id: i.id ?? '', qty: i.qty ?? '0' })) } : { at: page.dataUpdatedAt, rows: page.data?.pages.flatMap((p) => (p.items ?? []).filter((i) => i.qty !== undefined).map((i) => ({ id: i.id ?? '', qty: i.qty ?? '0' }))) }), [phoneRows, copy, page.data, page.dataUpdatedAt]);
-  const { levels } = useStockLevels({ branchId: stockAt, includeInactive: activeFilter !== 'active', includeClosed: false }, screen, phone && stockAt !== '' && page.data !== undefined && !fromPhone);
+  const screen = useMemo(() => (phoneRows ? { at: copy?.at ?? 0, scope: itemsScope(stockAt), rows: phoneRows.found.filter((i) => i.qty !== undefined).map((i) => ({ id: i.id ?? '', qty: i.qty ?? '0' })) } : { at: page.dataUpdatedAt, scope: itemsScope(stockAt), rows: page.data?.pages.flatMap((p) => (p.items ?? []).filter((i) => i.qty !== undefined).map((i) => ({ id: i.id ?? '', qty: i.qty ?? '0' }))) }), [phoneRows, copy, page.data, page.dataUpdatedAt, stockAt]);
+  const { levels: read } = useStockLevels({ branchId: stockAt, includeInactive: activeFilter !== 'active', includeClosed: false }, screen, phone && stockAt !== '' && page.data !== undefined && !fromPhone);
+  // The phone's copy takes the new quantity of an item just changed, but its prices are all of one time (ADR-240 decision 8).
+  const again = useCopyAgain(itemsScope(stockAt), phoneRows?.found);
+  const levels = useMemo(() => (phoneRows ? { ...read, again } : read), [phoneRows, read, again]);
   const canPrice = (me.permissions ?? []).includes(PRICE);
   const g = useCategoryGroups({ screen: 'items', items, categoryOf: (p) => p.category, resetKey: [query, categoryId, shownUnit, activeFilter].join('|'), searching: query !== '', pending: page.isPlaceholderData && !fromPhone });
-  const card = (p: Product) => <ProductCard key={p.id} product={p} showCost={profit} canPrice={canPrice} onEdit={() => onEdit(p.id ?? '')} onPrice={() => onPrice(p.id ?? '')} extra={<><ScreenLink screen="stock" to="/staff/retail/stock" search={p.id ? { item: p.id } : undefined} label={`See the stock of ${p.description}`}>Stock</ScreenLink> <ItemPageLink productId={p.id} name={p.description} /></>} />;
+  const card = (p: Product) => <ProductCard key={p.id} product={p} again={levels.again?.has(p.id ?? '')} showCost={profit} canPrice={canPrice} onEdit={() => onEdit(p.id ?? '')} onPrice={() => onPrice(p.id ?? '')} extra={<><ScreenLink screen="stock" to="/staff/retail/stock" search={p.id ? { item: p.id } : undefined} label={`See the stock of ${p.description}`}>Stock</ScreenLink> <ItemPageLink productId={p.id} name={p.description} /></>} />;
   // Each chip counts what a tap on it shows: on the phone's list, what is on the phone.
   const chipCounts = fromPhone ? activeFilter !== 'off' : categories.data !== undefined;
   const shownCategories = fromPhone ? (known ?? []).map((c) => ({ ...c, product_count: onPhone?.counts.get(c.id ?? '') ?? 0 })) : (known ?? []);
@@ -1077,6 +1086,7 @@ export function ProductList({ onEdit, onPrice, onAdd, added }: { onEdit: (id: st
         ? <p className="empty-state">No items use this unit. Choose Show every unit, or give an item this unit with Change.</p>
         : <p className="empty-state">{phone && mayAddItems(me) ? 'No items found. Add one with Quick add, or choose another category.' : 'No items found. Add one with Add an item, or choose another category.'}</p>)}
       <div data-tour="product-list">
+        <ReadingRest queryKey={pageKey} fetching={page.isFetching} />
         <SearchResults fetching={finding}>
           {phone ? (
             items.length > 0 && <ItemLines items={items} columns={columns} levels={levels} onOpen={onEdit} />

@@ -1,5 +1,6 @@
 import { api, problemOf } from './client';
 import { retailMessage } from './retail-errors';
+import { smallReadsFirst } from './saved-items';
 import { postFile } from './lending-forms';
 import type { components } from './schema';
 
@@ -904,6 +905,8 @@ const realRetail: RetailApi = {
   },
 
   async listAllProducts({ branchId, signal }) {
+    const first = smallReadsFirst(signal);
+    if (first) await first;
     const all: Product[] = [];
     let cursor: string | undefined;
     const seen = new Set<string>();
@@ -1197,6 +1200,9 @@ const realRetail: RetailApi = {
   },
 
   async listStock({ branchId, query, categoryId, negativeOnly, level, includeInactive, signal }) {
+    // The items just changed are read first, on their own (issue #1603); a search is as small as they are.
+    const first = query ? undefined : smallReadsFirst(signal);
+    if (first) await first;
     const rows: StockRow[] = [];
     let cursor: string | undefined;
     do {
@@ -1216,6 +1222,8 @@ const realRetail: RetailApi = {
     const items: AllBranchesRow[] = [];
     let branches: StockBranch[] = [];
     let closedBranches = 0;
+    const first = query ? undefined : smallReadsFirst(signal);
+    if (first) await first;
     let cursor: string | undefined;
     do {
       const page = unwrap(
@@ -1862,6 +1870,8 @@ const realRetail: RetailApi = {
   async stockByLocation({ query, categoryId, negativeOnly, signal }) {
     const items: LocationRow[] = [];
     let report: StockByLocation = { branches: [], items: [] };
+    const first = query ? undefined : smallReadsFirst(signal);
+    if (first) await first;
     let cursor: string | undefined;
     do {
       const page = unwrap(
