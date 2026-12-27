@@ -157,8 +157,7 @@ class RetailWholesaleWithStockIT extends IntegrationTest {
 
     /** What a sale of the product in the unit takes from the list now, or -1 when the list has no price for it. */
     long listed(UUID list, UUID product, UUID unit) {
-        ResponseEntity<JsonNode> r =
-                api.get("/price-lists/" + list + "/items?limit=200&product_id=" + product, OWNER);
+        ResponseEntity<JsonNode> r = api.get("/price-lists/" + list + "/items?limit=200&product_id=" + product, OWNER);
         assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.OK);
         long found = -1;
         for (JsonNode i : r.getBody().get("items")) {
@@ -172,8 +171,7 @@ class RetailWholesaleWithStockIT extends IntegrationTest {
     }
 
     UUID listOf(ResponseEntity<JsonNode> r) {
-        return UUID.fromString(
-                r.getBody().get("wholesale").get("price_list_id").asString());
+        return UUID.fromString(r.getBody().get("wholesale").get("price_list_id").asString());
     }
 
     UUID list(String name) {
@@ -231,7 +229,10 @@ class RetailWholesaleWithStockIT extends IntegrationTest {
     static List<String> clashKinds(ResponseEntity<JsonNode> sale) {
         assertThat(sale.getStatusCode()).as("%s", sale.getBody()).isEqualTo(HttpStatus.CREATED);
         List<String> kinds = new ArrayList<>();
-        sale.getBody().get("device").get("clashes").forEach(c -> kinds.add(c.get("kind").asString()));
+        sale.getBody()
+                .get("device")
+                .get("clashes")
+                .forEach(c -> kinds.add(c.get("kind").asString()));
         return kinds;
     }
 
@@ -239,8 +240,8 @@ class RetailWholesaleWithStockIT extends IntegrationTest {
 
     @Test
     void quickAddMakesTheItemItsStockAndItsWholesalePricesInOneSaveAndWholesaleIsMadeOnce() {
-        ResponseEntity<JsonNode> r = quickAdd(cable(
-                "Test Cable A", "wholesale_prices", List.of(price(null, 1_300), price(roll, 125_000))));
+        ResponseEntity<JsonNode> r =
+                quickAdd(cable("Test Cable A", "wholesale_prices", List.of(price(null, 1_300), price(roll, 125_000))));
         UUID product = productOf(r);
         JsonNode saved = r.getBody().get("wholesale");
         assertThat(saved.get("price_list").asString()).isEqualTo("Wholesale");
@@ -355,8 +356,7 @@ class RetailWholesaleWithStockIT extends IntegrationTest {
     @Test
     void withPriceListsOffAWholesalePriceIsRefusedAndNothingIsSaved() {
         capabilities(Map.of("price_lists", false));
-        ResponseEntity<JsonNode> r =
-                quickAdd(cable("Test Cable Off", "wholesale_prices", List.of(price(null, 1_300))));
+        ResponseEntity<JsonNode> r = quickAdd(cable("Test Cable Off", "wholesale_prices", List.of(price(null, 1_300))));
         assertThat(r.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(r.getBody().get("code").asString()).isEqualTo("capability_not_enabled");
         assertThat(count("SELECT count(*) FROM retail_products WHERE tenant_id = ?", t.tenantId()))
@@ -395,8 +395,8 @@ class RetailWholesaleWithStockIT extends IntegrationTest {
                 quickAdd(cable("Test Cable Two", "wholesale_prices", List.of(price(null, 1_300))));
         assertThat(two.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(field(two)).isEqualTo("wholesale_list_id");
-        ResponseEntity<JsonNode> chosen = quickAdd(cable(
-                "Test Cable Two", "wholesale_list_id", other, "wholesale_prices", List.of(price(null, 1_300))));
+        ResponseEntity<JsonNode> chosen = quickAdd(
+                cable("Test Cable Two", "wholesale_list_id", other, "wholesale_prices", List.of(price(null, 1_300))));
         productOf(chosen);
         assertThat(listOf(chosen)).isEqualTo(other);
         // Every list off: refused, none switched on, none made.
@@ -459,8 +459,8 @@ class RetailWholesaleWithStockIT extends IntegrationTest {
 
     @Test
     void buyStockChangesClearsAndLeavesAPriceAndItCountsTheSameDay() {
-        ResponseEntity<JsonNode> made = quickAdd(cable(
-                "Test Cable Restock", "wholesale_prices", List.of(price(null, 1_300), price(roll, 125_000))));
+        ResponseEntity<JsonNode> made = quickAdd(
+                cable("Test Cable Restock", "wholesale_prices", List.of(price(null, 1_300), price(roll, 125_000))));
         UUID product = productOf(made);
         UUID wholesale = listOf(made);
 
@@ -468,7 +468,9 @@ class RetailWholesaleWithStockIT extends IntegrationTest {
         assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.CREATED);
         assertThat(r.getBody().get("wholesale").get("prices")).hasSize(1);
         assertThat(listed(wholesale, product, metre)).isEqualTo(1_350);
-        assertThat(listed(wholesale, product, roll)).as("not sent, so as it was").isEqualTo(125_000);
+        assertThat(listed(wholesale, product, roll))
+                .as("not sent, so as it was")
+                .isEqualTo(125_000);
 
         long rows = count("SELECT count(*) FROM retail_price_list_items WHERE tenant_id = ?", t.tenantId());
         assertThat(buy(delivery(product, List.of(price(null, 1_350)))).getStatusCode())
@@ -593,8 +595,8 @@ class RetailWholesaleWithStockIT extends IntegrationTest {
         ResponseEntity<JsonNode> was = soldOffline(product, null, 1_300, wholesale, OWNER);
         assertThat(clashKinds(was)).containsExactly("price_changed");
         assertThat(was.getBody().get("total_minor").asLong()).isEqualTo(1_300);
-        assertThat(clashKinds(soldOffline(
-                        product, null, 1_234, wholesale, OWNER.replace(",retail.price.override", ""))))
+        assertThat(clashKinds(
+                        soldOffline(product, null, 1_234, wholesale, OWNER.replace(",retail.price.override", ""))))
                 .containsExactly("price_typed");
         // The list switched off, or one that never arrived: the goods are gone, so the sale is never refused.
         switchOff(wholesale);

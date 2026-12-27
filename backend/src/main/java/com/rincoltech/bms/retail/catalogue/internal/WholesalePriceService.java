@@ -175,7 +175,8 @@ class WholesalePriceService implements WholesalePrices {
         }
         if (clear) {
             if (open != null) {
-                // The day before today, so it stops counting now; a price that started today is left with no day at all.
+                // The day before today, so it stops counting now; a price that started today is left with no day at
+                // all.
                 lists.close(open.id(), today.minusDays(1));
             }
             return new SavedPrice(product.id(), product.description(), unitId, unit, null, null, null);

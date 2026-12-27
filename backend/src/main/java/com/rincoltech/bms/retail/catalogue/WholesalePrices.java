@@ -20,19 +20,24 @@ public interface WholesalePrices {
     String LIST_NAME = "Wholesale";
 
     /** What a request says of the list, for the OpenAPI description on both routes. */
-    String LIST_DOC = "Issue #1613 (ADR-243): the price list wholesale_prices go in, one that is switched on. Left out: the"
-            + " list named Wholesale, made when the business has no list at all; else its only list that is switched on; else"
-            + " 422, so the person chooses";
+    String LIST_DOC =
+            "Issue #1613 (ADR-243): the price list wholesale_prices go in, one that is switched on. Left out: the"
+                    + " list named Wholesale, made when the business has no list at all; else its only list that is switched on; else"
+                    + " 422, so the person chooses";
 
-    String REF_DOC = "Issue #1613 (ADR-243): without wholesale_list_id, the temporary id a phone with no network gave the list"
-            + " Wholesale, so a sale it priced from that list names the same list once both are sent";
+    String REF_DOC =
+            "Issue #1613 (ADR-243): without wholesale_list_id, the temporary id a phone with no network gave the list"
+                    + " Wholesale, so a sale it priced from that list names the same list once both are sent";
 
-    String PRICES_DOC = "Issue #1613 (ADR-243): prices of the item in the wholesale list, one per unit, from any quantity and from"
-            + " now on (price_lists capability, retail.pricelist.manage); saved with the rest or not at all. Send only the"
-            + " prices to change";
+    String PRICES_DOC =
+            "Issue #1613 (ADR-243): prices of the item in the wholesale list, one per unit, from any quantity and from"
+                    + " now on (price_lists capability, retail.pricelist.manage); saved with the rest or not at all. Send only the"
+                    + " prices to change";
 
     /** One price: {@code unitId} null is the item's own unit; {@code clear} takes the price off instead. */
-    @Schema(name = "RetailWholesalePrice", description = "Issue #1613: a wholesale price of one unit, or clear to take it off")
+    @Schema(
+            name = "RetailWholesalePrice",
+            description = "Issue #1613: a wholesale price of one unit, or clear to take it off")
     record Price(
             @JsonInclude(JsonInclude.Include.NON_NULL)
             @Schema(description = "The item's own unit when left out, or one of the packs it is sold in")
@@ -54,7 +59,9 @@ public interface WholesalePrices {
     /** The list the prices go in, held for the transaction. */
     record Target(UUID listId, String name) {}
 
-    @Schema(name = "RetailWholesaleSaved", description = "Issue #1613: the price list the prices went in, and each as it is now")
+    @Schema(
+            name = "RetailWholesaleSaved",
+            description = "Issue #1613: the price list the prices went in, and each as it is now")
     record Saved(UUID priceListId, String priceList, List<SavedPrice> prices) {}
 
     @Schema(name = "RetailWholesaleSavedPrice")
@@ -72,7 +79,9 @@ public interface WholesalePrices {
             Boolean belowCost,
 
             @JsonInclude(JsonInclude.Include.NON_NULL)
-            @Schema(description = "As on the price list: the lowest price allowed, when below_cost and a minimum profit applies")
+            @Schema(
+                    description =
+                            "As on the price list: the lowest price allowed, when below_cost and a minimum profit applies")
             Long lowestPriceMinor) {}
 
     /** What is wrong with {@code prices} as sent: each names a price or clear, never both, and each unit once. */
@@ -85,7 +94,8 @@ public interface WholesalePrices {
             Price p = prices.get(i);
             String at = field + "[" + i + "]";
             if ((p.priceMinor() == null) != Boolean.TRUE.equals(p.clear())) {
-                problems.add(new FieldProblem(at + ".price_minor", "required", "Send the price, or clear to take it off."));
+                problems.add(
+                        new FieldProblem(at + ".price_minor", "required", "Send the price, or clear to take it off."));
             }
             if (!seen.add(p.unitId())) {
                 problems.add(new FieldProblem(at + ".unit_id", "duplicate", "Name each unit once."));
