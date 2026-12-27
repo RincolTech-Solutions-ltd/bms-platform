@@ -153,6 +153,22 @@ describe('the reports with no internet (#976)', () => {
     expect(document.querySelector('.key-figure')?.textContent).toContain('UGX 150,000');
   });
 
+  it('All sales by All items shows the saved items and the saved total (issue #1616)', async () => {
+    const { AllSales } = await import('../areas/staff/retail/sales');
+    window.history.replaceState(null, '', '/?by=items');
+    // One answer for every level: the item the items view lists, and the same 150,000 as its total.
+    routes['/api/v1/retail/sales/summary'] = { items: [{ key: 'p-1', label: 'Test Item Nine', sales_count: 3, quantity: '4.000', total_minor: 150_000 }], has_more: false };
+    await openOffline(<AllSales />, 'Test Item Nine');
+    expect(screen.getByText(/^4 sold/)).toBeTruthy();
+    expect(document.querySelector('.key-figure')?.textContent).toContain('UGX 150,000');
+  });
+
+  it('All sales by All items says nothing is saved on a phone that never opened it (issue #1616)', async () => {
+    const { AllSales } = await import('../areas/staff/retail/sales');
+    window.history.replaceState(null, '', '/?by=items');
+    await openNeverSaved(<AllSales />);
+  });
+
   it('All sales day by day says nothing is saved on a phone that never opened it (issue #1509)', async () => {
     const { AllSales } = await import('../areas/staff/retail/sales');
     localStorage.clear();

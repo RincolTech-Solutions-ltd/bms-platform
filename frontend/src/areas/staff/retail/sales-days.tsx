@@ -34,7 +34,7 @@ const sold = (g: SalesSummaryGroup) => (g.sales_count ?? 0) > 0;
 type Level = ReturnType<typeof useGroupLevel>;
 
 /** A read that is not here yet, failed, or is not on this phone: what stands in its place. Null once its figures are the ones asked for. */
-function waiting({ query }: Level, offline: boolean, from: string | undefined): ReactNode {
+export function waiting({ query }: Level, offline: boolean, from: string | undefined): ReactNode {
   if (nothingSaved({ ...query, data: query.isPlaceholderData ? undefined : query.data }, offline)) return <NothingSaved from={from} />;
   if (query.data && !query.isPlaceholderData) return null;
   const error = shownError({ data: undefined, error: query.error });
