@@ -24,8 +24,8 @@ const keepDiary = (context: BrowserContext, build: string) =>
       return { saved: needed.filter((name) => held.has(`/${name}`)).length, needed: needed.length, page: held.has('/index.html') };
     };
     const look = async () => {
-      const bar = document.querySelector('.update-bar');
-      const said = bar ? (document.querySelector('.update-share')?.textContent ?? 'no share') : '';
+      const bar = document.querySelector('.update-cover-on .update-bar');
+      const said = bar ? (document.querySelector('.update-cover-on .update-share')?.textContent ?? 'no share') : '';
       if (said && said !== last) {
         last = said;
         const share = bar!.getAttribute('aria-valuenow');

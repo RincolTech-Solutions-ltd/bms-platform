@@ -296,7 +296,7 @@ postgres image or its settings really changed; check `POSTGRES_IMAGE` in `.env` 
 Every API answer carries `Bms-Build` (the `git_sha` of `/version`). A phone whose app is another
 build fetches the new one in the background and changes to it by itself: some seconds after it is opened or
 come back to, while nobody has touched it (issue #1519), else when the person leaves the app, comes back or has not touched
-it for 3 minutes. "Updating the app" covers the change for about a second. A cart on Sell or a form with typed changes holds
+it for 3 minutes. "Updating the app" covers the change until a screen is there, about a second on a good line; on a slow one it shows a bar and says that the internet is slow (issue #1622). A cart on Sell or a form with typed changes holds
 it. Nothing to do for a normal deploy, nor for a rollback: a phone takes the older build the same way.
 Chrome on an iPhone has no service worker: it asks the web server for `/app-build.json` instead (issue #1425). To see which build
 the web server serves, `curl -s https://<tenant host>/app-build.json` names the same id as the `bms-build` mark in the page.

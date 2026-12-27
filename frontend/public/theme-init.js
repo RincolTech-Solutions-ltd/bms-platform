@@ -20,15 +20,114 @@
   root.style.colorScheme = theme;
   var meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', colours[theme]);
-  // The app loads again for a new version (issue #1519): the cover the old page ended on is there from the first paint. It is taken away
-  // by src/app/update-cover.ts, and by itself after 8 seconds should the app's own script never come.
-  try {
-    var at = Number(JSON.parse(window.sessionStorage.getItem('bms.updateCover') || '{}').at);
-    if (at && Math.abs(Date.now() - at) < 30000) {
-      root.setAttribute('data-updating', '');
-      setTimeout(function () {
-        root.removeAttribute('data-updating');
-      }, 8000);
-    }
-  } catch (e) {}
+  cover(root);
+
+  /* The cover of an update, from the first paint of the page that loads (issues #1519 and #1622): the old page ended on it and left a mark. A
+   * browser with no service worker in charge also gets it when it opens another build than the last one it ran, since every file then comes
+   * over the network. src/app/update-cover.ts takes it away once a screen is there; until then this says what is true (update-cover.css
+   * has the looks, index.html the words). An ordinary opening never shows it. */
+  function cover(root) {
+    var KEY = 'bms.updateCover';
+    var MARK_MS = 120000; // A page on slow internet may take this long to come.
+    var SLOW_MS = 10000; // SLOW_AFTER of update-progress.ts
+    var GIVE_UP_MS = 180000;
+    var build = '';
+    var mark = null;
+    var ranHere = null;
+    try {
+      build = document.querySelector('meta[name="bms-build"]').getAttribute('content') || '';
+    } catch (e) {}
+    try {
+      mark = JSON.parse(window.sessionStorage.getItem(KEY) || 'null');
+    } catch (e) {}
+    try {
+      ranHere = window.localStorage.getItem('bms.lastBuild');
+    } catch (e) {}
+    var marked = Boolean(mark && mark.at && Math.abs(Date.now() - mark.at) < MARK_MS);
+    var fromPhone = Boolean(navigator.serviceWorker && navigator.serviceWorker.controller);
+    if (!marked && (fromPhone || !build || !ranHere || ranHere === build)) return;
+
+    var opening = marked ? mark.from !== build : true;
+    var trouble = '';
+    // Every file of a build is on the phone before its worker takes over from another one (ADR-150), so the bar stays full.
+    var whole = opening && fromPhone;
+    var stands = function () {
+      var now = root.getAttribute('data-updating');
+      return now !== null && now !== 'done';
+    };
+    var say = function (now) {
+      trouble = now;
+      root.setAttribute('data-update-now', [opening && 'opening', whole && 'whole', trouble].filter(Boolean).join(' '));
+    };
+    root.setAttribute('data-updating', '');
+    say('');
+
+    var again = function () {
+      try {
+        // Marked anew: the page that comes goes on under this cover.
+        window.sessionStorage.setItem(KEY, JSON.stringify({ at: Date.now(), from: mark ? mark.from : ranHere, to: mark && mark.to, y: mark && mark.y }));
+      } catch (e) {}
+      window.location.reload();
+    };
+    /** The app's own script has not begun: its files are still on their way. */
+    var starting = function () {
+      return root.getAttribute('data-updating') === '';
+    };
+    var slow = false;
+    var missing = false; // A file did not come.
+    var gaveUp = false;
+    var fail = function () {
+      // With no network it goes on by itself, as its words say.
+      if (navigator.onLine === false) return say('offline');
+      say('failed');
+      var button = document.querySelector('#update-cover button');
+      if (button) button.focus();
+    };
+    var waiting;
+    /** Back online after files did not come: by itself, and like every reload by itself once a minute at most (stale-app.tsx, claimReload). */
+    var goOn = function () {
+      if (!starting() || navigator.onLine === false) return;
+      var left = 0;
+      try {
+        left = Math.min(60000, 60000 - (Date.now() - Number(window.sessionStorage.getItem('bms.staleReloadAt') || 0)));
+        if (left <= 0) window.sessionStorage.setItem('bms.staleReloadAt', String(Date.now()));
+      } catch (e) {
+        return fail();
+      }
+      if (left <= 0) return again();
+      say(slow ? 'slow' : '');
+      clearTimeout(waiting);
+      waiting = setTimeout(goOn, left);
+    };
+    var network = function () {
+      if (!stands()) return;
+      var off = navigator.onLine === false;
+      // What was on its way as the network went never comes, and not every browser says so.
+      if (off && starting() && !fromPhone) missing = true;
+      if (off && (missing || gaveUp || !fromPhone)) return say('offline');
+      if (!off && starting() && (missing || gaveUp)) return goOn();
+      if (!off && gaveUp) return fail();
+      say(slow ? 'slow' : '');
+    };
+    setTimeout(function () {
+      slow = true;
+      if (stands() && trouble === '') say('slow');
+    }, SLOW_MS);
+    setTimeout(function () {
+      gaveUp = true;
+      if (stands()) fail();
+    }, GIVE_UP_MS);
+    window.addEventListener('online', network);
+    window.addEventListener('offline', network);
+    // The app's own script or stylesheet did not come, or it cannot run: without this the page stayed empty.
+    window.addEventListener('error', function (event) {
+      var from = event.target;
+      if (!starting() || !(from === window || (from && (from.tagName === 'SCRIPT' || (from.rel === 'stylesheet' && /\/assets\//.test(from.href)))))) return;
+      missing = true;
+      fail();
+    }, true);
+    document.addEventListener('click', function (event) {
+      if (trouble === 'failed' && event.target && event.target.closest && event.target.closest('#update-cover button')) again();
+    });
+  }
 })();

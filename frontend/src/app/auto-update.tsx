@@ -7,7 +7,7 @@ import { appKnownOffline } from '../offline/connectivity';
 import { buildInCharge, pageBuild, replacedByWorker } from '../offline/readiness';
 import { coverGone, coverStays } from './update-cover';
 import { clearRoomTry } from './update-progress';
-import { UPDATING_WORDS, UpdatingScreen } from './updating-screen';
+import { OpeningCover, UpdatingScreen } from './updating-screen';
 
 // A phone on an old app updates by itself (#576, ADR-088), but never under the person's hands (#1031, ADR-088 amended).
 // Android keeps the app's tab alive for days, and a new service worker that takes over leaves the old JavaScript running until
@@ -711,14 +711,7 @@ export function screenFileGone(): void {
 /** The notice, the cover and the full screen of the update. Drawn once, beside the router. */
 export function AutoUpdateLayer() {
   const now = useSyncExternalStore(watch, () => shown);
-  if (now.kind === 'updating') {
-    return (
-      <div className="update-cover update-cover-on" role="status">
-        <img src="/icon.svg" alt="" width={72} height={72} />
-        <p>{UPDATING_WORDS}</p>
-      </div>
-    );
-  }
+  if (now.kind === 'updating') return <OpeningCover whole={Boolean(navigator.serviceWorker?.controller)} />;
   if (now.kind === 'notice') {
     return (
       <Toast

@@ -13,7 +13,7 @@ const problems = [];
 
 // The precache: what no build owns. Workbox fetches it one file after the other during an install, so it stays small.
 const precached = [...sw.matchAll(/url"?:\s*"([^"]+)"/g)].map((m) => m[1]);
-for (const need of ['theme-init.js', 'icon.svg']) if (!precached.includes(need)) problems.push(`the precache misses ${need}`);
+for (const need of ['theme-init.js', 'update-cover.css', 'icon.svg']) if (!precached.includes(need)) problems.push(`the precache misses ${need}`);
 const extra = precached.filter((u) => /^(assets|help)\//.test(u) || /^(index\.html|offline-.*|push-sw\.js)$/.test(u));
 if (extra.length > 0) problems.push(`the precache holds ${extra.length} file(s) that belong to the build's own cache: ${extra.slice(0, 5).join(', ')}`);
 
@@ -47,6 +47,9 @@ if (worker) {
   if (next !== needed.length || packs[0]?.[3] !== files.shell.length) problems.push('the packs do not hold the shell first and then every needed file');
 }
 if (!readFileSync(new URL('index.html', dist), 'utf8').includes(`<meta name="bms-build" content="${files.build}" />`)) problems.push('index.html does not carry the build mark the worker checks');
+// The app's stylesheet stands below the cover of an update (issue #1622): in the head it would keep the cover from being drawn until it is here.
+if (!/href="\/update-cover\.css"[\s\S]*<script src="\/theme-init\.js"/.test(readFileSync(new URL('index.html', dist), 'utf8'))) problems.push("index.html has theme-init.js above update-cover.css, so WebKit draws no cover while the app's stylesheet is on its way (issue #1622)");
+if (!/<div id="update-cover"[\s\S]*<link rel="stylesheet"[^>]* href="\/assets\//.test(readFileSync(new URL('index.html', dist), 'utf8'))) problems.push("index.html has the app's stylesheet above the cover of an update");
 // What a browser with no service worker asks the server (issue #1425) names this build and is never answered from the phone.
 if (JSON.parse(readFileSync(new URL('app-build.json', dist), 'utf8')).build !== files.build) problems.push('app-build.json does not name the build of offline-files.json');
 if (precached.includes('app-build.json')) problems.push('the precache holds app-build.json, so an old app would never learn of a new build');
@@ -61,6 +64,14 @@ for (const name of [...files.required, ...files.optional].map((n) => n.split('?'
 }
 const savedVideos = [...files.required, ...files.optional].filter((n) => n.startsWith('help-videos/') || /\.(mp4|vtt)(\?|$)/.test(n));
 if (savedVideos.length > 0) problems.push(`offline-files.json saves help video file(s) at run time: ${savedVideos.join(', ')}`);
+// Every script a needed one imports is needed too (issue #1622): one left out is fetched after the update said that everything was saved.
+const need = new Set([...files.shell, ...files.required]);
+for (const name of need) {
+  if (!name.endsWith('.js')) continue;
+  for (const [, used] of readFileSync(new URL(name, dist), 'utf8').matchAll(/(?:\bfrom|\bimport)\s*["']\.\/([^"']+\.js)["']/g)) {
+    if (!need.has(`assets/${used}`)) problems.push(`${name} imports assets/${used}, which offline-files.json does not count as needed`);
+  }
+}
 const pictures = readdirSync(new URL('../public/help/', import.meta.url)).filter((n) => n.endsWith('.webp'));
 const missing = pictures.filter((name) => !files.optional.some((n) => n.startsWith(`help/${name}?v=`)));
 if (pictures.length === 0 || missing.length > 0) problems.push(`offline-files.json misses ${missing.length || 'every'} help picture(s): ${missing.join(', ')}`);

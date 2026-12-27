@@ -232,6 +232,11 @@ function StaffLayout() {
 
   const me = useProfile(token, mock);
   const profileBase = me.data ?? offlineMe ?? undefined;
+  // Not when the session is back but the profile is still on its way: with none of the two the loader took the open screen away (#1622).
+  const live = me.data !== undefined;
+  useEffect(() => {
+    if (live) setOfflineMe(null);
+  }, [live, setOfflineMe]);
   // Issue #1032: the saved profile is standing in because the last refresh missed its own deadline, so the stock
   // read that would otherwise decide the branch is skipped, not waited on, the same way.
   const active = useActiveBranch(profileBase, refreshFailedOffline());
@@ -261,8 +266,8 @@ function StaffLayout() {
       window.clearTimeout(again);
       if (!offline.connectivity.online()) return;
       void refreshSession(true).then((ok) => {
-        if (ok) setOfflineMe(null);
-        else if (!refreshFailedOffline()) {
+        if (ok) return; // The saved profile stands until the live one is here (issue #1622, below).
+        if (!refreshFailedOffline()) {
           sentToSignIn(here());
           void navigate({ to: '/sign-in' });
         } else if (live) again = window.setTimeout(ask, PING_EVERY_MS); // The server is there but could not say (ADR-222).

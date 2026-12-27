@@ -21,7 +21,8 @@ function files(dir: string, ext: RegExp): string[] {
 const components = files(SRC, /\.tsx$/);
 const stylesheets = files(join(SRC, 'app/ui'), /\.css$/);
 // Every stylesheet under src, for the motion rule: a stylesheet outside the design layer animates under the same rule.
-const allStylesheets = files(SRC, /\.css$/);
+// So does the cover of an update, a file of its own (issue #1622) whose stand-in colours update-cover.dom.test.ts holds to theme.css.
+const allStylesheets = [...files(SRC, /\.css$/), join(SRC, '../public/update-cover.css')];
 const HEX = /#[0-9a-fA-F]{3,8}\b/;
 // What may move (rule 13): only transform and opacity, which the browser animates without laying out or repainting the page.
 const MOVES = new Set(['transform', 'opacity']);
