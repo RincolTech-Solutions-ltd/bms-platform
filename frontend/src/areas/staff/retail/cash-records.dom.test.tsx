@@ -13,6 +13,8 @@ import { AdvanceDetailView, AdvancesScreen } from './advances';
 import { BankingRecords } from './banking';
 import { useCashDays } from './cash-records';
 import { ExpenseRecords } from './expenses';
+import { listUser, writeChainOf } from './list-chain-state';
+import { keep } from './remembered';
 import { dayName } from './sales-days-state';
 
 // The cash lists (issue #1513, ADR-228): the total of the days first, then the newest day as its records and each earlier day as one
@@ -181,6 +183,38 @@ describe('a cash list', () => {
     client.setQueryData(['retail', 'bankings', undefined, from, today], bankings);
     render(<QueryClientProvider client={client}><StaffContext.Provider value={{ me, branch: ALL_BRANCHES }}><BankingRecords /></StaffContext.Provider></QueryClientProvider>);
     expect(document.querySelector('.key-figure .covers')?.textContent).toBe('All shops');
+  });
+});
+
+describe('a cash list of a person who saved their own order of levels (issue #1614)', () => {
+  const user = listUser(me);
+  const everyDay = (c: QueryClient) => c.setQueryData(['retail', 'bankings', [branch], '', today], bankings);
+
+  it('opens on the levels in that order, on every day, with All first, never day by day', () => {
+    writeChainOf(user, 'bankings', ['year', 'month', 'day']);
+    draw(<BankingRecords />, everyDay);
+    expect(screen.getByRole('button', { name: 'Days: Every day' })).toBeTruthy();
+    expect(screen.queryByText('Earlier days')).toBeNull();
+    const rows = [...document.querySelectorAll('.list-row')].map((r) => r.textContent ?? '');
+    expect(rows[0]).toMatch(/^All/);
+    // The levels in the saved order, opened on the newest month as a cash list does (issue #816), with All first on that level.
+    expect(screen.getByRole('navigation', { name: 'Where you are' }).textContent).toContain(today.slice(0, 4));
+    expect(rows.slice(1).every((r) => /^\w+day \d+ \w+ \d{4} /.test(r))).toBe(true);
+    // The same money as the day view: every record not voided, once, on the All row.
+    expect(rows[0]).toContain('UGX 16,000');
+  });
+
+  it('keeps Day by day, on its last 30 days, for a person who chose it', () => {
+    writeChainOf(user, 'bankings', ['year', 'month', 'day']);
+    keep(user, 'bankings.by', 'days');
+    draw(<BankingRecords />, seedBankings);
+    expect(screen.getByRole('button', { name: 'Days: Last 30 days' })).toBeTruthy();
+    expect(rowsOf('Earlier days').length).toBeGreaterThan(0);
+  });
+
+  it('opens a person with no saved order day by day, as before', () => {
+    draw(<BankingRecords />, seedBankings);
+    expect(rowsOf('Earlier days').length).toBeGreaterThan(0);
   });
 });
 

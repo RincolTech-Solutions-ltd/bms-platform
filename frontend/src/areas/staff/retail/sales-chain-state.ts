@@ -101,6 +101,15 @@ export function readChain(user: string, list: ChainList): ChainLevel[] {
   }
 }
 
+/** Issue #1614: whether this user saved an order of the list's levels in Group by (only Group by writes one). */
+export function hasOwnChain(user: string, list: ChainList): boolean {
+  try {
+    return parseChain(localStorage.getItem(storeKey(user, list)), ALL_LEVELS) !== null;
+  } catch {
+    return false;
+  }
+}
+
 export function writeChain(user: string, list: ChainList, chain: readonly ChainLevel[]): void {
   try {
     localStorage.setItem(storeKey(user, list), JSON.stringify(chain));

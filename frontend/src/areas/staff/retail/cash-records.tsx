@@ -15,8 +15,8 @@ import { allCashGroup, cashGroups, clockTime, enteredBy, recordsWord, rowsIn, ty
 import { ImportedBadge, RecordsByShop, type RecordLike } from './cash-ui';
 import { DrillTrail, useMissingChoice } from './drill-ui';
 import { ListGroupBy, type ListExport } from './list-chain';
-import { CASH_NAMES, CASH_ORDER, cashLevelsFor, listUser, readChainOf, writeChainOf, type CashLevel, type CashList } from './list-chain-state';
-import { keep, readKept, useAddressReportDays, type ReportDays } from './remembered';
+import { CASH_NAMES, CASH_ORDER, cashLevelsFor, hasOwnOrder, listUser, readChainOf, writeChainOf, type CashLevel, type CashList } from './list-chain-state';
+import { keep, opensOnLevels, opensWide, useAddressReportDays, type ReportDays } from './remembered';
 import { dayName, whenWords } from './sales-days-state';
 import { CASHBOOK_READ } from './permissions';
 import { Problem, money, useBranchName } from './ui';
@@ -80,10 +80,13 @@ export interface CashRecordsProps<T extends RecordLike> {
 
 /**
  * The days of a cash list, the last 30 to start with, remembered by name (issue #1509). A link may name one day (`?day=`); days chosen
- * afterwards take its place in the address too, so they stand when the person comes back from a record or a form.
+ * afterwards take its place in the address too, so they stand when the person comes back from a record or a form. Issue #1614: a person
+ * who saved their own order of levels and never chose the view opens on the levels, so on every day.
  */
-export function useCashDays(list: string): ReportDays {
-  const kept = useAddressReportDays(list, 'Last 30 days');
+export function useCashDays(list: CashList): ReportDays {
+  const user = listUser(useStaff().me);
+  const [wide] = useState(() => opensWide(user, list, hasOwnOrder(user, list)));
+  const kept = useAddressReportDays(list, 'Last 30 days', wide);
   const [day, setDay] = useAddressValue('day', '', (d) => d || null, (raw) => (/^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : undefined), false);
   return {
     ...kept,
@@ -104,7 +107,7 @@ export function CashRecords<T extends RecordLike>(props: CashRecordsProps<T>) {
   // The one shop that was read, never the one chosen at the top: a link may name another (Savings to its day's expenses).
   const branchId = props.scope?.length === 1 ? props.scope[0]! : null;
   const known = props.known ?? cashLevelsFor(list, me.is_owner === true, levels);
-  const [opening] = useState<'days' | 'levels'>(() => (currentDrill().size > 0 || readKept(user, `${list}.by`) === 'levels' ? 'levels' : 'days'));
+  const [opening] = useState<'days' | 'levels'>(() => (currentDrill().size > 0 || opensOnLevels(user, list, hasOwnOrder(user, list)) ? 'levels' : 'days'));
   const [by, setBy] = useAddressText<'days' | 'levels'>('by', opening, (raw) => raw === 'days' || raw === 'levels', true, false, 'days');
   const [on, openDay, closeDay] = useAddressRecord('on');
   const [id, openRecord, closeRecord] = useAddressRecord('record');
@@ -118,7 +121,7 @@ export function CashRecords<T extends RecordLike>(props: CashRecordsProps<T>) {
   useMissingChoice(on !== null && !rows.some((r) => r.business_date === on), asked, closeDay);
   const place = usePlace(`${id ?? ''}|${on ?? ''}`);
 
-  const daysButton = days && !ownDays && <PageDays from={days.from} to={days.to} named={days.name} tour={tour && `${tour}-days`} onChange={days.set} />;
+  const daysButton = days && !ownDays && <PageDays from={days.from} to={days.to} named={days.name} openStart tour={tour && `${tour}-days`} onChange={days.set} />;
   if (query.data === undefined) {
     return (
       <>
@@ -169,7 +172,8 @@ export function CashRecords<T extends RecordLike>(props: CashRecordsProps<T>) {
     onPick: () => {
       setBy('days');
       writeParams({ [DRILL_PARAM]: null }, false);
-      keep(user, `${list}.by`, null);
+      // Issue #1614: kept as a choice, so a saved order of levels never takes its place.
+      keep(user, `${list}.by`, 'days');
     },
   };
   if (!byDays) {

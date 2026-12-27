@@ -4,7 +4,7 @@ import { createLazyRoute } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 import { businessToday, lastDays, retail, type EntryDistance, type StockMovement, type UsageLevel, type UsageSummaryGroup } from '../../../api/retail';
 import { ListChain, ViewSwitch, useListView, type TreeKind } from './list-chain';
-import { USAGE_ORDER, USAGE_PLURALS, listUser, withoutShop, type ListSelection } from './list-chain-state';
+import { USAGE_ORDER, USAGE_PLURALS, hasOwnOrder, listUser, readView, withoutShop, type ListSelection } from './list-chain-state';
 import { periodTitle } from './sales-grouped-state';
 import { PageDays } from '../../../app/ui/ReportHead';
 import { SearchBox } from '../../../app/ui/SearchBox';
@@ -170,7 +170,10 @@ export function UsageHistoryPage() {
   // Issue #798: a count on Stock health opens this page on its days and its branch (`?from=&to=&branch=`).
   const { search: asked, go } = useAddress();
   const day = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined);
-  const [from, setFrom] = useState(day(asked.from) ?? lastDays(30, today).from);
+  const { me } = useStaff();
+  // Issue #1614: grouped in the person's own order, opened with no days asked, starts on the last year, the widest days it offers.
+  const [wide] = useState(() => asked.from === undefined && asked.to === undefined && hasOwnOrder(listUser(me), 'usage') && readView(listUser(me), 'usage') === 'grouped');
+  const [from, setFrom] = useState(day(asked.from) ?? lastDays(wide ? 365 : 30, today).from);
   const [to, setTo] = useState(day(asked.to) ?? today);
   const askedBranch = typeof asked.branch === 'string' && asked.branch !== '' ? asked.branch : undefined;
   // `?kind=used|damaged|missing` (a count on Stock health) shows only that kind, in the flat list, until Show used and damaged.
@@ -178,7 +181,6 @@ export function UsageHistoryPage() {
   const [kind, setKind] = useState<UsageKind | undefined>(KINDS.find((k) => k.word === asked.kind)?.kind);
   const kindWord = KINDS.find((k) => k.kind === kind)?.word;
   const unknownBranch = useBranchFromAddress(askedBranch, go, '/staff/retail/usage-history', { from, to, ...(kindWord ? { kind: kindWord } : {}) });
-  const { me } = useStaff();
   const { all, branchId } = useBranchView();
   const nameOf = useBranchName();
   const itemBox = useLiveSearch();
@@ -208,7 +210,7 @@ export function UsageHistoryPage() {
   return (
     <Gate screen="stock" title="Past usage and damage">
       <Hint>Every item taken out of stock as used in the shop or damaged. Choose the days, the branch at the top, or one item. An entry undone stays here marked Undone and counts in no total.</Hint>
-      <PageDays from={from} to={to} named="Last 30 days" tour="usage-history-days" onChange={(range) => {
+      <PageDays from={from} to={to} named={wide ? undefined : 'Last 30 days'} tour="usage-history-days" onChange={(range) => {
         setFrom(range.from);
         setTo(range.to);
         // Opened from a link (issue #798): the address follows the days chosen, so a reload keeps them and not the old ones.

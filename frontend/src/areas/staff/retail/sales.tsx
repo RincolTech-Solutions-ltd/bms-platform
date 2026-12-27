@@ -28,9 +28,9 @@ import { ShareReceipt } from './receipt-share';
 import { useRootFigures } from './sales-grouped';
 import { saleTime } from './sales-grouped-state';
 import { SalesChain, useChainView } from './sales-chain';
-import { chainUser, effectiveChain, readChain, usableChain, usableLevels, usualLevels, type ChainLevel, type OpenGroups, type Selection } from './sales-chain-state';
+import { chainUser, effectiveChain, hasOwnChain, readChain, usableChain, usableLevels, usualLevels, type ChainLevel, type OpenGroups, type Selection } from './sales-chain-state';
 import { clearDrillPath } from './drill-ui';
-import { keep, readKept } from './remembered';
+import { keep, opensOnLevels, opensWide, readKept } from './remembered';
 import { METHODS, methodLabel, saleState } from './sale-words';
 import { More, useSales } from './sales-data';
 import { SalesDays } from './sales-days';
@@ -605,10 +605,15 @@ type SalesBy = 'days' | 'levels';
 const isDay = (raw: string) => /^\d{4}-\d{2}-\d{2}$/.test(raw);
 const EVERY_DAY = { from: '', to: '' };
 
-/** What All sales opens on: a link into the levels as it was made, else this person's last choice of days, else this week. */
+/**
+ * What All sales opens on: a link into the levels as it was made; else the view this person chose, with their last choice of days;
+ * else (issue #1614, ADR-228 amendment) the levels in the order this person saved, on every day; else the day view on this week.
+ */
 function openingOn(user: string, today: string, linked: boolean): { by: SalesBy; days: { from: string; to: string } } {
   if (linked && currentDrill().size > 0) return { by: 'levels', days: EVERY_DAY };
-  const by: SalesBy = readKept(user, 'sales.by') === 'levels' ? 'levels' : 'days';
+  const own = hasOwnChain(user, 'all');
+  if (opensWide(user, 'sales', own)) return { by: 'levels', days: EVERY_DAY };
+  const by: SalesBy = opensOnLevels(user, 'sales', own) ? 'levels' : 'days';
   const name = readKept(user, 'sales.days');
   const named = name === 'Every day' ? EVERY_DAY : reportChoices(today).find((c) => c.label === name);
   // This week goes on to the new day in a page left open overnight, as it does where nobody chose it.
@@ -662,7 +667,7 @@ export function AllSales() {
     return { kept: fresh ? k : null, stale: k !== null && !fresh };
   });
   useEffect(() => { allSalesKept = null; }, []);
-  // Issue #1509: day by day, this week, unless this person last chose otherwise or a link names a level.
+  // Issue #1509: day by day, this week, unless this person last chose otherwise or a link names a level; issue #1614: or saved their own order.
   const [opening] = useState(() => openingOn(user, today, !stale));
   const [by, setBy] = useAddressText<SalesBy>('by', kept?.by ?? opening.by, (raw) => raw === 'days' || raw === 'levels', true, stale, 'days');
   const usual = opening.days;
@@ -791,7 +796,8 @@ export function AllSales() {
     setBy('days');
     if (days.from === '' && days.to === '' && readKept(user, 'sales.days') !== 'Every day') setDays(usualDays(today), { push: false });
     groups.setChain(groups.chain);
-    keep(user, 'sales.by', null);
+    // Issue #1614: Day by day is a choice of its own, kept, so an order of levels saved before it never takes its place.
+    keep(user, 'sales.by', 'days');
   };
   // The days are in their own button, and in the day view the way of paying is a chip, so the words name only the other filters.
   const shopName = shop && daily ? (shops.find((s) => s.id === shop)?.name ?? 'One shop') : '';
