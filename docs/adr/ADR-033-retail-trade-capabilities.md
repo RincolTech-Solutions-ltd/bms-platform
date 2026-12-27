@@ -446,3 +446,8 @@ many items.
 **Better:** the mistake is caught at the moment it is made, and the lists already made that way are pointed out. **Worse:** a
 list meant to be named like an item takes one more tap. **Watch for:** a list name that matches a common item word only by
 code; codes are matched whole, never in part.
+
+## Amendment of 2026-12-28 (issue #1613): prices set where stock comes in
+
+ADR-243 sets wholesale prices on Quick add and Buy stock, shows the list Wholesale from the start, and changes two rules above: a price
+can be replaced or stopped on its first day, and a list can be used by a sale with no network.

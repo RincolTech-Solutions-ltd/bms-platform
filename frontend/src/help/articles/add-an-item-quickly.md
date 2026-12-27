@@ -16,6 +16,8 @@ Quick add puts a new item, its prices, how many you have at each shop and how yo
 5. Type how many pieces you have at each shop: one box for each shop, and leave a box empty for a shop that gets none. Then, under **How is it paid?**, **Cash** or **Mobile money** takes the money from each shop's own till, **On credit** is owed to the supplier you choose (+ Add a supplier if they are new), and **Stock I had before using the app** is only for stock you had when you started. What comes out at each shop shows before you tap Add.
 6. Add a **Photo** if you like, then tap **Add**, which shows what you pay for the stock. BMS saves the item and the stock at every shop together and says what it added. Tap **Add another** for the next item, or **Sell it** to put it on a sale.
 
+Do you sell wholesale too? Tap **Wholesale prices** under the selling price, and type the wholesale price of one piece and of each package. **Add** saves them with the item, and Sell uses them as soon as you choose **Wholesale** there. Leave it closed if you sell only at retail.
+
 > Already have an item with that name? Tap **Use the existing one and just add stock**. The pieces you typed are added to the stock it already has there: 50 and 10 more make 60. Other items are never changed.
 
 > Only someone who sees buying prices can add items. If you cannot, ask the owner.

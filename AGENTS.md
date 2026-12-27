@@ -2386,6 +2386,13 @@ and delete it later: a commit is permanent.
   now stores the appraisal of every application it makes appraised. Tests: `application.dom.test.tsx`, `loan-top.dom.test.tsx`,
   `layout/loan-pages.layout.test.ts`, `InsightsGoldenIT`, `LoanDecisionIT`, `LendingSeedIT`.
 
+- **Built (wholesale prices where stock comes in, Wholesale there by default, issue #1613, ADR-243, FR-RET-150):** migration `V199` (a price may be
+  closed the day before it began, a last day may be brought forward, `decided_at`, the kind `price_list` in `retail_new_record_refs`); no new
+  permission; one new route, `PUT /retail/price-lists/wholesale`. `WholesalePrices` (retail.catalogue) is called by Quick add and Buy stock in their
+  own transaction: `open` before the item locks, `save` after the cost. Frontend: `wholesale-state.ts` (pure: which list, what is sent, what holds Save),
+  `wholesale-fields.tsx`, and `offline/price-lists.ts`, the lists on the phone. A read of `retail_price_list_items` by range adds
+  `valid_to >= valid_from`. Tests: `RetailWholesaleWithStockIT`, `wholesale-prices.dom.test.tsx`, `offline-wholesale.dom.test.tsx`.
+
 - **Built (a refresh whose reply was lost no longer signs the person out, issue #1489, ADR-014 amendment):** migration `V198`
   (`first_used_at`, `replaced_by`, `lost_replies` and the reason `reply_lost` on `auth_sessions` and `platform_sessions`), no API change. `AuthFlow.refresh`
   accepts the direct predecessor for one hour (an operator: five minutes), three times at most, while its successor was never used, and replaces the successor; anything else stays a
@@ -3089,6 +3096,9 @@ Accepted (this list is the ADR index):
 - ADR-236 The app opens on today, and one page closes the day (Accepted, #1511; amends ADR-132, 076 and 168): Home first for everyone,
   with what was sold today, four quick buttons and what needs somebody; the Cash book opens on today; Close the day
   (`/staff/retail/close-day`, `closeSteps`) says what is left to do and saves nothing itself.
+- ADR-243 Wholesale prices are set where stock comes in, and the list Wholesale is there by default (Accepted, #1613; amends ADR-033, 067
+  and 153): one save for the item, its stock and its prices; the list is made on first use and never beside another; typed prices keep their
+  list or hold Save; a wrong price is put right the same day; an old offline entry never puts a price back; the phone keeps the lists.
 - ADR-242 All sales lists every item once for the days chosen (Accepted, #1616): All items, the second choice of Group by, one row
   per item from `group_by=item` with the quantity, amount and profit; the big amount is the Paid by total of the day view; in the address
   only (`by=items`), never kept, so the opening view of ADR-228 as amended stands; no item filter there; a Salesperson filter for the
