@@ -487,6 +487,105 @@ class RetailWholesaleWithStockIT extends IntegrationTest {
         assertThat(lists()).isEqualTo(1);
     }
 
+    // ---- The item's own page (issue #1628) -------------------------------------------------
+
+    ResponseEntity<JsonNode> onItsPage(UUID product, List<Map<String, Object>> prices, String perms, String key) {
+        return api.call(
+                HttpMethod.PUT,
+                "/products/" + product + "/wholesale-prices",
+                body("wholesale_prices", prices),
+                perms,
+                "*",
+                Map.of("Idempotency-Key", key));
+    }
+
+    ResponseEntity<JsonNode> onItsPage(UUID product, List<Map<String, Object>> prices) {
+        return onItsPage(product, prices, OWNER, UUID.randomUUID().toString());
+    }
+
+    @Test
+    void anItemsPageSetsChangesAndTakesOffItsWholesalePricesAndNeverTouchesTheItem() {
+        UUID product = productOf(quickAdd(cable("Test Cable Page")));
+        ResponseEntity<JsonNode> before = api.get("/products/" + product, ADMIN);
+        ResponseEntity<JsonNode> r = onItsPage(product, List.of(price(null, 1_300), price(roll, 125_000)));
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(r.getBody().get("price_list").asString()).isEqualTo("Wholesale");
+        assertThat(r.getBody().get("prices")).hasSize(2);
+        UUID wholesale = UUID.fromString(r.getBody().get("price_list_id").asString());
+        assertThat(listed(wholesale, product, metre)).isEqualTo(1_300);
+        assertThat(listed(wholesale, product, roll)).isEqualTo(125_000);
+
+        assertThat(onItsPage(product, List.of(price(null, 1_250), clear(roll))).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(listed(wholesale, product, metre)).isEqualTo(1_250);
+        assertThat(listed(wholesale, product, roll)).isEqualTo(-1);
+
+        // What the item sells for, and the version a price change goes over, are as they were.
+        ResponseEntity<JsonNode> after = api.get("/products/" + product, ADMIN);
+        assertThat(after.getBody().get("sell_minor").asLong()).isEqualTo(1_500);
+        assertThat(after.getHeaders().getETag()).isEqualTo(before.getHeaders().getETag());
+
+        // And a new selling price leaves the wholesale price alone.
+        assertThat(api.editPrices(product, body("sell_minor", 1_800, "reason", "Changed in a test"), ADMIN)
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(listed(wholesale, product, metre)).isEqualTo(1_250);
+        assertThat(lists()).isEqualTo(1);
+    }
+
+    @Test
+    void anItemsPageSentAgainAfterAnUnsureAnswerSavesOnceAndIsAnsweredTheSame() {
+        UUID product = productOf(quickAdd(cable("Test Cable Page Again")));
+        String key = UUID.randomUUID().toString();
+        List<Map<String, Object>> prices = List.of(price(null, 1_300));
+        ResponseEntity<JsonNode> first = onItsPage(product, prices, OWNER, key);
+        assertThat(first.getStatusCode()).as("%s", first.getBody()).isEqualTo(HttpStatus.OK);
+        ResponseEntity<JsonNode> again = onItsPage(product, prices, OWNER, key);
+        assertThat(again.getHeaders().getFirst("Idempotent-Replayed")).isEqualTo("true");
+        assertThat(again.getBody()).isEqualTo(first.getBody());
+        assertThat(count("SELECT count(*) FROM retail_price_list_items WHERE tenant_id = ?", t.tenantId()))
+                .isEqualTo(1);
+    }
+
+    @Test
+    void anItemsPageRefusesWhatQuickAddAndBuyStockRefuseAndMakesNoList() {
+        UUID product = productOf(quickAdd(cable("Test Cable Page Refused")));
+        List<Map<String, Object>> prices = List.of(price(null, 1_300));
+        assertThat(onItsPage(product, prices, NO_LISTS, UUID.randomUUID().toString())
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(onItsPage(UUID.randomUUID(), prices).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        ResponseEntity<JsonNode> unit = onItsPage(product, List.of(price(api.unit("u-box-page"), 9_000)));
+        assertThat(unit.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(field(unit)).isEqualTo("wholesale_prices[0].unit_id");
+        assertThat(onItsPage(product, List.of()).getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(onItsPage(product, List.of(price(roll, 1), price(roll, 2))).getStatusCode())
+                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(lists()).as("nothing is made by a refusal").isZero();
+
+        UUID trade = list("Test Trade Page");
+        LocalDate later = LocalDate.now(BusinessClock.DEFAULT_ZONE).plusDays(20);
+        assertThat(api.post(
+                                "/price-lists/" + trade + "/items",
+                                body(
+                                        "product_id",
+                                        product,
+                                        "unit_id",
+                                        metre,
+                                        "price_minor",
+                                        1_200,
+                                        "valid_from",
+                                        later.toString()),
+                                OWNER)
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.CREATED);
+        assertThat(errorCode(onItsPage(product, prices))).isEqualTo("price_item_dated");
+
+        capabilities(Map.of("price_lists", false));
+        assertThat(onItsPage(product, prices).getStatusCode().is4xxClientError())
+                .isTrue();
+    }
+
     // ---- Buy stock -------------------------------------------------------------------------
 
     @Test

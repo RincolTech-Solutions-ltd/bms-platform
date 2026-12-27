@@ -18,7 +18,7 @@ A price list gives some customers their own prices. An item that is not in a lis
 
 A price list is a group of prices, like Wholesale, not one item. To give an item a wholesale price, open **Wholesale** and tap **Add a price**. Do not make a new list for the item. If you type an item's name or code as the name of a new list, the app asks whether you meant to add a price for that item to Wholesale, or, without a Wholesale list, to your list with the most prices. Tap **Add a price to** that list to do so.
 
-**Wholesale** is there from the start: tap **Prices** on it to add the first price. You can also type wholesale prices while you add an item on Quick add, or while you record a purchase on Buy stock.
+**Wholesale** is there from the start: tap **Prices** on it to add the first price. You can also type wholesale prices while you add an item on Quick add, while you record a purchase on Buy stock, or when you tap **Change** on an item.
 
 Typed a wrong price? Add the right one the same way: it takes over at once, also on the same day. **End** stops a price that started today at once; an older price ends after today.
 

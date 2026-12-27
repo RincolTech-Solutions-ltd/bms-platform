@@ -1,11 +1,12 @@
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
-import { RETAIL_CURRENCY, retail, type Product, type WholesaleSaved } from '../../../api/retail';
+import { RETAIL_CURRENCY, retail, type Product, type WholesaleCheck, type WholesaleSaved } from '../../../api/retail';
 import { Field } from '../../../app/ui/Field';
 import { FoldedRow } from '../../../app/ui/FoldedRow';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { PickOne } from '../../../app/ui/PickOne';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
+import { useSettledValue } from '../../../app/ui/useLiveSearch';
 import { Amounts } from '../../../components/Amounts';
 import { parseMinor } from '../../../components/money';
 import { useCatalogue, useOffline, useOnline, useOutbox } from '../../../offline/offline-context';
@@ -14,12 +15,13 @@ import { WHOLESALE, keepsPriceLists, refInUse } from '../../../offline/price-lis
 import { useStaff } from '../context';
 import { newIdempotencyKey } from './idempotency';
 import { newerWords } from '../../../offline/entries';
+import { PRICE_FLOOR_DELAY_MS } from './price-floor-state';
 import { priceFlag } from './price-list-state';
 import { ScreenLink } from './screen-link';
 import { Note, money } from './ui';
-import { emptyWords, listState, listToSend, pricesNow, shownPrice, typePrice, typedFor, wholesaleHold, wholesaleWrong, type ListName, type ListState, type PricesNow, type TypedPrices, type WholesaleHold, type WholesaleUnit } from './wholesale-state';
+import { checkToAsk, emptyWords, listState, listToSend, lowWords, pricedFrom, pricesNow, shownPrice, typePrice, typedFor, wholesaleHold, wholesaleWrong, type JudgedItem, type ListName, type ListState, type PricedFrom, type PricesNow, type TypedPrices, type WholesaleHold, type WholesaleUnit } from './wholesale-state';
 
-// The wholesale prices on Quick add and on each line of Buy stock (issue #1613, ADR-243): one folded row under the item's own price, so the
+// The wholesale prices on Quick add, on each line of Buy stock (issue #1613) and on an item's own page (issue #1628, ADR-243): one folded row under the item's own price, so the
 // page stays short for a shop that sells only at retail. Whoever may not change price lists has no row; the server refuses the prices too.
 
 export interface Wholesale {
@@ -32,6 +34,8 @@ export interface Wholesale {
   send: { wholesale_list_id?: string; wholesale_list_ref?: string };
   /** The prices an item has in that list now; undefined while they are not known. */
   nowOf: (productId: string | undefined) => PricesNow | undefined;
+  /** The units it has a price for only from a larger quantity. */
+  fromOf: (productId: string | undefined) => PricedFrom;
 }
 
 /** The list the prices of this form go in, and what `items` have in it now: from the server, or from the phone with no internet. */
@@ -63,14 +67,23 @@ export function useWholesale(chosen: string | undefined, items: readonly Pick<Pr
       retry: false,
     })),
   });
-  const nowOf = (productId: string | undefined): PricesNow | undefined => {
-    if (state.kind === 'new') return {};
+  const rowsOf = (productId: string | undefined) => {
     const at = items.findIndex((p) => p.id === productId);
     const saved = copy?.priceLists?.find((l) => l.id === list?.id)?.prices.filter((p) => p.product_id === productId);
     const rows = (offlineMode ? undefined : asked[at]?.data?.items) ?? saved ?? (added.has(productId ?? '') && list ? [] : undefined);
-    return rows && pricesNow(rows.map((r) => (r.unit_id === '' ? { ...r, unit_id: items[at]?.unit_id } : r)), items[at]?.unit_id, today);
+    const own = items[at]?.unit_id;
+    return rows && { own, rows: rows.map((r) => (r.unit_id === '' ? { ...r, unit_id: own } : r)) };
   };
-  return { on, state, unread: offlineMode ? WHOLESALE_UNREAD : read.isError ? WHOLESALE_FAILED : 'Reading the price lists.', send: listToSend(state, refInUse(outbox) ?? own.current), nowOf };
+  const nowOf = (productId: string | undefined): PricesNow | undefined => {
+    if (state.kind === 'new') return {};
+    const held = rowsOf(productId);
+    return held && pricesNow(held.rows, held.own, today);
+  };
+  const fromOf = (productId: string | undefined): PricedFrom => {
+    const held = state.kind === 'new' ? undefined : rowsOf(productId);
+    return held ? pricedFrom(held.rows, held.own, today) : {};
+  };
+  return { on, state, unread: offlineMode ? WHOLESALE_UNREAD : read.isError ? WHOLESALE_FAILED : 'Reading the price lists.', send: listToSend(state, refInUse(outbox) ?? own.current), nowOf, fromOf };
 }
 
 export const WHOLESALE_PRICES = 'Wholesale prices';
@@ -95,9 +108,27 @@ export function holdWords(hold: WholesaleHold): string {
 export const listLine = (list: Pick<ListName, 'name' | 'strict'>): string =>
   `Sell takes these prices when ${list.name} is chosen; one left empty ${list.strict ? 'is not sold there' : 'sells at its retail price'}.`;
 
-export function WholesaleRow({ id, wholesale, units, typed, now, onTyped, onList, showErrors = false, name }: {
+/** What the server says of each price typed, by unit (issue #1625): its own rule for a price too low, asked once the typing rests. */
+function useJudged(wholesale: Wholesale, item: JudgedItem, units: readonly WholesaleUnit[], typed: TypedPrices | undefined): Record<string, WholesaleCheck | undefined> {
+  const online = useOnline();
+  const asked = checkToAsk(item, units, typed, wholesale.state);
+  const text = asked ? JSON.stringify(asked.body) : '';
+  const settled = useSettledValue(text, PRICE_FLOOR_DELAY_MS, '');
+  const read = useQuery({
+    queryKey: ['retail', 'wholesale-check', settled],
+    queryFn: () => retail.checkWholesalePrices(JSON.parse(settled)),
+    enabled: wholesale.on && online && settled !== '',
+    retry: false,
+    staleTime: 15_000,
+  });
+  if (!asked || settled !== text || read.error) return {};
+  return Object.fromEntries(asked.ids.map((unit, i) => [unit, read.data?.prices?.[i]]));
+}
+
+export function WholesaleRow({ id, wholesale, item, units, typed, now, onTyped, onList, showErrors = false, disabled = false, name }: {
   id: string;
   wholesale: Wholesale;
+  item: JudgedItem;
   units: readonly WholesaleUnit[];
   typed: TypedPrices | undefined;
   /** What the item has in the list now; undefined when it is not known. */
@@ -105,6 +136,8 @@ export function WholesaleRow({ id, wholesale, units, typed, now, onTyped, onList
   onTyped: (next: TypedPrices) => void;
   onList: (list: ListName) => void;
   showErrors?: boolean;
+  /** Being saved, or sent with an answer that is not known yet. */
+  disabled?: boolean;
   /** The item, said to a screen reader where several items have this row. */
   name?: string;
 }) {
@@ -118,7 +151,9 @@ export function WholesaleRow({ id, wholesale, units, typed, now, onTyped, onList
     return minor === null ? [] : [`${money(minor)} for one ${u.word}`];
   });
   const list = state.kind === 'one' ? state.list : { name: WHOLESALE };
-  const empty = emptyWords(units, typed, now, list);
+  const empty = emptyWords(units, typed, now, list, wholesale.fromOf(item.productId));
+  const judged = useJudged(wholesale, item, units, typed);
+  const set = [...said, ...(empty.row ? [empty.row] : [])];
   const stopped = showErrors && hold !== null;
   const why = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -129,8 +164,9 @@ export function WholesaleRow({ id, wholesale, units, typed, now, onTyped, onList
       label={WHOLESALE_PRICES}
       testId={`${id}-wholesale`}
       forced={stopped}
-      value={state.kind === 'choose' ? 'Choose the list' : said.length === 0 ? 'None' : undefined}
-      meta={said.length > 0 ? [...said, ...(empty.row ? [empty.row] : [])].join(', ') : undefined}
+      disabled={disabled}
+      value={state.kind === 'choose' ? 'Choose the list' : set.length === 0 ? 'None' : undefined}
+      meta={state.kind !== 'choose' && set.length > 0 ? set.join(', ') : undefined}
     >
       {name && <p className="visually-hidden">{name}</p>}
       {hold && (stopped || !ready) && (
@@ -158,7 +194,7 @@ export function WholesaleRow({ id, wholesale, units, typed, now, onTyped, onList
         const hint = dated ? 'This price has dates. Change it on Price lists.'
           : typed?.[u.id] && text.trim() === '' ? 'This price is taken off when you save.'
             : now === undefined && text.trim() === '' ? 'Leave it empty to keep the price it has now.'
-              : minor !== null && u.costMinor !== undefined && u.costMinor !== null && u.costMinor > 0 && minor <= u.costMinor ? `This is not above the cost, ${money(u.costMinor)}.` : empty.under(u.id) ?? undefined;
+              : lowWords(minor, u.costMinor, judged[u.id]) ?? empty.under(u.id) ?? undefined;
         return (
           <Field
             key={u.id}

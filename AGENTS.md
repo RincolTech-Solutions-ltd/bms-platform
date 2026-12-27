@@ -2392,6 +2392,10 @@ and delete it later: a commit is permanent.
   own transaction: `open` before the item locks, `save` after the cost. Frontend: `wholesale-state.ts` (pure: which list, what is sent, what holds Save),
   `wholesale-fields.tsx`, and `offline/price-lists.ts`, the lists on the phone. A read of `retail_price_list_items` by range adds
   `valid_to >= valid_from`. Tests: `RetailWholesaleWithStockIT`, `wholesale-prices.dom.test.tsx`, `offline-wholesale.dom.test.tsx`.
+- **Built (wholesale prices on the item's own page, and a price too low said while typed, issues #1628 and #1625, ADR-243 decisions 10 to 12):** migration
+  `V200` (`bms_retail_profit_floor_in(cost, category, list)`; the form that takes an item asks it); routes `PUT /retail/products/{id}/wholesale-prices` and
+  `POST /retail/wholesale-prices/check`, both `retail.pricelist.manage`. A typed price is judged by the SQL of the saved mark (`PriceListRepository`), never on the
+  phone. `ChangeItem` sends the row as a fourth part. Tests: `RetailWholesaleWithStockIT`, `RetailProfitBandSetsIT`, `wholesale-item-page.dom.test.tsx`.
 
 - **Built (a refresh whose reply was lost no longer signs the person out, issue #1489, ADR-014 amendment):** migration `V198`
   (`first_used_at`, `replaced_by`, `lost_replies` and the reason `reply_lost` on `auth_sessions` and `platform_sessions`), no API change. `AuthFlow.refresh`
@@ -3101,6 +3105,7 @@ Accepted (this list is the ADR index):
 - ADR-243 Wholesale prices are set where stock comes in, and the list Wholesale is there by default (Accepted, #1613; amends ADR-033, 067
   and 153): one save for the item, its stock and its prices; the list is made on first use and never beside another; typed prices keep their
   list or hold Save; a wrong price is put right the same day; an old offline entry never puts a price back; the phone keeps the lists.
+  Amended by #1628 and #1625: the item's own page sets them too, and a price too low is said while it is typed, by the server's rule.
 - ADR-242 All sales lists every item once for the days chosen (Accepted, #1616): All items, the second choice of Group by, one row
   per item from `group_by=item` with the quantity, amount and profit; the big amount is the Paid by total of the day view; in the address
   only (`by=items`), never kept, so the opening view of ADR-228 as amended stands; no item filter there; a Salesperson filter for the

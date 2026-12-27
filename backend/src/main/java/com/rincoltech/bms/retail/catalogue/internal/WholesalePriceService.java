@@ -1,5 +1,7 @@
 package com.rincoltech.bms.retail.catalogue.internal;
 
+import com.rincoltech.bms.core.operations.Idempotency;
+import com.rincoltech.bms.core.operations.Idempotency.Outcome;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.core.tenancy.ModuleSettings;
 import com.rincoltech.bms.kernel.ApiException;
@@ -13,6 +15,11 @@ import com.rincoltech.bms.retail.catalogue.WholesalePrices;
 import com.rincoltech.bms.retail.catalogue.internal.CatalogueApi.Product;
 import com.rincoltech.bms.retail.catalogue.internal.PriceListApi.Item;
 import com.rincoltech.bms.retail.catalogue.internal.PriceListApi.PriceList;
+import com.rincoltech.bms.retail.catalogue.internal.PriceListApi.WholesaleCheck;
+import com.rincoltech.bms.retail.catalogue.internal.PriceListApi.WholesaleCheckRequest;
+import com.rincoltech.bms.retail.catalogue.internal.PriceListApi.WholesaleCheckResult;
+import com.rincoltech.bms.retail.catalogue.internal.PriceListApi.WholesalePricesRequest;
+import com.rincoltech.bms.retail.catalogue.internal.PriceListRepository.Judged;
 import com.rincoltech.bms.retail.catalogue.internal.PriceListRepository.Range;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -41,6 +48,7 @@ class WholesalePriceService implements WholesalePrices {
     private final CurrentTenant tenant;
     private final BusinessClock clock;
     private final ModuleSettings settings;
+    private final Idempotency idempotency;
 
     WholesalePriceService(
             PriceListService lists,
@@ -49,7 +57,8 @@ class WholesalePriceService implements WholesalePrices {
             NewRecordRefs refs,
             CurrentTenant tenant,
             BusinessClock clock,
-            ModuleSettings settings) {
+            ModuleSettings settings,
+            Idempotency idempotency) {
         this.lists = lists;
         this.repo = repo;
         this.catalogue = catalogue;
@@ -57,6 +66,7 @@ class WholesalePriceService implements WholesalePrices {
         this.tenant = tenant;
         this.clock = clock;
         this.settings = settings;
+        this.idempotency = idempotency;
     }
 
     private LocalDate today() {
@@ -93,6 +103,64 @@ class WholesalePriceService implements WholesalePrices {
     @Transactional
     PriceList openDefault() {
         return repo.list(open(null, null).listId(), today()).orElseThrow();
+    }
+
+    /**
+     * The wholesale prices changed on the item's own page (issue #1628), under the caller's Idempotency-Key: the rules of
+     * {@link #open} and {@link #save}, and nothing else of the item is touched.
+     */
+    @Transactional
+    Outcome<Saved> setPrices(String key, UUID productId, WholesalePricesRequest r) {
+        lists.requireCapability();
+        List<FieldProblem> problems = new ArrayList<>();
+        WholesalePrices.check("wholesale_prices", r.wholesalePrices(), problems);
+        if (!problems.isEmpty()) {
+            throw ApiException.validation(problems);
+        }
+        return idempotency.once(
+                key, "PUT", "/api/v1/retail/products/" + productId + "/wholesale-prices", r, Saved.class, () -> {
+                    Target target = open(r.wholesaleListId(), r.wholesaleListRef());
+                    if (catalogue.find(productId).isEmpty()) {
+                        throw ApiException.notFound();
+                    }
+                    return save(
+                            target, List.of(new ItemPrices("wholesale_prices", productId, r.wholesalePrices())), null);
+                });
+    }
+
+    /**
+     * Whether each price typed would be too low once saved (issue #1628): the rule of the mark a saved price carries, asked
+     * before the save. Yes or no to anyone who sets list prices, as Sell answers; the lowest price only to who may read cost.
+     * A cost in the request counts only from them too: with a cost of one's own choosing the minimum profit could be read off
+     * the answers, and from it the cost of any item.
+     */
+    @Transactional(readOnly = true)
+    WholesaleCheckResult judge(WholesaleCheckRequest r) {
+        lists.requireCapability();
+        Product product =
+                r.productId() == null ? null : catalogue.find(r.productId()).orElseThrow(ApiException::notFound);
+        boolean mayReadCost = CatalogueService.mayReadCost();
+        Long cost = mayReadCost && r.costMinor() != null
+                ? r.costMinor()
+                : product == null ? null : Long.valueOf(product.costMinor());
+        if (cost == null) {
+            throw problem("cost_minor", "required", "Send the buying price of an item that is not saved yet.");
+        }
+        UUID category = product == null ? r.categoryId() : product.categoryId();
+        return new WholesaleCheckResult(r.prices().stream()
+                .map(p -> {
+                    Judged j = repo.judge(
+                            p.priceMinor(),
+                            p.factor() == null ? BigDecimal.ONE : p.factor(),
+                            cost,
+                            category,
+                            r.priceListId());
+                    return new WholesaleCheck(
+                            !j.below(),
+                            j.lowestMinor() == null ? "above_cost" : "minimum_profit",
+                            j.below() && mayReadCost ? j.lowestMinor() : null);
+                })
+                .toList());
     }
 
     /**

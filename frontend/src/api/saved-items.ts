@@ -12,8 +12,8 @@ export interface SavedItems { items: string[]; codes: string[]; records: string[
 
 /** The writes that change how many there are of an item, what is kept aside, or its prices. */
 const CHANGES = /^\/api\/v1\/retail\/(purchases|goods-receipts|landed-costs|supplier-credits|transfers|usage|sales|quotations\/[^/]+\/convert|returns|orders|quick-add|stocktakes|stock\/corrections|products|product-families)(\/|$)/;
-/** Of those, what leaves every figure as it was: photos, papers, codes, checks and money taken. */
-const LEAVES = /\/(receipt-photo|photos?|documents?|receipt|barcodes|preview|price-floor-check|import\/draft|stock-minimum|payments|write-off|fee-payment|discard|send-back)(\/|$)/;
+/** Of those, what leaves every figure as it was: photos, papers, codes, checks, money taken and the prices of a price list. */
+const LEAVES = /\/(receipt-photo|photos?|documents?|receipt|barcodes|preview|price-floor-check|import\/draft|stock-minimum|payments|wholesale-prices|write-off|fee-payment|discard|send-back)(\/|$)/;
 
 type Listener = (saved: SavedItems) => void;
 const listeners = new Set<Listener>();
@@ -57,10 +57,13 @@ export function onListsChanged(listener: PriceListener): () => void {
 }
 
 const LISTS = '/api/v1/retail/price-lists';
+/** The wholesale prices of an item's own page (issue #1628), whose whole answer is what was saved. */
+const ITEM_PRICES = /^\/api\/v1\/retail\/products\/[^/]+\/wholesale-prices$/;
 
 function listChange(path: string, answer: Answer | undefined): ListChange | undefined {
   const data = answer?.response?.ok ? answer.data as { wholesale?: WholesaleSaved } | null | undefined : undefined;
   if (!data) return undefined;
+  if (ITEM_PRICES.test(path)) return { prices: data as WholesaleSaved };
   if (path.startsWith(LISTS)) return path.includes('/items') ? { item: data as PriceListItem } : { list: data as PriceList };
   return data.wholesale ? { prices: data.wholesale } : undefined;
 }

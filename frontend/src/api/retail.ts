@@ -254,6 +254,10 @@ export type QuickAdd = S['RetailQuickAdd'];
 /** Issue #1613 (ADR-243): a price of a price list set with an item or a delivery, and what the server saved. */
 export type WholesalePrice = S['RetailWholesalePrice'];
 export type WholesaleSaved = S['RetailWholesaleSaved'];
+export type WholesalePricesRequest = S['RetailWholesalePricesRequest'];
+/** Issue #1628: whether a wholesale price typed would be too low once saved, by the server's own rule. */
+export type WholesaleCheck = S['RetailWholesaleCheck'];
+export type WholesaleCheckRequest = S['RetailWholesaleCheckRequest'];
 /** What is read from the price lists: read again after a list price is saved. */
 export const LIST_PRICE_KEYS = [['retail', 'price-lists'], ['retail', 'price-list-items'], ['retail', 'prices']] as const;
 export type StocktakeLine = S['RetailStocktakeLine'];
@@ -601,6 +605,10 @@ export interface RetailApi {
   listPriceLists(): Promise<PriceList[]>;
   /** Issue #1613 (ADR-243): the list Wholesale of a business that has no list yet, made on this first use; the usual list otherwise. */
   openWholesaleList(): Promise<PriceList>;
+  /** Issue #1628: the wholesale prices changed on an item's own page, once per key. */
+  setWholesalePrices(productId: string, body: WholesalePricesRequest, key: string): Promise<WholesaleSaved>;
+  /** Saves nothing; one answer for each price sent, in its order. */
+  checkWholesalePrices(body: WholesaleCheckRequest): Promise<{ prices?: WholesaleCheck[] }>;
   createPriceList(body: { name: string; strict?: boolean }): Promise<PriceList>;
   /** Under If-Match with the list's version: rename, make strict or switch off; never deleted. */
   updatePriceList(id: string, version: number, body: { name?: string; strict?: boolean; active?: boolean }): Promise<PriceList>;
@@ -1326,6 +1334,14 @@ const realRetail: RetailApi = {
 
   async openWholesaleList() {
     return unwrap(await api.PUT('/api/v1/retail/price-lists/wholesale'));
+  },
+
+  async setWholesalePrices(productId, body, key) {
+    return unwrap(await api.PUT('/api/v1/retail/products/{product_id}/wholesale-prices', { params: { path: { product_id: productId }, header: { 'Idempotency-Key': key } }, body }));
+  },
+
+  async checkWholesalePrices(body) {
+    return unwrap(await api.POST('/api/v1/retail/wholesale-prices/check', { body }));
   },
 
   async createPriceList(body) {

@@ -3,7 +3,7 @@ import { Link, useRouter } from '@tanstack/react-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { droppedConnection } from '../../../api/client';
 import { itemPageApi, type ItemStock } from '../../../api/item-page';
-import { RETAIL_CURRENCY, RetailError, isWaiting, retail, type Product, type Purchase, type SimilarProduct } from '../../../api/retail';
+import { LIST_PRICE_KEYS, RETAIL_CURRENCY, RetailError, isWaiting, retail, type Product, type Purchase, type SimilarProduct, type WholesaleSaved } from '../../../api/retail';
 import { WORDS } from '../../../app/glossary';
 import { ActionBar } from '../../../app/ui/ActionBar';
 import { BusyButton } from '../../../app/ui/BusyButton';
@@ -17,6 +17,7 @@ import { Amounts } from '../../../components/Amounts';
 import { parseMinor } from '../../../components/money';
 import { SkeletonList } from '../../../components/states';
 import { isKept, useEntrySave } from '../../../offline/keep-entry';
+import { keepsPriceLists } from '../../../offline/price-lists';
 import { useOffline, useOnline, useOutbox } from '../../../offline/offline-context';
 import { useStaff } from '../context';
 import { ExistsPanel, SimilarPanel, existingOf, type ExistingItem } from './catalogue-names';
@@ -25,17 +26,19 @@ import { VariantNote } from './catalogue-variants';
 import { ReasonField, reasonGiven, useChangeReasons } from './change-reasons';
 import { newIdempotencyKey } from './idempotency';
 import { milliOf, parseCount, qtyString, showDate, showQty } from './maths';
-import { PURCHASING, canUse, capabilityOn, holds, holdsAt } from './permissions';
+import { PURCHASING, UNITS, canUse, capabilityOn, holds, holdsAt } from './permissions';
 import { REASONS, correctionRequest, correctionWords, differenceWords, movementTitle, quantityProblem, signedQty } from './stock-correct-state';
 import { failureTeller, notSavedWords, useSayDone } from './toast';
 import { useStillHere } from '../../../app/ui/still-here';
 import { Problem, WaitingForApproval, money, useProfitAccess } from './ui';
-import { qtyWords } from './units-state';
+import { qtyWords, unitWord } from './units-state';
+import { WholesaleRow, useWholesale } from './wholesale-fields';
+import { forOtherList, pricesToSend, typedFor, unitsOfItem, wholesaleHold, wholesaleUnitsOf, type ListName, type TypedPrices } from './wholesale-state';
 
-// Change an item in one sheet: how many are in stock here, its name and its selling price, each filled in with what is there now, and the
-// buying price with where it comes from. Only what was changed is sent, by the routes there always were: a stock correction with its reason
+// Change an item in one sheet: how many are in stock here, its name, its selling price and its wholesale prices (issue #1628), each filled in
+// with what is there now, and the buying price with where it comes from. Only what was changed is sent, by the routes there always were: a stock correction with its reason
 // and trail (ADR-044), the item's own change and its price change (ADR-221), each over the record as the sheet opened on it and under a key
-// of its own. They are three saves, so one may go through and another not: the sheet then says which is which and keeps the rest.
+// of its own, and the wholesale prices in their list (ADR-243), which never touch the item. They are up to four saves, so one may go through and another not: the sheet then says which is which and keeps the rest.
 //
 // A part is Saved only once the server answered yes to that very change. When its answer is lost (a weak connection) the sheet asks what is
 // there now: still the old value, it was not saved; something else, the same request goes again under its own key, which the server answers
@@ -50,9 +53,9 @@ const PRICE = 'retail.price.edit';
 
 type Session = Parameters<typeof holds>[0] & Parameters<typeof holdsAt>[0] & { branches?: { id?: string }[] };
 
-/** True when this person may change something of an item: its quantity at the shop (at any shop when none is chosen), its name or its price. */
+/** True when this person may change something of an item: its quantity at the shop (at any shop when none is chosen), its name or its prices. */
 export function mayChange(me: Session, branchId: string | null): boolean {
-  return holds(me, MANAGE) || holds(me, PRICE) || (branchId !== null ? holdsAt(me, COUNT, branchId) : (me.branches ?? []).some((b) => holdsAt(me, COUNT, b.id ?? '')));
+  return holds(me, MANAGE) || holds(me, PRICE) || keepsPriceLists(me) || (branchId !== null ? holdsAt(me, COUNT, branchId) : (me.branches ?? []).some((b) => holdsAt(me, COUNT, b.id ?? '')));
 }
 
 /** The one button, wherever an item is shown, and its sheet. `branchId`: the shop chosen at the top, null while every shop is. */
@@ -121,9 +124,16 @@ export function ChangeSheet(props: SheetProps) {
 }
 
 /** What became of one part of a save. */
-interface Part { of: 'qty' | 'name' | 'sell'; as: 'saved' | 'now' | 'kept' | 'waits' | 'refused' | 'unknown'; words: string; /** The same as it is said once the sheet has gone, for a part that was not saved or is not known. */ told?: string }
+interface Part { of: 'qty' | 'name' | 'sell' | 'wholesale'; as: 'saved' | 'now' | 'kept' | 'waits' | 'refused' | 'unknown'; words: string; /** The same as it is said once the sheet has gone, for a part that was not saved or is not known. */ told?: string }
 
 const inOrder = (parts: Part[], as: Part['as']) => parts.filter((p) => p.as === as).map((p) => p.words);
+
+/** "Wholesale price, UGX 900 for one piece", with what was taken off. */
+const savedPrices = (saved: WholesaleSaved): string => {
+  const prices = saved.prices ?? [];
+  const each = prices.map((p) => (p.price_minor === undefined ? `none for one ${(unitWord(p.unit) || 'item').toLowerCase()}` : `${money(p.price_minor)} for one ${(unitWord(p.unit) || 'item').toLowerCase()}`));
+  return `${saved.price_list} price${prices.length === 1 ? '' : 's'}, ${each.join(', ')}`;
+};
 
 /** Whether the server never answered a request, so what became of it is not known. Any other error is its answer. */
 const noAnswer = (error: unknown) => droppedConnection(error) || !(error instanceof RetailError) || error.status === 0 || error.status >= 500 || error.code === 'idempotency_in_progress';
@@ -155,6 +165,7 @@ function ChangeForm({ productId, product, stock, branchId, offline = false, onli
   const sayDone = useSayDone();
   const { me, branch } = useStaff();
   const router = useRouter({ warn: false });
+  const queryClient = useQueryClient();
   const profit = useProfitAccess();
   const reasonsAsked = useChangeReasons();
   const entries = useEntrySave();
@@ -180,6 +191,16 @@ function ChangeForm({ productId, product, stock, branchId, offline = false, onli
   const [name, setName] = useState(from.description ?? '');
   const [sell, setSell] = useState(String(from.sell_minor ?? 0));
   const [why, setWhy] = useState('');
+  // Issue #1628 (ADR-243): the wholesale prices, by the rules of Quick add and Buy stock; what the item sells for itself is another part.
+  const unitsOn = capabilityOn(me, 'retail', UNITS);
+  const [wholesaleList, setWholesaleList] = useState<string>();
+  const [wholesaleTyped, setWholesaleTyped] = useState<TypedPrices>({});
+  const wholesale = useWholesale(wholesaleList, [from]);
+  const mayWholesale = !offline && wholesale.on;
+  const wholesaleIds = wholesaleUnitsOf(from, unitsOn);
+  const wholesaleNow = wholesale.nowOf(from.id);
+  const wholesaleHeld = mayWholesale && wholesaleHold(wholesaleTyped, wholesaleIds, wholesale.state, wholesaleNow) !== null;
+  const wholesalePrices = mayWholesale ? pricesToSend(wholesaleTyped, wholesaleIds) : [];
   const [pressed, setPressed] = useState(false);
   const [parts, setParts] = useState<Part[]>([]);
   const [similar, setSimilar] = useState<SimilarProduct[] | null>(null);
@@ -208,8 +229,10 @@ function ChangeForm({ productId, product, stock, branchId, offline = false, onli
     name: nameChanged && name.trim() === '' ? 'Type the name.' : null,
     sell: sellChanged && sellMinor === null ? 'Type the selling price.' : null,
     why: sellChanged && !reasonGiven(reasonsAsked, why.trim() !== '') ? 'Say why the price changes.' : null,
+    // The row says why, and opens on it.
+    wholesale: wholesaleHeld ? 'Check the wholesale prices.' : null,
   };
-  const changed = qtyChanged || nameChanged || sellChanged;
+  const changed = qtyChanged || nameChanged || sellChanged || wholesaleHeld || wholesalePrices.length > 0;
   const hint = sellChanged ? belowCostHint(sellMinor, profit ? (from.cost_minor ?? null) : null) : null;
   // Opened with the internet and the phone lost it: the form stays, and Save waits.
   const waitsForNet = !offline && !online;
@@ -322,6 +345,20 @@ function ChangeForm({ productId, product, stock, branchId, offline = false, onli
         if (now) { base = now; moved('sell', words, money(now.sell_minor ?? 0), String(now.sell_minor ?? 0)); setSell(String(now.sell_minor ?? 0)); } else failed('sell', words, money(base.sell_minor ?? 0), String(sellMinor), error);
       }
     }
+    if (wholesalePrices.length > 0) {
+      const body = { ...wholesale.send, wholesale_prices: wholesalePrices };
+      const key = keyFor('wholesale', body);
+      try {
+        // Under its key the same request is made once, so one whose answer was lost simply goes again.
+        const saved = await answered(() => retail.setWholesalePrices(productId, body, key), () => Promise.resolve(true));
+        delete lost.current.wholesale;
+        done.push({ of: 'wholesale', as: 'saved', words: savedPrices(saved) });
+        setWholesaleTyped({});
+        for (const k of LIST_PRICE_KEYS) void queryClient.invalidateQueries({ queryKey: [...k] });
+      } catch (error) {
+        failed('wholesale', 'Wholesale prices', '', '', error);
+      }
+    }
     setFrom(base);
     // The price's answer carries the item, so it may also answer for a name that was not known.
     return done.map((p) => (p.of === 'name' && p.as === 'unknown' && base.description === name.trim() ? { ...p, as: 'saved' } : p));
@@ -376,8 +413,8 @@ function ChangeForm({ productId, product, stock, branchId, offline = false, onli
   const id = `change-${productId}`;
   return (
     <form className="stack change-item" noValidate onSubmit={(e) => { e.preventDefault(); press(); }}>
-      {offline && online && <p role="status" className="alert alert-info" data-testid="change-offline"><strong>The internet is back.</strong> Close this and open it again to change the quantity or the name.</p>}
-      {offline && !online && <p role="status" className="alert alert-warning" data-testid="change-offline"><strong>You are offline.</strong> {mayPrice ? 'A new selling price is kept on this phone and sent when it is back online. The quantity and the name need the internet.' : 'Changing an item needs the internet.'}</p>}
+      {offline && online && <p role="status" className="alert alert-info" data-testid="change-offline"><strong>The internet is back.</strong> Close this and open it again to change the {wholesale.on ? 'quantity, the name or wholesale prices' : 'quantity or the name'}.</p>}
+      {offline && !online && <p role="status" className="alert alert-warning" data-testid="change-offline"><strong>You are offline.</strong> {mayPrice ? 'A new selling price is kept on this phone and sent when it is back online. ' : 'Changing an item needs the internet.'}{mayPrice && (wholesale.on ? 'The quantity, the name and wholesale prices need the internet.' : 'The quantity and the name need the internet.')}</p>}
       {waitsForNet && <p role="status" className="alert alert-warning" data-testid="change-offline"><strong>You are offline.</strong> What you typed stays here. Save works again when the internet is back.</p>}
       {parts.length > waits.length && (
         <div role={wrong ? 'alert' : 'status'} className={`alert ${wrong ? 'alert-warning' : 'alert-info'}`} data-testid="change-parts">
@@ -435,6 +472,22 @@ function ChangeForm({ productId, product, stock, branchId, offline = false, onli
           {hint && <p role="note" className="hint"><Amounts>{hint}</Amounts></p>}
           {sellChanged && reasonsAsked && <><ReasonField id={`${id}-why`} label="Why is the price changing?" value={why} onChange={typing('sell', setWhy)} asked />{said(problems.why)}</>}
         </div>
+      )}
+      {mayWholesale && (
+        <ul className="row-list fold-rows line-fold">
+          <WholesaleRow
+            id={id}
+            wholesale={wholesale}
+            item={{ productId: from.id }}
+            units={unitsOfItem(from, { unitsOn, costMinor: profit ? from.cost_minor : undefined, retailMinor: sellMinor ?? from.sell_minor ?? null })}
+            typed={wholesaleTyped}
+            now={wholesaleNow}
+            onTyped={typing('wholesale', setWholesaleTyped)}
+            onList={typing('wholesale', (next: ListName) => { setWholesaleList(next.id); setWholesaleTyped((was) => forOtherList(was, typedFor({ kind: 'one', list: next, on: [] }))); })}
+            showErrors={pressed}
+            disabled={fixed('wholesale')}
+          />
+        </ul>
       )}
       {profit && <BuyingPrice product={from} average={(stock?.shops ?? []).find((s) => s.branch_id === shop)?.avg_cost_minor} shopName={shop === '' ? '' : shopName} offline={offline} />}
       <Problem error={save.error} />

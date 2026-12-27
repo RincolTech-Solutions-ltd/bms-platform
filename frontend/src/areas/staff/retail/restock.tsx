@@ -20,7 +20,7 @@ import { entryDate } from './cash-state';
 import { DateField } from './cash-ui';
 import { NextSteps } from './next-steps';
 import { usualBuyingPack } from './ladder-state';
-import { OWN_PRICE_KEEPS_SIZE, baseCostMinor, baseQtyMilli, buyingPacks, chosenPack, deliveredFactor, mayKeepSize, packPriceMinor, packWalkInPrice, qtyWords, quantityIn, sameFactor, sellingPacks, unitWord, unitWords } from './units-state';
+import { OWN_PRICE_KEEPS_SIZE, baseCostMinor, baseQtyMilli, buyingPacks, chosenPack, deliveredFactor, mayKeepSize, packPriceMinor, qtyWords, quantityIn, sameFactor, unitWord, unitWords } from './units-state';
 import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
 import { AddItemBelow } from '../../../app/ui/ItemCombobox';
 import { BusyButton } from '../../../app/ui/BusyButton';
@@ -51,7 +51,7 @@ import { Amounts } from '../../../components/Amounts';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 import { useNavigateHere } from '../../../app/ui/still-here';
 import { WholesaleRow, WholesaleSavedNote, useWholesale } from './wholesale-fields';
-import { forOtherList, pricesToSend, typedFor, wholesaleHold, type TypedPrices } from './wholesale-state';
+import { forOtherList, pricesToSend, typedFor, unitsOfItem, wholesaleHold, wholesaleUnitsOf, type TypedPrices } from './wholesale-state';
 
 // Restock (FR-RET-06): lines with cost, sell price and a quantity per branch, then the supplier last (issue #1045). Saving sets
 // the product's cost and sell price in the same transaction and leaves a price history row.
@@ -71,8 +71,6 @@ export interface RestockLine {
   wholesale?: TypedPrices;
 }
 
-/** Issue #1613: the units an item has a wholesale price for: its own (''), then each package it is sold in. */
-export const wholesaleUnitsOf = (p: Product, unitsOn: boolean): string[] => ['', ...(unitsOn ? sellingPacks(p).map((k) => k.unit_id ?? '') : [])];
 /** Issue #1613: an item bought in boxes and loose is on two lines and has its wholesale prices on the first. */
 const firstOfItem = (lines: RestockLine[], i: number): boolean => lines.findIndex((l) => l.product.id === lines[i]?.product.id) === i;
 
@@ -674,15 +672,12 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
                   id={`line-${i}`}
                   name={l.product.description}
                   wholesale={wholesale}
-                  units={[
-                    { id: '', word: unitWord(l.product.unit) || 'item', costMinor: canProfit ? newCost ?? l.product.cost_minor : undefined, retailMinor: retailNow },
-                    ...(unitsOn ? sellingPacks(l.product) : []).map((k) => {
-                      const each = canProfit ? newCost ?? l.product.cost_minor : undefined;
-                      // The size it has once this is saved.
-                      const size = l.fromNowOn && l.unitId === k.unit_id ? lineFactor(l) ?? k.factor : k.factor;
-                      return { id: k.unit_id ?? '', word: unitWord(k.unit) || 'pack', costMinor: each === undefined || each === null ? undefined : packPriceMinor(each, k.factor), retailMinor: retailNow === null ? null : packWalkInPrice(retailNow, { ...k, factor: size }), holds: size, ownWords: unitWords(l.product.unit).toLowerCase() || 'items' };
-                    }),
-                  ]}
+                  item={{ productId: l.product.id, costMinor: newCost }}
+                  units={unitsOfItem(l.product, {
+                    unitsOn, costMinor: canProfit ? newCost ?? l.product.cost_minor : undefined, retailMinor: retailNow,
+                    // The size it has once this is saved.
+                    size: (unitId) => (l.fromNowOn && l.unitId === unitId ? lineFactor(l) ?? undefined : undefined),
+                  })}
                   typed={l.wholesale}
                   now={wholesale.nowOf(l.product.id)}
                   onTyped={(next) => patch(i, { wholesale: next })}
@@ -902,7 +897,8 @@ export function RestockSaved({ purchase, context, onNew }: { purchase: Purchase;
       )}
       {changes.length > 0 ? (
         <ul>{changes.map((c) => <li key={c}>{c}</li>)}</ul>
-      ) : (
+      ) : !purchase.wholesale?.prices?.some((p) => !p.newer_kept) && (
+        // Issue #1625: the wholesale price that changed is said below, and is enough.
         <p>No price changed.</p>
       )}
       <WholesaleSavedNote saved={purchase.wholesale} />

@@ -206,7 +206,7 @@ be above the buying price. The first amendment stands, with these changes:
   (the item has a price on that list) uses that list's set, whatever its category; any other line, including a line on a list
   sale that falls back to the item's own selling price, uses the set of its item's category, else the general bands (the
   decision of 12 Dec 2026 on pull request #1067, reversible, being confirmed with the owner). `bms_retail_profit_band_set(product, price_list)` resolves the set and the three argument
-  `bms_retail_profit_floor(cost, product, price_list)` reads its bands; every caller reads the three argument form: the sale
+  `bms_retail_profit_floor(cost, product, price_list)` reads its bands (since V200 both ask forms that take a category, for an item not saved yet, ADR-243 decision 12); every caller reads the three argument form: the sale
   rule and the offline clash (`SalesService.priceLines`, with the list each line's price came from), the live check (which
   takes the list the line's price came from, and passes it over when that list has no price for the item) and the price list `below_cost` flag (each item judged with its own list). The one argument
   form reads the general bands only, so a server on the previous release keeps its old meaning until the swap. A resolved set

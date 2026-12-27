@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Product } from '../../../api/retail';
 import { buildPurchase, type RestockLine } from './restock';
-import { forOtherList, listState, listToSend, pricesNow, pricesToSend, shownPrice, typePrice, typedFor, wholesaleHold, wholesaleWrong, emptyWords, type PricesNow, type WholesaleUnit } from './wholesale-state';
+import { checkToAsk, forOtherList, listState, listToSend, lowWords, pricedFrom, pricesNow, pricesToSend, shownPrice, typePrice, typedFor, wholesaleHold, wholesaleWrong, emptyWords, unitsOfItem, type PricesNow, type WholesaleUnit } from './wholesale-state';
 
 // The wholesale prices on Quick add and Buy stock (issue #1613, ADR-243): the list they go in and what is sent. Invented figures.
 
@@ -151,5 +151,57 @@ describe('the delivery', () => {
   it('says the prices of an item once, however many lines it is on', () => {
     const body = build([line({ wholesale: { '': { text: '900' } } }), line({ unitId: 'roll', wholesale: { '': { text: '800' } } })], { send: { wholesale_list_id: 'w' }, unitsOn: true });
     expect(body.lines.map((l) => l.wholesale_prices)).toEqual([[{ price_minor: 900 }], undefined]);
+  });
+});
+
+describe('a unit priced only from a larger quantity (issue #1625)', () => {
+  const piece: WholesaleUnit = { id: '', word: 'piece', retailMinor: 6_000 };
+  const roll: WholesaleUnit = { id: 'roll', word: 'roll', retailMinor: 600_000, holds: '100.000', ownWords: 'pieces' };
+  const from = pricedFrom([row(5_000, { min_qty: '20.000' }), row(4_000, { min_qty: '10.000' }), row(1, { min_qty: '5.000', valid_from: '2027-01-01' }), row(1, { min_qty: '3.000', valid_to: '2026-12-01' }), row(900, { unit_id: 'roll' })], 'metre', today);
+
+  it('is known by the smallest quantity that has a price today', () => {
+    expect(from).toEqual({ '': '10.000' });
+  });
+  it('is never said to sell at retail at every quantity, nor to have no price', () => {
+    const typed = { roll: { text: '430000' } };
+    const w = emptyWords([piece, roll], typed, {}, { name: 'Wholesale' }, from);
+    expect(w.under('')).toBe('Under 10 pieces sell at the retail price; from 10 the list has a price.');
+    expect(w.row).toBe('piece priced from 10');
+    const strict = emptyWords([piece, roll], typed, {}, { name: 'Wholesale', strict: true }, from);
+    expect(strict.under('')).toBe('Under 10 pieces cannot be sold at Wholesale; from 10 they have a price.');
+    expect(strict.row).toBe('piece priced from 10');
+  });
+  it('is said also when no unit has a price from any quantity, beside one that has none at all', () => {
+    expect(emptyWords([piece, roll], {}, {}, { name: 'Wholesale' }, from).row).toBe('roll at the retail price, piece priced from 10');
+  });
+});
+
+describe('a price that is too low (issue #1625)', () => {
+  const units: WholesaleUnit[] = [{ id: '', word: 'piece' }, { id: 'roll', word: 'roll', holds: '100.000' }, { id: 'box', word: 'box', holds: null }];
+  const list = listState([{ id: 'w', name: 'Wholesale' }], false, undefined);
+  it('is asked of the server for the prices typed only, with the list they go in and the cost once saved', () => {
+    const typed = { '': { text: '900' }, roll: { text: '80,000' }, box: { text: '5' } };
+    expect(checkToAsk({ productId: 'p', costMinor: 700 }, units, typed, list)).toEqual({ ids: ['', 'roll'], body: { product_id: 'p', price_list_id: 'w', cost_minor: 700, prices: [{ price_minor: 900 }, { price_minor: 80_000, factor: '100.000' }] } });
+    expect(checkToAsk({ categoryId: 'c', costMinor: 700 }, units, { '': { text: '900' } }, listState([], false, undefined))?.body).toEqual({ category_id: 'c', cost_minor: 700, prices: [{ price_minor: 900 }] });
+    // One the list has already is not judged again, nor one of an item nobody knows the cost of yet.
+    expect(checkToAsk({ productId: 'p' }, units, {}, list)).toBeNull();
+    expect(checkToAsk({ costMinor: null }, units, typed, list)).toBeNull();
+    expect(checkToAsk({ productId: 'p' }, units, typed, listState(undefined, false, undefined))).toBeNull();
+  });
+  it('is said in the words of the rule the server used, with the lowest price only when it was sent', () => {
+    const band = { ok: false, rule: 'minimum_profit' as const };
+    expect(lowWords(900, 700, { ...band, lowest_price_minor: 1_200 })).toBe('Too low to sell at: the lowest price allowed is UGX 1,200.');
+    expect(lowWords(900, undefined, band)).toBe('Too low to sell at: it is under the minimum profit.');
+    expect(lowWords(700, 700, { ok: false, rule: 'above_cost' })).toBe('This is not above the cost, UGX 700.');
+    expect(lowWords(700, undefined, { ok: false, rule: 'above_cost' })).toBe('Too low to sell at: it is not above the cost.');
+    expect(lowWords(700, 700, { ok: true, rule: 'minimum_profit' })).toBeNull();
+    // Not answered: only who sees costs is told what the phone itself knows.
+    expect([lowWords(700, 700, undefined), lowWords(700, undefined, undefined)]).toEqual(['This is not above the cost, UGX 700.', null]);
+  });
+  it('judges a package at the size this delivery gives it from now on', () => {
+    const p = { id: 'p', unit: 'metre', unit_id: 'metre', packs: [{ unit_id: 'roll', unit: 'roll', factor: '100.000', active: true, purpose: 'both' }] } as Product;
+    const [, usual] = unitsOfItem(p, { unitsOn: true, costMinor: 1_000, retailMinor: 1_500 });
+    const [, bigger] = unitsOfItem(p, { unitsOn: true, costMinor: 1_000, retailMinor: 1_500, size: () => '120' });
+    expect([usual?.costMinor, usual?.holds, bigger?.costMinor, bigger?.holds, bigger?.retailMinor]).toEqual([100_000, '100.000', 120_000, '120', 180_000]);
   });
 });

@@ -30507,6 +30507,71 @@
           }
         }
       },
+      "RetailWholesaleCheck" : {
+        "description" : "Yes or no, and which rule applied; never the cost (ADR-020 decision 5 as amended, issue #1628)",
+        "properties" : {
+          "lowest_price_minor" : {
+            "description" : "The lowest price allowed for one of the unit, sent only when ok is false, a band applies and the caller holds retail.profit.read",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "ok" : {
+            "type" : "boolean"
+          },
+          "rule" : {
+            "description" : "minimum_profit when a band applies, above_cost when none does",
+            "enum" : [ "minimum_profit", "above_cost" ],
+            "type" : "string"
+          }
+        }
+      },
+      "RetailWholesaleCheckRequest" : {
+        "description" : "Issue #1628: the wholesale prices of one item as they are typed, judged as they will be once saved",
+        "properties" : {
+          "category_id" : {
+            "description" : "The category of an item that is not saved yet, whose minimum profit applies",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "cost_minor" : {
+            "description" : "What one of the item's own unit costs once this is saved; its cost now when left out. Read only from a caller with retail.profit.read",
+            "format" : "int64",
+            "maximum" : 10000000000000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "price_list_id" : {
+            "description" : "The price list the prices go in; left out while it is still to be made",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "prices" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RetailWholesaleTypedPrice"
+            },
+            "maxItems" : 11,
+            "minItems" : 0,
+            "type" : "array"
+          },
+          "product_id" : {
+            "description" : "The item; left out for one that is not saved yet, and then cost_minor is needed",
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "prices" ]
+      },
+      "RetailWholesaleCheckResult" : {
+        "properties" : {
+          "prices" : {
+            "description" : "One for each price sent, in its order",
+            "items" : {
+              "$ref" : "#/components/schemas/RetailWholesaleCheck"
+            },
+            "type" : "array"
+          }
+        }
+      },
       "RetailWholesalePrice" : {
         "description" : "Issue #1613: a wholesale price of one unit, or clear to take it off",
         "properties" : {
@@ -30527,6 +30592,31 @@
             "type" : "string"
           }
         }
+      },
+      "RetailWholesalePricesRequest" : {
+        "description" : "Issue #1628 (ADR-243): the wholesale prices changed on an item's own page",
+        "properties" : {
+          "wholesale_list_id" : {
+            "description" : "Issue #1613 (ADR-243): the price list wholesale_prices go in, one that is switched on. Left out: the list named Wholesale, made when the business has no list at all; else its only list that is switched on; else 422, so the person chooses",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "wholesale_list_ref" : {
+            "description" : "Issue #1613 (ADR-243): without wholesale_list_id, the temporary id a phone gave the list Wholesale it showed (no list of another name is used), so a sale it priced from that list names the same list once both are sent",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "wholesale_prices" : {
+            "description" : "Issue #1613 (ADR-243): prices of the item in the wholesale list, one per unit, from any quantity and from now on (price_lists capability, retail.pricelist.manage); saved with the rest or not at all. Send only the prices to change",
+            "items" : {
+              "$ref" : "#/components/schemas/RetailWholesalePrice"
+            },
+            "maxItems" : 11,
+            "minItems" : 0,
+            "type" : "array"
+          }
+        },
+        "required" : [ "wholesale_prices" ]
       },
       "RetailWholesaleSaved" : {
         "description" : "Issue #1613: the price list the prices went in, and each as it is now",
@@ -30581,6 +30671,21 @@
             "type" : "string"
           }
         }
+      },
+      "RetailWholesaleTypedPrice" : {
+        "properties" : {
+          "factor" : {
+            "description" : "How many of the item's own unit one of this unit holds; 1 when left out",
+            "type" : "string"
+          },
+          "price_minor" : {
+            "format" : "int64",
+            "maximum" : 10000000000000,
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "price_minor" ]
       },
       "RetailWithdrawal" : {
         "properties" : {
@@ -53540,6 +53645,51 @@
         "tags" : [ "retail-catalogue" ]
       }
     },
+    "/api/v1/retail/products/{product_id}/wholesale-prices" : {
+      "put" : {
+        "operationId" : "setRetailWholesalePrices",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "product_id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RetailWholesalePricesRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetailWholesaleSaved"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Set or take off an item's wholesale prices from its own page; the selling price is never touched, under an Idempotency-Key (issue #1628, ADR-243)",
+        "tags" : [ "retail-price-lists" ]
+      }
+    },
     "/api/v1/retail/purchase-orders" : {
       "get" : {
         "operationId" : "listRetailPurchaseOrders",
@@ -60289,6 +60439,35 @@
         },
         "summary" : "Undo a usage or damage entry with a reason: the stock goes back, the entry is kept and marked undone, once (FR-RET-88)",
         "tags" : [ "retail-stock" ]
+      }
+    },
+    "/api/v1/retail/wholesale-prices/check" : {
+      "post" : {
+        "operationId" : "checkRetailWholesalePrices",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RetailWholesaleCheckRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetailWholesaleCheckResult"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Would these wholesale prices be too low once saved? Saves nothing and never says the cost (issue #1628)",
+        "tags" : [ "retail-price-lists" ]
       }
     },
     "/api/v1/retail/withdrawals" : {

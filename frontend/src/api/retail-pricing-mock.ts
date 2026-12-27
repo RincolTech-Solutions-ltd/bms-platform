@@ -31,7 +31,7 @@ export interface PricingEnv {
 
 export type PricingMock = Pick<
   RetailApi,
-  | 'listPriceLists' | 'openWholesaleList' | 'createPriceList' | 'updatePriceList' | 'listPriceListItems' | 'addPriceListItem' | 'endPriceListItem'
+  | 'listPriceLists' | 'openWholesaleList' | 'setWholesalePrices' | 'checkWholesalePrices' | 'createPriceList' | 'updatePriceList' | 'listPriceListItems' | 'addPriceListItem' | 'endPriceListItem'
   | 'listCustomerGroups' | 'createCustomerGroup' | 'updateCustomerGroup' | 'resolvePrices'
   | 'profitBands' | 'changeProfitBands' | 'checkPriceFloor'
 > & {
@@ -57,6 +57,7 @@ const dayBefore = (date: string): string => {
 export function createPricingMock(env: PricingEnv): PricingMock {
   const lists: PriceList[] = [];
   const items: PriceListItem[] = [];
+  const sentPrices = new Map<string, { text: string; answer: WholesaleSaved }>();
   const groups: CustomerGroup[] = [];
   // Issue #1022, ADR-020 decision 5 as amended: the owner's minimum profit bands, empty meaning today's rule
   // (strictly above cost). A real business edits this list in Retail settings; the mock keeps it in memory.
@@ -67,15 +68,14 @@ export function createPricingMock(env: PricingEnv): PricingMock {
    * Issue #1064: the bands a line uses, as bms_retail_profit_band_set resolves them: the price list's set, else the item's
    * category's set, else the general bands.
    */
-  const bandsFor = (productId: string, priceListId: string | undefined): ProfitBand[] => {
-    const category = env.category?.(productId);
+  const bandsFor = (category: string | undefined, priceListId: string | undefined): ProfitBand[] => {
     const set = (priceListId ? bandSets.find((s) => s.price_list_ids?.includes(priceListId)) : undefined)
       ?? (category ? bandSets.find((s) => s.category_ids?.includes(category)) : undefined);
     return set ? set.bands ?? [] : bands;
   };
   /** The floor for a cost per piece: the largest band at or below it, else undefined (no band for this cost). */
-  const floorFor = (costMinor: number, productId: string, priceListId?: string): number | undefined => {
-    const hit = [...bandsFor(productId, priceListId)].filter((b) => b.from_cost_minor <= costMinor).sort((a, b) => b.from_cost_minor - a.from_cost_minor)[0];
+  const floorFor = (costMinor: number, category: string | undefined, priceListId?: string): number | undefined => {
+    const hit = [...bandsFor(category, priceListId)].filter((b) => b.from_cost_minor <= costMinor).sort((a, b) => b.from_cost_minor - a.from_cost_minor)[0];
     return hit ? costMinor + hit.min_profit_minor : undefined;
   };
   const gate = <T>(fn: () => T): Promise<T> => env.run(() => (env.on() ? fn() : env.refuse(404, 'capability_not_enabled', 'This feature is not switched on for your business.')));
@@ -144,6 +144,29 @@ export function createPricingMock(env: PricingEnv): PricingMock {
     listChosen,
     wholesaleList,
     setWholesale,
+    setWholesalePrices: (productId, body, key) =>
+      gate(() => {
+        const text = JSON.stringify([productId, body]);
+        const before = sentPrices.get(key);
+        if (before) return before.text === text ? before.answer : env.refuse(422, 'idempotency_key_reused', 'This key was used for another request.');
+        const answer = setWholesale(wholesaleList(body.wholesale_list_id), productId, body.wholesale_prices);
+        sentPrices.set(key, { text, answer });
+        return answer;
+      }),
+    // The mock has no session: it answers as to the owner, who sees the lowest price.
+    checkWholesalePrices: (body) =>
+      gate(() => {
+        const cost = body.cost_minor ?? env.cost(body.product_id ?? '');
+        const floor = floorFor(cost, body.product_id ? env.category?.(body.product_id) : body.category_id, body.price_list_id);
+        return {
+          prices: body.prices.map((p) => {
+            const factor = Number(p.factor ?? '1');
+            const lowest = floor === undefined ? undefined : Math.ceil(floor * factor);
+            const ok = lowest === undefined ? p.price_minor > Math.round(cost * factor) : p.price_minor >= lowest;
+            return { ok, rule: lowest === undefined ? 'above_cost' as const : 'minimum_profit' as const, ...(ok || lowest === undefined ? {} : { lowest_price_minor: lowest }) };
+          }),
+        };
+      }),
     openWholesaleList: () => gate(() => counted(wholesaleList())),
     listPriceLists: () => gate(() => lists.map(counted)),
 
@@ -297,7 +320,7 @@ export function createPricingMock(env: PricingEnv): PricingMock {
         const p = env.product(body.product_id);
         if (!p) return env.refuse(422, 'validation_failed', 'No such product.');
         const costPerPiece = env.cost(body.product_id);
-        const floor = floorFor(costPerPiece, body.product_id, body.price_list_id);
+        const floor = floorFor(costPerPiece, env.category?.(body.product_id), body.price_list_id);
         // Issue #1064: the rule that applied. The mock has no session, so it answers as to a seller who may not read cost:
         // never the lowest price allowed (the server sends it only with retail.profit.read); a test of the owner's words
         // stubs the answer with it.

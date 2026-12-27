@@ -7820,6 +7820,23 @@ export interface paths {
         patch: operations["updateRetailProductUnit"];
         trace?: never;
     };
+    "/api/v1/retail/products/{product_id}/wholesale-prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set or take off an item's wholesale prices from its own page; the selling price is never touched, under an Idempotency-Key (issue #1628, ADR-243) */
+        put: operations["setRetailWholesalePrices"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/retail/purchase-orders": {
         parameters: {
             query?: never;
@@ -10084,6 +10101,23 @@ export interface paths {
         put?: never;
         /** Undo a usage or damage entry with a reason: the stock goes back, the entry is kept and marked undone, once (FR-RET-88) */
         post: operations["undoRetailUsage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/retail/wholesale-prices/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Would these wholesale prices be too low once saved? Saves nothing and never says the cost (issue #1628) */
+        post: operations["checkRetailWholesalePrices"];
         delete?: never;
         options?: never;
         head?: never;
@@ -25958,6 +25992,48 @@ export interface components {
             /** @description Needed while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Voided' is kept (ADR-148) */
             reason?: string;
         };
+        /** @description Yes or no, and which rule applied; never the cost (ADR-020 decision 5 as amended, issue #1628) */
+        RetailWholesaleCheck: {
+            /**
+             * Format: int64
+             * @description The lowest price allowed for one of the unit, sent only when ok is false, a band applies and the caller holds retail.profit.read
+             */
+            lowest_price_minor?: number;
+            ok?: boolean;
+            /**
+             * @description minimum_profit when a band applies, above_cost when none does
+             * @enum {string}
+             */
+            rule?: "minimum_profit" | "above_cost";
+        };
+        /** @description Issue #1628: the wholesale prices of one item as they are typed, judged as they will be once saved */
+        RetailWholesaleCheckRequest: {
+            /**
+             * Format: uuid
+             * @description The category of an item that is not saved yet, whose minimum profit applies
+             */
+            category_id?: string;
+            /**
+             * Format: int64
+             * @description What one of the item's own unit costs once this is saved; its cost now when left out. Read only from a caller with retail.profit.read
+             */
+            cost_minor?: number;
+            /**
+             * Format: uuid
+             * @description The price list the prices go in; left out while it is still to be made
+             */
+            price_list_id?: string;
+            prices: components["schemas"]["RetailWholesaleTypedPrice"][];
+            /**
+             * Format: uuid
+             * @description The item; left out for one that is not saved yet, and then cost_minor is needed
+             */
+            product_id?: string;
+        };
+        RetailWholesaleCheckResult: {
+            /** @description One for each price sent, in its order */
+            prices?: components["schemas"]["RetailWholesaleCheck"][];
+        };
         /** @description Issue #1613: a wholesale price of one unit, or clear to take it off */
         RetailWholesalePrice: {
             /** @description True takes the unit's price off the list; sent without price_minor */
@@ -25972,6 +26048,21 @@ export interface components {
              * @description The item's own unit when left out, or one of the packs it is sold in
              */
             unit_id?: string;
+        };
+        /** @description Issue #1628 (ADR-243): the wholesale prices changed on an item's own page */
+        RetailWholesalePricesRequest: {
+            /**
+             * Format: uuid
+             * @description Issue #1613 (ADR-243): the price list wholesale_prices go in, one that is switched on. Left out: the list named Wholesale, made when the business has no list at all; else its only list that is switched on; else 422, so the person chooses
+             */
+            wholesale_list_id?: string;
+            /**
+             * Format: uuid
+             * @description Issue #1613 (ADR-243): without wholesale_list_id, the temporary id a phone gave the list Wholesale it showed (no list of another name is used), so a sale it priced from that list names the same list once both are sent
+             */
+            wholesale_list_ref?: string;
+            /** @description Issue #1613 (ADR-243): prices of the item in the wholesale list, one per unit, from any quantity and from now on (price_lists capability, retail.pricelist.manage); saved with the rest or not at all. Send only the prices to change */
+            wholesale_prices: components["schemas"]["RetailWholesalePrice"][];
         };
         /** @description Issue #1613: the price list the prices went in, and each as it is now */
         RetailWholesaleSaved: {
@@ -26001,6 +26092,12 @@ export interface components {
             unit?: string;
             /** Format: uuid */
             unit_id?: string;
+        };
+        RetailWholesaleTypedPrice: {
+            /** @description How many of the item's own unit one of this unit holds; 1 when left out */
+            factor?: string;
+            /** Format: int64 */
+            price_minor: number;
         };
         RetailWithdrawal: {
             /** Format: int64 */
@@ -40874,6 +40971,34 @@ export interface operations {
             };
         };
     };
+    setRetailWholesalePrices: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetailWholesalePricesRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailWholesaleSaved"];
+                };
+            };
+        };
+    };
     listRetailPurchaseOrders: {
         parameters: {
             query?: {
@@ -44781,6 +44906,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RetailUsageUndone"];
+                };
+            };
+        };
+    };
+    checkRetailWholesalePrices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetailWholesaleCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailWholesaleCheckResult"];
                 };
             };
         };

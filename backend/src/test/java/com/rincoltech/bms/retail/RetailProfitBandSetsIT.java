@@ -1047,4 +1047,114 @@ class RetailProfitBandSetsIT extends IntegrationTest {
         body.put("lines", lines);
         return api.postKeyed("/sales", body, permissions, "*", UUID.randomUUID().toString());
     }
+
+    // ---- Wholesale prices while they are typed (issue #1628) -------------------------------
+
+    ResponseEntity<JsonNode> typed(String perms, Map<String, Object> item, Object... prices) {
+        Map<String, Object> body = new LinkedHashMap<>(item);
+        body.put("prices", List.of(prices));
+        return api.post("/wholesale-prices/check", body, perms);
+    }
+
+    static JsonNode first(ResponseEntity<JsonNode> r) {
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.OK);
+        return r.getBody().get("prices").get(0);
+    }
+
+    @Test
+    void aTypedWholesalePriceIsJudgedByTheListSetThenTheCategorySetThenTheGeneralBands() {
+        standardSets();
+        UUID plain = list("Test Plain");
+        UUID drill = item("BS-TYPED-DRILL", tools, 5_000);
+        UUID cable = item("BS-TYPED-CABLE", cables, 5_000);
+        Map<String, Object> low = Map.of("price_minor", 5_099);
+        // List set 100, category set 300, general 500: the same three for an item there is and for one still to be
+        // saved.
+        Map<Map<String, Object>, Long> lowest = Map.of(
+                Map.of("product_id", drill, "price_list_id", wholesale), 5_100L,
+                Map.of("product_id", cable, "price_list_id", plain), 5_300L,
+                Map.of("product_id", drill, "price_list_id", plain), 5_500L,
+                Map.of("product_id", cable), 5_300L,
+                Map.of("category_id", tools, "cost_minor", 5_000, "price_list_id", wholesale), 5_100L,
+                Map.of("category_id", cables, "cost_minor", 5_000), 5_300L,
+                Map.of("cost_minor", 5_000), 5_500L);
+        lowest.forEach((item, floor) -> {
+            JsonNode said = first(typed(MANAGER, item, low));
+            assertThat(said.get("ok").asBoolean()).as("%s", item).isFalse();
+            assertThat(said.get("rule").asString()).isEqualTo("minimum_profit");
+            assertThat(said.get("lowest_price_minor").asLong()).as("%s", item).isEqualTo(floor);
+            JsonNode enough = first(typed(MANAGER, item, Map.of("price_minor", floor)));
+            assertThat(enough.get("ok").asBoolean()).as("%s", item).isTrue();
+            assertThat(enough.has("lowest_price_minor")).isFalse();
+        });
+        // Nothing is saved, and the price once saved carries the same mark.
+        assertThat(api.get("/price-lists/" + plain + "/items", MANAGER)
+                        .getBody()
+                        .get("items"))
+                .isEmpty();
+        listPrice(plain, cable, 5_299);
+        JsonNode row = api.get("/price-lists/" + plain + "/items", MANAGER)
+                .getBody()
+                .get("items")
+                .get(0);
+        assertThat(row.get("below_cost").asBoolean()).isTrue();
+        assertThat(row.get("lowest_price_minor").asLong()).isEqualTo(5_300);
+    }
+
+    @Test
+    void aTypedPackPriceIsJudgedAtTheCeilingAndWithNoBandAtTheRoundedCost() {
+        assertThat(save(List.of(band(0, 1)), List.of(), read().getHeaders().getETag())
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        Map<String, Object> item = Map.of("cost_minor", 1_000);
+        JsonNode said = typed(
+                        MANAGER,
+                        item,
+                        Map.of("price_minor", 1_201, "factor", "1.2"),
+                        Map.of("price_minor", 1_202, "factor", "1.2"))
+                .getBody()
+                .get("prices");
+        assertThat(said.get(0).get("ok").asBoolean()).isFalse();
+        assertThat(said.get(0).get("lowest_price_minor").asLong()).isEqualTo(1_202);
+        assertThat(said.get(1).get("ok").asBoolean()).isTrue();
+
+        TestDatabase.owner()
+                .sql("DELETE FROM retail_profit_bands WHERE tenant_id = ?")
+                .param(t.tenantId())
+                .update();
+        JsonNode bare = typed(
+                        MANAGER,
+                        Map.of("cost_minor", 1_001),
+                        Map.of("price_minor", 1_502, "factor", "1.5"),
+                        Map.of("price_minor", 1_503, "factor", "1.5"))
+                .getBody()
+                .get("prices");
+        assertThat(bare.get(0).get("ok").asBoolean()).isFalse();
+        assertThat(bare.get(0).get("rule").asString()).isEqualTo("above_cost");
+        assertThat(bare.get(0).has("lowest_price_minor")).isFalse();
+        assertThat(bare.get(1).get("ok").asBoolean()).isTrue();
+    }
+
+    /** With a cost of one's own choosing the minimum profit could be read off the answers, and from it any item's cost. */
+    @Test
+    void whoMayNotReadCostIsToldYesOrNoOnlyAndCannotSendACostOfTheirOwn() {
+        String blind = "retail.pricelist.manage";
+        UUID drill = item("BS-TYPED-BLIND", tools, 5_000);
+        Map<String, Object> low = Map.of("price_minor", 5_499);
+        JsonNode said = first(typed(blind, Map.of("product_id", drill, "cost_minor", 1), low));
+        assertThat(said.get("ok").asBoolean()).as("the item's own cost is used").isFalse();
+        assertThat(said.has("lowest_price_minor")).isFalse();
+        assertThat(typed(blind, Map.of("category_id", tools, "cost_minor", 1), low)
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(typed(ADMIN, Map.of("product_id", drill), low).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(typed(MANAGER, Map.of("product_id", UUID.randomUUID()), low).getStatusCode())
+                .isEqualTo(HttpStatus.NOT_FOUND);
+        // The cost of the delivery being typed counts from whoever may read cost.
+        assertThat(first(typed(MANAGER, Map.of("product_id", drill, "cost_minor", 4_000), low))
+                        .get("ok")
+                        .asBoolean())
+                .isTrue();
+    }
 }

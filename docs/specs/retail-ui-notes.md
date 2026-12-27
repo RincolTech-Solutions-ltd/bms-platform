@@ -635,6 +635,11 @@ is read only with "This price has dates. Change it on Price lists." A unit left 
 cannot be sold there (`emptyWords`). Prices typed for a list that is not there any more hold Save: the row opens, says why, and offers Save them in the list shown, or Take them off
 (`wholesale-state.ts`, `wholesale-fields.tsx`). Prices for this sale on Sell is not drawn until a list has a price that counts today.
 
+Issues #1628 and #1625: the Change sheet of an item has the same row under the selling price, one line high and with no edge of its own, saved by the sheet's Save as a part of
+its own ("Saved. Wholesale price, UGX 900 for one piece."). A price too low is said under its field once the typing rests (300 ms): "Too low to sell at: the lowest
+price allowed is UGX 950.", or without the figure for someone who does not see costs. A unit priced only from 10 says "Under 10 pieces sell at the retail price; from 10
+the list has a price." Add many items has no such field: one line under the rows says to set them on each item's own page.
+
 Issue #1610: Add a price scrolls to its form under the bars and focuses the item to choose (the price, when the item is known). While a list or a customer is on
 the sale, the search and the pictures on Sell show the price the sale takes for one of the item's own unit (`sale-search-prices.ts`): the rows on
 the screen are asked for in one `prices/resolve` call once they have stood still for 150 ms, so rows scrolled past are not asked for, and the answer is kept for 30 seconds. The retail price never stands in for it: while it is asked the row shows "...", then the price, "(normal price)"

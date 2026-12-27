@@ -8,6 +8,7 @@ import type { Me } from '../../../api/client';
 import type { Product, RetailApi } from '../../../api/retail';
 import { createMockRetail, mockMe, setMockEntryNorms } from '../../../api/retail-mock';
 import { router as appRouter } from '../../../app/router';
+import { chooseCategory } from '../../../test-utils/category-picker';
 import { pickData, pickItem } from '../../../test-utils/item-picker';
 import { StaffContext } from '../context';
 
@@ -23,7 +24,7 @@ vi.mock('../../../api/retail', async (original) => ({
 }));
 
 const { QuickAddForm } = await import('./quick-add');
-const { RestockPage } = await import('./restock');
+const { RestockPage, RestockSaved } = await import('./restock');
 const { PriceLists } = await import('./price-lists');
 const { PriceListChoice } = await import('./sale-price-list');
 
@@ -132,6 +133,24 @@ describe('Quick add', () => {
     await add();
   });
 
+  it('says a price under the minimum profit of the category while it is typed (issue #1625)', async () => {
+    const category = (await shop.createCategory('Test Cables')).id ?? '';
+    await shop.changeProfitBands((await shop.profitBands()).version ?? 1, {
+      bands: [{ from_cost_minor: 0, min_profit_minor: 50 }], sets: [{ name: 'Test set', bands: [{ from_cost_minor: 0, min_profit_minor: 250 }], category_ids: [category], price_list_ids: [] }],
+    });
+    const check = vi.spyOn(shop, 'checkWholesalePrices');
+    open(<QuickAddForm />);
+    await openRow();
+    item('Test Cable 06');
+    fireEvent.change(box('.*'), { target: { value: '740' } });
+    expect(await screen.findByText('Too low to sell at: the lowest price allowed is UGX 750.')).toBeTruthy();
+    await chooseCategory(screen.getByRole('combobox', { name: /^Category/ }), 'Test Cables');
+    fireEvent.change(box('.*'), { target: { value: '900' } });
+    expect(await screen.findByText('Too low to sell at: the lowest price allowed is UGX 950.')).toBeTruthy();
+    expect(check.mock.calls.at(-1)?.[0]).toMatchObject({ category_id: category, cost_minor: 700 });
+    await add();
+  });
+
   it('is not there for someone who may not change price lists, nor where the business has none', async () => {
     open(<QuickAddForm />, without('retail.pricelist.manage'));
     await settle();
@@ -215,6 +234,32 @@ describe('Buy stock', () => {
     expect(send.mock.calls[0]?.[0]).toMatchObject({ wholesale_list_id: l.id, lines: [{ wholesale_prices: [{ price_minor: 4_300 }] }] });
     expect(screen.getByTestId('wholesale-saved').textContent).toContain('UGX 4,300');
     expect(await listed(bulb.id ?? '')).toEqual([['Wholesale', [[bulb.unit, 4_300]]]]);
+  });
+
+  it('never says that no price changed beside a wholesale price that did (issue #1625)', async () => {
+    const saved = { id: 'd', purchased_on: '2026-12-01', lines: [], total_minor: 0 };
+    const price = { product_id: 'p', description: 'Test Cable', unit_id: 'u', unit: 'Piece', price_minor: 900 };
+    const context = { before: {}, supplierName: 'Test Supplier' } as never;
+    open(<RestockSaved purchase={{ ...saved, wholesale: { price_list: 'Wholesale', prices: [price] } } as never} context={context} />);
+    expect(screen.getByTestId('wholesale-saved').textContent).toContain('UGX 900');
+    expect(screen.queryByText('No price changed.')).toBeNull();
+    cleanup();
+    for (const wholesale of [undefined, { price_list: 'Wholesale', prices: [{ ...price, newer_kept: true }] }]) {
+      open(<RestockSaved purchase={{ ...saved, wholesale } as never} context={context} />);
+      expect(screen.getByText('No price changed.')).toBeTruthy();
+      cleanup();
+    }
+  });
+
+  it('says a price under the minimum profit while it is typed, at the buying price of this delivery (issue #1625)', async () => {
+    await shop.changeProfitBands((await shop.profitBands()).version ?? 1, { bands: [{ from_cost_minor: 0, min_profit_minor: 500 }] });
+    open(<RestockPage />);
+    await line();
+    type(/^Buying price each/, '4000');
+    fireEvent.change(box('.*'), { target: { value: '4400' } });
+    expect(await screen.findByText('Too low to sell at: the lowest price allowed is UGX 4,500.')).toBeTruthy();
+    type(/^Buying price each/, '3900');
+    await waitFor(() => expect(screen.queryByText(/^Too low/)).toBeNull());
   });
 
   it('keeps the delivery back while the lists of the prices typed are not read, and lets them be taken off', async () => {

@@ -14,6 +14,7 @@ import { failureTeller } from './toast';
 import { parseMinor } from '../../../components/money';
 import { EntryState } from '../../../offline/entry-state';
 import { OfflineFormNote, isKept, refusedForCertain, useEntrySave } from '../../../offline/keep-entry';
+import { keepsPriceLists } from '../../../offline/price-lists';
 import type { OutboxItem } from '../../../offline/outbox';
 import { AddsTo } from '../branch-picker';
 import { useStaff } from '../context';
@@ -80,6 +81,9 @@ type Found = Record<number, { forName: string; item: ExistingItem }>;
 
 /** The import's answer for one line of a file: line 2 is the first row after the header. */
 const rowOf = (line: number | undefined) => (line ?? 0) - 2;
+
+/** Issue #1628: where a wholesale price is set for items added here. */
+export const WHOLESALE_LATER = 'Save the list first, then set wholesale prices on each item\'s own page.';
 
 export function AddManyForm() {
   // Issue #1161 (ADR-174): no buying price, no new item; the server refuses it too (add_item_needs_buying_prices).
@@ -408,6 +412,8 @@ function AddManyFields() {
             />
           ))}
         </ol>
+        {/* Issue #1628: the list goes in as an import file, one selling price an item, so its wholesale prices are typed afterwards. */}
+        {keepsPriceLists(me) && <p className="hint" data-testid="am-wholesale">{WHOLESALE_LATER}</p>}
         <button type="button" className="btn am-another" onClick={addRow}>Add another row</button>
       </fieldset>
       {result && <p role="status" className={`alert ${result.startsWith('0 ') ? 'alert-warning' : 'alert-success'}`} data-testid="am-result">{result}</p>}

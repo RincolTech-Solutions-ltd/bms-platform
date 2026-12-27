@@ -297,13 +297,18 @@
   background: none;
 }
 
-/* A row that opens in a line stays inside the line, so its words stand under the line's own (issue #1613). */
-.line-cards .line-fold > li > :is(.list-row, .fold-row-body) {
+/* A row that opens in a line, or in the sheet that changes an item (issue #1628), stays inside it, so its words stand under the others
+   (issue #1613); the focus line keeps clear of them. */
+:is(.line-cards, .change-item) .line-fold > li > :is(.list-row, .fold-row-body) {
   padding-inline: 0;
 }
 
-.line-cards .line-fold .list-row-chevron {
+:is(.line-cards, .change-item) .line-fold .list-row-chevron {
   margin-right: 0;
+}
+
+:is(.line-cards, .change-item) .line-fold > li > .list-row:focus-visible {
+  outline-offset: 2px;
 }
 
 .line-price {
