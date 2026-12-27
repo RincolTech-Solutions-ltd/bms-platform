@@ -55,6 +55,7 @@ import { MARGIN_SORTS, type MarginSort } from './sales-margin-state';
 import { showQty } from './maths';
 import { Amounts } from '../../../components/Amounts';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
+import { SalesItems, useSellers } from './sales-items';
 
 // Credit sales and All sales (#145): the lists the pilot's app has, 'Credit sales' and the sales
 // history, read from the sales list API in the branch chosen at the top of the page (every branch the
@@ -479,7 +480,7 @@ export function withinAMonth(from: string | undefined, to: string | undefined): 
 
 /** The sales list's filters for the group a person opened: the screen's own, narrowed by what was chosen above it (issue #341). */
 function salesFor<F extends Omit<SalesQuery, 'cursor' | 'signal' | 'from' | 'to'>>(filter: F, sel: Selection): F {
-  return { ...filter, branchId: sel.branchId ?? filter.branchId, ...(sel.paymentMethod ? { paymentMethod: sel.paymentMethod } : {}), sellerId: sel.sellerId, categoryId: sel.categoryId, productId: sel.itemId ?? filter.productId };
+  return { ...filter, branchId: sel.branchId ?? filter.branchId, ...(sel.paymentMethod ? { paymentMethod: sel.paymentMethod } : {}), sellerId: sel.sellerId ?? filter.sellerId, categoryId: sel.categoryId, productId: sel.itemId ?? filter.productId };
 }
 
 /** The sale shown open, if it was opened under this branch choice: a change of branch closes it. */
@@ -600,8 +601,11 @@ export function CreditSales() {
   );
 }
 
-/** How All sales lists (issue #1509): day by day, or by the levels a person chose (shop, year, month and on). */
-type SalesBy = 'days' | 'levels';
+/**
+ * How All sales lists (issue #1509): day by day, or by the levels a person chose (shop, year, month and on); or (issue #1616) all
+ * items, one row each across every sale, which is in the address only and never kept, so what the page opens on stays as it was.
+ */
+type SalesBy = 'days' | 'levels' | 'items';
 const isDay = (raw: string) => /^\d{4}-\d{2}-\d{2}$/.test(raw);
 const EVERY_DAY = { from: '', to: '' };
 
@@ -669,7 +673,7 @@ export function AllSales() {
   useEffect(() => { allSalesKept = null; }, []);
   // Issue #1509: day by day, this week, unless this person last chose otherwise or a link names a level; issue #1614: or saved their own order.
   const [opening] = useState(() => openingOn(user, today, !stale));
-  const [by, setBy] = useAddressText<SalesBy>('by', kept?.by ?? opening.by, (raw) => raw === 'days' || raw === 'levels', true, stale, 'days');
+  const [by, setBy] = useAddressText<SalesBy>('by', kept?.by ?? opening.by, (raw) => raw === 'days' || raw === 'levels' || raw === 'items', true, stale, 'days');
   const usual = opening.days;
   // Issue #1075 (review of b292d9a): the period, the way of paying, the item, the Cash or Profit view and Group by amount are
   // in the address, each change a history step (the days one step for both ends); the typed buyer and item words are kept there
@@ -684,7 +688,7 @@ export function AllSales() {
   const [opened, setOpened] = useAddressText('day', kept?.opened ?? '', isDay, true, stale, '');
   // A stale handback starts fresh (issue #933): the views the address still names from before are cleared from it once.
   useEffect(() => {
-    if (stale) writeParams({ by: opening.by === 'levels' ? 'levels' : null, day: null, days: null, paid: null, product: null, view: null, amounts: null, buyer: null, item: null, shop: null, sort: null }, false);
+    if (stale) writeParams({ by: opening.by === 'levels' ? 'levels' : null, day: null, days: null, paid: null, seller: null, product: null, view: null, amounts: null, buyer: null, item: null, shop: null, sort: null }, false);
   }, [stale, opening]);
   const from = days.from;
   const to = days.to || today;
@@ -706,8 +710,9 @@ export function AllSales() {
   // Issue #1075: a stale handback also leaves the level the address still names, so the list starts at the top.
   const groups = useChainView(user, 'all', kept?.open ?? (stale || by === 'days' ? new Map() : undefined));
   const daily = by === 'days';
-  const railShown = !daily && all && !groups.chain.includes('branch');
-  const shop = all && (daily || railShown) ? chosenUnder(shopPick, key) : null;
+  const allItems = by === 'items';
+  const railShown = by === 'levels' && all && !groups.chain.includes('branch');
+  const shop = all && (daily || allItems || railShown) ? chosenUnder(shopPick, key) : null;
   const canProfit = useProfitAccess();
   const [chosenView, setView] = useAddressText<ReportView>('view', kept?.view ?? 'cash', (raw) => raw === 'cash' || raw === 'profit', true, stale, 'cash');
   // Issue #1252: in the Profit view every level's rows go by profit or by margin, a view switch of its own in the address.
@@ -745,7 +750,14 @@ export function AllSales() {
   const levels = usableLevels(canRankSellers(me, scope), variants, true);
   const shown = usableChain(groups.chain, canRankSellers(me, scope), variants, true);
   const chain = effectiveChain(shown, !all || shop !== null);
-  const filter = { branchId: all ? (shop ?? undefined) : (branchId ?? undefined), buyer: search.term, paymentMethod: method || undefined, productId };
+  // Issue #1616: who sold, for a person who may see colleagues' figures; the levels and both views read it. Anyone else ignores a
+  // `seller` in the address (a link from someone who may), so their reads, words and Filter are as if it were not there.
+  const [chosenSeller, setSellerId] = useAddressText<string>('seller', '', undefined, true, stale, '');
+  const sellerId = canRankSellers(me, scope) ? chosenSeller : '';
+  // Issue #1616 (review): All items lists every item, so it takes no item filter. Over lines the server keeps only the chosen item's
+  // lines while the total counts the whole sales that hold it; with the filter left out, the rows and the total stay one sum.
+  const itemFilter = allItems ? '' : productId;
+  const filter = { branchId: all ? (shop ?? undefined) : (branchId ?? undefined), buyer: search.term, paymentMethod: method || undefined, productId: itemFilter, sellerId: sellerId || undefined };
   const { nothing, ...figures } = useRootFigures(filter, daily && opened ? { from: opened, to: opened } : { from, to }, (all || branchId !== null) && from <= to);
   // Each shop's total under the same filters, from the summary's own shop level (issue #975): only with All branches at the top.
   const { shops, profitSent, state: shopsState } = useShopFigures({ ...filter, branchId: undefined }, { from, to }, all && from <= to);
@@ -765,7 +777,7 @@ export function AllSales() {
           level,
           branch_id: sel.branchId ?? filter.branchId ? [sel.branchId ?? filter.branchId] : undefined,
           from: sel.from, to: sel.to, buyer: filter.buyer || undefined, payment_method: sel.paymentMethod ?? filter.paymentMethod,
-          product_id: filter.productId || undefined, seller_id: sel.sellerId, category_id: sel.categoryId, item_id: sel.itemId,
+          product_id: filter.productId || undefined, seller_id: sel.sellerId ?? filter.sellerId, category_id: sel.categoryId, item_id: sel.itemId,
         }),
       }}
       marginSort={marginSort}
@@ -783,9 +795,9 @@ export function AllSales() {
   };
   const setLevels = (next: ChainLevel[]) => {
     // Every year shows where the levels start, as before, unless this person chose other days.
-    if (daily) {
+    if (by !== 'levels') {
       setBy('levels');
-      if (readKept(user, 'sales.days') === null && days.from === usualDays(today).from && days.to === '') setDays(EVERY_DAY, { push: false });
+      if (daily && readKept(user, 'sales.days') === null && days.from === usualDays(today).from && days.to === '') setDays(EVERY_DAY, { push: false });
       setOpened('', { push: false });
       keep(user, 'sales.by', 'levels');
     }
@@ -799,16 +811,24 @@ export function AllSales() {
     // Issue #1614: Day by day is a choice of its own, kept, so an order of levels saved before it never takes its place.
     keep(user, 'sales.by', 'days');
   };
+  // Issue #1616: All items keeps the days, the shop and the filters on screen; it is not kept for the next visit.
+  const showItems = () => {
+    setBy('items');
+    setOpened('', { push: false });
+  };
   // The days are in their own button, and in the day view the way of paying is a chip, so the words name only the other filters.
-  const shopName = shop && daily ? (shops.find((s) => s.id === shop)?.name ?? 'One shop') : '';
-  const filtersOn = [shopName, filterWords({ from: '', to: today, today, buyer: search.term, method: method && !daily ? methodLabel(method) : '', item: productId ? ((products.data ?? []).find((p) => p.id === productId)?.description ?? itemSearch) : itemSearch, byAmount })].filter(Boolean).join(', ');
-  const groupBy = <GroupBy chain={shown} levels={levels} usual={usualLevels(levels)} onChange={setLevels} first={{ label: 'Day by day', on: daily, onPick: showDays }} />;
+  const shopName = shop && (daily || allItems) ? (shops.find((s) => s.id === shop)?.name ?? 'One shop') : '';
+  // The people of the days on screen: the day opened alone, where one is.
+  const sellers = useSellers(filter, daily && opened ? opened : from, daily && opened ? opened : to, canRankSellers(me, scope) && (all || branchId !== null));
+  const sellerName = sellerId ? (sellers.find((p) => p.id === sellerId)?.name ?? 'One salesperson') : '';
+  const filtersOn = [shopName, sellerName && `Sold by ${sellerName}`, filterWords({ from: '', to: today, today, buyer: search.term, method: method && !daily ? methodLabel(method) : '', item: allItems ? '' : productId ? ((products.data ?? []).find((p) => p.id === productId)?.description ?? itemSearch) : itemSearch, byAmount })].filter(Boolean).join(', ');
+  const groupBy = <GroupBy chain={shown} levels={levels} usual={usualLevels(levels)} onChange={setLevels} first={{ label: 'Day by day', on: daily, onPick: showDays }} also={{ label: 'All items', on: allItems, onPick: showItems }} />;
   const cashOrProfit = offerProfit && <ReportViewSwitch view={view} onChange={(next) => setView(next)} />;
   // With nothing sold there is nothing to group and no profit to see, so the words that say so stand near the top. A way of paying keeps
   // both, for the other ways may have sales, and the levels keep Group by: it is the way back to Day by day.
   const bare = nothing && method === '';
   const grouping = !(bare && daily) && groupBy;
-  const sorting = view === 'profit' && !daily && <MarginSortSwitch sort={marginSort} onChange={setMarginSort} />;
+  const sorting = view === 'profit' && by === 'levels' && <MarginSortSwitch sort={marginSort} onChange={setMarginSort} />;
   const filters = (
     <>
       <SearchBox id="sales-buyer" label="Buyer, phone or sale number" search={search} {...figures} />
@@ -821,8 +841,8 @@ export function AllSales() {
           </select>
         </>
       )}
-      <SearchBox id="sales-item-search" label="Item (start of a word in its name, or its code)" search={itemBox} fetching={products.isPlaceholderData || products.isFetching} count={itemSearch !== '' && products.data ? products.data.length : undefined} />
-      {itemSearch !== '' && (
+      {!allItems && <SearchBox id="sales-item-search" label="Item (start of a word in its name, or its code)" search={itemBox} fetching={products.isPlaceholderData || products.isFetching} count={itemSearch !== '' && products.data ? products.data.length : undefined} />}
+      {!allItems && itemSearch !== '' && (
         <>
           <label htmlFor="sales-item">Choose the item</label>
           {/* empty: a filter of what the search found; Any of these is always there. */}
@@ -832,15 +852,24 @@ export function AllSales() {
           </select>
         </>
       )}
-      <label className="rt-amount-switch">
-        <input type="checkbox" checked={byAmount} onChange={(e) => setByAmount(e.target.checked)} />
-        Group by amount
-      </label>
-      {byAmount && <Hint>The sales {daily ? 'of a day' : 'under each group'} are grouped by {view === 'profit' ? 'their profit' : 'their sale amount'}, smallest first.</Hint>}
+      {(sellerId !== '' || sellers.length > 1) && (
+        <PickMenu title="Salesperson" value={sellerId} onPick={setSellerId} picks={[
+          { value: '', label: 'Anyone' },
+          ...(sellerId !== '' && !sellers.some((p) => p.id === sellerId) ? [{ value: sellerId, label: sellerName }] : []),
+          ...sellers.map((p) => ({ value: p.id, label: p.name })),
+        ]} />
+      )}
+      {!allItems && (
+        <label className="rt-amount-switch">
+          <input type="checkbox" checked={byAmount} onChange={(e) => setByAmount(e.target.checked)} />
+          Group by amount
+        </label>
+      )}
+      {byAmount && !allItems && <Hint>The sales {daily ? 'of a day' : 'under each group'} are grouped by {view === 'profit' ? 'their profit' : 'their sale amount'}, smallest first.</Hint>}
     </>
   );
-  const clear = () => { search.clear(); itemBox.clear(); setMethod(''); setProductId(''); setByAmount(false); if (daily) setShopPick({ key, id: null }); };
-  const on = Number(search.term !== '') + Number(method !== '' && !daily) + Number(itemSearch !== '') + Number(byAmount) + Number(shopName !== '');
+  const clear = () => { search.clear(); itemBox.clear(); setMethod(''); setProductId(''); setByAmount(false); setSellerId(''); if (daily || allItems) setShopPick({ key, id: null }); };
+  const on = Number(search.term !== '') + Number(method !== '' && !daily) + Number(itemSearch !== '' && !allItems) + Number(byAmount && !allItems) + Number(shopName !== '') + Number(sellerId !== '');
   const head = !(open && !router) && (
     <>
       <PeriodButton from={from} to={to} openStart tour="sales-range" onChange={setRange} />
@@ -852,7 +881,7 @@ export function AllSales() {
   const switches = <>{!bare && cashOrProfit}{phone && grouping}</>;
   // What emptied the list has its way out in the list's place: the search, else the item or the shop.
   const none = search.term ? <NoResults term={search.term} onClear={search.clear} noun="sales" />
-    : productId || shopName ? <EmptyState text="No sales with this filter in these days." action={{ label: 'Clear the filter', onClick: clear }} /> : undefined;
+    : itemFilter || shopName || sellerId ? <EmptyState text="No sales with this filter in these days." action={{ label: 'Clear the filter', onClick: clear }} /> : undefined;
   return (
     <Gate screen="salesHistory" title="All sales" head={head}>
       {open && !router ? (
@@ -864,13 +893,24 @@ export function AllSales() {
           {daily ? (
             (all || branchId !== null) && (
               <SalesDays
-                filter={{ branchId: filter.branchId, buyer: filter.buyer, productId: filter.productId }} from={from} to={to} day={opened} onDay={setOpened} method={method} onMethod={setMethod}
+                filter={{ branchId: filter.branchId, buyer: filter.buyer, productId: filter.productId, sellerId: filter.sellerId }} from={from} to={to} day={opened} onDay={setOpened} method={method} onMethod={setMethod}
                 view={view} byAmount={byAmount} sellers={canRankSellers(me, scope)} branchOf={all && shop === null ? nameOf : undefined} onOpen={openSale}
                 shops={all && shop === null && !opened && !method && shopsState === 'ready' ? shops : []} onShop={(id) => setShopPick({ key, id })}
                 switches={switches} empty={none} onEveryDay={() => setRange({ from: '', to: today }, 'Every day')}
                 exporting={<ExportButton exportKey="retail.export.sales" what="the sales on screen" params={{
                   level: opened ? undefined : 'day', branch_id: filter.branchId ? [filter.branchId] : undefined, from: opened || from || undefined, to: opened || to,
-                  buyer: filter.buyer || undefined, payment_method: filter.paymentMethod, product_id: filter.productId || undefined,
+                  buyer: filter.buyer || undefined, payment_method: filter.paymentMethod, product_id: filter.productId || undefined, seller_id: filter.sellerId,
+                }} />}
+              />
+            )
+          ) : allItems ? (
+            (all || branchId !== null) && (
+              <SalesItems
+                filter={filter} from={from} to={to} view={view} switches={switches} empty={none} onEveryDay={() => setRange({ from: '', to: today }, 'Every day')}
+                shops={all && shop === null && shopsState === 'ready' ? shops : []} onShop={(id) => setShopPick({ key, id })}
+                exporting={<ExportButton exportKey="retail.export.sales" what="the items on screen" params={{
+                  level: 'item', branch_id: filter.branchId ? [filter.branchId] : undefined, from: from || undefined, to,
+                  buyer: filter.buyer || undefined, payment_method: filter.paymentMethod, product_id: filter.productId || undefined, seller_id: filter.sellerId,
                 }} />}
               />
             )

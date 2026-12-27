@@ -787,6 +787,8 @@ back to what opened it.
     level (issue #1614, ADR-228 amendment); Day by day chosen is kept (`opensOnLevels`, `opensWide` in `remembered.ts`).
     A record in a list is one row that opens it, at most 72px high unless its name wraps, and no button stands on a row (`layout/cash-lists.layout.test.ts`). What a person does most with an opened record stands right under its amount (Record payment,
     Share receipt); what is done now and then is a folded row at its end (`FoldedRow`), shown only to whoever may do it.
+    All sales has All items as the second choice of Group by (issue #1616, ADR-242): one row per item, the quantity and the other figure in
+    its muted line, the amount on the right, under the same big amount as Day by day; it is in the address only and never kept.
 
 ## Stock (issue #1512)
 

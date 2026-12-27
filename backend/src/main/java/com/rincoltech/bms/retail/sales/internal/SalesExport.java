@@ -18,6 +18,7 @@ import com.rincoltech.bms.kernel.Principal;
 import com.rincoltech.bms.kernel.Search;
 import com.rincoltech.bms.retail.sales.internal.SalesSummaryApi.Group;
 import com.rincoltech.bms.retail.sales.internal.SalesSummaryRepository.Spec;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -314,10 +315,17 @@ class SalesExport implements ScreenExport {
             String word = ScreenExports.levelWord(level);
             List<Group> groups =
                     level.equals("branch") ? shopGroups : whole(summaries.groups(spec(run, level, branches, profit)));
-            List<Column> columns = new ArrayList<>(List.of(
-                    new Column("group", word, Kind.TEXT),
-                    new Column("sales_count", "Sales", Kind.COUNT),
-                    new Column("total_minor", "Amount sold", Kind.MONEY)));
+            // Issue #1616: an item level says how many were sold, and its Total counts each sale once, though a sale
+            // holds
+            // several items; the shops partition the sales, so their counts are the whole one.
+            boolean items = level.equals("item") || level.equals("variant");
+            boolean lines = items || level.equals("category");
+            List<Column> columns = new ArrayList<>(
+                    List.of(new Column("group", word, Kind.TEXT), new Column("sales_count", "Sales", Kind.COUNT)));
+            if (items) {
+                columns.add(new Column("quantity", "Quantity sold", Kind.QUANTITY));
+            }
+            columns.add(new Column("total_minor", "Amount sold", Kind.MONEY));
             if (profit) {
                 columns.add(new Column("profit_minor", "Profit", Kind.MONEY));
             }
@@ -329,7 +337,11 @@ class SalesExport implements ScreenExport {
             long profitSum = 0;
             long voided = 0;
             for (Group g : groups) {
-                List<Object> cells = new ArrayList<>(List.of(title(level, g), g.salesCount(), g.totalMinor()));
+                List<Object> cells = new ArrayList<>(List.of(title(level, g), g.salesCount()));
+                if (items) {
+                    cells.add(g.quantity() == null ? BigDecimal.ZERO : new BigDecimal(g.quantity()));
+                }
+                cells.add(g.totalMinor());
                 if (profit) {
                     cells.add(g.profitMinor());
                     profitSum += g.profitMinor() == null ? 0 : g.profitMinor();
@@ -340,7 +352,17 @@ class SalesExport implements ScreenExport {
                 total += g.totalMinor();
                 voided += g.voidedCount();
             }
-            List<Object> totals = new ArrayList<>(List.of("Total", count, total));
+            if (lines) {
+                count = shopGroups.stream().mapToLong(Group::salesCount).sum();
+                voided = shopGroups.stream().mapToLong(Group::voidedCount).sum();
+            }
+            List<Object> totals = new ArrayList<>(List.of("Total", count));
+            if (items) {
+                totals.add(groups.stream()
+                        .map(g -> g.quantity() == null ? BigDecimal.ZERO : new BigDecimal(g.quantity()))
+                        .reduce(BigDecimal.ZERO, BigDecimal::add));
+            }
+            totals.add(total);
             if (profit) {
                 totals.add(profitSum);
             }
