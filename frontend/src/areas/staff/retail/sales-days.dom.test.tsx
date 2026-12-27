@@ -8,7 +8,7 @@ import { ALL_BRANCHES } from '../../../auth/branch';
 import { presetRange } from '../../../app/ui/PeriodPicker';
 import { StaffContext } from '../context';
 import { keep, readKept } from './remembered';
-import { chainUser } from './sales-chain-state';
+import { DEFAULT_CHAIN, chainUser, readChain, writeChain, type ChainLevel } from './sales-chain-state';
 import { dayName, figureLabel, figureNote, usualDays } from './sales-days-state';
 
 // All sales, day by day (issue #1509): this week first, the total the server summed as the one big amount, a chip for each way of
@@ -214,6 +214,63 @@ describe('All sales day by day (issue #1509)', () => {
   });
 });
 
+describe('a person who saved their own order of levels (issue #1614, ADR-228 amendment)', () => {
+  const OWN: ChainLevel[] = ['branch', 'year', 'month', 'seller', 'day', 'category', 'item'];
+
+  it('opens on the levels in that order, on every day, never on the day view or this week', async () => {
+    writeChain(user, 'all', ['year', 'month', 'seller', 'day', 'category', 'item']);
+    keep(user, 'sales.days', 'This week');
+    show();
+    expect(await rowOf(/^2026 /)).toBeTruthy();
+    expect(document.querySelector('.key-figure')).toBeNull();
+    // The first level asked is the first of the order, with the whole order behind it and no first day.
+    const first = asked('year')[0];
+    expect(first?.chain).toEqual(['year', 'month', 'seller', 'day', 'category', 'item']);
+    expect(first?.from).toBeFalsy();
+    expect(asked('method')).toEqual([]);
+    expect(screen.getByRole('button', { name: 'Days: Every day' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Group by: / }).getAttribute('aria-label')).not.toBe('Group by: Day by day');
+    expect(new URLSearchParams(window.location.search).get('by')).toBe('levels');
+  });
+
+  it('opens a two-shop owner on All and the shops, the first level of the #1060 order', async () => {
+    writeChain(user, 'all', OWN);
+    show(ALL_BRANCHES);
+    expect(await rowOf(/^Test Shop One /)).toBeTruthy();
+    expect(asked('branch').find((q) => q.chain !== undefined)?.chain).toEqual(OWN);
+  });
+
+  it('keeps Day by day for a person who chose it, saved order or not', async () => {
+    writeChain(user, 'all', OWN);
+    keep(user, 'sales.by', 'days');
+    show();
+    expect((await figure()).textContent).toContain('Sold this week');
+    expect(screen.getByRole('button', { name: 'Group by: Day by day' })).toBeTruthy();
+    expect(new URLSearchParams(window.location.search).get('by')).toBeNull();
+  });
+
+  it('keeps the choice of Day by day made on the page for the next visit', async () => {
+    writeChain(user, 'all', OWN);
+    show();
+    expect(await rowOf(/^2026 /)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^Group by: / }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Day by day' }));
+    expect((await figure()).textContent).toContain('Sold this week');
+    expect(readKept(user, 'sales.by')).toBe('days');
+    cleanup();
+    window.history.replaceState(null, '', '/');
+    show();
+    expect((await figure()).textContent).toContain('Sold this week');
+  });
+
+  it('opens a person with no saved order on the day view, with the #1060 order behind Group by', async () => {
+    expect(readChain(user, 'all')).toEqual(OWN);
+    expect([...DEFAULT_CHAIN]).toEqual(OWN);
+    show();
+    expect((await figure()).textContent).toContain('Sold this week');
+  });
+});
+
 describe('what All sales opens on (issue #1509)', () => {
   it('goes to the levels from Group by, on every day as before, and opens on them next time', async () => {
     show();
@@ -231,7 +288,8 @@ describe('what All sales opens on (issue #1509)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Group by: By year' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Day by day' }));
     expect((await figure()).textContent).toContain('Sold this week');
-    expect(readKept(user, 'sales.by')).toBeNull();
+    // Issue #1614: Day by day is kept as a choice of its own.
+    expect(readKept(user, 'sales.by')).toBe('days');
   });
 
   it('opens on the choice of days taken last', async () => {

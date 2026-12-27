@@ -9,7 +9,7 @@ import { LEVEL_NAMES, addLevel, dropLevel, droppedLevels, moveLevel, type ChainL
 // person moves a level up or down, takes it out, or puts it back; the choice is kept for them by the screen. Buttons
 // rather than dragging, so it works with a thumb on a phone and with a keyboard.
 
-export function GroupBy<L extends string = ChainLevel>({ chain, levels, usual: usualOrder = levels, onChange, names = LEVEL_NAMES as Record<string, string>, tour = 'sales-group-by', first }: {
+export function GroupBy<L extends string = ChainLevel>({ chain, levels, usual: usualOrder = levels, onChange, names = LEVEL_NAMES as Record<string, string>, tour = 'sales-group-by', first, also }: {
   chain: L[];
   /** The levels this person may use, in the usual order. */
   levels: readonly L[];
@@ -21,6 +21,8 @@ export function GroupBy<L extends string = ChainLevel>({ chain, levels, usual: u
   tour?: string;
   /** The page's own way of listing, the first choice of the sheet (All sales' Day by day, issue #1509): one button on every width. */
   first?: { label: string; on: boolean; onPick: () => void };
+  /** A second way of listing of the page's own, under the first (All sales' All items, issue #1616). */
+  also?: { label: string; on: boolean; onPick: () => void };
 }) {
   const phone = useIsPhone();
   const [open, setOpen] = useState(false);
@@ -52,7 +54,7 @@ export function GroupBy<L extends string = ChainLevel>({ chain, levels, usual: u
   // One tap chooses, and the full order is behind More choices (issue #1444): on a phone, and everywhere on a page with a way of its own.
   if (phone || first) {
     const by = chain.map((l) => (names[l] ?? l).toLowerCase());
-    const now = first ? (first.on ? first.label : byWords(names[chain[0] ?? ''] ?? '')) : `Group by ${by.slice(0, 2).join(', then ')}`;
+    const now = first ? (first.on ? first.label : also?.on ? also.label : byWords(names[chain[0] ?? ''] ?? '')) : `Group by ${by.slice(0, 2).join(', then ')}`;
     return (
       <>
         <button type="button" className="btn-ghost pick-menu" aria-haspopup="dialog" aria-label={first ? `Group by: ${now}` : undefined} data-tour={tour} onClick={() => setOpen(true)}>
@@ -63,6 +65,7 @@ export function GroupBy<L extends string = ChainLevel>({ chain, levels, usual: u
           <GroupPick
             chain={chain} levels={levels} usual={usualOrder} names={names} onPick={(next) => { setOpen(false); onChange(next); }}
             first={first && { ...first, onPick: () => { setOpen(false); first.onPick(); } }}
+            also={also && { ...also, onPick: () => { setOpen(false); also.onPick(); } }}
           >{full}</GroupPick>
         </Sheet>
       </>

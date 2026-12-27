@@ -9,6 +9,8 @@ export const byWords = (name: string): string => `By ${name === 'Paid by' ? 'how
 
 /** The value of the page's own way of listing, never a level's name. */
 const FIRST = 'first';
+/** The value of the page's second way of listing (All sales' All items, issue #1616). */
+const ALSO = 'also';
 
 const TIME = ['year', 'month', 'day'];
 
@@ -20,7 +22,7 @@ export function orderFrom<L extends string>(usual: readonly L[], first: L): L[] 
   return [first, ...usual.filter((l) => l !== first && !coarser(l, first))];
 }
 
-export function GroupPick<L extends string>({ chain, levels, usual, names, onPick, first, children }: {
+export function GroupPick<L extends string>({ chain, levels, usual, names, onPick, first, also, children }: {
   chain: readonly L[];
   /** The levels offered, and those the usual order has. */
   levels: readonly L[];
@@ -29,6 +31,8 @@ export function GroupPick<L extends string>({ chain, levels, usual, names, onPic
   onPick: (next: L[]) => void;
   /** The page's own way of listing, above the levels (All sales' Day by day, issue #1509); `on` while it is the one shown. */
   first?: { label: string; on: boolean; onPick: () => void };
+  /** A second way of listing of the page's own, right under the first (All sales' All items, issue #1616). */
+  also?: { label: string; on: boolean; onPick: () => void };
   /** The full grouping, behind More choices. */
   children: ReactNode;
 }) {
@@ -38,12 +42,13 @@ export function GroupPick<L extends string>({ chain, levels, usual, names, onPic
   return (
     <>
       <PickRows<string>
-        picks={[...(first ? [{ value: FIRST, label: first.label }] : []), ...levels.map((l) => ({ value: l, label: byWords(names[l] ?? l) }))]}
-        value={first?.on ? FIRST : chain[0]}
+        picks={[...(first ? [{ value: FIRST, label: first.label }] : []), ...(also ? [{ value: ALSO, label: also.label }] : []), ...levels.map((l) => ({ value: l, label: byWords(names[l] ?? l) }))]}
+        value={first?.on ? FIRST : also?.on ? ALSO : chain[0]}
         onPick={(l) => {
           if (l === FIRST) return first?.onPick();
+          if (l === ALSO) return also?.onPick();
           // The order this person made is kept while its first level is the one taken again.
-          onPick(first?.on && l === chain[0] ? [...chain] : orderFrom(usual, l as L));
+          onPick((first?.on || also?.on) && l === chain[0] ? [...chain] : orderFrom(usual, l as L));
         }}
       />
       <button type="button" className="pick-row pick-more" onClick={() => setFull(true)}>

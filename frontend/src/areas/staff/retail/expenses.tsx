@@ -565,7 +565,7 @@ export function ExpensesReportScreen() {
       {/* Issue #1142 (ADR-169): only the report, the period first. The form is on its own page behind Add expense. Issue #1159:
           Totals, the rarely used second view, is one small icon button beside the days, with Group by. */}
       <PageDays
-        from={days.from} to={days.to} named={days.name} tour="expenses-report-window" onChange={days.set}
+        from={days.from} to={days.to} named={days.name} openStart tour="expenses-report-window" onChange={days.set}
         tools={(
           <button type="button" className="btn-ghost report-tool" data-tour="expenses-report-view" aria-label="Totals" title="Totals" aria-pressed={view === 'totals'} onClick={() => setView(view === 'days' ? 'totals' : 'days')}>
             {icons.totals}

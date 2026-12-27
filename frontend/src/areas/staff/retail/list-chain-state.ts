@@ -171,6 +171,42 @@ function ownOrder(user: string, list: ListName): boolean {
   return moved !== undefined && moved !== null && ![PURCHASE_ORDER, PURCHASE_ALL].some((usual) => usual.join() === moved.join());
 }
 
+/**
+ * Issue #1614: whether the person saved an order of this list's levels in Group by. Past purchases counts only an order of their own
+ * (a usual order stored there may have been the app's, issue #1139); the other lists only ever stored an order the person chose.
+ */
+export function hasOwnOrder(user: string, list: ListName): boolean {
+  if (list === 'restocks') {
+    try {
+      return ownOrder(user, list);
+    } catch {
+      return false;
+    }
+  }
+  try {
+    // Only levels this list has, each once: a garbled or outdated store is no order of the person's own (review of #1615).
+    return parseOf(localStorage.getItem(chainKey(user, list)), KNOWN_LEVELS[list]) !== null;
+  } catch {
+    return false;
+  }
+}
+
+/** Every level each list can store, for {@link hasOwnOrder}. */
+const KNOWN_LEVELS: Record<Exclude<ListName, 'restocks'>, readonly string[]> = {
+  stock: STOCK_ORDER, usage: USAGE_ORDER, cashSummary: CASH_ORDER,
+  expenses: Object.keys(CASH_NAMES), bankings: Object.keys(CASH_NAMES), savings: Object.keys(CASH_NAMES), withdrawals: Object.keys(CASH_NAMES),
+  advances: Object.keys(CASH_NAMES), repayments: Object.keys(CASH_NAMES), expensesReport: Object.keys(CASH_NAMES),
+};
+
+/** Issue #1614: Past purchases opens grouped, on every day, because the person saved their own order and never chose the view. */
+export function opensOnOwnOrder(user: string, list: ListName): boolean {
+  try {
+    return localStorage.getItem(viewKey(user, list)) === null && hasOwnOrder(user, list);
+  } catch {
+    return false;
+  }
+}
+
 export function readView(user: string, list: ListName): ListView {
   const opensGrouped = OPENS_GROUPED.includes(list);
   try {

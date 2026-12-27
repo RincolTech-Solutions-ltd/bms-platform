@@ -3085,9 +3085,16 @@ Accepted (this list is the ADR index):
 - ADR-232 A payment is taken where the customer is (Accepted, #1510; amends ADR-033 and ADR-228): Record payment on Customers who owe,
   Collect credit, the customer in Credit sales and the account opens one page, `/staff/retail/credit-sales/pay/$customerId`; the server's own
   rule says which sales it pays, and without customer accounts the person taps the sale.
+- ADR-228 amendment (2026-12-27, #1614): a person who saved their own order of levels opens All sales, the cash lists, the Expenses
+  report and Past purchases on those levels, on every day, never on the day view; Day by day chosen is kept (`opensOnLevels`,
+  `opensWide` in `remembered.ts`, `hasOwnChain`, `hasOwnOrder`).
 - ADR-236 The app opens on today, and one page closes the day (Accepted, #1511; amends ADR-132, 076 and 168): Home first for everyone,
   with what was sold today, four quick buttons and what needs somebody; the Cash book opens on today; Close the day
   (`/staff/retail/close-day`, `closeSteps`) says what is left to do and saves nothing itself.
+- ADR-242 All sales lists every item once for the days chosen (Accepted, #1616): All items, the second choice of Group by, one row
+  per item from `group_by=item` with the quantity, amount and profit; the big amount is the Paid by total of the day view; in the address
+  only (`by=items`), never kept, so the opening view of ADR-228 as amended stands; no item filter there; a Salesperson filter for the
+  whole page, ignored by whoever may not use it; the item level's export has the quantity and counts each sale once in its Total.
 - ADR-178 Replies on WhatsApp: an inbound relay route and finding the business from the sender's number (#1148; the
   numbers 175 and 177 went to #1147 and #1150, 179 to #1151)
 

@@ -438,6 +438,20 @@ describe('the purchases of the days chosen (issue #1509)', () => {
     expect(readView(user, 'restocks')).toBe('flat');
   });
 
+  it('opens grouped in the own order on every day, and keeps the list and its 30 days for a person who chose it (issue #1614)', async () => {
+    writeChainOf(user, 'restocks', ['year', 'supplier']);
+    show(<RestocksPage />, hq);
+    expect(await screen.findByRole('button', { name: 'Days: Every day' })).toBeTruthy();
+    await waitFor(() => expect(asked()[0]).toMatchObject({ level: 'year', chain: ['year', 'supplier'] }));
+    expect(asked()[0]?.from).toBeFalsy();
+    expect(listPurchases).not.toHaveBeenCalled();
+    cleanup();
+    writeView(user, 'restocks', 'flat');
+    show(<RestocksPage />, hq);
+    expect(await screen.findByRole('button', { name: 'Days: Last 30 days' })).toBeTruthy();
+    await waitFor(() => expect(listPurchases).toHaveBeenLastCalledWith(expect.objectContaining({ from: daysBefore(businessToday(), 29) })));
+  });
+
   it('says so in plain words when nothing was bought', async () => {
     purchasesSummary.mockImplementation(async (q) => ({ ...(await purchaseAnswer()(q)), items: [] }));
     listPurchases.mockResolvedValue({ items: [] });
@@ -598,7 +612,12 @@ describe('the past restocks, grouped', () => {
     fireEvent.click(await head(/^2026/));
     fireEvent.click(await head(/Test Supplier 01/));
     // The group's year is narrowed by the page's own dates, so a restock outside them is never asked for.
-    const asked = purchasesSummary.mock.calls.map((c) => c[0]).find((q) => q.level === 'supplier');
+    // The groups' own question, not the page's suppliers (one level), which ask for every day here (issue #1614: an own order opens wide).
+    const asked = purchasesSummary.mock.calls.map((c) => c[0]).find((q) => q.level === 'supplier' && q.chain.length > 1);
+    // And the page's own suppliers, one level, ask for every day: the start of an own order (issue #1614).
+    const page = purchasesSummary.mock.calls.map((c) => c[0]).find((q) => q.level === 'supplier' && q.chain.length === 1);
+    expect(page?.from).toBeFalsy();
+    expect(page?.to).toBe(businessToday());
     expect(asked?.from?.slice(0, 4)).toBe('2026');
     expect(asked?.to?.slice(0, 4)).toBe('2026');
     expect((asked?.from ?? '') >= '2026-01-01' && (asked?.to ?? '') <= '2026-12-31').toBe(true);
