@@ -10,7 +10,9 @@
 //   fails its install, and the worker already there keeps serving its own complete build. What it did save stays for the next try;
 // - a first install fails only without the shell; the rest is saved in the background (a shell that opens beats none);
 // - whenever the app asks (every start, back online, a new worker) and after the phone cleared the caches, what is missing is
-//   saved again, then the build is marked ready.
+//   saved again, then the build is marked ready;
+// - what no staff screen needs (fonts, help pictures, the operator's and members' areas) comes last, when the page says that its own screen
+//   is there and quiet (BMS_SAVE_THE_REST): on slow internet it held up the first figures of a new version (issue #1622).
 // A needed file is copied from another build's cache when it is the same, else taken from its pack (a few files holding all of them),
 // else fetched by itself. A navigation never throws: the build's own shell, else the network, else a plain page of this worker's own.
 
@@ -32,6 +34,8 @@ const BMS_NAVIGATION_MS = 6000;
 const BMS_CONFIG_MS = 4000;
 /** Files fetched one by one: many small answers over one connection (HTTP/2), so a round trip each and not a round trip after another. */
 const BMS_SAVE_PARALLEL = 12;
+/** Files no staff screen needs, at a time: few, since the person works meanwhile. */
+const BMS_REST_PARALLEL = 2;
 /** Packs at a time: a visit cut short loses only the ones on their way, and an iPhone's worker holds only these in memory. */
 const BMS_PACK_PARALLEL = 3;
 /** A pack that sends nothing for this long, before its answer or in the middle of it, is given up, and its files are fetched one by one. */
@@ -157,9 +161,10 @@ async function bmsPut(cache, path, response, room) {
 
 /**
  * Saves every file `cache` misses and returns how many could not be saved: a copy from another build's cache, else from the packs, else
- * by itself, tried twice. A phone with no room left stops asking for more, since what comes could not be kept. `room` as in bmsPut.
+ * by itself, tried twice, `most` at a time. A phone with no room left stops asking for more, since what comes could not be kept. `room` as in
+ * bmsPut.
  */
-async function bmsSaveInto(cache, files, packs, room) {
+async function bmsSaveInto(cache, files, packs, room, most = BMS_SAVE_PARALLEL) {
   const held = await bmsHeld(cache);
   let full = false;
   const put = async (file, response) => {
@@ -236,7 +241,7 @@ async function bmsSaveInto(cache, files, packs, room) {
     }
   });
 
-  await bmsEach(missing(), BMS_SAVE_PARALLEL, async (file) => {
+  await bmsEach(missing(), most, async (file) => {
     // The first time what the browser itself keeps will do (its name holds its content's hash); then only the server's answer.
     for (const cached of ['default', 'reload']) {
       if (full) return;
@@ -468,7 +473,6 @@ function bmsSaveForOffline(pageFromNetwork = false) {
       return false;
     }
     const missing = await bmsSaveInto(cache, BMS_NEEDED, bmsPacks(pageFromNetwork));
-    await bmsSaveInto(cache, BMS_OPTIONAL, []);
     const ready = await bmsStatus(BMS_READY_KEY);
     // The caches first and the builds noted after them: a build is noted before its cache is made, so none is found here unknown.
     const names = await caches.keys();
@@ -500,6 +504,17 @@ function bmsSaveForOffline(pageFromNetwork = false) {
       return ok;
     });
   return bmsSaving;
+}
+
+let bmsRest = null;
+
+/** Saves what no staff screen needs, after what they do need. Runs once at a time. */
+function bmsSaveTheRest() {
+  bmsRest = bmsRest || bmsSaveForOffline()
+    .then(async (ok) => ok && bmsSaveInto(await caches.open(BMS_OWN), BMS_OPTIONAL, [], undefined, BMS_REST_PARALLEL))
+    .catch(() => {})
+    .then(() => (bmsRest = null));
+  return bmsRest;
 }
 
 async function bmsNavigate(event) {
@@ -588,6 +603,7 @@ self.addEventListener('fetch', (event) => {
 
 self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'BMS_SAVE_FOR_OFFLINE') event.waitUntil(bmsSaveForOffline());
+  if (event.data && event.data.type === 'BMS_SAVE_THE_REST') event.waitUntil(bmsSaveTheRest());
   // Installed while the worker before it was busy, Chrome may leave this one waiting for minutes (issue #1519): the page asks again.
   if (event.data && event.data.type === 'BMS_TAKE_OVER') event.waitUntil(self.skipWaiting());
   // The page asks before it says a new version is ready (issue #1541): another worker of the build it already shows is none.

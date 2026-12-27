@@ -139,8 +139,10 @@ describe('the notice that a new version is ready, and the three safe moments (#1
     act(() => (updater.activity(), updater.workerChanged()));
     act(() => updater.trySoon());
     const cover = screen.getByRole('status');
-    expect(cover.textContent).toBe('Updating the app');
+    // It moves, and says what the cover of the page that comes says (#1622).
+    expect(cover.textContent).toBe('Updating the appOpening the new version');
     expect(cover.className).toContain('update-cover');
+    expect(cover.querySelector('.update-bar-unknown')).not.toBeNull();
   });
 
   it('Update now applies it at once when nothing is unsaved, typed or on its way', async () => {
@@ -151,7 +153,7 @@ describe('the notice that a new version is ready, and the three safe moments (#1
     render(<AutoUpdateLayer />);
     act(() => (updater.activity(), updater.workerChanged()));
     act(() => screen.getByRole('button', { name: 'Update now' }).click());
-    expect(screen.getByRole('status').textContent).toBe('Updating the app');
+    expect(screen.getByRole('status').textContent).toContain('Updating the app');
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1_200);
     });

@@ -127,6 +127,33 @@ describe('the how-to videos (FR-HLP-16, FR-HLP-17)', () => {
   });
 });
 
+/** A script of a build, made of one source file, with the scripts it imports. */
+const chunk = (name: string, module: string, imports: string[] = []) => ({
+  type: 'chunk', fileName: `assets/${name}.js`, isEntry: name.startsWith('index'), imports: imports.map((n) => `assets/${n}.js`), moduleIds: [module], viteMetadata: { importedCss: new Set<string>() },
+});
+/** What offlineFiles lists of a build of these scripts. */
+function filesOf(chunks: ReturnType<typeof chunk>[]): { shell: string[]; required: string[]; optional: string[] } {
+  const emitted: { fileName: string; source: string }[] = [];
+  const bundle = { 'index.html': { type: 'asset', fileName: 'index.html', source: '<head></head>' }, ...Object.fromEntries(chunks.map((c) => [c.fileName, c])) } as unknown as Rollup.OutputBundle;
+  const plugin = offlineFiles();
+  (plugin.generateBundle as unknown as { handler: (this: unknown, o: unknown, b: Rollup.OutputBundle) => void }).handler.call({ emitFile: (f: { fileName: string; source: string }) => emitted.push(f) }, {}, bundle);
+  return JSON.parse(emitted.find((f) => f.fileName === 'offline-files.json')?.source ?? '{}') as { shell: string[]; required: string[]; optional: string[] };
+}
+
+describe('the files a staff screen needs (ADR-150, issue #1622)', () => {
+  it('hold what the screen imports from another area, however deep, and leave out the rest of that area', () => {
+    const { required, optional } = filesOf([
+      chunk('index-a1', '/src/main.tsx'),
+      chunk('route-b2', '/src/areas/staff/route.tsx', ['index-a1', 'plan-c3']),
+      chunk('plan-c3', '/src/areas/platform/plan.ts', ['words-d4']),
+      chunk('words-d4', '/src/areas/platform/words.ts'),
+      chunk('console-e5', '/src/areas/platform/route.tsx', ['plan-c3']),
+    ]);
+    expect(required).toEqual(['assets/plan-c3.js', 'assets/route-b2.js', 'assets/words-d4.js']);
+    expect(optional).toContain('assets/console-e5.js');
+  });
+});
+
 describe('the videos stay out of the offline precache (FR-HLP-18, ADR-150)', () => {
   it('serves them from public/help-videos, never public/help, whose pictures the run-time list saves', () => {
     expect(readdirSync(PICTURES).some((n) => /\.(mp4|vtt|jpg)$/.test(n))).toBe(false);
@@ -139,13 +166,7 @@ describe('the videos stay out of the offline precache (FR-HLP-18, ADR-150)', () 
   });
 
   it('leaves the videos out of the files the offline worker saves at run time', () => {
-    const emitted: { fileName: string; source: string }[] = [];
-    const entry = { type: 'chunk', fileName: 'assets/index-a1.js', isEntry: true, imports: [], moduleIds: ['/src/main.tsx'], viteMetadata: { importedCss: new Set<string>() } };
-    const screen = { type: 'chunk', fileName: 'assets/page-b2.js', isEntry: false, imports: [], moduleIds: ['/src/areas/staff/help/page.tsx'], viteMetadata: { importedCss: new Set<string>() } };
-    const bundle = { 'index.html': { type: 'asset', fileName: 'index.html', source: '<head></head>' }, [entry.fileName]: entry, [screen.fileName]: screen } as unknown as Rollup.OutputBundle;
-    const plugin = offlineFiles();
-    (plugin.generateBundle as unknown as { handler: (this: unknown, o: unknown, b: Rollup.OutputBundle) => void }).handler.call({ emitFile: (f: { fileName: string; source: string }) => emitted.push(f) }, {}, bundle);
-    const files = JSON.parse(emitted.find((f) => f.fileName === 'offline-files.json')?.source ?? '{}') as { shell: string[]; required: string[]; optional: string[] };
+    const files = filesOf([chunk('index-a1', '/src/main.tsx'), chunk('page-b2', '/src/areas/staff/help/page.tsx')]);
     const all = [...files.shell, ...files.required, ...files.optional];
     expect(all.some((n) => n.startsWith('help/'))).toBe(true);
     expect(all.filter((n) => n.includes('help-videos') || /\.(mp4|vtt)(\?|$)/.test(n))).toEqual([]);

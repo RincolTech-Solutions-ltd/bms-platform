@@ -32,6 +32,9 @@ of decision 7. Decision 2's rule that nothing reloads under a person's hands (#1
 of one line of text on an empty screen. It replaces the words of decision 3's full screen, and changes two things about when a page that
 is getting the new app loads again (decision 9, "What changed in the wait").
 
+**Amended by issue #1622 (28 Dec 2026, the product owner):** decision 10 below is added: the cover says what goes on until a screen is there, after
+the reload and in a browser with no service worker too. It replaces decision 7's "after two seconds at most" for a page with nothing on it yet.
+
 ## Context
 
 The owner asked that "someone on an old version always gets forced to refresh and get new updates". Phones stayed on old builds
@@ -189,8 +192,8 @@ commit time as well.
      now also compares its build with the one the worker
      says were on this phone before it (`replacedByWorker`), all of them, since a page may sleep through more than one release.
    - **The change itself** is one cover in the app's own colours with its icon and "Updating the app". The old page ends on it, the new
-     page starts under it from its first paint (`public/theme-init.js`), and it goes when the screen has its figures, after two seconds
-     at most, at the same address and the same place on the page. An ordinary opening never shows it.
+     page starts under it from its first paint (`public/theme-init.js`), and it goes when the screen has its figures, or two seconds after
+     a screen is there without them (decision 10), at the same address and the same place on the page. An ordinary opening never shows it.
    - **A release taken back** is a new version like any other and comes the same way.
    - Opening straight on the new version (the parked #1431) was not taken up: it made the first figures wait on the network.
 
@@ -241,6 +244,26 @@ commit time as well.
    - **No flash.** The icon and the title stand where the cover has them, and `loadFreshApp` marks the next page as covered (`coverStays`), so the
      old page, the reload and the new page look like one.
 
+10. **Something moves and says so until a screen is there (added by #1622).** After the bar was full the page loaded again under a plain cover with no
+    bar and no words, which went after two seconds and left an empty page or "Loading"; with no service worker there was no picture at all until the
+    app's stylesheet had come.
+    - **What kept the phone waiting.** A file every staff screen imports has its source in the console's folder, so the build listed it as one the
+      staff never open (ADR-150 decision 1): the bar reached 100% without it, and after the reload every screen waited for the network. The new worker
+      also began on the fonts and pictures the moment it took over, beside the first figures (ADR-150 decision 10). Both are mended there.
+    - **The cover has the bar and the words.** It is markup in `index.html` with a stylesheet of its own, `public/update-cover.css`, and
+      `public/theme-init.js` turns the words on; the app's big stylesheet is linked below it in the page, so the cover is painted without waiting for that
+      file. Two things of WebKit, the browser of every iPhone, were seen on CI and measured: it runs the app's script before a stylesheet in the body has come,
+      so the app waits for it itself (`once-styled.ts`); and it uses no stylesheet while its first one is unused and another is on its way, so
+      `theme-init.js` stands after `update-cover.css`, which makes the browser use that one first. The words are those of decision 9. "Opening the new version" shows only when the build of the page is another than the one before the
+      reload, and the bar is full only when a worker answered the page; else it moves with no share.
+    - **It ends on something.** The cover stays over an empty page and over the starting screen, and goes when a screen has its figures, or by a touch or
+      after two seconds once a screen is there. After 10 seconds it says that the internet is slow, and with no internet that there is none; it goes on by itself
+      when the network returns, once a minute at most. A script that does not come, or three minutes with no screen, gives Try again.
+    - **No service worker.** The app keeps the id of the build it last opened (`bms.lastBuild`). A page with another id, and no worker in charge, starts under
+      the cover also when nobody marked it: a phone that comes back to a tab after a release. An ordinary opening of the same build never shows it.
+    - **The rules of decision 7 hold.** Nothing here covers a page with somebody's work on it: the cover is on a page that is only just loading, and
+      over the old page the 5 seconds stay.
+
 ## Consequences
 
 **Better:**
@@ -258,11 +281,14 @@ commit time as well.
 
 - Opened or come back to after a release, the app is on the new version some seconds later with no tap (#1519).
 - Somebody who has to wait for a new version sees how far it is, and what to do when it does not move (#1594).
+- After the reload the app's own files come from the phone, and the cover speaks until a screen is there, on an iPhone's Chrome too (#1622).
 
 **Worse:**
 
 - The update screen covers the whole app, also on a stale screen, where the one line before it left the menu usable (#1594). It was going to
   load the page again in any case.
+- On a very slow line with no service worker the cover stands until the app has come, where an empty page stood before; the wait itself is no shorter (#1622).
+- The words of the cover are in `index.html` a second time, since nothing of the app has loaded yet; a test keeps them the same as the app's (#1622).
 - The share stands still between two packs, for some seconds on a slow link; only the light on the bar moves then (#1594).
 
 - Somebody who opens the app and only reads sees the old version for some seconds, then the cover for about a second (#1519).

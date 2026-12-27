@@ -31,6 +31,26 @@ export function saveForOffline(): void {
   void navigator.serviceWorker.ready.then((registration) => registration.active?.postMessage({ type: 'BMS_SAVE_FOR_OFFLINE' })).catch(() => {});
 }
 
+/** How often it is looked whether the page is quiet, and how many quiet looks in a row are asked for. */
+const QUIET_LOOK_MS = 1_000;
+const QUIET_LOOKS = 3;
+let looking: ReturnType<typeof setInterval> | undefined;
+
+/**
+ * Has the worker save the rest (fonts, help pictures, the areas staff do not open) once the page has read what it shows (issue #1622). The
+ * worker of a new version asked for them the moment it took over, some 30 files beside the first questions of the screen that opened.
+ */
+function saveTheRestOnceQuiet(quiet: () => boolean): void {
+  clearInterval(looking);
+  let seen = 0;
+  looking = setInterval(() => {
+    seen = quiet() ? seen + 1 : 0;
+    if (seen < QUIET_LOOKS) return;
+    clearInterval(looking);
+    void navigator.serviceWorker.ready.then((registration) => registration.active?.postMessage({ type: 'BMS_SAVE_THE_REST' })).catch(() => {});
+  }, QUIET_LOOK_MS);
+}
+
 /** Once the app is installed, asks the browser not to clear its storage under pressure (it may still say no). */
 export function keepOnPhone(): void {
   try {
@@ -42,16 +62,23 @@ export function keepOnPhone(): void {
   }
 }
 
-/** Started once by main.tsx: keep the storage, save for offline now, again when back online and when a new worker takes over. */
-export function startOfflineSaving(): void {
+/**
+ * Started once by main.tsx: keep the storage, save for offline now, again when back online and when a new worker takes over; the rest each time
+ * once the page is `quiet`, with nothing more to read.
+ */
+export function startOfflineSaving(quiet: () => boolean = () => true): void {
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
   keepOnPhone();
   navigator.serviceWorker.addEventListener('message', (event: MessageEvent<{ type?: string } | null>) => {
     if (event.data?.type === 'BMS_OFFLINE_SAVED') window.dispatchEvent(new Event(SAVED_EVENT));
   });
-  navigator.serviceWorker.addEventListener('controllerchange', saveForOffline);
-  window.addEventListener('online', saveForOffline);
-  saveForOffline();
+  const save = () => {
+    saveForOffline();
+    saveTheRestOnceQuiet(quiet);
+  };
+  navigator.serviceWorker.addEventListener('controllerchange', save);
+  window.addEventListener('online', save);
+  save();
 }
 
 /** The line on More: checked when shown, when the worker says it saved, and when the connection changes. */

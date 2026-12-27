@@ -30,6 +30,32 @@ const watchNetwork = (changed: () => void) => {
   };
 };
 
+/**
+ * The moment before the page loads again by itself (AutoUpdateLayer, #1519): the same screen, with what the cover of the next page says
+ * (index.html, #1622), so nothing changes on it in between. `whole`: the new version is on the phone; without a service worker it still
+ * has to come, which on slow internet takes long enough to say so.
+ */
+export function OpeningCover({ whole }: { whole: boolean }) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), SLOW_AFTER * 1_000);
+    return () => clearTimeout(timer);
+  }, []);
+  return (
+    <div className="update-cover update-cover-on" role="status">
+      <img src="/icon.svg" alt="" width={72} height={72} />
+      <p>{UPDATING_WORDS}</p>
+      <div className="update-more">
+        <div className={`update-bar${whole ? '' : ' update-bar-unknown'}`}>
+          <span className="update-bar-fill" />
+        </div>
+        <p className="update-share">{OPENING_WORDS}</p>
+        {slow && <p className="update-note">{SLOW_WORDS}</p>}
+      </div>
+    </div>
+  );
+}
+
 export function UpdatingScreen({ state = 'getting', onTry }: { state?: UpdatingState; onTry?: () => void }) {
   const title = useId();
   const button = useRef<HTMLButtonElement>(null);

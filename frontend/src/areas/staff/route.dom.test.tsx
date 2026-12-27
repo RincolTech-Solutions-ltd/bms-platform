@@ -301,3 +301,41 @@ describe('a renewed sign-in keeps the page (issue #1537)', () => {
     expect(shop.menu.isConnected).toBe(true);
   }, 15_000);
 });
+
+describe('opened on what is saved, and the internet comes back (issue #1622)', () => {
+  it('the screen stays while the profile is read again: "Loading" never comes back over it', async () => {
+    const A = '00000000-0000-4000-8000-0000000000a1';
+    const seller = { ...mockMe('sales'), user_id: A, full_name: 'Test Seller 05', tours: { 'tours-off': { status: 'dismissed', version: 1 } } } as unknown as Me;
+    saved.profile = seller;
+    let up = false;
+    let asked = 0;
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (!up) return Promise.reject(new TypeError('Failed to fetch'));
+      const body = String(url).includes('/auth/refresh') ? { access_token: tokenFor(A) } : { status: 'UP' };
+      return Promise.resolve(new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json', 'Bms-Build': 'x' } }));
+    }));
+    let answer: (() => void) | undefined;
+    vi.spyOn(api, 'GET').mockImplementation(((path: string) => new Promise((resolve) => {
+      if (path !== '/api/v1/me') return;
+      asked += 1;
+      answer = () => resolve({ data: { ...seller, full_name: 'Test Seller 06' }, response: new Response(null, { status: 200 }) });
+    })) as never);
+    const router = createRouter({ routeTree: appRouter.routeTree, history: createMemoryHistory({ initialEntries: ['/staff/more'] }) });
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    const menu = await screen.findByRole('button', { name: /^Menu for / }, { timeout: 10_000 });
+    // The first check of the connection says there is none.
+    await screen.findByText(/^You are offline/, {}, { timeout: 5_000 });
+    up = true;
+    act(() => void window.dispatchEvent(new Event('online')));
+    await waitFor(() => expect(asked).toBeGreaterThan(0), { timeout: 5_000 });
+    expect(menu.isConnected).toBe(true);
+    expect(document.querySelector('.brand-loader')).toBeNull();
+    await act(async () => answer?.());
+    await waitFor(() => expect(menu.getAttribute('aria-label')).toContain('Test Seller 06'));
+    expect(menu.isConnected).toBe(true);
+  }, 25_000);
+});
