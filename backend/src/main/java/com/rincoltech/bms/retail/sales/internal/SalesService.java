@@ -876,7 +876,9 @@ class SalesService {
                     ? offlinePrice(p, pack, l, defaultPrice, pricesAsOf, branch, principal)
                     : null;
             // Issue #1613: a price of the list chosen on the phone is one the phone had saved, as the item's own is.
-            if (offlinePrice == OfflinePrice.TYPED
+            // Where changed prices need no reason, one that says none may be either, so it is looked up all the same.
+            if ((offlinePrice == OfflinePrice.TYPED
+                            || offlinePrice == OfflinePrice.ALLOWED && blankToNull(l.priceOverrideReason()) == null)
                     && (listGone || pricing.hadPrice(list, p.id(), soldIn, l.qty(), l.unitPriceMinor(), pricesAsOf))) {
                 offlinePrice = OfflinePrice.PHONE;
             }
