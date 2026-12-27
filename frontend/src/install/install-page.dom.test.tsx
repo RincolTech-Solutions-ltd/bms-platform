@@ -174,6 +174,7 @@ describe('when the install page asks', () => {
     const { again } = await open(LAPTOP);
     const { AutoUpdateLayer, updater } = await import('../app/auto-update');
     const view = render(<AutoUpdateLayer />);
+    const ticks = vi.spyOn(globalThis, 'setInterval');
     act(() => updater.workerChanged());
     expect(document.querySelector('.update-cover-on')).not.toBeNull();
     Object.defineProperty(navigator, 'userAgent', { value: SAFARI, configurable: true });
@@ -189,6 +190,9 @@ describe('when the install page asks', () => {
     document.documentElement.removeAttribute('data-updating');
     await act(() => new Promise((done) => setTimeout(done, 700)));
     expect(shown().textContent).toContain('Install BMS on this phone');
+    // The cover's own clock ends with this test: on a slow machine it ticked on after the page of the test file was gone.
+    ticks.mock.results.forEach((tick) => clearInterval(tick.value as ReturnType<typeof setInterval>));
+    ticks.mockRestore();
   });
 
   it('not on the day Not now was tapped on the card of the sign-in page; the next day it asks', async () => {
