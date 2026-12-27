@@ -33,7 +33,8 @@ describe.each([[360, 640], [393, 760], [412, 915]])('All items on a phone %ipx w
   it('shows the big amount and the first items without scrolling, never sideways', async () => {
     const page = await open(width, height);
     expect(await page.evaluate(() => window.scrollY), 'nothing scrolled').toBe(0);
-    expect(await page.locator('.key-figure').innerText()).toContain('Sold this week');
+    // On a Monday the week so far is only today, and the screen says so.
+    expect(await page.locator('.key-figure').innerText()).toMatch(/Sold (this week|today)/);
     const first = await page.locator(ROWS).first().boundingBox();
     const third = await page.locator(ROWS).nth(2).boundingBox();
     expect((first?.y ?? height) + (first?.height ?? 0), 'the first item is inside the screen, under the bars').toBeLessThanOrEqual(height - CHROME);
