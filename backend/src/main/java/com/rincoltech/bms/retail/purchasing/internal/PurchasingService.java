@@ -18,6 +18,7 @@ import com.rincoltech.bms.retail.catalogue.ReceiptPhotos;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue.PackUnit;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue.ProductSnapshot;
+import com.rincoltech.bms.retail.catalogue.WholesalePrices;
 import com.rincoltech.bms.retail.purchasing.internal.PurchasingApi.BranchQty;
 import com.rincoltech.bms.retail.purchasing.internal.PurchasingApi.Purchase;
 import com.rincoltech.bms.retail.purchasing.internal.PurchasingApi.PurchaseLineRequest;
@@ -97,6 +98,7 @@ class PurchasingService implements QuickAddPurchase {
 
     private final ChangeReasons reasons;
     private final NewRecordRefs refs;
+    private final WholesalePrices wholesale;
 
     PurchasingService(
             PurchasingRepository repo,
@@ -115,7 +117,9 @@ class PurchasingService implements QuickAddPurchase {
             ObjectProvider<ClosedTills> closedTills,
             ReceiptPhotos receiptPhotos,
             ChangeReasons reasons,
-            NewRecordRefs refs) {
+            NewRecordRefs refs,
+            WholesalePrices wholesale) {
+        this.wholesale = wholesale;
         this.refs = refs;
         this.reasons = reasons;
         this.receiptPhotos = receiptPhotos;
@@ -266,14 +270,7 @@ class PurchasingService implements QuickAddPurchase {
         UUID supplier = refs.resolved(NewRecordRefs.Kind.SUPPLIER, sent.supplierId());
         PurchaseRequest r = java.util.Objects.equals(supplier, sent.supplierId())
                 ? sent
-                : new PurchaseRequest(
-                        supplier,
-                        sent.purchasedOn(),
-                        sent.paymentMethod(),
-                        sent.note(),
-                        sent.lines(),
-                        sent.dateReason(),
-                        sent.offline());
+                : sent.with(supplier, sent.purchasedOn(), sent.note(), sent.lines(), sent.offline());
         if (r.lines() == null || r.lines().isEmpty()) {
             return r;
         }
@@ -285,19 +282,9 @@ class PurchasingService implements QuickAddPurchase {
             return r;
         }
         List<PurchaseLineRequest> lines = r.lines().stream()
-                .map(l -> l == null
-                        ? null
-                        : new PurchaseLineRequest(
-                                RetailCatalogue.resolved(refs, l.productId()),
-                                l.costMinor(),
-                                l.sellMinor(),
-                                l.qtyByBranch(),
-                                l.unitId(),
-                                l.packSize(),
-                                l.useFromNowOn()))
+                .map(l -> l == null ? null : l.withProduct(RetailCatalogue.resolved(refs, l.productId())))
                 .toList();
-        return new PurchaseRequest(
-                r.supplierId(), r.purchasedOn(), r.paymentMethod(), r.note(), lines, r.dateReason(), r.offline());
+        return r.with(r.supplierId(), r.purchasedOn(), r.note(), lines, r.offline());
     }
 
     /**
@@ -435,16 +422,7 @@ class PurchasingService implements QuickAddPurchase {
     private Booked recorded(PurchaseRequest sent) {
         LocalDate today = clock.today(tenant.profile().timezone());
         // ADR-120: the app dates the purchase today when no date is sent.
-        PurchaseRequest r = sent.purchasedOn() != null
-                ? sent
-                : new PurchaseRequest(
-                        sent.supplierId(),
-                        today,
-                        sent.paymentMethod(),
-                        sent.note(),
-                        sent.lines(),
-                        sent.dateReason(),
-                        sent.offline());
+        PurchaseRequest r = sent.purchasedOn() != null ? sent : sent.dated(today);
         List<FieldProblem> problems = new ArrayList<>();
         if (r.purchasedOn().isAfter(today)) {
             problems.add(new FieldProblem("purchased_on", "invalid", "A purchase cannot be dated in the future."));
@@ -466,6 +444,7 @@ class PurchasingService implements QuickAddPurchase {
         for (int i = 0; i < r.lines().size(); i++) {
             PurchaseLineRequest l = r.lines().get(i);
             String field = "lines[" + i + "]";
+            WholesalePrices.check(field + ".wholesale_prices", l.wholesalePrices(), problems);
             ProductSnapshot p = catalogue.find(l.productId()).orElse(null);
             if (p == null) {
                 problems.add(new FieldProblem(field + ".product_id", "unknown_product", "No such product."));
@@ -565,6 +544,7 @@ class PurchasingService implements QuickAddPurchase {
                 tills.requireOpen(r.offline(), r.purchasedOn(), today, into);
             }
         }
+        WholesalePrices.Target priceList = openWholesale(r);
         products.forEach(catalogue::lock);
 
         UUID id = UUID.randomUUID();
@@ -710,19 +690,41 @@ class PurchasingService implements QuickAddPurchase {
                 id,
                 into.size() == 1 ? into.iterator().next() : null);
         Purchase made = repo.find(id).orElseThrow();
+        if (priceList != null) {
+            made = made.withWholesale(wholesale.save(priceList, wholesaleOf(r)));
+        }
         Map<UUID, Long> paidByBranch = Map.copyOf(valueByBranch);
         if (sizesKept.isEmpty()) {
             return new Booked(made, paidByBranch);
         }
         // Issue #624: the line whose "use from now on" was left out says so, so nobody is told the opposite.
+        Purchase kept = made;
         return new Booked(
-                made.withLinesAndTotal(
-                        made.lines().stream()
+                kept.withLinesAndTotal(
+                        kept.lines().stream()
                                 .map(l -> sizesKept.containsKey(l.id()) ? l.withSizeKept(sizesKept.get(l.id())) : l)
                                 .toList(),
-                        made.totalMinor(),
-                        Boolean.TRUE.equals(made.partial())),
+                        kept.totalMinor(),
+                        Boolean.TRUE.equals(kept.partial())),
                 paidByBranch);
+    }
+
+    /** Issue #1613 (ADR-243): the wholesale prices of each line that has some, named by the line they stand on. */
+    private static List<WholesalePrices.ItemPrices> wholesaleOf(PurchaseRequest r) {
+        List<WholesalePrices.ItemPrices> priced = new ArrayList<>();
+        for (int i = 0; i < r.lines().size(); i++) {
+            PurchaseLineRequest l = r.lines().get(i);
+            if (l.wholesalePrices() != null && !l.wholesalePrices().isEmpty()) {
+                priced.add(new WholesalePrices.ItemPrices(
+                        "lines[" + i + "].wholesale_prices", l.productId(), l.wholesalePrices()));
+            }
+        }
+        return priced;
+    }
+
+    /** The price list the wholesale prices go in, held for this transaction; null when no line sets one. */
+    private WholesalePrices.Target openWholesale(PurchaseRequest r) {
+        return wholesaleOf(r).isEmpty() ? null : wholesale.open(r.wholesaleListId(), r.wholesaleListRef());
     }
 
     /** D23, issue #554: the line asks for its size to become the pack's usual size. */
@@ -900,19 +902,20 @@ class PurchasingService implements QuickAddPurchase {
     @Transactional
     Outcome<Purchase> replace(String idempotencyKey, UUID id, PurchaseRequest r) {
         return shown(idempotency.once(idempotencyKey, "POST", PATH + "/" + id + "/replace", r, Purchase.class, () -> {
+            // Issue #1613: the price list before the items the void locks, the order every price list write takes.
+            openWholesale(r);
             Purchase old = voidNow(id, new VoidPurchaseRequest(EDIT_REASON));
             String link = "Replaces " + old.purchaseNo() + ", edited";
             String typed = blankToNull(r.note());
             String note = typed == null || typed.equals(link) ? link : typed + ". " + link;
-            return record(new PurchaseRequest(
+            // ADR-120: the edited delivery is a new entry; an earlier day is the owner's, with a reason. Edits stay
+            // online
+            // only (issue #812).
+            return record(r.with(
                     r.supplierId(),
                     r.purchasedOn(),
-                    r.paymentMethod(),
                     note.length() > 300 ? note.substring(0, 300) : note,
                     r.lines(),
-                    // ADR-120: the edited delivery is a new entry; an earlier day is the owner's, with a reason.
-                    r.dateReason(),
-                    // Edits stay online only (issue #812).
                     null));
         }));
     }

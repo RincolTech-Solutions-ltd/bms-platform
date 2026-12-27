@@ -24,7 +24,9 @@ public interface NewRecordRefs {
         SUPPLIER("supplier", "retail_suppliers"),
         CUSTOMER("customer", "retail_customers"),
         /** An advance kept on the phone, repaid there before it was sent (issue #1055, ADR-154). */
-        ADVANCE("advance", "retail_advances");
+        ADVANCE("advance", "retail_advances"),
+        /** The list Wholesale, made on the phone with its first wholesale price (issue #1613, ADR-243). */
+        PRICE_LIST("price_list", "retail_price_lists");
 
         private final String code;
         private final String table;

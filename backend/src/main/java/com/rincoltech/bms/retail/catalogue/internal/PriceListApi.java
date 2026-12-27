@@ -49,6 +49,9 @@ final class PriceListApi {
             @Schema(description = "Different items with a price that applies today or later (issue #1345)")
             int currentProducts,
 
+            @Schema(description = "Prices that apply today, those still to start left out (issue #1613)")
+            int pricesToday,
+
             @Schema(description = "Send as If-Match when updating")
             int version) {}
 

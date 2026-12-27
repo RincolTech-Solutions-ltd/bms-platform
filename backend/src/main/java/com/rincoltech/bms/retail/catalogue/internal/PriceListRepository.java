@@ -38,7 +38,10 @@ class PriceListRepository {
                    (SELECT count(*) FROM retail_price_list_items i
                      WHERE i.price_list_id = l.id AND (i.valid_to IS NULL OR i.valid_to >= :today)) AS current_items,
                    (SELECT count(DISTINCT i.product_id) FROM retail_price_list_items i
-                     WHERE i.price_list_id = l.id AND (i.valid_to IS NULL OR i.valid_to >= :today)) AS current_products
+                     WHERE i.price_list_id = l.id AND (i.valid_to IS NULL OR i.valid_to >= :today)) AS current_products,
+                   (SELECT count(*) FROM retail_price_list_items i
+                     WHERE i.price_list_id = l.id AND i.valid_from <= :today
+                       AND (i.valid_to IS NULL OR i.valid_to >= :today)) AS prices_today
               FROM retail_price_lists l
             """;
 
@@ -51,6 +54,7 @@ class PriceListRepository {
                 rs.getBoolean("active"),
                 rs.getInt("current_items"),
                 rs.getInt("current_products"),
+                rs.getInt("prices_today"),
                 rs.getInt("version"));
     }
 
@@ -83,6 +87,15 @@ class PriceListRepository {
                         INSERT INTO retail_price_lists (id, tenant_id, name, currency, strict, created_by)
                         VALUES (?, current_setting('app.tenant_id')::uuid, ?, ?, ?, ?)
                         """).params(id, name, currency, strict, by).update();
+    }
+
+    /** The list, unless one of its name exists (names ignore case): two saves that both make the first list make one. */
+    boolean insertListIfNew(UUID id, String name, String currency, UUID by) {
+        return jdbc.sql("""
+                        INSERT INTO retail_price_lists (id, tenant_id, name, currency, strict, created_by)
+                        VALUES (?, current_setting('app.tenant_id')::uuid, ?, ?, false, ?)
+                        ON CONFLICT DO NOTHING
+                        """).params(id, name, currency, by).update() == 1;
     }
 
     /** Rows changed: 0 when the version moved since it was read. */
@@ -184,7 +197,9 @@ class PriceListRepository {
         String select = match == null
                 ? SELECT_ITEM
                 : SELECT_ITEM.replace("SELECT i.id,", "SELECT " + match.rank() + " AS search_rank, i.id,");
-        StringBuilder sql = new StringBuilder(select + " WHERE i.price_list_id = :list");
+        // A price changed or taken off on its first day applied on no day (V199, ADR-243), so it is never listed.
+        StringBuilder sql = new StringBuilder(
+                select + " WHERE i.price_list_id = :list AND (i.valid_to IS NULL OR i.valid_to >= i.valid_from)");
         Map<String, Object> params = new LinkedHashMap<>();
         params.put("list", listId);
         if (productId != null) {
@@ -295,6 +310,18 @@ class PriceListRepository {
                 .params(listId, productId, unitId, qty, Date.valueOf(on), Date.valueOf(on))
                 .query((rs, n) -> new ListedPrice(rs.getLong("price_minor"), rs.getBigDecimal("min_qty")))
                 .optional();
+    }
+
+    /** Whether the list had the price since that day; a price changed on its first day has a last day before it (V199). */
+    boolean hadPrice(UUID listId, UUID productId, UUID unitId, BigDecimal qty, long priceMinor, LocalDate since) {
+        return jdbc.sql("""
+                        SELECT EXISTS (SELECT 1 FROM retail_price_list_items
+                         WHERE price_list_id = ? AND product_id = ? AND unit_id = ? AND min_qty <= ? AND price_minor = ?
+                           AND (valid_to IS NULL OR valid_to >= ?))
+                        """)
+                .params(listId, productId, unitId, qty, priceMinor, Date.valueOf(since.minusDays(1)))
+                .query(Boolean.class)
+                .single();
     }
 
     // ---- Customer groups ---------------------------------------------------------------------

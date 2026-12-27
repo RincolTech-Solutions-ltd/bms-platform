@@ -11,6 +11,7 @@ import com.rincoltech.bms.kernel.CurrentPrincipal;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue.NewItem;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue.ProductSnapshot;
+import com.rincoltech.bms.retail.catalogue.WholesalePrices;
 import com.rincoltech.bms.retail.stock.EntryDates;
 import com.rincoltech.bms.retail.stock.OfflineEntry;
 import com.rincoltech.bms.retail.stock.Quantities;
@@ -68,6 +69,7 @@ class QuickAddService {
     private final BusinessClock clock;
     private final AuditLog audit;
     private final EntryDates entryDates;
+    private final WholesalePrices wholesale;
 
     QuickAddService(
             RetailCatalogue catalogue,
@@ -79,7 +81,9 @@ class QuickAddService {
             CurrentTenant tenant,
             BusinessClock clock,
             AuditLog audit,
-            EntryDates entryDates) {
+            EntryDates entryDates,
+            WholesalePrices wholesale) {
+        this.wholesale = wholesale;
         this.entryDates = entryDates;
         this.catalogue = catalogue;
         this.ledger = ledger;
@@ -176,6 +180,14 @@ class QuickAddService {
                             "offline_paid_from",
                             "Paying from the till needs the internet. Record what was bought on Buy stock, which keeps its day."));
         }
+        // Issue #1613: a wholesale price is one more field of the new item, so with product_id it is ignored as they
+        // are.
+        boolean priced = r.productId() == null
+                && r.wholesalePrices() != null
+                && !r.wholesalePrices().isEmpty();
+        if (priced) {
+            WholesalePrices.check("wholesale_prices", r.wholesalePrices(), problems);
+        }
         if (!problems.isEmpty()) {
             throw ApiException.validation(problems);
         }
@@ -199,6 +211,8 @@ class QuickAddService {
                             ? "Buying for several shops needs the permission to buy stock at each of them."
                             : "Taking the money from cash needs the permission to buy stock at this branch.");
         }
+        // The price list before the item and its stock: the order every write of a price list takes its locks in.
+        WholesalePrices.Target prices = priced ? wholesale.open(r.wholesaleListId(), r.wholesaleListRef()) : null;
         ProductSnapshot product;
         boolean categoryMade = false;
         boolean unitMade = false;
@@ -232,7 +246,7 @@ class QuickAddService {
                 ? null
                 : new QuickAddPurchase.Level(r.paidLevelUnitId(), r.paidLevelCostMinor());
         if (split) {
-            return splitNow(r, product, shares, level, categoryMade, unitMade);
+            return withWholesale(splitNow(r, product, shares, level, categoryMade, unitMade), prices, r);
         }
         UUID id = UUID.randomUUID();
         UUID movementId = null;
@@ -268,7 +282,7 @@ class QuickAddService {
             // or none.
             entryDates.auditOffline(r.offline(), day, "retail.quick_add", id, branch);
         }
-        return new QuickAdd(
+        QuickAdd added = new QuickAdd(
                 product.id(),
                 product.code(),
                 product.description(),
@@ -285,7 +299,19 @@ class QuickAddService {
                 r.paidFrom(),
                 bought == null ? null : bought.purchaseNo(),
                 bought == null ? null : bought.totalMinor(),
+                null,
                 null);
+        return withWholesale(added, prices, r);
+    }
+
+    /** Issue #1613 (ADR-243): the wholesale prices typed, saved once the item, its packages and its cost are in. */
+    private QuickAdd withWholesale(QuickAdd added, WholesalePrices.Target prices, QuickAddRequest r) {
+        return prices == null
+                ? added
+                : added.withWholesale(wholesale.save(
+                        prices,
+                        List.of(new WholesalePrices.ItemPrices(
+                                "wholesale_prices", added.productId(), r.wholesalePrices()))));
     }
 
     /**
@@ -352,7 +378,8 @@ class QuickAddService {
                 r.paidFrom(),
                 bought == null ? null : bought.purchaseNo(),
                 bought == null ? null : bought.totalMinor(),
-                List.copyOf(added));
+                List.copyOf(added),
+                null);
     }
 
     private static String plain(BigDecimal qty) {

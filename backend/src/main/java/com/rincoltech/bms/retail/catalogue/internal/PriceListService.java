@@ -123,11 +123,15 @@ class PriceListService {
         } catch (DuplicateKeyException e) {
             throw duplicate("duplicate_price_list", "A price list with this name exists (names ignore case).");
         }
+        auditCreated(id, name, Boolean.TRUE.equals(r.strict()));
+        return repo.list(id, today()).orElseThrow();
+    }
+
+    void auditCreated(UUID id, String name, boolean strict) {
         Map<String, Object> after = new LinkedHashMap<>();
         after.put("name", name);
-        after.put("strict", Boolean.TRUE.equals(r.strict()));
+        after.put("strict", strict);
         audit.record(AuditLog.Entry.created("retail.price_list.created", LIST, id, null, after));
-        return repo.list(id, today()).orElseThrow();
     }
 
     @Transactional
@@ -216,17 +220,9 @@ class PriceListService {
             throw ApiException.validation(List.of(new FieldProblem(
                     "product_id", "currency_mismatch", "The product is priced in " + product.currency())));
         }
-        if (!r.unitId().equals(product.unitId())) {
-            boolean packOn = Boolean.TRUE.equals(settings.group("retail").get(RetailCatalogue.UNITS_CAPABILITY));
-            if (!packOn
-                    || !catalogue
-                            .pack(product.id(), r.unitId())
-                            // Issue #624: a pack only for buying is never sold, so a list does not price it.
-                            .map(k -> k.active() && k.sells())
-                            .orElse(false)) {
-                throw ApiException.validation(List.of(
-                        new FieldProblem("unit_id", "unknown_pack_unit", "This item is not sold in that unit.")));
-            }
+        if (!soldIn(product, r.unitId())) {
+            throw ApiException.validation(
+                    List.of(new FieldProblem("unit_id", "unknown_pack_unit", "This item is not sold in that unit.")));
         }
         BigDecimal minQty = r.minQty() == null ? BigDecimal.ZERO : r.minQty();
         LocalDate from = r.validFrom() == null ? today : r.validFrom();
@@ -255,6 +251,32 @@ class PriceListService {
             }
             takeOver = only;
         }
+        return insert(listId, product.id(), r.unitId(), minQty, r.priceMinor(), from, r.validTo(), takeOver);
+    }
+
+    /** The item's own unit, or a pack it is sold in while packs are on. */
+    boolean soldIn(Product product, UUID unitId) {
+        if (unitId.equals(product.unitId())) {
+            return true;
+        }
+        return Boolean.TRUE.equals(settings.group("retail").get(RetailCatalogue.UNITS_CAPABILITY))
+                && catalogue
+                        .pack(product.id(), unitId)
+                        // Issue #624: a pack only for buying is never sold, so a list does not price it.
+                        .map(k -> k.active() && k.sells())
+                        .orElse(false);
+    }
+
+    /** Writes a checked price and its audit entry; {@code takeOver}, the open one it replaces, ends the day before. */
+    Item insert(
+            UUID listId,
+            UUID productId,
+            UUID unitId,
+            BigDecimal minQty,
+            long priceMinor,
+            LocalDate from,
+            LocalDate to,
+            Range takeOver) {
         UUID id = UUID.randomUUID();
         if (takeOver != null) {
             repo.closeItem(takeOver.id(), from.minusDays(1));
@@ -262,28 +284,28 @@ class PriceListService {
         repo.insertItem(
                 id,
                 listId,
-                product.id(),
-                r.unitId(),
+                productId,
+                unitId,
                 minQty,
-                r.priceMinor(),
+                priceMinor,
                 from,
-                r.validTo(),
+                to,
                 CurrentPrincipal.require().userId());
         Map<String, Object> after = new LinkedHashMap<>();
         after.put("price_list_id", listId);
-        after.put("product_id", product.id());
-        after.put("unit_id", r.unitId());
+        after.put("product_id", productId);
+        after.put("unit_id", unitId);
         after.put("min_qty", minQty.setScale(3).toPlainString());
-        after.put("price_minor", r.priceMinor());
+        after.put("price_minor", priceMinor);
         after.put("valid_from", from.toString());
-        if (r.validTo() != null) {
-            after.put("valid_to", r.validTo().toString());
+        if (to != null) {
+            after.put("valid_to", to.toString());
         }
         if (takeOver != null) {
             after.put("replaced_item_id", takeOver.id());
         }
         audit.record(AuditLog.Entry.created("retail.price_list_item.created", ITEM, id, null, after));
-        return visible(repo.item(id, today).orElseThrow().item());
+        return shown(id);
     }
 
     /** Ends an open item: it applies up to and including {@code valid_to}, never earlier than today or its first day. */
@@ -303,11 +325,21 @@ class PriceListService {
             throw ApiException.validation(List.of(new FieldProblem(
                     "valid_to", "invalid", "The last day cannot be before today or before the first day.")));
         }
-        repo.closeItem(itemId, r.validTo());
+        close(itemId, r.validTo());
+        return shown(itemId);
+    }
+
+    /** An item as this caller may read it. */
+    Item shown(UUID itemId) {
+        return visible(repo.item(itemId, today()).orElseThrow().item());
+    }
+
+    /** Ends an open item after {@code lastDay}, with its audit entry. */
+    void close(UUID itemId, LocalDate lastDay) {
+        repo.closeItem(itemId, lastDay);
         Map<String, Object> now = new LinkedHashMap<>();
-        now.put("valid_to", r.validTo().toString());
+        now.put("valid_to", lastDay.toString());
         audit.record(new AuditLog.Entry("retail.price_list_item.ended", ITEM, itemId, null, Map.of(), now));
-        return visible(repo.item(itemId, today).orElseThrow().item());
     }
 
     /** The cost flag leaves this service only for a caller who may read cost (ADR-020 decision 10). */

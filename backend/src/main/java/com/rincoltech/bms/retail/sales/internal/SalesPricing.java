@@ -1,8 +1,10 @@
 package com.rincoltech.bms.retail.sales.internal;
 
 import com.rincoltech.bms.core.tenancy.ChangeReasons;
+import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.ApiException.FieldProblem;
+import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
 import com.rincoltech.bms.retail.catalogue.RetailPricing;
 import com.rincoltech.bms.retail.catalogue.RetailPricing.GroupRef;
@@ -11,6 +13,7 @@ import com.rincoltech.bms.retail.catalogue.RetailPricing.PriceListRef;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.Customer;
 import com.rincoltech.bms.retail.stock.RetailCapabilities;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -37,8 +40,17 @@ class SalesPricing {
     private final RetailCapabilities capabilities;
     private final RetailPricing pricing;
     private final ChangeReasons reasons;
+    private final CurrentTenant tenant;
+    private final BusinessClock clock;
 
-    SalesPricing(RetailCapabilities capabilities, RetailPricing pricing, ChangeReasons reasons) {
+    SalesPricing(
+            RetailCapabilities capabilities,
+            RetailPricing pricing,
+            ChangeReasons reasons,
+            CurrentTenant tenant,
+            BusinessClock clock) {
+        this.tenant = tenant;
+        this.clock = clock;
         this.capabilities = capabilities;
         this.pricing = pricing;
         this.reasons = reasons;
@@ -139,6 +151,39 @@ class SalesPricing {
         }
         Optional<PriceListRef> list = pricing.priceList(listId).filter(PriceListRef::active);
         return list.map(l -> new Chosen(l.id(), l.name(), l.strict(), origin)).orElse(null);
+    }
+
+    /**
+     * The price of a line sold with no network (issue #1613, ADR-243): as {@link #decide}, or the list's price of today when
+     * that is what the phone charged, since a price set on the phone counts there at once but in the list only from the day
+     * it arrives.
+     */
+    Decision decideOffline(
+            Chosen list, UUID productId, UUID unitId, BigDecimal qty, long defaultPrice, LocalDate on, long charged) {
+        Decision onTheDay = decide(list, productId, unitId, qty, defaultPrice, on);
+        if (list == null || !onTheDay.refused() && onTheDay.priceMinor() == charged) {
+            return onTheDay;
+        }
+        Decision now = decide(list, productId, unitId, qty, defaultPrice, today());
+        return "list".equals(now.source()) && now.priceMinor() == charged ? now : onTheDay;
+    }
+
+    /** Whether the list had the price a phone charged, on the day its prices were saved or since (issue #1613). */
+    boolean hadPrice(Chosen list, UUID productId, UUID unitId, BigDecimal qty, long charged, Instant pricesAsOf) {
+        return list != null
+                && pricing.hadPrice(
+                        list.id(),
+                        productId,
+                        unitId,
+                        qty,
+                        charged,
+                        pricesAsOf == null
+                                ? today()
+                                : pricesAsOf.atZone(tenant.profile().timezone()).toLocalDate());
+    }
+
+    private LocalDate today() {
+        return clock.today(tenant.profile().timezone());
     }
 
     /**

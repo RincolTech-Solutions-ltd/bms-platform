@@ -42,6 +42,13 @@ class PricingLookup implements RetailPricing {
 
     @Override
     @Transactional(readOnly = true)
+    public boolean hadPrice(
+            UUID priceListId, UUID productId, UUID unitId, BigDecimal qty, long priceMinor, LocalDate since) {
+        return repo.hadPrice(priceListId, productId, unitId, qty, priceMinor, since);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Long profitFloorMinor(long costMinor, UUID productId, UUID priceListId) {
         // The function itself answers null for a tenant with no band for this cost (an empty table): this query
         // still reads exactly one row, that row's one column simply holding null.

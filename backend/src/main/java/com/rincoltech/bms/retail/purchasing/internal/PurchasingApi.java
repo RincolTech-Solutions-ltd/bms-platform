@@ -3,6 +3,7 @@ package com.rincoltech.bms.retail.purchasing.internal;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.rincoltech.bms.retail.catalogue.NewRecordRefs;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue;
+import com.rincoltech.bms.retail.catalogue.WholesalePrices;
 import com.rincoltech.bms.retail.stock.OfflineEntry;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
@@ -164,7 +165,32 @@ final class PurchasingApi {
             @Schema(
                     description = "With pack_size: also make it the pack's usual size from now on (needs"
                             + " retail.catalogue.manage). Selling always uses the usual size")
-            Boolean useFromNowOn) {}
+            Boolean useFromNowOn,
+
+            // Left out of the key's hash when absent, so a key stored before ADR-243 still replays.
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Size(max = 11)
+            @Valid
+            @Schema(description = WholesalePrices.PRICES_DOC)
+            List<WholesalePrices.@NotNull @Valid Price> wholesalePrices) {
+
+        // JUSTIFICATION-A3: the callers that buy without wholesale prices (Quick add, Import items) stay as they are.
+        PurchaseLineRequest(
+                UUID productId,
+                Long costMinor,
+                Long sellMinor,
+                List<BranchQty> qtyByBranch,
+                UUID unitId,
+                BigDecimal packSize,
+                Boolean useFromNowOn) {
+            this(productId, costMinor, sellMinor, qtyByBranch, unitId, packSize, useFromNowOn, null);
+        }
+
+        PurchaseLineRequest withProduct(UUID product) {
+            return new PurchaseLineRequest(
+                    product, costMinor, sellMinor, qtyByBranch, unitId, packSize, useFromNowOn, wholesalePrices);
+        }
+    }
 
     @Schema(name = "RetailPurchaseRequest")
     record PurchaseRequest(
@@ -189,7 +215,25 @@ final class PurchasingApi {
             @Size(max = 300) @Schema(description = "Why the purchase has a date before today; needed then (ADR-120)")
             String dateReason,
 
-            @Valid OfflineEntry offline) {
+            @Valid OfflineEntry offline,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = WholesalePrices.LIST_DOC)
+            UUID wholesaleListId,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = WholesalePrices.REF_DOC)
+            UUID wholesaleListRef) {
+
+        // JUSTIFICATION-A3: the callers that buy without wholesale prices (Quick add, Import items) stay as they are.
+        PurchaseRequest(
+                UUID supplierId,
+                LocalDate purchasedOn,
+                String paymentMethod,
+                String note,
+                List<PurchaseLineRequest> lines,
+                String dateReason,
+                OfflineEntry offline) {
+            this(supplierId, purchasedOn, paymentMethod, note, lines, dateReason, offline, null, null);
+        }
 
         /** An earlier day the owner chose, with its reason, is judged as sent online (ADR-067 decision 13). */
         PurchaseRequest {
@@ -198,14 +242,19 @@ final class PurchasingApi {
 
         /** What the Idempotency-Key covers: the request without its offline block (ADR-067 decision 13). */
         PurchaseRequest forKey() {
-            return new PurchaseRequest(supplierId, purchasedOn, paymentMethod, note, lines, dateReason, null);
+            return with(supplierId, purchasedOn, note, lines, null);
         }
 
         /** The same purchase dated {@code on}: an entry kept offline takes the day it was made (ADR-067 decision 13). */
         PurchaseRequest dated(LocalDate on) {
-            return java.util.Objects.equals(on, purchasedOn)
-                    ? this
-                    : new PurchaseRequest(supplierId, on, paymentMethod, note, lines, dateReason, offline);
+            return java.util.Objects.equals(on, purchasedOn) ? this : with(supplierId, on, note, lines, offline);
+        }
+
+        /** The same purchase with these fields; the rest, the wholesale list too, as sent. */
+        PurchaseRequest with(
+                UUID supplier, LocalDate on, String words, List<PurchaseLineRequest> goods, OfflineEntry kept) {
+            return new PurchaseRequest(
+                    supplier, on, paymentMethod, words, goods, dateReason, kept, wholesaleListId, wholesaleListRef);
         }
     }
 
@@ -348,7 +397,14 @@ final class PurchasingApi {
                     description = "Issue #821 (ADR-126): true, for a holder of retail.profit.read, when an item"
                             + " on a line has no selling price yet, or the line sets none and its item was deleted or"
                             + " is unknown (issue #852); sell_worth_minor and expected_profit_minor are then absent")
-            Boolean hasUnpricedItems) {
+            Boolean hasUnpricedItems,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Schema(
+                    description =
+                            "Issue #1613 (ADR-243): on the response that made the purchase only, the wholesale prices saved"
+                                    + " with it, and their list")
+            WholesalePrices.Saved wholesale) {
 
         // JUSTIFICATION-A3: a restock gained the void fields of issue #351; the short constructor keeps the three
         // existing callers as they are.
@@ -386,7 +442,35 @@ final class PurchasingApi {
                     false,
                     null,
                     null,
+                    null,
                     null);
+        }
+
+        /** Issue #1613: the same restock with the wholesale prices saved with it. */
+        Purchase withWholesale(WholesalePrices.Saved saved) {
+            return new Purchase(
+                    id,
+                    purchaseNo,
+                    supplierId,
+                    purchasedOn,
+                    paymentMethod,
+                    currency,
+                    totalMinor,
+                    note,
+                    lines,
+                    createdAt,
+                    createdBy,
+                    status,
+                    voidedAt,
+                    voidedBy,
+                    voidedOn,
+                    voidReason,
+                    partial,
+                    hasReceiptPhoto,
+                    sellWorthMinor,
+                    expectedProfitMinor,
+                    hasUnpricedItems,
+                    saved);
         }
 
         // JUSTIFICATION-A3: the lead's decision on #846 reads the photo through a port; the restock is marked after.
@@ -413,7 +497,8 @@ final class PurchasingApi {
                     has,
                     sellWorthMinor,
                     expectedProfitMinor,
-                    hasUnpricedItems);
+                    hasUnpricedItems,
+                    wholesale);
         }
 
         // JUSTIFICATION-A3: a record copy names every component; the worth is two new ones (issue #821).
@@ -443,7 +528,8 @@ final class PurchasingApi {
                     hasReceiptPhoto,
                     sellWorth,
                     sellWorth == null ? null : Math.subtractExact(sellWorth, totalMinor),
-                    sellWorth == null ? Boolean.TRUE : null);
+                    sellWorth == null ? Boolean.TRUE : null,
+                    wholesale);
         }
 
         Purchase withLinesAndTotal(List<PurchaseLine> newLines, long newTotal, boolean hidden) {
@@ -468,7 +554,8 @@ final class PurchasingApi {
                     hasReceiptPhoto,
                     sellWorthMinor,
                     expectedProfitMinor,
-                    hasUnpricedItems);
+                    hasUnpricedItems,
+                    wholesale);
         }
     }
 
