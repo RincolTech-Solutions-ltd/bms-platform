@@ -125,5 +125,6 @@ export async function checkHost(page: Page, width: number, host: string, text = 
   if (text !== 100) await page.addStyleTag({ content: `html { font-size: ${text}% !important; }` });
   await settle(page.locator('main'));
   await checkHead(page, width, what);
-  await checkDates(page, width, what, await openDates(page, what, host === 'alone' ? 9 : 8));
+  // Every day first where the page offers it: alone, and the Expenses report since issue #1614 (its levels can open on every day).
+  await checkDates(page, width, what, await openDates(page, what, host === 'alone' || host === 'expenses' ? 9 : 8));
 }
