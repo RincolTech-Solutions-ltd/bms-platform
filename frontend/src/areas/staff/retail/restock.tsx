@@ -2,11 +2,12 @@ import { HowPaid, MONEY_WAYS, type PaidWay } from '../../../app/ui/HowPaid';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute, useRouterState } from '@tanstack/react-router';
 import { useRef, useState } from 'react';
-import { RETAIL_CURRENCY, businessToday, retail, type Product, type Supplier, type Purchase, type PurchasePayment, type PurchaseRequest } from '../../../api/retail';
+import { RETAIL_CURRENCY, RetailError, businessToday, retail, type Product, type Supplier, type Purchase, type PurchasePayment, type PurchaseRequest } from '../../../api/retail';
 import { branchLabel } from '../../../auth/branch';
 import { parseMinor } from '../../../components/money';
 import { useStaff } from '../context';
-import { ClearForm } from './clear-form';
+import { keepSent, keyIsRecorded, sentAs } from '../../../api/sent-keys';
+import { ClearForm, dayNote } from './clear-form';
 import { usePersistedDraft } from './idempotency';
 import { lineTotalMinor, milliOf, parseQty, qtyString, showDate, showQty } from './maths';
 import { chosenUnitHint, listIsStale, redraftOf } from './restock-correct-state';
@@ -43,7 +44,7 @@ import { EditNeedsInternet, KeptOnPhone, OfflineFormNote, isKept, useEntrySave, 
 import { keptWords } from '../../../offline/entries';
 import { asOfWords, useSavedStock, type SavedStock } from '../../../offline/saved-stock';
 import { useKeptRecords } from '../../../offline/offline-context';
-import { RECEIPT_LATER, ReceiptPhotoChoice, bounded, sendReceiptPhotoAfter } from './receipt-photo';
+import { RECEIPT_KEPT, RECEIPT_LATER, ReceiptPhotoChoice, bounded, sendReceiptPhotoAfter } from './receipt-photo';
 import { useChangeReasons } from './change-reasons';
 import { PricesToCheckNote } from './prices-to-check';
 import { Amounts } from '../../../components/Amounts';
@@ -297,7 +298,7 @@ export function supplierOptions(all: Supplier[], chosenId: string): Supplier[] {
   return all.filter((s) => s.active !== false || s.id === chosenId);
 }
 
-export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, initial, again = false, replaces }: {
+export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, initial, again = false, replaces, edited }: {
   onSaved?: (p: Purchase, context: RestockContext) => void;
   draftName?: string;
   /** Opened from Edit (issue #830): online only, like an edit, even when the delivery was voided already. */
@@ -308,6 +309,8 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
   again?: boolean;
   /** Edit a delivery (issue #830): saving voids this purchase (the correct-this-purchase path) and saves the form as a new one that names it. */
   replaces?: Purchase;
+  /** With `fromEdit`: the delivery Edit opened and found voided, maybe by an edit of this very form whose answer was lost (issue #1604). */
+  edited?: Purchase;
 }) {
   const sayDone = useSayDone();
   const { me, branch } = useStaff();
@@ -348,9 +351,24 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
   const reasonsRequired = useChangeReasons();
   const today = useBusinessToday();
   const dated = entryDate(into.every((b) => holdsAt(me, BACKDATE, b)) && holdsAt(me, BACKDATE, undefined), entries.offlineMode ? today : purchasedOn, draft.dateReason, today, false, reasonsRequired);
+  // Edit (issue #830): one call voids the old delivery and saves this one naming it, in one transaction on the server, so any refusal (its
+  // stock moved, an item switched off) leaves the old delivery as it was. The draft's key covers a retry.
+  const built = buildPurchase({ supplierId, purchasedOn: dated.sent?.date, dateReason: dated.sent?.reason, method, lines });
+  // Sent again while it may be recorded, it goes as it first went, its day and reason with it (issues #1576 and #1604). An edit also goes to
+  // the route it first went to, or the server would call it another entry: so its form is kept with the delivery it edits.
+  const asEdit = (of: Purchase | undefined) => ({ ...draft, edits: of?.id });
+  const editAgain = edited ? sentAs<PurchaseRequest>(key, asEdit(edited)) : null;
+  const resent = editAgain ?? sentAs<PurchaseRequest>(key, replaces ? asEdit(replaces) : draft);
+  const body = resent ?? built;
   // Issue #819: the optional receipt photo goes after the delivery is saved and said, never holding the form, and never with one
   // kept on the phone; it is cleared on every save, so it never goes with the next delivery.
   const [receipt, setReceipt] = useState<File | null>(null);
+  // Issue #1604: a photo chosen before the network went stays behind, and the save says to add it later.
+  const photoLeft = useRef(false);
+  const chooseReceipt = (file: File | null) => {
+    photoLeft.current = file === null && entries.offlineMode && (receipt !== null || photoLeft.current);
+    setReceipt(file);
+  };
   const [photoRefused, setPhotoRefused] = useState(false);
   // Issue #1045: Save was pressed, so a missing supplier says so under its field; never before, as the items come first.
   const [tried, setTried] = useState(false);
@@ -368,24 +386,36 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
   const nextLineId = useRef(0);
   // success-screen: the purchase saved screen that replaces the form; an edited delivery goes back to Past purchases (issue #830)
   const save = useMutation({
+    onMutate: () => keepSent(key, replaces ? asEdit(replaces) : editAgain ? asEdit(edited) : draft, body),
     meta: { success: ({ saved }: { saved: Purchase }) => (replaces ? 'Delivery updated' : saved?.purchase_no ? `Purchase ${saved.purchase_no} saved` : 'Purchase saved'), what: replaces ? `The change to delivery ${replaces.purchase_no ?? ''}`.trim() : `The purchase from ${allSuppliers.find((x) => x.id === supplierId)?.name ?? 'the supplier'}`, key },
     mutationFn: async () => {
       const supplierName = allSuppliers.find((x) => x.id === supplierId)?.name ?? '';
       const before = Object.fromEntries(lines.map((l) => [l.product.id ?? '', { sell: l.product.sell_minor, cost: l.product.cost_minor }]));
-      // Edit (issue #830): one call voids the old delivery and saves this one naming it, in one transaction on the server, so
-      // any refusal (its stock moved, an item switched off) leaves the old delivery as it was. The draft's key covers a retry.
-      const request = buildPurchase({ supplierId, purchasedOn: dated.sent?.date, dateReason: dated.sent?.reason, method, lines });
-      if (replaces?.id) return { saved: await retail.replacePurchase(replaces.id, request, key), context: { supplierName, before } };
+      const old = replaces ?? (editAgain ? edited : undefined);
+      if (old?.id) {
+        try {
+          return { saved: await retail.replacePurchase(old.id, body, key), context: { supplierName, before }, old };
+        } catch (e) {
+          // The server looks at the key first, so a voided delivery says the edit was never saved: someone else voided it, and it is entered
+          // again. A key already used says that was done before and only its answer was lost: the same entry finds it, and saves nothing twice.
+          if (replaces || !(e instanceof RetailError) || !['purchase_voided', 'idempotency_key_reused'].includes(e.code ?? '')) throw e;
+          // Until it is found, Clear still asks first, also when the next request is refused before the server looks at the key.
+          if (e.code === 'idempotency_key_reused') {
+            keyIsRecorded(key);
+            keepSent(key, asEdit(edited), body);
+          }
+        }
+      }
       // Opened from Edit (a delivery voided already, entered again): online only like an edit, so a dropped connection is an
       // error on the form, never an entry kept on the phone (fifth review of #839). The draft's key covers a retry.
-      if (fromEdit) return { saved: await retail.createPurchase(request, key), context: { supplierName, before } };
+      if (fromEdit) return { saved: await retail.createPurchase(body, key), context: { supplierName, before } };
       const saved = await entries.save(
         {
-          kind: 'purchase', body: request, key, branchId: here ?? branches[0]?.id ?? '',
+          kind: 'purchase', body, key, branchId: here ?? branches[0]?.id ?? '',
           detail: [supplierName, `${lines.length} ${lines.length === 1 ? 'item' : 'items'}`].filter(Boolean).join(', '),
           fix: { to: '/staff/retail/restock', ...(fixSearch ? { search: fixSearch } : {}), draftName: draftName ?? `restock:${me.user_id ?? ''}`, draft },
         },
-        () => retail.createPurchase(request, key),
+        () => retail.createPurchase(body, key),
       );
       return isKept(saved) ? saved : { saved, context: { supplierName, before } };
     },
@@ -395,17 +425,24 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
       setLeftLines(new Set());
       if (!isKept(result)) {
         // Edit (issue #830): with no new photo chosen, the edited delivery keeps the photo of the one it replaces, as an expense does.
-        if (receipt || !replaces?.id || !replaces.has_receipt_photo) sendReceiptPhotoAfter('delivery', result.saved.id, receipt, sayDone);
-        else void bounded((signal) => retail.receiptPhoto('delivery', replaces.id ?? '', signal)).then((b) => sendReceiptPhotoAfter('delivery', result.saved.id, new File([b], 'receipt', { type: b.type }), sayDone), () => sayDone(RECEIPT_LATER));
+        const old = 'old' in result ? result.old : undefined;
+        if (receipt || !old?.id || !old.has_receipt_photo) sendReceiptPhotoAfter('delivery', result.saved.id, receipt, sayDone);
+        else void bounded((signal) => retail.receiptPhoto('delivery', old.id ?? '', signal)).then((b) => sendReceiptPhotoAfter('delivery', result.saved.id, new File([b], 'receipt', { type: b.type }), sayDone), () => sayDone(RECEIPT_LATER));
       }
       entry.saved();
+      const photoStays = receipt !== null || photoLeft.current;
+      photoLeft.current = false;
       if (isKept(result)) {
+        // As an expense says it (ADR-124): no photo is kept on the phone, so it is added from the record.
+        if (photoStays) sayDone(RECEIPT_KEPT);
         discard();
         return;
       }
       const { saved, context } = result;
       finish();
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
+      // The network went for a moment and took the photo off the form: said here too, though the delivery was saved online.
+      if (photoStays && !receipt) sayDone(RECEIPT_LATER);
       onSaved?.(saved, context);
     },
     onError: (e) => { if (replaces && listIsStale(e)) void queryClient.invalidateQueries({ queryKey: ['retail'] }); },
@@ -483,7 +520,7 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
   const worthShown = canProfit && into.every((b) => holdsAt(me, PROFIT, b));
   const problems = lines.map(restockLineProblem);
   const supplierProblem = supplierMissing(supplierId);
-  const blocked = lines.length === 0 || problems.some((p) => p !== null) || supplierProblem !== null || dated.reasonMissing;
+  const blocked = lines.length === 0 || problems.some((p) => p !== null) || supplierProblem !== null || (dated.reasonMissing && !resent);
   // Issue #353: each line against the item's own purchases, said before saving, never blocking.
   const norms = useEntryNorms(lines.map((l) => l.product.id));
   const warnings = lines.flatMap((l, i): EntryWarning[] => {
@@ -685,10 +722,10 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
       {/* Issue #1508: what a purchase may need is one row each, as on Sell; the Supplier stays last, right before Save (issue #1045). */}
       <FoldedRows label="More about this purchase">
         <FoldedRow label="Receipt photo" forced={photoRefused} value={entries.offlineMode ? 'Needs the internet' : receipt ? 'Added' : 'None'}>
-          <ReceiptPhotoChoice id="restock-receipt" file={receipt} onChange={setReceipt} onRefused={setPhotoRefused} />
+          <ReceiptPhotoChoice id="restock-receipt" file={receipt} onChange={chooseReceipt} onRefused={setPhotoRefused} />
         </FoldedRow>
         {lines.length > 0 && (
-          <ClearForm row save={save} formKey={key} onClear={() => { discard(); setReceipt(null); setPhotoRefused(false); setTried(false); setLeftLines(new Set()); save.reset(); }}>Clear this purchase</ClearForm>
+          <ClearForm row save={save} formKey={key} note={dayNote(body, purchasedOn, today, entries.offlineMode, 'purchased_on')} onClear={() => { discard(); setReceipt(null); photoLeft.current = false; setPhotoRefused(false); setTried(false); setLeftLines(new Set()); save.reset(); }}>Clear this purchase</ClearForm>
         )}
       </FoldedRows>
       <div data-tour="restock-supplier">
@@ -877,7 +914,7 @@ export function Again({ purchaseId, onSaved, edit = false, onEdited }: {
       <Note>
         You are entering purchase {purchase.purchase_no} again{purchase.status === 'voided' ? ', which you voided' : ''}. Check each quantity, unit and price, then save.
       </Note>
-      <RestockForm draftName={draftName} fixSearch={edit ? { edit: purchaseId } : { again: purchaseId }} fromEdit={edit} initial={loaded.data.draft} onSaved={onSaved} again />
+      <RestockForm draftName={draftName} fixSearch={edit ? { edit: purchaseId } : { again: purchaseId }} fromEdit={edit} edited={edit ? purchase : undefined} initial={loaded.data.draft} onSaved={onSaved} again />
     </>
   );
 }

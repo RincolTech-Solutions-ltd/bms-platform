@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { readFileSync } from 'node:fs';
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { markDropped } from '../api/client';
 import { RetailError, businessToday, daysBefore, retail } from '../api/retail';
 import { createMockRetail, mockMe } from '../api/retail-mock';
 import { keepSent, markSent } from '../api/sent-keys';
@@ -12,6 +13,9 @@ import { StaffContext } from '../areas/staff/context';
 import { AdvanceForm, RepaymentForm } from '../areas/staff/retail/advances';
 import { BankingForm } from '../areas/staff/retail/banking';
 import { loadDraft, saveDraft } from '../areas/staff/retail/idempotency';
+import { RestockForm, buildPurchase, type RestockLine } from '../areas/staff/retail/restock';
+import { RECEIPT_KEPT, RECEIPT_LATER } from '../areas/staff/retail/receipt-photo';
+import { DoneToast } from '../areas/staff/retail/toast';
 import { TransferForm } from '../areas/staff/retail/transfer';
 import { WithdrawalForm } from '../areas/staff/retail/withdrawals';
 import { ITEMS_SKIPPED_CODE, offlineEntry } from './entries';
@@ -41,7 +45,7 @@ function record(key: string, sent: Record<string, unknown>) {
   const hash = JSON.stringify(Object.entries(body).sort());
   const was = rows.find((r) => r.key === key);
   if (was) return was.hash === hash ? { status: 201, body: { id: 'x1' } } : { status: 422, body: { code: 'idempotency_key_reused', detail: 'This Idempotency-Key was used for a different request.' } };
-  const chosen = body.business_date ?? body.paid_on ?? body.transfer_date;
+  const chosen = body.business_date ?? body.paid_on ?? body.transfer_date ?? body.purchased_on;
   rows.push({ key, hash, body, day: String(chosen !== undefined && (!offline || body.date_reason) ? chosen : today) });
   return { status: 201, body: { id: 'x1' } };
 }
@@ -58,7 +62,7 @@ beforeEach(() => {
   rows = [];
   sessionStorage.clear();
   Object.assign(retail, createMockRetail(), {
-    createWithdrawal: online, createBanking: online, createAdvance: online, createTransfer: online,
+    createWithdrawal: online, createBanking: online, createAdvance: online, createTransfer: online, createPurchase: online,
     createRepayment: (_id: string, body: unknown, key: string) => online(body, key),
     listAdvances: async () => [{ id: 'a1', advance_no: 'ADV-000001', party_name: 'Test Owner 01', principal_minor: 800, balance_minor: 800 }],
   });
@@ -80,12 +84,16 @@ const show = (phone: Phone, node: ReactElement) => render(
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
 
 const line = { product: { id: 'p1', code: 'P1', description: 'Test item', unit: 'pc', qty: '9.000', price_minor: 100 }, qty: '1' };
+const bought = (over: object, qtyByBranch: Record<string, string> = { [branch]: '5' }) => ({ supplierId: 's1', purchasedOn: yesterday, dateReason: WHY, method: 'cash', lines: [{ product: line.product, cost: '100', sell: '150', qtyByBranch }], ...over });
 const FORMS: { form: string; name: string; draft: Record<string, unknown>; save: RegExp; node: () => ReactElement }[] = [
   { form: 'a withdrawal', name: `withdrawal:${uid}:${branch}`, draft: { date: yesterday, dateReason: WHY, amount: '400', purpose: '' }, save: /^Save withdrawal/, node: () => <WithdrawalForm branchId={branch} /> },
   { form: 'a banking', name: `banking:${uid}:${branch}`, draft: { date: yesterday, dateReason: WHY, amount: '400', reference: '' }, save: /^Save banking/, node: () => <BankingForm branchId={branch} /> },
   { form: 'an advance', name: `advance:${uid}:${branch}`, draft: { date: yesterday, dateReason: WHY, partyId: 'p1', takenById: '', principal: '400', purpose: '' }, save: /^Save advance/, node: () => <AdvanceForm branchId={branch} /> },
   { form: 'a repayment', name: `repayment:${uid}:${branch}`, draft: { date: yesterday, dateReason: WHY, advanceId: 'a1', method: 'cash', amount: '400' }, save: /^Save repayment/, node: () => <RepaymentForm branchId={branch} /> },
   { form: 'a stock move', name: `transfer:${uid}:${branch}`, draft: { toBranchId: other, transferDate: yesterday, dateReason: WHY, note: '', lines: [line] }, save: /^(Move|Send|Save)/, node: () => <TransferForm fromBranchId={branch} /> },
+  { form: 'a delivery', name: `restock:${uid}`, draft: bought({}), save: /^Save the purchase/, node: () => <RestockForm /> },
+  { form: 'a delivery to two shops on credit', name: `restock:${uid}`, draft: bought({ method: 'credit' }, { [branch]: '5', [other]: '2' }), save: /^Save the purchase/, node: () => <RestockForm /> },
+  { form: 'a delivery entered again', name: `restock-again:${uid}:r1`, draft: bought({}), save: /^Save the purchase/, node: () => <RestockForm draftName={`restock-again:${uid}:r1`} fixSearch={{ again: 'r1' }} again /> },
 ];
 
 /** Sent online with its answer lost, then the form opened again with no internet. */
@@ -119,6 +127,126 @@ describe('an unsure entry of an earlier day, sent again with no internet', () =>
     await screen.findByTestId('kept-on-phone');
     expect((await backOnline(phone))?.state).toBe('sent');
     expect(rows.map((r) => r.day)).toEqual([yesterday]);
+  });
+
+  it('a delivery already on the phone with its day is the same one, saved from the form offline without it', async () => {
+    const phone = newPhone();
+    const draft = bought({});
+    const body = buildPurchase({ supplierId: 's1', purchasedOn: yesterday, dateReason: WHY, method: 'cash', lines: draft.lines as unknown as RestockLine[] });
+    phone.connectivity.set(false);
+    await phone.engine.queue(offlineEntry({ kind: 'purchase', body: { ...body }, key: 'k-two-tabs', branchId: branch, branchName: 'Test Shop', scope: phone.scope, now: new Date(), lost: true }));
+    saveDraft(sessionStorage, `restock:${uid}`, { key: 'k-two-tabs', draft });
+    show(phone, <RestockForm />);
+    fireEvent.click(await screen.findByRole('button', { name: /^Save the purchase/ }));
+    await screen.findByTestId('kept-on-phone');
+    expect((await backOnline(phone))?.state).toBe('sent');
+    expect(rows.map((r) => r.day)).toEqual([yesterday]);
+  });
+
+  it('a delivery kept with no day, saved again after midnight with the day it was for, is the same one', async () => {
+    // Kept yesterday, when its day was today, so no day went with it. After midnight the form, unchanged, asks why and sends the day.
+    Object.assign(retail, { createPurchase: () => Promise.reject(markDropped(new TypeError('Failed to fetch'))) });
+    const draft = bought({});
+    const body = buildPurchase({ supplierId: 's1', method: 'cash', lines: draft.lines as unknown as RestockLine[] });
+    const phone = newPhone();
+    phone.connectivity.set(false);
+    await phone.engine.queue(offlineEntry({
+      kind: 'purchase', body: { ...body }, key: 'k-midnight', branchId: branch, branchName: 'Test Shop', scope: phone.scope, now: new Date(), lost: true,
+      fix: { to: '/staff/retail/restock', draftName: `restock:${uid}`, draft: { ...draft, dateReason: undefined } },
+    }));
+    saveDraft(sessionStorage, `restock:${uid}`, { key: 'k-midnight', draft });
+    vi.spyOn(phone.engine, 'sync').mockResolvedValue(undefined as never);
+    phone.connectivity.set(true);
+    show(phone, <RestockForm />);
+    fireEvent.click(await screen.findByRole('button', { name: /^Save the purchase/ }));
+    await screen.findByTestId('kept-on-phone');
+    expect(phone.engine.snapshot().items.map((i) => i.key)).toEqual(['k-midnight']);
+  });
+
+  // Review of #1606: the first save is still on its way when the app is reloaded, and only the day is put right.
+  it.each([
+    { how: 'today to yesterday', first: today, then: yesterday },
+    { how: 'yesterday to today', first: yesterday, then: today },
+  ])('a delivery whose day is changed from $how is another entry: it is said, and nothing typed is lost', async ({ how, first, then }) => {
+    const name = `restock:${uid}`;
+    const key = `key-day-${how}`;
+    // On its way, and never answered: as the API client does, the key is marked when it goes.
+    Object.assign(retail, { createPurchase: (_body: unknown, k: string) => markSent(k, () => new Promise<never>(() => undefined)) });
+    saveDraft(sessionStorage, name, { key, draft: bought({ purchasedOn: first, dateReason: first === today ? undefined : WHY }) });
+    const phone = newPhone();
+    show(phone, <RestockForm />);
+    fireEvent.click(await screen.findByRole('button', { name: /^Save the purchase/ }));
+    await waitFor(() => expect(phone.engine.snapshot().items).toHaveLength(1));
+    cleanup();
+    show(phone, <RestockForm />);
+    await screen.findByTestId('maybe-saved');
+    fireEvent.change(document.getElementById('bought-on') as HTMLInputElement, { target: { value: then } });
+    if (then !== today) fireEvent.change(document.getElementById('bought-on-reason') as HTMLElement, { target: { value: WHY } });
+    press(/^Save the purchase/);
+    await screen.findByText(/^Not saved\. This form already saved another entry on this phone/);
+    expect(screen.queryByTestId('kept-on-phone')).toBeNull();
+    const kept = loadDraft<{ purchasedOn: string } | null>(sessionStorage, name, null);
+    expect(kept.draft?.purchasedOn).toBe(then);
+    expect(kept.key).not.toBe(key);
+    // The first one is on the phone as it was. Saved again, the changed one is an entry of its own, on the day chosen.
+    expect(phone.engine.snapshot().items.map((i) => i.key)).toEqual([key]);
+    const second = vi.fn(async (_body: Record<string, unknown>, _key: string) => ({ id: 'x2' }));
+    Object.assign(retail, { createPurchase: second });
+    press(/^Save the purchase/);
+    await waitFor(() => expect(second).toHaveBeenCalledTimes(1));
+    expect(second.mock.calls[0]?.[0].purchased_on).toBe(then === today ? undefined : then);
+    expect(second.mock.calls[0]?.[1]).toBe(kept.key);
+  });
+
+  it('a delivery changed since goes without its day, and the form says it is then recorded for today', async () => {
+    firstSaved = false;
+    const form = FORMS.find((f) => f.form === 'a delivery')!;
+    const phone = await unsureThenOffline(form, 'key-delivery-changed');
+    fireEvent.change(screen.getByDisplayValue('5'), { target: { value: '6' } });
+    await waitFor(() => expect(screen.getByTestId('maybe-saved').textContent).toContain('If it was not saved before, it is recorded for today.'));
+    press(form.save);
+    await screen.findByTestId('kept-on-phone');
+    expect((await backOnline(phone))?.state).toBe('sent');
+    expect(rows.map((r) => r.day)).toEqual([today]);
+  });
+
+  // Issue #1604: no photo is kept on the phone (ADR-124), so it is never dropped without a word.
+  it.each([
+    { how: 'the network goes after the unsure answer', drops: false },
+    { how: 'the network goes during the save', drops: true },
+  ])('a delivery kept on the phone without the receipt photo chosen for it says to add it later: $how', async ({ drops }) => {
+    const form = FORMS.find((f) => f.form === 'a delivery')!;
+    if (drops) Object.assign(retail, { createPurchase: () => Promise.reject(markDropped(new TypeError('Failed to fetch'))) });
+    saveDraft(sessionStorage, form.name, { key: `key-photo-${drops}`, draft: form.draft });
+    const phone = newPhone();
+    show(phone, <>{form.node()}<DoneToast /></>);
+    fireEvent.click(await screen.findByRole('button', { name: /^Receipt photo/ }));
+    fireEvent.change(screen.getByLabelText('Add receipt photo'), { target: { files: [new File([new Uint8Array([137, 80, 78, 71])], 'receipt.png', { type: 'image/png' })] } });
+    press(form.save);
+    if (!drops) {
+      await screen.findByTestId('maybe-saved');
+      act(() => phone.connectivity.set(false));
+      await screen.findByTestId('restock-receipt-offline');
+      press(form.save);
+    }
+    await screen.findByTestId('kept-on-phone');
+    await waitFor(() => expect(document.querySelector('.toast-success')?.textContent).toBe(RECEIPT_KEPT));
+  });
+
+  it('a delivery saved online after a moment without network says that the photo chosen before did not go', async () => {
+    Object.assign(retail, { createPurchase: async () => ({ id: 'x1', purchase_no: 'PUR-1' }) });
+    const form = FORMS.find((f) => f.form === 'a delivery')!;
+    saveDraft(sessionStorage, form.name, { key: 'key-photo-moment', draft: form.draft });
+    const phone = newPhone();
+    show(phone, <>{form.node()}<DoneToast /></>);
+    fireEvent.click(await screen.findByRole('button', { name: /^Receipt photo/ }));
+    fireEvent.change(screen.getByLabelText('Add receipt photo'), { target: { files: [new File([new Uint8Array([137, 80, 78, 71])], 'receipt.png', { type: 'image/png' })] } });
+    act(() => phone.connectivity.set(false));
+    await screen.findByTestId('restock-receipt-offline');
+    act(() => phone.connectivity.set(true));
+    await screen.findByLabelText('Add receipt photo');
+    press(form.save);
+    await waitFor(() => expect(document.querySelector('.toast-success')?.textContent).toBe(RECEIPT_LATER));
   });
 
   it('with no reason in it, says before it is sent that the server will date it today', async () => {
@@ -239,7 +367,12 @@ describe('an entry the server refused always has a way on', () => {
   };
 
   it('the walk below knows every code the screen looks at', () => {
-    const source = readFileSync('src/offline/entry-state.tsx', 'utf8');
+    const source = readFileSync('src/offline/entry-state.tsx', 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
+    // The refusal is read as `item.error?.code` or `item.error?.message` and no other way: under another name a new code would not be seen here.
+    // `error=` is a field's own.
+    const read = [...source.matchAll(/(\S*)\berror\b(\S*)/g)].filter((m) => !/^=/.test(m[2] ?? ''));
+    expect(read.filter((m) => !/item\.$/.test(m[1] ?? '') || !/^\?\.(code|message)\b/.test(m[2] ?? '')).map((m) => m[0])).toEqual([]);
+    expect([...source.matchAll(/(\S*)\bcode\b(?!:)/g)].filter((m) => !/item\.error\?\.$/.test(m[1] ?? '')).map((m) => m[0])).toEqual([]);
     const looked = [...source.matchAll(/code === ('[^']+'|\w+)|(\w+)\.includes\(item\.error\?\.code/g)].map((m) => m[1] ?? m[2] ?? '');
     expect(looked.length).toBe([...source.matchAll(/item\.error\?\.code/g)].length);
     expect(looked.filter((c) => !(c in CODES))).toEqual([]);
@@ -264,8 +397,13 @@ describe('an entry the server refused always has a way on', () => {
       const words = [...box.querySelectorAll('p')].map((p) => p.textContent).join(' ');
       // While it may be recorded only Send again leads on (ADR-067 decision 13(e)); after that any of these does.
       const leadsOn = c.unsure ? on.join() === 'Send again' : on.some((b) => ['Fix', 'Send again', 'Discard', 'This is a new entry'].includes(b));
+      // Certainly not recorded and with a form to open: Fix, whatever its kind, but for the two refusals Fix cannot help (a price that moved on is
+      // read again online only, and an item is added by someone who sees buying prices).
+      const fixHelps = c.item.entry?.fix !== undefined && !c.unsure && ![KEY_REUSED_CODE, ADD_NEEDS_COST_CODE].includes(c.item.error.code ?? '')
+        && (connected || c.item.entry.kind !== 'price' || c.item.error.code !== VERSION_CONFLICT);
+      const noFix = on.includes('Fix') !== fixHelps && (fixHelps || c.unsure);
       const namesNoButton = (/tap Fix/i.test(words) && !on.includes('Fix') && connected && c.item.entry?.fix) || (/Discard it/.test(words) && !on.includes('Discard'));
-      return !leadsOn || namesNoButton;
+      return !leadsOn || noFix || namesNoButton;
     });
     expect(wrong.map((c) => c.key)).toEqual([]);
   });
