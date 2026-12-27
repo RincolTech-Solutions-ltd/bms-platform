@@ -319,7 +319,8 @@ back to what opened it.
     ready. It starts when you are not busy." shows the moment a new version is ready and stays until it applies, with its one
     button, Update now. Opened or come back to with nothing touched since, the app takes a new version by itself, with no notice
     (issue #1519). The change is always the one cover (`.update-cover`: the page colour, the app's icon, "Updating the app"), over
-    the old page and the new one alike, so nothing flashes or jumps; over the old page it never stands longer than 5 seconds. Where the
+    the old page and the new one alike, so nothing flashes or jumps; over the old page it never stands longer than 5 seconds, and over the
+    new one it stands, with its bar and its words, until a screen is there: never an empty page after it (issue #1622). Where the
     person has to wait for the new version it is `UpdatingScreen` (issue #1594), the same cover with a bar and the share in words, and no
     screen writes a waiting line of its own: the share is counted from what is saved, never guessed, never goes back and never says 100%;
     not known, the bar moves without a number; each trouble has its plain words (a full phone is told to free space, never to check its internet), and only a failure has a button, Try again. Anything

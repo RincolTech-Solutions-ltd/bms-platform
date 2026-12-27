@@ -13,6 +13,9 @@ no endpoint, no permission.
 they spoke of the precache: it holds no file of a build any more, `offline-build.js` is gone, and an update takes its files from packs. Decision 2's rule, that a build takes
 over only when it is whole, is unchanged and now checked by content. Decision 3's rule is unchanged; the code broke it for an update cut short.
 
+**Amended by issue #1622 (28 Dec 2026):** decision 1 says which files are needed by what the staff screens import and not by the folder of their source, and
+decision 10 says when the rest follows.
+
 ## Context
 
 ADR-146 made every request carry a deadline and the start-up open the saved profile, and proved it in a real browser, but the
@@ -55,13 +58,15 @@ Three ways were weighed:
 
 1. **Each build keeps its own files; the precache holds none of them** (it held the shell until #1541). The `offlineFiles` plugin in `frontend/vite.config.ts`
    (after Vite's own CSS and HTML steps) walks the bundle from each entry chunk through its static imports and their CSS: that
-   set is the shell. Workbox's precache holds only what no build owns, the icons and `theme-init.js`. `offline-files.json` lists the build: its `shell`, every other script and style of the staff
+   set is the shell. Workbox's precache holds only what no build owns, the icons, `theme-init.js` and `update-cover.css`. `offline-files.json` lists the build: its `shell`, every other script and style of the staff
    screens as `required`, and as `optional` the fonts, the help pictures (with the first 8 hex digits of their content's SHA-256
    in the query, so a changed picture under the same name is fetched again) and the chunks of the areas a business's staff never
    open on their phone (the platform console, the member area, the style guide); its `build` id is the first 16 hex digits of
    the SHA-256 of the three lists and the page. Each worker carries its own build's list for its whole life (decision 11). The plugin also
    writes a `<meta name="bms-build">` mark into
-   `index.html`. A worker's shell and files live in a cache of its own
+   `index.html`. A chunk of such an area that a staff screen imports is `required` all the same, with everything it imports itself: until #1622 one shared
+   file with its source in the console's folder was left out, so an update called itself whole and no staff screen could open before the network
+   had brought that file. A worker's shell and files live in a cache of its own
    build, `bms-assets-<build>`: its `index.html` and `offline-files.json` (the page checked to be of that build) and every file the
    list names, copied from another build's cache when unchanged, else fetched (twice at most), never the single-page fallback
    standing in for a missing file (an HTML answer for anything but a page is refused).
@@ -115,7 +120,7 @@ Three ways were weighed:
    ADR-009 (the worker still caches no API answer), the safe-moment update of ADR-088, the deadlines of ADR-146 and every offline
    path of ADR-067, ADR-116 and ADR-133 are unchanged. `scripts/check-help-precache.mjs` checks after every build that the
    precache holds nothing of `assets/` or `help/`, that `sw.js` imports the one script of decision 11 and registers no
-   `NavigationRoute`, that packs and checksums are those of the files written, and that `offline-files.json` names only files of the build, every help picture and the articles' script.
+   `NavigationRoute`, that packs and checksums are those of the files written, and that `offline-files.json` names only files of the build, every help picture and the articles' script, and as needed every script a needed one imports.
 
 10. **An update comes in packs (added by #1541).** Measured on staging, 25 Dec: a new version took 75 seconds to save. It was 348 files, 4 at a
     time, a round trip each, and the first phone after a release finds none of them at Cloudflare's edge.
@@ -127,7 +132,9 @@ Three ways were weighed:
       only the way it was before.
     - A pack is taken only when it costs at most 1.5 times the data of the files the phone misses from it, headers counted. A phone that
       has most files fetches the few others.
-    - An install waits for the needed files only. The fonts, the pictures and the areas staff never open follow once the build is in charge.
+    - An install waits for the needed files only. The fonts, the pictures and the areas staff never open follow once the build is in charge
+      and the page asks for them (`BMS_SAVE_THE_REST`), which it does when it has fetched nothing for some seconds, two at a time: they used to start the
+      moment the worker took over, beside the first figures of the page just loaded (#1622).
 
     | An update in which every file changed (one build, 348 files) | Questions | Data, gzipped | Time |
     |---|---|---|---|
