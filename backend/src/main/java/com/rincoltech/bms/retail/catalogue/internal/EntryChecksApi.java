@@ -47,7 +47,30 @@ final class EntryChecksApi {
                             "The name of that usual unit (the item's own unit when usual_unit_id is absent); absent when there"
                                     + " is no usual unit",
                     example = "roll")
-            String usualUnit) {}
+            String usualUnit,
+
+            @Schema(
+                    description =
+                            "Issue #1610, ADR-241: each unit those lines are in, the one used last first, so a line is compared"
+                                    + " with the lines in its own unit; absent under 3 lines")
+            List<UnitUse> units) {}
+
+    @Schema(
+            name = "RetailEntryUnitUse",
+            description = "Issue #1610: how often one unit was used on the lines read, and how much at a time")
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record UnitUse(
+            @Schema(description = "The pack's unit id; absent for the item's own unit")
+            UUID unitId,
+
+            @Schema(description = "How many of the lines read are in this unit")
+            int lines,
+
+            @Schema(
+                    description =
+                            "The median quantity of those lines in the item's own unit (base units), as plain text",
+                    example = "100")
+            String medianQty) {}
 
     @Schema(
             name = "RetailEntryNorms",
@@ -92,7 +115,16 @@ final class EntryChecksApi {
             int priceFactor,
 
             @Schema(description = "The fewest lines a median or a usual unit is given from")
-            int minLines) {}
+            int minLines,
+
+            @Schema(
+                    description =
+                            "Issue #1610, ADR-241: a line in another unit than the usual one is asked about only when at"
+                                    + " least this many lines were read")
+            int rareUnitFromLines,
+
+            @Schema(description = "And only when at most this many of the lines read are in the unit entered")
+            int rareUnitMostLines) {}
 
     @Schema(name = "RetailNameHint")
     record NameHint(UUID id, String code, String description, String unit, UUID categoryId, String category) {}

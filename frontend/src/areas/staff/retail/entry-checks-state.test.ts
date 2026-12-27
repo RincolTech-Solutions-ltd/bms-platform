@@ -3,7 +3,7 @@ import type { EntryNorms, Product } from '../../../api/retail';
 import { offendingWords } from '../../../app/glossary';
 import { amountOf, entryWarnings, farFrom, medianMilli, roundedMilli, type LineEntry } from './entry-checks-state';
 
-// The rules of the entry warnings (issue #353, ADR-093): a line in another unit than the usual one, a quantity ten times the
+// The rules of the entry warnings (issue #353, ADR-093): a line in a unit really rare for the item (ADR-241), a quantity ten times the
 // median or a tenth of it, a typed price twice or half the last one, and a count far from the records. Names are fabricated.
 
 const ROLL = 'u-roll';
@@ -13,9 +13,9 @@ const cable: Product = {
 };
 /** Bought in rolls (median 350 metres, three and a half rolls), sold by the metre (median 2), last sold at 60 a metre. */
 const norms: EntryNorms = {
-  product_id: 'p-cable', unit: 'metre', quantity_factor: 10, price_factor: 2, min_lines: 3,
-  buy: { lines_read: 6, median_qty: '350', usual_unit_id: ROLL, usual_unit: 'roll' },
-  sell: { lines_read: 12, median_qty: '2', usual_unit: 'metre' },
+  product_id: 'p-cable', unit: 'metre', quantity_factor: 10, price_factor: 2, min_lines: 3, rare_unit_from_lines: 10, rare_unit_most_lines: 1,
+  buy: { lines_read: 12, median_qty: '350', usual_unit_id: ROLL, usual_unit: 'roll', units: [{ unit_id: ROLL, lines: 12, median_qty: '350' }] },
+  sell: { lines_read: 12, median_qty: '2', usual_unit: 'metre', units: [{ lines: 12, median_qty: '2' }] },
   move: { lines_read: 1 },
   last_sell_minor: 60,
 };
@@ -122,7 +122,7 @@ describe('Sell', () => {
   it('compares a pack price per metre and says the last price per pack', () => {
     // A roll at 6,000 is 60 a metre: as usual. A roll at 600 is 6 a metre.
     const roll = { unitId: ROLL, unitName: 'roll', factor: '100', qtyMilli: 1_000, priceFieldId: 'p' };
-    const usual: EntryNorms = { ...norms, sell: { lines_read: 4, median_qty: '100', usual_unit_id: ROLL, usual_unit: 'roll' } };
+    const usual: EntryNorms = { ...norms, sell: { lines_read: 4, median_qty: '100', usual_unit_id: ROLL, usual_unit: 'roll', units: [{ unit_id: ROLL, lines: 4, median_qty: '100' }] } };
     expect(texts(usual, sell({ ...roll, priceMinor: 6_000 }))).toEqual([]);
     expect(texts(usual, sell({ ...roll, priceMinor: 600 }))).toEqual(['price: You last sold this at UGX 6,000 a roll; you entered UGX 600. Is that right?']);
   });
@@ -130,6 +130,61 @@ describe('Sell', () => {
   it('shows no price to compare with for someone who sees no price', () => {
     const { last_sell_minor: _last, ...hidden } = norms;
     expect(texts(hidden, sell({ priceMinor: 600, priceFieldId: 'p' }))).toEqual([]);
+  });
+});
+
+// Issue #1610, ADR-241: cable is sold by the metre and by the roll, and nobody is asked about the way they sell it every week.
+describe('an item sold both ways', () => {
+  const sell = (over: Partial<LineEntry>): LineEntry => ({ screen: 'sell', product: cable, lineKey: 's0', qtyMilli: 10_000, qtyFieldId: 'q', unitChoosable: true, unitFieldId: 'u', ...over });
+  const byRoll = { unitId: ROLL, unitName: 'roll', factor: '100' };
+  /** The item's last sales: so many rolls (one at a time) and so many lines by the metre (about 5 at a time). */
+  const sold = (rolls: number, metres: number): EntryNorms => ({
+    ...norms,
+    sell: {
+      lines_read: rolls + metres,
+      median_qty: rolls >= metres ? '100' : '5',
+      ...(rolls > metres ? { usual_unit_id: ROLL, usual_unit: 'roll' } : metres > rolls ? { usual_unit: 'metre' } : {}),
+      units: [...(rolls ? [{ unit_id: ROLL, lines: rolls, median_qty: '100' }] : []), ...(metres ? [{ lines: metres, median_qty: '5' }] : [])],
+    },
+  });
+  const ASKED = ['unit: You usually sell this in rolls; you entered 10 metres. Is that right?'];
+
+  it('asks nothing after only a few sales, not in other words either', () => {
+    expect(texts(sold(3, 0), sell({}))).toEqual([]);
+    expect(texts(sold(9, 0), sell({}))).toEqual([]);
+    expect(texts(sold(0, 9), sell({ ...byRoll, qtyMilli: 1_000 }))).toEqual([]);
+  });
+
+  it('asks from ten sales while the other way was used never or once, and stops at the second', () => {
+    expect(texts(sold(10, 0), sell({}))).toEqual(ASKED);
+    expect(texts(sold(19, 1), sell({}))).toEqual(ASKED);
+    expect(texts(sold(18, 2), sell({}))).toEqual([]);
+    expect(texts(sold(12, 8), sell({}))).toEqual([]);
+  });
+
+  it('compares a quantity with the lines in its own unit, so a slip is still caught', () => {
+    expect(texts(sold(12, 8), sell({ qtyMilli: 500_000 }))).toEqual([
+      'quantity: You usually sell about 5 metres of this at a time; you entered 500 metres. Is that right?',
+    ]);
+    expect(texts(sold(12, 8), sell({ ...byRoll, qtyMilli: 100_000 }))).toEqual([
+      'quantity: You usually sell about 1 roll of this at a time; you entered 100 rolls. Is that right?',
+    ]);
+    expect(entryWarnings(sold(12, 8), sell({ qtyMilli: 500_000 }))[0]?.confirmation.median_qty).toBe('5');
+  });
+
+  it('asks about 200 rolls after two sales of a roll, but not about a small sale', () => {
+    expect(texts(sold(2, 18), sell({ ...byRoll, qtyMilli: 200_000 }))).toEqual([
+      'quantity: You usually sell about 1 roll of this at a time; you entered 200 rolls. Is that right?',
+    ]);
+    expect(texts(sold(2, 18), sell({ ...byRoll, qtyMilli: 100 }))).toEqual([]);
+  });
+
+  it('is the same on Buy stock', () => {
+    const bought = (n: EntryNorms): EntryNorms => ({ ...n, buy: n.sell });
+    const metres = { unitId: undefined, unitName: undefined, factor: undefined, qtyMilli: 10_000 };
+    expect(texts(bought(sold(9, 0)), buy(metres))).toEqual([]);
+    expect(texts(bought(sold(10, 0)), buy(metres))).toEqual(['unit: You usually buy this in rolls; you entered 10 metres. Is that right?']);
+    expect(texts(bought(sold(10, 2)), buy(metres))).toEqual([]);
   });
 });
 

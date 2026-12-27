@@ -10,7 +10,7 @@ import { BuyerPricing } from './buyer-pricing';
 import { PersonRow } from './catalogue-people';
 import { CustomerGroups, GroupCard } from './customer-groups';
 import { AddPriceForm, ItemRow, ListCard, PriceCard, PriceLists } from './price-lists';
-import { priceFlag, singleItemHint } from './price-list-state';
+import { endDay, lastDayWords, priceFlag, singleItemHint } from './price-list-state';
 import { Receipt, SaleForm } from './sale';
 import { SaleLineCard } from './sale-line';
 import { newLine } from './sale-state';
@@ -86,14 +86,22 @@ describe('a price list', () => {
     expect(card(list)).toContain('aria-label="Prices in Wholesale"');
   });
 
-  // Issue #1345: a list with one price, in a business with two lists or more, says a list is a group of prices.
-  it('shows the single-price hint it is given, and nothing without one', () => {
-    const one = { ...list, id: 'l2', name: 'Shop A list', current_items: 1 };
-    const html = renderToString(<ListCard list={one} selected={false} hint={singleItemHint(one, [list, one])} onOpen={() => undefined} onChange={() => undefined} />);
+  // Issue #1345: a list made for one item, in a business with two lists or more, says where its prices belong.
+  it('shows the hint it is given, and nothing without one', () => {
+    const one = { ...list, id: 'l2', name: 'Test pen', current_items: 1 };
+    const html = renderToString(<ListCard list={one} selected={false} hint={singleItemHint(one, [list, one], pen)} onOpen={() => undefined} onChange={() => undefined} />);
     expect(html).toContain('role="note"');
-    expect(html).toContain('This list has prices for only one item.');
-    expect(html).toContain('If these prices belong in Wholesale, add them there with Add a price and switch this list off.');
-    expect(card(list)).not.toContain('only one item');
+    expect(html).toContain('Only one item: if it belongs in Wholesale, price it there and switch this list off.');
+    expect(card(list)).not.toContain('Only one item');
+  });
+
+  // Issue #1610: "1 prices" was said, and two prices of one item looked like two items.
+  it('counts its prices and its items in words that agree', () => {
+    expect(card({ ...list, current_items: 0, current_products: 0 })).toContain('>0 prices in force or coming.');
+    expect(card({ ...list, current_items: 1, current_products: 1 })).toContain('>1 price in force or coming.');
+    expect(card({ ...list, current_items: 2, current_products: 2 })).toContain('>2 prices in force or coming.');
+    expect(card({ ...list, current_items: 2, current_products: 1 })).toContain('>2 prices for 1 item, in force or coming.');
+    expect(card({ ...list, current_items: 5, current_products: 3 })).toContain('>5 prices for 3 items, in force or coming.');
   });
 });
 
@@ -145,9 +153,16 @@ describe('the price lists screen with lists', () => {
     expect(html).not.toMatch(/<details[^>]*\bopen\b/);
   });
 
-  it('draws the single-price hint only on the list with one price', () => {
-    const html = withLists([list, { ...list, id: 'l2', name: 'Shop A list', current_items: 1 }]);
-    expect(html.match(/This list has prices for only one item/g)?.length).toBe(1);
+  it('draws the hint only on the list named after its one item, not on a real list just begun (issue #1610)', () => {
+    const client = new QueryClient();
+    client.setQueryData(['retail', 'price-lists'], [
+      { ...list, current_items: 2, current_products: 1 }, { ...list, id: 'l2', name: 'Test pen', current_items: 2, current_products: 1 },
+    ]);
+    for (const id of ['l1', 'l2']) client.setQueryData(['retail', 'price-list-items', id, 'only-item'], { items: [item] });
+    const html = page(admin, <PriceLists />, client);
+    expect(html.match(/Only one item:/g)?.length).toBe(1);
+    expect(html.indexOf('Prices in Test pen')).toBeGreaterThan(html.indexOf('Only one item:'));
+    expect(html.indexOf('Prices in Wholesale')).toBeLessThan(html.indexOf('Only one item:'));
   });
 });
 
@@ -357,5 +372,20 @@ describe('the receipt', () => {
     const html = page(mockMe('sales'), <Receipt sale={sale} />);
     expect(html).toContain('Price list Wholesale, from 10');
     expect(html.match(/data-testid="price-note"/g)).toHaveLength(1);
+  });
+});
+
+describe('a price ended (issue #1613)', () => {
+  it('stops at once when it started today or later, and after today when it is older', () => {
+    expect(endDay({ valid_from: '2026-10-05' }, '2026-10-05')).toBe('2026-10-04');
+    expect(endDay({ valid_from: '2026-10-09' }, '2026-10-05')).toBe('2026-10-08');
+    expect(endDay({ valid_from: '2026-10-01' }, '2026-10-05')).toBe('2026-10-05');
+  });
+
+  it('says in words that a price never counted', () => {
+    const show = (d: string | undefined) => `day ${d}`;
+    expect(lastDayWords({ valid_from: '2026-10-05', valid_to: '2026-10-04' }, show)).toBe('Changed by its first day');
+    expect(lastDayWords({ valid_from: '2026-10-05', valid_to: '2026-10-05' }, show)).toBe('day 2026-10-05');
+    expect(lastDayWords({ valid_from: '2026-10-05' }, show)).toBe('No end');
   });
 });

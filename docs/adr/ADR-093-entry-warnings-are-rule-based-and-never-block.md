@@ -7,6 +7,9 @@ mistakes corrected inside the app, the name key of #352), ADR-055 (who sees pric
 pack's size per delivery). Adds FR-RET-74 and FR-RET-75 and migration `V104` (three indexes only). The AI suggestion step the issue
 calls optional is parked by the owner and is not built: nothing here calls a model.
 
+Amended by ADR-241 (issue #1610): the unit question is asked only when a unit is really rare for the item, and on Buy stock and Sell a
+quantity is compared with the lines in its own unit.
+
 ## Context
 
 Staff make entry mistakes the app can see coming: 2.5 mm cable bought in metres when the shop always buys it in rolls, 200 typed

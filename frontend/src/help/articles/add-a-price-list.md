@@ -13,7 +13,7 @@ A price list gives some customers their own prices. An item that is not in a lis
 1. Tap **Retail** at the bottom, then **Price lists**.
 2. Tap **Add a price list**, type its name, for example Supermarkets, and tap **Add price list**. The new list opens, with no prices yet.
 3. Tap **Add a price**. Find the item and tap it.
-4. Under **Price for**, choose the piece or a carton. Type the price of one, and leave the first day as today. Tap **Save price**.
+4. Under **Price for**, choose the piece or a carton. The box under it says what the price is for, such as **Price for one carton**. Type that price, and leave the first day as today. Tap **Save price**.
 5. Add the price of a piece and of a carton the same way, for each item the list should hold.
 
 A price list is a group of prices, like Wholesale, not one item. To give an item a wholesale price, open **Wholesale** and tap **Add a price**. Do not make a new list for the item. If you type an item's name or code as the name of a new list, the app asks whether you meant to add a price for that item to Wholesale, or, without a Wholesale list, to your list with the most prices. Tap **Add a price to** that list to do so.
@@ -21,6 +21,8 @@ A price list is a group of prices, like Wholesale, not one item. To give an item
 **Wholesale** is there from the start: tap **Prices** on it to add the first price. You can also type wholesale prices while you add an item on Quick add, or while you record a purchase on Buy stock.
 
 Typed a wrong price? Add the right one the same way: it takes over at once, also on the same day. **End** stops a price that started today at once; an older price ends after today.
+
+Each list says how many prices it has, and for how many items when that is not the same. An item with a price for the piece and for the carton has 2 prices and is still 1 item.
 
 A list you switch off moves to **Switched off** at the bottom of the screen. Tap it to see those lists, and tap **Switch on** to use one again.
 

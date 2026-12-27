@@ -10,6 +10,7 @@ import com.rincoltech.bms.retail.catalogue.internal.EntryChecksApi.Confirmation;
 import com.rincoltech.bms.retail.catalogue.internal.EntryChecksApi.EntryNorms;
 import com.rincoltech.bms.retail.catalogue.internal.EntryChecksApi.NameHint;
 import com.rincoltech.bms.retail.catalogue.internal.EntryChecksApi.NameHints;
+import com.rincoltech.bms.retail.catalogue.internal.EntryChecksApi.UnitUse;
 import com.rincoltech.bms.retail.catalogue.internal.EntryChecksApi.Usage;
 import com.rincoltech.bms.retail.catalogue.internal.EntryChecksRepository.HintRow;
 import com.rincoltech.bms.retail.catalogue.internal.EntryChecksRepository.LastSale;
@@ -46,6 +47,13 @@ class EntryChecksService {
     static final int QUANTITY_FACTOR = 10;
     /** A selling price twice the last price or more, or half of it or less, is warned about. */
     static final int PRICE_FACTOR = 2;
+    /**
+     * Issue #1610, ADR-241: a shop that sells an item both ways is not asked about its second way. Another unit than the usual
+     * one is asked about only from this many lines, and only while at most {@link #RARE_UNIT_MOST_LINES} of them are in it.
+     */
+    static final int RARE_UNIT_FROM_LINES = 10;
+
+    static final int RARE_UNIT_MOST_LINES = 1;
 
     static final int HINTS_SHOWN = 5;
     static final int SHORTEST_TYPED = 3;
@@ -85,20 +93,34 @@ class EntryChecksService {
                 last == null ? null : last.saleDate(),
                 QUANTITY_FACTOR,
                 PRICE_FACTOR,
-                MIN_LINES);
+                MIN_LINES,
+                RARE_UNIT_FROM_LINES,
+                RARE_UNIT_MOST_LINES);
     }
 
-    /** The median and the usual unit of the lines read; both absent under {@link #MIN_LINES} lines. */
+    /** The median, the usual unit and each unit's own figures; all absent under {@link #MIN_LINES} lines. */
     static Usage usage(List<LineQty> lines, String baseUnit) {
         if (lines.size() < MIN_LINES) {
-            return new Usage(lines.size(), null, null, null);
+            return new Usage(lines.size(), null, null, null, null);
         }
         LineQty usual = usualUnit(lines);
         return new Usage(
                 lines.size(),
                 plain(median(lines.stream().map(LineQty::baseQty).toList())),
                 usual == null ? null : usual.unitId(),
-                usual == null ? null : usual.unitId() == null ? baseUnit : usual.unit());
+                usual == null ? null : usual.unitId() == null ? baseUnit : usual.unit(),
+                units(lines));
+    }
+
+    /** Each unit the lines are in (null for the item's own), the newest first, with its lines and their median. */
+    static List<UnitUse> units(List<LineQty> lines) {
+        Map<UUID, List<BigDecimal>> byUnit = new LinkedHashMap<>();
+        for (LineQty l : lines) {
+            byUnit.computeIfAbsent(l.unitId(), u -> new ArrayList<>()).add(l.baseQty());
+        }
+        return byUnit.entrySet().stream()
+                .map(e -> new UnitUse(e.getKey(), e.getValue().size(), plain(median(e.getValue()))))
+                .toList();
     }
 
     /** The middle quantity, or the mean of the two middle ones for an even count, to three decimals rounded half up. */

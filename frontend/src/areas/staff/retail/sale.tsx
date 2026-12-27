@@ -1,7 +1,7 @@
 import { HowPaid, MONEY_WAYS, type PaidWay } from '../../../app/ui/HowPaid';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute, useNavigate, useSearch } from '@tanstack/react-router';
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { SEARCH_DELAY_MS, useSettledValue } from '../../../app/ui/useLiveSearch';
 import { FoldedRow, FoldedRows } from '../../../app/ui/FoldedRow';
@@ -14,7 +14,7 @@ import { getAccessToken, refreshFailedOffline } from '../../../auth/session';
 import { mayKeepOnPhone, offlineProblem, offlineSale } from '../../../offline/catalogue';
 import { NoAnswer, SALE_ANSWER_MS, answerWithin } from '../../../offline/connectivity';
 import { useCatalogue, useKeptRecords, useOffline, useOnline, useOutbox } from '../../../offline/offline-context';
-import { listRefOf, listsToOffer, realListId, resolvedHere } from '../../../offline/price-lists';
+import { listPrice, listRefOf, listsToOffer, realListId, resolvedHere } from '../../../offline/price-lists';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 import { keptWords } from '../../../offline/entries';
 import { mayForget, useRecordAdd } from '../../../offline/keep-entry';
@@ -59,6 +59,7 @@ import { PickViewSwitch, PictureGrid, usePickView, type PickView } from './sale-
 import { CashCustomerName } from './cash-customer';
 import { SaleLineCard } from './sale-line';
 import { PriceListChoice, PricesNotRead, listRefused } from './sale-price-list';
+import { SalePrices, type SalePricedFor } from './sale-search-prices';
 import { useUnitPrices } from './unit-prices';
 import { dropWords } from './stocktake';
 import { useBranchHold } from '../branch-picker';
@@ -294,6 +295,16 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
   const listName = listHere?.name ?? resolution.data?.price_list;
   const serverPrices = useUnitPrices(draft, pricesOn, capabilityOn(me, 'retail', UNITS));
   const unitPrices = listHere ? { ...serverPrices, of: (i: number, unitId: string) => { const l = draft.lines[i]; return l ? answeredPrice(hereOf(l, unitId)) : 'checking' as const; } } : serverPrices;
+  // Issue #1610: the search and the pictures show the price the sale will take, not the item's own, once a list may be in use.
+  const unsentIds = [...unsent].join(' ');
+  // Kept on the phone at a list it holds, the price is the list's in the copy, the one the kept sale takes (issue #1613).
+  const searchPrices = useMemo<SalePricedFor | null>(() => (listHere ? {
+    asked: {}, unsent: new Set(),
+    here: (p) => (p.sell_minor === undefined && !listPrice(listHere, p, undefined, 1000, today) ? undefined : resolvedHere(listHere, p, undefined, 1000, defaultPrice(p, undefined), today)),
+  } : pricesOn && (draft.customerId || draft.priceListId) ? {
+    asked: { branch_id: branchId, ...(draft.customerId ? { customer_id: draft.customerId } : {}), ...(draft.priceListId ? { price_list_id: draft.priceListId } : {}) },
+    unsent: new Set(unsentIds.split(' ')),
+  } : null), [listHere, today, pricesOn, branchId, draft.customerId, draft.priceListId, unsentIds]);
   // Issue #1022: the live floor check, debounced, one question per line at the price the sale would actually charge
   // (after price lists). Disabled offline: spec step 3, no message, the existing offline clash is unchanged.
   const floorChecks = useFloorChecks(
@@ -322,6 +333,10 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
   const buyerName = buyerRow?.name ?? offlineCustomers.find((c) => c.id === draft.customerId)?.name
     // Added on this phone and not sent yet: named as it was typed.
     ?? outbox.items.find((i) => draft.customerId !== '' && newItemRef(i) === draft.customerId)?.entry?.body.name?.toString() ?? 'Chosen, name not loaded';
+  // The copy on the phone applies the list chosen here, not the customer's own (issue #1613), so a sale to such a customer says it is at the
+  // normal prices. A customer the phone cannot look up may have a list too.
+  const buyerHere = phoneCustomers.find((c) => c.id === draft.customerId) ?? buyerRow;
+  const buyerHasList = draft.customerId !== '' && (buyerHere === undefined ? !keptCustomers.some((r) => r.id === draft.customerId) : Boolean(buyerHere.price_list_id ?? buyerHere.customer_group_id));
   // A customer the read list does not hold (kept on this phone, not sent yet) is still in the choice, so it shows and can be taken off.
   const buyerNotListed = customers.data !== undefined && draft.customerId !== '' && !buyerRow;
   const buyers = buyerNotListed && customers.data ? [...customers.data, { id: draft.customerId, name: buyerName }] : customers.data;
@@ -817,6 +832,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
       {/* Issue #1153 (ADR-181): the search comes first; the location question waits for a saved sale. */}
       <fieldset disabled={locked} className="sale-lock" style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
       <div data-tour="sale-search">
+        <SalePrices.Provider value={searchPrices}>
         {pickView === 'pictures' ? (
           <PictureGrid branchId={branchId} onAdd={(p, readAt) => add(p, offlineMode ? offline?.catalogue?.pricesAsOf : readAt)} />
         ) : offlineMode ? (
@@ -848,6 +864,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
             )}
           />
         )}
+        </SalePrices.Provider>
       </div>
       <ScanBar id="sale-scan" inSearch={pickView !== 'pictures'} branchId={branchId} onFound={scanAdd} autoFocus toasts />
       {held.map((h) => (
@@ -872,7 +889,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
       {listsOn && usesUnsent && (
         <p className="hint" role="status" data-testid="kept-prices">Something on this sale was added on this phone and is not sent yet. The sale is kept on this phone at the prices shown here{listHere ? '' : ', not at a price list'}.</p>
       )}
-      {offlineMode && !locked && draft.priceListId !== undefined && !listHere && (
+      {offlineMode && !locked && !sentLines && capabilityOn(me, 'retail', PRICE_LISTS) && !listHere && (draft.priceListId || buyerHasList) && (
         <p className="hint" role="status" data-testid="offline-normal-prices">With no internet this sale uses the normal prices, not a price list.</p>
       )}
       {pricesOn && !locked && !checking && !(canChooseList && listRefused(resolution.error)) && (resolution.error || unitPrices.failed) && (

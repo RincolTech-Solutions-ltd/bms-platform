@@ -17445,12 +17445,42 @@
             "format" : "int32",
             "type" : "integer"
           },
+          "rare_unit_from_lines" : {
+            "description" : "Issue #1610, ADR-241: a line in another unit than the usual one is asked about only when at least this many lines were read",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "rare_unit_most_lines" : {
+            "description" : "And only when at most this many of the lines read are in the unit entered",
+            "format" : "int32",
+            "type" : "integer"
+          },
           "sell" : {
             "$ref" : "#/components/schemas/RetailEntryUsage"
           },
           "unit" : {
             "description" : "The item's own (base) unit",
             "example" : "metre",
+            "type" : "string"
+          }
+        }
+      },
+      "RetailEntryUnitUse" : {
+        "description" : "Issue #1610: how often one unit was used on the lines read, and how much at a time",
+        "properties" : {
+          "lines" : {
+            "description" : "How many of the lines read are in this unit",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "median_qty" : {
+            "description" : "The median quantity of those lines in the item's own unit (base units), as plain text",
+            "example" : "100",
+            "type" : "string"
+          },
+          "unit_id" : {
+            "description" : "The pack's unit id; absent for the item's own unit",
+            "format" : "uuid",
             "type" : "string"
           }
         }
@@ -17467,6 +17497,13 @@
             "description" : "The median quantity of those lines in the item's own unit (base units), as plain text; absent under 3 lines, when no quantity warning is given",
             "example" : "50",
             "type" : "string"
+          },
+          "units" : {
+            "description" : "Issue #1610, ADR-241: each unit those lines are in, the one used last first, so a line is compared with the lines in its own unit; absent under 3 lines",
+            "items" : {
+              "$ref" : "#/components/schemas/RetailEntryUnitUse"
+            },
+            "type" : "array"
           },
           "usual_unit" : {
             "description" : "The name of that usual unit (the item's own unit when usual_unit_id is absent); absent when there is no usual unit",

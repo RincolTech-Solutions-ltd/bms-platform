@@ -207,7 +207,7 @@ describe('price lists on the shared date fields (#988)', () => {
     fireEvent.change(last, { target: { value: '2026-12-31' } });
     expect(limits(last).min).toBeNull();
     expect(limits(first).max).toBeNull();
-    fireEvent.change(input('Price per unit'), { target: { value: '5000' } });
+    fireEvent.change(input('Price for one piece'), { target: { value: '5000' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save price' }));
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ validFrom: '2026-10-20', validTo: '2026-12-31' }));
   });

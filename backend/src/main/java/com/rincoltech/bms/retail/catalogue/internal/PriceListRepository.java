@@ -12,6 +12,7 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -310,7 +311,7 @@ class PriceListRepository {
                 .param("to", Date.valueOf(validTo))
                 .param(
                         "at",
-                        decidedAt == null ? null : Timestamp.from(decidedAt),
+                        decidedAt == null ? null : decidedAt.atOffset(ZoneOffset.UTC),
                         java.sql.Types.TIMESTAMP_WITH_TIMEZONE)
                 .param("id", id)
                 .update();

@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from '../../../api/client';
 import type { Product, RetailApi } from '../../../api/retail';
-import { createMockRetail, mockMe } from '../../../api/retail-mock';
+import { createMockRetail, mockMe, setMockEntryNorms } from '../../../api/retail-mock';
 import { router as appRouter } from '../../../app/router';
 import { pickData, pickItem } from '../../../test-utils/item-picker';
 import { StaffContext } from '../context';
@@ -238,6 +238,30 @@ describe('Buy stock', () => {
     expect(screen.getByText('This price is taken off when you save.')).toBeTruthy();
     await save();
     expect(await listed(bulb.id ?? '')).toEqual([['Wholesale', []]]);
+  });
+
+  it('asks about a rare buying unit (ADR-241) beside the wholesale prices, and one Confirm saves both', async () => {
+    const carton = (await shop.createUnit('Test Carton')).id ?? '';
+    await shop.addPack(bulb.id ?? '', { unit_id: carton, holds_unit_id: bulb.unit_id, holds_qty: 10, purpose: 'both' });
+    setMockEntryNorms(bulb.id ?? '', { buy: { lines_read: 12, median_qty: '10', usual_unit_id: carton, usual_unit: 'carton', units: [{ unit_id: carton, lines: 12, median_qty: '10' }] } });
+    const send = vi.spyOn(shop, 'createPurchase');
+    open(<RestockPage />);
+    await line();
+    fireEvent.change(box('piece'), { target: { value: '4300' } });
+    type(/^Buying price each/, '700');
+    fireEvent.change(document.querySelector('input[id^="q-0-"]') as HTMLInputElement, { target: { value: '5' } });
+    await pickData('Supplier', (await shop.listSuppliers())[0]?.name ?? '');
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: /^Save the purchase/ }));
+    const asked = await screen.findByTestId('entry-warning-unit');
+    expect(asked.textContent).toContain('You usually buy this in cartons');
+    expect(send).not.toHaveBeenCalled();
+    expect(box('piece').value.replace(',', '')).toBe('4300');
+    fireEvent.click(within(asked).getByRole('button', { name: /^Confirm/ }));
+    await screen.findByText(/^Purchase saved/, { selector: 'h2' });
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0]?.[0]).toMatchObject({ lines: [{ wholesale_prices: [{ price_minor: 4_300 }] }] });
+    setMockEntryNorms(bulb.id ?? '', null);
   });
 
   it('leaves a price with days of its own to Price lists', async () => {
