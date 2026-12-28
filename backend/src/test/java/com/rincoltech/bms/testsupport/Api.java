@@ -6,6 +6,7 @@ import com.rincoltech.bms.TestDatabase;
 import java.nio.ByteBuffer;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -198,12 +199,19 @@ public final class Api {
     }
 
     public ResponseEntity<JsonNode> refresh(String refreshToken) {
+        return refresh(refreshToken, Map.of());
+    }
+
+    /** As {@link #refresh(String)}, sent with these headers too: another browser or address. */
+    public ResponseEntity<JsonNode> refresh(String refreshToken, Map<String, String> extra) {
+        Map<String, String> headers = new HashMap<>(extra);
+        headers.put(HttpHeaders.COOKIE, cookieName() + "=" + refreshToken);
         return call(
                 HttpMethod.POST,
                 tenantSlug == null ? "/api/v1/platform/auth/refresh" : "/api/v1/auth/refresh",
                 null,
                 null,
-                Map.of(HttpHeaders.COOKIE, cookieName() + "=" + refreshToken));
+                headers);
     }
 
     public Session session(UUID userId, ResponseEntity<JsonNode> response, String secret, List<String> codes) {

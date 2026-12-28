@@ -76,7 +76,7 @@ final class SessionStore {
                         Timestamp.from(expiresAt),
                         Timestamp.from(idleExpiresAt),
                         ip,
-                        userAgent == null ? null : userAgent.substring(0, Math.min(userAgent.length(), 300)))
+                        kept(userAgent))
                 .update();
     }
 
@@ -126,16 +126,31 @@ final class SessionStore {
         return written > 0 || byId(id).filter(row -> row.revokedAt() == null).isPresent();
     }
 
+    /** The user agent as a row keeps it. */
+    private static String kept(String userAgent) {
+        return userAgent == null ? null : userAgent.substring(0, Math.min(userAgent.length(), 300));
+    }
+
+    /**
+     * A successor nobody used, revoked: its idle expiry, and whether the request that got it came from another address or
+     * another browser than the one asking now. Only the yes or no leaves the database, never the address or the browser.
+     */
+    record Retired(Instant idleExpiresAt, boolean addressChanged, boolean browserChanged) {}
+
     /**
      * Revokes a successor nobody has used, neither its refresh token nor its access token, and returns its idle expiry for the
      * one that takes its place. Empty, with nothing changed, when it was used or revoked.
      */
-    Optional<Instant> retireUnused(UUID id, Instant at) {
+    Optional<Retired> retireUnused(UUID id, Instant at, String ip, String userAgent) {
         return jdbc.sql("UPDATE " + table + " SET revoked_at = ?, revoked_reason = ? WHERE id = ?"
                         + " AND first_used_at IS NULL AND rotated_at IS NULL AND revoked_at IS NULL"
-                        + " RETURNING idle_expires_at")
-                .params(Timestamp.from(at), REPLY_LOST, id)
-                .query((rs, n) -> instant(rs.getTimestamp("idle_expires_at")))
+                        + " RETURNING idle_expires_at, ip IS DISTINCT FROM CAST(? AS inet) AS address_changed,"
+                        + " user_agent IS DISTINCT FROM CAST(? AS text) AS browser_changed")
+                .params(Timestamp.from(at), REPLY_LOST, id, ip, kept(userAgent))
+                .query((rs, n) -> new Retired(
+                        instant(rs.getTimestamp("idle_expires_at")),
+                        rs.getBoolean("address_changed"),
+                        rs.getBoolean("browser_changed")))
                 .optional();
     }
 

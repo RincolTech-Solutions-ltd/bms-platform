@@ -1167,7 +1167,7 @@ class RetailProfitBandSetsIT extends IntegrationTest {
     }
 
     @Test
-    void aPackageTooLargeForTheCostIsRefusedInWordsAndNeverAServerError() {
+    void aPackageTooLargeForTheCostIsTooLowAndTheOtherPricesKeepTheirAnswer() {
         Map<String, Object> huge = Map.of("price_minor", 1_000, "factor", "99999999999");
         // By its cost, and with a cost of nothing by its minimum profit alone.
         assertThat(save(
@@ -1179,8 +1179,12 @@ class RetailProfitBandSetsIT extends IntegrationTest {
         for (long cost : List.of(5_000_000_000_000L, 0L)) {
             ResponseEntity<JsonNode> r =
                     typed(MANAGER, Map.of("cost_minor", cost), Map.of("price_minor", 2_000_000), huge);
-            assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
-            assertThat(r.getBody().get("errors").get(0).get("field").asString()).isEqualTo("prices[1].factor");
+            // The first keeps its own answer (issue #1636); the lowest price of the other is no amount.
+            assertThat(first(r).get("ok").asBoolean()).as("%s", r.getBody()).isEqualTo(cost == 0);
+            JsonNode large = r.getBody().get("prices").get(1);
+            assertThat(large.get("ok").asBoolean()).isFalse();
+            assertThat(large.get("rule").asString()).isEqualTo("minimum_profit");
+            assertThat(large.has("lowest_price_minor")).isFalse();
         }
     }
 

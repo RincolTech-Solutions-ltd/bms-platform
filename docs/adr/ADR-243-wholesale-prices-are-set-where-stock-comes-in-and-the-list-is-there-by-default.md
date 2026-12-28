@@ -69,6 +69,7 @@ phone kept no list.
    would be wrong for this delivery, and with a cost of one's own choosing the bands could be read off the answers. Only the figure is hidden,
    not the yes or no: as on Sell, someone who sets list prices and may not see costs could feel one out by asking many prices. The check
    therefore takes from the same budget as the one on Sell (`PriceFloorCheckLimiter`, 180 a minute for a person). It warns and never holds Save, as a price below cost can be saved.
+   Each price has its own answer: one package too large for any price is too low, and the others keep their warning (issue #1636).
 13. **A price stopped before it starts gives back the last day it caused (issue #1624).** A price from a later day gives the open one before it
    a last day. Stopping the later one left that day in place, and after it the item sold at its retail price without a word. The row did not
    say why the day was set. The audit entry of the later price does (`replaced_item_id`), but the audit is a record for people and no rule
