@@ -274,7 +274,7 @@ export function OrderForm({ branchId, onSaved }: { branchId: string; onSaved: (o
   const listed = prices.pricing !== undefined || prices.unpriced;
   const changedPrice = (l: DraftLine, i: number) => (prices.unpriced ? l.typed === true : isOverride(l, prices.pricing?.resolved?.[i]));
   const problem = orderProblem(shown, today) ?? pricingProblem(shown.lines, prices.pricing)
-    ?? (listed && !mayChange && shown.lines.some(changedPrice) ? 'You may not change prices for this customer. Tap Use the list price on the items marked above.' : null)
+    ?? (listed && !mayChange && shown.lines.some(changedPrice) ? 'Tap Use the list price on the items marked above: you may not change these prices.' : null)
     ?? (listed && reasonsAsked && shown.lines.some((l, i) => changedPrice(l, i) && !reasonOk(l.reason)) ? 'Give a reason for each changed price.' : null);
   const instead = totalInstead(prices, shown.lines);
   const hit = found.data?.found ? found.data : null;
@@ -293,7 +293,8 @@ export function OrderForm({ branchId, onSaved }: { branchId: string; onSaved: (o
         <input id="order-phone" inputMode="tel" autoComplete="off" value={draft.phone} maxLength={100} onChange={(e) => update({ phone: e.target.value })} />
         {hit && (
           <div className="alert alert-info" data-testid="order-found">
-            <p>{hit.customer_name} ordered before ({hit.orders} {hit.orders === 1 ? 'order' : 'orders'}){hit.delivery_place ? `, delivered to ${hit.delivery_place}` : ''}.</p>
+            {/* Issue #1658: a customer of the list may have no order yet, or none in a branch this person sees. */}
+            <p>{hit.orders ? `${hit.customer_name} ordered before (${hit.orders} ${hit.orders === 1 ? 'order' : 'orders'})${hit.delivery_place ? `, delivered to ${hit.delivery_place}` : ''}.` : `${hit.customer_name} is on your list.`}</p>
             <button type="button" className="btn-sm" onClick={() => update({
               name: hit.customer_name ?? draft.name,
               customerId: hit.customer_id ?? '',

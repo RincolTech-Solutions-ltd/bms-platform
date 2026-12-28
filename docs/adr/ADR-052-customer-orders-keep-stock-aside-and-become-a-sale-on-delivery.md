@@ -126,7 +126,7 @@ of an order now change in place.
    row's lock, so a change cannot deadlock against an order, a sale or a delivery. A rise larger than what is free (the balance less what
    orders keep) is refused with 422 `insufficient_stock`, naming the item by its description, and nothing changes. A change racing the delivery is serialised on the order row:
    either the change lands first and the delivery sells the new items, or the delivery does and the change is refused.
-4. **Prices.** A line left as it was (the same item, unit and quantity, sent with no price or with the price agreed) keeps the price
+4. **Prices** (which line is which: amendment 4). A line left as it was (the same item, unit and quantity, sent with no price or with the price agreed) keeps the price
    agreed and how it was chosen, written again as it was (an override stays the override of the person who changed it). It goes to
    `SalesService.priceLines` with an `Agreement` entry, as on delivery, so an item switched off since, a pack switched off or a cost
    risen above the agreed price does not block the change. Every other line is priced by `priceLines` exactly as on taking an order
@@ -162,15 +162,34 @@ for one could find the other's orders or credit buyer record.
 ## Amendment 3: Change the items reads a line in its own unit, and prices only what changed (2026-12-29, issue #1654)
 
 - The form knows a line of the order by its number (`line_no`), never by what it holds: a new line can equal an old one, and two old ones can
-  be at different prices. A new line is never at a price agreed before. It sends the price shown when it equals a line of the order in item,
-  unit and quantity, because the server finds the line to keep by these.
+  be at different prices. A new line is never at a price agreed before. The server knows both by the number too (amendment 4).
 - A line is matched to the order and sent by the unit it was ordered in, also when the package was switched off, made for buying only, or
   pack sizes were turned off for the business. Read as the single unit, 2 rolls would become 2 metres at another price.
 - With pack sizes turned off, the server checks a line left as it is in base units, as delivery does, and writes it as it was ordered.
-  Before, it refused every change to such an order. A strict list that has no price for an agreed item any more still refuses (issue #1656).
+  Before, it refused every change to such an order.
 - With a customer's price list, the form asks for the prices of the lines that are not kept as agreed. An item switched off since is not
   asked for, because one such item refuses the whole question.
 - Such an item or package can stay as it was ordered or come off. At another quantity or price the form says so and does not save, since the
   server refuses it, and one tap puts the line back as it was ordered.
 - On New order a price typed stays when the customer is chosen or changed, with price lists on or off. Only the other lines are priced again.
   Where the person may not change prices for that customer, the form says so and offers the list's price.
+
+## Amendment 4: a price agreed stands without the list, and a line is matched by its number (2026-12-29, issues #1656 and #1657)
+
+- **A line at a price agreed on an order needs no price in a strict list.** The list can lose its price for the item after the order was
+  taken. Before, every change to the items and the delivery were then refused with `no_price_in_list`. Now the line keeps its price in a
+  change, and the sale has it as `order_agreed`, with the retail price as the resolved one, because the list has none. A price typed
+  when the order was taken stays an `override`. The same holds with pack sizes turned off for a line ordered in a package.
+- **Only the stored line gives that right** (`SalesService.Agreement`, made from the order's own lines). A new line and a changed quantity
+  are refused as before, also at a typed price. So is a stored price of 0 that nobody typed: it means not priced yet. A sale that is
+  corrected (ADR-120) is not an order: a strict list without the price still refuses it.
+- **Each line of the new items can say which line it is.** `line_no` is the number of the line on the order read last, or 0 for a new line. A
+  numbered line keeps the price agreed only of that line, and only when its item, unit and quantity are unchanged and it has no other
+  price. A new line never does. The numbers belong to the version in `If-Match`, so they cannot point at the lines of another revision.
+- **One field, no version of the request.** As soon as one line has `line_no`, a line without it is new too, so a half-numbered request takes
+  no agreed price by chance. A request with no `line_no` at all is one of an app from before, and is matched as before by item, unit,
+  quantity and price. In such a request a line sent without a price can still take the price agreed on another line like it.
+- A number that is not on the order (`unknown_line`), or is sent twice (`duplicate`), is refused with 422 `validation_failed`, and nothing
+  changes.
+- The app sends the number on every line. A new line sends a price only when one was typed, so somebody who may not see the prices of the
+  list is shown none and sends none.

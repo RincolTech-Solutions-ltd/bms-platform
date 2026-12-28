@@ -95,7 +95,7 @@ describe('Change the items on the order page', () => {
     expect(id).toBe(ID);
     expect(version).toBe(4);
     // The price shown is the sell price, so none is sent and the server prices the line itself (a price list or break may apply).
-    expect(body.lines).toEqual([{ product_id: 'p1', qty: '3.000' }]);
+    expect(body.lines).toEqual([{ line_no: 1, product_id: 'p1', qty: '3.000' }]);
     expect(body.note).toBe('Test bigger basket');
     expect(key).toMatch(/\w{8,}/);
   });
@@ -112,7 +112,7 @@ describe('Change the items on the order page', () => {
     fireEvent.click(save());
     await waitFor(() => expect(changeItems).toHaveBeenCalledTimes(1));
     const body = changeItems.mock.calls[0]?.[2] as { lines: unknown[] };
-    expect(body.lines).toEqual([{ product_id: 'p1', qty: '2.000', unit_price_minor: 9000 }]);
+    expect(body.lines).toEqual([{ line_no: 1, product_id: 'p1', qty: '2.000', unit_price_minor: 9000 }]);
   });
 
   it('says in plain words when there is not enough free stock, and a retry repeats the same key', async () => {

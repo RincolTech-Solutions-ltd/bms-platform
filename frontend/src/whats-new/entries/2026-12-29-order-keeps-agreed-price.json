@@ -1,0 +1,7 @@
+{
+  "text": "An order can be changed and delivered when an item has no price in the list any more.",
+  "to": "/staff/retail/orders",
+  "module": "retail",
+  "capability": "price_lists",
+  "needs": ["retail.order.manage"]
+}

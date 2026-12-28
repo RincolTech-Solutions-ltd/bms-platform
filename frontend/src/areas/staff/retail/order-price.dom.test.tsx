@@ -5,7 +5,7 @@ import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from '../../../api/client';
 import { businessToday, type Customer, type Product, type ResolveRequest, type ResolvedLine } from '../../../api/retail';
-import type { ItemsRequest, Order, OrderRequest } from '../../../api/retail-orders';
+import type { CustomerLookup, ItemsRequest, Order, OrderRequest } from '../../../api/retail-orders';
 import { mockMe } from '../../../api/retail-mock';
 import { StaffContext } from '../context';
 
@@ -21,6 +21,7 @@ const BUYER = { id: 'c-1', name: 'Test Buyer 01', version: 1 } as Customer;
 const OTHER = { id: 'c-2', name: 'Test Buyer 02', version: 1 } as Customer;
 const BRANCH = mockMe('admin').branches?.[0]?.id ?? '';
 
+let looked: CustomerLookup = { found: false, orders: 0 };
 let strictEmpty = false;
 let listPrice = 4_400;
 const priceOf = (customerId: string | undefined, unitId: string | undefined): number => (customerId ? listPrice : 6_000) * (unitId ? 100 : 1);
@@ -57,7 +58,7 @@ vi.mock('../../../api/retail-orders', async (original) => {
   const real = await original<typeof import('../../../api/retail-orders')>();
   return {
     ...real,
-    retailOrders: { ...real.retailOrders, create: (b: OrderRequest) => create(b), changeItems: (...a: [string, number, ItemsRequest, string]) => changeItems(...a) },
+    retailOrders: { ...real.retailOrders, lookup: () => Promise.resolve(looked), create: (b: OrderRequest) => create(b), changeItems: (...a: [string, number, ItemsRequest, string]) => changeItems(...a) },
   };
 });
 
@@ -172,7 +173,7 @@ describe('a new order', () => {
     form(seller(['retail.price.override']), '');
     type(1, '5000');
     await choose('Test Buyer 01');
-    const why = 'You may not change prices for this customer. Tap Use the list price on the items marked above.';
+    const why = 'Tap Use the list price on the items marked above: you may not change these prices.';
     expect(await screen.findByText(why)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Use the list price' }));
     expect(screen.queryByText(why)).toBeNull();
@@ -201,6 +202,20 @@ describe('a new order', () => {
     expect(lineTotal(0)).toBe('Price not known');
     onlineManager.setOnline(true);
     fireEvent.click(screen.getByRole('button', { name: 'Check the prices again' }));
+    await waitFor(() => expect(lineTotal(0)).toContain('UGX 880,000'));
+  });
+
+  // Issue #1658: a customer of the list who never ordered is not one who "ordered before (0 orders)".
+  it.each([
+    [{ orders: 0 }, 'Test Buyer 01 is on your list.'],
+    [{ orders: 1 }, 'Test Buyer 01 ordered before (1 order).'],
+    [{ orders: 2, delivery_place: 'Test Place' }, 'Test Buyer 01 ordered before (2 orders), delivered to Test Place.'],
+  ])('says who the phone number belongs to, with %o, and fills in the details', async (known, words) => {
+    looked = { found: true, customer_id: 'c-1', customer_name: 'Test Buyer 01', ...known };
+    form(seller(), '');
+    fireEvent.change(document.getElementById('order-phone') as HTMLInputElement, { target: { value: '0700000001' } });
+    expect((await screen.findByTestId('order-found')).querySelector('p')?.textContent).toBe(words);
+    fireEvent.click(screen.getByRole('button', { name: 'Use these details' }));
     await waitFor(() => expect(lineTotal(0)).toContain('UGX 880,000'));
   });
 
@@ -250,7 +265,7 @@ describe('changing the items of an order', () => {
     return changeItems.mock.calls[0]?.[2].lines;
   };
   const roll = CABLE.packs?.[0];
-  const AGREED_ROLLS = { product_id: 'p-cable', unit_id: 'u-roll', qty: '2.000', unit_price_minor: 500_000 };
+  const AGREED_ROLLS = { line_no: 1, product_id: 'p-cable', unit_id: 'u-roll', qty: '2.000', unit_price_minor: 500_000 };
 
   it.each([
     ['switched off since', [{ ...roll, active: false }]],
@@ -263,14 +278,14 @@ describe('changing the items of an order', () => {
     expect(screen.getAllByLabelText(/Quantity \(rolls\)/)).toHaveLength(1);
     quantity(1, '2');
     await waitFor(() => expect(lineTotal(1)).toContain('UGX 8,800'));
-    expect(await savedLines()).toEqual([AGREED_ROLLS, { product_id: 'p-shirt', qty: '2.000' }]);
+    expect(await savedLines()).toEqual([AGREED_ROLLS, { line_no: 2, product_id: 'p-shirt', qty: '2.000' }]);
   });
 
   it('says why a roll not sold any more cannot change, and is free again once it is put back', async () => {
     now = { ...PLAIN, 'p-cable': { ...CABLE, packs: [{ ...roll, active: false }] } as Product };
     await open(order);
     quantity(0, '3');
-    const why = 'Test cable is not sold by the roll any more. Put it back as it was ordered, or take it off.';
+    const why = 'Test cable is not sold by the roll any more: put it back or take it off.';
     expect(await screen.findByText(why)).toBeTruthy();
     expect(lineTotal(0)).toBe('Not sold like this');
     quantity(0, '2');
@@ -286,7 +301,7 @@ describe('changing the items of an order', () => {
     expect(lineTotal(1)).toContain('UGX 8,000');
     expect(screen.queryByText('The prices could not be checked. Try again.')).toBeNull();
     for (const [b] of resolvePrices.mock.calls) expect(b.lines.map((l) => l.product_id)).not.toContain('p-shirt');
-    expect(await savedLines()).toEqual([{ product_id: 'p-cable', unit_id: 'u-roll', qty: '3.000' }, { product_id: 'p-shirt', qty: '1.000', unit_price_minor: 8_000 }]);
+    expect(await savedLines()).toEqual([{ line_no: 1, product_id: 'p-cable', unit_id: 'u-roll', qty: '3.000' }, { line_no: 2, product_id: 'p-shirt', qty: '1.000', unit_price_minor: 8_000 }]);
   });
 
   it('puts each answer at its own line when a kept line stands before it', async () => {
@@ -318,13 +333,31 @@ describe('changing the items of an order', () => {
     fireEvent.click(await waitFor(() => screen.getAllByRole('radio', { name: /By the roll/ })[1] as HTMLElement));
     await waitFor(() => expect(lineTotal(1)).toContain('UGX 440,000'));
     expect(lineTotal(0)).toContain('UGX 500,000');
-    expect(await savedLines()).toEqual([{ ...AGREED_ROLLS, qty: '1.000' }, { product_id: 'p-cable', unit_id: 'u-roll', qty: '1.000', unit_price_minor: 440_000 }]);
+    expect(await savedLines()).toEqual([{ ...AGREED_ROLLS, qty: '1.000' }, { line_no: 0, product_id: 'p-cable', unit_id: 'u-roll', qty: '1.000' }]);
+  });
+
+  // Issue #1657: 1 at 9,000 and 2 at 8,500 of one item; the first is made 2, and the server must not take it for the second.
+  it.each([
+    ['who sees the prices of the list', [], 'UGX 8,800'],
+    ['who may not ask for them', ['retail.sale.create', 'retail.document.issue'], "Priced from the customer's list when saved"],
+  ])('keeps two lines of one item at their own agreed prices, for somebody %s', async (_, drop, first) => {
+    const two = { ...order, lines: [
+      { ...shirts, line_no: 1, unit_price_minor: 9_000, line_total_minor: 9_000 },
+      { ...shirts, qty: '2', unit_price_minor: 8_500, line_total_minor: 17_000, base_qty: '2' },
+    ] } as unknown as Order;
+    await open(two, drop);
+    expect(lineTotal(0)).toContain('UGX 9,000');
+    expect(lineTotal(1)).toContain('UGX 17,000');
+    quantity(0, '2');
+    await waitFor(() => expect(lineTotal(0)).toContain(first));
+    expect(lineTotal(1)).toContain('UGX 17,000');
+    expect(await savedLines()).toEqual([{ line_no: 1, product_id: 'p-shirt', qty: '2.000' }, { line_no: 2, product_id: 'p-shirt', qty: '2.000', unit_price_minor: 8_500 }]);
   });
 
   it('says of a line at the price agreed that it is that price, to someone who may not change it', async () => {
     await open(order, ['retail.price.override']);
     fireEvent.click(screen.getByRole('button', { name: /see price/ }));
-    expect(document.body.textContent).toContain('This is the price agreed on the order.');
+    expect(document.body.textContent).toContain('This is the price agreed on the order, and you may not change it.');
     expect(document.body.textContent).not.toContain('The price comes from the price list.');
   });
 
@@ -334,7 +367,7 @@ describe('changing the items of an order', () => {
     expect(document.body.textContent).not.toContain('UGX 6,000');
     quantity(0, '3');
     expect(lineTotal(0)).toBe("Priced from the customer's list when saved");
-    expect(await savedLines()).toEqual([{ product_id: 'p-cable', unit_id: 'u-roll', qty: '3.000' }]);
+    expect(await savedLines()).toEqual([{ line_no: 1, product_id: 'p-cable', unit_id: 'u-roll', qty: '3.000' }]);
   });
 
   it('names the price a typed one goes back to: the agreed one at the quantity ordered, else the one of the list', async () => {
@@ -368,6 +401,6 @@ describe('changing the items of an order', () => {
     await waitFor(() => expect(lineTotal(0)).toContain('UGX 1,320,000'));
     fireEvent.click(screen.getByRole('button', { name: /Save the new items/ }));
     await waitFor(() => expect(changeItems).toHaveBeenCalledTimes(1));
-    expect(changeItems.mock.calls[0]?.[2].lines).toEqual([{ product_id: 'p-cable', unit_id: 'u-roll', qty: '3.000' }]);
+    expect(changeItems.mock.calls[0]?.[2].lines).toEqual([{ line_no: 1, product_id: 'p-cable', unit_id: 'u-roll', qty: '3.000' }]);
   });
 });

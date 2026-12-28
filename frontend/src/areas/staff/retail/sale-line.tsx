@@ -148,7 +148,7 @@ export function SaleLineCard({ line, index, unitsOn, unitPrice, price, offlinePr
               <Amounts>{override && `. Changed from ${money(price.resolved.unit_price_minor ?? 0)}.`}</Amounts>
             </p>
           )}
-          {price && !price.canOverride && <Hint full>{price.agreed ? 'This is the price agreed on the order.' : 'The price comes from the price list.'} You do not have permission to change it.</Hint>}
+          {price && !price.canOverride && <Hint full>{price.agreed ? 'This is the price agreed on the order, and you may not change it.' : 'The price comes from the price list. You do not have permission to change it.'}</Hint>}
           {offlinePrice && !offlinePrice.canType && <Hint full>The sale is kept on this phone, so the price saved here is used. You do not have permission to change it.</Hint>}
           {changedOffline && !offlinePrice?.canType && onReset && <p><button type="button" className="btn-sm" onClick={onReset}>Use the price saved on this phone</button></p>}
           {needsReason && onReason && (
