@@ -1,10 +1,11 @@
 import { RETAIL_CURRENCY, type ResolvedLine, type SaleLine } from '../../../api/retail';
 import { parseMinor } from '../../../components/money';
 import { showQty } from './maths';
+import { timesWords } from './units-state';
 
 // Price lists on the sale form (ADR-033, issue #195): the pure rules the form shows before it sends. The server
-// resolves every price (the customer's list, then the group's, then the item for the unit and quantity, then the
-// retail price) and refuses what it cannot justify; this file only decides what the form shows. A price the seller
+// resolves every price (the customer's list, then the group's, then the item for the unit and quantity, then for a pack
+// the price of the single unit times its size, issue #1621, then the retail price) and refuses what it cannot justify; this file only decides what the form shows. A price the seller
 // types that differs from the resolved one is an override: it needs retail.price.override and a reason, as the
 // server insists (403, 422 override_reason_required). Money is integer minor units and nothing rounds here.
 
@@ -71,6 +72,15 @@ export function sourceNote(resolved: ResolvedLine | undefined, listName: string 
 export function normalPriceNote(resolved: ResolvedLine | undefined, listName: string | undefined, unit: string, changed = false): string | null {
   if (!resolved || !listName || resolved.price_source !== 'retail' || hasNoPrice(resolved)) return null;
   return `${listName} has no price for ${unit ? `the ${unit.toLowerCase()}` : 'this item'}.${changed ? '' : ' The normal price is used.'}`;
+}
+
+/**
+ * Issue #1621: said on a package whose price the list gives by its single unit, since the figure is nowhere on the list: "Wholesale: 100 x
+ * UGX 4,400". Null for any other price, and for one the seller changed.
+ */
+export function followedNote(resolved: ResolvedLine | undefined, listName: string | undefined, changed = false): string | null {
+  if (changed || resolved?.piece_price_minor === undefined) return null;
+  return `${listName ?? 'Price list'}: ${timesWords(resolved.pieces, resolved.piece_price_minor)}`;
 }
 
 /** What a saved sale line says about its price (receipt and history); empty for a line made without price lists. */

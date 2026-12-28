@@ -230,7 +230,9 @@ function EndPrice({ list, item, today, busy, error, onEnd, onClose }: {
     staleTime: 0,
     gcTime: 0,
   });
-  const known = rows.data && !rows.isFetching ? rows.data.items ?? [] : undefined;
+  // Its packages, for what a package sells at with no price of its own (issue #1621).
+  const product = useQuery({ queryKey: ['retail', 'product', item?.product_id], queryFn: () => retail.getProduct(item?.product_id ?? ''), enabled: item !== null });
+  const known = rows.data && product.data && !rows.isFetching ? rows.data.items ?? [] : undefined;
   return (
     <Sheet
       open={item !== null}
@@ -247,9 +249,9 @@ function EndPrice({ list, item, today, busy, error, onEnd, onClose }: {
         <>
           <p><strong>{item.description}</strong>, {item.unit}, {fromQty(item.min_qty).toLowerCase()}: <Amounts>{money(item.price_minor ?? 0)}</Amounts></p>
           <p>{(item.valid_from ?? '') > today ? `It will not start on ${showDate(item.valid_from)}.` : (item.valid_from ?? '') === today ? 'It stops now.' : 'Today is its last day.'}</p>
-          {known && <p role="status" data-testid="after-ending"><Amounts>{afterEnding(item, known, list.strict === true, today, showDate)}</Amounts></p>}
-          {!known && !rows.error && <p className="loading">Loading</p>}
-          <Problem error={rows.error} />
+          {known && <p role="status" data-testid="after-ending"><Amounts>{afterEnding(item, known, list.strict === true, today, showDate, product.data)}</Amounts></p>}
+          {!known && !rows.error && !product.error && <p className="loading">Loading</p>}
+          <Problem error={rows.error ?? product.error} />
           <Problem error={error && new Error(error)} />
         </>
       )}
@@ -475,7 +477,7 @@ export function PriceLists() {
   );
   return (
     <Gate screen="priceLists" title="Price lists">
-      <p data-tour="price-list-help">A price list gives some customers their own prices, with a lower price for larger quantities. An item that is not in a list is sold at its retail price.</p>
+      <p data-tour="price-list-help">A price list gives some customers their own prices, with a lower price for larger quantities. An item that is not in a list is sold at its retail price. A package with no price of its own follows the price of the single unit.</p>
       <Problem error={failure && new Error(failure)} />
       {lists.isPending && <p className="loading">Loading</p>}
       <Problem error={lists.error} />

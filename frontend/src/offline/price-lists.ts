@@ -3,6 +3,7 @@ import { businessToday, daysBefore } from '../api/business-day';
 import type { PriceList, PriceListItem, Product, ResolvedLine, WholesalePrice, WholesaleSaved } from '../api/retail';
 import type { ListChange } from '../api/saved-items';
 import { lineTotalMinor, milliOf, qtyString } from '../areas/staff/retail/maths';
+import { baseQtyMilli, chosenPack, packPriceFromPiece } from '../areas/staff/retail/units-state';
 import { PRICELIST_MANAGE, PRICE_LISTS, capabilityOn, holds } from '../areas/staff/retail/permissions';
 import { newItemRef, type OutboxItem } from './outbox';
 import type { Catalogue } from './store';
@@ -158,13 +159,23 @@ export function listPrice(list: SavedPriceList, item: Pick<Product, 'id' | 'unit
     .sort((a, b) => milliOf(b.min_qty) - milliOf(a.min_qty))[0];
 }
 
-/** What the server would say of a line's price, from the phone: the list's, or `normalMinor` when the list has none (a strict list refuses it). */
-export function resolvedHere(list: SavedPriceList, item: Pick<Product, 'id' | 'unit_id'>, unitId: string | undefined, qtyMilli: number, normalMinor: number, today: string): ResolvedLine {
+/**
+ * What the server would say of a line's price, from the phone: the list's; for a package with none of its own the one that follows from the
+ * single unit (issue #1621, ADR-246); or `normalMinor` when the list has neither (a strict list refuses it) or that is lower.
+ */
+export function resolvedHere(list: SavedPriceList, item: Pick<Product, 'id' | 'unit_id' | 'packs'>, unitId: string | undefined, qtyMilli: number, normalMinor: number, today: string): ResolvedLine {
   const hit = listPrice(list, item, unitId, qtyMilli, today);
-  const price = hit?.price_minor ?? normalMinor;
+  const pack = hit ? undefined : chosenPack(item, unitId);
+  const pieces = pack && baseQtyMilli(qtyMilli, pack.factor);
+  const piece = pieces ? listPrice(list, item, undefined, pieces, today) : undefined;
+  const followed = piece ? packPriceFromPiece(piece.price_minor, pack?.factor, normalMinor) : null;
+  const price = hit?.price_minor ?? followed ?? normalMinor;
+  const from = hit ? { price_list_id: list.id, break_min_qty: hit.min_qty }
+    : followed !== null ? { price_list_id: list.id, break_min_qty: '0.000', piece_price_minor: piece?.price_minor, pieces: pack?.factor }
+      : list.strict && !piece ? { problem: 'no_price_in_list' } : {};
   return {
     product_id: item.id ?? '', ...(unitId ? { unit_id: unitId } : {}), qty: qtyString(qtyMilli), unit_price_minor: price, line_total_minor: lineTotalMinor(price, qtyMilli),
-    price_source: hit ? 'list' : 'retail', ...(hit ? { price_list_id: list.id, break_min_qty: hit.min_qty } : list.strict ? { problem: 'no_price_in_list' } : {}),
+    price_source: hit || followed !== null ? 'list' : 'retail', ...from,
   } as ResolvedLine;
 }
 

@@ -3,7 +3,7 @@ import { daysBefore } from '../../../api/business-day';
 import { nameKey } from './add-many-state';
 import { formatMinor, parseMinor } from '../../../components/money';
 import { milliOf, parseCount, qtyString } from './maths';
-import { factorMilli, quantityIn, sellingPacks, unitWord } from './units-state';
+import { chosenPack, factorMilli, packPriceFromPiece, packWalkInPrice, quantityIn, sellingPacks, timesWords, unitWord } from './units-state';
 
 // The price list editor's pure rules (ADR-033, issue #195): what a new price needs before it is sent, the units an
 // item may be priced in, and the early warning when a price is not above cost. The server is the authority and
@@ -92,11 +92,13 @@ const countsOn = (i: PriceListItem, day: string): boolean => (i.valid_from ?? ''
 /**
  * What a sale takes once `item` is ended now, said before the person confirms (issue #1624, ADR-243 decision 13): the price before it goes
  * on when it ended only because of this one, else from which day the item sells at its retail price, or at the list's price for a smaller
- * quantity, or not at all from a strict list. `rows`: the prices of the same item in the list, in force or coming.
+ * quantity, or not at all from a strict list. A package goes by the price of the single unit instead (issue #1621). `rows`: the prices of
+ * the same item in the list, in force or coming; `product`: the item, for its packages.
  */
-export function afterEnding(item: PriceListItem, rows: readonly PriceListItem[], strict: boolean, today: string, show: (day: string | undefined) => string): string {
+export function afterEnding(item: PriceListItem, rows: readonly PriceListItem[], strict: boolean, today: string, show: (day: string | undefined) => string, product?: Product): string {
   const from = item.valid_from ?? today;
-  const others = rows.filter((r) => r.id !== item.id && r.unit_id === item.unit_id && !(r.valid_to && r.valid_to < (r.valid_from ?? '')));
+  const ofItem = rows.filter((r) => r.id !== item.id && !(r.valid_to && r.valid_to < (r.valid_from ?? '')));
+  const others = ofItem.filter((r) => r.unit_id === item.unit_id);
   const same = others.filter((r) => minOf(r) === minOf(item));
   const earlier = from > today ? same.find((r) => r.ended_by_item_id !== undefined && r.ended_by_item_id === item.id) : undefined;
   if (earlier) return `The price of ${formatMinor(earlier.price_minor ?? 0, RETAIL_CURRENCY)} goes on, with no last day.`;
@@ -109,9 +111,18 @@ export function afterEnding(item: PriceListItem, rows: readonly PriceListItem[],
   const larger = there.filter((r) => minOf(r) > minOf(item)).sort((a, b) => minOf(a) - minOf(b))[0];
   const what = larger ? `fewer than ${Number(larger.min_qty)}` : 'it';
   const since = day === today ? 'From today' : `From ${show(day)}`;
-  if (smaller) return `${since} the price for a smaller quantity counts: ${formatMinor(smaller.price_minor ?? 0, RETAIL_CURRENCY)}.`;
-  if (strict) return `${since} ${what} cannot be sold to customers of this list.`;
-  return larger ? `${since} ${what} sell at the retail price.` : `${since} it sells at its retail price.`;
+  // A package with no price of its own goes by the single unit, so ending the single unit's price changes what it sells at too.
+  const packs = product && item.unit_id === product.unit_id ? sellingPacks(product) : [];
+  const also = packs.some((k) => !ofItem.some((r) => r.unit_id === k.unit_id && minOf(r) === 0 && countsOn(r, day))) ? ' A package with no price of its own follows it.' : '';
+  if (smaller) return `${since} the price for a smaller quantity counts: ${formatMinor(smaller.price_minor ?? 0, RETAIL_CURRENCY)}.${also}`;
+  const pack = product && item.unit_id !== product.unit_id ? chosenPack(product, item.unit_id) : undefined;
+  const single = pack && ofItem.filter((r) => r.unit_id === product?.unit_id && countsOn(r, day) && minOf(r) <= milliOf(pack.factor ?? '0')).sort((a, b) => minOf(b) - minOf(a))[0];
+  if (pack && single) {
+    const minor = packPriceFromPiece(single.price_minor ?? 0, pack.factor, packWalkInPrice(product?.sell_minor ?? 0, pack));
+    if (minor !== null) return `${since} ${larger ? `${what} sell at ${formatMinor(minor, RETAIL_CURRENCY)} each` : `it sells at ${formatMinor(minor, RETAIL_CURRENCY)}`} (${timesWords(pack.factor, single.price_minor ?? 0)}).`;
+  }
+  if (strict && !single) return `${since} ${what} cannot be sold to customers of this list.${also}`;
+  return `${larger ? `${since} ${what} sell at the retail price.` : `${since} it sells at its retail price.`}${also}`;
 }
 
 /** The last day of a price; one changed or taken off by its first day counted on none. */

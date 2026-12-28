@@ -97,22 +97,28 @@ describe('what was typed for one list', () => {
 
 describe('what a unit left empty sells at', () => {
   const piece: WholesaleUnit = { id: '', word: 'piece', retailMinor: 6_000 };
-  const roll: WholesaleUnit = { id: 'roll', word: 'roll', retailMinor: 600_000, holds: '100.000', ownWords: 'pieces' };
+  const roll: WholesaleUnit = { id: 'roll', word: 'roll', retailMinor: 600_000, holds: '100.000' };
   const list = { name: 'Wholesale' };
   const words = (units: WholesaleUnit[], typed: Record<string, string>, now: PricesNow | undefined = {}, of: { name: string; strict?: true } = list) =>
     emptyWords(units, Object.fromEntries(Object.entries(typed).map(([u, text]) => [u, { text }])), now, of);
 
-  it('only the piece priced: says the dearer roll with both figures, and the closed row names it', () => {
+  it('only the piece priced: the roll follows it, with how that is made, and the closed row says the figure (issue #1621)', () => {
     const w = words([piece, roll], { '': '4400' });
-    expect(w.under('roll')).toBe('Left empty, one roll sells at UGX 600,000. 100 pieces at wholesale are UGX 440,000.');
+    expect(w.under('roll')).toBe('Left empty, one roll sells at UGX 440,000 (100 x UGX 4,400).');
     expect(w.under('')).toBeNull();
-    expect(w.row).toBe('roll at the retail price');
+    expect(w.row).toBe('roll at UGX 440,000');
     // The price in the list now counts as one typed does.
     expect(words([piece, roll], {}, { '': { minor: 4_400, dated: false } }).under('roll')).toContain('UGX 440,000');
   });
-  it('a roll with a retail price of its own: that price is said, and no figures where the roll is not dearer', () => {
-    expect(words([piece, { ...roll, retailMinor: 550_000 }], { '': '4400' }).under('roll')).toContain('one roll sells at UGX 550,000.');
-    for (const retailMinor of [440_000, 400_000, null]) expect(words([piece, { ...roll, retailMinor }], { '': '4400' }).under('roll')).toBe('Left empty, one roll sells at its retail price.');
+  it('a roll that is cheaper at its own retail price keeps that one, also in a strict list; one with no retail price yet follows the piece', () => {
+    for (const of of [list, { name: 'Trade', strict: true as const }]) {
+      const w = words([piece, { ...roll, retailMinor: 400_000 }], { '': '4400' }, {}, of);
+      expect(w.under('roll')).toBe('Left empty, one roll sells at its own retail price, UGX 400,000, which is lower.');
+      expect(w.row).toBe('roll at the retail price');
+    }
+    for (const retailMinor of [440_000, null]) expect(words([piece, { ...roll, retailMinor }], { '': '4400' }).under('roll')).toBe('Left empty, one roll sells at UGX 440,000 (100 x UGX 4,400).');
+    // Its size is not typed yet: nothing can be worked out.
+    expect(words([piece, { ...roll, holds: null }], { '': '4400' }).under('roll')).toBe('Left empty, one roll sells at its retail price.');
   });
   it('only the roll priced: the piece sells at retail', () => {
     const w = words([piece, roll], { roll: '430000' });
@@ -124,12 +130,15 @@ describe('what a unit left empty sells at', () => {
       expect([w.under(''), w.under('roll'), w.row]).toEqual([null, null, null]);
     }
   });
-  it('names every package left empty, and says that a strict list does not sell them', () => {
-    const box = { ...roll, id: 'box', word: 'box' };
-    expect(words([piece, roll, box], { '': '4400' }).row).toBe('roll and box at the retail price');
-    const strict = words([piece, roll], { '': '4400' }, {}, { name: 'Trade', strict: true });
-    expect(strict.under('roll')).toBe('Left empty, one roll cannot be sold at Trade.');
-    expect(strict.row).toBe('no price for roll');
+  it('names every package left empty, and says that a strict list does not sell what has no price to follow', () => {
+    const box = { ...roll, id: 'box', word: 'box', holds: '12.000' };
+    expect(words([piece, roll, box], { '': '4400' }).row).toBe('roll at UGX 440,000, box at UGX 52,800');
+    expect(words([piece, roll, box], { roll: '430000' }).row).toBe('piece and box at the retail price');
+    const trade = { name: 'Trade', strict: true as const };
+    expect(words([piece, roll], { '': '4400' }, {}, trade).under('roll')).toBe('Left empty, one roll sells at UGX 440,000 (100 x UGX 4,400).');
+    const strict = words([piece, roll, box], { roll: '430000' }, {}, trade);
+    expect(strict.under('box')).toBe('Left empty, one box cannot be sold at Trade.');
+    expect(strict.row).toBe('no price for piece and box');
   });
 });
 
@@ -156,11 +165,17 @@ describe('the delivery', () => {
 
 describe('a unit priced only from a larger quantity (issue #1625)', () => {
   const piece: WholesaleUnit = { id: '', word: 'piece', retailMinor: 6_000 };
-  const roll: WholesaleUnit = { id: 'roll', word: 'roll', retailMinor: 600_000, holds: '100.000', ownWords: 'pieces' };
+  const roll: WholesaleUnit = { id: 'roll', word: 'roll', retailMinor: 600_000, holds: '100.000' };
   const from = pricedFrom([row(5_000, { min_qty: '20.000' }), row(4_000, { min_qty: '10.000' }), row(1, { min_qty: '5.000', valid_from: '2027-01-01' }), row(1, { min_qty: '3.000', valid_to: '2026-12-01' }), row(900, { unit_id: 'roll' })], 'metre', today);
 
-  it('is known by the smallest quantity that has a price today', () => {
-    expect(from).toEqual({ '': '10.000' });
+  it('is known with its prices of today, the smallest quantity first', () => {
+    expect(from).toEqual({ '': [{ min: '10.000', minor: 4_000 }, { min: '20.000', minor: 5_000 }] });
+  });
+  it('a package takes the price of the quantity it holds, and one priced itself from a quantity follows below that (issue #1621)', () => {
+    expect(emptyWords([piece, roll], { '': { text: '4400' } }, {}, { name: 'Wholesale' }, { '': [{ min: '100.000', minor: 4_200 }, { min: '200.000', minor: 4_000 }] }).under('roll')).toBe('Left empty, one roll sells at UGX 420,000 (100 x UGX 4,200).');
+    const five = { roll: [{ min: '5.000', minor: 400_000 }] };
+    expect(emptyWords([piece, roll], { '': { text: '4400' } }, {}, { name: 'Wholesale' }, five).under('roll')).toBe('Under 5 rolls, one sells at UGX 440,000 (100 x UGX 4,400); from 5 the list has a price.');
+    expect(emptyWords([piece, { ...roll, retailMinor: 400_000 }], { '': { text: '4400' } }, {}, { name: 'Wholesale', strict: true }, five).under('roll')).toBe('Under 5 rolls sell at the retail price; from 5 the list has a price.');
   });
   it('is never said to sell at retail at every quantity, nor to have no price', () => {
     const typed = { roll: { text: '430000' } };
@@ -172,7 +187,7 @@ describe('a unit priced only from a larger quantity (issue #1625)', () => {
     expect(strict.row).toBe('piece priced from 10');
   });
   it('is said also when no unit has a price from any quantity, beside one that has none at all', () => {
-    expect(emptyWords([piece, roll], {}, {}, { name: 'Wholesale' }, from).row).toBe('roll at the retail price, piece priced from 10');
+    expect(emptyWords([piece, roll], {}, {}, { name: 'Wholesale' }, from).row).toBe('roll at UGX 500,000, piece priced from 10');
   });
 });
 

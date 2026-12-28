@@ -21623,6 +21623,13 @@ export interface components {
             break_min_qty?: string;
             /** Format: int64 */
             line_total_minor?: number;
+            /**
+             * Format: int64
+             * @description For a pack with no price of its own in the list (issue #1621): the list's price of the item's own unit, which unit_price_minor was worked out from; absent on any other line
+             */
+            piece_price_minor?: number;
+            /** @description With piece_price_minor: how many of the item's own unit the pack holds */
+            pieces?: string;
             /** Format: uuid */
             price_list_id?: string;
             /** @description retail or list */
@@ -23387,7 +23394,7 @@ export interface components {
         };
         /** @description How the price of a line was chosen; absent on a line made without the price_lists capability */
         RetailSaleLinePrice: {
-            /** @description The quantity break of the list item that applied, in the sale unit */
+            /** @description The quantity break of the list item that applied, in the sale unit; 0.000 for a pack whose price was worked out from the item's own unit (issue #1621) */
             break_min_qty?: string;
             override_reason?: string;
             price_list?: string;

@@ -4,7 +4,7 @@ import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanst
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from '../../../api/client';
-import { businessToday, daysBefore, type PriceListItem, type RetailApi } from '../../../api/retail';
+import { businessToday, daysBefore, type PriceListItem, type Product, type RetailApi } from '../../../api/retail';
 import { createMockRetail, mockMe } from '../../../api/retail-mock';
 import { router as appRouter } from '../../../app/router';
 import { StaffContext } from '../context';
@@ -56,6 +56,24 @@ describe('what is said before a price is ended', () => {
     expect(after(row('a', 900), [], true)).toBe(`From <${day(1)}> it cannot be sold to customers of this list.`);
     expect(after(row('a', 900), [ten])).toBe(`From <${day(1)}> fewer than 10 sell at the retail price.`);
     expect(after(ten, [row('a', 900)])).toBe(`From <${day(1)}> the price for a smaller quantity counts: UGX 900.`);
+  });
+
+  it('a package goes by the single unit afterwards, and never above its own retail price (issue #1621)', () => {
+    const pack = { unit_id: 'roll', unit: 'roll', factor: '100.000', active: true, purpose: 'both' } as NonNullable<Product['packs']>[number];
+    const cable: Product = { id: 'p', unit_id: 'u', unit: 'metre', sell_minor: 6_000, packs: [pack] };
+    const roll = row('r', 430_000, { unit_id: 'roll' });
+    const of = (item: PriceListItem, rows: PriceListItem[], strict = false, product = cable) => afterEnding(item, [...rows, item], strict, today, said, product);
+    const metre = row('m', 4_400);
+    for (const strict of [false, true]) {
+      expect(of(roll, [metre], strict)).toBe(`From <${day(1)}> it sells at UGX 440,000 (100 x UGX 4,400).`);
+      expect(of(roll, [metre], strict, { ...cable, packs: [{ ...pack, sell_minor: 400_000 }] })).toBe(`From <${day(1)}> it sells at its retail price.`);
+    }
+    expect(of(roll, [metre, row('h', 4_000, { min_qty: '100.000' })])).toBe(`From <${day(1)}> it sells at UGX 400,000 (100 x UGX 4,000).`);
+    expect(of(roll, [metre, row('t', 400_000, { unit_id: 'roll', min_qty: '10.000' })])).toBe(`From <${day(1)}> fewer than 10 sell at UGX 440,000 each (100 x UGX 4,400).`);
+    expect(of(roll, [], true)).toBe(`From <${day(1)}> it cannot be sold to customers of this list.`);
+    // Ending the single unit's price takes the package's with it, unless that has one of its own.
+    expect(of(metre, [])).toBe(`From <${day(1)}> it sells at its retail price. A package with no price of its own follows it.`);
+    expect(of(metre, [roll])).toBe(`From <${day(1)}> it sells at its retail price.`);
   });
 });
 

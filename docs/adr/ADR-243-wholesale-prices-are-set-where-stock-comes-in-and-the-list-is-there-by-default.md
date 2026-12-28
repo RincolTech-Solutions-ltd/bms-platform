@@ -5,7 +5,7 @@
 Issue #1613. Amends ADR-033 (price lists, issues #195 and #1345), ADR-067 (selling with no network, decision 2 on price lists) and
 ADR-153 (temporary ids). Builds on ADR-101 (Quick add), ADR-151 (an item added offline) and ADR-240 (a save is noticed in one place).
 Migration V199. One new route, no new permission. Amended 28 Dec 2026 by issues #1628 and #1625 (decisions 10 to 12, migration V200, two more routes), and
-by issue #1624 (decision 13, migration V201).
+by issue #1624 (decision 13, migration V201). Since issue #1621 a package left empty follows the price of the single unit (ADR-246).
 
 ## Context
 
