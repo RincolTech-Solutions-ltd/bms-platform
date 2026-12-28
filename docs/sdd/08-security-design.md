@@ -256,9 +256,9 @@ checked in `core.identity` (`Owners`) on top of `core.users.manage`:
 
 | Act on the Users routes | Owner | Other tenant admin |
 |---|---|---|
-| Invite, change roles, deactivate, send a new link, reset two-step sign-in, sign out their devices, unlock: a staff member who is not an administrator | Y | Y |
+| Invite, change roles, deactivate, get a new link, reset two-step sign-in, sign out their devices, unlock: a staff member who is not an administrator | Y | Y |
 | Invite an administrator, make someone an administrator | Y | 403 `owner_only` |
-| Change another administrator's roles or contact, deactivate them, reset their two-step sign-in, sign out their devices, send them a new link | Y | 403 `owner_only` |
+| Change another administrator's roles or contact, deactivate them, reset their two-step sign-in, sign out their devices, get a new link for them | Y | 403 `owner_only` |
 | Any of those on the Owner | own contact only; not their own administrator role (422 `owner_must_transfer_first`) | 403 `owner_protected` |
 | Change one's own email or phone | Y, with the step-up (authenticator code, else own password); the old address is told | Y |
 | Transfer ownership to another active administrator (step-up: authenticator code, else own password; not within 24 hours of the Owner's email, phone or password change) | Y | 403 `owner_only` |

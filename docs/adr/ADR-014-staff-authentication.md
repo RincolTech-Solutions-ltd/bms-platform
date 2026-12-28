@@ -433,6 +433,9 @@ The tap looked as if it did nothing, so it was tapped again, and each new link e
 3. Closing the sheet, by any way including the phone's Back, asks first while the link was neither copied nor opened in WhatsApp,
    since it cannot be shown again. After either it closes at once.
 4. What protects the link does not change: it is in the screen's own state only, never in a cache, the storage, the address or a log.
+5. While the link is on the screen, copied or not, the app does not update itself (`useUnsavedWork`), so no reload takes it away.
+6. The words of a new invitation link say that any link made before has stopped working. When no link could be made, the card of the
+   person says why.
 
 **Consequences.** The sheet covers the list, so a second link cannot be made by a tap on a page that seems not to answer. The app knows that
 WhatsApp was opened, not that the message was sent. An administrator who writes the link down by hand is asked once more.

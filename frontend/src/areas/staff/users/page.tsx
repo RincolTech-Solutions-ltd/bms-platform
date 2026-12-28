@@ -50,7 +50,8 @@ export function UsersScreen() {
   const branches = useQuery({ queryKey: ['staff-branches'], queryFn: users.branches, enabled: allowed });
   const [mode, setMode] = useState<Mode>(null);
   const [link, setLink] = useState<ShownLink | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // A refusal is said on the card of the person it is about (issue #1649): above the list it was off screen on a phone.
+  const [error, setError] = useState<{ userId?: string; text: string } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [transferring, setTransferring] = useState(false);
   // One action at a time: a second tap before the first answer must not send a second request.
@@ -76,7 +77,7 @@ export function UsersScreen() {
       await queryClient.invalidateQueries({ queryKey: ['staff-users'] });
       void queryClient.invalidateQueries({ queryKey: ['setup-users'] });
     } catch (e) {
-      setError(messageOf(e));
+      setError({ userId: user.id, text: messageOf(e) });
     } finally {
       working.current = false;
       setBusyId(null);
@@ -212,7 +213,6 @@ export function UsersScreen() {
         </div>
       )}
       {link && <LinkSheet link={link} business={brand.name || 'our business'} onDone={closeLink} />}
-      {error && mode?.kind !== 'deactivate' && mode?.kind !== 'sign-out' && <p role="alert" className="alert alert-danger">{error}</p>}
       {list.isPending && <p className="loading">Loading your staff</p>}
       {list.isError && <p role="alert" className="alert alert-danger">{messageOf(list.error)}</p>}
       {roles.isError && <p role="alert" className="alert alert-warning">The role names could not be loaded, so roles are shown by their key.</p>}
@@ -273,6 +273,7 @@ export function UsersScreen() {
                         )}
                       </p>
                     )}
+                    {error?.userId === u.id && <p role="alert" className="alert alert-danger">{error?.text}</p>}
                     {mode?.id === u.id && mode?.kind === 'roles' && (
                       <RoleEditor user={u} self={u.id === me.user_id} roles={u.id === me.user_id ? allChoices : choices} branches={branchList} retail={!me.modules || me.modules.includes('retail')} onSave={(next, version) => saveRoles(u, next, version)} onRead={() => users.get(u.id ?? '')} onCancel={() => setMode(null)} />
                     )}
@@ -289,7 +290,6 @@ export function UsersScreen() {
                     )}
                     {mode?.id === u.id && mode?.kind === 'sign-out' && (
                       <div className="alert alert-warning stack" role="group" aria-label={`Sign out ${u.full_name}`}>
-                        {error && <p role="alert" className="alert alert-danger">{error}</p>}
                         <p>Sign <strong>{u.full_name}</strong> out on every phone and computer? Use this when their phone is lost or stolen. They stay on your business's staff and sign in again with their password.</p>
                         <p className="cluster">
                           <BusyButton type="button" className="btn-danger" busy={busyId === u.id} disabled={busyId !== null} onClick={() => void signOutDevices(u)}>
@@ -301,7 +301,6 @@ export function UsersScreen() {
                     )}
                     {mode?.id === u.id && mode?.kind === 'deactivate' && (
                       <div className="alert alert-warning stack" role="group" aria-label={`Deactivate ${u.full_name}`}>
-                        {error && <p role="alert" className="alert alert-danger">{error}</p>}
                         <p>Deactivate <strong>{u.full_name}</strong>? They are signed out at once and cannot sign in again. Everything they recorded stays on the books.</p>
                         <p className="cluster">
                           <BusyButton type="button" className="btn-danger" busy={busyId === u.id} disabled={busyId !== null} onClick={() => void deactivate(u)}>

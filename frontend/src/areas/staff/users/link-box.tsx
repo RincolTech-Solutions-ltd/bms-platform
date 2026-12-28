@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { Sheet } from '../../../app/ui/Sheet';
+import { useUnsavedWork } from '../../../app/unsaved-work';
 import { expiryWords, whatsappLink } from './state';
 
 // The one-time invitation link (issue #319; FR-IAM-01). The server returns it once, to the inviting administrator, and keeps only a
@@ -62,6 +63,7 @@ function LinkParts({ link, business, onTaken }: { link: ShownLink; business: str
         <span>
           The app does not send it. Send this link to {link.name} yourself: they open it to choose {link.kind === 'reset' ? 'a new' : 'their'} password. It is shown only
           now, works once and stops working on <strong>{expiryWords(link.expiresAt)}</strong>. If it is lost, make another from the staff list.
+          {link.kind === 'again' && ' Any link made before has stopped working.'}
         </span>
       </p>
       <label htmlFor="invite-link">{link.kind === 'reset' ? 'Sign-in link' : 'Invitation link'}</label>
@@ -81,6 +83,8 @@ function LinkParts({ link, business, onTaken }: { link: ShownLink; business: str
 
 /** The link as a part of its own page, after an invitation (invite.tsx). */
 export function LinkBox({ link, business, onDone, doneLabel }: { link: ShownLink; business: string; onDone: () => void; doneLabel: string }) {
+  // The link cannot be shown again: the app never reloads itself while it is here, also after a copy (as on accept-invitation).
+  useUnsavedWork(true);
   return (
     <section className="rt-card stack" aria-labelledby="link-title" data-tour="staff-link">
       <h2 id="link-title">{titleOf(link)}</h2>
@@ -100,6 +104,8 @@ export function LinkBox({ link, business, onDone, doneLabel }: { link: ShownLink
 export function LinkSheet({ link, business, onDone }: { link: ShownLink; business: string; onDone: () => void }) {
   const [taken, setTaken] = useState(false);
   const [asking, setAsking] = useState(false);
+  // Held here and not in LinkParts, so an update waits through the question too.
+  useUnsavedWork(true);
   return (
     <>
       <Sheet open={!asking} onClose={() => (taken ? onDone() : setAsking(true))} title={titleOf(link)} focusTitle>

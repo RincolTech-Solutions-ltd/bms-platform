@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StaffUser } from '../../../api/users';
+import { hasUnsavedWork } from '../../../app/unsaved-work';
 import { mockMe } from '../../../api/retail-mock';
 import { router as appRouter } from '../../../app/router';
 import { StaffContext } from '../context';
@@ -294,6 +295,8 @@ describe('the one-time link', () => {
     // While the box is open the link is in the box and nowhere else: not in the query cache, not in a mutation.
     expectNoTokenInCaches();
     expect(screen.getByText(/shown only now/)).toBeTruthy();
+    expect(screen.queryByText(/Any link made before/)).toBeNull();
+    expect(hasUnsavedWork()).toBe(true);
     expect(screen.getByText(/works once and stops/)).toBeTruthy();
     const whatsapp = screen.getByRole('link', { name: 'Send on WhatsApp' }) as HTMLAnchorElement;
     expect(whatsapp.href.startsWith('https://wa.me/256700000005?text=')).toBe(true);
@@ -307,6 +310,7 @@ describe('the one-time link', () => {
     fireEvent.click(screen.getByRole('button', { name: /I have sent it/ }));
     expect(screen.queryByLabelText('Invitation link')).toBeNull();
     expectNoToken();
+    expect(hasUnsavedWork()).toBe(false);
     // The form is empty again for the next person.
     expect((screen.getByLabelText('Full name') as HTMLInputElement).value).toBe('');
   });
@@ -327,6 +331,7 @@ describe('the one-time link', () => {
     expect((within(sheet).getByLabelText('Invitation link') as HTMLInputElement).value).toBe(LINK);
     await waitFor(() => expect(document.activeElement).toBe(within(sheet).getByRole('heading', { name: 'New link for Test Seller 02' })));
     expect(within(sheet).getByRole('note').textContent).toContain('The app does not send it. Send this link to Test Seller 02 yourself');
+    expect(within(sheet).getByRole('note').textContent).toContain('Any link made before has stopped working.');
     // WhatsApp is the main button and comes first; Copy is the second.
     const whatsapp = within(sheet).getByRole('link', { name: 'Send on WhatsApp' });
     const copy = within(sheet).getByRole('button', { name: 'Copy the link' });
@@ -373,6 +378,49 @@ describe('the one-time link', () => {
     close();
     expect(screen.queryByRole('dialog')).toBeNull();
     expectNoToken();
+  });
+
+  it("asks at the phone's Back, and Back again goes back to the link", async () => {
+    // The sheets the tests before closed take their own history steps off a moment later (back.tsx counts them for 250 ms): not ours.
+    await act(async () => void (await new Promise((done) => setTimeout(done, 300))));
+    await getLink();
+    const back = () => act(async () => window.history.back());
+    await back();
+    await waitFor(() => expect(question()).toBeTruthy());
+    await back();
+    await waitFor(() => expect(question()).toBeNull());
+    expect((screen.getByLabelText('Invitation link') as HTMLInputElement).value).toBe(LINK);
+    // And the link asks again at the next Back.
+    await back();
+    await waitFor(() => expect(question()).toBeTruthy());
+  });
+
+  it('holds an app update back until it is closed, also after it was copied or opened in WhatsApp, and asks nothing on the way out', async () => {
+    await getLink();
+    expect(hasUnsavedWork()).toBe(true);
+    close();
+    expect(question()).toBeTruthy();
+    expect(hasUnsavedWork()).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Go back to the link' }));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Copy the link' })));
+    const whatsapp = screen.getByRole('link', { name: 'Send on WhatsApp' });
+    whatsapp.addEventListener('click', (e) => e.preventDefault());
+    fireEvent.click(whatsapp);
+    expect(hasUnsavedWork()).toBe(true);
+    // No question of the browser's own when WhatsApp takes the page's place.
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(true);
+    close();
+    expect(hasUnsavedWork()).toBe(false);
+  });
+
+  it('says why no link was made on the card of the person', async () => {
+    api.reissue.mockRejectedValue(new UsersError(NETWORK_WORDS, 0, 'network'));
+    shell(<UsersScreen />);
+    const card = (await screen.findByText('Test Seller 02')).closest('li') as HTMLElement;
+    fireEvent.click(within(card).getByRole('button', { name: 'Get a new link' }));
+    expect((await within(card).findByRole('alert')).textContent).toBe(NETWORK_WORDS);
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('is not made twice by two taps that land before the page has redrawn', async () => {
