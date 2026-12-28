@@ -136,7 +136,7 @@ class ExpenseService {
             UUID receipt,
             /* Issue #1134: where the money came from, its balance checked under its lock. */
             CashPostings.PaidFrom paidFrom,
-            /* The request's one reading of the clock (issue #1637). */
+            /* The reading of the clock its day was judged by (issue #1637). */
             Instant now) {
 
         /** The same expense with another explanation (issue #838: the edit's link is added after the check). */
@@ -445,7 +445,9 @@ class ExpenseService {
                 support.currency(),
                 explanation,
                 c.receipt(),
-                c.now(),
+                // Read under the day's lock, not the request's reading (issue #1637): it says in which order savings
+                // and expenses of one day were saved (ADR-080 decision 3).
+                support.now(),
                 by,
                 entry,
                 c.paidFrom().value());
@@ -546,7 +548,7 @@ class ExpenseService {
                 PATH + "/" + id + "/void",
                 r,
                 Expense.class,
-                () -> voidNow(id, support.reason(r), support.now()));
+                () -> voidNow(id, support.reason(r)).expense());
     }
 
     /** The reason an edited expense is voided with (issue #830). */
@@ -561,8 +563,8 @@ class ExpenseService {
     @Transactional
     Outcome<Expense> replace(String key, UUID id, ExpenseRequest r) {
         return idempotency.once(key, "POST", PATH + "/" + id + "/replace", r, Expense.class, () -> {
-            Instant now = support.now();
-            Expense old = voidNow(id, EDIT_REASON, now);
+            Voided voided = voidNow(id, EDIT_REASON);
+            Expense old = voided.expense();
             ExpenseRequest edited = new ExpenseRequest(
                     old.branchId(),
                     r.businessDate(),
@@ -581,7 +583,7 @@ class ExpenseService {
                     r.paidFrom() != null ? r.paidFrom() : old.paidFrom());
             UUID branch = branchContext.resolve(CashbookSupport.EXPENSE_RECORD, old.branchId());
             // ADR-120: the edited expense is a new entry; an earlier day is the owner's, with a reason, audited.
-            Checked typed = check(branch, edited, false, id, CashPostings.PaidFrom.of(old.paidFrom()), now);
+            Checked typed = check(branch, edited, false, id, CashPostings.PaidFrom.of(old.paidFrom()), voided.at());
             Checked c = typed.withExplanation(linked(typed.explanation(), old.itemName(), old.businessDate()));
             if (approvals.rule(ExpenseAction.TYPE).asks(edited.amountMinor())) {
                 throw ApiException.rule(
@@ -620,7 +622,10 @@ class ExpenseService {
         return kept.isEmpty() ? link : kept + " " + link;
     }
 
-    private Expense voidNow(UUID id, String reason, Instant at) {
+    /** An expense voided, and the moment, read under the day's lock; an edit judges its day by it too (issue #1637). */
+    private record Voided(Expense expense, Instant at) {}
+
+    private Voided voidNow(UUID id, String reason) {
         Principal principal = CurrentPrincipal.require();
         ExpenseRow row = repo.expense(id, true)
                 .filter(x -> principal.may(CashbookSupport.VOID, x.branchId()))
@@ -633,6 +638,7 @@ class ExpenseService {
         }
         // The same branch-day lock as the savings create and the expense create (ADR-080 decision 3).
         repo.lockBranchDay(row.branchId(), row.businessDate());
+        Instant at = support.now();
         LocalDate reversedOn = support.reverseVoid(
                 row.journalEntryId(),
                 row.branchId(),
@@ -649,7 +655,7 @@ class ExpenseService {
                 row.branchId(),
                 Map.of("business_date", row.businessDate().toString()),
                 CashbookSupport.voidAudit(reason, reversedOn)));
-        return viewWithPhoto(repo.expense(id, false).orElseThrow());
+        return new Voided(viewWithPhoto(repo.expense(id, false).orElseThrow()), at);
     }
 
     /** One expense as the list shows it, with a photo added later (review of #846), so no answer reads differently. */

@@ -466,7 +466,9 @@ class SavingsService {
                     overwritten,
                     reason,
                     sold,
-                    now,
+                    // Read under the day's lock, not the request's reading (issue #1637): it says in which
+                    // order savings and expenses of one day were saved (ADR-080 decision 3).
+                    support.now(),
                     by,
                     entry,
                     d.rate(),

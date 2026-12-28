@@ -211,7 +211,9 @@ A single clock abstraction in `core.kernel` supplies "now" and "business date fo
 T". Tests fix it. No module reads the system clock directly; `ClockArchitectureTest`
 enforces it. Business date is computed in the tenant's timezone. A save reads "now" once and
 passes it or its day on to every rule it asks (issue #1637): read twice, midnight can fall between and
-the rules disagree about what today is. New code follows this. It holds for the retail entries that can
+the rules disagree about what today is. Only the day comes from that reading: where the time kept on a
+row says which of two saves came first (savings and expenses of one day, ADR-080), it is read again
+under their lock. New code follows this. It holds for the retail entries that can
 be backdated or kept offline: purchases, bankings, withdrawals, savings, expenses, advances and
 repayments, payments of a sale or an account, stock moves, usage and damage, Quick add, stock counts and
 the stock of Import items, with their offline day and its audit entry. One day is still read apart: the
