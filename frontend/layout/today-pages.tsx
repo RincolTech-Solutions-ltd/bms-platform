@@ -16,6 +16,7 @@ import { CloseDayScreen } from '../src/areas/staff/retail/close-day';
 import { StaffBar } from '../src/areas/staff/route';
 import { StaffTabBar } from '../src/areas/staff/tabs';
 import { TourProvider } from '../src/tour/host';
+import { noteFirstVisit } from '../src/whats-new/seen';
 import '../src/app/theme.css';
 import '../src/app/ui/index.css';
 import { layoutRouter } from './router';
@@ -39,6 +40,8 @@ const me = {
   branches: (base.branches ?? []).map((b, i) => (i === 0 ? { ...b, name: 'Another test shop with a rather long name on the main road', logo_url: null } : b)),
   tours: { 'tours-off': { status: 'dismissed', version: 1 } },
 } as unknown as Me;
+// The line about what is new has a page of its own (whats-new.html); here it would come and go with the days.
+noteFirstVisit({ ...me, tours: {} });
 const shop = me.branches?.[0]?.id ?? '';
 const today = businessToday();
 const back = (n: number) => daysBefore(today, n);

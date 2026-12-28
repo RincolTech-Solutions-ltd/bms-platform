@@ -214,7 +214,8 @@
 }
 
 /* The cover of the page that loads (index.html, #1622). It has all its words from the start; public/theme-init.js says on :root which of
-   them are true now: `opening` it is a new version, `whole` all of it is on the phone, `slow`, `offline`, `failed`. */
+   them are true now: `opening` it is a new version, `whole` all of it is on the phone, `slow`, `offline`, `failed`, and
+   `again` the button beside `offline`. */
 #update-cover [data-when] {
   display: none;
 }
@@ -222,7 +223,8 @@
 :root[data-update-now~='opening'] #update-cover [data-when='opening'],
 :root[data-update-now~='slow'] #update-cover [data-when='slow'],
 :root[data-update-now~='offline'] #update-cover [data-when='offline'],
-:root[data-update-now~='failed'] #update-cover [data-when='failed'] {
+:root[data-update-now~='failed'] #update-cover [data-when='failed'],
+:root[data-update-now~='again'] #update-cover button {
   display: block;
 }
 
@@ -243,7 +245,7 @@
   display: none;
 }
 
-:root[data-update-now~='failed'] #update-cover .update-more {
+:root:is([data-update-now~='failed'], [data-update-now~='again']) #update-cover .update-more {
   height: auto;
   margin-top: 0;
 }

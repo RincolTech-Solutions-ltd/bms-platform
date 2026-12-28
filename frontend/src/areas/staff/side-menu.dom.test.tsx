@@ -338,7 +338,7 @@ describe('the menu follows the permissions', () => {
     widthIs(1280);
     show(me);
     const wide = labels(sidebar());
-    expect(wide).toEqual(list.filter((l) => l !== 'Notifications' && l !== 'Feedback' && l !== HELP_ROW));
+    expect(wide).toEqual(list.filter((l) => l !== 'Notifications' && l !== 'Feedback' && l !== 'What is new' && l !== HELP_ROW));
     cleanup();
     widthIs(360);
     show(me);

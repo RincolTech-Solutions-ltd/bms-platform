@@ -355,6 +355,10 @@ const staffFeedbackRoute = createRoute({
   staticData: { crumb: 'Feedback' },
   validateSearch: (s: Record<string, unknown>): { ask?: string } => ({ ask: typeof s.ask === 'string' ? s.ask : undefined }),
 }).lazy(() => screenFile(import('../areas/staff/feedback/page')).then((m) => m.Route));
+// What changed for this person in the last weeks (issue #1623, ADR-244).
+const staffWhatsNewRoute = createRoute({ getParentRoute: () => staffRoute, path: '/whats-new', staticData: { crumb: 'What is new' } }).lazy(() =>
+  screenFile(import('../areas/staff/whats-new')).then((m) => m.Route),
+);
 // How do I...? (issue #598, ADR-095): the help articles, grouped by job and searchable, and one article with its pictures.
 const staffHelpRoute = createRoute({ getParentRoute: () => staffRoute, path: '/help', staticData: { crumb: 'How do I...?' } }).lazy(() =>
   screenFile(import('../areas/staff/help/page')).then((m) => m.Route),
@@ -668,7 +672,7 @@ export const router = createRouter({
         memberInvestmentNewRoute,
         investmentRoute,
         investmentCertificateRoute,
-      ]), staffInsightsRoute, staffAssistantRoute, staffPaymentsRoute, staffUnallocatedRoute, staffReconciliationRoute, staffUsersRoute, staffUserInviteRoute, staffNotificationsRoute, staffFeedbackRoute, staffHelpRoute, staffHelpArticleRoute, staffReportsRoute, staffSmsRoute.addChildren([smsSettingsRoute, smsWordingRoute, smsOptOutsRoute])]),
+      ]), staffInsightsRoute, staffAssistantRoute, staffPaymentsRoute, staffUnallocatedRoute, staffReconciliationRoute, staffUsersRoute, staffUserInviteRoute, staffNotificationsRoute, staffFeedbackRoute, staffWhatsNewRoute, staffHelpRoute, staffHelpArticleRoute, staffReportsRoute, staffSmsRoute.addChildren([smsSettingsRoute, smsWordingRoute, smsOptOutsRoute])]),
     memberRoute,
     styleRoute,
     signUpRoute,

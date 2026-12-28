@@ -198,13 +198,15 @@ export async function openShop(dropOnce: (path: string) => boolean = () => false
 export async function newPhone(browser: Browser, serviceWorkers: 'allow' | 'block' = 'allow'): Promise<{ context: BrowserContext; page: Page }> {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers });
   // The geolocation prompt of a cold start on Sell is answered up front, as a returning seller's phone already has.
-  await context.addInitScript(() => {
+  // Nothing is new to this person (issue #1623), whatever the app brought lately.
+  await context.addInitScript((person) => {
     try {
+      if (window.localStorage.getItem(`bms.whatsNew.${person}`) === null) window.localStorage.setItem(`bms.whatsNew.${person}`, 'first');
       window.localStorage.setItem('bms.entry-location', 'no');
     } catch {
       // A private window may refuse storage; the prompt would show once, not fail the page.
     }
-  });
+  }, me.user_id);
   const page = await context.newPage();
   page.on('console', (m) => {
     if (m.type() === 'error') console.log(`page console.error: ${m.text()}`);

@@ -1,0 +1,6 @@
+{
+  "text": "Take a payment from a customer who owes, without looking for the sale first.",
+  "to": "/staff/retail/credit-sales",
+  "module": "retail",
+  "needs": ["retail.sale.create"]
+}

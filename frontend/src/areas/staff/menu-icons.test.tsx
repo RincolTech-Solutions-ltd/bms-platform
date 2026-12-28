@@ -82,7 +82,7 @@ const AREA_LABELS = [
   'Loans', 'Members', 'Savings', 'Investments', 'Check mobile money', 'Insights', 'Reports',
   'Retail', 'Controls', 'Staff', 'Receive payments', 'Unallocated payments', 'Payment reconciliation', 'Text messages', 'AI assistant', 'Business set-up',
   'Download all my data',
-  'Notifications', 'Feedback',
+  'Notifications', 'Feedback', 'What is new',
 ];
 
 describe('menu icons (issue #483)', () => {

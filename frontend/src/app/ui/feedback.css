@@ -74,6 +74,46 @@
   inset-inline-start: var(--space-4);
 }
 
+/* What is new (issue #1623): one quiet line on Home, the look of a note, its Close at the end. The words wrap beside Close, and the way to
+   the list is under them on a phone and on their line where there is room. */
+.whats-new-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  align-items: center;
+  position: relative;
+  margin: 0 0 var(--space-4);
+  padding: var(--space-3) var(--tap) var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-container);
+  background: var(--color-neutral-tint);
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.whats-new-line p {
+  margin: 0;
+}
+
+.whats-new-line > .whats-new-close {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  width: var(--tap);
+  height: var(--tap);
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+
+@media (min-width: 720px) {
+  .whats-new-line > .whats-new-close {
+    inset-block-start: calc(50% - var(--tap) / 2);
+  }
+}
+
 /* On a phone a note reads top to bottom (issues #1129 and #1407): its words, bold and links in one flow, and each paragraph, list
    or button under the one before. The flex row above laid them side by side in thin columns. A note with an icon of its own
    (.entry-warning) keeps that icon beside its one column. */

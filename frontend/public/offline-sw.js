@@ -161,8 +161,8 @@ async function bmsPut(cache, path, response, room) {
 
 /**
  * Saves every file `cache` misses and returns how many could not be saved: a copy from another build's cache, else from the packs, else
- * by itself, tried twice, `most` at a time. A phone with no room left stops asking for more, since what comes could not be kept. `room` as in
- * bmsPut.
+ * by itself, tried twice, `most` at a time (0: only the copies). A phone with no room left stops asking for more, since what comes could not be
+ * kept. `room` as in bmsPut.
  */
 async function bmsSaveInto(cache, files, packs, room, most = BMS_SAVE_PARALLEL) {
   const held = await bmsHeld(cache);
@@ -482,9 +482,11 @@ function bmsSaveForOffline(pageFromNetwork = false) {
     const keep = new Set([BMS_BUILD, ...builds.slice(builds.indexOf(BMS_BUILD) + 1)]);
     const previous = ready && ready.build !== BMS_BUILD ? ready.build : ready && ready.previous;
     if (previous) keep.add(previous);
-    for (const name of names) {
-      if (name.startsWith(BMS_ASSETS) && !keep.has(name.slice(BMS_ASSETS.length))) await caches.delete(name);
-    }
+    const going = names.filter((name) => name.startsWith(BMS_ASSETS) && !keep.has(name.slice(BMS_ASSETS.length)));
+    // What a cache about to go holds of the fonts and help pictures is copied first, which costs no data (issue #1623): the build between may
+    // have been closed before it had them, and they would be fetched again, and missing offline until then. 0: nothing is fetched here.
+    if (going.length > 0) await bmsSaveInto(cache, BMS_OPTIONAL, [], undefined, 0);
+    for (const name of going) await caches.delete(name);
     // A full phone refused the note at first; the tidying above may have made room for it.
     if (!noted && !(await noteActive())) return false;
     if (missing > 0) return false;

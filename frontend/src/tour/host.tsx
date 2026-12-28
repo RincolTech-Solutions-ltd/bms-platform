@@ -363,6 +363,7 @@ export function useHelpSheet(feedback: boolean, own?: HelpWays): { open: () => v
             {pageTour && <button type="button" className={row} onClick={() => pick(pageTour)}>{icons.info}Show me this page</button>}
             {mainTour && <button type="button" className={row} onClick={() => pick(mainTour)}>{icons.arrow}Take the tour</button>}
             {feedback && <Link to="/staff/feedback" className={`btn ${row}`}>{icons.chat}Send feedback</Link>}
+            {feedback && <Link to="/staff/whats-new" className={`btn ${row}`}>{icons.news}What is new</Link>}
           </div>
           <div className="form-actions">
             <button type="button" className="btn-ghost" onClick={() => dialog.current?.close()}>Close</button>
