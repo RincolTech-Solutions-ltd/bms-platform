@@ -2056,7 +2056,7 @@ class SalesService {
                 s.branchId(),
                 Map.of("paid_minor", s.paidMinor()),
                 after));
-        entryDates.auditOffline(r.offline(), paidOn, "retail.sale_payment", id, s.branchId());
+        entryDates.auditOffline(r.offline(), paidOn, today, "retail.sale_payment", id, s.branchId());
         return new PaymentResult(payment, s.paidMinor() + r.amountMinor(), balance - r.amountMinor());
     }
 

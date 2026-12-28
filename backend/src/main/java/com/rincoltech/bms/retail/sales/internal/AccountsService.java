@@ -524,7 +524,7 @@ class AccountsService {
         after.put("allocation", manual ? "manual" : "oldest_first");
         after.put("sales", done.size());
         audit.record(AuditLog.Entry.created("retail.customer.account_payment_recorded", RECEIPT, id, branch, after));
-        entryDates.auditOffline(r.offline(), paidOn, RECEIPT, id, branch);
+        entryDates.auditOffline(r.offline(), paidOn, today, RECEIPT, id, branch);
         return new AccountPayment(
                 id,
                 receiptNo,

@@ -48,6 +48,6 @@ public interface ImportedStock {
     /** The purchase recorded and what it cost. */
     record Paid(String purchaseNo, long totalMinor) {}
 
-    /** The branch the stock goes to and the day it is dated. */
-    record Opening(UUID branchId, LocalDate day) {}
+    /** The branch the stock goes to, the day it is dated, and today as read once by {@link #check} (issue #1637). */
+    record Opening(UUID branchId, LocalDate day, LocalDate today) {}
 }

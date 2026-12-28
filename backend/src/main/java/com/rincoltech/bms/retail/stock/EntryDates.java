@@ -2,10 +2,8 @@ package com.rincoltech.bms.retail.stock;
 
 import com.rincoltech.bms.core.audit.AuditLog;
 import com.rincoltech.bms.core.tenancy.ChangeReasons;
-import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.ApiException.FieldProblem;
-import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
 import com.rincoltech.bms.kernel.Principal;
 import java.time.LocalDate;
@@ -23,8 +21,9 @@ import org.springframework.stereotype.Component;
  * sent. A date before today is taken only from a holder of {@link #BACKDATE} at every branch the entry touches (403
  * {@code date_not_today} otherwise), with a reason of {@link #MIN_REASON} to {@link #MAX_REASON} characters (422 on
  * {@code date_reason}), and is audited as {@code retail.entry.backdated}. A future date stays each service's own 422, so
- * this class never reads it. The caller read today once, at the start of the request, and passes it on (issue #1637): read
- * again here, an entry the app dated just before midnight would be one of yesterday. Offline sales are not entries of this kind: they carry the time they were made (ADR-067).
+ * this class never reads it. This class has no clock: the caller read today once and passes it on (issue #1637). Read again
+ * here, an entry the app dated just before midnight would be one of yesterday. Offline sales are not entries of this kind:
+ * they carry the time they were made (ADR-067).
  */
 @Component
 public class EntryDates {
@@ -39,20 +38,12 @@ public class EntryDates {
     /** An entry dated before today by a holder of {@link #BACKDATE}, with the reason they gave. */
     public record Backdate(LocalDate date, LocalDate today, String reason) {}
 
-    private final CurrentTenant tenant;
-    private final BusinessClock clock;
     private final AuditLog audit;
     private final ChangeReasons reasons;
 
-    EntryDates(CurrentTenant tenant, BusinessClock clock, AuditLog audit, ChangeReasons reasons) {
+    EntryDates(AuditLog audit, ChangeReasons reasons) {
         this.reasons = reasons;
-        this.tenant = tenant;
-        this.clock = clock;
         this.audit = audit;
-    }
-
-    public LocalDate today() {
-        return clock.today(tenant.profile().timezone());
     }
 
     /**
@@ -105,11 +96,6 @@ public class EntryDates {
      * transaction that wrote it: {@code retail.entry.recorded_offline} with the day, the time the phone said it was made and
      * when it was last online, so an owner can tell a phone-dated entry from one dated by the server. Nothing when not offline.
      */
-    public void auditOffline(OfflineEntry offline, LocalDate day, String entityType, UUID entityId, UUID branchId) {
-        auditOffline(offline, day, today(), entityType, entityId, branchId);
-    }
-
-    /** As above, by a caller that read today at the start of its request. */
     public void auditOffline(
             OfflineEntry offline, LocalDate day, LocalDate today, String entityType, UUID entityId, UUID branchId) {
         if (offline == null) {

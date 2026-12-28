@@ -209,9 +209,14 @@ The core iterates registries; it never names a vertical.
 
 A single clock abstraction in `core.kernel` supplies "now" and "business date for tenant
 T". Tests fix it. No module reads the system clock directly; `ClockArchitectureTest`
-enforces it. Business date is computed in the tenant's timezone. A save reads "now" once, at its
-start, and passes it or its day on to every rule it asks (issue #1637): read twice, midnight can fall
-between and the rules disagree about what today is.
+enforces it. Business date is computed in the tenant's timezone. A save reads "now" once and
+passes it or its day on to every rule it asks (issue #1637): read twice, midnight can fall between and
+the rules disagree about what today is. New code follows this. It holds for the retail entries that can
+be backdated or kept offline: purchases, bankings, withdrawals, savings, expenses, advances and
+repayments, payments of a sale or an account, stock moves, usage and damage, Quick add, stock counts and
+the stock of Import items, with their offline day and its audit entry. One day is still read apart: the
+first day of a wholesale price saved with a delivery or a Quick add, which nothing compares with the
+day of the stock.
 
 ### 5.4.6 Physical layout (ADR-010)
 

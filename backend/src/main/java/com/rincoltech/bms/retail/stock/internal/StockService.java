@@ -41,6 +41,7 @@ import com.rincoltech.bms.retail.stock.internal.StockApi.StocktakeLineRequest;
 import com.rincoltech.bms.retail.stock.internal.StockApi.StocktakeRequest;
 import com.rincoltech.bms.retail.stock.internal.StockRepository.ProductTotal;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -455,14 +456,16 @@ class StockService {
      * with or without {@code commit}: it keeps the counts and the app's number at the time, and stock does not change.
      */
     private Stocktake createAndCommit(StocktakeRequest r) {
-        Stocktake s = record(r);
+        // One reading of the clock for the count and its commit (issue #1637).
+        Instant now = clock.now();
+        Stocktake s = record(r, now);
         if (!r.commitNow() || s.status().equals(WAITING)) {
             return s;
         }
-        return commit(s.id(), r.acknowledged() == null ? List.of() : r.acknowledged(), List.of(), r.offline());
+        return commit(s.id(), r.acknowledged() == null ? List.of() : r.acknowledged(), List.of(), r.offline(), now);
     }
 
-    private Stocktake record(StocktakeRequest r) {
+    private Stocktake record(StocktakeRequest r, Instant now) {
         UUID branch = branches.resolveStocking(COUNT, r.branchId());
         String status = CurrentPrincipal.require().may(COMMIT, branch) ? "draft" : WAITING;
         Set<UUID> seen = new HashSet<>();
@@ -486,7 +489,7 @@ class StockService {
         UUID by = CurrentPrincipal.require().userId();
         // A line's own window is judged even without the count's offline block (review of #1059, round 6).
         if (r.offline() != null || r.lines().stream().anyMatch(l -> l.since() != null)) {
-            refuseIfMovedSince(branch, r, by);
+            refuseIfMovedSince(branch, r, by, now);
         }
         // Re-review of #1071 (ADR-158): each app's number is read under its balance lock, taken in product order as the
         // commit
@@ -520,8 +523,7 @@ class StockService {
      * committing it would undo what was recorded. It is refused in plain words, naming the items, and
      * nothing is kept, so its maker checks those items and saves the count again.
      */
-    private void refuseIfMovedSince(UUID branch, StocktakeRequest r, UUID by) {
-        java.time.Instant now = clock.now();
+    private void refuseIfMovedSince(UUID branch, StocktakeRequest r, UUID by, Instant now) {
         // Review of #1059, round 5: each line is judged from when it was counted. A line carried over from a refused
         // count by
         // Fix keeps that count's times, so a movement since then, the counter's own online sale or one from another
@@ -695,7 +697,7 @@ class StockService {
      */
     @Transactional
     Stocktake commit(UUID id, List<UUID> acknowledged) {
-        return commit(id, acknowledged, List.of(), null);
+        return commit(id, acknowledged, List.of(), null, clock.now());
     }
 
     /**
@@ -705,11 +707,12 @@ class StockService {
      */
     @Transactional
     Stocktake commit(UUID id, List<UUID> acknowledged, List<UUID> kept) {
-        return commit(id, acknowledged, kept, null);
+        return commit(id, acknowledged, kept, null, clock.now());
     }
 
     /** As {@link #commit(UUID, List, List)}; a count kept on the phone (issue #1055, ADR-154) is dated the day it was made. */
-    private Stocktake commit(UUID id, List<UUID> acknowledged, List<UUID> keptAtApp, OfflineEntry offline) {
+    private Stocktake commit(
+            UUID id, List<UUID> acknowledged, List<UUID> keptAtApp, OfflineEntry offline, Instant now) {
         Principal principal = CurrentPrincipal.require();
         Stocktake s = repo.stocktake(id, true)
                 .filter(x -> principal.may(COMMIT, x.branchId()))
@@ -821,16 +824,11 @@ class StockService {
         }
         // A count kept on the phone moves stock and money on the day it was made, never on the day it arrived
         // (ADR-154).
-        LocalDate today = OfflineEntry.day(
-                offline,
-                clock.today(tenant.profile().timezone()),
-                clock.now(),
-                tenant.profile().timezone(),
-                List.of(s.branchId()));
-        ledger.record(today, movements);
+        LocalDate day = OfflineEntry.madeOn(offline, now, tenant.profile().timezone(), List.of(s.branchId()));
+        ledger.record(day, movements);
         Optional<PostedEntry> entry = books.post(new Posting(
                 s.branchId(),
-                today,
+                day,
                 "Stock-take " + id.toString().substring(0, 8),
                 "Stock-take variance at cost",
                 STOCKTAKE,
@@ -851,7 +849,8 @@ class StockService {
                 s.lines().stream().filter(l -> kept.contains(l.productId())).count());
         audit.record(new AuditLog.Entry(
                 "retail.stocktake.committed", STOCKTAKE, id, s.branchId(), Map.of("status", s.status()), after));
-        entryDates.auditOffline(offline, today, STOCKTAKE, id, s.branchId());
+        entryDates.auditOffline(
+                offline, day, LocalDate.ofInstant(now, tenant.profile().timezone()), STOCKTAKE, id, s.branchId());
         return visible(repo.stocktake(id, false).orElseThrow());
     }
 

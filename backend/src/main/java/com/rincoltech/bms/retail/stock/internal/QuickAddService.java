@@ -27,6 +27,7 @@ import com.rincoltech.bms.retail.stock.internal.StockApi.QuickAddRequest;
 import com.rincoltech.bms.retail.stock.internal.StockApi.ShopAdded;
 import com.rincoltech.bms.retail.stock.internal.StockApi.ShopShare;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -105,6 +106,9 @@ class QuickAddService {
     }
 
     private QuickAdd addNow(QuickAddRequest r) {
+        // One reading of the clock for every rule of this request (issue #1637).
+        Instant now = clock.now();
+        LocalDate today = LocalDate.ofInstant(now, tenant.profile().timezone());
         List<FieldProblem> problems = new ArrayList<>();
         // Issue #1161 (ADR-174): the item split across shops, sent as shops instead of qty and branch_id.
         boolean split = r.shops() != null;
@@ -246,7 +250,7 @@ class QuickAddService {
                 ? null
                 : new QuickAddPurchase.Level(r.paidLevelUnitId(), r.paidLevelCostMinor());
         if (split) {
-            return withWholesale(splitNow(r, product, shares, level, categoryMade, unitMade), prices, r);
+            return withWholesale(splitNow(r, product, shares, level, categoryMade, unitMade, today), prices, r, now);
         }
         UUID id = UUID.randomUUID();
         UUID movementId = null;
@@ -270,17 +274,15 @@ class QuickAddService {
             // Kept on the phone offline (issue #1055, ADR-153): dated the day it was made, never the day it arrived, so
             // the
             // sales made after it that day never leave the item short; worked out once (review of #1059).
-            LocalDate day = r.offline() == null
-                    ? clock.today(tenant.profile().timezone())
-                    : OfflineEntry.madeOn(
-                            r.offline(), clock.now(), tenant.profile().timezone(), List.of(branch));
+            LocalDate day =
+                    OfflineEntry.madeOn(r.offline(), now, tenant.profile().timezone(), List.of(branch));
             if (r.qty().signum() > 0) {
                 movementId = addStock(id, branch, product, r.qty(), day, NOTE);
             }
             // Review of #1058 and #1059: the day the phone kept it is audited, as every entry kept offline (ADR-154),
             // stock
             // or none.
-            entryDates.auditOffline(r.offline(), day, "retail.quick_add", id, branch);
+            entryDates.auditOffline(r.offline(), day, today, "retail.quick_add", id, branch);
         }
         QuickAdd added = new QuickAdd(
                 product.id(),
@@ -301,18 +303,18 @@ class QuickAddService {
                 bought == null ? null : bought.totalMinor(),
                 null,
                 null);
-        return withWholesale(added, prices, r);
+        return withWholesale(added, prices, r, now);
     }
 
     /** Issue #1613 (ADR-243): the wholesale prices typed, saved once the item, its packages and its cost are in. */
-    private QuickAdd withWholesale(QuickAdd added, WholesalePrices.Target prices, QuickAddRequest r) {
+    private QuickAdd withWholesale(QuickAdd added, WholesalePrices.Target prices, QuickAddRequest r, Instant now) {
         return prices == null
                 ? added
                 : added.withWholesale(wholesale.save(
                         prices,
                         List.of(new WholesalePrices.ItemPrices(
                                 "wholesale_prices", added.productId(), r.wholesalePrices())),
-                        r.offline() == null ? null : r.offline().madeAt(clock.now())));
+                        r.offline() == null ? null : r.offline().madeAt(now)));
     }
 
     /**
@@ -326,7 +328,8 @@ class QuickAddService {
             List<ShopShare> shares,
             QuickAddPurchase.Level level,
             boolean categoryMade,
-            boolean unitMade) {
+            boolean unitMade,
+            LocalDate today) {
         List<ShopShare> ordered = shares.stream()
                 .sorted(java.util.Comparator.comparing(ShopShare::branchId))
                 .toList();
@@ -343,7 +346,6 @@ class QuickAddService {
                     r.supplierId(),
                     level);
         }
-        LocalDate today = clock.today(tenant.profile().timezone());
         List<ShopAdded> added = new ArrayList<>();
         for (ShopShare share : ordered) {
             UUID id = UUID.randomUUID();
