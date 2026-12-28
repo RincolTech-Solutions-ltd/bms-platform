@@ -209,7 +209,10 @@ describe('the invite form', () => {
     shell(<InviteScreen />);
     await fillInvite({ role: 'retail_sales', branches: true });
     const tick = () => screen.queryByRole('checkbox', { name: /Can see buying prices/ });
-    expect(document.getElementById(tick()?.getAttribute('aria-describedby') ?? '')?.textContent).toMatch(/can work it out from the two prices/);
+    // Beside the tick, before anything is sent: the last price paid is not kept per shop, and the profit can be worked out.
+    const beside = document.getElementById(tick()?.getAttribute('aria-describedby') ?? '')?.textContent;
+    expect(beside).toContain('The last price paid for an item is one for the whole business, not only for these shops.');
+    expect(beside).toContain('No profit is shown, but a person can work it out for an item or for your stock.');
     pick(screen, 'What will this person do?', /^Storekeeper/);
     expect(tick()).toBeNull();
     pick(screen, 'What will this person do?', ROLE_NAME.retail_sales);
@@ -665,6 +668,18 @@ describe('the buying prices in the role editor (issue #1652)', () => {
     };
     expect(await offered('Test Seller 02')).toContain('Can see buying prices');
     expect(await offered('Test Keeper 07')).not.toContain('Can see buying prices');
+  });
+
+  it('say beside the shops, before they are saved, that the last price paid is one for the whole business', async () => {
+    shell(<UsersScreen />);
+    const card = (await screen.findByText('Test Seller 02')).closest('li') as HTMLElement;
+    fireEvent.click(within(card).getByRole('button', { name: 'Change roles' }));
+    fireEvent.click(within(card).getByRole('button', { name: 'Add another role' }));
+    const before = within(card).queryByText(/one for the whole business, not only for these shops/);
+    expect(before).toBeNull();
+    pick(within(card), 'Role 2', /^Can see buying prices/);
+    expect(within(card).getByText('Tick the shops and stores. The last price paid for an item is one for the whole business, not only for these shops.')).toBeTruthy();
+    expect(within(card).getByText(/work out the profit on an item or on your stock/)).toBeTruthy();
   });
 });
 

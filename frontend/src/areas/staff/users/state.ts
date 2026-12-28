@@ -34,7 +34,7 @@ const ROLE_WORDS: Record<string, { title: string; about: string }> = {
   retail_storekeeper: { title: 'Storekeeper', about: 'Moves stock between the stores and shops, receives it, counts it and reports damage. Sees no prices and no money, and does not sell.' },
   retail_purchasing: { title: 'Purchasing', about: 'Buys stock and records purchases, from orders to supplier payments, at their shops and stores, and sees the buying prices of what they buy. Give it on top of another role.' },
   retail_till: { title: 'Can close the till and do the banking', about: 'Sees the cash book of their shops: the day\'s takings, the savings and the banking. Give it on top of another role.' },
-  retail_costs: { title: 'Can see buying prices', about: 'Sees the buying prices of the items and what the stock cost at their shops, and changes nothing. The last price paid for an item is one for the whole business. No profit figures or reports, but with the selling price a person can work out the profit on an item. Give it on top of Sales person or Supervisor.' },
+  retail_costs: { title: 'Can see buying prices', about: 'Sees the buying prices of the items and what the stock cost at their shops, and changes nothing. The last price paid for an item is one for the whole business. No profit figures or reports, but with the selling price a person can work out the profit on an item or on your stock. Give it on top of Sales person or Supervisor.' },
   retail_supervisor: { title: 'Supervisor', about: 'Sees every seller\'s sales and totals, the dashboard and the sales analysis at their shops. No profit, costs, staff or Controls.' },
 };
 
@@ -44,8 +44,11 @@ export const TILL = 'retail_till';
 /** The role that shows buying prices without profit (issue #1652, ADR-247): given on top of another role, as a tick box on the invitation. */
 export const COSTS = 'retail_costs';
 
-/** Said under the tick, before it is given: what it shows, what it hides, and what a person can still work out. */
-export const COSTS_HINT = 'No profit is shown, but a person can work it out from the two prices of an item.';
+/** Said under the tick before the invitation goes: what is not kept per shop (also beside the shops under Change roles), and what a person can still work out. */
+export const COSTS_HINTS: readonly string[] = [
+  'The last price paid for an item is one for the whole business, not only for these shops.',
+  'No profit is shown, but a person can work it out for an item or for your stock.',
+];
 
 /**
  * The roles the buying prices can be added to: the ones that see selling prices. A storekeeper sees no prices at all (ADR-055), and

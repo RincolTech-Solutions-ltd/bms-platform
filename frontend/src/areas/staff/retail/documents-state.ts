@@ -76,7 +76,7 @@ export function quotationProblem(draft: QuotationDraft, today: string, pricing?:
   if (draft.lines.length === 0) return 'Add at least one item.';
   if (draft.lines.some((l) => lineFigures(l) === null)) return 'Check the quantity and price on each item.';
   // A pack that does not convert exactly is the only line hint a quotation shares with a sale.
-  if (draft.lines.some((l) => (lineHint(l) ?? '').includes('does not convert exactly'))) return 'Fix the items marked above.';
+  if (draft.lines.some((l) => (lineHint(l, false) ?? '').includes('does not convert exactly'))) return 'Fix the items marked above.';
   if (pricing) {
     if (pricing.checking) return 'Checking the prices.';
     if (!pricing.resolved) return 'The prices could not be checked. Try again.';

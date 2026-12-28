@@ -11,8 +11,9 @@ import { ALL_BRANCHES } from '../../../auth/branch';
 import { StaffContext } from '../context';
 import { ItemPageView, movementsKey } from './item-page';
 import { writeView } from './list-chain-state';
-import { canSeeCost, canSeeProfit, canUse } from './permissions';
+import { canSeeCost, canSeeProfit, canUse, forForm } from './permissions';
 import { ValuationTable } from './profit';
+import { blindLineFor, orderLineFor } from './purchasing-state';
 import { AllBranchesTable, StockPage, StockTable } from './stock';
 import { WorthLines } from './stock-worth';
 
@@ -66,6 +67,16 @@ describe('who sees buying prices', () => {
     expect(canUse(sales, 'valuation')).toBe(false);
     expect(canUse(withCosts, 'valuation')).toBe(true);
     for (const screenName of ['profit', 'margins', 'evaluation', 'pricesToCheck', 'quickAdd', 'importer', 'products', 'restock', 'eveningReport', 'cashWhy'] as const) expect(canUse(withCosts, screenName), screenName).toBe(false);
+  });
+});
+
+describe('the forms that buy stock (ADR-247 decision 7)', () => {
+  it('fill in what they do without the right, and keep the last price paid for a reader of profit', () => {
+    const plain = { id: 'p1', code: 'TE-1', description: 'Test extension cable', unit: 'piece', sell_minor: 8000 };
+    const sent = { ...plain, cost_minor: 6000 };
+    expect(orderLineFor(forForm(sent, withCosts), false)).toEqual(orderLineFor(plain, false));
+    expect(blindLineFor(forForm(sent, withCosts), false, 'k')).toEqual(blindLineFor(plain, false, 'k'));
+    expect(orderLineFor(forForm(sent, admin), false).cost).toBe('6000');
   });
 });
 

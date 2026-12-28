@@ -323,6 +323,13 @@ export function canSeeCost(me: Pick<Me, 'permissions'>): boolean {
   return canSeeProfit(me) || (holds(me, COST) && SELLING_PRICES.some((p) => holds(me, p)));
 }
 
+/**
+ * An item as a form that buys stock takes it: without the last price paid for a person who may see buying prices and no profit (issue
+ * #1652, ADR-247), so the form fills in and says exactly what it does without that right, which is for reading only.
+ */
+export const forForm = <T extends { cost_minor?: number }>(item: T, me: Pick<Me, 'permissions'>): T =>
+  (item.cost_minor === undefined || canSeeProfit(me) ? item : { ...item, cost_minor: undefined });
+
 /** The person may record a sale with no network (ADR-067): the one check of the offline banner and the Home line (issue #763). */
 export function recordsSalesOffline(me: Pick<Me, 'permissions' | 'module_capabilities' | 'modules'>): boolean {
   return sellsOffline(me) && canUse(me, 'sale');
@@ -642,7 +649,7 @@ export function homeGroupOf(screen: RetailScreen): RetailHomeGroupId | undefined
 }
 
 /** Issue #1161 (ADR-174): every item is added with its buying price, so only someone who sees buying prices adds items. */
-export const ADD_NEEDS_COST = 'Only someone who sees buying prices can add items. Ask the owner.';
+export const ADD_NEEDS_COST = 'Only someone who sees the profit can add items. Ask the owner.';
 
 /** Issue #1161: may make new items: the catalogue permission and the buying prices, as the server checks it. */
 export function mayAddItems(me: Pick<Me, 'permissions'>): boolean {

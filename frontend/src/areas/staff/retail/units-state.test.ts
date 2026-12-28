@@ -86,21 +86,21 @@ describe('the sale form with a pack', () => {
 
   it('warns in base units: stock is counted in pieces', () => {
     const line = { ...withUnit(newLine(pen), CARTON), qty: '8' }; // 96 pieces of 100
-    expect(lineHint(line)).toBeNull();
+    expect(lineHint(line, true)).toBeNull();
     // Issue #1340: a carton line is told its limit in cartons and pieces, not in pieces alone.
-    expect(lineHint({ ...line, qty: '9' })).toBe('Only 8 cartons and 4 pieces (100 pieces) in stock at this branch.'); // 108 pieces
+    expect(lineHint({ ...line, qty: '9' }, true)).toBe('Only 8 cartons and 4 pieces (100 pieces) in stock at this branch.'); // 108 pieces
   });
 
   it('judges the price floor on the line total, not on the rounded price per piece', () => {
     const base = { ...withUnit(newLine(pen), CARTON), qty: '1' };
-    expect(lineHint({ ...base, price: '996' })).toBe('The price must be above what the item cost.'); // 996 = 12 x 83
-    expect(lineHint({ ...base, price: '997' })).toBeNull(); // 997 / 12 rounds to 83, still above cost
+    expect(lineHint({ ...base, price: '996' }, true)).toBe('The price must be above what the item cost.'); // 996 = 12 x 83
+    expect(lineHint({ ...base, price: '997' }, true)).toBeNull(); // 997 / 12 rounds to 83, still above cost
   });
 
   it('refuses a quantity that does not convert exactly', () => {
     const odd: Product = { ...pen, packs: [{ id: 'k3', product_id: 'e1', unit_id: BOX, unit: 'box', factor: '1.500', active: true, version: 1 }] };
     const line = { ...withUnit(newLine(odd), BOX), qty: '0.001', price: '10' };
-    expect(lineHint(line)).toContain('does not convert exactly');
+    expect(lineHint(line, true)).toContain('does not convert exactly');
   });
 });
 
@@ -329,9 +329,9 @@ describe('more than the branch holds (issue #1306)', () => {
   });
 
   it('on the sale form, the line over the stock says it the same way', () => {
-    expect(lineHint({ ...newLine({ ...pen, qty: '0.000' }), qty: '1' })).toBe('Out of stock at this branch.');
-    expect(lineHint({ ...newLine({ ...pen, qty: '-1.000' }), qty: '1' })).toBe('Out of stock at this branch.');
-    expect(lineHint({ ...newLine({ ...pen, qty: '1.000' }), qty: '2' })).toBe('Only 1 piece in stock at this branch.');
-    expect(lineHint({ ...newLine({ ...pen, qty: '5.000' }), qty: '6' })).toBe('Only 5 pieces in stock at this branch.');
+    expect(lineHint({ ...newLine({ ...pen, qty: '0.000' }), qty: '1' }, true)).toBe('Out of stock at this branch.');
+    expect(lineHint({ ...newLine({ ...pen, qty: '-1.000' }), qty: '1' }, true)).toBe('Out of stock at this branch.');
+    expect(lineHint({ ...newLine({ ...pen, qty: '1.000' }), qty: '2' }, true)).toBe('Only 1 piece in stock at this branch.');
+    expect(lineHint({ ...newLine({ ...pen, qty: '5.000' }), qty: '6' }, true)).toBe('Only 5 pieces in stock at this branch.');
   });
 });

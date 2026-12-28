@@ -10,7 +10,7 @@ import { useOptionalStaff, useStaff } from '../context';
 import { mayForget } from '../../../offline/keep-entry';
 import { ClearForm, UnsureEntry } from './clear-form';
 import { newIdempotencyKey, usePersistedDraft } from './idempotency';
-import { UNITS, canUse, capabilityOn } from './permissions';
+import { UNITS, canUse, capabilityOn, forForm } from './permissions';
 import {
   blankReceipt, blindLineFor, buildReceiptRequest, isReceived, NONE_ARRIVED, overOrdered, receiptProblem, receiveFactor, receiveFormFor, receiveLineFlaw, receiveTotal,
   sizeDiffers, withReceiveUnit, type ReceiveForm, type ReceiveLineForm,
@@ -310,7 +310,7 @@ export function ReceiveBlindPage() {
   const save = useSaveReceipt(key, finish, () => buildReceiptRequest(draft), setKept, `What was received from ${suppliers.find((s) => s.id === draft.supplierId)?.name ?? 'the supplier'}`);
   // A scan (issue #345): the item arrives at 1, or one more on its line in the pack the barcode is on.
   const scanAdd = (p: Product, unitId?: string) => {
-    const fresh = blindLineFor(p, unitsOn, newIdempotencyKey());
+    const fresh = blindLineFor(forForm(p, me), unitsOn, newIdempotencyKey());
     const unit = fresh.packs.some((k) => k.unit_id === unitId) ? unitId : undefined;
     // A pack this form cannot use is refused, never received as one piece.
     if (unitId && !unit) return PACK_UNUSABLE;
@@ -324,7 +324,7 @@ export function ReceiveBlindPage() {
   };
   const picker = (
     <>
-      <ProductPicker id={RECEIVE_PICKER} scanBar="receive-scan" showStock={false} onAdd={(p: Product) => setDraft((d) => ({ ...d, lines: [...d.lines, blindLineFor(p, unitsOn, newIdempotencyKey())] }))} />
+      <ProductPicker id={RECEIVE_PICKER} scanBar="receive-scan" showStock={false} onAdd={(p: Product) => setDraft((d) => ({ ...d, lines: [...d.lines, blindLineFor(forForm(p, me), unitsOn, newIdempotencyKey())] }))} />
       <ScanBar id="receive-scan" inSearch onFound={scanAdd} />
     </>
   );

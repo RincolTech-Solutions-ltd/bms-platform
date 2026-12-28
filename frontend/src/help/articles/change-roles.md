@@ -17,6 +17,6 @@ A person's role decides what they can see and do, and the ticked shops and store
 
 > To let a sales person or a supervisor see buying prices without your profit, tap **Add another role**, choose **Can see buying prices** and tick their shops. They then see the buying price of each item, its price history, and what the stock cost. They cannot change anything with it.
 
-> A person who sees both the buying and the selling price of an item can work out the profit on it. BMS hides the profit figures and reports, not that sum. The last price paid for an item, and its price history, are one for the whole business, whichever shops you tick.
+> A person who sees both the buying and the selling prices can work out the profit on an item or on your stock. BMS hides the profit figures and reports, not that sum. The last price paid for an item, and its price history, are one for the whole business, whichever shops you tick.
 
 > Only the owner of the business adds or removes an administrator, or changes another administrator's roles.

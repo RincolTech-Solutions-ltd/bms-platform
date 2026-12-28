@@ -358,6 +358,24 @@ class RetailBriefIT extends IntegrationTest {
         assertThat(count(t, "stock.slow_items")).isZero();
     }
 
+    /**
+     * Issue #1652, ADR-247: buying prices without profit change nothing in the brief, neither for a seller nor for someone who
+     * sees every sale. The second read differs only in when the caller's own summary was worked out.
+     */
+    @Test
+    void hBuyingPricesWithoutProfitChangeNothingInTheBrief() {
+        String everySale = SELLER + ",retail.sale.all_sellers,retail.order.manage";
+        for (String permissions : List.of(SELLER, everySale)) {
+            JsonNode before = brief(ON, permissions).getBody();
+            JsonNode after = brief(ON, permissions + ",retail.cost.read").getBody();
+            assertThat(keys(before)).as(permissions).isNotEmpty();
+            for (JsonNode b : List.of(before, after)) {
+                ((tools.jackson.databind.node.ObjectNode) b).remove("as_of");
+            }
+            assertThat(after).as(permissions).isEqualTo(before);
+        }
+    }
+
     long count(TestDatabase.Fixture t, String key) {
         return TenantContext.callAs(t.tenantId(), () -> briefFacts.forOwner(today())).facts().stream()
                 .filter(f -> f.key().equals(key))

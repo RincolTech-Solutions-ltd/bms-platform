@@ -2,7 +2,7 @@ import type { Me } from '../api/client';
 import type { Customer, Product, ResolvedLine, SaleRequest } from '../api/retail';
 import { filterItems } from '../app/ui/itemFilter';
 import { qtyString } from '../areas/staff/retail/maths';
-import { branchesWhere, sellingBranches } from '../areas/staff/retail/permissions';
+import { branchesWhere, canSeeCost, sellingBranches } from '../areas/staff/retail/permissions';
 import { baseQtyMilli, chosenPack } from '../areas/staff/retail/units-state';
 import { defaultPrice, lineFigures, type Draft } from '../areas/staff/retail/sale-state';
 import { hasNoPrice } from '../areas/staff/retail/price-state';
@@ -68,6 +68,16 @@ export async function refreshCatalogue(source: CatalogueSource, me: Me, scope: s
   await store.putCatalogue(scope, catalogue);
   await store.putProfile(scope, me);
   return catalogue;
+}
+
+/**
+ * The copy without the buying prices for a person who may not see them (issue #1652, ADR-247), or `copy` itself when it holds none: a copy
+ * read while they were allowed keeps nothing of it once they are not.
+ */
+export function withoutHiddenCosts(copy: Catalogue, me: Pick<Me, 'permissions'>): Catalogue {
+  if (canSeeCost(me) || !Object.values(copy.products).some((rows) => rows.some((p) => p.cost_minor !== undefined))) return copy;
+  const products = Object.fromEntries(Object.entries(copy.products).map(([branch, rows]) => [branch, rows.map(({ cost_minor: _cost, ...p }) => p)]));
+  return { ...copy, products };
 }
 
 /** The price lists for whoever keeps them on the phone (issue #1613); undefined for anyone else. A list that cannot be read whole rejects. */

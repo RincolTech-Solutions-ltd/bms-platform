@@ -1,7 +1,7 @@
 import { useId } from 'react';
 import { DataPicker } from '../../../app/ui/DataPicker';
 import type { StaffBranch } from '../../../api/users';
-import { EVERY_BRANCH, TENANT_ADMIN, branchUnavailable, needsBranches, type RoleChoice } from './state';
+import { COSTS, COSTS_HINTS, EVERY_BRANCH, TENANT_ADMIN, branchUnavailable, needsBranches, type RoleChoice } from './state';
 
 // One role and, unless it is the administrator, the branches it applies in (FR-IAM-01, ADR-017, ADR-055). The administrator works
 // in every branch, so no branch is asked for; any other role is ticked for the branches the person works in, or for every one. The
@@ -52,7 +52,7 @@ export function RolePick({ roles, branches, roleKey, branchIds, onChange, disabl
       {chosen && chosen.key !== TENANT_ADMIN && (
         <fieldset className="stack">
           <legend>Where does this person work?</legend>
-          <p className="hint">{retail ? 'Tick the shops and stores.' : 'Tick the branches.'} They see and do this only there.</p>
+          <p className="hint">{retail ? 'Tick the shops and stores.' : 'Tick the branches.'} {chosen.key === COSTS ? COSTS_HINTS[0] : 'They see and do this only there.'}</p>
           <label className="check">
             <input type="checkbox" checked={every} disabled={disabled} onChange={(e) => onChange({ roleKey, branchIds: e.target.checked ? [EVERY_BRANCH] : [] })} />
             {all}

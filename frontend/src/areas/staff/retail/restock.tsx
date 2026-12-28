@@ -15,7 +15,7 @@ import { Gate, Money, Note, Problem, ProductPicker, money, useProfitAccess, butt
 import { ScanBar } from './scan';
 import { PACK_UNUSABLE, plusOne, scanInto, touchedLine } from './barcode-state';
 import { ScreenToast, useSayDone, useItemAdded } from './toast';
-import { BACKDATE, PROFIT, TRANSFER, UNITS, canUse, capabilityOn, holdsAt } from './permissions';
+import { BACKDATE, PROFIT, TRANSFER, UNITS, canUse, capabilityOn, forForm, holdsAt } from './permissions';
 import { entryDate } from './cash-state';
 import { DateField } from './cash-ui';
 import { NextSteps } from './next-steps';
@@ -470,7 +470,7 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
   // A scan (issue #345): the item at 1 for this branch, or one more on its line in the pack the barcode is on.
   const here = branch && branches.some((b) => b.id === branch) ? branch : undefined;
   /** A new line of the item at its current prices, with the quantity at this branch. */
-  const lineOf = (p: Product, qty: string): RestockLine => ({ product: p, cost: p.cost_minor !== undefined ? String(p.cost_minor) : '', sell: p.sell_minor !== undefined ? String(p.sell_minor) : '', qtyByBranch: here ? { [here]: qty } : {} });
+  const lineOf = (item: Product, qty: string): RestockLine => { const p = forForm(item, me); return { product: p, cost: p.cost_minor !== undefined ? String(p.cost_minor) : '', sell: p.sell_minor !== undefined ? String(p.sell_minor) : '', qtyByBranch: here ? { [here]: qty } : {} }; };
   // Every add says so (issue #498): a short toast with the quantity at this branch, and the line flashes once.
   const { added, already, flashOf, show, toast } = useItemAdded();
   // The lines as of the last add, as on the sale: a scan answered after a render, or two before one, sees the latest.

@@ -327,7 +327,11 @@ describe('the price of an item', () => {
   });
 
   it('not above the cost is marked as the wrong field, so Record sale leads to it', () => {
-    render(<form><SaleLineCard line={{ ...newLine({ ...SODA, cost_minor: 1_000 } as Product) }} index={0} unitsOn onQty={noop} onPrice={noop} onUnit={noop} onRemove={noop} /></form>);
+    render(
+      <StaffContext.Provider value={{ me, branch: BRANCH }}>
+        <form><SaleLineCard line={{ ...newLine({ ...SODA, cost_minor: 1_000 } as Product) }} index={0} unitsOn onQty={noop} onPrice={noop} onUnit={noop} onRemove={noop} /></form>
+      </StaffContext.Provider>,
+    );
     expect(screen.getByRole('alert').textContent).toBe(PRICE_ABOVE_COST);
     expect(focusFirstMissing(document.querySelector('form') as HTMLFormElement)).toBe(true);
     expect(document.activeElement?.id).toBe('price-0');

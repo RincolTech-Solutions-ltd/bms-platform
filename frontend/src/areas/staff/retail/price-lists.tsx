@@ -7,9 +7,10 @@ import { LIST_PRICE_KEYS, RETAIL_CURRENCY, retail, type PriceList, type PriceLis
 import { formatMinor } from '../../../components/money';
 import { WHOLESALE } from '../../../offline/price-lists';
 import { useOnline } from '../../../offline/offline-context';
-import { useStaff } from '../context';
+import { useOptionalStaff, useStaff } from '../context';
 import { AddPanel } from './catalogue';
 import { STATUS_LABEL, afterEnding, belowCostHint, priceFlag, buildItemRequest, emptyItemForm, endDay, fromQty, itemNamed, itemProblem, lastDayWords, mayBeOneItemsList, pricedUnit, pricesIn, singleItemHint, unitChoices, usualList, withProduct, type ItemForm } from './price-list-state';
+import { canSeeProfit } from './permissions';
 import { Gate, Note, ProductPicker, Problem, changeFailureText, requireVersion } from './ui';
 import { AddHere, ItemLink } from './screen-link';
 import { defaultPrice } from './sale-state';
@@ -154,7 +155,8 @@ export function AddPriceForm({ today, initial, aside = false, busy, error, onSub
 }) {
   const [form, setForm] = useState<ItemForm>(() => (initial ? withProduct(emptyItemForm(today), initial) : emptyItemForm(today)));
   const problem = itemProblem(form, today);
-  const warn = belowCostHint(form);
+  const me = useOptionalStaff()?.me;
+  const warn = me && canSeeProfit(me) ? belowCostHint(form) : null;
   const units = form.product ? unitChoices(form.product) : [];
   const unit = pricedUnit(form);
   const box = useRef<HTMLElement>(null);

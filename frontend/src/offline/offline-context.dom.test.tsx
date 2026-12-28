@@ -193,6 +193,28 @@ describe('a shared phone', () => {
     await waitFor(() => expect(client.getQueryData(['retail', 'home', 'all'])).toBeUndefined());
   });
 
+  it('takes the buying prices out of the items copy as soon as the right to see them is gone, and reads the copy again (issue #1652)', async () => {
+    const store = memoryStore();
+    const plain: Me = { ...mockMe('sales'), user_id: 'u1' };
+    const ticked: Me = { ...plain, permissions: [...(plain.permissions ?? []), 'retail.cost.read'] };
+    const branch = plain.branches?.[0]?.id ?? '';
+    const lamp = { id: 'p1', code: 'TL-1', description: 'Test lamp', sell_minor: 5000, qty: '3.000' };
+    await store.putCatalogue(scopeOf(HOST, 'u1'), { pricesAsOf: '2026-10-22T08:00:00Z', products: { [branch]: [{ ...lamp, cost_minor: 4000 }] }, customers: [] });
+    const base = services(store, async () => {});
+    // The server cannot be read just then, so only the phone can take the price out.
+    const products = vi.fn(async () => { throw new Error('no answer'); });
+    const svc = { ...base(), source: { products, customers: async () => [] } };
+    const make = () => svc;
+    const kept = async () => (await store.catalogue(scopeOf(HOST, 'u1')))?.products[branch]?.[0];
+    const { rerender, result } = renderHook(({ who }) => useOfflineSupport(who, false, make, new QueryClient()), { initialProps: { who: ticked } });
+    await waitFor(() => expect(result.current?.catalogue?.products[branch]?.[0]?.cost_minor).toBe(4000));
+    const asked = products.mock.calls.length;
+    rerender({ who: plain });
+    await waitFor(() => expect(result.current?.catalogue?.products[branch]?.[0]).toEqual(lamp));
+    await waitFor(async () => expect(await kept()).toEqual(lamp));
+    await waitFor(() => expect(products.mock.calls.length).toBeGreaterThan(asked));
+  });
+
   // JUSTIFICATION-A3: new cases for the third #765 review (selling taken away mid-session, Wi-Fi with no internet on open).
   it('drops from memory what was read before selling was taken away, when the person no longer has offline support (issue #763)', async () => {
     const store = memoryStore();

@@ -375,7 +375,7 @@ describe('a daily form with no network', () => {
     expect(offline?.engine.snapshot().items[0]?.entry?.body).toMatchObject({ cost_minor: 2000, client_ref: 'k-cost' });
     cleanup();
 
-    const noAccess = kept('k-403', 'add_item_needs_buying_prices', 'Only someone who sees buying prices can add items. Ask the owner.');
+    const noAccess = kept('k-403', 'add_item_needs_buying_prices', 'Only someone who sees the profit can add items. Ask the owner.');
     await offline?.engine.queue(noAccess);
     mount(<EntryState item={noAccess} />, offline);
     expect(screen.getByTestId('needs-cost-discard').textContent).toBe('Ask the owner to add this item, then Discard it here.');

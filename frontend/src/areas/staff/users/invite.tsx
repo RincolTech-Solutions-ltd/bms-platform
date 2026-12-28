@@ -10,7 +10,7 @@ import { useSayDone } from '../retail/toast';
 import { LinkBox, type ShownLink } from './link-box';
 import { RolePick } from './role-pick';
 import { WhoCanDoWhat } from './who-can-do-what';
-import { ADD_ONS, COSTS, COSTS_HINT, TILL, canManageUsers, costsFit, emptyInvite, hasProblems, inviteBody, inviteProblems, offeredChoices, purchasingOffered, roleChoices, type InviteDraft, type InviteProblems } from './state';
+import { ADD_ONS, COSTS, COSTS_HINTS, TILL, canManageUsers, costsFit, emptyInvite, hasProblems, inviteBody, inviteProblems, offeredChoices, purchasingOffered, roleChoices, type InviteDraft, type InviteProblems } from './state';
 
 // Invite a staff user (issue #319; FR-IAM-01). Phone first: most staff are reached on a phone, so the phone box comes before the
 // email and either one is enough. After the invitation the one-time link is shown once, in a box with WhatsApp and Copy buttons.
@@ -157,7 +157,7 @@ export function InviteScreen() {
               <input type="checkbox" aria-describedby="invite-costs-hint" checked={draft.costs === true} onChange={(e) => set({ costs: e.target.checked })} />
               Can see buying prices, in the same shops and stores
             </label>
-            <p className="field-hint" id="invite-costs-hint">{COSTS_HINT}</p>
+            <div id="invite-costs-hint">{COSTS_HINTS.map((line) => <p key={line} className="field-hint">{line}</p>)}</div>
           </>
         )}
         <WhoCanDoWhat roles={roles.data ?? []} modules={me.modules} />

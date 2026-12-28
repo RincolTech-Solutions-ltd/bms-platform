@@ -108,14 +108,14 @@ describe('the sale request with price lists on', () => {
   });
 
   it('waits for the prices, then refuses what the server would', () => {
-    expect(draftProblem(draft(), { checking: true })).toMatch(/checking/i);
-    expect(draftProblem(draft(), { checking: false })).toMatch(/could not be checked/i);
-    expect(draftProblem(draft(), pricing([r({ problem: 'no_price_in_list' })]))).toMatch(/no price/i);
+    expect(draftProblem(draft(), true, { checking: true })).toMatch(/checking/i);
+    expect(draftProblem(draft(), true, { checking: false })).toMatch(/could not be checked/i);
+    expect(draftProblem(draft(), true, pricing([r({ problem: 'no_price_in_list' })]))).toMatch(/no price/i);
     const typed = draft({ lines: [{ ...newLine(pen), price: '85', typed: true }] });
-    expect(draftProblem(typed, pricing([r()]))).toMatch(/reason/i);
+    expect(draftProblem(typed, true, pricing([r()]))).toMatch(/reason/i);
     const reasoned = draft({ lines: [{ ...newLine(pen), price: '85', typed: true, reason: 'Loyal buyer' }] });
-    expect(draftProblem(reasoned, pricing([r()]))).toBeNull();
-    expect(draftProblem(draft(), pricing([r()]))).toBeNull();
+    expect(draftProblem(reasoned, true, pricing([r()]))).toBeNull();
+    expect(draftProblem(draft(), true, pricing([r()]))).toBeNull();
   });
 
   it('asks the server nothing until every quantity can be read, and names the pack', () => {

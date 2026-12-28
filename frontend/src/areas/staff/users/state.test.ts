@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { planLimitWords } from '../../../api/users';
 import {
-  COSTS, COSTS_HINT, EVERY_BRANCH, costsFit, whoCanDoWhat, canActOn, hasOwner, mayChangeAdministrators, offeredChoices, ownershipTargets, assignmentFor, assignmentsFor, branchUnavailable, purchasingOffered, roleRows, canManageUsers, canResetSignIn, contactLine, resetProofProblem, emptyInvite, hasProblems, inviteBody, inviteProblems, matchesSearch, roleChoice, roleChoices, roleLines, showUsers, whatsappLink,
+  COSTS, COSTS_HINTS, EVERY_BRANCH, costsFit, whoCanDoWhat, canActOn, hasOwner, mayChangeAdministrators, offeredChoices, ownershipTargets, assignmentFor, assignmentsFor, branchUnavailable, purchasingOffered, roleRows, canManageUsers, canResetSignIn, contactLine, resetProofProblem, emptyInvite, hasProblems, inviteBody, inviteProblems, matchesSearch, roleChoice, roleChoices, roleLines, showUsers, whatsappLink,
 } from './state';
 
 // The rules of the Users screen (issue #319), with fabricated people and numbers only.
@@ -180,10 +180,11 @@ describe('who can do what', () => {
     const line = whoCanDoWhat([{ key: COSTS }], ['retail'])[1];
     expect(line?.title).toBe('Can see buying prices');
     expect(line?.about).toMatch(/one for the whole business/);
-    expect(line?.about).toMatch(/No profit figures or reports, but with the selling price a person can work out the profit on an item/);
+    expect(line?.about).toMatch(/No profit figures or reports, but with the selling price a person can work out the profit on an item or on your stock/);
     expect(line?.about).toMatch(/on top of Sales person or Supervisor/);
-    expect(COSTS_HINT.length).toBeLessThanOrEqual(90);
-    expect(`${line?.about} ${COSTS_HINT}`).not.toMatch(/[\u2013\u2014]/);
+    for (const hint of COSTS_HINTS) expect(hint.length, hint).toBeLessThanOrEqual(90);
+    expect(COSTS_HINTS.join(' ')).toMatch(/one for the whole business.*for an item or for your stock/);
+    expect(`${line?.about} ${COSTS_HINTS.join(' ')}`).not.toMatch(/[\u2013\u2014]/);
   });
 });
 

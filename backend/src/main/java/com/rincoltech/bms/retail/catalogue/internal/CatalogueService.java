@@ -519,7 +519,7 @@ class CatalogueService {
 
     // ---- Products ------------------------------------------------------------------------
 
-    static final String ADD_NEEDS_COST = "Only someone who sees buying prices can add items. Ask the owner.";
+    static final String ADD_NEEDS_COST = "Only someone who sees the profit can add items. Ask the owner.";
 
     /**
      * Issue #1161 (ADR-174, owner decision of 16 Dec 2026): every item comes in bought, so it is added with its buying price,

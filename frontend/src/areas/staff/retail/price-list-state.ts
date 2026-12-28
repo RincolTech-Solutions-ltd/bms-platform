@@ -67,7 +67,8 @@ export function buildItemRequest(form: ItemForm): NewPriceListItem {
 
 /**
  * True when the price is not above the item's cost for that unit (a pack costs its factor times the base cost, rounded
- * half up once). Null when the cost is not known to this session, which sees it only with retail.profit.read.
+ * half up once). Null when the cost is not in hand; asked for a reader of
+ * profit only, since a person who sees buying prices alone types no price (ADR-247).
  */
 export function belowCostHint(form: ItemForm): boolean | null {
   const cost = form.product?.cost_minor;

@@ -13,6 +13,7 @@ import com.rincoltech.bms.testsupport.Api;
 import com.rincoltech.bms.testsupport.Api.Role;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -45,6 +46,7 @@ class RetailBuyingPricesIT extends IntegrationTest {
     Api api;
     UUID product;
     UUID sale;
+    UUID family;
 
     @BeforeEach
     void setUp() {
@@ -55,6 +57,23 @@ class RetailBuyingPricesIT extends IntegrationTest {
         retail.stockUp(t.headOffice(), product, "20");
         retail.stockUp(t.secondBranch(), product, "10");
         sale = RetailTestSupport.id(retail.sell(t.headOffice(), "cash", product, "1"));
+        ResponseEntity<JsonNode> sizes = retail.post(
+                "/product-families",
+                Map.of(
+                        "name",
+                        "Test Lamp",
+                        "category_id",
+                        retail.category("Test Lamps"),
+                        "unit_id",
+                        retail.unit("u-lamp"),
+                        "cost_minor",
+                        3_000,
+                        "sell_minor",
+                        5_000,
+                        "sizes",
+                        List.of("Small", "Large")),
+                RetailTestSupport.ADMIN);
+        family = RetailTestSupport.id(sizes);
     }
 
     String signIn(String name, Role... roles) {
@@ -134,6 +153,7 @@ class RetailBuyingPricesIT extends IntegrationTest {
                 "/products",
                 "/products/" + product,
                 "/products/" + product + "/price-history",
+                "/product-families/" + family,
                 "/stock?branch_id=" + t.headOffice(),
                 "/stock/all-branches",
                 "/stock/items/" + product,
@@ -155,6 +175,9 @@ class RetailBuyingPricesIT extends IntegrationTest {
                 .isEqualTo(4_000);
         assertThat(body("/products/" + product, ticked).get("cost_minor").asLong())
                 .isEqualTo(4_000);
+        assertThat(keys(body("/product-families/" + family, ticked)))
+                .as("an item with sizes, its price and each size's")
+                .contains("cost_minor");
         JsonNode history =
                 body("/products/" + product + "/price-history", ticked).get("items");
         assertThat(history.get(0).get("new_cost_minor").asLong()).isEqualTo(4_000);
@@ -261,11 +284,13 @@ class RetailBuyingPricesIT extends IntegrationTest {
     // ---- The places that stay ------------------------------------------------------------------------------
 
     /**
-     * Every other read of a supervisor, and of a sales person, answers with and without the tick with the same fields. A place
-     * that starts to ask for retail.cost.read, or that adds a cost for its holder, fails here.
+     * Every other read answers one person with the very same answer before and after the tick, figures and all, with rows in the
+     * lists: a supervisor, a sales person, and a sales person who also buys. A place that starts to ask for retail.cost.read, or
+     * that adds or changes a figure for its holder, fails here.
      */
     @Test
     void everyOtherPlaceAnswersAsWithoutTheTick() {
+        Rows rows = rows();
         LocalDate today = LocalDate.now(BusinessClock.DEFAULT_ZONE);
         String days = "from=" + today + "&to=" + today;
         List<String> stay = List.of(
@@ -278,7 +303,18 @@ class RetailBuyingPricesIT extends IntegrationTest {
                 "/stock/not-selling?branch_id=" + t.headOffice(),
                 "/stock/minimum-suggestions?branch_id=" + t.headOffice(),
                 "/transfers",
+                "/transfers/" + rows.transfer(),
+                "/products/" + product + "/units",
+                "/orders",
+                "/orders/" + rows.order(),
+                "/orders/board",
+                "/customers",
+                "/quotations",
+                "/quotations/" + rows.quotation(),
                 "/purchases",
+                "/purchases/" + rows.purchase(),
+                "/purchase-orders",
+                "/goods-receipts",
                 "/purchases/summary?group_by=branch",
                 "/suppliers",
                 "/reports/stock-health",
@@ -297,23 +333,59 @@ class RetailBuyingPricesIT extends IntegrationTest {
                 "/reports/cash/daily",
                 "/controls/summary",
                 "/price-lists",
+                "/price-lists/" + rows.priceList() + "/items",
                 "/settings/capabilities");
-        for (String role : List.of("retail_supervisor", "retail_sales")) {
-            String plain = signIn("same-" + role.replace("_", ""), new Role(role, t.headOffice()));
-            String ticked = signIn(
-                    "tick-" + role.replace("_", ""),
-                    new Role(role, t.headOffice()),
-                    new Role("retail_costs", t.headOffice()));
+        for (List<String> roles : List.of(
+                List.of("retail_supervisor"), List.of("retail_sales"), List.of("retail_sales", "retail_purchasing"))) {
+            String email = Api.email("same");
+            UUID person = Api.staff(
+                    t,
+                    email,
+                    roles.stream().map(r -> new Role(r, t.headOffice())).toArray(Role[]::new));
+            String token = api.signIn(person, email, Api.PASSWORD, null).accessToken();
+            if (roles.contains("retail_sales")) {
+                // A sale of their own, so their own figures are not empty.
+                allowed(
+                        post(
+                                "/sales",
+                                Map.of(
+                                        "branch_id",
+                                        t.headOffice(),
+                                        "payment_method",
+                                        "cash",
+                                        "lines",
+                                        List.of(Map.of("product_id", product, "qty", "1"))),
+                                token,
+                                null),
+                        "their own sale");
+            }
+            Map<String, ResponseEntity<JsonNode>> before = new LinkedHashMap<>();
+            stay.forEach(path -> before.put(path, get(path, token)));
+            assertThat(body("/products/" + product, token).has("cost_minor")).isFalse();
+            // The same person, given the tick: the server reads what a person holds on every request.
+            TestDatabase.owner()
+                    .sql("INSERT INTO user_role_assignments (id, tenant_id, user_id, role_key, branch_id, granted_by)"
+                            + " VALUES (?, ?, ?, 'retail_costs', ?, ?)")
+                    .params(UUID.randomUUID(), t.tenantId(), person, t.headOffice(), person)
+                    .update();
+            assertThat(body("/products/" + product, token).has("cost_minor"))
+                    .as("the tick counts for %s", roles)
+                    .isTrue();
             int read = 0;
             for (String path : stay) {
-                ResponseEntity<JsonNode> before = get(path, plain);
-                ResponseEntity<JsonNode> after = get(path, ticked);
-                String what = role + " " + path;
-                assertThat(after.getStatusCode()).as(what).isEqualTo(before.getStatusCode());
-                assertThat(keys(after.getBody())).as(what).isEqualTo(keys(before.getBody()));
-                read += after.getStatusCode().is2xxSuccessful() ? 1 : 0;
+                ResponseEntity<JsonNode> after = get(path, token);
+                String what = roles + " " + path;
+                assertThat(after.getStatusCode())
+                        .as(what)
+                        .isEqualTo(before.get(path).getStatusCode());
+                if (after.getStatusCode().is2xxSuccessful()) {
+                    assertThat(after.getBody())
+                            .as(what)
+                            .isEqualTo(before.get(path).getBody());
+                    read++;
+                }
             }
-            assertThat(read).as("the reads %s may open", role).isGreaterThanOrEqualTo(5);
+            assertThat(read).as("the reads %s may open", roles).isGreaterThanOrEqualTo(5);
         }
         String ticked = ticked();
         forbidden(get("/reports/margins", ticked), "margins");
@@ -325,6 +397,146 @@ class RetailBuyingPricesIT extends IntegrationTest {
         assertThat(keys(body("/stock/movements", ticked)))
                 .as("the cost of a movement")
                 .noneMatch(k -> k.contains("cost"));
+    }
+
+    /**
+     * The places only an administrator's permissions open today: price lists, packs and quotations to manage. Asked with those
+     * permissions but no profit, with and without retail.cost.read, so a role given them later is covered too. The pack and the
+     * list price are below the price paid: the mark for that is worked out from cost and stays with profit.
+     */
+    @Test
+    void theManagingPlacesAnswerAsWithoutTheTick() {
+        Rows rows = rows();
+        String manages = MANAGES.replace(",retail.profit.read", "");
+        String ticked = manages + ",retail.cost.read";
+        assertThat(retail.get("/products/" + product, manages).getBody().has("cost_minor"))
+                .isFalse();
+        assertThat(retail.get("/products/" + product, ticked).getBody().has("cost_minor"))
+                .as("the tick counts")
+                .isTrue();
+        for (String path : List.of(
+                "/products/" + product + "/units",
+                "/price-lists",
+                "/price-lists/" + rows.priceList(),
+                "/price-lists/" + rows.priceList() + "/items",
+                "/quotations",
+                "/quotations/" + rows.quotation(),
+                "/orders",
+                "/orders/" + rows.order(),
+                "/transfers",
+                "/transfers/" + rows.transfer(),
+                "/usage/summary?group_by=branch,item",
+                "/purchases",
+                "/purchases/" + rows.purchase())) {
+            ResponseEntity<JsonNode> before = retail.get(path, manages);
+            allowed(before, path);
+            assertThat(before.getBody().has("items")
+                            && before.getBody().get("items").isEmpty())
+                    .as("%s has rows", path)
+                    .isFalse();
+            assertThat(retail.get(path, ticked).getBody()).as(path).isEqualTo(before.getBody());
+        }
+        Map<String, Object> ask = Map.of(
+                "branch_id",
+                t.headOffice(),
+                "customer_id",
+                rows.buyer(),
+                "lines",
+                List.of(Map.of("product_id", product, "qty", "1")));
+        ResponseEntity<JsonNode> before = retail.post("/prices/resolve", ask, manages);
+        allowed(before, "the price of a line");
+        assertThat(retail.post("/prices/resolve", ask, ticked).getBody()).isEqualTo(before.getBody());
+    }
+
+    /** What an administrator's permissions open over the matrix column of the tests. */
+    static final String MANAGES = RetailTestSupport.ADMIN + ",retail.pricelist.manage,retail.pricelist.use,"
+            + "retail.document.issue,retail.order.manage";
+
+    record Rows(UUID transfer, UUID order, UUID quotation, UUID purchase, UUID priceList, UUID buyer) {}
+
+    /** One of each thing a list shows, so no list compared is empty: a pack and a list price both below the price paid. */
+    Rows rows() {
+        for (String feature : List.of("price_lists", "documents")) {
+            String settings = "core.settings.manage," + RetailTestSupport.ADMIN;
+            String etag =
+                    retail.get("/settings/capabilities", settings).getHeaders().getETag();
+            allowed(
+                    retail.call(
+                            HttpMethod.PUT,
+                            "/settings/capabilities",
+                            Map.of(feature, true),
+                            settings,
+                            "*",
+                            etag == null ? Map.of() : Map.of("If-Match", etag)),
+                    feature);
+        }
+        String today = LocalDate.now(BusinessClock.DEFAULT_ZONE).toString();
+        List<Map<String, Object>> one = List.of(Map.of("product_id", product, "qty", "1"));
+        UUID box = retail.unitOrExisting("Box");
+        made("/products/" + product + "/units", Map.of("unit_id", box, "factor", "12", "sell_minor", 40_000));
+        UUID transfer = made(
+                "/transfers", Map.of("from_branch_id", t.headOffice(), "to_branch_id", t.secondBranch(), "lines", one));
+        made("/usage", Map.of("branch_id", t.headOffice(), "kind", "damaged", "reason", "Test breakage", "lines", one));
+        UUID purchase = made(
+                "/purchases",
+                Map.of(
+                        "purchased_on",
+                        today,
+                        "payment_method",
+                        "cash",
+                        "lines",
+                        List.of(Map.of(
+                                "product_id",
+                                product,
+                                "cost_minor",
+                                4_000,
+                                "qty_by_branch",
+                                List.of(Map.of("branch_id", t.headOffice(), "qty", "5"))))));
+        UUID list = made("/price-lists", Map.of("name", "Test Wholesale", "strict", false));
+        String piece = retail.get("/products/" + product, RetailTestSupport.ADMIN)
+                .getBody()
+                .get("unit_id")
+                .asString();
+        made("/price-lists/" + list + "/items", Map.of("product_id", product, "unit_id", piece, "price_minor", 3_500));
+        UUID buyer = made("/customers", Map.of("name", "Test Buyer 01"));
+        UUID quotation = made(
+                "/quotations",
+                Map.of(
+                        "branch_id",
+                        t.headOffice(),
+                        "customer_id",
+                        buyer,
+                        "valid_until",
+                        LocalDate.parse(today).plusDays(10).toString(),
+                        "lines",
+                        one));
+        UUID order = made(
+                "/orders",
+                Map.of(
+                        "branch_id",
+                        t.headOffice(),
+                        "source",
+                        "whatsapp",
+                        "customer_name",
+                        "Test Customer 09",
+                        "customer_phone",
+                        "+256700000019",
+                        "delivery_place",
+                        "Test Place, Plot 9",
+                        "delivery_date",
+                        today,
+                        "delivery_fee_minor",
+                        1_000,
+                        "lines",
+                        one));
+        return new Rows(transfer, order, quotation, purchase, list, buyer);
+    }
+
+    UUID made(String path, Object body) {
+        ResponseEntity<JsonNode> r =
+                retail.postKeyed(path, body, MANAGES, "*", UUID.randomUUID().toString());
+        assertThat(r.getStatusCode()).as("%s %s", path, r.getBody()).isEqualTo(HttpStatus.CREATED);
+        return RetailTestSupport.id(r);
     }
 
     @Test

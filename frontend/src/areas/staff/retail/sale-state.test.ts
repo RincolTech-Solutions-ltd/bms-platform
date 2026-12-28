@@ -20,9 +20,9 @@ describe('sale form', () => {
   it('ignores invalid lines in the total and blocks saving', () => {
     const bad = { ...newLine(bulb), qty: 'x' };
     expect(draftTotal([bad])).toBe(0);
-    expect(draftProblem(draft({ lines: [bad] }))).toMatch(/quantity/i);
-    expect(draftProblem(draft({ lines: [] }))).toMatch(/at least one/i);
-    expect(draftProblem(draft())).toBeNull();
+    expect(draftProblem(draft({ lines: [bad] }), true)).toMatch(/quantity/i);
+    expect(draftProblem(draft({ lines: [] }), true)).toMatch(/at least one/i);
+    expect(draftProblem(draft(), true)).toBeNull();
   });
 
   it('sends a unit price only when it differs from the sell price', () => {
@@ -33,10 +33,10 @@ describe('sale form', () => {
   });
 
   it('needs a buyer and a due date for credit, and sends them', () => {
-    expect(draftProblem(draft({ method: 'credit' }))).toMatch(/buyer/i);
-    expect(draftProblem(draft({ method: 'credit', newBuyerName: 'Test Buyer 02' }))).toMatch(/date/i);
+    expect(draftProblem(draft({ method: 'credit' }), true)).toMatch(/buyer/i);
+    expect(draftProblem(draft({ method: 'credit', newBuyerName: 'Test Buyer 02' }), true)).toMatch(/date/i);
     const ok = draft({ method: 'credit', newBuyerName: ' Test Buyer 02 ', dueDate: '2026-11-01' });
-    expect(draftProblem(ok)).toBeNull();
+    expect(draftProblem(ok, true)).toBeNull();
     expect(buildSaleRequest(ok)).toMatchObject({ payment_method: 'credit', buyer_name: 'Test Buyer 02', due_date: '2026-11-01' });
     expect(buildSaleRequest(draft({ method: 'credit', customerId: 'c1', dueDate: '2026-11-01' }))).toMatchObject({ customer_id: 'c1' });
   });
@@ -66,25 +66,30 @@ describe('sale form', () => {
     const leftOver = buildSaleRequest(draft({ customerId: 'c1', cashName: 'Test Customer 11' }));
     expect(leftOver).not.toHaveProperty('customer_id');
     expect(leftOver.buyer_name).toBe('Test Customer 11');
-    expect(draftProblem(draft({ cashName: 'Test Customer 07' }))).toBeNull();
+    expect(draftProblem(draft({ cashName: 'Test Customer 07' }), true)).toBeNull();
   });
 
   it('refuses a quantity above the branch stock as an early hint', () => {
     const stocked = { ...bulb, qty: '3.000' };
-    expect(lineHint({ ...newLine(stocked), qty: '3' })).toBeNull();
-    expect(lineHint({ ...newLine(stocked), qty: '3.5' })).toMatch(/only 3 pieces in stock/i);
-    expect(draftProblem(draft({ lines: [{ ...newLine(stocked), qty: '4' }] }))).toMatch(/marked above/i);
-    expect(lineHint({ ...newLine({ ...bulb, qty: '-2.000' }), qty: '1' })).toBe('Out of stock at this branch.');
-    expect(lineHint(newLine(bulb))).toBeNull();
+    expect(lineHint({ ...newLine(stocked), qty: '3' }, true)).toBeNull();
+    expect(lineHint({ ...newLine(stocked), qty: '3.5' }, true)).toMatch(/only 3 pieces in stock/i);
+    expect(draftProblem(draft({ lines: [{ ...newLine(stocked), qty: '4' }] }), true)).toMatch(/marked above/i);
+    expect(lineHint({ ...newLine({ ...bulb, qty: '-2.000' }), qty: '1' }, true)).toBe('Out of stock at this branch.');
+    expect(lineHint(newLine(bulb), true)).toBeNull();
   });
 
-  it('refuses a price not above cost only when the cost is known (retail.profit.read)', () => {
+  it('refuses a price not above cost only for a reader of profit, and only when the cost is known', () => {
     const known = { ...bulb, cost_minor: 3500 };
-    expect(lineHint({ ...newLine(known), price: '3501' })).toBeNull();
-    expect(lineHint({ ...newLine(known), price: '3500' })).toMatch(/above what the item cost/i);
-    expect(lineHint({ ...newLine(known), price: '100' })).toMatch(/above what the item cost/i);
+    expect(lineHint({ ...newLine(known), price: '3501' }, true)).toBeNull();
+    expect(lineHint({ ...newLine(known), price: '3500' }, true)).toMatch(/above what the item cost/i);
+    expect(lineHint({ ...newLine(known), price: '100' }, true)).toMatch(/above what the item cost/i);
+    // The cost in hand is not enough (issue #1652, ADR-247): a person who may see buying prices and no profit has the last price paid for
+    // the business, which may be above this shop's average, so the form says nothing and the server decides.
+    expect(lineHint({ ...newLine(known), price: '100' }, false)).toBeNull();
+    expect(draftProblem(draft({ lines: [{ ...newLine(known), price: '100' }] }), false)).toBeNull();
+    expect(draftProblem(draft({ lines: [{ ...newLine(known), price: '100' }] }), true)).toMatch(/marked above/i);
     // Without the cost the form cannot know: the server refuses with price_below_cost.
-    expect(lineHint({ ...newLine(bulb), price: '100' })).toBeNull();
+    expect(lineHint({ ...newLine(bulb), price: '100' }, true)).toBeNull();
   });
 
   it('makes a different idempotency key for each form open', () => {
@@ -119,20 +124,20 @@ describe('a credit sale with customer accounts on (ADR-033, issue #196)', () => 
 
   it('is exactly the old form while the feature is off', () => {
     const typed = draft({ method: 'credit', newBuyerName: ' Test Buyer 02 ', dueDate: '2026-11-01' });
-    expect(draftProblem(typed)).toBeNull();
+    expect(draftProblem(typed, true)).toBeNull();
     expect(buildSaleRequest(typed)).toMatchObject({ buyer_name: 'Test Buyer 02', due_date: '2026-11-01' });
     expect(buildSaleRequest(typed)).not.toHaveProperty('credit_override_reason');
   });
 
   it('names a buyer from the list: a typed name is not enough', () => {
-    expect(draftProblem(draft({ method: 'credit', newBuyerName: 'Test Buyer 02', dueDate: '2026-11-01' }), undefined, accounts)).toMatch(/from the list/i);
-    expect(draftProblem(credit(), undefined, accounts)).toBeNull();
+    expect(draftProblem(draft({ method: 'credit', newBuyerName: 'Test Buyer 02', dueDate: '2026-11-01' }), true, undefined, accounts)).toMatch(/from the list/i);
+    expect(draftProblem(credit(), true, undefined, accounts)).toBeNull();
   });
 
   it('asks for a date only when the buyer has no terms to give one', () => {
-    expect(draftProblem(credit({ dueDate: '' }), undefined, accounts)).toMatch(/date/i);
-    expect(draftProblem(credit({ dueDate: '' }), undefined, { termsDays: 30 })).toBeNull();
-    expect(draftProblem(credit({ dueDate: '' }), undefined, { termsDays: 0 })).toBeNull();
+    expect(draftProblem(credit({ dueDate: '' }), true, undefined, accounts)).toMatch(/date/i);
+    expect(draftProblem(credit({ dueDate: '' }), true, undefined, { termsDays: 30 })).toBeNull();
+    expect(draftProblem(credit({ dueDate: '' }), true, undefined, { termsDays: 0 })).toBeNull();
   });
 
   it('leaves the due date out when none is typed, so the server dates it from the terms', () => {

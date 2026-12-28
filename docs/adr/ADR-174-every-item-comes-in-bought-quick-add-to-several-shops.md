@@ -27,7 +27,7 @@ could only ever be added without one.
    `retail.catalogue.manage`, on every path that makes one: `POST /retail/products` (Add an item, and Not in the list? Add it here
    on Sell, Buy stock and Count stock), `POST /retail/quick-add`, `POST /retail/product-families` (sizes and colours) and
    `POST /retail/products/import` when a row would make an item. Anyone else gets 403 `add_item_needs_buying_prices`, with
-   "Only someone who sees buying prices can add items. Ask the owner.". The screens say the same and offer no add: Quick add and
+   "Only someone who sees the profit can add items. Ask the owner.". The screens say the same and offer no add: Quick add and
    Import items need `retail.profit.read` in the screen list (`permissions.ts`), Items hides Add an item and the sizes buttons,
    and Add it here says it in place of its button. Changing, pricing or adding stock to an item already in the list is unchanged.
    The default roles are already consistent: `retail.catalogue.manage` is granted by default to `tenant_admin` only (V10, every
