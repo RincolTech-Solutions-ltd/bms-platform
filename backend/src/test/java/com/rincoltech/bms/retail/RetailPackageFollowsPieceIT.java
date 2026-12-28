@@ -60,6 +60,10 @@ class RetailPackageFollowsPieceIT extends IntegrationTest {
 
     // ---- helpers ---------------------------------------------------------------------------
 
+    static Instant laterOf(Instant a, Instant b) {
+        return a.isAfter(b) ? a : b;
+    }
+
     static Map<String, Object> body(Object... pairs) {
         Map<String, Object> b = new LinkedHashMap<>();
         for (int i = 0; i < pairs.length; i += 2) {
@@ -176,7 +180,9 @@ class RetailPackageFollowsPieceIT extends IntegrationTest {
 
     /** One roll sold with no network half an hour ago at {@code minor}, by the prices the phone had an hour before. */
     ResponseEntity<JsonNode> soldOffline(UUID list, UUID product, long minor, String perms) {
-        Instant at = Instant.now().minus(Duration.ofMinutes(30));
+        // Never before today, when the prices of the list start: just after midnight half an hour ago is yesterday.
+        Instant midnight = today.atStartOfDay(BusinessClock.DEFAULT_ZONE).toInstant();
+        Instant at = laterOf(Instant.now().minus(Duration.ofMinutes(30)), midnight);
         return sell(
                 list,
                 product,
@@ -191,7 +197,7 @@ class RetailPackageFollowsPieceIT extends IntegrationTest {
                 "recorded_offline",
                 true,
                 "prices_as_of",
-                at.minus(Duration.ofHours(1)).toString());
+                laterOf(at.minus(Duration.ofHours(1)), midnight).toString());
     }
 
     /** What the server says of a sale kept on a phone, which it always records at the price charged. */
