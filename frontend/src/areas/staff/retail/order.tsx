@@ -10,11 +10,14 @@ import { retailOrders, type Order } from '../../../api/retail-orders';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { useStaff } from '../context';
 import { OrderActions, OrderSummary } from './orders';
-import { addItem, buildItemsRequest, feeOf, isOpen, itemsDraft, itemsMayChange, itemsProblem, itemsTotal, withItemsQty } from './orders-state';
+import { addItem, buildItemsRequest, atAgreedQty, closedLine, feeOf, isOpen, itemsDraft, itemsMayChange, itemsProblem, itemsTotal, keptLine, pricedItems, pricingProblem, putBack, withItemsQty, withItemsUnit, withoutTyped } from './orders-state';
 import { newIdempotencyKey } from './idempotency';
-import { UNITS, canUse, capabilityOn, holdsAt } from './permissions';
+import { PRICE_OVERRIDE, UNITS, canUse, capabilityOn, holdsAt } from './permissions';
+import { totalInstead, useOrderPrices } from './order-prices';
+import { PricesNotRead } from './sale-price-list';
+import { SalePrices } from './sale-search-prices';
 import { SaleLineCard } from './sale-line';
-import { withUnit, type DraftLine } from './sale-state';
+import { type DraftLine } from './sale-state';
 import { OpenSale } from './sales';
 import { Gate, Note, Problem, ProductPicker, money, useBranchName } from './ui';
 import { Hint } from '../../../app/ui/Hint';
@@ -108,12 +111,16 @@ function ChangeItems({ order }: { order: Order }) {
   });
   const read: Record<string, Product | undefined> = {};
   ids.forEach((id, i) => { read[id] = products[i]?.data; });
-  const shown = lines ?? (open ? itemsDraft(order, read) : null);
+  const drafted = lines ?? (open ? itemsDraft(order, read) : null);
+  // Issue #1654: with a customer's price list, a line that is not kept as agreed shows the price the server saves it at.
+  const kept = (l: DraftLine) => keptLine(order, l);
+  const prices = useOrderPrices(order.branch_id ?? '', order.customer_id ?? '', drafted ?? [], { open, kept, closed: (l) => closedLine(order, l) !== null });
+  const shown = drafted && prices.pricing ? pricedItems(order, drafted, prices.pricing) : drafted;
   const save = useMutation({
     mutationFn: () => retailOrders.changeItems(
       order.id ?? '',
       order.version ?? 1,
-      buildItemsRequest(order, (shown ?? []).map((l) => (reason.trim() ? { ...l, reason } : l)), note),
+      buildItemsRequest(order, (shown ?? []).map((l) => (reason.trim() ? { ...l, reason } : l)), note, prices.pricing, prices.unpriced),
       key,
     ),
     onSuccess: () => {
@@ -127,9 +134,12 @@ function ChangeItems({ order }: { order: Order }) {
     meta: { success: `Items on ${order.order_no ? `order ${order.order_no}` : 'the order'} saved`, what: `The change to the items on ${order.order_no ? `order ${order.order_no}` : 'the order'}`, key },
   });
   if (!open) return <button type="button" className="btn-sm" data-tour="order-items-change" onClick={() => setOpen(true)}>Change the items</button>;
-  const edit = (f: (ls: DraftLine[]) => DraftLine[]) => setLines(f(shown ?? []));
+  const edit = (f: (ls: DraftLine[]) => DraftLine[]) => setLines(f(drafted ?? []));
   const add = (p: Product) => edit((ls) => addItem(ls, p));
-  const problem = shown ? itemsProblem(shown) : null;
+  const mayChange = holdsAt(me, PRICE_OVERRIDE, order.branch_id);
+  const back = (l: DraftLine) => putBack(order, l) !== null;
+  const problem = shown ? itemsProblem(shown) ?? shown.map((l) => closedLine(order, l)).find((x) => x !== null) ?? pricingProblem(shown, prices.pricing, kept) : null;
+  const instead = shown ? totalInstead(prices, shown, kept) : null;
   return (
     <fieldset data-tour="order-items-change">
       <legend>Change the items</legend>
@@ -139,16 +149,26 @@ function ChangeItems({ order }: { order: Order }) {
       {!shown && !products.some((q) => q.error) && <p className="loading">Loading the items</p>}
       {shown && (
         <>
-          <ProductPicker id="order-items-search" branchId={order.branch_id ?? ''} showPrice onAdd={add} />
+          <SalePrices.Provider value={prices.search}><ProductPicker id="order-items-search" branchId={order.branch_id ?? ''} showPrice={!prices.unpriced} onAdd={add} /></SalePrices.Provider>
+          {prices.pricing && !prices.pricing.checking && (Boolean(prices.error) || prices.units.failed) && <PricesNotRead error={prices.error} onAgain={prices.again} />}
           {shown.length > 0 && <div className="line-cards">{shown.map((l, i) => (
             <SaleLineCard
               key={`${l.product.id}-${l.unitId ?? 'base'}-${i}`}
               line={l}
               index={i}
-              unitsOn={unitsOn}
+              unitsOn={unitsOn || l.unitId !== undefined}
+              price={!prices.pricing ? (prices.unpriced ? { canOverride: mayChange, agreed: kept(l), unseen: true } : undefined) : {
+                canOverride: mayChange, agreed: kept(l), listName: prices.answer?.price_list,
+                ...(kept(l) ? {} : { resolved: prices.pricing.resolved?.[i], state: l.typed ? undefined : prices.stateOf(i) }),
+              }}
+              unpriced={prices.unpriced && !kept(l) && !l.typed}
+              unitPrice={(unitId) => prices.units.of(i, unitId)}
               onQty={(v) => edit((ls) => ls.map((x, n) => (n === i ? withItemsQty(order, x, v) : x)))}
-              onPrice={(v) => edit((ls) => ls.map((x, n) => (n === i ? { ...x, price: v } : x)))}
-              onUnit={(unitId) => edit((ls) => ls.map((x, n) => (n === i ? withUnit(x, unitId) : x)))}
+              onPrice={(v) => edit((ls) => ls.map((x, n) => (n === i ? { ...x, price: v, typed: true } : x)))}
+              onReset={prices.pricing || prices.unpriced ? () => edit((ls) => ls.map((x, n) => (n === i ? withoutTyped(order, x) : x))) : undefined}
+              resetWords={atAgreedQty(order, l) ? 'Use the price agreed' : undefined}
+              onUnit={(unitId) => edit((ls) => ls.map((x, n) => (n === i ? withItemsUnit(order, x, unitId) : x)))}
+              notes={back(l) && <p><button type="button" className="btn-sm" onClick={() => edit((ls) => ls.map((x, n) => (n === i ? putBack(order, x) ?? x : x)))}>Put it back as it was ordered</button></p>}
               onRemove={() => edit((ls) => ls.filter((_, n) => n !== i))}
             />
           ))}</div>}
@@ -156,9 +176,9 @@ function ChangeItems({ order }: { order: Order }) {
           <AddItemBelow picker="order-items-search" lines={shown.map((l) => l.product.id ?? '')} focus={(i) => `qty-${i}`} />
           <div className="rt-total rt-total-figures" aria-live="polite">
             <Figures rows={[
-              { label: 'Items', value: money(itemsTotal(shown)) },
+              { label: 'Items', value: instead ?? money(itemsTotal(shown)) },
               { label: 'Delivery', value: money(order.delivery_fee_minor ?? 0) },
-              { label: 'Total', value: money(itemsTotal(shown) + (order.delivery_fee_minor ?? 0)), strong: true },
+              ...(instead ? [] : [{ label: 'Total', value: money(itemsTotal(shown) + (order.delivery_fee_minor ?? 0)), strong: true }]),
             ]} />
           </div>
           <ReasonField id="items-reason" label="Why a price changed (needed only if you changed a price)" value={reason} onChange={setReason} asked={reasonsAsked} />

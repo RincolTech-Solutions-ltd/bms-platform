@@ -41,9 +41,9 @@ roll could not be sold at all.
    the retail price, and the sale says that the price is another one now (`price_changed`). A price that followed from an earlier price of the
    single unit reads the same. The size a package had before is kept nowhere, so a price by an old size reads as a typed one
    (`price_typed`), as a retail price by an old size does today.
-10. **A customer order is saved at this price, and its form does not show it yet (issue #1654).** New order and Change the items still show the
-   retail price, while the server saves a line with no typed price at the price of the customer's list. It was so for single units before this
-   change, and it is now so for a package that follows the single unit too. #1654 makes the form ask the server, as Sell and New quotation do.
+10. **A customer order shows the price it is saved at (issue #1654).** New order and Change the items showed the retail price while the server saved
+   the price of the customer's list, for single units too. Both now ask `POST /retail/prices/resolve` for a customer from the list, as New
+   quotation does (`order-prices.ts`). A line of an order left as it is keeps the price agreed and is not asked for (ADR-052 amendment 3).
 11. **The rule has one set of cases,** `fixtures/retail/package-follows-piece-1621.json`, read by the server's test and by the phone's.
 12. **Owners are told by What is new (ADR-244), not asked beforehand.** Few shops have list prices yet, and the new price is not higher than
    the retail price they were charged. Only a package not priced yet gets a higher one: it was sold at 0 unless a price was typed, and now costs
@@ -62,8 +62,7 @@ offline, and its sale is recorded as charged and marked `price_typed`.
 changed size or price needs no second step; a strict list sells the package of what it prices.
 
 **Worse:** the price of a package may come from a row for another unit, so reading the list alone does not show it: each screen that shows such a
-price has to say how it is made. A phone reads the same lists with the older rule until it has the new version. The order form shows
-another price than the one saved until #1654 is done.
+price has to say how it is made. A phone reads the same lists with the older rule until it has the new version.
 
 **Watch for:** an owner who left a package empty on purpose so that it sells at retail has to type its price now. A worked-out price is not marked in
 the list as too low; the mark on the single unit says it, and the sale judges it. With a size that is not whole, rounding can put a package

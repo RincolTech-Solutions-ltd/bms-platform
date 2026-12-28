@@ -494,6 +494,7 @@ class CustomerOrdersService {
         // line, one whose quantity changed included, is priced as a new order's line would be: price
         // breaks found again, a typed price an override with the permission and a reason, credited to
         // the person changing it. An agreed break or resolved price is never carried to a new quantity.
+        boolean unitsOn = capabilities.enabled(RetailCapabilities.UNITS);
         List<StoredLine> kept = new ArrayList<>();
         List<SaleLineRequest> requested = new ArrayList<>();
         List<SalesService.Agreement> agreements = new ArrayList<>();
@@ -510,7 +511,17 @@ class CustomerOrdersService {
                 String why = "override".equals(keep.priceSource())
                         ? keep.overrideReason()
                         : "Price agreed on order " + h.orderNo();
-                requested.add(new SaleLineRequest(l.productId(), l.qty(), keep.unitPriceMinor(), l.unitId(), why));
+                // With pack sizes turned off since, the line is checked in base units, as delivery does (issue #1654);
+                // it is written below as it was ordered.
+                requested.add(
+                        keep.unitId() != null && !unitsOn
+                                ? new SaleLineRequest(
+                                        l.productId(),
+                                        keep.baseQty(),
+                                        Quantities.perBase(keep.lineTotalMinor(), keep.baseQty()),
+                                        null,
+                                        why)
+                                : new SaleLineRequest(l.productId(), l.qty(), keep.unitPriceMinor(), l.unitId(), why));
                 agreements.add(new SalesService.Agreement(keep.priceSource(), keep.overriddenBy()));
             } else {
                 requested.add(new SaleLineRequest(
