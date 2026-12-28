@@ -459,11 +459,14 @@ class RetailOfflineNewRecordsIT extends IntegrationTest {
                 "client_ref",
                 UUID.randomUUID());
         Map<String, Object> kept = new LinkedHashMap<>(online);
-        kept.put("offline", offlineHoursAgo(26));
+        Map<String, Object> offline = offlineHoursAgo(26);
+        kept.put("offline", offline);
         ResponseEntity<JsonNode> added = keyed("/quick-add", kept, key);
         assertThat(added.getStatusCode()).as("%s", added.getBody()).isEqualTo(HttpStatus.CREATED);
         UUID item = UUID.fromString(added.getBody().get("product_id").asString());
-        LocalDate made = LocalDate.ofInstant(Instant.now().minus(Duration.ofHours(26)), BusinessClock.DEFAULT_ZONE);
+        // From the time sent: a second look at the clock may be a day on (issue #1627).
+        LocalDate made =
+                LocalDate.ofInstant(Instant.parse(offline.get("occurred_at").toString()), BusinessClock.DEFAULT_ZONE);
         assertThat(TestDatabase.owner()
                         .sql("SELECT business_date FROM retail_stock_movements WHERE tenant_id = ? AND product_id = ?")
                         .params(t.tenantId(), item)

@@ -7,6 +7,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.rincoltech.bms.IntegrationTest;
 import com.rincoltech.bms.TestDatabase;
 import com.rincoltech.bms.retail.RetailTestSupport;
+import com.rincoltech.bms.testsupport.MovableClock;
+import com.rincoltech.bms.testsupport.MovableClockConfig;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -14,8 +16,10 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -26,11 +30,21 @@ import tools.jackson.databind.JsonNode;
  * owes 2,000 on a sale 95 days past due (3,000 less 1,000 paid) and 1,500 on one 35 days past due. Test Buyer 01
  * owes 4,500 five days past due at head office, 1,500 not yet due at branch two and 1,500 with no due date.
  * Test Buyer 03 paid in full. A cash sale is not credit. Owed in all: 11,000.
+ *
+ * <p>The clock is pinned at 23:59 on 15 October 2026 in Kampala, since the report counts days (issue #1627).
  */
+@Import(MovableClockConfig.class)
+@ResourceLock(MovableClockConfig.LOCK)
 class RetailCreditControlIT extends IntegrationTest {
+
+    /** The business day the clock starts on. */
+    static final LocalDate TODAY = LocalDate.of(2026, 10, 15);
 
     @Autowired
     TestRestTemplate http;
+
+    @Autowired
+    MovableClock clock;
 
     TestDatabase.Fixture t;
     RetailTestSupport api;
@@ -42,6 +56,7 @@ class RetailCreditControlIT extends IntegrationTest {
 
     @BeforeEach
     void setUp() {
+        clock.set(MovableClockConfig.BEFORE_MIDNIGHT);
         t = TestDatabase.tenant("retail-crd", false, true);
         api = new RetailTestSupport(http, t);
         cable = api.product("CRD-1", 1_000, 1_500);
@@ -61,13 +76,12 @@ class RetailCreditControlIT extends IntegrationTest {
 
     /** A credit sale {@code age} days old, due {@code dueIn} days from today (negative: past), or with no due date. */
     UUID credit(UUID branch, String qty, int age, Integer dueIn, UUID customer, String buyer) {
-        LocalDate today = AnalyticsData.today();
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("branch_id", branch);
-        body.put("sale_date", today.minusDays(age).toString());
+        body.put("sale_date", TODAY.minusDays(age).toString());
         body.put("payment_method", "credit");
         if (dueIn != null) {
-            body.put("due_date", today.plusDays(dueIn).toString());
+            body.put("due_date", TODAY.plusDays(dueIn).toString());
         }
         if (customer != null) {
             body.put("customer_id", customer);
@@ -121,6 +135,33 @@ class RetailCreditControlIT extends IntegrationTest {
         assertThat(buyers.get(1).get("oldest_overdue_days").asInt()).isEqualTo(95);
         assertThat(report("?top=1").get("buyers")).hasSize(1);
         assertThat(report("?top=1").get("totals").get("owed_minor").asLong()).isEqualTo(11_000);
+    }
+
+    /** Issue #1627: the day turns between the sales and the report, and every count of days is one more. */
+    @Test
+    void midnightBetweenTheSalesAndTheReportMakesEveryDebtOneDayOlder() {
+        UUID dueToday = credit(t.headOffice(), "1", 4, 0, null, "Test Buyer 05");
+        assertThat(report("").get("overdue_count").asInt()).isEqualTo(3);
+
+        clock.set(MovableClockConfig.AFTER_MIDNIGHT);
+
+        JsonNode r = report("?sort=age");
+        assertThat(r.get("buyers").get(0).get("oldest_overdue_days").asInt()).isEqualTo(6);
+        assertThat(r.get("buyers").get(1).get("oldest_overdue_days").asInt()).isEqualTo(96);
+        Map<String, Integer> days = new LinkedHashMap<>();
+        r.get("overdue")
+                .forEach(o -> days.put(
+                        o.get("sale_id").asString(), o.get("days_overdue").asInt()));
+        assertThat(days)
+                .containsExactly(
+                        Map.entry(saleA.toString(), 96),
+                        Map.entry(saleB.toString(), 36),
+                        Map.entry(saleC.toString(), 6),
+                        Map.entry(dueToday.toString(), 1));
+        // The payments stay on the day they were taken.
+        assertThat(r.get("payments").get(0).get("date").asString()).isEqualTo(TODAY.toString());
+        LocalDate next = TODAY.plusDays(1);
+        assertThat(report("?from=" + next + "&to=" + next).get("payments")).isEmpty();
     }
 
     /** Issue #1401: a closed shop still owed money is in the sum, is named, and is in Collect credit's sum as well. */
@@ -192,17 +233,16 @@ class RetailCreditControlIT extends IntegrationTest {
     @Test
     void paymentsReceivedByDayAndMethodInARange() {
         JsonNode r = report("");
-        String today = AnalyticsData.today().toString();
         assertThat(r.get("payments_minor").asLong()).isEqualTo(2_500);
         Map<String, JsonNode> byMethod = new java.util.HashMap<>();
         r.get("payments_by_method").forEach(m -> byMethod.put(m.get("method").asString(), m));
         assertThat(byMethod.get("cash").get("amount_minor").asLong()).isEqualTo(1_000);
         assertThat(byMethod.get("mobile_money").get("amount_minor").asLong()).isEqualTo(1_500);
         assertThat(r.get("payments")).hasSize(2);
-        assertThat(r.get("payments").get(0).get("date").asString()).isEqualTo(today);
+        assertThat(r.get("payments").get(0).get("date").asString()).isEqualTo(TODAY.toString());
         // A range that ends yesterday holds none.
-        String yesterday = AnalyticsData.today().minusDays(1).toString();
-        JsonNode earlier = report("?from=" + AnalyticsData.today().minusDays(10) + "&to=" + yesterday);
+        String yesterday = TODAY.minusDays(1).toString();
+        JsonNode earlier = report("?from=" + TODAY.minusDays(10) + "&to=" + yesterday);
         assertThat(earlier.get("payments")).isEmpty();
         assertThat(earlier.get("payments_minor").asLong()).isZero();
         // The ageing is as of today whatever the range.
@@ -247,10 +287,7 @@ class RetailCreditControlIT extends IntegrationTest {
         assertThat(AnalyticsData.auditRows()).isEqualTo(audit);
         assertThat(api.get("/reports/credit-control?sort=name", SALES).getStatusCode())
                 .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
-        assertThat(api.get(
-                                "/reports/credit-control?from="
-                                        + AnalyticsData.today().minusDays(366) + "&to=" + AnalyticsData.today(),
-                                SALES)
+        assertThat(api.get("/reports/credit-control?from=" + TODAY.minusDays(366) + "&to=" + TODAY, SALES)
                         .getStatusCode())
                 .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
     }

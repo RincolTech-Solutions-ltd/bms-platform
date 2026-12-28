@@ -86,9 +86,11 @@ function DayOfSales({ day, group, whole, opened, onDay, filter, view, byAmount, 
   );
 }
 
-export function SalesDays({ from, to, day, onDay, method, onMethod, shops, onShop, switches, exporting, empty, onEveryDay, ...rows }: Rows & {
+export function SalesDays({ from, to, picked, day, onDay, method, onMethod, shops, onShop, switches, exporting, empty, onEveryDay, ...rows }: Rows & {
   from: string;
   to: string;
+  /** The choice of days tapped, by its name. */
+  picked?: string;
   /** The one day opened, or none. */
   day: string;
   onDay: (day: string) => void;
@@ -189,7 +191,7 @@ export function SalesDays({ from, to, day, onDay, method, onMethod, shops, onSho
         {wait ?? (
           <KeyFigure
             tour="sales-total"
-            label={figureLabel({ from, to, day, method, profit: view === 'profit' })}
+            label={figureLabel({ from, to, picked, day, method, profit: view === 'profit' })}
             covers={<Covers of={methods.query.data?.pages[0]?.covers} />}
             value={shown(total) ?? 'Not shown'}
             note={figureNote(count, range.from ?? '', range.to)}

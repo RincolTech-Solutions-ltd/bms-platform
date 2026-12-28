@@ -26,11 +26,13 @@ export function useSellers(filter: GroupedFilter, from: string, to: string, enab
   return items.map((g) => ({ id: g.key ?? '', name: g.label ?? 'Unknown' }));
 }
 
-export function SalesItems({ filter, from, to, view, shops, onShop, switches, exporting, empty, onEveryDay }: {
+export function SalesItems({ filter, from, to, picked, view, shops, onShop, switches, exporting, empty, onEveryDay }: {
   /** The page's filters: the shop, the way of paying, the salesperson, the buyer and the item. */
   filter: GroupedFilter;
   from: string;
   to: string;
+  /** The choice of days tapped, by its name. */
+  picked?: string;
   view: ReportView;
   /** Each shop's sales, where every shop is in view. */
   shops: ShopFigures[];
@@ -87,7 +89,7 @@ export function SalesItems({ filter, from, to, view, shops, onShop, switches, ex
       <div className="figure-line">
         {wait ?? (
           <KeyFigure
-            label={figureLabel({ from, to, day: '', method: filter.paymentMethod ?? '', profit })}
+            label={figureLabel({ from, to, picked, day: '', method: filter.paymentMethod ?? '', profit })}
             covers={<Covers of={methods.query.data?.pages[0]?.covers} />}
             value={shown(total) ?? 'Not shown'}
             note={figureNote(count, range.from ?? '', range.to)}

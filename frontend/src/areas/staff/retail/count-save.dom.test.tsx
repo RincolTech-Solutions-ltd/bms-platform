@@ -12,6 +12,9 @@ import { countKey, type SavedCount } from './count-save-state';
 // success screen after Commit the count. Nothing goes to the server before Review the difference. Fabricated names and amounts.
 
 vi.setConfig({ testTimeout: 20000 });
+// Midday in the business's zone, whenever the test runs: a count of a minute ago is of the same day (issue #1627).
+const MIDDAY = Date.parse('2026-10-29T09:00:00Z');
+vi.useFakeTimers({ toFake: ['Date'], now: MIDDAY });
 
 const listStock = vi.fn();
 const createStocktake = vi.fn();
@@ -45,7 +48,7 @@ const setOnline = (on: boolean) => {
 };
 
 afterEach(() => {
-  vi.useRealTimers();
+  vi.setSystemTime(MIDDAY);
   // Back online while the page is still mounted, as React Query hears the event only then.
   setOnline(true);
   cleanup();
@@ -191,6 +194,21 @@ describe('two tabs and two branches', () => {
     await screen.findByText(/^Not counted yet/);
     expect(countBox('A-1').value).toBe('4');
     expect(countBox('A-2').value).toBe('');
+  });
+
+  // Issue #1627: the same with midnight in the middle, as the CI met it: 23:59:30 on Thursday 29 Oct, then 00:00:30 on the 30th.
+  it('asks about a branch counted before midnight when it is opened after it', async () => {
+    vi.setSystemTime(new Date('2026-10-29T20:59:30Z'));
+    listStock.mockResolvedValue(sheet);
+    const view = render(page(branchA));
+    await screen.findByText(/^Not counted yet/);
+    fireEvent.change(countBox('A-1'), { target: { value: '4' } });
+    view.rerender(page(branchB));
+    await screen.findByText(/^Not counted yet/);
+    vi.setSystemTime(new Date('2026-10-29T21:00:30Z'));
+    view.rerender(page(branchA));
+    expect((await screen.findByTestId('count-earlier')).textContent).toMatch(/^You have counts from Thursday\. Use them or start again\?/);
+    expect(readStored(branchA).counts).toEqual({ 'A-1': '4' });
   });
 });
 
@@ -393,8 +411,6 @@ describe('a commit and an old count', () => {
     localStorage.setItem(keyOf(branchA), JSON.stringify({ counts, packCounts: {}, listed: Object.keys(counts), done: Object.keys(counts), at: Object.fromEntries(Object.keys(counts).map((id) => [id, t])) }));
 
   it('fills in a count of the same day with a line saying when, and Start again clears it after a confirm', async () => {
-    // Midday in the business's zone, so a count of a minute ago is always the same day.
-    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-10-29T09:00:00Z') });
     keep({ 'A-1': '10', 'A-2': '3' }, Date.now() - 60_000);
     await ready();
     expect(countBox('A-1').value).toBe('10');

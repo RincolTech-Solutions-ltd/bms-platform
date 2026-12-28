@@ -65,9 +65,10 @@ class RetailOfflineEntriesTwoIT extends IntegrationTest {
                 at.minus(Duration.ofHours(1)).toString());
     }
 
-    /** The day an entry made {@code hoursAgo} hours ago belongs to. */
-    static LocalDate dayOf(long hoursAgo) {
-        return LocalDate.ofInstant(Instant.now().minus(Duration.ofHours(hoursAgo)), BusinessClock.DEFAULT_ZONE);
+    /** The day the entry in {@code sent} was made, from the time it carries: a second look at the clock may be a day on (#1627). */
+    static LocalDate dayOf(Map<String, Object> sent) {
+        String at = ((Map<?, ?>) sent.get("offline")).get("occurred_at").toString();
+        return LocalDate.ofInstant(Instant.parse(at), BusinessClock.DEFAULT_ZONE);
     }
 
     /** The offline block of an entry made at noon on {@code day}, last online an hour before. */
@@ -137,7 +138,7 @@ class RetailOfflineEntriesTwoIT extends IntegrationTest {
         assertThat(first.getStatusCode()).as("%s", first.getBody()).isEqualTo(HttpStatus.CREATED);
         assertThat(first.getBody().get("payment").get("paid_on").asString())
                 .as("dated the day it was taken on the phone, not the day it arrived")
-                .isEqualTo(dayOf(30).toString());
+                .isEqualTo(dayOf(body).toString());
 
         // The answer was lost: the phone sends it again, a later try with another offline block (NFR-OFF-14): the same
         // answer.
@@ -197,7 +198,7 @@ class RetailOfflineEntriesTwoIT extends IntegrationTest {
         ResponseEntity<JsonNode> first = post("/customers/" + buyer + "/payments", body, key);
         assertThat(first.getStatusCode()).as("%s", first.getBody()).isEqualTo(HttpStatus.CREATED);
         assertThat(first.getBody().get("paid_on").asString())
-                .isEqualTo(dayOf(26).toString());
+                .isEqualTo(dayOf(body).toString());
         UUID receipt = RetailTestSupport.id(first);
 
         // A duplicate send (a second tab, a reload) under the same key: the same receipt, never a second one.
@@ -279,7 +280,7 @@ class RetailOfflineEntriesTwoIT extends IntegrationTest {
         ResponseEntity<JsonNode> made = post("/advances", advance, key);
         assertThat(made.getStatusCode()).as("%s", made.getBody()).isEqualTo(HttpStatus.CREATED);
         assertThat(made.getBody().get("business_date").asString())
-                .isEqualTo(dayOf(27).toString());
+                .isEqualTo(dayOf(advance).toString());
         UUID id = RetailTestSupport.id(made);
         ResponseEntity<JsonNode> again = post("/advances", advance, key);
         assertThat(again.getHeaders().getFirst("Idempotent-Replayed")).isEqualTo("true");
@@ -295,7 +296,8 @@ class RetailOfflineEntriesTwoIT extends IntegrationTest {
         repay.put("offline", offline(3));
         ResponseEntity<JsonNode> paid = post("/advances/" + id + "/repayments", repay, repayKey);
         assertThat(paid.getStatusCode()).as("%s", paid.getBody()).isEqualTo(HttpStatus.CREATED);
-        assertThat(paid.getBody().get("paid_on").asString()).isEqualTo(dayOf(3).toString());
+        assertThat(paid.getBody().get("paid_on").asString())
+                .isEqualTo(dayOf(repay).toString());
         ResponseEntity<JsonNode> twice = post("/advances/" + id + "/repayments", repay, repayKey);
         assertThat(twice.getHeaders().getFirst("Idempotent-Replayed")).isEqualTo("true");
 
