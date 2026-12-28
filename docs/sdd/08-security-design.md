@@ -1425,6 +1425,7 @@ Detailed requirements are NFR-DP-01 to NFR-DP-08 in chapter 4. Design consequenc
 | A tenant admin raises its own SMS cap, or sets 0 and gets the default | A cap can only be lowered under the operator's cap (422 `above_ceiling`), the lower of the stored cap and the ceiling applies to every message, and 0 is stored and enforced as stop |
 | A tenant's SMS wording runs code, spoofs a sender with hidden characters or costs five messages each | A placeholder language with a whitelist and no expressions, invisible and direction characters refused, a worst-case segment limit, one-pass rendering of plain text (ADR-036 second amendment) |
 | The test message form is used to text a real person | Sink or the environment's allow-list only, never in a live mode, a fresh sink for any unlisted number, ten an hour, audited with a masked number |
+| A package the frontend is built with, or ships, has a published fault | A weekly check of the lock file opens one issue for a high or critical notice, and it is taken like any other issue (`PROCESS.md` section 7.1, ADR-245, chapter 10 section 10.8); the lock file pins every version with its hash and `npm ci` refuses anything else |
 
 ## 8.11 Open items
 

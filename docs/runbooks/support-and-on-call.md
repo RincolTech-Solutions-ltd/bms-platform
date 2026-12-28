@@ -19,6 +19,7 @@ Every value in angle brackets is a placeholder for Hillary to fill before launch
 | External uptime monitor account (`monitoring-and-alerts.md` section 1) | `<ON_CALL_OWNER>` | `<provider, account email>` |
 | Cloud provider console for the VM | `<ON_CALL_OWNER>` | `<provider>`, two-step sign-in on |
 | Cloudflare account (DNS, R2, bucket locks) | Hillary | two-step sign-in on |
+| Security notices for packages (the issue labelled `security-notice`, `PROCESS.md` section 7.1) | whoever takes the issue | while the issue is open |
 | Pilot tenant's named contacts | `<TENANT_LIAISON>` | `<name, role, phone>` of the owner and one backup |
 
 ## 2. Support hours and what the tenant is told

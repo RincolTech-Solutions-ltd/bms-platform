@@ -3108,6 +3108,8 @@ Accepted (this list is the ADR index):
 - ADR-236 The app opens on today, and one page closes the day (Accepted, #1511; amends ADR-132, 076 and 168): Home first for everyone,
   with what was sold today, four quick buttons and what needs somebody; the Cash book opens on today; Close the day
   (`/staff/retail/close-day`, `closeSteps`) says what is left to do and saves nothing itself.
+- ADR-245 A weekly check says when a frontend package has a high notice (Accepted, #1629): `package-notices.yml`, `npm audit` on the lock
+  file every Monday, one issue labelled `security-notice`; the update is made by a person (`PROCESS.md` section 7.1).
 - ADR-244 What is new is one small file per change, shipped with the app (Accepted, #1623): `frontend/src/whats-new/entries/*.json`, written in
   the pull request that makes the change; one line on Home, last of all notices, gone once opened or closed; the page What is new in More; who
   sees it as for a tour step and a menu row; 60 days.

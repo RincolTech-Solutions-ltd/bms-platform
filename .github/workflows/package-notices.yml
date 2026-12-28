@@ -1,0 +1,44 @@
+name: Package notices
+
+# Every Monday: does a frontend package in package-lock.json have an open high or critical security notice (ADR-245, NFR-SEC-06)?
+# `npm audit` reads the lock file alone, so nothing is installed and no package's code runs. A finding opens ONE issue labelled
+# security-notice, or updates the one that is open, and the run ends green; a week with none closes it. The run is red only when
+# nothing was checked (.github/scripts/package_notices.py). What to do with the issue: PROCESS.md section 7.1.
+
+on:
+  # 06:00 UTC is 09:00 in Kampala.
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Never saves a cache: what a run on main saves can reach the signed api image (ADR-226).
+cache-mode: read
+
+concurrency:
+  group: package-notices
+
+jobs:
+  audit:
+    name: High and critical notices
+    if: github.repository == 'RincolTech-Solutions-ltd/bms-platform' && github.ref == 'refs/heads/main'
+    # A GitHub-hosted runner (free while the repository is public): no one starts the run, so it must not wait for our own machines.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Ask npm, and open, update or close the one issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: python3 .github/scripts/package_notices.py

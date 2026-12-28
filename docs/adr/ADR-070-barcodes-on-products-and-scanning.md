@@ -120,7 +120,9 @@ so the iPhone camera is slower than the native detector. Quagga2's Node-only opt
 with its own `sharp`, native libvips binaries) add about 72 MB to `node_modules` and about 2 s to `npm ci` (measured 22 Oct 2026:
 203 MB and 5 s on main, 280 MB and 7 s here); the web image is unchanged, since it carries only `dist`, and the bundle never loads
 them. They are not removed: npm `overrides` cannot drop a dependency, a `file:` stub in `overrides` makes npm 10's `npm ci` refuse
-the lockfile, and `--omit=optional` would also drop the native binaries Rollup and esbuild need to build. A code holding `% ; ? # / \` cannot be stored.
+the lockfile, and `--omit=optional` would also drop the native binaries Rollup and esbuild need to build. **Amended 2026-12-28 (issue
+#1629):** since Quagga2 1.13.0 both ask for the same `sharp`, so there is one copy, about 20 MB for each C library npm installs it for
+(added up from the sizes the npm registry gives, not measured again). A code holding `% ; ? # / \` cannot be stored.
 
 **Watch for (decision 12):** a scale or another system that also prints prefix 21 codes inside the same shop (its codes are skipped
 by the generator only once typed in); a label printer that cannot hold the 0.33 mm module (the bars are 32 modules high, shorter than GS1's
