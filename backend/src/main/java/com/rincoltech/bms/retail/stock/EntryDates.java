@@ -23,7 +23,8 @@ import org.springframework.stereotype.Component;
  * sent. A date before today is taken only from a holder of {@link #BACKDATE} at every branch the entry touches (403
  * {@code date_not_today} otherwise), with a reason of {@link #MIN_REASON} to {@link #MAX_REASON} characters (422 on
  * {@code date_reason}), and is audited as {@code retail.entry.backdated}. A future date stays each service's own 422, so
- * this class never reads it. Offline sales are not entries of this kind: they carry the time they were made (ADR-067).
+ * this class never reads it. The caller read today once, at the start of the request, and passes it on (issue #1637): read
+ * again here, an entry the app dated just before midnight would be one of yesterday. Offline sales are not entries of this kind: they carry the time they were made (ADR-067).
  */
 @Component
 public class EntryDates {
@@ -58,8 +59,8 @@ public class EntryDates {
      * The gate on a requested date: {@code null} when the entry is dated today (nothing sent, today sent, or a future date,
      * which the caller refuses itself), otherwise the checked backdate. The reason is read only for a date before today.
      */
-    public Backdate check(LocalDate requested, String field, String reason, Collection<UUID> branches) {
-        LocalDate today = today();
+    public Backdate check(
+            LocalDate requested, LocalDate today, String field, String reason, Collection<UUID> branches) {
         if (requested == null || !requested.isBefore(today)) {
             return null;
         }
@@ -82,21 +83,21 @@ public class EntryDates {
         return new Backdate(requested, today, trimmed);
     }
 
-    /** As {@link #check(LocalDate, String, String, Collection)} for an entry of one branch. */
-    public Backdate check(LocalDate requested, String field, String reason, UUID branch) {
-        return check(requested, field, reason, List.of(branch));
+    /** As {@link #check(LocalDate, LocalDate, String, String, Collection)} for an entry of one branch. */
+    public Backdate check(LocalDate requested, LocalDate today, String field, String reason, UUID branch) {
+        return check(requested, today, field, reason, List.of(branch));
     }
 
     /**
      * An entry approved later (ADR-091): the maker's backdate was checked when they asked, so it is kept without asking the
      * checker for the permission again; {@code null} when the maker gave no reason (the entry was dated on its day).
      */
-    public Backdate approved(LocalDate date, String reason) {
+    public Backdate approved(LocalDate date, LocalDate today, String reason) {
         String trimmed = reason == null ? null : reason.trim();
         if (date == null || trimmed == null || trimmed.isEmpty()) {
             return null;
         }
-        return new Backdate(date, today(), trimmed);
+        return new Backdate(date, today, trimmed);
     }
 
     /**
@@ -105,6 +106,12 @@ public class EntryDates {
      * when it was last online, so an owner can tell a phone-dated entry from one dated by the server. Nothing when not offline.
      */
     public void auditOffline(OfflineEntry offline, LocalDate day, String entityType, UUID entityId, UUID branchId) {
+        auditOffline(offline, day, today(), entityType, entityId, branchId);
+    }
+
+    /** As above, by a caller that read today at the start of its request. */
+    public void auditOffline(
+            OfflineEntry offline, LocalDate day, LocalDate today, String entityType, UUID entityId, UUID branchId) {
         if (offline == null) {
             return;
         }
@@ -113,7 +120,7 @@ public class EntryDates {
         after.put("date", day.toString());
         after.put("occurred_at", offline.occurredAt().toString());
         after.put("online_as_of", offline.onlineAsOf().toString());
-        after.put("entered_on", today().toString());
+        after.put("entered_on", today.toString());
         audit.record(AuditLog.Entry.created("retail.entry.recorded_offline", entityType, entityId, branchId, after));
     }
 

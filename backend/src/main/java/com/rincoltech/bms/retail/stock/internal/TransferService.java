@@ -264,7 +264,11 @@ class TransferService implements ModuleSettingsChangeGuard {
         EntryDates.Backdate backdate = r.offline() != null
                 ? null
                 : entryDates.check(
-                        on, "transfer_date", r.dateReason(), dispatchOnly ? List.of(from) : List.of(from, to.id()));
+                        on,
+                        today,
+                        "transfer_date",
+                        r.dateReason(),
+                        dispatchOnly ? List.of(from) : List.of(from, to.id()));
         Map<UUID, java.math.BigDecimal> quantities = new java.util.LinkedHashMap<>();
         lines.forEach(l -> quantities.put(l.productId(), l.qty()));
         guards.orderedStream().forEach(g -> g.check(from, quantities));
@@ -349,7 +353,7 @@ class TransferService implements ModuleSettingsChangeGuard {
         }
         audit.record(AuditLog.Entry.created("retail.transfer.created", TRANSFER, id, from, after));
         entryDates.audit(backdate, TRANSFER, id, from);
-        entryDates.auditOffline(r.offline(), on, TRANSFER, id, from);
+        entryDates.auditOffline(r.offline(), on, today, TRANSFER, id, from);
         if (dispatchOnly) {
             // The people who can receive at the destination hear on their devices (ADR-050): stock is on its way to
             // them.
