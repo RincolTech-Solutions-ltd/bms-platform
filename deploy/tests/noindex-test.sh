@@ -123,10 +123,10 @@ for proxy in tunnel edge; do
     expect "$proxy: the platform host's API may not" "$(get "$proxy" "$PLATFORM" /api/v1/x)" 200 hidden
 done
 
-# The proxy's own error, while no web container answers (the proxy tries for 30 seconds first).
+# The proxy's own error, while no web container answers (502 or 503, by how it is gone; the proxy tries for 30 seconds first).
 docker rm --force "$ID-web" > /dev/null 2>&1
 for proxy in tunnel edge; do
-    expect "$proxy: the answer while the app is updating is kept out of search" "$(get "$proxy" "$SHOP" /)" 502 hidden 'app_updating'
+    expect "$proxy: the answer while the app is updating is kept out of search" "$(get "$proxy" "$SHOP" /)" "50[23]" hidden 'app_updating'
 done
 
 if (( FAILURES > 0 )); then
