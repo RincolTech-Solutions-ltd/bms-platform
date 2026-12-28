@@ -319,7 +319,7 @@ class RetailPackageFollowsPieceIT extends IntegrationTest {
                                     "restock")),
                             "refund_method",
                             sale == cash ? "cash" : "account"),
-                    ADMIN,
+                    ADMIN + ",retail.sale.return",
                     "*",
                     UUID.randomUUID().toString()));
             assertThat(back.get("sale_return").get("total_minor").asLong()).isEqualTo(440_000);
