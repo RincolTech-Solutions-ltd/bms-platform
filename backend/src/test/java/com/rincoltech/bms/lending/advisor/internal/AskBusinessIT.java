@@ -16,6 +16,7 @@ import com.rincoltech.bms.core.ai.ScriptedAssistantModel;
 import com.rincoltech.bms.lending.insights.internal.MadeUpBook;
 import com.rincoltech.bms.lending.insights.internal.MadeUpBook.Pattern;
 import com.rincoltech.bms.testsupport.MovableClockConfig;
+import com.rincoltech.bms.testsupport.WithoutIds;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -641,7 +642,7 @@ class AskBusinessIT extends LendingBookFixtures {
                 assertThat(r.getBody()).doesNotContain("+256");
             }
             for (Request sent : script().requests()) {
-                assertThat(String.join("\n", sent.texts()))
+                assertThat(WithoutIds.in(String.join("\n", sent.texts())))
                         .doesNotContain("+256")
                         .doesNotContain("07000");
             }

@@ -519,11 +519,11 @@ class AuthFlow {
             }
             throw revoked();
         }
-        // The idle expiry of the successor this token gets back, or null for an ordinary rotation.
-        Instant lostIdleExpiry = null;
+        // The successor whose reply was lost, or null for an ordinary rotation.
+        SessionStore.Retired lost = null;
         if (row.rotatedAt() != null) {
-            lostIdleExpiry = retireLostSuccessor(accounts, row, now);
-            if (lostIdleExpiry == null) {
+            lost = retireLostSuccessor(accounts, row, now, userAgent);
+            if (lost == null) {
                 endReused(accounts, row, now);
                 throw revoked();
             }
@@ -545,32 +545,48 @@ class AuthFlow {
             accounts.audit("core.auth.session_ended_two_step_required", account.id(), Map.of());
             return new Outcome(Step.SIGN_IN_REQUIRED, null, null, null, List.of());
         }
-        Instant idleExpiry = lostIdleExpiry == null ? now.plus(accounts.idleTtl()) : lostIdleExpiry;
+        Instant idleExpiry = lost == null ? now.plus(accounts.idleTtl()) : lost.idleExpiresAt();
         Issued next =
                 issue(accounts, row.userId(), row.familyId(), row.expiresAt(), idleExpiry, now, issuer, userAgent);
-        if (lostIdleExpiry == null) {
+        if (lost == null) {
             accounts.sessions().markRotated(row.id(), next.sessionId(), now);
         } else {
             accounts.sessions().replaceSuccessor(row.id(), next.sessionId());
-            accounts.audit("core.auth.refresh_reply_lost", row.userId(), Map.of("family_id", row.familyId()));
+            // ADR-014 watches this event: a reply really lost comes back soon, from the same address and browser.
+            // Yes or no only: the audit data never holds the address or the browser.
+            accounts.audit(
+                    "core.auth.refresh_reply_lost",
+                    row.userId(),
+                    Map.of(
+                            "family_id",
+                            row.familyId(),
+                            "seconds_since_rotation",
+                            Duration.between(row.rotatedAt(), now).toSeconds(),
+                            "address_changed",
+                            lost.addressChanged(),
+                            "browser_changed",
+                            lost.browserChanged()));
         }
         return next.outcome(List.of());
     }
 
     /**
-     * Revokes the unused successor of a token rotated within {@link Accounts#lostReplyLimit} and returns its idle expiry; {@code null}, with
+     * Revokes the unused successor of a token rotated within {@link Accounts#lostReplyLimit} and returns it; {@code null}, with
      * nothing changed, when the token is a reuse. A row rotated by a release before issue #1489 names no successor and is
      * always a reuse: whether its successor was used is not known. The count is read under the row's lock and raised in the same
      * transaction, so requests sent together cannot pass the cap.
      */
-    private static Instant retireLostSuccessor(Accounts accounts, SessionStore.Row row, Instant now) {
+    private static SessionStore.Retired retireLostSuccessor(
+            Accounts accounts, SessionStore.Row row, Instant now, String userAgent) {
         boolean inTime = now.isBefore(row.rotatedAt().plus(accounts.lostReplyLimit()))
                 && now.isBefore(row.idleExpiresAt())
                 && now.isBefore(row.expiresAt());
         if (!inTime || row.replacedBy() == null || row.lostReplies() >= MAX_LOST_REPLIES) {
             return null;
         }
-        return accounts.sessions().retireUnused(row.replacedBy(), now).orElse(null);
+        return accounts.sessions()
+                .retireUnused(row.replacedBy(), now, RequestContext.clientIp(), userAgent)
+                .orElse(null);
     }
 
     /** Ends the family of a reused refresh token; audited when it still had a live session. */

@@ -157,31 +157,21 @@ class WholesalePriceService implements WholesalePrices {
         long cost = r.costMinor() != null ? r.costMinor() : product.costMinor();
         UUID category = product == null ? r.categoryId() : product.categoryId();
         List<WholesaleCheck> said = new ArrayList<>();
-        for (int i = 0; i < r.prices().size(); i++) {
-            TypedPrice p = r.prices().get(i);
+        for (TypedPrice p : r.prices()) {
             BigDecimal factor = p.factor() == null ? BigDecimal.ONE : p.factor();
-            if (tooLarge(factor.multiply(BigDecimal.valueOf(cost)))) {
-                throw tooLargePackage(i);
-            }
             Judged j = repo.judge(p.priceMinor(), factor, cost, category, r.priceListId());
             BigDecimal lowest = j.lowestMinor();
-            if (lowest != null && tooLarge(lowest)) {
-                throw tooLargePackage(i);
-            }
             said.add(new WholesaleCheck(
                     !j.below(),
                     lowest == null ? "above_cost" : "minimum_profit",
-                    j.below() && mayReadCost && lowest != null ? lowest.longValueExact() : null));
+                    // No price we keep is enough for a package this large: too low, and its lowest price is not said.
+                    j.below() && mayReadCost && lowest != null && !tooLarge(lowest) ? lowest.longValueExact() : null));
         }
         return new WholesaleCheckResult(said);
     }
 
     private static boolean tooLarge(BigDecimal minor) {
         return minor.compareTo(BigDecimal.valueOf(RetailCatalogue.MAX_AMOUNT_MINOR)) > 0;
-    }
-
-    private static ApiException tooLargePackage(int i) {
-        return problem("prices[" + i + "].factor", "out_of_range", "The package holds too many for this buying price.");
     }
 
     /**

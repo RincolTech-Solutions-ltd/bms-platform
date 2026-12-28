@@ -32,9 +32,18 @@ ADR-010 (section 15.3.1).
   4. As a net for those, no test on the wall clock has midnight in Kampala (21:00 UTC) in its
      middle: `AwayFromMidnight` on `IntegrationTest` holds a test that would start in the last
      two minutes of the day, and `src/test-utils/away-from-midnight.ts` a frontend test file
-     in the last 90 seconds, until the new day has begun. It does not help a test that takes
+     in the last 90 seconds, until the new day has begun. A file of the layout suite takes
+     minutes, so there every test waits (`layout/away-from-midnight.ts`, issue #1638).
+     `RetailImportPropertiesIT` is the exception on the backend: jqwik runs it, not Jupiter, so it
+     calls the wait itself before each property. The net does not help a test that takes
      "ten minutes ago" for today: that one is wrong for ten minutes after midnight and needs
      rule 1.
+- **A number that must not be there** (issue #1644). A random id, a request id or a time can hold any
+  short number, so a test that "12345" is absent looks in the field that could hold it, in
+  `AnalyticsData.figures`, or in the text without ids and times (`WithoutIds.in`).
+- **A database function that row-level security narrows is called as the application** (`bms_app`, with
+  `app.tenant_id` set). Called as the owner it reads the rows of every tenant, so its answer depends on
+  which test ran before.
 - **Fabricated data only.** No production data in any environment other than production
   (15.8).
 - **Every requirement has a test.** A test name or docstring cites the FR or NFR ID it

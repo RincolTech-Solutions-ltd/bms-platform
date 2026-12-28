@@ -9,6 +9,7 @@ import com.rincoltech.bms.TestDatabase;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.retail.RetailTestSupport;
 import com.rincoltech.bms.testsupport.Api;
+import com.rincoltech.bms.testsupport.WithoutIds;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -623,7 +624,9 @@ class RetailCashbookSavingsIT extends IntegrationTest {
         assertThat(above.getBody().get("detail").asString())
                 .isEqualTo(
                         "That amount is more than this shop can save on " + words(day) + ". Enter a smaller amount.");
-        assertThat(above.getBody().toString()).doesNotContain("4,000").doesNotContain("4000");
+        assertThat(WithoutIds.in(above.getBody().toString()))
+                .doesNotContain("4,000")
+                .doesNotContain("4000");
         assertThat(above.getBody().has("available_minor")).isFalse();
         assertThat(above.getBody().has("daily_profit_minor")).isFalse();
         assertThat(above.getBody().has("day_expenses_minor")).isFalse();
@@ -1221,7 +1224,7 @@ class RetailCashbookSavingsIT extends IntegrationTest {
                     new org.springframework.http.HttpEntity<>(h),
                     JsonNode.class);
             assertThat(page.getStatusCode()).as(role).isEqualTo(HttpStatus.OK);
-            String events = page.getBody().toString();
+            String events = WithoutIds.in(page.getBody().toString());
             assertThat(events).as(role).contains("savings_rate_changed").contains("savings_basis_changed");
             assertThat(events).as(role).doesNotContain("savings_rate_bp").doesNotContain("3250");
             assertThat(events).as(role).doesNotContain("\"savings_basis\"");
@@ -1233,7 +1236,10 @@ class RetailCashbookSavingsIT extends IntegrationTest {
                     String.class);
             assertThat(csv.getStatusCode()).as(role).isEqualTo(HttpStatus.OK);
             assertThat(csv.getBody()).as(role).contains("savings_rate_changed");
-            assertThat(csv.getBody()).as(role).doesNotContain("savings_rate_bp").doesNotContain("3250");
+            assertThat(WithoutIds.in(csv.getBody()))
+                    .as(role)
+                    .doesNotContain("savings_rate_bp")
+                    .doesNotContain("3250");
             assertThat(csv.getBody()).as(role).doesNotContain("savings_basis\"\"");
         }
     }

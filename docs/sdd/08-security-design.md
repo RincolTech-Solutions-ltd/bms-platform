@@ -1203,7 +1203,7 @@ the lending module is switched on (runbook `docs/runbooks/`, onboarding a tenant
 - Platform operator actions go to `platform_audit_log`, which tenants cannot read and
   which survives tenant deletion.
 - Security events (sign-in outcomes, lockouts, MFA enrolment, failed codes, recovery code use
-  and replacement, MFA resets, invitation links shown, password reset requests, refusals, links shown and uses, refresh token reuse, refreshes sent again after a lost reply, permission denials
+  and replacement, MFA resets, invitation links shown, password reset requests, refusals, links shown and uses, refresh token reuse, refreshes sent again after a lost reply (with the seconds since the rotation and whether the address or the browser changed; the data of the entry holds neither, and its `ip` column holds the address of the request, as on every audit row, issue #1636), permission denials
   on money-moving endpoints, role changes, deactivations) are audited (FR-AUD-03). Platform
   operators' sign-in events and tenant operations go to `platform_audit_log`.
 - The auditor role has read access to the audit log and every report but no write

@@ -115,6 +115,25 @@ describe('All items on All sales (issue #1616)', () => {
     expect((await rowAmounts()).reduce((a, b) => a + b, 0)).toBe(dayTotal);
   });
 
+  // Issue #1638, as day by day since #1630: on a Monday This week is today alone, and the big amount says the choice that was tapped.
+  it('says the choice of days that was tapped, where two are the same days', async () => {
+    vi.setSystemTime(new Date('2026-10-19T09:00:00Z'));
+    try {
+      window.history.replaceState(null, '', '/?days=2026-10-19~');
+      show();
+      await pickAllItems();
+      await rows();
+      expect((await figure()).textContent).toContain('Sold today');
+      fireEvent.click(screen.getByRole('button', { name: 'Days: Today' }));
+      fireEvent.click(await screen.findByRole('button', { name: /^This week/ }));
+      await screen.findByRole('button', { name: 'Days: This week' });
+      await waitFor(async () => expect((await figure()).textContent).toContain('Sold this week'));
+      await rows();
+    } finally {
+      vi.setSystemTime(new Date('2026-10-22T09:00:00Z'));
+    }
+  });
+
   it('adds up to the profit too, in the Profit view', async () => {
     window.history.replaceState(null, '', '/?by=items&view=profit');
     show();

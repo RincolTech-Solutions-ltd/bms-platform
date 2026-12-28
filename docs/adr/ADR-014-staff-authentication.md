@@ -315,7 +315,10 @@ of issue #1348 cannot help: a page that is gone gives up its lock, and its reply
 7. **One at a time.** A refresh locks the user's row and then its session row. The first use and the replacement are each one conditional
    `UPDATE` of the successor's row, so only one of them can succeed. Sign-out of one session now locks the user's row first too: a refresh running at the same moment
    could add a session the sign-out did not see.
-8. **Audited** as `core.auth.refresh_reply_lost` with the family. A reuse stays `core.auth.refresh_token_reused`, written once per family ended.
+8. **Audited** as `core.auth.refresh_reply_lost` with the family and, since issue #1636, `seconds_since_rotation` (from the first rotation of that
+   token), `address_changed` and `browser_changed`: whether the request differs from the one whose reply was lost. Yes or no only: the
+   data never holds the address or the browser itself. A reply really lost comes back soon and unchanged; a phone moving from Wi-Fi to mobile data
+   changes its address, and an updated browser its name, so one change alone is no proof of a thief. A reuse stays `core.auth.refresh_token_reused`, written once per family ended.
 9. **Platform operators have the same rules** (`platform_sessions`) for five minutes, not an hour (staff: three days since issue #1633): no operator is known to have been
    signed out this way, and their sessions are worth more to a thief.
 
@@ -404,10 +407,14 @@ next opening of the app still ends it for both, and the upper bound is the same:
 if that browser never comes back. Such an attempt is audited as `core.auth.refresh_reply_lost`, not as a reuse, until then. Once the
 successor has been used, the old cookie ends the family at once, as before.
 
+"Never used" means no request reached the server with it (issue #1636). A phone that did get the new cookie but has worked only offline since
+counts as never used too. If the old cookie is used meanwhile, the new one is revoked, and the person is signed out on coming back online; what they
+kept offline stays on the phone and is sent after they sign in again.
+
 **Consequences.** Tokens rotated up to three days before the release are covered too. The side by side gap named under issue #1489 (a session used only on a release that
 records no first use) now lasts up to three days instead of an hour, still only until that session's next request to the new
 release; it needs a rollback to before `V198`. A reply lost and the app opened again after three days still signs the person out. Watch
-for `rotation_reuse` for honest people after three days, and for more `core.auth.refresh_reply_lost` than lost replies explain.
+for `rotation_reuse` for honest people after three days, and for more `core.auth.refresh_reply_lost` than lost replies explain, above all with both the address and the browser changed (issue #1636).
 
 **How to go back.** Set `StaffAccounts.lostReplyLimit` to one hour again and release: no migration, no stored value to change. An old
 token past the hour is then a reuse again; a session already given back stays.
