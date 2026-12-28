@@ -24,7 +24,23 @@ ALTER TABLE retail_price_list_items
     ADD CONSTRAINT retail_price_list_items_ended_by_fk FOREIGN KEY (tenant_id, ended_by_item_id)
         REFERENCES retail_price_list_items (tenant_id, id) DEFERRABLE INITIALLY DEFERRED NOT VALID;
 ALTER TABLE retail_price_list_items VALIDATE CONSTRAINT retail_price_list_items_ended_by_check;
+-- The check of the foreign key reads the table, which has FORCE ROW LEVEL SECURITY, and no app.tenant_id is bound here: as V94 and V183,
+-- an owner without BYPASSRLS drops FORCE for this transaction only.
+DO $$
+BEGIN
+    IF NOT (SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user) THEN
+        ALTER TABLE retail_price_list_items NO FORCE ROW LEVEL SECURITY;
+    END IF;
+END
+$$;
 ALTER TABLE retail_price_list_items VALIDATE CONSTRAINT retail_price_list_items_ended_by_fk;
+DO $$
+BEGIN
+    IF NOT (SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user) THEN
+        ALTER TABLE retail_price_list_items FORCE ROW LEVEL SECURITY;
+    END IF;
+END
+$$;
 CREATE INDEX retail_price_list_items_ended_by ON retail_price_list_items (tenant_id, ended_by_item_id)
     WHERE ended_by_item_id IS NOT NULL;
 COMMENT ON COLUMN retail_price_list_items.ended_by_item_id IS
