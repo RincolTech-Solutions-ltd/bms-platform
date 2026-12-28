@@ -68,6 +68,12 @@ class RetailOfflineCountsAndAdvancesIT extends IntegrationTest {
                 at.minus(Duration.ofHours(1)).toString());
     }
 
+    /** The day the entry in {@code sent} was made, from the time it carries: a second look at the clock may be a day on (#1627). */
+    static LocalDate dayOf(Map<String, Object> sent) {
+        String at = ((Map<?, ?>) sent.get("offline")).get("occurred_at").toString();
+        return LocalDate.ofInstant(Instant.parse(at), BusinessClock.DEFAULT_ZONE);
+    }
+
     /** The counts recorded so far (stocking up in a test records one too). */
     long counts() {
         return count("SELECT count(*) FROM retail_stocktakes WHERE tenant_id = ?", t.tenantId());
@@ -123,7 +129,7 @@ class RetailOfflineCountsAndAdvancesIT extends IntegrationTest {
         assertThat(first.getBody().get("status").asString()).isEqualTo("committed");
         assertThat(balance(soap)).isEqualByComparingTo("8");
         // Never re-dated: the adjustment is of the day the count was made, yesterday or before.
-        LocalDate made = LocalDate.ofInstant(Instant.now().minus(Duration.ofHours(26)), BusinessClock.DEFAULT_ZONE);
+        LocalDate made = dayOf(count);
         assertThat(TestDatabase.owner()
                         .sql("SELECT business_date FROM retail_stock_movements WHERE tenant_id = ? AND source_id = ?")
                         .params(t.tenantId(), RetailTestSupport.id(first))
@@ -463,7 +469,7 @@ class RetailOfflineCountsAndAdvancesIT extends IntegrationTest {
                         advanceId))
                 .isEqualTo(1);
         // Dated the day it was made, never the day it arrived.
-        LocalDate made1 = LocalDate.ofInstant(Instant.now().minus(Duration.ofHours(1)), BusinessClock.DEFAULT_ZONE);
+        LocalDate made1 = dayOf(repayment);
         assertThat(TestDatabase.owner()
                         .sql("SELECT paid_on FROM retail_advance_repayments WHERE tenant_id = ?")
                         .params(t.tenantId())

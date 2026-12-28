@@ -10,6 +10,8 @@ export default defineConfig({
     exclude: process.env.LAYOUT_WEBKIT === '1' ? configDefaults.exclude : [...configDefaults.exclude, 'layout/**/*.webkit.layout.test.ts'],
     // One Vite server for the whole suite, its dependencies optimized once before any page opens (issue #717).
     globalSetup: ['layout/global-setup.ts'],
+    // No file has midnight in Kampala in its middle: the page and the check would name two days (issue #1627).
+    setupFiles: ['src/test-utils/away-from-midnight.ts'],
     testTimeout: 60000,
     hookTimeout: 60000,
   },

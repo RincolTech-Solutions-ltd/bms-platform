@@ -1,5 +1,7 @@
 package com.rincoltech.bms;
 
+import com.rincoltech.bms.testsupport.AwayFromMidnight;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
@@ -50,7 +52,11 @@ import org.springframework.test.context.TestPropertySource;
  * <p>Nor the orphan sweep ({@code core.documents.orphan-sweep}, issue #39): every context shares one fake storage per
  * context but one database, and a sweep must never race another test's uploads. {@code OrphanSweepIT} calls it itself; the
  * sweep of unclaimed uploads ({@code core.documents.unclaimed-sweep}, issue #819) likewise, from {@code UnclaimedSweepIT}.
+ *
+ * <p>A test on the wall clock never has midnight in Kampala in its middle (issue #1627, {@link AwayFromMidnight}). A test that
+ * counts days up to midnight pins the clock instead ({@code MovableClockConfig}; chapter 15 section 15.2).
  */
+@ExtendWith(AwayFromMidnight.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
 @TestPropertySource(
