@@ -15,6 +15,7 @@ import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.Money;
 import com.rincoltech.bms.kernel.TenantContext;
 import com.rincoltech.bms.testsupport.Api;
+import com.rincoltech.bms.testsupport.WithoutIds;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -547,7 +548,8 @@ class ImportRunsIT extends IntegrationTest {
         assertThat(row.get("channel")).isEqualTo("telegram");
         assertThat(row.get("recipient")).isEqualTo("operator");
         assertThat(row.get("keys")).isEqualTo("{business,day,reason,run,time}");
-        assertThat((String) row.get("params"))
+        // The parameters name the run, whose id can hold "0700" (issue #1644).
+        assertThat(WithoutIds.in((String) row.get("params")))
                 .contains("a file failed with an unexpected error")
                 .doesNotContain("Fab Buyer")
                 .doesNotContain("0700")

@@ -24,9 +24,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * A refresh whose reply never reached the browser (issue #1489, ADR-014): the page was reloaded or the signal dropped after
@@ -171,6 +173,51 @@ class LostRefreshReplyIT extends IntegrationTest {
         assertThat(me(access(lost))).isEqualTo(HttpStatus.UNAUTHORIZED);
         assertThat(audits("core.auth.refresh_reply_lost")).isEqualTo(1);
         assertThat(audits("core.auth.refresh_token_reused")).isZero();
+    }
+
+    /** A refresh sent from this address with this browser, both made up. */
+    ResponseEntity<JsonNode> refreshFrom(String address, String browser, String cookie) {
+        return api.refresh(cookie, Map.of(HttpHeaders.USER_AGENT, browser, "X-Forwarded-For", address));
+    }
+
+    /** What the audit rows of lost replies say, the first one first. */
+    List<JsonNode> lostReplyAudits() {
+        return TestDatabase.owner()
+                .sql("SELECT data ->> 'after' FROM audit_log WHERE tenant_id = ? AND entity_id = ?"
+                        + " AND action = 'core.auth.refresh_reply_lost' ORDER BY created_at")
+                .params(t.tenantId(), seller)
+                .query(String.class)
+                .list()
+                .stream()
+                .map(JsonMapper.shared()::readTree)
+                .toList();
+    }
+
+    /** Issue #1636: enough to tell a phone that lost a reply from somebody else, and never where or with what. */
+    @Test
+    void theAuditSaysHowLongAfterAndWhetherTheAddressOrTheBrowserChanged() {
+        String home = "203.0.113.7";
+        String phone = "Test Browser 01 " + "x".repeat(400);
+        access(refreshFrom(home, phone, first.refreshToken()));
+        rotatedEarlierBy("2 hours");
+        access(refreshFrom(home, phone, first.refreshToken()));
+        access(refreshFrom("203.0.113.8", phone, first.refreshToken()));
+        access(refreshFrom("203.0.113.8", "Test Browser 02", first.refreshToken()));
+
+        List<JsonNode> said = lostReplyAudits();
+        assertThat(said).hasSize(3).allSatisfy(row -> {
+            assertThat(row.propertyNames())
+                    .containsExactlyInAnyOrder(
+                            "family_id", "seconds_since_rotation", "address_changed", "browser_changed");
+            assertThat(row.get("seconds_since_rotation").asLong()).isBetween(7_200L, 7_800L);
+            assertThat(row.toString()).doesNotContain("203.0.113", "Test Browser");
+        });
+        assertThat(said)
+                .extracting(row -> row.get("address_changed").asBoolean())
+                .containsExactly(false, true, false);
+        assertThat(said)
+                .extracting(row -> row.get("browser_changed").asBoolean())
+                .containsExactly(false, false, true);
     }
 
     /** Several replies lost in a row (a slow page, reloaded again and again) leave one session, the last given out. */
@@ -689,7 +736,7 @@ class LostRefreshReplyIT extends IntegrationTest {
                 .single();
     }
 
-    /** An operator's cookie is good for five minutes, not an hour. */
+    /** An operator's cookie is good for five minutes, not three days. */
     @Test
     void aPlatformOperatorHasFiveMinutes() {
         Api platform = Api.platform(http);

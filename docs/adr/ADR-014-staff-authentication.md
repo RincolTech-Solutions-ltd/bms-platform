@@ -10,7 +10,8 @@ staff idle limit is 7 days. Amended again 2026-10-28 (issue #647): staff idle 30
 everywhere for oneself and for one staff member. Amended 2026-12-21 (issue #1347): the app refreshes an expired access token
 and sends the request once more, writes included. Amended 2026-12-24 (issue #1489): a refresh whose reply was lost can be
 sent again. Amended 2026-12-25 (issue #1537): a renewed token keeps the page on screen. Amended 2026-12-28 (issue #1633): for staff
-a lost reply can be sent again for three days, not one hour.
+a lost reply can be sent again for three days, not one hour. Amended 2026-12-28 (issue #1649): the one-time link opens over the
+staff list, and closing it unsent asks first.
 
 ## Context
 
@@ -314,7 +315,10 @@ of issue #1348 cannot help: a page that is gone gives up its lock, and its reply
 7. **One at a time.** A refresh locks the user's row and then its session row. The first use and the replacement are each one conditional
    `UPDATE` of the successor's row, so only one of them can succeed. Sign-out of one session now locks the user's row first too: a refresh running at the same moment
    could add a session the sign-out did not see.
-8. **Audited** as `core.auth.refresh_reply_lost` with the family. A reuse stays `core.auth.refresh_token_reused`, written once per family ended.
+8. **Audited** as `core.auth.refresh_reply_lost` with the family and, since issue #1636, `seconds_since_rotation` (from the first rotation of that
+   token), `address_changed` and `browser_changed`: whether the request differs from the one whose reply was lost. Yes or no only: the
+   data never holds the address or the browser itself. A reply really lost comes back soon and unchanged; a phone moving from Wi-Fi to mobile data
+   changes its address, and an updated browser its name, so one change alone is no proof of a thief. A reuse stays `core.auth.refresh_token_reused`, written once per family ended.
 9. **Platform operators have the same rules** (`platform_sessions`) for five minutes, not an hour (staff: three days since issue #1633): no operator is known to have been
    signed out this way, and their sessions are worth more to a thief.
 
@@ -403,10 +407,14 @@ next opening of the app still ends it for both, and the upper bound is the same:
 if that browser never comes back. Such an attempt is audited as `core.auth.refresh_reply_lost`, not as a reuse, until then. Once the
 successor has been used, the old cookie ends the family at once, as before.
 
+"Never used" means no request reached the server with it (issue #1636). A phone that did get the new cookie but has worked only offline since
+counts as never used too. If the old cookie is used meanwhile, the new one is revoked, and the person is signed out on coming back online; what they
+kept offline stays on the phone and is sent after they sign in again.
+
 **Consequences.** Tokens rotated up to three days before the release are covered too. The side by side gap named under issue #1489 (a session used only on a release that
 records no first use) now lasts up to three days instead of an hour, still only until that session's next request to the new
 release; it needs a rollback to before `V198`. A reply lost and the app opened again after three days still signs the person out. Watch
-for `rotation_reuse` for honest people after three days, and for more `core.auth.refresh_reply_lost` than lost replies explain.
+for `rotation_reuse` for honest people after three days, and for more `core.auth.refresh_reply_lost` than lost replies explain, above all with both the address and the browser changed (issue #1636).
 
 **How to go back.** Set `StaffAccounts.lostReplyLimit` to one hour again and release: no migration, no stored value to change. An old
 token past the hour is then a reuse again; a session already given back stays.
@@ -416,3 +424,30 @@ nothing measured needs it, and a second limit is worth keeping.
 
 **Tests.** `LostRefreshReplyIT` (accepted after 3 hours 39 minutes and 5 minutes before the three days end, refused at three days with
 the family ended, an idle and an absolute expiry inside the three days, a thief who comes alone on the second day), `SessionLimitsTest`.
+
+## Amendment of 2026-12-28 (issue #1649): the one-time link opens over the staff list
+
+**Context.** The link is shown once to the administrator, who passes it on; the app sends it to nobody. The staff list showed it in a
+box above the search. For a person far down the list on a phone the box opened off screen, under a button that said "Send a new link".
+The tap looked as if it did nothing, so it was tapped again, and each new link ended the one before it, also one already passed on.
+
+**Decision.**
+
+1. On the staff list the link opens in the app's own sheet over the page, with the focus on its heading. This holds for a new
+   invitation link and for the link of Reset sign-in (ADR-042 decision 9). After a first invitation it stays on its own page.
+2. The words say that the app does not send it. Send on WhatsApp is the main button and Copy the link the second. The button on the
+   card says "Get a new link".
+3. Closing the sheet, by any way including the phone's Back, asks first while the link was neither copied nor opened in WhatsApp,
+   since it cannot be shown again. After either it closes at once.
+4. What protects the link does not change: it is in the screen's own state only, never in a cache, the storage, the address or a log.
+5. While the link is on the screen, copied or not, the app does not update itself (`useUnsavedWork`), so no reload takes it away.
+6. The words of a new invitation link say that any link made before has stopped working. When no link could be made, the card of the
+   person says why.
+
+**Consequences.** The sheet covers the list, so a second link cannot be made by a tap on a page that seems not to answer. The app knows that
+WhatsApp was opened, not that the message was sent. An administrator who writes the link down by hand is asked once more.
+
+**Alternatives.** Scrolling to the box: it can still be passed over, and it moves the list. Sending the link by email or SMS for the
+administrator is a separate decision (its cost, and a one-time link leaving by a channel).
+
+**Tests.** `users.dom.test.tsx`, `Sheet.dom.test.tsx`, `layout/invite-link-box.layout.test.ts`.

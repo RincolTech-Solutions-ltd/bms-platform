@@ -65,6 +65,30 @@ const seedBankings = (c: QueryClient) => c.setQueryData(['retail', 'bankings', [
 const figure = () => document.querySelector('.key-figure')?.textContent ?? '';
 const rowsOf = (name: string) => within(screen.getByRole('list', { name })).getAllByRole('button').map((r) => r.textContent);
 
+// Issue #1638: on a Monday This week is today alone. The days button said the choice that was tapped and the total said today.
+describe('two choices that are the same days', () => {
+  it.each([
+    ['a Monday', '2026-10-19', 'This week'],
+    ['the first day of a month', '2026-10-01', 'This month'],
+  ])('says the one tapped in the total as in the days button, on %s', async (_, day, choice) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(`${day}T09:00:00Z`) });
+    try {
+      draw(<BankingRecords />, (c) => {
+        c.setQueryData(['retail', 'bankings', [branch], daysBefore(day, 29), day], [banked('m1', day, 9000)]);
+        c.setQueryData(['retail', 'bankings', [branch], day, day], [banked('m1', day, 9000)]);
+      });
+      for (const tapped of [choice, 'Today']) {
+        fireEvent.click(screen.getByRole('button', { name: /^Days: / }));
+        fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${tapped}`) }));
+        await screen.findByRole('button', { name: `Days: ${tapped}` });
+        await waitFor(() => expect(figure()).toContain(`Banked ${tapped.toLowerCase()}`));
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe('a cash list', () => {
   it('opens on the total of the days, then the newest day as records and each earlier day as one row, with no button on a row', () => {
     draw(<BankingRecords />, seedBankings);

@@ -11,7 +11,7 @@ import { BusyButton } from '../../../app/ui/BusyButton';
 import { Highlight, NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { useStaff } from '../context';
-import { LinkBox, type ShownLink } from './link-box';
+import { LinkSheet, type ShownLink } from './link-box';
 import { RoleEditor } from './role-editor';
 import { WhoCanDoWhat } from './who-can-do-what';
 import { ResetPanel } from './reset-panel';
@@ -22,8 +22,8 @@ import { NoAccess } from '../../../app/ui/EmptyState';
 import { useSayDone } from '../retail/toast';
 
 // Staff users (issue #319; FR-IAM-01, FR-IAM-02, FR-IAM-08): who works in the business, what each person may do, and who has not
-// joined yet. Anyone who may read the list sees it; an administrator also invites, sends a new link, changes roles and deactivates.
-// The one-time link of a resend is shown once, in a box, and is never kept. Reset sign-in (issue #339) makes such a link for an active
+// joined yet. Anyone who may read the list sees it; an administrator also invites, gets a new link, changes roles and deactivates.
+// The one-time link of a resend is shown once, in a sheet over the page (issue #1649), and is never kept. Reset sign-in (issue #339) makes such a link for an active
 // person who forgot their password, after the administrator types a code from their own authenticator app (or their own password).
 // The Owner (ADR-062) carries a badge; only the Owner is offered the actions on another administrator and Transfer ownership, and the
 // Owner's own card offers no action to anyone else. The server refuses the same with 403 owner_only and owner_protected. Sign out
@@ -50,7 +50,8 @@ export function UsersScreen() {
   const branches = useQuery({ queryKey: ['staff-branches'], queryFn: users.branches, enabled: allowed });
   const [mode, setMode] = useState<Mode>(null);
   const [link, setLink] = useState<ShownLink | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // A refusal is said on the card of the person it is about (issue #1649): above the list it was off screen on a phone.
+  const [error, setError] = useState<{ userId?: string; text: string } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [transferring, setTransferring] = useState(false);
   // One action at a time: a second tap before the first answer must not send a second request.
@@ -76,7 +77,7 @@ export function UsersScreen() {
       await queryClient.invalidateQueries({ queryKey: ['staff-users'] });
       void queryClient.invalidateQueries({ queryKey: ['setup-users'] });
     } catch (e) {
-      setError(messageOf(e));
+      setError({ userId: user.id, text: messageOf(e) });
     } finally {
       working.current = false;
       setBusyId(null);
@@ -100,7 +101,6 @@ export function UsersScreen() {
       const made = await resetUserSignIn(user.id ?? '', credential);
       setLink({ userId: user.id, name: user.full_name ?? 'this person', phone: user.phone_e164 ?? null, url: made.url, expiresAt: made.expiresAt, kind: 'reset' });
       setMode(null);
-      sayDone(user.full_name ? `Reset link made for ${user.full_name}` : 'Reset link made');
       return null;
     } catch (e) {
       // The server asked for the other kind of proof: /me is out of date (two-step sign-in was turned on or off elsewhere), so read
@@ -115,12 +115,17 @@ export function UsersScreen() {
     }
   }
 
+  // The sheet closes back to the card it was opened from: the button that opened it may be gone (the reset form is).
+  function closeLink() {
+    const card = document.getElementById(`staff-${link?.userId}`);
+    setLink(null);
+    window.setTimeout(() => card?.focus({ preventScroll: true }));
+  }
+
   const deactivate = (user: StaffUser) =>
     act(user, async () => {
       await users.deactivate(user.id ?? '');
       setMode(null);
-      // A link made for this person is of no use now.
-      setLink((shownLink) => (shownLink?.userId === user.id ? null : shownLink));
       return `${user.full_name ?? 'Person'} deactivated`;
     });
 
@@ -207,8 +212,7 @@ export function UsersScreen() {
           )}
         </div>
       )}
-      {link && <LinkBox link={link} business={brand.name || 'our business'} onDone={() => setLink(null)} doneLabel="I have sent it" />}
-      {error && mode?.kind !== 'deactivate' && mode?.kind !== 'sign-out' && <p role="alert" className="alert alert-danger">{error}</p>}
+      {link && <LinkSheet link={link} business={brand.name || 'our business'} onDone={closeLink} />}
       {list.isPending && <p className="loading">Loading your staff</p>}
       {list.isError && <p role="alert" className="alert alert-danger">{messageOf(list.error)}</p>}
       {roles.isError && <p role="alert" className="alert alert-warning">The role names could not be loaded, so roles are shown by their key.</p>}
@@ -228,7 +232,7 @@ export function UsersScreen() {
             ) : (
               <ul className="ln-list stack" data-tour="staff-list">
                 {shown.map((u) => (
-                  <li key={u.id} className="rt-card stack">
+                  <li key={u.id} id={`staff-${u.id}`} tabIndex={-1} className="rt-card stack">
                     <p>
                       <strong><Highlight text={u.full_name ?? ''} term={search.term} /></strong>{' '}
                       <span className={BADGE[u.status ?? ''] ?? 'badge'}>{statusWords(u.status)}</span>
@@ -243,7 +247,7 @@ export function UsersScreen() {
                       <p className="cluster">
                         {u.status === 'invited' && (
                           <BusyButton type="button" className="btn-sm" busy={busyId === u.id} disabled={busyId !== null} onClick={() => void resend(u)}>
-                            Send a new link
+                            Get a new link
                           </BusyButton>
                         )}
                         <button type="button" /* busy-exempt: opens a panel */ className="btn-sm" disabled={busyId !== null} onClick={() => { setMode({ kind: 'roles', id: u.id ?? '' }); setError(null); }}>
@@ -269,6 +273,7 @@ export function UsersScreen() {
                         )}
                       </p>
                     )}
+                    {error?.userId === u.id && <p role="alert" className="alert alert-danger">{error?.text}</p>}
                     {mode?.id === u.id && mode?.kind === 'roles' && (
                       <RoleEditor user={u} self={u.id === me.user_id} roles={u.id === me.user_id ? allChoices : choices} branches={branchList} retail={!me.modules || me.modules.includes('retail')} onSave={(next, version) => saveRoles(u, next, version)} onRead={() => users.get(u.id ?? '')} onCancel={() => setMode(null)} />
                     )}
@@ -281,11 +286,10 @@ export function UsersScreen() {
                       </div>
                     )}
                     {mode?.id === u.id && mode?.kind === 'reset' && (
-                      <ResetPanel user={u} mfaEnabled={me.mfa_enabled === true} openLinkFor={link?.name ?? null} onSend={(credential) => resetSignIn(u, credential)} onCancel={() => setMode(null)} />
+                      <ResetPanel user={u} mfaEnabled={me.mfa_enabled === true} onSend={(credential) => resetSignIn(u, credential)} onCancel={() => setMode(null)} />
                     )}
                     {mode?.id === u.id && mode?.kind === 'sign-out' && (
                       <div className="alert alert-warning stack" role="group" aria-label={`Sign out ${u.full_name}`}>
-                        {error && <p role="alert" className="alert alert-danger">{error}</p>}
                         <p>Sign <strong>{u.full_name}</strong> out on every phone and computer? Use this when their phone is lost or stolen. They stay on your business's staff and sign in again with their password.</p>
                         <p className="cluster">
                           <BusyButton type="button" className="btn-danger" busy={busyId === u.id} disabled={busyId !== null} onClick={() => void signOutDevices(u)}>
@@ -297,7 +301,6 @@ export function UsersScreen() {
                     )}
                     {mode?.id === u.id && mode?.kind === 'deactivate' && (
                       <div className="alert alert-warning stack" role="group" aria-label={`Deactivate ${u.full_name}`}>
-                        {error && <p role="alert" className="alert alert-danger">{error}</p>}
                         <p>Deactivate <strong>{u.full_name}</strong>? They are signed out at once and cannot sign in again. Everything they recorded stays on the books.</p>
                         <p className="cluster">
                           <BusyButton type="button" className="btn-danger" busy={busyId === u.id} disabled={busyId !== null} onClick={() => void deactivate(u)}>

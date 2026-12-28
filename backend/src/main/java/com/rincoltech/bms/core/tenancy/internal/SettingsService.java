@@ -614,7 +614,7 @@ class SettingsService implements TenantSettings, ModuleSettings, GoLiveDate, App
      * The default go-live date never lands later than the real start (ADR-071 decision 5), or a loan made in the app could
      * come back as a "paper" loan: the earliest of this sign-in, the first session of anyone ever an administrator, the
      * earliest last sign-in of the staff, the day the business was created, and the first loan made in the app (created
-     * or disbursed). Sessions are pruned and administrators leave, so this sign-in alone may come too late. V89 backfills
+     * or disbursed). Administrators leave, so this sign-in alone may come too late. V89 backfills
      * the same date.
      */
     private LocalDate firstDay(LocalDate signedIn) {

@@ -281,7 +281,7 @@ export function CashRecords<T extends RecordLike>(props: CashRecordsProps<T>) {
       {on && <DrillTrail crumbs={[{ key: on, label: dayName(on, today) }]} onRoot={closeDay} onJump={() => undefined} backButton={false} />}
       <KeyFigure
         tour={tour && `${tour}-total`}
-        label={owing || !days ? totalWord : `${totalWord} ${whenWords(days.from, days.to, on ?? '', today)}`}
+        label={owing || !days ? totalWord : `${totalWord} ${whenWords(days.from, days.to, on ?? '', today, days.name)}`}
         covers={<Covers place={branchId ? nameOf(branchId) : allPlaces(me, CASHBOOK_READ)} />}
         value={amount === undefined ? recordsWord(total.count, what) : money(amount)}
         note={amount === undefined ? note.split(', ').slice(1).join(', ') || undefined : note}

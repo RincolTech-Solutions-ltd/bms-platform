@@ -55,6 +55,11 @@ function openIt() {
 const dialog = () => screen.queryByRole('dialog', { name: 'How did the buyer pay?' });
 
 describe('Sheet', () => {
+  it('starts the focus on its title when asked to (issue #1649)', () => {
+    render(<Sheet open onClose={() => undefined} title="A link to send" focusTitle><button type="button">Copy</button></Sheet>);
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'A link to send' }));
+  });
+
   it('opens as a named modal dialog with focus on its first control and the page behind hidden', () => {
     openIt();
     expect(dialog()).toBeTruthy();

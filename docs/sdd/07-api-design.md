@@ -675,7 +675,7 @@ factor sees a reminder with the date on every staff screen except their own set-
 **UI notes: the staff Users screen (issue #319, FR-IAM-01, FR-IAM-02, FR-IAM-08).** The PWA's Users page
 (`/staff/users`, `frontend/src/areas/staff/users/`) uses only the routes above; no API change. Shown to
 holders of `core.users.read` (staff menu entry "Users" and a link on Business set-up); Invite someone,
-Send a new link, Change roles and Deactivate are shown only to holders of `core.users.manage`. The list
+Get a new link, Change roles and Deactivate are shown only to holders of `core.users.manage`. The list
 is `GET /users` followed by its cursor, with `GET /roles` and `GET /branches` for the words; it shows each
 person's name, phone then email, every role with its branch ("every branch" when `branch_id` is null) and
 the status `invited`, `active` or `deactivated`, and searches in the browser as you type. The invite form
@@ -685,18 +685,20 @@ the email is optional, and one of the two is required; the role pick-list is the
 `retail_sales`, stays in the docs and the tours, not on a small phone screen); a branch pick-list
 follows for every role except `tenant_admin`, which covers every branch and is sent without a
 `branch_id`. After `POST /users` (and after `POST /users/{user_id}/invitation`) the one-time
-`invitation.url` is shown once in a box with the expiry, a Copy button and a Send on WhatsApp button (a
-`wa.me` link with a short message and the link, opened on the invited phone when there is one). The link
+`invitation.url` is shown once with the expiry, a Send on WhatsApp button (the main one: a
+`wa.me` link with a short message and the link, opened on the invited phone when there is one) and a Copy button, and the
+words say that the app does not send it. After an invitation it stands on the invite page; on the staff list it opens in a sheet
+over the page with the focus on its heading, and closing the sheet asks first while the link was neither copied nor opened in
+WhatsApp (issue #1649, ADR-014 as amended). The link
 is held only in the screen's own state, never in a query cache, the browser storage or the URL, and is
-gone when the box is closed; to get another, an administrator uses Send a new link, which replaces the
+gone when it is closed; to get another, an administrator uses Get a new link, which replaces the
 old one. Double taps send one request. Refusals are shown in plain words: `plan_limit_reached` (the plan
 caps staff users; people still invited count), `last_tenant_admin`, `cannot_deactivate_self` (the screen
 offers no Deactivate on one's own card), `duplicate_email`, `duplicate_phone`, `invalid_phone`. Two invitations or edits with
 one phone sent at the same moment cannot both win: the unique index `users_staff_phone` (`V98`, issue #323, ADR-085) refuses
 the second with the same 409 `duplicate_phone`, as `users_staff_email` does for `duplicate_email`. The link sent through the
 notification port is not kept in server memory outside the dev and test profiles (issue #324, ADR-085).
-Deactivating asks first and ends every session of the person (FR-IAM-08), and closes a link box that was
-made for that person. **Reset sign-in (issue #339, FR-IAM-15, ADR-042)** is a button on the card of an
+Deactivating asks first and ends every session of the person (FR-IAM-08). **Reset sign-in (issue #339, FR-IAM-15, ADR-042)** is a button on the card of an
 **active** person who is not a tenant admin and not the signed-in administrator (the server refuses the others with
 409 `admin_reset_by_operator`, `cannot_reset_own_sign_in` and `invalid_status_transition`, so the screen does not offer
 it); it needs `core.users.manage`. It opens a small form on the card that asks the administrator to prove it is still them, the
@@ -704,14 +706,14 @@ way the merchant account screen does: the 6 digits of their own authenticator ap
 otherwise their own password (two-step sign-in is optional, so an administrator without it is not locked out). It calls
 `POST /users/{user_id}/reset-sign-in` through `resetUserSignIn`, clears what was typed as soon as it is sent, shows a
 refusal (`invalid_mfa_code`, `invalid_password`, `account_locked`, `totp_required`, `password_required`, the 409s and the 404) in
-plain words on the card, and shows the returned link once in the same box as the invitation link (Copy, Send on WhatsApp with a
-message about choosing a new password, closed with "I have sent it"), held only in the screen's state. Since issue #369: the code
+plain words on the card, and shows the returned link once in the same sheet as a new invitation link (Send on WhatsApp with a
+message about choosing a new password, Copy, the same question before it closes unsent), held only in the screen's state. Since issue #369: the code
 field keeps only digits, so a pasted `123 456` is sent whole; `totp_required` or `password_required` reads `/me` again, so the form
 asks for the proof that now applies; the 404 says the person may work in a branch the administrator does not manage; the other
 actions are disabled while the link is being made, and a second action already in flight is refused in words rather than
-silently; and while a link box is open the form says that link closes when the new one is made. The platform operator resets a
+silently. The platform operator resets a
 tenant admin's sign-in from the Business page (`resetOwnerSignIn`). A call that gets no answer (a dropped connection, a lost response) is worded as
-"the answer did not reach your phone, open the staff list: if the person is there, tap Send a new link", and
+"the answer did not reach your phone, open the staff list: if the person is there, tap Get a new link", and
 a repeated phone or email on the invite screen points at the same list, because the first call may have
 succeeded. The server's field problems (`unknown_branch`, `unknown_role`, `invalid`, `required`) are
 shown in plain words, not as the server's sentence. A role on a branch that has since closed is listed as
@@ -1771,7 +1773,7 @@ Other routes change only through what they read: the customer statement lists a 
 | GET | `/retail/price-lists` | `retail.pricelist.manage` | `{items: [{id, name, currency, strict, active, current_items, version}]}`; `current_items` counts prices in force or coming, and `prices_today` those that count today |
 | PUT | `/retail/price-lists/wholesale` | `retail.pricelist.manage` | Issue #1613 (ADR-243): no body; the list Wholesale of a business that has no list, made on this first use; otherwise the list prices go in when none is named (Wholesale, else the only one that is on), 422 `unknown_price_list` when that cannot be told. 200 with the list |
 | PUT | `/retail/products/{product_id}/wholesale-prices` | `retail.pricelist.manage` | Issue #1628 (ADR-243 decision 10): `{wholesale_list_id? or wholesale_list_ref?, wholesale_prices: [{unit_id?, price_minor or clear}]}` under an `Idempotency-Key`; the list, the checks and the answer (`{price_list_id, price_list, prices}`) are those of Quick add and Buy stock. The item is never changed; 404 for an unknown one |
-| POST | `/retail/wholesale-prices/check` | `retail.pricelist.manage` | Issue #1628 (ADR-243 decision 12): `{product_id? or category_id?, price_list_id?, cost_minor?, prices: [{price_minor, factor?}]}`; saves nothing. `{prices: [{ok, rule (minimum_profit, above_cost), lowest_price_minor*}]}` in the same order, by the rule of `below_cost` below. `*` and a `cost_minor` that counts need `retail.profit.read`: from anyone else a request with a cost gets an empty `prices`. 422 without an item and a cost, and for a package that holds too many for the cost; 429 `rate_limited` from one budget with `price-floor-check` |
+| POST | `/retail/wholesale-prices/check` | `retail.pricelist.manage` | Issue #1628 (ADR-243 decision 12): `{product_id? or category_id?, price_list_id?, cost_minor?, prices: [{price_minor, factor?}]}`; saves nothing. `{prices: [{ok, rule (minimum_profit, above_cost), lowest_price_minor*}]}` in the same order, by the rule of `below_cost` below. `*` and a `cost_minor` that counts need `retail.profit.read`: from anyone else a request with a cost gets an empty `prices`. A package so large that its lowest price is more than any amount kept is `ok: false` without `lowest_price_minor`, and the other prices keep their answer (#1636). 422 without an item and a cost; 429 `rate_limited` from one budget with `price-floor-check` |
 | POST | `/retail/price-lists` | `retail.pricelist.manage` | `{name, strict?}`; 201 with the list and its `ETag`; 409 `duplicate_price_list`; the currency is the tenant's. Audited as `retail.price_list.created` |
 | GET, PATCH | `/retail/price-lists/{price_list_id}` | `retail.pricelist.manage` | PATCH `{name?, strict?, active?}` under `If-Match` (428, 409 `version_conflict`); a list is never deleted. Audited as `retail.price_list.updated` |
 | GET | `/retail/price-lists/{price_list_id}/items` | `retail.pricelist.manage` | `product_id`, `query` (item code or description), `include_ended`, `limit`, `cursor`; by item description; `{id, price_list_id, product_id, code, description, unit_id, unit, min_qty, price_minor, valid_from, valid_to?, ended_by_item_id? (issue #1624: the later price that set the last day; absent when a person chose it), status (scheduled, current, ended), below_cost*, lowest_price_minor*}` where `*` needs `retail.profit.read`; `below_cost` compares with the floor a sale priced from this list uses (the list's band set, else the item's category's, else the general bands; issue #1064), and `lowest_price_minor` (issue #1077) is that floor in the item's unit (for a pack the ceiling of factor times the floor per piece, issue #1081; both on the item's catalogue cost, where a sale uses the branch's average cost), sent only when `below_cost` is true and a band applies |

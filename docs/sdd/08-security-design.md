@@ -256,9 +256,9 @@ checked in `core.identity` (`Owners`) on top of `core.users.manage`:
 
 | Act on the Users routes | Owner | Other tenant admin |
 |---|---|---|
-| Invite, change roles, deactivate, send a new link, reset two-step sign-in, sign out their devices, unlock: a staff member who is not an administrator | Y | Y |
+| Invite, change roles, deactivate, get a new link, reset two-step sign-in, sign out their devices, unlock: a staff member who is not an administrator | Y | Y |
 | Invite an administrator, make someone an administrator | Y | 403 `owner_only` |
-| Change another administrator's roles or contact, deactivate them, reset their two-step sign-in, sign out their devices, send them a new link | Y | 403 `owner_only` |
+| Change another administrator's roles or contact, deactivate them, reset their two-step sign-in, sign out their devices, get a new link for them | Y | 403 `owner_only` |
 | Any of those on the Owner | own contact only; not their own administrator role (422 `owner_must_transfer_first`) | 403 `owner_protected` |
 | Change one's own email or phone | Y, with the step-up (authenticator code, else own password); the old address is told | Y |
 | Transfer ownership to another active administrator (step-up: authenticator code, else own password; not within 24 hours of the Owner's email, phone or password change) | Y | 403 `owner_only` |
@@ -974,7 +974,7 @@ Notes:
   pull request that changes this chapter and a new migration together.
 - The staff Users screen (issue #319, section 7.11.4) follows the two rows above without changing a
   cell: `core.users.read` shows the screen, the staff menu entry and the list (tenant admin, branch
-  manager, auditor); `core.users.manage` alone shows Invite someone, Send a new link, Change roles, Reset sign-in
+  manager, auditor); `core.users.manage` alone shows Invite someone, Get a new link, Change roles, Reset sign-in
   (issue #339; for an active person who is not an administrator and not oneself) and
   Deactivate (tenant admin). The API still decides every call; the screen only hides what a user
   cannot do, from the permissions in `/me`.
@@ -1203,7 +1203,7 @@ the lending module is switched on (runbook `docs/runbooks/`, onboarding a tenant
 - Platform operator actions go to `platform_audit_log`, which tenants cannot read and
   which survives tenant deletion.
 - Security events (sign-in outcomes, lockouts, MFA enrolment, failed codes, recovery code use
-  and replacement, MFA resets, invitation links shown, password reset requests, refusals, links shown and uses, refresh token reuse, refreshes sent again after a lost reply, permission denials
+  and replacement, MFA resets, invitation links shown, password reset requests, refusals, links shown and uses, refresh token reuse, refreshes sent again after a lost reply (with the seconds since the rotation and whether the address or the browser changed; the data of the entry holds neither, and its `ip` column holds the address of the request, as on every audit row, issue #1636), permission denials
   on money-moving endpoints, role changes, deactivations) are audited (FR-AUD-03). Platform
   operators' sign-in events and tenant operations go to `platform_audit_log`.
 - The auditor role has read access to the audit log and every report but no write

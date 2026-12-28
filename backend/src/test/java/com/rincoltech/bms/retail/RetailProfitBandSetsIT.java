@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.rincoltech.bms.IntegrationTest;
 import com.rincoltech.bms.TestDatabase;
 import com.rincoltech.bms.retail.catalogue.PriceFloorCheckLimiter;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -29,6 +31,8 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -750,7 +754,7 @@ class RetailProfitBandSetsIT extends IntegrationTest {
      * rollback could leave it) falls back to the general bands, never to "above cost".
      */
     @Test
-    void aSetWithNoBandForTheCostFallsBackToTheGeneralBands() {
+    void aSetWithNoBandForTheCostFallsBackToTheGeneralBands() throws SQLException {
         standardSets();
         UUID cable = item("BS-EMPTY-CABLE", cables, 5_000);
         TestDatabase.owner()
@@ -767,12 +771,19 @@ class RetailProfitBandSetsIT extends IntegrationTest {
                 .isEqualTo(5_500);
         assertThat(sell(cable, 5_001L, null, OWNER).getBody().get("detail").asString())
                 .isEqualTo("The selling price on line 1 is too low. The lowest price allowed is UGX 5,500.");
-        assertThat(TestDatabase.owner()
-                        .sql("SELECT bms_retail_profit_floor(5000::bigint, ?::uuid, ?::uuid)")
-                        .params(cable, wholesale)
-                        .query(Long.class)
-                        .single())
-                .isEqualTo(5_500);
+        // As the application, in this tenant: the owner of the tables reads the general bands of every tenant.
+        try (Connection connection = TestDatabase.appDataSource().getConnection()) {
+            JdbcClient app = JdbcClient.create(new SingleConnectionDataSource(connection, true));
+            app.sql("SELECT set_config('app.tenant_id', ?, false)")
+                    .param(t.tenantId().toString())
+                    .query(String.class)
+                    .single();
+            assertThat(app.sql("SELECT bms_retail_profit_floor(5000::bigint, ?::uuid, ?::uuid)")
+                            .params(cable, wholesale)
+                            .query(Long.class)
+                            .single())
+                    .isEqualTo(5_500);
+        }
     }
 
     /** Review of #1067: the live check passes over a list, as the sale does, when price lists are off. */
@@ -1167,7 +1178,7 @@ class RetailProfitBandSetsIT extends IntegrationTest {
     }
 
     @Test
-    void aPackageTooLargeForTheCostIsRefusedInWordsAndNeverAServerError() {
+    void aPackageTooLargeForTheCostIsTooLowAndTheOtherPricesKeepTheirAnswer() {
         Map<String, Object> huge = Map.of("price_minor", 1_000, "factor", "99999999999");
         // By its cost, and with a cost of nothing by its minimum profit alone.
         assertThat(save(
@@ -1179,8 +1190,12 @@ class RetailProfitBandSetsIT extends IntegrationTest {
         for (long cost : List.of(5_000_000_000_000L, 0L)) {
             ResponseEntity<JsonNode> r =
                     typed(MANAGER, Map.of("cost_minor", cost), Map.of("price_minor", 2_000_000), huge);
-            assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
-            assertThat(r.getBody().get("errors").get(0).get("field").asString()).isEqualTo("prices[1].factor");
+            // The first keeps its own answer (issue #1636); the lowest price of the other is no amount.
+            assertThat(first(r).get("ok").asBoolean()).as("%s", r.getBody()).isEqualTo(cost == 0);
+            JsonNode large = r.getBody().get("prices").get(1);
+            assertThat(large.get("ok").asBoolean()).isFalse();
+            assertThat(large.get("rule").asString()).isEqualTo("minimum_profit");
+            assertThat(large.has("lowest_price_minor")).isFalse();
         }
     }
 

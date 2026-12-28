@@ -20,6 +20,7 @@ import com.rincoltech.bms.core.imports.ImportUploads.Upload;
 import com.rincoltech.bms.core.imports.ImportValidation;
 import com.rincoltech.bms.core.imports.ImportValidation.Issue;
 import com.rincoltech.bms.kernel.TenantContext;
+import com.rincoltech.bms.testsupport.WithoutIds;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -316,7 +317,7 @@ class ImportReviewIT extends IntegrationTest {
             assertThat(output.getAll()).as("logs").doesNotContain(value);
         }
         // The bad phone's cell text too; not looked for in the logs, where any id could hold five such digits.
-        assertThat(audit).doesNotContain("12345");
+        assertThat(WithoutIds.in(audit)).doesNotContain("12345");
         assertThat(stored).noneMatch(s -> s.contains(TYPED_PHONE) || s.contains("700000177"));
         assertThat(count(
                         "SELECT count(*) FROM import_issue_resolutions WHERE run_id = ? AND after_value::text LIKE ?",
@@ -780,8 +781,9 @@ class ImportReviewIT extends IntegrationTest {
                         + "\"phone on fab-buyers.csv line 5 is not a valid phone.\"\n");
         List<String> leaks = new ArrayList<>(GoldenRun.PERSONAL);
         leaks.addAll(List.of("12345", "Epsilon", "Alpha"));
+        String listed = WithoutIds.in(list.getBody().toString());
         for (String value : leaks) {
-            assertThat(list.getBody().toString()).as("questions").doesNotContain(value);
+            assertThat(listed).as("questions").doesNotContain(value);
             assertThat(csv.getBody()).as("questions as CSV").doesNotContain(value);
         }
         // Only the file sent to the customer is audited, not the list read on a screen (review of #868, item 10).
