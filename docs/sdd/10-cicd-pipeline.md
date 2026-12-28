@@ -337,9 +337,9 @@ issue. What #1031 changed is frontend only: when a running app applies a new ver
   the organisation's free plan (a 403 "Upgrade to GitHub Pro"), and every collaborator is an administrator. The
   signer therefore also requires that a commit came through a merged pull request (ADR-040).
 - **Known faults in the frontend packages (NFR-SEC-06, ADR-245).** `package-notices.yml` runs `npm audit` on `package-lock.json`
-  every Monday at 06:00 UTC, on a GitHub-hosted runner, installing nothing, with no secret and `issues: write` only. A high or critical
-  notice opens or updates one issue labelled `security-notice` and fails the run; a week with none closes it; no answer from npm fails
-  the run and touches no issue. What to do with it: `PROCESS.md` section 7.1. Most such packages only build or test the app; the web
+  every Monday at 06:00 UTC (09:00 in Kampala), on a GitHub-hosted runner, installing nothing, with no secret and `issues: write` only. A high or critical
+  notice opens or updates one issue labelled `security-notice` and the run ends green; a week with none closes it. The run fails, and
+  touches no issue, only when nothing was checked: no answer from npm, or one the script cannot read (`package_notices.py`, tested in `ci.yml`). What to do with it: `PROCESS.md` section 7.1. Most such packages only build or test the app; the web
   image carries `dist` alone. `sharp` is listed as runtime because Quagga2 asks for it under Node, but it never reaches the bundle (ADR-070).
 
 ## 10.9 GitHub configuration

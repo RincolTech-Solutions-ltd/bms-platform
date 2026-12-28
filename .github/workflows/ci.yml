@@ -297,6 +297,8 @@ jobs:
       - name: The backend shards split the integration tests as documented (issue #1167)
         # Never guarded, like the prose-only test: a split that drops an IT must turn this check red.
         run: python3 .github/scripts/test_it_shards.py
+      - name: The weekly check of package notices behaves as documented (ADR-245)
+        run: python3 .github/scripts/test_package_notices.py
       - name: Assert the Docker daemon is rootless
         if: steps.scope.outputs.run == 'true'
         # ADR-018 finding L9: --user 0:0 below is safe only because container uid 0 maps to the

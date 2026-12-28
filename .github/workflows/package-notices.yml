@@ -2,10 +2,11 @@ name: Package notices
 
 # Every Monday: does a frontend package in package-lock.json have an open high or critical security notice (ADR-245, NFR-SEC-06)?
 # `npm audit` reads the lock file alone, so nothing is installed and no package's code runs. A finding opens ONE issue labelled
-# security-notice, or updates the one that is open, and fails the run; a week with none closes it (the shape of walkthrough-e2e.yml).
-# Who acts on it and how: PROCESS.md section 7.1.
+# security-notice, or updates the one that is open, and the run ends green; a week with none closes it. The run is red only when
+# nothing was checked (.github/scripts/package_notices.py). What to do with the issue: PROCESS.md section 7.1.
 
 on:
+  # 06:00 UTC is 09:00 in Kampala.
   schedule:
     - cron: '0 6 * * 1'
   workflow_dispatch:
@@ -37,45 +38,7 @@ jobs:
         with:
           node-version: "22"
       - name: Ask npm, and open, update or close the one issue
-        working-directory: frontend
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-        run: |
-          run="$GITHUB_SERVER_URL/$REPO/actions/runs/$GITHUB_RUN_ID"
-          # npm audit also exits 1 when it finds something, so its answer is judged by what it wrote.
-          npm audit --package-lock-only --json > "$RUNNER_TEMP/audit.json" || true
-          if ! jq -e '.metadata.vulnerabilities' "$RUNNER_TEMP/audit.json" > /dev/null; then
-            echo "::error::npm audit gave no answer, so nothing was checked and no issue was touched"
-            exit 1
-          fi
-          # Only names, ranges and links: the text of a notice is somebody else's.
-          jq -r '[.vulnerabilities[].via[] | objects | select(.severity == "high" or .severity == "critical")]
-            | unique_by(.url) | sort_by(.severity, .name)[] | "| `\(.name)` | \(.severity) | `\(.range)` | \(.url) |"' \
-            "$RUNNER_TEMP/audit.json" > "$RUNNER_TEMP/found.md"
-          number="$(gh issue list --repo "$REPO" --label security-notice --state open --json number --jq '.[0].number // empty')"
-          if [ ! -s "$RUNNER_TEMP/found.md" ]; then
-            echo "No high or critical notice." | tee -a "$GITHUB_STEP_SUMMARY"
-            if [ -n "$number" ]; then
-              gh issue close "$number" --repo "$REPO" --comment "No high or critical notice is left: $run"
-            fi
-            exit 0
-          fi
-          {
-            echo "\`npm audit\` finds these high or critical notices in \`frontend/package-lock.json\`."
-            echo
-            echo "| Package | Severity | Versions with the fault | Notice |"
-            echo "|---|---|---|---|"
-            cat "$RUNNER_TEMP/found.md"
-            echo
-            echo "Run: $run. What to do: PROCESS.md section 7.1. Each Monday updates this issue, and a week with none closes it."
-          } | tee "$RUNNER_TEMP/body.md" >> "$GITHUB_STEP_SUMMARY"
-          if [ -n "$number" ]; then
-            gh issue edit "$number" --repo "$REPO" --body-file "$RUNNER_TEMP/body.md"
-            gh issue comment "$number" --repo "$REPO" --body "Still open on $(date -u +%Y-%m-%d), the list above is up to date: $run"
-          else
-            gh label create security-notice --repo "$REPO" --color B60205 --description "A package has a high or critical notice (ADR-245)" 2>/dev/null || true
-            gh issue create --repo "$REPO" --title "Frontend packages have high or critical security notices" --label security-notice --body-file "$RUNNER_TEMP/body.md"
-          fi
-          echo "::error::High or critical notices found; see the issue labelled security-notice"
-          exit 1
+        run: python3 .github/scripts/package_notices.py

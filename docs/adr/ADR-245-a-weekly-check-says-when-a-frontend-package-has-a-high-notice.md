@@ -12,11 +12,14 @@ critical, the oldest since October. Nearly all are for packages we never named o
 
 ## Decision
 
-1. **`package-notices.yml` runs `npm audit` on the lock file every Monday at 06:00 UTC**, on a GitHub-hosted runner. It installs nothing,
+1. **`package-notices.yml` runs `npm audit` on the lock file every Monday at 06:00 UTC (09:00 in Kampala)**, on a GitHub-hosted runner. It installs nothing,
    runs no package's code and needs no secret.
-2. **Only high and critical count.** A finding opens one issue labelled `security-notice` or updates the one that is open, and fails the
-   run. A week with none closes it. No answer from npm fails the run and touches no issue: silence is never read as all clear.
-3. **A person makes the update** by the steps in `PROCESS.md` section 7.1, so that a new version is read before it is taken: in range
+2. **Only high and critical count.** A finding opens one issue labelled `security-notice` or updates the one that is open, and the
+   run ends green: the issue is the signal, and a red run would only mail one person. A week with none closes it. The run is red only
+   when nothing was checked: npm gave no answer, or counts notices the script cannot find in its list. It then touches no issue, so
+   silence is never read as all clear.
+3. **Nobody has to look on a fixed day.** The open issue is the reminder, taken like any other issue.
+4. **A person makes the update** by the steps in `PROCESS.md` section 7.1, so that a new version is read before it is taken: in range
    first, at least two weeks old unless the notice is urgent, a new major version in a pull request of its own.
 
 ## Alternatives considered

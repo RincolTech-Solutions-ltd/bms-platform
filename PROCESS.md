@@ -155,9 +155,10 @@ Rules:
 
 ### 7.1 Packages with a security notice
 
-`package-notices.yml` checks the frontend packages every Monday and keeps one issue labelled `security-notice` open while a high or
-critical notice is (ADR-245). **The dev lead looks at it on Monday** and gives it to someone; a critical notice for a package the
-shipped app contains is handled the same day. Whoever takes it:
+`package-notices.yml` checks the frontend packages every Monday and keeps one issue labelled `security-notice` open while there is a
+high or critical notice (ADR-245). Nobody has to look on a fixed day: the open issue is the reminder, and it is taken like any other
+issue by whoever picks up the next piece of work. A critical notice for a package the shipped app contains goes first, the same day
+it is seen. Whoever takes it:
 
 1. Says whether the shipped app contains the package or only the build and test tools do (`npm ls <package>` in `frontend/`).
 2. Moves the package, or the one that brings it in, within the range already asked for: `npm update <package> --package-lock-only`.
