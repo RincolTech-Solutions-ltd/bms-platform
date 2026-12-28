@@ -124,9 +124,9 @@
     // The app's own script or stylesheet did not come, or it cannot run: without this the page stayed empty.
     window.addEventListener('error', function (event) {
       var from = event.target;
-      // Of errors in a script only the app's own: one of the browser or of an extension stops nothing here.
-      var ours = /\/assets\//.test(event.filename || '');
-      if (!starting() || !(ours || (from && (from.tagName === 'SCRIPT' || (from.rel === 'stylesheet' && /\/assets\//.test(from.href)))))) return;
+      // Only a file of the build, from our own address: one of the browser or of an extension stops nothing here.
+      var file = event.filename || (from && (from.tagName === 'SCRIPT' ? from.src : from.rel === 'stylesheet' && from.href)) || '';
+      if (!starting() || file.indexOf(new URL('/assets/', document.baseURI).href) !== 0) return;
       missing = true;
       fail();
     }, true);

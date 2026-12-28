@@ -1,8 +1,8 @@
 import { Link } from '@tanstack/react-router';
-import { useEffect, useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import type { Me } from '../api/client';
 import { icons } from '../components/icons';
-import { busyNow, updatingNow } from '../install/asking';
+import { busyNow } from '../install/asking';
 import { ENTRIES, newsFor, type NewEntry } from './entries';
 import { markSeen, noteFirstVisit, unseen } from './seen';
 
@@ -12,22 +12,23 @@ import { markSeen, noteFirstVisit, unseen } from './seen';
 /** A notice of the shell (over the page) or of Home itself. Each of them asks for something; this line can wait. */
 const NOTICES = '.nav-layout-main > :is(.alert, .card, aside), main > .alert';
 
-const roomNow = () => !updatingNow() && !busyNow() && document.querySelector(NOTICES) === null;
-
-/** Whether nothing else speaks to the person: this line comes last, and gives way when another notice comes. */
+/**
+ * Whether nothing else speaks to the person: this line comes last. Looked at before Home is painted; when a notice comes later the line gives
+ * way, and stays away until Home opens again, so it never pushes the cards down. The cover of an update hides all of Home, the line too.
+ */
 function useRoom(): boolean {
-  const [room, setRoom] = useState(roomNow);
-  useEffect(() => {
-    const look = () => setRoom(roomNow());
+  const [room, setRoom] = useState(() => !busyNow());
+  useLayoutEffect(() => {
+    if (!room) return;
+    const look = () => document.querySelector(NOTICES) !== null && setRoom(false);
     const watch = new MutationObserver(look);
-    // Only the places where a notice, a sheet or the update cover is added: not every change of the page.
-    watch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-updating'] });
-    for (const place of [document.body, document.querySelector('.nav-layout-main'), document.querySelector('main')]) {
+    // Only the places where a notice is added: not every change of the page.
+    for (const place of [document.querySelector('.nav-layout-main'), document.querySelector('main')]) {
       if (place) watch.observe(place, { childList: true });
     }
     look();
     return () => watch.disconnect();
-  }, []);
+  }, [room]);
   return room;
 }
 

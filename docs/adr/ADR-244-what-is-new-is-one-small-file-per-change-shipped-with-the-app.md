@@ -23,20 +23,25 @@ everybody would tell most people of things they do not have.
 3. **Who sees it is decided as in the menu.** `module`, `capability`, `needs` and `needs_any` mean what they mean for a tour step. A shop
    screen brings its own rights (`canUse`), so a file names only what goes beyond them. A change for all people says `"everyone": true`; nobody
    gets a change by a field that was forgotten.
-4. **The list is part of the app and not of its first files.** It is loaded after Home is drawn, and saved on the phone with the other
-   screens, so it works with no internet.
+4. **The list is part of the app and not of its first files.** It is fetched beside Home, which waits for it 150 ms at most,
+   and saved on the phone with the other screens, so it works with no internet. When its file does not come there is no line and the page stays
+   as it is: a part a page can do without (`optionalFile`) never starts the update screen, and nor does the page that asks to install.
 5. **A change leaves the list after 60 days**, by the business's calendar, and the page shows the 20 newest that fit the person. Two months is
    long enough for a person who opens the app once a month to meet a change, and after that it is simply how the app works. The files stay in the
    repository until somebody deletes them; a test asks for that at 100.
 6. **What a person has met is kept on the phone, by person, as the ids of the files.** Not as a day: pull requests are not merged in the
    order of the days in their names. Opening the list or closing the line counts for everything in the app at that moment, also for what
-   this person cannot see. Where the phone keeps nothing there is no line, since Close could not hold.
+   this person cannot see. Ids are only ever added, so a tab still on the version before brings nothing
+   back. Where the phone keeps nothing there is no line, since Close could not hold.
 7. **A first visit has no news.** A person with no guided tour seen or closed on any device is new, so what the app has that day counts as
    met. A person who used BMS before there was this list, or who takes a new phone, sees the newest change once.
 8. **The line on Home comes last of all notices.** In this order: the cover of an update; the page or card that asks to install the app; the
    notices of the shell (entries of another person waiting, the logo, notifications, two-step sign-in, a finished download, the bill and the
    plan); the notice of the AI assistant; the first item or the first sale of a new shop; then what is new. It is there only when none of
-   those is, gives way when one comes, and waits while a sheet is open or a form or sale is in progress. It is on Home alone.
+   those is, and not while a sheet is open or a form or sale is in progress. It is on Home alone.
+9. **The line never pushes the page down.** Whether it is there is decided before Home is first painted. What is not known by then (its file,
+   or whether a shop has its first sale to do) leaves it to the next opening of Home. When a notice comes it gives way, and is not back
+   before Home opens again.
 
 ## Consequences
 

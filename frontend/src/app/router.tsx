@@ -7,6 +7,7 @@ import { RefreshButton } from './refresh-button';
 import { Shell } from './shell';
 import { RouteError, screenFile } from './stale-app';
 import { WORDS } from './glossary';
+import { withLine } from '../whats-new/load';
 
 // Route-level split (ADR-009): /staff and /member are separate lazily loaded route trees, so a
 // member never downloads staff code; sign-in and invitation acceptance are small chunks of their
@@ -90,7 +91,7 @@ const staffRoute = createRoute({ getParentRoute: () => rootRoute, path: '/staff'
 );
 
 const staffHomeRoute = createRoute({ getParentRoute: () => staffRoute, path: '/', staticData: { crumb: 'Home' } }).lazy(() =>
-  screenFile(import('../areas/staff/home')).then((m) => m.Route),
+  screenFile(withLine(import('../areas/staff/home'))).then((m) => m.Route),
 );
 
 const staffApprovalsRoute = createRoute({ getParentRoute: () => staffRoute, path: '/approvals', staticData: { crumb: 'Approvals' } }).lazy(() =>

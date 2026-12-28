@@ -41,8 +41,9 @@ const network = (on: boolean) => {
 };
 let worker: { controller: object | null } | undefined;
 /** The app's own script did not come. */
-const scriptFails = () => {
+const scriptFails = (src = '/assets/index-a1.js') => {
   const script = document.head.appendChild(document.createElement('div').appendChild(document.createElement('script')));
+  script.src = src;
   script.dispatchEvent(new Event('error'));
 };
 
@@ -256,7 +257,11 @@ describe('what the cover says while the page loads (#1622)', () => {
   it("an error in a script that is not the app's, before the app begins, stops nothing; one in the app's own does", () => {
     coverStays();
     firstPaint();
-    for (const filename of ['', 'chrome-extension://abc/content.js', 'http://localhost:3000/theme-init.js']) {
+    for (const src of ['chrome-extension://abc/content.js', 'https://elsewhere.test/assets/index-a1.js', '/theme-init.js']) {
+      scriptFails(src);
+      expect(says(), src).toBe('opening');
+    }
+    for (const filename of ['', 'https://elsewhere.test/assets/a.js', 'chrome-extension://abc/content.js', 'http://localhost:3000/theme-init.js']) {
       window.dispatchEvent(new ErrorEvent('error', { filename, message: 'not ours' }));
       expect(says(), filename).toBe('opening');
     }

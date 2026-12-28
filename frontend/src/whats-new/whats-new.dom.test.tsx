@@ -48,7 +48,6 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
-  document.documentElement.removeAttribute('data-updating');
 });
 
 describe('the line on Home', () => {
@@ -103,25 +102,39 @@ describe('the line on Home', () => {
     expect(line()).toBe('New: Test profit.');
   });
 
-  it('comes last: not beside a notice, under the update cover, over a sheet or with a form in progress', async () => {
-    const me = person();
-    const { rerender } = open(me, [FIRST]);
-    expect(line()).not.toBeNull();
-    await act(async () => rerender(shell(me, [FIRST], 'Your bill is due.')));
+  it('comes last: not beside a notice, nor with a sheet open or a form in progress', () => {
+    render(shell(person(), [FIRST], 'Your bill is due.'));
     expect(line()).toBeNull();
-    await act(async () => rerender(shell(me, [FIRST])));
-    expect(line()).not.toBeNull();
-    await act(async () => document.documentElement.setAttribute('data-updating', ''));
-    expect(line()).toBeNull();
-    await act(async () => document.documentElement.removeAttribute('data-updating'));
     const sheet = document.createElement('div');
     sheet.setAttribute('role', 'dialog');
-    await act(async () => void document.body.append(sheet));
+    document.body.append(sheet);
+    open(person(), [FIRST]);
     expect(line()).toBeNull();
-    await act(async () => sheet.remove());
-    expect(line()).not.toBeNull();
+    sheet.remove();
     sessionStorage.setItem('retail-draft-busy:sale', '1');
-    open(me, [FIRST]);
+    open(person(), [FIRST]);
+    expect(line()).toBeNull();
+    sessionStorage.clear();
+    open(person(), [FIRST]);
+    expect(line()).not.toBeNull();
+  });
+
+  it('gives way when a notice comes, and is back only when Home opens again: it never pushes the page down', async () => {
+    const { rerender } = open(person(), [FIRST]);
+    await act(async () => rerender(shell(person(), [FIRST], 'Your bill is due.')));
+    expect(line()).toBeNull();
+    await act(async () => rerender(shell(person(), [FIRST])));
+    expect(line()).toBeNull();
+    open(person(), [FIRST]);
+    expect(line()).not.toBeNull();
+  });
+
+  it('closed in one tab, it stays closed when a tab on the version before closes or opens its own list', () => {
+    open(person(), [SECOND, FIRST]);
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    cleanup();
+    render(<RouterContextProvider router={testRouter('/staff/whats-new')}><StaffContext.Provider value={{ me: person(), branch: null }}><WhatsNewPage entries={[FIRST]} /></StaffContext.Provider></RouterContextProvider>);
+    open(person(), [SECOND, FIRST]);
     expect(line()).toBeNull();
   });
 

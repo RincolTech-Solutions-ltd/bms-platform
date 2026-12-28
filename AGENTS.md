@@ -2388,7 +2388,7 @@ and delete it later: a commit is permanent.
 
 - **Built (what is new, issue #1623, ADR-244, FR-UXN-43):** PWA only, no API, no migration. A pull request with something a person can newly see
   or do adds one file to `frontend/src/whats-new/entries/` (`entries.test.ts` says what is wrong with it). `entries.ts` (the list, `forPerson`,
-  `newsFor`), `seen.ts` (ids by person in `bms.whatsNew.<user>`; `noteFirstVisit` in the staff shell), `WhatsNewLine.tsx` (Home, loaded after it),
+  `newsFor`), `seen.ts` (ids by person in `bms.whatsNew.<user>`; `noteFirstVisit` in the staff shell), `WhatsNewLine.tsx` (Home, fetched beside it by `load.ts`),
   `areas/staff/whats-new.tsx` (the page), tour `page-whats-new`, help article `what-is-new`. A layout page or test that draws Home calls
   `noteFirstVisit({ ...me, tours: {} })`, or the news of the day is on it.
 

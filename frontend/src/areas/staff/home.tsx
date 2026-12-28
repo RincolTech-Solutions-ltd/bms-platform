@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react';
+import { useEffect, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Link, createLazyRoute } from '@tanstack/react-router';
 import { Highlight, NoResults, SearchBox, SearchResults } from '../../app/ui/SearchBox';
@@ -11,12 +11,10 @@ import { useStaff } from './context';
 import { NewNoticeLine } from './assistant/notice';
 import { HomeCards } from './home-cards';
 import { PageTitle } from '../../app/ui/PageFrame';
-import { FirstItemsCard, useFirstStep } from './retail/first-items';
+import { FirstItemsCard, soldBefore, useFirstStep } from './retail/first-items';
 import { OwnSales } from './retail/own-sales';
 import { ALL_SELLERS, canUse, holds, showRetail } from './retail/permissions';
-
-// Issue #1623: loaded after Home is drawn, and nothing at all when its file cannot be had.
-const WhatsNewLine = lazy(() => import('../../whats-new/WhatsNewLine').then((m) => ({ default: m.WhatsNewLine }), () => ({ default: () => null })));
+import { lineNow, loadLine } from '../../whats-new/load';
 
 // Staff home, where the main address opens for everyone (issue #1511, ADR-236): a shop with no items yet starts from the card that
 // leads to adding them (issue #615), then today and a card per module the business uses (home-cards.tsx), then a seller's own
@@ -29,6 +27,10 @@ export function StaffHome() {
   const canReadMembers = (me.permissions ?? []).includes('lending.members.read') && (!me.modules || me.modules.includes('lending'));
   // A person who sees only their own sales has them on Home too, over any days, as on Retail.
   const first = useFirstStep(me);
+  // What is new (issue #1623): decided as Home opens and never later, so nothing pushes the cards down. A shop that sold on this phone before
+  // has no first step to do, also while that is still being read.
+  const [NewsLine] = useState(() => (first.step === null && (!first.pending || soldBefore(me.user_id)) ? lineNow() : null));
+  useEffect(() => void loadLine(), []);
   const noItems = first.step !== null && first.step !== 'sale';
   const ownSales = showRetail(me) && canUse(me, 'salesHistory') && !holds(me, ALL_SELLERS) && !noItems;
   const search = useLiveSearch();
@@ -47,7 +49,7 @@ export function StaffHome() {
       <NewNoticeLine me={me} />
       <FirstItemsCard sale />
       {/* Last of all notices: a shop that still has its first step to do sees that only. */}
-      {!first.pending && first.step === null && <Suspense fallback={null}><WhatsNewLine key={me.user_id} me={me} /></Suspense>}
+      {NewsLine && first.step === null && <NewsLine key={me.user_id} me={me} />}
       <HomeCards />
       {ownSales && <OwnSales />}
       {canReadMembers && (

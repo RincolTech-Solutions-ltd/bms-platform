@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { Toast } from '../areas/staff/retail/toast';
+import { unlessOptional } from './optional-file';
 import { claimReload, LEAVE_MS, loadFreshApp, loadOnTap, reloadClaimState, reloadOnce } from './stale-app';
 import { pageHasWork, watchPageWork } from './page-work';
 import { hasUnsavedWork } from './unsaved-work';
@@ -701,11 +702,14 @@ function getNow(after: Shown): void {
  * Vite could not preload a screen's own file, as after a deploy that replaced it. With nothing unsaved the new app loads once, under the
  * update screen: this is how most people meet a missing file, before the router hears of it. With a cart or a form in progress nothing
  * reloads by itself (#1031) and the notice shows. The event is never prevented: Vite would then resolve the import to undefined, and
- * RouteError, which stands under the update screen, could not tell a stale screen from a broken one.
+ * RouteError, which stands under the update screen, could not tell a stale screen from a broken one. A part the page can do without
+ * (optional-file.ts) reloads nothing and says nothing.
  */
-export function screenFileGone(): void {
-  if (hasUnsavedWork()) reportPreloadError();
-  else if (!screenStands()) reloadOnce(undefined, undefined, () => getNow({ kind: 'getting', failed: true }));
+export function screenFileGone(event: Event): void {
+  unlessOptional((event as Event & { payload?: unknown }).payload, () => {
+    if (hasUnsavedWork()) reportPreloadError();
+    else if (!screenStands()) reloadOnce(undefined, undefined, () => getNow({ kind: 'getting', failed: true }));
+  });
 }
 
 /** The notice, the cover and the full screen of the update. Drawn once, beside the router. */
