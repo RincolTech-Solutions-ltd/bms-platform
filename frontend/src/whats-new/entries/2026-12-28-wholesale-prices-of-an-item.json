@@ -1,0 +1,7 @@
+{
+  "text": "Change the wholesale prices of an item in one place, with its name and selling price.",
+  "to": "/staff/retail/stock",
+  "module": "retail",
+  "capability": "price_lists",
+  "needs": ["retail.pricelist.manage"]
+}

@@ -681,7 +681,7 @@ back to what opened it.
 ## What is changed often is changed in one place (issue #1472)
 
 60. What a person changes daily of a record stands in one sheet behind one button, **Change**, wherever the record is shown, filled in with
-    what is there now (`ChangeItem`, `frontend/src/areas/staff/retail/change-item.tsx`: the quantity, the name and the selling price of an
+    what is there now (`ChangeItem`, `frontend/src/areas/staff/retail/change-item.tsx`: the quantity, the name, the selling price and the wholesale prices of an
     item; why a quantity changes is asked only while the business asks for reasons, ADR-148). It may be several saves underneath, each with its own right, version, key and approval. Only what was changed is sent, and what
     it says afterwards names each part: saved, kept on this phone, waiting, or not saved and why. It never says Saved for all when a part
     is not, and Saved of a part only once the server answered yes to that very change. When the answer is lost it reads what is there now, and

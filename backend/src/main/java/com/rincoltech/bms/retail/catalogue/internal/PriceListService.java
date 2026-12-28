@@ -78,7 +78,7 @@ class PriceListService {
     }
 
     /** The {@code price_lists} capability; the catalogue reads the group directly because stock depends on it (as {@code units}). */
-    private void requireCapability() {
+    void requireCapability() {
         if (!Boolean.TRUE.equals(settings.group("retail").get(RetailPricing.PRICE_LISTS_CAPABILITY))) {
             throw new ApiException(
                     HttpStatus.NOT_FOUND,

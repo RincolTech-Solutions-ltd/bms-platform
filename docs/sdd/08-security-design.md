@@ -960,6 +960,8 @@ Notes:
   the branch (it is the cost plus the band, so it would reveal the cost); anyone else is told the price is below the
   minimum profit set by the owner. No permission is added. Issue #1077: a price list item's `lowest_price_minor` follows
   the same rule as its `below_cost`, sent only with `retail.profit.read`.
+  Issue #1628 (ADR-243 decision 12): the check of wholesale prices while typed needs `retail.pricelist.manage`, names the lowest price under
+  the same rule, answers nothing to a cost from a caller without `retail.profit.read`, and shares the limit of the live check.
   Issue #1145 (ADR-171 decision 3): Prices to check (`GET /retail/prices/to-check`) needs `retail.price.edit`, the permission
   of the price change it leads to, and `retail.profit.read`, because every row shows the cost it checked and the lowest price
   allowed; without both the route answers 403, the page is closed and the done screens show no note. Update prices is the

@@ -1,6 +1,8 @@
 package com.rincoltech.bms.retail.catalogue.internal;
 
+import com.rincoltech.bms.core.operations.Idempotency.Outcome;
 import com.rincoltech.bms.kernel.RequiresPermission;
+import com.rincoltech.bms.retail.catalogue.WholesalePrices;
 import com.rincoltech.bms.retail.catalogue.internal.PriceListApi.EndItemRequest;
 import com.rincoltech.bms.retail.catalogue.internal.PriceListApi.Group;
 import com.rincoltech.bms.retail.catalogue.internal.PriceListApi.GroupList;
@@ -13,6 +15,9 @@ import com.rincoltech.bms.retail.catalogue.internal.PriceListApi.PriceListList;
 import com.rincoltech.bms.retail.catalogue.internal.PriceListApi.PriceListRequest;
 import com.rincoltech.bms.retail.catalogue.internal.PriceListApi.UpdateGroupRequest;
 import com.rincoltech.bms.retail.catalogue.internal.PriceListApi.UpdatePriceListRequest;
+import com.rincoltech.bms.retail.catalogue.internal.PriceListApi.WholesaleCheckRequest;
+import com.rincoltech.bms.retail.catalogue.internal.PriceListApi.WholesaleCheckResult;
+import com.rincoltech.bms.retail.catalogue.internal.PriceListApi.WholesalePricesRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -77,6 +82,35 @@ class PriceListController {
     ResponseEntity<PriceList> openWholesale() {
         PriceList l = wholesale.openDefault();
         return ResponseEntity.ok().eTag(String.valueOf(l.version())).body(l);
+    }
+
+    @PutMapping("/products/{product_id}/wholesale-prices")
+    @RequiresPermission("retail.pricelist.manage")
+    @Operation(
+            summary =
+                    "Set or take off an item's wholesale prices from its own page; the selling price is never touched, under an"
+                            + " Idempotency-Key (issue #1628, ADR-243)",
+            operationId = "setRetailWholesalePrices")
+    ResponseEntity<WholesalePrices.Saved> setWholesalePrices(
+            @PathVariable("product_id") UUID id,
+            @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
+            @Valid @RequestBody WholesalePricesRequest request) {
+        Outcome<WholesalePrices.Saved> outcome = wholesale.setPrices(idempotencyKey, id, request);
+        ResponseEntity.BodyBuilder response = ResponseEntity.ok();
+        if (outcome.replayed()) {
+            response.header("Idempotent-Replayed", "true");
+        }
+        return response.body(outcome.body());
+    }
+
+    @PostMapping("/wholesale-prices/check")
+    @RequiresPermission("retail.pricelist.manage")
+    @Operation(
+            summary =
+                    "Would these wholesale prices be too low once saved? Saves nothing and never says the cost (issue #1628)",
+            operationId = "checkRetailWholesalePrices")
+    WholesaleCheckResult checkWholesalePrices(@Valid @RequestBody WholesaleCheckRequest request) {
+        return wholesale.judge(request);
     }
 
     @GetMapping("/price-lists/{price_list_id}")

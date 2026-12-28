@@ -114,36 +114,71 @@ class PriceListRepository {
 
     // ---- Items -------------------------------------------------------------------------------
 
+    /**
+     * How a list's price is judged (issues #1022, #1064, #1077, #1081): one rule for the prices saved and for one still being
+     * typed (issue #1628). {@code factor} is how many base units one of the unit holds, 1 for the item's own; {@code floor}
+     * is bms_retail_profit_floor per piece, null for a tenant with no band for this cost, and then the comparison is null
+     * too and the outer coalesce falls back to the old rule (strictly above cost).
+     */
+    private static String belowCost(String price, String lowest, String factor, String cost) {
+        return "coalesce(" + price + " < " + lowest + ", " + price + " <= round(" + factor + " * " + cost + "))";
+    }
+
+    /**
+     * The lowest price a sale from the list allows in the unit. Issue #1081: a pack's is the ceiling of factor times the
+     * floor per piece, never rounded half down: the sale compares the line total of any quantity of packs against the
+     * unrounded floor of its pieces, so only a price at or above the ceiling passes at every quantity.
+     */
+    private static String lowest(String factor, String floor) {
+        return "ceil(" + factor + " * " + floor + ")";
+    }
+
+    /**
+     * The floor is of the set this list's lines use (the list's set, else the item's category's) and is worked out on the
+     * catalogue cost; a sale uses the branch's average cost (ADR-079), so the two part when a branch bought at another
+     * price (docs/sdd/03, FR-RET-04).
+     */
     private static final String SELECT_ITEM = """
             SELECT i.id, i.price_list_id, i.product_id, p.code, p.description, i.unit_id, u.name AS unit, i.min_qty,
                    i.price_minor, i.valid_from, i.valid_to,
-                   -- Issue #1022, ADR-020 decision 5 as amended: the same floor the sale and the live check read,
-                   -- issue #1064: of the set this list's lines use (the list's set, else the item's category's).
-                   -- bms_retail_profit_floor answers null for a tenant with no band for this cost (an empty
-                   -- table), so the inner comparison is null too and the outer coalesce falls back to today's rule
-                   -- (strictly above cost).
-                   coalesce(
-                       i.price_minor < f.lowest_minor,
-                       CASE WHEN i.unit_id = p.unit_id THEN i.price_minor <= p.cost_minor
-                            ELSE i.price_minor <= round(k.factor * p.cost_minor) END) AS below_cost,
-                   -- Issue #1077: the lowest price a sale from this list allows in this unit, named by the badge.
-                   -- Issue #1081: a pack's is the ceiling of factor times the floor per piece, never rounded half
-                   -- down: the sale compares the line total of any quantity of packs against the unrounded floor of
-                   -- its pieces, so only a price at or above the ceiling passes at every quantity. The floor is
-                   -- worked out on the catalogue cost; a sale uses the branch's average cost (ADR-079), so the two
-                   -- part when a branch bought at another price (docs/sdd/03, FR-RET-04).
+                   %s AS below_cost,
                    f.lowest_minor,
                    lower(p.description) AS sort_key
               FROM retail_price_list_items i
               JOIN retail_products p ON p.id = i.product_id
               JOIN retail_units u ON u.id = i.unit_id
               LEFT JOIN retail_product_units k ON k.product_id = i.product_id AND k.unit_id = i.unit_id
+              CROSS JOIN LATERAL (SELECT CASE WHEN i.unit_id = p.unit_id THEN 1 ELSE k.factor END AS factor) q
               CROSS JOIN LATERAL (
-                  SELECT CASE WHEN i.unit_id = p.unit_id THEN g.floor_minor
-                              ELSE ceil(k.factor * g.floor_minor)::bigint END AS lowest_minor
+                  SELECT %s::bigint AS lowest_minor
                     FROM (SELECT bms_retail_profit_floor(p.cost_minor, i.product_id, i.price_list_id) AS floor_minor) g
               ) f
-            """;
+            """.formatted(
+                    belowCost("i.price_minor", "f.lowest_minor", "q.factor", "p.cost_minor"),
+                    lowest("q.factor", "g.floor_minor"));
+
+    /**
+     * What the rule says of a price: too low or not, and the lowest one allowed, null while no band applies. The factor is
+     * the caller's own here, so the lowest price can be more than any amount we keep.
+     */
+    record Judged(boolean below, BigDecimal lowestMinor) {}
+
+    /** A price not saved yet, judged as {@link #SELECT_ITEM} judges a saved one (issue #1628). */
+    Judged judge(long priceMinor, BigDecimal factor, long costMinor, UUID categoryId, UUID listId) {
+        return jdbc.sql("""
+                        SELECT %s AS below_cost, f.lowest_minor
+                          FROM (SELECT ?::bigint AS price_minor, ?::numeric AS factor, ?::bigint AS cost_minor) x
+                          CROSS JOIN LATERAL (
+                              SELECT %s AS lowest_minor
+                                FROM (SELECT bms_retail_profit_floor_in(x.cost_minor, ?::uuid, ?::uuid) AS floor_minor) g
+                          ) f
+                        """.formatted(
+                                belowCost("x.price_minor", "f.lowest_minor", "x.factor", "x.cost_minor"),
+                                lowest("x.factor", "g.floor_minor")))
+                .params(priceMinor, factor, costMinor, categoryId, listId)
+                .query((rs, n) -> new Judged(rs.getBoolean("below_cost"), rs.getBigDecimal("lowest_minor")))
+                .single();
+    }
 
     /** The cost flag is computed here and removed by the service for a caller who may not read cost. */
     record ItemRow(Item item, String sortKey) {}

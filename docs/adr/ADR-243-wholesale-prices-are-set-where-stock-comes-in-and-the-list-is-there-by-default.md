@@ -4,7 +4,7 @@
 
 Issue #1613. Amends ADR-033 (price lists, issues #195 and #1345), ADR-067 (selling with no network, decision 2 on price lists) and
 ADR-153 (temporary ids). Builds on ADR-101 (Quick add), ADR-151 (an item added offline) and ADR-240 (a save is noticed in one place).
-Migration V199. One new route, no new permission.
+Migration V199. One new route, no new permission. Amended 28 Dec 2026 by issues #1628 and #1625 (decisions 10 to 12, migration V200, two more routes).
 
 ## Context
 
@@ -51,6 +51,23 @@ phone kept no list.
    on the phone for the entry that makes its list.
 9. **Sell offers the choice only when a list that is on has a price that counts today** (`prices_today`), so a shop that sells only at retail
    sees no change.
+10. **The item's own page changes them too (issue #1628).** Its Change sheet has the same row, from the same code, behind the same permission,
+   and the sheet's one Save sends it as a part of its own: `PUT /retail/products/{product_id}/wholesale-prices`, under a key, with the checks and
+   the one place that saves a list price. It never reads or writes the item, so the selling price and its version stay as they are; and the
+   price change of an item never touches a list. *One request for the item and its lists was the other way:* the sheet already saves its
+   parts apart and says which were saved, and a wholesale price would then have waited on a version that has nothing to do with it. With
+   no internet the sheet keeps a new selling price only, and says that the quantity, the name and wholesale prices need the internet.
+11. **The several items sheet says where to set them, and has no column.** A row has six fields already, which on a phone are a card each, and
+   the list is saved as an import file with one price per item. A seventh field could hold only the price of the single unit, and in which
+   list would have to be asked once for all rows. One line says: "Save the list first, then set wholesale prices on each item's own page."
+12. **A price too low is said while it is typed, by the server's own rule (issue #1625).** `POST /retail/wholesale-prices/check` judges the prices
+   typed as they will be marked once saved: by the list's bands, else the category's, else the general ones, on the item's catalogue cost
+   or the cost this save brings. An item that is still to be added has no row, only a category, so V200 adds `bms_retail_profit_floor_in(cost,
+   category, list)` and the function that takes an item now asks it: one rule, read by the sale, the mark and the check. The lowest price goes
+   only to someone who may see profit. From anyone else a request with a cost is answered with nothing: judged by the cost of before the words
+   would be wrong for this delivery, and with a cost of one's own choosing the bands could be read off the answers. Only the figure is hidden,
+   not the yes or no: as on Sell, someone who sets list prices and may not see costs could feel one out by asking many prices. The check
+   therefore takes from the same budget as the one on Sell (`PriceFloorCheckLimiter`, 180 a minute for a person). It warns and never holds Save, as a price below cost can be saved.
 
 ## Consequences
 
@@ -60,8 +77,8 @@ moment later, online or not.
 **Worse:** the check on `retail_price_list_items` is one day wider and a list can hold rows that never counted, which reads by range must pass
 over (`valid_to >= valid_from`). Prices of a person's lists take more room on the phone.
 
-**Watch for:** voiding a delivery does not put a wholesale price back, as the price is the list's own. The several items sheet has no wholesale
-column: it is sent as an import file with one price per item and no packages. The page of an item changes its selling price by its own
-route with its own offline entry, so wholesale prices there are a piece of work of their own. A customer's own list is not applied offline: the
+**Watch for:** voiding a delivery does not put a wholesale price back, as the price is the list's own. The item's page does not keep
+wholesale prices with no internet; Buy stock and Quick add do. The check while typing needs the internet: without it only whoever sees costs is told
+of a price not above cost. It judges on the catalogue cost as the mark does, where a sale uses the shop's average cost (FR-RET-04). A customer's own list is not applied offline: the
 phone does not know it, so that sale takes the normal prices, as before. Download my data lists a price changed by its first day with a last day
 before its first.

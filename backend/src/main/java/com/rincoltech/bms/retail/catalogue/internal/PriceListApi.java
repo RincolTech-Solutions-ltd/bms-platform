@@ -2,11 +2,15 @@ package com.rincoltech.bms.retail.catalogue.internal;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue;
+import com.rincoltech.bms.retail.catalogue.WholesalePrices;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
@@ -158,4 +162,77 @@ final class PriceListApi {
 
     @Schema(name = "RetailCustomerGroupList")
     record GroupList(List<Group> items) {}
+
+    @Schema(
+            name = "RetailWholesalePricesRequest",
+            description = "Issue #1628 (ADR-243): the wholesale prices changed on an item's own page")
+    record WholesalePricesRequest(
+            @Schema(description = WholesalePrices.LIST_DOC) UUID wholesaleListId,
+
+            @Schema(description = WholesalePrices.REF_DOC) UUID wholesaleListRef,
+
+            @NotEmpty @Size(max = 11) @Schema(description = WholesalePrices.PRICES_DOC)
+            List<WholesalePrices.@NotNull @Valid Price> wholesalePrices) {}
+
+    @Schema(
+            name = "RetailWholesaleCheckRequest",
+            description =
+                    "Issue #1628: the wholesale prices of one item as they are typed, judged as they will be once saved")
+    record WholesaleCheckRequest(
+            @Schema(description = "The item; left out for one that is not saved yet, and then cost_minor is needed")
+            UUID productId,
+
+            @Schema(description = "The category of an item that is not saved yet, whose minimum profit applies")
+            UUID categoryId,
+
+            @Schema(description = "The price list the prices go in; left out while it is still to be made")
+            UUID priceListId,
+
+            @PositiveOrZero
+            @Max(RetailCatalogue.MAX_AMOUNT_MINOR)
+            @Schema(
+                    description =
+                            "What one of the item's own unit costs once this is saved; its cost now when left out."
+                                    + " Read only from a caller with retail.profit.read")
+            Long costMinor,
+
+            @NotEmpty @Size(max = 11) List<@NotNull @Valid TypedPrice> prices) {}
+
+    @Schema(name = "RetailWholesaleTypedPrice")
+    record TypedPrice(
+            @Positive
+            @Digits(integer = 11, fraction = 3)
+            @Schema(
+                    type = "string",
+                    description = "How many of the item's own unit one of this unit holds; 1 when left out")
+            BigDecimal factor,
+
+            @NotNull @PositiveOrZero @Max(RetailCatalogue.MAX_AMOUNT_MINOR)
+            Long priceMinor) {}
+
+    @Schema(name = "RetailWholesaleCheckResult")
+    record WholesaleCheckResult(
+            @Schema(
+                    description = "One for each price sent, in its order; none when a cost came from a caller without"
+                            + " retail.profit.read")
+            List<WholesaleCheck> prices) {}
+
+    @Schema(
+            name = "RetailWholesaleCheck",
+            description =
+                    "Yes or no, and which rule applied; never the cost (ADR-020 decision 5 as amended, issue #1628)")
+    record WholesaleCheck(
+            boolean ok,
+
+            @Schema(
+                    description = "minimum_profit when a band applies, above_cost when none does",
+                    allowableValues = {"minimum_profit", "above_cost"})
+            String rule,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Schema(
+                    description =
+                            "The lowest price allowed for one of the unit, sent only when ok is false, a band applies"
+                                    + " and the caller holds retail.profit.read")
+            Long lowestPriceMinor) {}
 }

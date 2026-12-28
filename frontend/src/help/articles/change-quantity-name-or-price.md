@@ -5,14 +5,16 @@ order: 27
 module: retail
 needs: retail.stock.read
 screens: /staff/retail/stock, /staff/retail/items/$productId, /staff/retail/catalogue/products
-words: change, edit, correct, wrong quantity, wrong number, fix stock, quantity available, stock is wrong, rename, name, price, selling price, new price, buying price, cost, one tap
+words: wholesale price, wholesale prices, change, edit, correct, wrong quantity, wrong number, fix stock, quantity available, stock is wrong, rename, name, price, selling price, new price, buying price, cost, one tap
 ---
-One button changes all three: how many you have, the name and the selling price.
+One button changes how many you have, the name, the selling price and the wholesale prices.
 
 1. Open **My stock** and tap the item, then tap **Change**. The same button is on the item's own page. On **Items** it is **Change quantity, name or price**.
 2. Change what is wrong: how many are in stock at your shop, the **Name** or the **Selling price**. Leave the rest as it is. On a phone only this item is on the screen.
 3. Did you change the quantity? You can say why under **Reason**: type any words, or tap **I typed it wrongly** or **I counted it wrongly** and change it if you like. You need not, unless the owner turned on **Ask for a reason when something changes**. Who changed it, when, and the old and new number are always kept.
 4. Tap **Save**. The app says what is saved. If one part could not be saved, it names that part and keeps it there for you.
+
+Do you sell wholesale too? Tap **Wholesale prices** under the selling price. Change the prices you want, or empty a box to take that price off, then tap **Save**. A new selling price never changes the wholesale prices, and a new wholesale price never changes the selling price. A price that is too low to sell at is said under its box. At the sale, the average buying price of the shop decides what is too low. Only someone who may change price lists sees this row.
 
 > The buying price is not typed here. It is the average of what you paid for the stock in that shop, so it changes when you buy, and your past profit stays right. Paid a different price? Correct the purchase in **Past purchases**.
 
@@ -22,6 +24,6 @@ One button changes all three: how many you have, the name and the selling price.
 
 > Did the internet drop while it was saving? The app checks and tells you. If it says **Not known yet**, tap **Save** again: nothing is counted twice.
 
-> No internet? A new selling price is kept on the phone and sent later. The quantity and the name need the internet.
+> No internet? A new selling price is kept on the phone and sent later. The quantity, the name and the wholesale prices need the internet.
 
 > The category, the unit and other names are under **More**, with who changed the quantity before and why.

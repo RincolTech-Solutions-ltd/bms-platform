@@ -15,6 +15,8 @@ Import items puts a whole list of items, their prices and their stock on one scr
 4. Is the list in Excel, Google Sheets or WhatsApp? Tap **Paste a list**, paste the lines and tap **Fill the rows**. Put the columns in this order: name, group, unit, how many, buying price, selling price. Then check each row.
 5. Tap **Save the list**. BMS checks every row, saves the good ones at once and says how many it added, such as "18 items added, 2 need a look." The rows that need a look stay on the screen with what to fix under them.
 
+Do you sell wholesale too? This list takes one selling price for each item. Save it first, then open an item, tap **Change** and set its **Wholesale prices**.
+
 > A name already in your items? Tap **Add to its stock instead**: the number you typed is added to that item's stock.
 
 > Use a point for decimals, like 2.5. A comma only goes between thousands, like 12,500. BMS never changes a number you typed.

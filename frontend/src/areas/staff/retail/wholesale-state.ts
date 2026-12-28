@@ -1,11 +1,11 @@
-import { RETAIL_CURRENCY, type PriceListItem, type WholesalePrice } from '../../../api/retail';
+import { RETAIL_CURRENCY, type PriceListItem, type Product, type WholesaleCheck, type WholesaleCheckRequest, type WholesalePrice } from '../../../api/retail';
 import { formatMinor, parseMinor } from '../../../components/money';
 import { WHOLESALE, defaultList } from '../../../offline/price-lists';
 import { milliOf, showQty } from './maths';
-import { packPriceMinor } from './units-state';
+import { packPriceMinor, packWalkInPrice, sellingPacks, unitWord, unitWords } from './units-state';
 
-// The wholesale prices filled in where an item is added (Quick add) or restocked (Buy stock), issue #1613 (ADR-243): which price list they
-// go in, what the shop has now, and what is sent. Only a price the person changed is sent, so one changed elsewhere since the page was
+// The wholesale prices filled in where an item is added (Quick add), restocked (Buy stock, issue #1613) or changed (its own page, issue
+// #1628; ADR-243): which price list they go in, what the shop has now, and what is sent. Only a price the person changed is sent, so one changed elsewhere since the page was
 // opened is never put back. The server keeps the rules; this decides what the fields show.
 
 /** A list as the choice shows it. */
@@ -48,6 +48,22 @@ export function pricesNow(rows: Pick<PriceListItem, 'unit_id' | 'min_qty' | 'pri
   return now;
 }
 
+/** The smallest quantity a unit has a price from today, where that is more than any quantity ("10.000"), by unit ('' for its own). */
+export type PricedFrom = Record<string, string | undefined>;
+
+/** Issue #1625: a unit with no price from any quantity may still have one from ten; it is then not said to sell at retail. */
+export function pricedFrom(rows: Pick<PriceListItem, 'unit_id' | 'min_qty' | 'valid_from' | 'valid_to' | 'status'>[], ownUnitId: string | undefined, today: string): PricedFrom {
+  const from: PricedFrom = {};
+  for (const r of rows) {
+    const counts = r.status !== 'ended' && (r.valid_from ?? '') <= today && (!r.valid_to || (r.valid_to >= today && r.valid_to >= (r.valid_from ?? '')));
+    const qty = r.min_qty ?? '0';
+    if (!counts || milliOf(qty) === 0) continue;
+    const unit = r.unit_id === ownUnitId ? '' : (r.unit_id ?? '');
+    if (from[unit] === undefined || milliOf(qty) < milliOf(from[unit] ?? '')) from[unit] = qty;
+  }
+  return from;
+}
+
 /** What the field shows: what was typed, else the price now. */
 export const shownPrice = (typed: TypedPrices | undefined, now: PricesNow | undefined, unit: string): string => typed?.[unit]?.text ?? (now?.[unit] ? String(now[unit]?.minor) : '');
 
@@ -63,6 +79,27 @@ export interface WholesaleUnit {
   ownWords?: string;
 }
 
+/** The units an item has a wholesale price for: its own (''), then each package it is sold in. */
+export const wholesaleUnitsOf = (p: Product, unitsOn: boolean): string[] => ['', ...(unitsOn ? sellingPacks(p).map((k) => k.unit_id ?? '') : [])];
+
+/**
+ * Those units as the row says them, for an item in the list. `costMinor`: what one of its own unit costs, for whoever may see it; `retailMinor`:
+ * what one sells for; `size`: how many a package holds where this save changes that, so its cost and its price follow (issue #1625).
+ */
+export function unitsOfItem(p: Product, { unitsOn, costMinor, retailMinor, size }: { unitsOn: boolean; costMinor?: number | null; retailMinor: number | null; size?: (unitId: string) => string | undefined }): WholesaleUnit[] {
+  return [
+    { id: '', word: unitWord(p.unit) || 'item', costMinor, retailMinor },
+    ...(unitsOn ? sellingPacks(p) : []).map((k): WholesaleUnit => {
+      const factor = size?.(k.unit_id ?? '') ?? k.factor;
+      return {
+        id: k.unit_id ?? '', word: unitWord(k.unit) || 'pack', holds: factor, ownWords: unitWords(p.unit).toLowerCase() || 'items',
+        costMinor: costMinor === undefined || costMinor === null ? undefined : packPriceMinor(costMinor, factor),
+        retailMinor: retailMinor === null ? null : packWalkInPrice(retailMinor, { ...k, factor }),
+      };
+    }),
+  ];
+}
+
 /** What the units left empty sell at, once another has a price; null where there is nothing to say. */
 export interface EmptyWords { /** Under the empty field of a unit. */ under: (unitId: string) => string | null; /** On the closed row, after the prices. */ row: string | null }
 
@@ -71,20 +108,26 @@ export interface EmptyWords { /** Under the empty field of a unit. */ under: (un
  * metres do. The owner is told where the price is left out, with both figures when the roll is the dearer one. Words only: the sale
  * takes what the server says.
  */
-export function emptyWords(units: readonly WholesaleUnit[], typed: TypedPrices | undefined, now: PricesNow | undefined, list: Pick<ListName, 'name' | 'strict'>): EmptyWords {
+export function emptyWords(units: readonly WholesaleUnit[], typed: TypedPrices | undefined, now: PricesNow | undefined, list: Pick<ListName, 'name' | 'strict'>, from: PricedFrom = {}): EmptyWords {
   const texts = units.map((u) => shownPrice(typed, now, u.id).trim());
   const prices = texts.map((t) => (t === '' ? null : parseMinor(t, RETAIL_CURRENCY)));
   // Without the prices now, an empty box may well have one.
-  if (now === undefined || prices.every((p) => p === null)) return { under: () => null, row: null };
+  if (now === undefined || (prices.every((p) => p === null) && units.every((u) => from[u.id] === undefined))) return { under: () => null, row: null };
   const empty = units.filter((_, i) => texts[i] === '');
-  const names = empty.map((u) => u.word).join(' and ');
+  const names = empty.filter((u) => from[u.id] === undefined).map((u) => u.word).join(' and ');
+  const later = empty.filter((u) => from[u.id] !== undefined).map((u) => `${u.word} priced from ${showQty(from[u.id] ?? '')}`);
   const single = prices[units.findIndex((u) => u.id === '')] ?? null;
   const said = (minor: number) => formatMinor(minor, RETAIL_CURRENCY);
   return {
-    row: empty.length === 0 ? null : list.strict ? `no price for ${names}` : `${names} at the retail price`,
+    row: [...(names === '' ? [] : [list.strict ? `no price for ${names}` : `${names} at the retail price`]), ...later].join(', ') || null,
     under: (unitId) => {
       const u = empty.find((x) => x.id === unitId);
       if (!u) return null;
+      const least = from[u.id];
+      if (least !== undefined) {
+        const few = `Under ${showQty(least)} ${unitWords(u.word).toLowerCase()}`;
+        return list.strict ? `${few} cannot be sold at ${list.name}; from ${showQty(least)} they have a price.` : `${few} sell at the retail price; from ${showQty(least)} the list has a price.`;
+      }
       if (list.strict) return `Left empty, one ${u.word} cannot be sold at ${list.name}.`;
       const loose = u.id !== '' && single !== null && u.holds ? packPriceMinor(single, u.holds) : null;
       if (loose !== null && u.holds && u.retailMinor && u.retailMinor > loose) {
@@ -153,4 +196,43 @@ export function pricesToSend(typed: TypedPrices | undefined, units: readonly str
 export function listToSend(state: ListState, ref: string): { wholesale_list_id?: string; wholesale_list_ref?: string } {
   if (state.kind === 'one') return state.list.made ? { wholesale_list_ref: state.list.id } : { wholesale_list_id: state.list.id };
   return state.kind === 'new' ? { wholesale_list_ref: ref } : {};
+}
+
+/** The item whose prices are judged: one in the list, or one not saved yet by its category and what it costs. */
+export interface JudgedItem { productId?: string; categoryId?: string; /** What one of its own unit costs once this is saved; undefined: as it is now. */ costMinor?: number | null }
+
+/** The question to the server about the prices typed (issue #1625), and the unit of each; null when there is nothing to ask. */
+export function checkToAsk(item: JudgedItem, units: readonly WholesaleUnit[], typed: TypedPrices | undefined, state: ListState): { ids: string[]; body: WholesaleCheckRequest } | null {
+  if (state.kind !== 'one' && state.kind !== 'new') return null;
+  const cost = item.costMinor ?? undefined;
+  if (!item.productId && cost === undefined) return null;
+  const asked = units.flatMap((u) => {
+    const minor = parseMinor(typed?.[u.id]?.text ?? '', RETAIL_CURRENCY);
+    // A package whose size is not known yet cannot be judged.
+    return minor === null || (u.id !== '' && !u.holds) ? [] : [{ id: u.id, price: { price_minor: minor, ...(u.id === '' ? {} : { factor: u.holds ?? '1' }) } }];
+  });
+  if (asked.length === 0) return null;
+  return {
+    ids: asked.map((a) => a.id),
+    body: {
+      ...(item.productId ? { product_id: item.productId } : item.categoryId ? { category_id: item.categoryId } : {}),
+      ...(state.kind === 'one' && !state.list.made ? { price_list_id: state.list.id } : {}),
+      ...(cost === undefined ? {} : { cost_minor: cost }),
+      prices: asked.map((a) => a.price),
+    },
+  };
+}
+
+/**
+ * The words under a price that is too low, by the server's answer; until there is one, whoever sees costs is told of a price that is not
+ * above it. The lowest price is named only when the server sent it.
+ */
+export function lowWords(minor: number | null, costMinor: number | null | undefined, answer: WholesaleCheck | undefined): string | null {
+  if (minor === null) return null;
+  const said = (m: number) => formatMinor(m, RETAIL_CURRENCY);
+  const cost = costMinor !== undefined && costMinor !== null && costMinor > 0 && minor <= costMinor ? `This is not above the cost, ${said(costMinor)}.` : null;
+  if (answer === undefined) return cost;
+  if (answer.ok) return null;
+  if (answer.rule !== 'minimum_profit') return cost ?? 'Too low to sell at: it is not above the cost.';
+  return answer.lowest_price_minor === undefined ? 'Too low to sell at: it is under the minimum profit.' : `Too low to sell at: the lowest price allowed is ${said(answer.lowest_price_minor)}.`;
 }
