@@ -1251,6 +1251,12 @@ GitHub Actions deploy secrets live in the `staging` and `production` environment
   `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`,
   `Permissions-Policy` denying camera, microphone and geolocation except where a screen
   needs the camera for document capture.
+- Search engines (issue #1620): every answer of a business's own address, and of every host but the platform host,
+  carries `X-Robots-Tag: noindex, nofollow`, set by the edge proxy: pages, receipt files behind a public link (a PDF can
+  carry no `<meta>`), files and errors. The platform host's pages may be listed (ADR-164), its `/api/*` may not.
+  `/robots.txt` is a text file that forbids no path, because a crawler that may not fetch a page never sees the header and
+  can still list the bare address. The header keeps an address out of search results; it is not access control.
+  `deploy/tests/noindex-test.sh` checks both proxy configurations.
 - The refresh cookie is `HttpOnly; Secure; SameSite=Strict; Path=/`, named with the `__Host-`
   prefix (ADR-018 finding M2), which removes the cross-site request forgery route to it and, since
   staging, production and the company site share one zone, stops a sibling host on that zone from

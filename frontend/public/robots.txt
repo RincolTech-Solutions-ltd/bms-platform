@@ -1,0 +1,5 @@
+# Every crawler may fetch every page here, on purpose. The address of a business must not be listed by a search engine, and
+# every answer on it says so with the header "X-Robots-Tag: noindex, nofollow". A crawler that may not fetch a page never
+# sees that header and can still list the bare address, so do not add a Disallow line here.
+User-agent: *
+Allow: /

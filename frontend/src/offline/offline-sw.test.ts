@@ -202,6 +202,13 @@ describe('the server is off and Cloudflare answers for it (ADR-222)', () => {
     expect(gone).toContain('BMS cannot be reached right now');
     expect(gone).not.toContain('Error 1033');
   });
+
+  it('leaves /robots.txt to the server, never the saved app (issue #1620)', async () => {
+    const { deploy } = phone();
+    const open = await deploy(FIRST);
+    expect(await open('http://shop/robots.txt')).toBe('');
+    expect(await open('http://shop/robots.txt/x')).toContain(FIRST);
+  });
 });
 
 describe('an update fetches little, and in few questions (issue #1541)', () => {

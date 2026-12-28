@@ -1,4 +1,4 @@
-# How the proxy finds the api and web containers; imported by Caddyfile and Caddyfile.tunnel (ADR-083, issue #496).
+# How the proxy finds the api and web containers, and what both sites answer alike; imported by Caddyfile and Caddyfile.tunnel (ADR-083, issue #496).
 #
 # A deploy starts the new api (or web) container beside the running one and stops the old one only once the new one is
 # healthy, so for a while the service name resolves to two containers. `dynamic a` asks Docker's DNS for every
@@ -20,6 +20,23 @@
 		dial_timeout 2s
 		keepalive off
 	}
+}
+
+# Search engines (issue #1620, ADR-164 decision 4). A business's own address must not be listed, so every answer of every host but
+# the platform host says so: pages, the app shell on an unknown path, receipt files behind a public link, and errors. A crawler
+# obeys the header on a PDF too, where no <meta> can be written. /robots.txt (frontend/public) keeps every path open to crawlers,
+# because one that may not fetch a page never sees this header. The platform host's own pages stay open to search, its API does not.
+# A header directive of its own, not a line in the security headers: that block removes Server, so Caddy applies it only when an
+# answer is written by the main route, and an error answered by handle_errors would go out without it.
+# Unset BMS_PLATFORM_HOST names no real host, so every host says noindex.
+(not_in_search) {
+	@notInSearch {
+		not {
+			host {$BMS_PLATFORM_HOST:platform.invalid}
+			not path /api/*
+		}
+	}
+	header @notInSearch X-Robots-Tag "noindex, nofollow"
 }
 
 # Marks the 502, 503 or 504 that proves the request never reached an api or web container: the dial failed (refused,

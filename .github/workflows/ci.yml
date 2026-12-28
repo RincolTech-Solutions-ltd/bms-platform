@@ -378,6 +378,10 @@ jobs:
         if: steps.scope.outputs.run == 'true'
         # ADR-078, issue #525: three small web builds through deploy.sh's switch and both compose files.
         run: bash deploy/tests/keep-assets-test.sh
+      - name: Business addresses stay out of search results
+        if: steps.scope.outputs.run == 'true'
+        # Issue #1620: X-Robots-Tag and /robots.txt through the real Caddyfiles of the proxy and the web container.
+        run: bash deploy/tests/noindex-test.sh
       - name: Compose version of the no-gap test
         id: compose
         if: steps.scope.outputs.run == 'true'

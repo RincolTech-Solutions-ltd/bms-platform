@@ -426,6 +426,9 @@ services:
     <<: *capped
     image: ${PROXY_IMAGE:?PROXY_IMAGE is set by deploy.sh}
     command: ["caddy", "run", "--config", "/etc/caddy/Caddyfile.tunnel", "--adapter", "caddyfile"]
+    environment:
+      # Every other host answers X-Robots-Tag: noindex, nofollow (issue #1620).
+      BMS_PLATFORM_HOST: ${BMS_PLATFORM_HOST:?}
     networks: [edge, internal]
     user: "10001:10001"
     cap_drop: [ALL]

@@ -53,6 +53,7 @@ if (!/<div id="update-cover"[\s\S]*<link rel="stylesheet"[^>]* href="\/assets\//
 // What a browser with no service worker asks the server (issue #1425) names this build and is never answered from the phone.
 if (JSON.parse(readFileSync(new URL('app-build.json', dist), 'utf8')).build !== files.build) problems.push('app-build.json does not name the build of offline-files.json');
 if (precached.includes('app-build.json')) problems.push('the precache holds app-build.json, so an old app would never learn of a new build');
+if (precached.includes('robots.txt')) problems.push('the precache holds robots.txt, which only search engines read');
 // The how-to videos (issue #1098, ADR-162) are static files fetched only when played: never in the precache.
 const videos = precached.filter((u) => u.startsWith('help-videos/') || /\.(mp4|vtt)$/.test(u));
 if (videos.length > 0) problems.push(`the precache holds help video file(s): ${videos.join(', ')}`);
