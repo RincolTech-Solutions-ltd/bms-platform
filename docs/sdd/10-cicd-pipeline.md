@@ -180,7 +180,7 @@ manual one in `docs/runbooks/sms-setup.md`.
   the build downloads what it needs. This is a new way into the signed api image: Maven does not check files it already has. A pull
   request or a branch cannot write the copy, but a job of a run on `main` that may save caches can, whatever its `permissions`: mainly
   the jobs of `ci.yml`, `deploy.yml` and `help-videos.yml`, which run merged code and its packages. `claude-build.yml` (not active),
-  `sms-sandbox-contract.yml` and `walkthrough-e2e.yml` have `cache-mode: read`, so they cannot. The rest is accepted (ADR-226, issue #1504).
+  `sms-sandbox-contract.yml`, `walkthrough-e2e.yml` and `package-notices.yml` have `cache-mode: read`, so they cannot. The rest is accepted (ADR-226, issue #1504).
 - **Signing (ADR-018 finding H2, as amended by ADR-040).** The private key lives only in the
   maintainer's Keychain (items `bms-cosign-key`, `bms-cosign-password`); it is no longer a repository
   secret and no runner ever sees it. Each build job writes `image`, `digest` and `revision` in a
@@ -336,6 +336,11 @@ issue. What #1031 changed is frontend only: when a running app applies a new ver
   merge helper's checks: GitHub branch protection and rulesets are not available for this private repository on
   the organisation's free plan (a 403 "Upgrade to GitHub Pro"), and every collaborator is an administrator. The
   signer therefore also requires that a commit came through a merged pull request (ADR-040).
+- **Known faults in the frontend packages (NFR-SEC-06, ADR-245).** `package-notices.yml` runs `npm audit` on `package-lock.json`
+  every Monday at 06:00 UTC, on a GitHub-hosted runner, installing nothing, with no secret and `issues: write` only. A high or critical
+  notice opens or updates one issue labelled `security-notice` and fails the run; a week with none closes it; no answer from npm fails
+  the run and touches no issue. What to do with it: `PROCESS.md` section 7.1. Most such packages only build or test the app; the web
+  image carries `dist` alone. `sharp` is listed as runtime because Quagga2 asks for it under Node, but it never reaches the bundle (ADR-070).
 
 ## 10.9 GitHub configuration
 
@@ -366,7 +371,8 @@ issue. What #1031 changed is frontend only: when a running app applies a new ver
 - A notification when the staging puller records a failed tag, instead of reading
   `state/history.log`.
 - End-to-end browser tests against staging after each deploy (chapter 15 section 15.10).
-- Dependency and image vulnerability scanning (NFR-SEC-06) as a CI job.
+- The rest of NFR-SEC-06: a scan of the Maven packages and the images, and one on each pull request. The frontend packages are
+  checked weekly (section 10.8, ADR-245).
 
 ## 10.12 Claude cloud agent sessions
 

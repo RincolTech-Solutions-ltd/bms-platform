@@ -153,6 +153,19 @@ Rules:
   are not yet configured.
 - A hotfix follows the same path: branch, pull request, `main`, staging, tag.
 
+### 7.1 Packages with a security notice
+
+`package-notices.yml` checks the frontend packages every Monday and keeps one issue labelled `security-notice` open while a high or
+critical notice is (ADR-245). **The dev lead looks at it on Monday** and gives it to someone; a critical notice for a package the
+shipped app contains is handled the same day. Whoever takes it:
+
+1. Says whether the shipped app contains the package or only the build and test tools do (`npm ls <package>` in `frontend/`).
+2. Moves the package, or the one that brings it in, within the range already asked for: `npm update <package> --package-lock-only`.
+   Take a version at least two weeks old (`--before=<date>`), unless the notice cannot wait; then say so in the pull request.
+   An `overrides` entry in `package.json` only when the parent will not move, with the reason in the pull request.
+3. Takes the open medium and low notices on the repository's Security page in the same pull request.
+4. Lists every version that changed. A new major version gets a pull request of its own.
+
 ## 8. Content boundary: this repository is technical only
 
 No client names, borrower names or details, real phone or ID numbers, logos, rates or fees
@@ -168,6 +181,7 @@ commit it and delete it later, because a commit is permanent.
 | `.github/workflows/adr-citation-guard.yml` | Every cited ADR exists or is marked pending |
 | `.github/workflows/placeholder-migration-guard.yml` | No migration keeps the placeholder number `V99` (renumbered to the next free number at merge, no override; Flyway runs with `outOfOrder` off; the first job of `deploy.yml` refuses it too) |
 | `.github/workflows/tour-guard.yml` | A pull request that adds or renames a route under `frontend/src/areas` changes `frontend/src/tour/` too (a page tour, a bumped version), or its body has a line `TOUR-EXEMPT: <reason>` (ADR-049) |
+| `.github/workflows/package-notices.yml` | Weekly, not on pull requests: one open issue while a frontend package has a high or critical security notice (section 7.1, ADR-245) |
 | `.github/workflows/client-name-guard.yml` | No tracked file names a client or a client's staff; the list is the secret `CLIENT_NAME_PATTERNS`, and the log gives a file and a line only (ADR-224) |
 | `.github/workflows/architecture-model.yml` | `docs/workspace.dsl` validates against the pinned CLI and the static site builds |
 | `.github/workflows/linked-issue-guard.yml` | Every code or architecture pull request closes an issue |
