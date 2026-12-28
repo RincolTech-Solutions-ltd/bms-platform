@@ -43,6 +43,9 @@ ADR-010 (section 15.3.1).
 - **A number that must not be there** (issue #1644). A random id, a request id or a time can hold any
   short number, so a test that "12345" is absent looks in the field that could hold it, in
   `AnalyticsData.figures`, or in the text without ids and times (`WithoutIds.in`).
+- **A database function that row-level security narrows is called as the application** (`bms_app`, with
+  `app.tenant_id` set). Called as the owner it reads the rows of every tenant, so its answer depends on
+  which test ran before.
 - **Fabricated data only.** No production data in any environment other than production
   (15.8).
 - **Every requirement has a test.** A test name or docstring cites the FR or NFR ID it

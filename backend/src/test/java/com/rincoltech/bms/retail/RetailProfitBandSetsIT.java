@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.rincoltech.bms.IntegrationTest;
 import com.rincoltech.bms.TestDatabase;
 import com.rincoltech.bms.retail.catalogue.PriceFloorCheckLimiter;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -29,6 +31,8 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -750,7 +754,7 @@ class RetailProfitBandSetsIT extends IntegrationTest {
      * rollback could leave it) falls back to the general bands, never to "above cost".
      */
     @Test
-    void aSetWithNoBandForTheCostFallsBackToTheGeneralBands() {
+    void aSetWithNoBandForTheCostFallsBackToTheGeneralBands() throws SQLException {
         standardSets();
         UUID cable = item("BS-EMPTY-CABLE", cables, 5_000);
         TestDatabase.owner()
@@ -767,12 +771,19 @@ class RetailProfitBandSetsIT extends IntegrationTest {
                 .isEqualTo(5_500);
         assertThat(sell(cable, 5_001L, null, OWNER).getBody().get("detail").asString())
                 .isEqualTo("The selling price on line 1 is too low. The lowest price allowed is UGX 5,500.");
-        assertThat(TestDatabase.owner()
-                        .sql("SELECT bms_retail_profit_floor(5000::bigint, ?::uuid, ?::uuid)")
-                        .params(cable, wholesale)
-                        .query(Long.class)
-                        .single())
-                .isEqualTo(5_500);
+        // As the application, in this tenant: the owner of the tables reads the general bands of every tenant.
+        try (Connection connection = TestDatabase.appDataSource().getConnection()) {
+            JdbcClient app = JdbcClient.create(new SingleConnectionDataSource(connection, true));
+            app.sql("SELECT set_config('app.tenant_id', ?, false)")
+                    .param(t.tenantId().toString())
+                    .query(String.class)
+                    .single();
+            assertThat(app.sql("SELECT bms_retail_profit_floor(5000::bigint, ?::uuid, ?::uuid)")
+                            .params(cable, wholesale)
+                            .query(Long.class)
+                            .single())
+                    .isEqualTo(5_500);
+        }
     }
 
     /** Review of #1067: the live check passes over a list, as the sale does, when price lists are off. */
