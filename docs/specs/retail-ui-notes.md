@@ -640,6 +640,9 @@ its own ("Saved. Wholesale price, UGX 900 for one piece."). A price too low is s
 price allowed is UGX 950.", or without the figure for someone who does not see costs. A unit priced only from 10 says "Under 10 pieces sell at the retail price; from 10
 the list has a price." Add many items has no such field: one line under the rows says to set them on each item's own page.
 
+Issue #1641: with no price to show the closed row says None only when it is known that the item has none. While the prices are being read, after a read that failed,
+and with no internet and no price lists on the phone it says "Not read yet"; with every list switched off, "Switched off". A price typed is shown in all of these.
+
 Issue #1610: Add a price scrolls to its form under the bars and focuses the item to choose (the price, when the item is known). While a list or a customer is on
 the sale, the search and the pictures on Sell show the price the sale takes for one of the item's own unit (`sale-search-prices.ts`): the rows on
 the screen are asked for in one `prices/resolve` call once they have stood still for 150 ms, so rows scrolled past are not asked for, and the answer is kept for 30 seconds. The retail price never stands in for it: while it is asked the row shows "...", then the price, "(normal price)"

@@ -16,7 +16,8 @@ vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new TypeError('Failed to fetch
 
 vi.mock('@tanstack/react-router', async (original) => {
   const real = await original<typeof import('@tanstack/react-router')>();
-  return { ...real, useNavigate: () => vi.fn(), Link: ({ children, to }: { children: unknown; to: string }) => <a href={to}>{children as never}</a> };
+  const useRouterState = ({ select }: { select: (state: unknown) => unknown }) => select({ location: { pathname: '/', search: {}, state: {} } });
+  return { ...real, useNavigate: () => vi.fn(), useRouterState, Link: ({ children, to }: { children: unknown; to: string }) => <a href={to}>{children as never}</a> };
 });
 vi.mock('../api/retail', async (original) => {
   const real = await original<typeof import('../api/retail')>();
@@ -31,6 +32,7 @@ const { mockMe } = await import('../api/retail-mock');
 const { noteAnswered } = await import('../api/saved-items');
 const { StaffContext } = await import('../areas/staff/context');
 const { QuickAddForm } = await import('../areas/staff/retail/quick-add');
+const { RestockPage } = await import('../areas/staff/retail/restock');
 const { RecordSale } = await import('../areas/staff/retail/sale');
 const { OfflineProvider, useOfflineSupport } = await import('./offline-context');
 const { memoryStore, scopeOf } = await import('./store');
@@ -98,6 +100,18 @@ describe('Sell with Wholesale chosen and no network', () => {
     offline?.connectivity.set(true);
     await act(async () => { await offline?.engine.syncNow(); });
     expect(sends).toEqual(['quick-add', 'sale']);
+  });
+
+  it('Buy stock says "Not read yet" with no price lists on the phone, and "None" only when they are there (issue #1641)', async () => {
+    const other = [{ ...wholesale(2_500)[0]!, prices: [] }];
+    for (const [lists, words] of [[undefined, 'Not read yet'], [other, 'None'], [wholesale(2_500), 'UGX 2,500 for one piece']] as const) {
+      mount(<RestockPage />, testOffline(me, { online: false, catalogue: copy(lists ? { priceLists: [...lists], listsOff: false } : {}) }));
+      await pickItem('Test Rope 5m');
+      expect((await screen.findByRole('button', { name: /^Wholesale prices/ })).textContent).toContain(words);
+      cleanup();
+      sessionStorage.clear();
+      localStorage.clear();
+    }
   });
 
   it('shows no choice to a shop with no wholesale price, and none to a seller who may not choose a list', async () => {
