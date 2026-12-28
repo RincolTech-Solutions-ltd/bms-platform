@@ -450,4 +450,5 @@ code; codes are matched whole, never in part.
 ## Amendment of 2026-12-28 (issue #1613): prices set where stock comes in
 
 ADR-243 sets wholesale prices on Quick add and Buy stock, shows the list Wholesale from the start, and changes two rules above: a price
-can be replaced or stopped on its first day, and a list can be used by a sale with no network.
+can be replaced or stopped on its first day, and a list can be used by a sale with no network. Since issue #1624 a last day
+that a later price set is taken off again when that price is stopped before it starts (ADR-243 decision 13).

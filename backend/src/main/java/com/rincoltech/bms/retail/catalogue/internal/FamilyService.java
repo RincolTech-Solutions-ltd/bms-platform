@@ -35,6 +35,7 @@ import com.rincoltech.bms.retail.catalogue.internal.VariantGrid.Planned;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -638,22 +639,15 @@ class FamilyService {
             for (int i = 0; i < to.size(); i++) {
                 UUID id = to.get(i);
                 Planned v = plan.get(i);
-                boolean samePrices = v.costMinor() == from.costMinor() && v.sellMinor() == from.sellMinor();
+                // Issue #1624: a copied price that ends because of a later one ends because of that one's copy.
+                Map<UUID, UUID> copies = new HashMap<>();
                 for (PriceItemTerms item : items) {
-                    boolean ownUnit = item.unitId().equals(from.unitId());
-                    String reason;
-                    if (item.factor() == null || (!ownUnit && !packsOn)) {
-                        reason = "unit_not_sold";
-                    } else if (!samePrices) {
-                        reason = "price_differs";
-                    } else if (BigDecimal.valueOf(item.priceMinor())
-                                    .compareTo(BigDecimal.valueOf(v.costMinor()).multiply(item.factor()))
-                            < 0) {
-                        // Without retail.profit.read the reason would tell that the cost is above the price.
-                        reason = mayCost ? "below_cost" : "not_copied";
-                    } else {
-                        reason = null;
+                    if (whyNotCopied(item, from, v, packsOn, mayCost) == null) {
+                        copies.put(item.id(), UUID.randomUUID());
                     }
+                }
+                for (PriceItemTerms item : items) {
+                    String reason = whyNotCopied(item, from, v, packsOn, mayCost);
                     String minQty =
                             item.minQty().setScale(3, RoundingMode.UNNECESSARY).toPlainString();
                     if (reason != null) {
@@ -661,7 +655,7 @@ class FamilyService {
                                 id, item.priceListId(), item.unitId(), minQty, item.priceMinor(), reason));
                         continue;
                     }
-                    UUID itemId = UUID.randomUUID();
+                    UUID itemId = copies.get(item.id());
                     priceLists.insertItem(
                             itemId,
                             item.priceListId(),
@@ -671,6 +665,7 @@ class FamilyService {
                             item.priceMinor(),
                             item.validFrom(),
                             item.validTo(),
+                            copies.get(item.endedBy()),
                             by,
                             null);
                     Map<String, Object> after = new LinkedHashMap<>();
@@ -703,6 +698,23 @@ class FamilyService {
             audited.put("price_list_items_not_copied", notCopied.size());
         }
         return new TermsCopied(packs, prices, skipped, List.copyOf(notCopied));
+    }
+
+    /** Why a list price does not go with a new size, or null when it does. */
+    private static String whyNotCopied(PriceItemTerms item, Product from, Planned v, boolean packsOn, boolean mayCost) {
+        boolean ownUnit = item.unitId().equals(from.unitId());
+        if (item.factor() == null || (!ownUnit && !packsOn)) {
+            return "unit_not_sold";
+        }
+        if (v.costMinor() != from.costMinor() || v.sellMinor() != from.sellMinor()) {
+            return "price_differs";
+        }
+        BigDecimal cost = BigDecimal.valueOf(v.costMinor()).multiply(item.factor());
+        if (BigDecimal.valueOf(item.priceMinor()).compareTo(cost) < 0) {
+            // Without retail.profit.read the reason would tell that the cost is above the price.
+            return mayCost ? "below_cost" : "not_copied";
+        }
+        return null;
     }
 
     /** An item never has more than {@link VariantGrid#MAX_VARIANTS} sizes and colours, however they are added. */

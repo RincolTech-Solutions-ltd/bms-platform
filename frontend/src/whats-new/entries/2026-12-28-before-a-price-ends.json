@@ -1,0 +1,7 @@
+{
+  "text": "Before you end a price on Price lists, see what the item will sell at after it.",
+  "to": "/staff/retail/price-lists",
+  "module": "retail",
+  "capability": "price_lists",
+  "needs": ["retail.pricelist.manage"]
+}

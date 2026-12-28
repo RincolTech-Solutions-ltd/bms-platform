@@ -14,8 +14,11 @@ import type { Catalogue } from './store';
 /** The list a business starts with, as the server names it (WholesalePrices.LIST_NAME). */
 export const WHOLESALE = 'Wholesale';
 
-/** A price in a list. `unit_id` is empty for the unit the item is counted in, when only that is known. */
-export interface SavedPrice { product_id: string; unit_id: string; min_qty: string; price_minor: number; valid_from?: string; valid_to?: string }
+/**
+ * A price in a list. `unit_id` is empty for the unit the item is counted in, when only that is known. `ended_by`: the later price that gave
+ * it its last day (issue #1624), absent when a person chose the day.
+ */
+export interface SavedPrice { product_id: string; unit_id: string; min_qty: string; price_minor: number; valid_from?: string; valid_to?: string; ended_by?: string }
 
 /** A list that is switched on. `made`: made on this phone and not sent yet, under its temporary id. */
 export interface SavedPriceList { id: string; name: string; strict: boolean; prices: SavedPrice[]; made?: true }
@@ -26,7 +29,7 @@ export const keepsPriceLists = (me: Pick<Me, 'permissions' | 'module_capabilitie
 /** A row of a list as the phone keeps it. */
 export const savedPriceOf = (i: PriceListItem): SavedPrice => ({
   product_id: i.product_id ?? '', unit_id: i.unit_id ?? '', min_qty: i.min_qty ?? '0', price_minor: i.price_minor ?? 0,
-  ...(i.valid_from ? { valid_from: i.valid_from } : {}), ...(i.valid_to ? { valid_to: i.valid_to } : {}),
+  ...(i.valid_from ? { valid_from: i.valid_from } : {}), ...(i.valid_to ? { valid_to: i.valid_to } : {}), ...(i.valid_to && i.ended_by_item_id ? { ended_by: i.ended_by_item_id } : {}),
 });
 
 /** The list prices go in when none is named, by the server's rule (ADR-243): Wholesale, else the only one that is switched on. */
@@ -59,13 +62,23 @@ function withRow(list: SavedPriceList, item: PriceListItem, today: string): Save
   const row = savedPriceOf(item);
   const from = row.valid_from ?? '';
   const over = item.status === 'ended' || (row.valid_to !== undefined && row.valid_to < from);
+  const cause = item.id ? { ended_by: item.id } : {};
   const rest = list.prices.flatMap((p) => {
     if (p.product_id !== row.product_id || !sameUnit(p, row.unit_id, undefined) || milliOf(p.min_qty) !== milliOf(row.min_qty)) return [p];
+    // Issue #1624: one stopped before it started gives the price that ended only because of it its open end back, as the server does.
+    if (over && from > today && (row.valid_to ?? '') < from && p.ended_by !== undefined && p.ended_by === item.id) {
+      const { valid_to: _day, ended_by: _cause, ...open } = p;
+      return [open];
+    }
     // One the phone put in itself has no first day: it is the price of today, so only one from today takes its place at once.
     const since = p.valid_from ?? (from < today ? from : today);
     if (since === from) return [];
-    const givesWay = !over && !row.valid_to && since < from && (!p.valid_to || p.valid_to >= from);
-    return [givesWay ? { ...p, valid_to: daysBefore(from, 1) } : p];
+    if (over || row.valid_to || since > from) return [p];
+    const lastDay = daysBefore(from, 1);
+    if (!p.valid_to) return [{ ...p, valid_to: lastDay, ...cause }];
+    // Its last day was set by a price that this one has just taken the place of.
+    if (p.valid_to === lastDay && p.ended_by) return [{ ...p, ...cause }];
+    return [p.valid_to >= from ? { ...p, valid_to: lastDay } : p];
   });
   return { ...list, prices: over ? rest : [...rest, row] };
 }

@@ -140,7 +140,7 @@ class PriceListRepository {
      */
     private static final String SELECT_ITEM = """
             SELECT i.id, i.price_list_id, i.product_id, p.code, p.description, i.unit_id, u.name AS unit, i.min_qty,
-                   i.price_minor, i.valid_from, i.valid_to,
+                   i.price_minor, i.valid_from, i.valid_to, i.ended_by_item_id,
                    %s AS below_cost,
                    f.lowest_minor,
                    lower(p.description) AS sort_key
@@ -203,6 +203,7 @@ class PriceListRepository {
                         rs.getLong("price_minor"),
                         from,
                         end,
+                        rs.getObject("ended_by_item_id", UUID.class),
                         status,
                         rs.getBoolean("below_cost"),
                         // Named only for a price under a band's floor: a price that is allowed needs no figure.
@@ -313,12 +314,13 @@ class PriceListRepository {
             long priceMinor,
             LocalDate validFrom,
             LocalDate validTo,
+            UUID endedBy,
             UUID by,
             Instant decidedAt) {
         jdbc.sql("""
                         INSERT INTO retail_price_list_items (id, tenant_id, price_list_id, product_id, unit_id, min_qty,
-                            price_minor, valid_from, valid_to, created_by, decided_at)
-                        VALUES (?, current_setting('app.tenant_id')::uuid, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            price_minor, valid_from, valid_to, ended_by_item_id, created_by, decided_at)
+                        VALUES (?, current_setting('app.tenant_id')::uuid, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         """)
                 .params(
                         id,
@@ -329,27 +331,48 @@ class PriceListRepository {
                         priceMinor,
                         Date.valueOf(validFrom),
                         validTo == null ? null : Date.valueOf(validTo),
+                        endedBy,
                         by,
                         decidedAt == null ? null : Timestamp.from(decidedAt))
                 .update();
     }
 
     /**
-     * Sets the last day of an item, or brings it forward: the only change an item ever takes (a guard trigger enforces it).
+     * Sets the last day of an item, or brings it forward; besides {@link #openAgain} the only change an item ever takes (a guard
+     * trigger enforces it). {@code endedBy} is the later price that sets the day, null when a person chose it;
      * {@code decidedAt} is when the person did it, null for now.
      */
-    void closeItem(UUID id, LocalDate validTo, Instant decidedAt) {
+    void closeItem(UUID id, LocalDate validTo, UUID endedBy, Instant decidedAt) {
         jdbc.sql("""
-                        UPDATE retail_price_list_items SET valid_to = :to, decided_at = coalesce(:at, now())
+                        UPDATE retail_price_list_items SET valid_to = :to, ended_by_item_id = :by,
+                               decided_at = coalesce(:at, now())
                          WHERE id = :id AND (valid_to IS NULL OR valid_to > :to)
                         """)
                 .param("to", Date.valueOf(validTo))
+                .param("by", endedBy, java.sql.Types.OTHER)
                 .param(
                         "at",
                         decidedAt == null ? null : decidedAt.atOffset(ZoneOffset.UTC),
                         java.sql.Types.TIMESTAMP_WITH_TIMEZONE)
                 .param("id", id)
                 .update();
+    }
+
+    /** The price that ended because of {@code replaced} ends because of the one that took its place on its first day. */
+    void passLastDayOn(UUID replaced, UUID by) {
+        jdbc.sql("""
+                        UPDATE retail_price_list_items SET ended_by_item_id = ?
+                         WHERE ended_by_item_id = ? AND valid_to >= valid_from
+                        """).params(by, replaced).update();
+    }
+
+    /** Takes the last day off the price that had one only because of {@code stopped}, a price that never started; its id. */
+    Optional<UUID> openAgain(UUID stopped) {
+        return jdbc.sql("""
+                        UPDATE retail_price_list_items SET valid_to = NULL, ended_by_item_id = NULL, decided_at = now()
+                         WHERE ended_by_item_id = ? AND valid_to >= valid_from
+                        RETURNING id
+                        """).param(stopped).query(UUID.class).optional();
     }
 
     /** Whether the price from any quantity was set or taken off after {@code at} (issue #1613, ADR-243). */

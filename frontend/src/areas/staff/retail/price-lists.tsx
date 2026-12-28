@@ -8,13 +8,14 @@ import { formatMinor } from '../../../components/money';
 import { WHOLESALE } from '../../../offline/price-lists';
 import { useStaff } from '../context';
 import { AddPanel } from './catalogue';
-import { STATUS_LABEL, belowCostHint, priceFlag, buildItemRequest, emptyItemForm, endDay, fromQty, itemNamed, itemProblem, lastDayWords, mayBeOneItemsList, pricedUnit, pricesIn, singleItemHint, unitChoices, usualList, withProduct, type ItemForm } from './price-list-state';
+import { STATUS_LABEL, afterEnding, belowCostHint, priceFlag, buildItemRequest, emptyItemForm, endDay, fromQty, itemNamed, itemProblem, lastDayWords, mayBeOneItemsList, pricedUnit, pricesIn, singleItemHint, unitChoices, usualList, withProduct, type ItemForm } from './price-list-state';
 import { Gate, Note, ProductPicker, Problem, changeFailureText, requireVersion } from './ui';
 import { AddHere, ItemLink } from './screen-link';
 import { defaultPrice } from './sale-state';
 import { unitWords } from './units-state';
 import { useUnderTheBars } from './under-the-bars';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { Sheet } from '../../../app/ui/Sheet';
 import { Hint } from '../../../app/ui/Hint';
 import { DateRangeFields } from '../../../app/ui/DateField';
 import { showDate } from '../../../app/ui/PeriodPicker';
@@ -209,12 +210,60 @@ export function AddPriceForm({ today, initial, aside = false, busy, error, onSub
   );
 }
 
+/**
+ * Issue #1624: End asks once, and says first what the item sells at afterwards. The prices of the item are read again for it, so the
+ * answer is true also when the list is long, searched or changed by someone else.
+ */
+function EndPrice({ list, item, today, busy, error, onEnd, onClose }: {
+  list: PriceList;
+  item: PriceListItem | null;
+  today: string;
+  busy: boolean;
+  error: string | null;
+  onEnd: (item: PriceListItem) => void;
+  onClose: () => void;
+}) {
+  const rows = useQuery({
+    queryKey: ['retail', 'price-list-items', list.id, 'ending', item?.id],
+    queryFn: ({ signal }) => retail.listPriceListItems(list.id ?? '', { productId: item?.product_id, limit: 200, signal }),
+    enabled: item !== null,
+    staleTime: 0,
+    gcTime: 0,
+  });
+  const known = rows.data && !rows.isFetching ? rows.data.items ?? [] : undefined;
+  return (
+    <Sheet
+      open={item !== null}
+      onClose={onClose}
+      title="End this price?"
+      actions={
+        <>
+          <button type="button" className="btn-ghost" onClick={onClose}>Cancel</button>
+          <BusyButton type="button" className="btn-primary" busy={busy} disabled={busy || known === undefined} onClick={() => { if (item) onEnd(item); }}>End price</BusyButton>
+        </>
+      }
+    >
+      {item && (
+        <>
+          <p><strong>{item.description}</strong>, {item.unit}, {fromQty(item.min_qty).toLowerCase()}: <Amounts>{money(item.price_minor ?? 0)}</Amounts></p>
+          <p>{(item.valid_from ?? '') > today ? `It will not start on ${showDate(item.valid_from)}.` : (item.valid_from ?? '') === today ? 'It stops now.' : 'Today is its last day.'}</p>
+          {known && <p role="status" data-testid="after-ending"><Amounts>{afterEnding(item, known, list.strict === true, today, showDate)}</Amounts></p>}
+          {!known && !rows.error && <p className="loading">Loading</p>}
+          <Problem error={rows.error} />
+          <Problem error={error && new Error(error)} />
+        </>
+      )}
+    </Sheet>
+  );
+}
+
 function Items({ busyElsewhere = false, list, showCost, startWith }: { /** Another form is open on the page and has the bar. */ busyElsewhere?: boolean; list: PriceList; showCost: boolean; startWith?: Product }) {
   const queryClient = useQueryClient();
   const search = useLiveSearch();
   const [ended, setEnded] = useState(false);
   const [adding, setAdding] = useState(startWith !== undefined);
   const [failure, setFailure] = useState<string | null>(null);
+  const [ending, setEnding] = useState<PriceListItem | null>(null);
   const query = search.term;
   const today = useBusinessToday();
   const rows = useInfiniteQuery({
@@ -239,8 +288,15 @@ function Items({ busyElsewhere = false, list, showCost, startWith }: { /** Anoth
   const end = useMutation({
     mutationFn: (item: PriceListItem) => retail.endPriceListItem(list.id ?? '', item.id ?? '', endDay(item, today)),
     onMutate: () => setFailure(null),
-    onSuccess: () => refresh(),
-    onError: (error) => setFailure(changeFailureText(error, queryClient)),
+    onSuccess: () => {
+      setEnding(null);
+      refresh();
+    },
+    onError: (error) => {
+      // Someone else ended it first: the list shows how it stands now.
+      setFailure(changeFailureText(error, queryClient));
+      refresh();
+    },
     meta: { success: (item: PriceListItem) => (item.description ? `Price ended for ${item.description}` : 'Price ended'), what: (item: PriceListItem) => `The ending of the price of ${item.description ?? 'the item'}` },
   });
   return (
@@ -252,7 +308,7 @@ function Items({ busyElsewhere = false, list, showCost, startWith }: { /** Anoth
       ) : (
         !busyElsewhere && <AddHere label="Add a price" onClick={() => setAdding(true)} />
       )}
-      <Problem error={failure && new Error(failure)} />
+      <EndPrice list={list} item={ending} today={today} busy={end.isPending} error={failure} onEnd={(x) => end.mutate(x)} onClose={() => { setEnding(null); setFailure(null); }} />
       <SearchBox id="price-search" label="Search prices by item name or code" search={search} fetching={finding} count={rows.data ? items.length : undefined} more={rows.hasNextPage} />
       <label><input type="checkbox" checked={ended} onChange={(e) => setEnded(e.target.checked)} /> Show ended prices</label>
       {rows.isPending && <p className="loading">Loading</p>}
@@ -261,7 +317,7 @@ function Items({ busyElsewhere = false, list, showCost, startWith }: { /** Anoth
       <SearchResults fetching={finding}>
       {items.length > 0 && phone && (
         <ul className="price-cards">
-          {items.map((i) => <PriceCard key={i.id} item={i} showCost={showCost} busy={end.isPending} ending={end.isPending && end.variables?.id === i.id} onEnd={(x) => end.mutate(x)} />)}
+          {items.map((i) => <PriceCard key={i.id} item={i} showCost={showCost} busy={end.isPending} ending={end.isPending && end.variables?.id === i.id} onEnd={setEnding} />)}
         </ul>
       )}
       {items.length > 0 && !phone && (
@@ -271,7 +327,7 @@ function Items({ busyElsewhere = false, list, showCost, startWith }: { /** Anoth
               <tr><th>Item</th><th>Unit</th><th>Quantity</th><th className="num">Selling price</th><th>First day</th><th>Last day</th><th>Status</th><th><span className="visually-hidden">Actions</span></th></tr>
             </thead>
             <tbody>
-              {items.map((i) => <ItemRow key={i.id} item={i} showCost={showCost} busy={end.isPending} ending={end.isPending && end.variables?.id === i.id} onEnd={(x) => end.mutate(x)} />)}
+              {items.map((i) => <ItemRow key={i.id} item={i} showCost={showCost} busy={end.isPending} ending={end.isPending && end.variables?.id === i.id} onEnd={setEnding} />)}
             </tbody>
           </table>
         </div>

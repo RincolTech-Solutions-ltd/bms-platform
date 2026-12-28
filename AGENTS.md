@@ -2402,6 +2402,10 @@ and delete it later: a commit is permanent.
   `V200` (`bms_retail_profit_floor_in(cost, category, list)`; the form that takes an item asks it); routes `PUT /retail/products/{id}/wholesale-prices` and
   `POST /retail/wholesale-prices/check`, both `retail.pricelist.manage`. A typed price is judged by the SQL of the saved mark (`PriceListRepository`), never on the
   phone. `ChangeItem` sends the row as a fourth part. Tests: `RetailWholesaleWithStockIT`, `RetailProfitBandSetsIT`, `wholesale-item-page.dom.test.tsx`.
+- **Built (a price stopped before it starts gives the earlier one its open end back, issue #1624, ADR-243 decision 13):** migration `V201`
+  (`ended_by_item_id` on `retail_price_list_items`: the later price that set the last day, null when a person chose it). A new path that ends a price because of
+  another names that one in `closeItem`. `offline/price-lists.ts` follows the same rule from the same cases, `fixtures/retail/price-list-stops-1624.json`; `afterEnding`
+  says before End what the item sells at. Tests: `RetailStoppedPriceIT`, `stopped-price.test.ts`, `end-price.dom.test.tsx`.
 
 - **Built (a refresh whose reply was lost no longer signs the person out, issue #1489, ADR-014 amendment):** migration `V198`
   (`first_used_at`, `replaced_by`, `lost_replies` and the reason `reply_lost` on `auth_sessions` and `platform_sessions`), no API change. `AuthFlow.refresh`
@@ -3114,7 +3118,8 @@ Accepted (this list is the ADR index):
 - ADR-243 Wholesale prices are set where stock comes in, and the list Wholesale is there by default (Accepted, #1613; amends ADR-033, 067
   and 153): one save for the item, its stock and its prices; the list is made on first use and never beside another; typed prices keep their
   list or hold Save; a wrong price is put right the same day; an old offline entry never puts a price back; the phone keeps the lists.
-  Amended by #1628 and #1625: the item's own page sets them too, and a price too low is said while it is typed, by the server's rule.
+  Amended by #1628 and #1625: the item's own page sets them too, and a price too low is said while it is typed, by the server's rule. By
+  #1624: a price stopped before it starts gives the earlier one its open end back.
 - ADR-242 All sales lists every item once for the days chosen (Accepted, #1616): All items, the second choice of Group by, one row
   per item from `group_by=item` with the quantity, amount and profit; the big amount is the Paid by total of the day view; in the address
   only (`by=items`), never kept, so the opening view of ADR-228 as amended stands; no item filter there; a Salesperson filter for the

@@ -4,7 +4,8 @@
 
 Issue #1613. Amends ADR-033 (price lists, issues #195 and #1345), ADR-067 (selling with no network, decision 2 on price lists) and
 ADR-153 (temporary ids). Builds on ADR-101 (Quick add), ADR-151 (an item added offline) and ADR-240 (a save is noticed in one place).
-Migration V199. One new route, no new permission. Amended 28 Dec 2026 by issues #1628 and #1625 (decisions 10 to 12, migration V200, two more routes).
+Migration V199. One new route, no new permission. Amended 28 Dec 2026 by issues #1628 and #1625 (decisions 10 to 12, migration V200, two more routes), and
+by issue #1624 (decision 13, migration V201).
 
 ## Context
 
@@ -68,6 +69,20 @@ phone kept no list.
    would be wrong for this delivery, and with a cost of one's own choosing the bands could be read off the answers. Only the figure is hidden,
    not the yes or no: as on Sell, someone who sets list prices and may not see costs could feel one out by asking many prices. The check
    therefore takes from the same budget as the one on Sell (`PriceFloorCheckLimiter`, 180 a minute for a person). It warns and never holds Save, as a price below cost can be saved.
+13. **A price stopped before it starts gives back the last day it caused (issue #1624).** A price from a later day gives the open one before it
+   a last day. Stopping the later one left that day in place, and after it the item sold at its retail price without a word. The row did not
+   say why the day was set. The audit entry of the later price does (`replaced_item_id`), but the audit is a record for people and no rule
+   reads it, so V201 adds `ended_by_item_id`: the later price that set the last day, null when a person chose it. When a price that has not
+   started is stopped, the price that names it is open again, in the same transaction and under the same lock on the list; nothing else moves.
+   When a planned price is replaced on its own first day, the name passes to the one that took its place, for the replaced one never counts.
+   A last day that is brought forward is a person's and loses the name. All rows of before read as chosen by the owner. With several planned
+   prices in a row only the last has no last day, so only that one can be stopped: from the last to the first, each gives back its own. A
+   price that started today has started, and gives nothing back. The guard trigger takes a last day off only when the price it names was
+   stopped before it ran. **The owner is told before confirming:** End asks once, and says that the earlier price goes on, or from which day
+   the item sells at its retail price, at the price for a smaller quantity, or not at all from a strict list. The phone's copy keeps the
+   name (`ended_by`) and follows the same rule, tested by the same cases (`fixtures/retail/price-list-stops-1624.json`). *Giving the open
+   end back whenever the days touch was the other way:* it needs no column, but it would undo a last day the owner chose the day before the
+   next price, which is how a price with dates is planned.
 
 ## Consequences
 
@@ -77,7 +92,7 @@ moment later, online or not.
 **Worse:** the check on `retail_price_list_items` is one day wider and a list can hold rows that never counted, which reads by range must pass
 over (`valid_to >= valid_from`). Prices of a person's lists take more room on the phone.
 
-**Watch for:** voiding a delivery does not put a wholesale price back, as the price is the list's own. The item's page does not keep
+**Watch for:** prices planned before V201 keep their last day when the later one is stopped, and the question on End says so. Voiding a delivery does not put a wholesale price back, as the price is the list's own. The item's page does not keep
 wholesale prices with no internet; Buy stock and Quick add do. The check while typing needs the internet: without it only whoever sees costs is told
 of a price not above cost. It judges on the catalogue cost as the mark does, where a sale uses the shop's average cost (FR-RET-04). A customer's own list is not applied offline: the
 phone does not know it, so that sale takes the normal prices, as before. Download my data lists a price changed by its first day with a last day

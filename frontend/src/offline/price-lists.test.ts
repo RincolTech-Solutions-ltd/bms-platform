@@ -189,7 +189,7 @@ describe('a change made on Price lists', () => {
   it('leaves the price of today in place under one for a later day, also a price the phone put in itself', () => {
     const mine = withSavedPrices(held, { price_list_id: 'w', prices: [{ product_id: 'p1', unit_id: 'metre', price_minor: 870 }] });
     const on = (c: Catalogue, day: string, qty = 1_000) => { const l = c.priceLists?.[0]; return l && resolvedHere(l, cable, undefined, qty, 1_000, day).unit_price_minor; };
-    const later = withListChange(mine, item(700, { valid_from: '2026-12-30', status: 'scheduled' }));
+    const later = withListChange(mine, item(700, { id: 'later', valid_from: '2026-12-30', status: 'scheduled' }));
     expect(['2026-12-28', '2026-12-29', '2026-12-30', '2027-01-15'].map((d) => on(later, d))).toEqual([870, 870, 700, 700]);
     expect(later.priceLists?.[0]?.prices.filter((p) => p.unit_id === 'metre')).toEqual([expect.objectContaining({ price_minor: 870, valid_to: '2026-12-29' }), expect.objectContaining({ price_minor: 700 })]);
     // The sale kept with no network takes it, today and on the later day.
@@ -198,9 +198,9 @@ describe('a change made on Price lists', () => {
       const l = later.priceLists?.[0];
       expect(l && resolvedHere(l, line.product, undefined, 1_000, 1_000, day)).toMatchObject({ unit_price_minor: minor, price_source: 'list' });
     }
-    // The later one stopped before it began: today's stays with the last day the server gave it.
-    const stopped = withListChange(later, item(700, { valid_from: '2026-12-30', valid_to: '2026-12-29', status: 'ended' }));
-    expect(['2026-12-29', '2026-12-30'].map((d) => on(stopped, d))).toEqual([870, 1_000]);
+    // The later one stopped before it began: today's goes on, as on the server (issue #1624, all cases in stopped-price.test.ts).
+    const stopped = withListChange(later, item(700, { id: 'later', valid_from: '2026-12-30', valid_to: '2026-12-29', status: 'ended' }));
+    expect(['2026-12-29', '2026-12-30'].map((d) => on(stopped, d))).toEqual([870, 870]);
     // From a larger quantity it is another price: neither touches the other.
     const more = withListChange(mine, item(600, { valid_from: '2026-12-30', min_qty: '50.000', status: 'scheduled' }));
     expect([on(more, '2026-12-30'), on(more, '2026-12-30', 50_000), on(more, today, 50_000)]).toEqual([870, 600, 870]);

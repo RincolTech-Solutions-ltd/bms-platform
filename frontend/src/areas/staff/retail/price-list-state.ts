@@ -2,7 +2,7 @@ import { RETAIL_CURRENCY, type NewPriceListItem, type PriceList, type PriceListI
 import { daysBefore } from '../../../api/business-day';
 import { nameKey } from './add-many-state';
 import { formatMinor, parseMinor } from '../../../components/money';
-import { parseCount, qtyString } from './maths';
+import { milliOf, parseCount, qtyString } from './maths';
 import { factorMilli, quantityIn, sellingPacks, unitWord } from './units-state';
 
 // The price list editor's pure rules (ADR-033, issue #195): what a new price needs before it is sent, the units an
@@ -85,6 +85,34 @@ export const fromQty = (minQty: string | undefined): string => (Number(minQty ??
 
 /** The day to end a price on now: today, or the day before it began for one that starts today or later, so it stops at once (ADR-243). */
 export const endDay = (item: Pick<PriceListItem, 'valid_from'>, today: string): string => ((item.valid_from ?? '') >= today ? daysBefore(item.valid_from ?? today, 1) : today);
+
+const minOf = (i: PriceListItem): number => milliOf(i.min_qty ?? '0');
+const countsOn = (i: PriceListItem, day: string): boolean => (i.valid_from ?? '') <= day && (!i.valid_to || i.valid_to >= day);
+
+/**
+ * What a sale takes once `item` is ended now, said before the person confirms (issue #1624, ADR-243 decision 13): the price before it goes
+ * on when it ended only because of this one, else from which day the item sells at its retail price, or at the list's price for a smaller
+ * quantity, or not at all from a strict list. `rows`: the prices of the same item in the list, in force or coming.
+ */
+export function afterEnding(item: PriceListItem, rows: readonly PriceListItem[], strict: boolean, today: string, show: (day: string | undefined) => string): string {
+  const from = item.valid_from ?? today;
+  const others = rows.filter((r) => r.id !== item.id && r.unit_id === item.unit_id && !(r.valid_to && r.valid_to < (r.valid_from ?? '')));
+  const same = others.filter((r) => minOf(r) === minOf(item));
+  const earlier = from > today ? same.find((r) => r.ended_by_item_id !== undefined && r.ended_by_item_id === item.id) : undefined;
+  if (earlier) return `The price of ${formatMinor(earlier.price_minor ?? 0, RETAIL_CURRENCY)} goes on, with no last day.`;
+  // The first day with no price of this quantity: today for one that starts today or later, tomorrow for one that has run.
+  const first = from < today ? daysBefore(today, -1) : today;
+  let day = first;
+  for (let on = same.find((r) => countsOn(r, day)); on?.valid_to; on = same.find((r) => countsOn(r, day))) day = daysBefore(on.valid_to, -1);
+  const there = others.filter((r) => countsOn(r, day));
+  const smaller = there.filter((r) => minOf(r) < minOf(item)).sort((a, b) => minOf(b) - minOf(a))[0];
+  const larger = there.filter((r) => minOf(r) > minOf(item)).sort((a, b) => minOf(a) - minOf(b))[0];
+  const what = larger ? `fewer than ${Number(larger.min_qty)}` : 'it';
+  const since = day === today ? 'From today' : `From ${show(day)}`;
+  if (smaller) return `${since} the price for a smaller quantity counts: ${formatMinor(smaller.price_minor ?? 0, RETAIL_CURRENCY)}.`;
+  if (strict) return `${since} ${what} cannot be sold to customers of this list.`;
+  return larger ? `${since} ${what} sell at the retail price.` : `${since} it sells at its retail price.`;
+}
 
 /** The last day of a price; one changed or taken off by its first day counted on none. */
 export const lastDayWords = (item: Pick<PriceListItem, 'valid_from' | 'valid_to'>, show: (day: string | undefined) => string): string =>

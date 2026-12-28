@@ -22,6 +22,12 @@ A price list is a group of prices, like Wholesale, not one item. To give an item
 
 Typed a wrong price? Add the right one the same way: it takes over at once, also on the same day. **End** stops a price that started today at once; an older price ends after today.
 
+**End** asks first, and says what the item sells at after that.
+
+End a price that has not started yet, and the price before it goes on.
+
+A last day you chose yourself stays, and the app says from which day the retail price counts.
+
 Each list says how many prices it has, and for how many items when that is not the same. An item with a price for the piece and for the carton has 2 prices and is still 1 item.
 
 A list you switch off moves to **Switched off** at the bottom of the screen. Tap it to see those lists, and tap **Switch on** to use one again.

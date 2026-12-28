@@ -209,9 +209,15 @@ export function createPricingMock(env: PricingEnv): PricingMock {
         const same = items.filter((i) => i.price_list_id === listId && i.product_id === body.product_id && i.unit_id === body.unit_id && three(i.min_qty) === min && (!i.valid_to || (i.valid_to >= from && i.valid_to >= (i.valid_from ?? ''))) && (!body.valid_to || (i.valid_from ?? '') <= body.valid_to));
         const takeOver = same.length === 1 && !body.valid_to && (same[0]?.valid_to ?? today) <= today && (same[0]?.valid_from ?? '') <= from ? same[0] : undefined;
         if (same.length > 0 && !takeOver) env.refuse(409, 'price_item_overlap', 'This list already has a price for that item in those dates.');
-        if (takeOver) takeOver.valid_to = dayBefore(from);
+        const id = env.nextId('f');
+        if (takeOver) {
+          // Issue #1624: the last day says which later price set it; a day the owner chose has no name.
+          if (!takeOver.valid_to) takeOver.ended_by_item_id = id;
+          takeOver.valid_to = dayBefore(from);
+          if (takeOver.valid_from === from) for (const i of items) if (i.ended_by_item_id === takeOver.id) i.ended_by_item_id = id;
+        }
         const item: PriceListItem = {
-          id: env.nextId('f'), price_list_id: listId, product_id: body.product_id, code: p.code, description: p.description, unit_id: body.unit_id,
+          id, price_list_id: listId, product_id: body.product_id, code: p.code, description: p.description, unit_id: body.unit_id,
           // A pack's price names the pack, as the server does (walkthrough slice 2).
           unit: body.unit_id === p.unitId ? p.unit : env.pack(body.product_id, body.unit_id)?.unit ?? p.unit,
           min_qty: min, price_minor: body.price_minor, valid_from: from, ...(body.valid_to ? { valid_to: body.valid_to } : {}), status: 'current',
@@ -228,6 +234,11 @@ export function createPricingMock(env: PricingEnv): PricingMock {
         const never = (i.valid_from ?? '') >= env.today() && validTo === dayBefore(i.valid_from ?? '');
         if (!never && (validTo < env.today() || validTo < (i.valid_from ?? ''))) env.refuse(422, 'validation_failed', 'The last day cannot be before today or before the first day.');
         i.valid_to = validTo;
+        const earlier = never && (i.valid_from ?? '') > env.today() ? items.find((x) => x.ended_by_item_id === i.id && (x.valid_to ?? '') >= (x.valid_from ?? '')) : undefined;
+        if (earlier) {
+          delete earlier.valid_to;
+          delete earlier.ended_by_item_id;
+        }
         return withStatus(i);
       }),
 
