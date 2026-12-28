@@ -10,7 +10,8 @@ staff idle limit is 7 days. Amended again 2026-10-28 (issue #647): staff idle 30
 everywhere for oneself and for one staff member. Amended 2026-12-21 (issue #1347): the app refreshes an expired access token
 and sends the request once more, writes included. Amended 2026-12-24 (issue #1489): a refresh whose reply was lost can be
 sent again. Amended 2026-12-25 (issue #1537): a renewed token keeps the page on screen. Amended 2026-12-28 (issue #1633): for staff
-a lost reply can be sent again for three days, not one hour.
+a lost reply can be sent again for three days, not one hour. Amended 2026-12-28 (issue #1649): the one-time link opens over the
+staff list, and closing it unsent asks first.
 
 ## Context
 
@@ -416,3 +417,30 @@ nothing measured needs it, and a second limit is worth keeping.
 
 **Tests.** `LostRefreshReplyIT` (accepted after 3 hours 39 minutes and 5 minutes before the three days end, refused at three days with
 the family ended, an idle and an absolute expiry inside the three days, a thief who comes alone on the second day), `SessionLimitsTest`.
+
+## Amendment of 2026-12-28 (issue #1649): the one-time link opens over the staff list
+
+**Context.** The link is shown once to the administrator, who passes it on; the app sends it to nobody. The staff list showed it in a
+box above the search. For a person far down the list on a phone the box opened off screen, under a button that said "Send a new link".
+The tap looked as if it did nothing, so it was tapped again, and each new link ended the one before it, also one already passed on.
+
+**Decision.**
+
+1. On the staff list the link opens in the app's own sheet over the page, with the focus on its heading. This holds for a new
+   invitation link and for the link of Reset sign-in (ADR-042 decision 9). After a first invitation it stays on its own page.
+2. The words say that the app does not send it. Send on WhatsApp is the main button and Copy the link the second. The button on the
+   card says "Get a new link".
+3. Closing the sheet, by any way including the phone's Back, asks first while the link was neither copied nor opened in WhatsApp,
+   since it cannot be shown again. After either it closes at once.
+4. What protects the link does not change: it is in the screen's own state only, never in a cache, the storage, the address or a log.
+5. While the link is on the screen, copied or not, the app does not update itself (`useUnsavedWork`), so no reload takes it away.
+6. The words of a new invitation link say that any link made before has stopped working. When no link could be made, the card of the
+   person says why.
+
+**Consequences.** The sheet covers the list, so a second link cannot be made by a tap on a page that seems not to answer. The app knows that
+WhatsApp was opened, not that the message was sent. An administrator who writes the link down by hand is asked once more.
+
+**Alternatives.** Scrolling to the box: it can still be passed over, and it moves the list. Sending the link by email or SMS for the
+administrator is a separate decision (its cost, and a one-time link leaving by a channel).
+
+**Tests.** `users.dom.test.tsx`, `Sheet.dom.test.tsx`, `layout/invite-link-box.layout.test.ts`.

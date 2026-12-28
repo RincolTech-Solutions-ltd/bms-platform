@@ -12,7 +12,7 @@ import { useBackCloses } from '../back';
 // reader, but never a live region (aria-live), so a toast already on the page is still heard; a toast that appears after the
 // sheet opened lands under that hiding, so the toast tells the sheet (announceToSheet in announce.ts) and the sheet says it again in a live
 // region of its own. Focus starts on the first control of the
-// content (not the close button), never a native date field (issue #1249). The screen owns `open` and closes it in `onClose`. The look is .sheet-layer in
+// content (not the close button), never a native date field (issue #1249), or on the title with `focusTitle` (issue #1649). The screen owns `open` and closes it in `onClose`. The look is .sheet-layer in
 // src/app/ui/kit.css.
 
 const FOCUSABLE = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
@@ -23,7 +23,7 @@ const opensNativePicker = (el: HTMLElement) => el instanceof HTMLInputElement &&
 // How far down the top must be dragged, in px, to close the sheet rather than spring back.
 const SWIPE_CLOSE = 96;
 
-export function Sheet({ open, onClose, title, children, actions, tall = false, half = false, full = false }: {
+export function Sheet({ open, onClose, title, children, actions, tall = false, half = false, full = false, focusTitle = false }: {
   open: boolean;
   onClose: () => void;
   title: string;
@@ -39,8 +39,11 @@ export function Sheet({ open, onClose, title, children, actions, tall = false, h
   half?: boolean;
   /** The whole screen on a phone, so nothing of the page behind shows: one record is changed, and only that one (issue #1476). */
   full?: boolean;
+  /** Focus starts on the title: a sheet that opens by itself with something to read before its buttons (issue #1649). */
+  focusTitle?: boolean;
 }) {
   const panel = useRef<HTMLDivElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   // What had focus when the sheet opened, given it back on close (Radix gives it back only to a Dialog.Trigger).
   const opener = useRef<HTMLElement | null>(null);
   // Taken when the open is committed, before Radix moves focus inside (its focus runs in a later effect), never in a render that
@@ -116,12 +119,12 @@ export function Sheet({ open, onClose, title, children, actions, tall = false, h
               };
               const first = parts.map(firstOf).find(Boolean);
               e.preventDefault();
-              (first ?? panel.current)?.focus();
+              ((focusTitle ? heading.current : first) ?? panel.current)?.focus();
             }}
           >
             <header className="sheet-head" onPointerDown={grab} onPointerMove={pull} onPointerUp={() => release(false)} onPointerCancel={() => release(true)}>
               <span className="sheet-grab" aria-hidden="true" />
-              <Dialog.Title>{title}</Dialog.Title>
+              <Dialog.Title ref={heading} tabIndex={focusTitle ? -1 : undefined}>{title}</Dialog.Title>
               <Dialog.Close className="sheet-close" aria-label="Close">
                 {icons.close}
               </Dialog.Close>

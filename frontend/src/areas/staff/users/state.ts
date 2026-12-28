@@ -17,7 +17,7 @@ const held = (me: Pick<Me, 'permissions'>): string[] => me.permissions ?? [];
 /** The page and its menu entries: everyone who may read the staff list. */
 export const showUsers = (me: Pick<Me, 'permissions'>): boolean => held(me).includes(USERS_READ);
 
-/** Inviting, changing roles, sending a new link and deactivating: administrators only. Others see the list. */
+/** Inviting, changing roles, getting a new link and deactivating: administrators only. Others see the list. */
 export const canManageUsers = (me: Pick<Me, 'permissions'>): boolean => held(me).includes(USERS_MANAGE);
 
 export const TENANT_ADMIN = 'tenant_admin';
@@ -74,7 +74,7 @@ export function mayChangeAdministrators(me: Pick<Me, 'permissions' | 'is_owner'>
 }
 
 /**
- * Whether the card of a person offers the administrator's actions (Send a new link, Change roles, Deactivate). The server refuses the
+ * Whether the card of a person offers the administrator's actions (Get a new link, Change roles, Deactivate). The server refuses the
  * rest with 403 `owner_only` and `owner_protected`; this only hides what cannot work. One's own card keeps its actions.
  */
 export function canActOn(me: Pick<Me, 'permissions' | 'is_owner' | 'user_id'>, user: Person, people: Pick<StaffUser, 'is_owner'>[]): boolean {
