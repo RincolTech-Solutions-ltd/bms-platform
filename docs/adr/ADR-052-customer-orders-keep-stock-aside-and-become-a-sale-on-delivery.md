@@ -178,7 +178,7 @@ for one could find the other's orders or credit buyer record.
 
 - **A line at a price agreed on an order needs no price in a strict list.** The list can lose its price for the item after the order was
   taken. Before, every change to the items and the delivery were then refused with `no_price_in_list`. Now the line keeps its price in a
-  change, and the sale has it as `order_agreed`, with the retail price as the resolved one, because the list has none. A price typed
+  change, and the sale has it as `order_agreed`, with the retail price as the resolved one, because the list has none; the sale calls that figure the retail price. A price typed
   when the order was taken stays an `override`. The same holds with pack sizes turned off for a line ordered in a package.
 - **Only the stored line gives that right** (`SalesService.Agreement`, made from the order's own lines). A new line and a changed quantity
   are refused as before, also at a typed price. So is a stored price of 0 that nobody typed: it means not priced yet. A sale that is
