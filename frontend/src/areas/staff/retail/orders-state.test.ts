@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Product } from '../../../api/retail';
 import type { Order } from '../../../api/retail-orders';
 import {
-  addItem, blankDeliver, blankOrder, keptWords, payChoicesFor, buildDeliverRequest, buildItemsRequest, buildOrderRequest, deliverFigures, deliverProblem, feeOf, itemsDraft, pricedItems,
+  addItem, blankDeliver, blankOrder, keptWords, payChoicesFor, buildDeliverRequest, buildItemsRequest, buildOrderRequest, deliverFigures, deliverProblem, feeOf, itemsDraft, keptLine, notedTyped, pricedItems, withoutTyped,
   itemsMayChange, itemsProblem, lookupKey, nextSteps, orderProblem, sourceLabel, stepOf, withItemsQty,
 } from './orders-state';
 import { canWriteOff, writeOffAmount, writeOffWarning } from './sale-actions-state';
@@ -131,7 +131,7 @@ describe('changing the items of an order (issue #393)', () => {
   it('starts from the items on the order at the price agreed, once every product is read', () => {
     expect(itemsDraft(taken, {})).toBeNull();
     const lines = itemsDraft(taken, { p1: romper });
-    expect(lines).toEqual([{ product: romper, qty: '2', price: '9000' }]);
+    expect(lines).toEqual([{ product: romper, qty: '2', price: '9000', lineNo: 1 }]);
   });
 
   it('keeps the price agreed on a line left as it was; a new quantity or a new item is priced again unless a price was typed', () => {
@@ -173,10 +173,30 @@ describe('changing the items of an order (issue #393)', () => {
     expect(buildItemsRequest(taken, [line], '').lines[0]).toEqual({ product_id: product.id, qty: `${qty}.000`, ...sent });
   });
 
-  it('reads two lines of the same item, unit and quantity each at its own agreed price', () => {
+  it('puts back on each of two lines of the same item, unit and quantity its own agreed price, after a typed price and after another quantity', () => {
     const twice = { lines: [taken.lines![0]!, { ...taken.lines![0]!, line_no: 2, unit_price_minor: 8_500 }] };
     const lines = itemsDraft(twice, { p1: romper }) ?? [];
-    expect(pricedItems(twice, lines, { checking: false, resolved: [] }).map((l) => l.price)).toEqual(['9000', '8500']);
+    const asked = { checking: false, resolved: [] };
+    expect(pricedItems(twice, lines, asked).map((l) => l.price)).toEqual(['9000', '8500']);
+    expect(lines.map((l) => withoutTyped(twice, { ...l, price: '8000', typed: true }).price)).toEqual(['9000', '8500']);
+    const back = lines.map((l) => withItemsQty(twice, withItemsQty(twice, l, '3'), '2'));
+    expect(back.map((l) => l.price)).toEqual(['9000', '8500']);
+    expect(buildItemsRequest(twice, back, '').lines.map((l) => l.unit_price_minor)).toEqual([9_000, 8_500]);
+  });
+
+  it('never keeps a new line at the price agreed on an old one like it, and sends its price so the server does not either', () => {
+    const lines = itemsDraft(taken, { p1: romper }) ?? [];
+    const fresh = { ...newLine(romper), qty: '2' };
+    expect(keptLine(taken, fresh)).toBe(false);
+    const pricing = { checking: false, resolved: [{ unit_price_minor: 7_000 }, { unit_price_minor: 7_000 }] };
+    const shown = pricedItems(taken, [withItemsQty(taken, lines[0]!, '5'), fresh], pricing);
+    expect(shown.map((l) => l.price)).toEqual(['7000', '7000']);
+    // The old line is at another quantity, so without a price the server would give the new one the 9,000 agreed.
+    expect(buildItemsRequest(taken, shown, '', pricing).lines).toEqual([{ product_id: 'p1', qty: '5.000' }, { product_id: 'p1', qty: '2.000', unit_price_minor: 7_000 }]);
+  });
+
+  it('notes a price typed in a draft of an earlier version', () => {
+    expect(notedTyped([newLine(romper), { ...newLine(romper), price: '5000' }]).map((l) => l.typed === true)).toEqual([false, true]);
   });
 
   it('shows today\'s price when the quantity of an item on the order changes, and the price agreed when it is back', () => {

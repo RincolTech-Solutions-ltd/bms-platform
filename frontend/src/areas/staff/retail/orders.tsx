@@ -17,14 +17,14 @@ import { newIdempotencyKey, usePersistedDraft } from './idempotency';
 import { showDate } from './maths';
 import {
   SOURCES, blankDeliver, blankOrder, buildDeliverRequest, buildOrderRequest, deliverFigures, deliverProblem, feeOf, isOpen, itemsTotal,
-  lookupKey, nextSteps, orderProblem, PAY_CHOICES, payChoicesFor, pricingProblem, sourceLabel, stepOf, type DeliverForm, type OrderDraft,
+  lookupKey, nextSteps, notedTyped, orderProblem, PAY_CHOICES, payChoicesFor, pricingProblem, sourceLabel, stepOf, type DeliverForm, type OrderDraft,
 } from './orders-state';
 import { PRICE_OVERRIDE, UNITS, capabilityOn, holdsAt } from './permissions';
 import { totalInstead, useOrderPrices } from './order-prices';
 import { isOverride, pricedLines, reasonOk } from './price-state';
 import { PricesNotRead } from './sale-price-list';
 import { SalePrices } from './sale-search-prices';
-import { defaultPrice, newLine, withUnit } from './sale-state';
+import { defaultPrice, newLine, withUnit, type DraftLine } from './sale-state';
 import { SaleLineCard } from './sale-line';
 import { CustomerPicker } from './customer-picker';
 import { AddHere, BranchLink, BuyerLink, ItemLink, SaleLink, ScreenLink, useBuyerOpens } from './screen-link';
@@ -254,11 +254,12 @@ export function OrderForm({ branchId, onSaved }: { branchId: string; onSaved: (o
   });
   const customers = useQuery({ queryKey: ['retail', 'customers'], queryFn: () => retail.listCustomers(), enabled: holdsAt(me, 'retail.sale.read', branchId) });
   // Issue #1654: a customer's price list prices the order when it is saved, so its prices are the ones shown.
-  const prices = useOrderPrices(branchId, draft.customerId, draft.lines);
+  const lines = notedTyped(draft.lines);
+  const prices = useOrderPrices(branchId, draft.customerId, lines);
   const reasonsAsked = useChangeReasons();
-  const shown: OrderDraft = { ...draft, lines: pricedLines(draft.lines, prices.pricing?.resolved) };
+  const shown: OrderDraft = { ...draft, lines: pricedLines(lines, prices.pricing?.resolved) };
   const save = useMutation({
-    mutationFn: () => retailOrders.create(buildOrderRequest(shown, prices.pricing), key),
+    mutationFn: () => retailOrders.create(buildOrderRequest(shown, prices.pricing, prices.unpriced), key),
     onSuccess: (o) => {
       finish();
       onSaved(o);
@@ -268,13 +269,13 @@ export function OrderForm({ branchId, onSaved }: { branchId: string; onSaved: (o
   const update = (patch: Partial<OrderDraft>) => setDraft((d) => ({ ...d, ...patch }));
   const setLine = (i: number, patch: { qty?: string; price?: string; typed?: boolean; reason?: string }) => setDraft((d) => ({ ...d, lines: d.lines.map((l, n) => (n === i ? { ...l, ...patch } : l)) }));
   const add = (p: Product) => setDraft((d) => (d.lines.some((l) => l.product.id === p.id) ? d : { ...d, lines: [...d.lines, newLine(p)] }));
-  // Another customer prices every line again from their list, a price typed for the last one included.
-  const buy = (patch: Partial<OrderDraft> & { customerId: string }) => setDraft((d) => ({
-    ...d, ...patch,
-    lines: patch.customerId === d.customerId ? d.lines : d.lines.map((l) => ({ ...l, price: String(defaultPrice(l.product, l.unitId)), typed: false, reason: undefined })),
-  }));
+  // Issue #1654: a price typed stays when the customer changes; the list prices the other lines again.
+  const mayChange = holdsAt(me, PRICE_OVERRIDE, branchId);
+  const listed = prices.pricing !== undefined || prices.unpriced;
+  const changedPrice = (l: DraftLine, i: number) => (prices.unpriced ? l.typed === true : isOverride(l, prices.pricing?.resolved?.[i]));
   const problem = orderProblem(shown, today) ?? pricingProblem(shown.lines, prices.pricing)
-    ?? (reasonsAsked && prices.pricing && shown.lines.some((l, i) => isOverride(l, prices.pricing?.resolved?.[i]) && !reasonOk(l.reason)) ? 'Give a reason for each changed price.' : null);
+    ?? (listed && !mayChange && shown.lines.some(changedPrice) ? 'You may not change prices for this customer. Tap Use the list price on the items marked above.' : null)
+    ?? (listed && reasonsAsked && shown.lines.some((l, i) => changedPrice(l, i) && !reasonOk(l.reason)) ? 'Give a reason for each changed price.' : null);
   const instead = totalInstead(prices, shown.lines);
   const hit = found.data?.found ? found.data : null;
   const items = itemsTotal(shown.lines);
@@ -293,7 +294,7 @@ export function OrderForm({ branchId, onSaved }: { branchId: string; onSaved: (o
         {hit && (
           <div className="alert alert-info" data-testid="order-found">
             <p>{hit.customer_name} ordered before ({hit.orders} {hit.orders === 1 ? 'order' : 'orders'}){hit.delivery_place ? `, delivered to ${hit.delivery_place}` : ''}.</p>
-            <button type="button" className="btn-sm" onClick={() => buy({
+            <button type="button" className="btn-sm" onClick={() => update({
               name: hit.customer_name ?? draft.name,
               customerId: hit.customer_id ?? '',
               place: hit.delivery_place ?? draft.place,
@@ -304,7 +305,7 @@ export function OrderForm({ branchId, onSaved }: { branchId: string; onSaved: (o
         <label htmlFor="order-name">Name</label>
         <input id="order-name" value={draft.name} maxLength={200} onChange={(e) => update({ name: e.target.value })} />
         <CustomerPicker id="order-buyer" label="Customer from the list (optional, needed to sell to them on credit when customer accounts are on)"
-          placeholder="Not on the list" customers={customers} value={draft.customerId} onChange={(customerId) => buy({ customerId })} quietWhenEmpty />
+          placeholder="Not on the list" customers={customers} value={draft.customerId} onChange={(customerId) => update({ customerId })} quietWhenEmpty />
         <p id="order-source-label">Where did the order come from?</p>
         <div className="rt-row" role="radiogroup" aria-labelledby="order-source-label" data-tour="order-source">
           {SOURCES.map((s) => (
@@ -327,13 +328,14 @@ export function OrderForm({ branchId, onSaved }: { branchId: string; onSaved: (o
           line={l}
           index={i}
           unitsOn={unitsOn}
-          price={prices.pricing ? { resolved: prices.pricing.resolved?.[i], listName: prices.answer?.price_list, canOverride: holdsAt(me, PRICE_OVERRIDE, branchId), state: l.typed ? undefined : prices.stateOf(i) } : prices.unpriced ? { canOverride: false } : undefined}
-          unpriced={prices.unpriced}
+          price={prices.pricing ? { resolved: prices.pricing.resolved?.[i], listName: prices.answer?.price_list, canOverride: mayChange, state: l.typed ? undefined : prices.stateOf(i) } : prices.unpriced ? { canOverride: mayChange, unseen: true } : undefined}
+          priceAsked={listed && !mayChange && changedPrice(l, i)}
+          unpriced={prices.unpriced && !l.typed}
           unitPrice={(unitId) => prices.units.of(i, unitId)}
           onQty={(v) => setLine(i, { qty: v })}
           onPrice={(v) => setLine(i, { price: v, typed: true })}
-          onReason={prices.pricing ? (v) => setLine(i, { reason: v }) : undefined}
-          onReset={prices.pricing ? () => setLine(i, { typed: false, reason: '' }) : undefined}
+          onReason={listed ? (v) => setLine(i, { reason: v }) : undefined}
+          onReset={listed ? () => setLine(i, { price: String(defaultPrice(l.product, l.unitId)), typed: false, reason: '' }) : undefined}
           onUnit={(unitId) => setDraft((d) => ({ ...d, lines: d.lines.map((x, n) => (n === i ? withUnit(x, unitId) : x)) }))}
           onRemove={() => setDraft((d) => ({ ...d, lines: d.lines.filter((_, n) => n !== i) }))}
         />

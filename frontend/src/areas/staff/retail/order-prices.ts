@@ -30,7 +30,7 @@ export interface OrderPrices {
 /** What stands in the place of a total while a price in it is not known, or null; `kept`: the lines at a price agreed before. */
 export function totalInstead(p: OrderPrices, lines: DraftLine[], kept: (l: DraftLine) => boolean = () => false): string | null {
   const open = lines.map((l, i) => ({ l, i })).filter(({ l }) => !kept(l));
-  if (p.unpriced && open.length > 0) return "Priced from the customer's list when saved";
+  if (p.unpriced && open.some(({ l }) => !l.typed)) return "Priced from the customer's list when saved";
   const states = open.filter(({ l }) => !l.typed).map(({ i }) => p.stateOf(i));
   if (states.includes('checking')) return 'Checking the prices';
   return states.includes('failed') || states.includes('refused') || open.some(({ i }) => hasNoPrice(p.pricing?.resolved?.[i])) ? 'Not known yet' : null;
@@ -59,6 +59,9 @@ export function useOrderPrices(branchId: string, customerId: string, lines: Draf
     queryFn: () => retail.resolvePrices(JSON.parse(settled)),
     enabled: settled !== 'null',
     retry: false,
+    // Asked with no network too, so it fails, and the screen says so and offers to ask again instead of waiting without a word.
+    networkMode: 'always',
+    refetchOnReconnect: true,
   });
   const checking = asked !== 'null' && (settled !== asked || answer.isFetching);
   const answered = asked === 'null' ? [] : checking ? undefined : answer.data?.lines;

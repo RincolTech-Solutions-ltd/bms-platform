@@ -161,11 +161,16 @@ for one could find the other's orders or credit buyer record.
 
 ## Amendment 3: Change the items reads a line in its own unit, and prices only what changed (2026-12-29, issue #1654)
 
+- The form knows a line of the order by its number (`line_no`), never by what it holds: a new line can equal an old one, and two old ones can
+  be at different prices. A new line is never at a price agreed before. It sends the price shown when it equals a line of the order in item,
+  unit and quantity, because the server finds the line to keep by these.
 - A line is matched to the order and sent by the unit it was ordered in, also when the package was switched off, made for buying only, or
   pack sizes were turned off for the business. Read as the single unit, 2 rolls would become 2 metres at another price.
 - With pack sizes turned off, the server checks a line left as it is in base units, as delivery does, and writes it as it was ordered.
-  Before, it refused every change to such an order.
+  Before, it refused every change to such an order. A strict list that has no price for an agreed item any more still refuses (issue #1656).
 - With a customer's price list, the form asks for the prices of the lines that are not kept as agreed. An item switched off since is not
   asked for, because one such item refuses the whole question.
 - Such an item or package can stay as it was ordered or come off. At another quantity or price the form says so and does not save, since the
-  server refuses it.
+  server refuses it, and one tap puts the line back as it was ordered.
+- On New order a price typed stays when the customer is chosen or changed, with price lists on or off. Only the other lines are priced again.
+  Where the person may not change prices for that customer, the form says so and offers the list's price.

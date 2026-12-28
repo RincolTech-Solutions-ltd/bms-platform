@@ -43,8 +43,9 @@ export function SaleLineCard({ line, index, unitsOn, unitPrice, price, offlinePr
   /**
    * Present while price lists are on: how the line was priced, and what the seller may do about it. `state` is set while the price the
    * sale takes is not known: its words stand in the place of every figure, never the item's normal price (issue #1502).
+   * `agreed`: the price is the one agreed on an order. `unseen`: a list prices the line and this person sees no price of it (issue #1654).
    */
-  price?: { resolved?: ResolvedLine; listName?: string; canOverride: boolean; state?: 'checking' | 'refused' | 'failed' };
+  price?: { resolved?: ResolvedLine; listName?: string; canOverride: boolean; state?: 'checking' | 'refused' | 'failed'; agreed?: boolean; unseen?: boolean };
   /**
    * Present while selling offline (ADR-067 decision 11): the price is the one saved on this phone, and only a holder of
    * retail.price.override may type another, with a reason, as online.
@@ -78,7 +79,7 @@ export function SaleLineCard({ line, index, unitsOn, unitPrice, price, offlinePr
   const override = price ? isOverride(line, price.resolved) : false;
   const changedOffline = offlinePrice !== undefined && f !== null && f.priceMinor !== defaultPrice(line.product, line.unitId);
   const readOnly = price ? !price.canOverride : offlinePrice ? !offlinePrice.canType : false;
-  const needsReason = (override || (changedOffline && offlinePrice?.canType === true)) && onReason !== undefined;
+  const needsReason = (override || (price?.unseen === true && line.typed === true) || (changedOffline && offlinePrice?.canType === true)) && onReason !== undefined;
   // The price opens on a tap, and stays open while something in it stops the sale.
   const [chosen, setChosen] = useState(false);
   const priceBad = lineFigures({ ...line, qty: '1' }) === null;
@@ -92,7 +93,7 @@ export function SaleLineCard({ line, index, unitsOn, unitPrice, price, offlinePr
   const unit = pack?.unit ?? line.product.unit ?? '';
   // The unit on the sale shows the price on the sale, a changed one included, so the choice and the amount never differ.
   const noteOf = (unitId: string): string => {
-    if (unpriced) return '';
+    if (unpriced || (price?.unseen && unitId !== (pack?.unit_id ?? ''))) return '';
     const minor = unitId === (pack?.unit_id ?? '') ? unknown ?? f?.priceMinor : unitPrice ? unitPrice(unitId) : defaultPrice(line.product, unitId || undefined);
     // The line whose own price or quantity is not readable says so under it (Check quantity and price).
     return typeof minor === 'number' ? money(minor) : PRICE_WORDS[minor ?? 'checking'];
@@ -147,7 +148,7 @@ export function SaleLineCard({ line, index, unitsOn, unitPrice, price, offlinePr
               <Amounts>{override && `. Changed from ${money(price.resolved.unit_price_minor ?? 0)}.`}</Amounts>
             </p>
           )}
-          {price && !price.canOverride && <Hint full>The price comes from the price list. You do not have permission to change it.</Hint>}
+          {price && !price.canOverride && <Hint full>{price.agreed ? 'This is the price agreed on the order.' : 'The price comes from the price list.'} You do not have permission to change it.</Hint>}
           {offlinePrice && !offlinePrice.canType && <Hint full>The sale is kept on this phone, so the price saved here is used. You do not have permission to change it.</Hint>}
           {changedOffline && !offlinePrice?.canType && onReset && <p><button type="button" className="btn-sm" onClick={onReset}>Use the price saved on this phone</button></p>}
           {needsReason && onReason && (

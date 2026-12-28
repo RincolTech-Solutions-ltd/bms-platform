@@ -10,14 +10,14 @@ import { retailOrders, type Order } from '../../../api/retail-orders';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { useStaff } from '../context';
 import { OrderActions, OrderSummary } from './orders';
-import { addItem, buildItemsRequest, atAgreedQty, closedLine, feeOf, isOpen, itemsDraft, itemsMayChange, itemsProblem, itemsTotal, keptLine, pricedItems, pricingProblem, withItemsQty } from './orders-state';
+import { addItem, buildItemsRequest, atAgreedQty, closedLine, feeOf, isOpen, itemsDraft, itemsMayChange, itemsProblem, itemsTotal, keptLine, pricedItems, pricingProblem, putBack, withItemsQty, withItemsUnit, withoutTyped } from './orders-state';
 import { newIdempotencyKey } from './idempotency';
 import { PRICE_OVERRIDE, UNITS, canUse, capabilityOn, holdsAt } from './permissions';
 import { totalInstead, useOrderPrices } from './order-prices';
 import { PricesNotRead } from './sale-price-list';
 import { SalePrices } from './sale-search-prices';
 import { SaleLineCard } from './sale-line';
-import { withUnit, type DraftLine } from './sale-state';
+import { type DraftLine } from './sale-state';
 import { OpenSale } from './sales';
 import { Gate, Note, Problem, ProductPicker, money, useBranchName } from './ui';
 import { Hint } from '../../../app/ui/Hint';
@@ -120,7 +120,7 @@ function ChangeItems({ order }: { order: Order }) {
     mutationFn: () => retailOrders.changeItems(
       order.id ?? '',
       order.version ?? 1,
-      buildItemsRequest(order, (shown ?? []).map((l) => (reason.trim() ? { ...l, reason } : l)), note, prices.pricing),
+      buildItemsRequest(order, (shown ?? []).map((l) => (reason.trim() ? { ...l, reason } : l)), note, prices.pricing, prices.unpriced),
       key,
     ),
     onSuccess: () => {
@@ -136,6 +136,8 @@ function ChangeItems({ order }: { order: Order }) {
   if (!open) return <button type="button" className="btn-sm" data-tour="order-items-change" onClick={() => setOpen(true)}>Change the items</button>;
   const edit = (f: (ls: DraftLine[]) => DraftLine[]) => setLines(f(drafted ?? []));
   const add = (p: Product) => edit((ls) => addItem(ls, p));
+  const mayChange = holdsAt(me, PRICE_OVERRIDE, order.branch_id);
+  const back = (l: DraftLine) => putBack(order, l) !== null;
   const problem = shown ? itemsProblem(shown) ?? shown.map((l) => closedLine(order, l)).find((x) => x !== null) ?? pricingProblem(shown, prices.pricing, kept) : null;
   const instead = shown ? totalInstead(prices, shown, kept) : null;
   return (
@@ -155,17 +157,18 @@ function ChangeItems({ order }: { order: Order }) {
               line={l}
               index={i}
               unitsOn={unitsOn || l.unitId !== undefined}
-              price={!prices.pricing ? (prices.unpriced ? { canOverride: false } : undefined) : {
-                canOverride: holdsAt(me, PRICE_OVERRIDE, order.branch_id), listName: prices.answer?.price_list,
+              price={!prices.pricing ? (prices.unpriced ? { canOverride: mayChange, agreed: kept(l), unseen: true } : undefined) : {
+                canOverride: mayChange, agreed: kept(l), listName: prices.answer?.price_list,
                 ...(kept(l) ? {} : { resolved: prices.pricing.resolved?.[i], state: l.typed ? undefined : prices.stateOf(i) }),
               }}
-              unpriced={prices.unpriced && !kept(l)}
+              unpriced={prices.unpriced && !kept(l) && !l.typed}
               unitPrice={(unitId) => prices.units.of(i, unitId)}
-              onQty={(v) => edit((ls) => ls.map((x, n) => (n !== i ? x : prices.pricing && x.typed ? { ...x, qty: v } : withItemsQty(order, x, v))))}
+              onQty={(v) => edit((ls) => ls.map((x, n) => (n === i ? withItemsQty(order, x, v) : x)))}
               onPrice={(v) => edit((ls) => ls.map((x, n) => (n === i ? { ...x, price: v, typed: true } : x)))}
-              onReset={prices.pricing ? () => edit((ls) => ls.map((x, n) => (n === i ? { ...x, typed: false } : x))) : undefined}
+              onReset={prices.pricing || prices.unpriced ? () => edit((ls) => ls.map((x, n) => (n === i ? withoutTyped(order, x) : x))) : undefined}
               resetWords={atAgreedQty(order, l) ? 'Use the price agreed' : undefined}
-              onUnit={(unitId) => edit((ls) => ls.map((x, n) => (n === i ? withUnit(x, unitId) : x)))}
+              onUnit={(unitId) => edit((ls) => ls.map((x, n) => (n === i ? withItemsUnit(order, x, unitId) : x)))}
+              notes={back(l) && <p><button type="button" className="btn-sm" onClick={() => edit((ls) => ls.map((x, n) => (n === i ? putBack(order, x) ?? x : x)))}>Put it back as it was ordered</button></p>}
               onRemove={() => edit((ls) => ls.filter((_, n) => n !== i))}
             />
           ))}</div>}

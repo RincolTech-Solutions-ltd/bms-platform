@@ -641,7 +641,8 @@ New order and Change the items on an order price their lines the same way when t
 the prices of the customer's list, "..." while they are asked, and the total says "Checking the prices" or "Not known yet" until every price is known. A line left as it is on the
 order keeps the price agreed, and "Use the price agreed" takes a typed price off it. Someone who may not ask for prices sees "Priced from the customer's list when saved" and no
 figure. An item switched off, or a package not sold any more, stays as it was ordered or comes off; at another quantity the line says "Not sold like this" and the note under
-the lines says why.
+the lines says why, and Put it back as it was ordered does that. A price typed stays when the customer is chosen or changed: the line says "Changed from UGX 4,400." and offers Use the list price.
+With no network the lines say "Price not known", and Check the prices again asks once more.
 
 Issues #1628 and #1625: the Change sheet of an item has the same row under the selling price, one line high and with no edge of its own, saved by the sheet's Save as a part of
 its own ("Saved. Wholesale price, UGX 900 for one piece."). A price too low is said under its field once the typing rests (300 ms): "Too low to sell at: the lowest

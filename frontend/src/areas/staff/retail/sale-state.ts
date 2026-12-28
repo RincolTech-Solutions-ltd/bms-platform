@@ -19,6 +19,8 @@ export interface DraftLine {
   unitId?: string;
   /** The seller typed the price (price lists on): it is kept whatever the list says, and is an override when it differs. */
   typed?: boolean;
+  /** The line of the customer order this one came from (`line_no`), so a price agreed stays with its own line (issue #1654); none on a new line. */
+  lineNo?: number;
   /** Why the typed price differs from the resolved one; required then. */
   reason?: string;
   /** Issue #769: when the item and its price were read from the server, so a sale kept on the phone says how old its prices are. */
