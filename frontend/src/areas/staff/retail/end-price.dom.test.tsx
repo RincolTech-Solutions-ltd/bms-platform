@@ -4,7 +4,7 @@ import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanst
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from '../../../api/client';
-import { businessToday, daysBefore, type PriceListItem, type RetailApi } from '../../../api/retail';
+import { businessToday, daysBefore, type PriceListItem, type Product, type RetailApi } from '../../../api/retail';
 import { createMockRetail, mockMe } from '../../../api/retail-mock';
 import { router as appRouter } from '../../../app/router';
 import { StaffContext } from '../context';
@@ -16,6 +16,8 @@ import { afterEnding } from './price-list-state';
 vi.setConfig({ testTimeout: 30000 });
 
 let shop: RetailApi;
+let online = true;
+vi.mock('../../../offline/offline-context', async (original) => ({ ...(await original<typeof import('../../../offline/offline-context')>()), useOnline: () => online }));
 vi.mock('../../../api/retail', async (original) => ({
   ...(await original<typeof import('../../../api/retail')>()),
   retail: new Proxy({}, { get: (_, name: keyof RetailApi) => (...a: never[]) => (shop[name] as (...x: never[]) => unknown)(...a) }),
@@ -57,6 +59,43 @@ describe('what is said before a price is ended', () => {
     expect(after(row('a', 900), [ten])).toBe(`From <${day(1)}> fewer than 10 sell at the retail price.`);
     expect(after(ten, [row('a', 900)])).toBe(`From <${day(1)}> the price for a smaller quantity counts: UGX 900.`);
   });
+
+  it('a package goes by the single unit afterwards, and never above its own retail price (issue #1621)', () => {
+    const pack = { unit_id: 'roll', unit: 'roll', factor: '100.000', active: true, purpose: 'both' } as NonNullable<Product['packs']>[number];
+    const cable: Product = { id: 'p', unit_id: 'u', unit: 'metre', sell_minor: 6_000, packs: [pack] };
+    const roll = row('r', 430_000, { unit_id: 'roll' });
+    const of = (item: PriceListItem, rows: PriceListItem[], strict = false, product = cable) => afterEnding(item, [...rows, item], strict, today, said, product);
+    const metre = row('m', 4_400);
+    for (const strict of [false, true]) {
+      expect(of(roll, [metre], strict)).toBe(`From <${day(1)}> it sells at UGX 440,000 (100 x UGX 4,400).`);
+      expect(of(roll, [metre], strict, { ...cable, packs: [{ ...pack, sell_minor: 400_000 }] })).toBe(`From <${day(1)}> it sells at its retail price.`);
+    }
+    expect(of(roll, [metre, row('h', 4_000, { min_qty: '100.000' })])).toBe(`From <${day(1)}> it sells at UGX 400,000 (100 x UGX 4,000).`);
+    expect(of(roll, [metre, row('t', 400_000, { unit_id: 'roll', min_qty: '10.000' })])).toBe(`From <${day(1)}> fewer than 10 sell at UGX 440,000 each (100 x UGX 4,400).`);
+    expect(of(roll, [], true)).toBe(`From <${day(1)}> it cannot be sold to customers of this list.`);
+    // Ending the single unit's price takes the package's with it, unless that has one of its own.
+    expect(of(metre, [])).toBe(`From <${day(1)}> it sells at its retail price. A package with no price of its own follows it.`);
+    expect(of(metre, [roll])).toBe(`From <${day(1)}> it sells at its retail price.`);
+    // Nobody has set a selling price yet (0): the roll is not held at 0.
+    for (const strict of [false, true]) expect(of(roll, [metre], strict, { ...cable, sell_minor: 0 })).toBe(`From <${day(1)}> it sells at UGX 440,000 (100 x UGX 4,400).`);
+  });
+
+  it('speaks of a package only when the end changes what that package sells at (issue #1621)', () => {
+    const pack = (unit: string, factor: string, over = {}) => ({ unit_id: unit, unit, factor, active: true, purpose: 'both', ...over }) as NonNullable<Product['packs']>[number];
+    const cable = (...packs: NonNullable<Product['packs']>): Product => ({ id: 'p', unit_id: 'u', unit: 'metre', sell_minor: 6_000, packs });
+    const metre = row('m', 4_400);
+    const hundred = row('h', 4_000, { min_qty: '100.000' });
+    const of = (item: PriceListItem, rows: PriceListItem[], product: Product) => afterEnding(item, [...rows, item], false, today, said, product);
+    const follows = ' A package with no price of its own follows it.';
+    // The roll goes by the price from 100 before and after; the box goes by the one ended.
+    expect(of(metre, [hundred], cable(pack('roll', '100.000')))).toBe(`From <${day(1)}> fewer than 100 sell at the retail price.`);
+    expect(of(metre, [hundred], cable(pack('box', '12.000')))).toBe(`From <${day(1)}> fewer than 100 sell at the retail price.${follows}`);
+    expect(of(metre, [hundred], cable(pack('roll', '100.000'), pack('box', '12.000')))).toBe(`From <${day(1)}> fewer than 100 sell at the retail price. The box with no price of its own follows it.`);
+    expect(of(hundred, [metre], cable(pack('roll', '100.000')))).toBe(`From <${day(1)}> the price for a smaller quantity counts: UGX 4,400.${follows}`);
+    expect(of(hundred, [metre], cable(pack('box', '12.000')))).toBe(`From <${day(1)}> the price for a smaller quantity counts: UGX 4,400.`);
+    // Held at its own lower retail price before and after.
+    expect(of(metre, [], cable(pack('roll', '100.000', { sell_minor: 300_000 })))).toBe(`From <${day(1)}> it sells at its retail price.`);
+  });
 });
 
 describe('End on Price lists', () => {
@@ -66,6 +105,7 @@ describe('End on Price lists', () => {
   let add: (minor: number, from: number, to?: number) => Promise<PriceListItem>;
 
   beforeEach(async () => {
+    online = true;
     shop = createMockRetail();
     await shop.changeCapabilities({ price_lists: true }, (await shop.capabilities()).version);
     const [bulb] = await shop.listProducts({ query: 'P003' });
@@ -73,7 +113,9 @@ describe('End on Price lists', () => {
     list = (await shop.openWholesaleList()).id ?? '';
     add = (minor, from, to) => shop.addPriceListItem(list, { product_id: bulb?.id ?? '', unit_id: unitId, price_minor: minor, valid_from: day(from), ...(to === undefined ? {} : { valid_to: day(to) }) });
   });
-  afterEach(() => {
+  afterEach(async () => {
+    // A sheet that closed takes its history step back a moment later; it must not land in the next test.
+    await new Promise((done) => setTimeout(done, 50));
     cleanup();
     sessionStorage.clear();
     localStorage.clear();
@@ -126,5 +168,44 @@ describe('End on Price lists', () => {
     await shop.endPriceListItem(list, price.id ?? '', today);
     fireEvent.click(sheet.getByRole('button', { name: 'End price' }));
     expect(await sheet.findByText('This price already has an end date.')).toBeTruthy();
+    // Read again by then, the sheet has nothing left to end.
+    await waitFor(() => expect(sheet.queryByRole('button', { name: 'End price' })).toBeNull());
+  });
+
+  // Issue #1646: the page still shows the price that someone else ended or replaced meanwhile.
+  it.each([
+    ['ended it', async (id: string) => { await shop.endPriceListItem(list, id, today); }],
+    ['stopped it on its first day', async (id: string) => { await shop.endPriceListItem(list, id, day(-1)); }],
+    ['replaced it the same day', async () => { await add(850, 0); }],
+    ['planned another after it', async () => { await add(850, 5); }],
+  ])('says that the price was changed already when someone else %s, and offers no End', async (_, meanwhile) => {
+    const price = await add(900, 0);
+    const read = shop.listPriceListItems.bind(shop);
+    vi.spyOn(shop, 'listPriceListItems').mockImplementation(async (id, params) => {
+      // Between the list on the page and the sheet's own reading.
+      if (params?.productId) {
+        vi.mocked(shop.listPriceListItems).mockImplementation(read);
+        await meanwhile(price.id ?? '');
+      }
+      return read(id, params);
+    });
+    const sheet = await open();
+    expect((await sheet.findByTestId('changed-already')).textContent).toBe('This price was changed already, so there is nothing to end.');
+    expect(sheet.queryByTestId('after-ending')).toBeNull();
+    expect(sheet.queryByRole('button', { name: 'End price' })).toBeNull();
+    // The list on the page is read again on the way out.
+    vi.mocked(shop.listPriceListItems).mockClear();
+    fireEvent.click(sheet.getByText('Close'));
+    await waitFor(() => expect(shop.listPriceListItems).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('says with no internet that ending a price needs it, and ends nothing', async () => {
+    await add(900, 0);
+    online = false;
+    const sheet = await open();
+    expect(await sheet.findByText('You are offline. Ending a price needs the internet.')).toBeTruthy();
+    expect(sheet.queryByText('Loading')).toBeNull();
+    expect((sheet.getByRole('button', { name: 'End price' }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

@@ -2,6 +2,7 @@ import type {
   Customer, CustomerGroup, PriceFloorCheckResult, PriceList, PriceListItem, ProfitBand, ProfitBandSet, ProfitBands, PriceResolution, ResolvedLine, RetailApi, WholesalePrice, WholesaleSaved,
 } from './retail';
 import { filterItems } from '../app/ui/itemFilter';
+import { baseQtyMilli, packPriceFromPiece, packPriceMinor } from '../areas/staff/retail/units-state';
 
 // Fabricated price lists, items and customer groups for VITE_RETAIL_MOCK and for tests (ADR-033, issue #195): the
 // REAL snake_case shapes of docs/sdd/07-api-design.md section 7.11.20, held in memory, with the server's rules in
@@ -35,8 +36,11 @@ export type PricingMock = Pick<
   | 'listCustomerGroups' | 'createCustomerGroup' | 'updateCustomerGroup' | 'resolvePrices'
   | 'profitBands' | 'changeProfitBands' | 'checkPriceFloor'
 > & {
-  /** The list and break a line takes, for the mock's sale: undefined when no list applies or none has a price. */
-  resolveFor: (customerId: string | undefined, listId: string | undefined, productId: string, unitId: string | undefined, qty: string, date: string) => { price: number; list: PriceList; minQty: string } | undefined;
+  /**
+   * The list and break a line takes, for the mock's sale: undefined when no list applies or none has a price. `piece`: the price of the
+   * item's own unit that a package without one follows, times how many it holds (issue #1621).
+   */
+  resolveFor: (customerId: string | undefined, listId: string | undefined, productId: string, unitId: string | undefined, qty: string, date: string) => { price: number; list: PriceList; minQty: string; piece?: { minor: number; holds: string } } | undefined;
   /** Issue #1613 (ADR-243): the list prices go in, as WholesalePriceService.open: the named one, else Wholesale made on first use, else the only one on. */
   wholesaleList: (listId?: string) => PriceList;
   /** Issue #1613: saves the prices of one item in a list from today, or takes them off. */
@@ -92,16 +96,31 @@ export function createPricingMock(env: PricingEnv): PricingMock {
   const grouped = (g: CustomerGroup): CustomerGroup => ({ ...g, customer_count: env.customerCount(g.id ?? ''), ...(g.price_list_id ? { price_list: lists.find((l) => l.id === g.price_list_id)?.name } : {}) });
   const active = (id: string | undefined): PriceList | undefined => lists.find((l) => l.id === id && l.active);
 
+  /** The row of a list for so many thousandths of a unit on a day. */
+  const rowFor = (list: PriceList, productId: string, unitId: string | undefined, qtyMilli: number, date: string): PriceListItem | undefined => items
+    .filter((i) => i.price_list_id === list.id && i.product_id === productId && i.unit_id === unitId && milli(i.min_qty ?? '0') <= qtyMilli && (i.valid_from ?? '') <= date && (!i.valid_to || i.valid_to >= date))
+    .sort((a, b) => milli(b.min_qty ?? '0') - milli(a.min_qty ?? '0'))[0];
+  /** The single unit's row that a package with no row of its own goes by (issue #1621). */
+  const pieceRow = (list: PriceList, productId: string, unitId: string | undefined, qty: string, date: string): PriceListItem | undefined => {
+    const pieces = unitId ? baseQtyMilli(milli(qty), env.pack(productId, unitId)?.factor) : null;
+    return pieces === null ? undefined : rowFor(list, productId, env.product(productId)?.unitId, pieces, date);
+  };
+  const retailOf = (p: { sellMinor: number }, pack: { factor: string; sellMinor?: number } | undefined): number => (pack ? pack.sellMinor ?? packPriceMinor(p.sellMinor, pack.factor) : p.sellMinor);
+
   const resolveFor: PricingMock['resolveFor'] = (customerId, listId, productId, unitId, qty, date) => {
     const customer = customerId ? env.customer(customerId) : undefined;
     const group = groups.find((g) => g.id === customer?.customer_group_id && g.active);
     const list = active(listId) ?? active(customer?.price_list_id) ?? active(group?.price_list_id);
     if (!list) return undefined;
-    const base = env.product(productId)?.unitId;
-    const hit = items
-      .filter((i) => i.price_list_id === list.id && i.product_id === productId && i.unit_id === (unitId ?? base) && milli(i.min_qty ?? '0') <= milli(qty) && (i.valid_from ?? '') <= date && (!i.valid_to || i.valid_to >= date))
-      .sort((a, b) => milli(b.min_qty ?? '0') - milli(a.min_qty ?? '0'))[0];
-    return hit ? { price: hit.price_minor ?? 0, list, minQty: three(hit.min_qty) } : undefined;
+    const p = env.product(productId);
+    const hit = rowFor(list, productId, unitId ?? p?.unitId, milli(qty), date);
+    if (hit) return { price: hit.price_minor ?? 0, list, minQty: three(hit.min_qty) };
+    const piece = pieceRow(list, productId, unitId, qty, date);
+    const pack = unitId ? env.pack(productId, unitId) : undefined;
+    if (!p || !piece || !pack) return undefined;
+    const minor = piece.price_minor ?? 0;
+    const price = packPriceFromPiece(minor, pack.factor, retailOf(p, pack));
+    return price === null ? undefined : { price, list, minQty: '0.000', piece: { minor, holds: three(pack.factor) } };
   };
 
   const listChosen: PricingMock['listChosen'] = (listId) => {
@@ -279,11 +298,13 @@ export function createPricingMock(env: PricingEnv): PricingMock {
           const hit = resolveFor(body.customer_id, body.price_list_id, l.product_id, unit, l.qty, date);
           // A pack no list prices takes its own price, else the piece price times its size, as the server does (ADR-099).
           const pack = unit ? env.pack(l.product_id, unit) : undefined;
-          const price = hit?.price ?? (pack ? (pack.sellMinor ?? Math.round(p.sellMinor * Number(pack.factor))) : p.sellMinor);
-          const refused = !hit && list?.strict === true;
+          const price = hit?.price ?? retailOf(p, pack);
+          // A package whose single unit has a price is never refused: its own retail price was the lower one (issue #1621).
+          const held = !hit && list && pack ? pieceRow(list, l.product_id, unit, l.qty, date) : undefined;
+          const refused = !hit && list?.strict === true && !held;
           return {
             product_id: l.product_id, ...(unit ? { unit_id: unit } : {}), qty: three(l.qty), unit_price_minor: price, line_total_minor: lineTotal(price, milli(l.qty)),
-            price_source: hit ? 'list' : 'retail', ...(hit ? { price_list_id: hit.list.id, break_min_qty: hit.minQty } : {}), ...(refused ? { problem: 'no_price_in_list' } : {}),
+            price_source: hit ? 'list' : 'retail', ...(hit ? { price_list_id: hit.list.id, break_min_qty: hit.minQty } : {}), ...(hit?.piece ? { piece_price_minor: hit.piece.minor, pieces: hit.piece.holds } : held && pack ? { piece_price_minor: held.price_minor, pieces: three(pack.factor) } : {}), ...(refused ? { problem: 'no_price_in_list' } : {}),
           };
         });
         return { ...(list ? { price_list_id: list.id, price_list: list.name, origin } : {}), lines };

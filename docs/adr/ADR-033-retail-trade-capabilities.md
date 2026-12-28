@@ -452,3 +452,8 @@ code; codes are matched whole, never in part.
 ADR-243 sets wholesale prices on Quick add and Buy stock, shows the list Wholesale from the start, and changes two rules above: a price
 can be replaced or stopped on its first day, and a list can be used by a sale with no network. Since issue #1624 a last day
 that a later price set is taken off again when that price is stopped before it starts (ADR-243 decision 13).
+
+## Amendment of 2026-12-28 (issue #1621): a package follows the single unit
+
+A package with no price of its own in a list no longer takes its retail price, and a strict list no longer refuses it, when the single unit
+has a price there: it costs that price times its size, never more than its own retail price (ADR-246).

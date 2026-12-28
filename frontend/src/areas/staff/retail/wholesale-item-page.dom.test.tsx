@@ -157,7 +157,7 @@ describe('the wholesale prices on the page of an item', () => {
     expect(schools.name).toBe('Schools');
   });
 
-  it('says what a strict list does with a unit left empty, and one priced from a larger quantity', async () => {
+  it('says what a strict list does with a unit left empty, a package that follows it, and one priced from a larger quantity', async () => {
     const roll = (await shop.createUnit('Test Roll')).id ?? '';
     await shop.addPack(bulb.id ?? '', { unit_id: roll, holds_unit_id: bulb.unit_id, holds_qty: 100, purpose: 'both' });
     bulb = await shop.getProduct(bulb.id ?? '');
@@ -165,9 +165,9 @@ describe('the wholesale prices on the page of an item', () => {
     await priced(4_000, strict, { min_qty: '10' });
     const s = await open();
     await openRow(s);
-    expect(s.getByText('Sell takes these prices when Wholesale is chosen; one left empty is not sold there.')).toBeTruthy();
+    expect(s.getByText('Sell takes these prices when Wholesale is chosen. A package left empty follows the price for one ' + `${bulb.unit ?? ''}.`)).toBeTruthy();
     expect(await s.findByText(/^Under 10 .* cannot be sold at Wholesale; from 10 they have a price\.$/)).toBeTruthy();
-    expect(s.getByText('Left empty, one Test Roll cannot be sold at Wholesale.')).toBeTruthy();
+    expect(s.getByText('Left empty, one Test Roll sells at UGX 400,000 (100 x UGX 4,000).')).toBeTruthy();
   });
 
   // Issue #1641: "None" on an item that has wholesale prices reads as if they were gone.

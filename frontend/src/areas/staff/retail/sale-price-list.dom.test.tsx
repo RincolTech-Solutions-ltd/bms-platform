@@ -85,6 +85,18 @@ describe('an item sold in two units', () => {
     expect(onUnit).toHaveBeenCalledWith('u');
   });
 
+  it('says how the price of a package that follows the single unit is made, until the seller changes it (issue #1621)', () => {
+    const line = { ...newLine(soda), unitId: 'u' };
+    const follows = { product_id: 'p1', price_source: 'list', break_min_qty: '0.000', unit_price_minor: 21_600, piece_price_minor: 900, pieces: '24.000' } as ResolvedLine;
+    const card = (shown: typeof line) => <SaleLineCard line={shown} index={0} unitsOn price={{ resolved: follows, listName: 'Wholesale', canOverride: true }}
+      onQty={() => undefined} onPrice={() => undefined} onUnit={() => undefined} onReason={() => undefined} onReset={() => undefined} onRemove={() => undefined} />;
+    show(card(line));
+    expect(screen.getByTestId('price-from-0').textContent).toBe('Wholesale: 24 x UGX 900');
+    cleanup();
+    show(card({ ...line, price: '20000', typed: true }));
+    expect(screen.queryByTestId('price-from-0')).toBeNull();
+  });
+
   it('opens the price from the amount, and has it open by itself when it is below the floor', () => {
     const card = (below: boolean) => <SaleLineCard line={newLine(soda)} index={0} unitsOn price={{ resolved, canOverride: true }} floorBelow={below} floorWords="Test floor words"
       onQty={() => undefined} onPrice={() => undefined} onUnit={() => undefined} onRemove={() => undefined} />;

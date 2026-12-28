@@ -9,7 +9,7 @@ import { Amounts, BigAmount } from '../../../components/Amounts';
 import { icons } from '../../../components/icons';
 import { ReasonField, useChangeReasons } from './change-reasons';
 import { PRICE_FLOOR_MESSAGE } from './price-floor-state';
-import { MIN_REASON, PRICE_WORDS, hasNoPrice, isOverride, normalPriceNote, reasonOk, sourceNote, type PriceState } from './price-state';
+import { MIN_REASON, PRICE_WORDS, followedNote, hasNoPrice, isOverride, normalPriceNote, reasonOk, sourceNote, type PriceState } from './price-state';
 import { PRICE_ABOVE_COST, defaultPrice, lineFigures, lineHint, type DraftLine } from './sale-state';
 import { LineHead } from './entry-lines';
 import { money } from './ui';
@@ -96,6 +96,7 @@ export function SaleLineCard({ line, index, unitsOn, unitPrice, price, offlinePr
     return typeof minor === 'number' ? money(minor) : PRICE_WORDS[minor ?? 'checking'];
   };
   const normal = price && normalPriceNote(price.resolved, price.listName, unitWord(unit), override);
+  const followed = price && !unpriced && !unknown ? followedNote(price.resolved, price.listName, override) : null;
   return (
     <div className={`rt-card line-card${slide ? ' line-new' : ''}`}>
       {fresh !== undefined && <span key={fresh} className="line-added" aria-hidden="true" onAnimationEnd={onFlashed} />}
@@ -130,6 +131,7 @@ export function SaleLineCard({ line, index, unitsOn, unitPrice, price, offlinePr
         )}
       </div>
       {normal && <p className="line-note" data-testid={`normal-price-${i}`}>{icons.info}<span>{normal}</span></p>}
+      {followed && <p className="line-note" data-testid={`price-from-${i}`}><span><Amounts>{followed}</Amounts></span></p>}
       {noPrice && <p role="alert" className="rt-flag">This item has no price in the list.</p>}
       {override && !open && <p className="line-note"><span><Amounts>{`Changed from ${money(price?.resolved?.unit_price_minor ?? 0)}.`}</Amounts></span></p>}
       {!unpriced && (

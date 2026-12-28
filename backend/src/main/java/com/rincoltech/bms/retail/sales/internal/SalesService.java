@@ -54,6 +54,7 @@ import com.rincoltech.bms.retail.sales.internal.SalesApi.UpdateCustomerRequest;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.VoidRequest;
 import com.rincoltech.bms.retail.sales.internal.SalesPricing.Chosen;
 import com.rincoltech.bms.retail.sales.internal.SalesPricing.Decision;
+import com.rincoltech.bms.retail.sales.internal.SalesPricing.Sold;
 import com.rincoltech.bms.retail.sales.internal.SalesRepository.Header;
 import com.rincoltech.bms.retail.sales.internal.SalesRepository.LinePricing;
 import com.rincoltech.bms.retail.sales.internal.SalesRepository.NewLine;
@@ -875,7 +876,7 @@ class SalesService {
             // ADR-067 decision 11: offline, the price rules of an online sale. A device price stands when it is the
             // catalogue or pack price in force when the phone saved its prices (or today's), or when the seller may
             // change prices and gave a reason; any other is recorded as charged with a price_typed clash.
-            UUID soldIn = pack == null ? p.unitId() : pack.unitId();
+            Sold sold = new Sold(p.id(), p.unitId(), pack, l.qty(), unit.baseQty(), defaultPrice);
             OfflinePrice offlinePrice = offline && l.unitPriceMinor() != null
                     ? offlinePrice(p, pack, l, defaultPrice, pricesAsOf, branch, principal)
                     : null;
@@ -885,9 +886,7 @@ class SalesService {
                             || offlinePrice == OfflinePrice.ALLOWED && blankToNull(l.priceOverrideReason()) == null)
                     && pricing.hadPrice(
                             listGone ? priceListId : list == null ? null : list.id(),
-                            p.id(),
-                            soldIn,
-                            l.qty(),
+                            sold,
                             l.unitPriceMinor(),
                             pricesAsOf)) {
                 offlinePrice = OfflinePrice.PHONE;
@@ -905,9 +904,8 @@ class SalesService {
                 // ADR-033, issue #195: the server resolves the price; a different typed price is an override.
                 boolean devicePrice = offline && l.unitPriceMinor() != null;
                 Decision d = devicePrice
-                        ? pricing.decideOffline(
-                                list, p.id(), soldIn, l.qty(), defaultPrice, saleDate, l.unitPriceMinor())
-                        : pricing.decide(list, p.id(), soldIn, l.qty(), defaultPrice, saleDate);
+                        ? pricing.decideOffline(list, sold, saleDate, l.unitPriceMinor())
+                        : pricing.decide(list, sold, saleDate);
                 if (d.refused() && !devicePrice) {
                     throw ApiException.rule(
                             "no_price_in_list",
@@ -1344,9 +1342,8 @@ class SalesService {
                 continue;
             }
             PackUnit pack = unit.pack();
-            long defaultPrice = walkInPrice(p, pack);
             Decision d = pricing.decide(
-                    list, p.id(), pack == null ? p.unitId() : pack.unitId(), l.qty(), defaultPrice, saleDate);
+                    list, new Sold(p.id(), p.unitId(), pack, l.qty(), unit.baseQty(), walkInPrice(p, pack)), saleDate);
             out.add(new ResolvedLine(
                     p.id(),
                     pack == null ? null : pack.unitId(),
@@ -1356,6 +1353,8 @@ class SalesService {
                     d.source(),
                     d.listId(),
                     d.breakMinQty() == null ? null : Quantities.format(d.breakMinQty()),
+                    d.pieceMinor(),
+                    d.pieceMinor() == null ? null : Quantities.format(pack.factor()),
                     d.refused() ? "no_price_in_list" : null));
         }
         if (!problems.isEmpty()) {
@@ -1409,23 +1408,24 @@ class SalesService {
         // (ADR-020 decision 5 as amended). Issue #1064: the set of the price list the screen priced from, else the
         // item's category's, else the general bands, as the sale itself resolves it. A list is passed over, as the sale
         // passes it over, while price lists are off or the list is switched off or unknown, and when the list has no
-        // price for this item in this unit at this quantity on the day the line is priced: such a line takes the
+        // price for this item in this unit, its own or one that follows the piece (issue #1621), at this quantity on
+        // the day the line is priced: such a line takes the
         // item's own selling price, so it is not priced from the list and the list's set does not apply (the decision
         // of 12 Dec 2026 on #1067). Issue #1073: also unless the caller may price from it (retail.pricelist.use at
         // the branch, or it is the buyer's own or group's list), since the sale refuses any other list.
         UUID listId = r.priceListId() != null
                         && pricing.on()
                         && pricing.usable(branch, r.priceListId(), buyer)
-                        && priceLists
-                                .price(
-                                        r.priceListId(),
+                        && pricing.pricedFrom(
+                                r.priceListId(),
+                                new Sold(
                                         p.id(),
-                                        unit.pack() == null
-                                                ? p.unitId()
-                                                : unit.pack().unitId(),
+                                        p.unitId(),
+                                        unit.pack(),
                                         r.qty(),
-                                        pricedOn)
-                                .isPresent()
+                                        unit.baseQty(),
+                                        walkInPrice(p, unit.pack())),
+                                pricedOn)
                 ? r.priceListId()
                 : null;
         Long floorPerPiece = priceLists.profitFloorMinor(cost, p.id(), listId);

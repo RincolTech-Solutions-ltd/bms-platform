@@ -14,7 +14,7 @@ One button changes how many you have, the name, the selling price and the wholes
 3. Did you change the quantity? You can say why under **Reason**: type any words, or tap **I typed it wrongly** or **I counted it wrongly** and change it if you like. You need not, unless the owner turned on **Ask for a reason when something changes**. Who changed it, when, and the old and new number are always kept.
 4. Tap **Save**. The app says what is saved. If one part could not be saved, it names that part and keeps it there for you.
 
-Do you sell wholesale too? Tap **Wholesale prices** under the selling price. Change the prices you want, or empty a box to take that price off, then tap **Save**. A new selling price never changes the wholesale prices, and a new wholesale price never changes the selling price. A price that is too low to sell at is said under its box. At the sale, the average buying price of the shop decides what is too low. Only someone who may change price lists sees this row.
+Do you sell wholesale too? Tap **Wholesale prices** under the selling price. Change the prices you want, or empty a box to take that price off, then tap **Save**. A package left empty follows the wholesale price of one piece. A new selling price never changes the wholesale prices, and a new wholesale price never changes the selling price. A price that is too low to sell at is said under its box. At the sale, the average buying price of the shop decides what is too low. Only someone who may change price lists sees this row.
 
 > The buying price is not typed here. It is the average of what you paid for the stock in that shop, so it changes when you buy, and your past profit stays right. Paid a different price? Correct the purchase in **Past purchases**.
 

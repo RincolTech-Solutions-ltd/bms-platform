@@ -5,7 +5,7 @@
 Issue #1613. Amends ADR-033 (price lists, issues #195 and #1345), ADR-067 (selling with no network, decision 2 on price lists) and
 ADR-153 (temporary ids). Builds on ADR-101 (Quick add), ADR-151 (an item added offline) and ADR-240 (a save is noticed in one place).
 Migration V199. One new route, no new permission. Amended 28 Dec 2026 by issues #1628 and #1625 (decisions 10 to 12, migration V200, two more routes), and
-by issue #1624 (decision 13, migration V201).
+by issue #1624 (decision 13, migration V201). Since issue #1621 a package left empty follows the price of the single unit (ADR-246).
 
 ## Context
 
@@ -84,6 +84,9 @@ phone kept no list.
    name (`ended_by`) and follows the same rule, tested by the same cases (`fixtures/retail/price-list-stops-1624.json`). *Giving the open
    end back whenever the days touch was the other way:* it needs no column, but it would undo a last day the owner chose the day before the
    next price, which is how a price with dates is planned.
+   Issue #1646: when the name passes to another price, the earlier price's history has an entry of its own (`retail.price_list_item.ended_by_changed`,
+   with the price it named before and the one it names now). When the price was ended or replaced by someone else meanwhile, the question says that
+   it was changed already and offers no End; with no internet it says that ending a price needs the internet.
 
 ## Consequences
 

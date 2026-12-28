@@ -109,8 +109,8 @@ describe('Quick add', () => {
     fireEvent.change(row.querySelector('input') as HTMLInputElement, { target: { value: '100' } });
     await openRow();
     fireEvent.change(box('piece'), { target: { value: '900' } });
-    expect(await screen.findByText('Left empty, one test roll sells at UGX 100,000. 100 pieces at wholesale are UGX 90,000.')).toBeTruthy();
-    expect(screen.getByRole('button', { name: /^Wholesale prices/ }).textContent).toContain('UGX 900 for one piece, test roll at the retail price');
+    expect(await screen.findByText('Left empty, one test roll sells at UGX 90,000 (100 x UGX 900).')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Wholesale prices/ }).textContent).toContain('UGX 900 for one piece, test roll at UGX 90,000');
   });
 
   it('stays one closed row, and sends nothing of it when it is left alone', async () => {
@@ -319,30 +319,34 @@ describe('Buy stock', () => {
     fireEvent.change(box('piece'), { target: { value: '4400' } });
     // At the selling price typed on this delivery.
     type(/^Selling price each/, '6500');
-    expect(await screen.findByText('Left empty, one Test Roll sells at UGX 650,000. 100 pieces at wholesale are UGX 440,000.')).toBeTruthy();
-    expect(screen.getByRole('button', { name: /^Wholesale prices/ }).textContent).toContain('UGX 4,400 for one piece, Test Roll at the retail price');
+    expect(await screen.findByText('Left empty, one Test Roll sells at UGX 440,000 (100 x UGX 4,400).')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Wholesale prices/ }).textContent).toContain('UGX 4,400 for one piece, Test Roll at UGX 440,000');
     fireEvent.change(box('Test Roll'), { target: { value: '430000' } });
     expect(screen.queryByText(/^Left empty/)).toBeNull();
     expect(screen.getByRole('button', { name: /^Wholesale prices/ }).textContent).not.toContain('retail');
   });
 
-  it('says the own selling price of a package, and that a list with a price for everything refuses what has none', async () => {
+  it('says when a package is cheaper at its own selling price, and that a list with a price for everything refuses what has none', async () => {
     const roll = (await shop.createUnit('Test Roll')).id ?? '';
-    await shop.addPack(bulb.id ?? '', { unit_id: roll, holds_unit_id: bulb.unit_id, holds_qty: 100, purpose: 'both', sell_minor: 550_000 });
+    await shop.addPack(bulb.id ?? '', { unit_id: roll, holds_unit_id: bulb.unit_id, holds_qty: 100, purpose: 'both', sell_minor: 400_000 });
     open(<RestockPage />);
     await line();
-    expect(screen.getByText('Sell takes these prices when Wholesale is chosen; one left empty sells at its retail price.')).toBeTruthy();
+    expect(screen.getByText('Sell takes these prices when Wholesale is chosen. A package left empty follows the price for one piece.')).toBeTruthy();
     fireEvent.change(box('piece'), { target: { value: '4400' } });
-    expect(await screen.findByText('Left empty, one Test Roll sells at UGX 550,000. 100 pieces at wholesale are UGX 440,000.')).toBeTruthy();
+    expect(await screen.findByText('Left empty, one Test Roll sells at its own retail price, UGX 400,000, which is lower.')).toBeTruthy();
     cleanup();
     sessionStorage.clear();
     await shop.createPriceList({ name: 'Wholesale', strict: true });
     open(<RestockPage />);
     await line();
-    expect(screen.getByText('Sell takes these prices when Wholesale is chosen; one left empty is not sold there.')).toBeTruthy();
-    fireEvent.change(box('piece'), { target: { value: '4400' } });
-    expect(await screen.findByText('Left empty, one Test Roll cannot be sold at Wholesale.')).toBeTruthy();
-    expect(screen.getByRole('button', { name: /^Wholesale prices/ }).textContent).toContain('no price for Test Roll');
+    expect(screen.getByText('Sell takes these prices when Wholesale is chosen. A package left empty follows the price for one piece.')).toBeTruthy();
+    // Such a list sells the package too, now that it has a price to follow, and still refuses what has none (issue #1621).
+    fireEvent.change(box('piece'), { target: { value: '3900' } });
+    expect(await screen.findByText('Left empty, one Test Roll sells at UGX 390,000 (100 x UGX 3,900).')).toBeTruthy();
+    fireEvent.change(box('piece'), { target: { value: '' } });
+    fireEvent.change(box('Test Roll'), { target: { value: '390000' } });
+    expect(await screen.findByText(/^Left empty, one piece cannot be sold at Wholesale\.$/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Wholesale prices/ }).textContent).toContain('no price for piece');
   });
 
   it('asks about a rare buying unit (ADR-241) beside the wholesale prices, and one Confirm saves both', async () => {

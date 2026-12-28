@@ -1,6 +1,7 @@
 package com.rincoltech.bms.retail.catalogue.internal;
 
 import com.rincoltech.bms.kernel.Search;
+import com.rincoltech.bms.retail.catalogue.RetailCatalogue.PackUnit;
 import com.rincoltech.bms.retail.catalogue.RetailPricing.ListedPrice;
 import com.rincoltech.bms.retail.catalogue.internal.PriceListApi.Group;
 import com.rincoltech.bms.retail.catalogue.internal.PriceListApi.Item;
@@ -358,12 +359,13 @@ class PriceListRepository {
                 .update();
     }
 
-    /** The price that ended because of {@code replaced} ends because of the one that took its place on its first day. */
-    void passLastDayOn(UUID replaced, UUID by) {
-        jdbc.sql("""
+    /** The price that ended because of {@code replaced} ends because of the one that took its place on its first day; its id. */
+    Optional<UUID> passLastDayOn(UUID replaced, UUID by) {
+        return jdbc.sql("""
                         UPDATE retail_price_list_items SET ended_by_item_id = ?
                          WHERE ended_by_item_id = ? AND valid_to >= valid_from
-                        """).params(by, replaced).update();
+                        RETURNING id
+                        """).params(by, replaced).query(UUID.class).optional();
     }
 
     /** Takes the last day off the price that had one only because of {@code stopped}, a price that never started; its id. */
@@ -422,6 +424,45 @@ class PriceListRepository {
                         priceMinor,
                         Date.valueOf(today),
                         Date.valueOf(since.minusDays(1)))
+                .query(Boolean.class)
+                .single();
+    }
+
+    /**
+     * As {@link #hadPrice} for a pack that followed the piece (issue #1621): round() is half up here, as Quantities.packPrice
+     * is. A pack that had a price of its own from before {@code since} until today never followed it.
+     */
+    boolean hadPriceFromPiece(
+            UUID listId,
+            UUID productId,
+            UUID pieceUnitId,
+            PackUnit pack,
+            BigDecimal qty,
+            BigDecimal baseQty,
+            long priceMinor,
+            LocalDate since,
+            LocalDate today) {
+        return jdbc.sql("""
+                        SELECT EXISTS (SELECT 1 FROM retail_price_list_items
+                                        WHERE price_list_id = :list AND product_id = :product AND unit_id = :piece
+                                          AND min_qty <= :pieces AND round(:factor * price_minor) = :price
+                                          AND valid_from <= :today AND (valid_to IS NULL OR valid_to >= :before))
+                           AND NOT EXISTS (SELECT 1 FROM retail_price_list_items
+                                            WHERE price_list_id = :list AND product_id = :product AND unit_id = :pack
+                                              AND min_qty <= :qty AND valid_from < :since
+                                              AND (valid_to IS NULL OR valid_to >= :today))
+                        """)
+                .param("list", listId)
+                .param("product", productId)
+                .param("piece", pieceUnitId)
+                .param("pieces", baseQty)
+                .param("factor", pack.factor())
+                .param("price", priceMinor)
+                .param("today", Date.valueOf(today))
+                .param("before", Date.valueOf(since.minusDays(1)))
+                .param("pack", pack.unitId())
+                .param("qty", qty)
+                .param("since", Date.valueOf(since))
                 .query(Boolean.class)
                 .single();
     }

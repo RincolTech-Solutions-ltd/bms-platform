@@ -528,11 +528,11 @@ class RetailPriceListsIT extends IntegrationTest {
         price(wholesale, pen, piece, "0", 90);
         UUID c = customer("Test Buyer 01", null, wholesale);
 
-        // No item in the carton: the retail price of that unit (100 x 12), not the piece price of the list.
+        // No item in the carton: the piece price of the list times its size (90 x 12), issue #1621 (ADR-246).
         JsonNode noItem = saleOk(CLERK, c, null, null, line(pen, carton, "2", null, null));
         JsonNode l0 = noItem.get("lines").get(0);
-        assertThat(l0.get("sale_unit_price_minor").asLong()).isEqualTo(1_200);
-        assertThat(priceOf(noItem).get("source").asString()).isEqualTo("retail");
+        assertThat(l0.get("sale_unit_price_minor").asLong()).isEqualTo(1_080);
+        assertThat(priceOf(noItem).get("source").asString()).isEqualTo("list");
 
         price(wholesale, pen, carton, "0", 1_000);
         price(wholesale, pen, carton, "5", 950);
@@ -553,7 +553,7 @@ class RetailPriceListsIT extends IntegrationTest {
         JsonNode five = saleOk(CLERK, c, null, null, line(pen, carton, "5", null, null));
         assertThat(five.get("lines").get(0).get("sale_unit_price_minor").asLong())
                 .isEqualTo(950);
-        // The piece items do not price a carton and the carton items do not price a piece.
+        // An item for the carton prices it, not the piece's; and the carton items do not price a piece.
         assertThat(one(CLERK, c, "5")
                         .get("lines")
                         .get(0)

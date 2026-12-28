@@ -15,4 +15,4 @@ An item can come in packs, like a carton of 24 or a dozen. Each pack you sell ca
 4. The table shows each pack with its size and selling price. To change one, tap **Change** on its row, then **Save**.
 5. When you sell on **Sell**, tap the pack under the item. Its price shows on it. The sale takes the price of that pack, and so does scanning the barcode on the pack.
 
-> A customer on a price list still gets the price of the list. **Below buying price** next to a pack means its selling price is not above the average buying price of its pieces, so a sale at it needs permission to sell below the buying price.
+> A customer on a price list still gets the price of the list. A pack with no price there costs its size times the list's piece price. It never costs more than the pack's own selling price. **Below buying price** next to a pack means its selling price is not above the average buying price of its pieces, so a sale at it needs permission to sell below the buying price.

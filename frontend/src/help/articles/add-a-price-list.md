@@ -10,6 +10,8 @@ words: price list, price lists, wholesale price, retail price, prices, carton pr
 ---
 A price list gives some customers their own prices. An item that is not in a list is sold at its own selling price.
 
+A package with no price of its own follows the price of the piece. A carton of 24 then costs 24 times that price. It never costs more than its own selling price.
+
 1. Tap **Retail** at the bottom, then **Price lists**.
 2. Tap **Add a price list**, type its name, for example Supermarkets, and tap **Add price list**. The new list opens, with no prices yet.
 3. Tap **Add a price**. Find the item and tap it.
@@ -24,7 +26,7 @@ Typed a wrong price? Add the right one the same way: it takes over at once, also
 
 **End** asks first, and says what the item sells at after that.
 
-End a price that has not started yet, and the price before it goes on.
+End a price that has not started yet, and the price before it goes on. If it was planned with an older version of the app, the price before it can still have a last day.
 
 A last day you chose yourself stays, and the app says from which day the retail price counts.
 

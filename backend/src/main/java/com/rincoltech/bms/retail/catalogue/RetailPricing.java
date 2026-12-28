@@ -1,5 +1,6 @@
 package com.rincoltech.bms.retail.catalogue;
 
+import com.rincoltech.bms.retail.catalogue.RetailCatalogue.PackUnit;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Optional;
@@ -23,7 +24,8 @@ public interface RetailPricing {
     /**
      * The price in the list for the product in the unit (its base unit or a pack) at the quantity, among the items
      * valid on the date: the one with the largest {@code min_qty} not above the quantity. A break applies to the whole
-     * line, not in tiers. Empty when the list has no such item.
+     * line, not in tiers. Empty when the list has no such item: that a pack then follows the piece is the sale's rule
+     * (issue #1621).
      */
     Optional<ListedPrice> price(UUID priceListId, UUID productId, UUID unitId, BigDecimal qty, LocalDate on);
 
@@ -37,6 +39,22 @@ public interface RetailPricing {
             UUID productId,
             UUID unitId,
             BigDecimal qty,
+            long priceMinor,
+            LocalDate since,
+            LocalDate today);
+
+    /**
+     * As {@link #hadPrice} for a pack with no price of its own that followed the piece (issue #1621, ADR-246): whether the
+     * piece's price at {@code baseQty} pieces or fewer, times the size the pack has now, came to this price on one of those
+     * days. False when the pack had a price of its own all that time.
+     */
+    boolean hadPriceFromPiece(
+            UUID priceListId,
+            UUID productId,
+            UUID pieceUnitId,
+            PackUnit pack,
+            BigDecimal qty,
+            BigDecimal baseQty,
             long priceMinor,
             LocalDate since,
             LocalDate today);
