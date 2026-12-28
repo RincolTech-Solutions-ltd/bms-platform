@@ -135,14 +135,10 @@ class RetailStoppedPriceIT extends IntegrationTest {
 
     /** An item's last day and the price that set it, as they stand in the table: "date|id", each empty when null. */
     static String lastDay(UUID item) {
-        return TestDatabase.owner()
-                .sql("""
+        return TestDatabase.owner().sql("""
                         SELECT coalesce(valid_to::text, '') || '|' || coalesce(ended_by_item_id::text, '')
                           FROM retail_price_list_items WHERE id = ?
-                        """)
-                .param(item)
-                .query(String.class)
-                .single();
+                        """).param(item).query(String.class).single();
     }
 
     @Test
@@ -169,12 +165,16 @@ class RetailStoppedPriceIT extends IntegrationTest {
                             step.get("price").asLong(),
                             today.plusDays(from),
                             step.has("to") ? today.plusDays(step.get("to").asInt()) : null);
-                    assertThat(r.getStatusCode()).as("%s: %s", name, r.getBody()).isEqualTo(HttpStatus.CREATED);
+                    assertThat(r.getStatusCode())
+                            .as("%s: %s", name, r.getBody())
+                            .isEqualTo(HttpStatus.CREATED);
                     ids.put(step.get("add").asString(), RetailTestSupport.id(r));
                     starts.put(step.get("add").asString(), from);
                 } else if (step.has("end")) {
                     r = end(api, list, ids.get(step.get("end").asString()), today);
-                    assertThat(r.getStatusCode()).as("%s: %s", name, r.getBody()).isEqualTo(HttpStatus.OK);
+                    assertThat(r.getStatusCode())
+                            .as("%s: %s", name, r.getBody())
+                            .isEqualTo(HttpStatus.OK);
                 } else {
                     String which = step.get("stop").asString();
                     r = stop(list, ids.get(which), starts.get(which));
@@ -215,7 +215,8 @@ class RetailStoppedPriceIT extends IntegrationTest {
         UUID list = list("Test list");
         UUID now = added(list, 900, 0);
         UUID later = added(list, 800, 10);
-        JsonNode items = api.get("/price-lists/" + list + "/items", MANAGER).getBody().get("items");
+        JsonNode items =
+                api.get("/price-lists/" + list + "/items", MANAGER).getBody().get("items");
         for (JsonNode i : items) {
             boolean first = i.get("id").asString().equals(now.toString());
             assertThat(i.has("ended_by_item_id")
@@ -244,7 +245,8 @@ class RetailStoppedPriceIT extends IntegrationTest {
         UUID later = added(list, 800, 10);
         TestDatabase.owner()
                 .sql("DO $$ BEGIN PERFORM set_config('bms.allow_mutation', 'on', true);"
-                        + " UPDATE retail_price_list_items SET ended_by_item_id = NULL WHERE id = '" + now + "'; END $$")
+                        + " UPDATE retail_price_list_items SET ended_by_item_id = NULL WHERE id = '" + now
+                        + "'; END $$")
                 .update();
         assertThat(stop(list, later, 10).getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(lastDay(now)).isEqualTo(today.plusDays(9) + "|");
@@ -333,8 +335,7 @@ class RetailStoppedPriceIT extends IntegrationTest {
         UUID now = added(list, 900, 0);
         UUID later = added(list, 800, 10);
         String before = lastDay(now);
-        RetailTestSupport theirs =
-                new RetailTestSupport(http, TestDatabase.tenant("retail-stop-other", false, true));
+        RetailTestSupport theirs = new RetailTestSupport(http, TestDatabase.tenant("retail-stop-other", false, true));
         priceListsOn(theirs);
         assertThat(end(theirs, list, later, today.plusDays(9)).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(api.call(
@@ -365,7 +366,8 @@ class RetailStoppedPriceIT extends IntegrationTest {
                 MANAGER);
         assertThat(more.getStatusCode()).as("%s", more.getBody()).isEqualTo(HttpStatus.CREATED);
         Map<Long, UUID> copies = new LinkedHashMap<>();
-        for (JsonNode i : api.get("/price-lists/" + list + "/items", MANAGER).getBody().get("items")) {
+        for (JsonNode i :
+                api.get("/price-lists/" + list + "/items", MANAGER).getBody().get("items")) {
             if (!i.get("product_id").asString().equals(pen.toString())) {
                 copies.put(
                         i.get("price_minor").asLong(),
