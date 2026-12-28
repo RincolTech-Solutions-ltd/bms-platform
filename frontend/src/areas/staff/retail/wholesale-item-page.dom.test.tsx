@@ -211,6 +211,7 @@ describe('the wholesale prices on the page of an item', () => {
     expect(s.getByTestId(`change-${bulb.id}-wholesale-hold`).textContent).toContain('These prices were typed for Wholesale.');
     expect(send).not.toHaveBeenCalled();
     fireEvent.click(s.getByRole('button', { name: 'Save them in Staff' }));
+    await settle();
     save(s);
     await gone();
     expect(send.mock.calls[0]?.[1]).toEqual({ wholesale_list_id: staff.id, wholesale_prices: [{ price_minor: 4_300 }] });
