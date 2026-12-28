@@ -40,6 +40,9 @@ ADR-010 (section 15.3.1).
      calls the wait itself before each property. The net does not help a test that takes
      "ten minutes ago" for today: that one is wrong for ten minutes after midnight and needs
      rule 1.
+- **A number that must not be there** (issue #1644). A random id, a request id or a time can hold any
+  short number, so a test that "12345" is absent looks in the field that could hold it, in
+  `AnalyticsData.figures`, or in the text without ids and times (`WithoutIds.in`).
 - **Fabricated data only.** No production data in any environment other than production
   (15.8).
 - **Every requirement has a test.** A test name or docstring cites the FR or NFR ID it

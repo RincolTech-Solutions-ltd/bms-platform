@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.rincoltech.bms.TestDatabase;
 import com.rincoltech.bms.core.reporting.internal.XlsxReader.Sheet;
 import com.rincoltech.bms.lending.insights.InsightsSnapshots;
+import com.rincoltech.bms.testsupport.WithoutIds;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -1022,7 +1023,7 @@ class LendingPortfolioReportsIT extends LendingBookSupport {
         }
         // The runs did log (eight finished lines), so the absences below are not an empty capture.
         assertThat(output.getAll().split("ready:", -1).length - 1).isGreaterThanOrEqualTo(8);
-        assertThat(output.getAll())
+        assertThat(WithoutIds.in(output.getAll()))
                 .doesNotContain("Test Borrower")
                 .doesNotContain("+256700000001")
                 .doesNotContain("CMTEST")
