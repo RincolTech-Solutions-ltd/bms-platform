@@ -359,12 +359,13 @@ class PriceListRepository {
                 .update();
     }
 
-    /** The price that ended because of {@code replaced} ends because of the one that took its place on its first day. */
-    void passLastDayOn(UUID replaced, UUID by) {
-        jdbc.sql("""
+    /** The price that ended because of {@code replaced} ends because of the one that took its place on its first day; its id. */
+    Optional<UUID> passLastDayOn(UUID replaced, UUID by) {
+        return jdbc.sql("""
                         UPDATE retail_price_list_items SET ended_by_item_id = ?
                          WHERE ended_by_item_id = ? AND valid_to >= valid_from
-                        """).params(by, replaced).update();
+                        RETURNING id
+                        """).params(by, replaced).query(UUID.class).optional();
     }
 
     /** Takes the last day off the price that had one only because of {@code stopped}, a price that never started; its id. */

@@ -26,7 +26,7 @@ Typed a wrong price? Add the right one the same way: it takes over at once, also
 
 **End** asks first, and says what the item sells at after that.
 
-End a price that has not started yet, and the price before it goes on.
+End a price that has not started yet, and the price before it goes on. If it was planned with an older version of the app, the price before it can still have a last day.
 
 A last day you chose yourself stays, and the app says from which day the retail price counts.
 

@@ -237,6 +237,24 @@ class RetailStoppedPriceIT extends IntegrationTest {
         assertThat(lastDay(later)).isEqualTo(today.plusDays(9) + "|");
     }
 
+    /** Issue #1646: a planned price put right on its own first day passes its name on, and the earlier price's history says so. */
+    @Test
+    void theHistorySaysWhenAnotherPriceBecomesTheCauseOfTheLastDay() {
+        UUID list = list("Test list");
+        UUID now = added(list, 900, 0);
+        UUID later = added(list, 800, 10);
+        UUID right = added(list, 850, 10);
+        assertThat(lastDay(now)).isEqualTo(today.plusDays(9) + "|" + right);
+        assertThat(TestDatabase.owner()
+                        .sql("SELECT data::text FROM audit_log WHERE tenant_id = ? AND entity_id = ?"
+                                + " AND action = 'retail.price_list_item.ended_by_changed'")
+                        .params(t.tenantId(), now)
+                        .query(String.class)
+                        .single())
+                .contains(later.toString())
+                .contains(right.toString());
+    }
+
     /** A last day set before this release has no name: it reads as chosen, and stays. */
     @Test
     void aLastDayOfBeforeThisReleaseStays() {

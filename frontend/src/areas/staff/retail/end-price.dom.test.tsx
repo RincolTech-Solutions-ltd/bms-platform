@@ -16,6 +16,8 @@ import { afterEnding } from './price-list-state';
 vi.setConfig({ testTimeout: 30000 });
 
 let shop: RetailApi;
+let online = true;
+vi.mock('../../../offline/offline-context', async (original) => ({ ...(await original<typeof import('../../../offline/offline-context')>()), useOnline: () => online }));
 vi.mock('../../../api/retail', async (original) => ({
   ...(await original<typeof import('../../../api/retail')>()),
   retail: new Proxy({}, { get: (_, name: keyof RetailApi) => (...a: never[]) => (shop[name] as (...x: never[]) => unknown)(...a) }),
@@ -84,6 +86,7 @@ describe('End on Price lists', () => {
   let add: (minor: number, from: number, to?: number) => Promise<PriceListItem>;
 
   beforeEach(async () => {
+    online = true;
     shop = createMockRetail();
     await shop.changeCapabilities({ price_lists: true }, (await shop.capabilities()).version);
     const [bulb] = await shop.listProducts({ query: 'P003' });
@@ -91,7 +94,9 @@ describe('End on Price lists', () => {
     list = (await shop.openWholesaleList()).id ?? '';
     add = (minor, from, to) => shop.addPriceListItem(list, { product_id: bulb?.id ?? '', unit_id: unitId, price_minor: minor, valid_from: day(from), ...(to === undefined ? {} : { valid_to: day(to) }) });
   });
-  afterEach(() => {
+  afterEach(async () => {
+    // A sheet that closed takes its history step back a moment later; it must not land in the next test.
+    await new Promise((done) => setTimeout(done, 50));
     cleanup();
     sessionStorage.clear();
     localStorage.clear();
@@ -144,5 +149,44 @@ describe('End on Price lists', () => {
     await shop.endPriceListItem(list, price.id ?? '', today);
     fireEvent.click(sheet.getByRole('button', { name: 'End price' }));
     expect(await sheet.findByText('This price already has an end date.')).toBeTruthy();
+    // Read again by then, the sheet has nothing left to end.
+    await waitFor(() => expect(sheet.queryByRole('button', { name: 'End price' })).toBeNull());
+  });
+
+  // Issue #1646: the page still shows the price that someone else ended or replaced meanwhile.
+  it.each([
+    ['ended it', async (id: string) => { await shop.endPriceListItem(list, id, today); }],
+    ['stopped it on its first day', async (id: string) => { await shop.endPriceListItem(list, id, day(-1)); }],
+    ['replaced it the same day', async () => { await add(850, 0); }],
+    ['planned another after it', async () => { await add(850, 5); }],
+  ])('says that the price was changed already when someone else %s, and offers no End', async (_, meanwhile) => {
+    const price = await add(900, 0);
+    const read = shop.listPriceListItems.bind(shop);
+    vi.spyOn(shop, 'listPriceListItems').mockImplementation(async (id, params) => {
+      // Between the list on the page and the sheet's own reading.
+      if (params?.productId) {
+        vi.mocked(shop.listPriceListItems).mockImplementation(read);
+        await meanwhile(price.id ?? '');
+      }
+      return read(id, params);
+    });
+    const sheet = await open();
+    expect((await sheet.findByTestId('changed-already')).textContent).toBe('This price was changed already, so there is nothing to end.');
+    expect(sheet.queryByTestId('after-ending')).toBeNull();
+    expect(sheet.queryByRole('button', { name: 'End price' })).toBeNull();
+    // The list on the page is read again on the way out.
+    vi.mocked(shop.listPriceListItems).mockClear();
+    fireEvent.click(sheet.getByText('Close'));
+    await waitFor(() => expect(shop.listPriceListItems).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('says with no internet that ending a price needs it, and ends nothing', async () => {
+    await add(900, 0);
+    online = false;
+    const sheet = await open();
+    expect(await sheet.findByText('You are offline. Ending a price needs the internet.')).toBeTruthy();
+    expect(sheet.queryByText('Loading')).toBeNull();
+    expect((sheet.getByRole('button', { name: 'End price' }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

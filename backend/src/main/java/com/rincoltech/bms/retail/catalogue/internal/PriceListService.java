@@ -291,7 +291,7 @@ class PriceListService {
             // One a person had ended already keeps no name of the cause: its last day was chosen.
             repo.closeItem(takeOver.id(), from.minusDays(1), takeOver.validTo() == null ? id : null, decidedAt);
             if (takeOver.validFrom().equals(from)) {
-                repo.passLastDayOn(takeOver.id(), id);
+                passLastDayOn(takeOver.id(), id);
             }
         }
         repo.insertItem(
@@ -351,6 +351,18 @@ class PriceListService {
             openAgain(itemId, item.validFrom().minusDays(1));
         }
         return shown(itemId);
+    }
+
+    /** The last day of the price before stays and has another cause now, which its history says too (issue #1646). */
+    private void passLastDayOn(UUID replaced, UUID by) {
+        repo.passLastDayOn(replaced, by)
+                .ifPresent(earlier -> audit.record(new AuditLog.Entry(
+                        "retail.price_list_item.ended_by_changed",
+                        ITEM,
+                        earlier,
+                        null,
+                        Map.of("ended_by_item_id", replaced),
+                        Map.of("ended_by_item_id", by))));
     }
 
     private void openAgain(UUID stopped, LocalDate lastDay) {

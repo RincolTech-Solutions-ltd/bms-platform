@@ -83,6 +83,9 @@ phone kept no list.
    name (`ended_by`) and follows the same rule, tested by the same cases (`fixtures/retail/price-list-stops-1624.json`). *Giving the open
    end back whenever the days touch was the other way:* it needs no column, but it would undo a last day the owner chose the day before the
    next price, which is how a price with dates is planned.
+   Issue #1646: when the name passes to another price, the earlier price's history has an entry of its own (`retail.price_list_item.ended_by_changed`,
+   with the price it named before and the one it names now). When the price was ended or replaced by someone else meanwhile, the question says that
+   it was changed already and offers no End; with no internet it says that ending a price needs the internet.
 
 ## Consequences
 
