@@ -634,8 +634,12 @@ is read only with "This price has dates. Change it on Price lists." A unit left 
 "Left empty, one roll sells at UGX 90,000 (100 x UGX 900).", on the row "roll at UGX 90,000"; or "Left empty, one roll sells at its own retail price, UGX 85,000, which is lower."
 With nothing to follow it is "Left empty, one roll sells at its retail price.", on the row "roll at the retail price", and on a strict list that it
 cannot be sold there (`emptyWords`). A package priced only from 5 says "Under 5 rolls, one sells at UGX 90,000 (100 x UGX 900); from 5 the list has a price."
-On Sell a line at such a price says how it is made under the item, "Wholesale: 100 x UGX 900" (`followedNote`), until the seller changes the price; End this price? says the same. Prices typed for a list that is not there any more hold Save: the row opens, says why, and offers Save them in the list shown, or Take them off
+On Sell a line at such a price says how it is made under the item, "Wholesale: 100 x UGX 900" (`followedNote`), until the seller changes the price; a package at its own lower retail price says "The retail price of the roll is lower than Wholesale, so it is used."; End this price? says the same. Prices typed for a list that is not there any more hold Save: the row opens, says why, and offers Save them in the list shown, or Take them off
 (`wholesale-state.ts`, `wholesale-fields.tsx`). Prices for this sale on Sell is not drawn until a list has a price that counts today.
+
+New order and Change the items on an order price their lines the same way when the customer comes from the list (issue #1621, `order-prices.ts`): the search and the lines show
+the prices of the customer's list, "..." while they are asked, and the total says "Checking the prices" or "Not known yet" until every price is known. A line left as it is on the
+order keeps the price agreed. Someone who may not ask for prices sees "Priced from the customer's list when saved" and no figure.
 
 Issues #1628 and #1625: the Change sheet of an item has the same row under the selling price, one line high and with no edge of its own, saved by the sheet's Save as a part of
 its own ("Saved. Wholesale price, UGX 900 for one piece."). A price too low is said under its field once the typing rests (300 ms): "Too low to sell at: the lowest

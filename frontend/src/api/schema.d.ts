@@ -21625,7 +21625,7 @@ export interface components {
             line_total_minor?: number;
             /**
              * Format: int64
-             * @description For a pack with no price of its own in the list (issue #1621): the list's price of the item's own unit, which unit_price_minor was worked out from; absent on any other line
+             * @description For a pack with no price of its own in the list (issue #1621): the list's price of the item's own unit, which unit_price_minor was worked out from; with price_source retail the pack's own retail price is the lower one and is used; absent on any other line
              */
             piece_price_minor?: number;
             /** @description With piece_price_minor: how many of the item's own unit the pack holds */

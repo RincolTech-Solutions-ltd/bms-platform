@@ -1,5 +1,5 @@
 {
-  "about": "Issue #1621 (ADR-246): what a price list charges for a package with no price of its own. Read by RetailPackageFollowsPieceIT (the server) and frontend/src/offline/package-follows-piece.test.ts (the phone's copy of the lists and the mock), so the three cannot drift apart. An item sold by the piece at 6000 and by the roll of 100 (size), whose retail price is its size times the piece's unless roll_retail says one; strict: the list refuses what it has no price for. prices: what the list holds, from a quantity (min) and from a day (day, days from today). resize: the size of the roll after the prices were set. Each check is one line of a sale: its price for one, where it comes from (list, retail or refused) and, for a price that follows from the piece, the piece's price in the list (each). Invented figures.",
+  "about": "Issue #1621 (ADR-246): what a price list charges for a package with no price of its own. Read by RetailPackageFollowsPieceIT (the server) and frontend/src/offline/package-follows-piece.test.ts (the phone's copy of the lists and the mock), so the three cannot drift apart. An item sold by the piece at 6000 and by the roll of 100 (size), whose retail price is its size times the piece's unless roll_retail says one (piece_retail: the piece's own, 6000 when left out; 0 is an item nobody has priced yet); strict: the list refuses what it has no price for. prices: what the list holds, from a quantity (min) and from a day (day, days from today). resize: the size of the roll after the prices were set. Each check is one line of a sale: its price for one, where it comes from (list, retail or refused) and, for a roll that goes by the piece, also when it is held at its lower retail price, the piece's price in the list (each). Invented figures.",
   "cases": [
     {
       "name": "only the piece priced: a roll costs its size times that price",
@@ -14,7 +14,7 @@
       "name": "never more than the roll's own retail price", "roll_retail": 400000,
       "prices": [{"in": "piece", "price": 4400}],
       "checks": [
-        {"in": "roll", "qty": "1", "price": 400000, "source": "retail"},
+        {"in": "roll", "qty": "1", "price": 400000, "source": "retail", "each": 4400},
         {"in": "piece", "qty": "1", "price": 4400, "source": "list"}
       ]
     },
@@ -94,7 +94,7 @@
       "name": "strict: a roll cheaper at its own retail price is sold at that", "strict": true, "roll_retail": 400000,
       "prices": [{"in": "piece", "price": 4400}],
       "checks": [
-        {"in": "roll", "qty": "1", "price": 400000, "source": "retail"}
+        {"in": "roll", "qty": "1", "price": 400000, "source": "retail", "each": 4400}
       ]
     },
     {
@@ -119,6 +119,50 @@
       "checks": [
         {"in": "roll", "qty": "1", "source": "refused"},
         {"in": "roll", "qty": "2", "price": 400000, "source": "list", "each": 4000}
+      ]
+    },
+    {
+      "name": "no selling price set yet (0): the roll follows the piece, and is not held at 0", "piece_retail": 0,
+      "prices": [{"in": "piece", "price": 4400}],
+      "checks": [
+        {"in": "roll", "qty": "1", "price": 440000, "source": "list", "each": 4400},
+        {"in": "piece", "qty": "1", "price": 4400, "source": "list"}
+      ]
+    },
+    {
+      "name": "strict: no selling price set yet (0), the roll follows the piece", "strict": true, "piece_retail": 0,
+      "prices": [{"in": "piece", "price": 4400}],
+      "checks": [
+        {"in": "roll", "qty": "1", "price": 440000, "source": "list", "each": 4400}
+      ]
+    },
+    {
+      "name": "the roll alone not priced yet (0): it follows the piece", "roll_retail": 0,
+      "prices": [{"in": "piece", "price": 4400}],
+      "checks": [
+        {"in": "roll", "qty": "1", "price": 440000, "source": "list", "each": 4400}
+      ]
+    },
+    {
+      "name": "strict: the roll alone not priced yet (0) follows the piece", "strict": true, "roll_retail": 0,
+      "prices": [{"in": "piece", "price": 4400}],
+      "checks": [
+        {"in": "roll", "qty": "1", "price": 440000, "source": "list", "each": 4400}
+      ]
+    },
+    {
+      "name": "the piece not priced yet (0) and the roll priced: the roll's own lower price holds", "piece_retail": 0, "roll_retail": 400000,
+      "prices": [{"in": "piece", "price": 4400}],
+      "checks": [
+        {"in": "roll", "qty": "1", "price": 400000, "source": "retail", "each": 4400}
+      ]
+    },
+    {
+      "name": "strict: no selling price and no price in the list is refused", "strict": true, "piece_retail": 0,
+      "prices": [],
+      "checks": [
+        {"in": "roll", "qty": "1", "source": "refused"},
+        {"in": "piece", "qty": "1", "source": "refused"}
       ]
     },
     {

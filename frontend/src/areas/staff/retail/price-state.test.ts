@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Product, ResolvedLine, SaleLine } from '../../../api/retail';
 import { formatMinor } from '../../../components/money';
-import { MIN_REASON, hasNoPrice, isOverride, pricedLines, reasonOk, receiptNote, sourceNote } from './price-state';
+import { MIN_REASON, followedNote, hasNoPrice, isOverride, normalPriceNote, pricedLines, reasonOk, receiptNote, sourceNote } from './price-state';
 import { buildSaleRequest, draftProblem, newLine, resolveRequestOf, type Draft } from './sale-state';
 import { belowCostHint, buildItemRequest, emptyItemForm, fromQty, itemProblem, unitChoices, withProduct } from './price-list-state';
 
@@ -59,6 +59,16 @@ describe('what the form says about the price', () => {
     const none = r({ problem: 'no_price_in_list', price_source: 'retail' });
     expect(hasNoPrice(none)).toBe(true);
     expect(sourceNote(none, 'Strict list')).toContain('has no price');
+  });
+
+  it('says why a package is at its retail price: the list has none, or the retail price is the lower one (issue #1621)', () => {
+    const none = r({ price_source: 'retail', price_list_id: undefined, break_min_qty: undefined });
+    expect(normalPriceNote(none, 'Wholesale', 'Roll')).toBe('Wholesale has no price for the roll. The normal price is used.');
+    const held = { ...none, piece_price_minor: 4_400, pieces: '100.000' };
+    expect(normalPriceNote(held, 'Wholesale', 'Roll')).toBe('The retail price of the roll is lower than Wholesale, so it is used.');
+    expect(normalPriceNote(held, 'Wholesale', 'Roll', true)).toBeNull();
+    expect(followedNote(held, 'Wholesale')).toBeNull();
+    expect(followedNote(r({ piece_price_minor: 4_400, pieces: '100.000' }), 'Wholesale')).toBe('Wholesale: 100 x UGX 4,400');
   });
 
   it('tells a saved sale line its story, and an old line nothing', () => {

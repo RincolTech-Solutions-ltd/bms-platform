@@ -1,4 +1,4 @@
-import { RETAIL_CURRENCY, type NewPriceListItem, type PriceList, type PriceListItem, type Product } from '../../../api/retail';
+import { RETAIL_CURRENCY, type NewPriceListItem, type Pack, type PriceList, type PriceListItem, type Product } from '../../../api/retail';
 import { daysBefore } from '../../../api/business-day';
 import { nameKey } from './add-many-state';
 import { formatMinor, parseMinor } from '../../../components/money';
@@ -112,8 +112,16 @@ export function afterEnding(item: PriceListItem, rows: readonly PriceListItem[],
   const what = larger ? `fewer than ${Number(larger.min_qty)}` : 'it';
   const since = day === today ? 'From today' : `From ${show(day)}`;
   // A package with no price of its own goes by the single unit, so ending the single unit's price changes what it sells at too.
-  const packs = product && item.unit_id === product.unit_id ? sellingPacks(product) : [];
-  const also = packs.some((k) => !ofItem.some((r) => r.unit_id === k.unit_id && minOf(r) === 0 && countsOn(r, day))) ? ' A package with no price of its own follows it.' : '';
+  // One that goes by the price of another quantity, or is held at its own retail price, before and after is left as it is.
+  const left = product && item.unit_id === product.unit_id ? sellingPacks(product).filter((k) => !ofItem.some((r) => r.unit_id === k.unit_id && minOf(r) === 0 && countsOn(r, day))) : [];
+  const oneOf = (k: Pack, units: readonly PriceListItem[]): number | 'refused' => {
+    const by = units.filter((r) => minOf(r) <= milliOf(k.factor ?? '0')).sort((a, b) => minOf(b) - minOf(a))[0];
+    const retail = packWalkInPrice(product?.sell_minor ?? 0, k);
+    return by ? packPriceFromPiece(by.price_minor ?? 0, k.factor, retail) ?? retail : strict ? 'refused' : retail;
+  };
+  const moved = left.filter((k) => oneOf(k, [...there.filter((r) => minOf(r) !== minOf(item)), item]) !== oneOf(k, there));
+  const names = moved.map((k) => unitWord(k.unit)).join(' and ');
+  const also = moved.length === 0 ? '' : moved.length === left.length ? ' A package with no price of its own follows it.' : ` The ${names} with no price of its own ${moved.length > 1 ? 'follow' : 'follows'} it.`;
   if (smaller) return `${since} the price for a smaller quantity counts: ${formatMinor(smaller.price_minor ?? 0, RETAIL_CURRENCY)}.${also}`;
   const pack = product && item.unit_id !== product.unit_id ? chosenPack(product, item.unit_id) : undefined;
   const single = pack && ofItem.filter((r) => r.unit_id === product?.unit_id && countsOn(r, day) && minOf(r) <= milliOf(pack.factor ?? '0')).sort((a, b) => minOf(b) - minOf(a))[0];

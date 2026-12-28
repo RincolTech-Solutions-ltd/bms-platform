@@ -1,7 +1,8 @@
 import type { Product } from '../../../api/retail';
 import type { DeliverRequest, ItemsRequest, Order, OrderRequest, OrderSource, OrderStatus } from '../../../api/retail-orders';
 import { milliOf, parseQty, qtyString, showQty } from './maths';
-import { defaultPrice, lineFigures, lineHint, newLine, type DraftLine } from './sale-state';
+import { hasNoPrice, isOverride } from './price-state';
+import { defaultPrice, lineFigures, lineHint, newLine, type DraftLine, type Pricing } from './sale-state';
 import { chosenPack } from './units-state';
 
 // The rules of the customer order screens (issue #385, ADR-052), kept apart from the markup so they are tested on their own.
@@ -97,15 +98,45 @@ export function withItemsQty(o: Pick<Order, 'lines'>, l: DraftLine, qty: string)
 }
 
 /**
+ * Whether a line is one of the order left as it is, which keeps the price agreed whatever a price list says now: the same item, unit and
+ * quantity, and no other price typed.
+ */
+export function keptLine(o: Pick<Order, 'lines'>, l: DraftLine): boolean {
+  const agreed = agreedLine(o, l);
+  return agreed !== undefined && milliOf(agreed.qty ?? '0') === parseQty(l.qty) && (!l.typed || l.price === String(agreed.unit_price_minor ?? 0));
+}
+
+/**
+ * The lines at the prices they are saved at, for a customer who may have a price list (issue #1621): the price agreed on a line left as it
+ * is, the price typed, and on any other what the server says it takes.
+ */
+export function pricedItems(o: Pick<Order, 'lines'>, lines: DraftLine[], pricing: Pricing): DraftLine[] {
+  return lines.map((l, i) => {
+    if (keptLine(o, l)) return { ...l, price: String(agreedLine(o, l)?.unit_price_minor ?? 0) };
+    const minor = pricing.resolved?.[i]?.unit_price_minor;
+    return l.typed || minor === undefined ? l : { ...l, price: String(minor) };
+  });
+}
+
+/** What stops lines whose prices the server gives, in plain words, or null; `kept`: the lines that need none. */
+export function pricingProblem(lines: DraftLine[], pricing: Pricing | undefined, kept: (l: DraftLine) => boolean = () => false): string | null {
+  if (!pricing || lines.every(kept)) return null;
+  if (pricing.checking) return 'Checking the prices.';
+  if (!pricing.resolved) return 'The prices could not be checked. Try again.';
+  return lines.some((l, i) => !kept(l) && hasNoPrice(pricing.resolved?.[i])) ? 'A price list has no price for an item marked above.' : null;
+}
+
+/**
  * The new items for the server. A line left as it is on the order (the same item, unit and quantity at the price agreed) sends the
  * price agreed, which the server keeps. A line at the quantity agreed but at another price sends the price shown, with the reason,
  * so the server does not keep the agreed one. Any other line, an item on the order whose quantity changed included, is priced again
  * exactly as on a new order: it sends a price only when the one shown differs from the sell price, and otherwise sends none, so the
- * server prices it itself and may charge the customer's price list or a quantity price break instead of the sell price shown.
+ * server prices it itself. With `pricing` (price lists on and a customer, issue #1621) the price shown is the server's own, so a price is typed when it
+ * differs from that one.
  */
-export function buildItemsRequest(o: Pick<Order, 'lines'>, lines: DraftLine[], note: string): ItemsRequest {
+export function buildItemsRequest(o: Pick<Order, 'lines'>, lines: DraftLine[], note: string, pricing?: Pricing): ItemsRequest {
   return {
-    lines: lines.map((l) => {
+    lines: lines.map((l, i) => {
       const f = lineFigures(l);
       if (!f) throw new Error('invalid line');
       const pack = chosenPack(l.product, l.unitId);
@@ -113,7 +144,7 @@ export function buildItemsRequest(o: Pick<Order, 'lines'>, lines: DraftLine[], n
       const agreedPrice = agreed?.unit_price_minor;
       const sameQty = agreed !== undefined && milliOf(agreed.qty ?? '0') === f.qtyMilli;
       const kept = sameQty && f.priceMinor === agreedPrice;
-      const typed = f.priceMinor !== defaultPrice(l.product, pack?.unit_id) || (sameQty && f.priceMinor !== agreedPrice);
+      const typed = (pricing ? isOverride(l, pricing.resolved?.[i]) : f.priceMinor !== defaultPrice(l.product, pack?.unit_id)) || (sameQty && f.priceMinor !== agreedPrice);
       return {
         product_id: l.product.id ?? '',
         qty: qtyString(f.qtyMilli),
@@ -175,7 +206,8 @@ export function orderProblem(d: OrderDraft, today: string): string | null {
   return null;
 }
 
-export function buildOrderRequest(d: OrderDraft): OrderRequest {
+/** `pricing`: price lists on and a customer from the list (issue #1621), so the prices shown are the server's own and only a typed one is sent. */
+export function buildOrderRequest(d: OrderDraft, pricing?: Pricing): OrderRequest {
   const fee = feeOf(d.fee) ?? 0;
   return {
     branch_id: d.branchId,
@@ -187,15 +219,17 @@ export function buildOrderRequest(d: OrderDraft): OrderRequest {
     ...(d.deliveryDate ? { delivery_date: d.deliveryDate } : {}),
     delivery_fee_minor: fee,
     ...(d.notes.trim() ? { notes: d.notes.trim() } : {}),
-    lines: d.lines.map((l) => {
+    lines: d.lines.map((l, i) => {
       const f = lineFigures(l);
       if (!f) throw new Error('invalid line');
       const pack = chosenPack(l.product, l.unitId);
+      const changed = pricing ? isOverride(l, pricing.resolved?.[i]) : f.priceMinor !== defaultPrice(l.product, pack?.unit_id);
       return {
         product_id: l.product.id ?? '',
         qty: qtyString(f.qtyMilli),
         ...(pack ? { unit_id: pack.unit_id } : {}),
-        ...(f.priceMinor !== defaultPrice(l.product, pack?.unit_id) ? { unit_price_minor: f.priceMinor } : {}),
+        ...(changed ? { unit_price_minor: f.priceMinor } : {}),
+        ...(changed && pricing && l.reason?.trim() ? { price_override_reason: l.reason.trim() } : {}),
       };
     }),
   };

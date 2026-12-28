@@ -17,7 +17,8 @@ roll could not be sold at all.
 
 1. **A package follows the single unit.** In every price list, a package (a pack of the item, with its known size) that has no price of its own
    that applies costs the list's price for the single unit times its size. It never costs more than its own retail price: a list is there to
-   give a better price, and a roll already sold cheaper than its metres stays so.
+   give a better price, and a roll already sold cheaper than its metres stays so. A selling price of 0 means that nobody has set one yet (ADR-126,
+   ADR-171), so it holds nothing down: such a package costs what follows from the single unit, never 0.
 2. **A price typed for the package always wins,** also when it is higher than that, or higher than retail. The owner typed it. One that counts
    only from 5 rolls, or from a later day, applies from there; until then the package follows the single unit.
 3. **A strict list sells such a package.** It refuses what it has no price for, and now it has one. An item with no price at all in the list is
@@ -30,7 +31,8 @@ roll could not be sold at all.
 6. **Minimum profit and the price above cost judge it like any other price of the list,** with the list's own minimum when it has one. A package
    held at its retail price by decision 1 is sold at a retail price, so the minimum of its category or the general one judges it.
 7. **The line says how the price is made.** Sell shows "Wholesale: 100 x UGX 4,400" under the item, because that price stands nowhere in the
-   list. The answer has `piece_price_minor` and `pieces` for it. The wholesale fields say the same under a package left empty, and End says it
+   list. The answer has `piece_price_minor` and `pieces` for it, also
+   when the package is held at its own retail price (`price_source` retail), so Sell then says that this price is the lower one and not that the list has none. The wholesale fields say the same under a package left empty, and End says it
    before a price is ended.
 8. **The sale keeps the price, the list and "from any quantity".** The quantity that chose the single unit's price is a number of metres, and
    `break_min_qty` of a line is one of packages, so it is not written there. Nothing else is stored: the size of the package is on the line
@@ -39,8 +41,11 @@ roll could not be sold at all.
    the retail price, and the sale says that the price is another one now (`price_changed`). A price that followed from an earlier price of the
    single unit reads the same. The size a package had before is kept nowhere, so a price by an old size reads as a typed one
    (`price_typed`), as a retail price by an old size does today.
-10. **The rule has one set of cases,** `fixtures/retail/package-follows-piece-1621.json`, read by the server's test and by the phone's.
-11. **Owners are told by What is new (ADR-244), not asked beforehand.** Few shops have list prices yet, and the new price is never higher than
+10. **A customer order shows the price it is saved at.** Its form and Change the items showed the retail price while the server saved the price of
+   the customer's list, for single units too. Both now ask `POST /retail/prices/resolve` for a customer from the list, as New quotation does
+   (`order-prices.ts`). A line of an order left as it is keeps the price agreed.
+11. **The rule has one set of cases,** `fixtures/retail/package-follows-piece-1621.json`, read by the server's test and by the phone's.
+12. **Owners are told by What is new (ADR-244), not asked beforehand.** Few shops have list prices yet, and the new price is never higher than
    the one they had.
 
 *A price written for every package when the single unit's is saved was the other way.* It needs no rule at the sale, but nobody could tell it
@@ -52,7 +57,7 @@ offline, and its sale is recorded as charged and marked `price_typed`.
 
 ## Consequences
 
-**Better:** a wholesale buyer never pays more for the roll than for its metres; one typed price is enough for an item with several packages; a
+**Better:** a wholesale buyer pays more for the roll than for its metres only where the owner typed such a price; one typed price is enough for an item with several packages; a
 changed size or price needs no second step; a strict list sells the package of what it prices.
 
 **Worse:** the price of a package may come from a row for another unit, so reading the list alone does not show it: each screen that shows such a

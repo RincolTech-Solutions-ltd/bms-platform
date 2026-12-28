@@ -67,10 +67,12 @@ export function sourceNote(resolved: ResolvedLine | undefined, listName: string 
 /**
  * Issue #1502: said on the item while a list is in use and has no price for this unit, so the normal price is the one taken. Null when
  * the list priced it, when no list is in use, and for a strict list, whose refusal says it (hasNoPrice). With a price the seller
- * changed (`changed`) the normal price is not the one taken, so only the first half is said.
+ * changed (`changed`) the normal price is not the one taken, so only the first half is said. A package held at its own retail price, because
+ * that is lower than what the list's price of its single unit makes, says so instead (issue #1621).
  */
 export function normalPriceNote(resolved: ResolvedLine | undefined, listName: string | undefined, unit: string, changed = false): string | null {
   if (!resolved || !listName || resolved.price_source !== 'retail' || hasNoPrice(resolved)) return null;
+  if (resolved.piece_price_minor !== undefined) return changed ? null : `The retail price of ${unit ? `the ${unit.toLowerCase()}` : 'this item'} is lower than ${listName}, so it is used.`;
   return `${listName} has no price for ${unit ? `the ${unit.toLowerCase()}` : 'this item'}.${changed ? '' : ' The normal price is used.'}`;
 }
 
@@ -79,7 +81,7 @@ export function normalPriceNote(resolved: ResolvedLine | undefined, listName: st
  * UGX 4,400". Null for any other price, and for one the seller changed.
  */
 export function followedNote(resolved: ResolvedLine | undefined, listName: string | undefined, changed = false): string | null {
-  if (changed || resolved?.piece_price_minor === undefined) return null;
+  if (changed || resolved?.price_source !== 'list' || resolved.piece_price_minor === undefined) return null;
   return `${listName ?? 'Price list'}: ${timesWords(resolved.pieces, resolved.piece_price_minor)}`;
 }
 

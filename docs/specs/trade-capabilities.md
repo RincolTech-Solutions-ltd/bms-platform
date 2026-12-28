@@ -217,6 +217,7 @@ The server resolves each line; the client may suggest a list but never a price i
    in tiers, and quantities of the same product on two lines are not added together (deferred, 11).
 3. **Fallback.** No item for a pack: the item for the base unit, looked up at the base quantity of the
    line, times the size of the pack, rounded half up once and never above the retail price of the pack
+   when it has one (0 is not set yet)
    (issue #1621, ADR-246), on a strict list too. No item for either: the line takes the product's retail price converted to the sale unit
    (section 4.3), unless the list is marked `strict`, in which case the line is refused with 422
    `no_price_in_list`. Default is not strict, so a half-filled list never stops a sale.

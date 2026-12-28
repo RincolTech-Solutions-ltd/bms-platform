@@ -76,6 +76,25 @@ describe('what is said before a price is ended', () => {
     // Ending the single unit's price takes the package's with it, unless that has one of its own.
     expect(of(metre, [])).toBe(`From <${day(1)}> it sells at its retail price. A package with no price of its own follows it.`);
     expect(of(metre, [roll])).toBe(`From <${day(1)}> it sells at its retail price.`);
+    // Nobody has set a selling price yet (0): the roll is not held at 0.
+    for (const strict of [false, true]) expect(of(roll, [metre], strict, { ...cable, sell_minor: 0 })).toBe(`From <${day(1)}> it sells at UGX 440,000 (100 x UGX 4,400).`);
+  });
+
+  it('speaks of a package only when the end changes what that package sells at (issue #1621)', () => {
+    const pack = (unit: string, factor: string, over = {}) => ({ unit_id: unit, unit, factor, active: true, purpose: 'both', ...over }) as NonNullable<Product['packs']>[number];
+    const cable = (...packs: NonNullable<Product['packs']>): Product => ({ id: 'p', unit_id: 'u', unit: 'metre', sell_minor: 6_000, packs });
+    const metre = row('m', 4_400);
+    const hundred = row('h', 4_000, { min_qty: '100.000' });
+    const of = (item: PriceListItem, rows: PriceListItem[], product: Product) => afterEnding(item, [...rows, item], false, today, said, product);
+    const follows = ' A package with no price of its own follows it.';
+    // The roll goes by the price from 100 before and after; the box goes by the one ended.
+    expect(of(metre, [hundred], cable(pack('roll', '100.000')))).toBe(`From <${day(1)}> fewer than 100 sell at the retail price.`);
+    expect(of(metre, [hundred], cable(pack('box', '12.000')))).toBe(`From <${day(1)}> fewer than 100 sell at the retail price.${follows}`);
+    expect(of(metre, [hundred], cable(pack('roll', '100.000'), pack('box', '12.000')))).toBe(`From <${day(1)}> fewer than 100 sell at the retail price. The box with no price of its own follows it.`);
+    expect(of(hundred, [metre], cable(pack('roll', '100.000')))).toBe(`From <${day(1)}> the price for a smaller quantity counts: UGX 4,400.${follows}`);
+    expect(of(hundred, [metre], cable(pack('box', '12.000')))).toBe(`From <${day(1)}> the price for a smaller quantity counts: UGX 4,400.`);
+    // Held at its own lower retail price before and after.
+    expect(of(metre, [], cable(pack('roll', '100.000', { sell_minor: 300_000 })))).toBe(`From <${day(1)}> it sells at its retail price.`);
   });
 });
 

@@ -90,8 +90,9 @@ class SalesPricing {
 
     /**
      * The price of one line: where it came from and, for a price of a list, the list and the break that applied.
-     * {@code pieceMinor} is the piece's price in the list that a pack's price was worked out from (issue #1621), null for any
-     * other; its break is a number of pieces, not of packs, so the line then keeps the break "from any quantity".
+     * {@code pieceMinor} is the piece's price in the list that a pack goes by (issue #1621), also when the pack is held at its
+     * lower retail price (source retail), null for any other. Its break is a number of pieces, not of packs, so the line then
+     * keeps the break "from any quantity".
      */
     record Decision(
             String source, UUID listId, BigDecimal breakMinQty, long priceMinor, boolean refused, Long pieceMinor) {}
@@ -225,7 +226,8 @@ class SalesPricing {
     /**
      * The price per sale unit: the list item when there is one; for a pack without, the one worked out from the piece's item
      * (issue #1621, ADR-246), looked up at the pieces of this line; else the retail price of that unit, or a refusal when the
-     * list is strict and prices neither. A pack that costs less at its own retail price takes that one, from a strict list too.
+     * list is strict and prices neither. A pack that costs less at its own retail price takes that one, from a strict list too;
+     * a retail price of 0 means that nobody has set one yet, so it holds nothing down.
      */
     Decision decide(Chosen list, Sold sold, LocalDate on) {
         if (list == null) {
@@ -243,8 +245,8 @@ class SalesPricing {
         }
         long each = piece.get().priceMinor();
         long workedOut = Quantities.packPrice(each, sold.pack().factor());
-        return workedOut > sold.retailMinor()
-                ? retail(sold, false)
+        return sold.retailMinor() > 0 && workedOut > sold.retailMinor()
+                ? new Decision("retail", null, null, sold.retailMinor(), false, each)
                 : new Decision("list", list.id(), BigDecimal.ZERO, workedOut, false, each);
     }
 

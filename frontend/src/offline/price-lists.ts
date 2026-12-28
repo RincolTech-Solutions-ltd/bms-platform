@@ -172,7 +172,8 @@ export function resolvedHere(list: SavedPriceList, item: Pick<Product, 'id' | 'u
   const price = hit?.price_minor ?? followed ?? normalMinor;
   const from = hit ? { price_list_id: list.id, break_min_qty: hit.min_qty }
     : followed !== null ? { price_list_id: list.id, break_min_qty: '0.000', piece_price_minor: piece?.price_minor, pieces: pack?.factor }
-      : list.strict && !piece ? { problem: 'no_price_in_list' } : {};
+      // Held at its own lower retail price: the price of the single unit still says that the list has one (issue #1621).
+      : piece ? { piece_price_minor: piece.price_minor, pieces: pack?.factor } : list.strict ? { problem: 'no_price_in_list' } : {};
   return {
     product_id: item.id ?? '', ...(unitId ? { unit_id: unitId } : {}), qty: qtyString(qtyMilli), unit_price_minor: price, line_total_minor: lineTotalMinor(price, qtyMilli),
     price_source: hit || followed !== null ? 'list' : 'retail', ...from,

@@ -116,7 +116,14 @@ describe('what a unit left empty sells at', () => {
       expect(w.under('roll')).toBe('Left empty, one roll sells at its own retail price, UGX 400,000, which is lower.');
       expect(w.row).toBe('roll at the retail price');
     }
-    for (const retailMinor of [440_000, null]) expect(words([piece, { ...roll, retailMinor }], { '': '4400' }).under('roll')).toBe('Left empty, one roll sells at UGX 440,000 (100 x UGX 4,400).');
+    // 0 is what is stored while nobody has set a selling price; null is a form with nothing typed yet.
+    for (const retailMinor of [440_000, 0, null]) {
+      for (const of of [list, { name: 'Trade', strict: true as const }]) {
+        const w = words([piece, { ...roll, retailMinor }], { '': '4400' }, {}, of);
+        expect(w.under('roll')).toBe('Left empty, one roll sells at UGX 440,000 (100 x UGX 4,400).');
+        expect(w.row).toBe('roll at UGX 440,000');
+      }
+    }
     // Its size is not typed yet: nothing can be worked out.
     expect(words([piece, { ...roll, holds: null }], { '': '4400' }).under('roll')).toBe('Left empty, one roll sells at its retail price.');
   });

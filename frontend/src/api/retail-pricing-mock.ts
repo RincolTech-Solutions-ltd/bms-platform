@@ -300,10 +300,11 @@ export function createPricingMock(env: PricingEnv): PricingMock {
           const pack = unit ? env.pack(l.product_id, unit) : undefined;
           const price = hit?.price ?? retailOf(p, pack);
           // A package whose single unit has a price is never refused: its own retail price was the lower one (issue #1621).
-          const refused = !hit && list?.strict === true && !pieceRow(list, l.product_id, unit, l.qty, date);
+          const held = !hit && list && pack ? pieceRow(list, l.product_id, unit, l.qty, date) : undefined;
+          const refused = !hit && list?.strict === true && !held;
           return {
             product_id: l.product_id, ...(unit ? { unit_id: unit } : {}), qty: three(l.qty), unit_price_minor: price, line_total_minor: lineTotal(price, milli(l.qty)),
-            price_source: hit ? 'list' : 'retail', ...(hit ? { price_list_id: hit.list.id, break_min_qty: hit.minQty } : {}), ...(hit?.piece ? { piece_price_minor: hit.piece.minor, pieces: hit.piece.holds } : {}), ...(refused ? { problem: 'no_price_in_list' } : {}),
+            price_source: hit ? 'list' : 'retail', ...(hit ? { price_list_id: hit.list.id, break_min_qty: hit.minQty } : {}), ...(hit?.piece ? { piece_price_minor: hit.piece.minor, pieces: hit.piece.holds } : held && pack ? { piece_price_minor: held.price_minor, pieces: three(pack.factor) } : {}), ...(refused ? { problem: 'no_price_in_list' } : {}),
           };
         });
         return { ...(list ? { price_list_id: list.id, price_list: list.name, origin } : {}), lines };

@@ -90,10 +90,11 @@ export function packPriceMinor(baseMinor: number, factor: string | undefined): n
 /**
  * Issue #1621 (ADR-246): what one pack with no price of its own in a list costs there, from the list's price of the piece: that price times
  * the size, by the server's rule (SalesPricing.decide). Null when the pack costs less at its own retail price, which is then the one taken.
+ * A retail price of 0 means that nobody has set one yet, so it holds nothing down.
  */
 export function packPriceFromPiece(pieceMinor: number, factor: string | undefined, packRetailMinor: number): number | null {
   const minor = packPriceMinor(pieceMinor, factor);
-  return minor > packRetailMinor ? null : minor;
+  return packRetailMinor > 0 && minor > packRetailMinor ? null : minor;
 }
 
 /** "100 x UGX 4,400": how a price that follows from the single unit is worked out. */

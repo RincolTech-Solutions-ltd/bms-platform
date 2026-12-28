@@ -11,7 +11,7 @@ vi.setConfig({ testTimeout: 30000 });
 
 type Unit = 'piece' | 'roll';
 interface Check { in: Unit; qty: string; price?: number; source: 'list' | 'retail' | 'refused'; each?: number }
-interface Case { name: string; size?: string; roll_retail?: number; strict?: boolean; resize?: string; prices: { in: Unit; price: number; min?: string; day?: number }[]; checks: Check[] }
+interface Case { name: string; size?: string; roll_retail?: number; piece_retail?: number; strict?: boolean; resize?: string; prices: { in: Unit; price: number; min?: string; day?: number }[]; checks: Check[] }
 const { cases } = JSON.parse(readFileSync('../fixtures/retail/package-follows-piece-1621.json', 'utf8')) as { cases: Case[] };
 
 const today = businessToday();
@@ -30,7 +30,7 @@ beforeAll(async () => {
 });
 
 async function shop(c: Case, n: number): Promise<{ item: Product; list: SavedPriceList }> {
-  const made = await api.createProduct({ description: `Test cable ${n}`, category_id: category, unit_id: units.piece, cost_minor: 1, sell_minor: PIECE });
+  const made = await api.createProduct({ description: `Test cable ${n}`, category_id: category, unit_id: units.piece, cost_minor: 1, sell_minor: c.piece_retail ?? PIECE });
   const id = made.id ?? '';
   const pack = await api.addPack(id, { unit_id: units.roll, factor: c.size ?? '100', ...(c.roll_retail === undefined ? {} : { sell_minor: c.roll_retail }) });
   const list = await api.createPriceList({ name: `Test list ${n}`, strict: c.strict === true });
@@ -49,11 +49,12 @@ describe('a package with no price of its own in the list', () => {
     const answer = await api.resolvePrices({ price_list_id: list.id, lines: c.checks.map((k) => ({ product_id: item.id ?? '', qty: k.qty, ...(k.in === 'roll' ? { unit_id: units.roll } : {}) })) });
     c.checks.forEach((k, i) => {
       const { in: unit, qty, ...expected } = k;
-      const normal = unit === 'piece' ? PIECE : c.roll_retail ?? Math.round(PIECE * Number(pack?.factor));
+      const own = c.piece_retail ?? PIECE;
+      const normal = unit === 'piece' ? own : c.roll_retail ?? Math.round(own * Number(pack?.factor));
       const here = resolvedHere(list, item, unit === 'roll' ? units.roll : undefined, Number(qty) * 1000, normal, today);
       expect([said(here), said(answer.lines?.[i])], `${qty} ${unit}`).toEqual([expected, expected]);
       // How a price that follows is made is said with it, and its quantity is one of pieces, so no quantity of packages is named.
-      if (k.each !== undefined) expect([here, answer.lines?.[i]].map((l) => [Number(l?.pieces), l?.break_min_qty])).toEqual([[Number(pack?.factor), '0.000'], [Number(pack?.factor), '0.000']]);
+      if (k.each !== undefined && k.source === 'list') expect([here, answer.lines?.[i]].map((l) => [Number(l?.pieces), l?.break_min_qty])).toEqual([[Number(pack?.factor), '0.000'], [Number(pack?.factor), '0.000']]);
     });
   });
 });

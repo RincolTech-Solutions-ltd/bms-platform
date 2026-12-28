@@ -84,6 +84,11 @@ class RetailPackageFollowsPieceIT extends IntegrationTest {
 
     /** An item sold by the piece at 6,000 and by the roll, with stock. */
     UUID cable(String name, long cost, String size, Long rollRetail) {
+        return cable(name, cost, size, rollRetail, PIECE);
+    }
+
+    /** {@code retail}: the selling price of the piece; 0 while nobody has set one. */
+    UUID cable(String name, long cost, String size, Long rollRetail, long retail) {
         UUID id = RetailTestSupport.id(api.post(
                 "/products",
                 body(
@@ -96,7 +101,7 @@ class RetailPackageFollowsPieceIT extends IntegrationTest {
                         "cost_minor",
                         cost,
                         "sell_minor",
-                        PIECE),
+                        retail),
                 ADMIN));
         created(api.post(
                 "/products/" + id + "/units",
@@ -221,7 +226,8 @@ class RetailPackageFollowsPieceIT extends IntegrationTest {
                     "Test cable " + n,
                     1,
                     c.has("size") ? c.get("size").asString() : "100",
-                    c.has("roll_retail") ? c.get("roll_retail").asLong() : null);
+                    c.has("roll_retail") ? c.get("roll_retail").asLong() : null,
+                    c.has("piece_retail") ? c.get("piece_retail").asLong() : PIECE);
             UUID list =
                     list("Test list " + n++, c.has("strict") && c.get("strict").asBoolean());
             for (JsonNode p : c.get("prices")) {
@@ -264,7 +270,7 @@ class RetailPackageFollowsPieceIT extends IntegrationTest {
                         .as(as)
                         .isEqualTo(k.get("price").asLong());
                 assertThat(text(got, "piece_price_minor")).as(as).isEqualTo(text(k, "each"));
-                if (k.has("each")) {
+                if (k.has("each") && k.get("source").asString().equals("list")) {
                     // The piece's quantity is one of pieces, so the line names none.
                     assertThat(text(got, "break_min_qty")).as(as).isEqualTo("0.000");
                 }
@@ -345,6 +351,22 @@ class RetailPackageFollowsPieceIT extends IntegrationTest {
         ResponseEntity<JsonNode> refused = sell(strict, none, "1", SELLER);
         assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(refused.getBody().get("code").asString()).isEqualTo("no_price_in_list");
+    }
+
+    /** An item nobody has priced yet (selling price 0) is never sold at 0 because its single unit has a price in the list. */
+    @Test
+    void aPackageNotPricedYetIsSoldAtThePriceThatFollows() {
+        UUID product = cable("Test cable not priced yet", 1_000, "100", null, 0);
+        for (boolean strict : new boolean[] {false, true}) {
+            UUID list = list("Test list " + strict, strict);
+            price(list, product, piece, 4_400);
+            assertThat(created(sell(list, product, "1", SELLER))
+                            .get("total_minor")
+                            .asLong())
+                    .isEqualTo(440_000);
+            assertThat(clashes(soldOffline(list, product, 440_000, SELLER), 440_000))
+                    .isEmpty();
+        }
     }
 
     /** The list's own minimum profit judges the worked-out price; one capped at the retail price goes by the item's. */
