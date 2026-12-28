@@ -135,13 +135,11 @@ class ExpenseService {
             /* Issue #819: the receipt photo the expense names, null when none or when its file is gone. */
             UUID receipt,
             /* Issue #1134: where the money came from, its balance checked under its lock. */
-            CashPostings.PaidFrom paidFrom,
-            /* The reading of the clock its day was judged by (issue #1637). */
-            Instant now) {
+            CashPostings.PaidFrom paidFrom) {
 
         /** The same expense with another explanation (issue #838: the edit's link is added after the check). */
         Checked withExplanation(String words) {
-            return new Checked(branch, date, backdate, category, item, party, words, receipt, paidFrom, now);
+            return new Checked(branch, date, backdate, category, item, party, words, receipt, paidFrom);
         }
     }
 
@@ -180,7 +178,7 @@ class ExpenseService {
      */
     private ExpenseOutcome recordOrAsk(ExpenseRequest r) {
         UUID branch = branchContext.resolve(CashbookSupport.EXPENSE_RECORD, r.branchId());
-        Checked c = check(branch, r, false, support.now());
+        Checked c = check(branch, r, false);
         Approvals.Rule rule = approvals.rule(ExpenseAction.TYPE);
         if (rule.asks(r.amountMinor())) {
             ExpenseRequest fixed = new ExpenseRequest(
@@ -225,32 +223,30 @@ class ExpenseService {
     void recordApproved(UUID id, Map<String, Object> payload, UUID makerId) {
         ExpenseRequest r = mapper.convertValue(payload, ExpenseRequest.class);
         // A refusal here makes the request stale with its reason: the approvals module's one stale policy (ADR-091).
-        write(id, check(r.branchId(), r, true, support.now()), r, makerId);
+        write(id, check(r.branchId(), r, true), r, makerId);
     }
 
     /**
      * ADR-120: the maker's date is gated when they ask; on approval the date fixed then is kept (it may be before the day
      * of the approval) and its reason, if any, is audited with the expense.
      */
-    private Checked check(UUID branch, ExpenseRequest r, boolean approved, Instant now) {
-        return check(branch, r, approved, null, null, now);
+    private Checked check(UUID branch, ExpenseRequest r, boolean approved) {
+        return check(branch, r, approved, null, null);
     }
 
     /**
      * As above for an edit, which may keep the receipt of the expense it replaces ({@code replacing}) and the source it was
      * paid from ({@code kept}, issue #1134).
      */
-    private Checked check(
-            UUID branch, ExpenseRequest r, boolean approved, UUID replacing, CashPostings.PaidFrom kept, Instant now) {
-        LocalDate today = support.dayOf(now);
+    private Checked check(UUID branch, ExpenseRequest r, boolean approved, UUID replacing, CashPostings.PaidFrom kept) {
         LocalDate date;
         EntryDates.Backdate backdate;
         if (approved) {
-            date = CashbookSupport.businessDate(r.businessDate(), "business_date", today);
+            date = support.businessDate(r.businessDate(), "business_date");
             // Kept offline: a till closed since it was asked is the owner's, judged with the approver's permissions
             // (the lead's decision on the third review of #839).
-            support.requireOpen(r.offline(), date, today, List.of(branch));
-            backdate = support.entryDates().approved(date, today, r.dateReason());
+            support.requireOpen(r.offline(), date, support.today(), List.of(branch));
+            backdate = support.entryDates().approved(date, r.dateReason());
         } else {
             CashbookSupport.Dated dated = support.recentEntryDate(
                     r.businessDate(),
@@ -258,9 +254,8 @@ class ExpenseService {
                     r.dateReason(),
                     branch,
                     r.offline(),
-                    now,
                     () -> repo.firstLiveDay(branch),
-                    () -> repo.lockBranchDay(branch, r.businessDate() == null ? today : r.businessDate()));
+                    () -> repo.lockBranchDay(branch, r.businessDate() == null ? support.today() : r.businessDate()));
             date = dated.date();
             backdate = dated.backdate();
         }
@@ -290,8 +285,8 @@ class ExpenseService {
                             List.of(new FieldProblem("party_id", "unknown_party", "No such active beneficiary."))));
         }
         UUID receipt = checkReceipt(r.receiptDocumentId(), approved, replacing);
-        CashPostings.PaidFrom from = paidFrom(r, branch, date, today, approved, kept);
-        return new Checked(branch, date, backdate, category, item, party, explanation, receipt, from, now);
+        CashPostings.PaidFrom from = paidFrom(r, branch, date, approved, kept);
+        return new Checked(branch, date, backdate, category, item, party, explanation, receipt, from);
     }
 
     /**
@@ -306,12 +301,7 @@ class ExpenseService {
      * not choose it cannot change it (the lead's decision on the review of #1135).
      */
     private CashPostings.PaidFrom paidFrom(
-            ExpenseRequest r,
-            UUID branch,
-            LocalDate date,
-            LocalDate today,
-            boolean approved,
-            CashPostings.PaidFrom kept) {
+            ExpenseRequest r, UUID branch, LocalDate date, boolean approved, CashPostings.PaidFrom kept) {
         CashPostings.PaidFrom from = CashPostings.PaidFrom.of(r.paidFrom());
         if (from == null) {
             throw ApiException.validation(
@@ -339,6 +329,7 @@ class ExpenseService {
                             : "Only the owner can pay an expense from the bank. Choose Shop cash.");
         }
         repo.lockSource(from.value(), savings ? branch : null);
+        LocalDate today = support.today();
         long balance = savings
                 ? Math.min(figures.savingsBalance(branch, date), figures.savingsBalance(branch, today))
                 : Math.min(figures.bankBalance(branch, date), figures.bankBalance(branch, today));
@@ -445,8 +436,6 @@ class ExpenseService {
                 support.currency(),
                 explanation,
                 c.receipt(),
-                // Read under the day's lock, not the request's reading (issue #1637): it says in which order savings
-                // and expenses of one day were saved (ADR-080 decision 3).
                 support.now(),
                 by,
                 entry,
@@ -460,7 +449,7 @@ class ExpenseService {
         audit.record(AuditLog.Entry.created("retail.expense.created", "retail.expense", id, branch, after));
         support.entryDates().audit(c.backdate(), "retail.expense", id, branch);
         // Dated by the phone (issue #812), audited once the expense exists, on approval for one that waited.
-        support.entryDates().auditOffline(r.offline(), date, support.dayOf(c.now()), "retail.expense", id, branch);
+        support.entryDates().auditOffline(r.offline(), date, "retail.expense", id, branch);
         return view(repo.expense(id, false).orElseThrow());
     }
 
@@ -543,12 +532,7 @@ class ExpenseService {
     @Transactional
     Outcome<Expense> voidExpense(String key, UUID id, VoidRequest r) {
         return idempotency.once(
-                key,
-                "POST",
-                PATH + "/" + id + "/void",
-                r,
-                Expense.class,
-                () -> voidNow(id, support.reason(r)).expense());
+                key, "POST", PATH + "/" + id + "/void", r, Expense.class, () -> voidNow(id, support.reason(r)));
     }
 
     /** The reason an edited expense is voided with (issue #830). */
@@ -563,8 +547,7 @@ class ExpenseService {
     @Transactional
     Outcome<Expense> replace(String key, UUID id, ExpenseRequest r) {
         return idempotency.once(key, "POST", PATH + "/" + id + "/replace", r, Expense.class, () -> {
-            Voided voided = voidNow(id, EDIT_REASON);
-            Expense old = voided.expense();
+            Expense old = voidNow(id, EDIT_REASON);
             ExpenseRequest edited = new ExpenseRequest(
                     old.branchId(),
                     r.businessDate(),
@@ -583,7 +566,7 @@ class ExpenseService {
                     r.paidFrom() != null ? r.paidFrom() : old.paidFrom());
             UUID branch = branchContext.resolve(CashbookSupport.EXPENSE_RECORD, old.branchId());
             // ADR-120: the edited expense is a new entry; an earlier day is the owner's, with a reason, audited.
-            Checked typed = check(branch, edited, false, id, CashPostings.PaidFrom.of(old.paidFrom()), voided.at());
+            Checked typed = check(branch, edited, false, id, CashPostings.PaidFrom.of(old.paidFrom()));
             Checked c = typed.withExplanation(linked(typed.explanation(), old.itemName(), old.businessDate()));
             if (approvals.rule(ExpenseAction.TYPE).asks(edited.amountMinor())) {
                 throw ApiException.rule(
@@ -622,10 +605,7 @@ class ExpenseService {
         return kept.isEmpty() ? link : kept + " " + link;
     }
 
-    /** An expense voided, and the moment, read under the day's lock; an edit judges its day by it too (issue #1637). */
-    private record Voided(Expense expense, Instant at) {}
-
-    private Voided voidNow(UUID id, String reason) {
+    private Expense voidNow(UUID id, String reason) {
         Principal principal = CurrentPrincipal.require();
         ExpenseRow row = repo.expense(id, true)
                 .filter(x -> principal.may(CashbookSupport.VOID, x.branchId()))
@@ -655,7 +635,7 @@ class ExpenseService {
                 row.branchId(),
                 Map.of("business_date", row.businessDate().toString()),
                 CashbookSupport.voidAudit(reason, reversedOn)));
-        return new Voided(viewWithPhoto(repo.expense(id, false).orElseThrow()), at);
+        return viewWithPhoto(repo.expense(id, false).orElseThrow());
     }
 
     /** One expense as the list shows it, with a photo added later (review of #846), so no answer reads differently. */

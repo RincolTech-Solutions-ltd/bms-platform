@@ -42,7 +42,6 @@ import com.rincoltech.bms.retail.stock.internal.TransferRepository.Header;
 import com.rincoltech.bms.retail.stock.internal.TransferRepository.NewLine;
 import com.rincoltech.bms.retail.stock.internal.TransferRepository.StoredLine;
 import java.math.BigDecimal;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -179,14 +178,12 @@ class TransferService implements ModuleSettingsChangeGuard {
         boolean dispatchOnly = capabilities.enabledHeld(RetailCapabilities.TRANSFER_RECEIPT);
         // A branch that keeps no goods may still be the source, so stock stranded there can leave (ADR-041).
         UUID from = branchContext.resolve(PERMISSION, r.fromBranchId(), "from_branch_id");
-        // One reading of the clock for every rule of this request (issue #1637).
-        Instant now = clock.now();
-        LocalDate today = LocalDate.ofInstant(now, tenant.profile().timezone());
+        LocalDate today = clock.today(tenant.profile().timezone());
         // An entry kept on the phone offline is dated the day it was made (ADR-067 decision 13).
         LocalDate requested = OfflineEntry.day(
                 r.offline(),
                 r.transferDate(),
-                now,
+                clock.now(),
                 tenant.profile().timezone(),
                 // An old entry is the owner's where ADR-120 asks it: the source, and the destination when the move
                 // completes now (a dispatch is received later, on its own day).
@@ -267,11 +264,7 @@ class TransferService implements ModuleSettingsChangeGuard {
         EntryDates.Backdate backdate = r.offline() != null
                 ? null
                 : entryDates.check(
-                        on,
-                        today,
-                        "transfer_date",
-                        r.dateReason(),
-                        dispatchOnly ? List.of(from) : List.of(from, to.id()));
+                        on, "transfer_date", r.dateReason(), dispatchOnly ? List.of(from) : List.of(from, to.id()));
         Map<UUID, java.math.BigDecimal> quantities = new java.util.LinkedHashMap<>();
         lines.forEach(l -> quantities.put(l.productId(), l.qty()));
         guards.orderedStream().forEach(g -> g.check(from, quantities));
@@ -356,7 +349,7 @@ class TransferService implements ModuleSettingsChangeGuard {
         }
         audit.record(AuditLog.Entry.created("retail.transfer.created", TRANSFER, id, from, after));
         entryDates.audit(backdate, TRANSFER, id, from);
-        entryDates.auditOffline(r.offline(), on, today, TRANSFER, id, from);
+        entryDates.auditOffline(r.offline(), on, TRANSFER, id, from);
         if (dispatchOnly) {
             // The people who can receive at the destination hear on their devices (ADR-050): stock is on its way to
             // them.

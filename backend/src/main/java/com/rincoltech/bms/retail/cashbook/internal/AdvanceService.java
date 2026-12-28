@@ -133,9 +133,8 @@ class AdvanceService {
         UUID branch = branchContext.resolve(CashbookSupport.ADVANCE_CREATE, r.branchId());
         // Kept on the phone offline (issue #1055, ADR-152): dated the day it was made, as every cash book entry kept
         // offline.
-        Instant now = support.now();
         CashbookSupport.Dated dated =
-                support.entryDate(r.businessDate(), "business_date", r.dateReason(), branch, r.offline(), now);
+                support.entryDate(r.businessDate(), "business_date", r.dateReason(), branch, r.offline());
         LocalDate date = dated.date();
         PartyRow party = repo.party(r.partyId())
                 .filter(PartyRow::active)
@@ -172,7 +171,7 @@ class AdvanceService {
                 principal,
                 support.currency(),
                 CashbookSupport.blankToNull(r.purpose()),
-                now,
+                support.now(),
                 by,
                 entry);
         audit.record(AuditLog.Entry.created(
@@ -181,7 +180,7 @@ class AdvanceService {
                 id,
                 branch,
                 Map.of("advance_no", no, "business_date", date.toString(), "principal_minor", principal)));
-        support.auditBackdate(dated, "retail.advance", id, branch, now);
+        support.auditBackdate(dated, "retail.advance", id, branch);
         return view(repo.advance(id, false).orElseThrow(), null);
     }
 
@@ -369,9 +368,7 @@ class AdvanceService {
         if (advance.voided().voided()) {
             throw CashbookSupport.alreadyVoided();
         }
-        Instant now = support.now();
-        CashbookSupport.Dated dated =
-                support.entryDate(r.paidOn(), "paid_on", r.dateReason(), branch, r.offline(), now);
+        CashbookSupport.Dated dated = support.entryDate(r.paidOn(), "paid_on", r.dateReason(), branch, r.offline());
         LocalDate paidOn = dated.date();
         if (paidOn.isBefore(advance.businessDate())) {
             throw ApiException.validation(
@@ -403,7 +400,7 @@ class AdvanceService {
                         "method", r.method(),
                         "paid_on", paidOn.toString(),
                         "amount_minor", amount)));
-        support.auditBackdate(dated, "retail.advance_repayment", id, branch, now);
+        support.auditBackdate(dated, "retail.advance_repayment", id, branch);
         return view(repo.repayment(id, false).orElseThrow(), balance - amount);
     }
 

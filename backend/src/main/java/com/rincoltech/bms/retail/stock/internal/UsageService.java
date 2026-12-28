@@ -27,7 +27,6 @@ import com.rincoltech.bms.retail.stock.internal.UsageApi.UsageLineRequest;
 import com.rincoltech.bms.retail.stock.internal.UsageApi.UsageReport;
 import com.rincoltech.bms.retail.stock.internal.UsageApi.UsageRequest;
 import java.sql.Date;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -129,12 +128,10 @@ class UsageService {
     private UsageReport record(UsageRequest r) {
         // Usage and damage only take stock out, so a branch that keeps no goods may still report them (ADR-041).
         UUID branch = branches.resolve("retail.usage.report", r.branchId());
-        // One reading of the clock for every rule of this request (issue #1637).
-        Instant now = clock.now();
-        LocalDate today = LocalDate.ofInstant(now, tenant.profile().timezone());
+        LocalDate today = clock.today(tenant.profile().timezone());
         // An entry kept on the phone offline is dated the day it was made (ADR-067 decision 13).
         LocalDate requested = OfflineEntry.day(
-                r.offline(), r.occurredOn(), now, tenant.profile().timezone(), List.of(branch));
+                r.offline(), r.occurredOn(), clock.now(), tenant.profile().timezone(), List.of(branch));
         LocalDate on = requested == null ? today : requested;
         List<FieldProblem> problems = new ArrayList<>();
         if (on.isAfter(today)) {
@@ -184,7 +181,7 @@ class UsageService {
         // turned reasons on is never refused for want of one; one made after is checked as any is.
         ChangeReasons.Fixed fixed = r.kind().equals("used") ? ChangeReasons.Fixed.USED : ChangeReasons.Fixed.DAMAGED;
         boolean madeUnasked =
-                r.offline() != null && !reasons.requiredAt(r.offline().madeAt(now));
+                r.offline() != null && !reasons.requiredAt(r.offline().madeAt(clock.now()));
         String reason = madeUnasked ? reasons.kept(r.reason(), fixed) : reasons.need(r.reason(), 1, fixed, "reason");
         List<Movement> movements = new ArrayList<>();
         List<UUID> lineIds = new ArrayList<>();
@@ -246,8 +243,8 @@ class UsageService {
         after.put("reason", reason);
         after.put("lines", lines.size());
         audit.record(AuditLog.Entry.created("retail.usage.reported", USAGE, id, branch, after));
-        entryDates.auditOffline(r.offline(), on, today, USAGE, id, branch);
-        UsageReport report = new UsageReport(id, branch, r.kind(), reason, on, currency, total, lines, now, by);
+        entryDates.auditOffline(r.offline(), on, USAGE, id, branch);
+        UsageReport report = new UsageReport(id, branch, r.kind(), reason, on, currency, total, lines, clock.now(), by);
         return StockService.mayReadCost(branch) ? report : withoutCost(report);
     }
 
