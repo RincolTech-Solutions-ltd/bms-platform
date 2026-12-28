@@ -1,0 +1,7 @@
+{
+  "text": "An order for a customer with a price list shows the price it is saved at.",
+  "to": "/staff/retail/orders",
+  "module": "retail",
+  "capability": "price_lists",
+  "needs": ["retail.order.manage"]
+}
