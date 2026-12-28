@@ -19,6 +19,7 @@ import com.rincoltech.bms.core.imports.ImportUploads.Upload;
 import com.rincoltech.bms.core.imports.ImportValidation;
 import com.rincoltech.bms.core.imports.ImportValidation.Issue;
 import com.rincoltech.bms.kernel.TenantContext;
+import com.rincoltech.bms.testsupport.AwayFromMidnight;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -119,6 +120,10 @@ class RetailImportPropertiesIT extends IntegrationTest {
 
     @BeforeProperty
     void inject() throws Exception {
+        // The states compared carry the day of the import, and the wait of IntegrationTest is a Jupiter extension,
+        // which
+        // jqwik does not run (issue #1638).
+        AwayFromMidnight.pause("a property of the import");
         new TestContextManager(getClass()).prepareTestInstance(this);
         started = Instant.now();
     }

@@ -451,8 +451,8 @@ const SHOTS = {
       await fresh.close();
       await go(page, REAL, '/staff/users');
       const card = page.locator('li').filter({ hasText: 'Test Cashier 02' }).first();
-      await shoot(page, 'invitation-link-used-or-replaced-2.webp', card.getByRole('button', { name: 'Send a new link' }));
-      await card.getByRole('button', { name: 'Send a new link' }).click();
+      await shoot(page, 'invitation-link-used-or-replaced-2.webp', card.getByRole('button', { name: 'Get a new link' }));
+      await card.getByRole('button', { name: 'Get a new link' }).click();
       await page.waitForTimeout(1500);
       await shoot(page, 'invitation-link-used-or-replaced-3.webp', tour(page, 'staff-link'));
     },

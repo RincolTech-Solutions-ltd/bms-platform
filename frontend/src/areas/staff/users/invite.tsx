@@ -13,7 +13,7 @@ import { WhoCanDoWhat } from './who-can-do-what';
 import { ADD_ONS, COSTS, COSTS_HINT, TILL, canManageUsers, costsFit, emptyInvite, hasProblems, inviteBody, inviteProblems, offeredChoices, purchasingOffered, roleChoices, type InviteDraft, type InviteProblems } from './state';
 
 // Invite a staff user (issue #319; FR-IAM-01). Phone first: most staff are reached on a phone, so the phone box comes before the
-// email and either one is enough. After the invitation the one-time link is shown once, in a box with Copy and WhatsApp buttons.
+// email and either one is enough. After the invitation the one-time link is shown once, in a box with WhatsApp and Copy buttons.
 
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong. Try again.');
 
@@ -33,7 +33,7 @@ export function InviteScreen() {
   // A second tap before the first answer would invite twice; a ref closes that gap before React re-renders.
   const sending = useRef(false);
   const [error, setError] = useState<string | null>(null);
-  // The person may already be on the staff (a lost answer, or a second tap): point at the list, where Send a new link is.
+  // The person may already be on the staff (a lost answer, or a second tap): point at the list, where Get a new link is.
   const [lookInList, setLookInList] = useState(false);
   const [link, setLink] = useState<ShownLink | null>(null);
 
@@ -165,7 +165,7 @@ export function InviteScreen() {
         {error && <p role="alert" className="alert alert-danger">{error}</p>}
         {error && lookInList && (
           <p className="hint">
-            Did you just invite this person? Open <Link to="/staff/users">the staff list</Link>: if they are there, tap Send a new link next to their name.
+            Did you just invite this person? Open <Link to="/staff/users">the staff list</Link>: if they are there, tap Get a new link next to their name.
           </p>
         )}
         <p className="cluster">

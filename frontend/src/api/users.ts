@@ -71,7 +71,7 @@ const FIELD_MESSAGES: Record<string, string | undefined> = {
 
 /** A call that never got an answer: the phone lost its connection, or the answer was lost on the way back. */
 export const NETWORK_WORDS =
-  'The answer did not reach your phone, so we cannot tell if it worked. Open the staff list: if the person is there, tap Send a new link.';
+  'The answer did not reach your phone, so we cannot tell if it worked. Open the staff list: if the person is there, tap Get a new link.';
 
 function fail(error: unknown, status: number, fallback: string): never {
   const problem = problemOf(error);

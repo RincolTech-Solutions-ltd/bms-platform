@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StaffUser } from '../../../api/users';
+import { hasUnsavedWork } from '../../../app/unsaved-work';
 import { mockMe } from '../../../api/retail-mock';
 import { router as appRouter } from '../../../app/router';
 import { StaffContext } from '../context';
@@ -275,7 +276,7 @@ describe('the invite form', () => {
 });
 
 describe('an invite whose answer was lost', () => {
-  it('says so in plain words and points at the staff list, where Send a new link is', async () => {
+  it('says so in plain words and points at the staff list, where Get a new link is', async () => {
     api.invite.mockRejectedValue(new UsersError(NETWORK_WORDS, 0, 'network'));
     shell(<InviteScreen />);
     await fillInvite();
@@ -320,6 +321,8 @@ describe('the one-time link', () => {
     // While the box is open the link is in the box and nowhere else: not in the query cache, not in a mutation.
     expectNoTokenInCaches();
     expect(screen.getByText(/shown only now/)).toBeTruthy();
+    expect(screen.queryByText(/Any link made before/)).toBeNull();
+    expect(hasUnsavedWork()).toBe(true);
     expect(screen.getByText(/works once and stops/)).toBeTruthy();
     const whatsapp = screen.getByRole('link', { name: 'Send on WhatsApp' }) as HTMLAnchorElement;
     expect(whatsapp.href.startsWith('https://wa.me/256700000005?text=')).toBe(true);
@@ -333,56 +336,124 @@ describe('the one-time link', () => {
     fireEvent.click(screen.getByRole('button', { name: /I have sent it/ }));
     expect(screen.queryByLabelText('Invitation link')).toBeNull();
     expectNoToken();
+    expect(hasUnsavedWork()).toBe(false);
     // The form is empty again for the next person.
     expect((screen.getByLabelText('Full name') as HTMLInputElement).value).toBe('');
   });
 
-  it('is made again for a person still invited, shown once, and the old one is not kept', async () => {
+  /** The invited person's link, opened over the list by a tap on their card. */
+  async function getLink() {
     api.reissue.mockResolvedValue({ url: LINK, expires_at: '2026-10-22T10:00:00Z' });
     shell(<UsersScreen />);
-    const card = (await screen.findByText('Test Seller 02')).closest('li') as HTMLElement;
-    fireEvent.click(within(card).getByRole('button', { name: 'Send a new link' }));
-    await screen.findByRole('heading', { name: 'New link for Test Seller 02' });
+    fireEvent.click(within((await screen.findByText('Test Seller 02')).closest('li') as HTMLElement).getByRole('button', { name: 'Get a new link' }));
+    return screen.findByRole('dialog', { name: 'New link for Test Seller 02' });
+  }
+  const close = () => fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+  const question = () => screen.queryByRole('dialog', { name: 'Close without sending the link?' });
+
+  it('opens over the staff list with the focus on its heading, and says the app does not send it (issue #1649)', async () => {
+    const sheet = await getLink();
     expect(api.reissue).toHaveBeenCalledWith('u-wait');
-    expect((screen.getByLabelText('Invitation link') as HTMLInputElement).value).toBe(LINK);
+    expect((within(sheet).getByLabelText('Invitation link') as HTMLInputElement).value).toBe(LINK);
+    await waitFor(() => expect(document.activeElement).toBe(within(sheet).getByRole('heading', { name: 'New link for Test Seller 02' })));
+    expect(within(sheet).getByRole('note').textContent).toContain('The app does not send it. Send this link to Test Seller 02 yourself');
+    expect(within(sheet).getByRole('note').textContent).toContain('Any link made before has stopped working.');
+    // WhatsApp is the main button and comes first; Copy is the second.
+    const whatsapp = within(sheet).getByRole('link', { name: 'Send on WhatsApp' });
+    const copy = within(sheet).getByRole('button', { name: 'Copy the link' });
+    expect(whatsapp.classList.contains('rt-primary')).toBe(true);
+    expect(copy.classList.contains('rt-primary')).toBe(false);
+    expect(whatsapp.compareDocumentPosition(copy) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // The link is in the sheet and nowhere else.
     expectNoTokenInCaches();
-    fireEvent.click(screen.getByRole('button', { name: 'I have sent it' }));
-    expect(screen.queryByLabelText('Invitation link')).toBeNull();
+    expect(window.location.href + JSON.stringify({ ...window.localStorage, ...window.sessionStorage }) + JSON.stringify(window.history.state)).not.toContain(TOKEN);
+  });
+
+  it('asks before it closes while the link was neither copied nor opened in WhatsApp', async () => {
+    await getLink();
+    close();
+    expect(question()).toBeTruthy();
+    // Closing the question, however it is done, goes back to the link.
+    fireEvent.click(screen.getByRole('button', { name: 'Go back to the link' }));
+    expect((screen.getByLabelText('Invitation link') as HTMLInputElement).value).toBe(LINK);
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    expect(question()).toBeTruthy();
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    expect(question()).toBeNull();
+    expect(screen.getByLabelText('Invitation link')).toBeTruthy();
+    close();
+    fireEvent.click(screen.getByRole('button', { name: 'Close anyway' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expectNoToken();
+    // Back on the card it was opened from.
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByText('Test Seller 02').closest('li')));
+    expect(api.reissue).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['the Copy button', () => fireEvent.click(screen.getByRole('button', { name: 'Copy the link' }))],
+    ['a copy by hand', () => fireEvent.copy(screen.getByLabelText('Invitation link'))],
+    ['WhatsApp', () => {
+      const whatsapp = screen.getByRole('link', { name: 'Send on WhatsApp' });
+      whatsapp.addEventListener('click', (e) => e.preventDefault());
+      fireEvent.click(whatsapp);
+    }],
+  ])('closes at once after %s', async (_how, take) => {
+    await getLink();
+    await act(async () => take());
+    close();
+    expect(screen.queryByRole('dialog')).toBeNull();
     expectNoToken();
   });
 
-  it('is closed with the person when they are deactivated, so a dead link is not left on the page', async () => {
-    api.reissue.mockResolvedValue({ url: LINK, expires_at: '2026-10-22T10:00:00Z' });
-    api.deactivate.mockResolvedValue({ ...WAITING, status: 'deactivated' });
+  it("asks at the phone's Back, and Back again goes back to the link", async () => {
+    // The sheets the tests before closed take their own history steps off a moment later (back.tsx counts them for 250 ms): not ours.
+    await act(async () => void (await new Promise((done) => setTimeout(done, 300))));
+    await getLink();
+    const back = () => act(async () => window.history.back());
+    await back();
+    await waitFor(() => expect(question()).toBeTruthy());
+    await back();
+    await waitFor(() => expect(question()).toBeNull());
+    expect((screen.getByLabelText('Invitation link') as HTMLInputElement).value).toBe(LINK);
+    // And the link asks again at the next Back.
+    await back();
+    await waitFor(() => expect(question()).toBeTruthy());
+  });
+
+  it('holds an app update back until it is closed, also after it was copied or opened in WhatsApp, and asks nothing on the way out', async () => {
+    await getLink();
+    expect(hasUnsavedWork()).toBe(true);
+    close();
+    expect(question()).toBeTruthy();
+    expect(hasUnsavedWork()).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Go back to the link' }));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Copy the link' })));
+    const whatsapp = screen.getByRole('link', { name: 'Send on WhatsApp' });
+    whatsapp.addEventListener('click', (e) => e.preventDefault());
+    fireEvent.click(whatsapp);
+    expect(hasUnsavedWork()).toBe(true);
+    // No question of the browser's own when WhatsApp takes the page's place.
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(true);
+    close();
+    expect(hasUnsavedWork()).toBe(false);
+  });
+
+  it('says why no link was made on the card of the person', async () => {
+    api.reissue.mockRejectedValue(new UsersError(NETWORK_WORDS, 0, 'network'));
     shell(<UsersScreen />);
     const card = (await screen.findByText('Test Seller 02')).closest('li') as HTMLElement;
-    fireEvent.click(within(card).getByRole('button', { name: 'Send a new link' }));
-    await screen.findByLabelText('Invitation link');
-    fireEvent.click(within(card).getByRole('button', { name: 'Deactivate' }));
-    fireEvent.click(within(card).getByRole('button', { name: 'Yes, deactivate' }));
-    await waitFor(() => expect(api.deactivate).toHaveBeenCalledWith('u-wait'));
-    await waitFor(() => expect(screen.queryByLabelText('Invitation link')).toBeNull());
-    expectNoToken();
-  });
-
-  it('stays open when somebody else is deactivated', async () => {
-    api.reissue.mockResolvedValue({ url: LINK, expires_at: '2026-10-22T10:00:00Z' });
-    api.deactivate.mockResolvedValue({ ...SECOND_ADMIN, status: 'deactivated' });
-    shell(<UsersScreen />);
-    fireEvent.click(within((await screen.findByText('Test Seller 02')).closest('li') as HTMLElement).getByRole('button', { name: 'Send a new link' }));
-    await screen.findByLabelText('Invitation link');
-    const other = screen.getByText('Test Admin 03').closest('li') as HTMLElement;
-    fireEvent.click(within(other).getByRole('button', { name: 'Deactivate' }));
-    fireEvent.click(within(other).getByRole('button', { name: 'Yes, deactivate' }));
-    await waitFor(() => expect(api.deactivate).toHaveBeenCalledWith('u-admin2'));
-    expect(screen.getByLabelText('Invitation link')).toBeTruthy();
+    fireEvent.click(within(card).getByRole('button', { name: 'Get a new link' }));
+    expect((await within(card).findByRole('alert')).textContent).toBe(NETWORK_WORDS);
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('is not made twice by two taps that land before the page has redrawn', async () => {
     let finish: (v: unknown) => void = () => undefined;
     api.reissue.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
     shell(<UsersScreen />);
-    const button = within((await screen.findByText('Test Seller 02')).closest('li') as HTMLElement).getByRole('button', { name: 'Send a new link' });
+    const button = within((await screen.findByText('Test Seller 02')).closest('li') as HTMLElement).getByRole('button', { name: 'Get a new link' });
     act(() => {
       button.click();
       button.click();
@@ -398,13 +469,16 @@ describe('the one-time link', () => {
     const exec = vi.fn().mockReturnValue(false);
     Object.defineProperty(document, 'execCommand', { value: exec, configurable: true });
     shell(<UsersScreen />);
-    fireEvent.click(within((await screen.findByText('Test Seller 02')).closest('li') as HTMLElement).getByRole('button', { name: 'Send a new link' }));
+    fireEvent.click(within((await screen.findByText('Test Seller 02')).closest('li') as HTMLElement).getByRole('button', { name: 'Get a new link' }));
     await screen.findByLabelText('Invitation link');
     fireEvent.click(screen.getByRole('button', { name: 'Copy the link' }));
     expect(await screen.findByText(/The link is selected/)).toBeTruthy();
     expect(exec).toHaveBeenCalledWith('copy');
     const input = screen.getByLabelText('Invitation link') as HTMLInputElement;
     expect([input.selectionStart, input.selectionEnd]).toEqual([0, LINK.length]);
+    // A link that is only selected has not been taken yet, so closing still asks.
+    close();
+    fireEvent.click(screen.getByRole('button', { name: 'Go back to the link' }));
     exec.mockReturnValue(true);
     fireEvent.click(screen.getByRole('button', { name: 'Copy the link' }));
     expect(await screen.findByText(/Copied/)).toBeTruthy();
@@ -445,7 +519,7 @@ describe('the staff list', () => {
   it('offers a new link only to someone still invited, and no deactivate on yourself or on someone already gone', async () => {
     shell(<UsersScreen />);
     await screen.findByText('Test Seller 02');
-    expect(screen.getAllByRole('button', { name: 'Send a new link' })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: 'Get a new link' })).toHaveLength(1);
     const owner = screen.getByText('Test Owner 01').closest('li') as HTMLElement;
     expect(within(owner).queryByRole('button', { name: 'Deactivate' })).toBeNull();
     expect(within(owner).getByRole('button', { name: 'Change roles' })).toBeTruthy();
@@ -510,7 +584,7 @@ describe('who sees what', () => {
     shell(<UsersScreen />, READER);
     await screen.findByText('Test Seller 02');
     expect(screen.queryByRole('link', { name: 'Invite someone' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Send a new link' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Get a new link' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Change roles' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Deactivate' })).toBeNull();
     expect(screen.getByText(/Only an administrator can invite/)).toBeTruthy();
@@ -693,7 +767,12 @@ describe('Reset sign-in (issue #339)', () => {
     // The panel closed and the code is gone; the link is in the box and not in any cache.
     expect(screen.queryByLabelText('Code from your authenticator app')).toBeNull();
     expect(JSON.stringify(lastClient.getQueryCache().getAll().map((q) => q.state.data))).not.toContain('invented-token-0001');
-    fireEvent.click(screen.getByRole('button', { name: 'I have sent it' }));
+    // The same sheet as a new invitation link, with the same question (issue #1649).
+    const sheet = screen.getByRole('dialog', { name: 'Sign-in link for Test Seller 07' });
+    await waitFor(() => expect(document.activeElement).toBe(within(sheet).getByRole('heading', { name: 'Sign-in link for Test Seller 07' })));
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Close' }));
+    expect(screen.getByRole('dialog', { name: 'Close without sending the link?' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Close anyway' }));
     expect(screen.queryByLabelText('Sign-in link')).toBeNull();
     expect(document.body.textContent).not.toContain('invented-token-0001');
   });
@@ -748,7 +827,7 @@ describe('Reset sign-in (issue #339)', () => {
     shell(<UsersScreen />);
     const card = (await screen.findByText('Test Seller 07')).closest('li') as HTMLElement;
     fireEvent.click(within(card).getByRole('button', { name: 'Reset sign-in' }));
-    fireEvent.click(within(screen.getByText('Test Seller 02').closest('li') as HTMLElement).getByRole('button', { name: 'Send a new link' }));
+    fireEvent.click(within(screen.getByText('Test Seller 02').closest('li') as HTMLElement).getByRole('button', { name: 'Get a new link' }));
     fireEvent.change(within(card).getByLabelText('Your own password'), { target: { value: 'invented-password-1' } });
     fireEvent.submit(within(card).getByRole('form'));
     expect(await within(card).findByText(/Another change is still being sent/)).toBeTruthy();
@@ -764,7 +843,7 @@ describe('Reset sign-in (issue #339)', () => {
     fireEvent.click(within(card).getByRole('button', { name: 'Reset sign-in' }));
     fireEvent.change(within(card).getByLabelText('Your own password'), { target: { value: 'invented-password-1' } });
     fireEvent.submit(within(card).getByRole('form'));
-    const resend = within(screen.getByText('Test Seller 02').closest('li') as HTMLElement).getByRole('button', { name: 'Send a new link' }) as HTMLButtonElement;
+    const resend = within(screen.getByText('Test Seller 02').closest('li') as HTMLElement).getByRole('button', { name: 'Get a new link' }) as HTMLButtonElement;
     await waitFor(() => expect(resend.disabled).toBe(true));
     await act(async () => finish({ url: RESET_LINK, expiresAt: '2026-10-22T10:00:00Z' }));
     await waitFor(() => expect(resend.disabled).toBe(false));
@@ -806,19 +885,6 @@ describe('Reset sign-in (issue #339)', () => {
     fireEvent.click(within(card).getByRole('button', { name: 'Make the link' }));
     await screen.findByRole('heading', { name: 'Sign-in link for Test Seller 07' });
     expect(resetUserSignIn).toHaveBeenCalledWith('u-seller', { totpCode: '123456' });
-  });
-
-  it('warns that the link already shown closes when a reset link is made', async () => {
-    api.reissue.mockResolvedValue({ url: LINK, expires_at: '2026-10-22T10:00:00Z' });
-    shell(<UsersScreen />);
-    const card = (await screen.findByText('Test Seller 07')).closest('li') as HTMLElement;
-    fireEvent.click(within(card).getByRole('button', { name: 'Reset sign-in' }));
-    expect(within(card).queryByRole('note')).toBeNull();
-    fireEvent.click(within(card).getByRole('button', { name: 'Cancel' }));
-    fireEvent.click(within(screen.getByText('Test Seller 02').closest('li') as HTMLElement).getByRole('button', { name: 'Send a new link' }));
-    await screen.findByRole('heading', { name: 'New link for Test Seller 02' });
-    fireEvent.click(within(card).getByRole('button', { name: 'Reset sign-in' }));
-    expect(within(card).getByRole('note').textContent).toContain('The link for Test Seller 02 shown above closes when this one is made');
   });
 });
 

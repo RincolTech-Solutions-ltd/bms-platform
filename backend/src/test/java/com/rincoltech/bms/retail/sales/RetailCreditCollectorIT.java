@@ -9,6 +9,7 @@ import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.retail.RetailTestSupport;
 import com.rincoltech.bms.testsupport.MovableClock;
 import com.rincoltech.bms.testsupport.MovableClockConfig;
+import com.rincoltech.bms.testsupport.WithoutIds;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -283,7 +284,7 @@ class RetailCreditCollectorIT extends IntegrationTest {
                 .query(String.class)
                 .list();
         assertThat(audits).hasSize(3);
-        assertThat(String.join(" ", audits)).doesNotContain("70000006");
+        assertThat(WithoutIds.in(String.join(" ", audits))).doesNotContain("70000006");
     }
 
     @Test
