@@ -2401,7 +2401,7 @@ and delete it later: a commit is permanent.
 
 - **Built (a refresh whose reply was lost no longer signs the person out, issue #1489, ADR-014 amendment):** migration `V198`
   (`first_used_at`, `replaced_by`, `lost_replies` and the reason `reply_lost` on `auth_sessions` and `platform_sessions`), no API change. `AuthFlow.refresh`
-  accepts the direct predecessor for one hour (an operator: five minutes), three times at most, while its successor was never used, and replaces the successor; anything else stays a
+  accepts the direct predecessor for three days (an operator: five minutes; one hour for staff until #1633), three times at most, while its successor was never used, and replaces the successor; anything else stays a
   reuse. `AuthenticationFilter` records the first request of each session. Tests: `LostRefreshReplyIT`, `AuthConcurrencyIT`.
 
 - **Built (back to the screen after a sign-in, the typed supplier name kept, one refresh at a time across tabs, issue
@@ -2457,7 +2457,7 @@ Accepted (this list is the ADR index):
 - ADR-014 Staff authentication: argon2id, TOTP with recovery codes, signed access tokens and
   server-side sessions (amended by #1347: an expired access token is refreshed and the request sent once more, writes
   included; by #1348: back to the screen after a sign-in, one refresh at a time across tabs; by #1489: a refresh whose reply was lost can
-  be sent again within an hour, until the session it gave out is used)
+  be sent again until the session it gave out is used, within three days since #1633)
 - ADR-015 Maker-checker actions are registered by the modules that own them
 - ADR-016 Platform operations run through SECURITY DEFINER functions until the platform role exists
 - ADR-017 The principal types live in the shared kernel

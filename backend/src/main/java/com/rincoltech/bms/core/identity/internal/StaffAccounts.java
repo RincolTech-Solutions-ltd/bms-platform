@@ -83,10 +83,13 @@ class StaffAccounts implements Accounts {
         return Duration.ofDays(90);
     }
 
-    /** One hour: of the nine cases measured in a pilot shop, eight came back within it (issue #1489, ADR-014). */
+    /**
+     * Three days: a phone put away in the evening, or over a weekend, and opened again. An hour, the limit of issue #1489, signed out
+     * a person who came back after 3 hours 39 minutes (issue #1633, ADR-014).
+     */
     @Override
     public Duration lostReplyLimit() {
-        return Duration.ofHours(1);
+        return Duration.ofDays(3);
     }
 
     @Override
