@@ -197,7 +197,7 @@ describe('branch names open the branch page (#336)', () => {
   });
 
   it('Stock value: the branch under each item', () => {
-    const valuation = as<Valuation>({ as_of: '2026-10-05', currency: 'UGX', rows: [{ product_id: ITEM_3, branch_id: BRANCH_B, description: 'Test bulb', code: 'TST-0003' }], categories: [] });
+    const valuation = as<Valuation>({ as_of: '2026-10-05', currency: 'UGX', rows: [{ product_id: ITEM_3, branch_id: BRANCH_B, description: 'Test bulb', code: 'TST-0003', expected_sales_minor: 1000 }], categories: [] });
     show(<ValuationTable valuation={valuation} nameOf={nameOf} />);
     expect(hrefs('Test Branch B')).toContain(BRANCH_PAGE);
   });

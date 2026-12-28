@@ -1,6 +1,7 @@
 package com.rincoltech.bms.retail.stock.internal;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.rincoltech.bms.retail.catalogue.RetailCatalogue;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 
@@ -10,7 +11,8 @@ import java.util.List;
  */
 final class StockSummaryApi {
 
-    static final String COST_ONLY = "Present only with retail.profit.read in every branch the figures cover";
+    static final String PROFIT_ONLY = "Present only with retail.profit.read in every branch the figures cover";
+    static final String COST_ONLY = RetailCatalogue.COST_OR_PROFIT + " in every branch the figures cover";
 
     private StockSummaryApi() {}
 
@@ -48,7 +50,7 @@ final class StockSummaryApi {
             @JsonInclude(JsonInclude.Include.NON_NULL)
             @Schema(
                     description =
-                            COST_ONLY + ": items in stock with no selling price, missing from value_minor (#1397)")
+                            PROFIT_ONLY + ": items in stock with no selling price, missing from value_minor (#1397)")
             Long noSellingPriceCount) {}
 
     @Schema(name = "RetailStockSummary")

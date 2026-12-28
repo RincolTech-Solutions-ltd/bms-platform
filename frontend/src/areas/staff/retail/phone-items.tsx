@@ -10,7 +10,7 @@ import { findByBarcodeIn } from './barcode-state';
 import { ChangeItem } from './change-item';
 import { holds, holdsAt } from './permissions';
 import { looksLikeBarcode } from './phone-find-state';
-import { money, useProfitAccess } from './ui';
+import { money, useCostAccess } from './ui';
 import { qtyWords } from './units-state';
 
 // Items from the phone's own copy (issue #1597): the copy Sell and Buy stock search with no internet (ADR-067 decision 2) stands in for
@@ -151,7 +151,7 @@ export function useKeepWhileChanging(id: string, saved: SavedItem | null, wanted
 export function ItemOnPhone({ saved: { product: p, added, noServerId, sent, shops, at }, branchId, onChanging }: { saved: SavedItem; branchId: string | null; /** The price sheet was opened or closed. */ onChanging: (open: boolean) => void }) {
   const { me } = useStaff();
   const online = useOnline();
-  const profit = useProfitAccess();
+  const canCost = useCostAccess();
   const [changing, setChanging] = useState(false);
   // The price is the one thing changed offline (ADR-152), on a copy that carries its version. A sheet that is open stays when the internet is back.
   const mayPrice = !online && !added && typeof p.version === 'number' && holds(me, 'retail.price.edit');
@@ -159,7 +159,7 @@ export function ItemOnPhone({ saved: { product: p, added, noServerId, sent, shop
     <section aria-label={p.description} data-testid="item-on-phone">
       <h2>{p.description}</h2>
       <p className="hint">{[p.code, p.category, p.unit && `per ${p.unit}`].filter(Boolean).join(', ')}</p>
-      {p.sell_minor !== undefined && <p>Sells at <strong><Amounts>{money(p.sell_minor)}</Amounts></strong>{profit && p.cost_minor !== undefined && <>, last paid <Amounts>{money(p.cost_minor)}</Amounts></>}</p>}
+      {p.sell_minor !== undefined && <p>Sells at <strong><Amounts>{money(p.sell_minor)}</Amounts></strong>{canCost && p.cost_minor !== undefined && <>, last paid <Amounts>{money(p.cost_minor)}</Amounts></>}</p>}
       {shops.map((s) => <p key={s.id}>In stock at {s.name}: <strong className="num">{qtyWords(s.qty, p.unit)}</strong></p>)}
       {!added && <p className="hint">Saved on this phone at {asOfWords(at, Math.max(Date.now(), at))}.</p>}
       {(mayPrice || changing) && <p><ChangeItem main productId={p.id ?? ''} name={p.description ?? 'this item'} branchId={branchId} label="Change the price" onOpen={(open) => { setChanging(open); onChanging(open); }} /></p>}

@@ -3094,6 +3094,10 @@ as on every row of before. `retail_price_list_items_ended_by_check` allows it on
 the price it names was stopped or replaced by its first day and this one is still in force, passes the name on only from such a price, and
 clears it when the last day is brought forward, also by the release before. Expand only: no row is written.
 
+Built: buying prices without profit (issue #1652, migration V202, ADR-247). Seed rows only, no table changes: the permission
+`retail.cost.read` (not money moving), the role `retail_costs` that holds it alone, and the same permission for `tenant_admin` and
+`demo_shop`. `permissions`, `roles` and `role_permissions` are global, so every business has the role at once and nobody holds it until an administrator gives it.
+
 Built: the minimum profit for an item not saved yet (issue #1628, migration V200, ADR-243 decision 12). `bms_retail_profit_band_set_in(category, list)` and
 `bms_retail_profit_floor_in(cost, category, list)` hold the rule; `bms_retail_profit_band_set(product, list)` and the three argument
 `bms_retail_profit_floor` read the item's category and ask them, with the same answers as before. All run as the caller, so row-level security applies.

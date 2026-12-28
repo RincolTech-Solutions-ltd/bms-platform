@@ -73,7 +73,8 @@ class ReportsService {
      * (ADR-020 decision 6), with branch and overall totals. Where the caller holds {@code
      * retail.profit.read} in a row's branch (ADR-017; review F5), that row and branch also show cost,
      * the inventory account balance and the revaluation difference (decision 8). The overall value
-     * at cost shows only when cost shows for every reported branch.
+     * at cost shows only when cost shows for every reported branch. With {@code retail.cost.read} alone (ADR-247) a branch
+     * shows the buying price and the value at cost, and nothing worked out from the selling price or the ledger.
      */
     @Transactional(readOnly = true)
     Valuation valuation(List<UUID> branchIds, LocalDate asOf, boolean includeClosed) {
@@ -88,18 +89,40 @@ class ReportsService {
     }
 
     /**
-     * What a valuation shows its reader (ADR-055): cost and the stock's value in the branches of {@code costIn}, the selling
-     * price when {@code sellPrice}, and the inventory account and the totals over every branch only when {@code profitRead}
-     * (retail.profit.read held somewhere). The Export (issue #1311) freezes it at the request and checks it again at download.
+     * What a valuation shows its reader (ADR-055, ADR-247): the buying price and the value at cost in the branches of {@code
+     * costIn}; the value at the selling price, the expected profit and the inventory account in those of {@code profitIn}; the
+     * selling price when {@code sellPrice}; and the totals over every branch only when {@code costRead} or {@code profitRead}
+     * says the right is held somewhere. The Export (issue #1311) freezes it at the request and checks it again at download.
      */
-    record ValuationSight(java.util.function.Predicate<UUID> costIn, boolean sellPrice, boolean profitRead) {
+    record ValuationSight(
+            java.util.function.Predicate<UUID> costIn,
+            java.util.function.Predicate<UUID> profitIn,
+            boolean sellPrice,
+            boolean costRead,
+            boolean profitRead) {
 
         static ValuationSight of(Principal principal) {
             return new ValuationSight(
+                    branch -> costVisible(principal, branch),
                     branch -> principal.may(PROFIT_READ, branch),
                     sellPriceVisible(principal),
+                    costVisible(principal),
                     principal.hasPermission(PROFIT_READ));
         }
+    }
+
+    /** ADR-247: the buying price alone, for a person who sees selling prices; as RetailCatalogue.maySeeCost has it. */
+    static final String COST_READ = "retail.cost.read";
+
+    /** Whether the reader sees the buying price and the value at cost somewhere (ADR-247). */
+    static boolean costVisible(Principal principal) {
+        return principal.hasPermission(PROFIT_READ)
+                || (principal.hasPermission(COST_READ) && sellPriceVisible(principal));
+    }
+
+    /** Whether the reader sees them in this branch (ADR-247). */
+    static boolean costVisible(Principal principal, UUID branch) {
+        return principal.may(PROFIT_READ, branch) || (principal.may(COST_READ, branch) && sellPriceVisible(principal));
     }
 
     /** ADR-055: a storekeeper sees no selling price; whoever sells, oversees selling, sets prices or reads cost does. */
@@ -134,7 +157,8 @@ class ReportsService {
         Set<UUID> leftOut = new LinkedHashSet<>();
         List<ValuationRow> rows = new ArrayList<>();
         Map<UUID, long[]> byBranch = new LinkedHashMap<>();
-        // Per category: sales, cost (cost-visible rows only) and whether every row's cost is visible.
+        // Per category: sales (profit-visible rows only), cost (cost-visible rows only) and whether every row's is
+        // visible.
         Map<UUID, CategoryAcc> byCategory = new LinkedHashMap<>();
         for (Holding h : repo.holdings(asked, asOf)) {
             if (filter != asked && !filter.contains(h.branchId())) {
@@ -142,6 +166,7 @@ class ReportsService {
                 continue;
             }
             boolean cost = sight.costIn().test(h.branchId());
+            boolean profit = sight.profitIn().test(h.branchId());
             long[] t = byBranch.computeIfAbsent(h.branchId(), b -> new long[2]);
             Long expected;
             Long atCost;
@@ -158,12 +183,15 @@ class ReportsService {
             if (expected != null) {
                 t[0] = Math.addExact(t[0], expected);
                 t[1] = Math.addExact(t[1], atCost);
-                c.sales = Math.addExact(c.sales, expected);
+                if (profit) {
+                    c.sales = Math.addExact(c.sales, expected);
+                }
                 if (cost) {
                     c.cost = Math.addExact(c.cost, atCost);
                 }
             }
             c.costEverywhere &= cost;
+            c.profitEverywhere &= profit;
             rows.add(new ValuationRow(
                     h.branchId(),
                     h.productId(),
@@ -177,12 +205,12 @@ class ReportsService {
                     // ADR-055: a storekeeper sees no selling price.
                     sight.sellPrice() ? h.sellMinor() : null,
                     // ADR-055: the value of the stock, even at the selling price, is the owner's figure.
-                    cost ? expected : null,
+                    profit ? expected : null,
                     expected == null,
                     cost ? h.costMinor() : null,
                     cost ? atCost : null,
-                    cost && expected != null ? Math.subtractExact(expected, atCost) : null,
-                    cost && expected != null ? basisPoints(Math.subtractExact(expected, atCost), atCost) : null));
+                    profit && expected != null ? Math.subtractExact(expected, atCost) : null,
+                    profit && expected != null ? basisPoints(Math.subtractExact(expected, atCost), atCost) : null));
         }
         Map<UUID, Long> inventory =
                 sight.profitRead() ? accounts.balanceByBranch("inventory", asOf == null ? today : asOf) : Map.of();
@@ -193,7 +221,7 @@ class ReportsService {
         inventory.entrySet().stream()
                 .filter(e -> e.getValue() != 0
                         && (counted == null || counted.contains(e.getKey()))
-                        && sight.costIn().test(e.getKey()))
+                        && sight.profitIn().test(e.getKey()))
                 .map(Map.Entry::getKey)
                 .sorted()
                 .forEach(reported::add);
@@ -203,9 +231,12 @@ class ReportsService {
         long expectedTotal = 0;
         long atCostTotal = 0;
         boolean costEverywhere = true;
+        boolean profitEverywhere = true;
         for (UUID branch : reported) {
             boolean cost = sight.costIn().test(branch);
+            boolean profit = sight.profitIn().test(branch);
             costEverywhere &= cost;
+            profitEverywhere &= profit;
             long[] t = byBranch.getOrDefault(branch, new long[2]);
             expectedTotal = Math.addExact(expectedTotal, t[0]);
             atCostTotal = Math.addExact(atCostTotal, t[1]);
@@ -216,27 +247,29 @@ class ReportsService {
                     place == null ? null : place.name(),
                     place == null ? null : place.code(),
                     place != null && !place.active(),
-                    cost ? t[0] : null,
+                    profit ? t[0] : null,
                     cost ? t[1] : null,
-                    cost ? account : null,
-                    cost ? Math.subtractExact(t[1], account) : null,
-                    cost ? Math.subtractExact(t[0], t[1]) : null,
-                    cost ? basisPoints(Math.subtractExact(t[0], t[1]), t[1]) : null));
+                    profit ? account : null,
+                    profit ? Math.subtractExact(t[1], account) : null,
+                    profit ? Math.subtractExact(t[0], t[1]) : null,
+                    profit ? basisPoints(Math.subtractExact(t[0], t[1]), t[1]) : null));
         }
-        boolean costTotal = costEverywhere && sight.profitRead();
+        boolean costTotal = costEverywhere && sight.costRead();
+        boolean profitTotal = profitEverywhere && sight.profitRead();
         List<CategoryTotal> categories = new ArrayList<>();
         byCategory.entrySet().stream()
                 .sorted(Comparator.comparing(e -> e.getValue().name.toLowerCase(Locale.ROOT)))
                 .forEach(e -> {
                     CategoryAcc c = e.getValue();
-                    boolean cost = c.costEverywhere && sight.profitRead();
+                    boolean cost = c.costEverywhere && sight.costRead();
+                    boolean profit = c.profitEverywhere && sight.profitRead();
                     categories.add(new CategoryTotal(
                             e.getKey(),
                             c.name,
-                            cost ? c.sales : null,
+                            profit ? c.sales : null,
                             cost ? c.cost : null,
-                            cost ? Math.subtractExact(c.sales, c.cost) : null,
-                            cost ? basisPoints(Math.subtractExact(c.sales, c.cost), c.cost) : null));
+                            profit ? Math.subtractExact(c.sales, c.cost) : null,
+                            profit ? basisPoints(Math.subtractExact(c.sales, c.cost), c.cost) : null));
                 });
         return new Valuation(
                 asOf == null ? today : asOf,
@@ -244,10 +277,10 @@ class ReportsService {
                 rows,
                 branches,
                 categories,
-                costTotal ? expectedTotal : null,
+                profitTotal ? expectedTotal : null,
                 costTotal ? atCostTotal : null,
-                costTotal ? Math.subtractExact(expectedTotal, atCostTotal) : null,
-                costTotal ? basisPoints(Math.subtractExact(expectedTotal, atCostTotal), atCostTotal) : null,
+                profitTotal ? Math.subtractExact(expectedTotal, atCostTotal) : null,
+                profitTotal ? basisPoints(Math.subtractExact(expectedTotal, atCostTotal), atCostTotal) : null,
                 places.cover(filter),
                 leftOut.size());
     }
@@ -264,6 +297,7 @@ class ReportsService {
         long sales;
         long cost;
         boolean costEverywhere = true;
+        boolean profitEverywhere = true;
 
         CategoryAcc(String name) {
             this.name = name;

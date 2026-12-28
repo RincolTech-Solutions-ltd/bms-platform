@@ -20,6 +20,6 @@ Do you sell wholesale too? Tap **Wholesale prices** under the selling price, and
 
 > Already have an item with that name? Tap **Use the existing one and just add stock**. The pieces you typed are added to the stock it already has there: 50 and 10 more make 60. Other items are never changed.
 
-> Only someone who sees buying prices can add items. If you cannot, ask the owner.
+> Only someone who sees both profit and buying prices can add items. If you cannot, ask the owner.
 
 > Quick add needs the internet to pay for stock or to add to several shops. Without it, Stock I had before using the app at one shop is kept on the phone and sent later.

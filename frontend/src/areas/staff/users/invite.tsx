@@ -10,7 +10,7 @@ import { useSayDone } from '../retail/toast';
 import { LinkBox, type ShownLink } from './link-box';
 import { RolePick } from './role-pick';
 import { WhoCanDoWhat } from './who-can-do-what';
-import { ADD_ONS, TILL, canManageUsers, emptyInvite, hasProblems, inviteBody, inviteProblems, offeredChoices, purchasingOffered, roleChoices, type InviteDraft, type InviteProblems } from './state';
+import { ADD_ONS, COSTS, COSTS_HINT, TILL, canManageUsers, costsFit, emptyInvite, hasProblems, inviteBody, inviteProblems, offeredChoices, purchasingOffered, roleChoices, type InviteDraft, type InviteProblems } from './state';
 
 // Invite a staff user (issue #319; FR-IAM-01). Phone first: most staff are reached on a phone, so the phone box comes before the
 // email and either one is enough. After the invitation the one-time link is shown once, in a box with Copy and WhatsApp buttons.
@@ -150,6 +150,15 @@ export function InviteScreen() {
             <input type="checkbox" checked={draft.till === true} onChange={(e) => set({ till: e.target.checked })} />
             Can close the till and do the banking, in the same shops and stores
           </label>
+        )}
+        {costsFit([draft.roleKey]) && purchasingOffered(draft.roleKey, roleChoices(roles.data ?? [], me.modules), COSTS) && (
+          <>
+            <label className="check">
+              <input type="checkbox" aria-describedby="invite-costs-hint" checked={draft.costs === true} onChange={(e) => set({ costs: e.target.checked })} />
+              Can see buying prices, in the same shops and stores
+            </label>
+            <p className="field-hint" id="invite-costs-hint">{COSTS_HINT}</p>
+          </>
         )}
         <WhoCanDoWhat roles={roles.data ?? []} modules={me.modules} />
 

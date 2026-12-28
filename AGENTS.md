@@ -2407,6 +2407,11 @@ and delete it later: a commit is permanent.
   another names that one in `closeItem`. `offline/price-lists.ts` follows the same rule from the same cases, `fixtures/retail/price-list-stops-1624.json`; `afterEnding`
   says before End what the item sells at. Tests: `RetailStoppedPriceIT`, `stopped-price.test.ts`, `end-price.dom.test.tsx`.
 
+- **Built (buying prices without profit, issue #1652, ADR-247, FR-RET-151):** migration `V202` (permission `retail.cost.read`, role `retail_costs`, a tick on
+  top of Sales person or Supervisor). `RetailCatalogue.maySeeCost` is the one question for a place that shows a buying price and no profit; the
+  places are the table in the ADR. **A new cost field asks `retail.profit.read`** unless it is added to that table: a cost beside a sale,
+  a margin or a value at the selling price gives the profit away. Frontend: `useCostAccess` and `canSeeCost`. Tests: `RetailBuyingPricesIT`, `buying-prices.dom.test.tsx`.
+
 - **Built (a refresh whose reply was lost no longer signs the person out, issue #1489, ADR-014 amendment):** migration `V198`
   (`first_used_at`, `replaced_by`, `lost_replies` and the reason `reply_lost` on `auth_sessions` and `platform_sessions`), no API change. `AuthFlow.refresh`
   accepts the direct predecessor for three days (an operator: five minutes; one hour for staff until #1633), three times at most, while its successor was never used, and replaces the successor; anything else stays a
@@ -3112,6 +3117,8 @@ Accepted (this list is the ADR index):
 - ADR-236 The app opens on today, and one page closes the day (Accepted, #1511; amends ADR-132, 076 and 168): Home first for everyone,
   with what was sold today, four quick buttons and what needs somebody; the Cash book opens on today; Close the day
   (`/staff/retail/close-day`, `closeSteps`) says what is left to do and saves nothing itself.
+- ADR-247 A person can see buying prices without profit (Accepted, #1652; amends ADR-055 and ADR-020 decision 10): `retail.cost.read`, the
+  role `retail_costs` per shop, read only; the places that show a cost to it are listed, everything else keeps `retail.profit.read`.
 - ADR-245 A weekly check says when a frontend package has a high notice (Accepted, #1629): `package-notices.yml`, `npm audit` on the lock
   file every Monday, one issue labelled `security-notice`; the update is made by a person (`PROCESS.md` section 7.1).
 - ADR-244 What is new is one small file per change, shipped with the app (Accepted, #1623): `frontend/src/whats-new/entries/*.json`, written in

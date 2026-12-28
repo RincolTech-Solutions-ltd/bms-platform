@@ -54,7 +54,7 @@ import { allOf, placesWord } from '../covers-words';
 import { DELETED_NOT_KEPT, ItemOnPhone, PhoneListNote, ROWS_AT_A_TIME, findOnPhone, wasRefused, useKeepWhileChanging, usePhoneCopy, useSavedItem, useSentId, useSlow } from './phone-items';
 import { ListPending, ShopNow, toTop, useTopOnSearch } from './phone-list';
 import { ScreenToast } from './toast';
-import { Gate, ItemPageLink, Problem, money, useBranchView, useIsPhone, useProfitAccess, useToast, reloadIfStale } from './ui';
+import { Gate, ItemPageLink, Problem, money, useBranchView, useCostAccess, useIsPhone, useProfitAccess, useToast, reloadIfStale } from './ui';
 import { WORDS } from '../../../app/glossary';
 import { foldText } from '../../../app/ui/fold';
 import { Hint } from '../../../app/ui/Hint';
@@ -68,8 +68,8 @@ import { useWhileHere } from '../../../app/ui/still-here';
 // description, category, unit and whether it is on sale (issue #493: added inside a category, the item
 // takes that category and no dropdown is shown; issue #562: the app always makes the Item code, PREFIX-0001, and it is
 // shown, never typed or changed); and change prices only through the price
-// form, which keeps the history. Cost shows only with retail.profit.read (the server never sends it
-// otherwise). A price at or below cost is saved with a warning: the price floor is enforced when a sale
+// form, which keeps the history. Cost shows only to whoever may see buying prices (canSeeCost, ADR-247), and is typed only with
+// retail.profit.read (the server never sends it otherwise). A price at or below cost is saved with a warning: the price floor is enforced when a sale
 // is made (price_below_cost, unless the seller holds retail.price.below_cost).
 
 const PRICE = 'retail.price.edit';
@@ -88,7 +88,7 @@ const SOURCES: Record<string, string> = { initial: 'First price', manual: 'Chang
 
 /** One price change in words: the old and new selling price, and the cost too when the server sent it. */
 export function ChangeLine({ change }: { change: PriceChange }) {
-  // The server sends null for a price the change has no earlier value of, and leaves cost out without retail.profit.read.
+  // The server sends null for a price the change has no earlier value of, and leaves cost out for whoever may not see buying prices.
   const sell = change.old_sell_minor == null ? `Selling price ${money(change.new_sell_minor ?? 0)}` : `Selling price ${money(change.old_sell_minor)} to ${money(change.new_sell_minor ?? 0)}`;
   const cost = change.new_cost_minor == null
     ? ''
@@ -878,7 +878,7 @@ function OtherWaysToAdd() {
 
 export function ProductList({ onEdit, onPrice, onAdd, added }: { onEdit: (id: string) => void; onPrice: (id: string) => void; onAdd: () => void; added?: Product }) {
   const { me } = useStaff();
-  const profit = useProfitAccess();
+  const canCost = useCostAccess();
   const search = useLiveSearch();
   // Issue #690: digits that are a known barcode search by that item's code.
   const { query, match, looking } = useFindTerm(search.term);
@@ -978,7 +978,7 @@ export function ProductList({ onEdit, onPrice, onAdd, added }: { onEdit: (id: st
   const levels = useMemo(() => (phoneRows ? { ...read, again } : read), [phoneRows, read, again]);
   const canPrice = (me.permissions ?? []).includes(PRICE);
   const g = useCategoryGroups({ screen: 'items', items, categoryOf: (p) => p.category, resetKey: [query, categoryId, shownUnit, activeFilter].join('|'), searching: query !== '', pending: page.isPlaceholderData && !fromPhone });
-  const card = (p: Product) => <ProductCard key={p.id} product={p} again={levels.again?.has(p.id ?? '')} showCost={profit} canPrice={canPrice} onEdit={() => onEdit(p.id ?? '')} onPrice={() => onPrice(p.id ?? '')} extra={<><ScreenLink screen="stock" to="/staff/retail/stock" search={p.id ? { item: p.id } : undefined} label={`See the stock of ${p.description}`}>Stock</ScreenLink> <ItemPageLink productId={p.id} name={p.description} /></>} />;
+  const card = (p: Product) => <ProductCard key={p.id} product={p} again={levels.again?.has(p.id ?? '')} showCost={canCost} canPrice={canPrice} onEdit={() => onEdit(p.id ?? '')} onPrice={() => onPrice(p.id ?? '')} extra={<><ScreenLink screen="stock" to="/staff/retail/stock" search={p.id ? { item: p.id } : undefined} label={`See the stock of ${p.description}`}>Stock</ScreenLink> <ItemPageLink productId={p.id} name={p.description} /></>} />;
   // Each chip counts what a tap on it shows: on the phone's list, what is on the phone.
   const chipCounts = fromPhone ? activeFilter !== 'off' : categories.data !== undefined;
   const shownCategories = fromPhone ? (known ?? []).map((c) => ({ ...c, product_count: onPhone?.counts.get(c.id ?? '') ?? 0 })) : (known ?? []);

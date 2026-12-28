@@ -198,6 +198,29 @@ public interface RetailCatalogue {
                 || principal.hasPermission("retail.profit.read");
     }
 
+    /** Issue #1652 (ADR-247): buying prices and the stock's value at cost, without profit. */
+    String COST_READ = "retail.cost.read";
+
+    /** What a buying price says of who gets it, where {@link #maySeeCost(Principal)} decides (ADR-247). */
+    String COST_OR_PROFIT = "Present only with retail.cost.read or retail.profit.read";
+
+    /**
+     * ADR-247 (issue #1652): who sees a buying price that is one for the whole business (the last price paid for an item, and
+     * its price history): {@code retail.profit.read} or {@code retail.cost.read}, held at any branch. Buying prices alone are
+     * nothing for a person who sees no selling prices: a storekeeper sees no prices at all (ADR-055). Only the places ADR-247
+     * lists ask this; profit, and everything worked out from it, stays with {@code retail.profit.read}.
+     */
+    static boolean maySeeCost(Principal principal) {
+        return principal.hasPermission("retail.profit.read")
+                || (principal.hasPermission(COST_READ) && maySeePrices(principal));
+    }
+
+    /** ADR-247: the same for a figure kept per shop, the average buying price and the stock's value at cost. */
+    static boolean maySeeCost(Principal principal, UUID branchId) {
+        return principal.may("retail.profit.read", branchId)
+                || (principal.may(COST_READ, branchId) && maySeePrices(principal));
+    }
+
     /**
      * ADR-033, issue #194: the pack of a product in the given unit (a carton of twelve pieces), read
      * in the caller's transaction. Empty when the product has no pack of that unit. Whether packs

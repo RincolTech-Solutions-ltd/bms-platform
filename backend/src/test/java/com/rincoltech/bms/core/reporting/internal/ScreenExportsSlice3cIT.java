@@ -135,6 +135,58 @@ class ScreenExportsSlice3cIT extends ScreenExportsItSupport {
     // ---- stock value
     // -------------------------------------------------------------------------------------------------
 
+    /** Issue #1652, ADR-247: with buying prices and no profit the file has the value at cost and nothing worked out from both. */
+    @Test
+    void stockValueWithBuyingPricesAndNoProfitHasNoSellingValueAndNoProfit() throws Exception {
+        Biz b = biz();
+        String key = "retail.export.valuation";
+        String costs = perms(STOCK_READ, "retail.sale.all_sellers", "retail.cost.read");
+        UUID person = UUID.randomUUID();
+        JsonNode file = made(b.t(), person, costs, key, Map.of());
+        XlsxReader book = workbook(b.t(), person, costs, file);
+        assertThat(text(book, true))
+                .contains("Stock value by shop", "Stock value by category", "At buying price (UGX)", "SX3C-01")
+                .doesNotContain("At selling price", "rofit", TWO + " (UGX)");
+        XlsxReader.Sheet shops = ScreenExportsSlice2IT.sheet(book, "Stock value by shop");
+        assertThat(figure(shops, "Head Office", "At buying price (UGX)")).isEqualByComparingTo("6800");
+        assertThat(figure(shops, "Total", "At buying price (UGX)")).isEqualByComparingTo("13600");
+        assertThat(ScreenExportsSlice2IT.totalRow(
+                        ScreenExportsSlice2IT.sheet(book, "Stock value by item"), "At buying price (UGX)"))
+                .isEqualByComparingTo("13600");
+
+        // The role taken away, or given to someone who sees no selling price: the file is refused.
+        for (String less :
+                List.of(perms(STOCK_READ, "retail.sale.all_sellers"), perms(STOCK_READ, "retail.cost.read"))) {
+            assertThat(downloadUrl(b.t(), person, less, file).getStatusCode())
+                    .as(less)
+                    .isEqualTo(HttpStatus.NOT_FOUND);
+            assertThat(data(b.t(), UUID.randomUUID(), less, key, Map.of()))
+                    .as(less)
+                    .doesNotContain("At buying price (UGX)");
+        }
+        // The owner's file holds the profit, so it is not theirs to fetch.
+        String full = perms(STOCK_READ, PROFIT);
+        JsonNode both = made(b.t(), person, full, key, Map.of());
+        assertThat(downloadUrl(b.t(), person, costs, both).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+
+        // Given at one shop: the other shop is blank, and no total gives it away.
+        scopes = "retail.cost.read=" + b.t().headOffice();
+        XlsxReader one = workbook(b.t(), UUID.randomUUID(), costs, key, Map.of());
+        assertThat(text(one, true)).contains("Some figures are blank for the shops whose cost you may not see.");
+        XlsxReader.Sheet oneShops = ScreenExportsSlice2IT.sheet(one, "Stock value by shop");
+        String atCost = columnOf(oneShops, "At buying price (UGX)");
+        assertThat(figure(oneShops, "Head Office", "At buying price (UGX)")).isEqualByComparingTo("6800");
+        assertThat(rows(oneShops)).anySatisfy(r -> {
+            assertThat(r).containsValue(TWO);
+            assertThat(r.get(atCost)).isNullOrEmpty();
+        });
+        assertThat(rows(oneShops)).anySatisfy(r -> {
+            assertThat(r).containsValue("Total");
+            assertThat(r.get(atCost)).isNullOrEmpty();
+        });
+        scopes = null;
+    }
+
     @Test
     void stockValueShowsCostOnlyWhereItMayBeSeenAndSaysWhenTheItemsAreCut() throws Exception {
         Biz b = biz();

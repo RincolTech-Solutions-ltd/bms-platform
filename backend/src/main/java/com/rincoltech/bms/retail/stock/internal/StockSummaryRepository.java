@@ -34,10 +34,14 @@ class StockSummaryRepository {
         this.capabilities = capabilities;
     }
 
-    /** What one level query needs; the parent selection of the chain arrives as the filters. */
+    /**
+     * What one level query needs; the parent selection of the chain arrives as the filters. {@code withCost} is the stock at
+     * cost, {@code withValue} the stock at the selling price, each with the count of items it misses (ADR-055, ADR-247).
+     */
     record Spec(
             String level,
             boolean withCost,
+            boolean withValue,
             List<UUID> branchIds,
             Search.Query query,
             UUID categoryId,
@@ -57,7 +61,7 @@ class StockSummaryRepository {
                 + " ORDER BY lower(x.name), g.grp OFFSET :offset LIMIT :limit";
         params.put("offset", spec.offset());
         params.put("limit", spec.limit());
-        return read(outer, params, spec.withCost());
+        return read(outer, params, spec);
     }
 
     /**
@@ -67,7 +71,7 @@ class StockSummaryRepository {
     Optional<Group> total(Spec spec) {
         Map<String, Object> params = new LinkedHashMap<>();
         String inner = grouped(spec, "'" + ALL + "'", params);
-        return read("SELECT g.*, 'All' AS label FROM (" + inner + ") g", params, spec.withCost()).stream()
+        return read("SELECT g.*, 'All' AS label FROM (" + inner + ") g", params, spec).stream()
                 .findFirst();
     }
 
@@ -162,7 +166,7 @@ class StockSummaryRepository {
         return sql.toString();
     }
 
-    private List<Group> read(String sql, Map<String, Object> params, boolean withCost) {
+    private List<Group> read(String sql, Map<String, Object> params, Spec spec) {
         return jdbc.sql(sql)
                 .params(params)
                 .query((rs, n) -> new Group(
@@ -170,11 +174,12 @@ class StockSummaryRepository {
                         rs.getString("label") == null ? "Unknown" : rs.getString("label"),
                         rs.getLong("items_count"),
                         rs.getLong("negative_count"),
-                        // ADR-055: the value of the stock, even at the selling price, goes with the cost permission.
-                        withCost ? rs.getLong("value_minor") : null,
-                        withCost ? rs.getLong("cost_minor") : null,
-                        withCost ? rs.getLong("no_buying_price_count") : null,
-                        withCost ? rs.getLong("no_selling_price_count") : null))
+                        // ADR-055: the value of the stock at the selling price is the owner's figure, not the cost
+                        // reader's.
+                        spec.withValue() ? rs.getLong("value_minor") : null,
+                        spec.withCost() ? rs.getLong("cost_minor") : null,
+                        spec.withCost() ? rs.getLong("no_buying_price_count") : null,
+                        spec.withValue() ? rs.getLong("no_selling_price_count") : null))
                 .list();
     }
 }

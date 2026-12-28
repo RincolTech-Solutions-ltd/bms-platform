@@ -15,6 +15,7 @@ import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
 import com.rincoltech.bms.kernel.Principal;
 import com.rincoltech.bms.kernel.Search;
+import com.rincoltech.bms.retail.catalogue.RetailCatalogue;
 import com.rincoltech.bms.retail.stock.RetailBranchContext;
 import com.rincoltech.bms.retail.stock.internal.StockApi.StockRow;
 import com.rincoltech.bms.retail.stock.internal.StockSummaryApi.Group;
@@ -111,7 +112,8 @@ class StockExport implements ScreenExport {
                 shops.put(b.id().toString(), b.name());
             }
         }
-        boolean cost =
+        boolean cost = shops.keySet().stream().allMatch(b -> RetailCatalogue.maySeeCost(principal, UUID.fromString(b)));
+        boolean value =
                 shops.keySet().stream().allMatch(b -> principal.may(StockService.PROFIT_READ, UUID.fromString(b)));
         LocalDate today = clock.today(tenant.profile().timezone());
         Map<String, Object> normal = new LinkedHashMap<>();
@@ -150,6 +152,7 @@ class StockExport implements ScreenExport {
         Map<String, Object> scope = new LinkedHashMap<>();
         scope.put("shops", shops);
         scope.put("cost", cost);
+        scope.put("value", value);
         return new Prepared(normal, scope, today);
     }
 
@@ -158,12 +161,33 @@ class StockExport implements ScreenExport {
         return String.valueOf(run.params().get(ScreenExports.SHOP));
     }
 
+    /** Two files of equal parameters made under different sight are different files. */
+    @Override
+    public Map<String, Object> dedupeScope(Prepared run) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("cost", run.scope().get("cost"));
+        out.put("value", run.scope().get("value"));
+        return out;
+    }
+
     @Override
     public boolean stillAllowed(Prepared run) {
         Principal principal = CurrentPrincipal.require();
         boolean cost = Boolean.TRUE.equals(run.scope().get("cost"));
+        boolean value = value(run);
         return shops(run).keySet().stream()
-                .allMatch(b -> principal.may(READ, b) && (!cost || principal.may(StockService.PROFIT_READ, b)));
+                .allMatch(b -> principal.may(READ, b)
+                        && (!cost || RetailCatalogue.maySeeCost(principal, b))
+                        && (!value || principal.may(StockService.PROFIT_READ, b)));
+    }
+
+    /**
+     * Whether the file holds the stock at the selling price, the owner's figure (ADR-055). A run asked for before ADR-247 has
+     * no such mark: its cost mark was {@code retail.profit.read} and stood for both.
+     */
+    private static boolean value(Prepared run) {
+        Object value = run.scope().get("value");
+        return Boolean.TRUE.equals(value == null ? run.scope().get("cost") : value);
     }
 
     @Override
@@ -175,6 +199,7 @@ class StockExport implements ScreenExport {
         }
         Map<String, Object> p = run.params();
         boolean cost = Boolean.TRUE.equals(run.scope().get("cost"));
+        boolean value = value(run);
         String level = (String) p.get(ScreenExports.LEVEL);
         if (level != null) {
             String word = ScreenExports.levelWord(level);
@@ -182,23 +207,27 @@ class StockExport implements ScreenExport {
                     new Column("group", word, Kind.TEXT),
                     new Column("items_count", "Items", Kind.COUNT),
                     new Column("negative_count", "Below zero", Kind.COUNT)));
-            if (cost) {
+            if (value) {
                 columns.add(new Column("value_minor", "Value at selling price", Kind.MONEY));
+            }
+            if (cost) {
                 columns.add(new Column("cost_minor", "Value at buying price", Kind.MONEY));
             }
             ReportOutput.Table table =
                     out.table("groups", "Stock by " + word.toLowerCase(java.util.Locale.ENGLISH), columns);
             long items = 0;
             long negative = 0;
-            long value = 0;
+            long valueSum = 0;
             long costSum = 0;
-            for (Group g : whole(summaries.groups(spec(p, level, cost, List.copyOf(shops.keySet()))))) {
+            for (Group g : whole(summaries.groups(spec(p, level, cost, value, List.copyOf(shops.keySet()))))) {
                 List<Object> cells = new ArrayList<>(java.util.Arrays.asList(
                         g.label() != null ? g.label() : g.key(), g.itemsCount(), g.negativeCount()));
-                if (cost) {
+                if (value) {
                     cells.add(g.valueMinor());
+                    valueSum += g.valueMinor() == null ? 0 : g.valueMinor();
+                }
+                if (cost) {
                     cells.add(g.costMinor());
-                    value += g.valueMinor() == null ? 0 : g.valueMinor();
                     costSum += g.costMinor() == null ? 0 : g.costMinor();
                 }
                 table.row(cells.toArray());
@@ -206,8 +235,10 @@ class StockExport implements ScreenExport {
                 negative += g.negativeCount();
             }
             List<Object> totals = new ArrayList<>(List.of("Total", items, negative));
+            if (value) {
+                totals.add(valueSum);
+            }
             if (cost) {
-                totals.add(value);
                 totals.add(costSum);
             }
             table.total(totals.toArray());
@@ -274,10 +305,12 @@ class StockExport implements ScreenExport {
         out.note("Quantities are in each item's smallest unit.");
     }
 
-    private static StockSummaryRepository.Spec spec(Map<String, Object> p, String level, boolean cost, List<UUID> ids) {
+    private static StockSummaryRepository.Spec spec(
+            Map<String, Object> p, String level, boolean cost, boolean value, List<UUID> ids) {
         return new StockSummaryRepository.Spec(
                 level,
                 cost,
+                value,
                 ids,
                 Search.parse((String) p.get("query")),
                 p.get("category_id") == null ? null : UUID.fromString(String.valueOf(p.get("category_id"))),

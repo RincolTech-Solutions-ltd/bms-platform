@@ -19,7 +19,7 @@ import { ItemPhoto, shownPhoto } from './item-photo';
 import { parseCount, qtyString } from './maths';
 import { ladderLevels, packsAndPieces, packsAndPiecesMilli, packsAndPiecesProblem, qtyWords, unitWords, type PackSize } from './units-state';
 import { plural } from '../../../app/glossary';
-import { BRANCH_ROLES, branchesWhere, canSeeProfit, canUse, capabilityOn, sellingBranches, type RetailScreen } from './permissions';
+import { BRANCH_ROLES, branchesWhere, canSeeCost, canSeeProfit, canUse, capabilityOn, sellingBranches, type RetailScreen } from './permissions';
 import { keptWords } from './orders-state';
 import { searchPriceWords, useSearchPrices } from './sale-search-prices';
 import { stockWarning } from './sale-state';
@@ -342,6 +342,11 @@ export function BranchRequired({ permissions, stocking = false }: { permissions:
 
 export function useProfitAccess(): boolean {
   return canSeeProfit(useStaff().me);
+}
+
+/** The buying price of an item, and what the stock cost, may be shown (ADR-247); never a profit, which is {@link useProfitAccess}. */
+export function useCostAccess(): boolean {
+  return canSeeCost(useStaff().me);
 }
 
 /** Issue #815: Out of stock or Only N left as a tinted badge with an icon and the words, never colour alone; nothing otherwise. */

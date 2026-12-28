@@ -13681,7 +13681,7 @@
             "type" : "string"
           },
           "cost_minor" : {
-            "description" : "Present only with retail.profit.read in every branch of the page",
+            "description" : "Present only with retail.cost.read or retail.profit.read in every branch of the page",
             "format" : "int64",
             "type" : "integer"
           },
@@ -19242,7 +19242,7 @@
         "description" : "The item in one shop or store",
         "properties" : {
           "avg_cost_minor" : {
-            "description" : "The shop's average buying price per piece (ADR-079); Present only with retail.profit.read",
+            "description" : "The shop's average buying price per piece (ADR-079); Present only with retail.cost.read or retail.profit.read in this branch",
             "format" : "int64",
             "type" : "integer"
           },
@@ -21904,7 +21904,7 @@
             "type" : "string"
           },
           "new_cost_minor" : {
-            "description" : "Present only with retail.profit.read",
+            "description" : "Present only with retail.cost.read or retail.profit.read",
             "format" : "int64",
             "type" : "integer"
           },
@@ -21913,7 +21913,7 @@
             "type" : "integer"
           },
           "old_cost_minor" : {
-            "description" : "Present only with retail.profit.read",
+            "description" : "Present only with retail.cost.read or retail.profit.read",
             "format" : "int64",
             "type" : "integer"
           },
@@ -22546,7 +22546,7 @@
             "type" : "string"
           },
           "cost_minor" : {
-            "description" : "Present only with retail.profit.read",
+            "description" : "Present only with retail.cost.read or retail.profit.read",
             "format" : "int64",
             "type" : "integer"
           },
@@ -27577,7 +27577,7 @@
             "type" : "string"
           },
           "cost_minor" : {
-            "description" : "Present only with retail.profit.read",
+            "description" : "Present only with retail.cost.read or retail.profit.read",
             "format" : "int64",
             "type" : "integer"
           },
@@ -27682,7 +27682,7 @@
         "description" : "A shop or a category of the stock summary; as total (issue #1397), every group of the level together, each item counted once, with key all",
         "properties" : {
           "cost_minor" : {
-            "description" : "Present only with retail.profit.read in every branch the figures cover: what the stock holds at cost, a balance below zero counting nothing",
+            "description" : "Present only with retail.cost.read or retail.profit.read in every branch the figures cover: what the stock holds at cost, a balance below zero counting nothing",
             "format" : "int64",
             "type" : "integer"
           },
@@ -27705,7 +27705,7 @@
             "type" : "integer"
           },
           "no_buying_price_count" : {
-            "description" : "Present only with retail.profit.read in every branch the figures cover: items in stock with no buying price, missing from cost_minor (#1397)",
+            "description" : "Present only with retail.cost.read or retail.profit.read in every branch the figures cover: items in stock with no buying price, missing from cost_minor (#1397)",
             "format" : "int64",
             "type" : "integer"
           },
@@ -30290,7 +30290,7 @@
             "type" : "array"
           },
           "value_at_cost_minor" : {
-            "description" : "Present only with retail.profit.read",
+            "description" : "Present only with retail.cost.read or retail.profit.read",
             "format" : "int64",
             "type" : "integer"
           }
@@ -30340,7 +30340,7 @@
             "type" : "integer"
           },
           "value_at_cost_minor" : {
-            "description" : "Present only with retail.profit.read",
+            "description" : "Present only with retail.cost.read or retail.profit.read",
             "format" : "int64",
             "type" : "integer"
           }
@@ -30372,7 +30372,7 @@
             "type" : "integer"
           },
           "value_at_cost_minor" : {
-            "description" : "Present only with retail.profit.read",
+            "description" : "Present only with retail.cost.read or retail.profit.read",
             "format" : "int64",
             "type" : "integer"
           }
@@ -30399,7 +30399,7 @@
             "type" : "string"
           },
           "cost_minor" : {
-            "description" : "Present only with retail.profit.read",
+            "description" : "Present only with retail.cost.read or retail.profit.read",
             "format" : "int64",
             "type" : "integer"
           },
@@ -30440,7 +30440,7 @@
             "type" : "string"
           },
           "value_at_cost_minor" : {
-            "description" : "Present only with retail.profit.read; qty times the current cost",
+            "description" : "Present only with retail.cost.read or retail.profit.read; qty times the current cost",
             "format" : "int64",
             "type" : "integer"
           }

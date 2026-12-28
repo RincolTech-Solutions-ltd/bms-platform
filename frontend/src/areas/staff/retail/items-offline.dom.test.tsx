@@ -283,7 +283,7 @@ describe('Items with no internet', () => {
   });
 
   it('never shows a buying price to a person without the right, even one the copy holds', async () => {
-    const seller = { ...admin, permissions: (admin.permissions ?? []).filter((p) => p !== 'retail.profit.read'), roles: [] } as Me;
+    const seller = { ...admin, permissions: (admin.permissions ?? []).filter((p) => p !== 'retail.profit.read' && p !== 'retail.cost.read'), roles: [] } as Me;
     show({ me: seller });
     await note();
     fireEvent.click(screen.getByRole('button', { name: /Test cable 001/ }));

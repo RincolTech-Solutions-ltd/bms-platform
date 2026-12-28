@@ -4,7 +4,7 @@ job: users
 order: 10
 needs: core.users.manage
 screens: /staff/users/new
-words: invite, staff, add a person, new user, worker, cashier, seller, storekeeper, role, link, whatsapp
+words: invite, staff, add a person, new user, worker, cashier, seller, storekeeper, role, link, whatsapp, see buying prices, see cost, without profit
 ---
 You invite a person with their phone number. BMS gives you a link to send them; they open it once to choose their password.
 
@@ -14,5 +14,7 @@ You invite a person with their phone number. BMS gives you a link to send them; 
    ![Type the name, phone and role](invite-someone-2.webp)
 3. Tap **Invite**. Copy the link, or tap **Send on WhatsApp**. The link is shown only now.
    ![Send the link on WhatsApp](invite-someone-3.webp)
+
+> For a sales person or a supervisor you can also tick **Can see buying prices**. They see what you paid for the items at their shops, and no profit. With the selling price they can work out the profit on one item.
 
 > The link works once and stops working after 3 days. If it is lost, make a new one from the Staff page.

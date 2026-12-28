@@ -79,6 +79,15 @@ class ScreenExportsSlice3e3IT extends ScreenExportsItSupport {
                 .isEqualByComparingTo("1000");
         assertThat(text(selling, false)).doesNotContain("Buying price");
 
+        // Issue #1652, ADR-247: buying prices without profit, on top of a role that sees selling prices.
+        String costs = perms(STOCK_READ, "retail.sale.create", "retail.cost.read");
+        assertThat(downloadUrl(t, owner, costs, priced).getStatusCode()).isEqualTo(HttpStatus.OK);
+        XlsxReader paid = workbook(t, UUID.randomUUID(), costs, ITEMS, Map.of());
+        assertThat(figure(ScreenExportsSlice2IT.sheet(paid, "Items"), "SX3E3-01", "Buying price (UGX)"))
+                .isEqualByComparingTo("600");
+        assertThat(data(t, UUID.randomUUID(), perms(STOCK_READ, "retail.cost.read"), ITEMS, Map.of()))
+                .doesNotContain("Selling price", "Buying price");
+
         // A search by code: run at the request, kept only masked, in the stored run, the audit rows and the Parameters
         // sheet as in the answer (review of #1330).
         JsonNode file = made(t, owner, full, ITEMS, params("q", "SX3E3-02"));

@@ -134,7 +134,7 @@ class ItemsExport implements ScreenExport {
         ScreenExports.stamp(normal, ScreenExports.shopWords(List.of(), true), null, today);
         Map<String, Object> scope = new LinkedHashMap<>();
         scope.put(PRICES, RetailCatalogue.maySeePrices(principal));
-        scope.put(COST, principal.hasPermission(CatalogueService.PROFIT_READ));
+        scope.put(COST, RetailCatalogue.maySeeCost(principal));
         if (q != null) {
             List<Search.Ranked<Product>> found =
                     repo.page(Search.parse(q), category, unit, active(active), null, 0, null, null, matchesHeld + 1);
@@ -170,7 +170,7 @@ class ItemsExport implements ScreenExport {
     public boolean stillAllowed(Prepared run) {
         Principal principal = CurrentPrincipal.require();
         return (!flag(run, PRICES) || RetailCatalogue.maySeePrices(principal))
-                && (!flag(run, COST) || principal.hasPermission(CatalogueService.PROFIT_READ));
+                && (!flag(run, COST) || RetailCatalogue.maySeeCost(principal));
     }
 
     @Override

@@ -339,7 +339,7 @@ final class CatalogueApi {
             @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = RetailCatalogue.PRICE_ONLY)
             Long sellMinor,
 
-            @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = COST_ONLY)
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = RetailCatalogue.COST_OR_PROFIT)
             Long costMinor,
 
             String currency,
@@ -1567,10 +1567,10 @@ final class CatalogueApi {
 
             UUID sourceId,
 
-            @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = COST_ONLY)
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = RetailCatalogue.COST_OR_PROFIT)
             Long oldCostMinor,
 
-            @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = COST_ONLY)
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = RetailCatalogue.COST_OR_PROFIT)
             Long newCostMinor,
 
             Long oldSellMinor,

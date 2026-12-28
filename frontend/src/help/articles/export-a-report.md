@@ -21,4 +21,4 @@ Most reports have a small **Export** button: All sales, the cash book, expenses,
 
 > Past purchases, goods received and purchase orders leave voided and cancelled ones out of the totals. Someone who may not see profit gets only the ones they recorded, as on the screen.
 
-> Supplier invoices leave voided ones out of the totals and payments leave reversed ones out. The suppliers file has the bank account only for people who may edit suppliers, as on the screen. The items file has prices only for people who may see them, and buying prices only for people who may see profit.
+> Supplier invoices leave voided ones out of the totals and payments leave reversed ones out. The suppliers file has the bank account only for people who may edit suppliers, as on the screen. The items file has prices only for people who may see them, and buying prices only for people who may see buying prices.

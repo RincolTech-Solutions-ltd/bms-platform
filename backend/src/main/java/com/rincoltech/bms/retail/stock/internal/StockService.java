@@ -171,7 +171,7 @@ class StockService {
                 repo.balances(page.stream().map(ProductTotal::id).toList(), ids);
         Map<UUID, Map<UUID, BigDecimal>> kept =
                 repo.kept(page.stream().map(ProductTotal::id).toList(), ids);
-        boolean cost = ids.stream().allMatch(b -> principal.may(PROFIT_READ, b));
+        boolean cost = ids.stream().allMatch(b -> RetailCatalogue.maySeeCost(principal, b));
         boolean packs = capabilities.enabled(RetailCapabilities.UNITS);
         List<AllBranchesRow> items = page.stream()
                 .map(p -> new AllBranchesRow(
@@ -248,7 +248,7 @@ class StockService {
                         Cursor.encode(
                                 items.getLast().code() + "|" + items.getLast().productId()))
                 : null;
-        boolean cost = mayReadCost(branch);
+        boolean cost = RetailCatalogue.maySeeCost(CurrentPrincipal.require(), branch);
         // ADR-055: a storekeeper sees no selling price.
         boolean price = RetailCatalogue.maySeePrices(CurrentPrincipal.require());
         boolean packs = capabilities.enabled(RetailCapabilities.UNITS);

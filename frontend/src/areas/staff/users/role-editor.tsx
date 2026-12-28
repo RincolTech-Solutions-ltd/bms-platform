@@ -4,7 +4,7 @@ import { Answers } from '../../../app/ui/ActionBar';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { ChangedMeanwhile, isStale, useEditForm, type EditForm } from '../../../app/ui/edit-form';
 import { RolePick } from './role-pick';
-import { TENANT_ADMIN, assignmentsFor, branchUnavailable, needsBranches, roleLines, roleRows, type RoleChoice, type RoleRow } from './state';
+import { COSTS, TENANT_ADMIN, assignmentsFor, branchUnavailable, costsFit, needsBranches, roleLines, roleRows, type RoleChoice, type RoleRow } from './state';
 
 // Change what a person may do: their roles, each with the shops and stores it applies in unless it is the administrator (PUT
 // /users/{id}/roles replaces the whole list, one assignment per branch, ADR-055). The last active administrator cannot be changed away;
@@ -84,7 +84,8 @@ function RoleFields({ edit, user, self = false, roles, branches, onSave, onRead,
       {rows.map((row, i) => (
         <div key={i} className="stack">
           <RolePick
-            roles={roles}
+            // The buying prices go on top of a role that sees selling prices (ADR-247); a row that already gives them keeps its words.
+            roles={roles.filter((r) => r.key !== COSTS || row.roleKey === COSTS || costsFit(rows.map((x) => x.roleKey)))}
             branches={branches}
             roleKey={row.roleKey}
             branchIds={row.branchIds}

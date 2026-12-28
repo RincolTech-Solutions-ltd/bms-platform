@@ -34,14 +34,30 @@ const ROLE_WORDS: Record<string, { title: string; about: string }> = {
   retail_storekeeper: { title: 'Storekeeper', about: 'Moves stock between the stores and shops, receives it, counts it and reports damage. Sees no prices and no money, and does not sell.' },
   retail_purchasing: { title: 'Purchasing', about: 'Buys stock and records purchases, from orders to supplier payments, at their shops and stores, and sees the buying prices of what they buy. Give it on top of another role.' },
   retail_till: { title: 'Can close the till and do the banking', about: 'Sees the cash book of their shops: the day\'s takings, the savings and the banking. Give it on top of another role.' },
+  retail_costs: { title: 'Can see buying prices', about: 'Sees the buying prices of the items and what the stock cost at their shops, and changes nothing. The last price paid for an item is one for the whole business. No profit figures or reports, but with the selling price a person can work out the profit on an item. Give it on top of Sales person or Supervisor.' },
   retail_supervisor: { title: 'Supervisor', about: 'Sees every seller\'s sales and totals, the dashboard and the sales analysis at their shops. No profit, costs, staff or Controls.' },
 };
 
 /** The role that closes the till and does the banking (ADR-055): given on top of another role, so the invitation offers it as a tick box. */
 export const TILL = 'retail_till';
 
-/** The roles given on top of another one, as tick boxes on the invitation: buying, and the till. */
-export const ADD_ONS = ['retail_purchasing', 'retail_till'] as const;
+/** The role that shows buying prices without profit (issue #1652, ADR-247): given on top of another role, as a tick box on the invitation. */
+export const COSTS = 'retail_costs';
+
+/** Said under the tick, before it is given: what it shows, what it hides, and what a person can still work out. */
+export const COSTS_HINT = 'No profit is shown, but a person can work it out from the two prices of an item.';
+
+/**
+ * The roles the buying prices can be added to: the ones that see selling prices. A storekeeper sees no prices at all (ADR-055), and
+ * the server shows no buying price to someone who sees no selling price.
+ */
+const SEES_PRICES: readonly string[] = ['retail_sales', 'retail_supervisor'];
+
+/** Whether the buying prices may be added to one of these roles. */
+export const costsFit = (roleKeys: string[]): boolean => roleKeys.some((k) => SEES_PRICES.includes(k));
+
+/** The roles given on top of another one, as tick boxes on the invitation: buying, the till, and the buying prices. */
+export const ADD_ONS = ['retail_purchasing', 'retail_till', 'retail_costs'] as const;
 
 /**
  * "Who can do what": one plain line per role the business can give, from the same words as the pick-list, so the card and the
@@ -144,6 +160,8 @@ export interface InviteDraft {
   purchasing: boolean;
   /** Also closes the till and does the banking there (the till role, ADR-055). */
   till?: boolean;
+  /** Also sees the buying prices there, without profit (ADR-247). Counts only for a role {@link costsFit} accepts. */
+  costs?: boolean;
 }
 
 export const emptyInvite = (): InviteDraft => ({ fullName: '', phone: '', email: '', roleKey: '', branchIds: [], purchasing: false });
@@ -237,6 +255,7 @@ export function inviteBody(draft: InviteDraft): InviteUserBody {
   const roles = assignmentsFor(draft.roleKey, draft.branchIds);
   if (draft.purchasing && draft.roleKey !== TENANT_ADMIN && draft.roleKey !== PURCHASING) roles.push(...assignmentsFor(PURCHASING, draft.branchIds));
   if (draft.till && draft.roleKey !== TENANT_ADMIN && draft.roleKey !== TILL) roles.push(...assignmentsFor(TILL, draft.branchIds));
+  if (draft.costs && costsFit([draft.roleKey])) roles.push(...assignmentsFor(COSTS, draft.branchIds));
   const body: InviteUserBody = { full_name: draft.fullName.trim(), roles };
   if (draft.phone.trim() !== '') body.phone = normaliseUganda(draft.phone) ?? draft.phone.trim();
   if (cleanEmail(draft.email) !== '') body.email = cleanEmail(draft.email);
