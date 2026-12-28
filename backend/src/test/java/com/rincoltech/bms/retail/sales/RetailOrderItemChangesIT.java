@@ -580,13 +580,17 @@ class RetailOrderItemChangesIT extends IntegrationTest {
     static final String PRICES = ADMIN + ",retail.pricelist.manage,retail.pricelist.use";
 
     void capability(String key) {
+        capability(key, true);
+    }
+
+    void capability(String key, boolean on) {
         String etag = api.get("/settings/capabilities", "core.settings.manage")
                 .getHeaders()
                 .getETag();
         ResponseEntity<JsonNode> r = api.call(
                 HttpMethod.PUT,
                 "/settings/capabilities",
-                Map.of(key, true),
+                Map.of(key, on),
                 "core.settings.manage",
                 "*",
                 etag == null ? Map.of() : Map.of("If-Match", etag));
@@ -906,6 +910,52 @@ class RetailOrderItemChangesIT extends IntegrationTest {
                 .isEqualTo(HttpStatus.OK);
         assertThat(kept(romper)).isEqualByComparingTo("0");
         assertKeptIsSound(romper);
+    }
+
+    /**
+     * Issue #1654: a line in a pack keeps its unit and the price agreed while another item changes, with the pack switched off since
+     * and with pack sizes turned off for the business. A new quantity of it is refused.
+     */
+    @Test
+    void anAgreedPackStaysAPackAfterThePackOrPackSizesAreSwitchedOff() {
+        capability("units");
+        UUID carton = api.unit("oic-carton-off");
+        ResponseEntity<JsonNode> pack =
+                api.post("/products/" + romper + "/units", Map.of("unit_id", carton, "factor", "6"), ADMIN);
+        assertThat(pack.getStatusCode()).as("%s", pack.getBody()).isEqualTo(HttpStatus.CREATED);
+        api.stockUp(hq, romper, "30");
+        api.stockUp(hq, bib, "10");
+        Map<String, Object> twoCartons = line(romper, "2");
+        twoCartons.put("unit_id", carton);
+        UUID id = placed(List.of(twoCartons));
+        Map<String, Object> agreed = new LinkedHashMap<>(twoCartons);
+        agreed.put("unit_price_minor", 60_000);
+
+        ResponseEntity<JsonNode> off = api.call(
+                HttpMethod.PATCH,
+                "/products/" + romper + "/units/" + carton,
+                Map.of("active", false),
+                ADMIN,
+                "*",
+                Map.of("If-Match", pack.getHeaders().getETag()));
+        assertThat(off.getStatusCode()).as("%s", off.getBody()).isEqualTo(HttpStatus.OK);
+        ResponseEntity<JsonNode> added = change(id, List.of(agreed, line(bib, "1")));
+        assertThat(added.getStatusCode()).as("%s", added.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(lines(added.getBody())).containsExactly("OIC-ROMPER x2 @60000", "OIC-BIB x1 @2500");
+
+        capability("units", false);
+        ResponseEntity<JsonNode> again = change(id, List.of(agreed, line(bib, "2")));
+        assertThat(again.getStatusCode()).as("%s", again.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(lines(again.getBody())).containsExactly("OIC-ROMPER x2 @60000", "OIC-BIB x2 @2500");
+        assertThat(again.getBody().get("lines").get(0).get("unit_id").asString())
+                .isEqualTo(carton.toString());
+        assertThat(kept(romper)).isEqualByComparingTo("12");
+        assertKeptIsSound(romper);
+
+        Map<String, Object> threeCartons = line(romper, "3");
+        threeCartons.put("unit_id", carton);
+        assertThat(change(id, List.of(threeCartons, line(bib, "2"))).getStatusCode())
+                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
     }
 
     /**

@@ -17,10 +17,14 @@ import { newIdempotencyKey, usePersistedDraft } from './idempotency';
 import { showDate } from './maths';
 import {
   SOURCES, blankDeliver, blankOrder, buildDeliverRequest, buildOrderRequest, deliverFigures, deliverProblem, feeOf, isOpen, itemsTotal,
-  lookupKey, nextSteps, orderProblem, PAY_CHOICES, payChoicesFor, sourceLabel, stepOf, type DeliverForm, type OrderDraft,
+  lookupKey, nextSteps, orderProblem, PAY_CHOICES, payChoicesFor, pricingProblem, sourceLabel, stepOf, type DeliverForm, type OrderDraft,
 } from './orders-state';
-import { UNITS, capabilityOn, holdsAt } from './permissions';
-import { newLine, withUnit } from './sale-state';
+import { PRICE_OVERRIDE, UNITS, capabilityOn, holdsAt } from './permissions';
+import { totalInstead, useOrderPrices } from './order-prices';
+import { isOverride, pricedLines, reasonOk } from './price-state';
+import { PricesNotRead } from './sale-price-list';
+import { SalePrices } from './sale-search-prices';
+import { defaultPrice, newLine, withUnit } from './sale-state';
 import { SaleLineCard } from './sale-line';
 import { CustomerPicker } from './customer-picker';
 import { AddHere, BranchLink, BuyerLink, ItemLink, SaleLink, ScreenLink, useBuyerOpens } from './screen-link';
@@ -249,8 +253,12 @@ export function OrderForm({ branchId, onSaved }: { branchId: string; onSaved: (o
     enabled: phoneKey !== null,
   });
   const customers = useQuery({ queryKey: ['retail', 'customers'], queryFn: () => retail.listCustomers(), enabled: holdsAt(me, 'retail.sale.read', branchId) });
+  // Issue #1654: a customer's price list prices the order when it is saved, so its prices are the ones shown.
+  const prices = useOrderPrices(branchId, draft.customerId, draft.lines);
+  const reasonsAsked = useChangeReasons();
+  const shown: OrderDraft = { ...draft, lines: pricedLines(draft.lines, prices.pricing?.resolved) };
   const save = useMutation({
-    mutationFn: () => retailOrders.create(buildOrderRequest(draft), key),
+    mutationFn: () => retailOrders.create(buildOrderRequest(shown, prices.pricing), key),
     onSuccess: (o) => {
       finish();
       onSaved(o);
@@ -258,11 +266,18 @@ export function OrderForm({ branchId, onSaved }: { branchId: string; onSaved: (o
     meta: { success: (o: Order) => (o.order_no ? `Order ${o.order_no} saved` : 'Order saved'), what: 'The new order', key },
   });
   const update = (patch: Partial<OrderDraft>) => setDraft((d) => ({ ...d, ...patch }));
-  const setLine = (i: number, patch: { qty?: string; price?: string }) => setDraft((d) => ({ ...d, lines: d.lines.map((l, n) => (n === i ? { ...l, ...patch } : l)) }));
+  const setLine = (i: number, patch: { qty?: string; price?: string; typed?: boolean; reason?: string }) => setDraft((d) => ({ ...d, lines: d.lines.map((l, n) => (n === i ? { ...l, ...patch } : l)) }));
   const add = (p: Product) => setDraft((d) => (d.lines.some((l) => l.product.id === p.id) ? d : { ...d, lines: [...d.lines, newLine(p)] }));
-  const problem = orderProblem(draft, today);
+  // Another customer prices every line again from their list, a price typed for the last one included.
+  const buy = (patch: Partial<OrderDraft> & { customerId: string }) => setDraft((d) => ({
+    ...d, ...patch,
+    lines: patch.customerId === d.customerId ? d.lines : d.lines.map((l) => ({ ...l, price: String(defaultPrice(l.product, l.unitId)), typed: false, reason: undefined })),
+  }));
+  const problem = orderProblem(shown, today) ?? pricingProblem(shown.lines, prices.pricing)
+    ?? (reasonsAsked && prices.pricing && shown.lines.some((l, i) => isOverride(l, prices.pricing?.resolved?.[i]) && !reasonOk(l.reason)) ? 'Give a reason for each changed price.' : null);
+  const instead = totalInstead(prices, shown.lines);
   const hit = found.data?.found ? found.data : null;
-  const items = itemsTotal(draft.lines);
+  const items = itemsTotal(shown.lines);
   const fee = feeOf(draft.fee) ?? 0;
   return (
     <form
@@ -278,7 +293,7 @@ export function OrderForm({ branchId, onSaved }: { branchId: string; onSaved: (o
         {hit && (
           <div className="alert alert-info" data-testid="order-found">
             <p>{hit.customer_name} ordered before ({hit.orders} {hit.orders === 1 ? 'order' : 'orders'}){hit.delivery_place ? `, delivered to ${hit.delivery_place}` : ''}.</p>
-            <button type="button" className="btn-sm" onClick={() => update({
+            <button type="button" className="btn-sm" onClick={() => buy({
               name: hit.customer_name ?? draft.name,
               customerId: hit.customer_id ?? '',
               place: hit.delivery_place ?? draft.place,
@@ -289,7 +304,7 @@ export function OrderForm({ branchId, onSaved }: { branchId: string; onSaved: (o
         <label htmlFor="order-name">Name</label>
         <input id="order-name" value={draft.name} maxLength={200} onChange={(e) => update({ name: e.target.value })} />
         <CustomerPicker id="order-buyer" label="Customer from the list (optional, needed to sell to them on credit when customer accounts are on)"
-          placeholder="Not on the list" customers={customers} value={draft.customerId} onChange={(customerId) => update({ customerId })} quietWhenEmpty />
+          placeholder="Not on the list" customers={customers} value={draft.customerId} onChange={(customerId) => buy({ customerId })} quietWhenEmpty />
         <p id="order-source-label">Where did the order come from?</p>
         <div className="rt-row" role="radiogroup" aria-labelledby="order-source-label" data-tour="order-source">
           {SOURCES.map((s) => (
@@ -301,18 +316,24 @@ export function OrderForm({ branchId, onSaved }: { branchId: string; onSaved: (o
       </fieldset>
 
       <div data-tour="order-items">
-        <ProductPicker id="order-search" branchId={branchId} showPrice onAdd={add} />
+        <SalePrices.Provider value={prices.search}><ProductPicker id="order-search" branchId={branchId} showPrice={!prices.unpriced} onAdd={add} /></SalePrices.Provider>
       </div>
       <h2>Items</h2>
       {draft.lines.length === 0 && <EmptyState title="No items yet.">Type an item above and tap it in the list.</EmptyState>}
-      {draft.lines.length > 0 && <div className="line-cards">{draft.lines.map((l, i) => (
+      {prices.pricing && !prices.pricing.checking && (Boolean(prices.error) || prices.units.failed) && <PricesNotRead error={prices.error} onAgain={prices.again} />}
+      {shown.lines.length > 0 && <div className="line-cards">{shown.lines.map((l, i) => (
         <SaleLineCard
           key={`${l.product.id}-${i}`}
           line={l}
           index={i}
           unitsOn={unitsOn}
+          price={prices.pricing ? { resolved: prices.pricing.resolved?.[i], listName: prices.answer?.price_list, canOverride: holdsAt(me, PRICE_OVERRIDE, branchId), state: l.typed ? undefined : prices.stateOf(i) } : prices.unpriced ? { canOverride: false } : undefined}
+          unpriced={prices.unpriced}
+          unitPrice={(unitId) => prices.units.of(i, unitId)}
           onQty={(v) => setLine(i, { qty: v })}
-          onPrice={(v) => setLine(i, { price: v })}
+          onPrice={(v) => setLine(i, { price: v, typed: true })}
+          onReason={prices.pricing ? (v) => setLine(i, { reason: v }) : undefined}
+          onReset={prices.pricing ? () => setLine(i, { typed: false, reason: '' }) : undefined}
           onUnit={(unitId) => setDraft((d) => ({ ...d, lines: d.lines.map((x, n) => (n === i ? withUnit(x, unitId) : x)) }))}
           onRemove={() => setDraft((d) => ({ ...d, lines: d.lines.filter((_, n) => n !== i) }))}
         />
@@ -331,14 +352,14 @@ export function OrderForm({ branchId, onSaved }: { branchId: string; onSaved: (o
         <input id="order-notes" value={draft.notes} maxLength={500} onChange={(e) => update({ notes: e.target.value })} />
       </fieldset>
       <div className="rt-total rt-total-figures" aria-live="polite">
-        <Figures rows={[{ label: 'Items', value: money(items) }, { label: 'Delivery', value: money(fee) }, { label: 'Total', value: money(items + fee), strong: true }]} />
+        <Figures rows={[{ label: 'Items', value: instead ?? money(items) }, { label: 'Delivery', value: money(fee) }, ...(instead ? [] : [{ label: 'Total', value: money(items + fee), strong: true }])]} />
       </div>
       <Hint full>Saving keeps these items aside, so they are not sold at the till. Nothing is paid until the order is delivered.</Hint>
       {problem && draft.lines.length > 0 && <Note>{problem}</Note>}
       <Problem error={save.error} />
       <ActionBar aside={delivering}>
         <BusyButton busy={save.isPending} type="submit" className={delivering ? undefined : 'rt-primary'} notReady={problem !== null} data-tour="order-save">
-          <ActionWords amount={buttonAmount(items + fee)}>Save the order</ActionWords>
+          <ActionWords amount={instead ? undefined : buttonAmount(items + fee)}>Save the order</ActionWords>
         </BusyButton>
       </ActionBar>
       {draft.lines.length > 0 && <ClearForm save={save} formKey={key} onClear={() => { discard(); save.reset(); }}>Clear this order</ClearForm>}

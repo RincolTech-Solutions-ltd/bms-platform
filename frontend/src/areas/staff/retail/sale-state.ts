@@ -86,7 +86,7 @@ export interface Accounts {
  * the form is exactly what it was before price lists.
  */
 export interface Pricing {
-  resolved?: readonly ResolvedLine[];
+  resolved?: readonly (ResolvedLine | undefined)[];
   checking: boolean;
 }
 

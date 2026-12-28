@@ -21,7 +21,7 @@ export interface PriceLine {
 }
 
 /** The lines with the resolved price on every line the seller did not type; unchanged without a resolution. */
-export function pricedLines<T extends PriceLine>(lines: T[], resolved: readonly ResolvedLine[] | undefined): T[] {
+export function pricedLines<T extends PriceLine>(lines: T[], resolved: readonly (ResolvedLine | undefined)[] | undefined): T[] {
   if (!resolved) return lines;
   return lines.map((l, i) => {
     const r = resolved[i];

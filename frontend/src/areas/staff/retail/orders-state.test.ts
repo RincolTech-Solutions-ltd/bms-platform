@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Product } from '../../../api/retail';
 import type { Order } from '../../../api/retail-orders';
 import {
-  addItem, blankDeliver, blankOrder, keptWords, payChoicesFor, buildDeliverRequest, buildItemsRequest, buildOrderRequest, deliverFigures, deliverProblem, feeOf, itemsDraft,
+  addItem, blankDeliver, blankOrder, keptWords, payChoicesFor, buildDeliverRequest, buildItemsRequest, buildOrderRequest, deliverFigures, deliverProblem, feeOf, itemsDraft, pricedItems,
   itemsMayChange, itemsProblem, lookupKey, nextSteps, orderProblem, sourceLabel, stepOf, withItemsQty,
 } from './orders-state';
 import { canWriteOff, writeOffAmount, writeOffWarning } from './sale-actions-state';
@@ -171,6 +171,12 @@ describe('changing the items of an order (issue #393)', () => {
     const product = onOrder ? romper : { ...romper, id: 'p2' };
     const line = { ...newLine(product), qty, price, ...(reason ? { reason } : {}) };
     expect(buildItemsRequest(taken, [line], '').lines[0]).toEqual({ product_id: product.id, qty: `${qty}.000`, ...sent });
+  });
+
+  it('reads two lines of the same item, unit and quantity each at its own agreed price', () => {
+    const twice = { lines: [taken.lines![0]!, { ...taken.lines![0]!, line_no: 2, unit_price_minor: 8_500 }] };
+    const lines = itemsDraft(twice, { p1: romper }) ?? [];
+    expect(pricedItems(twice, lines, { checking: false, resolved: [] }).map((l) => l.price)).toEqual(['9000', '8500']);
   });
 
   it('shows today\'s price when the quantity of an item on the order changes, and the price agreed when it is back', () => {

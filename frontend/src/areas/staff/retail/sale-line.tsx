@@ -22,9 +22,11 @@ import { chosenPack, quantityIn, sellingPacks, unitWord, unitWords } from './uni
  * The unit choice is drawn only while the tenant has the units capability (`unitsOn`) and the item has active pack sizes; otherwise
  * the item is counted in its own unit.
  */
-export function SaleLineCard({ line, index, unitsOn, unitPrice, price, offlinePrice, unpriced = false, fresh, slide = false, warnStock = false, notes, floorBelow = false, floorWords, priceAsked = false, onFlashed, onQty, onPrice, onUnit, onReason, onReset, onRemove }: {
+export function SaleLineCard({ line, index, unitsOn, unitPrice, price, offlinePrice, unpriced = false, resetWords = 'Use the list price', fresh, slide = false, warnStock = false, notes, floorBelow = false, floorWords, priceAsked = false, onFlashed, onQty, onPrice, onUnit, onReason, onReset, onRemove }: {
   /** Issue #1216 review: the server prices this line from a list when it is saved and no check was possible: no figure is shown. */
   unpriced?: boolean;
+  /** The words of the button that takes a typed price off: a line of an order at the quantity ordered goes back to the price agreed (issue #1654). */
+  resetWords?: string;
   /** Issue #815, Sell: what is left of the item, or Out of stock or Only N left, from the stock read when it was picked. */
   warnStock?: boolean;
   /** Set on the line just added or topped up, a new number each time: it flashes once (Hillary, 23 Oct 2026). */
@@ -42,7 +44,7 @@ export function SaleLineCard({ line, index, unitsOn, unitPrice, price, offlinePr
    * Present while price lists are on: how the line was priced, and what the seller may do about it. `state` is set while the price the
    * sale takes is not known: its words stand in the place of every figure, never the item's normal price (issue #1502).
    */
-  price?: { resolved?: ResolvedLine; listName?: string; canOverride: boolean; state?: 'checking' | 'failed' };
+  price?: { resolved?: ResolvedLine; listName?: string; canOverride: boolean; state?: 'checking' | 'refused' | 'failed' };
   /**
    * Present while selling offline (ADR-067 decision 11): the price is the one saved on this phone, and only a holder of
    * retail.price.override may type another, with a reason, as online.
@@ -151,7 +153,7 @@ export function SaleLineCard({ line, index, unitsOn, unitPrice, price, offlinePr
           {needsReason && onReason && (
             <ReasonField id={`reason-${i}`} label={`Why is the price changed? (at least ${MIN_REASON} characters)`} value={line.reason ?? ''} onChange={onReason} asked={asked} invalid={!reasonOk(line.reason)} />
           )}
-          {line.typed && onReset && <p><button type="button" className="btn-sm" onClick={onReset}>Use the list price</button></p>}
+          {line.typed && onReset && <p><button type="button" className="btn-sm" onClick={onReset}>{resetWords}</button></p>}
         </div>
       )}
       {notes}

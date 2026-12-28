@@ -158,3 +158,14 @@ for one could find the other's orders or credit buyer record.
 - A business has no country of its own yet (only the sign-up application records one), and every business today is in Uganda, so
   `+256` is a constant. When a business country is added, the code should come from it.
 - The screen keeps the `+` in the number it looks up.
+
+## Amendment 3: Change the items reads a line in its own unit, and prices only what changed (2026-12-29, issue #1654)
+
+- A line is matched to the order and sent by the unit it was ordered in, also when the package was switched off, made for buying only, or
+  pack sizes were turned off for the business. Read as the single unit, 2 rolls would become 2 metres at another price.
+- With pack sizes turned off, the server checks a line left as it is in base units, as delivery does, and writes it as it was ordered.
+  Before, it refused every change to such an order.
+- With a customer's price list, the form asks for the prices of the lines that are not kept as agreed. An item switched off since is not
+  asked for, because one such item refuses the whole question.
+- Such an item or package can stay as it was ordered or come off. At another quantity or price the form says so and does not save, since the
+  server refuses it.
