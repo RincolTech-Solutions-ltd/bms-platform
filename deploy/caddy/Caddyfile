@@ -10,7 +10,7 @@
 # on that zone only. Each BMS host gets its own DNS record pointing at the VM; the zone apex and
 # the zone's other names are not served here. Unknown hosts reach the API and the PWA, which
 # answer 404 unknown_tenant and an "unknown address" page.
-# Environment: BMS_DNS_ZONE, BMS_CALLBACK_HOST, ACME_EMAIL, CLOUDFLARE_API_TOKEN (from the host .env).
+# Environment: BMS_DNS_ZONE, BMS_PLATFORM_HOST, BMS_CALLBACK_HOST, ACME_EMAIL, CLOUDFLARE_API_TOKEN (from the host .env).
 {
 	email {$ACME_EMAIL}
 	admin off
@@ -43,6 +43,7 @@ import upstreams.caddy
 *.{$BMS_DNS_ZONE} {
 	import wildcard_tls
 	import security_headers
+	import not_in_search
 	encode zstd gzip
 
 	# Uploads are 5 MB at most (chapter 8 section 8.8); a little headroom for multipart framing.

@@ -52,8 +52,17 @@ To take the link down (the demo host is gone or broken), empty the value and rec
 
 On the platform host the page may be indexed. On every other host it says `noindex`, so it is never listed once per business.
 Staging's platform host, `bms-staging.rincoltech.com`, may be indexed on purpose: staging serves live clients (ADR-164 decision 4),
-so do not add a `noindex` or `X-Robots-Tag` there.
+so do not add a `noindex` or `X-Robots-Tag` to its pages.
 Check with the browser's developer tools: `<meta name="robots">` in the head of `/about`.
+
+Every other host also sends the header `X-Robots-Tag: noindex, nofollow` on every answer (issue #1620,
+`docs/sdd/08-security-design.md` section 8.8). The proxy decides by `BMS_PLATFORM_HOST` in `/opt/bms/.env`. Check it after a release:
+
+```bash
+curl -s -o /dev/null -D - https://<tenant host>/sign-in | grep -i x-robots-tag     # noindex, nofollow
+curl -s -o /dev/null -D - https://<platform host>/about | grep -i x-robots-tag     # prints nothing
+curl -s -D - https://<tenant host>/robots.txt                                      # content-type text/plain, "Allow: /", no Disallow
+```
 
 ## Videos
 

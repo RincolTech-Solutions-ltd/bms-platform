@@ -161,7 +161,11 @@ The web image serves the bundle in three classes, which `frontend/Caddyfile` kee
 |---|---|---|
 | `/assets/*` and `/workbox-*.js`, everything the build names with a content hash | `public, max-age=31536000, immutable` | the same path in `/srv/previous` (earlier builds, ADR-078), else 404, `no-store` |
 | `/app-config.json`, built from the container's environment | `no-cache` | not applicable, it is a `respond` and never reads the disk |
-| everything else (`/`, every route, `sw.js`, `push-sw.js`, the BMS icons) | `no-cache` | `/index.html`, so the router takes over |
+| everything else (`/`, every route, `sw.js`, `push-sw.js`, `robots.txt`, the BMS icons) | `no-cache` | `/index.html`, so the router takes over |
+
+The proxy adds `X-Robots-Tag: noindex, nofollow` to every answer of every host but `BMS_PLATFORM_HOST`, and to that host's
+`/api/*` (chapter 8 section 8.8, issue #1620). It is one snippet, `not_in_search` in `deploy/caddy/upstreams.caddy`, imported by
+both Caddyfiles. The service worker leaves `/robots.txt` to the server and does not save it.
 
 The installed app's manifest and its icons are not files of the web image: the API serves them per host
 under `/api/v1/branding/app/` (ADR-066), so the edge proxy sends them to the API with the rest of `/api/*`,

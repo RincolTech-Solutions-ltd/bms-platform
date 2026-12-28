@@ -44,6 +44,8 @@ setting baked into the image would reach production unchanged.
    page is never listed once per business; on the platform host it may be indexed. This includes staging's platform host,
    `bms-staging.rincoltech.com`, on purpose: staging serves live clients, so its platform host is the public address today, and no
    staging-wide `noindex` or `X-Robots-Tag` is added.
+   Amended by issue #1620: every other host now sends `X-Robots-Tag: noindex, nofollow` on every answer, from the edge proxy, and
+   so does the platform host's `/api/*`, which holds no page to find. The platform host's own pages still carry no such header.
 5. **Videos.** See it working shows the help videos of record a sale, buy stock and sell packs at their own price through the same
    `HelpVideo` block, under ADR-162's rules: poster only before a tap (the poster image loads with the page, the video does not),
    tap to play, `preload="none"`, never in the

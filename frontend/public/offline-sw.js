@@ -54,7 +54,7 @@ const BMS_BACK_AGAIN_MS = 1000;
 const BMS_BACK_TRIES = 15;
 /** How long another worker of this phone may take to say its build; one from before #1541 never does. */
 const BMS_WHICH_MS = 1500;
-const BMS_NOT_PAGES = [/^\/api\//, /^\/healthz/, /^\/readyz/, /^\/version/];
+const BMS_NOT_PAGES = [/^\/api\//, /^\/healthz/, /^\/readyz/, /^\/version/, /^\/robots\.txt$/];
 
 const bmsPause = (ms) => new Promise((done) => setTimeout(done, ms));
 
