@@ -1877,6 +1877,23 @@
       ],
       "modules": [],
       "capabilities": []
+    },
+    {
+      "path": "/staff/whats-new",
+      "label": "What is new",
+      "hint": "",
+      "words": [
+        "new",
+        "news",
+        "changes",
+        "changed",
+        "update",
+        "updates",
+        "latest"
+      ],
+      "needs": [],
+      "modules": [],
+      "capabilities": []
     }
   ],
   "tips": [

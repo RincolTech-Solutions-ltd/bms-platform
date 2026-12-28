@@ -52,7 +52,7 @@ export const namesShops = (me: Me): boolean => holds(me, 'core.branches.manage')
 /** Kept once this person has seen a sale on this device, so the check is never asked again (per business host, per person). */
 const soldKey = (userId: string | undefined) => (userId ? `bms.firstSale.${userId}` : null);
 
-function soldBefore(userId: string | undefined): boolean {
+export function soldBefore(userId: string | undefined): boolean {
   const key = soldKey(userId);
   if (!key) return false;
   try {

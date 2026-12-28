@@ -41,8 +41,9 @@ const network = (on: boolean) => {
 };
 let worker: { controller: object | null } | undefined;
 /** The app's own script did not come. */
-const scriptFails = () => {
+const scriptFails = (src = '/assets/index-a1.js') => {
   const script = document.head.appendChild(document.createElement('div').appendChild(document.createElement('script')));
+  script.src = src;
   script.dispatchEvent(new Event('error'));
 };
 
@@ -230,6 +231,41 @@ describe('what the cover says while the page loads (#1622)', () => {
     vi.advanceTimersByTime(179_000);
     expect(says()).toBe('opening slow');
     vi.advanceTimersByTime(2_000);
+    expect(says()).toBe('opening failed');
+  });
+
+  // Review of #1626: some browsers say that there is no internet when there is, and then nothing ever goes on by itself.
+  it('after three minutes a browser that says it has no internet gives the button too, beside those words', () => {
+    const PAGE = readFileSync(join(process.cwd(), 'index.html'), 'utf8');
+    document.body.innerHTML = `<div id="root"></div>${PAGE.slice(PAGE.indexOf('<div id="update-cover"'), PAGE.indexOf('<script type="module"'))}`;
+    coverStays();
+    firstPaint();
+    network(false);
+    vi.advanceTimersByTime(179_000);
+    expect(says()).toBe('opening offline');
+    vi.advanceTimersByTime(2_000);
+    expect(says()).toBe('opening offline again');
+    network(false);
+    expect(says()).toBe('opening offline again');
+    expect(document.activeElement?.textContent).toBe(TRY_AGAIN);
+    (document.activeElement as HTMLElement).click();
+    expect(reload).toHaveBeenCalledTimes(1);
+    // The button is drawn by this word alone, next to the words about the internet.
+    expect(readFileSync(join(process.cwd(), 'public/update-cover.css'), 'utf8')).toMatch(/\[data-update-now~='again'\] #update-cover button \{\n {2}display: block;/);
+  });
+
+  it("an error in a script that is not the app's, before the app begins, stops nothing; one in the app's own does", () => {
+    coverStays();
+    firstPaint();
+    for (const src of ['chrome-extension://abc/content.js', 'https://elsewhere.test/assets/index-a1.js', '/theme-init.js']) {
+      scriptFails(src);
+      expect(says(), src).toBe('opening');
+    }
+    for (const filename of ['', 'https://elsewhere.test/assets/a.js', 'chrome-extension://abc/content.js', 'http://localhost:3000/theme-init.js']) {
+      window.dispatchEvent(new ErrorEvent('error', { filename, message: 'not ours' }));
+      expect(says(), filename).toBe('opening');
+    }
+    window.dispatchEvent(new ErrorEvent('error', { filename: 'http://localhost:3000/assets/index-a1.js', message: 'ours' }));
     expect(says()).toBe('opening failed');
   });
 

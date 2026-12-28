@@ -46,7 +46,7 @@ export const PAGE_HOME: Readonly<Record<string, string>> = {
 };
 
 /** The pages the menu names nowhere in its list: they light their own control (the help button, Notifications in the foot). */
-const OWN_CONTROL = ['/staff/help', '/staff/feedback', '/staff/notifications'];
+const OWN_CONTROL = ['/staff/help', '/staff/feedback', '/staff/notifications', '/staff/whats-new'];
 
 export const pathIn = (pathname: string, page: string) => pathname === page || pathname.startsWith(`${page}/`);
 

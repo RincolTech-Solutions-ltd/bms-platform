@@ -195,10 +195,12 @@ export function staffMenu(me: Me, { sells, counts = {}, ask = false }: { sells: 
 /**
  * The pages of the menu's footer. The menu draws Notifications; Help and feedback there is a button that opens the Help sheet, whose
  * Send feedback opens the Feedback page, so the More page lists Feedback itself and the More tab answers for its tour anchor.
+ * What is new (issue #1623) is there too; a laptop has it behind its help button.
  */
 export const FOOT_LINKS: MenuLink[] = [
   { to: '/staff/notifications', label: 'Notifications', icon: icons.bell, tour: 'nav-notifications' },
   { to: '/staff/feedback', label: 'Feedback', icon: icons.chat, tour: 'nav-feedback' },
+  { to: '/staff/whats-new', label: 'What is new', icon: icons.news },
 ];
 
 /**

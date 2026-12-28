@@ -1,0 +1,6 @@
+{
+  "text": "The page of a member starts with what is owed, and takes the payment.",
+  "to": "/staff/lending/members",
+  "module": "lending",
+  "needs": ["lending.members.read", "lending.loans.read", "lending.repayments.create"]
+}

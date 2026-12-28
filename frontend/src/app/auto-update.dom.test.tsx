@@ -672,6 +672,34 @@ describe('a screen file could not load, with something unsaved (#1031)', () => {
       await vi.advanceTimersByTimeAsync(0);
     });
   };
+  // Review of #1632: the line about what is new, or the install page, is no reason to take a working page away.
+  it('a missing file of an optional part reloads nothing and shows nothing, also while the file of a screen is missed at the same time', async () => {
+    vi.useFakeTimers();
+    const reload = vi.fn();
+    Object.defineProperty(window, 'location', { value: { ...window.location, reload }, configurable: true });
+    const { AutoUpdateLayer, screenFileGone } = await import('./auto-update');
+    const { optionalFile } = await import('./optional-file');
+    window.addEventListener('vite:preloadError', screenFileGone);
+    running.push(() => window.removeEventListener('vite:preloadError', screenFileGone));
+    /** As Vite's preload helper does it. */
+    const missed = (name: string) => Promise.reject(new Error(name)).catch((payload: unknown) => {
+      window.dispatchEvent(Object.assign(new Event('vite:preloadError', { cancelable: true }), { payload }));
+      throw payload;
+    });
+    render(<AutoUpdateLayer />);
+    await act(async () => {
+      expect(await optionalFile(missed('line'))).toBeNull();
+      await vi.advanceTimersByTimeAsync(5_000);
+    });
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(reload).not.toHaveBeenCalled();
+    await act(async () => {
+      await Promise.all([optionalFile(missed('line')), missed('sales').catch(() => undefined)]);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(screen.getByRole('alertdialog', { name: 'Updating the app' })).toBeTruthy();
+  });
+
   const installingPhone = () =>
     Object.defineProperty(window.navigator, 'serviceWorker', {
       configurable: true,

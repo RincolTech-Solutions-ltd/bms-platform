@@ -56,6 +56,10 @@ describe('the installed app opened with the data off, through its real service w
     await page.getByRole('heading', { name: 'Sell', level: 1 }).waitFor({ timeout: OPEN_MS });
     console.log(`(c) deep route offline: the Sell screen in ${Date.now() - sell}ms`);
 
+    // Issue #1623: the list of what is new is among what is saved, with nothing asked of the network.
+    await coldOpen(page, '(c) deep route /staff/whats-new', () => page.goto(`${shop.origin}/staff/whats-new`), worker);
+    await page.getByRole('heading', { name: 'What is new', level: 1 }).waitFor({ timeout: OPEN_MS });
+
     // (d) Android discarded the page in the background (the owner's video: WhatsApp, then back from recent apps): the app comes
     // back as a new page with no network, at the manifest's start_url, with and without its query, and at the main address.
     await page.close();

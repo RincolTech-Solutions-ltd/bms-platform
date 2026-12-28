@@ -22,6 +22,7 @@ const admin = {
   tours: { 'tours-off': { status: 'dismissed', version: 1 } },
 } as Me;
 
+let person: Me = admin;
 let settingsAnswer: () => Promise<unknown> = () => Promise.resolve({ data: { version: 1, setup_dismissed: false }, response: new Response() });
 // Issue #1153 (ADR-180): the checklist waits for the shop's first item and first sale, so by default the shop has both.
 const ITEM = { id: 'p1', code: 'TST-0001', description: 'Test item 01', sell_minor: 1000, active: true, version: 1 };
@@ -36,7 +37,7 @@ function phoneWidth() {
 function start(entry: string) {
   setAccessToken('fabricated-access-token');
   vi.spyOn(api, 'GET').mockImplementation(((path: string) => {
-    if (path === '/api/v1/me') return Promise.resolve({ data: admin, response: new Response() });
+    if (path === '/api/v1/me') return Promise.resolve({ data: person, response: new Response() });
     if (path === '/api/v1/settings') return settingsAnswer();
     if (path === '/api/v1/retail/products') return Promise.resolve({ data: { items: products }, response: new Response() });
     if (path === '/api/v1/retail/sales') return Promise.resolve({ data: { items: sales }, response: new Response() });
@@ -58,6 +59,7 @@ beforeEach(() => {
   window.scrollTo = vi.fn();
   window.localStorage.clear();
   settingsAnswer = () => Promise.resolve({ data: { version: 1, setup_dismissed: false }, response: new Response() });
+  person = admin;
   products = [ITEM];
   sales = [SALE];
   // The first step's reads wait for the network like any query (the offline support's ping of /healthz); the test's network is up.
@@ -92,6 +94,18 @@ describe('the Business set-up checklist and the phone layout (#969)', () => {
     await settingsRead();
     await settle();
     expect(router.state.location.pathname).toBe('/staff/retail');
+  }, 20_000);
+
+  // Issue #1623: a new person's first page is often not Home; what the app has that day is no news to them later.
+  it.each([
+    ['a new person', {}, 'first'],
+    ['a person who used the app before', admin.tours, null],
+  ])('notes the first visit of %s on whatever page it is', async (_, tours, mark) => {
+    person = { ...admin, tours } as Me;
+    start('/staff/retail');
+    await settingsRead();
+    await settle();
+    expect(window.localStorage.getItem(`bms.whatsNew.${admin.user_id}`)).toBe(mark);
   }, 20_000);
 
   it('leaves a later arrival at /staff/retail on the shop pages when the settings come after the main address opened it', async () => {

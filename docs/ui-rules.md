@@ -849,3 +849,10 @@ back to what opened it.
     item's own price, with one line that says so. A field
     for the price or the quantity of an item that is sold in several units names the unit chosen ("Price for one roll"), never "per unit". A form
     that a button at the bottom opens somewhere else on the page comes into view under the bars (`--under-the-bars`) with the focus in it.
+
+## News is quiet (issue #1623)
+
+75. What is new is one line on Home and one page, never a dialog, a badge or a dot. The line comes after every other notice and is not there beside
+    one: the order is in ADR-244. It is there as Home opens or not at all: nothing comes in above what a person is about to tap. A change a person can see or do has its own file in `frontend/src/whats-new/entries/`, in the same pull
+    request: one sentence of at most 90 characters that says what the person can do now, in the words of the screens, with the address of the
+    screen and who sees it. No version, no "we", no praise, and nothing for a fix nobody noticed. `entries.test.ts` checks it.

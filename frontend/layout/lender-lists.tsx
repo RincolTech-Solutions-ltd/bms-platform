@@ -27,6 +27,7 @@ import { StaffTabBar } from '../src/areas/staff/tabs';
 import { TourProvider } from '../src/tour/host';
 import '../src/app/theme.css';
 import '../src/app/ui/index.css';
+import { noteFirstVisit } from '../src/whats-new/seen';
 import { layoutRouter } from './router';
 
 // The pages lender-lists.layout.test.ts lays out in a real browser (issue #1404): a lender's lists as the staff layout draws them,
@@ -43,6 +44,9 @@ const me = {
   permission_scopes: undefined,
   tours: { 'tours-off': { status: 'dismissed', version: 1 } },
 } as unknown as Me;
+
+// The line about what is new has a page of its own (whats-new.html).
+noteFirstVisit({ ...me, tours: {} });
 
 const N = 30;
 const name = (i: number) => (i === 1 ? 'Test Borrower With A Rather Long Name And Another 02' : `Test Borrower ${String(i + 1).padStart(2, '0')}`);

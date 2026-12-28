@@ -1,6 +1,6 @@
 import { onlineManager, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Outlet, createLazyRoute, useNavigate, useRouterState } from '@tanstack/react-router';
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { api, fetchMe, fetchSettings, type Me } from '../../api/client';
 import { loadRetailMock, retailMockEnabled, setBusinessZone } from '../../api/retail';
 import { backFromSignIn, movedTo, type ReturnTo } from '../../auth/return-to';
@@ -16,6 +16,7 @@ import { NewLogoCard } from '../../install/NewIcon';
 import { createPush } from '../../push/push';
 import { TurnOnCard } from '../../push/TurnOnCard';
 import { TourProvider } from '../../tour/host';
+import { noteFirstVisit } from '../../whats-new/seen';
 import { CrumbProvider, StaffBreadcrumbs } from '../../components/breadcrumbs';
 import { icons } from '../../components/icons';
 import { MenuItemLink, SideMenu, SideNav, useCloseMenu, useIsPhone, type MenuGroup } from '../../components/side-menu';
@@ -293,6 +294,8 @@ function StaffLayout() {
   // A new shop's first item and first sale come before anything optional (issue #1153, ADR-180): while either is still to do, or
   // being read, the set-up checklist is not opened by itself and no tour starts by itself.
   const first = useFirstStep(profileNow);
+  // Issue #1623: here and not on Home, since a new business opens on its first steps. The invented shop of the how-to videos never has news.
+  useLayoutEffect(() => noteFirstVisit(profileNow && mock ? { ...profileNow, tours: {} } : profileNow), [profileNow, mock]);
   const firstOpen = first.pending || first.step !== null;
   // A new business names its shop(s) before any retail page (issue #1153 slice 3, ADR-182): the step stands in place of the page,
   // so a deep link opens on it and opens the page itself once the shop is named. Help, More and Settings stay open.

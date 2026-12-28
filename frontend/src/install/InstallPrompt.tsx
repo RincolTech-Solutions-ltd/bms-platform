@@ -1,4 +1,5 @@
 import { Suspense, lazy, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { optionalFile } from '../app/optional-file';
 import { useOptionalStaff } from '../areas/staff/context';
 import { handheld, installWay, type InstallWay } from './browser';
 import { dismiss, getServerState, getState, isIosDevice, requestInstall, standalone, subscribe } from './install';
@@ -107,17 +108,12 @@ function IosHow({ way }: { way: InstallWay | null }) {
   return <IosSteps browser={way === 'ios-chrome' ? 'ios-chrome' : 'safari'} here={way === 'ios-chrome'} />;
 }
 
-const InstallPage = lazy(() =>
-  import('./InstallPage').then(
-    (m) => ({ default: m.InstallPage }),
-    // The part did not arrive (no network, a newer release): nothing is asked on this visit. With nothing unsaved the app may load
-    // itself again once for it, as for any missing part (vite:preloadError in main.tsx).
-    () => ({ default: () => null }),
-  ),
-);
+// A part that did not arrive (no network, a newer release) asks nothing on this visit, and the page that is there stays.
+const nothing = () => null;
+const InstallPage = lazy(async () => ({ default: (await optionalFile(import('./InstallPage')))?.InstallPage ?? nothing }));
 
 // Only for signed-in staff, and it reads what the offline part keeps, so the pages before the sign-in never load it.
-const KeptHere = lazy(() => import('./kept-here').then((m) => ({ default: m.KeptHere }), () => ({ default: () => null })));
+const KeptHere = lazy(async () => ({ default: (await optionalFile(import('./kept-here')))?.KeptHere ?? nothing }));
 
 /**
  * The offer. For signed-in staff on a phone or tablet it is one full page, once a day (issue #1520, InstallPage.tsx); on a laptop, and

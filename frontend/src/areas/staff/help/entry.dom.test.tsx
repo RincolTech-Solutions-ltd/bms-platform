@@ -220,14 +220,15 @@ describe('the one help button of a laptop (issues #603, #1505)', () => {
     expect(first?.textContent).toBe('Ask a question or find an answer');
   });
 
-  it('holds every way to help in one sheet, two taps away: ask, this page, this screen, the tours and feedback', async () => {
+  it('holds every way to help in one sheet, two taps away: ask, this page, this screen, the tours, feedback and what is new', async () => {
     ask.status.mockResolvedValue({ enabled: true, revision: 'r' });
     show(bar(), '/staff/retail/stock');
     await waitFor(() => expect(document.querySelector('[data-testid="screen-ask"]')).not.toBeNull());
     const sheet = within(await openHelp());
-    expect(sheet.getAllByRole('link').map((a) => a.textContent)).toEqual(['Ask a question or find an answer', 'How this page works', 'Ask about My stock', 'Send feedback']);
+    expect(sheet.getAllByRole('link').map((a) => a.textContent)).toEqual(['Ask a question or find an answer', 'How this page works', 'Ask about My stock', 'Send feedback', 'What is new']);
     expect(sheet.getAllByRole('button').map((b) => b.textContent)).toEqual(['Show me this page', 'Take the tour', 'Close']);
     expect(sheet.getByRole('link', { name: 'Send feedback' }).getAttribute('href')).toBe('/staff/feedback');
+    expect(sheet.getByRole('link', { name: 'What is new' }).getAttribute('href')).toBe('/staff/whats-new');
   });
 
   it('says How do I...? while Ask BMS is off too, and offers no question then', async () => {
