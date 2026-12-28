@@ -12,7 +12,7 @@ You invite a person with their phone number. BMS gives you a link to send them; 
    ![Tap Invite someone](invite-someone-1.webp)
 2. Type the full name and the phone number. Pick the role: it decides what the person can see and do. Then tick where they work.
    ![Type the name, phone and role](invite-someone-2.webp)
-3. Tap **Invite**. Copy the link, or tap **Send on WhatsApp**. The link is shown only now.
+3. Tap **Invite**. Tap **Send on WhatsApp**, or copy the link and send it yourself. It is shown only now.
    ![Send the link on WhatsApp](invite-someone-3.webp)
 
 > The link works once and stops working after 3 days. If it is lost, make a new one from the Staff page.

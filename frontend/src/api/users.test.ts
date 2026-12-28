@@ -24,7 +24,7 @@ describe('a call that got no answer', () => {
       expect((error as Error).message).not.toMatch(/fetch|Load failed/i);
     }
     expect(NETWORK_WORDS).toMatch(/staff list/);
-    expect(NETWORK_WORDS).toMatch(/Send a new link/);
+    expect(NETWORK_WORDS).toMatch(/Get a new link/);
   });
 });
 
