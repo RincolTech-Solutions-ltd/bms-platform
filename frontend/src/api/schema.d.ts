@@ -21056,9 +21056,33 @@ export interface components {
             /** Format: date */
             to?: string;
         };
+        /** @description A line of the new items: as on a new order, with line_no */
+        RetailOrderItemLineRequest: {
+            /**
+             * Format: int32
+             * @description The line_no of the order's line this one is, or 0 for a new line, which never takes a price agreed before. Once one line has it, a line without it is new. When no line has it, the lines are matched by item, unit, quantity and price (issue #1657)
+             */
+            line_no?: number;
+            /** @description As on a sale: why the price differs from the price list's (price_lists capability) */
+            price_override_reason?: string;
+            /** Format: uuid */
+            product_id: string;
+            /** @example 2 */
+            qty: string;
+            /**
+             * Format: uuid
+             * @description A pack unit of the product (units capability); absent means the base unit
+             */
+            unit_id?: string;
+            /**
+             * Format: int64
+             * @description The price agreed per unit_id (per base unit when none); absent keeps the price agreed on a line left as it was, and takes today's on any other
+             */
+            unit_price_minor?: number;
+        };
         /** @description The whole new set of items. A line left as it was (the same item, unit and quantity, with no price or the price agreed) keeps the price agreed; any other line is priced as a new order's would be */
         RetailOrderItemsRequest: {
-            lines: components["schemas"]["RetailOrderLineRequest"][];
+            lines: components["schemas"]["RetailOrderItemLineRequest"][];
             /** @description Why the items changed, kept in the order's history */
             note?: string;
         };

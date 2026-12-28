@@ -617,6 +617,7 @@ class RetailCustomerOrdersIT extends IntegrationTest {
         assertThat(credit.get("found").asBoolean()).isTrue();
         assertThat(credit.get("customer_id").asString()).isEqualTo(buyer.toString());
         assertThat(credit.get("customer_name").asString()).isEqualTo("Test Buyer 03");
+        assertThat(credit.get("orders").asLong()).isZero();
         assertThat(api.get("/orders/customer-lookup?phone=12", ORDERS).getStatusCode())
                 .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
     }
