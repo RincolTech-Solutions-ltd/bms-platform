@@ -3,7 +3,7 @@
 The audit of every staff route against the three rules of `docs/ui/ux-rules.md`: (1) show little, let people open more;
 (2) every name opens its record, breadcrumbs always; (3) no training needed. It was in `docs/specs/retail-ui-notes.md`
 ("Navigation and tour coverage" and "The three rules, screen by screen"), where it began on 2026-10-20 with 105 routes; it
-moved here on 2026-11-14 and now covers all 169 staff routes in `frontend/src/app/router.tsx` (the sign-in, sign-up,
+moved here on 2026-11-14 and now covers all 170 staff routes in `frontend/src/app/router.tsx` (the sign-in, sign-up,
 platform console, member area and style routes are not staff screens). A new screen adds its row here.
 
 ## How to read it
@@ -158,6 +158,7 @@ No backend change: every record already had its id endpoint (`GET /retail/sales/
 | `/staff/approvals` | Approvals | `page-approvals` v1 | meets: cards, paged | meets: Open the item on collateral releases | meets |
 | `/staff/assistant` | AI assistant | `page-assistant` v2 | meets | meets: no record shown | meets: one primary per state (#798) |
 | `/staff/feedback` | Feedback | `page-feedback` v2 | meets: the last ten sent, each closed to its first line, Show more (#933) | meets: no record shown | meets: one primary, Send |
+| `/staff/whats-new` | What is new | `page-whats-new` v1 | meets: at most the 20 newest changes of the last 60 days (#1623) | meets: no record shown | meets: a list, its rows lead to their screens |
 | `/staff/help` | How do I...? | `page-help` v1 | meets: answers grouped by job | meets: each answer opens | meets: no answer offers Ask us |
 | `/staff/help/$articleId` | Answer | `page-help-article` v1 | meets: one answer | meets: a missing answer offers All the answers | meets |
 | `/staff/insights` | Insights | `page-insights` v1 | meets: bounded by the filter; on a phone the figures first, the range in one button, the other choices in a sheet (#1410) | meets: loan and member numbers open their record (#863) | meets: tips on the terms (#798) |

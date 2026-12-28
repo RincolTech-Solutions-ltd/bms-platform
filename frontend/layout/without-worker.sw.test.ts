@@ -55,4 +55,25 @@ describe.each([
     await context.close();
     await shop.stop();
   });
+
+  it("the small file of the line about what is new does not come: Home stands, and nothing loads again (review of #1632)", async () => {
+    const shop = await openShop();
+    const { context, page } = await newPhone(browser, 'block');
+    let opened = 0;
+    let missed = 0;
+    page.on('domcontentloaded', () => void opened++);
+    await context.route(/\/assets\/WhatsNewLine-/, (route) => {
+      missed += 1;
+      return route.abort();
+    });
+    await page.goto(`${shop.origin}/staff`);
+    await page.getByRole('heading', { name: 'Home', level: 1 }).waitFor({ timeout: OPEN_MS });
+    await page.waitForTimeout(3_000);
+    expect(missed).toBeGreaterThan(0);
+    expect(opened).toBe(1);
+    expect(await page.getByRole('heading', { name: 'Home', level: 1 }).isVisible()).toBe(true);
+    expect(await page.locator('.update-cover-on').count()).toBe(0);
+    await context.close();
+    await shop.stop();
+  });
 });

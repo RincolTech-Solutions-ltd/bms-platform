@@ -244,6 +244,18 @@ describe('what no staff screen needs comes last (issue #1622)', () => {
 describe('an update that cannot be whole leaves the build on the phone in charge (issue #1541)', () => {
   const down = () => Promise.reject(new TypeError('Failed to fetch'));
 
+  // Review of #1626: only the build before stays beside the new one, and that one may have been closed before it had its pictures.
+  it('pictures only the oldest build holds are copied before it goes, with nothing fetched', async () => {
+    const { deploy, server, kept } = phone();
+    const first = release(FIRST);
+    await (await deploy(FIRST, first)).rest();
+    await deploy(NEXT, { ...release(NEXT), optional: first.optional });
+    server.asked.splice(0);
+    await deploy(LAST, { ...release(LAST), optional: first.optional });
+    expect([...(kept.get(`bms-assets-${LAST}`)?.keys() ?? [])]).toEqual(expect.arrayContaining(first.optional.map((name) => `/${name}`)));
+    expect(server.asked.filter((path) => path.startsWith('/help/'))).toEqual([]);
+  });
+
   it('a visit cut short: the old build opens, its worker keeps what was saved, and the next visit fetches only the rest', async () => {
     const { deploy, server, files, assets, ready } = phone();
     const open = await deploy(FIRST);

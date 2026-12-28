@@ -827,6 +827,7 @@ const BUTTON_CLASSES: Record<string, string> = {
   'shop-chip': 'a shop of the sales reports (#975), --tap tall and wide; on a laptop a row of the shop rail, as wide as the rail',
   'sb-clear': 'the Clear of a SearchBox, 48 by 48px since #825',
   'sheet-close': 'the Close of a Sheet, 48px square',
+  'whats-new-close': 'the Close of the line about what is new on Home (issue #1623), 48px square',
   'side-menu-close': 'the Close of the phone menu, a plain button',
   'tour-close': 'the Close of a tour step, 48px wide',
   btn: 'a link drawn as a button; the base rule of buttons.css',

@@ -77,9 +77,10 @@
     var missing = false; // A file did not come.
     var gaveUp = false;
     var fail = function () {
-      // With no network it goes on by itself, as its words say.
-      if (navigator.onLine === false) return say('offline');
-      say('failed');
+      // With no network it goes on by itself, as its words say. After three minutes there is a button too: some browsers say that there
+      // is no internet when there is.
+      say(navigator.onLine === false ? (gaveUp ? 'offline again' : 'offline') : 'failed');
+      if (trouble === 'offline') return;
       var button = document.querySelector('#update-cover button');
       if (button) button.focus();
     };
@@ -104,7 +105,8 @@
       var off = navigator.onLine === false;
       // What was on its way as the network went never comes, and not every browser says so.
       if (off && starting() && !fromPhone) missing = true;
-      if (off && (missing || gaveUp || !fromPhone)) return say('offline');
+      if (off && gaveUp) return fail();
+      if (off && (missing || !fromPhone)) return say('offline');
       if (!off && starting() && (missing || gaveUp)) return goOn();
       if (!off && gaveUp) return fail();
       say(slow ? 'slow' : '');
@@ -122,12 +124,14 @@
     // The app's own script or stylesheet did not come, or it cannot run: without this the page stayed empty.
     window.addEventListener('error', function (event) {
       var from = event.target;
-      if (!starting() || !(from === window || (from && (from.tagName === 'SCRIPT' || (from.rel === 'stylesheet' && /\/assets\//.test(from.href)))))) return;
+      // Only a file of the build, from our own address: one of the browser or of an extension stops nothing here.
+      var file = event.filename || (from && (from.tagName === 'SCRIPT' ? from.src : from.rel === 'stylesheet' && from.href)) || '';
+      if (!starting() || file.indexOf(new URL('/assets/', document.baseURI).href) !== 0) return;
       missing = true;
       fail();
     }, true);
     document.addEventListener('click', function (event) {
-      if (trouble === 'failed' && event.target && event.target.closest && event.target.closest('#update-cover button')) again();
+      if (/failed|again/.test(trouble) && event.target && event.target.closest && event.target.closest('#update-cover button')) again();
     });
   }
 })();

@@ -1297,6 +1297,28 @@ export const helpArticlePage: Tour = {
   ],
 };
 
+// What is new (issue #1623, ADR-244).
+export const whatsNewPage: Tour = {
+  id: 'page-whats-new',
+  version: 1,
+  audience: () => true,
+  autoStart: false,
+  page: '/staff/whats-new',
+  steps: [
+    {
+      id: 'list',
+      target: 'whats-new-list',
+      title: 'What is new',
+      body: 'The newest change is at the top, with its day. Tap a line to open its page.',
+    },
+    {
+      id: 'yours',
+      title: 'Only what is for you',
+      body: 'You see only what your business uses and what you may do. After an update one line on Home says what is new. It goes away once you open or close it.',
+    },
+  ],
+};
+
 // Feedback (issue #447, ADR-065): the form and what the person sent before, with the BMS team's reply.
 export const feedbackPage: Tour = {
   id: 'page-feedback',
@@ -2282,7 +2304,7 @@ export const CORE_TOURS: readonly Tour[] = [
   adminWelcome, retailSales, staffWelcome, salePage, stockPage, restocksPage, purchasePage, salesPage, creditSalesPage, setupPage, loansPage, loanPage, cataloguePage, stocktakePage,
   retailSettingsPage, branchRolesCapability, wholesaleGroup, stockByLocationPage, inTransitPage, transferReceiptCapability, unitsCapability,
   priceListsCapability, priceListsPage, customerAccountsCapability, accountsPage, returnsCapability, returnsPage, documentsCapability, documentsPage, quotationsPage,
-  purchasingCapability, purchasingPage, reorderPage, leadDaysListPage, leadDaysPage, landedCostsPage, assistantPage, usersPage, branchesPage, controlsPage, twoStepPage, approvalRulesPage, businessNotificationsPage, billingPage, closePage, importsSignOffPage, importRunsPage, importRunPage, importProblemsPage, notificationsPage, feedbackPage, helpPage, helpArticlePage, moneyPage, morePage, referralsPage, ...CUSTOMER_TOURS,
+  purchasingCapability, purchasingPage, reorderPage, leadDaysListPage, leadDaysPage, landedCostsPage, assistantPage, usersPage, branchesPage, controlsPage, twoStepPage, approvalRulesPage, businessNotificationsPage, billingPage, closePage, importsSignOffPage, importRunsPage, importRunPage, importProblemsPage, notificationsPage, feedbackPage, whatsNewPage, helpPage, helpArticlePage, moneyPage, morePage, referralsPage, ...CUSTOMER_TOURS,
 ];
 
 const dynamicSegments = (tour: Tour) => (tour.page ?? '').split('/').filter((part) => part.startsWith('$')).length;

@@ -47,6 +47,7 @@ export const SYNONYMS: Record<string, readonly string[]> = {
   '/staff/payments': ['mobile money', 'momo', 'airtel', 'mtn', 'card', 'payment', 'ssente'],
   '/staff/users': ['staff', 'users', 'staff users', 'user', 'people', 'employee', 'worker', 'team', 'role', 'abakozi'],
   '/staff/notifications': ['notification', 'alert', 'install', 'app'],
+  '/staff/whats-new': ['new', 'news', 'changes', 'changed', 'update', 'updates', 'latest'],
   '/staff/feedback': ['feedback', 'idea', 'problem', 'question', 'complain', 'support'],
   '/staff/help': ['help', 'ask', 'ask bms', 'question', 'how do i', 'how to', 'guide', 'instructions', 'answers'],
   '/staff/setup': ['setup', 'set up', 'settings', 'business name', 'logo', 'colour', 'color'],

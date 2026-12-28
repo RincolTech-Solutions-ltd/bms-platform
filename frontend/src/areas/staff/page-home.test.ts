@@ -52,7 +52,7 @@ describe('the lit row of the menu', () => {
 
   it('lights no row on the help, the feedback and Notifications where no row names them: they light their own control', () => {
     const laptop = rows.filter((r) => !r.to.startsWith('/staff/help'));
-    expect(['/staff/help', '/staff/help/record-a-sale', '/staff/feedback', '/staff/notifications'].map((p) => litRow(laptop, { pathname: p }))).toEqual(['', '', '', '']);
+    expect(['/staff/help', '/staff/help/record-a-sale', '/staff/feedback', '/staff/notifications', '/staff/whats-new'].map((p) => litRow(laptop, { pathname: p }))).toEqual(['', '', '', '', '']);
   });
 
   it('lights the help row of the drawer on the help and on an answer', () => {

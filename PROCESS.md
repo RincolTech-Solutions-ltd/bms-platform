@@ -116,7 +116,8 @@ makes substantive changes, the escape hatch does not apply.
    needs the corresponding ADR in the same pull request, and an accepted ADR that changes
    structure needs the model updated in the same pull request.
 7. **Every route has a tour.** A pull request that adds or renames a staff route ships its page tour in `frontend/src/tour/` (plain words, one step per main action, the version bumped when a tour changes), its breadcrumb label and the cross links of issue #336, or says `TOUR-EXEMPT: <reason>` on a line of its body; `tour-guard` fails it otherwise (ADR-049).
-8. **Record type fast track.** Files under `docs/meetings/` and `docs/specs/` may be self
+8. **What a person can see has its line.** A pull request that brings something a person can newly see or do adds one file to `frontend/src/whats-new/entries/`, named by the day and a few words (`2026-12-28-wholesale-prices.json`): `text`, one plain sentence of at most 90 characters; `to`, the address of the screen; and who sees it, `module`, `capability`, `needs`, `needs_any` or `"everyone": true` (ADR-244). A fix nobody noticed gets none.
+9. **Record type fast track.** Files under `docs/meetings/` and `docs/specs/` may be self
    merged by the author, still through a short-lived branch and a pull request.
 
 ## 7. Delivery pipeline

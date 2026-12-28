@@ -2386,6 +2386,12 @@ and delete it later: a commit is permanent.
   now stores the appraisal of every application it makes appraised. Tests: `application.dom.test.tsx`, `loan-top.dom.test.tsx`,
   `layout/loan-pages.layout.test.ts`, `InsightsGoldenIT`, `LoanDecisionIT`, `LendingSeedIT`.
 
+- **Built (what is new, issue #1623, ADR-244, FR-UXN-43):** PWA only, no API, no migration. A pull request with something a person can newly see
+  or do adds one file to `frontend/src/whats-new/entries/` (`entries.test.ts` says what is wrong with it). `entries.ts` (the list, `forPerson`,
+  `newsFor`), `seen.ts` (ids by person in `bms.whatsNew.<user>`; `noteFirstVisit` in the staff shell), `WhatsNewLine.tsx` (Home, fetched beside it by `load.ts`),
+  `areas/staff/whats-new.tsx` (the page), tour `page-whats-new`, help article `what-is-new`. A layout page or test that draws Home calls
+  `noteFirstVisit({ ...me, tours: {} })`, or the news of the day is on it.
+
 - **Built (wholesale prices where stock comes in, Wholesale there by default, issue #1613, ADR-243, FR-RET-150):** migration `V199` (a price may be
   closed the day before it began, a last day may be brought forward, `decided_at`, the kind `price_list` in `retail_new_record_refs`); no new
   permission; one new route, `PUT /retail/price-lists/wholesale`. `WholesalePrices` (retail.catalogue) is called by Quick add and Buy stock in their
@@ -3102,6 +3108,9 @@ Accepted (this list is the ADR index):
 - ADR-236 The app opens on today, and one page closes the day (Accepted, #1511; amends ADR-132, 076 and 168): Home first for everyone,
   with what was sold today, four quick buttons and what needs somebody; the Cash book opens on today; Close the day
   (`/staff/retail/close-day`, `closeSteps`) says what is left to do and saves nothing itself.
+- ADR-244 What is new is one small file per change, shipped with the app (Accepted, #1623): `frontend/src/whats-new/entries/*.json`, written in
+  the pull request that makes the change; one line on Home, last of all notices, gone once opened or closed; the page What is new in More; who
+  sees it as for a tour step and a menu row; 60 days.
 - ADR-243 Wholesale prices are set where stock comes in, and the list Wholesale is there by default (Accepted, #1613; amends ADR-033, 067
   and 153): one save for the item, its stock and its prices; the list is made on first use and never beside another; typed prices keep their
   list or hold Save; a wrong price is put right the same day; an old offline entry never puts a price back; the phone keeps the lists.

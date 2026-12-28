@@ -1,0 +1,7 @@
+{
+  "text": "Set wholesale prices when you add an item or buy stock.",
+  "to": "/staff/retail/quick-add",
+  "module": "retail",
+  "capability": "price_lists",
+  "needs": ["retail.pricelist.manage"]
+}

@@ -49,6 +49,7 @@ import { Setup } from '../areas/staff/setup';
 import { BranchesScreen } from '../areas/staff/branches/page';
 import { NotificationsPage } from '../areas/staff/notifications/page';
 import { FeedbackPage } from '../areas/staff/feedback/page';
+import { WhatsNewPage } from '../areas/staff/whats-new';
 import { ArticleView, HowDoIPage } from '../areas/staff/help/page';
 import { ReferralsPage } from '../areas/staff/referrals/page';
 import { BusinessNotificationsScreen } from '../areas/staff/notifications/business';
@@ -106,6 +107,8 @@ function screen(path: string | undefined): ReactElement {
       return <NotificationsPage />;
     case '/staff/feedback':
       return <FeedbackPage />;
+    case '/staff/whats-new':
+      return <WhatsNewPage />;
     case '/staff/help':
       return <HowDoIPage />;
     case '/staff/help/$articleId':
@@ -378,6 +381,7 @@ const AUDIENCE: Record<string, Me[]> = {
   'page-branches': [ADMIN],
   'page-notifications': [ADMIN, CASHIER],
   'page-feedback': [ADMIN, CASHIER],
+  'page-whats-new': [ADMIN, CASHIER],
   'page-help': [ADMIN, CASHIER],
   'page-help-article': [ADMIN, CASHIER],
   'page-referrals': [REFERRER],
