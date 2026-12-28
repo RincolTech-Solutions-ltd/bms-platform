@@ -288,7 +288,11 @@ class PriceListService {
             Instant decidedAt) {
         UUID id = UUID.randomUUID();
         if (takeOver != null) {
-            repo.closeItem(takeOver.id(), from.minusDays(1), decidedAt);
+            // One a person had ended already keeps no name of the cause: its last day was chosen.
+            repo.closeItem(takeOver.id(), from.minusDays(1), takeOver.validTo() == null ? id : null, decidedAt);
+            if (takeOver.validFrom().equals(from)) {
+                repo.passLastDayOn(takeOver.id(), id);
+            }
         }
         repo.insertItem(
                 id,
@@ -299,6 +303,7 @@ class PriceListService {
                 priceMinor,
                 from,
                 to,
+                null,
                 CurrentPrincipal.require().userId(),
                 decidedAt);
         Map<String, Object> after = new LinkedHashMap<>();
@@ -320,7 +325,8 @@ class PriceListService {
 
     /**
      * Ends an open item: it applies up to and including {@code valid_to}, never earlier than today. One that starts today or
-     * later may end the day before its first, which stops it at once (ADR-243).
+     * later may end the day before its first, which stops it at once (ADR-243). One that has not started then never will, so the
+     * price that ended only because of it goes on with no last day (issue #1624); any other last day was chosen and stays.
      */
     @Transactional
     Item endItem(UUID listId, UUID itemId, EndItemRequest r) {
@@ -341,7 +347,21 @@ class PriceListService {
                     "valid_to", "invalid", "The last day cannot be before today or before the first day.")));
         }
         close(itemId, r.validTo(), null);
+        if (never && item.validFrom().isAfter(today)) {
+            openAgain(itemId, item.validFrom().minusDays(1));
+        }
         return shown(itemId);
+    }
+
+    private void openAgain(UUID stopped, LocalDate lastDay) {
+        repo.openAgain(stopped).ifPresent(earlier -> {
+            Map<String, Object> was = new LinkedHashMap<>();
+            was.put("valid_to", lastDay.toString());
+            Map<String, Object> now = new LinkedHashMap<>();
+            now.put("valid_to", null);
+            now.put("stopped_item_id", stopped);
+            audit.record(new AuditLog.Entry("retail.price_list_item.opened_again", ITEM, earlier, null, was, now));
+        });
     }
 
     /** An item as this caller may read it. */
@@ -351,7 +371,7 @@ class PriceListService {
 
     /** Ends an item after {@code lastDay}, with its audit entry; {@code decidedAt} as {@link #insert}. */
     void close(UUID itemId, LocalDate lastDay, Instant decidedAt) {
-        repo.closeItem(itemId, lastDay, decidedAt);
+        repo.closeItem(itemId, lastDay, null, decidedAt);
         Map<String, Object> now = new LinkedHashMap<>();
         now.put("valid_to", lastDay.toString());
         audit.record(new AuditLog.Entry("retail.price_list_item.ended", ITEM, itemId, null, Map.of(), now));
@@ -374,6 +394,7 @@ class PriceListService {
                 i.priceMinor(),
                 i.validFrom(),
                 i.validTo(),
+                i.endedByItemId(),
                 i.status(),
                 null,
                 null);

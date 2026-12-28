@@ -22159,6 +22159,11 @@
           "description" : {
             "type" : "string"
           },
+          "ended_by_item_id" : {
+            "description" : "Issue #1624: the later price that gave this one its last day; absent when a person chose the day. Stopping that price before it starts takes the last day off again (ADR-243)",
+            "format" : "uuid",
+            "type" : "string"
+          },
           "id" : {
             "format" : "uuid",
             "type" : "string"
@@ -22206,7 +22211,7 @@
         }
       },
       "RetailPriceListItemEnd" : {
-        "description" : "Ends an open item: it applies up to and including valid_to. For one that starts today or later, the day before valid_from stops it at once (ADR-243)",
+        "description" : "Ends an open item: it applies up to and including valid_to. For one that starts today or later, the day before valid_from stops it at once (ADR-243). A price that has not started gives the one before it back its open end, when that one's ended_by_item_id names it (issue #1624)",
         "properties" : {
           "valid_to" : {
             "format" : "date",

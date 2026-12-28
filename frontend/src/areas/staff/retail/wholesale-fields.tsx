@@ -19,7 +19,7 @@ import { PRICE_FLOOR_DELAY_MS } from './price-floor-state';
 import { priceFlag } from './price-list-state';
 import { ScreenLink } from './screen-link';
 import { Note, money } from './ui';
-import { checkToAsk, emptyWords, listState, listToSend, lowWords, pricedFrom, pricesNow, shownPrice, typePrice, typedFor, wholesaleHold, wholesaleWrong, type JudgedItem, type ListName, type ListState, type PricedFrom, type PricesNow, type TypedPrices, type WholesaleHold, type WholesaleUnit } from './wholesale-state';
+import { checkToAsk, emptyWords, listState, listToSend, lowWords, nothingShown, pricedFrom, pricesNow, shownPrice, typePrice, typedFor, wholesaleHold, wholesaleWrong, type JudgedItem, type ListName, type ListState, type PricedFrom, type PricesNow, type TypedPrices, type WholesaleHold, type WholesaleUnit } from './wholesale-state';
 
 // The wholesale prices on Quick add, on each line of Buy stock (issue #1613) and on an item's own page (issue #1628, ADR-243): one folded row under the item's own price, so the
 // page stays short for a shop that sells only at retail. Whoever may not change price lists has no row; the server refuses the prices too.
@@ -165,7 +165,7 @@ export function WholesaleRow({ id, wholesale, item, units, typed, now, onTyped, 
       testId={`${id}-wholesale`}
       forced={stopped}
       disabled={disabled}
-      value={state.kind === 'choose' ? 'Choose the list' : set.length === 0 ? 'None' : undefined}
+      value={state.kind === 'choose' ? 'Choose the list' : set.length === 0 ? nothingShown(state, now) : undefined}
       meta={state.kind !== 'choose' && set.length > 0 ? set.join(', ') : undefined}
     >
       {name && <p className="visually-hidden">{name}</p>}

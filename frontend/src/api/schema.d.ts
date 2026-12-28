@@ -21511,6 +21511,11 @@ export interface components {
             below_cost?: boolean;
             code?: string;
             description?: string;
+            /**
+             * Format: uuid
+             * @description Issue #1624: the later price that gave this one its last day; absent when a person chose the day. Stopping that price before it starts takes the last day off again (ADR-243)
+             */
+            ended_by_item_id?: string;
             /** Format: uuid */
             id?: string;
             /**
@@ -21536,7 +21541,7 @@ export interface components {
             /** Format: date */
             valid_to?: string;
         };
-        /** @description Ends an open item: it applies up to and including valid_to. For one that starts today or later, the day before valid_from stops it at once (ADR-243) */
+        /** @description Ends an open item: it applies up to and including valid_to. For one that starts today or later, the day before valid_from stops it at once (ADR-243). A price that has not started gives the one before it back its open end, when that one's ended_by_item_id names it (issue #1624) */
         RetailPriceListItemEnd: {
             /** Format: date */
             valid_to: string;

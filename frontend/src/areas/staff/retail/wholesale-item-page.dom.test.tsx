@@ -170,6 +170,38 @@ describe('the wholesale prices on the page of an item', () => {
     expect(s.getByText('Left empty, one Test Roll cannot be sold at Wholesale.')).toBeTruthy();
   });
 
+  // Issue #1641: "None" on an item that has wholesale prices reads as if they were gone.
+  it.each([
+    ['the price lists are still being read', 'listPriceLists', () => new Promise<never>(() => undefined)],
+    ['the prices of the item are still being read', 'listPriceListItems', () => new Promise<never>(() => undefined)],
+    ['the price lists could not be read', 'listPriceLists', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['the prices of the item could not be read', 'listPriceListItems', () => Promise.reject(new TypeError('Failed to fetch'))],
+  ] as const)('says "Not read yet", never "None", while %s', async (_, call, answer) => {
+    await priced(4_400);
+    vi.spyOn(shop, call).mockImplementation(answer);
+    const s = await open();
+    await settle();
+    expect(s.getByRole('button', { name: /^Wholesale prices Not read yet/ })).toBeTruthy();
+    expect(s.queryByRole('button', { name: /^Wholesale prices None/ })).toBeNull();
+  });
+
+  it('shows a price typed while the one there now is not read', async () => {
+    await priced(4_400);
+    vi.spyOn(shop, 'listPriceListItems').mockImplementation(() => new Promise(() => undefined));
+    const s = await open();
+    await openRow(s);
+    type(box(s), '4300');
+    const row = s.getByRole('button', { name: /^Wholesale prices/ });
+    expect(row.textContent).toContain('UGX 4,300 for one');
+    expect(row.textContent).not.toContain('Not read yet');
+  });
+
+  it('says "None" for an item that really has none in the list', async () => {
+    await shop.openWholesaleList();
+    const s = await open();
+    expect(await s.findByRole('button', { name: /^Wholesale prices None/ })).toBeTruthy();
+  });
+
   it('leaves a price with dates to Price lists, and says when every list is switched off', async () => {
     const id = await priced(4_400, undefined, { valid_to: '2099-12-31' });
     let s = await open();
@@ -179,6 +211,7 @@ describe('the wholesale prices on the page of an item', () => {
     cleanup();
     await shop.updatePriceList(id, (await shop.listPriceLists())[0]?.version ?? 1, { active: false });
     s = await open();
+    expect(await s.findByRole('button', { name: /^Wholesale prices Switched off/ })).toBeTruthy();
     await openRow(s);
     expect(s.getByText('Your price lists are switched off. Switch one on in Price lists first.')).toBeTruthy();
   });

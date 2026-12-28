@@ -397,6 +397,9 @@ describe('Price lists and Sell', () => {
     open(<PriceLists />, owner, '/staff/retail/price-lists');
     fireEvent.click(await screen.findByRole('button', { name: 'Prices in Wholesale' }));
     fireEvent.click(await screen.findByRole('button', { name: /^End the price of/ }));
+    // Issue #1624: what follows is said first.
+    expect((await screen.findByTestId('after-ending')).textContent).toBe('From today it sells at its retail price.');
+    fireEvent.click(screen.getByRole('button', { name: 'End price' }));
     await waitFor(async () => expect(await listed(bulb.id ?? '')).toEqual([['Wholesale', []]]));
     fireEvent.click(screen.getByLabelText('Show ended prices'));
     expect((await screen.findAllByText('Changed by its first day'))).toHaveLength(2);

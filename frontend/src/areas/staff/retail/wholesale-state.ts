@@ -48,6 +48,9 @@ export function pricesNow(rows: Pick<PriceListItem, 'unit_id' | 'min_qty' | 'pri
   return now;
 }
 
+/** The closed row with no price to show (issue #1641): "None" only when it is known that the item has none, so nobody thinks its prices are gone. */
+export const nothingShown = (state: ListState, now: PricesNow | undefined): string => (state.kind === 'off' ? 'Switched off' : now === undefined ? 'Not read yet' : 'None');
+
 /** The smallest quantity a unit has a price from today, where that is more than any quantity ("10.000"), by unit ('' for its own). */
 export type PricedFrom = Record<string, string | undefined>;
 

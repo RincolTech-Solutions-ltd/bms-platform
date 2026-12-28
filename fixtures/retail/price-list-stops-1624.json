@@ -1,0 +1,90 @@
+{
+  "about": "Issue #1624 (ADR-243 decision 13): what stopping a price leaves of the others. Read by RetailStoppedPriceIT (the server) and frontend/src/offline/stopped-price.test.ts (the phone's copy of the lists and the mock), so the three cannot drift apart. Days count from today, an item of one unit, invented prices. add: a price from a day, with an optional quantity and last day. end: the End button on a price in force, whose last day is then today. stop: the same button on one that starts today or later. refused: the code of the answer. Each check gives the price of a quantity on a day; null is the retail price.",
+  "cases": [
+    {
+      "name": "stopped before it starts: the price before it goes on with no last day",
+      "steps": [{ "add": "a", "from": 0, "price": 900 }, { "add": "b", "from": 10, "price": 800 }, { "stop": "b" }],
+      "checks": [[0, "1", 900], [9, "1", 900], [10, "1", 900], [300, "1", 900]],
+      "open": ["a"]
+    },
+    {
+      "name": "a last day the owner chose with the price stays",
+      "steps": [{ "add": "a", "from": 0, "to": 9, "price": 900 }, { "add": "b", "from": 10, "price": 800 }, { "stop": "b" }],
+      "checks": [[0, "1", 900], [9, "1", 900], [10, "1", null]],
+      "open": []
+    },
+    {
+      "name": "a price the owner ended stays ended when a later one is stopped",
+      "steps": [{ "add": "a", "from": 0, "price": 900 }, { "end": "a" }, { "add": "b", "from": 1, "price": 800 }, { "stop": "b" }],
+      "checks": [[0, "1", 900], [1, "1", null]],
+      "open": []
+    },
+    {
+      "name": "a price from a larger quantity gives back its own day only",
+      "steps": [
+        { "add": "a", "from": 0, "price": 900 }, { "add": "a10", "from": 0, "min": "10", "price": 850 },
+        { "add": "b", "from": 10, "price": 800 }, { "add": "b10", "from": 10, "min": "10", "price": 750 },
+        { "stop": "b10" }
+      ],
+      "checks": [[9, "10", 850], [10, "10", 850], [300, "10", 850], [9, "1", 900], [10, "1", 800]],
+      "open": ["a10", "b"]
+    },
+    {
+      "name": "several planned: stopping the last one gives the one before it its open end",
+      "steps": [{ "add": "a", "from": 0, "price": 900 }, { "add": "b", "from": 10, "price": 800 }, { "add": "c", "from": 20, "price": 700 }, { "stop": "c" }],
+      "checks": [[9, "1", 900], [10, "1", 800], [19, "1", 800], [20, "1", 800], [300, "1", 800]],
+      "open": ["b"]
+    },
+    {
+      "name": "several planned: stopped from the last to the first, today's price goes on",
+      "steps": [
+        { "add": "a", "from": 0, "price": 900 }, { "add": "b", "from": 10, "price": 800 }, { "add": "c", "from": 20, "price": 700 },
+        { "stop": "c" }, { "stop": "b" }
+      ],
+      "checks": [[9, "1", 900], [10, "1", 900], [20, "1", 900]],
+      "open": ["a"]
+    },
+    {
+      "name": "several planned: the middle one has a last day already, so it is refused and nothing moves",
+      "steps": [
+        { "add": "a", "from": 0, "price": 900 }, { "add": "b", "from": 10, "price": 800 }, { "add": "c", "from": 20, "price": 700 },
+        { "stop": "b", "refused": "price_item_closed" }
+      ],
+      "checks": [[9, "1", 900], [10, "1", 800], [19, "1", 800], [20, "1", 700]],
+      "open": ["c"]
+    },
+    {
+      "name": "a stopped price replaced by another later one, which is stopped too",
+      "steps": [
+        { "add": "a", "from": 0, "price": 900 }, { "add": "b", "from": 10, "price": 800 }, { "stop": "b" },
+        { "add": "c", "from": 12, "price": 700 }, { "stop": "c" }
+      ],
+      "checks": [[10, "1", 900], [12, "1", 900], [300, "1", 900]],
+      "open": ["a"]
+    },
+    {
+      "name": "a stopped price replaced by another later one, which stays",
+      "steps": [
+        { "add": "a", "from": 0, "price": 900 }, { "add": "b", "from": 10, "price": 800 }, { "stop": "b" },
+        { "add": "c", "from": 12, "price": 700 }
+      ],
+      "checks": [[10, "1", 900], [11, "1", 900], [12, "1", 700]],
+      "open": ["c"]
+    },
+    {
+      "name": "a planned price put right on its own first day, twice, then stopped",
+      "steps": [
+        { "add": "a", "from": 0, "price": 900 }, { "add": "b", "from": 10, "price": 800 }, { "add": "c", "from": 10, "price": 700 },
+        { "add": "d", "from": 10, "price": 750 }, { "stop": "d" }
+      ],
+      "checks": [[9, "1", 900], [10, "1", 900], [300, "1", 900]],
+      "open": ["a"]
+    },
+    {
+      "name": "a price that started today has started: stopped, it gives nothing back",
+      "steps": [{ "add": "a", "from": 0, "price": 900 }, { "add": "b", "from": 0, "price": 800 }, { "stop": "b" }],
+      "checks": [[0, "1", null], [10, "1", null]],
+      "open": []
+    }
+  ]
+}

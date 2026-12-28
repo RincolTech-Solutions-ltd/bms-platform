@@ -1316,21 +1316,25 @@ class CatalogueRepository {
 
     /**
      * A price list price of a product, with the base units in its unit: 1 for the product's own unit, the factor of an
-     * active pack, null for any other unit (a pack switched off, or one the product no longer has).
+     * active pack, null for any other unit (a pack switched off, or one the product no longer has). {@code endedBy} is the
+     * later price that gave it its last day (issue #1624).
      */
     record PriceItemTerms(
+            UUID id,
             UUID priceListId,
             UUID unitId,
             BigDecimal minQty,
             long priceMinor,
             java.time.LocalDate validFrom,
             java.time.LocalDate validTo,
+            UUID endedBy,
             BigDecimal factor) {}
 
     /** The price list prices of a product that are in force on {@code today} or start later (issue #395). */
     List<PriceItemTerms> priceItemsInForce(UUID productId, java.time.LocalDate today) {
         return jdbc.sql("""
-                        SELECT i.price_list_id, i.unit_id, i.min_qty, i.price_minor, i.valid_from, i.valid_to,
+                        SELECT i.id, i.price_list_id, i.unit_id, i.min_qty, i.price_minor, i.valid_from, i.valid_to,
+                               i.ended_by_item_id,
                                CASE WHEN i.unit_id = p.unit_id THEN 1 ELSE k.factor END AS factor
                           FROM retail_price_list_items i
                           JOIN retail_products p ON p.tenant_id = i.tenant_id AND p.id = i.product_id
@@ -1344,6 +1348,7 @@ class CatalogueRepository {
                 .param("product", productId)
                 .param("today", java.sql.Date.valueOf(today))
                 .query((rs, n) -> new PriceItemTerms(
+                        rs.getObject("id", UUID.class),
                         rs.getObject("price_list_id", UUID.class),
                         rs.getObject("unit_id", UUID.class),
                         rs.getBigDecimal("min_qty"),
@@ -1352,6 +1357,7 @@ class CatalogueRepository {
                         rs.getDate("valid_to") == null
                                 ? null
                                 : rs.getDate("valid_to").toLocalDate(),
+                        rs.getObject("ended_by_item_id", UUID.class),
                         rs.getBigDecimal("factor")))
                 .list();
     }

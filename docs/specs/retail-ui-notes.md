@@ -616,7 +616,7 @@ in `SCREEN_CAPABILITY`, so they are offered nowhere while the feature is off and
 off, never delete) and Prices, which opens the list's items with the usual search (`type="search"`, the debounced query of the other lists), "Show ended prices" and
 Show more. Add a price finds an item with the product search, then the unit (its base unit or an active pack), the quantity break ("From how many rolls (leave empty for any number)"), the
 price, whose label names the unit chosen ("Price for one roll", issue #1610), the first day (today or later) and the optional last day; a price not above cost is flagged before saving, but only for a session that holds `retail.profit.read`.
-A price is never edited: an open price is ended ("End" sets today as its last day, and stops one that starts today or later at once, shown as "Changed by its first day"; ADR-243), and a new open ended price takes over from the current one on its first day, also from one set the same day. The Credit
+A price is never edited: an open price is ended ("End" sets today as its last day, and stops one that starts today or later at once, shown as "Changed by its first day"; ADR-243). End asks once in a sheet, End this price?, and says first what the item sells at afterwards (issue #1624): "The price of UGX 900 goes on, with no last day.", or "From 7 Jan 2027 it sells at its retail price.". A new open ended price takes over from the current one on its first day, also from one set the same day. The Credit
 buyers screen shows each buyer's group and own list and, for `retail.pricelist.manage`, a Change prices form; the buyer's own list wins over the group's.
 
 On the sale screen, while the feature is on, a customer can be named on any sale ("Customer (optional): sets the price list"); the form asks `POST /retail/prices/resolve`
@@ -639,6 +639,9 @@ Issues #1628 and #1625: the Change sheet of an item has the same row under the s
 its own ("Saved. Wholesale price, UGX 900 for one piece."). A price too low is said under its field once the typing rests (300 ms): "Too low to sell at: the lowest
 price allowed is UGX 950.", or without the figure for someone who does not see costs. A unit priced only from 10 says "Under 10 pieces sell at the retail price; from 10
 the list has a price." Add many items has no such field: one line under the rows says to set them on each item's own page.
+
+Issue #1641: with no price to show the closed row says None only when it is known that the item has none. While the prices are being read, after a read that failed,
+and with no internet and no price lists on the phone it says "Not read yet"; with every list switched off, "Switched off". A price typed is shown in all of these.
 
 Issue #1610: Add a price scrolls to its form under the bars and focuses the item to choose (the price, when the item is known). While a list or a customer is on
 the sale, the search and the pictures on Sell show the price the sale takes for one of the item's own unit (`sale-search-prices.ts`): the rows on
