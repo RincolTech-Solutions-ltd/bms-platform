@@ -7,7 +7,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Issue #647, ADR-014 as amended on 28 October 2026: a staff session lasts while it is used at least once every thirty days,
- * and at most ninety days from sign-in; a platform operator's stays two hours idle and twelve hours absolute.
+ * and at most ninety days from sign-in; a platform operator's stays two hours idle and twelve hours absolute. A refresh whose
+ * reply was lost may be sent again for three days by staff (issue #1633), for five minutes by an operator.
  */
 class SessionLimitsTest {
 
@@ -16,7 +17,7 @@ class SessionLimitsTest {
         StaffAccounts staff = new StaffAccounts(null, null, null, null, null, null);
         assertThat(staff.idleTtl()).isEqualTo(Duration.ofDays(30));
         assertThat(staff.absoluteTtl()).isEqualTo(Duration.ofDays(90));
-        assertThat(staff.lostReplyLimit()).isEqualTo(Duration.ofHours(1));
+        assertThat(staff.lostReplyLimit()).isEqualTo(Duration.ofDays(3));
     }
 
     @Test

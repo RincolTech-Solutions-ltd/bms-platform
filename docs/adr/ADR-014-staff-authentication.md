@@ -9,7 +9,8 @@ and PIN, FR-IAM-09) is phase 2 and will reuse the session design below. Amended 
 staff idle limit is 7 days. Amended again 2026-10-28 (issue #647): staff idle 30 days, absolute 90 days, and sign out
 everywhere for oneself and for one staff member. Amended 2026-12-21 (issue #1347): the app refreshes an expired access token
 and sends the request once more, writes included. Amended 2026-12-24 (issue #1489): a refresh whose reply was lost can be
-sent again. Amended 2026-12-25 (issue #1537): a renewed token keeps the page on screen.
+sent again. Amended 2026-12-25 (issue #1537): a renewed token keeps the page on screen. Amended 2026-12-28 (issue #1633): for staff
+a lost reply can be sent again for three days, not one hour.
 
 ## Context
 
@@ -298,7 +299,7 @@ of issue #1348 cannot help: a page that is gone gives up its lock, and its reply
    with its access token, before the request is served: written once per session, not per request (of requests sent together the first writes, the rest
    wait for it and write nothing). When it cannot be written the request is not served. Without it a thief with
    the old cookie could take over a session its owner was working in, unnoticed until the owner's next refresh.
-3. **Only the direct predecessor, for one hour, three times.** The rotated row names its successor (`replaced_by`); an older token is always a
+3. **Only the direct predecessor, for one hour, three times.** (Changed on 2026-12-28, issue #1633: three days for staff.) The rotated row names its successor (`replaced_by`); an older token is always a
    reuse. The hour counts from the first rotation, so sending the token again never extends it. Eight of the nine measured cases fall
    within it. One token is accepted again at most three times (`lost_replies`, counted under the row's lock, so requests sent together
    cannot pass it); the next time is a reuse. That bounds the rows a token can write, since `/auth/refresh` has no throttle. Both are second limits: what
@@ -314,7 +315,7 @@ of issue #1348 cannot help: a page that is gone gives up its lock, and its reply
    `UPDATE` of the successor's row, so only one of them can succeed. Sign-out of one session now locks the user's row first too: a refresh running at the same moment
    could add a session the sign-out did not see.
 8. **Audited** as `core.auth.refresh_reply_lost` with the family. A reuse stays `core.auth.refresh_token_reused`, written once per family ended.
-9. **Platform operators have the same rules** (`platform_sessions`) for five minutes, not an hour: no operator is known to have been
+9. **Platform operators have the same rules** (`platform_sessions`) for five minutes, not an hour (staff: three days since issue #1633): no operator is known to have been
    signed out this way, and their sessions are worth more to a thief.
 
 **Two holders of one cookie.**
@@ -337,7 +338,7 @@ in beside a working session. Give the same successor back: only its hash is stor
 would be worse than the fault. Have the app confirm each new cookie: one more call that can be lost the same way.
 Fix it in the app alone: the cookie is `HttpOnly` and the page that asked is gone.
 
-**What still ends a session.** A reply lost and the app opened again more than an hour later (one of the nine measured cases; five minutes for an operator); a fourth lost reply of one cookie; an old request that reaches the
+**What still ends a session.** A reply lost and the app opened again more than an hour later (one of the nine measured cases; three days since issue #1633; five minutes for an operator); a fourth lost reply of one cookie; an old request that reaches the
 server after a newer one, when the newer one's answer was already used or is the one replaced; two tabs refreshing together in a browser with no Web Locks API, when the first
 has used its session before the second asks; a token rotated by the release before this one.
 
@@ -345,7 +346,7 @@ has used its session before the second asks; a token rotated by the release befo
 While two versions of the api run side by side (a deploy or a rollback, ADR-083), the old one records no first use: a session the new one gave out and
 that was used only on the old one still looks unused, so the old cookie is accepted until that session's next request to the new one. One
 successor lives at a time all the same, and the person's next request finds a thief out. Watch for: how
-often `core.auth.refresh_reply_lost` is written, and whether `rotation_reuse` goes on for honest people after an hour; the
+often `core.auth.refresh_reply_lost` is written, and whether `rotation_reuse` goes on for honest people after an hour (it did: issue #1633, the amendment of 2026-12-28); the
 lengths are `StaffAccounts.lostReplyLimit` and `PlatformAccounts.lostReplyLimit`, the cap is `AuthFlow.MAX_LOST_REPLIES`. A new way to authenticate with an access token must go through the filter, or its
 use is not recorded.
 
@@ -374,3 +375,44 @@ no longer read again at each renewal, which was a side effect of building the pa
 back to the app, on Refresh and by its own polling. When that read
 fails the page goes on with the profile it has, where it showed "Could not load your profile." before; the server checks every
 request itself, so an old profile opens nothing. The operator portal (`areas/platform/route.tsx`) still keeps its profile by token.
+
+## Amendment of 2026-12-28 (issue #1633): a lost reply can be sent again for three days
+
+**Context.** After the amendment of issue #1489 one person of a pilot shop was still signed out: the phone lost the reply in the morning and
+was opened again 3 hours 39 minutes later. Nobody had used the new session, but the hour had passed. It is the only forced
+sign-out in the pilot shops since that amendment. With the case of 2 hours 17 minutes before it, two measured cases fall outside the hour.
+A phone in a shop is put away for the night or a weekend, so an hour is the wrong length.
+
+**Decision.** `StaffAccounts.lostReplyLimit` is three days, from one hour. Nothing else moves: only the direct predecessor, only while
+its successor was never used, three times at most, counted from the first rotation, never past the token's own idle or absolute
+expiry. Platform operators keep five minutes.
+
+**Why it is safe to be longer.** The hour was a second limit. What protects the session is that nobody has used the successor: the old
+token is then still the newest one anybody has worked with. Left unrotated, the same token would have been good for up to 30 idle days, so three
+days give it less than it had. Checked for the longer time:
+
+- *Rows still there.* No job deletes or prunes session rows, and the application role has no `DELETE` on them; only closing a
+  business removes them, all at once. A successor that is missing or already revoked makes the old token a reuse, never good again.
+- *Something in between.* Sign-out, sign out everywhere, deactivation, a password reset and an MFA reset revoke the rotated row too,
+  however long ago it was rotated. A person not active, or who now needs a second factor, is refused at the refresh itself.
+- *Clock.* The rotation, the limit and both expiries are read from the server's clock (`BusinessClock`); the phone's is not used.
+
+**What a thief gains.** Time, in the two rows marked new in the table above and in no other row. With the old cookie of a session whose successor was never used, a thief
+gets a session for three days after the rotation, where from the second hour on the attempt ended the family. The person's
+next opening of the app still ends it for both, and the upper bound is the same: the family's absolute limit, 90 days from the sign-in,
+if that browser never comes back. Such an attempt is audited as `core.auth.refresh_reply_lost`, not as a reuse, until then. Once the
+successor has been used, the old cookie ends the family at once, as before.
+
+**Consequences.** Tokens rotated up to three days before the release are covered too. The side by side gap named under issue #1489 (a session used only on a release that
+records no first use) now lasts up to three days instead of an hour, still only until that session's next request to the new
+release; it needs a rollback to before `V198`. A reply lost and the app opened again after three days still signs the person out. Watch
+for `rotation_reuse` for honest people after three days, and for more `core.auth.refresh_reply_lost` than lost replies explain.
+
+**How to go back.** Set `StaffAccounts.lostReplyLimit` to one hour again and release: no migration, no stored value to change. An old
+token past the hour is then a reuse again; a session already given back stays.
+
+**Alternatives.** One day: covers a night, not a weekend. No limit but the token's own expiry: the reasoning above would allow it, but
+nothing measured needs it, and a second limit is worth keeping.
+
+**Tests.** `LostRefreshReplyIT` (accepted after 3 hours 39 minutes and 5 minutes before the three days end, refused at three days with
+the family ended, an idle and an absolute expiry inside the three days, a thief who comes alone on the second day), `SessionLimitsTest`.

@@ -233,23 +233,57 @@ class LostRefreshReplyIT extends IntegrationTest {
 
     // ---- The time it holds for, and the limits it must not move ---------------------------
 
+    /** The case measured in a pilot shop (issue #1633), then a phone left over a weekend, just inside the three days. */
     @Test
-    void theOldCookieIsAReuseOnceTheHourHasPassed() {
+    void aPhoneOpenedAgainWithinThreeDaysStaysSignedIn() {
+        for (String away : List.of("3 hours 39 minutes", "71 hours 55 minutes")) {
+            Session session = api.signIn(seller, email, Api.PASSWORD, null);
+            lostRefresh(session.refreshToken());
+            rotatedEarlierBy(away);
+
+            assertThat(me(access(api.refresh(session.refreshToken())))).as(away).isEqualTo(HttpStatus.OK);
+        }
+        assertThat(audits("core.auth.refresh_reply_lost")).isEqualTo(2);
+        assertThat(audits("core.auth.refresh_token_reused")).isZero();
+    }
+
+    @Test
+    void theOldCookieIsAReuseOnceThreeDaysHavePassed() {
         lostRefresh(first.refreshToken());
-        rotatedEarlierBy("61 minutes");
+        rotatedEarlierBy("72 hours");
 
         assertReuseEndsTheFamily(first.refreshToken());
     }
 
-    /** The hour counts from the first rotation: sending the cookie again never makes it longer. */
+    /** The three days count from the first rotation: sending the cookie again never makes them longer. */
     @Test
-    void sendingItAgainDoesNotStartTheHourAgain() {
+    void sendingItAgainDoesNotStartTheThreeDaysAgain() {
         lostRefresh(first.refreshToken());
-        rotatedEarlierBy("40 minutes");
+        rotatedEarlierBy("40 hours");
         lostRefresh(first.refreshToken());
-        rotatedEarlierBy("25 minutes");
+        rotatedEarlierBy("33 hours");
 
         assertReuseEndsTheFamily(first.refreshToken());
+    }
+
+    /** The cookie's own idle or absolute limit falls on the second of the three days: good until then, and not after. */
+    @Test
+    void aLimitThatFallsInsideTheThreeDaysStillHolds() {
+        for (String limit : List.of("idle_expires_at", "expires_at")) {
+            Session session = api.signIn(seller, email, Api.PASSWORD, null);
+            UUID family = familyOfNewest();
+            lostRefresh(session.refreshToken());
+            rotatedEarlierBy("30 hours");
+            String moved = "UPDATE auth_sessions SET " + limit
+                    + " = now() + ?::interval WHERE family_id = ? AND rotated_at IS NOT NULL";
+            TestDatabase.owner().sql(moved).params("10 minutes", family).update();
+            lostRefresh(session.refreshToken());
+
+            TestDatabase.owner().sql(moved).params("-1 minute", family).update();
+
+            assertThat(code(api.refresh(session.refreshToken()))).as(limit).isEqualTo("session_revoked");
+            assertThat(liveIn(family)).as(limit).isZero();
+        }
     }
 
     @Test
@@ -357,6 +391,18 @@ class LostRefreshReplyIT extends IntegrationTest {
 
         assertThat(me(access(person))).isEqualTo(HttpStatus.UNAUTHORIZED);
         assertReuseEndsTheFamily(api.refreshCookie(person));
+        assertThat(me(access(thief))).isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
+    /** The reply was lost and only the thief sends the cookie, two days later: the person's next opening ends it for both. */
+    @Test
+    void aThiefWhoComesAloneBeforeThePersonIsFoundOut() {
+        lostRefresh(first.refreshToken());
+        rotatedEarlierBy("48 hours");
+        ResponseEntity<JsonNode> thief = api.refresh(first.refreshToken());
+        assertThat(me(access(thief))).isEqualTo(HttpStatus.OK);
+
+        assertReuseEndsTheFamily(first.refreshToken());
         assertThat(me(access(thief))).isEqualTo(HttpStatus.UNAUTHORIZED);
     }
 

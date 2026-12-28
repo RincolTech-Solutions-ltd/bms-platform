@@ -151,8 +151,8 @@ controls.
   the password and the second factor is signed with the same key and cannot be used as an access
   token.
 - Refresh token rotation with reuse detection: presenting a rotated token revokes every
-  session in its family (FR-IAM-07). One exception (issue #1489, ADR-014): when the reply of the rotation was lost, the direct
-  predecessor is accepted for one hour (platform operators: five minutes) and at most three times, only while its successor was never used, neither its refresh token nor its access token
+  session in its family (FR-IAM-07). One exception (issues #1489 and #1633, ADR-014): when the reply of the rotation was lost, the direct
+  predecessor is accepted for three days (platform operators: five minutes), never past its own idle or absolute expiry, and at most three times, only while its successor was never used, neither its refresh token nor its access token
   (`first_used_at`, set by the authentication filter). The successor is revoked (`reply_lost`) and replaced, no expiry moves, and
   presenting the revoked one is a reuse. ADR-014 has the table of what a thief with the old cookie gets.
 - Sign-in errors never reveal whether an account exists; a sign-in for an unknown account costs
