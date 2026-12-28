@@ -616,7 +616,7 @@ in `SCREEN_CAPABILITY`, so they are offered nowhere while the feature is off and
 off, never delete) and Prices, which opens the list's items with the usual search (`type="search"`, the debounced query of the other lists), "Show ended prices" and
 Show more. Add a price finds an item with the product search, then the unit (its base unit or an active pack), the quantity break ("From how many rolls (leave empty for any number)"), the
 price, whose label names the unit chosen ("Price for one roll", issue #1610), the first day (today or later) and the optional last day; a price not above cost is flagged before saving, but only for a session that holds `retail.profit.read`.
-A price is never edited: an open price is ended ("End" sets today as its last day, and stops one that starts today or later at once, shown as "Changed by its first day"; ADR-243). End asks once in a sheet, End this price?, and says first what the item sells at afterwards (issue #1624): "The price of UGX 900 goes on, with no last day.", or "From 7 Jan 2027 it sells at its retail price.". A new open ended price takes over from the current one on its first day, also from one set the same day. The Credit
+A price is never edited: an open price is ended ("End" sets today as its last day, and stops one that starts today or later at once, shown as "Changed by its first day"; ADR-243). End asks once in a sheet, End this price?, and says first what the item sells at afterwards (issue #1624): "The price of UGX 900 goes on, with no last day.", or "From 7 Jan 2027 it sells at its retail price.". A price someone else ended or replaced meanwhile reads "This price was changed already, so there is nothing to end." with Close alone; with no internet it says "You are offline. Ending a price needs the internet." (issue #1646). A new open ended price takes over from the current one on its first day, also from one set the same day. The Credit
 buyers screen shows each buyer's group and own list and, for `retail.pricelist.manage`, a Change prices form; the buyer's own list wins over the group's.
 
 On the sale screen, while the feature is on, a customer can be named on any sale ("Customer (optional): sets the price list"); the form asks `POST /retail/prices/resolve`
@@ -630,10 +630,14 @@ ready in `capabilities-state.ts` with its tour (`capability-price-lists`: an int
 Issue #1613 (ADR-243): a business with no list sees the card Wholesale, whose Prices makes the list. Quick add (under the selling price) and each item of Buy stock
 (its first line) have one closed row, Wholesale prices, that says the prices set ("UGX 900 for one metre, UGX 85,000 for one roll") or None, and opens to one field
 per unit, "Wholesale price for one roll". Inside, one line names the list, the choice of a list shows when several are on, and a price with days still to come
-is read only with "This price has dates. Change it on Price lists." A unit left empty while another has a price says so under its field and on the closed row ("roll at the retail price"):
-"Left empty, one roll sells at UGX 100,000. 100 metres at wholesale are UGX 90,000." when the roll is the dearer one, else "Left empty, one roll sells at its retail price.", and on a strict list that it
-cannot be sold there (`emptyWords`). Prices typed for a list that is not there any more hold Save: the row opens, says why, and offers Save them in the list shown, or Take them off
+is read only with "This price has dates. Change it on Price lists." A unit left empty while another has a price says so under its field and on the closed row. A package follows the single unit (issue #1621, ADR-246):
+"Left empty, one roll sells at UGX 90,000 (100 x UGX 900).", on the row "roll at UGX 90,000"; or "Left empty, one roll sells at its own retail price, UGX 85,000, which is lower."
+With nothing to follow it is "Left empty, one roll sells at its retail price.", on the row "roll at the retail price", and on a strict list that it
+cannot be sold there (`emptyWords`). A package priced only from 5 says "Under 5 rolls, one sells at UGX 90,000 (100 x UGX 900); from 5 the list has a price."
+On Sell a line at such a price says how it is made under the item, "Wholesale: 100 x UGX 900" (`followedNote`), until the seller changes the price; a package at its own lower retail price says "The retail price of the roll is lower than Wholesale, so it is used."; End this price? says the same. Prices typed for a list that is not there any more hold Save: the row opens, says why, and offers Save them in the list shown, or Take them off
 (`wholesale-state.ts`, `wholesale-fields.tsx`). Prices for this sale on Sell is not drawn until a list has a price that counts today.
+
+New order and Change the items on an order still show the retail price for a customer with a price list, while the server saves the list's price (issue #1654).
 
 Issues #1628 and #1625: the Change sheet of an item has the same row under the selling price, one line high and with no edge of its own, saved by the sheet's Save as a part of
 its own ("Saved. Wholesale price, UGX 900 for one piece."). A price too low is said under its field once the typing rests (300 ms): "Too low to sell at: the lowest

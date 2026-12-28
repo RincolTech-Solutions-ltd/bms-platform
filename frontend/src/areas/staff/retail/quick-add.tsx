@@ -333,7 +333,7 @@ function QuickAddFields({ initialName, onSell, firstItem, emptyShop }: { initial
     ...packages.filter((r) => r.unitId !== '' && r.unitId !== unitId && r.purpose !== 'buy').map((r) => {
       const holds = rowPieces(packages, r);
       return { id: r.unitId, word: oneOf(switchedOn.find((u) => u.id === r.unitId), 'package'), costMinor: r.key === perRow?.key ? typedCost : costMinor === null || holds === null ? null : shareMinor(Number(holds) * 1000, costMinor),
-        retailMinor: r.priceMinor ?? (sellMinor === null || holds === null ? null : packPriceMinor(sellMinor, String(holds))), holds: holds === null ? null : String(holds), ownWords: plural(unitName).toLowerCase() };
+        retailMinor: r.priceMinor ?? (sellMinor === null || holds === null ? null : packPriceMinor(sellMinor, String(holds))), holds: holds === null ? null : String(holds) };
     }),
   ];
   const wholesaleIds = wholesaleUnits.map((u) => u.id);

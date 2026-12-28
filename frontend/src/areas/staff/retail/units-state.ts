@@ -1,5 +1,6 @@
-import { RetailError, type Pack, type Product, type SaleLine, type Unit } from '../../../api/retail';
+import { RETAIL_CURRENCY, RetailError, type Pack, type Product, type SaleLine, type Unit } from '../../../api/retail';
 import { plural } from '../../../app/glossary';
+import { formatMinor } from '../../../components/money';
 import standardUnits from '../../../words/standard-units.json';
 import unitWordList from '../../../words/unit-words.json';
 import { milliOf, parseCount, qtyString, showQty } from './maths';
@@ -20,7 +21,7 @@ export function factorMilli(factor: string | undefined): bigint | null {
 }
 
 /** The packs a sale or restock may use: the active ones. Empty while the units capability is off (the server sends none). */
-export function activePacks(product: Product): Pack[] {
+export function activePacks(product: Pick<Product, 'packs'>): Pack[] {
   return (product.packs ?? []).filter((k) => k.active && k.unit_id);
 }
 
@@ -59,7 +60,7 @@ export function hasOwnPrice(pack: Pack | undefined): boolean {
 }
 
 /** The chosen pack of a line, or undefined for the base unit (no unit chosen, or one that is no longer a pack). */
-export function chosenPack(product: Product, unitId: string | undefined): Pack | undefined {
+export function chosenPack(product: Pick<Product, 'packs'>, unitId: string | undefined): Pack | undefined {
   return unitId ? activePacks(product).find((k) => k.unit_id === unitId) : undefined;
 }
 
@@ -85,6 +86,19 @@ export function packPriceMinor(baseMinor: number, factor: string | undefined): n
   if (f === null) return baseMinor;
   return Number((BigInt(baseMinor) * f + 500n) / 1000n);
 }
+
+/**
+ * Issue #1621 (ADR-246): what one pack with no price of its own in a list costs there, from the list's price of the piece: that price times
+ * the size, by the server's rule (SalesPricing.decide). Null when the pack costs less at its own retail price, which is then the one taken.
+ * A retail price of 0 means that nobody has set one yet, so it holds nothing down.
+ */
+export function packPriceFromPiece(pieceMinor: number, factor: string | undefined, packRetailMinor: number): number | null {
+  const minor = packPriceMinor(pieceMinor, factor);
+  return packRetailMinor > 0 && minor > packRetailMinor ? null : minor;
+}
+
+/** "100 x UGX 4,400": how a price that follows from the single unit is worked out. */
+export const timesWords = (holds: string | undefined, eachMinor: number): string => `${Number(showQty(holds ?? '1')).toLocaleString('en-GB', { maximumFractionDigits: 3 })} x ${formatMinor(eachMinor, RETAIL_CURRENCY)}`;
 
 /** The cost of one base unit from the cost of one pack: pack / factor, rounded half up. */
 export function baseCostMinor(packMinor: number, factor: string | undefined): number {

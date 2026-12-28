@@ -6,11 +6,13 @@ import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.ApiException.FieldProblem;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
+import com.rincoltech.bms.retail.catalogue.RetailCatalogue.PackUnit;
 import com.rincoltech.bms.retail.catalogue.RetailPricing;
 import com.rincoltech.bms.retail.catalogue.RetailPricing.GroupRef;
 import com.rincoltech.bms.retail.catalogue.RetailPricing.ListedPrice;
 import com.rincoltech.bms.retail.catalogue.RetailPricing.PriceListRef;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.Customer;
+import com.rincoltech.bms.retail.stock.Quantities;
 import com.rincoltech.bms.retail.stock.RetailCapabilities;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -26,9 +28,11 @@ import org.springframework.stereotype.Component;
  * docs/specs/trade-capabilities.md section 3.2). The server decides, in this order: the list the sale names (a list
  * other than the customer's own or the customer group's needs {@code retail.pricelist.use}), else the customer's own
  * list, else the customer group's list, else none. In the list, the item for the product and the sale unit with the
- * largest quantity break not above the line's quantity, valid on the sale date. No item: the retail price of that
- * unit, unless the list is strict. A price the seller types that differs from the resolved one is an override.
- * Money here is integer minor units and nothing is rounded: the line total is rounded once by the caller.
+ * largest quantity break not above the line's quantity, valid on the sale date. A pack with no such item follows the
+ * piece (issue #1621, ADR-246): the piece's price in the list times the size of the pack, never more than the pack's
+ * own retail price. Nothing in the list for either: the retail price of that unit, unless the list is strict. A price
+ * the seller types that differs from the resolved one is an override. Money here is integer minor units; a price worked
+ * out from the piece is rounded half up once ({@link Quantities#packPrice}), and the line total once by the caller.
  */
 @Component
 class SalesPricing {
@@ -73,8 +77,25 @@ class SalesPricing {
     /** The list in force for a sale and why: {@code origin} is request, customer or customer_group. */
     record Chosen(UUID id, String name, boolean strict, String origin) {}
 
-    /** The price of one line: where it came from and, for a list item, the list and the break that applied. */
-    record Decision(String source, UUID listId, BigDecimal breakMinQty, long priceMinor, boolean refused) {}
+    /**
+     * What a line is sold in: the item's own unit ({@code pack} null) or a pack of it, how many of that unit and how many of
+     * the item's own unit that is, and the retail price of one.
+     */
+    record Sold(UUID productId, UUID pieceUnitId, PackUnit pack, BigDecimal qty, BigDecimal baseQty, long retailMinor) {
+
+        UUID unitId() {
+            return pack == null ? pieceUnitId : pack.unitId();
+        }
+    }
+
+    /**
+     * The price of one line: where it came from and, for a price of a list, the list and the break that applied.
+     * {@code pieceMinor} is the piece's price in the list that a pack goes by (issue #1621), also when the pack is held at its
+     * lower retail price (source retail), null for any other. Its break is a number of pieces, not of packs, so the line then
+     * keeps the break "from any quantity".
+     */
+    record Decision(
+            String source, UUID listId, BigDecimal breakMinQty, long priceMinor, boolean refused, Long pieceMinor) {}
 
     /**
      * The list that applies, or null for none. A list that is switched off is passed over (the next level applies);
@@ -158,13 +179,12 @@ class SalesPricing {
      * that is what the phone charged, since a price set on the phone counts there at once but in the list only from the day
      * it arrives.
      */
-    Decision decideOffline(
-            Chosen list, UUID productId, UUID unitId, BigDecimal qty, long defaultPrice, LocalDate on, long charged) {
-        Decision onTheDay = decide(list, productId, unitId, qty, defaultPrice, on);
+    Decision decideOffline(Chosen list, Sold sold, LocalDate on, long charged) {
+        Decision onTheDay = decide(list, sold, on);
         if (list == null || !onTheDay.refused() && onTheDay.priceMinor() == charged) {
             return onTheDay;
         }
-        Decision now = decide(list, productId, unitId, qty, defaultPrice, today());
+        Decision now = decide(list, sold, today());
         return "list".equals(now.source()) && now.priceMinor() == charged ? now : onTheDay;
     }
 
@@ -173,19 +193,30 @@ class SalesPricing {
         return pricing.priceList(listId).isPresent();
     }
 
-    /** Whether the list had the price a phone charged, on the day its prices were saved or since (issue #1613). */
-    boolean hadPrice(UUID listId, UUID productId, UUID unitId, BigDecimal qty, long charged, Instant pricesAsOf) {
-        return listId != null
-                && pricing.hadPrice(
-                        listId,
-                        productId,
-                        unitId,
-                        qty,
-                        charged,
-                        pricesAsOf == null
-                                ? today()
-                                : pricesAsOf.atZone(tenant.profile().timezone()).toLocalDate(),
-                        today());
+    /**
+     * Whether the list had the price a phone charged, on the day its prices were saved or since (issue #1613): its own, or for a
+     * pack the one that followed from the piece (issue #1621).
+     */
+    boolean hadPrice(UUID listId, Sold sold, long charged, Instant pricesAsOf) {
+        if (listId == null) {
+            return false;
+        }
+        LocalDate today = today();
+        LocalDate since = pricesAsOf == null
+                ? today
+                : pricesAsOf.atZone(tenant.profile().timezone()).toLocalDate();
+        return pricing.hadPrice(listId, sold.productId(), sold.unitId(), sold.qty(), charged, since, today)
+                || sold.pack() != null
+                        && pricing.hadPriceFromPiece(
+                                listId,
+                                sold.productId(),
+                                sold.pieceUnitId(),
+                                sold.pack(),
+                                sold.qty(),
+                                sold.baseQty(),
+                                charged,
+                                since,
+                                today);
     }
 
     private LocalDate today() {
@@ -193,20 +224,40 @@ class SalesPricing {
     }
 
     /**
-     * The price per sale unit: the list item when there is one, else the retail price of that unit
-     * ({@code defaultPrice}), or a refusal when the list is strict and has no such item.
+     * The price per sale unit: the list item when there is one; for a pack without, the one worked out from the piece's item
+     * (issue #1621, ADR-246), looked up at the pieces of this line; else the retail price of that unit, or a refusal when the
+     * list is strict and prices neither. A pack that costs less at its own retail price takes that one, from a strict list too;
+     * a retail price of 0 means that nobody has set one yet, so it holds nothing down.
      */
-    Decision decide(Chosen list, UUID productId, UUID unitId, BigDecimal qty, long defaultPrice, LocalDate on) {
-        if (list != null) {
-            Optional<ListedPrice> item = pricing.price(list.id(), productId, unitId, qty, on);
-            if (item.isPresent()) {
-                return new Decision(
-                        "list", list.id(), item.get().minQty(), item.get().priceMinor(), false);
-            }
-            if (list.strict()) {
-                return new Decision("retail", null, null, defaultPrice, true);
-            }
+    Decision decide(Chosen list, Sold sold, LocalDate on) {
+        if (list == null) {
+            return retail(sold, false);
         }
-        return new Decision("retail", null, null, defaultPrice, false);
+        Optional<ListedPrice> own = pricing.price(list.id(), sold.productId(), sold.unitId(), sold.qty(), on);
+        if (own.isPresent()) {
+            return new Decision("list", list.id(), own.get().minQty(), own.get().priceMinor(), false, null);
+        }
+        Optional<ListedPrice> piece = sold.pack() == null
+                ? Optional.empty()
+                : pricing.price(list.id(), sold.productId(), sold.pieceUnitId(), sold.baseQty(), on);
+        if (piece.isEmpty()) {
+            return retail(sold, list.strict());
+        }
+        long each = piece.get().priceMinor();
+        long workedOut = Quantities.packPrice(each, sold.pack().factor());
+        return sold.retailMinor() > 0 && workedOut > sold.retailMinor()
+                ? new Decision("retail", null, null, sold.retailMinor(), false, each)
+                : new Decision("list", list.id(), BigDecimal.ZERO, workedOut, false, each);
+    }
+
+    private static Decision retail(Sold sold, boolean refused) {
+        return new Decision("retail", null, null, sold.retailMinor(), refused, null);
+    }
+
+    /** Whether the line is priced from this list, so the list's own minimum profit applies to it (issue #1064). */
+    boolean pricedFrom(UUID listId, Sold sold, LocalDate on) {
+        return "list"
+                .equals(decide(new Chosen(listId, null, false, "request"), sold, on)
+                        .source());
     }
 }

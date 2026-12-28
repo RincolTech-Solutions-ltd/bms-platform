@@ -104,9 +104,10 @@ export function holdWords(hold: WholesaleHold): string {
   }
 }
 
-/** What the prices do, and what a unit left empty does then: a list that needs a price for everything refuses it. */
-export const listLine = (list: Pick<ListName, 'name' | 'strict'>): string =>
-  `Sell takes these prices when ${list.name} is chosen; one left empty ${list.strict ? 'is not sold there' : 'sells at its retail price'}.`;
+/** What the prices do, and what a unit left empty does then: a package follows the single unit (issue #1621), whose word is `own` where there are packages. */
+export const listLine = (list: Pick<ListName, 'name' | 'strict'>, own?: string): string =>
+  own ? `Sell takes these prices when ${list.name} is chosen. A package left empty follows the price for one ${own}.`
+    : `Sell takes these prices when ${list.name} is chosen; one left empty ${list.strict ? 'is not sold there' : 'sells at its retail price'}.`;
 
 /** What the server says of each price typed, by unit (issue #1625): its own rule for a price too low, asked once the typing rests. */
 function useJudged(wholesale: Wholesale, item: JudgedItem, units: readonly WholesaleUnit[], typed: TypedPrices | undefined): Record<string, WholesaleCheck | undefined> {
@@ -186,7 +187,7 @@ export function WholesaleRow({ id, wholesale, item, units, typed, now, onTyped, 
         <PickOne label="Price list" value={state.kind === 'one' ? state.list.id : null} options={state.on.map((l) => ({ value: l.id, label: l.name }))} onChange={(value) => { const list = state.on.find((l) => l.id === value); if (list) onList(list); }} />
       )}
       {state.kind === 'choose' && <p className="hint">{WHOLESALE_CHOOSE}</p>}
-      {ready && <p className="hint" data-testid={`${id}-wholesale-list`}>{listLine(list)}</p>}
+      {ready && <p className="hint" data-testid={`${id}-wholesale-list`}>{listLine(list, units.length > 1 ? units.find((u) => u.id === '')?.word : undefined)}</p>}
       {ready && units.map((u) => {
         const text = shownPrice(typed, now, u.id);
         const minor = parseMinor(text, RETAIL_CURRENCY);

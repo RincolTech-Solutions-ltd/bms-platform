@@ -6,6 +6,7 @@ import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { LIST_PRICE_KEYS, RETAIL_CURRENCY, retail, type PriceList, type PriceListItem, type Product } from '../../../api/retail';
 import { formatMinor } from '../../../components/money';
 import { WHOLESALE } from '../../../offline/price-lists';
+import { useOnline } from '../../../offline/offline-context';
 import { useStaff } from '../context';
 import { AddPanel } from './catalogue';
 import { STATUS_LABEL, afterEnding, belowCostHint, priceFlag, buildItemRequest, emptyItemForm, endDay, fromQty, itemNamed, itemProblem, lastDayWords, mayBeOneItemsList, pricedUnit, pricesIn, singleItemHint, unitChoices, usualList, withProduct, type ItemForm } from './price-list-state';
@@ -212,7 +213,8 @@ export function AddPriceForm({ today, initial, aside = false, busy, error, onSub
 
 /**
  * Issue #1624: End asks once, and says first what the item sells at afterwards. The prices of the item are read again for it, so the
- * answer is true also when the list is long, searched or changed by someone else.
+ * answer is true also when the list is long, searched or changed by someone else: a price that was ended or replaced meanwhile is said to be
+ * so, and there is nothing left to end (issue #1646).
  */
 function EndPrice({ list, item, today, busy, error, onEnd, onClose }: {
   list: PriceList;
@@ -221,8 +223,10 @@ function EndPrice({ list, item, today, busy, error, onEnd, onClose }: {
   busy: boolean;
   error: string | null;
   onEnd: (item: PriceListItem) => void;
-  onClose: () => void;
+  /** `changed`: the list on the page is older than what the sheet read. */
+  onClose: (changed: boolean) => void;
 }) {
+  const online = useOnline();
   const rows = useQuery({
     queryKey: ['retail', 'price-list-items', list.id, 'ending', item?.id],
     queryFn: ({ signal }) => retail.listPriceListItems(list.id ?? '', { productId: item?.product_id, limit: 200, signal }),
@@ -230,26 +234,34 @@ function EndPrice({ list, item, today, busy, error, onEnd, onClose }: {
     staleTime: 0,
     gcTime: 0,
   });
-  const known = rows.data && !rows.isFetching ? rows.data.items ?? [] : undefined;
+  // Its packages, for what a package sells at with no price of its own (issue #1621).
+  const product = useQuery({ queryKey: ['retail', 'product', item?.product_id], queryFn: () => retail.getProduct(item?.product_id ?? ''), enabled: item !== null });
+  const known = rows.data && product.data && !rows.isFetching ? rows.data.items ?? [] : undefined;
+  const mine = known?.find((r) => r.id === item?.id);
+  // Only a complete answer says that a price is not there any more.
+  const changed = !busy && known !== undefined && (mine ? Boolean(mine.valid_to) : !rows.data?.next_cursor);
+  const close = () => onClose(changed);
   return (
     <Sheet
       open={item !== null}
-      onClose={onClose}
+      onClose={close}
       title="End this price?"
       actions={
         <>
-          <button type="button" className="btn-ghost" onClick={onClose}>Cancel</button>
-          <BusyButton type="button" className="btn-primary" busy={busy} disabled={busy || known === undefined} onClick={() => { if (item) onEnd(item); }}>End price</BusyButton>
+          <button type="button" className="btn-ghost" onClick={close}>{changed ? 'Close' : 'Cancel'}</button>
+          {!changed && <BusyButton type="button" className="btn-primary" busy={busy} disabled={busy || !online || known === undefined} onClick={() => { if (item) onEnd(item); }}>End price</BusyButton>}
         </>
       }
     >
       {item && (
         <>
           <p><strong>{item.description}</strong>, {item.unit}, {fromQty(item.min_qty).toLowerCase()}: <Amounts>{money(item.price_minor ?? 0)}</Amounts></p>
-          <p>{(item.valid_from ?? '') > today ? `It will not start on ${showDate(item.valid_from)}.` : (item.valid_from ?? '') === today ? 'It stops now.' : 'Today is its last day.'}</p>
-          {known && <p role="status" data-testid="after-ending"><Amounts>{afterEnding(item, known, list.strict === true, today, showDate)}</Amounts></p>}
-          {!known && !rows.error && <p className="loading">Loading</p>}
-          <Problem error={rows.error} />
+          {changed && !error && <p role="status" data-testid="changed-already">This price was changed already, so there is nothing to end.</p>}
+          {!changed && <p>{(item.valid_from ?? '') > today ? `It will not start on ${showDate(item.valid_from)}.` : (item.valid_from ?? '') === today ? 'It stops now.' : 'Today is its last day.'}</p>}
+          {known && !changed && <p role="status" data-testid="after-ending"><Amounts>{afterEnding(item, known, list.strict === true, today, showDate, product.data)}</Amounts></p>}
+          {!online && <p role="status">You are offline. Ending a price needs the internet.</p>}
+          {online && !known && !rows.error && !product.error && <p className="loading">Loading</p>}
+          <Problem error={rows.error ?? product.error} />
           <Problem error={error && new Error(error)} />
         </>
       )}
@@ -308,7 +320,7 @@ function Items({ busyElsewhere = false, list, showCost, startWith }: { /** Anoth
       ) : (
         !busyElsewhere && <AddHere label="Add a price" onClick={() => setAdding(true)} />
       )}
-      <EndPrice list={list} item={ending} today={today} busy={end.isPending} error={failure} onEnd={(x) => end.mutate(x)} onClose={() => { setEnding(null); setFailure(null); }} />
+      <EndPrice list={list} item={ending} today={today} busy={end.isPending} error={failure} onEnd={(x) => end.mutate(x)} onClose={(changed) => { setEnding(null); setFailure(null); if (changed) refresh(); }} />
       <SearchBox id="price-search" label="Search prices by item name or code" search={search} fetching={finding} count={rows.data ? items.length : undefined} more={rows.hasNextPage} />
       <label><input type="checkbox" checked={ended} onChange={(e) => setEnded(e.target.checked)} /> Show ended prices</label>
       {rows.isPending && <p className="loading">Loading</p>}
@@ -475,7 +487,7 @@ export function PriceLists() {
   );
   return (
     <Gate screen="priceLists" title="Price lists">
-      <p data-tour="price-list-help">A price list gives some customers their own prices, with a lower price for larger quantities. An item that is not in a list is sold at its retail price.</p>
+      <p data-tour="price-list-help">A price list gives some customers their own prices, with a lower price for larger quantities. An item that is not in a list is sold at its retail price. A package with no price of its own follows the price of the single unit.</p>
       <Problem error={failure && new Error(failure)} />
       {lists.isPending && <p className="loading">Loading</p>}
       <Problem error={lists.error} />

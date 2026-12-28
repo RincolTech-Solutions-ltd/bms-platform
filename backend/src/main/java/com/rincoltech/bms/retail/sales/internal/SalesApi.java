@@ -188,7 +188,9 @@ final class SalesApi {
             @JsonInclude(JsonInclude.Include.NON_NULL) String priceList,
 
             @JsonInclude(JsonInclude.Include.NON_NULL)
-            @Schema(description = "The quantity break of the list item that applied, in the sale unit")
+            @Schema(
+                    description = "The quantity break of the list item that applied, in the sale unit; 0.000 for a pack"
+                            + " whose price was worked out from the item's own unit (issue #1621)")
             String breakMinQty,
 
             @Schema(
@@ -950,6 +952,18 @@ final class SalesApi {
             @Schema(description = "retail or list") String priceSource,
             @JsonInclude(JsonInclude.Include.NON_NULL) UUID priceListId,
             @JsonInclude(JsonInclude.Include.NON_NULL) String breakMinQty,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Schema(
+                    description =
+                            "For a pack with no price of its own in the list (issue #1621): the list's price of the"
+                                    + " item's own unit, which unit_price_minor was worked out from; with price_source retail"
+                                    + " the pack's own retail price is the lower one and is used; absent on any other line")
+            Long piecePriceMinor,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Schema(description = "With piece_price_minor: how many of the item's own unit the pack holds")
+            String pieces,
 
             @JsonInclude(JsonInclude.Include.NON_NULL)
             @Schema(

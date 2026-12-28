@@ -1,0 +1,7 @@
+{
+  "text": "In a price list, a package with no price follows the single unit, never above retail.",
+  "to": "/staff/retail/price-lists",
+  "module": "retail",
+  "capability": "price_lists",
+  "needs": ["retail.pricelist.manage"]
+}

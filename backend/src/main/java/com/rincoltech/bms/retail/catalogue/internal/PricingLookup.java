@@ -1,5 +1,6 @@
 package com.rincoltech.bms.retail.catalogue.internal;
 
+import com.rincoltech.bms.retail.catalogue.RetailCatalogue.PackUnit;
 import com.rincoltech.bms.retail.catalogue.RetailPricing;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -51,6 +52,22 @@ class PricingLookup implements RetailPricing {
             LocalDate since,
             LocalDate today) {
         return repo.hadPrice(priceListId, productId, unitId, qty, priceMinor, since, today);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean hadPriceFromPiece(
+            UUID priceListId,
+            UUID productId,
+            UUID pieceUnitId,
+            PackUnit pack,
+            BigDecimal qty,
+            BigDecimal baseQty,
+            long priceMinor,
+            LocalDate since,
+            LocalDate today) {
+        return repo.hadPriceFromPiece(
+                priceListId, productId, pieceUnitId, pack, qty, baseQty, priceMinor, since, today);
     }
 
     @Override

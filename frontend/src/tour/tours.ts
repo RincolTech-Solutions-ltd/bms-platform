@@ -1869,7 +1869,8 @@ export const priceListsCapability: Tour = {
 
 export const priceListsPage: Tour = {
   id: 'page-price-lists',
-  version: 1,
+  // Version 2: a package with no price of its own follows the single unit (issue #1621).
+  version: 2,
   audience: (me) => held(me, 'retail.pricelist.manage') && capable(me, 'price_lists'),
   autoStart: false,
   page: '/staff/retail/price-lists',
@@ -1879,7 +1880,7 @@ export const priceListsPage: Tour = {
       target: 'price-list-help',
       module: 'retail',
       title: 'How a price is chosen',
-      body: 'The customer\'s own list first, then their group\'s list. In the list, the largest quantity break that fits the line. Otherwise the retail price.',
+      body: 'The customer\'s own list first, then their group\'s list. In the list, the largest quantity break that fits the line. A package with no price there follows the single unit. Otherwise the retail price.',
     },
     {
       id: 'lists',

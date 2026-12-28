@@ -100,7 +100,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   `retail_sales`, and how the price was chosen on `retail_sale_lines`; permissions `retail.pricelist.manage` and
   `retail.pricelist.use` (administrators) and `retail.price.override` (every holder of `retail.sale.create`); routes
   `/retail/price-lists`, `/retail/customer-groups`, `/retail/prices/resolve` and `PUT /retail/customers/{id}/pricing`; the sale resolves each
-  line on the server (`SalesPricing`: the sale's list, the customer's, the group's, then the quantity break, then the retail price, strict
+  line on the server (`SalesPricing`: the sale's list, the customer's, the group's, then the quantity break, for a pack the piece's (ADR-246), then the retail price, strict
   lists refuse) and stores the resolved price, so a later list change never touches a sale; a typed price that differs is an override
   with a reason. The Price lists and Customer groups screens, the Credit buyers assignment and the sale screen's price notes show while
   `module_capabilities` lists `price_lists`, which is marked ready with its own tour (`capability-price-lists`).
@@ -2406,6 +2406,10 @@ and delete it later: a commit is permanent.
   (`ended_by_item_id` on `retail_price_list_items`: the later price that set the last day, null when a person chose it). A new path that ends a price because of
   another names that one in `closeItem`. `offline/price-lists.ts` follows the same rule from the same cases, `fixtures/retail/price-list-stops-1624.json`; `afterEnding`
   says before End what the item sells at. Tests: `RetailStoppedPriceIT`, `stopped-price.test.ts`, `end-price.dom.test.tsx`.
+- **Built (a package with no price of its own in a list follows the single unit, issue #1621, ADR-246):** no migration. `SalesPricing.decide` takes what a line is
+  sold in (`Sold`) and is the one place on the server that prices it; `resolvedHere` in `offline/price-lists.ts` does the same on the phone, both by the cases of
+  `fixtures/retail/package-follows-piece-1621.json`. A new reader of list prices asks one of the two, never the rows alone. Tests: `RetailPackageFollowsPieceIT`,
+  `package-follows-piece.test.ts`.
 
 - **Built (buying prices without profit, issue #1652, ADR-247, FR-RET-151):** migration `V202` (permission `retail.cost.read`, role `retail_costs`, a tick on
   top of Sales person or Supervisor). `RetailCatalogue.maySeeCost` is the one question for a place that shows a buying price and no profit; the
@@ -3119,6 +3123,9 @@ Accepted (this list is the ADR index):
   (`/staff/retail/close-day`, `closeSteps`) says what is left to do and saves nothing itself.
 - ADR-247 A person can see buying prices without profit (Accepted, #1652; amends ADR-055 and ADR-020 decision 10): `retail.cost.read`, the
   role `retail_costs` per shop, read only; the places that show a cost to it are listed, everything else keeps `retail.profit.read`.
+- ADR-246 A package with no price of its own in a price list follows the price of the single unit (Accepted, #1621; amends ADR-033 and 243): that
+  price times its size, half up, never above the package's own retail price; a price typed for the package wins; a strict list sells it; a package
+  counts as the units it holds for a price from a quantity.
 - ADR-245 A weekly check says when a frontend package has a high notice (Accepted, #1629): `package-notices.yml`, `npm audit` on the lock
   file every Monday, one issue labelled `security-notice`; the update is made by a person (`PROCESS.md` section 7.1).
 - ADR-244 What is new is one small file per change, shipped with the app (Accepted, #1623): `frontend/src/whats-new/entries/*.json`, written in
