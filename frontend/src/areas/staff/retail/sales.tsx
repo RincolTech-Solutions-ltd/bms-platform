@@ -787,6 +787,8 @@ export function AllSales() {
     />
   );
   const phone = useIsPhone();
+  // Issue #1630: the choice tapped in the days button, which the big amount says too: This week on a Monday is not Today.
+  const [picked, setPicked] = useState<string>();
   const setRange = (range: { from: string; to: string }, name?: string) => {
     setDays(!range.from && range.to === today ? EVERY_DAY : name === 'This week' ? usualDays(today) : range);
     // The days opened alone close with a step of their own only when there was one: the new days are the step.
@@ -872,7 +874,7 @@ export function AllSales() {
   const on = Number(search.term !== '') + Number(method !== '' && !daily) + Number(itemSearch !== '' && !allItems) + Number(byAmount && !allItems) + Number(shopName !== '') + Number(sellerId !== '');
   const head = !(open && !router) && (
     <>
-      <PeriodButton from={from} to={to} openStart tour="sales-range" onChange={setRange} />
+      <PeriodButton from={from} to={to} named={picked} openStart tour="sales-range" onChange={(range, name) => { setPicked(name); setRange(range, name); }} />
       {!phone && grouping}
       <ListFilter tour="sales-filters" on={on} done="Show the sales" onClear={clear}>{sorting}{filters}</ListFilter>
       {!phone && <ReportToolsSlot />}
@@ -893,7 +895,7 @@ export function AllSales() {
           {daily ? (
             (all || branchId !== null) && (
               <SalesDays
-                filter={{ branchId: filter.branchId, buyer: filter.buyer, productId: filter.productId, sellerId: filter.sellerId }} from={from} to={to} day={opened} onDay={setOpened} method={method} onMethod={setMethod}
+                filter={{ branchId: filter.branchId, buyer: filter.buyer, productId: filter.productId, sellerId: filter.sellerId }} from={from} to={to} picked={picked} day={opened} onDay={setOpened} method={method} onMethod={setMethod}
                 view={view} byAmount={byAmount} sellers={canRankSellers(me, scope)} branchOf={all && shop === null ? nameOf : undefined} onOpen={openSale}
                 shops={all && shop === null && !opened && !method && shopsState === 'ready' ? shops : []} onShop={(id) => setShopPick({ key, id })}
                 switches={switches} empty={none} onEveryDay={() => setRange({ from: '', to: today }, 'Every day')}
@@ -906,7 +908,7 @@ export function AllSales() {
           ) : allItems ? (
             (all || branchId !== null) && (
               <SalesItems
-                filter={filter} from={from} to={to} view={view} switches={switches} empty={none} onEveryDay={() => setRange({ from: '', to: today }, 'Every day')}
+                filter={filter} from={from} to={to} picked={picked} view={view} switches={switches} empty={none} onEveryDay={() => setRange({ from: '', to: today }, 'Every day')}
                 shops={all && shop === null && shopsState === 'ready' ? shops : []} onShop={(id) => setShopPick({ key, id })}
                 exporting={<ExportButton exportKey="retail.export.sales" what="the items on screen" params={{
                   level: 'item', branch_id: filter.branchId ? [filter.branchId] : undefined, from: from || undefined, to,

@@ -361,6 +361,27 @@ describe('what All sales opens on (issue #1509)', () => {
   });
 });
 
+// Issue #1630: on a Monday This week is today alone. The days button said the choice that was tapped and the big amount said Today.
+describe('two choices that are the same days', () => {
+  it.each([
+    ['a Monday', '2026-10-19', 'This week'],
+    ['the first day of a month', '2026-10-01', 'This month'],
+  ])('says the one tapped in the big amount as in the days button, on %s', async (_, day, choice) => {
+    vi.setSystemTime(new Date(`${day}T09:00:00Z`));
+    try {
+      window.history.replaceState(null, '', `/?days=${day}~`);
+      show();
+      expect((await figure()).textContent).toContain('Sold today');
+      fireEvent.click(screen.getByRole('button', { name: 'Days: Today' }));
+      fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${choice}`) }));
+      await screen.findByRole('button', { name: `Days: ${choice}` });
+      await waitFor(async () => expect((await figure()).textContent).toContain(`Sold ${choice.toLowerCase()}`));
+    } finally {
+      vi.setSystemTime(new Date('2026-10-22T09:00:00Z'));
+    }
+  });
+});
+
 describe('the words of a day and of the total', () => {
   it('names the days near today, and says no year in this one', () => {
     expect(dayName('2026-12-24', '2026-12-24')).toBe('Today, 24 Dec');
@@ -373,5 +394,33 @@ describe('the words of a day and of the total', () => {
     expect(figureLabel({ ...week, day: '', method: 'mobile_money', profit: false })).toBe('Sold this week by mobile money');
     expect(figureLabel({ ...week, day: today, method: '', profit: true })).toBe('Profit today');
     expect(figureNote(1, '', today)).toMatch(/^1 sale, every day/i);
+  });
+
+  it('says the choice of days that was tapped where two are the same days, and Today without a tap (#1630)', () => {
+    const label = (from: string, to: string, picked?: string) => figureLabel({ from, to, picked, day: '', method: '', profit: false });
+    const on = (day: string, check: () => void) => {
+      vi.setSystemTime(new Date(`${day}T09:00:00Z`));
+      try { check(); } finally { vi.setSystemTime(new Date('2026-10-22T09:00:00Z')); }
+    };
+    on('2026-10-19', () => {
+      const monday = '2026-10-19';
+      expect(label(monday, monday)).toBe('Sold today');
+      expect(label(monday, monday, 'Today')).toBe('Sold today');
+      expect(label(monday, monday, 'This week')).toBe('Sold this week');
+      // A choice tapped earlier that is not the days on screen now (Back) is not said.
+      expect(label(monday, monday, 'This month')).toBe('Sold today');
+      expect(label('2026-10-18', '2026-10-18', 'This week')).toBe('Sold yesterday');
+    });
+    on('2026-10-01', () => {
+      const first = '2026-10-01';
+      expect(label(first, first)).toBe('Sold today');
+      expect(label(first, first, 'Today')).toBe('Sold today');
+      expect(label(first, first, 'This month')).toBe('Sold this month');
+    });
+    // On a Sunday This week is the last 7 days.
+    on('2026-10-25', () => {
+      expect(label('2026-10-19', '2026-10-25', 'Last 7 days')).toBe('Sold in the last 7 days');
+      expect(label('2026-10-19', '2026-10-25')).toBe('Sold this week');
+    });
   });
 });

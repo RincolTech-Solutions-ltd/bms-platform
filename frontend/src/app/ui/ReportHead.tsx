@@ -35,10 +35,14 @@ export function shortRange(from: string, to: string, today: string): string {
   return `${from.slice(0, 7) === to.slice(0, 7) ? day(from).replace(/ .*$/, '') : day(from)} to ${day(to)}`;
 }
 
-/** The days really shown, in the words of the choice they are: "Last 7 days", else the days themselves; `Covers` beside the figure says them in full. */
-export function periodName(from: string, to: string, today: string): string {
+/**
+ * The days really shown, in the words of the choice they are: "Last 7 days", else the days themselves; `Covers` beside the figure says them
+ * in full. Two choices can be the same days (This week and Today on a Monday): `picked`, the one a person tapped, is said while it is them.
+ */
+export function periodName(from: string, to: string, today: string, picked?: string): string {
   if (from === '' && (to === '' || to === today)) return 'Every day';
-  return reportChoices(today).find((c) => c.from === from && c.to === to)?.label ?? shortRange(from, to, today);
+  const same = reportChoices(today).filter((c) => c.from === from && c.to === to);
+  return (same.find((c) => c.label === picked) ?? same[0])?.label ?? shortRange(from, to, today);
 }
 
 function Chosen({ words, label, tour, onClick }: { words: string; label: string; tour?: string; onClick: () => void }) {
