@@ -251,6 +251,17 @@ describe('Buy stock', () => {
     }
   });
 
+  it('says nothing of a price too low when the server does not judge the buying price of this person', async () => {
+    const check = vi.spyOn(shop, 'checkWholesalePrices').mockResolvedValue({ prices: [] });
+    open(<RestockPage />, without('retail.profit.read'));
+    await line();
+    type(/^Buying price each/, '4000');
+    fireEvent.change(box('.*'), { target: { value: '100' } });
+    await waitFor(() => expect(check.mock.lastCall?.[0]).toMatchObject({ cost_minor: 4_000, prices: [{ price_minor: 100 }] }));
+    await settle();
+    expect(screen.queryByText(/^Too low|not above the cost/)).toBeNull();
+  });
+
   it('says a price under the minimum profit while it is typed, at the buying price of this delivery (issue #1625)', async () => {
     await shop.changeProfitBands((await shop.profitBands()).version ?? 1, { bands: [{ from_cost_minor: 0, min_profit_minor: 500 }] });
     open(<RestockPage />);

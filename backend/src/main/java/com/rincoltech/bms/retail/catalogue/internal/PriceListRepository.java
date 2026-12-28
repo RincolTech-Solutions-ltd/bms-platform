@@ -130,14 +130,14 @@ class PriceListRepository {
      * unrounded floor of its pieces, so only a price at or above the ceiling passes at every quantity.
      */
     private static String lowest(String factor, String floor) {
-        return "ceil(" + factor + " * " + floor + ")::bigint";
+        return "ceil(" + factor + " * " + floor + ")";
     }
 
-    // The floor is of the set this list's lines use (the list's set, else the item's category's) and is worked out on
-    // the
-    // catalogue cost; a sale uses the branch's average cost (ADR-079), so the two part when a branch bought at another
-    // price
-    // (docs/sdd/03, FR-RET-04).
+    /**
+     * The floor is of the set this list's lines use (the list's set, else the item's category's) and is worked out on the
+     * catalogue cost; a sale uses the branch's average cost (ADR-079), so the two part when a branch bought at another
+     * price (docs/sdd/03, FR-RET-04).
+     */
     private static final String SELECT_ITEM = """
             SELECT i.id, i.price_list_id, i.product_id, p.code, p.description, i.unit_id, u.name AS unit, i.min_qty,
                    i.price_minor, i.valid_from, i.valid_to,
@@ -150,15 +150,18 @@ class PriceListRepository {
               LEFT JOIN retail_product_units k ON k.product_id = i.product_id AND k.unit_id = i.unit_id
               CROSS JOIN LATERAL (SELECT CASE WHEN i.unit_id = p.unit_id THEN 1 ELSE k.factor END AS factor) q
               CROSS JOIN LATERAL (
-                  SELECT %s AS lowest_minor
+                  SELECT %s::bigint AS lowest_minor
                     FROM (SELECT bms_retail_profit_floor(p.cost_minor, i.product_id, i.price_list_id) AS floor_minor) g
               ) f
             """.formatted(
                     belowCost("i.price_minor", "f.lowest_minor", "q.factor", "p.cost_minor"),
                     lowest("q.factor", "g.floor_minor"));
 
-    /** What the rule says of a price: too low or not, and the lowest one allowed, null while no band applies. */
-    record Judged(boolean below, Long lowestMinor) {}
+    /**
+     * What the rule says of a price: too low or not, and the lowest one allowed, null while no band applies. The factor is
+     * the caller's own here, so the lowest price can be more than any amount we keep.
+     */
+    record Judged(boolean below, BigDecimal lowestMinor) {}
 
     /** A price not saved yet, judged as {@link #SELECT_ITEM} judges a saved one (issue #1628). */
     Judged judge(long priceMinor, BigDecimal factor, long costMinor, UUID categoryId, UUID listId) {
@@ -173,7 +176,7 @@ class PriceListRepository {
                                 belowCost("x.price_minor", "f.lowest_minor", "x.factor", "x.cost_minor"),
                                 lowest("x.factor", "g.floor_minor")))
                 .params(priceMinor, factor, costMinor, categoryId, listId)
-                .query((rs, n) -> new Judged(rs.getBoolean("below_cost"), rs.getObject("lowest_minor", Long.class)))
+                .query((rs, n) -> new Judged(rs.getBoolean("below_cost"), rs.getBigDecimal("lowest_minor")))
                 .single();
     }
 

@@ -26031,7 +26031,7 @@ export interface components {
             product_id?: string;
         };
         RetailWholesaleCheckResult: {
-            /** @description One for each price sent, in its order */
+            /** @description One for each price sent, in its order; none when a cost came from a caller without retail.profit.read */
             prices?: components["schemas"]["RetailWholesaleCheck"][];
         };
         /** @description Issue #1613: a wholesale price of one unit, or clear to take it off */

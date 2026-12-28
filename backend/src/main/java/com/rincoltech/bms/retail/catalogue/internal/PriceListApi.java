@@ -212,7 +212,9 @@ final class PriceListApi {
 
     @Schema(name = "RetailWholesaleCheckResult")
     record WholesaleCheckResult(
-            @Schema(description = "One for each price sent, in its order")
+            @Schema(
+                    description = "One for each price sent, in its order; none when a cost came from a caller without"
+                            + " retail.profit.read")
             List<WholesaleCheck> prices) {}
 
     @Schema(

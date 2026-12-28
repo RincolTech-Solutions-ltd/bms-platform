@@ -19,6 +19,7 @@ import com.rincoltech.bms.kernel.Principal;
 import com.rincoltech.bms.kernel.PushNotice;
 import com.rincoltech.bms.kernel.Search;
 import com.rincoltech.bms.kernel.Versions;
+import com.rincoltech.bms.retail.catalogue.PriceFloorCheckLimiter;
 import com.rincoltech.bms.retail.catalogue.NewRecordRefs;
 import com.rincoltech.bms.retail.catalogue.ReceiptPhotos;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue;
@@ -1381,13 +1382,7 @@ class SalesService {
     PriceFloorCheckResult checkPriceFloor(PriceFloorCheckRequest r) {
         UUID branch = branches.resolveStocking("retail.sale.create", r.branchId());
         branches.requireSells(branch, "branch_id");
-        if (!priceFloorCheckLimiter.tryAcquire(CurrentPrincipal.require().userId())) {
-            throw new ApiException(
-                    HttpStatus.TOO_MANY_REQUESTS,
-                    "rate_limited",
-                    "Rate limited",
-                    "Too many checks in a short time; wait a moment and try again.");
-        }
+        priceFloorCheckLimiter.require();
         ProductSnapshot p = catalogue.find(r.productId()).orElseThrow(ApiException::notFound);
         List<FieldProblem> problems = new ArrayList<>();
         SaleUnit unit = saleUnit("product_id", p, r.unitId(), r.qty(), problems);

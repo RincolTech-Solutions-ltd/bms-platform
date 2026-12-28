@@ -586,6 +586,45 @@ class RetailWholesaleWithStockIT extends IntegrationTest {
                 .isTrue();
     }
 
+    @Test
+    void anotherBusinesssItemIsNotThereAndASuspendedBusinessChangesNothing() {
+        UUID product = productOf(quickAdd(cable("Test Cable Ours")));
+        List<Map<String, Object>> prices = List.of(price(null, 1_300));
+        TestDatabase.Fixture other = TestDatabase.tenant("retail-wholesale-other", false, true);
+        RetailTestSupport theirs = new RetailTestSupport(http, other);
+        String etag =
+                theirs.get("/settings/capabilities", SETTINGS).getHeaders().getETag();
+        assertThat(theirs.call(
+                                HttpMethod.PUT,
+                                "/settings/capabilities",
+                                Map.of("price_lists", true),
+                                SETTINGS,
+                                "*",
+                                etag == null ? Map.of() : Map.of("If-Match", etag))
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(theirs.call(
+                                HttpMethod.PUT,
+                                "/products/" + product + "/wholesale-prices",
+                                body("wholesale_prices", prices),
+                                OWNER,
+                                "*",
+                                Map.of("Idempotency-Key", UUID.randomUUID().toString()))
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(count("SELECT count(*) FROM retail_price_lists WHERE tenant_id = ?", other.tenantId()))
+                .isZero();
+
+        TestDatabase.owner()
+                .sql("UPDATE tenants SET status = 'suspended' WHERE id = ?")
+                .param(t.tenantId())
+                .update();
+        ResponseEntity<JsonNode> suspended = onItsPage(product, prices);
+        assertThat(suspended.getStatusCode()).isEqualTo(HttpStatus.LOCKED);
+        assertThat(suspended.getBody().get("code").asString()).isEqualTo("tenant_suspended");
+        assertThat(lists()).isZero();
+    }
+
     // ---- Buy stock -------------------------------------------------------------------------
 
     @Test

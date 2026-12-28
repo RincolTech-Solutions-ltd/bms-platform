@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.rincoltech.bms.IntegrationTest;
 import com.rincoltech.bms.TestDatabase;
+import com.rincoltech.bms.retail.catalogue.PriceFloorCheckLimiter;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -69,6 +70,9 @@ class RetailProfitBandSetsIT extends IntegrationTest {
 
     @Autowired
     TestRestTemplate http;
+
+    @Autowired
+    PriceFloorCheckLimiter checks;
 
     TestDatabase.Fixture t;
     RetailTestSupport api;
@@ -1141,12 +1145,16 @@ class RetailProfitBandSetsIT extends IntegrationTest {
         String blind = "retail.pricelist.manage";
         UUID drill = item("BS-TYPED-BLIND", tools, 5_000);
         Map<String, Object> low = Map.of("price_minor", 5_499);
-        JsonNode said = first(typed(blind, Map.of("product_id", drill, "cost_minor", 1), low));
-        assertThat(said.get("ok").asBoolean()).as("the item's own cost is used").isFalse();
+        JsonNode said = first(typed(blind, Map.of("product_id", drill), low));
+        assertThat(said.get("ok").asBoolean()).isFalse();
         assertThat(said.has("lowest_price_minor")).isFalse();
-        assertThat(typed(blind, Map.of("category_id", tools, "cost_minor", 1), low)
-                        .getStatusCode())
-                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        // With a cost of theirs nothing is said: neither by that cost nor by the one of before.
+        for (Map<String, Object> item : List.<Map<String, Object>>of(
+                Map.of("product_id", drill, "cost_minor", 1), Map.of("category_id", tools, "cost_minor", 1))) {
+            ResponseEntity<JsonNode> silent = typed(blind, item, low);
+            assertThat(silent.getStatusCode()).as("%s", silent.getBody()).isEqualTo(HttpStatus.OK);
+            assertThat(silent.getBody().get("prices")).isEmpty();
+        }
         assertThat(typed(ADMIN, Map.of("product_id", drill), low).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(typed(MANAGER, Map.of("product_id", UUID.randomUUID()), low).getStatusCode())
@@ -1156,5 +1164,41 @@ class RetailProfitBandSetsIT extends IntegrationTest {
                         .get("ok")
                         .asBoolean())
                 .isTrue();
+    }
+
+    @Test
+    void aPackageTooLargeForTheCostIsRefusedInWordsAndNeverAServerError() {
+        Map<String, Object> huge = Map.of("price_minor", 1_000, "factor", "99999999999");
+        // By its cost, and with a cost of nothing by its minimum profit alone.
+        assertThat(save(
+                                List.of(band(0, 1_000_000)),
+                                List.of(),
+                                read().getHeaders().getETag())
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        for (long cost : List.of(5_000_000_000_000L, 0L)) {
+            ResponseEntity<JsonNode> r =
+                    typed(MANAGER, Map.of("cost_minor", cost), Map.of("price_minor", 2_000_000), huge);
+            assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+            assertThat(r.getBody().get("errors").get(0).get("field").asString()).isEqualTo("prices[1].factor");
+        }
+    }
+
+    /** One budget with the check on Sell, so asking both is no faster way to feel a cost out. */
+    @Test
+    void theCheckWhileTypingIsLimitedTogetherWithTheOneOnSell() {
+        UUID drill = item("BS-TYPED-LIMIT", tools, 5_000);
+        Map<String, Object> low = Map.of("price_minor", 5_499);
+        for (int i = 0; i < PriceFloorCheckLimiter.PER_USER_PER_MINUTE; i++) {
+            assertThat(checks.tryAcquire(api.userId())).isTrue();
+        }
+        ResponseEntity<JsonNode> over = typed(MANAGER, Map.of("product_id", drill), low);
+        assertThat(over.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+        assertThat(over.getBody().get("code").asString()).isEqualTo("rate_limited");
+        // Another person has their own.
+        RetailTestSupport someoneElse = new RetailTestSupport(http, t);
+        Map<String, Object> body = Map.of("product_id", drill, "prices", List.of(low));
+        assertThat(someoneElse.post("/wholesale-prices/check", body, MANAGER).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
     }
 }

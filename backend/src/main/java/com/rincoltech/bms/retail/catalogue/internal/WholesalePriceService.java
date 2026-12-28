@@ -10,11 +10,14 @@ import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
 import com.rincoltech.bms.retail.catalogue.NewRecordRefs;
 import com.rincoltech.bms.retail.catalogue.NewRecordRefs.Kind;
+import com.rincoltech.bms.retail.catalogue.PriceFloorCheckLimiter;
+import com.rincoltech.bms.retail.catalogue.RetailCatalogue;
 import com.rincoltech.bms.retail.catalogue.RetailPricing;
 import com.rincoltech.bms.retail.catalogue.WholesalePrices;
 import com.rincoltech.bms.retail.catalogue.internal.CatalogueApi.Product;
 import com.rincoltech.bms.retail.catalogue.internal.PriceListApi.Item;
 import com.rincoltech.bms.retail.catalogue.internal.PriceListApi.PriceList;
+import com.rincoltech.bms.retail.catalogue.internal.PriceListApi.TypedPrice;
 import com.rincoltech.bms.retail.catalogue.internal.PriceListApi.WholesaleCheck;
 import com.rincoltech.bms.retail.catalogue.internal.PriceListApi.WholesaleCheckRequest;
 import com.rincoltech.bms.retail.catalogue.internal.PriceListApi.WholesaleCheckResult;
@@ -49,6 +52,7 @@ class WholesalePriceService implements WholesalePrices {
     private final BusinessClock clock;
     private final ModuleSettings settings;
     private final Idempotency idempotency;
+    private final PriceFloorCheckLimiter checks;
 
     WholesalePriceService(
             PriceListService lists,
@@ -58,7 +62,8 @@ class WholesalePriceService implements WholesalePrices {
             CurrentTenant tenant,
             BusinessClock clock,
             ModuleSettings settings,
-            Idempotency idempotency) {
+            Idempotency idempotency,
+            PriceFloorCheckLimiter checks) {
         this.lists = lists;
         this.repo = repo;
         this.catalogue = catalogue;
@@ -67,6 +72,7 @@ class WholesalePriceService implements WholesalePrices {
         this.clock = clock;
         this.settings = settings;
         this.idempotency = idempotency;
+        this.checks = checks;
     }
 
     private LocalDate today() {
@@ -131,36 +137,51 @@ class WholesalePriceService implements WholesalePrices {
     /**
      * Whether each price typed would be too low once saved (issue #1628): the rule of the mark a saved price carries, asked
      * before the save. Yes or no to anyone who sets list prices, as Sell answers; the lowest price only to who may read cost.
-     * A cost in the request counts only from them too: with a cost of one's own choosing the minimum profit could be read off
-     * the answers, and from it the cost of any item.
+     * A cost in the request counts only from them too, or the minimum profit could be read off the answers: from anyone else
+     * it is answered with nothing, since the cost of before would judge the wrong delivery. Each check counts in the same
+     * budget as the one on Sell, for whoever may set list prices and not read cost can still feel a cost out by asking.
      */
     @Transactional(readOnly = true)
     WholesaleCheckResult judge(WholesaleCheckRequest r) {
         lists.requireCapability();
+        checks.require();
         Product product =
                 r.productId() == null ? null : catalogue.find(r.productId()).orElseThrow(ApiException::notFound);
         boolean mayReadCost = CatalogueService.mayReadCost();
-        Long cost = mayReadCost && r.costMinor() != null
-                ? r.costMinor()
-                : product == null ? null : Long.valueOf(product.costMinor());
-        if (cost == null) {
+        if (r.costMinor() != null && !mayReadCost) {
+            return new WholesaleCheckResult(List.of());
+        }
+        if (r.costMinor() == null && product == null) {
             throw problem("cost_minor", "required", "Send the buying price of an item that is not saved yet.");
         }
+        long cost = r.costMinor() != null ? r.costMinor() : product.costMinor();
         UUID category = product == null ? r.categoryId() : product.categoryId();
-        return new WholesaleCheckResult(r.prices().stream()
-                .map(p -> {
-                    Judged j = repo.judge(
-                            p.priceMinor(),
-                            p.factor() == null ? BigDecimal.ONE : p.factor(),
-                            cost,
-                            category,
-                            r.priceListId());
-                    return new WholesaleCheck(
-                            !j.below(),
-                            j.lowestMinor() == null ? "above_cost" : "minimum_profit",
-                            j.below() && mayReadCost ? j.lowestMinor() : null);
-                })
-                .toList());
+        List<WholesaleCheck> said = new ArrayList<>();
+        for (int i = 0; i < r.prices().size(); i++) {
+            TypedPrice p = r.prices().get(i);
+            BigDecimal factor = p.factor() == null ? BigDecimal.ONE : p.factor();
+            if (tooLarge(factor.multiply(BigDecimal.valueOf(cost)))) {
+                throw tooLargePackage(i);
+            }
+            Judged j = repo.judge(p.priceMinor(), factor, cost, category, r.priceListId());
+            BigDecimal lowest = j.lowestMinor();
+            if (lowest != null && tooLarge(lowest)) {
+                throw tooLargePackage(i);
+            }
+            said.add(new WholesaleCheck(
+                    !j.below(),
+                    lowest == null ? "above_cost" : "minimum_profit",
+                    j.below() && mayReadCost && lowest != null ? lowest.longValueExact() : null));
+        }
+        return new WholesaleCheckResult(said);
+    }
+
+    private static boolean tooLarge(BigDecimal minor) {
+        return minor.compareTo(BigDecimal.valueOf(RetailCatalogue.MAX_AMOUNT_MINOR)) > 0;
+    }
+
+    private static ApiException tooLargePackage(int i) {
+        return problem("prices[" + i + "].factor", "out_of_range", "The package holds too many for this buying price.");
     }
 
     /**

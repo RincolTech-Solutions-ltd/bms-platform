@@ -239,6 +239,26 @@ describe('the wholesale prices on the page of an item', () => {
     expect(await listed()).toEqual([['Wholesale', [4_300]]]);
   });
 
+  it('says the wholesale price is saved when only the selling price is refused, and sends only that one again', async () => {
+    const send = vi.spyOn(shop, 'setWholesalePrices');
+    const prices = vi.spyOn(shop, 'editPrices').mockRejectedValueOnce(new RetailError('This price needs a reason.', 422, 'validation_failed'));
+    const s = await open();
+    await openRow(s);
+    type(sell(s), '7000');
+    type(box(s), '4300');
+    save(s);
+    const parts = await s.findByTestId('change-parts');
+    expect(parts.textContent).toContain('Saved: Wholesale price, UGX 4,300 for one ');
+    expect(parts.textContent).toContain('This price needs a reason.');
+    expect(sell(s).value).toBe('7,000');
+    await settle();
+    save(s);
+    await gone();
+    expect([send.mock.calls.length, prices.mock.calls.length]).toEqual([1, 2]);
+    expect(await listed()).toEqual([['Wholesale', [4_300]]]);
+    expect((await shop.getProduct(bulb.id ?? '')).sell_minor).toBe(7_000);
+  });
+
   it('is not there for whoever may not change price lists or where the business has none, and alone for whoever may do only that', async () => {
     let s = await open(without('retail.pricelist.manage'));
     await settle();

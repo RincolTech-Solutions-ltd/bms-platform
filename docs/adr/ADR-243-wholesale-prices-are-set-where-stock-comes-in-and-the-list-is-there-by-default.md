@@ -64,8 +64,10 @@ phone kept no list.
    typed as they will be marked once saved: by the list's bands, else the category's, else the general ones, on the item's catalogue cost
    or the cost this save brings. An item that is still to be added has no row, only a category, so V200 adds `bms_retail_profit_floor_in(cost,
    category, list)` and the function that takes an item now asks it: one rule, read by the sale, the mark and the check. The lowest price goes
-   only to someone who may see profit. A cost in the request counts only from them too, since with a cost of one's own choosing the bands
-   could be read off the answers, and from them the cost of any item. It warns and never holds Save, as a price below cost can be saved.
+   only to someone who may see profit. From anyone else a request with a cost is answered with nothing: judged by the cost of before the words
+   would be wrong for this delivery, and with a cost of one's own choosing the bands could be read off the answers. Only the figure is hidden,
+   not the yes or no: as on Sell, someone who sets list prices and may not see costs could feel one out by asking many prices. The check
+   therefore takes from the same budget as the one on Sell (`PriceFloorCheckLimiter`, 180 a minute for a person). It warns and never holds Save, as a price below cost can be saved.
 
 ## Consequences
 

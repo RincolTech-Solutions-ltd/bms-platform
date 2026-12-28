@@ -30564,7 +30564,7 @@
       "RetailWholesaleCheckResult" : {
         "properties" : {
           "prices" : {
-            "description" : "One for each price sent, in its order",
+            "description" : "One for each price sent, in its order; none when a cost came from a caller without retail.profit.read",
             "items" : {
               "$ref" : "#/components/schemas/RetailWholesaleCheck"
             },
