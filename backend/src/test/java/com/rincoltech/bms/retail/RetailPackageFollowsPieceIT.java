@@ -51,7 +51,7 @@ class RetailPackageFollowsPieceIT extends IntegrationTest {
     void setUp() {
         t = TestDatabase.tenant("retail-package-follows", false, true);
         api = new RetailTestSupport(http, t);
-        put("/settings/capabilities", SETTINGS, Map.of("price_lists", true, "units", true));
+        put("/settings/capabilities", SETTINGS, Map.of("price_lists", true, "units", true, "returns", true));
         category = api.category("Test Cables");
         piece = api.unit("test-piece");
         roll = api.unit("test-roll");
@@ -311,6 +311,8 @@ class RetailPackageFollowsPieceIT extends IntegrationTest {
                             List.of(body(
                                     "sale_line_id",
                                     line.get("id").asString(),
+                                    "unit_id",
+                                    roll,
                                     "qty",
                                     "1",
                                     "reason",
