@@ -1,16 +1,34 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { chromium, webkit, type Browser, type BrowserType, type Page } from 'playwright';
+import { chromium, webkit, type Browser, type BrowserType, type Page, type Route } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DIST_NEXT, firstOnlineVisit, newPhone, openShop, SAVED_SALES } from './sw-shop';
 
 // A screen's own file that does not arrive (issue #1670, ADR-088 decision 11), in Chromium and in WebKit, the browser of every iPhone, on the
 // real build. One such file of the newest build used to leave the app on "A new version of the app is ready" for ever.
 
+// Home's own script and home-cards, which Home shares with the frame around every screen: more than one file, so each is counted by itself.
 const HOME = /\/assets\/home-[\w-]+\.js$/;
 const NOT_LOADED = 'This page did not load. Check your internet, then try again.';
 const NOT_SAVED = 'No internet, and this screen is not saved on this phone yet. It opens when the internet is back.';
 const LIED = 'test-1670-lied';
+
+/** Counts each file by itself. */
+function counting() {
+  const times = new Map<string, number>();
+  return {
+    add: (path: string) => {
+      times.set(path, (times.get(path) ?? 0) + 1);
+      return times.get(path)!;
+    },
+    each: () => [...times.values()],
+    said: () => [...times].map(([path, n]) => `${path.replace('/assets/', '')} ${n}`).join(', '),
+  };
+}
+const pathOf = (route: Route) => new URL(route.request().url()).pathname;
+/** The Retail tab: a phone on All sales has no link to Home, and the file of Retail's own first page is not here yet either. */
+const toRetail = (page: Page) => page.getByRole('link', { name: 'Retail', exact: true }).first().click();
+const retail = (page: Page) => page.getByRole('heading', { name: 'Retail', level: 1 }).waitFor({ timeout: 45_000 });
 
 const home = (page: Page) => page.getByRole('heading', { name: 'Home', level: 1 }).waitFor({ timeout: 45_000 });
 
@@ -54,12 +72,13 @@ describe.each([
 
   it.each([1, 4])('lost %i times: the screen opens by itself, and nothing is said', async (times) => {
     const { shop, context, page, loads, lied, end } = await phone();
-    let asked = 0;
-    await context.route(HOME, (route) => (++asked <= times ? route.abort() : route.continue()));
+    const asked = counting();
+    await context.route(HOME, (route) => (asked.add(pathOf(route)) <= times ? route.abort() : route.continue()));
     await page.goto(`${shop.origin}/staff`);
     await home(page);
-    console.log(`${name}, lost ${times} times: asked ${asked} times, ${loads()} page loads`);
-    expect(asked).toBeGreaterThan(times);
+    console.log(`${name}, lost ${times} times: asked for ${asked.said()}, ${loads()} page loads`);
+    expect(asked.each().length).toBeGreaterThan(0);
+    for (const n of asked.each()) expect(n).toBeGreaterThan(times);
     // One page load at most, where the browser remembers for as long as the page lives that the file failed.
     expect(loads()).toBeLessThanOrEqual(2);
     expect(await lied()).toBe(false);
@@ -68,16 +87,16 @@ describe.each([
 
   it('lost once while the line about what is new never comes: Home opens without it', async () => {
     const { shop, context, page, loads, lied, end } = await phone();
-    let asked = 0;
+    const asked = counting();
     let line = 0;
-    await context.route(HOME, (route) => (++asked <= 1 ? route.abort() : route.continue()));
+    await context.route(HOME, (route) => (asked.add(pathOf(route)) <= 1 ? route.abort() : route.continue()));
     await context.route(/\/assets\/WhatsNewLine-[\w-]+\.js$/, (route) => {
       line++;
       return route.abort();
     });
     await page.goto(`${shop.origin}/staff`);
     await home(page);
-    console.log(`${name}, the line lost for good: Home asked ${asked} times, the line ${line} times, ${loads()} page loads`);
+    console.log(`${name}, the line lost for good: asked for ${asked.said()}, the line ${line} times, ${loads()} page loads`);
     expect(line).toBeGreaterThan(0);
     expect(loads()).toBeLessThanOrEqual(2);
     expect(await lied()).toBe(false);
@@ -101,9 +120,11 @@ describe.each([
     // Its own name was known: it was asked for by itself, and not only imported.
     expect(kinds).toContain('fetch');
     const before = kinds.length;
-    await page.getByRole('button', { name: 'Try again' }).click();
+    // Free again once its try is over: until then the words stand there too, and what comes back meanwhile opens the screen without a tap.
+    const free = page.locator('#root button:not([aria-busy="true"])', { hasText: 'Try again' });
+    await free.click();
     await expect.poll(() => kinds.length, { timeout: 20_000 }).toBeGreaterThan(before + 1);
-    await page.waitForTimeout(3_000);
+    await free.waitFor({ timeout: 30_000 });
     expect(await words.isVisible()).toBe(true);
     // The server is told once, with the file and the two builds (#1672).
     const build = expect.stringMatching(/^[0-9a-f]{16}$/) as string;
@@ -111,7 +132,7 @@ describe.each([
     expect(loads()).toBe(1);
     expect(await lied()).toBe(false);
     await context.unroute(HOME);
-    await page.getByRole('button', { name: 'Try again' }).click();
+    await free.click();
     await home(page);
     console.log(`${name}, back after always lost: ${loads()} page loads`);
     expect(loads()).toBeLessThanOrEqual(2);
@@ -121,20 +142,23 @@ describe.each([
 
   it("a spoilt copy that the browser keeps for a year is replaced: the screen opens, now and at the next visit", async () => {
     const { shop, page, loads, lied, end } = await phone();
-    let spoilt = 0;
-    shop.trouble = (path) => (HOME.test(path) && ++spoilt === 1 ? 'spoilt' : null);
+    const served = counting();
+    shop.trouble = (path) => (HOME.test(path) && served.add(path) === 1 ? 'spoilt' : null);
     await page.goto(`${shop.origin}/staff`);
     await home(page);
-    console.log(`${name}, spoilt copy: ${loads()} page loads, served ${spoilt} times`);
-    // Once spoilt, once anew; from then on the browser's own cache has the good one.
-    expect(spoilt).toBe(2);
+    console.log(`${name}, spoilt copy: ${loads()} page loads, served ${served.said()}`);
+    // Each file once spoilt and once anew. This WebKit keeps nothing that a fetch() brought, not even for a year (seen with a file of one line), so
+    // after its page load it asks once more. From then on both have the good copy.
+    const asks = name === 'WebKit' ? 3 : 2;
+    expect(served.each().length).toBeGreaterThan(0);
+    for (const n of served.each()) expect(n).toBe(asks);
     expect(loads()).toBeLessThanOrEqual(2);
     const before = loads();
     await page.goto(`${shop.origin}/staff`);
     await home(page);
     expect(loads()).toBe(before + 1);
-    console.log(`${name}, spoilt copy, second visit: served ${spoilt} times in all`);
-    expect(spoilt).toBe(2);
+    console.log(`${name}, spoilt copy, second visit: served ${served.said()} in all`);
+    for (const n of served.each()) expect(n).toBe(asks);
     expect(await lied()).toBe(false);
     await end();
   });
@@ -148,17 +172,13 @@ describe.each([
         for (const file of await own.keys()) if (/\/assets\/home-/.test(file.url)) await own.delete(file);
       }
     });
-    const lost = new Map<string, number>();
-    shop.trouble = (path) => {
-      if (!HOME.test(path)) return null;
-      lost.set(path, (lost.get(path) ?? 0) + 1);
-      return lost.get(path)! <= 2 ? 'lost' : null;
-    };
+    const lost = counting();
+    shop.trouble = (path) => (HOME.test(path) && lost.add(path) <= 2 ? 'lost' : null);
     const before = loads();
     await page.goto(`${shop.origin}/staff`);
     await home(page);
-    console.log(`${name}, worker without the file: asked ${[...lost.values()].join(', ')} times`);
-    expect(lost.size).toBeGreaterThan(0);
+    console.log(`${name}, worker without the file: asked for ${lost.said()}`);
+    expect(lost.each().length).toBeGreaterThan(0);
     expect(loads()).toBe(before + 1);
     expect(await lied()).toBe(false);
     await end();
@@ -170,10 +190,10 @@ describe.each([
     await page.getByText(SAVED_SALES).first().waitFor({ timeout: 30_000 });
     shop.root = DIST_NEXT;
     shop.previousGone = true;
-    await page.getByRole('link', { name: 'Home' }).first().click();
+    await toRetail(page);
     const { build } = JSON.parse(readFileSync(join(DIST_NEXT, 'app-build.json'), 'utf8')) as { build: string };
     await page.waitForFunction((b) => document.querySelector('meta[name="bms-build"]')?.getAttribute('content') === b, build, { timeout: 60_000 });
-    await home(page);
+    await retail(page);
     await end();
   });
 
@@ -182,11 +202,11 @@ describe.each([
     await page.goto(`${shop.origin}/staff/retail/sales`);
     await page.getByText(SAVED_SALES).first().waitFor({ timeout: 30_000 });
     await context.setOffline(true);
-    await page.getByRole('link', { name: 'Home' }).first().click();
+    await toRetail(page);
     await page.getByText(NOT_SAVED).waitFor({ timeout: 30_000 });
     expect(loads()).toBe(1);
     await context.setOffline(false);
-    await home(page);
+    await retail(page);
     console.log(`${name}, back online: ${loads()} page loads`);
     expect(loads()).toBeLessThanOrEqual(2);
     expect(await lied()).toBe(false);

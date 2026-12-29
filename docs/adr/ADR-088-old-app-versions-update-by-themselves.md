@@ -288,7 +288,9 @@ commit time as well.
       phones do not all come back at once, the files of that screen
       are fetched past the browser's cache (`cache: 'reload'`), which puts the new copy in the place of a bad one, six at a time, and then the
       screen is imported again. No browser says for certain which file failed, so all files of the screen are asked for: its own, read from the text of the
-      import, and those Vite fetches ahead for it or its script asks for. Never one of another screen: a lost file that this screen can do without, such as
+      import, and those Vite fetches ahead for it or its script asks for. When all of these are here and the import still fails, everything its scripts import is asked for
+      too, all the way down: Vite names a file that two screens share for the first one only, and a spoilt copy of it, unlike a lost one, gives no error
+      that names it. Two screens that need the same file wait for one answer. Never one of another screen: a lost file that this screen can do without, such as
       the line on Home about what is new, must not keep it shut. For the same reason the import is asked after each round once the screen's own script and
       looks are here, whatever else is missing. A stylesheet that failed is put into the page again, which Vite never does. After a 502, 503 or 504 the rest of the round is left out.
     - **A try ends.** The rule of the first loading holds for asking again too: when nothing has come after 15 seconds and `/healthz` does not answer
@@ -296,7 +298,8 @@ commit time as well.
       come. So the button is never busy for much longer than that unless files are arriving.
     - **Always under its own address.** Another address (`?again=1`) would get past a remembered failure without a page load, but a browser then
       makes a second copy of the module with state of its own, and what the screen imports would still be remembered as failed. So when every file has come and
-      the import still fails, the page loads again: by itself once for each build in a tab, never with something unsaved, and counted in the one reload
+      the import still fails, the page loads again: by itself once for each build in a tab, never with something unsaved, not while another screen
+      still asks for its files, since there is no second time, and counted in the one reload
       a minute; after that only by a tap. It is no update, so no cover shows.
     - **The worker asks again too.** A file it does not have is asked for up to three times, and checked by content when a staff screen needs it, before the
       page hears that it failed. With the header `Bms-Fresh` it answers with the server's copy and keeps that in the place of its own; when none comes, its own
@@ -304,7 +307,9 @@ commit time as well.
     - **A new version is said only when there is one** (`newVersion`): the worker in charge has a newer build, or `/app-build.json` names another build than
       the page's. When the server does not answer that, a new worker of another build that waits, or a file answered 404 twice, a second apart. A page of HTML in the place of a script is a file that did not
       come, not one that is gone. A file gone from the very build the server names is no
-      new version. The API's `Bms-Build` is not used here: during a release it can be new while the web server still sends the old page (decision 5).
+      new version. The page then loads that version by itself, once a minute at most. Until #1670 it did not when the router showed this: the one load of the minute
+      was claimed while the screen was being drawn, and React draws the screen after an error twice and throws the first one away, so the load was used up and
+      never made, and "A new version of the app is ready." stood there with its button. It is claimed once the screen stands. The API's `Bms-Build` is not used here: during a release it can be new while the web server still sends the old page (decision 5).
     - **Else true words.** "This page did not load. Check your internet, then try again." with Try again, which does all of the above once more, and loads the page again only when every file has come and
       the browser still goes by the failure it remembers. The first tap keeps the files that have come, the second asks for all of them anew. The worker saves what it misses of its build meanwhile. With no internet: "No internet, and this screen is not saved on this
       phone yet. It opens when the internet is back.", and it does so by itself.

@@ -1,5 +1,5 @@
 import { createLazyRoute, useRouter, type ErrorComponentProps } from '@tanstack/react-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { reportPreloadError, useScreenStands } from './auto-update';
 import { hasUnsavedWork } from './unsaved-work';
 import { appKnownOffline } from '../offline/connectivity';
@@ -154,8 +154,8 @@ type Loaded = Awaited<ReturnType<typeof loadFreshApp>> | 'failed';
  * for none. It stays until the page is gone, so nothing flashes in between. Offline the page's own words come back: what is saved on the
  * phone can still be used.
  */
-function useFreshApp(first: UpdatingState | null = null): [UpdatingState | null, (load: () => Promise<Loaded>) => Promise<Loaded>] {
-  const [state, setState] = useState(first);
+function useFreshApp(): [UpdatingState | null, (load: () => Promise<Loaded>) => Promise<Loaded>] {
+  const [state, setState] = useState<UpdatingState | null>(null);
   const leaving = useRef<ReturnType<typeof setTimeout>>();
   const get = useCallback(async (load: () => Promise<Loaded>) => {
     clearTimeout(leaving.current);
@@ -501,16 +501,20 @@ function NewVersionReady() {
   // this screen is up would flip it from rendering nothing to drawing its own alert over the still-shown notice, duplicating
   // it (rule 32).
   const [unsaved] = useState(hasUnsavedWork);
-  // The decision is made once, at the first render; the reload itself runs after rendering.
   const [offline, setOffline] = useState(isOffline);
-  const [reloading] = useState(() => !unsaved && !offline && claimReload());
   // While the new app downloads the page must not be reloaded again, so the update screen shows instead of the button.
-  const [getting, get] = useFreshApp(reloading ? 'getting' : null);
+  const [getting, get] = useFreshApp();
   const load = useCallback((how: () => Promise<Loaded>) => void get(how).then((r) => setOffline(r === 'offline')), [get]);
-  useEffect(() => {
+  // Decided once this screen stands, and not while it is drawn: React draws the screen after an error twice and throws the first one away, which
+  // had then used up the one page load of the minute, so the app never updated by itself and the button stood there (#1670). Before the paint,
+  // so the button does not flash.
+  const decided = useRef(false);
+  useLayoutEffect(() => {
+    if (decided.current) return;
+    decided.current = true;
     if (unsaved) reportPreloadError();
-    else if (reloading) load(loadFreshApp);
-  }, [unsaved, reloading, load]);
+    else if (!isOffline() && claimReload()) load(loadFreshApp);
+  }, [unsaved, load]);
   // While the too-old screen stands over this one it does that work: a second one here would say everything twice.
   const covered = useScreenStands();
   // Back online, the waiting app updates by itself, as the offline message promises; but never with something unsaved
