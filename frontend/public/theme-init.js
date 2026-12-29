@@ -31,6 +31,7 @@
     var MARK_MS = 120000; // A page on slow internet may take this long to come.
     var SLOW_MS = 10000; // SLOW_AFTER of update-progress.ts
     var GIVE_UP_MS = 180000;
+    var ASIDE_MS = 1500; // WHICH_BUILD_MS of src/offline/readiness.ts
     var build = '';
     var mark = null;
     var ranHere = null;
@@ -90,6 +91,24 @@
         window.sessionStorage.setItem(KEY, JSON.stringify({ at: Date.now(), from: mark ? mark.from : ranHere, to: mark && mark.to, y: mark && mark.y }));
       } catch (e) {}
       window.location.reload();
+    };
+    /** The same round the worker (issue #1747): what comes through it may be what does not come. Its registration and all that is saved stay. */
+    var goRound = function () {
+      var worker = navigator.serviceWorker && navigator.serviceWorker.controller;
+      var gone = false;
+      var go = function () {
+        if (!gone) again();
+        gone = true;
+      };
+      try {
+        var line = new MessageChannel();
+        line.port1.onmessage = go;
+        worker.postMessage({ type: 'BMS_STEP_ASIDE' }, [line.port2]);
+      } catch (e) {
+        // No worker in charge.
+        return go();
+      }
+      setTimeout(go, ASIDE_MS);
     };
     /** The app's own script has not begun: its files are still on their way. */
     var starting = function () {
@@ -153,7 +172,8 @@
       fail();
     }, true);
     document.addEventListener('click', function (event) {
-      if (/failed|again/.test(trouble) && event.target && event.target.closest && event.target.closest('#update-cover button')) again();
+      // Not once a screen has come: the touch itself has just taken the cover away.
+      if (stands() && /failed|again|slow/.test(trouble) && event.target && event.target.closest && event.target.closest('#update-cover button')) goRound();
     });
   }
 })();

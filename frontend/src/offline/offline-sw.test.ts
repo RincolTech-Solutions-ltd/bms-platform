@@ -2,7 +2,7 @@ import { createHash, webcrypto } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 // The worker's own file (public/offline-sw.js) run as it is, with a cache storage and a server of the test's own (ADR-150, issues #1433
 // and #1541). A release taken back is an update like any other to a phone: the build before it installs, takes over and opens. An update
@@ -52,7 +52,7 @@ function phone() {
     const files = kept.get(name) ?? new Map<string, Kept>();
     kept.set(name, files);
     return {
-      match: async (r: string) => answerOf(files.get(pathOf(r))),
+      match: (r: string) => stored(() => answerOf(files.get(pathOf(r)))),
       keys: async () => [...files.keys()].map((path) => ({ url: `http://shop${path}` })),
       put: async (r: string, v: Response) => {
         const file = { type: v.headers.get('Content-Type') ?? '', text: await v.text() };
@@ -61,17 +61,31 @@ function phone() {
       },
     };
   };
+  /** How long the phone's storage takes to find something (issue #1747); null: it never answers. */
+  const storage: { ms: number | null } = { ms: 0 };
+  const stored = async <T>(find: () => T): Promise<T> => {
+    if (storage.ms === null) return new Promise<T>(() => undefined);
+    if (storage.ms > 0) await new Promise((done) => setTimeout(done, storage.ms! / FASTER));
+    return find();
+  };
   const caches = {
-    open,
+    open: (name: string) => stored(() => open(name)),
     keys: async () => [...kept.keys()],
     delete: async (name: string) => kept.delete(name),
-    match: async (r: string) => answerOf([...kept.values()].map((files) => files.get(pathOf(r))).find(Boolean)),
+    match: (r: string) => stored(() => answerOf([...kept.values()].map((files) => files.get(pathOf(r))).find(Boolean))),
   };
 
   const releases = new Map<string, Release>();
+  /** How far the clock of the phone has moved on. */
+  const clock = { on: 0 };
+  class Clock extends Date {
+    static override now = () => Date.now() + clock.on;
+  }
   const server = {
     served: FIRST,
     off: false,
+    /** The phone has no internet, and knows it. */
+    away: false,
     /** Every path asked for, in order. */
     asked: [] as string[],
     /** For each of them, whether the browser's own cache was passed by. */
@@ -132,6 +146,7 @@ function phone() {
     const path = pathOf(r);
     server.asked.push(path);
     server.past.push(asked?.cache === 'reload');
+    if (server.away) throw new TypeError('Load failed');
     if (server.off) return reply('<title>Error 1033</title>', 'text/html', 530);
     const fault = server.fault(path, asked?.signal);
     // As a browser does: a question that was given up ends.
@@ -166,11 +181,11 @@ function phone() {
     const self = {
       BMS_BUILD: build, BMS_FILES: { build, shell, required, optional, checks, packs }, crypto: webcrypto,
       location: { origin: 'http://shop', host: 'shop' }, clients: { matchAll: async () => [] },
-      registration, addEventListener: (t: string, h: (event: Record<string, unknown>) => void) => void on.set(t, h),
+      registration, navigator: { get onLine() { return !server.away; } }, addEventListener: (t: string, h: (event: Record<string, unknown>) => void) => void on.set(t, h),
     };
     const soon = (fn: () => void, ms: number) => setTimeout(fn, ms / FASTER);
     runInNewContext(SCRIPT, {
-      self, caches, fetch, URL, Response, TypeError, TextEncoder, TextDecoder, AbortController, MessageChannel, Uint8Array, setTimeout: soon, clearTimeout, Date, console,
+      self, caches, fetch, URL, Response, TypeError, TextEncoder, TextDecoder, AbortController, MessageChannel, Uint8Array, setTimeout: soon, clearTimeout, Date: Clock, console,
     });
     const during = async (type: string, event: Record<string, unknown> = {}) => {
       const waits: Promise<unknown>[] = [];
@@ -187,13 +202,19 @@ function phone() {
       Object.assign(registration, { active: worker, waiting: null });
       await save();
     };
+    /** Whether the worker answers this itself; else the browser asks the server, as with no worker. */
+    const answers = (url: string, mode = 'navigate') => {
+      let own = false;
+      on.get('fetch')?.({ request: { method: 'GET', mode, url, headers: new Headers() }, respondWith: (r: Promise<Response>) => { own = true; r.catch(() => undefined); }, stopImmediatePropagation: () => undefined, waitUntil: () => undefined });
+      return own;
+    };
     const get = async (url: string, mode = 'navigate', headers = {}) => {
       let answer: Promise<Response> | undefined;
       const waitUntil = () => undefined;
       on.get('fetch')?.({ request: { method: 'GET', mode, url, headers: new Headers(headers) }, respondWith: (r: Promise<Response>) => (answer = r), stopImmediatePropagation: () => undefined, waitUntil });
       return (await (await answer)?.text()) ?? '';
     };
-    return Object.assign(get, { save, rest, during, takeOver });
+    return Object.assign(get, { save, rest, during, takeOver, answers });
   };
   /** A worker of this build: it installs and, when that went well, takes over, as the browser does. */
   const update = async (build: string, made?: Release) => {
@@ -210,7 +231,7 @@ function phone() {
   /** What was asked for under /assets/ since the last look. */
   const assets = () => server.asked.splice(0).filter((path) => path.startsWith('/assets/'));
   const ready = () => JSON.parse(kept.get('bms-offline-status')?.get('/__bms-offline-ready')?.text ?? '{}') as { build?: string };
-  return { deploy, install, update, registration, kept, room, used, server, files, assets, ready };
+  return { deploy, install, update, registration, kept, room, used, server, storage, clock, files, assets, ready };
 }
 
 describe('a release that is taken back (issue #1433)', () => {
@@ -238,6 +259,83 @@ describe('a release that is taken back (issue #1433)', () => {
     let lost = 0;
     server.fault = (path) => (path === '/app-build.json' && lost++ % 2 ? (lost % 4 ? reply('502', 'text/plain', 502) : Promise.reject(new TypeError('Failed to fetch'))) : undefined);
     expect(await (await deploy(FIRST))('http://shop/staff')).toContain(FIRST);
+  });
+});
+
+describe('a worker or a storage that does not answer (issue #1747)', () => {
+  const HOME = `http://shop/assets/home-${FIRST}.js`;
+
+  it('a storage that never answers: the page, its files and the configuration come from the server', async () => {
+    const { deploy, storage, server } = phone();
+    const open = await deploy(FIRST);
+    storage.ms = null;
+    server.fault = (path) => (path === '/staff' ? reply(page(FIRST), 'text/html') : undefined);
+    expect(await open('http://shop/staff')).toContain(FIRST);
+    expect(await open(HOME, 'cors')).toBe(`home ${FIRST}`);
+    expect(await open(HOME, 'cors', { 'Bms-Fresh': '1' })).toBe(`home ${FIRST}`);
+    expect(await open(`http://shop${CONFIG}`, 'cors')).toContain('platformHost');
+  });
+
+  it('and with no internet either: the worker\'s own page and not an empty one, and a file fails instead of hanging', async () => {
+    const { deploy, storage, server } = phone();
+    const open = await deploy(FIRST);
+    storage.ms = null;
+    server.away = true;
+    expect(await open('http://shop/staff')).toContain('No internet');
+    await expect(open(HOME, 'cors')).rejects.toThrow('Load failed');
+    await expect(open(`http://shop${CONFIG}`, 'cors')).rejects.toThrow('Load failed');
+  });
+
+  it('a storage that is only slow, with no internet: what it finds late still opens the app', async () => {
+    const { deploy, storage, server } = phone();
+    const open = await deploy(FIRST);
+    storage.ms = 2_500;
+    server.away = true;
+    expect(await open('http://shop/staff')).toContain(FIRST);
+    expect(await open(HOME, 'cors')).toBe(`home ${FIRST}`);
+  });
+
+  const SELL = `http://shop/assets/sell-${FIRST}.js`;
+  const aside = async (open: Awaited<ReturnType<ReturnType<typeof phone>['deploy']>>, files?: string[]) => {
+    const said = vi.fn();
+    await open.during('message', { data: { type: 'BMS_STEP_ASIDE', files }, ports: [{ postMessage: said }] });
+    expect(said).toHaveBeenCalledExactlyOnceWith(FIRST);
+  };
+
+  it('asked to stand aside it leaves the lost file and what it does not hold to the browser, for ten minutes and no longer; nothing that is saved goes', async () => {
+    const { deploy, clock, kept } = phone();
+    const open = await deploy(FIRST);
+    kept.get(`bms-assets-${FIRST}`)!.delete(`/assets/stock-${FIRST}.js`);
+    const saved = () => JSON.stringify([...kept].map(([name, held]) => [name, [...held.keys()]]));
+    const before = saved();
+    const all = () => [open.answers('http://shop/staff'), open.answers(SELL, 'cors'), open.answers(HOME, 'cors'), open.answers(`http://shop/assets/stock-${FIRST}.js`, 'cors')];
+    expect(all()).toEqual([true, true, true, true]);
+    await aside(open, [`/assets/home-${FIRST}.js`]);
+    expect(all()).toEqual([true, true, false, false]);
+    clock.on = 10 * 60_000 - 1_000;
+    expect(all()).toEqual([true, true, false, false]);
+    clock.on = 10 * 60_000 + 1_000;
+    expect(all()).toEqual([true, true, true, true]);
+    expect(saved()).toBe(before);
+  });
+
+  it('with a storage that hangs it leaves everything to the browser, the page too', async () => {
+    const { deploy, storage } = phone();
+    const open = await deploy(FIRST);
+    storage.ms = null;
+    await aside(open);
+    expect([open.answers('http://shop/staff'), open.answers(SELL, 'cors')]).toEqual([false, false]);
+  });
+
+  it.each([true, false])('standing aside, and the internet goes (the phone knows it: %s): a start opens from the saved copy all the same', async (knows) => {
+    const { deploy, server } = phone();
+    const open = await deploy(FIRST);
+    await aside(open);
+    if (knows) server.away = true;
+    else server.fault = () => Promise.reject(new TypeError('Load failed'));
+    expect(await open('http://shop/staff')).toContain(FIRST);
+    expect(await open(`http://shop/assets/app-${FIRST}.js`, 'cors')).toBe(`app ${FIRST}`);
+    expect(await open(HOME, 'cors')).toBe(`home ${FIRST}`);
   });
 });
 

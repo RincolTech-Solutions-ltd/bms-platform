@@ -159,7 +159,7 @@ describe.each([
     expect(await page.evaluate(() => [...document.styleSheets].some((sheet) => sheet.href?.includes('/assets/')))).toBe(false);
     // Nor does the app draw itself bare meanwhile: WebKit runs its script before that stylesheet is here.
     expect(await page.locator('#root').textContent()).toBe('');
-    await said(page, 'Slow internet. Keep the app open, it goes on from here.');
+    await said(page, 'This is taking longer than usual. Keep waiting, or tap Open again.');
     shop.slow = () => 0;
     await figures(page);
     await calm(page);

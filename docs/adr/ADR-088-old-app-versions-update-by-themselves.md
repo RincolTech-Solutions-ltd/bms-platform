@@ -57,6 +57,8 @@ a new version asks the server too before it believes that the phone is offline (
 
 **Amended by issue #1715 (29 Dec 2026):** the too-old screen, which comes up by itself, asks the server too (decisions 3 and 11).
 
+**Amended by issue #1747 (30 Dec 2026):** decision 15 below is added: a file or a page that does not come although the internet works, by a blocker or a stuck worker.
+
 **Amended by issue #1717 (29 Dec 2026):** when Try again brings nothing more for a minute, the update screen says to close the app fully and open it again (decision 14).
 
 ## Context
@@ -255,7 +257,8 @@ commit time as well.
    - **Honest at the ends.** Rounded down, 99% at most until every file and the page are there, then "Opening the new version". It never goes
      back: should less be saved than was said (an even newer build, also one that begins once everything was saved, or a cleared storage), there is no number until it is past that. With
      nothing saved yet, no new worker, or a storage that cannot be read, the bar moves without a number.
-   - **Words for each trouble.** Ten seconds with nothing new saved: "Slow internet. Keep the app open, it goes on from here." The browser says there
+   - **Words for each trouble.** Ten seconds with nothing new saved: "This part is taking a while. Keep the app open, it goes on from here."
+     (until #1747 it said "Slow internet", which nobody had measured). The browser says there
      is no network: "No internet. The update goes on when the internet is back." It could not finish: "The app could not finish updating" and one
      button, Try again, which goes on with what is saved. When the phone is full it says that instead of "Check your internet", and only when it is
      known: after a failure, with no worker saving, the page tries to keep 1 MB for a moment and the browser refuses it as over its quota. Should the app be closed in that moment, the next start takes the 1 MB away. A page still there 15 seconds after it was asked to load again counts as that.
@@ -465,9 +468,35 @@ commit time as well.
       looks who is in charge when it is shown again and when a worker says that its build is saved; that look now makes the screen go on too. On a phone that says it is offline the
       server is asked first (#1715), so a phone that is wrong keeps its button until the update begins, with not a word of no internet.
 
+15. **A file or a page that does not come although the internet works (added by #1747).** On an iPhone with fast internet a page said "This page did not load.
+    Check your internet, then try again.", Try again did not help, and an opening after an update stood on a full bar with "Slow internet". The API's log named the same file
+    three times out of three, `analytics-ui`, with `network`, a worker in charge and the newest build.
+    - **What gives exactly that.** One content blocker rule on `/assets/analytics-` in the Mac's own WebKit, with the whole build saved and its worker in charge: the
+      browser refuses the file before the worker is asked, so the saved copy is no help, and the staff frame needs that file, so no screen opens. The report names that file and no
+      other, and the cover says its words after ten seconds, while the app asks for the files of the frame again. **Confirmed on the Mac, not on the phone:** which app there would bring such a
+      rule is not known, and no public list that was looked at has one. A Safari blocker does not explain Chrome on an iPhone (#1670).
+    - **What does not give it,** each tried in WebKit: a storage that hangs (nothing is said and nothing reported, the old screen stays), a worker whose requests fail and a saved copy that
+      cannot be read (the same words, but the report names the screen's own script, which is asked for first), a worker that answers nothing (every request of the page waits for it, so no report could leave the phone).
+    - **No script has a name a blocker looks for.** `scriptName` in `vite.config.ts` calls a file with such a word in its name (analytics, track, ad, banner and the like) `part-<hash>.js`. One place
+      for all files, so the next one cannot bring it back. The source files keep their names.
+    - **The worker waits for the phone's storage 3 seconds,** then asks the network too, for the page, its files and the host configuration. What the storage finds later still counts when the network gives
+      nothing, so a slow phone with no internet opens as before.
+    - **The way round the worker.** When a file gives nothing and `/healthz` answers, the page asks the worker to stand aside (`BMS_STEP_ASIDE`): for ten minutes, or until it is started anew, it leaves
+      to the browser the files that were lost and all that it does not hold; with a storage that hangs that is everything, the page too. What it holds it goes on answering, and with no internet
+      everything, so a start without the internet, also one the phone does not know of, opens from the saved copy as before. The file is asked for again at once. A browser that remembers the
+      failure needs a page load, which stays the one of decision 11: once for each build, never over unsaved work, and now never by itself while a save has no answer either.
+      Nothing is unregistered or deleted: push notices, the outbox, drafts and what is saved stay. For a worker that answers nothing at all this is no help; that is the rest of #1747.
+    - **True words.** "This page did not open, but the internet works. Tap Try again." when the server has just answered; the words about the internet only when it has not. The cover of a page that
+      loads says after ten seconds "This is taking longer than usual. Keep waiting, or tap Open again.", and Open again loads the page round the worker. No screen says "Slow internet" any more: the app does not measure it.
+    - **The report says more** (decision 12): how many files of how many did not come, after how many milliseconds that was known (a blocker refuses in a few), how fast the worker answered, and
+      whether going round it helped. Still no person and no business. An app from before sends less and is read as before.
+    - **Not done.** A request in the worker that never ends is still waited for while the server answers (decision 11).
+
 ## Consequences
 
 **Better:**
+
+- A phone whose browser refuses files by their names, or whose worker's storage or requests fail, opens the app, and no screen blames the internet without knowing (#1747).
 
 - One lost file no longer closes the app: the screen opens some seconds later, or says what is true with a button that can help (#1670).
 - An iPhone Chrome tab left open overnight gets the new version when the person comes back to it (#1425).

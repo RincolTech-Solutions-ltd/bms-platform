@@ -70,9 +70,22 @@ const BMS_BACK_TRIES = 15;
 const BMS_WHICH_MS = 1500;
 /** A file the page asks for that did not come, or came broken, is asked for again after these. */
 const BMS_AGAIN_MS = [300, 1000];
+/** What is saved on the phone is waited for this long; then the network is asked too, for a storage that hangs never answers (issue #1747). */
+const BMS_KEPT_MS = 3000;
+/** How long the worker stands aside once a page said that files do not come through it, and how long it looks for what it holds. */
+const BMS_ASIDE_MS = 600000;
+const BMS_ASIDE_LOOK_MS = 1000;
 const BMS_NOT_PAGES = [/^\/api\//, /^\/healthz/, /^\/readyz/, /^\/version/, /^\/robots\.txt$/];
 
 const bmsPause = (ms) => new Promise((done) => setTimeout(done, ms));
+
+/** What `work` finds on the phone; undefined when it fails or `ms` pass. It goes on, so it can be asked again. */
+function bmsInTime(work, ms = BMS_KEPT_MS) {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    work.then((found) => resolve(found), () => resolve()).then(() => clearTimeout(timer));
+  });
+}
 
 /** Every file a staff screen needs, the shell's first, each with its checksum and gzipped size (BMS_FILES.checks has this order). */
 const BMS_NEEDED = [...BMS_FILES.shell, ...BMS_FILES.required].map((name, i) => ({ path: `/${name}`, sum: BMS_FILES.checks[i][0], size: BMS_FILES.checks[i][1] }));
@@ -539,7 +552,7 @@ function bmsWhen(iso, zone) {
 /** The worker's own page when neither the saved shell nor the network can open the app: plain words, no script. */
 async function bmsOfflinePage(url, serverDown = false) {
   const title = serverDown ? 'BMS cannot be reached right now' : 'No internet';
-  const saved = await bmsSaved();
+  const saved = await bmsInTime(bmsSaved());
   const lines = [];
   if (saved && saved.profile) {
     const me = saved.profile;
@@ -646,12 +659,9 @@ function bmsSaveTheRest() {
 }
 
 async function bmsNavigate(event) {
-  try {
-    const shell = await (await caches.open(BMS_OWN)).match('/index.html');
-    if (shell) return shell;
-  } catch (e) {
-    // The cache could not be read; the network or the worker's own page answers instead.
-  }
+  const looking = caches.open(BMS_OWN).then((own) => own.match('/index.html'));
+  const shell = await bmsInTime(looking);
+  if (shell) return shell;
   try {
     const page = await bmsFetch(event.request, BMS_NAVIGATION_MS);
     // The phone cleared the caches: this start, with the network, saves the app again.
@@ -659,11 +669,11 @@ async function bmsNavigate(event) {
     // A gateway's error page while the server is down (ADR-222) opens nothing: the worker's own page says what is saved.
     if (page.status >= 502) {
       bmsDrop(page);
-      return bmsOfflinePage(event.request.url, true);
+      return (await bmsInTime(looking)) || bmsOfflinePage(event.request.url, true);
     }
     return page;
   } catch (e) {
-    return bmsOfflinePage(event.request.url);
+    return (await bmsInTime(looking)) || bmsOfflinePage(event.request.url);
   }
 }
 
@@ -695,20 +705,20 @@ async function bmsAsset(request) {
   const path = new URL(request.url).pathname;
   const fresh = Boolean(request.headers && request.headers.get('Bms-Fresh'));
   let own = null;
-  let kept;
-  try {
+  const looking = (async () => {
     own = await caches.open(BMS_OWN);
     const ways = { ignoreSearch: true, ignoreVary: true };
-    kept = (await own.match(request, ways)) || (await caches.match(request, ways));
-    if (kept && !fresh) return kept;
-  } catch (e) {
-    // Fall through to the network.
-  }
+    return (await own.match(request, ways)) || caches.match(request, ways);
+  })();
+  let kept = await bmsInTime(looking);
+  if (kept && !fresh) return kept;
   const file = BMS_NEEDED.find((needed) => needed.path === path) || { path };
   let response;
   try {
     response = await bmsFromServer(request, file, fresh);
   } catch (e) {
+    // A slow storage may have found it meanwhile.
+    kept = kept || (await bmsInTime(looking));
     if (kept) return kept;
     throw e;
   }
@@ -741,10 +751,26 @@ async function bmsConfig(request) {
       .catch(() => {});
     return response;
   } catch (e) {
-    const kept = await caches.match(BMS_CONFIG, { cacheName: BMS_STATUS }).catch(() => undefined);
+    const kept = await bmsInTime(caches.match(BMS_CONFIG, { cacheName: BMS_STATUS }));
     if (kept) return kept;
     throw e;
   }
+}
+
+let bmsAsideUntil = 0;
+/** What this worker goes on answering while it stands aside. */
+let bmsAnswers = new Set();
+
+/**
+ * Files did not come through this worker although the server answers (issue #1747): for a while, or until it is started anew, the browser gets
+ * them itself. The worker still answers what it holds, so a start without the internet opens as before, but not `lost`, which the page asked for in vain.
+ * With a storage that hangs it holds nothing. The registration, with its push notices, and all that is saved stay.
+ */
+async function bmsStandAside(lost) {
+  const held = (await bmsInTime(caches.open(BMS_OWN).then(bmsHeld), BMS_ASIDE_LOOK_MS)) || new Set();
+  for (const path of Array.isArray(lost) ? lost : []) held.delete(path);
+  bmsAnswers = held;
+  bmsAsideUntil = Date.now() + BMS_ASIDE_MS;
 }
 
 self.addEventListener('fetch', (event) => {
@@ -752,6 +778,9 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+  if (Date.now() < bmsAsideUntil && !(self.navigator && self.navigator.onLine === false)) {
+    if (!bmsAnswers.has(request.mode === 'navigate' ? '/index.html' : url.pathname + url.search)) return;
+  }
   if (request.mode === 'navigate') {
     if (BMS_NOT_PAGES.some((pattern) => pattern.test(url.pathname))) return;
     event.respondWith(bmsNavigate(event));
@@ -774,6 +803,9 @@ self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'BMS_SAVE_THE_REST') event.waitUntil(bmsSaveTheRest());
   // Installed while the worker before it was busy, Chrome may leave this one waiting for minutes (issue #1519): the page asks again.
   if (event.data && event.data.type === 'BMS_TAKE_OVER') event.waitUntil(self.skipWaiting());
+  if (event.data && event.data.type === 'BMS_STEP_ASIDE') {
+    event.waitUntil(bmsStandAside(event.data.files).then(() => event.ports[0] && event.ports[0].postMessage(BMS_BUILD)));
+  }
   // The page asks before it says a new version is ready (issue #1541): another worker of the build it already shows is none.
   if (event.data && event.data.type === 'BMS_WHICH_BUILD' && event.ports[0]) event.ports[0].postMessage(BMS_BUILD);
 });

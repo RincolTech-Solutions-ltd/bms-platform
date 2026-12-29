@@ -143,6 +143,15 @@ describe('the update screen', () => {
     localStorage.removeItem('bms.businessIcon');
   });
 
+  it('the cover before the page loads again blames no internet, and offers Open again after ten seconds (#1747)', async () => {
+    render(<OpeningCover whole />);
+    await pass(9);
+    expect(screen.queryByRole('button')).toBeNull();
+    await pass(2);
+    expect(screen.getByText('This is taking longer than usual. Keep waiting, or tap Open again.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Open again' })).toBeTruthy();
+  });
+
   it('has the icon, the words, a bar without a number until something is known, the real share, and Opening at the end', async () => {
     render(<UpdatingScreen />);
     await pass(2);
@@ -216,13 +225,13 @@ describe('the update screen', () => {
     save(NEW, 3);
     render(<UpdatingScreen />);
     await pass(8);
-    expect(screen.queryAllByText(/Slow internet/)).toHaveLength(0);
+    expect(screen.queryAllByText(/taking a while/)).toHaveLength(0);
     await pass(5);
-    expect(said()).toBe('Slow internet. Keep the app open, it goes on from here.');
+    expect(said()).toBe('This part is taking a while. Keep the app open, it goes on from here.');
     expect(share()).toBe('30');
     save(NEW, 5);
     await pass(2);
-    expect(screen.queryAllByText(/Slow internet/)).toHaveLength(0);
+    expect(screen.queryAllByText(/taking a while/)).toHaveLength(0);
     expect(share()).toBe('50');
   });
 
@@ -309,7 +318,7 @@ describe('the update screen', () => {
     const { onTry, fails } = await triedAgain();
     await pass(58);
     expect(button()).toBeNull();
-    expect(said()).toBe('Slow internet. Keep the app open, it goes on from here.');
+    expect(said()).toBe('This part is taking a while. Keep the app open, it goes on from here.');
     await pass(5);
     expect(said()).toBe(words);
     expect(screen.queryByRole('progressbar')).toBeNull();
@@ -328,7 +337,7 @@ describe('the update screen', () => {
     save(NEW, 4);
     render(<UpdatingScreen />);
     await pass(100);
-    expect(said()).toContain('Slow internet');
+    expect(said()).toContain('taking a while');
     expect(button()).toBeNull();
   });
 
@@ -422,7 +431,7 @@ describe('the update screen', () => {
     sessionStorage.setItem('retail-draft-busy:payment:1', '1');
     const { fails } = await triedAgain();
     await pass(70);
-    expect(said()).toBe('Slow internet. Keep the app open, it goes on from here.');
+    expect(said()).toBe('This part is taking a while. Keep the app open, it goes on from here.');
     expect(button()).toBeNull();
     fails();
     await pass(2);

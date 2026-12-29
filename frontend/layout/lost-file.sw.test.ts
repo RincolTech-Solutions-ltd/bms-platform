@@ -9,7 +9,7 @@ import { DIST_NEXT, firstOnlineVisit, newPhone, openShop, SAVED_SALES } from './
 
 // Home's own script and home-cards, which Home shares with the frame around every screen: more than one file, so each is counted by itself.
 const HOME = /\/assets\/home-[\w-]+\.js$/;
-const NOT_LOADED = 'This page did not load. Check your internet, then try again.';
+const NOT_LOADED = 'This page did not open, but the internet works. Tap Try again.';
 const NOT_SAVED = 'No internet, and this screen is not saved on this phone yet. It opens when the internet is back.';
 const LIED = 'test-1670-lied';
 
@@ -131,7 +131,7 @@ describe.each([
     console.log(`${name}, always lost: told of ${told.map(({ file }) => file.replace('/assets/', '')).join(', ')}`);
     expect(told.length).toBeGreaterThan(0);
     expect(new Set(told.map(({ file }) => file)).size).toBe(told.length);
-    for (const report of told) expect(report).toEqual({ file: expect.stringMatching(HOME) as string, status: 0, page: build, server: build, worker: false });
+    for (const report of told) expect(report).toEqual({ file: expect.stringMatching(HOME) as string, status: 0, page: build, server: build, worker: false, lost: expect.any(Number) as number, of: expect.any(Number) as number, took: expect.any(Number) as number, said: null, around: 'no' });
     expect(loads()).toBe(1);
     expect(await lied()).toBe(false);
     await context.unroute(HOME);

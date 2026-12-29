@@ -27,7 +27,13 @@ export const WHICH_BUILD_MS = 1_500;
 export const buildInCharge = (): Promise<string> => buildOf(typeof navigator === 'undefined' ? null : navigator.serviceWorker?.controller);
 
 /** The build of any worker of this phone, one that is installing too, asked of the worker itself; empty when it does not say. */
-export function buildOf(worker: ServiceWorker | null | undefined): Promise<string> {
+export const buildOf = (worker: ServiceWorker | null | undefined): Promise<string> => told(worker, 'BMS_WHICH_BUILD');
+
+/** Asks the worker in charge to leave to the browser for a while what it does not hold, and `files` (issue #1747, public/offline-sw.js); whether it answered. */
+export const stepAside = async (files: string[] = []): Promise<boolean> => (await told(navigator.serviceWorker?.controller, 'BMS_STEP_ASIDE', { files })) !== '';
+
+/** Sends the worker `type`; the build it answers with, empty when no answer comes. */
+function told(worker: ServiceWorker | null | undefined, type: string, more: object = {}): Promise<string> {
   if (!worker?.postMessage || typeof MessageChannel === 'undefined') return Promise.resolve('');
   return new Promise((resolve) => {
     const { port1, port2 } = new MessageChannel();
@@ -38,7 +44,7 @@ export function buildOf(worker: ServiceWorker | null | undefined): Promise<strin
     };
     const timer = setTimeout(() => end(''), WHICH_BUILD_MS);
     port1.onmessage = (event: MessageEvent<unknown>) => end(typeof event.data === 'string' ? event.data : '');
-    worker.postMessage({ type: 'BMS_WHICH_BUILD' }, [port2]);
+    worker.postMessage({ type, ...more }, [port2]);
   });
 }
 
