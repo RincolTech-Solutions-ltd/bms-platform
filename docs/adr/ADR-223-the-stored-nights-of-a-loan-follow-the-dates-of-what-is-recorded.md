@@ -37,12 +37,36 @@ day from the schedule and the payments' own dates; the stored nights still said 
    statistics were fresh, one batch of 15,000 nights: 5.1 seconds for 250 loans and 6.1 for 1,400, against 0.34 and 0.38 without nested
    loops. The work grows with the nights times the payments of the batch, and a statement is stopped after 60 seconds. `Positions.readOnce` turns nested loops off, and JIT
    compiling with them, for this statement alone and puts both back. The figures do not depend on it.
+7. **The nights to take away are asked for by lists of nights and loans** (added 29 December 2026, issue #1684). Without nested loops
+   the join alone read every stored night of the lender since the first marked day, also for one loan. With the lists beside the join
+   the primary key finds the nights. The first and last night stay in the condition: where the statistics are older than the lender
+   the planner used the lists only to throw rows away, and the two bounds then limit what is read. Measured in CI on a made-up lender of 4,230 loans and
+   about 1.5 million nights, the whole statement, before and after:
+
+   | Case | Statistics fresh | Statistics older than the lender |
+   |---|---|---|
+   | 1 loan, a year back | 1,069 ms, 70 ms | 1,152 ms, 732 ms |
+   | 1 loan, 4 nights | 69 ms, 59 ms | 77 ms, 75 ms |
+   | 41 loans, a year back | 1,380 ms, 417 ms | 1,468 ms, 1,131 ms |
+   | 200 loans, 4 nights | 93 ms, 85 ms | 93 ms, 96 ms |
+   | 2,000 loans, 7 nights | 342 ms, 341 ms | 319 ms, 326 ms |
+
+   For a new lender of 250 loans beside one whose statistics were fresh, 55 loans from their first day took 356 ms before and 369 ms
+   after, and one loan 20 ms and 18 ms.
+
+   `Positions.readOnce` also has each run planned for its own loans and nights (`plan_cache_mode`). After some runs on one connection
+   PostgreSQL may keep a plan that does not know the lists. Measured in the review with statistics older than the lender, a batch of one
+   loan a year back and 1,900 recent ones took 21.1 seconds with such a plan and 5.6 with one of its own.
+
+   No test notices if the key is no longer used: that would cost speed, not correctness.
 
 ## Alternatives considered
 
 - **`ANALYZE` after the rows come in** (issue #1664). It helps, but the application's role may not run it, the database does it by itself only
   when a tenth of a table has changed, which a small new lender beside large ones does not reach, and the parts of the statement would
   still have no statistics.
+- **Looking up the address of each night to take away** (issue #1684). As fast as the lists for one loan where statistics are fresh, but where
+  they were older than the lender the planner took an index that does not hold the loan: 116 seconds for 41 loans a year back.
 
 - **Working every past day out when it is read.** Simplest to keep right, but Insights asks for a year of days, every minute while the
   page is open, and the branch and officer a loan had on a night would be lost.
@@ -58,8 +82,9 @@ day from the schedule and the payments' own dates; the stored nights still said 
 - The nights before BMS held the whole book are as incomplete as before.
 - When the arrears job of increment 6 takes the nightly snapshot over it must use the same statement and the same lock.
 
-- Even for one loan the statement reads the payments and schedules of the whole lender, as the nightly job does. The nights to take
-  away are read from the first marked day only.
+- Even for one loan the statement reads the payments and schedules of the whole lender, as the nightly job does. Where the
+  statistics of the table of nights are older than the lender, it can also read every night of the lender between the first marked day
+  and the last night stored.
 
 ## Watch for
 
