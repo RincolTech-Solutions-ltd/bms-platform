@@ -142,10 +142,10 @@ class Positions {
         p.put("d", Date.valueOf(date));
         String asked = "SELECT l.id AS loan_id, CAST(:d AS date) AS night FROM lending_loans l WHERE " + ran(":d")
                 + UNSETTLED + s.loanFilter("l", p);
-        return jdbc.sql(standing(asked) + " SELECT coalesce(sum(arrears), 0)::bigint FROM standing")
+        return readOnce(() -> jdbc.sql(standing(asked) + " SELECT coalesce(sum(arrears), 0)::bigint FROM standing")
                 .params(p)
                 .query(Long.class)
-                .single();
+                .single());
     }
 
     /**
@@ -259,6 +259,31 @@ class Positions {
                 )""";
     }
 
+    /**
+     * Runs a statement of {@link #standing} so that each part of it is read once (issue #1664). Its parts have no statistics, and a
+     * lender who has just come has none in the tables either, however fresh those of the others are. The planner then expects one
+     * row where there are thousands, and reads all payments again for each loan and night: work that grows with the square of the
+     * book. Without nested loops it joins by hash, whatever it expects. The planner marks that choice by a very high cost, which
+     * would set off JIT compiling for nothing, so that is off as well. Both settings are put back; after a failure the rollback does
+     * it. The figures do not depend on them.
+     */
+    private <T> T readOnce(java.util.function.Supplier<T> statement) {
+        String[] before = jdbc.sql("SELECT current_setting('enable_nestloop'), current_setting('jit')")
+                .query((rs, n) -> new String[] {rs.getString(1), rs.getString(2)})
+                .single();
+        plan("off", "off");
+        T result = statement.get();
+        plan(before[0], before[1]);
+        return result;
+    }
+
+    private void plan(String nestedLoops, String jit) {
+        jdbc.sql("SELECT set_config('enable_nestloop', ?, true), set_config('jit', ?, true)")
+                .params(nestedLoops, jit)
+                .query((rs, n) -> 0)
+                .list();
+    }
+
     /** The rows of {@code standing} as they are stored, with the branch, officer and product of the loan now. */
     private static final String AS_STORED = """
              SELECT current_setting('app.tenant_id')::uuid AS tenant_id, x.night, x.loan_id, l.branch_id, l.officer_user_id,
@@ -302,7 +327,8 @@ class Positions {
                 .update();
         String asked =
                 "SELECT l.id AS loan_id, CAST(:d AS date) AS night FROM lending_loans l WHERE " + ran(":d") + UNSETTLED;
-        return jdbc.sql(standing(asked) + STORE + AS_STORED).param("d", d).update();
+        return readOnce(() ->
+                jdbc.sql(standing(asked) + STORE + AS_STORED).param("d", d).update());
     }
 
     /** What a correction of stored nights did. */
@@ -324,7 +350,7 @@ class Positions {
                 + ", fresh AS MATERIALIZED (" + AS_STORED + "), gone AS ("
                 + """
                     DELETE FROM lending_loan_daily_snapshots s USING every e
-                     WHERE s.business_date = e.night AND s.loan_id = e.loan_id
+                     WHERE s.business_date >= :first AND s.business_date = e.night AND s.loan_id = e.loan_id
                        AND NOT EXISTS (SELECT 1 FROM fresh f WHERE f.loan_id = e.loan_id AND f.night = e.night)
                     RETURNING 1
                   ), put AS (
@@ -347,13 +373,14 @@ class Positions {
                   SELECT (SELECT count(*) FROM fresh) AS checked, (SELECT count(*) FROM put WHERE NOT added) AS changed,
                          (SELECT count(*) FROM put WHERE added) AS added, (SELECT count(*) FROM gone) AS removed
                   """;
-        return jdbc.sql(sql)
+        return readOnce(() -> jdbc.sql(sql)
                 .param("loans", loans.toArray(UUID[]::new))
                 .param("from", from.stream().map(Date::valueOf).toArray(Date[]::new))
+                .param("first", Date.valueOf(java.util.Collections.min(from)))
                 .param("last", Date.valueOf(last))
                 .query((rs, n) -> new Rewritten(
                         rs.getLong("checked"), rs.getLong("changed"), rs.getLong("added"), rs.getLong("removed")))
-                .single();
+                .single());
     }
 
     /** The snapshot rows of a business date in the scope, one per loan, with the same column names as the live read. */
