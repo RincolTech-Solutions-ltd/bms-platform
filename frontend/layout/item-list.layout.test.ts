@@ -12,15 +12,16 @@ import { openLayout } from './open';
 //    (CDP Performance.getMetrics) from just before the key to two animation frames after it, so the rows that the key made are
 //    styled and laid out inside the number. Paint and compositing are NOT in it: headless CI paints in software, several times
 //    slower than a phone's GPU, so a paint time there says nothing about a phone.
-//  - the counters count the time the page's own thread really worked (setTimeDomain threadTicks), not the clock (issue #1694). By the clock
+//  - the counters count the time the page's own thread really worked (timeDomain threadTicks), not the clock (issue #1694). By the clock
 //    a key also held the moments in which a busy machine ran something else: the other test files of the same job, or a neighbour.
 //  - the phone is SLOWDOWN times slower than the machine, so a key's work is multiplied by it. Chromium's own slowing
-//    (Emulation.setCPUThrottlingRate) is not used for the keys: it holds the thread for 3 times the CLOCK time that went by, so a pause of the
-//    machine came back three times over, now as work of the page. That is how one PR after another failed at 101 to 133ms on 29 Dec 2026.
+//    (Emulation.setCPUThrottlingRate) is not used for the keys: under it single keys jumped to 80 to 300ms on CI while most took 25 to 50ms, and four
+//    pull requests that did not touch this screen failed in one day (29 Dec 2026, 101 to 133ms).
 //  - the word is typed PASSES times from an empty box (16 keys), and the MEDIAN pass (chosen by its second-worst key, the same number gateKeys gates) is the one gated, by
 //    gateKeys: the second-worst key of the 16 must be under KEY_MS on the phone (so one outlier key is allowed) and the worst key under 2.5 times
-//    that (a freeze guard). A change that makes every key dearer, or two of three passes dearer, still fails, and one test makes the
-//    list slower on purpose, once in script and once in layout only, to see that it does.
+//    that (a freeze guard). A change that makes every key dearer, or two of three passes dearer, still fails, and a test makes the
+//    list slower on purpose, once in script and once in layout only, to see that it does. Another holds the thread without work, as a busy
+//    machine does, and must pass.
 //  - both paths are timed: the query cache path (screens with no offline copy) and the offline copy path of the sale screen
 //    (?copy=1: an OfflineProvider holds the 5,000 items, the picker sorts and folds them itself when it mounts).
 //  - the mount of the page with the offline copy (the sort and the folding of 5,000 items) is timed too, slowed 4 times, on MOUNTS fresh pages:
@@ -76,8 +77,8 @@ interface Pass {
 /** Types `word` one key at a time, the box starting empty, and measures each from just before it to two animation frames after it. */
 async function keyWork(page: Page, word: string): Promise<Pass> {
   const cdp = await page.context().newCDPSession(page);
-  await cdp.send('Performance.setTimeDomain', { timeDomain: 'threadTicks' });
-  await cdp.send('Performance.enable');
+  // Not Performance.setTimeDomain: this Chromium takes that call and goes on counting by the clock.
+  await cdp.send('Performance.enable', { timeDomain: 'threadTicks' });
   const pass: Pass = { work: [], drawing: [], frame: [] };
   try {
     for (let n = 1; n <= word.length; n++) {
@@ -253,8 +254,26 @@ describe.each([360, 412])('Item picker with the whole list at %ipx wide, keyboar
 });
 
 // Issue #1694: the gate above is only worth something if it still fails when the list really gets slower.
-describe('the gate of the keys, with a list made slower on purpose', () => {
-  it('fails when each key runs 60ms more script', async () => {
+describe('the gate of the keys', () => {
+  it('passes when the thread only stands still for 60ms at each key, as on a busy machine', async () => {
+    const page = await opened(360);
+    await page.route('**/stand-still', async (route) => {
+      await new Promise((done) => setTimeout(done, 60));
+      await route.fulfill({ body: '' });
+    });
+    await page.evaluate(() => document.addEventListener('input', () => {
+      const wait = new XMLHttpRequest();
+      wait.open('GET', '/stand-still', false);
+      wait.send();
+    }, true));
+    const held = await medianPass(page, 'bulb filler 4999');
+    report('standing still', held);
+    expect(Math.min(...held.frame), 'each key really was held').toBeGreaterThan(60);
+    gateKeys(held.work);
+    await page.close();
+  });
+
+  it('fails when the list is made slower on purpose: each key runs 60ms more script', async () => {
     const page = await opened(360);
     await page.evaluate(() => document.addEventListener('input', () => {
       for (const end = performance.now() + 60; performance.now() < end; );
@@ -265,11 +284,11 @@ describe('the gate of the keys, with a list made slower on purpose', () => {
     await page.close();
   });
 
-  it('fails when each key only gives more to lay out, with next to no script', async () => {
+  it('fails when the list is made slower on purpose: each key only gives more to lay out, with next to no script', async () => {
     const page = await opened(360);
     await page.evaluate(() => {
       const more = document.createElement('div');
-      more.innerHTML = '<p>one more row to lay out</p>'.repeat(40_000);
+      more.innerHTML = '<p>one more row to lay out</p>'.repeat(10_000);
       document.body.append(more);
       let wide = false;
       document.addEventListener('input', () => (more.style.width = (wide = !wide) ? '90px' : '91px'), true);

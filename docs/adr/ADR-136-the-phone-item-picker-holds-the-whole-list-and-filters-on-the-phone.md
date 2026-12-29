@@ -59,3 +59,8 @@ frames after it, paint not in it; the median of 3 passes of a 16 key word is gat
 44 ms with the CPU slowed 4 times, on both the query cache path and the sale screen's offline copy path, over the whole layout suite
 running in parallel, four runs. Both gates are under 100 ms. Mounting the page with the offline copy (sort and folding of 5,000 items)
 takes 62 to 114 ms and, slowed 4 times, 160 to 470 ms (gate 1,000 ms). These stand in for a cheap phone; they are not a real phone.
+
+Since issue #1694 a key's work is the time the page's own thread worked, and not the time that went by, multiplied by 4 for a phone four times
+slower than the machine. By the clock, with Chromium's own slowing, a busy CI machine failed pull requests that did not touch the picker. The gate
+is still 100 ms for the second-worst key of the median pass. The suite also makes the list slower on purpose, once in script and once in layout, and
+sees the gate fail, and holds the thread without work, and sees it pass.
