@@ -209,7 +209,8 @@ The core iterates registries; it never names a vertical.
 
 A single clock abstraction in `core.kernel` supplies "now" and "business date for tenant
 T". Tests fix it. No module reads the system clock directly; `ClockArchitectureTest`
-enforces it. Business date is computed in the tenant's timezone.
+enforces it. Business date is computed in the tenant's timezone. A save that asks more than one rule about
+today takes `BusinessClock.read` once, after its locks, and passes it on (ADR-120 decision 8, issue #1637).
 
 ### 5.4.6 Physical layout (ADR-010)
 

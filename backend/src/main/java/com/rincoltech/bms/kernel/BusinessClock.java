@@ -30,4 +30,16 @@ public class BusinessClock {
     public LocalDate today(ZoneId tenantZone) {
         return LocalDate.ofInstant(clock.instant(), tenantZone);
     }
+
+    /** One reading of the clock: a moment and the business date it falls on. */
+    public record Reading(Instant at, LocalDate today) {}
+
+    /**
+     * Both from one reading. A save that asks more than one rule about today takes this once, after its locks, and passes it
+     * on (issue #1637): read twice, midnight can fall between, and read before a lock it can be yesterday by the time it is used.
+     */
+    public Reading read(ZoneId tenantZone) {
+        Instant at = clock.instant();
+        return new Reading(at, LocalDate.ofInstant(at, tenantZone));
+    }
 }

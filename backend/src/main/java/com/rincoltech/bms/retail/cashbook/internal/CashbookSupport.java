@@ -6,6 +6,7 @@ import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.ApiException.FieldProblem;
 import com.rincoltech.bms.kernel.BusinessClock;
+import com.rincoltech.bms.kernel.BusinessClock.Reading;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
 import com.rincoltech.bms.kernel.Principal;
 import com.rincoltech.bms.retail.cashbook.internal.CashbookApi.VoidRequest;
@@ -28,6 +29,8 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.SortedSet;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
@@ -143,6 +146,41 @@ class CashbookSupport implements ClosedTills {
 
     Instant now() {
         return clock.now();
+    }
+
+    /** One reading of the clock for a whole save, taken after its locks (issue #1637). */
+    Reading read() {
+        return clock.read(zone());
+    }
+
+    /**
+     * Every day a save of this request can be dated, for the locks it takes before it reads the clock (issue #1637). A save
+     * with no date is dated today, which may be tomorrow once its locks are held, so both days are locked: a day locked only
+     * after a savings or bank lock could wait for a save that waits for that lock. In order, so two saves never wait for each
+     * other. {@code requested} is the date the entry would be given: for one kept offline an earlier day the person chose
+     * (ADR-137), else null. {@code byForm}: savings, which may be for the day their form was shown (ADR-130), one day off.
+     */
+    SortedSet<LocalDate> possibleDays(LocalDate requested, OfflineEntry offline, boolean byForm) {
+        SortedSet<LocalDate> days = new TreeSet<>();
+        if (offline == null && requested != null) {
+            days.add(requested);
+            return days;
+        }
+        Reading before = read();
+        LocalDate day = offline == null ? before.today() : dayOf(offline.madeAt(before.at()));
+        if (requested != null && requested.isBefore(day)) {
+            days.add(requested);
+            return days;
+        }
+        days.add(day);
+        // Made now: sent online, or by a phone whose clock is ahead of the server's.
+        if (offline == null || offline.occurredAt().isAfter(before.at()) || byForm) {
+            days.add(day.plusDays(1));
+        }
+        if (byForm) {
+            days.add(day.minusDays(1));
+        }
+        return days;
     }
 
     /**
@@ -305,13 +343,13 @@ class CashbookSupport implements ClosedTills {
      * The date of a new entry that may have been kept on the phone offline (ADR-067 decision 13): offline, the day it was
      * made, judged as an offline sale is, with no backdate of ADR-120 to check, since the person did not choose it (past 7
      * days {@link OfflineEntry} asks for the owner's backdate permission itself); otherwise
-     * {@link #entryDate(LocalDate, String, String, UUID)}.
+     * {@link #entryDate(LocalDate, String, String, UUID, Reading)}.
      */
-    Dated entryDate(LocalDate requested, String field, String reason, UUID branch, OfflineEntry offline) {
+    Dated entryDate(LocalDate requested, String field, String reason, UUID branch, OfflineEntry offline, Reading now) {
         if (offline == null) {
-            return entryDate(requested, field, reason, branch);
+            return entryDate(requested, field, reason, branch, now);
         }
-        return new Dated(offlineDay(offline, requested, field, branch), null, offline);
+        return new Dated(offlineDay(offline, requested, field, branch, now), null, offline);
     }
 
     /**
@@ -320,9 +358,10 @@ class CashbookSupport implements ClosedTills {
      * the till and do the banking" closes a day by banking it, so a day before today on which the branch's cash was banked
      * (an active banking record) is closed, and an entry landing on it needs {@code retail.entry.backdate} at the branch.
      */
-    LocalDate offlineDay(OfflineEntry offline, LocalDate requested, String field, UUID branch) {
-        LocalDate day = businessDate(OfflineEntry.day(offline, requested, now(), zone(), List.of(branch)), field);
-        requireOpen(offline, day, today(), List.of(branch));
+    LocalDate offlineDay(OfflineEntry offline, LocalDate requested, String field, UUID branch, Reading now) {
+        LocalDate day = businessDate(
+                OfflineEntry.day(offline, requested, now.at(), zone(), List.of(branch)), field, now.today());
+        requireOpen(offline, day, now.today(), List.of(branch));
         return day;
     }
 
@@ -339,16 +378,20 @@ class CashbookSupport implements ClosedTills {
      * When a record happened: for one kept offline, the time it was made, judged (a time sent with it is not used: the phone
      * dated it, review of #839); otherwise {@code at} as sent, or now.
      */
-    Instant entryTime(Instant at, OfflineEntry offline, UUID branch) {
+    Instant entryTime(Instant at, OfflineEntry offline, UUID branch, Reading now) {
         if (offline != null) {
-            return offline.judged(now(), List.of(branch));
+            return offline.judged(now.at(), List.of(branch));
         }
-        return at == null ? now() : at;
+        return at == null ? now.at() : at;
     }
 
     /** The business date of a record: today when absent, never in the future (422 field problem). */
     LocalDate businessDate(LocalDate requested, String field) {
-        LocalDate today = today();
+        return businessDate(requested, field, today());
+    }
+
+    /** As above for a save that has read the clock already (issue #1637). */
+    LocalDate businessDate(LocalDate requested, String field, LocalDate today) {
         LocalDate date = requested == null ? today : requested;
         if (date.isAfter(today)) {
             throw ApiException.validation(
@@ -371,9 +414,9 @@ class CashbookSupport implements ClosedTills {
      * The business date of a new entry (ADR-120): today when absent, never in the future, and before today only from a
      * holder of {@code retail.entry.backdate} at the branch, with a reason.
      */
-    Dated entryDate(LocalDate requested, String field, String reason, UUID branch) {
-        LocalDate date = businessDate(requested, field);
-        return new Dated(date, entryDates.check(date, field, reason, branch));
+    Dated entryDate(LocalDate requested, String field, String reason, UUID branch, Reading now) {
+        LocalDate date = businessDate(requested, field, now.today());
+        return new Dated(date, entryDates.check(date, field, reason, branch, now.today()));
     }
 
     /** How many days back anyone who records expenses or savings may date an entry (ADR-137), the same 7 days as an entry kept offline. */
@@ -401,15 +444,16 @@ class CashbookSupport implements ClosedTills {
             UUID branch,
             OfflineEntry offline,
             java.util.function.Supplier<LocalDate> firstLive,
-            Runnable lockDay) {
+            Reading now) {
         if (offline == null) {
-            return recentDay(businessDate(requested, field), today(), field, reason, branch, firstLive, lockDay);
+            return recentDay(
+                    businessDate(requested, field, now.today()), now.today(), field, reason, branch, firstLive, now);
         }
-        LocalDate made = chosenBefore(offline, requested, branch);
+        LocalDate made = chosenBefore(offline, requested, branch, now);
         if (made == null) {
-            return entryDate(requested, field, reason, branch, offline);
+            return entryDate(requested, field, reason, branch, offline, now);
         }
-        return chosenOffline(requested, made, field, reason, branch, offline, firstLive, lockDay);
+        return chosenOffline(requested, made, field, reason, branch, offline, firstLive, now);
     }
 
     /**
@@ -424,8 +468,9 @@ class CashbookSupport implements ClosedTills {
             UUID branch,
             OfflineEntry offline,
             java.util.function.Supplier<LocalDate> firstLive,
-            Runnable lockDay) {
-        Dated chosen = recentDay(businessDate(requested, field), made, field, reason, branch, firstLive, lockDay);
+            Reading now) {
+        Dated chosen =
+                recentDay(businessDate(requested, field, now.today()), made, field, reason, branch, firstLive, now);
         return new Dated(chosen.date(), chosen.backdate(), offline);
     }
 
@@ -434,12 +479,16 @@ class CashbookSupport implements ClosedTills {
      * chosen, or none before the day it was made, which the phone's day then dates). The phone clock and the age of the entry
      * are judged first, as for any entry kept offline.
      */
-    LocalDate chosenBefore(OfflineEntry offline, LocalDate requested, UUID branch) {
-        LocalDate made = dayOf(offline.judged(now(), List.of(branch)));
+    LocalDate chosenBefore(OfflineEntry offline, LocalDate requested, UUID branch, Reading now) {
+        LocalDate made = dayOf(offline.judged(now.at(), List.of(branch)));
         return requested != null && requested.isBefore(made) ? made : null;
     }
 
-    /** ADR-137's rule for {@code date}, the form's today being {@code formToday}: today online, the day made offline. */
+    /**
+     * ADR-137's rule for {@code date}, the form's today being {@code formToday}: today online, the day made offline. The caller
+     * holds the day's lock (the one banking, expenses and savings share), so every read below sees a banking saved at the same
+     * moment and a banking waits for this entry's transaction.
+     */
     private Dated recentDay(
             LocalDate date,
             LocalDate formToday,
@@ -447,10 +496,10 @@ class CashbookSupport implements ClosedTills {
             String reason,
             UUID branch,
             java.util.function.Supplier<LocalDate> firstLive,
-            Runnable lockDay) {
-        LocalDate today = today();
+            Reading now) {
+        LocalDate today = now.today();
         if (!date.isBefore(formToday) || CurrentPrincipal.require().may(EntryDates.BACKDATE, branch)) {
-            return new Dated(date, entryDates.check(date, field, reason, branch));
+            return new Dated(date, entryDates.check(date, field, reason, branch, today));
         }
         String older = "You can enter the last " + RECENT_DAYS + " days. An older day is the owner's to enter.";
         if (date.isBefore(formToday.minusDays(RECENT_DAYS))) {
@@ -466,9 +515,6 @@ class CashbookSupport implements ClosedTills {
             throw ApiException.validation(List.of(new FieldProblem(
                     EntryDates.REASON_FIELD, "reason_too_long", "A reason is at most 300 characters.")));
         }
-        // The day's lock first (the one banking, expenses and savings share), so every read below sees a banking saved
-        // at the same moment and a banking waits for this entry's transaction.
-        lockDay.run();
         LocalDate live = firstLive.get();
         if (live != null && date.isBefore(live)) {
             throw ApiException.validation(List.of(new FieldProblem(
@@ -485,15 +531,15 @@ class CashbookSupport implements ClosedTills {
      * ADR-120: the time of a banking or a withdrawal is part of its date. A time on an earlier day is gated like the date,
      * and audited when the business date itself is today (review of #831), so either earlier day leaves its audit row.
      */
-    Dated withTime(Dated dated, Instant at, String field, String reason, UUID branch) {
-        EntryDates.Backdate time = entryDates.check(dayOf(at), field, reason, branch);
+    Dated withTime(Dated dated, Instant at, String field, String reason, UUID branch, Reading now) {
+        EntryDates.Backdate time = entryDates.check(dayOf(at), field, reason, branch, now.today());
         return dated.backdate() != null || time == null ? dated : new Dated(dated.date(), time);
     }
 
     /** The {@code retail.entry.backdated} audit row of an entry dated before today; nothing otherwise. */
-    void auditBackdate(Dated dated, String entityType, UUID id, UUID branch) {
+    void auditBackdate(Dated dated, String entityType, UUID id, UUID branch, Reading now) {
         entryDates.audit(dated.backdate(), entityType, id, branch);
-        entryDates.auditOffline(dated.offline(), dated.date(), entityType, id, branch);
+        entryDates.auditOffline(dated.offline(), dated.date(), entityType, id, branch, now.today());
     }
 
     EntryDates entryDates() {

@@ -331,6 +331,34 @@ class JdbcStockLedger implements StockLedger {
         return lockBalance(branchId, productId);
     }
 
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean lockOrStart(UUID branchId, UUID productId) {
+        // Joined to the branch, so one the business does not have makes no row and the caller's own check refuses it.
+        int made = jdbc.sql("""
+                        INSERT INTO retail_stock_balances (tenant_id, branch_id, product_id, avg_cost_minor)
+                        SELECT current_setting('app.tenant_id')::uuid, b.id, p.id, p.cost_minor
+                          FROM retail_products p JOIN branches b ON b.id = ? WHERE p.id = ?
+                        ON CONFLICT (tenant_id, branch_id, product_id) DO NOTHING
+                        """).params(branchId, productId).update();
+        if (made == 0) {
+            jdbc.sql("SELECT 1 FROM retail_stock_balances WHERE branch_id = ? AND product_id = ? FOR UPDATE")
+                    .params(branchId, productId)
+                    .query(Integer.class)
+                    .optional();
+        }
+        return made > 0;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void startAtLastCost(UUID branchId, UUID productId) {
+        jdbc.sql("""
+                        UPDATE retail_stock_balances b SET avg_cost_minor = p.cost_minor FROM retail_products p
+                         WHERE p.id = b.product_id AND b.branch_id = ? AND b.product_id = ?
+                        """).params(branchId, productId).update();
+    }
+
     /** The balance, what customer orders keep of it and the average cost per base unit, read under the row's lock. */
     private record Locked(BigDecimal qty, BigDecimal reserved, long average) {}
 
