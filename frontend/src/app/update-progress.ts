@@ -118,11 +118,10 @@ let advances = 0;
 /** Counts up each time a shown screen saw that more was saved: loadFreshApp waits on while it does (stale-app.tsx). */
 export const savedSoFar = (): number => advances;
 
-/** The progress of the new version while `on`, looked at each second. Another `round` starts from nothing again. */
-export function useUpdateProgress(on: boolean, round = 0): Progress {
+/** The progress of the new version, looked at each second. Another `round` starts from nothing again. */
+export function useUpdateProgress(round = 0): Progress {
   const [progress, setProgress] = useState(NOTHING_YET);
   useEffect(() => {
-    if (!on) return;
     let over = false;
     let now = NOTHING_YET;
     let next: ReturnType<typeof setTimeout> | undefined;
@@ -151,6 +150,6 @@ export function useUpdateProgress(on: boolean, round = 0): Progress {
       clearTimeout(limit);
       clearInterval(seconds);
     };
-  }, [on, round]);
+  }, [round]);
   return progress;
 }

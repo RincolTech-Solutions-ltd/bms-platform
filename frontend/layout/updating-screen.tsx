@@ -5,7 +5,7 @@ import '../src/app/theme.css';
 import '../src/app/ui/index.css';
 
 // The page updating-screen.layout.test.ts lays out in a real browser (issue #1594): the update screen over the page's real caches, which
-// this page fills as the worker does. `?state=getting|offline|failed|vain` (vain: a minute after Try again, with nothing more saved), `?case=cover` for the plain cover of index.html; `?saved=` files of
+// this page fills as the worker does. `?state=getting|offline|failed|vain` (vain: a minute after Try again, with nothing more saved; `&draft` with a draft in progress), `?case=cover` for the plain cover of index.html; `?saved=` files of
 // 20 (left out: nothing is known); `?font=` scales the root font size as a phone's large text setting does; `?theme=dark`.
 
 const query = new URLSearchParams(window.location.search);
@@ -36,6 +36,7 @@ function InVain() {
   return <UpdatingScreen state={state} onTry={() => setState('getting')} />;
 }
 if (query.get('state') === 'vain') {
+  sessionStorage.setItem('retail-draft-busy:layout', query.has('draft') ? '1' : '');
   const real = window.setInterval.bind(window);
   window.setInterval = ((run: () => void, ms: number) => real(run, ms / 100)) as typeof window.setInterval;
 }

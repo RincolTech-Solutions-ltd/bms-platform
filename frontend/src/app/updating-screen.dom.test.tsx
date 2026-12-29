@@ -79,6 +79,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  sessionStorage.clear();
   vi.useRealTimers();
   vi.unstubAllGlobals();
   Reflect.deleteProperty(window.navigator, 'serviceWorker');
@@ -365,6 +366,72 @@ describe('the update screen', () => {
     expect(onTry).toHaveBeenCalledTimes(1);
     fails();
     await pass(1);
+    expect(said()).toBe(CLOSE_BROWSER);
+  });
+
+  it('files that arrive once the load has given up take the words away too, and another silent minute brings them back', async () => {
+    const { fails } = await triedAgain();
+    await pass(63);
+    fails();
+    await pass(1);
+    expect(said()).toBe(CLOSE_BROWSER);
+    save(NEW, 7);
+    await pass(2);
+    expect(said()).toBe(CHECK);
+    expect(button()).toBeTruthy();
+    await pass(62);
+    expect(said()).toBe(CLOSE_BROWSER);
+  });
+
+  it('the new worker goes while the words stand: so do they', async () => {
+    const { fails } = await triedAgain();
+    await pass(63);
+    expect(said()).toBe(CLOSE_BROWSER);
+    installing = null;
+    await pass(2);
+    expect(document.body.textContent).not.toContain('Close the browser');
+    expect(button()).toBeNull();
+    fails();
+    await pass(1);
+    expect(said()).toBe(CHECK);
+  });
+
+  it.each([
+    ['the installed app', true, 'Something you typed is not saved. It will be lost if you close the app.', 'Close the app fully, then open it again to finish the update.'],
+    ['a browser tab', false, 'Something you typed is not saved. It will be lost if you close the browser.', CLOSE_BROWSER],
+  ])('a draft in progress, which a page load keeps and a full close does not (%s): that is said first', async (_where, installed, lost, close) => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: installed && query === '(display-mode: standalone)' }));
+    const { loadDraft, saveDraft } = await import('../areas/staff/retail/idempotency');
+    saveDraft(sessionStorage, 'sale:1', { key: 'k', draft: { items: 10 } });
+    sessionStorage.setItem('retail-draft-busy:sale:1', '1');
+    await triedAgain();
+    await pass(63);
+    expect([...document.querySelectorAll('.update-note')].map((p) => p.textContent)).toEqual([lost, close]);
+    expect(said()).toBe(`${lost} ${close}`);
+    expect(document.activeElement).toBe(button());
+    // Saying it takes nothing away.
+    expect(loadDraft(sessionStorage, 'sale:1', null).draft).toEqual({ items: 10 });
+    sessionStorage.removeItem('retail-draft-busy:sale:1');
+    await pass(1);
+    expect(said()).toBe(close);
+  });
+
+  it('a save with no answer yet: never to close the app, which would forget its key; once it is answered, the words come', async () => {
+    const { markSent } = await import('../api/sent-keys');
+    await markSent('key-1', async () => ({ response: new Response('', { status: 503 }) }));
+    sessionStorage.setItem('retail-draft-busy:payment:1', '1');
+    const { fails } = await triedAgain();
+    await pass(70);
+    expect(said()).toBe('Slow internet. Keep the app open, it goes on from here.');
+    expect(button()).toBeNull();
+    fails();
+    await pass(2);
+    expect(said()).toBe(CHECK);
+    expect(button()).toBeTruthy();
+    // The same payment sent again is answered.
+    await markSent('key-1', async () => ({ response: new Response('', { status: 200 }) }));
+    sessionStorage.removeItem('retail-draft-busy:payment:1');
+    await pass(2);
     expect(said()).toBe(CLOSE_BROWSER);
   });
 

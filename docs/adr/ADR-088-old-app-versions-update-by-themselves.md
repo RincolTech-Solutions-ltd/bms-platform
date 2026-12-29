@@ -422,8 +422,12 @@ commit time as well.
       again to finish the update." In a browser tab there is no app to close: "Close the browser fully, then open it again to finish the update." Try again
       is there with it. The 3 minutes before the first button stay; 3 more after the tap were too long, since a person left in the dark gives up.
       The load goes on underneath: any file saved takes the words away and starts the 60 seconds again, and an update that does go on takes the screen away as before.
-      With no new worker left its install failed, and with the internet gone the screen says that: closing the app would help with neither.
-      Nobody is told to clear data or to delete the app: sales that wait to be sent are kept there.
+      It looks each second, also once the load has given up. With no new worker left its install failed, and with the internet gone the screen says that: closing the app would help with neither.
+      - **What a full close would lose is kept from it.** Drafts of the money forms, their idempotency keys and the marks of saves with no answer (`idempotency.ts`,
+        `sent-keys.ts`) are in `sessionStorage`: a page load keeps them, closing the app or the browser does not. So while a save has no answer yet the screen never says to
+        close the app, and its usual words and Try again stay: typed again under a new key, the payment could be recorded twice. With a draft in progress it says first
+        "Something you typed is not saved. It will be lost if you close the app." (in a tab, "the browser"). Keeping these where a full close leaves them is #1734, not built here.
+      - Nobody is told to clear data or to delete the app: entries that wait to be sent are kept there, and a full close leaves them alone.
       - **What is known.** In a WebKit test build, older than today's Safari, the browser ended the worker in the middle of its saving and went on
         saying "installing". Asking for an update, registering again, loading the page again and a new tab did not free it. Ending the browser fully did, in the one
         run that tried it; so did a newer release once every page of the app was closed, in two. The app opened on the old version meanwhile.
@@ -431,7 +435,7 @@ commit time as well.
         too. Closing the app costs little then: every file already saved stays, also when a saving was cut short, and the next opening fetches only the rest
         (`offline-sw.test.ts`, "a visit cut short"). Only what was on its way is lost, three packs at most, some 170 KB each. So on a line that needs more than a
         minute for each pack, somebody who closes again and again may get no further; the words go as soon as a file is saved. Text in a form that keeps no draft goes, as with
-        every load on this screen.
+        every load on this screen; for a draft see above.
       - **Not done.** The app does nothing by itself about such a worker. That is taken up only if phones still stick after these words.
     - **Seen in every run: the update went on 6 to 11 seconds after the internet was back.** At the browser's `online` event the app's own word still
       said offline, so only the next look, every 10 seconds, went on. The server is now asked at that event.
