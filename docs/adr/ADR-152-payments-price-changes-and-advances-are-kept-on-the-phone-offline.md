@@ -92,6 +92,9 @@ their work on the phone.
      neither of the two sends its day (issue #1605). It holds for an expense, savings, a withdrawal, a banking, an advance, a repayment, a stock move
      and a delivery (issue #1737). A changed day is always refused in those words, also when the first save never left the phone: the phone does not
      guess which of the two days is right. What was typed can be saved again on purpose, as one more entry.
+     What a second look changes by itself is no part of the entry (issue #1737): savings go again as they first went, since the server's token
+     holds the minute the figures were read (ADR-130), and where the phone is (ADR-122) is not compared. An advance put back by Fix gives its
+     temporary id to the one already on the phone; what is then saved as one more gets its own.
    - *A form throws its key away only when nothing sent under it can have been recorded (issue #1571).* Clear and Cancel start
      a new entry under a new key, so after a 5xx, a lost answer or a key still being worked on the same entry typed again
      would be recorded twice. The form then says that it may already be saved and to send it again. Clear asks first, as Sell

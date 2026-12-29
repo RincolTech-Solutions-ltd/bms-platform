@@ -80,14 +80,15 @@ function dayOf(item: OutboxItem): unknown {
 
 /**
  * Two entries that are one. The day chosen is compared first, also when neither sends it: another day is another entry, never the old one
- * without a word. The same day, its reason and the offline block may stand in one of them alone (entries.ts).
+ * without a word. The same day, its reason and the offline block may stand in one of them alone (entries.ts). Where the phone was is read again
+ * at each save and is no part of an entry, as the server's key leaves it out (ADR-122).
  */
 function sameEntry(a: OutboxItem, b: OutboxItem): boolean {
   const day = dayOf(a) === dayOf(b);
   if (!day && a.entry && DATED.includes(a.entry.kind)) return false;
   const mine = a.entry?.body ?? {};
   const theirs = b.entry?.body ?? {};
-  const same = (field: string) => field === 'offline' || (day && DAY_FIELDS.includes(field)) || JSON.stringify(mine[field]) === JSON.stringify(theirs[field])
+  const same = (field: string) => field === 'offline' || field === 'location' || (day && DAY_FIELDS.includes(field)) || JSON.stringify(mine[field]) === JSON.stringify(theirs[field])
     || (DATE_FIELDS.includes(field) && (mine[field] === undefined || theirs[field] === undefined));
   return a.entry?.path === b.entry?.path && Object.keys({ ...mine, ...theirs }).every(same);
 }
