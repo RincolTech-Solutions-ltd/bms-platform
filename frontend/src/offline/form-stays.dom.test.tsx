@@ -139,8 +139,12 @@ describe('Add it here on Sell when the network goes or comes back (issue #1746)'
     expect(within(form()).queryByLabelText(/^How many you have here/)).toBeNull();
     await fill();
     const [before, open] = [typed(), form()];
+    field(/^Selling price/).focus();
     net(true);
     expect(form()).toBe(open);
+    // The scan box, which a till with a mouse starts in, is back too: the cursor stays where the person is typing.
+    expect(document.getElementById('sale-scan')).toBeTruthy();
+    expect(document.activeElement).toBe(field(/^Selling price/));
     expect(typed()).toEqual(before);
     save();
     expect(within(form()).getByText('Type how many you have here, more than 0.')).toBeTruthy();

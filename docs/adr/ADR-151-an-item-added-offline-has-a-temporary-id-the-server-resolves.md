@@ -87,7 +87,9 @@ and its id is the server's. Three ways were weighed:
    here stood inside each, so an open form went with everything typed when the network went or came back. It is now one form
    outside both. Online it is sent with its temporary id too, so a save that gets no answer keeps the item on the phone. The
    number held here is sent as a count at once, which needs the internet: offline it is not asked, and the form says so of a
-   number already typed. A customer's name typed in one state goes on in the field of the other.
+   number already typed. A customer's name typed in one state goes on in the field of the other. On a phone, where the search
+   covers the page, Add it here is offered in the search itself when nothing is found, and the words typed go into the form. The
+   Scan box, which comes back with the network, leaves the cursor in the field being typed in.
 
 ## Consequences
 
