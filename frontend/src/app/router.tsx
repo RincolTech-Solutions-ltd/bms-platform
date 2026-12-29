@@ -1,6 +1,6 @@
 import { Outlet, createRootRoute, createRoute, createRouter, useRouterState } from '@tanstack/react-router';
 import { recordOf } from './record-pages';
-import { PLATFORM_BRAND, useShellBrand } from './branding';
+import { iconToKeep, PLATFORM_BRAND, useShellBrand } from './branding';
 import { useKeptIcon } from './business-icon';
 import { Landing } from './landing';
 import { NotFound } from './not-found';
@@ -51,7 +51,7 @@ function RootLayout() {
 
 function BrandedLayout({ pathname }: { pathname: string }) {
   const brand = useShellBrand();
-  useKeptIcon(brand);
+  useKeptIcon(iconToKeep(brand));
   return (
     <Shell
       brand={brand}

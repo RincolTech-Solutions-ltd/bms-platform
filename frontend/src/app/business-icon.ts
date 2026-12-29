@@ -1,10 +1,10 @@
 import { useEffect } from 'react';
 import { tenantHeaders } from '../auth/session';
-import { NO_BRAND, type ShellBrand } from './branding';
 
 // The business's own icon on the update screen and its cover (issue #1672, ADR-088 decision 13). It must be there at the first paint of a page that
 // has no app yet, and with no internet, so the phone keeps it as text beside the theme: public/theme-init.js reads the same key. The storage
-// belongs to the address, and an address to one business, so it can never be another's.
+// belongs to the address, and an address to one business, so it can never be another's. Nothing of branding.ts is imported: the API client imports
+// the update screen, and branding.ts the API client.
 
 /** Read by public/theme-init.js too. */
 export const ICON_KEY = 'bms.businessIcon';
@@ -44,11 +44,9 @@ export async function keepBusinessIcon(version: string | null): Promise<void> {
   }
 }
 
-/** Keeps the icon of `brand` as it comes to be known; while nothing is known, and where the branding did not come, what is kept stays. */
-export function useKeptIcon(brand: ShellBrand): void {
-  const { iconVersion } = brand;
-  const known = brand !== NO_BRAND;
+/** The same for the brand on the page: undefined while nothing is known of the business, or its branding did not come; what is kept then stays. */
+export function useKeptIcon(version: string | null | undefined): void {
   useEffect(() => {
-    if (known) void keepBusinessIcon(iconVersion ?? null);
-  }, [known, iconVersion]);
+    if (version !== undefined) void keepBusinessIcon(version);
+  }, [version]);
 }

@@ -45,6 +45,9 @@ export function brandOf(branding: Branding, logoSrc: string | null): ShellBrand 
   };
 }
 
+/** The version of the business's icon that the phone keeps (business-icon.ts): null where there is no logo, undefined while that is not known. */
+export const iconToKeep = (brand: ShellBrand): string | null | undefined => (brand === NO_BRAND ? undefined : (brand.iconVersion ?? null));
+
 /** The CSS custom properties a brand sets on :root; none for the platform look. */
 export function themeVars(brand: ShellBrand): Record<string, string> {
   return brand.themePrimary && brand.themeText

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { brandOf, NO_BRAND, PLATFORM_BRAND, type ShellBrand } from './branding';
+import { brandOf, iconToKeep, NO_BRAND, PLATFORM_BRAND, type ShellBrand } from './branding';
 import { APP_ICON, ICON_KEY, updateIcon, useKeptIcon } from './business-icon';
 
 // Issue #1672: the phone keeps the business's own icon, so that the update screen has it before the app is there and with no internet. Every name
@@ -14,7 +14,7 @@ const asked = vi.fn();
 let answer: () => Response;
 
 function Page({ brand }: { brand: ShellBrand }) {
-  useKeptIcon(brand);
+  useKeptIcon(iconToKeep(brand));
   return null;
 }
 const open = async (brand: ShellBrand) => {
