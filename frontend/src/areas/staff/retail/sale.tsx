@@ -82,7 +82,7 @@ const METHODS: PaidWay<SalePayment>[] = [
 /** What someone who may not add items reads under a search that found nothing (issue #615). */
 export const ASK_OWNER_ITEM = 'Ask the owner to add it.';
 /** Issue #1746: a count is sent to the server at once, so a new item kept on the phone goes without it. */
-export const COUNT_NOT_KEPT = `How many you have here is not kept on this phone. Count it on ${WORDS.countStock} once the item is sent.`;
+export const COUNT_NOT_KEPT = `The quantity was not kept. Once the item is sent, add it on ${WORDS.countStock}.`;
 /** Issue #1055: a credit sale is never kept on the phone, so one of a new item not sent yet waits for the item. */
 export const UNSENT_CREDIT = 'This sale has a new item added on this phone. Sell it on credit once the items are refreshed, in a few minutes; for now choose cash, mobile money or bank.';
 
