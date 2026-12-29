@@ -16,6 +16,9 @@ over only when it is whole, is unchanged and now checked by content. Decision 3'
 **Amended by issue #1622 (28 Dec 2026):** decision 1 says which files are needed by what the staff screens import and not by the folder of their source, and
 decision 10 says when the rest follows.
 
+**Amended by issue #1670 (29 Dec 2026):** a file the worker does not have is asked for up to three times before the page hears that it failed, and a page whose
+screen did not open can ask for the server's copy (`Bms-Fresh`), which takes the place of the kept one (ADR-088 decision 11).
+
 ## Context
 
 ADR-146 made every request carry a deadline and the start-up open the saved profile, and proved it in a real browser, but the
