@@ -26,7 +26,8 @@ import { stockWarning } from './sale-state';
 import { READING_AGAIN } from './item-lines';
 import { icons } from '../../../components/icons';
 import { copyReadAt, newItemsOf, searchSaved, withAdded } from '../../../offline/catalogue';
-import { itemsScope, useReadingAgain } from '../../../offline/item-figures';
+import { useCopyFollows } from '../../../offline/copy-follows';
+import { itemsScope, useReadingAgain, useStockKnown } from '../../../offline/item-figures';
 import { useCatalogue, useOffline, useOnline, useOutbox } from '../../../offline/offline-context';
 import { useIsPhone } from '../../../components/side-menu';
 import { filterItems, otherNameMatched, warmItems } from '../../../app/ui/itemFilter';
@@ -529,17 +530,7 @@ export function ProductPicker({ id, branchId, onAdd, showPrice = false, showStoc
     staleTime: ITEMS_FRESH_MS,
     gcTime: ITEMS_KEPT_MS,
   });
-  // A sale, a stock change or an item change invalidates ['retail', 'products']; this entry, which only a screen with the copy keeps
-  // active, is refetched by that and then refreshes the copy through its own path (`refresh` of the offline context).
-  useQuery({
-    queryKey: ['retail', 'products', 'copy-follows', branchId ?? ''],
-    queryFn: async () => {
-      if (queryClient.getQueryData(['retail', 'products', 'copy-follows', branchId ?? '']) !== undefined) await offline?.refresh();
-      return Date.now();
-    },
-    enabled: fromCopy,
-    staleTime: Infinity,
-  });
+  useCopyFollows(branchId, fromCopy);
   // A list read whole from the server holds no item added on this phone yet: those show first (issue #1055).
   const wholeData = whole.data;
   const heldAll = useMemo(
@@ -576,6 +567,7 @@ export function ProductPicker({ id, branchId, onAdd, showPrice = false, showStoc
   const resultsAt = saved || fromCopy ? copyReadAt(offline?.catalogue) : local ? whole.dataUpdatedAt : products.dataUpdatedAt;
   // Issue #1618: an item of a long delivery may get no small read of its own, and shows the old number until its list is read.
   const again = useReadingAgain(itemsScope(branchId));
+  const known = useStockKnown(branchId);
   const latest = useMemo(() => (live && !online ? latestReads(queryClient) : null), [live, online, queryClient, search.term]);
   return (
     <>
@@ -607,7 +599,7 @@ export function ProductPicker({ id, branchId, onAdd, showPrice = false, showStoc
       error={local ? undefined : products.isError ? <Problem error={products.error} /> : undefined}
       optionKey={(p) => p.id ?? p.code ?? ''}
       // The time the answer was read from the server (a cached answer keeps its own), for a sale that may be kept on the phone (#769).
-      onPick={(p) => onAdd(p, (confirmed ? confirm.dataUpdatedAt : local ? readAt : products.dataUpdatedAt) || undefined)}
+      onPick={(p) => onAdd(known(p), (confirmed ? confirm.dataUpdatedAt : local ? readAt : products.dataUpdatedAt) || undefined)}
       fullScreen
       beside={scanBeside(scanBar)}
       renderOption={(p, compact) => {

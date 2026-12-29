@@ -12,6 +12,8 @@ import { AlsoCalled, StockWarning, money, productOtherNames } from '../areas/sta
 import { searchPriceWords, useSearchPrices } from '../areas/staff/retail/sale-search-prices';
 import { pricesAsOfWords, searchCatalogue } from './catalogue';
 import { useCatalogue, useOffline, useOutbox } from './offline-context';
+import { READING_AGAIN } from '../areas/staff/retail/item-lines';
+import { itemsScope, useReadingAgain, useStockKnown } from './item-figures';
 import type { OutboxItem } from './outbox';
 import { Amounts } from '../components/Amounts';
 
@@ -40,7 +42,7 @@ export function OfflineNote({ branchId }: { branchId: string }) {
 }
 
 /** One saved item: its price is the one the kept sale takes, so the list's while a list is chosen (issue #1613). */
-function SavedOption({ product: p, term }: { product: Product; term: string }) {
+function SavedOption({ product: p, term, again }: { product: Product; term: string; /** Its quantity is the one from before a save (issue #1618). */ again: boolean }) {
   const inSale = useSearchPrices([p])[0];
   const price = inSale !== undefined ? searchPriceWords(inSale, ' each') : p.sell_minor !== undefined ? `${money(p.sell_minor)} each` : null;
   return (
@@ -50,9 +52,9 @@ function SavedOption({ product: p, term }: { product: Product; term: string }) {
         <AlsoCalled product={p} term={term} />
         <span className="cb-meta">
           <Amounts>{price !== null && `${price}, `}</Amounts>
-          in stock when saved: {qtyWords(p.qty ?? '0', p.unit)}
+          in stock when saved: {qtyWords(p.qty ?? '0', p.unit)}{again && `. ${READING_AGAIN}`}
         </span>
-        <StockWarning product={p} />
+        {!again && <StockWarning product={p} />}
       </span>
       <span className="cb-verb" aria-hidden="true">Add</span>
     </>
@@ -62,6 +64,8 @@ function SavedOption({ product: p, term }: { product: Product; term: string }) {
 /** Search the items saved on this phone for the branch, with the price and the stock when the copy was made. */
 export function OfflineProductPicker({ branchId, onAdd }: { branchId: string; onAdd: (p: Product) => void }) {
   const search = useLiveSearch();
+  const again = useReadingAgain(itemsScope(branchId));
+  const known = useStockKnown(branchId);
   // Issue #1055: the saved items and the new items added on this phone, which show at once.
   const catalogue = useCatalogue();
   // Issue #999: on a phone the whole saved list shows before anything is typed and is filtered on each key.
@@ -83,8 +87,8 @@ export function OfflineProductPicker({ branchId, onAdd }: { branchId: string; on
       hint="Only the items saved on this phone show. Items are saved while the phone is online."
       emptyText={(term) => (catalogue ? `No item on this phone matches "${term}". Items are saved while the phone is online.` : 'No items are saved on this phone yet. Items are saved while the phone is online.')}
       optionKey={(p) => p.id ?? p.code ?? ''}
-      onPick={onAdd}
-      renderOption={(p) => <SavedOption product={p} term={search.term} />}
+      onPick={(p) => onAdd(known(p))}
+      renderOption={(p) => <SavedOption product={p} term={search.term} again={again.has(p.id ?? '')} />}
     />
   );
 }

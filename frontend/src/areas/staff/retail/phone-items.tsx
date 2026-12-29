@@ -2,6 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { RetailError, type Category, type Product } from '../../../api/retail';
 import { branchLabel } from '../../../auth/branch';
 import { Amounts } from '../../../components/Amounts';
+import { useCopyFollows } from '../../../offline/copy-follows';
+import { itemsScope, useReadingAgain } from '../../../offline/item-figures';
+import { READING_AGAIN } from './item-lines';
 import { copyReadAt, findItems, realItemOf, savedItems } from '../../../offline/catalogue';
 import { useCatalogue, useOffline, useOnline, useOutbox } from '../../../offline/offline-context';
 import { asOfWords } from '../../../offline/saved-stock';
@@ -147,6 +150,13 @@ export function useKeepWhileChanging(id: string, saved: SavedItem | null, wanted
   return { shown, onChanging: (open) => setHeld(open && shown ? { id, saved: shown } : null) };
 }
 
+/** How many a shop had when the copy was read, or that the number is from before a save (issue #1618). */
+function ShopStock({ shop, item }: { shop: SavedItem['shops'][number]; item: SavedItem['product'] }) {
+  const again = useReadingAgain(itemsScope(shop.id)).has(item.id ?? '');
+  useCopyFollows(shop.id, true);
+  return <p>In stock at {shop.name}: <strong className="num">{qtyWords(shop.qty, item.unit)}</strong>{again && <> <span className="hint">{READING_AGAIN}</span></>}</p>;
+}
+
 /** One item read from the phone while the server's own cannot be had: what it is, what it sells for and how many there were. */
 export function ItemOnPhone({ saved: { product: p, added, noServerId, sent, shops, at }, branchId, onChanging }: { saved: SavedItem; branchId: string | null; /** The price sheet was opened or closed. */ onChanging: (open: boolean) => void }) {
   const { me } = useStaff();
@@ -160,7 +170,7 @@ export function ItemOnPhone({ saved: { product: p, added, noServerId, sent, shop
       <h2>{p.description}</h2>
       <p className="hint">{[p.code, p.category, p.unit && `per ${p.unit}`].filter(Boolean).join(', ')}</p>
       {p.sell_minor !== undefined && <p>Sells at <strong><Amounts>{money(p.sell_minor)}</Amounts></strong>{canCost && p.cost_minor !== undefined && <>, last paid <Amounts>{money(p.cost_minor)}</Amounts></>}</p>}
-      {shops.map((s) => <p key={s.id}>In stock at {s.name}: <strong className="num">{qtyWords(s.qty, p.unit)}</strong></p>)}
+      {shops.map((s) => <ShopStock key={s.id} shop={s} item={p} />)}
       {!added && <p className="hint">Saved on this phone at {asOfWords(at, Math.max(Date.now(), at))}.</p>}
       {(mayPrice || changing) && <p><ChangeItem main productId={p.id ?? ''} name={p.description ?? 'this item'} branchId={branchId} label="Change the price" onOpen={(open) => { setChanging(open); onChanging(open); }} /></p>}
       <p className="hint">{!noServerId ? REST_NEEDS_NET : sent ? SENT_NOT_READ : NEW_NOT_SENT}</p>

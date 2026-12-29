@@ -4,7 +4,8 @@ import { retail, type Product } from '../../../api/retail';
 import { useAddressText } from '../../../app/back';
 import { Segmented } from '../../../app/ui/Segmented';
 import { Sheet } from '../../../app/ui/Sheet';
-import { itemsScope, useReadingAgain } from '../../../offline/item-figures';
+import { useCopyFollows } from '../../../offline/copy-follows';
+import { itemsScope, useReadingAgain, useStockKnown } from '../../../offline/item-figures';
 import { useOffline } from '../../../offline/offline-context';
 import { READING_AGAIN } from './item-lines';
 import { shownPhoto, usePhotoUrl } from './item-photo';
@@ -182,6 +183,8 @@ export function PictureGrid({ branchId, onAdd }: { branchId: string; onAdd: (p: 
   });
   const items = copy ?? whole.data;
   const again = useReadingAgain(itemsScope(branchId));
+  const known = useStockKnown(branchId);
+  useCopyFollows(branchId, copy !== undefined);
   const readAt = copy !== undefined ? offline?.catalogue?.pricesAsOf : whole.dataUpdatedAt ? new Date(whole.dataUpdatedAt).toISOString() : undefined;
   const cards = useMemo(() => cardsOf(items ?? []), [items]);
   const [shown, setShown] = useState(CARDS_AT_ONCE);
@@ -193,7 +196,7 @@ export function PictureGrid({ branchId, onAdd }: { branchId: string; onAdd: (p: 
   if (cards.length === 0) return <p className="empty-state">No items on sale here yet.</p>;
   const tap = (card: PictureCard) => {
     const only = card.items.length === 1 && !card.key.startsWith('family:') ? card.items[0] : undefined;
-    if (only) onAdd(only, readAt);
+    if (only) onAdd(known(only), readAt);
     else setChoosing(card);
   };
   return (
@@ -210,7 +213,7 @@ export function PictureGrid({ branchId, onAdd }: { branchId: string; onAdd: (p: 
           <button type="button" className="btn-ghost" onClick={() => setShown((n) => n + CARDS_AT_ONCE)}>{`Show more (${cards.length - shown} more)`}</button>
         </p>
       )}
-      <VariantChooser card={choosing} onClose={() => setChoosing(null)} onPick={(p) => { setChoosing(null); onAdd(p, readAt); }} />
+      <VariantChooser card={choosing} onClose={() => setChoosing(null)} onPick={(p) => { setChoosing(null); onAdd(known(p), readAt); }} />
     </div>
   );
 }

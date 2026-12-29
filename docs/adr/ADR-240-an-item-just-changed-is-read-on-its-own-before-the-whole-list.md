@@ -37,9 +37,11 @@ There was a second fault. A list on its way for the first time was not stopped b
    by the phone's clock. A small read of an item that was saved again meanwhile is dropped for the later one.
 5. **A row never passes an old number off as new.** From the save until its new figures are here it says Reading again under the quantity.
    If the small read fails it goes on saying so until the whole list is in. More than 20 items in one save are not all read one by one: the
-   others wait for the list with that word. So does an item left out by the 30 small reads of decision 2. The item search says it too, on Sell
-   and on every form that shows how many there are, after the quantity and in place of Out or Low; a picture on Sell says it in place of Out of
-   stock or Only N left (issue #1618).
+   others wait for the list with that word. So does an item left out by the 30 small reads of decision 2.
+   Every place that shows how many there are by the items copy says it (issue #1618): the item search, on Sell and on every form that shows
+   the quantity, with and without internet, in place of Out or Low; a picture on Sell, in place of Out of stock or Only N left; and the page of
+   an item shown from the phone. An item put on a line meanwhile goes without its quantity, so the line says nothing by the old number.
+   A screen that shows the copy has it read again while items of it wait, also when it was opened after the save (`offline/copy-follows.ts`).
 6. **One quiet line says that the rest is being read:** "Reading the rest of the list again." The counts of Low and Out show no number while
    a row is newer than the list they come from (ADR-235), and the totals of Stores and shops are not shown until the whole list
    is in, also when that read fails or waits for the internet: one line then says that they come with it.

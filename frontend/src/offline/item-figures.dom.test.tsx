@@ -37,13 +37,14 @@ import { openItemPicker } from '../app/ui/ItemCombobox';
 import { StaffContext } from '../areas/staff/context';
 import { ProductCard, ProductsPage } from '../areas/staff/retail/catalogue-products';
 import { ItemLines } from '../areas/staff/retail/phone-find';
-import { SLOW_AFTER_MS } from '../areas/staff/retail/phone-items';
+import { ItemOnPhone, SLOW_AFTER_MS } from '../areas/staff/retail/phone-items';
 import { PictureGrid } from '../areas/staff/retail/sale-pictures';
 import { StockPage } from '../areas/staff/retail/stock';
 import { StockByLocationPage } from '../areas/staff/retail/stock-by-location';
-import { PickerOption, ProductPicker } from '../areas/staff/retail/ui';
+import { ProductPicker } from '../areas/staff/retail/ui';
 import { MOST_ITEMS, MOST_READS, followItemFigures, figuresOf, itemsScope, stockScope } from './item-figures';
 import { COPY_TRIES, OfflineProvider, browserServices, useOfflineSupport, type OfflineServices } from './offline-context';
+import { OfflineProductPicker } from './offline-sale';
 import type { OutboxItem } from './outbox';
 import { isSavedCopy, keepReads, restore } from './read-cache';
 import { memoryStore } from './store';
@@ -597,63 +598,109 @@ describe('entries kept on the phone, and the copies it keeps', () => {
     await waitFor(async () => expect(inCopy(await svc.store.catalogue(result.current?.scope ?? ''))?.qty).toBe('10.000'));
   });
 
-  it('says Reading again in Sell for the items of a long delivery that got no small read, and no Out of stock, until the copy is read', async () => {
-    // Issue #1618. The first items are read one by one; the rest wait for the whole copy, which does not come yet.
-    const many = Array.from({ length: MOST_ITEMS + 5 }, (_, n) => id(100 + n));
+  // Issue #1618: a long delivery reads its first items one by one, and the rest wait for the whole copy. Sell shows one way to find an item at a
+  // time, so each is drawn alone: none may lean on another one asking for the copy.
+  const many = Array.from({ length: MOST_ITEMS + 5 }, (_, n) => id(100 + n));
+  const [first, last] = [100, 121];
+  type View = 'search' | 'pictures' | 'offline search';
+  async function sell(view: View, opened = true) {
     many.forEach((i) => { shelf[i] = { qty: 0, sell: 100 }; });
     const svc = oneShop();
     const make = () => svc;
-    function Sell() {
+    const added = vi.fn();
+    function Sell({ open }: { open: boolean }) {
       const offline = useOfflineSupport(me, true, make, client);
       return (
         <StaffContext.Provider value={{ me, branch: shop }}><OfflineProvider value={offline}>
           <p data-testid="copy">{offline?.catalogue?.products[shop]?.length}</p>
-          <ProductPicker id="test-search" branchId={shop} warnStock onAdd={() => undefined} />
-          <PictureGrid branchId={shop} onAdd={() => undefined} />
+          {open && view === 'search' && <ProductPicker id="sale-search" branchId={shop} warnStock onAdd={added} />}
+          {open && view === 'pictures' && <PictureGrid branchId={shop} onAdd={added} />}
+          {open && view === 'offline search' && <OfflineProductPicker branchId={shop} onAdd={added} />}
         </OfflineProvider></StaffContext.Provider>
       );
     }
-    render(<QueryClientProvider client={client}><Sell /></QueryClientProvider>);
+    const tree = (open: boolean) => <QueryClientProvider client={client}><Sell open={open} /></QueryClientProvider>;
+    const { rerender } = render(tree(opened));
     await waitFor(() => expect(screen.getByTestId('copy').textContent).toBe('27'));
-    act(() => void openItemPicker('test-search'));
-    /** What the search says of one item. */
-    const found = async (n: number) => {
+    await settled();
+    /** What the screen says of one item: its row in the search, or its picture. */
+    const item = async (n: number): Promise<HTMLElement> => {
+      if (view === 'pictures') return screen.getByRole('button', { name: new RegExp(`^Test item ${n},`) });
+      if (!screen.queryByRole('combobox')) act(() => void openItemPicker('sale-search'));
       fireEvent.change(screen.getByRole('combobox'), { target: { value: code(id(n)) } });
       await waitFor(() => expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([expect.stringContaining(`Test item ${n} `)]));
-      return screen.getByRole('option').textContent;
+      return screen.getByRole('option');
     };
-    expect(await found(124)).toContain('Out');
-    const card = (n: number) => screen.getByRole('button', { name: new RegExp(`^Test item ${n},`), hidden: true });
-    expect(card(104).textContent).toContain('Out of stock');
+    const says = async (n: number) => (await item(n)).textContent;
+    return { item, says, added, open: () => rerender(tree(true)) };
+  }
+  /** The delivery, as the outbox sends one: no screen asks for anything after it. The whole copy does not come until the test lets it. */
+  async function deliver() {
     hold = true;
     write = async () => { many.forEach((i) => { shelf[i] = { qty: 7, sell: 100 }; }); return json({ id: id(700), lines: many.map((i) => ({ product_id: i })) }); };
     await act(async () => { await retail.createPurchase({ lines: [] } as never, 'key-long-delivery'); });
-    void client.invalidateQueries({ queryKey: ['retail'] });
-    await waitFor(async () => expect(await found(100)).toContain('7 pieces'));
-    expect(await found(100)).not.toContain('Reading again');
-    expect(await found(124)).toContain('Reading again');
-    expect(await found(124)).not.toContain('Out');
+  }
+
+  it.each([
+    { view: 'search' as View, when: 'open before the delivery', opened: true },
+    { view: 'search' as View, when: 'opened after it', opened: false },
+    { view: 'pictures' as View, when: 'open before the delivery', opened: true },
+    { view: 'pictures' as View, when: 'opened after it', opened: false },
+  ])('the $view of Sell, $when, says Reading again for an item left out, never Out, and has the copy read', async ({ view, opened }) => {
+    const { item, says, added, open } = await sell(view, opened);
+    if (opened) expect(await says(last)).toContain('Out');
+    await deliver();
+    await settled();
+    open();
+    await waitFor(async () => expect(await says(last)).toContain('Reading again'));
+    expect(await says(last)).not.toContain('Out');
+    expect(await says(first)).not.toContain('Reading again');
+    // Put on the sale now, its line says nothing by the old number, now or later.
+    fireEvent.click(await item(last));
+    expect(added.mock.calls[0]?.[0]).toMatchObject({ id: id(last), qty: undefined });
+    await waitFor(() => expect(whole.some((w) => w.path === '/products')).toBe(true));
     hold = false;
     await act(async () => { whole.forEach((w) => w.let()); });
-    await waitFor(async () => expect(await found(124)).toContain('7 pieces'));
-    expect(document.body.textContent).not.toContain('Reading again');
+    await waitFor(async () => expect(await says(last)).not.toContain('Reading again'));
+    expect(await says(last)).not.toContain('Out');
+    if (view === 'search') expect(await says(last)).toContain('7 pieces');
+    // Once it is read, nothing goes on asking for it.
+    const before = asked.length;
+    await settled();
+    expect(asked).toHaveLength(before);
   }, 20_000);
 
-  it('says it on a picture that would say Out of stock, and in the list under the box of a wide screen', async () => {
+  it('the search of Sell with no internet says it too, by the number the copy still has', async () => {
+    const { item, says, added } = await sell('offline search');
+    expect(await says(last)).toContain('Out of stock');
+    await deliver();
+    await waitFor(async () => expect(await says(last)).toContain('0 pieces. Reading again'));
+    expect(await says(last)).not.toContain('Out of stock');
+    expect(await says(first)).toContain('7 pieces');
+    fireEvent.click(await item(last));
+    expect(added).toHaveBeenLastCalledWith(expect.objectContaining({ id: id(last), qty: undefined }));
+  }, 20_000);
+
+  it('says it in the list under the search of a wide screen, and on the page of an item shown from the phone', async () => {
+    vi.stubGlobal('matchMedia', (media: string) => ({ matches: false, media, addEventListener: () => undefined, removeEventListener: () => undefined }));
     shelf[bulb] = { qty: 0, sell: 500 };
-    await client.fetchQuery({ queryKey: ['retail', 'products', 'all-active', shop], queryFn: () => retail.listAllProducts({ branchId: shop }) });
-    render(<QueryClientProvider client={client}><StaffContext.Provider value={{ me, branch: shop }}><PictureGrid branchId={shop} onAdd={() => undefined} /></StaffContext.Provider></QueryClientProvider>);
-    const card = () => screen.getByRole('button', { name: /^Test item 2,/ });
-    expect(card().textContent).toContain('Out of stock');
+    const product = { id: bulb, ...line(bulb) };
+    render(
+      <QueryClientProvider client={client}><StaffContext.Provider value={{ me, branch: shop }}>
+        <ProductPicker id="test-search" branchId={shop} warnStock onAdd={() => undefined} />
+        <ItemOnPhone branchId={shop} onChanging={() => undefined} saved={{ product, added: false, noServerId: false, sent: false, shops: [{ id: shop, name: 'Test Shop', qty: '0.000' }], at: Date.now() }} />
+      </StaffContext.Provider></QueryClientProvider>,
+    );
+    const page = () => screen.getByTestId('item-on-phone').textContent;
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: code(bulb) } });
+    const row = async () => (await screen.findByRole('option')).textContent;
+    expect(await row()).toContain('Out of stock');
+    expect(page()).not.toContain('Reading again');
     smallFails = true;
-    hold = true;
-    await act(() => buy(bulb, 5));
-    await waitFor(() => expect(card().textContent).toContain('Reading again'));
-    expect(card().textContent).not.toContain('Out of stock');
-    cleanup();
-    render(<QueryClientProvider client={client}><PickerOption product={{ id: bulb, ...line(bulb), qty: '0.000' }} term="" again showPrice={false} showStock warnStock verb="Add" /></QueryClientProvider>);
-    expect(document.body.textContent).toContain('Reading again');
-    expect(document.body.textContent).not.toContain('Out of stock');
+    await act(() => buy(bulb, 5, false));
+    await waitFor(async () => expect(await row()).toContain('Reading again'));
+    expect(await row()).not.toContain('Out of stock');
+    expect(page()).toContain('Reading again');
   });
 
   it('nor lets a copy that left before the save take it back', async () => {
