@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useBackCloses } from '../../../app/back';
+import { openScreen } from '../../../app/screen-files';
 
 // The phone camera as a barcode reader (ADR-070, issue #345). Loaded only when Scan is tapped, so it never weighs on
 // the first load. The browser's own BarcodeDetector reads the frames where it exists (Chrome and Edge on Android);
@@ -57,7 +58,7 @@ async function makeReader(): Promise<(frame: HTMLCanvasElement) => Promise<strin
       return async (frame) => (await detector.detect(frame))[0]?.rawValue ?? null;
     }
   }
-  const module = await import('@ericblade/quagga2');
+  const module = await openScreen(() => import('@ericblade/quagga2'), false);
   const Quagga = (module as unknown as { default?: typeof module.default }).default ?? (module as unknown as typeof module.default);
   return (frame) =>
     new Promise((resolve) => {

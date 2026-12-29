@@ -74,12 +74,15 @@ function phone() {
     off: false,
     /** Every path asked for, in order. */
     asked: [] as string[],
+    /** For each of them, whether the browser's own cache was passed by. */
+    past: [] as boolean[],
     /** What the server does with a path instead of answering it as it should. */
     fault: (_path: string, _signal?: AbortSignal): Response | Promise<Response> | undefined => undefined,
   };
-  const fetch = async (r: string | { url: string }, asked?: { signal?: AbortSignal }) => {
+  const fetch = async (r: string | { url: string }, asked?: { signal?: AbortSignal; cache?: string }) => {
     const path = pathOf(r);
     server.asked.push(path);
+    server.past.push(asked?.cache === 'reload');
     if (server.off) return reply('<title>Error 1033</title>', 'text/html', 530);
     const fault = server.fault(path, asked?.signal);
     // As a browser does: a question that was given up ends.
@@ -135,10 +138,10 @@ function phone() {
       Object.assign(registration, { active: worker, waiting: null });
       await save();
     };
-    const get = async (url: string, mode = 'navigate') => {
+    const get = async (url: string, mode = 'navigate', headers = {}) => {
       let answer: Promise<Response> | undefined;
       const waitUntil = () => undefined;
-      on.get('fetch')?.({ request: { method: 'GET', mode, url }, respondWith: (r: Promise<Response>) => (answer = r), stopImmediatePropagation: () => undefined, waitUntil });
+      on.get('fetch')?.({ request: { method: 'GET', mode, url, headers: new Headers(headers) }, respondWith: (r: Promise<Response>) => (answer = r), stopImmediatePropagation: () => undefined, waitUntil });
       return (await (await answer)?.text()) ?? '';
     };
     return Object.assign(get, { save, rest, during, takeOver });
@@ -447,6 +450,46 @@ describe('an update that cannot be whole leaves the build on the phone in charge
     server.fault = () => undefined;
     expect(await open(`http://shop${path}`, 'cors')).toBe(`sell ${FIRST}`);
     await expect.poll(() => files(FIRST)).toContain(path);
+  });
+
+  // Issue #1670: the page hears of a file only once, and WebKit may remember for as long as the page lives that it did not come.
+  it.each([
+    ['is lost', () => Promise.reject(new TypeError('Load failed'))],
+    ['comes broken', () => reply('sell', 'text/javascript')],
+    ['is a page of the proxy', () => reply('<title>502</title>', 'text/html', 502)],
+  ])('a file the worker does not have, whose request %s twice: the page gets it all the same, past the browser\'s cache, and it is kept', async (_, trouble) => {
+    const { deploy, server, kept, files } = phone();
+    const open = await deploy(FIRST);
+    const path = `/assets/sell-${FIRST}.js`;
+    kept.get(`bms-assets-${FIRST}`)?.delete(path);
+    let left = 2;
+    server.fault = (asked) => (asked === path && left-- > 0 ? trouble() : undefined);
+    server.past = [];
+    expect(await open(`http://shop${path}`, 'cors')).toBe(`sell ${FIRST}`);
+    expect(server.past).toEqual([false, true, true]);
+    await expect.poll(() => files(FIRST)).toContain(path);
+  });
+
+  it('a file that is gone is asked for once', async () => {
+    const { deploy, server } = phone();
+    const open = await deploy(FIRST);
+    server.asked = [];
+    expect(await open('http://shop/assets/gone.js', 'cors')).toBe('404');
+    expect(server.asked).toEqual(['/assets/gone.js']);
+  });
+
+  it('a page whose screen did not open gets the server\'s copy, which takes the place of the one kept; the kept one stands in when none comes', async () => {
+    const { deploy, server, kept } = phone();
+    const open = await deploy(FIRST);
+    const path = `/assets/sell-${FIRST}.js`;
+    const own = kept.get(`bms-assets-${FIRST}`)!;
+    own.set(path, { text: 'spoilt', type: 'text/javascript' });
+    const fresh = () => open(`http://shop${path}`, 'cors', { 'Bms-Fresh': '1' });
+    server.fault = () => Promise.reject(new TypeError('Load failed'));
+    expect(await fresh()).toBe('spoilt');
+    server.fault = () => undefined;
+    expect(await fresh()).toBe(`sell ${FIRST}`);
+    await expect.poll(() => own.get(path)?.text).toBe(`sell ${FIRST}`);
   });
 
   it('the old server answers for the page a few times during the release: the update asks again and is whole', async () => {

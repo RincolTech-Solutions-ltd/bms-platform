@@ -1,0 +1,447 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { Component, type ReactNode } from 'react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
+// Issue #1670: a screen file that does not arrive is asked for again, past every cache, before anybody hears of it; "a new version" is said only
+// when there is one; and the page never loads itself round and round. The browser, the server and every name are invented.
+
+const OWN = '00000000000000a1';
+const NEXT = '00000000000000b2';
+const FILE = '/assets/home-1.js';
+const REAL_LOCATION = Object.getOwnPropertyDescriptor(window, 'location')!;
+const reload = vi.fn();
+/** How the server answers for each path; a throw is a request that was lost. */
+let server: Record<string, () => Response>;
+let asked: [string, RequestInit | undefined][];
+
+beforeEach(() => {
+  vi.resetModules();
+  vi.useFakeTimers();
+  reload.mockReset();
+  sessionStorage.clear();
+  vi.spyOn(Math, 'random').mockReturnValue(0);
+  document.head.innerHTML = `<meta name="bms-build" content="${OWN}">`;
+  Object.defineProperty(window, 'location', { configurable: true, value: { ...window.location, reload } });
+  asked = [];
+  server = { '/app-build.json': () => Response.json({ build: OWN }) };
+  vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+    asked.push([path, init]);
+    return (server[path] ?? (() => new Response('', { status: 404 })))();
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+  Object.defineProperty(window, 'location', REAL_LOCATION);
+  Reflect.deleteProperty(window.navigator, 'onLine');
+});
+
+const lost = () => {
+  throw new TypeError('Load failed');
+};
+const whole = () => new Response('export {}', { headers: { 'Content-Type': 'text/javascript' } });
+/** An import that fails until `works` says so, as the build writes it: the name of its file is in it. */
+const importing = (works: () => boolean, words = 'Importing a module script failed.') => {
+  const load = vi.fn(async () => {
+    if (!works()) throw new TypeError(words);
+    return { Route: 'the screen' };
+  });
+  load.toString = () => '()=>pre(()=>import("./home-1.js"),deps([0,1]))';
+  return load;
+};
+const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+const files = () => asked.filter(([path]) => path.startsWith('/assets/'));
+
+/** Opens the screen; what comes of it. */
+async function open(load: () => Promise<unknown>) {
+  const { openScreen } = await import('./screen-files');
+  const end: { screen?: unknown; error?: unknown } = {};
+  void openScreen(load).then((value) => (end.screen = value), (error: unknown) => (end.error = error));
+  await pass(10_000);
+  return end;
+}
+async function show(error: unknown) {
+  const { RouteError } = await import('./stale-app');
+  render(<RouteError {...({ error } as unknown as Parameters<typeof RouteError>[0])} />);
+  await pass(0);
+}
+
+it.each([1, 2])('lost %i times: fetched again past the browser\'s cache, and the screen opens with nothing said and no page load', async (times) => {
+  let left = times - 1;
+  let here = false;
+  server[FILE] = () => {
+    if (left-- > 0) return lost();
+    here = true;
+    return whole();
+  };
+  expect(await open(importing(() => here))).toEqual({ screen: { Route: 'the screen' } });
+  expect(files()).toHaveLength(times);
+  for (const [, init] of files()) expect(init).toEqual({ cache: 'reload', headers: { 'Bms-Fresh': '1' } });
+  expect(reload).not.toHaveBeenCalled();
+});
+
+it('always lost on the newest build: the true words, no page load, and Try again opens the screen where the person is', async () => {
+  let here = false;
+  server[FILE] = () => (here ? whole() : lost());
+  const { error } = await open(importing(() => here));
+  expect(error).toMatchObject({ update: false, file: { path: FILE, status: 0 } });
+  await show(error);
+  expect(screen.getByRole('alert').textContent).toBe('This page did not load. Check your internet, then try again.Try again');
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  await pass(10_000);
+  // Still lost: the same words, the button free again, never the cover of an update.
+  expect(screen.getByRole('button', { name: 'Try again' }).getAttribute('aria-busy')).toBeNull();
+  expect(screen.queryByText('Updating the app')).toBeNull();
+  here = true;
+  const before = files().length;
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  await pass(1_000);
+  expect(files().length).toBe(before + 1);
+  expect(reload).not.toHaveBeenCalled();
+});
+
+it('here, and the browser goes by what it remembers: one page load by itself for each build, then only on a tap', async () => {
+  server[FILE] = whole;
+  await open(importing(() => false));
+  expect(files()).toHaveLength(1);
+  expect(reload).toHaveBeenCalledTimes(1);
+  await pass(60_000);
+  // The page that comes back meets it again, more than a minute later.
+  vi.resetModules();
+  const { error } = await open(importing(() => false));
+  expect(reload).toHaveBeenCalledTimes(1);
+  await show(error);
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  await pass(1_000);
+  expect(reload).toHaveBeenCalledTimes(2);
+  expect(sessionStorage.getItem('bms.updateCover')).toBeNull();
+});
+
+it('here, remembered, with something unsaved: no page load by itself', async () => {
+  const { setUnsavedWork } = await import('./unsaved-work');
+  setUnsavedWork('cart', true);
+  server[FILE] = whole;
+  expect((await open(importing(() => false))).error).toMatchObject({ update: false });
+  expect(reload).not.toHaveBeenCalled();
+  setUnsavedWork('cart', false);
+});
+
+it.each([
+  ['broken', "Unexpected token '}'", SyntaxError],
+  ['the page in place of the script', "'text/html' is not a valid JavaScript MIME type.", TypeError],
+])('a bad copy kept by the browser (%s) is replaced before anything else', async (_, words, Kind) => {
+  let healed = false;
+  server[FILE] = () => {
+    healed = true;
+    return whole();
+  };
+  const load = importing(() => healed);
+  load.mockImplementationOnce(() => Promise.reject(new Kind(words)));
+  expect((await open(load)).screen).toBeTruthy();
+});
+
+it('another build on the server, or a file gone while the server does not say: a new version; gone from the very build it serves: not', async () => {
+  server[FILE] = lost;
+  server['/app-build.json'] = () => Response.json({ build: NEXT });
+  expect((await open(importing(() => false))).error).toMatchObject({ update: true });
+  Reflect.deleteProperty(server, FILE);
+  server['/app-build.json'] = lost;
+  expect((await open(importing(() => false))).error).toMatchObject({ update: true, file: { path: FILE, status: 404 } });
+  server['/app-build.json'] = () => Response.json({ build: OWN });
+  expect((await open(importing(() => false))).error).toMatchObject({ update: false, file: { path: FILE, status: 404 } });
+});
+
+it('no internet: nothing is asked for, the offline words stand, and the screen opens by itself when it is back', async () => {
+  Object.defineProperty(window.navigator, 'onLine', { configurable: true, value: false });
+  let here = false;
+  const load = importing(() => here);
+  const { error } = await open(load);
+  expect(asked).toEqual([]);
+  await show(error);
+  expect(screen.getByText('No internet, and this screen is not saved on this phone yet. It opens when the internet is back.')).toBeTruthy();
+  Object.defineProperty(window.navigator, 'onLine', { configurable: true, value: true });
+  server['/healthz'] = () => new Response('{}');
+  server[FILE] = () => {
+    here = true;
+    return whole();
+  };
+  window.dispatchEvent(new Event('online'));
+  await pass(1_000);
+  expect(load).toHaveBeenCalledTimes(2);
+  expect(reload).not.toHaveBeenCalled();
+});
+
+it('a stylesheet that did not come is put into the page again before the screen opens: Vite does that only once', async () => {
+  const css = '/assets/home-1.css';
+  server[FILE] = whole;
+  server[css] = () => new Response('a{}', { headers: { 'Content-Type': 'text/css' } });
+  let first = true;
+  const load = importing(() => true);
+  load.mockImplementation(async () => {
+    if (!first) return { Route: 'the screen' };
+    first = false;
+    const link = Object.assign(document.createElement('link'), { rel: 'stylesheet' });
+    link.setAttribute('href', css);
+    document.head.append(link);
+    link.dispatchEvent(new Event('error'));
+    throw new Error(`Unable to preload CSS for ${css}`);
+  });
+  const { openScreen } = await import('./screen-files');
+  let opened = false;
+  void openScreen(load).then(() => (opened = true));
+  await pass(400);
+  const links = document.querySelectorAll('link');
+  expect(links).toHaveLength(1);
+  expect(opened).toBe(false);
+  links[0]!.dispatchEvent(new Event('load'));
+  await pass(10);
+  expect(opened).toBe(true);
+});
+
+/** Puts the link of a file fetched ahead into the page, as Vite does inside the import, and says whether it comes. */
+const ahead = (path: string, comes: boolean) => {
+  const link = Object.assign(document.createElement('link'), { rel: 'modulepreload' });
+  link.setAttribute('href', path);
+  document.head.append(link);
+  if (!comes) link.dispatchEvent(new Event('error'));
+};
+/** A screen whose import names `own`, fetches `needs` ahead and opens when `works` says so. */
+const screenOf = (own: string, needs: string[], works: () => boolean) => {
+  let first = true;
+  const load = vi.fn(() => {
+    if (first) needs.forEach((path) => ahead(path, false));
+    first = false;
+    return works() ? Promise.resolve({ Route: own }) : Promise.reject(new TypeError('Importing a module script failed.'));
+  });
+  load.toString = () => `()=>pre(()=>import(".${own.replace('/assets', '')}"),deps([0]))`;
+  return load;
+};
+
+it("another screen's lost file is not asked for, and keeps this one from nothing", async () => {
+  const other = '/assets/other-dep.js';
+  server['/assets/other-1.js'] = lost;
+  server[other] = lost;
+  await open(screenOf('/assets/other-1.js', [other], () => false));
+  asked = [];
+  let here = false;
+  server[FILE] = () => {
+    here = true;
+    return whole();
+  };
+  expect((await open(screenOf(FILE, [], () => here))).screen).toEqual({ Route: FILE });
+  expect(files().map(([path]) => path)).toEqual([FILE]);
+});
+
+it('a file named for another screen first is fetched again when this one asks for it too', async () => {
+  const shared = '/assets/shared-1.js';
+  server['/assets/other-1.js'] = lost;
+  server[shared] = lost;
+  await open(screenOf('/assets/other-1.js', [shared], () => false));
+  let here = false;
+  server[FILE] = () => new Response('import{a as b}from"./shared-1.js";export{b as Route}', { headers: { 'Content-Type': 'text/javascript' } });
+  server[shared] = () => {
+    here = true;
+    return whole();
+  };
+  expect((await open(screenOf(FILE, [], () => here))).screen).toEqual({ Route: FILE });
+});
+
+it('its own script is here: the import is asked, whatever else did not come', async () => {
+  const extra = '/assets/extra-1.js';
+  let here = false;
+  server[FILE] = () => {
+    here = true;
+    return whole();
+  };
+  server[extra] = lost;
+  expect((await open(screenOf(FILE, [extra], () => here))).screen).toEqual({ Route: FILE });
+  expect(files().filter(([path]) => path === extra)).toHaveLength(1);
+});
+
+const SIXTY = Array.from({ length: 60 }, (_, i) => `/assets/part-${i}.js`);
+const never = () => new Promise<Response>(() => {}) as unknown as Response;
+const busy = () => screen.getByRole('button', { name: 'Try again' }).getAttribute('aria-busy');
+const OFFLINE_WORDS = 'No internet, and this screen is not saved on this phone yet. It opens when the internet is back.';
+
+it.each([
+  ['the server does not answer either', never, 18_500, OFFLINE_WORDS],
+  ['the server answers all the same', () => new Response('{}'), 66_000, 'This page did not load. Check your internet, then try again.'],
+])('Try again with sixty files that never answer ends (%s)', async (_, healthz, ms, words) => {
+  server[FILE] = lost;
+  const { error } = await open(screenOf(FILE, SIXTY, () => false));
+  await show(error);
+  for (const path of [FILE, ...SIXTY]) server[path] = never;
+  server['/healthz'] = healthz;
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  await pass(10_000);
+  expect(busy()).toBe('true');
+  await pass(ms - 10_000);
+  expect(busy()).toBeNull();
+  expect(screen.getByText(words)).toBeTruthy();
+});
+
+it('the internet goes while Try again is at work: nothing more is asked for, and the offline words stand', async () => {
+  server[FILE] = lost;
+  const { error } = await open(screenOf(FILE, SIXTY, () => false));
+  await show(error);
+  for (const path of [FILE, ...SIXTY]) server[path] = never;
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  await pass(100);
+  const before = files().length;
+  Object.defineProperty(window.navigator, 'onLine', { configurable: true, value: false });
+  await pass(3_000);
+  expect(busy()).toBeNull();
+  expect(screen.getByText(OFFLINE_WORDS)).toBeTruthy();
+  expect(files()).toHaveLength(before);
+});
+
+it('the page itself in place of the script did not come, and is no new version', async () => {
+  server[FILE] = () => new Response('<html>', { headers: { 'Content-Type': 'text/html' } });
+  server['/app-build.json'] = lost;
+  expect((await open(importing(() => false))).error).toMatchObject({ update: false, file: { path: FILE, status: 0 } });
+});
+
+it('not there, and there a second later: the screen opens', async () => {
+  let asks = 0;
+  server[FILE] = () => (++asks > 1 ? whole() : new Response('', { status: 404 }));
+  expect((await open(importing(() => asks > 1))).screen).toBeTruthy();
+});
+
+it('a server in trouble is not asked for the rest of the files until the next pause is over', async () => {
+  for (const path of [FILE, ...SIXTY]) server[path] = () => new Response('', { status: 503 });
+  const { openScreen } = await import('./screen-files');
+  void openScreen(screenOf(FILE, SIXTY, () => false)).catch(() => null);
+  await pass(400);
+  expect(files().length).toBeLessThanOrEqual(6);
+});
+
+it('Try again keeps what has come, asks for everything the second time, and what the browser said is in the log', async () => {
+  const part = '/assets/part-1.js';
+  server[FILE] = lost;
+  server[part] = whole;
+  const { error } = await open(screenOf(FILE, [part], () => false));
+  expect((error as Error).cause).toMatchObject({ message: 'Importing a module script failed.' });
+  const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  await show(error);
+  expect(log).toHaveBeenCalledWith('Screen error', error, (error as Error).cause);
+  const parts = () => files().filter(([path]) => path === part).length;
+  expect(parts()).toBe(1);
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  await pass(10_000);
+  expect(parts()).toBe(1);
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  await pass(10_000);
+  expect(parts()).toBe(2);
+});
+
+it('a fault of the screen itself is told at once and is no missing file', async () => {
+  const error = new Error('a fault');
+  expect(await open(() => Promise.reject(error))).toEqual({ error });
+  await show(error);
+  expect(screen.getByText('This screen could not open.')).toBeTruthy();
+  expect(asked).toEqual([]);
+});
+
+/** Two screens that share one file, spoilt in the browser's own cache: named for the frame only, and without an error of its own. */
+function sharing() {
+  const HOME = '/assets/home-2.js';
+  const SHARED = '/assets/shared-1.js';
+  const importsShared = () => new Response('import{a}from"./shared-1.js";export{a as Route}', { headers: { 'Content-Type': 'text/javascript' } });
+  let healed = false;
+  server[FILE] = importsShared;
+  server[HOME] = importsShared;
+  server[SHARED] = () => {
+    healed = true;
+    return whole();
+  };
+  // Both browsers remember for as long as the page lives that the import failed.
+  const frame = importing(() => false);
+  frame.mockImplementationOnce(() => {
+    const link = Object.assign(document.createElement('link'), { rel: 'modulepreload' });
+    link.setAttribute('href', SHARED);
+    document.head.append(link);
+    return Promise.reject(new SyntaxError('Unexpected end of script'));
+  });
+  const home = importing(() => false);
+  home.toString = () => '()=>pre(()=>import("./home-2.js"),deps([0,2]))';
+  return { frame, home, SHARED, healed: () => healed, times: () => files().filter(([path]) => path === SHARED).length };
+}
+
+it('two screens share one spoilt file: it is fetched anew once, before the page loads by itself for either', async () => {
+  const { frame, home, SHARED, healed, times } = sharing();
+  // The shared file comes slowly, and the first screen has nothing else to wait for.
+  const answers = globalThis.fetch;
+  vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+    if (path === SHARED) await new Promise((done) => setTimeout(done, 2_000));
+    return answers(path, init);
+  });
+  reload.mockImplementation(() => expect(healed()).toBe(true));
+  const { openScreen } = await import('./screen-files');
+  void openScreen(frame).catch(() => null);
+  void openScreen(home).catch(() => null);
+  await pass(1_500);
+  expect(reload).not.toHaveBeenCalled();
+  await pass(8_000);
+  expect(reload).toHaveBeenCalledTimes(1);
+  expect(times()).toBe(1);
+});
+
+it('the page does not load by itself while another screen still asks for a file, and does once that one has given up', async () => {
+  const OTHER = '/assets/other-1.js';
+  server[FILE] = whole;
+  server[OTHER] = lost;
+  const other = importing(() => false);
+  other.toString = () => '()=>pre(()=>import("./other-1.js"),deps([3]))';
+  const { openScreen } = await import('./screen-files');
+  void openScreen(other).catch(() => null);
+  void openScreen(importing(() => false)).catch(() => null);
+  await pass(4_000);
+  expect(reload).not.toHaveBeenCalled();
+  await pass(1_000);
+  expect(reload).toHaveBeenCalledTimes(1);
+});
+
+it('the page has already loaded by itself once: one tap on Try again fetches the shared spoilt file and loads the page', async () => {
+  const { home, healed, times } = sharing();
+  sessionStorage.setItem('bms.filePageLoad', OWN);
+  const answers = globalThis.fetch;
+  // The bad copy is still there when the person taps: the file did not come before.
+  let lineBack = false;
+  vi.stubGlobal('fetch', (path: string, init?: RequestInit) => (path.endsWith('shared-1.js') && !lineBack ? Promise.reject(new TypeError('Load failed')) : answers(path, init)));
+  const { error } = await open(home);
+  expect(error).toMatchObject({ update: false, file: { path: '/assets/shared-1.js', status: 0 } });
+  expect(reload).not.toHaveBeenCalled();
+  await show(error);
+  lineBack = true;
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  await pass(1_000);
+  expect(healed()).toBe(true);
+  expect(times()).toBe(1);
+  expect(reload).toHaveBeenCalledTimes(1);
+});
+
+it('another version is there: the page loads it by itself, also when React draws the screen after an error twice', async () => {
+  server['/app-build.json'] = () => Response.json({ build: NEXT });
+  const { error } = await open(importing(() => false));
+  const { RouteError } = await import('./stale-app');
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  // As the router shows it: the screen throws while it is drawn, and the boundary around it draws RouteError.
+  class Boundary extends Component<{ children: ReactNode }> {
+    state = { failed: false };
+    static getDerivedStateFromError = () => ({ failed: true });
+    render() {
+      return this.state.failed ? <RouteError {...({ error } as unknown as Parameters<typeof RouteError>[0])} /> : this.props.children;
+    }
+  }
+  const Screen = () => {
+    throw error;
+  };
+  render(<Boundary><Screen /></Boundary>);
+  expect(screen.queryByRole('button', { name: 'Load the page again' })).toBeNull();
+  await pass(10_000);
+  expect(reload).toHaveBeenCalledTimes(1);
+});
