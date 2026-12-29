@@ -6,7 +6,7 @@ import { loadRetailMock, retailMockEnabled, setBusinessZone } from '../../api/re
 import { backFromSignIn, movedTo, type ReturnTo } from '../../auth/return-to';
 import { forgetEveryAddName, setKeptAddPolicy } from '../../app/ui/EmptyChoice';
 import { endPendingLogout, getAccessToken, logoutPending, markLogoutPending, refreshFailedOffline, refreshSession, sentToSignIn, showsFor, setAccessToken, signedInUser, signedOutOnPurpose, subjectOf, subscribe } from '../../auth/session';
-import { PING_EVERY_MS } from '../../offline/connectivity';
+import { onLineMoved, PING_EVERY_MS, REQUEST_DEADLINE_MS } from '../../offline/connectivity';
 import { OfflineProvider, forgetReads, lastProfile, useOfflineSupport, waitingNow } from '../../offline/offline-context';
 import { dropKeptFor, useKeptSweep } from './lending/kept-form';
 import { SignOutWarning } from '../../offline/sign-out-warning';
@@ -93,12 +93,20 @@ export const PATIENT_LOADING_LABEL = 'No internet. Opening what is saved on this
 export const PATIENT_SIGNING_OUT_LABEL = 'Finishing your last sign-out.';
 
 /**
- * The loading screen's own label, turned patient but finite once `blocked` has held for PATIENT_LOADING_MS straight
- * (issue #1032): never an unbroken spinner, whatever is still blocking the screen, not only the session restore's own
- * first step. Back to plain "Loading" the moment `blocked` clears, so a later, different block starts patient again
- * from zero. `patient` is the same turn as a plain boolean, for a caller that goes on with what is saved once it is
+ * The loading screen's own label, turned patient but finite, at the latest once `blocked` has held for PATIENT_LOADING_MS
+ * straight (issue #1032): never an unbroken spinner, whatever is still blocking the screen, not only the session restore's own
+ * first step. Back to plain "Loading" the moment `blocked` clears, so a later, different block waits anew.
+ * `patient` is the same turn as a plain boolean, for a caller that goes on with what is saved once it is
  * true (`usePatientFallbackProfile` below) rather than only relabelling the loader. Shared with the offline-start
  * layout fixture, so the same code is what the Playwright test runs.
+ *
+ * The person counts from opening the app, not from this loader's first moment (issue #1587). So the wait also ends after a silence of a request's
+ * whole deadline (REQUEST_DEADLINE_MS, 6 seconds), once the app has been open for PATIENT_LOADING_MS. In practice: 8 seconds from opening the app, and
+ * 6 seconds of silence at any later time, a later visit to the staff area and the moments after a sign-in included. Every read that goes out, first or
+ * again, and the headers of every answer end the silence (`onLineMoved`), so a slow line that answers keeps its PATIENT_LOADING_MS from here. Two
+ * exceptions, both accepted: a body that needs more than those 6 seconds after its headers counts as silence, since nobody hears of it; and a first
+ * try with no answer ends the silence at 6 seconds, about 1 second before the second goes out (React Query's own pause), so what is saved shows for
+ * that second and the live profile takes over at the same moment as without this rule.
  */
 export function usePatientLabel(blocked: boolean): { label: string; patient: boolean } {
   const [patient, setPatient] = useState(false);
@@ -109,6 +117,20 @@ export function usePatientLabel(blocked: boolean): { label: string; patient: boo
     }
     const timer = window.setTimeout(() => setPatient(true), PATIENT_LOADING_MS);
     return () => window.clearTimeout(timer);
+  }, [blocked]);
+  useEffect(() => {
+    if (!blocked) return;
+    let timer: number | undefined;
+    const silence = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => setPatient(true), Math.max(REQUEST_DEADLINE_MS, PATIENT_LOADING_MS - performance.now()));
+    };
+    silence();
+    const stop = onLineMoved(silence);
+    return () => {
+      stop();
+      window.clearTimeout(timer);
+    };
   }, [blocked]);
   return { label: patient ? PATIENT_LOADING_LABEL : 'Loading', patient };
 }

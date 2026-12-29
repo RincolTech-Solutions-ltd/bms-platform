@@ -98,6 +98,18 @@ Three ways were weighed:
    non-fallback profile arriving. `useMainEntry` itself (the installed app's or the main address's own routing) is
    left to the live profile, since it is never what this fallback needs to go on with; it still runs its redirect
    once that profile does arrive, a little later than the screen it no longer holds back.
+   **Amended by issue #1587 (29 Dec 2026):** the 8 seconds used to start when the loader first showed, so the time the
+   app took to start came on top: 1.7 seconds on a busy test machine, which left 0.2 of the promised 10. The person
+   counts from opening the app, so the wait now also ends after 6 seconds of silence (a request's whole deadline), once the
+   app has been open for 8 seconds. Said plainly: 8 seconds from opening the app, and after those first seconds "6
+   seconds of silence", also on a later visit to the staff area and after a sign-in. The 8 seconds behind the loader stay
+   as the most it ever takes. Silence means that no read went out, first or again, and no headers of an answer came
+   (`onLineMoved`, `frontend/src/offline/connectivity.ts`, told by the API client and the session refresh), so a slow
+   line that answers is not taken for none. Two exceptions, both accepted. A body that needs more than 6 seconds after
+   its headers counts as silence, since nobody hears of it, and what is saved then opens up to 2 seconds sooner than
+   before. And a first try with no answer at all ends the silence at 6 seconds, while the second goes out about 1 second
+   later (React Query's own pause): when that one is answered at once, the saved screen opens at 6 seconds and the live
+   profile takes over at 7, the same moment as before. In both the live profile takes its place when it is here. A start that itself takes longer than 2 seconds adds its time beyond those two.
 7. **Only a start-up or a reconnect is ever given up on at its own deadline.** `refreshSession(startup)`
    (`frontend/src/auth/session.ts`) only races `REQUEST_DEADLINE_MS` against its shared rotation, and only sets
    `refreshFailedOffline()` true from that timer, when the caller passes `startup: true`: `useSessionRestore`, the
