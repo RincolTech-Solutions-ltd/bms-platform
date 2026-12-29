@@ -381,8 +381,9 @@ commit time as well.
     - **A server that only gives errors is not asked for every file (added by #1705).** Each file that came back as an error was asked for twice, and the
       saving went through the whole list: some 740 requests from one phone, to a server already in trouble. Now 20 failed requests in a row, a refusal or a line that fails at once, stop
       the list. One good answer sets the count back.
-      - **A short outage does not end the saving.** It waits and asks for one file about every 3 seconds, ten times at most. When one comes it goes on with
-        the rest, also with the files that were refused meanwhile. After about 30 seconds with none it ends. Ending at once was tried in review: a server away for 3 to 10 seconds
+      - **A short outage does not end the saving.** It waits and asks for one file about every 3 seconds, ten times at most. When it answers, also that a file is gone, it goes on with
+        the rest, also with the files that were refused meanwhile. After about 30 seconds with no answer it ends, and it waits so five times at most in one saving
+        (#1722): a server that answers one question and refuses the next twenty would else be asked for minutes on end. Ending at once was tried in review: a server away for 3 to 10 seconds
         then left the too-old screen on its button, since the second start found the server still away. In all a server that stays away gets some 40 requests for files, not 740.
       - **What is saved is kept,** so the next start asks for the rest. A server back only after those 30 seconds may leave the too-old screen on its button.
       - **A 404 or a 410 does not count.** It says that one file is gone, not that the server is in trouble, and pictures gone for good must not keep a phone from the others. So nothing ends

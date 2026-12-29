@@ -50,6 +50,8 @@ const BMS_REFUSALS = 20;
 /** Then one file is asked for after each of these pauses, so many times: 30 seconds in all, for a server that is only being restarted. */
 const BMS_AWAY_MS = 3000;
 const BMS_AWAY_ASKS = 10;
+/** So many such waits in one saving: a server that answers one question and refuses the next twenty would else be asked for ever (issue #1722). */
+const BMS_AWAY_WAITS = 5;
 /** These answers say that this one file is not there, and nothing of the server. */
 const BMS_GONE = [404, 410];
 /** A pack is taken when it costs at most this many times the data of the files the phone misses from it. */
@@ -313,18 +315,18 @@ async function bmsSaveInto(cache, files, packs, room, most = BMS_SAVE_PARALLEL) 
   let away = false;
   let cameBack = false;
   let looking = null;
-  /** One question at a time for all, until a file came; `away` when none did. */
+  let waits = 0;
+  /** One question at a time for all, until the server answers one, also that a file is gone; `away` when it does not. */
   const lookForServer = async () => {
-    for (let asks = 0; asks < BMS_AWAY_ASKS && !full; asks++) {
+    for (let asks = 0; asks < BMS_AWAY_ASKS && !full && !dead; asks++) {
       // Not the same on every phone.
       await bmsPause(BMS_AWAY_MS * (0.8 + Math.random() * 0.4));
       const left = missing();
       if (left.length === 0) return;
-      // Another file each time, since one may be gone for good.
       const file = left[asks % left.length];
       try {
         const response = await bmsWhole(file.path, 'reload');
-        if (!response || !(await checked(file, response))) continue;
+        if (response) await checked(file, response);
         refused = 0;
         cameBack = true;
         return;
@@ -337,12 +339,12 @@ async function bmsSaveInto(cache, files, packs, room, most = BMS_SAVE_PARALLEL) 
   };
   const over = async () => {
     if (refused >= BMS_REFUSALS && !full && !dead && !away) {
-      looking = looking || lookForServer().finally(() => (looking = null));
-      await looking;
+      if (!looking && ++waits > BMS_AWAY_WAITS) away = true;
+      else await (looking = looking || lookForServer().finally(() => (looking = null)));
     }
     return full || dead || away;
   };
-  // Once more for the files that were refused while the server was away. Each round but the first follows a file that came, so it ends.
+  // Once more for the files that were refused while the server was away. Each round but the first follows a wait, so there are few.
   do {
     cameBack = false;
     await bmsEach(missing(), most, async (file) => {

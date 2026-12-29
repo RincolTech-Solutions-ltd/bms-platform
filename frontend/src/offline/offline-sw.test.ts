@@ -448,6 +448,38 @@ describe('an update that cannot be whole leaves the build on the phone in charge
     expect(assets().length).toBeLessThanOrEqual(304 + 2 + 20 + 11 + 10);
   });
 
+  it('a server that answers one question and refuses a burst: the saving ends after a few waits (issue #1722)', async () => {
+    const { deploy, install, server, assets } = phone();
+    const open = await deploy(FIRST);
+    server.served = NEXT;
+    assets();
+    let last = 0;
+    server.fault = (path) => {
+      if (!path.startsWith('/assets/')) return undefined;
+      const quiet = Date.now() - last > 1_500 / FASTER;
+      last = Date.now();
+      return path.includes('/offline-pack-') || !quiet ? reply('429 Too Many Requests', 'text/plain', 429) : undefined;
+    };
+    await expect(install(NEXT, big(NEXT, 300))).rejects.toThrow('could not be saved');
+    // The packs, and six times the refusals with those on their way, each but the first after a look.
+    expect(assets().length).toBeLessThan(2 + 6 * (20 + 11) + 5 * 10);
+    expect(await open('http://shop/staff')).toContain(FIRST);
+  });
+
+  it('a server that is back and says that a picture is gone: the others are saved all the same (issue #1722)', async () => {
+    const { deploy, server, kept } = phone();
+    const pictures = Array.from({ length: 40 }, (_, i) => `help/picture-${i}.webp`);
+    const worker = await deploy(NEXT, { ...release(NEXT), optional: pictures });
+    let asked = 0;
+    server.fault = (path) => {
+      if (!path.startsWith('/help/')) return undefined;
+      if (asked++ < 22) return reply('503 Service Unavailable', 'text/plain', 503);
+      return /picture-([0-9]|[12][0-9])\.webp/.test(path) ? reply('404', 'text/plain', 404) : undefined;
+    };
+    await worker.rest();
+    expect([...kept.get(`bms-assets-${NEXT}`)!.keys()].filter((path) => path.startsWith('/help/picture-'))).toHaveLength(10);
+  });
+
   it('errors with good answers between them do not end the saving (issue #1705)', async () => {
     const { deploy, server, files } = phone();
     await deploy(FIRST);
