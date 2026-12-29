@@ -115,7 +115,7 @@ decrypt.
    server's 192 MB, 64 MB of WAL (`wal_level=minimal`, `max_wal_size=32MB`) and one and a half times the live
    database's size (at least 96 MB); `BMS_REHEARSAL_DB_MEMORY_MB` may raise it, never lower it, and nothing is ever put
    on a disk. On staging it sits in `bms.slice` and the rehearsal starts only while the slice has room
-   for it and the API together; on production only while the host has that much and 256 MB more available. Every other
+   for it and the API together and 128 MB for the live stack, file cache counted as free (amended by ADR-250); on production only while the host has that much and 256 MB more available. Every other
    guard of the rehearsal stays as it was: a run of the import screens in review or ready, fabricated only on staging,
    the target checks, the placeholder keys of outside services, the weekend window, the locks and the overlap checks.
    The stored rehearsal names its start as `live-bms-postgres-1-<UTC stamp>` where it named a backup.
