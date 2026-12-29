@@ -303,7 +303,9 @@ function MadeSoFar({ focus }: { focus: string | null }) {
   const title = here ? `${crumbs.at(-1)?.label ?? ''}` : 'Everything so far';
   const shown = s ? (here ? title : `Everything so far, ${shortRange(s.from, s.to)}`) : title;
   return (
-    <section ref={section} className="lp-made" aria-labelledby="lp-made-title" data-tour="lending-perf-drill">
+    // While a period is open or its figures are on their way this part is at least as tall as the screen: a page too short to scroll left
+    // the cards over it (review of #1745), and the height stays when the answer comes, so nothing moves under the finger.
+    <section ref={section} className={`lp-made${here || periods.isLoading || statement.isLoading ? ' lp-made-tall' : ''}`} aria-labelledby="lp-made-title" data-tour="lending-perf-drill">
       <h2 id="lp-made-title">Made so far</h2>
       <Covers of={s?.covers} days={shown} />
       <Segmented label="Show income" options={BASES} value={basis} onChange={setBasis} tour="lending-perf-basis" />

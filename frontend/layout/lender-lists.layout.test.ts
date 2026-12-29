@@ -146,4 +146,26 @@ describe.each([
     expect(made.bottom).toBeGreaterThan(height * 0.4);
     await p.close();
   });
+
+  it('a period just opened stands at the top of the screen while its figures are on their way, and stays there when they come', async () => {
+    const p = await open('performance', width, height);
+    const call = (what: 'hold' | 'answer') => p.evaluate((w) => (window as unknown as Record<string, () => void>)[w]?.(), what);
+    const tops = async () => {
+      await p.waitForTimeout(300);
+      return p.evaluate(() => ({ bar: document.querySelector('.staff-bar')?.getBoundingClientRect().bottom ?? 0, trail: document.querySelector('.rt-trail-line')?.getBoundingClientRect().top ?? -9999, made: document.querySelector('.lp-made')?.getBoundingClientRect().top ?? 9999, y: window.scrollY }));
+    };
+    await call('hold');
+    await p.getByRole('list', { name: 'Each year' }).getByRole('button', { name: /^2026/ }).click();
+    await p.locator('.rt-trail-line').waitFor();
+    const waiting = await tops();
+    expect(await p.getByRole('list', { name: 'Each month' }).count()).toBe(0);
+    expect(waiting.trail, 'the trail under the bar that stays').toBeGreaterThanOrEqual(waiting.bar);
+    expect(waiting.made, 'the cards are above the screen').toBeLessThan(waiting.bar + 40);
+    await call('answer');
+    await p.getByRole('list', { name: 'Each month' }).waitFor();
+    const come = await tops();
+    expect(Math.abs(come.y - waiting.y), 'the page did not move').toBeLessThanOrEqual(1);
+    expect(Math.abs(come.made - waiting.made)).toBeLessThanOrEqual(1);
+    await p.close();
+  });
 });
