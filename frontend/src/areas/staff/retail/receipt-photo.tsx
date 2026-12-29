@@ -18,7 +18,7 @@ export const RECEIPT_OFFLINE = 'No network. The entry saves without the photo. A
 /** The owner's words (review of #846) when the photo did not go after the entry was saved: it is added from the record. */
 export const RECEIPT_LATER = 'Saved. The photo did not go; add it from the record.';
 
-/** The owner's words (second review of #846) when an expense with a photo is kept on the phone: the photo stays behind. */
+/** The owner's words (second review of #846) when any of the four forms keeps its entry on the phone (issue #1605): the photo stays behind. */
 export const RECEIPT_KEPT = 'Saved on this phone. Add the photo from the record once it is sent.';
 
 /** The same, after the expense's own saved words. */
@@ -79,19 +79,16 @@ function useBlobUrl(blob: Blob | null | undefined): string | null {
 
 /**
  * The form's Add receipt photo button: one button, the label of a file input, so a phone offers the camera or a saved picture.
- * Nothing is sent here; the form sends the file once the entry is saved. Offline the button gives way to the words.
+ * Nothing is sent here; the form sends the file once the entry is saved. Offline the button gives way to the words. A photo chosen before the
+ * network went is still the form's (issue #1605): it goes when the entry is saved online after all, and an entry kept on the phone says that it stayed
+ * behind. Its field stays on the page, out of sight, so the app goes on counting it as unsaved work (page-work.ts).
  */
 export function ReceiptPhotoChoice({ id, file, onChange, onRefused }: { id: string; file: File | null; onChange: (file: File | null) => void; /** Told whether the last photo chosen was refused, so a row that holds this stays open (issue #1502). */ onRefused?: (refused: boolean) => void }) {
   const offlineMode = !useOnline();
   const [problem, setProblem] = useState<string | null>(null);
   const preview = useBlobUrl(file);
-  // A photo chosen before the network went is not sent with an entry kept on the phone.
-  useEffect(() => {
-    if (offlineMode && file) onChange(null);
-  }, [offlineMode, file, onChange]);
-  if (offlineMode) {
-    return <p className="hint" role="status" data-testid={`${id}-offline`}>{RECEIPT_OFFLINE}</p>;
-  }
+  const words = offlineMode && <p className="hint" role="status" data-testid={`${id}-offline`}>{RECEIPT_OFFLINE}</p>;
+  if (offlineMode && !file) return words;
   const pick = (e: ChangeEvent<HTMLInputElement>) => {
     const chosen = e.target.files?.[0];
     e.target.value = '';
@@ -102,7 +99,9 @@ export function ReceiptPhotoChoice({ id, file, onChange, onRefused }: { id: stri
     onChange(why === null ? chosen : null);
   };
   return (
-    <div className="photo-choice receipt-photo-choice" role="group" aria-label="Receipt photo" data-testid={id}>
+    <>
+    {words}
+    <div className="photo-choice receipt-photo-choice" role="group" aria-label="Receipt photo" data-testid={id} style={offlineMode ? { display: 'none' } : undefined}>
       {preview && <img className="rt-photo" src={preview} alt="The receipt photo chosen" width={64} height={64} style={{ objectFit: 'cover', borderRadius: 'var(--radius-plain)' }} />}
       <p className="cluster">
         <label className="btn" htmlFor={`${id}-file`}>
@@ -114,6 +113,7 @@ export function ReceiptPhotoChoice({ id, file, onChange, onRefused }: { id: stri
       <Hint full>Optional. A photo of the paper receipt, PNG, JPEG or WebP up to 5 MB.</Hint>
       {problem && <p role="alert" className="rt-flag">{problem}</p>}
     </div>
+    </>
   );
 }
 

@@ -9,7 +9,7 @@ import { ListRow } from '../../../app/ui/ListRow';
 import { AddItemBelow } from '../../../app/ui/ItemCombobox';
 import { RetailError, retail, type Product, type Sale, type SalePayment, type SaleRequest } from '../../../api/retail';
 import { droppedConnection } from '../../../api/client';
-import { retailMessage } from '../../../api/retail-errors';
+import { BUSY_CODES, retailMessage } from '../../../api/retail-errors';
 import { getAccessToken, refreshFailedOffline } from '../../../auth/session';
 import { mayKeepOnPhone, offlineProblem, offlineSale } from '../../../offline/catalogue';
 import { NoAnswer, SALE_ANSWER_MS, answerWithin } from '../../../offline/connectivity';
@@ -66,7 +66,7 @@ import { useBranchHold } from '../branch-picker';
 import { SELL_COUNT_NOTE, savingCount, unfinishedKey } from './unfinished-counts';
 import { icons } from '../../../components/icons';
 import { LocationAskAfterSale, useWhereNow } from './entry-location';
-import { ReceiptPhotoChoice, sendReceiptPhotoAfter } from './receipt-photo';
+import { RECEIPT_KEPT, ReceiptPhotoChoice, sendReceiptPhotoAfter } from './receipt-photo';
 import { DateField } from '../../../app/ui/DateField';
 import { Amounts } from '../../../components/Amounts';
 
@@ -375,7 +375,9 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
         // shown in the form as today, and the sale is taken off the phone.
         // Issue #1347: a 401 is refreshed and the sale sent once more inside the client, under the same key, so the race covers
         // both; a refused refresh comes back here as the 401's RetailError.
-        if (!(e instanceof NoAnswer || e instanceof TypeError || droppedConnection(e))) {
+        // Issue #1710: a server busy with other work saved nothing and refused nothing, so the sale is kept and sent like one with no answer.
+        const busy = e instanceof RetailError && BUSY_CODES.includes(e.code ?? '');
+        if (!(e instanceof NoAnswer || e instanceof TypeError || droppedConnection(e) || busy)) {
           await answered();
           throw e;
         }
@@ -398,6 +400,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
       setReceipt(null);
       if (!('kept' in done)) sendReceiptPhotoAfter('sale', done.sale.id, receipt, sayPhoto);
       if ('kept' in done) {
+        if (receipt) sayPhoto(RECEIPT_KEPT);
         // The sale goes to the server from the outbox: its confirmed warnings are recorded and forgotten, as for a sent sale.
         entry.saved();
         finish();
@@ -775,6 +778,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
     },
     onSuccess: (item) => {
       finish();
+      if (receipt) sayPhoto(RECEIPT_KEPT);
       setReceipt(null);
       if (offline?.connectivity.online()) void offline.engine.sync();
       onQueued?.(item);

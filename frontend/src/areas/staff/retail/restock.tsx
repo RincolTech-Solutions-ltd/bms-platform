@@ -382,12 +382,6 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
   // Issue #819: the optional receipt photo goes after the delivery is saved and said, never holding the form, and never with one
   // kept on the phone; it is cleared on every save, so it never goes with the next delivery.
   const [receipt, setReceipt] = useState<File | null>(null);
-  // Issue #1604: a photo chosen before the network went stays behind, and the save says to add it later.
-  const photoLeft = useRef(false);
-  const chooseReceipt = (file: File | null) => {
-    photoLeft.current = file === null && entries.offlineMode && (receipt !== null || photoLeft.current);
-    setReceipt(file);
-  };
   const [photoRefused, setPhotoRefused] = useState(false);
   // Issue #1045: Save was pressed, so a missing supplier says so under its field; never before, as the items come first.
   const [tried, setTried] = useState(false);
@@ -449,19 +443,15 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
         else void bounded((signal) => retail.receiptPhoto('delivery', old.id ?? '', signal)).then((b) => sendReceiptPhotoAfter('delivery', result.saved.id, new File([b], 'receipt', { type: b.type }), sayDone), () => sayDone(RECEIPT_LATER));
       }
       entry.saved();
-      const photoStays = receipt !== null || photoLeft.current;
-      photoLeft.current = false;
       if (isKept(result)) {
         // As an expense says it (ADR-124): no photo is kept on the phone, so it is added from the record.
-        if (photoStays) sayDone(RECEIPT_KEPT);
+        if (receipt) sayDone(RECEIPT_KEPT);
         discard();
         return;
       }
       const { saved, context } = result;
       finish();
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
-      // The network went for a moment and took the photo off the form: said here too, though the delivery was saved online.
-      if (photoStays && !receipt) sayDone(RECEIPT_LATER);
       onSaved?.(saved, context);
     },
     onError: (e) => { if (replaces && listIsStale(e)) void queryClient.invalidateQueries({ queryKey: ['retail'] }); },
@@ -764,10 +754,10 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
       {/* Issue #1508: what a purchase may need is one row each, as on Sell; the Supplier stays last, right before Save (issue #1045). */}
       <FoldedRows label="More about this purchase">
         <FoldedRow label="Receipt photo" forced={photoRefused} value={entries.offlineMode ? 'Needs the internet' : receipt ? 'Added' : 'None'}>
-          <ReceiptPhotoChoice id="restock-receipt" file={receipt} onChange={chooseReceipt} onRefused={setPhotoRefused} />
+          <ReceiptPhotoChoice id="restock-receipt" file={receipt} onChange={setReceipt} onRefused={setPhotoRefused} />
         </FoldedRow>
         {lines.length > 0 && (
-          <ClearForm row save={save} formKey={key} note={dayNote(body, purchasedOn, today, entries.offlineMode, 'purchased_on')} onClear={() => { discard(); setReceipt(null); photoLeft.current = false; setPhotoRefused(false); setTried(false); setLeftLines(new Set()); save.reset(); }}>Clear this purchase</ClearForm>
+          <ClearForm row save={save} formKey={key} note={dayNote(body, purchasedOn, today, entries.offlineMode, 'purchased_on')} onClear={() => { discard(); setReceipt(null); setPhotoRefused(false); setTried(false); setLeftLines(new Set()); save.reset(); }}>Clear this purchase</ClearForm>
         )}
       </FoldedRows>
       <div data-tour="restock-supplier">

@@ -8,7 +8,9 @@ import com.rincoltech.bms.IntegrationTest;
 import com.rincoltech.bms.TestDatabase;
 import com.rincoltech.bms.retail.RetailTestSupport;
 import com.rincoltech.bms.testsupport.Api;
+import com.rincoltech.bms.testsupport.HeldLocks;
 import java.math.BigDecimal;
+import java.sql.Connection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -17,6 +19,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
@@ -114,6 +117,44 @@ class RetailSalesIT extends IntegrationTest {
         // The next sale is costed at the branch's average, still 1,500.
         JsonNode next = api.sell(t.headOffice(), "cash", product, "1").getBody();
         assertThat(next.get("profit_minor").asLong()).isEqualTo(900);
+    }
+
+    /**
+     * Issue #1710: a long save, as an import with stock, holds the numbering of the journal. A sale that waits for it longer than
+     * its 5 seconds is told to try again and saves nothing; the same request sent again is one sale, and once more a replay.
+     */
+    @Test
+    void aSaleWhoseWaitRunsOutSaysTryAgainAndIsSavedOnceWhenSentAgain() throws Exception {
+        api.stockUp(t.headOffice(), product, "5");
+        Map<String, Object> body = Map.of(
+                "branch_id",
+                t.headOffice(),
+                "payment_method",
+                "cash",
+                "client_sale_id",
+                UUID.randomUUID(),
+                "lines",
+                List.of(Map.of("product_id", product, "qty", "1")));
+        String key = UUID.randomUUID().toString();
+        String sales = "SELECT count(*) FROM retail_sales WHERE tenant_id = ?";
+        try (Connection longSave = TestDatabase.ownerDataSource().getConnection()) {
+            longSave.setAutoCommit(false);
+            HeldLocks.run(
+                    longSave,
+                    "SELECT 1 FROM tenant_sequences WHERE tenant_id = ? AND sequence_key = 'journal_no' FOR UPDATE",
+                    t.tenantId());
+            ResponseEntity<JsonNode> busy = api.postKeyed("/sales", body, ADMIN, "*", key);
+            assertThat(busy.getStatusCode()).as("%s", busy.getBody()).isEqualTo(HttpStatus.CONFLICT);
+            assertThat(busy.getBody().get("code").asString()).isEqualTo("transaction_conflict");
+            assertThat(busy.getHeaders().getFirst(HttpHeaders.RETRY_AFTER)).isEqualTo("1");
+        }
+        assertThat(count(sales)).isZero();
+
+        ResponseEntity<JsonNode> saved = api.postKeyed("/sales", body, ADMIN, "*", key);
+        assertThat(saved.getStatusCode()).as("%s", saved.getBody()).isEqualTo(HttpStatus.CREATED);
+        ResponseEntity<JsonNode> again = api.postKeyed("/sales", body, ADMIN, "*", key);
+        assertThat(again.getHeaders().getFirst("Idempotent-Replayed")).isEqualTo("true");
+        assertThat(count(sales)).isEqualTo(1);
     }
 
     /** Chapter 7 section 7.8: a key is required, a retry replays, a reused key with another body is refused. */
