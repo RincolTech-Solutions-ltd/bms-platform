@@ -399,19 +399,12 @@ class QuickAddService {
      * held that one could then wait for the import.
      */
     void addOpenings(UUID branch, List<ImportedStock.Counted> rows, LocalDate day, UUID importId) {
-        // TEMPORARY, issue #1704: the order as it was, for one run that shows the tests fail with it.
-        boolean asItWas = Boolean.getBoolean("measure.1704");
-        if (!asItWas) {
-            rows.stream().map(ImportedStock.Counted::productId).distinct().sorted().forEach(id -> ledger.lock(branch, id));
-        }
+        rows.stream().map(ImportedStock.Counted::productId).distinct().sorted().forEach(id -> ledger.lock(branch, id));
         for (ImportedStock.Counted row : rows) {
             ProductSnapshot product = catalogue
                     .find(row.productId())
                     .orElseThrow(() -> ApiException.validation(
                             List.of(new FieldProblem("product_id", "unknown_product", "No such item."))));
-            if (asItWas) {
-                ledger.lock(branch, product.id());
-            }
             // Review of #871: every movement and entry of one import carries its id, so its stock is traced to it.
             String key = SOURCE + ":" + importId + ":" + UUID.randomUUID();
             addStock(importId, branch, product, row.qty(), day, IMPORT_NOTE, key);
