@@ -63,6 +63,8 @@ asked, months ago, that the app set the date, and that only the owner may put an
      also the day before, for the day of their form (ADR-130). Locking the second day later, after the bank's lock, could make two saves wait for each other.
    - Not covered: advances and their repayments, stock moves, usage, stock counts and Quick add's own stock still read the clock
      more than once or before a lock. The ledger's own locks are taken when the entry is posted, after its day is fixed.
+   - Times that are not the entry's day are still read where they are written: the time on a stock movement or an audit row, and
+     `void_lands_on` in the answer, which says what a void would do now.
 
 ## Consequences
 
