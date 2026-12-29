@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute, useRouter } from '@tanstack/react-router';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { businessZone } from '../../../api/retail';
+import { showWhen } from '../../../api/business-day';
 import {
   OPEN_STATUSES,
   PACK_FORMAT,
@@ -65,13 +65,6 @@ export function reportDate(iso: string | null | undefined): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso ?? '');
   if (!m) return '';
   return `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]} ${m[1]}`;
-}
-
-/** A run's date and time in the reader's language, down to the minute. */
-export function when(iso: string | null | undefined): string {
-  if (!iso) return '';
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? '' : d.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone: businessZone() });
 }
 
 /** Rows and size in words: "3 rows, 1 KB". */
@@ -481,7 +474,7 @@ export function RunsTable({
                         {/* One value for the phone card's flex row, so the title and its format wrap together inside the card. */}
                         <td data-label="Report"><span>{r.title} <span className="ln-muted">({formatName(r.format)})</span></span></td>
                         <td data-label="As at">{reportDate(r.as_of)}</td>
-                        <td data-label="Asked">{when(r.requested_at)}</td>
+                        <td data-label="Asked">{showWhen(r.requested_at)}</td>
                         <td data-label="Status">
                           <span className={STATUS_BADGE[r.status] ?? 'badge'}>{STATUS_LABEL[r.status] ?? r.status}</span>
                           {r.cancel_requested && <span className="ln-muted"> stopping</span>}

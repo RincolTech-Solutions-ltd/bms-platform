@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
+import { showWhen } from '../api/business-day';
 import { api, problemOf } from '../api/client';
 import { BusyButton } from '../app/ui/BusyButton';
 import { useBackCloses } from '../app/back';
@@ -40,11 +41,6 @@ function closeSheet(d: HTMLDialogElement | null) {
   if (!d) return;
   if (typeof d.close === 'function') d.close();
   else d.removeAttribute('open');
-}
-
-function when(iso: string): string {
-  const at = new Date(iso);
-  return `${at.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} ${at.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`; // business-day-ok: a moment shown on this phone's clock, never sent
 }
 
 const METHOD_WORDS: Record<string, string> = { cash: 'Cash', mobile_money: 'Mobile money', bank: 'Bank', credit: 'Credit' };
@@ -171,7 +167,7 @@ function SyncSheet({ online, onClose }: { online: boolean; onClose: () => void }
           {gone.map((item) => (
             <li key={item.id} className="sync-row sync-row-failed">
               <div>
-                <strong>{item.provisionalNo}</strong> {when(item.occurredAt)}, {item.branchName}, {METHOD_WORDS[item.method ?? ''] ?? item.method} <Amounts>{money(item.totalMinor)}</Amounts>
+                <strong>{item.provisionalNo}</strong> {showWhen(item.occurredAt)}, {item.branchName}, {METHOD_WORDS[item.method ?? ''] ?? item.method} <Amounts>{money(item.totalMinor)}</Amounts>
               </div>
               <p className="sync-reason">Discarded by a manager. It is not recorded and is not sent again.</p>
             </li>
@@ -208,7 +204,7 @@ function SyncRow({ item, onAgain }: { item: OutboxItem; onAgain: () => void }) {
     return (
       <li className={failed ? 'sync-row sync-row-failed' : 'sync-row'}>
         <div>
-          <strong>{item.entry.words}</strong> {when(item.occurredAt)}, {item.branchName}<Amounts>{item.totalMinor > 0 ? `, ${money(item.totalMinor)}` : ''}</Amounts>
+          <strong>{item.entry.words}</strong> {showWhen(item.occurredAt)}, {item.branchName}<Amounts>{item.totalMinor > 0 ? `, ${money(item.totalMinor)}` : ''}</Amounts>
         </div>
         <EntryState item={item} />
       </li>
@@ -217,7 +213,7 @@ function SyncRow({ item, onAgain }: { item: OutboxItem; onAgain: () => void }) {
   return (
     <li className={failed ? 'sync-row sync-row-failed' : 'sync-row'}>
       <div>
-        <strong>{item.provisionalNo}</strong> {when(item.occurredAt)}, {item.branchName}, {METHOD_WORDS[item.method ?? ''] ?? item.method} <Amounts>{money(item.totalMinor)}</Amounts>
+        <strong>{item.provisionalNo}</strong> {showWhen(item.occurredAt)}, {item.branchName}, {METHOD_WORDS[item.method ?? ''] ?? item.method} <Amounts>{money(item.totalMinor)}</Amounts>
       </div>
       {failed ? (
         <>
@@ -341,7 +337,7 @@ function ManagerQueue() {
             return (
             <li key={f.id} className="sync-row sync-row-failed">
               <div>
-                {f.made_by_name ?? 'A seller'}, {f.occurred_at ? when(f.occurred_at) : ''}, {METHOD_WORDS[f.payment_method ?? ''] ?? f.payment_method} <Amounts>{money(f.total_minor ?? 0)}</Amounts>
+                {f.made_by_name ?? 'A seller'}, {f.occurred_at ? showWhen(f.occurred_at) : ''}, {METHOD_WORDS[f.payment_method ?? ''] ?? f.payment_method} <Amounts>{money(f.total_minor ?? 0)}</Amounts>
               </div>
               <p className="sync-reason">Not recorded: {f.message}</p>
               {who === 'others' ? (
@@ -393,7 +389,7 @@ function ManagerQueue() {
           {parked.map((w) => (
             <li key={w.client_sale_id} className="sync-row">
               <div>
-                {w.made_by_name ?? 'A seller'}, {w.occurred_at ? when(w.occurred_at) : ''}, <Amounts>{money(w.total_minor ?? 0)}</Amounts>
+                {w.made_by_name ?? 'A seller'}, {w.occurred_at ? showWhen(w.occurred_at) : ''}, <Amounts>{money(w.total_minor ?? 0)}</Amounts>
               </div>
               <p className="muted">
                 Waiting on a phone{w.reported_by_name ? ` (seen on ${w.reported_by_name}'s sign-in)` : ''}: sent when {w.made_by_name ?? 'the seller'} signs in on it again.

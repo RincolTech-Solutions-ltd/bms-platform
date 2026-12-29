@@ -27,6 +27,16 @@ export function setBusinessZone(zone: string | undefined | null): void {
 /** The signed-in business's time zone (setBusinessZone), for showing its moments on its own clock. */
 export const businessZone = (): string => zoneNow;
 
+/** A moment as "6 Oct 2026, 14:05" in the business's time zone, not the browser's, and never in the browser's own words (issue #1663). */
+export function showWhen(iso: string | undefined): string {
+  if (!iso) return '';
+  const when = new Date(iso);
+  if (Number.isNaN(when.getTime())) return iso;
+  const d = new Intl.DateTimeFormat('en-GB', { timeZone: zoneNow, day: 'numeric', month: 'short', year: 'numeric' }).format(when);
+  const t = new Intl.DateTimeFormat('en-GB', { timeZone: zoneNow, hour: '2-digit', minute: '2-digit', hour12: false }).format(when);
+  return `${d}, ${t}`;
+}
+
 /** Today as yyyy-mm-dd in the business's timezone, not the browser's or UTC (#112 items 3 and 9, #667). */
 export function businessToday(now: Date = new Date(), zone: string = zoneNow): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
