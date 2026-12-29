@@ -238,7 +238,6 @@ class RetailAverageCostIT extends IntegrationTest {
         assertThat(account("inventory", hq)).isEqualTo(valuation(hq));
     }
 
-    /** ADR-079 decision 4: a transfer leaves the source at its average and that cost re-averages the destination. */
     /**
      * Issue #1637: a purchase makes the stock row of an item new to a shop before it sets the item's new cost, and the first
      * average is still that new cost: 5, not the 7 a unit that 0.3 of it at 2 altogether comes to.
@@ -256,6 +255,7 @@ class RetailAverageCostIT extends IntegrationTest {
         assertThat(average(hq, ribbon)).isEqualTo(702);
     }
 
+    /** ADR-079 decision 4: a transfer leaves the source at its average and that cost re-averages the destination. */
     @Test
     void aTransferCarriesItsCostToTheDestinationsAverage() {
         UUID cable = api.product("AVG-CABLE", 1_000, 2_500);
