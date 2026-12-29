@@ -434,7 +434,9 @@ commit time as well.
     - **Text in a form that does not register holds a page load too (added by #1709).** Two screens that load a new version by themselves, the one that is not saved
       on the phone and the one whose files a newer version replaced, looked only at forms that register their work. They now
       look at the page as well (decision 7). Text typed after the second one came holds its load back too: once the internet is back it no longer says that
-      the phone is offline, and Load the page again says first what can be lost, as on the other screens (decision 11).
+      the phone is offline, and Load the page again says first what can be lost, as on the other screens (decision 11). The same holds for Try again on the update
+      screen over it, when a load did not go: text typed behind that screen, where the cursor can still be, is not lost without the words, a load that was agreed to is not asked about twice, and with no
+      internet it says so and goes on when that is back. `load-button-cases.dom.test.tsx` goes through every case.
     - **One case where typed text is lost, by choice (#1709).** When the too-old screen says "The update goes on when the internet is back", the page loads
       once it is back, whatever is on it, as it does when that screen first comes (decision 3). Forms that keep a draft bring it back; text typed in a form that does not register is lost. The server refuses
       this app by then, so it could not be saved from this page, and the screen has promised to go on. Only after the button came does typed text hold the load back.

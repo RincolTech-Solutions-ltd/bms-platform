@@ -248,30 +248,34 @@ function NotOpen({ danger = false, words, label, busy, onTap }: { danger?: boole
   );
 }
 
-/** Whether a tap can load the page at all: offline with nothing saved to open instead, nothing loads and nothing can be lost. */
-const canLoad = async (): Promise<boolean> => (await lineWorks()) || otherBuildSaved();
+/** A page load that is called off when something unsaved is on the page and the person has not `agreed` to lose it. */
+const unless =
+  (agreed: boolean, load: () => void = reloadCovered): Reload =>
+  () =>
+    !agreed && pageHoldsWork() ? false : load();
+
+/** Who asked for a load: the app by `itself`, the `button` of the screen under the update screen, or Try again on the update `screen`. */
+type By = 'itself' | 'button' | 'screen';
+type FreshApp = ReturnType<typeof useFreshApp>[1];
 
 /**
- * A screen that only a page load can open. With something unsaved on the page a tap says first what that can cost. With `whenBack` it also loads by
- * itself once the server answers again (the browser's online event, or a check every 30 seconds), never over unsaved work.
- * Never a reload offline, which would show the browser's own page. The update screen shows only when there is another version (#1670).
+ * What a screen with Load the page again does with a tap, and with the end of the load (issue #1709; the table is in its pull request). `run` starts
+ * the load; `agreed`: the person has read what it can cost. The words about unsaved work are never set while the update screen would hide them.
  */
-function PageMustLoad({ words, danger, whenBack = false }: { words: string; danger?: boolean; whenBack?: boolean }) {
+function useLoadButton(run: (by: By, agreed: boolean, get: FreshApp) => Promise<unknown>, offlineAtFirst = false) {
   const [getting, get] = useFreshApp();
   const [busy, setBusy] = useState(false);
-  const [offline, setOffline] = useState(false);
+  const [offline, setOffline] = useState(offlineAtFirst);
   const { asks, say, tooSoon } = useUnsavedWarning();
-  useEffect(() => {
-    if (!offline) return;
-    const back = () => setOffline(false);
-    window.addEventListener('online', back);
-    return () => window.removeEventListener('online', back);
-  }, [offline]);
+  /** Whether the load that brought the update screen was agreed to: then Try again on that screen is too. */
+  const agreed = useRef(false);
+  /** Counts the loads: one that ends late, after another has begun, says nothing any more. */
+  const last = useRef(0);
   const load = useCallback(
-    async (tapped: boolean) => {
-      if (!tapped && pageHoldsWork()) return;
-      // Only a tap can agree to lose something.
-      const holds = tapped && pageHoldsWork();
+    async (by: By) => {
+      if (by === 'itself' && pageHoldsWork()) return;
+      // Only a tap can agree to lose something: the first one says what the load can cost, the next one loads.
+      const holds = by === 'button' && pageHoldsWork();
       if (holds && tooSoon()) return;
       setBusy(true);
       if (holds && !asks) {
@@ -279,19 +283,45 @@ function PageMustLoad({ words, danger, whenBack = false }: { words: string; dang
         say(loads);
         setOffline(!loads);
       } else {
-        const loaded = await loadPage(tapped, holds, (reload) => get(tapped, reload));
-        say(tapped && loaded === 'kept');
+        if (by !== 'screen') agreed.current = holds;
+        const mine = ++last.current;
+        const loaded = await run(by, agreed.current, get);
+        if (last.current !== mine) return;
+        say(by !== 'itself' && loaded === 'kept');
         setOffline(loaded === 'offline');
       }
       setBusy(false);
     },
-    [get, asks, say, tooSoon],
+    [run, get, asks, say, tooSoon],
   );
+  return { getting, busy, offline, setOffline, asks, load };
+}
+
+/** Whether a tap can load the page at all: offline with nothing saved to open instead, nothing loads and nothing can be lost. */
+const canLoad = async (): Promise<boolean> => (await lineWorks()) || otherBuildSaved();
+
+/** Try again on the update screen goes on with the update itself, at once; what else the page load may be was found out before it came. */
+const runPage = (by: By, agreed: boolean, get: FreshApp) =>
+  by === 'screen' ? get(true, unless(agreed)) : loadPage(by === 'button', agreed, (reload) => get(by === 'button', reload));
+
+/**
+ * A screen that only a page load can open. With something unsaved on the page a tap says first what that can cost. With `whenBack` it also loads by
+ * itself once the server answers again (the browser's online event, or a check every 30 seconds), never over unsaved work.
+ * Never a reload offline, which would show the browser's own page. The update screen shows only when there is another version (#1670).
+ */
+function PageMustLoad({ words, danger, whenBack = false }: { words: string; danger?: boolean; whenBack?: boolean }) {
+  const { getting, busy, offline, setOffline, asks, load } = useLoadButton(runPage);
+  useEffect(() => {
+    if (!offline) return;
+    const back = () => setOffline(false);
+    window.addEventListener('online', back);
+    return () => window.removeEventListener('online', back);
+  }, [offline, setOffline]);
   // Not while it loads already; it looks again should the network go before the new version is here.
-  useWhenBack(whenBack && !getting && !busy, useCallback(() => void load(false), [load]));
-  if (getting) return <UpdatingScreen {...getting} onTry={() => void get(true)} />;
+  useWhenBack(whenBack && !getting && !busy, useCallback(() => void load('itself'), [load]));
+  if (getting) return <UpdatingScreen {...getting} onTry={() => void load('screen')} />;
   const said = offline && !whenBack ? `${words} ${PRELOAD_OFFLINE_HINT}` : words;
-  return <NotOpen danger={danger} words={asks ? UNSAVED_WORDS : said} label={LOAD_AGAIN} busy={busy} onTap={() => void load(true)} />;
+  return <NotOpen danger={danger} words={asks ? UNSAVED_WORDS : said} label={LOAD_AGAIN} busy={busy} onTap={() => void load('button')} />;
 }
 
 /** Stands in for a screen whose file never arrived: the plain line and Load the page again. */
@@ -511,18 +541,17 @@ async function loadPage(
   agreed = false,
   update: (reload: Reload) => Promise<Loaded | 'failed'> = (reload) => loadOnTap(undefined, false, reload),
 ): Promise<'gone' | 'offline' | 'kept'> {
-  const unless = (load: () => void): Reload => () => (!agreed && pageHoldsWork() ? false : load());
   const works = async () => (tapped ? lineWorks() : !isOffline());
   let loaded: Loaded | 'failed' | void | false;
-  if (!(await works())) loaded = tapped ? await loadSaved(unless(reloadCovered)) : 'offline';
-  else if (!(await newVersion(false, false))) loaded = unless(() => location.reload())();
+  if (!(await works())) loaded = tapped ? await loadSaved(unless(agreed)) : 'offline';
+  else if (!(await newVersion(false, false))) loaded = unless(agreed, () => location.reload())();
   else {
     // A phone that says wrongly that it is offline does not wait for the new version as long as an update does (decision 14 of ADR-088).
-    loaded = tapped && isOffline() ? await loadSaved(unless(reloadCovered)) : await update(unless(reloadCovered));
+    loaded = tapped && isOffline() ? await loadSaved(unless(agreed)) : await update(unless(agreed));
     // The phone counts as offline, now or all along: the page loads as it is when the server answers all the same.
     if (loaded === 'offline' && (await works())) {
       const uncover = await savingEnds();
-      loaded = unless(() => location.reload())();
+      loaded = unless(agreed, () => location.reload())();
       if (loaded !== false) await wait(LEAVE_MS);
       uncover();
       return loaded === false ? 'kept' : 'gone';
@@ -639,6 +668,7 @@ function FileLost({ first }: { first: ScreenFileLost }) {
 
 /** The build that loaded a newer version by itself. Not the mark of a file that did not run (screen-files.ts): having used that keeps no update back. */
 const VERSION_LOAD_KEY = 'bms.newVersionLoad';
+const runVersion = (by: By, agreed: boolean, get: FreshApp) => get(by !== 'itself', unless(agreed));
 
 /**
  * Another version is there and this page's own files are not: the page loads it by itself, once a minute at most and once for each build, under
@@ -652,30 +682,8 @@ function NewVersionReady() {
   // this screen is up would flip it from rendering nothing to drawing its own alert over the still-shown notice, duplicating
   // it (rule 32).
   const [unsaved] = useState(pageHoldsWork);
-  const [offline, setOffline] = useState(isOffline);
   // While the new app downloads the page must not be reloaded again, so the update screen shows instead of the button.
-  const [getting, get] = useFreshApp();
-  const [busy, setBusy] = useState(false);
-  const { asks, say, tooSoon } = useUnsavedWarning();
-  const load = useCallback(
-    async (tapped: boolean) => {
-      // Something typed since this screen came: the first tap says what the load can cost, the next one loads (issue #1709).
-      const holds = tapped && pageHoldsWork();
-      if (holds && tooSoon()) return;
-      setBusy(true);
-      if (holds && !asks) {
-        const loads = await canLoad();
-        say(loads);
-        setOffline(!loads);
-      } else {
-        const loaded = await get(tapped, () => (!holds && pageHoldsWork() ? false : reloadCovered()));
-        say(tapped && loaded === 'kept');
-        setOffline(loaded === 'offline');
-      }
-      setBusy(false);
-    },
-    [get, asks, say, tooSoon],
-  );
+  const { getting, busy, offline, setOffline, asks, load } = useLoadButton(runVersion, isOffline());
   // Decided once this screen stands, and not while it is drawn: React draws the screen after an error twice and throws the first one away, which
   // had then used up the one page load of the minute, so the app never updated by itself and the button stood there (#1670). Before the paint,
   // so the button does not flash.
@@ -684,7 +692,7 @@ function NewVersionReady() {
     if (decided.current) return;
     decided.current = true;
     if (unsaved) reportPreloadError();
-    else if (!isOffline() && claimOncePerBuild(VERSION_LOAD_KEY)) void load(false);
+    else if (!isOffline() && claimOncePerBuild(VERSION_LOAD_KEY)) void load('itself');
   }, [unsaved, load]);
   // While the too-old screen stands over this one it does that work: a second one here would say everything twice.
   const covered = useScreenStands();
@@ -694,13 +702,12 @@ function NewVersionReady() {
   useEffect(() => {
     if (!offline || unsaved || getting || covered) return;
     // Typed since: the button stays, no longer with the words that promise a load by itself.
-    const back = () => (pageHoldsWork() ? setOffline(false) : void load(false));
+    const back = () => (pageHoldsWork() ? setOffline(false) : void load('itself'));
     window.addEventListener('online', back);
     return () => window.removeEventListener('online', back);
-  }, [offline, unsaved, getting, covered, load]);
+  }, [offline, unsaved, getting, covered, load, setOffline]);
   if (unsaved) return null;
-  // Not `load`, whose words about unsaved work this screen would hide: they were said before it came.
-  if (getting) return <UpdatingScreen {...getting} onTry={() => void get(true)} />;
+  if (getting) return <UpdatingScreen {...getting} onTry={() => void load('screen')} />;
   const words = asks ? UNSAVED_WORDS : offline ? OFFLINE_MESSAGE : 'A new version of the app is ready.';
-  return <NotOpen words={words} label={LOAD_AGAIN} busy={busy} onTap={() => void load(true)} />;
+  return <NotOpen words={words} label={LOAD_AGAIN} busy={busy} onTap={() => void load('button')} />;
 }
