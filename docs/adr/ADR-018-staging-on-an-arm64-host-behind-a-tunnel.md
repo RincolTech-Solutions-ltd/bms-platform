@@ -357,6 +357,6 @@ container once, a gap of some seconds. ADR-083's worst case by limits becomes 13
 This record planned `bms.rincoltech.com` as production's platform host. That name is now the product's public website, a site of its
 own. The planned platform host is therefore `bms-app.rincoltech.com`: still one label under the zone, so the wildcard certificate
 covers it, and no business can have it, because a business's host ends in `-bms`. Businesses (`{slug}-bms.rincoltech.com`) and
-callbacks (`bms-callbacks.rincoltech.com`) keep their names. It is a plan only: production is not provisioned and no DNS record exists
-or is made by this change. The Terraform module no longer lists `bms`, so the first apply cannot add a second record beside the
+callbacks (`bms-callbacks.rincoltech.com`) keep their names. It is a plan only: production is not provisioned, and this change makes
+no DNS record. The Terraform module no longer lists `bms`, so the first apply cannot add a second record beside the
 website's.
