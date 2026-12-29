@@ -61,6 +61,9 @@ asked, months ago, that the app set the date, and that only the owner may put an
    that named the old day as its date is judged as an earlier day.
    - The day's lock is needed before the day is known, so a save with no date locks today and tomorrow, in that order, and savings
      also the day before, for the day of their form (ADR-130). Locking the second day later, after the bank's lock, could make two saves wait for each other.
+   - An item new to a shop gets its stock row while the purchase takes its locks, in the same shop and item order as the others,
+     so every wait for stock is before the reading and a purchase and a sale of the same items cannot wait for each other. Its
+     average cost still starts at the cost of that purchase (ADR-079). A purchase that is refused leaves no row.
    - Not covered: advances and their repayments, stock moves, usage, stock counts and Quick add's own stock still read the clock
      more than once or before a lock. The ledger's own locks are taken when the entry is posted, after its day is fixed.
    - Times that are not the entry's day are still read where they are written: the time on a stock movement or an audit row, and

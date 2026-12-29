@@ -130,7 +130,10 @@ class WholesalePriceService implements WholesalePrices {
                         throw ApiException.notFound();
                     }
                     return save(
-                            target, List.of(new ItemPrices("wholesale_prices", productId, r.wholesalePrices())), null);
+                            target,
+                            List.of(new ItemPrices("wholesale_prices", productId, r.wholesalePrices())),
+                            today(),
+                            null);
                 });
     }
 
@@ -211,8 +214,7 @@ class WholesalePriceService implements WholesalePrices {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public Saved save(Target target, List<ItemPrices> items, Instant madeAt) {
-        LocalDate today = today();
+    public Saved save(Target target, List<ItemPrices> items, LocalDate today, Instant madeAt) {
         Set<List<UUID>> seen = new HashSet<>();
         List<SavedPrice> saved = new ArrayList<>();
         for (ItemPrices item : items) {

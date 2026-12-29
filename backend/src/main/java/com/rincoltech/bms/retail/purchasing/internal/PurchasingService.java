@@ -411,13 +411,18 @@ class PurchasingService implements QuickAddPurchase {
      */
     private record Booked(Purchase made, Map<UUID, Long> paidByBranch) {}
 
-    /** What a purchase takes under its locks (issue #1637): its number, and the one reading of the clock it is dated by. */
-    private record Held(String purchaseNo, BusinessClock.Reading now) {}
+    /**
+     * What a purchase takes under its locks (issue #1637): its number, the items that are new to a shop, by shop, and the one
+     * reading of the clock it is dated by.
+     */
+    private record Held(String purchaseNo, Map<UUID, Set<UUID>> newAt, BusinessClock.Reading now) {}
 
     /**
      * Locks the items of the purchase and then their stock at each shop, both in order, takes the purchase number (one save of
      * the business at a time) and only then reads the clock, so a purchase that waited past midnight is one of the new day. An
-     * item the business does not have locks nothing; {@link #recorded} refuses it.
+     * item new to a shop gets its stock row here, in its turn: left for later, it would be waited for after the rows that come
+     * behind it, and a sale of the same items could then wait for this purchase and this purchase for the sale. An item or a
+     * shop the business does not have locks nothing; {@link #recorded} refuses it.
      */
     private Held lockAndRead(PurchaseRequest r) {
         r.lines().stream()
@@ -428,11 +433,17 @@ class PurchasingService implements QuickAddPurchase {
         String purchaseNo = "RP%08d".formatted(sequences.next("retail_purchase_no"));
         Map<UUID, Set<UUID>> balances = new TreeMap<>();
         for (PurchaseLineRequest l : r.lines()) {
-            l.qtyByBranch().forEach(b -> balances.computeIfAbsent(b.branchId(), k -> new TreeSet<>())
-                    .add(l.productId()));
+            l.qtyByBranch()
+                    .forEach(b -> balances.computeIfAbsent(b.branchId(), k -> new TreeSet<>())
+                            .add(l.productId()));
         }
-        balances.forEach((branch, items) -> items.forEach(item -> stock.lockHeld(branch, item)));
-        return new Held(purchaseNo, clock.read(tenant.profile().timezone()));
+        Map<UUID, Set<UUID>> newAt = new TreeMap<>();
+        balances.forEach((branch, items) -> items.forEach(item -> {
+            if (stock.lockOrStart(branch, item)) {
+                newAt.computeIfAbsent(branch, k -> new TreeSet<>()).add(item);
+            }
+        }));
+        return new Held(purchaseNo, newAt, clock.read(tenant.profile().timezone()));
     }
 
     /**
@@ -699,6 +710,9 @@ class PurchasingService implements QuickAddPurchase {
                         null));
             }
         }
+        // An item new to a shop starts there at the cost this purchase has just set, not the one it had when it was
+        // locked.
+        held.newAt().forEach((branch, items) -> items.forEach(item -> stock.startAtLastCost(branch, item)));
         stock.record(r.purchasedOn(), movements);
         valueByBranch.forEach((branch, value) -> {
             Leg pay = Leg.credit(accountFor(r.paymentMethod()), value);
@@ -744,6 +758,7 @@ class PurchasingService implements QuickAddPurchase {
             made = made.withWholesale(wholesale.save(
                     priceList,
                     wholesaleOf(r),
+                    today,
                     r.offline() == null ? null : r.offline().madeAt(held.now().at())));
         }
         Map<UUID, Long> paidByBranch = Map.copyOf(valueByBranch);
@@ -940,9 +955,13 @@ class PurchasingService implements QuickAddPurchase {
     @Transactional
     Outcome<Purchase> voidPurchase(String idempotencyKey, UUID id, VoidPurchaseRequest r) {
         return shown(idempotency.once(
-                idempotencyKey, "POST", PATH + "/" + id + "/void", r, Purchase.class, () -> voidNow(
-                        voidable(id, r, Set.of()),
-                        clock.today(tenant.profile().timezone()))));
+                idempotencyKey,
+                "POST",
+                PATH + "/" + id + "/void",
+                r,
+                Purchase.class,
+                () -> voidNow(
+                        voidable(id, r, Set.of()), clock.today(tenant.profile().timezone()))));
     }
 
     /** The reason an edited restock is voided with (issue #830). */

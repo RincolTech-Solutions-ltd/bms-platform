@@ -95,11 +95,18 @@ public interface StockLedger {
     BigDecimal lock(UUID branchId, UUID productId);
 
     /**
-     * As {@link #lock} for a caller that only has to have waited before it reads the clock (issue #1637): a branch that has
-     * never held the product has no row to wait for, and none is made, so its average cost still starts with
-     * {@link #record}. Lock in branch and product order.
+     * As {@link #lock} for a purchase, which waits for its stock before it reads the clock (issue #1637): true when the
+     * branch had no row of the product and this made one, in its place in the order, so no later wait is out of turn. Such a
+     * row starts at the cost the product has now; give it {@link #startAtLastCost} once the purchase has set the new one.
+     * Locks nothing for a branch or a product the business does not have. Lock in branch and product order.
      */
-    void lockHeld(UUID branchId, UUID productId);
+    boolean lockOrStart(UUID branchId, UUID productId);
+
+    /**
+     * Starts the average cost of a row this transaction made with {@link #lockOrStart} at the product's last paid cost
+     * (ADR-079), as {@link #record} does for a row it makes itself. Only before the row's first movement.
+     */
+    void startAtLastCost(UUID branchId, UUID productId);
 
     /**
      * ADR-079: the moving weighted average cost of one base unit of the product at the branch, in minor units, the cost every

@@ -24,6 +24,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.ResourceLock;
@@ -117,17 +118,21 @@ class RetailMidnightInTheMiddleIT extends IntegrationTest {
     }
 
     Map<String, Object> delivery() {
-        return Map.of(
-                "payment_method",
-                "cash",
-                "lines",
-                List.of(Map.of(
+        return deliveryOf(List.of(product));
+    }
+
+    /** One of each item, in cash, with no date. */
+    Map<String, Object> deliveryOf(List<UUID> items) {
+        List<Map<String, Object>> lines = items.stream()
+                .map(item -> Map.<String, Object>of(
                         "product_id",
-                        product,
+                        item,
                         "cost_minor",
                         1_000,
                         "qty_by_branch",
-                        List.of(Map.of("branch_id", hq, "qty", "1")))));
+                        List.of(Map.of("branch_id", hq, "qty", "1"))))
+                .toList();
+        return Map.of("payment_method", "cash", "lines", lines);
     }
 
     @Test
@@ -173,7 +178,15 @@ class RetailMidnightInTheMiddleIT extends IntegrationTest {
     Map<String, Object> expense(long amount, String paidFrom) {
         UUID[] rent = cb.categoryWithItem("Premises " + UUID.randomUUID(), "Shop rent", false);
         return Map.of(
-                "branch_id", hq, "category_id", rent[0], "item_id", rent[1], "amount_minor", amount, "paid_from",
+                "branch_id",
+                hq,
+                "category_id",
+                rent[0],
+                "item_id",
+                rent[1],
+                "amount_minor",
+                amount,
+                "paid_from",
                 paidFrom);
     }
 
@@ -216,14 +229,7 @@ class RetailMidnightInTheMiddleIT extends IntegrationTest {
             other.setAutoCommit(false);
             run(other, sql, params);
             int holder = pid(other);
-            CompletableFuture<ResponseEntity<JsonNode>> sent =
-                    CompletableFuture.supplyAsync(() -> cb.post(path, body, NO_BACKDATE));
-            Instant giveUp = Instant.now().plus(Duration.ofSeconds(20));
-            while (!waitsFor(holder)) {
-                assertThat(sent).as("%s ended without waiting for the lock", path).isNotDone();
-                assertThat(Instant.now()).as("%s waits for the lock", path).isBefore(giveUp);
-                Thread.sleep(20);
-            }
+            CompletableFuture<ResponseEntity<JsonNode>> sent = sentAndWaitingFor(holder, path, body);
             clock.set(AFTER);
             other.rollback();
             return sent.get(20, TimeUnit.SECONDS);
@@ -232,7 +238,21 @@ class RetailMidnightInTheMiddleIT extends IntegrationTest {
         }
     }
 
-    /** As above, while another transaction holds the 15th of the branch. */
+    /** The save, sent and waiting for a lock of the connection {@code holder}. */
+    CompletableFuture<ResponseEntity<JsonNode>> sentAndWaitingFor(int holder, String path, Map<String, Object> body)
+            throws InterruptedException {
+        CompletableFuture<ResponseEntity<JsonNode>> sent =
+                CompletableFuture.supplyAsync(() -> cb.post(path, body, NO_BACKDATE));
+        Instant giveUp = Instant.now().plus(Duration.ofSeconds(20));
+        while (!waitsFor(holder)) {
+            assertThat(sent).as("%s ended without waiting for the lock", path).isNotDone();
+            assertThat(Instant.now()).as("%s waits for the lock", path).isBefore(giveUp);
+            Thread.sleep(20);
+        }
+        return sent;
+    }
+
+    /** As {@link #waitingOverMidnight}, while another transaction holds the 15th of the branch. */
     ResponseEntity<JsonNode> waitingForTheDay(String path, Map<String, Object> body) {
         return waitingOverMidnight(path, body, DAY_LOCK, tenant(), hq, Date.valueOf(THE_15TH));
     }
@@ -292,6 +312,55 @@ class RetailMidnightInTheMiddleIT extends IntegrationTest {
         assertThat(editsSplitOverTwoDays()).isZero();
     }
 
+    /**
+     * Review of #1693: the first item was never held at the shop. A sale has just made its stock row and goes on to the second
+     * item. The purchase waits for the first row and holds nothing the sale needs; when it passed over the missing row and
+     * held the second, each waited for the other.
+     */
+    @Test
+    void aPurchaseWaitsInTurnForTheStockOfAnItemNewToTheShop() throws Exception {
+        List<UUID> two = Stream.of(cb.api.product("NEW-1", 1_000, 1_500), cb.api.product("NEW-2", 1_000, 1_500))
+                .sorted()
+                .toList();
+        cb.api.stockUp(hq, two.getLast(), "10");
+        clock.set(BEFORE);
+        try (Connection sale = TestDatabase.ownerDataSource().getConnection()) {
+            sale.setAutoCommit(false);
+            run(
+                    sale,
+                    "INSERT INTO retail_stock_balances (tenant_id, branch_id, product_id, avg_cost_minor) VALUES (?, ?, ?, 1000)",
+                    t.tenantId(),
+                    hq,
+                    two.getFirst());
+            CompletableFuture<ResponseEntity<JsonNode>> sent =
+                    sentAndWaitingFor(pid(sale), "/purchases", deliveryOf(two));
+            clock.set(AFTER);
+            run(sale, "SELECT 1 FROM retail_stock_balances WHERE product_id = ? FOR UPDATE", two.getLast());
+            sale.commit();
+            assertThat(created(sent.get(20, TimeUnit.SECONDS))
+                            .get("purchased_on")
+                            .asString())
+                    .isEqualTo(THE_16TH);
+        }
+    }
+
+    @Test
+    void theVoidOfAPurchaseThatWaitedOverMidnightIsOfTheNewDay() {
+        UUID bought = RetailTestSupport.id(cb.post("/purchases", delivery(), NO_BACKDATE));
+        ResponseEntity<JsonNode> voided = waitingOverMidnight(
+                "/purchases/" + bought + "/void",
+                Map.of("reason", "Entered twice"),
+                "SELECT 1 FROM retail_products WHERE id = ? FOR UPDATE",
+                product);
+        assertThat(voided.getStatusCode()).as("%s", voided.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(TestDatabase.owner()
+                        .sql("SELECT voided_on::text FROM retail_purchase_voids WHERE purchase_id = ?")
+                        .param(bought)
+                        .query(String.class)
+                        .single())
+                .isEqualTo(THE_16TH);
+    }
+
     @Test
     void aBankingAndItsVoidThatWaitedOverMidnightAreOfTheNewDay() {
         Map<String, Object> body = Map.of("branch_id", hq, "amount_minor", 500);
@@ -336,9 +405,22 @@ class RetailMidnightInTheMiddleIT extends IntegrationTest {
 
         clock.set(BEFORE);
         created(cb.post("/bankings", Map.of("branch_id", hq, "amount_minor", 1_000), NO_BACKDATE));
-        JsonNode bank =
-                created(waitingOverMidnight("/expenses", expense(500, "bank"), SOURCE_LOCK, tenant(), "bank:"));
+        JsonNode bank = created(waitingOverMidnight("/expenses", expense(500, "bank"), SOURCE_LOCK, tenant(), "bank:"));
         assertThat(bank.get("business_date").asString()).isEqualTo(THE_16TH);
+    }
+
+    /** A banking closed the 15th, so the void corrects the day it is made on (ADR-166): the 16th. */
+    @Test
+    void theVoidOfAnExpenseThatWaitedOverMidnightIsOfTheNewDay() {
+        UUID spent = RetailTestSupport.id(cb.post("/expenses", expense(500, "cash"), NO_BACKDATE));
+        created(cb.post("/bankings", Map.of("branch_id", hq, "amount_minor", 500), NO_BACKDATE));
+        ResponseEntity<JsonNode> voided =
+                waitingForTheDay("/expenses/" + spent + "/void", Map.of("reason", "Entered twice"));
+        assertThat(voided.getStatusCode()).as("%s", voided.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(cb.auditPayloads("retail.expense.voided"))
+                .singleElement()
+                .asString()
+                .contains("\"reversed_on\": \"" + THE_16TH + "\"");
     }
 
     /** The second fault of the first try at #1637: both could be paid from the same money. */
