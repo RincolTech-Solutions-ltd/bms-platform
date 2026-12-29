@@ -1255,7 +1255,7 @@ GitHub Actions deploy secrets live in the `staging` and `production` environment
 - Response headers: `Content-Security-Policy` (default-src 'self'; no inline scripts),
   `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`,
   `Permissions-Policy` denying camera, microphone and geolocation except where a screen
-  needs the camera for document capture. The proxy's own 502, 503 and 504 carry them too (issue #1645).
+  needs the camera for document capture. The proxy's own 413 (a body over 6 MB), 502, 503 and 504 carry them too (issues #1645 and #1665).
 - Search engines (issues #1620 and #1645): every answer of every host, the platform host included, carries
   `X-Robots-Tag: noindex, nofollow` once, set by the edge proxy: pages, receipt files behind a public link (a PDF can
   carry no `<meta>`), files and errors. The public website is a site of its own and the one to be found (ADR-164 as amended).

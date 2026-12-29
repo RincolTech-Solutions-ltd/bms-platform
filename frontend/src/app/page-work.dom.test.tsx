@@ -278,4 +278,34 @@ describe('work on the page', () => {
     pageSaved();
     expect(pageHasWork()).toBe(false);
   });
+
+  it('nor when the form that sent it is gone before the answer (issue #1665)', () => {
+    const page = (sheet: boolean, adding: boolean) => (
+      <><form><button type="button">Role</button></form>{adding && <form><input aria-label="Name" /><button type="button">Add</button></form>}{sheet && <div role="dialog"><button type="button" aria-pressed="false">Seller</button></div>}</>
+    );
+    const view = render(page(false, true));
+    fireEvent.click(screen.getByText('Role'));
+    view.rerender(page(true, true));
+    fireEvent.click(screen.getByText('Seller'));
+    view.rerender(page(false, true));
+    typeIn('Name', 'Test');
+    fireEvent.click(screen.getByText('Add'));
+    view.rerender(page(false, false));
+    pageSaved();
+    expect(pageHasWork(), 'the role chosen for the other form').toBe(true);
+    fireEvent.click(screen.getByText('Role'));
+    pageSaved();
+    expect(pageHasWork()).toBe(false);
+  });
+
+  it('a form sent with Enter lets go of what is empty in it, though the last button pressed was of another form (issue #1665)', () => {
+    render(<><form><button type="button">Role</button></form><form aria-label="Group"><input aria-label="Name" /></form></>);
+    typeIn('Name', 'Drinks');
+    fireEvent.click(screen.getByText('Role'));
+    // The save empties the field, as forms do that stay for the next one.
+    fireEvent.submit(screen.getByRole('form', { name: 'Group' }));
+    typeIn('Name', '');
+    pageSaved();
+    expect(pageHasWork()).toBe(false);
+  });
 });
