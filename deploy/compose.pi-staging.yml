@@ -28,7 +28,8 @@
 # the slice's MemoryHigh and on the host, so the new JVM's start-up peak can never bring the slice's OOM
 # killer onto the old api or postgres (reclaim, a slowdown, stays possible); otherwise it restarts the
 # api in place, with the old short gap. With the slice at MemoryHigh=2000M, MemoryMax=2100M (D37, raised by
-# D275 for the memory-only import rehearsal) and the stack using about 790 MB, about 1.2 GB is free, so the
+# D275 for the memory-only import rehearsal) and about 880 MB in the slice, 240 MB of it inactive file cache
+# (30 Dec 2026), about 1.35 GB is free as deploy.sh counts it, so the
 # overlap is the expected path on this host: two api
 # containers for the length of each switch, 1360 MB by limits at most. An in-place restart here means the
 # slice has filled up; see docs/runbooks/deploy.md.
@@ -68,7 +69,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?}
       BMS_OWNER_PASSWORD: ${BMS_OWNER_PASSWORD:?}
       BMS_APP_PASSWORD: ${BMS_APP_PASSWORD:?}
-    # Sized for fabricated staging data inside 176 MB; fewer writes to the SD card.
+    # Sized for staging data inside 320 MB (176 MB until 27 Dec 2026, below); fewer writes to the SD card.
     command:
       - postgres
       - -c
