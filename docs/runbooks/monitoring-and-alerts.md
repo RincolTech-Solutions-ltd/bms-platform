@@ -118,7 +118,7 @@ docker compose --project-name bms -f /opt/bms/compose.yml logs --since 24h api |
 | Part | How to read it |
 |---|---|
 | `file` | The first file that did not come. `unknown`: the app could not tell which |
-| `status` | `network`: nothing came, or it broke off. `404`: the server does not have it. `502`, `503` or `504`: the proxy could not reach the web container. `200`: every file came and the browser still did not run them |
+| `status` | `network`: nothing came, or it broke off. `404`: the server does not have it. `502`, `503` or `504`: the proxy could not reach the web container. `520` to `530`: the tunnel could not reach the proxy. `200`: every file came and the browser still did not run them, as one too old for the app does |
 | `page_build`, `server_build` | The build of the page that is open, and the one `/app-build.json` names. The same: the newest build has the trouble. `unknown` for the server: it did not answer that either |
 | `worker` | Whether the app's service worker was in charge of the page |
 | `browser` | The device, the browser and its main version. `iphone-other` is the app opened from the home screen, or a browser inside another app |

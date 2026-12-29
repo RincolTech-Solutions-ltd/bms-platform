@@ -175,6 +175,96 @@ it('here, remembered, with something unsaved: no page load by itself', async () 
   setUnsavedWork('cart', false);
 });
 
+it('here, remembered, with something unsaved: Try again says first what the page load can cost, and loads it at the next tap (#1677)', async () => {
+  const { setUnsavedWork } = await import('./unsaved-work');
+  setUnsavedWork('cart', true);
+  server[FILE] = whole;
+  await show((await open(importing(() => false))).error);
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  await pass(1_000);
+  expect(reload).not.toHaveBeenCalled();
+  expect(screen.getByRole('alert').textContent).toBe('To open this page the app must load again, and what you have not saved may be lost.Load the page again');
+  const before = files().length;
+  fireEvent.click(screen.getByRole('button', { name: 'Load the page again' }));
+  await pass(1_000);
+  expect(reload).toHaveBeenCalledTimes(1);
+  expect(files()).toHaveLength(before);
+  setUnsavedWork('cart', false);
+});
+
+it('a part of a screen whose file is lost, with something unsaved: the same words before the page loads (#1677)', async () => {
+  const { setUnsavedWork } = await import('./unsaved-work');
+  setUnsavedWork('cart', true);
+  await show(new TypeError('Importing a module script failed.'));
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  await pass(1_000);
+  expect(reload).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Load the page again' }));
+  await pass(1_000);
+  expect(reload).toHaveBeenCalledTimes(1);
+  setUnsavedWork('cart', false);
+});
+
+/** A browser that cannot read the script, whole and fresh as it is. */
+const unreadable = (words = "Unexpected token '{'") => {
+  const load = importing(() => false);
+  load.mockImplementation(() => Promise.reject(new SyntaxError(words)));
+  return load;
+};
+
+it('a screen the browser cannot read: after one page load it says that the browser is too old, and a tap still loads the page (#1677)', async () => {
+  server[FILE] = whole;
+  // Not said yet: a bad copy that this page remembers looks the same.
+  expect((await open(unreadable())).error).toBeUndefined();
+  expect(reload).toHaveBeenCalledTimes(1);
+  await pass(60_000);
+  vi.resetModules();
+  await show((await open(unreadable())).error);
+  expect(reload).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole('alert').textContent).toBe('This browser is too old to open this page: update the browser or the phone, then try again.Try again');
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  await pass(1_000);
+  expect(reload).toHaveBeenCalledTimes(2);
+});
+
+it.each([
+  ['a lost import', () => importing(() => false)],
+  ['two files that do not belong together', () => unreadable("The requested module './a.js' does not provide an export named 'b'")],
+])('the browser is not called too old for %s', async (_, load) => {
+  server[FILE] = whole;
+  for (let page = 0; page < 2; page++) {
+    const { error } = await open(load());
+    if (page === 1) expect(error).toMatchObject({ why: null });
+    await pass(60_000);
+    vi.resetModules();
+  }
+});
+
+it('the browser is not called too old for a bad copy that comes long after the screen opened', async () => {
+  server[FILE] = whole;
+  await open(unreadable());
+  await pass(60_000);
+  vi.resetModules();
+  expect((await open(importing(() => true))).screen).toBeTruthy();
+  vi.resetModules();
+  expect((await open(unreadable())).error).toMatchObject({ why: null });
+});
+
+it('any other fault, with no internet: Load the page again says so at once and loads nothing (#1677)', async () => {
+  Object.defineProperty(window.navigator, 'onLine', { configurable: true, value: false });
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  await show(new Error('a fault of the screen'));
+  expect(screen.getByRole('alert').textContent).toBe('This screen could not open.Load the page again');
+  const button = screen.getByRole('button', { name: 'Load the page again' });
+  fireEvent.click(button);
+  await pass(100);
+  expect(screen.getByRole('alert').textContent).toBe('This screen could not open. You are offline. Try again when you are back online.Load the page again');
+  expect(button.getAttribute('aria-busy')).toBeNull();
+  expect(reload).not.toHaveBeenCalled();
+  await act(async () => void window.dispatchEvent(new Event('online')));
+  expect(screen.getByRole('alert').textContent).toBe('This screen could not open.Load the page again');
+});
+
 it.each([
   ['broken', "Unexpected token '}'", SyntaxError],
   ['the page in place of the script', "'text/html' is not a valid JavaScript MIME type.", TypeError],
@@ -356,12 +446,14 @@ it('not there, and there a second later: the screen opens', async () => {
   expect((await open(importing(() => asks > 1))).screen).toBeTruthy();
 });
 
-it('a server in trouble is not asked for the rest of the files until the next pause is over', async () => {
-  for (const path of [FILE, ...SIXTY]) server[path] = () => new Response('', { status: 503 });
+it.each([503, 520, 530])('a server in trouble (%i, the tunnel\'s own errors too) is not asked for the rest of the files until the next pause is over', async (status) => {
+  for (const path of [FILE, ...SIXTY]) server[path] = () => new Response('', { status });
   const { openScreen } = await import('./screen-files');
   void openScreen(screenOf(FILE, SIXTY, () => false)).catch(() => null);
   await pass(400);
   expect(files().length).toBeLessThanOrEqual(6);
+  await pass(10_000);
+  expect(files().length).toBeLessThanOrEqual(18);
 });
 
 it('Try again keeps what has come, asks for everything the second time, and what the browser said is in the log', async () => {

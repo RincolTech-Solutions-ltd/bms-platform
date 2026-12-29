@@ -1,12 +1,12 @@
 import { createLazyRoute, useRouter, type ErrorComponentProps } from '@tanstack/react-router';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { reportPreloadError, useScreenStands } from './auto-update';
+import { PRELOAD_OFFLINE_HINT, reportPreloadError, useScreenStands } from './auto-update';
 import { hasUnsavedWork } from './unsaved-work';
 import { appKnownOffline } from '../offline/connectivity';
 import { otherBuildSaved } from '../offline/readiness';
 import { coverStays } from './update-cover';
 import { savedSoFar } from './update-progress';
-import { claimOncePerBuild, newVersion, openScreen, ScreenFileLost } from './screen-files';
+import { claimOncePerBuild, newVersion, openScreen, pageHoldsWork, ScreenFileLost } from './screen-files';
 import { BusyButton } from './ui/BusyButton';
 import { TRY_AGAIN, UpdatingScreen, type UpdatingState } from './updating-screen';
 
@@ -400,14 +400,24 @@ export function reloadOnce(now = Date.now(), storage: Storage | null = sessionSt
   return true;
 }
 
-/** Loads the page again: as an update when there is another version to load, else as it is, with no word of one. */
-async function loadPage(): Promise<void> {
-  if (isOffline() || (await newVersion())) await loadOnTap();
-  else location.reload();
+/**
+ * Loads the page again: as an update when there is another version to load, else as it is, with no word of one. Fulfilled once the page should
+ * be gone, or at once and false when there is no internet and nothing loads.
+ */
+async function loadPage(): Promise<boolean> {
+  if (isOffline() || (await newVersion())) {
+    if ((await loadOnTap()) === 'offline') return false;
+  } else location.reload();
+  await wait(LEAVE_MS);
+  return true;
 }
 
 /** The words for a screen whose files did not arrive although the internet is there: nothing is known but that. */
 export const NOT_LOADED_WORDS = 'This page did not load. Check your internet, then try again.';
+/** Before Try again loads the page while something on it is unsaved. */
+export const UNSAVED_WORDS = 'To open this page the app must load again, and what you have not saved may be lost.';
+/** Every file is here, and this browser cannot read them. */
+export const OLD_BROWSER_WORDS = 'This browser is too old to open this page: update the browser or the phone, then try again.';
 
 /**
  * The router's error screen. A screen whose files did not arrive says so and tries again in place (issue #1670); only when there is another
@@ -421,25 +431,30 @@ export function RouteError({ error }: ErrorComponentProps) {
       : isStaleAppError(error)
         ? new ScreenFileLost(false, null, async (tapped) => {
             if (tapped) await loadPage();
-            await wait(LEAVE_MS);
             throw error;
-          }, error)
+          }, error, false, 'unsaved')
         : null,
   );
   useEffect(() => {
     console.error('Screen error', error, ...(lost?.cause && lost === error ? [lost.cause] : []));
   }, [lost, error]);
   const [busy, setBusy] = useState(false);
+  const [offline, setOffline] = useState(false);
+  useEffect(() => {
+    if (!offline) return;
+    const back = () => setOffline(false);
+    window.addEventListener('online', back);
+    return () => window.removeEventListener('online', back);
+  }, [offline]);
   const load = async () => {
     setBusy(true);
-    await loadPage();
-    await wait(LEAVE_MS);
+    setOffline(!(await loadPage()));
     setBusy(false);
   };
   if (lost) return <FileLost first={lost} />;
   return (
     <div role="alert" className="alert alert-danger">
-      <p>This screen could not open.</p>
+      <p>This screen could not open.{offline && ` ${PRELOAD_OFFLINE_HINT}`}</p>
       <BusyButton type="button" className="btn btn-primary" busy={busy} onClick={() => void load()}>
         Load the page again
       </BusyButton>
@@ -454,6 +469,8 @@ function FileLost({ first }: { first: ScreenFileLost }) {
   const [busy, setBusy] = useState(false);
   // Waiting for the internet: it opens by itself once the server answers, as its words say.
   const [offline, setOffline] = useState(() => first.offline || isOffline());
+  // The person tapped, and only a page load is left while something is unsaved: said first, and done at the next tap.
+  const [warned, setWarned] = useState(false);
   useEffect(() => {
     const gone = () => setOffline(true);
     window.addEventListener('offline', gone);
@@ -461,6 +478,7 @@ function FileLost({ first }: { first: ScreenFileLost }) {
   }, []);
   const again = useCallback(
     async (tapped: boolean) => {
+      if (tapped && !warned && lost.why === 'unsaved' && pageHoldsWork()) return setWarned(true);
       setBusy(true);
       let cutOff = false;
       try {
@@ -470,21 +488,22 @@ function FileLost({ first }: { first: ScreenFileLost }) {
       } catch (e) {
         if (e instanceof ScreenFileLost) {
           setLost(e);
+          setWarned(tapped && e.why === 'unsaved');
           cutOff = e.offline;
         }
       }
       setOffline(cutOff || isOffline());
       setBusy(false);
     },
-    [lost, router],
+    [lost, router, warned],
   );
   useWhenBack(offline && !busy && !lost.update, useCallback(() => void again(false), [again]));
   if (lost.update) return <NewVersionReady />;
   return (
     <div role="alert" className="alert alert-info">
-      <p>{offline ? NOT_SAVED_WORDS : NOT_LOADED_WORDS}</p>
+      <p>{offline ? NOT_SAVED_WORDS : warned ? UNSAVED_WORDS : lost.why === 'old browser' ? OLD_BROWSER_WORDS : NOT_LOADED_WORDS}</p>
       <BusyButton type="button" className="btn btn-primary" busy={busy} onClick={() => void again(true)}>
-        {TRY_AGAIN}
+        {warned && !offline ? 'Load the page again' : TRY_AGAIN}
       </BusyButton>
     </div>
   );
