@@ -1,18 +1,17 @@
 package com.rincoltech.bms.retail;
 
 import static com.rincoltech.bms.retail.cashbook.CashbookTestSupport.ALL;
+import static com.rincoltech.bms.testsupport.HeldLocks.run;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.rincoltech.bms.IntegrationTest;
 import com.rincoltech.bms.TestDatabase;
 import com.rincoltech.bms.retail.cashbook.CashbookTestSupport;
+import com.rincoltech.bms.testsupport.HeldLocks;
 import com.rincoltech.bms.testsupport.MovableClock;
 import com.rincoltech.bms.testsupport.MovableClockConfig;
 import java.sql.Connection;
 import java.sql.Date;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -228,8 +227,7 @@ class RetailMidnightInTheMiddleIT extends IntegrationTest {
         try (Connection other = TestDatabase.ownerDataSource().getConnection()) {
             other.setAutoCommit(false);
             run(other, sql, params);
-            int holder = pid(other);
-            CompletableFuture<ResponseEntity<JsonNode>> sent = sentAndWaitingFor(holder, path, body);
+            CompletableFuture<ResponseEntity<JsonNode>> sent = sentAndWaitingFor(other, path, body);
             clock.set(AFTER);
             other.rollback();
             return sent.get(20, TimeUnit.SECONDS);
@@ -238,49 +236,15 @@ class RetailMidnightInTheMiddleIT extends IntegrationTest {
         }
     }
 
-    /** The save, sent and waiting for a lock of the connection {@code holder}. */
-    CompletableFuture<ResponseEntity<JsonNode>> sentAndWaitingFor(int holder, String path, Map<String, Object> body)
-            throws InterruptedException {
-        CompletableFuture<ResponseEntity<JsonNode>> sent =
-                CompletableFuture.supplyAsync(() -> cb.post(path, body, NO_BACKDATE));
-        Instant giveUp = Instant.now().plus(Duration.ofSeconds(20));
-        while (!waitsFor(holder)) {
-            assertThat(sent).as("%s ended without waiting for the lock", path).isNotDone();
-            assertThat(Instant.now()).as("%s waits for the lock", path).isBefore(giveUp);
-            Thread.sleep(20);
-        }
-        return sent;
+    /** The save, sent and waiting for a lock of {@code holder}. */
+    CompletableFuture<ResponseEntity<JsonNode>> sentAndWaitingFor(
+            Connection holder, String path, Map<String, Object> body) throws Exception {
+        return HeldLocks.sentAndWaitingFor(holder, () -> cb.post(path, body, NO_BACKDATE));
     }
 
     /** As {@link #waitingOverMidnight}, while another transaction holds the 15th of the branch. */
     ResponseEntity<JsonNode> waitingForTheDay(String path, Map<String, Object> body) {
         return waitingOverMidnight(path, body, DAY_LOCK, tenant(), hq, Date.valueOf(THE_15TH));
-    }
-
-    private static void run(Connection c, String sql, Object... params) throws SQLException {
-        try (PreparedStatement s = c.prepareStatement(sql)) {
-            for (int i = 0; i < params.length; i++) {
-                s.setObject(i + 1, params[i]);
-            }
-            s.execute();
-        }
-    }
-
-    private static int pid(Connection c) throws SQLException {
-        try (PreparedStatement s = c.prepareStatement("SELECT pg_backend_pid()");
-                ResultSet rs = s.executeQuery()) {
-            rs.next();
-            return rs.getInt(1);
-        }
-    }
-
-    private static boolean waitsFor(int holder) {
-        return TestDatabase.owner()
-                        .sql("SELECT count(*) FROM pg_stat_activity WHERE ? = ANY (pg_blocking_pids(pid))")
-                        .param(holder)
-                        .query(Long.class)
-                        .single()
-                > 0;
     }
 
     JsonNode created(ResponseEntity<JsonNode> saved) {
@@ -333,7 +297,7 @@ class RetailMidnightInTheMiddleIT extends IntegrationTest {
                     hq,
                     two.getFirst());
             CompletableFuture<ResponseEntity<JsonNode>> sent =
-                    sentAndWaitingFor(pid(sale), "/purchases", deliveryOf(two));
+                    sentAndWaitingFor(sale, "/purchases", deliveryOf(two));
             clock.set(AFTER);
             run(sale, "SELECT 1 FROM retail_stock_balances WHERE product_id = ? FOR UPDATE", two.getLast());
             sale.commit();
@@ -361,7 +325,7 @@ class RetailMidnightInTheMiddleIT extends IntegrationTest {
             sale.setAutoCommit(false);
             run(sale, lock, two.getFirst());
             CompletableFuture<ResponseEntity<JsonNode>> sent =
-                    sentAndWaitingFor(pid(sale), "/purchases/" + old + "/replace", deliveryOf(List.of(two.getFirst())));
+                    sentAndWaitingFor(sale, "/purchases/" + old + "/replace", deliveryOf(List.of(two.getFirst())));
             run(sale, lock, two.getLast());
             sale.commit();
             created(sent.get(20, TimeUnit.SECONDS));
